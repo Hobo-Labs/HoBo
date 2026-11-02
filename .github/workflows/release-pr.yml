@@ -1,0 +1,41 @@
+name: Release PR (changesets)
+
+# Opens/updates the "Version Packages" PR from pending .changeset/*.md files.
+# Merging it bumps packages/hobo (=> release-cli.yml) and site
+# (=> release-pwa.yml). Publishing never happens here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  version-pr:
+    name: Version Packages PR
+    runs-on: hobo
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/ci-runner-preflight
+      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version: pnpm exec changeset version
+          commit: "chore(release): version packages"
+          title: "chore(release): version packages"
+          setupGitUser: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

@@ -28,6 +28,9 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			type="image/svg+xml"
 			href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`}
 		/>
+		<link rel="manifest" href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/manifest.webmanifest`} />
+		<link rel="apple-touch-icon" href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/icons/icon-192.png`} />
+		<meta name="theme-color" content="#101010" />
 		<meta name="generator" content={Astro.generator} />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -60,6 +63,15 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 					document.documentElement.dataset.design = dsn;
 				}
 			})();
+		</script>
+		<script is:inline define:vars={{ swBase: import.meta.env.BASE_URL.replace(/\/$/, "") }}>
+			// PWA: register the service worker only in production builds served
+			// over https (or localhost); dev servers keep a cold network path.
+			if ("serviceWorker" in navigator && !location.port) {
+				addEventListener("load", () => {
+					navigator.serviceWorker.register(`${swBase}/sw.js`, { scope: `${swBase}/` }).catch(() => {});
+				});
+			}
 		</script>
 	</head>
 	<body>

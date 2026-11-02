@@ -1,3 +1,5 @@
+// Deprecated: Pages now deploys from .github/workflows/pages.yml (GitHub Actions
+// source). Kept only for emergencies; see docs/releasing.md.
 /**
  * Publish `site/` to the `gh-pages` branch.
  *

@@ -1,0 +1,158 @@
+name: Release PWA (@hobo-labs/pwa)
+
+# Stable: a merged "Version Packages" PR bumps site/package.json; this
+# workflow then publishes that version as `latest` (after the `production`
+# environment approval), tags pwa-v<version> and creates the GitHub Release.
+# Prerelease: workflow_dispatch channel=next publishes <version>-next.<run>.
+#
+# npm trusted publisher for @hobo-labs/pwa: repo Hobo-Labs/HoBo, workflow
+# release-pwa.yml, environment npm. NPM_TOKEN in env `npm` is only the
+# one-time bootstrap; once trusted publishing is configured it is deleted and
+# the publish action falls back to OIDC automatically.
+
+on:
+  push:
+    branches: [main]
+    paths: [site/package.json]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: npm dist-tag
+        type: choice
+        options: [next, latest]
+        default: next
+      dry_run:
+        description: Build and pack only; do not publish
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pwa
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # push: only the merged "Version Packages" PR (squash title) releases.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release): version packages')
+    name: Build and pack @hobo-labs/pwa
+    runs-on: hobo
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/ci-runner-preflight
+      - name: Resolve version and channel
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          base="$(node -p "require('./site/package.json').version")"
+          channel="${INPUT_CHANNEL:-latest}"
+          [ "$EVENT" = "push" ] && channel=latest
+          if [ "$channel" = "next" ]; then version="${base}-next.${GITHUB_RUN_NUMBER}"; else version="$base"; fi
+          publish=true
+          [ "${INPUT_DRY_RUN:-false}" = "true" ] && publish=false
+          if [ "$channel" = "latest" ] && git rev-parse -q --verify "refs/tags/pwa-v${version}" >/dev/null; then
+            echo "pwa-v${version} already tagged; nothing to release."
+            publish=false
+          fi
+          {
+            echo "version=${version}"
+            echo "channel=${channel}"
+            echo "publish=${publish}"
+          } >> "$GITHUB_OUTPUT"
+          echo "@hobo-labs/pwa ${version} (${channel}) publish=${publish}"
+      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build the Pages site
+        run: pnpm exec turbo run build --filter=hobo-site... --concurrency=2
+      - name: Stage and pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --no-warnings scripts/release/stage-npm-package.mts --kind pwa --out .release/pwa --version "$VERSION"
+          mkdir -p .release/out
+          (cd .release/pwa && npm pack --silent --pack-destination ../out)
+          (cd .release/out && sha256sum ./*.tgz > SHA256SUMS)
+      - name: Smoke test the packed PWA
+        run: |
+          set -euo pipefail
+          tgz="$(ls .release/out/*.tgz)"
+          for f in package/dist/index.html package/dist/manifest.webmanifest package/dist/sw.js package/dist/icons/icon-512.png; do
+            tar -tzf "$tgz" | grep -qx "$f" || { echo "missing $f" >&2; exit 1; }
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hobo-labs-pwa
+          path: .release/out/
+          if-no-files-found: error
+
+  approve-latest:
+    name: Approve stable release
+    needs: build
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.channel == 'latest'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - run: echo "Approved @hobo-labs/pwa ${{ needs.build.outputs.version }} for latest."
+
+  publish:
+    name: Publish @hobo-labs/pwa
+    needs: [build, approve-latest]
+    if: >-
+      always() && needs.build.result == 'success' && needs.build.outputs.publish == 'true' &&
+      (needs.build.outputs.channel == 'next' || needs.approve-latest.result == 'success')
+    # npm OIDC trusted publishing and --provenance need a GitHub-hosted runner.
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: .github/actions
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: hobo-labs-pwa
+          path: release
+      - uses: ./.github/actions/publish-npm-package
+        with:
+          working-directory: release
+          npm-dist-tag: ${{ needs.build.outputs.channel }}
+          npm-token: ${{ secrets.NPM_TOKEN }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: release/*.tgz
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+        run: |
+          set -euo pipefail
+          tag="pwa-v${VERSION}"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag already released."; exit 0
+          fi
+          prerelease=()
+          [ "$CHANNEL" = "next" ] && prerelease=(--prerelease)
+          gh release create "$tag" release/*.tgz release/SHA256SUMS -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "@hobo-labs/pwa ${VERSION}" --generate-notes "${prerelease[@]}"

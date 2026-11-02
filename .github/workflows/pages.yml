@@ -1,0 +1,54 @@
+name: Pages
+
+# Builds site/ and deploys it with GitHub Pages (source: GitHub Actions).
+# Replaces the manual `pnpm site:deploy` push to the gh-pages branch.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/**
+      - packages/recipes/**
+      - packages/runtime/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build site
+    runs-on: hobo
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          filter: blob:none
+      - uses: ./.github/actions/ci-runner-preflight
+      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build hobo-site
+        run: pnpm exec turbo run build --filter=hobo-site... --concurrency=2
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
