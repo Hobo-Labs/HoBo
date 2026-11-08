@@ -161,7 +161,17 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
   `P0`/`L1-DECLARED` with denominators; competitor capture refreshed.
   Remaining I1 items by council re-scope: draft proof → L02; cred-gated
   live-lane spec → fallback layers 09/10.
-- L02–L12: not started; owner-map + Phase-0 decisions in `plan.md` amendment.
+- **L02 local-yard — implemented + council-reviewed (2026-11-08).** Seats:
+  claude/opencode/muse implemented, kimi FAIL → claude fix round → cursor
+  re-review **pass** (all 8 findings + revocation closed, no new hard).
+  Gates (coordinator re-run): `@hobo/provider-local` 17/17,
+  `@hobo/hobo` first-party-catalog 29/29, lockfile +22 lines vs base.
+  Output: `@hobo/provider-local` definitions-only package (4 engine-traced
+  products claimed, rest as `LOCAL_ENGINE_GAPS`); composed selection picks
+  local winners only with station-injected evidence; shipped constants
+  fail closed. Honest scope: chain stops at selection — no local
+  apply/down executor yet (later engine work, recorded in package ADR).
+- L03–L12: not started; owner-map + Phase-0 decisions in `plan.md` amendment.
 
 ## Open gates
 
