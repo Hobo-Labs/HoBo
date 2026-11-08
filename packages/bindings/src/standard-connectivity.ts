@@ -118,4 +118,19 @@ export const STANDARD_CONNECTIVITY: readonly ConnectivityImplementation[] = [
 			},
 		],
 	},
+	{
+		// The runtime-local lane hands a wasm component an in-process typed
+		// client for the leased at-least-once queue; no credential projects.
+		id: "local.in-process.queue/v1",
+		consumesBindingProfiles: ["binding.local-queue/v1"],
+		runtimeModels: ["wasm"],
+		providerId: "local",
+		projection: "in-process",
+		sourceRefs: [
+			{
+				url: "https://github.com/Tyler-R-Kendrick/HoBo/blob/main/packages/runtimes/runtime-local/ARCHITECTURE.md",
+				checkedAt: CHECKED,
+			},
+		],
+	},
 ];

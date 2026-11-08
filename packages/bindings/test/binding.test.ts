@@ -5,6 +5,7 @@ import {
 	createConnectivityRegistry,
 	parseCapabilityBinding,
 	parseSecretRef,
+	STANDARD_BINDING_PROFILES,
 	STANDARD_CONNECTIVITY,
 } from "../src/index.js";
 
@@ -206,5 +207,25 @@ describe("connectivity resolution", () => {
 				STANDARD_CONNECTIVITY[0] as never,
 			]),
 		).toThrow(/duplicate connectivity implementation/u);
+	});
+
+	it("registers the local queue binding profile with an in-process implementation", () => {
+		expect(STANDARD_BINDING_PROFILES).toContain("binding.local-queue/v1");
+		const registry = createConnectivityRegistry(STANDARD_CONNECTIVITY);
+		const matches = registry.resolve({
+			bindingProfileRef: "binding.local-queue/v1",
+			runtimeModel: "wasm",
+			providerId: "local",
+		});
+		expect(matches.map((m) => [m.id, m.projection])).toEqual([
+			["local.in-process.queue/v1", "in-process"],
+		]);
+		expect(
+			registry.resolve({
+				bindingProfileRef: "binding.local-queue/v1",
+				runtimeModel: "wasm",
+				providerId: "cloudflare",
+			}),
+		).toEqual([]);
 	});
 });

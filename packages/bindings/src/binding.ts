@@ -41,6 +41,7 @@ export const STANDARD_BINDING_PROFILES = [
 	"binding.service-files/v1",
 	"binding.wasi-config/v1",
 	"binding.convex/v1",
+	"binding.local-queue/v1",
 ] as const;
 
 /** Non-secret address metadata. A hostname is not a credential. */
