@@ -2373,6 +2373,9 @@ importers:
 
   packages/runtimes/runtime-local:
     dependencies:
+      '@hobo/bindings':
+        specifier: workspace:*
+        version: link:../../bindings
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core

@@ -17,6 +17,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/bindings": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/storage-sqlite": "workspace:*"
 	},

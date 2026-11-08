@@ -56,3 +56,9 @@ old IDs and permits new appends; IDs are never restarted from an empty-database
 assumption. `test/eventstore-reopen-ids.test.ts` exercises this against real
 SQLite. The generated API integration test also closes and reopens the default
 store before resuming a journaled workflow without repeating completed effects.
+
+## Bindings membrane
+
+`createBindingsMembrane({ engines })` builds typed per-alias clients at
+activation from resolved bindings (see ARCHITECTURE.md). Local queue engine
+only; sqlite/worker clients are not yet available and fail closed.

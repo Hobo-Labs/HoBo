@@ -3,6 +3,21 @@ export {
 	HELLO_BINDLE_LOCAL_ENDPOINTS,
 } from "./binding-resolver.js";
 export type {
+	ActivatedBindings,
+	BindingClients,
+	BindingEngineInput,
+	BindingRequest,
+	BindingsMembrane,
+	LocalBindingEngine,
+} from "./bindings/membrane.js";
+export {
+	BindingEngineUnavailableError,
+	BindingGranularityError,
+	BindingProjectionError,
+	createBindingsMembrane,
+	createLocalQueueEngine,
+} from "./bindings/membrane.js";
+export type {
 	CapabilityHandle,
 	CapabilityLinkTable,
 } from "./capability/link-table.js";

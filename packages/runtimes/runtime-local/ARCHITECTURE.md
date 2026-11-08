@@ -153,3 +153,18 @@ EventStore, so package type support must stay on Node 24 or newer. Pact replay
 tests load package-local fixtures from [`contracts/`](./contracts) so the
 capability, EventStore, and Streamer contracts remain self-contained with this
 runtime.
+
+## `ctx.bindings` membrane (init phase, local lane)
+
+`src/bindings/membrane.ts` materializes resolved `CapabilityBinding`s plus their
+chosen `ConnectivityImplementation` into one frozen typed client per alias,
+once per activation (ADR-0158 `init`; ADR-0157 resolution). Clients expose only
+operations the program requested **and** `.allow()` granted; a wider request is
+a `BindingGranularityError` (fail closed). Only the `in-process` projection is
+materialized here. Engines with a client surface today: the in-memory
+at-least-once queue (`createLocalQueueEngine`). `data.sqlite` and
+`service.worker` have no client surface in this package, so activation raises
+`BindingEngineUnavailableError` rather than faking one. The membrane has no
+event sink: per-activation construction emits no control-plane event
+(ADR-0158 §5). It introduces no new serialized boundary record, so there is no
+new protobuf/CUE/PACT artifact; this is not a handler pipeline.
