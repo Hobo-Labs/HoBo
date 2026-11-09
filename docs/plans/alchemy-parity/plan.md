@@ -42,8 +42,11 @@ file wins:
   P2/P3 are fallback claims.
 - T2's cred-gated live-lane spec moves to fallback layers; the simulated
   contract is the existing `@hobo/conformance` provider-lifecycle suite
-  (496 green at L01). The T2 draft technical proof is replaced by the L02
-  local conformance proof.
+  (496 green at L01). The T2 draft technical proof is replaced by the
+  local conformance proof — deferred from L02 to L03 (council re-scope,
+  2026-11-09): L02 is definitions-only and its six lifecycle cases need
+  the L03 serve composition to run against; L02 ships package tests +
+  PACT replay and its README states the lifecycle cases were not run.
 - T9's timed script is the local L3 script (localhost URL), not a cloud URL.
 - Phase-0 council decisions: single local engine owner = `@hobo/runtime-local`
   (`provider-local` is definitions+adapter only); lifecycle "replace" is

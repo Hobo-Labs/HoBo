@@ -171,6 +171,11 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
   local winners only with station-injected evidence; shipped constants
   fail closed. Honest scope: chain stops at selection — no local
   apply/down executor yet (later engine work, recorded in package ADR).
+  Council fix round (2026-11-09, PR #1778): seed-denominator tests moved
+  to the `@hobo/hobo` catalog test (adapter may not depend on
+  `@hobo/yards`); gap records are generated protobuf types;
+  in-process worker claims no wasm runtime; local conformance proof
+  deferred to L03 (see `plan.md`).
 - L03–L12: not started; owner-map + Phase-0 decisions in `plan.md` amendment.
 
 ## Open gates
