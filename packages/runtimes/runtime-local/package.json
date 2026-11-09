@@ -22,6 +22,7 @@
 		"@hobo/storage-sqlite": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/bindles": "workspace:*",
 		"@hobo/conformance": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},

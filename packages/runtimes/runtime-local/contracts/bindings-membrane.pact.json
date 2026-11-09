@@ -1,0 +1,204 @@
+{
+  "consumer": {
+    "name": "RuntimeLocalComponentHost"
+  },
+  "provider": {
+    "name": "BindingsMembrane"
+  },
+  "interactions": [
+    {
+      "description": "activate returns a client narrowed to the requested operations",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "jobs",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "queue",
+          "allow": [
+            "dequeue",
+            "enqueue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "clients": {
+            "jobs": {
+              "operations": [
+                "enqueue"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "activate derives handle from a dequeue grant",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "reader",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "queue",
+          "allow": [
+            "dequeue"
+          ],
+          "operations": [
+            "handle"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "clients": {
+            "reader": {
+              "operations": [
+                "handle"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "activate refuses an operation wider than .allow()",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "jobs",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "queue",
+          "allow": [
+            "dequeue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "code": "BINDING_GRANULARITY_CONTRADICTION"
+        }
+      }
+    },
+    {
+      "description": "activate refuses a non in-process projection",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "jobs",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "wasi-config",
+          "engine": "queue",
+          "allow": [
+            "enqueue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "code": "BINDING_PROJECTION_INVALID"
+        }
+      }
+    },
+    {
+      "description": "activate refuses a prototype-key alias",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "__proto__",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "queue",
+          "allow": [
+            "enqueue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "code": "BINDING_REQUEST_INVALID"
+        }
+      }
+    },
+    {
+      "description": "activate refuses a duplicate alias",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "jobs",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "queue",
+          "allow": [
+            "enqueue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "code": "BINDING_ALIAS_DUPLICATE"
+        }
+      }
+    },
+    {
+      "description": "activate fails closed on an engine that does not implement its surface",
+      "request": {
+        "method": "POST",
+        "path": "/bindings/activate",
+        "body": {
+          "alias": "jobs",
+          "bindingProfileRef": "binding.local-queue/v1",
+          "connectivityProjection": "in-process",
+          "engine": "malformed",
+          "allow": [
+            "enqueue"
+          ],
+          "operations": [
+            "enqueue"
+          ]
+        }
+      },
+      "response": {
+        "status": 503,
+        "body": {
+          "code": "BINDING_ENGINE_UNAVAILABLE"
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "boundaryId": "bindings-membrane",
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  }
+}

@@ -32,4 +32,5 @@ export type ComponentHostErrorCode =
 	| "invalid_interface_id"
 	| "component_id_required"
 	| "provider_id_required"
-	| "wasmtime_version_floor";
+	| "wasmtime_version_floor"
+	| "bindings_membrane_required";

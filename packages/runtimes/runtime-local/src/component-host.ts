@@ -10,6 +10,8 @@ import type {
 	ProviderDescriptor,
 	WasmtimeEngine,
 } from "@hobo/core";
+import type { BindingClient, BindingsMembrane } from "./bindings/membrane.js";
+import type { BindingRequestInput } from "./bindings/parse-request.js";
 import { createInProcessWasmtimeEngine } from "./engine/wasmtime.js";
 import { ComponentHostError, ComponentTrapError } from "./errors.js";
 import type { JsonValue } from "./json.js";
@@ -23,30 +25,46 @@ export const HTTP_INCOMING_HANDLER =
 export interface RuntimeLocalComponentHostOptions {
 	engine?: WasmtimeEngine;
 	appendEvent: (event: ComponentHostEvent) => void;
+	/** Required only for `activateComponent` (ADR-0158 `init` phase). */
+	bindings?: BindingsMembrane;
+}
+
+/** ADR-0158 evaluation phase a component handler context is built in. */
+export type ComponentPhase = "init" | "handle";
+
+/** The core host port plus the local activation seam (ADR-0158 `init`). */
+export interface RuntimeLocalComponentHostPort extends ComponentHostPort {
+	activateComponent(
+		component: ParsedComponentDescriptor,
+		requests: readonly BindingRequestInput[],
+	): Promise<ComponentInstance>;
 }
 
 export function createRuntimeLocalComponentHost(
 	options: RuntimeLocalComponentHostOptions,
-): ComponentHostPort {
+): RuntimeLocalComponentHostPort {
 	return new RuntimeLocalComponentHost(
 		options.engine ?? createInProcessWasmtimeEngine(),
 		options.appendEvent,
+		options.bindings,
 	);
 }
 
-class RuntimeLocalComponentHost implements ComponentHostPort {
+class RuntimeLocalComponentHost implements RuntimeLocalComponentHostPort {
 	#components = new Map<string, ComponentInstance>();
 	#providers = new Map<string, ParsedProviderDescriptor>();
 	#links = new Map<string, LinkRecord>();
 	#leases = new Map<string, string[]>();
 	#lifecycle = new Map<string, { id: string; state: "loaded" | "torn-down" }>();
 	#eventMirror: ComponentHostEvent[] = [];
+	#bindings = new Map<string, Readonly<Record<string, BindingClient>>>();
 
 	readonly engine: WasmtimeEngine;
 
 	constructor(
 		engine: WasmtimeEngine,
 		private readonly appendEvent: (event: ComponentHostEvent) => void,
+		private readonly membrane?: BindingsMembrane,
 	) {
 		if (engine.kind !== "wasmtime") {
 			throw new ComponentHostError("engine_required", "wasmtime");
@@ -69,6 +87,24 @@ class RuntimeLocalComponentHost implements ComponentHostPort {
 			componentId: component.id,
 			engine: "wasmtime",
 		});
+		return instance;
+	}
+
+	/**
+	 * Activation seam (ADR-0158 `init`): materialize `ctx.bindings` once,
+	 * fail closed on any binding error BEFORE the component is loaded, then
+	 * load it. `handleHttp` serves the same frozen clients on every call.
+	 */
+	async activateComponent(
+		component: ParsedComponentDescriptor,
+		requests: readonly BindingRequestInput[],
+	): Promise<ComponentInstance> {
+		if (!this.membrane) {
+			throw new ComponentHostError("bindings_membrane_required", component.id);
+		}
+		const { bindings } = await this.membrane.activate(requests);
+		const instance = this.loadComponent(component);
+		this.#bindings.set(component.id, bindings);
 		return instance;
 	}
 
@@ -173,11 +209,15 @@ class RuntimeLocalComponentHost implements ComponentHostPort {
 						operation: string,
 						payload?: JsonValue,
 					) => Promise<JsonValue>;
+					readonly bindings: Readonly<Record<string, BindingClient>>;
+					readonly phase: ComponentPhase;
 				},
 			) => HttpResponse | Promise<HttpResponse>;
 			// SAFETY: incoming-handler is host-shaped at this in-process boundary.
 			const incoming: HttpIncomingHandler = handler as never;
 			const response = await incoming(request, {
+				bindings: this.#bindings.get(componentId) ?? NO_BINDINGS,
+				phase: "handle",
 				callImport: (
 					importInterface: InterfaceId,
 					operation: string,
@@ -217,6 +257,7 @@ class RuntimeLocalComponentHost implements ComponentHostPort {
 			}
 		}
 		this.#leases.delete(componentId);
+		this.#bindings.delete(componentId);
 		this.#components.delete(componentId);
 		this.#lifecycle.set(componentId, { id: componentId, state: "torn-down" });
 		this.#append({ type: "component.TornDown", componentId });
@@ -280,6 +321,10 @@ class RuntimeLocalComponentHost implements ComponentHostPort {
 		return component;
 	}
 }
+
+const NO_BINDINGS: Readonly<Record<string, BindingClient>> = Object.freeze(
+	Object.create(null),
+);
 
 function linkKey(componentId: string, importInterface: InterfaceId): string {
 	return `${componentId}\0${importInterface}`;

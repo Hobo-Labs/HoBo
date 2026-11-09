@@ -2,30 +2,49 @@ export {
 	createLocalBindingResolver,
 	HELLO_BINDLE_LOCAL_ENDPOINTS,
 } from "./binding-resolver.js";
+export type { BindingErrorCode } from "./bindings/errors.js";
+export {
+	BINDING_ERROR_CODES,
+	BindingAliasDuplicateError,
+	BindingEngineUnavailableError,
+	BindingError,
+	BindingGranularityError,
+	BindingOperationUnknownError,
+	BindingProjectionError,
+	BindingRequestError,
+} from "./bindings/errors.js";
 export type {
 	ActivatedBindings,
-	BindingClients,
+	BindingClient,
 	BindingEngineInput,
-	BindingRequest,
 	BindingsMembrane,
 	LocalBindingEngine,
 } from "./bindings/membrane.js";
+export { createBindingsMembrane } from "./bindings/membrane.js";
+export type {
+	BindingRequestInput,
+	ParsedBindingRequest,
+	QueueOperation,
+} from "./bindings/parse-request.js";
 export {
-	BindingEngineUnavailableError,
-	BindingGranularityError,
-	BindingProjectionError,
-	createBindingsMembrane,
+	parseBindingRequest,
+	QUEUE_OPERATIONS,
+} from "./bindings/parse-request.js";
+export {
 	createLocalQueueEngine,
-} from "./bindings/membrane.js";
+	QUEUE_OPERATION_GRANTS,
+} from "./bindings/queue-engine.js";
 export type {
 	CapabilityHandle,
 	CapabilityLinkTable,
 } from "./capability/link-table.js";
 export { createCapabilityLinkTable } from "./capability/link-table.js";
 export {
+	type ComponentPhase,
 	createRuntimeLocalComponentHost,
 	HTTP_INCOMING_HANDLER,
 	type RuntimeLocalComponentHostOptions,
+	type RuntimeLocalComponentHostPort,
 } from "./component-host.js";
 export {
 	createInProcessWasmtimeEngine,

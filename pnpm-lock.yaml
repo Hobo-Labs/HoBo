@@ -2383,6 +2383,9 @@ importers:
         specifier: workspace:*
         version: link:../../storage-sqlite
     devDependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../bindles
       '@hobo/conformance':
         specifier: workspace:*
         version: link:../../conformance

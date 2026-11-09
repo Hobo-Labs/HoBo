@@ -156,15 +156,36 @@ runtime.
 
 ## `ctx.bindings` membrane (init phase, local lane)
 
-`src/bindings/membrane.ts` materializes resolved `CapabilityBinding`s plus their
-chosen `ConnectivityImplementation` into one frozen typed client per alias,
-once per activation (ADR-0158 `init`; ADR-0157 resolution). Clients expose only
-operations the program requested **and** `.allow()` granted; a wider request is
-a `BindingGranularityError` (fail closed). Only the `in-process` projection is
-materialized here. Engines with a client surface today: the in-memory
-at-least-once queue (`createLocalQueueEngine`). `data.sqlite` and
-`service.worker` have no client surface in this package, so activation raises
-`BindingEngineUnavailableError` rather than faking one. The membrane has no
-event sink: per-activation construction emits no control-plane event
-(ADR-0158 §5). It introduces no new serialized boundary record, so there is no
-new protobuf/CUE/PACT artifact; this is not a handler pipeline.
+`src/bindings/` materializes resolved `CapabilityBinding`s plus their chosen
+`ConnectivityImplementation` into one frozen, operation-narrowed typed client
+per alias, once per activation (ADR-0158 `init`; ADR-0157 resolution).
+
+- **Seam.** `RuntimeLocalComponentHostPort.activateComponent(component,
+  requests)` calls the membrane *before* `loadComponent`; any refusal leaves the
+  component unloaded. `handleHttp` then passes the same frozen clients as
+  `ctx.bindings` with `ctx.phase = "handle"` (ADR-0158 phases `plan`/`init`/
+  `handle`); teardown drops them.
+- **Parse boundary.** Each raw `BindingRequestInput` crosses
+  `parseBindingRequest` once (slug alias, `__proto__`/`constructor`/`prototype`
+  reserved, binding via `parseCapabilityBinding`, de-duplicated sorted ops).
+- **Real vocabulary.** `binding.local-queue/v1` and the in-process connectivity
+  `local.in-process.queue/v1` live in `@hobo/bindings`; `.allow()` verbs come
+  from the bindle `declaredAllow`.
+- **Allow-verb alignment.** Only `enqueue | dequeue` are grantable (bindles
+  `queue` row). `signal` needs `enqueue`; `handle`/`complete`/`release` need
+  `dequeue` (they act on a leased message) — see `QUEUE_OPERATION_GRANTS`.
+  `simulateRedelivery` is test-only fault injection and is never exposed.
+- **Fail closed.** Wider-than-`.allow()` → `BindingGranularityError`; operation
+  outside the engine surface → `BindingOperationUnknownError`; non-`in-process`
+  projection → `BindingProjectionError`; no engine, or an engine that does not
+  implement an advertised op → `BindingEngineUnavailableError`; duplicate alias
+  → `BindingAliasDuplicateError`. Codes are the closed `BINDING_ERROR_CODES`.
+- **Engines.** Only the in-memory at-least-once queue has a client surface.
+  `data.sqlite` and `service.worker` have none here; `api.http` is a
+  *server* surface (the host serves it via `handleHttp`), so it has no client
+  to hand out. All refuse rather than fake one.
+- **No event sink.** Per-activation construction emits no control-plane event
+  (ADR-0158 §5); the membrane has no sink by construction.
+- **PACT.** Consumer-driven contract:
+  [`contracts/bindings-membrane.pact.json`](./contracts/bindings-membrane.pact.json)
+  with consumer/provider tests under `contracts/`.

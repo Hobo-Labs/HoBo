@@ -59,6 +59,8 @@ store before resuming a journaled workflow without repeating completed effects.
 
 ## Bindings membrane
 
-`createBindingsMembrane({ engines })` builds typed per-alias clients at
-activation from resolved bindings (see ARCHITECTURE.md). Local queue engine
-only; sqlite/worker clients are not yet available and fail closed.
+`createBindingsMembrane({ engines })` builds operation-narrowed typed clients at
+activation from resolved bindings; `host.activateComponent(component, requests)`
+is the activation seam that feeds `ctx.bindings` (see ARCHITECTURE.md). Local
+queue engine only; sqlite, worker and http clients are not available and fail
+closed.
