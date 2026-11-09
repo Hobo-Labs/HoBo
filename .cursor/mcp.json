@@ -18,6 +18,10 @@
       "args": [
         "scripts/agent-mcp-serena.sh"
       ]
+    },
+    "hostinger": {
+      "type": "http",
+      "url": "https://mcp.hostinger.com"
     }
   }
 }

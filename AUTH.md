@@ -48,6 +48,7 @@ in your agent UI unless you intentionally opt in.
 | **gbrain** | Exactly one of `OPENAI_API_KEY`, `ZEROENTROPY_API_KEY`, `VOYAGE_API_KEY` | Text embedded + queries go to that provider | Recurring embedding/API |
 | **SkillOpt** live backends | Provider-specific (`ANTHROPIC_API_KEY`, Azure OpenAI, Qwen, MiniMax, …) | Prompts/code to chosen backend | Per-run |
 | Product cloud providers | Per-Camp / secretless federation (see design ADRs) | Per provider | Per provider |
+| **Hostinger MCP** (hosted, official) | None stored — browser **OAuth** against `https://mcp.hostinger.com` on first use (or `HOSTINGER_API_TOKEN` for the local `hostinger-api-mcp` stdio server) | Tool calls + arguments go to Hostinger; can mutate real VPS/DNS/billing | Account plan |
 
 gbrain MCP is launched via [`scripts/agent-mcp-gbrain.sh`](scripts/agent-mcp-gbrain.sh), which **fails closed** when the binary or an initialized embedding provider is missing. Run `gbrain init --pglite` and choose local Ollama for zero-key, local embeddings, or configure one remote provider key. Remote providers receive embedding/query text; do not send them secrets or content you will not share with that third party.
 

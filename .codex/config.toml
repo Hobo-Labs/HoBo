@@ -28,3 +28,9 @@ startup_timeout_sec = 30
 command = "bash"
 args = ["scripts/agent-mcp-serena.sh"]
 startup_timeout_sec = 30
+
+# hostinger: official remote MCP (VPS/DNS/domains/billing). OAuth in browser on
+# first use; no key stored here. Decline it if you do not want the egress.
+[mcp_servers.hostinger]
+url = "https://mcp.hostinger.com"
+startup_timeout_sec = 30
