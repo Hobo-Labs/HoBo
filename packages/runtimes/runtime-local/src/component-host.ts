@@ -2,6 +2,7 @@ import type {
 	ComponentHostEvent,
 	ComponentHostPort,
 	ComponentInstance,
+	DeploymentPhase,
 	HttpRequest,
 	HttpResponse,
 	InterfaceId,
@@ -10,7 +11,7 @@ import type {
 	ProviderDescriptor,
 	WasmtimeEngine,
 } from "@hobo/core";
-import type { BindingClient, BindingsMembrane } from "./bindings/membrane.js";
+import type { BindingsMembrane, ErasedBindings } from "./bindings/membrane.js";
 import type { BindingRequestInput } from "./bindings/parse-request.js";
 import { createInProcessWasmtimeEngine } from "./engine/wasmtime.js";
 import { ComponentHostError, ComponentTrapError } from "./errors.js";
@@ -29,8 +30,8 @@ export interface RuntimeLocalComponentHostOptions {
 	bindings?: BindingsMembrane;
 }
 
-/** ADR-0158 evaluation phase a component handler context is built in. */
-export type ComponentPhase = "init" | "handle";
+/** ADR-0158 phase vocabulary is owned by `@hobo/core`; re-exported, not redefined. */
+export type { DeploymentPhase };
 
 /** The core host port plus the local activation seam (ADR-0158 `init`). */
 export interface RuntimeLocalComponentHostPort extends ComponentHostPort {
@@ -57,7 +58,7 @@ class RuntimeLocalComponentHost implements RuntimeLocalComponentHostPort {
 	#leases = new Map<string, string[]>();
 	#lifecycle = new Map<string, { id: string; state: "loaded" | "torn-down" }>();
 	#eventMirror: ComponentHostEvent[] = [];
-	#bindings = new Map<string, Readonly<Record<string, BindingClient>>>();
+	#bindings = new Map<string, ErasedBindings>();
 
 	readonly engine: WasmtimeEngine;
 
@@ -209,8 +210,8 @@ class RuntimeLocalComponentHost implements RuntimeLocalComponentHostPort {
 						operation: string,
 						payload?: JsonValue,
 					) => Promise<JsonValue>;
-					readonly bindings: Readonly<Record<string, BindingClient>>;
-					readonly phase: ComponentPhase;
+					readonly bindings: ErasedBindings;
+					readonly phase: DeploymentPhase;
 				},
 			) => HttpResponse | Promise<HttpResponse>;
 			// SAFETY: incoming-handler is host-shaped at this in-process boundary.
@@ -322,9 +323,7 @@ class RuntimeLocalComponentHost implements RuntimeLocalComponentHostPort {
 	}
 }
 
-const NO_BINDINGS: Readonly<Record<string, BindingClient>> = Object.freeze(
-	Object.create(null),
-);
+const NO_BINDINGS: ErasedBindings = Object.freeze(Object.create(null));
 
 function linkKey(componentId: string, importInterface: InterfaceId): string {
 	return `${componentId}\0${importInterface}`;

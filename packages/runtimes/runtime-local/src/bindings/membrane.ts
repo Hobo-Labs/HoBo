@@ -14,10 +14,7 @@
  * No control-plane event is emitted per activation (ADR-0158 §5): the
  * membrane has no event sink by construction. No provider SDK is imported.
  */
-import type {
-	CapabilityBinding,
-	ConnectivityImplementation,
-} from "@hobo/bindings";
+import type { CapabilityBinding } from "@hobo/bindings";
 import type { Queue } from "@hobo/core";
 import {
 	BindingAliasDuplicateError,
@@ -29,6 +26,7 @@ import {
 import {
 	type BindingRequestInput,
 	type ParsedBindingRequest,
+	type ParsedConnectivity,
 	parseBindingRequest,
 	type QueueOperation,
 } from "./parse-request.js";
@@ -37,10 +35,21 @@ import {
 export type BindingClient<Op extends QueueOperation = QueueOperation> =
 	Readonly<Pick<Queue, Op>>;
 
+/**
+ * Honest host-side erasure of {@link BindingClient}: the component host
+ * cannot know which operations a given alias was activated with, so a
+ * handler sees every member as optional. Precise per-alias narrowing lives
+ * on {@link ActivatedBindings} (the membrane's `activate()` result).
+ */
+export type ErasedBindingClient = Readonly<Partial<Queue>>;
+
+/** `ctx.bindings` as the component host stores and exposes it. */
+export type ErasedBindings = Readonly<Record<string, ErasedBindingClient>>;
+
 export interface BindingEngineInput {
 	readonly alias: string;
 	readonly binding: CapabilityBinding;
-	readonly connectivity: ConnectivityImplementation;
+	readonly connectivity: ParsedConnectivity;
 	readonly operations: readonly QueueOperation[];
 }
 

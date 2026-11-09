@@ -7,18 +7,18 @@ import { queue as queueResource } from "@hobo/bindles";
 import {
 	type ComponentHostEvent,
 	capability,
+	type DeploymentPhase,
 	type JsonValue,
 	parseIdempotencyKey,
 	parseQueueName,
-	type Queue,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import {
 	BINDING_ERROR_CODES,
 	BindingAliasDuplicateError,
-	BindingError,
 	BindingEngineUnavailableError,
+	type BindingError,
 	BindingGranularityError,
 	BindingOperationUnknownError,
 	BindingProjectionError,
@@ -27,8 +27,10 @@ import {
 	createBindingsMembrane,
 	createLocalQueueEngine,
 	createRuntimeLocalComponentHost,
+	type ErasedBindings,
 	type LocalBindingEngine,
 	parseBindingRequest,
+	type ParsedBindingRequest,
 } from "../src/index.js";
 import { createRuntimeLocalQueueClock } from "../src/replay.js";
 
@@ -225,6 +227,65 @@ describe("ctx.bindings membrane (ADR-0158 init phase)", () => {
 		).toThrow(BindingRequestError);
 	});
 
+	describe("parser runtime soundness (malformed values -> BindingRequestError)", () => {
+		const cases: Array<[string, () => ParsedBindingRequest]> = [
+			// @ts-expect-error null alias is not a string
+			["null alias", () => parseBindingRequest({ ...request(), alias: null })],
+			// @ts-expect-error undefined alias is not a string
+			[
+				"undefined alias",
+				() => parseBindingRequest({ ...request(), alias: undefined }),
+			],
+			[
+				"null operations",
+				// @ts-expect-error null operations is not an array
+				() => parseBindingRequest({ ...request(), operations: null }),
+			],
+			[
+				"null allow",
+				// @ts-expect-error null allow is not an array
+				() => parseBindingRequest({ ...request(), allow: null }),
+			],
+			[
+				"null connectivity",
+				// @ts-expect-error null connectivity is not an object
+				() => parseBindingRequest({ ...request(), connectivity: null }),
+			],
+			[
+				"connectivity with unknown projection",
+				() =>
+					parseBindingRequest({
+						...request(),
+						// @ts-expect-error projection outside the closed set
+						connectivity: { ...connectivity, projection: "carrier-pigeon" },
+					}),
+			],
+			[
+				"connectivity with non-array consumesBindingProfiles",
+				() =>
+					parseBindingRequest({
+						...request(),
+						// @ts-expect-error consumesBindingProfiles must be an array
+						connectivity: { ...connectivity, consumesBindingProfiles: null },
+					}),
+			],
+			[
+				"non-string operation entry",
+				() =>
+					parseBindingRequest({
+						...request(),
+						// @ts-expect-error entries must be strings
+						operations: [null],
+					}),
+			],
+		];
+		for (const [name, run] of cases) {
+			it(`rejects ${name}`, () => {
+				expect(run).toThrow(BindingRequestError);
+			});
+		}
+	});
+
 	it("reports an engine-surface gap as unknown, distinct from granularity", async () => {
 		const { membrane } = setup((engine) => ({
 			...engine,
@@ -333,7 +394,7 @@ describe("component host activation seam", () => {
 	}
 
 	interface ObservedHandlerCtx {
-		phase?: string;
+		phase?: DeploymentPhase;
 		hasEnqueue?: boolean;
 	}
 	const seen: ObservedHandlerCtx = {};
@@ -346,10 +407,7 @@ describe("component host activation seam", () => {
 				// SAFETY: ComponentExport takes JsonValue args; the host passes (request, ctx).
 				handle: (async (
 					_request: JsonValue,
-					ctx: {
-						phase: string;
-						bindings: Record<string, { enqueue?: Queue["enqueue"] }>;
-					},
+					ctx: { phase: DeploymentPhase; bindings: ErasedBindings },
 				) => {
 					seen.phase = ctx.phase;
 					seen.hasEnqueue = ctx.bindings.jobs?.enqueue !== undefined;

@@ -5,6 +5,7 @@ import {
 	parseCapabilityBinding,
 	parseSecretRef,
 } from "@hobo/bindings";
+import { isJsonArray, isJsonObject, isJsonString } from "../json.js";
 import { BindingRequestError } from "./errors.js";
 
 /**
@@ -40,9 +41,32 @@ export interface ParsedBindingRequest {
 	readonly parsed: true;
 	readonly alias: string;
 	readonly binding: CapabilityBinding;
-	readonly connectivity: ConnectivityImplementation;
+	readonly connectivity: ParsedConnectivity;
 	readonly allow: readonly string[];
 	readonly operations: readonly QueueOperation[];
+}
+
+/** The connectivity facts the membrane reads, parsed at this boundary. */
+export interface ParsedConnectivity {
+	readonly id: string;
+	readonly projection: ConnectivityImplementation["projection"];
+	readonly consumesBindingProfiles: readonly string[];
+}
+
+const PROJECTIONS: ReadonlySet<string> = new Set<
+	ConnectivityImplementation["projection"]
+>([
+	"provider-binding",
+	"environment-secret-ref",
+	"service-binding-files",
+	"wasi-config",
+	"in-process",
+]);
+
+function isProjection(
+	value: string,
+): value is ConnectivityImplementation["projection"] {
+	return PROJECTIONS.has(value);
 }
 
 const ALIAS = /^[A-Za-z][A-Za-z0-9_-]*$/u;
@@ -57,10 +81,13 @@ function isQueueOperation(value: string): value is QueueOperation {
 	return OPERATION_SET.has(value);
 }
 
-function stringList(values: readonly string[], field: string): string[] {
+function stringList<T>(values: T, field: string): string[] {
+	if (!isJsonArray(values)) {
+		throw new BindingRequestError(`${field} must be an array of strings`);
+	}
 	const out = new Set<string>();
 	for (const item of values) {
-		if (item.length === 0) {
+		if (!isJsonString(item) || item.length === 0) {
 			throw new BindingRequestError(`${field} must hold non-empty strings`);
 		}
 		out.add(item);
@@ -68,17 +95,52 @@ function stringList(values: readonly string[], field: string): string[] {
 	return [...out].sort();
 }
 
+function parseConnectivity<T>(raw: T, alias: string): ParsedConnectivity {
+	if (!isJsonObject(raw)) {
+		throw new BindingRequestError(
+			`alias "${alias}": connectivity must be an object`,
+		);
+	}
+	const { id, projection } = raw;
+	if (!isJsonString(id) || id.length === 0) {
+		throw new BindingRequestError(
+			`alias "${alias}": connectivity.id must be a non-empty string`,
+		);
+	}
+	if (!isJsonString(projection) || !isProjection(projection)) {
+		throw new BindingRequestError(
+			`alias "${alias}": connectivity.projection is not a known projection`,
+		);
+	}
+	return Object.freeze({
+		id,
+		projection,
+		consumesBindingProfiles: Object.freeze(
+			stringList(
+				raw.consumesBindingProfiles,
+				"connectivity.consumesBindingProfiles",
+			),
+		),
+	});
+}
+
 /**
- * Parse-don't-validate boundary for one activation request: slug alias
- * (reserved prototype keys refused), binding parsed by
- * `parseCapabilityBinding`, allow/operations de-duplicated and sorted, and
- * every requested operation a member of {@link QUEUE_OPERATIONS}.
+ * Parse-don't-validate boundary for one activation request. Every field is
+ * guarded at runtime (the input crosses a JS boundary regardless of its
+ * static type): slug alias (reserved prototype keys refused), binding parsed
+ * by `parseCapabilityBinding`, connectivity reduced to the parsed facts the
+ * membrane reads, allow/operations de-duplicated and sorted, and every
+ * requested operation a member of {@link QUEUE_OPERATIONS}. All failures are
+ * {@link BindingRequestError}.
  */
 export function parseBindingRequest(
 	raw: BindingRequestInput,
 ): ParsedBindingRequest {
+	if (!isJsonObject(raw)) {
+		throw new BindingRequestError("binding request must be an object");
+	}
 	const { alias } = raw;
-	if (!ALIAS.test(alias)) {
+	if (!isJsonString(alias) || !ALIAS.test(alias)) {
 		throw new BindingRequestError(
 			`binding alias must be a slug matching ${ALIAS.source}`,
 		);
@@ -95,6 +157,7 @@ export function parseBindingRequest(
 			error,
 		);
 	}
+	const connectivity = parseConnectivity(raw.connectivity, alias);
 	const operations: QueueOperation[] = [];
 	for (const op of stringList(raw.operations, "operations")) {
 		if (!isQueueOperation(op)) {
@@ -108,7 +171,7 @@ export function parseBindingRequest(
 		parsed: true as const,
 		alias,
 		binding,
-		connectivity: raw.connectivity,
+		connectivity,
 		allow: Object.freeze(stringList(raw.allow, "allow")),
 		operations: Object.freeze(operations),
 	});

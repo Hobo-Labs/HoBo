@@ -18,12 +18,15 @@ export type {
 	BindingClient,
 	BindingEngineInput,
 	BindingsMembrane,
+	ErasedBindingClient,
+	ErasedBindings,
 	LocalBindingEngine,
 } from "./bindings/membrane.js";
 export { createBindingsMembrane } from "./bindings/membrane.js";
 export type {
 	BindingRequestInput,
 	ParsedBindingRequest,
+	ParsedConnectivity,
 	QueueOperation,
 } from "./bindings/parse-request.js";
 export {
@@ -40,7 +43,6 @@ export type {
 } from "./capability/link-table.js";
 export { createCapabilityLinkTable } from "./capability/link-table.js";
 export {
-	type ComponentPhase,
 	createRuntimeLocalComponentHost,
 	HTTP_INCOMING_HANDLER,
 	type RuntimeLocalComponentHostOptions,
