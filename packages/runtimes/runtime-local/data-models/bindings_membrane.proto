@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package hobo.runtime_local.v1;
+
+// Boundary records for the ctx.bindings membrane (ADR-0157/0158). These are
+// the protobuf view of the serialized activation request/response the PACT
+// contract (contracts/bindings-membrane.pact.json) pins; the executable
+// TypeScript view lives in src/bindings/ (parse-request.ts, membrane.ts)
+// and must stay reconciled field-for-field. Constraints that protobuf
+// cannot express live in bindings_membrane.cue beside this file.
+
+enum BindingErrorCode {
+  BINDING_ERROR_CODE_UNSPECIFIED = 0;
+  BINDING_REQUEST_INVALID = 1;
+  BINDING_ALIAS_DUPLICATE = 2;
+  BINDING_PROJECTION_INVALID = 3;
+  BINDING_OPERATION_UNKNOWN = 4;
+  BINDING_GRANULARITY_CONTRADICTION = 5;
+  BINDING_ENGINE_UNAVAILABLE = 6;
+}
+
+// One alias activation as it crosses the host -> membrane boundary. The
+// resolved CapabilityBinding and connectivity implementation travel as
+// their own contracts (@hobo/bindings); only membrane-owned fields repeat
+// here.
+message BindingActivationRequest {
+  string alias = 1;
+  string binding_profile_ref = 2;
+  string connectivity_id = 3;
+  string connectivity_projection = 4;
+  repeated string allow = 5;
+  repeated string operations = 6;
+}
+
+// The narrowed client shape activated for one alias: exactly the requested
+// operations, no wider.
+message BindingClientShape {
+  string alias = 1;
+  repeated string operations = 2;
+}
+
+message BindingActivationResult {
+  oneof outcome {
+    BindingClientShape client = 1;
+    BindingErrorCode error_code = 2;
+  }
+}

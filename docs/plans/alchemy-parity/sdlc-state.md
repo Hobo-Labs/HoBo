@@ -174,6 +174,23 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
 - [ ] Codex council seat: auth 401 at decision time; retry seat at next
       council round.
 
+## Layer 03 status (2026-11-09)
+
+- Fix round 2 unit 3: executable PACT consumer test, `bindings_membrane`
+  proto/CUE, refreshed `.sdlc/report.json`, and a dev-only exact boundary
+  edge (`runtime-local -> bindles`, test-only producer fixtures) banked in
+  `@hobo/conformance` with refusal pins for runtime sightings and neighbours.
+- Serve-wiring commit pending: first full `@hobo/hobo` pre-commit gate ran
+  4813s under shared-machine load 27–41; 1673 passed / 23 failed, all 23
+  classified environmental (timeouts, load-deadline expiries, `openssl`
+  missing from PATH). Tight loops green with nix-store openssl on PATH and
+  `HOBO_TEST_TIMEOUT=180000`; retry at load trough. TypeScript (tsc), PACT
+  consumer/provider, and CUE gates for this layer are listed in
+  `.sdlc/report.json`.
+- L02 follow-ups before rebase: declare `binding.local-queue/v1` on the
+  queue product, move vocabulary downstack, relocate yards-dependent
+  provider-local tests consumer-side (boundary lint on PR #1778).
+
 ## Designer council
 
 ```yaml

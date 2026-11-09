@@ -357,6 +357,56 @@ describe("dev-only marker survives only a genuinely dev-only edge", () => {
 });
 
 /**
+ * runtime-local's membrane tests build requests from the real bindles
+ * authoring surface (producer-derived declaredAllow/stableId), so the package
+ * declares @hobo/bindles as a devDependency. That one exact edge is exempt
+ * only while dev-only: a runtime sighting withdraws the marker and both the
+ * adapter rule and the outward rule fire again. No neighbour is admitted.
+ */
+describe("runtime-local may use bindles authoring in tests only", () => {
+	const from = "packages/runtimes/runtime-local";
+	const to = "packages/bindles";
+
+	it("permits the dev-only edge", () => {
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to, dev: true })])
+				.errors,
+		).toEqual([]);
+	});
+
+	it("refuses the same edge as a runtime dependency", () => {
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
+		).toEqual(
+			expect.arrayContaining([
+				`adapters may import only core ports: ${from} -> ${to}`,
+				`dependency points outward: ${from} -> ${to}`,
+			]),
+		);
+	});
+
+	it("refuses it when a src/ sighting withdraws the dev marker", () => {
+		const merged = mergeWorkspaceEdges([
+			parseWorkspaceEdge({ from, to, dev: true }),
+			parseWorkspaceEdge({ from, to }),
+		]);
+		expect(validateBoundaryImports(merged).errors).not.toEqual([]);
+	});
+
+	it.each([
+		["packages/runtimes/runtime-local", "packages/yards"],
+		["packages/runtimes/runtime-oci", "packages/bindles"],
+		["packages/providers/provider-vercel", "packages/bindles"],
+	])("%s -> %s dev-only is still refused", (otherFrom, otherTo) => {
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({ from: otherFrom, to: otherTo, dev: true }),
+			]).errors,
+		).not.toEqual([]);
+	});
+});
+
+/**
  * C3 — the four manifest packages, pre-registered before they exist.
  *
  * Registering ahead of creation is deliberate: an unclassified workspace path

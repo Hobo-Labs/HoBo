@@ -331,6 +331,30 @@ function isDevOnlyTestHarnessEdge(edge: WorkspaceEdge): boolean {
 	return edge.dev === true && edge.to === "packages/contract-harness";
 }
 
+// Exact dev-only edges, narrower than ACCEPTED_ADAPTER_PACKAGE_EDGES: the
+// exemption applies only while every sighting of the pair is dev-only, so a
+// future src/ import withdraws the marker (mergeWorkspaceEdges) and the edge
+// fails closed again without touching this list.
+//
+// runtime-local's bindings-membrane tests (L03, ADR-0158) build activation
+// requests from the real bindles authoring surface —
+// `queue("jobs").allow("enqueue", "dequeue").toDescriptor()` — so the
+// declaredAllow grant and stableId under test come from the producer rather
+// than hand-copied strings. The same applies to the pre-existing link-table
+// and capability-grant fixture builders, which imported bindles undeclared
+// until the devDependency was declared honestly. No runtime import exists:
+// runtime-local src/ does not reference @hobo/bindles.
+const DEV_ONLY_ACCEPTED_ADAPTER_EDGES = new Set([
+	"packages/runtimes/runtime-local->packages/bindles",
+]);
+
+function isDevOnlyAcceptedAdapterEdge(edge: WorkspaceEdge): boolean {
+	return (
+		edge.dev === true &&
+		DEV_ONLY_ACCEPTED_ADAPTER_EDGES.has(`${edge.from}->${edge.to}`)
+	);
+}
+
 function isAcceptedAdapterPackageEdge(from: string, to: string): boolean {
 	return (
 		ACCEPTED_ADAPTER_PACKAGE_EDGES.has(`${from}->${to}`) ||
@@ -524,6 +548,7 @@ export function validateBoundaryImports(
 			edge.from !== edge.to &&
 			edge.to !== "packages/conformance" &&
 			!isDevOnlyTestHarnessEdge(edge) &&
+			!isDevOnlyAcceptedAdapterEdge(edge) &&
 			!isAcceptedAdapterPackageEdge(edge.from, edge.to)
 		) {
 			errors.push(
@@ -534,6 +559,7 @@ export function validateBoundaryImports(
 		if (
 			to.layer > from.layer &&
 			edge.to !== "packages/conformance" &&
+			!isDevOnlyAcceptedAdapterEdge(edge) &&
 			!isAcceptedAdapterPackageEdge(edge.from, edge.to)
 		) {
 			errors.push(`dependency points outward: ${edge.from} -> ${edge.to}`);
