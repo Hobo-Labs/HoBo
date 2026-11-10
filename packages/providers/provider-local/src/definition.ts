@@ -112,7 +112,20 @@ export type LocalDefinitionOverrides = {
 	readonly evidenceExpiresAtMs?: number;
 	/** True only after the composition verified station-local evidence. */
 	readonly evidenceSignatureValid?: boolean;
+	/**
+	 * True only after the composition verified a secret-custody path on
+	 * this station. Defaults false: no custody/locator engine is traced
+	 * in `@hobo/runtime-local` (see `LOCAL_ENGINE_GAPS`).
+	 */
 	readonly secretCustodyAvailable?: boolean;
+	/**
+	 * True only after the composition wired an executor that dispatches
+	 * on the local `executorRef` values. Defaults false: no executor
+	 * dispatches on `executor.runtime-local.*` yet (see ADR honest
+	 * scope), so an `executorRef` string alone must not pass selection's
+	 * registered-driver gate.
+	 */
+	readonly driverRegistered?: boolean;
 	/** `pass` only after a conformance run against the local engines. */
 	readonly conformance?: ProfileImplementation["conformance"];
 };
@@ -403,7 +416,9 @@ function createLocalDefinition(
 			supportsRevocation: false,
 			// The operator's own machine. HoBo sponsors nothing.
 			sponsorExposureMinorUnits: 0,
-			secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,
+			// False until a composition verifies a custody path: the
+			// secret-locator engine this would stand on is a named gap.
+			secretCustodyAvailable: overrides.secretCustodyAvailable ?? false,
 		},
 	};
 }
@@ -426,7 +441,12 @@ export function localCandidates(
 	overrides: LocalDefinitionOverrides = {},
 ): readonly SelectionCandidate[] {
 	return Object.freeze(
-		createLocalDefinitions(overrides).map(semanticsToSelectionCandidate),
+		createLocalDefinitions(overrides).map((definition) =>
+			semanticsToSelectionCandidate(
+				definition,
+				overrides.driverRegistered ?? false,
+			),
+		),
 	);
 }
 

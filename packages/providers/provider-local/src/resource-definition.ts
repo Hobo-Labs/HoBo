@@ -93,16 +93,22 @@ export type LocalResourceDefinition = {
  * The same projection `@hobo/cloud` performs, kept here so this package can
  * be selected against without the catalog in the loop.
  * Source of the semantics: `toSelectionCandidate` in
- * `packages/cloud/src/registry/resource-definition-vnext.ts` (registry
- * semantics: `hasRegisteredDriver` is "executorRef nonempty"). Provider
+ * `packages/cloud/src/registry/resource-definition-vnext.ts`. Provider
  * packages do not depend on `@hobo/cloud` (every other provider keeps its
  * own copy for the same reason); keep this in step with the registry.
- * `hasRegisteredDriver` follows the executor reference, as it does there:
- * for local products the executor is the `@hobo/runtime-local` engine the
- * ref names, never a driver in this package.
+ *
+ * One deliberate divergence: the registry derives `hasRegisteredDriver`
+ * from a non-empty `executorRef`, which is sound there because cloud
+ * executors dispatch on those refs. No executor dispatches on
+ * `executor.runtime-local.*` refs yet (ADR honest scope), so deriving the
+ * flag from the string would pass selection's registered-driver gate on a
+ * name alone. Here the flag is explicit and defaults false; a composition
+ * that wires local dispatch passes true (see `driverRegistered` in
+ * `LocalDefinitionOverrides`).
  */
 export function semanticsToSelectionCandidate(
 	definition: LocalResourceDefinition,
+	hasRegisteredDriver = false,
 ): SelectionCandidate {
 	const semantics = definition.semantics;
 	return {
@@ -126,7 +132,7 @@ export function semanticsToSelectionCandidate(
 		supportsRotation: semantics.supportsRotation,
 		supportsRevocation: semantics.supportsRevocation,
 		sponsorExposureMinorUnits: semantics.sponsorExposureMinorUnits,
-		hasRegisteredDriver: semantics.executorRef.length > 0,
+		hasRegisteredDriver,
 		secretCustodyAvailable: semantics.secretCustodyAvailable,
 	};
 }

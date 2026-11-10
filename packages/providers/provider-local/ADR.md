@@ -58,6 +58,13 @@ stops at selection. `createLocalDefinitions` produces records the catalog
 can register and selection can gate on, but no executor dispatches on the
 local `executorRef` values yet (see `packages/hobo/src/first-party-catalog.ts`
 and `packages/hobo/src/recipe-plane.ts`, which only project and select).
+Consistently, the candidate projection does not derive
+`hasRegisteredDriver` from the non-empty `executorRef` string (the cloud
+registry derivation, sound only where executors dispatch on refs): it
+defaults false, as does `secretCustodyAvailable` (no custody/locator
+engine is traced; that absence is a `LOCAL_ENGINE_GAPS` entry). A
+composition that wires dispatch and verifies custody injects both through
+`LocalDefinitionOverrides`.
 Wiring the camp machinery to realize a selected local definition — and its
 zero-orphan `down` — is later engine work in `@hobo/runtime-local` and the
 composition root, not a declaration edit.

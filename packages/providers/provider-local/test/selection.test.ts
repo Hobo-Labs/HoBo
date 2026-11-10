@@ -37,11 +37,18 @@ const localPolicy: TrustPolicy = {
 	creatorAuthorityAfterClaim: "must-be-absent",
 };
 
-/** What a station that traced the engines today would inject. */
+/**
+ * What a station that traced the engines today would inject: verified
+ * evidence, a wired dispatching executor, and a verified custody path.
+ * The last two default false — an `executorRef` string is not a driver,
+ * and no custody engine is traced — so a winner requires all three.
+ */
 const STATION_EVIDENCE = {
 	evidenceSignatureValid: true,
 	evidenceExpiresAtMs: NOW + 30 * 24 * 60 * 60 * 1000,
 	conformance: "pass",
+	driverRegistered: true,
+	secretCustodyAvailable: true,
 } as const;
 
 function selectFor(profileId: string, candidates = stationCandidates()) {
@@ -125,7 +132,43 @@ describe("composed selection on yard:local", () => {
 			result.rejections.some(
 				(rejection) =>
 					rejection.definitionId === "local.in-memory-queue/v1" &&
-					rejection.code === "CONFORMANCE_FAILED",
+					rejection.code === "NO_REGISTERED_DRIVER",
+			),
+		).toBe(true);
+	});
+
+	it("refuses evidenced candidates with no registered driver or custody", () => {
+		// Evidence alone must not win: with no wired executor the gate is
+		// NO_REGISTERED_DRIVER, and with a driver but no verified custody
+		// path it is SECRET_CUSTODY_UNAVAILABLE.
+		const evidenceOnly = {
+			evidenceSignatureValid: STATION_EVIDENCE.evidenceSignatureValid,
+			evidenceExpiresAtMs: STATION_EVIDENCE.evidenceExpiresAtMs,
+			conformance: STATION_EVIDENCE.conformance,
+		};
+		const noDriver = selectFor(
+			capability.queue.atLeastOnce,
+			localCandidates(evidenceOnly),
+		);
+		expect(noDriver.winner).toBeUndefined();
+		expect(
+			noDriver.rejections.some(
+				(rejection) =>
+					rejection.definitionId === "local.in-memory-queue/v1" &&
+					rejection.code === "NO_REGISTERED_DRIVER",
+			),
+		).toBe(true);
+
+		const noCustody = selectFor(
+			capability.queue.atLeastOnce,
+			localCandidates({ ...evidenceOnly, driverRegistered: true }),
+		);
+		expect(noCustody.winner).toBeUndefined();
+		expect(
+			noCustody.rejections.some(
+				(rejection) =>
+					rejection.definitionId === "local.in-memory-queue/v1" &&
+					rejection.code === "SECRET_CUSTODY_UNAVAILABLE",
 			),
 		).toBe(true);
 	});

@@ -167,15 +167,28 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
   Gates (coordinator re-run): `@hobo/provider-local` 17/17,
   `@hobo/hobo` first-party-catalog 29/29, lockfile +22 lines vs base.
   Output: `@hobo/provider-local` definitions-only package (4 engine-traced
-  products claimed, rest as `LOCAL_ENGINE_GAPS`); composed selection picks
-  local winners only with station-injected evidence; shipped constants
-  fail closed. Honest scope: chain stops at selection — no local
+  products claimed, rest as `LOCAL_ENGINE_GAPS`); selection over the
+  isolated local candidates picks local winners only with station-injected
+  evidence; shipped constants fail closed in the composed catalog.
+  Selecting a local winner against the full composed catalog (cloud
+  candidates included) is a Matching/yard-scoping question, not proven by
+  this layer. Honest scope: chain stops at selection — no local
   apply/down executor yet (later engine work, recorded in package ADR).
   Council fix round (2026-11-09, PR #1778): seed-denominator tests moved
   to the `@hobo/hobo` catalog test (adapter may not depend on
   `@hobo/yards`); gap records are generated protobuf types;
   in-process worker claims no wasm runtime; local conformance proof
   deferred to L03 (see `plan.md`).
+  Merge council round (2026-11-10, PR #1778): FIX-FIRST — README L2
+  label + stale seed-test location corrected; `hasRegisteredDriver` and
+  `secretCustodyAvailable` no longer default true (no dispatching
+  executor, no traced custody engine) — both are composition-injected
+  overrides now, with gate-order tests. Gates re-run at the fix head:
+  `@hobo/provider-local` 16/16, `@hobo/hobo` first-party-catalog 33/33
+  (the 17/29 counts above predate the 2026-11-09 round; superseded).
+  Decision: `binding.local-queue/v1` declaration on the queue product
+  lands atomically in L03 with its vocabulary registration, not in this
+  layer — main never carries a declared binding profile with no vocab.
 - L03–L12: not started; owner-map + Phase-0 decisions in `plan.md` amendment.
 
 ## Open gates

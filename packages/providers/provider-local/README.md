@@ -6,13 +6,15 @@ seeded `yard:local` products that have a real engine in
 `@hobo/runtime-local`, so a composed local deploy can *select* local
 products with no cloud account, key, or call in reach.
 
-**Local L2 definitions: 4/9 seed products** (6/11 seed profile rows).
+**Local definitions (not L2-live): 4/9 seed products** (6/11 seed profile rows).
 
 The denominator is the localhost seed in `@hobo/yards`
 (`seedLocalhostYard`, ADR-0157) with every host capability present: nine
-distinct `local:*` products over eleven profile rows. `test/definition.test.ts`
-derives both sides from the seed itself — claimed products plus
-`LOCAL_ENGINE_GAPS` must equal the seed exactly.
+distinct `local:*` products over eleven profile rows. The seed partition
+is asserted in `@hobo/hobo`'s `test/first-party-catalog.test.ts` — claimed
+products plus `LOCAL_ENGINE_GAPS` must equal the seed exactly. It lives
+there, not in this package's tests, because an adapter package may not
+depend on `@hobo/yards`.
 
 ## Claimed (engine traced in `@hobo/runtime-local`, 2026-11-08)
 
@@ -46,6 +48,13 @@ never claimed.
   evidence is injected by a composition that verified it, through
   `createLocalDefinitions(overrides)`. Until then selection refuses these
   products, which is the point.
+- **No registered driver, no secret custody — by default.** No executor
+  dispatches on `executor.runtime-local.*` refs yet and no custody/locator
+  engine is traced, so the candidate projection defaults
+  `hasRegisteredDriver` and `secretCustodyAvailable` to false rather than
+  deriving either from an `executorRef` string. A composition that wires
+  dispatch and verifies custody injects `driverRegistered: true` and
+  `secretCustodyAvailable: true` through the same overrides seam.
 - **No claim ceremony, no `replace`.** The station operator already owns
   local resources (`claimActionCount: 0`); a stack replaces by
   delete+create. No secret material is minted anywhere in this package.
