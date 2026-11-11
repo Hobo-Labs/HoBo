@@ -42,12 +42,18 @@ never claimed.
   single local engine owner is `@hobo/runtime-local`. `executorRef` values
   name those engines.
 - **Not L2-live.** Nothing here ran the six lifecycle cases against real
-  local processes. Conformance refs end `@engine-traced@2026-11-08` and the
+  local processes; that conformance proof is deferred to L03 (see
+  `docs/plans/alchemy-parity/plan.md`). Conformance refs end
+  `@engine-traced@2026-11-08` and the
   shipped constants carry `conformance: "unknown"`,
   `evidenceSignatureValid: false`, and no evidence expiry — station-local
   evidence is injected by a composition that verified it, through
   `createLocalDefinitions(overrides)`. Until then selection refuses these
-  products, which is the point.
+  products, which is the point. Even with evidence, driver, and custody
+  injected, a local winner also needs a trust policy whose
+  `minimumProviderClass` admits `experimental` (the shipped
+  `providerClass`); the default policy floor (`verified-emerging`)
+  refuses with `PROVIDER_MATURITY_DENIED`.
 - **No registered driver, no secret custody — by default.** No executor
   dispatches on `executor.runtime-local.*` refs yet and no custody/locator
   engine is traced, so the candidate projection defaults

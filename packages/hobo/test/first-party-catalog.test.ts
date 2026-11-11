@@ -38,6 +38,7 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 } from "@hobo/capability-profiles";
+import { toSelectionCandidate } from "@hobo/cloud";
 import { capability } from "@hobo/core";
 import {
 	LOCAL_DEFINITIONS,
@@ -76,6 +77,7 @@ const SEMANTICS_ONLY_IDS = new Set(
 		TTL_SH_RESOURCE_DEFINITION,
 		...NETLIFY_DEFINITIONS,
 		...VERCEL_SPONSORED_DEFINITIONS,
+		...LOCAL_DEFINITIONS,
 	]
 		.filter((declared) => !("features" in declared))
 		.map((declared) => declared.id),
@@ -405,6 +407,12 @@ describe("local yard definitions (consumer side of @hobo/provider-local)", () =>
 			(candidate) => candidate.providerId === "local",
 		);
 		expect(shipped).toHaveLength(4);
+		// No executor dispatches on executor.runtime-local.* and no
+		// custody engine is traced, so neither gate boolean may ship true.
+		for (const candidate of shipped) {
+			expect(candidate.hasRegisteredDriver).toBe(false);
+			expect(candidate.secretCustodyAvailable).toBe(false);
+		}
 		for (const profileId of [
 			capability.api.http,
 			capability.data.sqlite,
@@ -416,11 +424,31 @@ describe("local yard definitions (consumer side of @hobo/provider-local)", () =>
 		}
 	});
 
+	it("keeps the driver gate closed in the cloud registry projection", () => {
+		// recipe-plane's projectCatalog and the planner's
+		// matchCapabilityRequirement both select over @hobo/cloud's
+		// toSelectionCandidate. The local definitions declare
+		// driverRegistered: false in their semantics, so that shared
+		// projection must not derive a registered driver from the
+		// executor.runtime-local.* executorRef string either.
+		const local = FIRST_PARTY_DEFINITIONS.filter(
+			(definition) => definition.providerId === "local",
+		);
+		expect(local).toHaveLength(4);
+		for (const definition of local) {
+			const candidate = toSelectionCandidate(definition);
+			expect(candidate?.hasRegisteredDriver).toBe(false);
+			expect(candidate?.secretCustodyAvailable).toBe(false);
+		}
+	});
+
 	it("selects a local winner once the station injects evidence", () => {
 		const injected = localCandidates({
 			evidenceSignatureValid: true,
 			evidenceExpiresAtMs: NOW + 30 * 24 * 60 * 60 * 1000,
 			conformance: "pass",
+			driverRegistered: true,
+			secretCustodyAvailable: true,
 		});
 		const expected = [
 			[capability.api.http, "local.node-http-server/v1"],

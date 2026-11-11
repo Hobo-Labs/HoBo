@@ -159,7 +159,9 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
   typecheck, branch `agent:check` 11/11, `@hobo/conformance` 496/496.
   Output: `providerParity()` + `providerProfileParity()` emitting only
   `P0`/`L1-DECLARED` with denominators; competitor capture refreshed.
-  Remaining I1 items by council re-scope: draft proof → L02; cred-gated
+  Remaining I1 items by council re-scope: draft proof → L02 (it became
+  the L02 local conformance proof, since deferred to L03 — see the L02
+  entry below and `plan.md`); cred-gated
   live-lane spec → fallback layers 09/10.
 - **L02 local-yard — implemented + council-reviewed (2026-11-08).** Seats:
   claude/opencode/muse implemented, kimi FAIL → claude fix round → cursor
@@ -189,6 +191,15 @@ Fallback (after L2/L3 green; cred-gated; never the getting-started default):
   Decision: `binding.local-queue/v1` declaration on the queue product
   lands atomically in L03 with its vocabulary registration, not in this
   layer — main never carries a declared binding profile with no vocab.
+  Council R3 round (2026-11-10, PR #1778): the driver fact moved into
+  the semantics (`driverRegistered`, honored by the cloud registry,
+  catalog, and provider-local projections alike) so no composed path
+  derives it from the `executorRef` string; seed-product grammar in
+  `deterministicLocalResourceName` narrowed to the CUE pattern; local
+  entries join the derived-legacy catalog assertions; trust-policy
+  floor for a local winner documented. Gates re-run at the R3 fix
+  head: `@hobo/provider-local` 17/17, `@hobo/hobo`
+  first-party-catalog 34/34 (superseding the 16/33 counts above).
 - L03–L12: not started; owner-map + Phase-0 decisions in `plan.md` amendment.
 
 ## Open gates

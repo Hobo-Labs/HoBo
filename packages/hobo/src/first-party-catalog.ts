@@ -177,9 +177,10 @@ export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinitionVNext[] =
 			...NETLIFY_DEFINITIONS.map(toResourceDefinition),
 			...VERCEL_SPONSORED_DEFINITIONS.map(toResourceDefinition),
 			// The localhost Yard's engine-backed products. Registration makes
-			// them visible to composed selection on `yard:local`; their
-			// shipped evidence fields fail closed until a station supplies
-			// evidence, exactly as for every other entry here.
+			// them visible to composed selection on `yard:local`; unlike the
+			// claimable cloud entries above (which default
+			// `evidenceSignatureValid: true`), their shipped evidence fields
+			// fail closed until a station supplies evidence.
 			...LOCAL_DEFINITIONS.map(toResourceDefinition),
 		].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
 	);
@@ -193,7 +194,10 @@ export const FIRST_PARTY_CANDIDATES: readonly SelectionCandidate[] =
 				providerId: definition.providerId,
 				port: definition.port,
 				// The projection reads only the semantics block, and both sides
-				// took that block from the same provider declaration.
+				// took that block from the same provider declaration. A
+				// provider whose executorRef names an engine no executor
+				// dispatches on yet declares `driverRegistered: false` in
+				// that block, and the projection honors it.
 				// SAFETY: assertion required at this I/O or test boundary.
 				semantics: definition.semantics as never,
 			}),

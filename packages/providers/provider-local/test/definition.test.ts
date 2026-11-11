@@ -135,4 +135,16 @@ describe("deterministic physical naming", () => {
 		).toThrow(TypeError);
 		expect(() => deterministicLocalResourceName("", "jobs")).toThrow(TypeError);
 	});
+
+	it("refuses a product slug outside the CUE seed-product grammar", () => {
+		// #LocalSeedProductId and the physical-name pattern allow only
+		// [a-z0-9-] in the product segment; "." and "_" are logical-id
+		// characters, not product characters.
+		expect(() =>
+			deterministicLocalResourceName("local:my.queue", "jobs"),
+		).toThrow(TypeError);
+		expect(() =>
+			deterministicLocalResourceName("local:my_queue", "jobs"),
+		).toThrow(TypeError);
+	});
 });

@@ -59,6 +59,8 @@ export type ResourceDefinitionSemanticsData = {
 	readonly claimStrategyRef: string;
 	readonly compilerRef: string;
 	readonly executorRef: string;
+	/** Mirrors the registry semantics; absent derives from `executorRef`. */
+	readonly driverRegistered?: boolean;
 	readonly permissionProfileRef: string;
 	readonly trustEvidenceRef: string;
 	readonly sourceEvidenceRefs: readonly string[];
@@ -120,7 +122,8 @@ export function semanticsToSelectionCandidate(
 		supportsRotation: semantics.supportsRotation,
 		supportsRevocation: semantics.supportsRevocation,
 		sponsorExposureMinorUnits: semantics.sponsorExposureMinorUnits,
-		hasRegisteredDriver: semantics.executorRef.length > 0,
+		hasRegisteredDriver:
+			semantics.driverRegistered ?? semantics.executorRef.length > 0,
 		secretCustodyAvailable: semantics.secretCustodyAvailable,
 	};
 }

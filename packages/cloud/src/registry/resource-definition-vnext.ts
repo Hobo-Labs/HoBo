@@ -57,6 +57,14 @@ export type ResourceDefinitionSemantics = {
 	readonly claimStrategyRef: string;
 	readonly compilerRef: string;
 	readonly executorRef: string;
+	/**
+	 * Explicit registered-driver fact. Absent means "derive from a
+	 * non-empty `executorRef`", which is sound only where an executor
+	 * dispatches on those refs. A provider whose refs name an engine no
+	 * executor dispatches on yet declares `false` so the string alone
+	 * cannot pass selection's registered-driver gate.
+	 */
+	readonly driverRegistered?: boolean;
 	readonly permissionProfileRef: string;
 	readonly trustEvidenceRef: string;
 	readonly sourceEvidenceRefs: readonly string[];
@@ -181,9 +189,19 @@ export function toSelectionCandidate(
 		supportsRotation: semantics.supportsRotation,
 		supportsRevocation: semantics.supportsRevocation,
 		sponsorExposureMinorUnits: semantics.sponsorExposureMinorUnits,
-		hasRegisteredDriver: semantics.executorRef.length > 0,
+		hasRegisteredDriver:
+			semantics.driverRegistered ?? semantics.executorRef.length > 0,
 		secretCustodyAvailable: semantics.secretCustodyAvailable,
 	};
+}
+
+// The one structured-capability shape that is a list. A named predicate
+// (not Array.isArray inline) so the false branch narrows the readonly
+// list out of the union.
+function isStringList(
+	value: boolean | number | string | readonly string[],
+): value is readonly string[] {
+	return Array.isArray(value);
 }
 
 /**
@@ -216,6 +234,7 @@ export function semanticsDigestInput(
 		claimStrategyRef: semantics.claimStrategyRef,
 		compilerRef: semantics.compilerRef,
 		executorRef: semantics.executorRef,
+		driverRegistered: semantics.driverRegistered ?? null,
 		trustEvidenceRef: semantics.trustEvidenceRef,
 		providerClass: semantics.providerClass,
 		evidenceExpiresAtMs: semantics.evidenceExpiresAtMs ?? null,
@@ -232,10 +251,9 @@ export function semanticsDigestInput(
 		structuredCapabilities: Object.fromEntries(
 			Object.entries(semantics.structuredCapabilities)
 				.sort(([a], [b]) => a.localeCompare(b))
-				.map(([key, value]): [string, JsonValue] => [
-					key,
-					typeof value === "object" ? [...value] : value,
-				]),
+				.map(([key, value]): [string, JsonValue] =>
+					isStringList(value) ? [key, [...value]] : [key, value],
+				),
 		),
 	};
 }

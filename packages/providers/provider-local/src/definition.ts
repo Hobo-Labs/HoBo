@@ -174,6 +174,9 @@ export const LOCAL_ENGINE_GAPS: readonly LocalEngineGap[] = Object.freeze([
 ]);
 
 const LOGICAL_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/u;
+// The product segment follows the CUE seed-product grammar
+// (#LocalSeedProductId), which is narrower than a logical id: no "." or "_".
+const SEED_PRODUCT_PATTERN = /^[a-z0-9][a-z0-9-]*$/u;
 
 /**
  * The deterministic physical name for a local resource.
@@ -191,7 +194,7 @@ export function deterministicLocalResourceName(
 	const product = seedProductId.startsWith("local:")
 		? seedProductId.slice("local:".length)
 		: "";
-	if (!LOGICAL_ID_PATTERN.test(product)) {
+	if (!SEED_PRODUCT_PATTERN.test(product)) {
 		throw new TypeError(
 			`seed product id must look like local:<slug> (got ${JSON.stringify(seedProductId)})`,
 		);
@@ -384,6 +387,10 @@ function createLocalDefinition(
 			claimStrategyRef: LOCAL_CLAIM_STRATEGY_REF,
 			compilerRef: LOCAL_COMPILER_REF,
 			executorRef: product.executorRef,
+			// Explicit in the semantics so every projection (this package's,
+			// the catalog's, and the cloud registry's) reads the same fact
+			// instead of deriving it from the executorRef string.
+			driverRegistered: overrides.driverRegistered ?? false,
 			permissionProfileRef: LOCAL_PERMISSION_PROFILE_REF,
 			trustEvidenceRef: LOCAL_TRUST_EVIDENCE_REF,
 			sourceEvidenceRefs: LOCAL_SOURCE_EVIDENCE_REFS,
@@ -441,12 +448,7 @@ export function localCandidates(
 	overrides: LocalDefinitionOverrides = {},
 ): readonly SelectionCandidate[] {
 	return Object.freeze(
-		createLocalDefinitions(overrides).map((definition) =>
-			semanticsToSelectionCandidate(
-				definition,
-				overrides.driverRegistered ?? false,
-			),
-		),
+		createLocalDefinitions(overrides).map(semanticsToSelectionCandidate),
 	);
 }
 

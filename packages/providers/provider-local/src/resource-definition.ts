@@ -59,6 +59,8 @@ export type LocalResourceSemantics = {
 	readonly claimStrategyRef: string;
 	readonly compilerRef: string;
 	readonly executorRef: string;
+	/** Mirrors the registry semantics: explicit, never derived here. */
+	readonly driverRegistered: boolean;
 	readonly permissionProfileRef: string;
 	readonly trustEvidenceRef: string;
 	readonly sourceEvidenceRefs: readonly string[];
@@ -97,18 +99,17 @@ export type LocalResourceDefinition = {
  * packages do not depend on `@hobo/cloud` (every other provider keeps its
  * own copy for the same reason); keep this in step with the registry.
  *
- * One deliberate divergence: the registry derives `hasRegisteredDriver`
- * from a non-empty `executorRef`, which is sound there because cloud
- * executors dispatch on those refs. No executor dispatches on
- * `executor.runtime-local.*` refs yet (ADR honest scope), so deriving the
- * flag from the string would pass selection's registered-driver gate on a
- * name alone. Here the flag is explicit and defaults false; a composition
- * that wires local dispatch passes true (see `driverRegistered` in
+ * `hasRegisteredDriver` reads the explicit `driverRegistered` semantics
+ * fact, as the registry projection does. The registry only derives the
+ * flag from a non-empty `executorRef` when the fact is absent, which is
+ * sound there because cloud executors dispatch on those refs. No executor
+ * dispatches on `executor.runtime-local.*` refs yet (ADR honest scope),
+ * so these semantics declare the fact false; a composition that wires
+ * local dispatch injects true (see `driverRegistered` in
  * `LocalDefinitionOverrides`).
  */
 export function semanticsToSelectionCandidate(
 	definition: LocalResourceDefinition,
-	hasRegisteredDriver = false,
 ): SelectionCandidate {
 	const semantics = definition.semantics;
 	return {
@@ -132,7 +133,7 @@ export function semanticsToSelectionCandidate(
 		supportsRotation: semantics.supportsRotation,
 		supportsRevocation: semantics.supportsRevocation,
 		sponsorExposureMinorUnits: semantics.sponsorExposureMinorUnits,
-		hasRegisteredDriver,
+		hasRegisteredDriver: semantics.driverRegistered,
 		secretCustodyAvailable: semantics.secretCustodyAvailable,
 	};
 }

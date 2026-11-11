@@ -58,13 +58,18 @@ stops at selection. `createLocalDefinitions` produces records the catalog
 can register and selection can gate on, but no executor dispatches on the
 local `executorRef` values yet (see `packages/hobo/src/first-party-catalog.ts`
 and `packages/hobo/src/recipe-plane.ts`, which only project and select).
-Consistently, the candidate projection does not derive
-`hasRegisteredDriver` from the non-empty `executorRef` string (the cloud
-registry derivation, sound only where executors dispatch on refs): it
-defaults false, as does `secretCustodyAvailable` (no custody/locator
+Consistently, no candidate projection derives
+`hasRegisteredDriver` from the non-empty `executorRef` string for these
+definitions (the cloud registry derivation, sound only where executors
+dispatch on refs): the semantics declare `driverRegistered: false`
+explicitly and every projection — this package's, the catalog's, and the
+cloud registry's (recipe-plane, profile matching) — honors it, as does
+`secretCustodyAvailable` defaulting false (no custody/locator
 engine is traced; that absence is a `LOCAL_ENGINE_GAPS` entry). A
 composition that wires dispatch and verifies custody injects both through
-`LocalDefinitionOverrides`.
+`LocalDefinitionOverrides`. A local winner additionally needs a trust
+policy admitting `providerClass: "experimental"`; the default policy
+floor refuses it (`PROVIDER_MATURITY_DENIED`).
 Wiring the camp machinery to realize a selected local definition — and its
 zero-orphan `down` — is later engine work in `@hobo/runtime-local` and the
 composition root, not a declaration edit.
@@ -73,7 +78,7 @@ composition root, not a declaration edit.
 
 `LocalDefinitionOverrides` lets a composition inject `evidenceSignatureValid`,
 `evidenceExpiresAtMs` and `conformance`. Every claimable provider
-(`provider-upstash`, `provider-netlify` `definition.ts`) exposes the same seam;
+(`provider-upstash` `definition.ts`, `provider-netlify` `definitions.ts`) exposes the same seam;
 here the defaults are stricter (`false` / `unknown`, where those default
 `true`). The caller is the station operator, who is trusted: it owns the
 machine these products run on. The override flag is **not** itself
