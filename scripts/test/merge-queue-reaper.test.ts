@@ -136,7 +136,7 @@ describe("the reaper run", () => {
 		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, [
-			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/11/cancel",
+			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/11/force-cancel",
 		]);
 		assert.match(
 			lines[0] ?? "",
