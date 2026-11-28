@@ -99,7 +99,7 @@ describe("main full gate workspace sharding", () => {
 		);
 		assert.match(
 			gate,
-			/!cancelled\(\) && needs\.agent-plugin-provenance\.result == 'success' &&\s+github\.ref == 'refs\/heads\/main' &&\s+needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
+			/!cancelled\(\) && needs\.agent-plugin-provenance\.result == 'success' &&\s+\(inputs\.route != 'boat' \|\| needs\.route\.outputs\.tier == 'boat'\) &&\s+github\.ref == 'refs\/heads\/main' &&\s+needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
 		);
 		const planStart = workflow.indexOf("  main-gate-plan:");
 		const plan = workflow.slice(planStart, gateStart);
