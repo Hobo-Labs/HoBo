@@ -62,6 +62,7 @@ const PROBE_RUNS_ON = new Set(["hobo", "hobo-trunk", "hobo-local-host"]);
  */
 const healthFile = "ci-health.yml";
 const supersessionFile = "pr-supersession.yml";
+const queueReaperFile = "merge-queue-reaper.yml";
 /** A manually dispatched, read-only identity observation on a hosted runner. */
 const hostingEvidenceFile = "hosting-evidence.yml";
 /** A manually dispatched, scoped Vercel credential observation. */
@@ -79,6 +80,7 @@ const allowedEnabled = new Set([
 	probeFile,
 	healthFile,
 	supersessionFile,
+	queueReaperFile,
 	hostingEvidenceFile,
 	vercelEvidenceFile,
 	...activeCiFiles,
@@ -200,7 +202,32 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 		errors.push(`${probeFile}: the probe must hold no permissions`);
 }
 
-/** The health monitor's workflow holds its one hosted job and nothing else. */
+const ROUTING_SLIP_PROBE_JOB = `  routing-slip-probe:
+    name: Routing slip transport
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: routing-slip-probe
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/routing-slip-probe.mts
+            scripts/ci/runner-routing.mts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Write, read back and delete refs/hobo/routing-slip-probe
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/ci/routing-slip-probe.mts --write`;
+
 function lintHealthWorkflow(errors: string[], text: string): void {
 	const lines = text.split("\n");
 	const jobsIndex = lines.indexOf("jobs:");
@@ -211,6 +238,15 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 		errors.push(`${healthFile}: the health monitor needs its ci-health job`);
 	for (const [position, start] of starts.entries()) {
 		const block = lines.slice(start, starts[position + 1] ?? lines.length);
+		if (lines[start] === "  routing-slip-probe:") {
+			const pinned = [...block];
+			while (pinned.length > 0 && pinned.at(-1)?.trim() === "") pinned.pop();
+			if (pinned.join("\n") !== ROUTING_SLIP_PROBE_JOB)
+				errors.push(
+					`${healthFile}:${start + 1}: the routing slip probe must run scripts/ci/routing-slip-probe.mts --write with its own token and contents: write, and nothing else`,
+				);
+			continue;
+		}
 		const runsOn = block
 			.map((line) => line.match(/^\s*runs-on:\s*(.*?)\s*$/)?.[1])
 			.find((value) => value !== undefined);
@@ -225,11 +261,11 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-const MERGE_GROUP_TRUNK_RUNS_ON =
-	"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
-
 const MERGE_GROUP_SCRIPTS_RUNS_ON =
-	"${{ github.event_name == 'merge_group' && 'agent37' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
+	"${{ github.event_name == 'merge_group' && needs.route.outputs.tier != 'github' && 'agent37' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
+
+const MERGE_GROUP_PAGES_RUNS_ON =
+	"${{ github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo') }}";
 
 const ROUTED_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
@@ -374,13 +410,8 @@ function isAlwaysHostedJob(
 	jobLine: string,
 	block: readonly string[],
 	runsOn: string | undefined,
-	file = "",
 ): boolean {
-	const gateRunsOn =
-		runsOn === HOSTED_RUNS_ON ||
-		(runsOn === MERGE_GROUP_TRUNK_RUNS_ON &&
-			file === "hobo-ci.yml" &&
-			/^ {2}(route|pr-gate):$/.test(jobLine));
+	const gateRunsOn = runsOn === HOSTED_RUNS_ON;
 	if (/^ {2}route:$/.test(jobLine)) {
 		return (
 			gateRunsOn &&
@@ -399,6 +430,13 @@ function isAlwaysHostedJob(
 			runsOn === HOSTED_RUNS_ON &&
 			block.some((line) =>
 				/^\s*-?\s*run: node scripts\/ci\/ci-health\.mts$/.test(line),
+			)
+		);
+	if (/^ {2}reaper:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/merge-queue-reaper\.mts$/.test(line),
 			)
 		);
 	if (/^ {2}supersession:$/.test(jobLine))
@@ -1148,11 +1186,15 @@ function lintWorkflowYaml(
 			jobLine,
 			runsOn,
 		);
-		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn, file);
+		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
 		const mergeGroupScripts =
 			file === "hobo-ci.yml" &&
 			jobLine === "  scripts-tests:" &&
 			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
+		const mergeGroupPages =
+			file === "release-hobo.yml" &&
+			jobLine === "  release-pages-browser-wit-smoke:" &&
+			runsOn === MERGE_GROUP_PAGES_RUNS_ON;
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
@@ -1164,6 +1206,7 @@ function lintWorkflowYaml(
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
 			!mergeGroupScripts &&
+			!mergeGroupPages &&
 			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!depsRoute &&
@@ -1200,7 +1243,6 @@ function lintWorkflowYaml(
 		if (
 			runsOn === "hobo" ||
 			runsOn === TRUNK_RUNS_ON ||
-			runsOn === MERGE_GROUP_TRUNK_RUNS_ON ||
 			mergeGroupScripts ||
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
