@@ -694,7 +694,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				(file === "hobo-ci.yml" &&
 					lines[start] === "  scripts-tests:" &&
 					runsOn ===
-						"${{ github.event_name == 'merge_group' && needs.route.outputs.tier != 'github' && 'agent37' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
+						"${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
 			) {
 				assert.match(
 					block,

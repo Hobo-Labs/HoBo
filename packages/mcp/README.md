@@ -105,7 +105,9 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
 
 The value exists sealed in transit and as a `CapturedSecret` (prints
 `[redacted secret]`) in this process until the connector's single `reveal()`.
-Nothing in `src/secret-capture/` writes a log line.
+Results are tickets, then `{ticketId, name, stored, status}`; refusals carry a
+code and a reason. Store coordinates and values do not appear in results or
+audit events. Nothing in `src/secret-capture/` writes a log line.
 
 **The store** is an injected `SecretStoreConnector`: `status()` (connected?
 writable?), `authorizeWriter()` (a one-use credential that authorizes writes
