@@ -70,7 +70,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   and image-specific candidate suffix so shared Docker daemons keep cleanup
   separate. The CLI job has 30 minutes; the other image jobs keep 20.
 - **Parallel isolated containers.** The box worker (`packages/ci-gh-actions/scripts/isolated-worker-daemon.mts`)
-  runs up to `HOBO_CI_WORKER_SLOTS` jobs at once, subject to both slot and memory admission. Exact job names
+  runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Exact job names
   select light/standard/heavy hard container limits (3072/4096/6144 MiB); active, reserved and warm requests
   must sum within host/cgroup memory minus at least 2048 MiB reserve. On the 15989 MiB box that budget is
   13941 MiB, so three mixed classes can fit but three heavy jobs cannot. Job preflight derives the Node heap,
@@ -191,7 +191,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   registry install. Turbo-cache input   `main-build: "true"`
   restores the newest one before the job's own caches; PR impact validation, the workspace shards,
   PR affected package lanes and both scripts-test jobs set it. A merge-queue-reused push still runs
-  this job. The release workflow's `release-pages-browser-wit-smoke` job uses the same
+  this job. The release workflow's `release-pages-browser-wit-smoke` job runs on the `agent37` label in
+  the merge queue, as the scripts tests do: on a cold `hobo-trunk` pod it held the runner about 20 minutes
+  against about 2 on an Agent37 box, and the merge queue's route jobs waited behind it. It uses the same
   `ci-deps-recovery` composite, with the job token passed as the `token` input so the GHCR
   pull is authenticated. A miss does not fail that job: the step is `continue-on-error` and
   the filtered Pages install still runs under the 45-minute limit. `dependent-tests.mts --run` first runs the plan's `build` tasks in their own turbo call at
@@ -230,7 +232,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   either check up to fifteen minutes without changing its assertions.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo — [finding 93](../ci/findings/0093-main-sub3m-plan-pickup-shards.md), [finding 92](../ci/findings/0092-main-plan-parallel-deps-affected-shards.md)) resolves the last-green
-  base and prints a duration-balanced shard matrix capped by `MAIN_WORKSPACE_PARALLEL_CAP` (default four
+  base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired; see [finding 86](../ci/findings/0086-main-workspace-shards-fleet-parallel-cap.md)).
   Each shard packs several workspace groups (`scripts/ci/workspace-test-durations.json`, target 180s
   slowest shard when slots allow; weights refreshed from turbo build+test seconds in
@@ -718,7 +720,8 @@ shell first, and one storage test that needs the image's user is skipped
 there. With a Docker engine present, the Postgres container tests run rather
 than skip. The cold dev loop is the one job that differs: with no worker
 image, it runs in a network namespace whose only interface is loopback.
-Repository variable `HOBO_CI_ROUTE=fleet` turns routing off. The runbook is
+A dispatch's `route` input, or a committed `runnerRouting.pin` of `fleet`, keeps
+every run on the fleet; no variable does. The runbook is
 "Runner routing" in [`packages/ci/RUNNER-QUEUE.md`](../../packages/ci/RUNNER-QUEUE.md).
 
 ## Running a pull request's CI on your own machine
