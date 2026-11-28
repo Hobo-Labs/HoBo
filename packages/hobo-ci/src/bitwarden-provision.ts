@@ -463,10 +463,9 @@ export async function provisionBitwardenAccessToken(
 			((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 		const now = options.now ?? Date.now;
 		const timeoutMs = options.timeoutMs ?? 15 * 60_000;
-		const key = options.apiKey;
 		const signIn = await bitwardenSignIn(
 			server,
-			key,
+			options.apiKey,
 			options.deviceId,
 			options.fetch,
 		);

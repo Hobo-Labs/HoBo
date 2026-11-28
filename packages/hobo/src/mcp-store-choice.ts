@@ -4,7 +4,6 @@ import path from "node:path";
 import {
 	isOwnerStoreSetting,
 	type OwnerSettingsStore,
-	ownerLocator,
 	parseHttpsOrigin,
 	parseOnePasswordVaultId,
 	SettingParseError,
@@ -37,10 +36,12 @@ import {
 	type RelayLoginTool,
 } from "./mcp-relay-login.js";
 import type {
+	OwnerPageSignIn,
 	OwnerSessionState,
 	OwnerStoreLabel,
 	OwnerStoreSessions,
 } from "./owner-store-session.js";
+import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
 
 // public-contract: the MCP tool that asks the owner to choose their secret store.
 export const CHOOSE_SECRET_STORE_TOOL = "choose_secret_store";
@@ -50,6 +51,9 @@ export const SUBMIT_STORE_CHOICE_TOOL = "submit_store_choice";
 export const SUBMIT_OWNER_PAGE_TOOL = "submit_owner_page";
 // public-contract: the MCP App resource of the store picker.
 export const STORE_CHOICE_RESOURCE_URI = "ui://hobo/store-choice";
+// public-contract: the JSON-RPC method that pushes the store picker's choice ticket to the owner widget.
+export const STORE_CHOICE_TICKET_NOTIFICATION =
+	"notifications/hobo/store-choice";
 const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
 
@@ -64,6 +68,7 @@ export const STORE_CHOICE_TOOL_NAMES: readonly string[] = Object.freeze([
 export type StoreChoiceSupport = Readonly<{
 	formElicitation: boolean;
 	apps: boolean;
+	notify?: (method: string, params: JsonObject) => void;
 }>;
 
 export const NO_STORE_CHOICE_SUPPORT: StoreChoiceSupport = Object.freeze({
@@ -401,6 +406,7 @@ function sessionResult(
 	state: OwnerSessionState | undefined,
 	label: OwnerStoreLabel,
 	family: "ci" | "cd",
+	recorded = false,
 ): CallToolResult {
 	if (state === undefined)
 		return result(
@@ -424,7 +430,7 @@ function sessionResult(
 						? undefined
 						: { reason: state.reason }),
 				},
-				true,
+				!recorded,
 			);
 		case "unchosen":
 			return result(
@@ -439,7 +445,8 @@ const familyArg: JsonObject = {
 	family: {
 		type: "string",
 		enum: ["ci", "cd"],
-		description: "The lifecycle the store serves; both use the same session.",
+		description:
+			"The lifecycle family (ci or cd); CI and CD store sessions are separate.",
 	},
 	cwd: {
 		type: "string",
@@ -472,12 +479,38 @@ export function createStoreChoiceApp(
 		) => OwnerSettingsStore;
 		readonly sessions?: OwnerStoreSessions;
 		readonly pages?: OwnerPages;
-		readonly deposit?: (name: string, value: string) => void;
 		readonly relayLogin?: RelayLoginTool;
 	} = {},
 ): StoreChoiceApp {
-	const locatorFor: (cwd: string, family: "ci" | "cd") => OwnerSettingsStore =
-		options.locatorFor ?? ((cwd: string) => ownerLocator({ cwd }));
+	const locatorFor = options.locatorFor;
+	const ownerSetupUnavailable = () =>
+		result(
+			"Private owner store selection is not available in this HoBo MCP session. This tool cannot establish an owner store session.",
+			{
+				status: "secure-form-unavailable",
+				reason: "owner-setup-unavailable",
+			},
+			true,
+		);
+	const verifiedLocator = (
+		cwd: string,
+		family: "ci" | "cd",
+	): OwnerSettingsStore | undefined => {
+		if (locatorFor === undefined) return undefined;
+		try {
+			const locator = locatorFor(cwd, family);
+			if (
+				locator.assertCurrent === undefined ||
+				locator.onOwnerChoice === undefined ||
+				locator.selectionRevision === undefined
+			)
+				return undefined;
+			locator.assertCurrent();
+			return locator;
+		} catch {
+			return undefined;
+		}
+	};
 	type ChoiceTicket = {
 		cwd: string;
 		family: "ci" | "cd";
@@ -502,14 +535,22 @@ export function createStoreChoiceApp(
 		cwd: string,
 		label: OwnerStoreLabel,
 		family: "ci" | "cd",
+		recorded = false,
+		signIn?: OwnerPageSignIn,
 	) => {
-		const state = await options.sessions?.establish(cwd);
-		return sessionResult(state, label, family);
+		const state =
+			family === "ci"
+				? await options.sessions?.establish(cwd, signIn, family)
+				: signIn === undefined
+					? await options.sessions?.establish(cwd)
+					: await options.sessions?.establish(cwd, signIn);
+		return sessionResult(state, label, family, recorded);
 	};
 
 	const record = async (
 		ticket: ChoiceTicket,
 		answer: JsonValue | undefined,
+		signIn?: OwnerPageSignIn,
 	): Promise<CallToolResult> => {
 		let choice: StoreChoice;
 		try {
@@ -539,8 +580,15 @@ export function createStoreChoiceApp(
 				return stale();
 			ticket.locator.assertCurrent?.();
 			ticket.locator.onOwnerChoice?.();
+			options.sessions?.invalidate?.(ticket.cwd, ticket.family);
 			revisions.set(ticket.key, ticket.revision + 1);
-		} catch {
+		} catch (error) {
+			if (error instanceof OwnerWriteGuardUnavailableError)
+				return result(
+					"Store changes are unavailable on this HoBo host. Existing connections can still be used read-only. Check the host's storage and permissions, or use a supported host.",
+					{ status: "write-guard-unavailable" },
+					true,
+				);
 			if (ticket.locator.hasPendingWrites?.())
 				return result(
 					"The selected store is saving a change. Wait until it finishes, then open the picker again.",
@@ -550,7 +598,8 @@ export function createStoreChoiceApp(
 			return stale();
 		}
 		try {
-			await locatorFor(ticket.cwd, ticket.family).write({
+			const current = locatorFor?.(ticket.cwd, ticket.family) ?? ticket.locator;
+			await current.write({
 				...Object.fromEntries(
 					Object.entries(previous).filter(
 						([name]) => !isOwnerStoreSetting(name),
@@ -561,11 +610,17 @@ export function createStoreChoiceApp(
 		} catch {
 			return NOT_SAVED;
 		}
-		return establish(ticket.cwd, labelFor(choice.store), ticket.family);
+		return establish(
+			ticket.cwd,
+			labelFor(choice.store),
+			ticket.family,
+			true,
+			signIn,
+		);
 	};
 
-	const savedChoice = async (cwd: string, family: "ci" | "cd") => {
-		const saved = chosenStore.safeParse(await locatorFor(cwd, family).read());
+	const savedChoice = async (locator: OwnerSettingsStore) => {
+		const saved = chosenStore.safeParse(await locator.read());
 		return saved.success ? saved.data.HOBO_SECRET_STORE : undefined;
 	};
 
@@ -631,16 +686,25 @@ export function createStoreChoiceApp(
 		}
 		const ticket = pageTickets.get(opened.page);
 		pageTickets.delete(opened.page);
-		if (ticket === undefined || ticket.cwd !== opened.cwd) return UNAVAILABLE;
+		if (ticket === undefined || ticket.cwd !== opened.cwd)
+			return ownerSetupUnavailable();
 		if (
 			(revisions.get(ticket.key) ?? 0) !== ticket.revision ||
 			Date.now() >= ticket.expires
 		)
 			return stale();
 		const { answers } = opened;
+		const allowed = {
+			infisical: ["INFISICAL_CLI_SESSION", "INFISICAL_TOKEN"],
+			"1password": ["OP_CONNECT_TOKEN"],
+			bitwarden: ["BW_CLIENTID", "BW_CLIENTSECRET"],
+		} as const;
+		const names: readonly string[] = allowed[answers.store];
+		const signIn: Record<string, string> = {};
 		for (const name of OWNER_PAGE_SECRET_FIELDS) {
 			const value = answers[name]?.trim();
-			if (value !== undefined && value !== "") options.deposit?.(name, value);
+			if (names.includes(name) && value !== undefined && value !== "")
+				signIn[name] = value;
 		}
 		const choice: JsonObject = Object.fromEntries([
 			["store", answers.store],
@@ -649,7 +713,7 @@ export function createStoreChoiceApp(
 				return value === undefined ? [] : [[name, value]];
 			}),
 		]);
-		return record(ticket, choice);
+		return record(ticket, choice, signIn);
 	};
 
 	const openPage = async (
@@ -667,6 +731,7 @@ export function createStoreChoiceApp(
 
 	const baseTools = (
 		support: StoreChoiceSupport,
+		owned: boolean,
 	): readonly StoreChoiceToolDefinition[] => {
 		const choose: StoreChoiceToolDefinition = {
 			name: CHOOSE_SECRET_STORE_TOOL,
@@ -678,7 +743,7 @@ export function createStoreChoiceApp(
 				properties: chooseArgs,
 				additionalProperties: false,
 			},
-			...(support.apps
+			...(owned && support.apps
 				? {
 						_meta: {
 							ui: { resourceUri: STORE_CHOICE_RESOURCE_URI },
@@ -687,6 +752,7 @@ export function createStoreChoiceApp(
 					}
 				: undefined),
 		};
+		if (!owned) return [choose];
 		if (!support.apps)
 			return support.formElicitation || options.pages === undefined
 				? [choose]
@@ -742,14 +808,16 @@ export function createStoreChoiceApp(
 	return {
 		handles: (tool) => STORE_CHOICE_TOOL_NAMES.includes(tool),
 		tools(support) {
+			const owned = locatorFor !== undefined;
+			const tools = baseTools(support, owned);
 			return [
-				...baseTools(support),
+				...tools,
 				...(options.sessions === undefined ? [] : [entriesDefinition]),
 				...(options.relayLogin === undefined ? [] : [RELAY_LOGIN_DEFINITION]),
 			];
 		},
 		resources(support) {
-			return support.apps
+			return locatorFor !== undefined && support.apps
 				? [
 						{
 							uri: STORE_CHOICE_RESOURCE_URI,
@@ -761,7 +829,8 @@ export function createStoreChoiceApp(
 				: [];
 		},
 		readResource(uri) {
-			if (uri !== STORE_CHOICE_RESOURCE_URI) return undefined;
+			if (uri !== STORE_CHOICE_RESOURCE_URI || locatorFor === undefined)
+				return undefined;
 			return {
 				contents: [
 					{
@@ -802,6 +871,8 @@ export function createStoreChoiceApp(
 				return submitOwnerPage(args, options.pages);
 			}
 			if (tool === SUBMIT_STORE_CHOICE_TOOL) {
+				if (verifiedLocator(cwd, family) === undefined)
+					return ownerSetupUnavailable();
 				if (!support.apps) return UNAVAILABLE;
 				const id = isJsonString(args.choiceTicket) ? args.choiceTicket : "";
 				const ticket = tickets.get(id);
@@ -812,21 +883,27 @@ export function createStoreChoiceApp(
 					tickets.delete(id);
 				return outcome;
 			}
+			const locator = verifiedLocator(cwd, family);
+			if (locator === undefined) return ownerSetupUnavailable();
 			const key = `${family}\u0000${cwd}`;
 			const ticketFor = (minutes: number): ChoiceTicket => ({
 				cwd,
 				family,
 				key,
 				revision: revisions.get(key) ?? 0,
-				locator: locatorFor(cwd, family),
+				locator,
 				expires: Date.now() + minutes * 60_000,
 			});
 			const parsedCall = callArgs.parse(args);
 			if (parsedCall.channel === "page" && options.pages !== undefined)
 				return openPage(ticketFor(30), options.pages);
-			if (parsedCall.reselect !== true) {
-				const locator = locatorFor(cwd, family);
-				const held = options.sessions?.status(cwd);
+			const canAskOwner =
+				(support.formElicitation && request !== undefined) || support.apps;
+			if (
+				parsedCall.reselect !== true &&
+				(locator.hasSessionChoice?.() !== false || !canAskOwner)
+			) {
+				const held = options.sessions?.status(cwd, family);
 				if (held?.established === true && held.store !== undefined) {
 					locator.markSessionChosen?.();
 					return sessionResult(
@@ -837,7 +914,7 @@ export function createStoreChoiceApp(
 				}
 				let saved: StoreChoice["store"] | undefined;
 				try {
-					saved = await savedChoice(cwd, family);
+					saved = await savedChoice(locator);
 				} catch {
 					return NOT_SAVED;
 				}
@@ -856,15 +933,17 @@ export function createStoreChoiceApp(
 					tickets.delete(tickets.keys().next().value ?? "");
 				const id = randomUUID();
 				tickets.set(id, ticket);
+				const meta = {
+					"ui/resourceUri": STORE_CHOICE_RESOURCE_URI,
+					hoboChoiceTicket: id,
+				};
+				support.notify?.(STORE_CHOICE_TICKET_NOTIFICATION, { _meta: meta });
 				return {
 					...result(
 						"HoBo's store picker is shown to the owner. Their answer goes to HoBo only; it connects the store when they submit it.",
 						{ status: "shown" },
 					),
-					_meta: {
-						"ui/resourceUri": STORE_CHOICE_RESOURCE_URI,
-						hoboChoiceTicket: id,
-					},
+					_meta: meta,
 				};
 			}
 			if (options.pages === undefined) return UNAVAILABLE;
