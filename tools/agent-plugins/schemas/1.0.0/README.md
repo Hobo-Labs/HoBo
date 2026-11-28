@@ -6,15 +6,22 @@ Verbatim copies of the Agent Plugins 1.0.0 JSON Schemas that gate
 - `plugin.schema.json` — <https://agent-plugins.org/schemas/1.0.0/plugin.schema.json>
 - `mcp.schema.json` — <https://agent-plugins.org/schemas/1.0.0/mcp.schema.json>
 
-`plugin.json` `version` must exactly equal the fixed alpha train value derived
-from `version.json` (`versionHeightOffset` included) and nbgv: a height that is
-stale, ahead, or otherwise differs fails on every event path. On pull-request
-CI the gate verifies the branch tip from `HEAD^2`, `GITHUB_SHA^2`, the GitHub
-event payload, and `GITHUB_HEAD_SHA`; disagreeing or unverifiable sources fail
-closed. A squashed single-parent merge-group commit is measured at `HEAD`, the
-commit that lands. Shallow checkouts fail closed because nbgv height needs full history.
-During a staged commit the gate validates the staged `plugin.json` blob and
-expects the next height. Version computation failures fail closed;
+`plugin.json` `version` must stay on the fixed alpha train derived from
+`version.json` (`versionHeightOffset` included) and nbgv. When the checked
+change touches the plugin's version inputs (`plugins/hobo/**`, the synced
+`hobo-setup` and `hobo-deploy` skill sources, the synced
+`docs/agent-tooling.md` section, `version.json`, and the plugin build, check,
+and nbgv scripts), the version must exactly equal the train value at the
+reviewed commit; otherwise the inherited pin is reported as a note. On
+pull-request CI the gate verifies the branch tip from `HEAD^2`,
+`GITHUB_SHA^2`, the GitHub event payload, and `GITHUB_HEAD_SHA`; disagreeing
+or unverifiable sources fail closed. A squashed single-parent merge-group
+commit and a main `push` are measured at `HEAD`, the commit that lands; when
+they touch the inputs the version must be newer than the parent's. Shallow
+checkouts fail closed because nbgv height needs full history. During a staged
+commit the gate validates the staged `plugin.json` blob, scopes the change to
+the staged diff (against `MERGE_HEAD` during a merge), and expects the height
+of the commit being made. Version computation failures fail closed;
 `HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN=1` is an explicit local-only skip. The
 gate rejects that skip under any recognized CI signal, including TeamCity,
 GitLab, CircleCI, Buildkite, and CodeBuild, even when version computation would

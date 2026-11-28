@@ -400,9 +400,84 @@ export function compareSemverPrecedence(a: string, b: string): number {
 	return 0;
 }
 
+export type PluginVersionScope =
+	| { readonly kind: "exact" }
+	| {
+			readonly kind: "landing";
+			readonly parentVersion: string | undefined;
+	  }
+	| { readonly kind: "inherited"; readonly base: string };
+
+const EXACT_PLUGIN_VERSION_SCOPE: PluginVersionScope = { kind: "exact" };
+
+export function releaseTrainPinOutcome(
+	version: string,
+	versionFromReleaseTrain: string,
+	scope: PluginVersionScope = EXACT_PLUGIN_VERSION_SCOPE,
+): AgentPluginReport {
+	if (!/^0\.0\.0-alpha\.(?:0|[1-9]\d*)$/u.test(version)) {
+		return {
+			issues: [
+				{
+					file: "plugin.json",
+					message: `version ${version} must stay on the fixed alpha train 0.0.0-alpha.<height>`,
+				},
+			],
+			notes: [],
+		};
+	}
+	const exact = compareSemverPrecedence(version, versionFromReleaseTrain) === 0;
+	if (scope.kind === "exact") {
+		return {
+			issues: exact
+				? []
+				: [
+						{
+							file: "plugin.json",
+							message: `version ${version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)`,
+						},
+					],
+			notes: [],
+		};
+	}
+	if (scope.kind === "landing") {
+		if (
+			scope.parentVersion !== undefined &&
+			compareSemverPrecedence(version, scope.parentVersion) <= 0
+		) {
+			return {
+				issues: [
+					{
+						file: "plugin.json",
+						message: `version ${version} must be newer than the parent commit's ${scope.parentVersion} because this landing commit changes the plugin's inputs`,
+					},
+				],
+				notes: [],
+			};
+		}
+		return {
+			issues: [],
+			notes: exact
+				? []
+				: [
+						`agent-plugin:check: landing commit changes the plugin's inputs; version ${version} was pinned at the reviewed branch tip and the squashed commit measures ${versionFromReleaseTrain}`,
+					],
+		};
+	}
+	return {
+		issues: [],
+		notes: exact
+			? []
+			: [
+					`agent-plugin:check: plugin inputs are unchanged against ${scope.base}; version ${version} is inherited and not compared with the release train ${versionFromReleaseTrain}`,
+				],
+	};
+}
+
 export function manifestSemanticIssues(
 	manifest: PluginManifest,
 	versionFromReleaseTrain?: string | undefined,
+	scope: PluginVersionScope = EXACT_PLUGIN_VERSION_SCOPE,
 ): AgentPluginIssue[] {
 	const issues: AgentPluginIssue[] = [];
 	if (manifest.$schema !== PLUGIN_SCHEMA_ID) {
@@ -412,23 +487,13 @@ export function manifestSemanticIssues(
 		});
 	}
 	if (versionFromReleaseTrain !== undefined) {
-		if (!/^0\.0\.0-alpha\.(?:0|[1-9]\d*)$/u.test(manifest.version)) {
-			issues.push({
-				file: "plugin.json",
-				message: `version ${manifest.version} must stay on the fixed alpha train 0.0.0-alpha.<height>`,
-			});
-		} else {
-			const comparison = compareSemverPrecedence(
+		issues.push(
+			...releaseTrainPinOutcome(
 				manifest.version,
 				versionFromReleaseTrain,
-			);
-			if (comparison !== 0) {
-				issues.push({
-					file: "plugin.json",
-					message: `version ${manifest.version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit; update it (scripts/ci/compute-release-version.mts)`,
-				});
-			}
-		}
+				scope,
+			).issues,
+		);
 	}
 	return issues;
 }
@@ -1160,6 +1225,7 @@ export async function checkAgentPlugin(input: {
 	pluginRoot: string;
 	repoRoot: string;
 	versionFromReleaseTrain?: string | undefined;
+	versionScope?: PluginVersionScope | undefined;
 	verifyAttestation?: VerifyAgentPluginAttestation | undefined;
 }): Promise<AgentPluginReport> {
 	const { pluginRoot, repoRoot } = input;
@@ -1186,12 +1252,16 @@ export async function checkAgentPlugin(input: {
 		const manifest = parsePluginManifest(manifestText);
 		issues.push(...manifest.issues);
 		if (manifest.value !== undefined) {
-			issues.push(
-				...manifestSemanticIssues(
-					manifest.value,
+			issues.push(...manifestSemanticIssues(manifest.value));
+			if (input.versionFromReleaseTrain !== undefined) {
+				const pin = releaseTrainPinOutcome(
+					manifest.value.version,
 					input.versionFromReleaseTrain,
-				),
-			);
+					input.versionScope ?? pluginVersionScope(repoRoot),
+				);
+				issues.push(...pin.issues);
+				notes.push(...pin.notes);
+			}
 		}
 		issues.push(...scanTextForSecrets("plugin.json", manifestText));
 	}
@@ -1507,12 +1577,20 @@ function pluginManifestStagedGitIssues(
 	return staged.ok ? [] : [staged.issue];
 }
 
-function pluginManifestStaged(repoRoot: string): boolean {
-	const staged = stagedPluginManifestGitResult(repoRoot);
-	if (!staged.ok) {
-		throw new Error(staged.issue.message);
+function indexDiffersFromHead(repoRoot: string): boolean {
+	const result = spawnSync("git", ["diff", "--cached", "--quiet", "HEAD"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	if (
+		result.error !== undefined ||
+		(result.status !== 0 && result.status !== 1)
+	) {
+		throw new Error(
+			"git could not compare the staged index with HEAD; refuse version measurement",
+		);
 	}
-	return staged.staged;
+	return result.status === 1;
 }
 
 function trustedGithubHeadSha(
@@ -1672,6 +1750,148 @@ export function versionPinCommitIsh(repoRoot: string): string {
 	return resolvedPrBranchTip(prBranchTipSources(repoRoot)) ?? "HEAD";
 }
 
+export const PLUGIN_VERSION_INPUT_FILES: readonly string[] = [
+	"version.json",
+	"scripts/build-agent-plugin.mts",
+	"scripts/check-agent-plugin.ts",
+	"scripts/lib/nbgv-release-version.mts",
+];
+
+export function pluginVersionInputPrefixes(): readonly string[] {
+	return [
+		"plugins/hobo/",
+		...SYNCED_SKILLS.map((skill) => `.agents/skills/${skill}/`),
+	];
+}
+
+type PluginVersionComparison = {
+	readonly base: string;
+	readonly head: string | undefined;
+	readonly landing: boolean;
+};
+
+function pluginVersionComparison(
+	repoRoot: string,
+): PluginVersionComparison | undefined {
+	const eventName = process.env.GITHUB_EVENT_NAME?.trim();
+	const parent = (revision: string, index: 1 | 2) =>
+		gitResolvedCommit(repoRoot, `${revision}^${index}`);
+	if (eventName === "pull_request" || eventName === "merge_group") {
+		const headBase = parent("HEAD", 1);
+		if (parent("HEAD", 2) !== undefined && headBase !== undefined) {
+			return { base: headBase, head: "HEAD", landing: false };
+		}
+		const githubSha = process.env.GITHUB_SHA?.trim();
+		if (githubSha !== undefined && githubSha.length > 0) {
+			const githubBase = parent(githubSha, 1);
+			if (parent(githubSha, 2) !== undefined && githubBase !== undefined) {
+				return { base: githubBase, head: githubSha, landing: false };
+			}
+		}
+		if (
+			headBase !== undefined &&
+			squashedMergeGroupCheckout(eventName, prBranchTipSources(repoRoot))
+		) {
+			return { base: headBase, head: "HEAD", landing: true };
+		}
+		return undefined;
+	}
+	if (agentPluginCiActive()) {
+		const headBase = parent("HEAD", 1);
+		return headBase === undefined
+			? undefined
+			: { base: headBase, head: "HEAD", landing: true };
+	}
+	const localBase =
+		gitResolvedCommit(repoRoot, "MERGE_HEAD") ??
+		gitResolvedCommit(repoRoot, "HEAD");
+	return localBase === undefined
+		? undefined
+		: { base: localBase, head: undefined, landing: false };
+}
+
+function gitStdout(
+	repoRoot: string,
+	args: readonly string[],
+): string | undefined {
+	const result = spawnSync("git", args, { cwd: repoRoot, encoding: "utf8" });
+	if (result.error !== undefined || result.status !== 0) return undefined;
+	return result.stdout ?? "";
+}
+
+function fileAt(
+	repoRoot: string,
+	revision: string | undefined,
+	file: string,
+): string | undefined {
+	return gitStdout(repoRoot, ["show", `${revision ?? ""}:${file}`]);
+}
+
+function agentToolingSectionChanged(
+	repoRoot: string,
+	comparison: PluginVersionComparison,
+): boolean {
+	const before = fileAt(repoRoot, comparison.base, AGENT_TOOLING_DOCS_FILE);
+	const after = fileAt(repoRoot, comparison.head, AGENT_TOOLING_DOCS_FILE);
+	if (before === undefined || after === undefined) return true;
+	return (
+		extractMarkdownSection(before, AGENT_TOOLING_HEADING) !==
+		extractMarkdownSection(after, AGENT_TOOLING_HEADING)
+	);
+}
+
+export function pluginVersionInputsChanged(
+	changedFiles: readonly string[],
+	agentToolingSectionDiffers: () => boolean,
+): boolean {
+	const prefixes = pluginVersionInputPrefixes();
+	return changedFiles.some(
+		(file) =>
+			PLUGIN_VERSION_INPUT_FILES.includes(file) ||
+			prefixes.some((prefix) => file.startsWith(prefix)) ||
+			(file === AGENT_TOOLING_DOCS_FILE && agentToolingSectionDiffers()),
+	);
+}
+
+export function pluginVersionScope(repoRoot: string): PluginVersionScope {
+	const comparison = pluginVersionComparison(repoRoot);
+	if (comparison === undefined) return EXACT_PLUGIN_VERSION_SCOPE;
+	const diff = gitStdout(
+		repoRoot,
+		comparison.head === undefined
+			? ["diff", "--cached", "--no-renames", "--name-only", comparison.base]
+			: [
+					"diff",
+					"--no-renames",
+					"--name-only",
+					comparison.base,
+					comparison.head,
+				],
+	);
+	if (diff === undefined) return EXACT_PLUGIN_VERSION_SCOPE;
+	const changedFiles = diff.split("\n").filter((file) => file.length > 0);
+	if (
+		!pluginVersionInputsChanged(changedFiles, () =>
+			agentToolingSectionChanged(repoRoot, comparison),
+		)
+	) {
+		return { kind: "inherited", base: comparison.base };
+	}
+	if (!comparison.landing) return EXACT_PLUGIN_VERSION_SCOPE;
+	const parentManifest = fileAt(
+		repoRoot,
+		comparison.base,
+		"plugins/hobo/plugin.json",
+	);
+	if (parentManifest === undefined) {
+		return { kind: "landing", parentVersion: undefined };
+	}
+	const parsed = parsePluginManifest(parentManifest).value;
+	return parsed === undefined
+		? EXACT_PLUGIN_VERSION_SCOPE
+		: { kind: "landing", parentVersion: parsed.version };
+}
+
 export function releaseTrainSemverForPluginCheck(
 	repoRoot: string,
 	nbgv: NbgvRunner = defaultNbgvRunner(repoRoot),
@@ -1697,6 +1917,21 @@ export function releaseTrainSemverForPluginCheck(
 			`cannot inspect staged plugin.json for release-train bump at ${commitIsh}`,
 		);
 	}
+	const height = versionHeightAt(nbgv, commitIsh);
+	if (commitIsh === "HEAD" && !agentPluginCiActive()) {
+		const mergeHead = gitResolvedCommit(repoRoot, "MERGE_HEAD");
+		if (mergeHead !== undefined) {
+			return fixedTrainAlphaSemver(
+				Math.max(height, versionHeightAt(nbgv, mergeHead)) + 1,
+				config,
+			);
+		}
+	}
+	const bump = commitIsh === "HEAD" && indexDiffersFromHead(repoRoot) ? 1 : 0;
+	return fixedTrainAlphaSemver(height + bump, config);
+}
+
+function versionHeightAt(nbgv: NbgvRunner, commitIsh: string): number {
 	const rawHeight = nbgv("VersionHeight", commitIsh).trim();
 	if (rawHeight.length === 0) {
 		throw new Error(`empty VersionHeight output at ${commitIsh}`);
@@ -1705,8 +1940,7 @@ export function releaseTrainSemverForPluginCheck(
 	if (!Number.isInteger(height) || height < 0) {
 		throw new Error(`invalid VersionHeight at ${commitIsh}: ${height}`);
 	}
-	const bump = commitIsh === "HEAD" && pluginManifestStaged(repoRoot) ? 1 : 0;
-	return fixedTrainAlphaSemver(height + bump, config);
+	return height;
 }
 
 export function releaseTrainVersionForPluginGate(
