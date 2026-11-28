@@ -34,6 +34,9 @@ import {
 	parseFrontmatterBlock,
 	parseMcpConfig,
 	parsePluginManifest,
+	pluginVersionInputsChanged,
+	pluginVersionScope,
+	releaseTrainPinOutcome,
 	releaseTrainSemverForPluginCheck,
 	releaseTrainVersionForPluginGate,
 	scanTextForSecrets,
@@ -105,7 +108,9 @@ function git(root: string, ...args: string[]): string {
 	return (result.stdout ?? "").trim();
 }
 
-async function scratchMergeRepo(): Promise<{
+async function scratchMergeRepo(
+	prFiles: Record<string, string> = { "pr.txt": "pr head\n" },
+): Promise<{
 	repoRoot: string;
 	prHead: string;
 }> {
@@ -126,8 +131,11 @@ async function scratchMergeRepo(): Promise<{
 	git(root, "commit", "-q", "-m", "base");
 	const baseBranch = git(root, "symbolic-ref", "--short", "HEAD");
 	git(root, "checkout", "-q", "-b", "pr");
-	await writeFile(path.join(root, "pr.txt"), "pr head\n");
-	git(root, "add", "pr.txt");
+	for (const [file, content] of Object.entries(prFiles)) {
+		await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+		await writeFile(path.join(root, file), content);
+		git(root, "add", file);
+	}
 	git(root, "commit", "-q", "-m", "pr head");
 	const prHead = git(root, "rev-parse", "HEAD");
 	git(root, "checkout", "-q", baseBranch);
@@ -2045,7 +2053,7 @@ describe("release-train version pin commit selection", () => {
 		).toThrow(/empty VersionHeight output/u);
 	});
 
-	it("bumps the expected height only for a locally staged plugin.json at HEAD", async () => {
+	it("bumps the expected height only while a commit is staged at HEAD", async () => {
 		const { repoRoot } = await scratchMergeRepo();
 		await mkdir(path.join(repoRoot, "plugins/hobo"), { recursive: true });
 		await writeFile(
@@ -2065,6 +2073,12 @@ describe("release-train version pin commit selection", () => {
 		const untouched = recordingNbgv("5");
 		expect(releaseTrainSemverForPluginCheck(repoRoot, untouched.nbgv)).toBe(
 			"0.0.0-alpha.8",
+		);
+		await writeFile(path.join(repoRoot, "other.txt"), "other\n");
+		git(repoRoot, "add", "other.txt");
+		const otherStaged = recordingNbgv("5");
+		expect(releaseTrainSemverForPluginCheck(repoRoot, otherStaged.nbgv)).toBe(
+			"0.0.0-alpha.9",
 		);
 	});
 
@@ -2148,5 +2162,250 @@ describe("release-train version pin commit selection", () => {
 					/does not exactly match/u.test(issue.message),
 			),
 		).toBe(true);
+	});
+});
+
+const pinnedManifestFiles = (version: string) => ({
+	"plugins/hobo/plugin.json": `${JSON.stringify({ ...validManifest, version })}\n`,
+});
+
+describe("release-train pin scope", () => {
+	it("requires the exact pin when the change touches plugin inputs", () => {
+		const outcome = releaseTrainPinOutcome(
+			"0.0.0-alpha.399",
+			"0.0.0-alpha.400",
+		);
+		expect(outcome.issues).toHaveLength(1);
+		expect(outcome.issues[0]?.message).toMatch(/does not exactly match/u);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.400", "0.0.0-alpha.400"),
+		).toEqual({ issues: [], notes: [] });
+	});
+
+	it("reports an inherited stale or ahead pin as a note, not an issue", () => {
+		for (const version of ["0.0.0-alpha.398", "0.0.0-alpha.401"]) {
+			const outcome = releaseTrainPinOutcome(version, "0.0.0-alpha.400", {
+				kind: "inherited",
+				base: "abc123",
+			});
+			expect(outcome.issues).toEqual([]);
+			expect(outcome.notes).toEqual([
+				expect.stringMatching(/plugin inputs are unchanged against abc123/u),
+			]);
+		}
+	});
+
+	it("keeps rejecting a pin outside the fixed alpha train in every scope", () => {
+		for (const scope of [
+			{ kind: "exact" },
+			{ kind: "inherited", base: "abc123" },
+			{ kind: "landing", parentVersion: "0.0.0-alpha.300" },
+		] as const) {
+			for (const version of ["0.1.0", "0.0.1-alpha.500", "0.0.0-beta.500"]) {
+				const outcome = releaseTrainPinOutcome(
+					version,
+					"0.0.0-alpha.400",
+					scope,
+				);
+				expect(outcome.issues).toHaveLength(1);
+				expect(outcome.issues[0]?.message).toMatch(/fixed alpha train/u);
+			}
+		}
+	});
+
+	it("requires a landing commit that changes plugin inputs to bump past its parent", () => {
+		const scope = {
+			kind: "landing",
+			parentVersion: "0.0.0-alpha.390",
+		} as const;
+		for (const version of ["0.0.0-alpha.390", "0.0.0-alpha.389"]) {
+			const outcome = releaseTrainPinOutcome(version, "0.0.0-alpha.400", scope);
+			expect(outcome.issues).toHaveLength(1);
+			expect(outcome.issues[0]?.message).toMatch(
+				/must be newer than the parent commit's 0\.0\.0-alpha\.390/u,
+			);
+		}
+		const squashed = releaseTrainPinOutcome(
+			"0.0.0-alpha.402",
+			"0.0.0-alpha.400",
+			scope,
+		);
+		expect(squashed.issues).toEqual([]);
+		expect(squashed.notes).toEqual([
+			expect.stringMatching(/pinned at the reviewed branch tip/u),
+		]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.402", "0.0.0-alpha.400", {
+				kind: "landing",
+				parentVersion: undefined,
+			}).issues,
+		).toEqual([]);
+	});
+
+	it("classifies the plugin's shipped, synced, and version inputs", () => {
+		const unchangedSection = () => false;
+		for (const file of [
+			"plugins/hobo/plugin.json",
+			"plugins/hobo/skills/hobo-setup/SKILL.md",
+			".agents/skills/hobo-setup/SKILL.md",
+			".agents/skills/hobo-deploy/SKILL.md",
+			"version.json",
+			"scripts/build-agent-plugin.mts",
+			"scripts/check-agent-plugin.ts",
+			"scripts/lib/nbgv-release-version.mts",
+		]) {
+			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(true);
+		}
+		for (const file of [
+			"README.md",
+			"packages/hobo/src/index.ts",
+			".agents/skills/repo/SKILL.md",
+			"scripts/test/check-agent-plugin.test.ts",
+			"docs/agent-tooling.md",
+		]) {
+			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(false);
+		}
+		expect(
+			pluginVersionInputsChanged(["docs/agent-tooling.md"], () => true),
+		).toBe(true);
+	});
+
+	it("treats a pull request that leaves plugin inputs alone as inheriting the pin", async () => {
+		const { repoRoot: root } = await scratchMergeRepo();
+		stubCiEnvironment("pull_request");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "inherited",
+			base: git(root, "rev-parse", "HEAD^1"),
+		});
+		const report = await checkAgentPlugin({
+			pluginRoot: realPluginRoot,
+			repoRoot: root,
+			versionFromReleaseTrain: "0.0.0-alpha.1",
+		});
+		expect(
+			report.issues.filter((issue) => issue.file === "plugin.json"),
+		).toEqual([]);
+		expect(
+			report.notes.some((note) => /plugin inputs are unchanged/u.test(note)),
+		).toBe(true);
+	});
+
+	it("requires the exact pin on a pull request that changes plugin inputs", async () => {
+		const { repoRoot: root } = await scratchMergeRepo(
+			pinnedManifestFiles("0.0.0-alpha.9"),
+		);
+		stubCiEnvironment("pull_request");
+		expect(pluginVersionScope(root)).toEqual({ kind: "exact" });
+		const report = await checkAgentPlugin({
+			pluginRoot: realPluginRoot,
+			repoRoot: root,
+			versionFromReleaseTrain: "0.0.0-alpha.1",
+		});
+		expect(
+			report.issues.some((issue) =>
+				/does not exactly match/u.test(issue.message),
+			),
+		).toBe(true);
+	});
+
+	it("measures a squashed landing commit against its parent's pin", async () => {
+		const { repoRoot: root } = await scratchMergeRepo({
+			...pinnedManifestFiles("0.0.0-alpha.9"),
+		});
+		git(root, "checkout", "-q", "pr");
+		stubCiEnvironment("merge_group");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "landing",
+			parentVersion: undefined,
+		});
+		stubCiEnvironment("push");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "landing",
+			parentVersion: undefined,
+		});
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.12" })}\n`,
+		);
+		git(root, "commit", "-q", "-am", "bump");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "landing",
+			parentVersion: "0.0.0-alpha.9",
+		});
+		await writeFile(path.join(root, "other.txt"), "other\n");
+		git(root, "add", "other.txt");
+		git(root, "commit", "-q", "-m", "unrelated");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "inherited",
+			base: git(root, "rev-parse", "HEAD^1"),
+		});
+	});
+
+	it("scopes a local commit to its staged changes", async () => {
+		const { repoRoot: root } = await scratchMergeRepo();
+		stubCiOff();
+		const head = git(root, "rev-parse", "HEAD");
+		expect(pluginVersionScope(root)).toEqual({ kind: "inherited", base: head });
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		expect(pluginVersionScope(root)).toEqual({ kind: "exact" });
+	});
+
+	it("only counts an agent-tooling docs edit inside the synced section", async () => {
+		const docs = (section: string, tail: string) =>
+			`# Agent tooling\n\n${AGENT_TOOLING_HEADING}\n\n${section}\n\n### next\n\n${tail}\n`;
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "docs"), { recursive: true });
+		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("a", "x"));
+		git(root, "add", "docs/agent-tooling.md");
+		git(root, "commit", "-q", "-m", "docs");
+		stubCiOff();
+		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("a", "y"));
+		git(root, "add", "docs/agent-tooling.md");
+		expect(pluginVersionScope(root).kind).toBe("inherited");
+		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("b", "y"));
+		git(root, "add", "docs/agent-tooling.md");
+		expect(pluginVersionScope(root)).toEqual({ kind: "exact" });
+	});
+
+	it("measures an in-progress catch-up merge against the incoming branch, not the pre-merge HEAD", async () => {
+		const { repoRoot: root, prHead } = await scratchMergeRepo(
+			pinnedManifestFiles("0.0.0-alpha.9"),
+		);
+		const mainTip = git(root, "rev-parse", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature", `${mainTip}^1`);
+		await writeFile(path.join(root, "feature.txt"), "feature\n");
+		git(root, "add", "feature.txt");
+		git(root, "commit", "-q", "-m", "feature");
+		const featureHead = git(root, "rev-parse", "HEAD");
+		git(root, "merge", "--no-ff", "--no-commit", "-q", mainTip);
+		stubCiOff();
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "inherited",
+			base: mainTip,
+		});
+		const heights = new Map([
+			["HEAD", "3"],
+			[mainTip, "7"],
+		]);
+		const calls: string[] = [];
+		const nbgv = (_variable: string, commitIsh = "HEAD") => {
+			calls.push(commitIsh);
+			return heights.get(commitIsh) ?? "0";
+		};
+		expect(releaseTrainSemverForPluginCheck(root, nbgv)).toBe("0.0.0-alpha.11");
+		expect(calls).toEqual(["HEAD", mainTip]);
+		expect(prHead).not.toBe(featureHead);
 	});
 });

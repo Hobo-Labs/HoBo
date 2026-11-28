@@ -10,27 +10,43 @@ entry per schema file; not the gitignored `plugins/hobo/fixtures/` deploy output
 ## Version
 
 `plugin.json`'s `version` follows the repository's fixed alpha release train
-(`version.json` + Nerdbank.GitVersioning): `0.0.0-alpha.<height>`. The gate
-measures the height at the commit being reviewed — the PR branch tip
-(`HEAD^2` of the `pull_request` / `merge_group` checkout; `GITHUB_HEAD_SHA`
-counts only when it matches that tip). A merge-group checkout that the queue
-squashed into a single-parent commit has no branch tip and no `GITHUB_HEAD_SHA`;
-the gate measures that commit itself, because it is the commit that lands. If
-`HEAD^2` cannot be resolved on a PR event, or a merge-group event supplies a tip
-source that cannot be verified, the gate refuses version measurement instead of
-trusting `GITHUB_HEAD_SHA` alone — never at the synthetic merge ref, whose
-base-branch commits would
-inflate the height past the value the branch pinned. Locally, a staged
-`plugin.json` raises the expected height by one to account for the commit that
-has not been made yet. The gate rejects versions outside the fixed alpha train
-and pins strictly older than the checked commit. Pull-request and merge-group
-validation, including any checkout whose selected commit resolves to `HEAD^2`,
-also rejects a pin newer than the train: these contexts require an exact height.
-Outside PR validation, only the explicit one-height squash lag on `push` can
-pass a stale pin (`alpha.N` when the train is `alpha.N+1`); ahead-of-train
-pins are rejected everywhere. Non-PR runs add a report note with
-`GITHUB_EVENT_NAME` and the commit ish they measured when the comparison is
-not exact.
+(`version.json` + Nerdbank.GitVersioning): `0.0.0-alpha.<height>`. Every path
+rejects a version outside that train. The exact height is compared only when
+the checked change touches the plugin's version inputs: `plugins/hobo/**`, the
+synced `.agents/skills/hobo-setup/**` and `.agents/skills/hobo-deploy/**`
+sources, the `### hobo — HoBo's own MCP server (this repo)` section of
+`docs/agent-tooling.md`, `version.json`, `scripts/build-agent-plugin.mts`,
+`scripts/check-agent-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
+A change that leaves those inputs alone inherits the pin that was gated when
+it last changed; the gate reports a note instead of failing on it, so
+unrelated pull requests and plain catch-up merges never re-pin the plugin.
+
+The change is the diff from the base to the checked tree: `HEAD^1` to `HEAD`
+on the `pull_request` / `merge_group` merge checkout (`GITHUB_SHA^1` to
+`GITHUB_SHA` on a head-SHA checkout), `HEAD^1` to `HEAD` on other CI events,
+and the staged index against `HEAD` locally — against `MERGE_HEAD` while a
+merge is in progress, so a catch-up merge is scoped to the branch's own
+changes. A pull request with no measurable base is treated as touching the
+inputs.
+
+A change that touches the inputs must pin the height of the commit being
+reviewed — the PR branch tip (`HEAD^2` of the `pull_request` /
+`merge_group` checkout; `GITHUB_HEAD_SHA` counts only when it matches that
+tip). If `HEAD^2` cannot be resolved on a PR event, or a merge-group event
+supplies a tip source that cannot be verified, the gate refuses version
+measurement instead of trusting `GITHUB_HEAD_SHA` alone — never at the
+synthetic merge ref, whose base-branch commits would inflate the height past
+the value the branch pinned. Locally, a staged change raises the expected
+height by one to account for the commit that has not been made yet,
+and an in-progress merge expects one more than the higher of `HEAD` and
+`MERGE_HEAD`, the height the merge commit will have.
+
+A landing commit — a merge-group checkout the queue squashed into a single
+parent, or a `push`, `schedule`, or `workflow_dispatch` run — has a height the
+author did not choose. When it touches the inputs, its version must be newer
+than the parent commit's `plugin.json` version; a height that differs from the
+train there is reported as a note because the exact pin was already checked at
+the reviewed branch tip.
 Version computation failures fail the gate. In CI (`CI`, `GITHUB_ACTIONS`, or
 `TF_BUILD`), the gate exits non-zero when the release train cannot be computed
 or `versionFromReleaseTrain` would be omitted; only an explicit
