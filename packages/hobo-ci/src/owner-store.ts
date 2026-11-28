@@ -44,6 +44,7 @@ import {
 } from "./secret-stores.js";
 import type { RunCommand } from "./store-cli.js";
 import { storeWriteUncertain } from "./store-failure.js";
+import { terminalOwnerWriteProtocol } from "./terminal-owner-guard.js";
 
 // The owner's secret store, as the first stage of every lifecycle ceremony.
 //
@@ -395,6 +396,10 @@ export async function ownerStoreSessionEnvironment(
 ): Promise<Env> {
 	const locator = ownerLocator(deps);
 	locator.assertCurrent?.();
+	if (locator.requiresOwnerChoice?.())
+		return Object.fromEntries(
+			Object.entries(env).filter(([name]) => !isOwnerStoreSetting(name)),
+		);
 	if (!locator.hasSessionChoice?.()) return env;
 	const saved = await locator.read();
 	locator.assertCurrent?.();
@@ -424,15 +429,43 @@ export async function ownerStore(
 			openSecretStore(id, coordinates, signIn, deps));
 	const saved = await locator.read();
 	locator.assertCurrent?.();
+	const protocol:
+		| Pick<
+				OwnerSettingsStore,
+				| "assertCurrent"
+				| "runStoreWrite"
+				| "runPreparedStoreWrite"
+				| "recordStoreChange"
+				| "markUncertainWrite"
+		  >
+		| undefined = locator.assertCurrent
+		? locator
+		: deps.locator === undefined &&
+				deps.ownerChannel?.storeSettings === undefined
+			? terminalOwnerWriteProtocol(family, deps.cwd ?? process.cwd())
+			: undefined;
 	const guarded = (store: OpenedSecretStore): OpenedSecretStore => {
-		if (!locator.assertCurrent) return store;
+		if (!protocol?.assertCurrent) return store;
 		const port = store.port;
-		const check = locator.assertCurrent;
+		const check = protocol.assertCurrent;
 		const write = <T>(operation: () => Promise<T>): Promise<T> =>
-			locator.runStoreWrite ? locator.runStoreWrite(operation) : operation();
+			protocol.runStoreWrite ? protocol.runStoreWrite(operation) : operation();
+		const writePrepared: NonNullable<
+			OpenedSecretStore["withPreparedWriteLock"]
+		> = (prepareReadOnly, operation) => {
+			if (protocol.runPreparedStoreWrite)
+				return protocol.runPreparedStoreWrite(prepareReadOnly, operation);
+			return write(async () => {
+				const prepared = await prepareReadOnly();
+				return prepared.kind === "completed"
+					? prepared.result
+					: operation(prepared.value);
+			});
+		};
 		const mutate = <T>(operation: () => Promise<T>): Promise<T> =>
 			write(async () => {
 				check();
+				protocol.recordStoreChange?.();
 				let written = false;
 				try {
 					const result = await operation();
@@ -445,13 +478,14 @@ export async function ownerStore(
 						!(error instanceof Error) ||
 						storeWriteUncertain(error)
 					)
-						locator.markUncertainWrite?.();
+						protocol.markUncertainWrite?.();
 					throw error;
 				}
 			});
 		return {
 			...store,
 			withWriteLock: write,
+			withPreparedWriteLock: writePrepared,
 			port: {
 				id: port.id,
 				kind: port.kind,

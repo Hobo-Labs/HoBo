@@ -15,6 +15,7 @@ import {
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	adoptStoreSignIn,
+	ClaimStoreUnavailableError,
 	canReachOwner,
 	type Env,
 	ensureBitwardenSignIn,
@@ -26,6 +27,7 @@ import {
 	type OpenedSecretStore,
 	OwnerSelectionChangedError,
 	type OwnerStoreDeps,
+	OwnerStoreOperationUncertainError,
 	openInBrowser,
 	ownerLocator,
 	ownerStore,
@@ -49,6 +51,7 @@ import {
 } from "@hobo/hobo-ci";
 
 import {
+	JournalFleetSettingsError,
 	type JournalMemberProvisioner,
 	prepareJournalFleet,
 } from "./journal-fleet.js";
@@ -189,7 +192,13 @@ async function journalStep(
 	try {
 		return [await prepareJournalFleet({ store, provisioners, whatIf })];
 	} catch (error) {
-		if (error instanceof Error && error.name === "ClaimStoreUnavailableError")
+		if (error instanceof OwnerStoreOperationUncertainError)
+			return refused(
+				"HOBO_CD_STORE_OPERATION_UNCERTAIN",
+				"A store operation may have completed and needs reconciliation before retrying.",
+				["Reconcile the store operation before trying setup again."],
+			);
+		if (error instanceof ClaimStoreUnavailableError)
 			return refused(
 				"HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE",
 				"The selected store cannot safely guard new CD journal members.",
@@ -197,6 +206,10 @@ async function journalStep(
 					"An existing complete journal fleet or a durable, owner-scoped atomic claim store is required.",
 				],
 			);
+		if (error instanceof JournalFleetSettingsError)
+			return refused("HOBO_CD_JOURNAL_SETTINGS_INVALID", error.message, [
+				"Restore the journal fleet and witness settings in your secret store, then run hobo cd up again.",
+			]);
 		return refused(
 			"HOBO_CD_JOURNAL_NOT_PROVISIONED",
 			`The CD journal's fleet could not be provisioned: ${error instanceof Error ? error.message : String(error)}`,
@@ -275,7 +288,12 @@ export async function prepareVercelConnection(
 			fetch: deps.fetch ?? lazyEgressFetch(deps.env ?? process.env),
 			vault,
 		});
-		ownerLocator(deps).assertCurrent?.();
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
+		}
 		handedOff = outcome.kind === "ready" && outcome.credentials === vault;
 		return outcome;
 	} catch (error) {
