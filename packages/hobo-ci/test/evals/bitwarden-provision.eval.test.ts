@@ -247,6 +247,29 @@ describe("EVAL Bitwarden provisioning: one approval, no copied token", () => {
 });
 
 describe("EVAL Bitwarden sign-in: from the environment's API key to the run's vault", () => {
+	it("asks for cloud credentials through the owner form before any sign-in request", async () => {
+		const server = fakeBitwarden();
+		const refusal = await ensureBitwardenSignIn({
+			family: "cd",
+			vault: createTrustedVault(),
+			env: {},
+			locator: { read: async () => ({}), write: async () => undefined },
+			fetch: server.fetch,
+			emit: () => undefined,
+			silent: true,
+			handOff: true,
+			owner: {
+				openUrl: async () => undefined,
+				captureSecret: async () => undefined,
+				holds: () => false,
+				canConfirm: () => true,
+				confirm: async () => true,
+			},
+		});
+		expect(refusal?.code).toBe("HOBO_CD_BITWARDEN_NEEDS_API_KEY");
+		expect(server.calls).toEqual([]);
+	});
+
 	it("does not ask for credentials when the cloud sign-in service is unavailable", async () => {
 		let prompts = 0;
 		const keyed = createTrustedVault();
@@ -406,18 +429,20 @@ describe("EVAL Bitwarden sign-in: from the environment's API key to the run's va
 				{ status: 401 },
 			);
 		let calls = 0;
-		const poll = await provisionBitwardenAccessToken({
+		const refused = await provisionBitwardenAccessToken({
 			family: "cd",
 			endpoints: bitwardenEndpoints("us"),
 			apiKey: parseBitwardenApiKey(API_KEY.clientId, API_KEY.clientSecret),
 			deviceId: DEVICE,
-			fetch: async () =>
-				++calls === 1 ? unauthorized() : new Response(null, { status: 503 }),
+			fetch: async () => {
+				calls += 1;
+				return unauthorized();
+			},
 			emit: () => undefined,
 			sleep: async () => undefined,
 			timeoutMs: 60_000,
 		});
-		expect(poll).toMatchObject({
+		expect(refused).toMatchObject({
 			kind: "refused",
 			code: "HOBO_CD_BITWARDEN_API_KEY_REJECTED",
 		});

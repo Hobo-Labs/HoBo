@@ -216,6 +216,23 @@ registerInstallable("runtime-cloud-native", () =>
 	createCloudNativeRuntimeCatalogEntry(),
 );
 
+export function ownerForFamily(
+	owner: OwnerChannel | undefined,
+	family: "ci" | "cd",
+	cwd: string,
+): OwnerChannel | undefined {
+	if (!owner) return undefined;
+	if (owner.bindScope) return owner.bindScope(family, cwd);
+	const scoped = owner.forScope?.(family, cwd) ?? owner;
+	return {
+		...scoped,
+		...(owner.vaultFor ? { vault: owner.vaultFor(family, cwd) } : undefined),
+		...(owner.storeSettingsFor
+			? { storeSettings: owner.storeSettingsFor(family, cwd) }
+			: undefined),
+	};
+}
+
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
 ): HoboCli {
@@ -301,26 +318,18 @@ export function createComposedHoboCli(
 	const familyOwner = (
 		family: "ci" | "cd",
 		cwd: string,
-	): OwnerChannel | undefined => {
-		const owner = options.ownerChannel;
-		if (!owner) return undefined;
-		const scoped = owner.forScope?.(family, cwd) ?? owner;
-		return {
-			...scoped,
-			...(owner.vaultFor ? { vault: owner.vaultFor(family, cwd) } : undefined),
-			...(owner.storeSettingsFor
-				? { storeSettings: owner.storeSettingsFor(family, cwd) }
-				: undefined),
-		};
-	};
+	): OwnerChannel | undefined =>
+		ownerForFamily(options.ownerChannel, family, cwd);
+	const ownerSession = options.ownerSession;
 	const ci = createCiCommand({
 		runtime,
 		ownerFor: (cwd) => familyOwner("ci", cwd),
-		...(options.ownerSession !== undefined
+		...(ownerSession !== undefined
 			? {
-					ownerCredentials: options.ownerSession.credentials,
-					fleetAgentVault: options.ownerSession.agentVault,
-					ownerEntries: options.ownerSession.entries,
+					ownerCredentials: (cwd: string) =>
+						ownerSession.credentials(cwd, "ci"),
+					fleetAgentVault: (cwd: string) => ownerSession.agentVault(cwd, "ci"),
+					ownerEntries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 				}
 			: undefined),
 	});
@@ -364,11 +373,12 @@ export function createComposedHoboCli(
 					run: (input) => {
 						const cdOwner = familyOwner("cd", input.context.cwd);
 						const relayUpDeps: Parameters<typeof createCiRelayUpCommand>[2] = {
-							...(options.ownerSession !== undefined
+							...(ownerSession !== undefined
 								? {
 										owner: {
-											credentials: options.ownerSession.credentials,
-											entries: options.ownerSession.entries,
+											credentials: (cwd: string) =>
+												ownerSession.credentials(cwd, "ci"),
+											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 										},
 									}
 								: undefined),

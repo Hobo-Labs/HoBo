@@ -252,7 +252,12 @@ export async function prepareGithubConnection(
 			vault,
 			handoff,
 		});
-		ownerLocator(deps).assertCurrent?.();
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
+		}
 		return outcome;
 	} catch (error) {
 		if (error instanceof StoreOperationUncertainError) {

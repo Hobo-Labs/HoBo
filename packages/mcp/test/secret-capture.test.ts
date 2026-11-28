@@ -593,7 +593,12 @@ describe("refusals before anything is opened", () => {
 			code: "SECRET_STORE_NOT_CONNECTED",
 			name: "HOBO_CI_WEBHOOK_SECRET",
 		});
-		expect(JSON.stringify(answer.structuredContent)).toContain("OIDC Auth");
+		expect(JSON.stringify(answer.structuredContent)).toContain(
+			"owner hand-off",
+		);
+		expect(JSON.stringify(answer.structuredContent)).not.toContain(
+			"deploy/secret-store.binding.json",
+		);
 		expect(app.events().map((event) => event.type)).toEqual([
 			"secret.CaptureRefused",
 		]);

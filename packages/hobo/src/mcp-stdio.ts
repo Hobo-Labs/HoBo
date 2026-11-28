@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { parseArgv, parseLifecycleArgs } from "@hobo/cli";
+import { OwnerStoreOperationUncertainError } from "@hobo/hobo-ci";
 import {
 	type AuthContext,
 	capabilityForTool,
@@ -29,6 +30,7 @@ import {
 	type StoreChoiceApp,
 	type StoreChoiceSupport,
 } from "./mcp-store-choice.js";
+import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
 
 // The MCP stdio protocol layer for the composed `hobo-mcp` binary.
 // Newline-delimited JSON-RPC 2.0 per the MCP
@@ -114,6 +116,7 @@ export interface McpStdioSession {
 	storeSupport: StoreChoiceSupport;
 	/** Send a request to the client (set by the transport: elicitation). */
 	request?: ClientRequest;
+	notify?: (method: string, params: JsonObject) => void;
 }
 
 export function createMcpStdioSession(
@@ -149,6 +152,7 @@ const OWNER_SETUP_CODES = new Set([
 	"HOBO_CD_VERCEL_DEVICE_FAILED",
 	"HOBO_CD_JOURNAL_NOT_PROVISIONED",
 	"HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE",
+	"HOBO_CD_JOURNAL_SETTINGS_INVALID",
 	"HOBO_CD_PREPARED_PLACEMENT_UNAVAILABLE",
 	"MCP_SCOPE_DENIED",
 	"MCP_RATE_LIMITED",
@@ -282,19 +286,25 @@ function ownerSetupResponse(
 						? "run-cd-setup"
 						: code === "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"
 							? "atomic-claim-store-required"
-							: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
-								? "wait-for-owner-request"
-								: code.endsWith("_STORE_OPERATION_UNCERTAIN")
-									? "reconcile-store-operation"
-									: code.endsWith("_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE")
-										? "private-owner-session-required"
-										: code === "MCP_SCOPE_DENIED"
-											? "authorization-required"
-											: code === "MCP_RATE_LIMITED"
-												? "retry-after-throttle"
-												: code.endsWith("_STORE_CHOICE")
-													? "choose-secret-store"
-													: "retry-setup-when-ready",
+							: code === "HOBO_CD_JOURNAL_SETTINGS_INVALID"
+								? "restore-journal-settings"
+								: code === "HOBO_CD_JOURNAL_NOT_PROVISIONED"
+									? "reconcile-journal-provisioning"
+									: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
+										? "wait-for-owner-request"
+										: code.endsWith("_STORE_OPERATION_UNCERTAIN")
+											? "reconcile-store-operation"
+											: code.endsWith(
+														"_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE",
+													)
+												? "private-owner-session-required"
+												: code === "MCP_SCOPE_DENIED"
+													? "authorization-required"
+													: code === "MCP_RATE_LIMITED"
+														? "retry-after-throttle"
+														: code.endsWith("_STORE_CHOICE")
+															? "choose-secret-store"
+															: "retry-setup-when-ready",
 		message: unavailableApproval
 			? "This owner approval cannot be completed privately in this HoBo session."
 			: missingForm
@@ -303,18 +313,22 @@ function ownerSetupResponse(
 					? "Run the HoBo CD setup ceremony before retrying CI."
 					: code === "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"
 						? "A verified atomic claim store or an existing complete CD journal fleet is required."
-						: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
-							? "The owner declined Vercel approval. Retry only if they request it."
-							: code.endsWith("_STORE_OPERATION_UNCERTAIN")
-								? "A store operation may have completed; reconcile it before retrying."
-								: code.endsWith("_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE")
-									? "This HoBo session cannot provision that connection privately."
-									: code === "HOBO_CD_VERCEL_DEVICE_EXPIRED"
-										? "Run again to request a new Vercel approval."
-										: !result.ok && OWNER_STEP_CODES.has(result.code)
-											? "Run again when the owner is ready."
-											: (completedMessage ??
-												"HoBo returned a setup status. Owner steps use the secure form."),
+						: code === "HOBO_CD_JOURNAL_SETTINGS_INVALID"
+							? "Restore the journal fleet and witness settings in your secret store before retrying setup."
+							: code === "HOBO_CD_JOURNAL_NOT_PROVISIONED"
+								? "Reconcile any incomplete journal database creation before retrying setup."
+								: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
+									? "The owner declined Vercel approval. Retry only if they request it."
+									: code.endsWith("_STORE_OPERATION_UNCERTAIN")
+										? "A store operation may have completed; reconcile it before retrying."
+										: code.endsWith("_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE")
+											? "This HoBo session cannot provision that connection privately."
+											: code === "HOBO_CD_VERCEL_DEVICE_EXPIRED"
+												? "Run again to request a new Vercel approval."
+												: !result.ok && OWNER_STEP_CODES.has(result.code)
+													? "Run again when the owner is ready."
+													: (completedMessage ??
+														"HoBo returned a setup status. Owner steps use the secure form."),
 	};
 }
 
@@ -475,7 +489,9 @@ export async function handleMcpMessage(
 				const outcome = await session.storeChoice.callTool(
 					params.name,
 					isJsonObject(params.arguments) ? params.arguments : {},
-					session.storeSupport,
+					session.notify === undefined
+						? session.storeSupport
+						: { ...session.storeSupport, notify: session.notify },
 					session.request,
 				);
 				return { jsonrpc: "2.0", id, result: outcome };
@@ -604,6 +620,18 @@ export async function handleMcpMessage(
 					auth,
 				);
 			} catch (error) {
+				if (ownerUp && error instanceof OwnerStoreOperationUncertainError)
+					return ownerSetupRefusal(
+						id,
+						`HOBO_${params.name.toUpperCase()}_STORE_OPERATION_UNCERTAIN`,
+						"A store operation may have completed; reconcile it before retrying.",
+					);
+				if (ownerUp && error instanceof OwnerWriteGuardUnavailableError)
+					return ownerSetupRefusal(
+						id,
+						"HOBO_MCP_OWNER_WRITE_GUARD_UNAVAILABLE",
+						"HoBo cannot safely write to the owner store on this filesystem or platform.",
+					);
 				if (ownerUp)
 					return ownerSetupRefusal(
 						id,
@@ -687,7 +715,10 @@ export async function serveMcpStdio(options: {
 	const asking = new AsyncLocalStorage<Set<string>>();
 	const askedFor = new Map<string, Set<string>>();
 	let next = 0;
-	if (options.session !== undefined)
+	if (options.session !== undefined) {
+		options.session.notify = (method, params) => {
+			write({ jsonrpc: "2.0", method, params });
+		};
 		options.session.request = (method, params) => {
 			next += 1;
 			const id = `hobo-${next}`;
@@ -716,6 +747,7 @@ export async function serveMcpStdio(options: {
 			write({ jsonrpc: "2.0", id, method, params });
 			return answer;
 		};
+	}
 	/** The client cancelled one of its requests: withdraw what it asked for. */
 	const cancelled = (requestId: string) => {
 		for (const id of askedFor.get(requestId) ?? []) {

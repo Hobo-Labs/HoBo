@@ -95,6 +95,11 @@
 			"why": "reads the pinned relay workspace closure rooted at packages/ci-vercel at run time"
 		},
 		{
+			"from": "packages/hobo/test/cd-listener.test.ts",
+			"needs": ["@hobo/camps#build"],
+			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
+		},
+		{
 			"from": "packages/hobo/test/ci-relay-source.test.ts",
 			"needs": ["@hobo/ci-vercel#build"],
 			"why": "exercises relay source collection against packages/ci-vercel at run time"
