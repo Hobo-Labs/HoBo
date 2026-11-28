@@ -179,6 +179,7 @@ unindexed new finding files as notices.
 - [Finding 171: release rebuilt tested images and waited on runner capacity](./findings/0171-release-rebuilt-tested-images-and-waited-on-runner-capacity.md)
 - [Finding 172: the merge queue route job waited on the trunk it routes around](./findings/0172-the-merge-queue-route-job-waited-on-the-trunk-it-routes-around.md)
 - [Finding 173: merge-group scripts tests queued on one Agent37 box](./findings/0173-merge-group-scripts-tests-queued-on-one-agent37-box.md)
+- [Finding 174: evicted merge groups held the trunk runners](./findings/0174-evicted-merge-groups-held-the-trunk-runners.md)
 <!-- findings-index:end -->
 
 ## Data
