@@ -1,11 +1,11 @@
 ---
 type: CI Performance Finding
-title: "Finding 172: evicted merge groups held the trunk runners"
+title: "Finding 173: evicted merge groups held the trunk runners"
 description: "Merge-group runs of HoBo CI Fabric took 60 to 100+ minutes on 2026-11-28 because 107 of 109 unfinished self-hosted jobs belonged to groups the queue had already dropped. Their queue refs were unique, so cancel-in-progress never reached them. Every merge-group job now checks that its queue ref still exists at its SHA before it checks out or installs, and a dropped group's jobs stop in seconds."
 tags: [hobo, ci, runners, merge-queue, trunk, concurrency]
 ---
 
-# Finding 172: evicted merge groups held the trunk runners
+# Finding 173: evicted merge groups held the trunk runners
 
 ## Measurements
 
