@@ -154,7 +154,7 @@ export async function main(
 		log(`orphaned run ${run.id} (${run.workflow}) on ${run.branch}`);
 		if (dryRun) continue;
 		const response = await fetcher(
-			`${api}/repos/${repository}/actions/runs/${run.id}/cancel`,
+			`${api}/repos/${repository}/actions/runs/${run.id}/force-cancel`,
 			{
 				method: "POST",
 				headers: {
