@@ -15,7 +15,7 @@ The same job on GitHub-hosted `ubuntu-24.04` in the pull-request runs of that af
 
 ## Fix
 
-- In `.github/workflows/hobo-ci.yml`, `scripts-tests` runs `merge_group` events on `ubuntu-24.04`: `runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}`. Pull-request routing is unchanged. No other merge-group job named `agent37`.
+- In `.github/workflows/hobo-ci.yml`, `scripts-tests` runs `merge_group` events on `ubuntu-24.04` whatever the route chose, where it had asked for `agent37` whenever the route did not choose GitHub-hosted runners ([finding 172](0172-the-merge-queue-route-job-waited-on-the-trunk-it-routes-around.md)): `runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}`. Pull-request routing is unchanged. No other merge-group job named `agent37`.
 - `scripts/lint-actions.ts` accepts that expression for `scripts-tests` in place of the `agent37` one, and still requires the job to need the route job.
 - The job's steps already ran on fresh hosted machines for pull requests: a fetch-depth-2 checkout, the merge-group base fetch in the scope step, the pnpm store cache and install, and the read-only Turbo cache. None relies on a pre-warmed or self-hosted workspace.
 
