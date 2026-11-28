@@ -323,6 +323,7 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		const transcript = h.transcript.join("\n");
 		for (const secret of [valkey, turso, WRITER_SECRET, ACCESS_TOKEN])
 			expect(transcript).not.toContain(secret);
+		expect(transcript).not.toContain("infisical://proj-1");
 		expect(transcript).not.toContain("owner-store://");
 		expect(transcript).not.toContain("hobo-writer-session://");
 		await h.capture.close();
@@ -364,6 +365,9 @@ describe("hobo-mcp secret capture without a store or without MCP Apps", () => {
 		});
 		expect(String(refused.structuredContent.nextStep)).toContain(
 			"HoBo's private owner setup",
+		);
+		expect(String(refused.structuredContent.nextStep)).toContain(
+			"HoBo owner hand-off",
 		);
 		expect(String(refused.structuredContent.nextStep)).not.toContain(
 			"Infisical",

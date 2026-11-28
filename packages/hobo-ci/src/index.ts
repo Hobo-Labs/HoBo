@@ -84,6 +84,7 @@ export {
 export {
 	type AskKind,
 	auditHandOff,
+	DEFAULT_HAND_OFF_AUDIT_OPTIONS,
 	type HandOffFinding,
 	parseClaudeTranscript,
 	STRUCTURED_ASK_TOOLS,
@@ -186,6 +187,11 @@ export {
 	storeSignInGuidance,
 } from "./owner-store.js";
 export {
+	ClaimStoreUnavailableError,
+	OwnerStoreOperationUncertainError,
+	supportsAtomicOwnerClaim,
+} from "./owner-store-errors.js";
+export {
 	type AppHandOffMode,
 	checkedBy,
 	type HttpsOrigin,
@@ -254,9 +260,11 @@ export {
 	type OpenedSecretStore,
 	type OwnerAgentVault,
 	openSecretStore,
+	type PreparedStoreWrite,
 	type SecretStoreDeps,
 	type SecretStoreId,
 	type SecretStoreOpening,
+	withPreparedStoreWriteLock,
 	withStoreWriteLock,
 } from "./secret-stores.js";
 export type {
