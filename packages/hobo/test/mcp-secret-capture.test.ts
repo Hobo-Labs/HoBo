@@ -279,6 +279,7 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			stored: false,
 			status: "authorized",
 		});
+		expect(JSON.stringify(authorized)).not.toContain("hobo-writer-session://");
 
 		const valkey = `rediss://default:${randomBytes(24).toString("hex")}@valkey.example.com:6380`;
 		const turso = `turso-${randomBytes(16).toString("hex")}`;
@@ -323,6 +324,8 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		for (const secret of [valkey, turso, WRITER_SECRET, ACCESS_TOKEN])
 			expect(transcript).not.toContain(secret);
 		expect(transcript).not.toContain("infisical://proj-1");
+		expect(transcript).not.toContain("owner-store://");
+		expect(transcript).not.toContain("hobo-writer-session://");
 		await h.capture.close();
 	});
 

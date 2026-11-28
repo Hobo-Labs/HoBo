@@ -28,7 +28,10 @@ import {
 	type provisionInfisicalAccess,
 } from "./infisical-access.js";
 import { OAUTH_SIGN_IN } from "./infisical-oauth.js";
-import type { provisionOnePasswordAccess } from "./onepassword-access.js";
+import {
+	ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT,
+	type provisionOnePasswordAccess,
+} from "./onepassword-access.js";
 import type { OwnerChannel, OwnerSettingsStore } from "./owner-channel.js";
 import { parseHttpsOrigin } from "./parsed-values.js";
 import {
@@ -40,6 +43,7 @@ import {
 	type SecretStoreOpening,
 } from "./secret-stores.js";
 import type { RunCommand } from "./store-cli.js";
+import { storeWriteUncertain } from "./store-failure.js";
 import { terminalOwnerWriteProtocol } from "./terminal-owner-guard.js";
 
 // The owner's secret store, as the first stage of every lifecycle ceremony.
@@ -396,11 +400,10 @@ export async function ownerStoreSessionEnvironment(
 		return Object.fromEntries(
 			Object.entries(env).filter(([name]) => !isOwnerStoreSetting(name)),
 		);
-	if (
-		!locator.hasSessionChoice?.() ||
-		!(await locator.read()).HOBO_SECRET_STORE
-	)
-		return env;
+	if (!locator.hasSessionChoice?.()) return env;
+	const saved = await locator.read();
+	locator.assertCurrent?.();
+	if (!saved.HOBO_SECRET_STORE) return env;
 	return Object.fromEntries(
 		Object.entries(env).filter(([name]) => !isOwnerStoreSetting(name)),
 	);
@@ -463,10 +466,19 @@ export async function ownerStore(
 			write(async () => {
 				check();
 				protocol.recordStoreChange?.();
+				let written = false;
 				try {
-					return await operation();
+					const result = await operation();
+					written = true;
+					check();
+					return result;
 				} catch (error) {
-					protocol.markUncertainWrite?.();
+					if (
+						written ||
+						!(error instanceof Error) ||
+						storeWriteUncertain(error)
+					)
+						protocol.markUncertainWrite?.();
 					throw error;
 				}
 			});
@@ -542,7 +554,14 @@ export async function ownerStore(
 	const coordinates =
 		id === "bitwarden"
 			? { ...internal(saved), ...resolved.values }
-			: resolved.values;
+			: id === "1password" &&
+					saved[ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT] !== undefined
+				? {
+						...resolved.values,
+						[ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT]:
+							saved[ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT],
+					}
+				: resolved.values;
 	const bitwardenSignedIn =
 		vault.has("BWS_ACCESS_TOKEN") ||
 		vault.has("BITWARDEN_ORG_KEY") ||

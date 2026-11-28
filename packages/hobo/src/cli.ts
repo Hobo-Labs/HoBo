@@ -323,6 +323,7 @@ export function createComposedHoboCli(
 	const ownerSession = options.ownerSession;
 	const ci = createCiCommand({
 		runtime,
+		ownerFor: (cwd) => familyOwner("ci", cwd),
 		...(ownerSession !== undefined
 			? {
 					ownerCredentials: (cwd: string) =>
@@ -367,20 +368,30 @@ export function createComposedHoboCli(
 				// The relay is placed through its own Yards (the Vercel project
 				// hobo-ci and the Yards its junction joins), and `up` delivers it.
 				plan: createCiRelayPlanCommand(runtime, plan),
-				upWith: (credentials) =>
-					createCiRelayUpCommand(
-						credentials,
-						up,
-						ownerSession !== undefined
-							? {
-									owner: {
-										credentials: (cwd: string) =>
-											ownerSession.credentials(cwd, "ci"),
-										entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
-									},
-								}
-							: {},
-					),
+				upWith: (credentials) => ({
+					implemented: true,
+					run: (input) => {
+						const cdOwner = familyOwner("cd", input.context.cwd);
+						const relayUpDeps: Parameters<typeof createCiRelayUpCommand>[2] = {
+							...(ownerSession !== undefined
+								? {
+										owner: {
+											credentials: (cwd: string) =>
+												ownerSession.credentials(cwd, "ci"),
+											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
+										},
+									}
+								: undefined),
+							...(cdOwner?.vault ? { ownerSession: cdOwner.vault } : undefined),
+							...(cdOwner?.storeSettings
+								? { ownerSettings: cdOwner.storeSettings }
+								: undefined),
+						};
+						return createCiRelayUpCommand(credentials, up, relayUpDeps).run(
+							input,
+						);
+					},
+				}),
 				status: ci,
 				fallback: ci,
 			}),

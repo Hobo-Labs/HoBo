@@ -54,6 +54,30 @@ import {
 
 const DEVICE = parseBitwardenDeviceId("8d0f3c2e-1b4a-4c5d-9e6f-7a8b9c0d1e2f");
 
+function privateOwner(approvals: { url: string; message: string }[]) {
+	const held = new Map([
+		["BW_CLIENTID", API_KEY.clientId],
+		["BW_CLIENTSECRET", API_KEY.clientSecret],
+	]);
+	const captured: string[] = [];
+	return {
+		captured,
+		openUrl: async () => undefined,
+		holds: (name: string) => held.has(name),
+		captureSecret: async ({ name }: { name: string }) => {
+			const value = held.get(name);
+			held.delete(name);
+			if (value !== undefined) captured.push(name);
+			return value;
+		},
+		canConfirm: () => true,
+		confirm: async (request: { url: string; message: string }) => {
+			approvals.push(request);
+			return true;
+		},
+	};
+}
+
 async function provision(
 	options: FakeBitwardenOptions = {},
 	extra: { organizationId?: string } = {},
@@ -318,7 +342,10 @@ describe("EVAL Bitwarden sign-in: from the environment's API key to the run's va
 		const refusal = await ensureBitwardenSignIn({
 			family: "cd",
 			vault,
-			env: {},
+			env:
+				source === "captured"
+					? { BITWARDEN_SERVER_URL: VAULTWARDEN_ORIGIN }
+					: {},
 			locator: { read: async () => ({}), write: async () => undefined },
 			fetch: async () => {
 				calls += 1;
@@ -797,6 +824,7 @@ describe("EVAL hobo ci up --hand-off with Bitwarden chosen and only the API key 
 	it("asks for one approval, then opens the store with the token it created", async () => {
 		const server = fakeBitwarden();
 		const shown: string[] = [];
+		const approvals: { url: string; message: string }[] = [];
 		const saved = new Map<string, string>();
 		const opened = new Map<string, string>();
 		const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
@@ -814,6 +842,7 @@ describe("EVAL hobo ci up --hand-off with Bitwarden chosen and only the API key 
 			run: run as CommandRunInput,
 		} as PrepareInput;
 		await prepareGithubConnection(input, {
+			ownerChannel: privateOwner(approvals),
 			env: {
 				HOBO_SECRET_STORE: "bitwarden",
 				BW_CLIENTID: API_KEY.clientId,
@@ -862,11 +891,7 @@ describe("EVAL hobo ci up --hand-off with Bitwarden chosen and only the API key 
 			BWS_ORGANIZATION_ID: ORG_ID,
 			BWS_PROJECT_ID: "44444444-4444-4444-8444-444444444444",
 		});
-		expect(
-			shown.filter((l) =>
-				l.startsWith(`${OWNER_BITWARDEN_APPROVE_LINE_PREFIX} `),
-			),
-		).toHaveLength(1);
+		expect(approvals).toHaveLength(1);
 		const all = shown.join("\n");
 		expect(all).not.toContain(API_KEY.clientSecret);
 		expect(all).not.toContain("MintedClientSecret0123");
@@ -1010,6 +1035,7 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 	it("hobo ci up --hand-off with BITWARDEN_SERVER_URL ends with the vault store open", async () => {
 		const server = fakeBitwarden({ vaultwarden: true });
 		const shown: string[] = [];
+		const approvals: { url: string; message: string }[] = [];
 		const saved = new Map<string, string>();
 		const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 			emitProgress: (line) => shown.push(line),
@@ -1026,6 +1052,7 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 			run: run as CommandRunInput,
 		} as PrepareInput;
 		await prepareGithubConnection(input, {
+			ownerChannel: privateOwner(approvals),
 			env: {
 				HOBO_SECRET_STORE: "bitwarden",
 				BITWARDEN_SERVER_URL: VAULTWARDEN_ORIGIN,
@@ -1060,7 +1087,8 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 		).toBeGreaterThan(1);
 		expect(server.strayHosts).toEqual([]);
 		const all = shown.join("\n");
-		expect(all).toContain("server=vault.example.com");
+		expect(approvals[0]?.url).toBe(VAULTWARDEN_ORIGIN);
+		expect(all).not.toContain("vault.example.com");
 		expect(all).not.toContain(API_KEY.clientSecret);
 		expect(all).not.toContain(server.orgKey.toString("base64"));
 		expect(JSON.stringify(Object.fromEntries(saved))).not.toContain(
@@ -1089,7 +1117,15 @@ function handedOff(see: (line: string) => void): PrepareInput {
 describe("EVAL remote box, no keys anywhere: the ceremony collects the API key", () => {
 	it("asks once through HoBo's capture, keeps the key off every line, and opens the store", async () => {
 		const server = fakeBitwarden();
-		const owner = heldOwnerChannel();
+		const approvals: { url: string; message: string }[] = [];
+		const owner = {
+			...heldOwnerChannel(),
+			canConfirm: () => true,
+			confirm: async (request: { url: string; message: string }) => {
+				approvals.push(request);
+				return true;
+			},
+		};
 		const shown: string[] = [];
 		const opened = new Map<string, string>();
 		const run = () =>
@@ -1137,9 +1173,10 @@ describe("EVAL remote box, no keys anywhere: the ceremony collects the API key",
 		await run();
 		expect(opened.get("token")).toMatch(/^0\.66666666-/u);
 		expect(owner.holds("BW_CLIENTSECRET")).toBe(false);
+		expect(approvals).toHaveLength(1);
 		expect(
 			shown.filter((l) => l.startsWith(OWNER_BITWARDEN_APPROVE_LINE_PREFIX)),
-		).toHaveLength(1);
+		).toHaveLength(0);
 		const all = [...asked, ...shown].join("\n");
 		expect(all).not.toContain(API_KEY.clientSecret);
 		expect(all).not.toContain(OWNER_EMAIL);

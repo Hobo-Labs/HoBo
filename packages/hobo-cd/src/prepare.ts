@@ -25,6 +25,7 @@ import {
 	KEPT_STORE_SIGN_INS,
 	lazyEgressFetch,
 	type OpenedSecretStore,
+	OwnerSelectionChangedError,
 	type OwnerStoreDeps,
 	OwnerStoreOperationUncertainError,
 	openInBrowser,
@@ -32,6 +33,7 @@ import {
 	ownerStore,
 	ownerStoreSessionEnvironment,
 	runPage,
+	StoreOperationUncertainError,
 	scopeRunVault,
 	showOwnerPage,
 	signInOwnerStore,
@@ -41,6 +43,7 @@ import {
 	storeIdOf,
 	storeSignInGuidance,
 	takeHandOffSignIn,
+	uncertainStoreOperationRefusal,
 	withoutSecretEnv,
 	withoutStoreSignIn,
 	withStoreWriteLock,
@@ -288,20 +291,22 @@ export async function prepareVercelConnection(
 		try {
 			ownerLocator(deps).assertCurrent?.();
 		} catch (error) {
-			if (error instanceof OwnerStoreOperationUncertainError)
-				return refused(
-					"HOBO_CD_STORE_OPERATION_UNCERTAIN",
-					"A store operation may have completed and needs reconciliation before retrying.",
-					["Reconcile the store operation before trying setup again."],
-				);
-			return refused(
-				"HOBO_CD_OWNER_CHOICE_CHANGED",
-				"The owner changed the selected store while this operation was running.",
-				["Run hobo cd up again for the selected store."],
-			);
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
 		}
 		handedOff = outcome.kind === "ready" && outcome.credentials === vault;
 		return outcome;
+	} catch (error) {
+		if (error instanceof StoreOperationUncertainError) {
+			const uncertain = uncertainStoreOperationRefusal("cd");
+			return refused(uncertain.code, uncertain.message, uncertain.remediation);
+		}
+		if (!(error instanceof OwnerSelectionChangedError)) throw error;
+		return refused(
+			"HOBO_CD_OWNER_CHOICE_CHANGED",
+			"The owner changed the selected store while this operation was running.",
+			["Run hobo cd up again for the selected store."],
+		);
 	} finally {
 		// What signs this run in to the store stays for the next run, in the
 		// owner channel's memory only.

@@ -897,24 +897,31 @@ export function createStoreChoiceApp(
 			const parsedCall = callArgs.parse(args);
 			if (parsedCall.channel === "page" && options.pages !== undefined)
 				return openPage(ticketFor(30), options.pages);
+			const canAskOwner =
+				(support.formElicitation && request !== undefined) || support.apps;
 			if (
 				parsedCall.reselect !== true &&
-				locator.hasSessionChoice?.() !== false
+				(locator.hasSessionChoice?.() !== false || !canAskOwner)
 			) {
 				const held = options.sessions?.status(cwd, family);
-				if (held?.established === true && held.store !== undefined)
+				if (held?.established === true && held.store !== undefined) {
+					locator.markSessionChosen?.();
 					return sessionResult(
 						{ status: "established", store: held.store },
 						held.store,
 						family,
 					);
+				}
 				let saved: StoreChoice["store"] | undefined;
 				try {
 					saved = await savedChoice(locator);
 				} catch {
 					return NOT_SAVED;
 				}
-				if (saved !== undefined) return establish(cwd, labelFor(saved), family);
+				if (saved !== undefined) {
+					locator.markSessionChosen?.();
+					return establish(cwd, labelFor(saved), family);
+				}
 			}
 			const ticket = ticketFor(10);
 			if (support.formElicitation && request !== undefined)

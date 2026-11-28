@@ -18,6 +18,7 @@ import {
 	ownerCaptureLine,
 } from "./owner-channel.js";
 import { parseHttpsOrigin, SettingParseError } from "./parsed-values.js";
+import { uncertainStoreOperationRefusal } from "./store-failure.js";
 
 // public-contract: the capture names of a Bitwarden personal API key handed to a waiting run.
 export const BITWARDEN_API_KEY_CAPTURES = [
@@ -30,6 +31,8 @@ export interface BitwardenSignInRefusal {
 	readonly message: string;
 	readonly remediation: readonly string[];
 }
+
+class BitwardenOwnerChannelError extends Error {}
 
 export interface EnsureBitwardenSignInOptions {
 	readonly family: "ci" | "cd";
@@ -69,12 +72,6 @@ export async function ensureBitwardenSignIn(
 		uncertain = true;
 		options.locator.markUncertainWrite?.();
 	};
-	const uncertainRefusal = () => ({
-		code: `HOBO_${fam}_STORE_OPERATION_UNCERTAIN`,
-		message:
-			"A store operation may have completed and needs reconciliation before retrying.",
-		remediation: ["Reconcile the store operation before trying setup again."],
-	});
 	const saved = await options.locator.read();
 	const setting = (name: string) =>
 		options.env[name] || saved[name] || undefined;
@@ -90,21 +87,28 @@ export async function ensureBitwardenSignIn(
 		const clientSecret = vault.reveal("BW_CLIENTSECRET");
 		const page = bitwardenApiKeyPage(endpoints);
 		const captureApiKey = async () => {
+			const owner = options.owner;
 			const given =
-				options.owner === undefined
+				owner === undefined
 					? undefined
-					: await captureAll(options.owner, [
-							{
-								name: "BW_CLIENTID",
-								title: "Bitwarden API key: client_id",
-								instructions: `In your Bitwarden vault (${page}): Account settings → Security → Keys → View API key. Paste client_id.`,
-							},
-							{
-								name: "BW_CLIENTSECRET",
-								title: "Bitwarden API key: client_secret",
-								instructions: `In your Bitwarden vault (${page}): Account settings → Security → Keys → View API key. Paste client_secret.`,
-							},
-						]);
+					: await Promise.resolve()
+							.then(() =>
+								captureAll(owner, [
+									{
+										name: "BW_CLIENTID",
+										title: "Bitwarden API key: client_id",
+										instructions: `In your Bitwarden vault (${page}): Account settings → Security → Keys → View API key. Paste client_id.`,
+									},
+									{
+										name: "BW_CLIENTSECRET",
+										title: "Bitwarden API key: client_secret",
+										instructions: `In your Bitwarden vault (${page}): Account settings → Security → Keys → View API key. Paste client_secret.`,
+									},
+								]),
+							)
+							.catch(() => {
+								throw new BitwardenOwnerChannelError();
+							});
 			if (given === undefined) return undefined;
 			const parsed = parseBitwardenApiKey(given[0] ?? "", given[1] ?? "");
 			vault.put("BW_CLIENTID", parsed.clientId);
@@ -125,11 +129,16 @@ export async function ensureBitwardenSignIn(
 					remediation:
 						options.owner === undefined
 							? [
-									`Run hobo ${options.family} up through the HoBo MCP server (its ci and cd tools): its secret form takes your personal API key (${page}) straight to the run.`,
+									`Run hobo ${options.family} up through the HoBo MCP server to connect using its private owner form.`,
 								]
 							: [
 									...BITWARDEN_API_KEY_CAPTURES.map((name) =>
-										ownerCaptureLine(name, page),
+										ownerCaptureLine(
+											name,
+											serverUrl !== undefined
+												? "https://bitwarden.com/help/personal-api-key/"
+												: page,
+										),
 									),
 									"In your Bitwarden vault: Account settings → Security → Keys → View API key. Hand over client_id and client_secret in the HoBo MCP App's secret form; they go only to this run.",
 									"Then run again: HoBo creates its own access token after the one login request you approve.",
@@ -143,9 +152,18 @@ export async function ensureBitwardenSignIn(
 		vault.drop("BITWARDEN_ORG_KEY");
 		const confirm = options.owner?.confirm;
 		const privateApproval =
-			options.silent &&
+			(options.handOff || options.silent) &&
 			confirm !== undefined &&
 			options.owner?.canConfirm?.() === true;
+		if (options.handOff && !privateApproval)
+			return {
+				code: `HOBO_${fam}_HANDOFF_SILENT`,
+				message:
+					"This session cannot reach the owner through a private approval form.",
+				remediation: [
+					"Run setup when a private owner approval form is available.",
+				],
+			};
 		if (options.silent && !privateApproval)
 			return {
 				code: `HOBO_${fam}_HANDOFF_SILENT`,
@@ -211,6 +229,7 @@ export async function ensureBitwardenSignIn(
 				: undefined),
 			fetch: fetchCurrent,
 			emit: options.emit,
+			privateOwner: privateApproval,
 			...(options.locator.runStoreWrite !== undefined
 				? { runMutation: options.locator.runStoreWrite }
 				: undefined),
@@ -244,7 +263,8 @@ export async function ensureBitwardenSignIn(
 				? { timeoutMs: options.timeoutMs }
 				: undefined),
 		});
-		if (uncertain) return uncertainRefusal();
+		if (uncertain) return uncertainStoreOperationRefusal(options.family);
+		options.locator.assertCurrent?.();
 		if (result.kind === "refused") return result;
 		const latest = await options.locator.read();
 		const where = {
@@ -263,9 +283,7 @@ export async function ensureBitwardenSignIn(
 				BITWARDEN_STORAGE: "vault",
 				BITWARDEN_COLLECTION_ID: result.collectionId,
 			});
-			options.emit(
-				`The Bitwarden vault is ready: secure notes in the collection "hobo" of organization ${result.organizationId}; this run holds the organization key in memory only.`,
-			);
+			options.emit("The Bitwarden vault is ready for this session.");
 			return undefined;
 		}
 		vault.put("BWS_ACCESS_TOKEN", result.token);
@@ -275,12 +293,17 @@ export async function ensureBitwardenSignIn(
 			BITWARDEN_STORAGE: "secrets-manager",
 			BWS_PROJECT_ID: result.projectId,
 		});
-		options.emit(
-			`Bitwarden Secrets Manager is ready: project and machine account "hobo" in organization ${result.organizationId}, with a one-day access token held in this run's vault.`,
-		);
+		options.emit("Bitwarden Secrets Manager is ready for this session.");
 		return undefined;
 	} catch (error) {
-		if (uncertain) return uncertainRefusal();
+		if (uncertain) return uncertainStoreOperationRefusal(options.family);
+		if (error instanceof BitwardenOwnerChannelError)
+			return {
+				code: `HOBO_${fam}_OWNER_CHANNEL_FAILED`,
+				message:
+					"The private owner channel failed before capturing the API key.",
+				remediation: ["Retry with a working private owner channel."],
+			};
 		if (!(error instanceof SettingParseError)) throw error;
 		return {
 			code: `HOBO_${fam}_SETTING_INVALID`,

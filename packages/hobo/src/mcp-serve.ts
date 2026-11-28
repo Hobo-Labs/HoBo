@@ -11,6 +11,7 @@ import {
 	hoboToolsDir,
 	isOwnerStoreSetting,
 	machineRunner,
+	OwnerSelectionChangedError,
 	OwnerStoreOperationUncertainError,
 	scopeRunVault,
 	secretStoreLocatorPath,
@@ -92,9 +93,7 @@ function waitForWriteTurn(
 	return new Promise((resolve, reject) => {
 		const cancel = () => {
 			signal.removeEventListener("abort", cancel);
-			reject(
-				new Error("The owner session changed. Start this operation again."),
-			);
+			reject(new OwnerSelectionChangedError());
 		};
 		if (signal.aborted) return cancel();
 		signal.addEventListener("abort", cancel, { once: true });
@@ -118,9 +117,7 @@ function waitForReadOnlyPreparation<T>(
 	return new Promise((resolve, reject) => {
 		const cancel = () => {
 			signal.removeEventListener("abort", cancel);
-			reject(
-				new Error("The owner session changed. Start this operation again."),
-			);
+			reject(new OwnerSelectionChangedError());
 		};
 		void preparation
 			.then(resolve, reject)
@@ -247,7 +244,7 @@ export function composeHoboMcp(options: {
 			selectionControllers.delete(key);
 			owner.cancelScopeKey(key);
 			generations.set(key, (generations.get(key) ?? 0) + 1);
-			throw new Error("The owner session changed. Start this operation again.");
+			throw new OwnerSelectionChangedError();
 		}
 		return actual;
 	};
@@ -291,16 +288,12 @@ export function composeHoboMcp(options: {
 					owner.cancelScopeKey(key);
 					generations.set(key, (generations.get(key) ?? 0) + 1);
 				}
-				throw new Error(
-					"The owner session changed. Start this operation again.",
-				);
+				throw new OwnerSelectionChangedError();
 			}
 		};
 		const assertGeneration = () => {
 			if (closed || (generations.get(key) ?? 0) !== generation)
-				throw new Error(
-					"The owner session changed. Start this operation again.",
-				);
+				throw new OwnerSelectionChangedError();
 		};
 		const assertCurrent = () => {
 			assertGeneration();
@@ -423,9 +416,7 @@ export function composeHoboMcp(options: {
 						current.settingsRevision !== snapshot.settingsRevision ||
 						current.operationRevision !== snapshot.operationRevision
 					)
-						throw new Error(
-							"The owner session changed. Start this operation again.",
-						);
+						throw new OwnerSelectionChangedError();
 					return prepared.result;
 				}
 				let activeRoot: OwnerWriteRoot | undefined;
@@ -635,6 +626,9 @@ export function composeHoboMcp(options: {
 				);
 			},
 			hasSessionChoice: () => sessionChoices.has(key),
+			markSessionChosen: () => {
+				sessionChoices.add(key);
+			},
 			onOwnerChoice: () => {
 				assertCurrent();
 				if ((pendingWrites.get(key) ?? 0) > 0)
@@ -833,9 +827,9 @@ export function composeHoboMcp(options: {
 	session = createMcpStdioSession(
 		capture,
 		createStoreChoiceApp({
-			locatorFor: (cwd, family) => storeSettingsFor(family, cwd),
 			sessions,
 			pages,
+			locatorFor: (cwd, family) => storeSettingsFor(family, cwd),
 			relayLogin: createRelayLoginTool({
 				relay,
 				pages,

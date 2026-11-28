@@ -165,7 +165,6 @@ export type SecretCaptureEvent = Readonly<{
 	name?: string;
 	target?: SecretCaptureTarget;
 	channel?: SecretCaptureChannel;
-	ref?: string;
 	code?: string;
 }>;
 
@@ -448,16 +447,21 @@ export function createSecretCaptureApp(
 		state: TicketState,
 		cancelHandoff = true,
 	): void {
-		if (
+		const cancel =
 			cancelHandoff &&
 			ticket.state === "awaiting-owner" &&
 			(state === "closed" || state === "expired")
-		)
-			ticket.handoff?.cancel();
+				? ticket.handoff?.cancel
+				: undefined;
 		ticket.state = state;
 		ticket.keys?.destroy();
 		ticket.keys = undefined;
 		ticket.tokenDigest = undefined;
+		try {
+			cancel?.();
+		} catch {
+			return;
+		}
 	}
 
 	function sweep(): void {
@@ -664,14 +668,15 @@ export function createSecretCaptureApp(
 		if (status.connected === false)
 			return new SecretCaptureError(
 				"SECRET_STORE_NOT_CONNECTED",
-				`No secret store is connected, so ${spec.name} has nowhere to go.`,
-				status.nextStep,
+				`No secret store is connected (${status.reason}), so ${spec.name} has nowhere to go.`,
+				status.nextStep ??
+					"Start HoBo's private owner setup for the selected store.",
 			);
 		if (spec.target !== "writer" && !status.writable)
 			return new SecretCaptureError(
 				"SECRET_STORE_WRITER_REQUIRED",
-				"The selected secret store is connected, but this session may not write to it yet.",
-				"Use the secure HoBo owner hand-off to authorize the session.",
+				"A secret store is configured, but this session may not write to it yet.",
+				`Call ${CAPTURE_SECRET_TOOL} with name ${status.writerSpec} and writerClientId (the writer identity's Client ID) first; the owner enters its one-use client secret in the same kind of form.`,
 			);
 		return undefined;
 	}
@@ -945,7 +950,9 @@ export function createSecretCaptureApp(
 					// To the waiting ceremony, in memory; no store, no file.
 					if (ticket.handoff) await ticket.handoff.receive(secret);
 					else await options.handoff?.(secret);
-				} else await options.connector.store(ticket.spec.target, secret);
+				} else {
+					await options.connector.store(ticket.spec.target, secret);
+				}
 				state = "stored";
 			}
 		} catch (error) {
@@ -988,7 +995,10 @@ export function createSecretCaptureApp(
 			content: [
 				{
 					type: "text",
-					text: `${ticket.spec.name} ${state === "stored" ? "stored" : "authorized writes"}.`,
+					text:
+						state === "stored"
+							? `${ticket.spec.name} stored.`
+							: `${ticket.spec.name} authorized writes.`,
 				},
 			],
 			structuredContent: receipt,
@@ -1084,7 +1094,6 @@ export function createSecretCaptureApp(
 				emit("secret.CaptureClosed", ticketFields(ticket));
 				captures += 1;
 			}
-		options.onEnd?.();
 		let writerSession: "ended" | "none" | "unavailable";
 		try {
 			writerSession = await options.connector.endWriterSession();
@@ -1094,6 +1103,11 @@ export function createSecretCaptureApp(
 		const running = page;
 		page = undefined;
 		if (running !== undefined) await (await running).close();
+		try {
+			options.onEnd?.();
+		} catch {
+			return { captures, writerSession };
+		}
 		return { captures, writerSession };
 	}
 

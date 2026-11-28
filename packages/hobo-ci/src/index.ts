@@ -124,12 +124,18 @@ export {
 export {
 	currentPlatform,
 	ONE_PASSWORD_CLI_VERSION,
+	ONE_PASSWORD_SERVICE_ACCOUNT_CAPTURE,
+	ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT,
+	ONE_PASSWORD_SERVICE_ACCOUNT_REUSE_MS,
 	ONE_PASSWORD_SIGN_IN_CAPTURES,
 	type OnePasswordAccess,
 	type OnePasswordAccessOptions,
+	type OnePasswordServiceAccountVerdict,
 	onePasswordCli,
 	type Platform,
 	provisionOnePasswordAccess,
+	type ValidateOnePasswordServiceAccount,
+	validateOnePasswordServiceAccount,
 } from "./onepassword-access.js";
 export {
 	type OwnerAction,
@@ -145,8 +151,10 @@ export {
 	type OwnerJobOutcome,
 	type OwnerJobState,
 	type OwnerJobs,
+	OwnerSelectionChangedError,
 	type OwnerSettingsStore,
 	ownerCaptureLine,
+	StoreOperationUncertainError,
 } from "./owner-channel.js";
 export {
 	type OwnerSignInOutcome,
@@ -258,6 +266,11 @@ export {
 	withPreparedStoreWriteLock,
 	withStoreWriteLock,
 } from "./secret-stores.js";
+export type {
+	SetupEffectResult,
+	SetupReservation,
+	SetupReservationAuthority,
+} from "./setup-reservation.js";
 export {
 	type CommandEnv,
 	type CommandResult,
@@ -272,4 +285,9 @@ export {
 	whichOnPath,
 } from "./store-cli.js";
 
-export { storeFailureReason } from "./store-failure.js";
+export {
+	type StoreRefusal,
+	storeFailureReason,
+	storeWriteUncertain,
+	uncertainStoreOperationRefusal,
+} from "./store-failure.js";

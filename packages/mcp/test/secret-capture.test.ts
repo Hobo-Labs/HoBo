@@ -12,6 +12,7 @@ import {
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
 	SUBMIT_SECRET_VALUE_TOOL,
+	secretCaptureSpec,
 	URL_ELICITATION_REQUIRED,
 } from "../src/index.js";
 import type { JsonValue } from "../src/json.js";
@@ -121,6 +122,65 @@ describe("late owner forms", () => {
 		expect(result(await form).isError).toBe(true);
 		expect(authorize).not.toHaveBeenCalled();
 	});
+
+	it("closes a capture even when handoff cancellation throws", async () => {
+		const store = memoryConnector();
+		let answer: ((value: JsonValue) => void) | undefined;
+		let started: (() => void) | undefined;
+		const waiting = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const app = createSecretCaptureApp({
+			specs: [
+				secretCaptureSpec({
+					name: "HANDOFF_VALUE",
+					target: "handoff",
+					label: "Handoff value",
+					purpose: "Test cancellation cleanup.",
+					minBytes: 1,
+					maxBytes: 64,
+					charset: "printable-line",
+				}),
+			],
+			connector: store.connector,
+			remote: true,
+			handoffFor: () => ({
+				held: () => true,
+				receive: async () => undefined,
+				link: () => undefined,
+				cancel: () => {
+					throw new Error("handoff cancellation failed");
+				},
+			}),
+			elicit: () =>
+				new Promise<JsonValue>((resolve) => {
+					answer = resolve;
+					started?.();
+				}),
+		});
+		apps.push(app);
+		const opened = app.callTool(
+			CAPTURE_SECRET_TOOL,
+			{ name: "HANDOFF_VALUE" },
+			FORM_ONLY,
+		);
+		await waiting;
+		const capture = app
+			.events()
+			.find((event) => event.type === "secret.CaptureOpened");
+		if (!capture || !("ticketId" in capture))
+			throw new Error("Capture did not open.");
+		const end = await app.callTool(END_SECRET_CAPTURE_TOOL, {}, FORM_ONLY);
+		expect(result(end).structuredContent).toMatchObject({ closedCaptures: 1 });
+		const status = await app.callTool(
+			SECRET_CAPTURE_STATUS_TOOL,
+			{ ticketId: capture.ticketId },
+			FORM_ONLY,
+		);
+		expect(result(status).structuredContent).toMatchObject({ state: "closed" });
+		answer?.({ action: "accept", content: { value: "late" } });
+		expect(result(await opened).isError).toBe(true);
+	});
 });
 
 afterEach(async () => {
@@ -131,6 +191,7 @@ afterEach(async () => {
 function setup(
 	options: Parameters<typeof memoryConnector>[0] & {
 		clock?: { at: number };
+		onEnd?: () => void;
 	} = {},
 ) {
 	const store = memoryConnector(options);
@@ -140,6 +201,7 @@ function setup(
 		specs: SPECS,
 		connector: store.connector,
 		now: () => clock.at,
+		onEnd: options.onEnd,
 		notify: (method, params) => notifications.push({ method, params }),
 	});
 	apps.push(app);
@@ -158,7 +220,6 @@ type TicketView = {
 	name: string;
 	state: string;
 	channel: string;
-	ref?: string;
 	url?: string;
 	key: { kty: "EC"; crv: "P-256"; x: string; y: string };
 };
@@ -274,7 +335,7 @@ describe("the tool and resource surface", () => {
 });
 
 describe("the MCP App channel", () => {
-	it("captures and stores a value without exposing its store reference", async () => {
+	it("captures, seals in the form, stores, and answers name and status without store coordinates", async () => {
 		const { app, store, watch } = setup();
 		const value = synthetic("SYNTHETIC-webhook", 24);
 		const opened = watch.outcome(
@@ -308,6 +369,10 @@ describe("the MCP App channel", () => {
 			stored: true,
 			status: "stored",
 		});
+		expect(result(submitted).content[0]?.text).toBe(
+			"HOBO_CI_WEBHOOK_SECRET stored.",
+		);
+		expect(JSON.stringify(submitted)).not.toContain("secref://");
 		// It reached the store, and only the store.
 		const read = await store.runtime.access("HOBO_CI_WEBHOOK_SECRET");
 		expect(read.status === "ok" && read.material).toBe(value);
@@ -322,14 +387,15 @@ describe("the MCP App channel", () => {
 		expect(result(status).structuredContent).toMatchObject({
 			state: "stored",
 		});
-		expect(JSON.stringify([submitted, status, app.events()])).not.toContain(
-			"secref://runtime/HOBO_CI_WEBHOOK_SECRET",
-		);
+		expect(result(status).structuredContent).not.toHaveProperty("ref");
+		expect(result(status).content[0]?.text).not.toContain("secref://");
 		watch.record(app.events());
 		expect(app.events().map((event) => event.type)).toEqual([
 			"secret.CaptureOpened",
 			"secret.CaptureStored",
 		]);
+		for (const event of app.events()) expect(event).not.toHaveProperty("ref");
+		expect(JSON.stringify(app.events())).not.toContain("secref://");
 		expect(watch.assertNever(value)).toBeGreaterThan(0);
 	});
 
@@ -540,13 +606,13 @@ describe("refusals before anything is opened", () => {
 
 	it("asks for the writer credential first when writes are not authorized", async () => {
 		const { app } = setup({ writable: false });
-		const refused = result(
+		const refusal = result(
 			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
 		);
-		expect(refused.structuredContent).toMatchObject({
+		expect(refusal.structuredContent).toMatchObject({
 			code: "SECRET_STORE_WRITER_REQUIRED",
 		});
-		expect(JSON.stringify(refused)).not.toContain("secref://memory");
+		expect(JSON.stringify(refusal)).not.toContain("secref://memory");
 		expect(
 			result(
 				await app.callTool(
@@ -606,6 +672,55 @@ describe("refusals before anything is opened", () => {
 	});
 });
 
+describe("form elicitation", () => {
+	it("returns a receipt and events with name and status, never a store coordinate", async () => {
+		const store = memoryConnector();
+		const app = createSecretCaptureApp({
+			specs: SPECS,
+			connector: store.connector,
+			remote: true,
+			elicit: async () => ({
+				action: "accept",
+				content: { value: "x".repeat(40) },
+			}),
+		});
+		apps.push(app);
+		const captured = await app.callTool(
+			CAPTURE_SECRET_TOOL,
+			{ name: "HOBO_CI_WEBHOOK_SECRET" },
+			FORM_ONLY,
+		);
+		const answer = result(captured);
+		expect(answer.isError).toBe(false);
+		expect(answer.structuredContent).toMatchObject({
+			name: "HOBO_CI_WEBHOOK_SECRET",
+			stored: true,
+			status: "stored",
+		});
+		expect(answer.structuredContent).not.toHaveProperty("ref");
+		expect(answer.content[0]?.text).toBe("HOBO_CI_WEBHOOK_SECRET stored.");
+		expect(JSON.stringify(answer)).not.toContain("secref://");
+		const ticketId = ticketOf(captured).ticketId;
+		const status = result(
+			await app.callTool(SECRET_CAPTURE_STATUS_TOOL, { ticketId }, FORM_ONLY),
+		);
+		expect(status.structuredContent).toMatchObject({ state: "stored" });
+		expect(status.structuredContent).not.toHaveProperty("ref");
+		const stored = app
+			.events()
+			.find((event) => event.type === "secret.CaptureStored");
+		expect(stored).toMatchObject({
+			name: "HOBO_CI_WEBHOOK_SECRET",
+			target: "runtime",
+		});
+		expect(stored).not.toHaveProperty("ref");
+		expect(JSON.stringify(app.events())).not.toContain("secref://");
+		expect((await store.runtime.access("HOBO_CI_WEBHOOK_SECRET")).status).toBe(
+			"ok",
+		);
+	});
+});
+
 describe("the writer session", () => {
 	it("authorizes writes with a one-use credential that is never stored, and ends it", async () => {
 		const { app, store, watch } = setup({ writable: false });
@@ -635,6 +750,13 @@ describe("the writer session", () => {
 			stored: false,
 			status: "authorized",
 		});
+		expect(result(authorized).content[0]?.text).toBe(
+			"INFISICAL_WRITER_CLIENT_SECRET authorized writes.",
+		);
+		expect(JSON.stringify(authorized)).not.toContain("hobo-writer-session://");
+		expect(
+			app.events().find((event) => event.type === "secret.CaptureAuthorized"),
+		).not.toHaveProperty("ref");
 		const token = synthetic("SYNTHETIC-vercel", 16);
 		const ticket = ticketOf(
 			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
@@ -661,6 +783,19 @@ describe("the writer session", () => {
 		expect(store.ended).toEqual(["ended"]);
 		watch.record(app.events());
 		watch.assertNever(WRITER_SECRET, token);
+	});
+
+	it("ends the writer session even when the end callback throws", async () => {
+		const { app, store } = setup({
+			onEnd: () => {
+				throw new Error("host cleanup failed");
+			},
+		});
+		const end = await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		expect(result(end).structuredContent).toMatchObject({
+			writerSession: "ended",
+		});
+		expect(store.ended).toEqual(["ended"]);
 	});
 
 	it("reports a refused writer credential without its value", async () => {
@@ -758,11 +893,13 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		});
 		watch.record(posted.body);
 		expect(posted.status).toBe(200);
-		expect(JSON.parse(posted.body)).toMatchObject({
+		expect(JSON.parse(posted.body)).toEqual({
+			ticketId: ticket.ticketId,
 			name: "HOBO_CI_WEBHOOK_SECRET",
 			stored: true,
 			status: "stored",
 		});
+		expect(posted.body).not.toContain("secref://");
 		const read = await store.runtime.access("HOBO_CI_WEBHOOK_SECRET");
 		expect(read.status === "ok" && read.material).toBe(value);
 		expect(notifications).toEqual([
@@ -782,6 +919,8 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		expect(result(retried).structuredContent).toMatchObject({
 			state: "stored",
 		});
+		expect(result(retried).structuredContent).not.toHaveProperty("ref");
+		expect(JSON.stringify(retried)).not.toContain("secref://");
 		// The page is closed now.
 		expect(
 			(
@@ -957,5 +1096,36 @@ describe("CapturedSecret redaction", () => {
 				watch.restore();
 			}
 		}
+	});
+
+	it("does not authorize a writer when an ended form answers late", async () => {
+		const store = memoryConnector({ writable: false });
+		const authorize = vi.spyOn(store.connector, "authorizeWriter");
+		let answer: ((value: JsonValue) => void) | undefined;
+		let started: (() => void) | undefined;
+		const waiting = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const app = createSecretCaptureApp({
+			specs: SPECS,
+			connector: store.connector,
+			remote: true,
+			elicit: () =>
+				new Promise<JsonValue>((resolve) => {
+					answer = resolve;
+					started?.();
+				}),
+		});
+		apps.push(app);
+		const form = app.callTool(
+			CAPTURE_SECRET_TOOL,
+			{ name: "INFISICAL_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+			FORM_ONLY,
+		);
+		await waiting;
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, FORM_ONLY);
+		answer?.({ action: "accept", content: { value: WRITER_SECRET } });
+		expect(result(await form).isError).toBe(true);
+		expect(authorize).not.toHaveBeenCalled();
 	});
 });

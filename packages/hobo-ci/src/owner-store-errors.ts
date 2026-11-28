@@ -1,3 +1,4 @@
+import { StoreOperationUncertainError } from "./owner-channel.js";
 import type { OpenedSecretStore } from "./secret-stores.js";
 
 export class ClaimStoreUnavailableError extends Error {
@@ -19,11 +20,9 @@ export function supportsAtomicOwnerClaim(
 	);
 }
 
-export class OwnerStoreOperationUncertainError extends Error {
+export class OwnerStoreOperationUncertainError extends StoreOperationUncertainError {
 	constructor() {
-		super(
-			"A store operation has an uncertain outcome; reconcile it before retrying.",
-		);
+		super();
 		this.name = "OwnerStoreOperationUncertainError";
 	}
 }

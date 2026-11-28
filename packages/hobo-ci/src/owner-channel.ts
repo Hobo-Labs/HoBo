@@ -10,6 +10,7 @@ export interface OwnerSettingsStore extends SettingsStore {
 	readonly canReuseOwnerProof?: () => boolean;
 	readonly hasExclusiveMutationAuthority?: () => boolean;
 	readonly recordStoreChange?: () => void;
+	readonly markSessionChosen?: () => void;
 	readonly onOwnerChoice?: () => void;
 	readonly assertCurrent?: () => void;
 	readonly selectionSignal?: AbortSignal;
@@ -25,6 +26,22 @@ export interface OwnerSettingsStore extends SettingsStore {
 	) => Promise<T>;
 }
 
+export class OwnerSelectionChangedError extends Error {
+	constructor() {
+		super("The owner session changed. Start this operation again.");
+		this.name = "OwnerSelectionChangedError";
+	}
+}
+
+export class StoreOperationUncertainError extends Error {
+	constructor() {
+		super(
+			"A store operation has an uncertain outcome; reconcile it before retrying.",
+		);
+		this.name = "StoreOperationUncertainError";
+	}
+}
+
 /**
  * How a ceremony reaches the owner when they are not at the machine (a
  * remote dev box run by an agent): a link they open in their own browser,
@@ -33,7 +50,7 @@ export interface OwnerSettingsStore extends SettingsStore {
  * HoBo MCP App's secret capture, for one).
  */
 export interface OwnerChannel {
-	readonly privateSubprocessAllowed?: boolean;
+	readonly privateCaptureAllowed?: boolean;
 	/** Show the owner a link for the named capture, and why. */
 	openUrl(url: string, message: string, captureName: string): Promise<void>;
 	/** Ask for a secret; `undefined` when the owner declined or did not answer. */

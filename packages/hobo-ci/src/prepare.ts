@@ -29,7 +29,9 @@ import { storeAnswers, takeHandOffSignIn } from "./hand-off-store.js";
 import {
 	captureAll,
 	KEPT_STORE_SIGN_INS,
+	OwnerSelectionChangedError,
 	ownerCaptureLine,
+	StoreOperationUncertainError,
 } from "./owner-channel.js";
 import { signInOwnerStore } from "./owner-sign-in.js";
 import {
@@ -43,8 +45,8 @@ import {
 	storeIdOf,
 	storeSignInGuidance,
 } from "./owner-store.js";
-import { OwnerStoreOperationUncertainError } from "./owner-store-errors.js";
 import { APP_HANDOFF_PAGE, createAppRemotely } from "./remote-app.js";
+import { uncertainStoreOperationRefusal } from "./store-failure.js";
 
 /** Where the owner finds each CI setting a remote run asks for. */
 const CI_SETTING_GUIDES = new Map([
@@ -253,20 +255,23 @@ export async function prepareGithubConnection(
 		try {
 			ownerLocator(deps).assertCurrent?.();
 		} catch (error) {
-			handoff.clear();
-			if (error instanceof OwnerStoreOperationUncertainError)
-				return refused(
-					"HOBO_CI_STORE_OPERATION_UNCERTAIN",
-					"A store operation may have completed and needs reconciliation before retrying.",
-					["Reconcile the store operation before trying setup again."],
-				);
-			return refused(
-				"HOBO_CI_OWNER_CHOICE_CHANGED",
-				"The owner changed the selected store while this operation was running.",
-				["Run hobo ci up again for the selected store."],
-			);
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
 		}
 		return outcome;
+	} catch (error) {
+		if (error instanceof StoreOperationUncertainError) {
+			const uncertain = uncertainStoreOperationRefusal("ci");
+			handoff.clear();
+			return refused(uncertain.code, uncertain.message, uncertain.remediation);
+		}
+		if (!(error instanceof OwnerSelectionChangedError)) throw error;
+		handoff.clear();
+		return refused(
+			"HOBO_CI_OWNER_CHOICE_CHANGED",
+			"The owner changed the selected store while this operation was running.",
+			["Run hobo ci up again for the selected store."],
+		);
 	} finally {
 		// What signs this run in to the store stays for the next run, in the
 		// owner channel's memory only.

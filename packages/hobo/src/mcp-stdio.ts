@@ -172,6 +172,7 @@ const OWNER_SETUP_CODES = new Set([
 			"ONEPASSWORD_SIGN_IN",
 			"ONEPASSWORD_CLI_INSTALL",
 			"ONEPASSWORD_SERVICE_ACCOUNT",
+			"ONEPASSWORD_SERVICE_ACCOUNT_UNREACHABLE",
 			"ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE",
 			"BITWARDEN_ORGANIZATION",
 			"BITWARDEN_APPROVAL_REQUIRED",
@@ -260,6 +261,12 @@ function ownerSetupResponse(
 			: OWNER_SETUP_CODES.has(result.code)
 				? result.code
 				: "HOBO_MCP_SETUP_RESULT";
+	const completedMessage =
+		completed &&
+		isJsonObject(result.output) &&
+		isJsonString(result.output.message)
+			? result.output.message
+			: undefined;
 	return {
 		ok: result.ok,
 		status:
@@ -320,7 +327,8 @@ function ownerSetupResponse(
 												? "Run again to request a new Vercel approval."
 												: !result.ok && OWNER_STEP_CODES.has(result.code)
 													? "Run again when the owner is ready."
-													: "HoBo returned a setup status. Owner steps use the secure form.",
+													: (completedMessage ??
+														"HoBo returned a setup status. Owner steps use the secure form."),
 	};
 }
 
