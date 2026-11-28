@@ -46,8 +46,9 @@ deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
 take each `hobo-trunk` runner that frees up oldest first, and the live
 entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
-`.github/workflows/merge-queue-reaper.yml` every five minutes on a
-GitHub-hosted runner with `actions: write`, force-cancels every pending
+`.github/workflows/merge-queue-reaper.yml` every five minutes and after
+each `HoBo CI Fabric` run completes (GitHub starts scheduled runs late or
+skips them under load), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
 `merge_group` run on a queue branch that no longer exists and is at least two
 minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
