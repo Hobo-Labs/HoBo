@@ -774,6 +774,7 @@ describe("checkAgentPlugin (integration)", () => {
 			pluginRoot: realPluginRoot,
 			repoRoot,
 			versionFromReleaseTrain: "0.0.0-alpha.1",
+			versionScope: { kind: "exact" },
 		});
 		expect(
 			report.issues.some((issue) =>

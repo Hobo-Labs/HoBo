@@ -12,7 +12,9 @@ change touches the plugin's version inputs (`plugins/hobo/**`, the synced
 `hobo-setup` and `hobo-deploy` skill sources, the synced
 `docs/agent-tooling.md` section, `version.json`, and the plugin build, check,
 and nbgv scripts), the version must exactly equal the train value at the
-reviewed commit; otherwise the inherited pin is reported as a note. On
+reviewed commit; otherwise the inherited pin is reported as a note. The
+scope is measured from the checkout, so tests of the pin rules pass a
+`versionScope` instead of reading the CI checkout's diff. On
 pull-request CI the gate verifies the branch tip from `HEAD^2`,
 `GITHUB_SHA^2`, the GitHub event payload, and `GITHUB_HEAD_SHA`; disagreeing
 or unverifiable sources fail closed. A squashed single-parent merge-group
