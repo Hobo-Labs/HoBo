@@ -18,6 +18,7 @@ import {
 	yardEvent,
 } from "../../src/index.js";
 import type { JsonObject } from "../../src/json.js";
+import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
@@ -58,6 +59,7 @@ describe("BrokerYardPlacement provider verification", () => {
 		});
 		const result = await resolveBindleDeployment(deployment, {
 			brokerId: "broker:pact",
+			authorizeLocalHosting: approveLocalHosting,
 			catalog,
 			seedLocalYard: false,
 			priorEvents: [
