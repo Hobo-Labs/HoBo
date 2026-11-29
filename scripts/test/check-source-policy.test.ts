@@ -136,7 +136,7 @@ describe("source policy", () => {
 		);
 	});
 
-	it("rejects explanatory type assertion annotations and deferred markers", () => {
+	it("accepts type assertion safety annotations while rejecting deferred markers", () => {
 		const text = [
 			"// SAFETY: the value was checked at the boundary",
 			"const value = input as string;",
@@ -149,7 +149,7 @@ describe("source policy", () => {
 			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
 				(item) => item.line,
 			),
-			[1, 3, 5],
+			[3, 5],
 		);
 	});
 

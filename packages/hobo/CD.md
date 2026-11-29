@@ -1,9 +1,9 @@
 # HoBo CD from the `hobo` binary
 
 `hobo deploy`, `hobo incident status` and `hobo serve cd --port 8791` all run
-against one composition of `@hobo/cd` (`composeContinuousDelivery`). There is no second delivery lane and no fixture path except
-`--simulate`, which is labelled in every result (`data.simulated: true`, reason
-code `simulated` on every observation). None of them needs a Bindle in the
+against one composition of `@hobo/cd` (`composeContinuousDelivery`). The
+`--simulate` path labels its command results and observations (`data.simulated:
+true`, reason code `simulated`). None of them needs a Bindle in the
 working directory: they act on the Station's journal and its declared topology.
 
 ## Composition
@@ -310,6 +310,36 @@ process-local latch; any function instance sees the same record. With
 lease for the pass, with a lease TTL strictly greater than the pass
 deadline so the lease never expires mid-pass.
 
+The CLI listener binds to loopback only and permits unauthenticated operator
+reads; other local processes can read deployment records and event streams.
+A hosted Node service can use
+`openCdRuntime` from `@hobo/hobo/cd-runtime` and `startCdServer` from
+`@hobo/hobo/cd-serve`, with the same public HTTPS origin, a TLS certificate
+and key, and an operator authorizer that validates each caller's identity.
+The TLS and SVID signing keys must be distinct.
+Operator reads require that authorizer; the delivery feed verifies agent
+enrollment and proof of possession, and is unavailable while the service is
+unready. Public readiness exposes only its status. A simulated public runtime
+stays unready and never dispatches the agent feed; authenticated operator
+readiness reports the simulation. Loopback readiness labels simulated mode.
+Public runtime startup can use `openSigningKey(origin)` to reopen the elected
+private issuer, for example by calling `openCdIssuer` with the supplied origin
+and private candidate and journal authorities. Each call must return a fresh
+handle; the runtime owns it and closes it on shutdown or failed startup. A
+failed injected authority refuses startup without falling back to another key.
+If the handle later reports that it is unavailable, public readiness and the
+agent feed stay unavailable until it recovers.
+A host may call `prepareCdIssuer` during owner setup to elect a key; the
+built-in ceremony does not yet connect these authorities.
+Without an injected authority, public startup reads the pre-provisioned CD SVID
+RSA signing key from the owner's store through `readSecret`; it refuses to
+start if that key is missing or invalid. All replicas must read the same key.
+Replacing it invalidates outstanding SVIDs, so coordinate rotation and agent
+reactivation across the service. The key is never generated independently by a
+replica.
+This listener requires a continuously running process; the CD lifecycle command
+does not yet provide a production executor for it.
+
 ## HoBo Releases Through HoBo CD
 
 HoBo's own release train (`.github/workflows/release-hobo.yml`) maps the
@@ -327,9 +357,9 @@ apply --file release/hobo-release.delivery.ts` applies the pipelines.
 
 | Family | Camps | Provider (realizer) | Target and credential | What the realizer does |
 |---|---|---|---|---|
-| `oci` | `hobo-release/oci-candidate`, `oci-stable` | `@hobo/provider-oci-registry` | `ghcr.io`, the workflow `GITHUB_TOKEN` (`env://GITHUB_TOKEN`) | candidate: pushes the image from the HoBo artifact store (config and layers uploaded, or mounted from the toolchain image's repository; the manifest PUT by digest with its exact bytes; then the release tag) and observes digest and tag; stable: re-observes |
-| `pages` | `hobo-release/pages-candidate`, `pages-stable` | `@hobo/provider-github` | this repository's `gh-pages` branch, `GITHUB_TOKEN` (`contents: write`) | candidate: uploads missing blobs, creates the tree (id computed before upload) and one commit `deploy: <sha>` on the observed head, moved by compare-and-swap; stable: re-observes the tree and its Pages build |
-| `npm` | `hobo-release/npm-candidate`, `npm-stable` | `@hobo/provider-npm` | `registry.npmjs.org`, the hobodev token (`env://NPM_TOKEN`), provenance required; stable reads anonymously (`none://npm-public-read`) | candidate: publishes each version with its Sigstore provenance bundle attached and the release dist-tag, and observes both; stable: re-observes without a credential |
+| `oci` | `hobo-release/oci-candidate`, `oci-stable` | `@hobo/provider-oci-registry` | `ghcr.io`, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: pushes the image from the HoBo artifact store (config and layers uploaded, or mounted from the toolchain image's repository; the manifest PUT by digest with its exact bytes; then the release tag) and observes digest and tag; stable: re-observes |
+| `pages` | `hobo-release/pages-candidate`, `pages-stable` | `@hobo/provider-github` | this repository's `gh-pages` branch, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: uploads missing blobs, creates the tree (id computed before upload) and one commit `deploy: <sha>` on the observed head, moved by compare-and-swap; stable: re-observes the tree and its Pages build |
+| `npm` | `hobo-release/npm-candidate`, `npm-stable` | `@hobo/provider-npm` | `registry.npmjs.org`, npm trusted publishing through GitHub Actions OIDC (`github-actions://npm-oidc`), provenance required; stable reads anonymously (`none://npm-public-read`) | candidate: publishes each version with its Sigstore provenance bundle attached and the release dist-tag, and observes both; stable: re-observes without a credential |
 
 Candidate Camps converge; stable Camps declare `hobo.cd/realize-mode:
 observe`, so their realizer only calls the resolver's `read` (pull-only token
@@ -454,6 +484,9 @@ Remaining gaps and limits:
   `--simulate` for a labelled dry run. `/readyz` lists the refusal.
 - **`compose-store-multinode`**: more than one replica on SQLite. Set
   `HOBO_CD_POSTGRES_URL`.
+- **`compose-artifacts-invalid`**: multiple replicas require a shared
+  S3-compatible artifact store; configure its endpoint, bucket, region, and
+  credential reference.
 - **`cd-store-unavailable`**: the journal could not be opened. For SQLite check
   that `$HOBO_HOME` is writable; for Postgres check reachability and version.
 - **`cd-kube-fleet-invalid`**: fix the `HOBO_CD_KUBE_FLEET` file (exactly one of
