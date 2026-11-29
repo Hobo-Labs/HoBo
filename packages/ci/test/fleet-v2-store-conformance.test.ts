@@ -12,10 +12,10 @@ import {
 } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+	AssignmentEventType,
+	AssignmentRejection,
+	AssignmentRejectionCode,
 	type CiDemand,
-	FleetEventType,
-	FleetRejection,
-	FleetRejectionCode,
 	type ParsedExecutionKey,
 	PostgresStrictFleetStore,
 	parseCapacityGroup,
@@ -281,7 +281,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 				},
 			});
 			await expect(store.bindStart(forged)).rejects.toMatchObject({
-				code: FleetRejectionCode.ASSIGNMENT_MISMATCH,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_ASSIGNMENT_MISMATCH,
 			});
 			await store.putOfferAdmission(
 				parseOfferAdmission(
@@ -295,7 +295,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 				),
 			);
 			await expect(store.bindStart(binding)).rejects.toMatchObject({
-				code: FleetRejectionCode.OFFER_REVOKED,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED,
 			});
 		});
 
@@ -317,7 +317,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 				),
 			);
 			await expect(store.bindStart(binding)).rejects.toMatchObject({
-				code: FleetRejectionCode.CAPACITY_INELIGIBLE,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_INELIGIBLE,
 			});
 		});
 
@@ -407,12 +407,12 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			await expect(
 				store.renewEffectDelivery({ ...stale, leaseMs: 60_000 }),
 			).rejects.toMatchObject({
-				code: FleetRejectionCode.STALE_DELIVERY_FENCE,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
 			});
 			await expect(
 				store.acknowledgeEffect({ ...stale, outcome: "confirmed" }),
 			).rejects.toMatchObject({
-				code: FleetRejectionCode.STALE_DELIVERY_FENCE,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
 			});
 			expect((await store.effect(reserved.input.effect.id))?.state).toBe(
 				"planned",
@@ -427,7 +427,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			await store.observe(observation(2));
 			const before = await store.events();
 			await expect(store.observe(observation(1))).rejects.toMatchObject({
-				code: FleetRejectionCode.OBSERVATION_SEQUENCE_REGRESSED,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_OBSERVATION_SEQUENCE_REGRESSED,
 			});
 			expect(await store.observationSequence("worker-1")).toBe(2);
 			expect(await store.events()).toEqual(before);
@@ -442,13 +442,15 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			);
 			const stale = reservation(parsedKey("2"), "second", 0);
 			await expect(store.reserveCapacity(stale.input)).rejects.toMatchObject({
-				code: FleetRejectionCode.CAPACITY_CONFLICT,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_CONFLICT,
 			});
 			expect(await store.runnerSlot(stale.input.slot.id)).toBeUndefined();
 			const reevaluated = reservation(parsedKey("2"), "second", 1);
 			await expect(
 				store.reserveCapacity(reevaluated.input),
-			).rejects.toMatchObject({ code: FleetRejectionCode.CAPACITY_EXHAUSTED });
+			).rejects.toMatchObject({
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_EXHAUSTED,
+			});
 			expect(await store.capacityGroup("device-1")).toMatchObject({
 				reservedUnits: 1,
 				seq: 1,
@@ -471,7 +473,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			);
 			const stale = reservation(parsedKey("1"), "policy", 0);
 			await expect(store.reserveCapacity(stale.input)).rejects.toMatchObject({
-				code: FleetRejectionCode.OFFER_OBSERVATION_CONFLICT,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_OBSERVATION_CONFLICT,
 			});
 			expect(await store.capacityGroup("device-1")).toMatchObject({
 				reservedUnits: 0,
@@ -536,7 +538,9 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			).toHaveLength(1);
 			expect(
 				(await store.events()).filter(
-					(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 				),
 			).toHaveLength(1);
 			const winner = results.findIndex(
@@ -591,7 +595,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 						}),
 					),
 				).rejects.toMatchObject({
-					code: FleetRejectionCode.ASSIGNMENT_MISMATCH,
+					code: AssignmentRejectionCode.FLEET_REJECTION_CODE_ASSIGNMENT_MISMATCH,
 				});
 			}
 			const eventsBeforeRetries = await store.events();
@@ -623,7 +627,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 						if (sameRunner && sameProfile && sameSecret && sameClaim) {
 							expect((await result).idempotent).toBe(true);
 						} else {
-							await expect(result).rejects.toBeInstanceOf(FleetRejection);
+							await expect(result).rejects.toBeInstanceOf(AssignmentRejection);
 						}
 					},
 				),
@@ -643,7 +647,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			expect(first).toMatchObject({ settled: true, capacityReleased: true });
 			expect(second).toMatchObject({ settled: false, capacityReleased: false });
 			await expect(store.bindStart(binding)).rejects.toMatchObject({
-				code: FleetRejectionCode.EXECUTION_ALREADY_CLAIMED,
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_EXECUTION_ALREADY_CLAIMED,
 			});
 			expect(await store.capacityGroup("device-1")).toMatchObject({
 				reservedUnits: 0,
@@ -655,12 +659,16 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			const events = await store.events();
 			expect(
 				events.filter(
-					(event) => event.type === FleetEventType.EXECUTION_COMPLETED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_COMPLETED,
 				),
 			).toHaveLength(1);
 			expect(
 				events.filter(
-					(event) => event.type === FleetEventType.CAPACITY_RELEASED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_CAPACITY_RELEASED,
 				),
 			).toHaveLength(1);
 			expect(JSON.stringify(events)).not.toContain(reserved.bindingSecret);
@@ -686,13 +694,13 @@ storeContract("SQLite", async () => {
 describe("strict fleet v2 state machine", () => {
 	it("never returns post-start or uncertain states to runnable states", () => {
 		expect(() => transitionCiDemand("satisfied", "eligible")).toThrow(
-			FleetRejection,
+			AssignmentRejection,
 		);
 		expect(() => transitionRunnerSlot("uncertain", "reserved")).toThrow(
-			FleetRejection,
+			AssignmentRejection,
 		);
 		expect(() => transitionRunnerSlot("registered", "reserved")).toThrow(
-			FleetRejection,
+			AssignmentRejection,
 		);
 	});
 });
