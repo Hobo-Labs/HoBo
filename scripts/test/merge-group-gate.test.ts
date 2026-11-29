@@ -902,6 +902,67 @@ describe("main S0 gate set", () => {
 	});
 });
 
+describe("merge-group S0 gate set scope", () => {
+	const script = shellForStep(job("pr_gate_validation"), "S0 gate set");
+
+	function runGate(scope: string): string[] {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-s0-"));
+		try {
+			const bin = join(directory, "bin");
+			const log = join(directory, "calls.log");
+			mkdirSync(bin);
+			for (const tool of ["node", "pnpm"]) {
+				const stub = join(bin, tool);
+				writeFileSync(
+					stub,
+					`#!/usr/bin/env bash\nprintf '%s %s\\n' ${tool} "$*" >> "${log}"\ncase "$*" in *proven-tree.mts*) printf '%s\\n' "$PROVEN_OUT" ;; esac\n`,
+				);
+				spawnSync("chmod", ["+x", stub]);
+			}
+			const base = "a".repeat(40);
+			const result = spawnSync("bash", ["-c", script], {
+				cwd: directory,
+				encoding: "utf8",
+				env: {
+					PATH: `${bin}:${process.env.PATH ?? ""}`,
+					SCOPE: scope,
+					BASE: base,
+					TREE: "b".repeat(40),
+					MERGE_GROUP_BASE: "c".repeat(40),
+					PROVEN_OUT: base,
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+			return readFileSync(log, "utf8").trim().split("\n");
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it("keeps the checked-out group head for a repo-wide check", () => {
+		const calls = runGate("repo-wide");
+		assert.equal(
+			calls.some((call) => call.includes("proven-tree.mts")),
+			false,
+			calls.join("\n"),
+		);
+		assert.ok(calls.includes("pnpm run agent-plugin:build"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+	});
+
+	it("diffs an affected check from the proven tree", () => {
+		const calls = runGate("affected");
+		assert.ok(
+			calls.some((call) => call.includes("proven-tree.mts")),
+			calls.join("\n"),
+		);
+		assert.ok(
+			calls.some((call) => call.startsWith("pnpm agent:check -- --base=")),
+			calls.join("\n"),
+		);
+	});
+});
+
 describe("DCO sign-off check", () => {
 	const script = shellForStep(job("pr_gate_validation"), "DCO sign-off check");
 	const author = { name: "Dana Contributor", email: "dana@example.com" };
