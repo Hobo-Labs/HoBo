@@ -1,12 +1,14 @@
-// @hobo/cd-gitops — a PublisherPort that delivers a Set through GitOps
-// (ADR-0182 D14). Vendor vocabulary (Argo CD, Flux, Git hosts) lives
-// here, outside the neutral @hobo/cd core (I11).
 export * from "./_generated/gitops_pb.js";
 export {
 	PUBLISHER_SCHEMA,
 	type PublisherConfig,
 	parsePublisherConfig,
 } from "./config.js";
+export {
+	cdEngineRegistrations,
+	createCdEngineRegistryFromGitops,
+	mergePublisherRegistryIntoCdEngines,
+} from "./engine-registry.js";
 export {
 	argoVerdict,
 	ENGINE_CREDENTIAL_SCOPE,
@@ -30,6 +32,15 @@ export {
 	type GitHostClient,
 	type RemoteFile,
 } from "./hosts/index.js";
+export {
+	type Call,
+	hostFailure,
+	ok,
+	parseJson,
+	send,
+	token,
+} from "./http.js";
+export { isJsonObject, isJsonString } from "./json.js";
 export {
 	createGitopsPublisher,
 	createPublisherRegistry,
