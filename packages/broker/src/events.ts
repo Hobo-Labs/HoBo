@@ -1,12 +1,9 @@
-// Broker command/event families. Commands (resolve/scale/deliver/register)
-// arrive at the broker actor; every decision is recorded as one of these
-// facts so read models rebuild from the event store alone.
-
 import type { JsonObject } from "./json.js";
 
 export const BROKER_EVENTS = {
 	Requested: "broker.Requested",
 	Resolved: "broker.Resolved",
+	CandidateUnaffordable: "broker.CandidateUnaffordable",
 	Rejected: "broker.Rejected",
 	ScaleRequested: "broker.ScaleRequested",
 	DeliverySubmitted: "broker.DeliverySubmitted",
