@@ -5,7 +5,7 @@ Atomic copyable patterns live in [`packages/patterns`](../packages/patterns/READ
 `examples/*` are HoBo's reference example apps: runnable, production-grade
 packages that make the product story inspectable without becoming a hidden
 implementation lane (scope and proof modes:
-[`docs/design/example-apps.md`](../docs/design/example-apps.md)). Examples are
+[`docs/design/example-apps.md`](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9)). Examples are
 tests — they double as CI fixtures ([`architecture.md`](../docs/design/architecture.md#plan-10))
 — and every example is a production package under the architecture guard:
 protobuf + CUE in `data-models/`, generated runtime types in
