@@ -18,6 +18,9 @@ gate and fails closed when evidence, cutline, risk, or status-update facts are m
 Malformed nested payloads and unsupported evidence statuses are reported as parser errors instead of
 throwing before the gate can make a decision.
 
+The docs-copy owner evidence cites `docs/design/docs-portal.md` and the archived HOBO-407
+release-notes and upgrade-guide proof, which now lives in a Linear document.
+
 ## Verification
 
 ```powershell
