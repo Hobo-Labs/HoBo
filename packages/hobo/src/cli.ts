@@ -326,37 +326,30 @@ export function createComposedHoboCli(
 	const ci = createCiCommand({
 		runtime,
 		ownerFor: (cwd) => familyOwner("ci", cwd),
-		...(options.ownerChannel !== undefined
-			? {
-					ownerInfisicalSession: async (cwd: string) => {
-						const owner = familyOwner("ci", cwd);
-						if (owner === undefined)
-							return {
+		ownerInfisicalSessionFor: (cwd) => {
+			const ownerChannel = familyOwner("ci", cwd);
+			if (!ownerChannel) return undefined;
+			return async () => {
+				const outcome = await infisicalOwnerSession({
+					family: "ci",
+					run: machineRunner(),
+					which: (bin) => whichOnPath(bin),
+					toolsDir: hoboToolsDir(),
+					emit: () => undefined,
+					interactive: false,
+					owner: ownerChannel,
+				});
+				return outcome.kind === "session"
+					? { ok: true, session: outcome.jwt }
+					: outcome.kind === "refused"
+						? { ok: false, code: outcome.code, message: outcome.message }
+						: {
 								ok: false,
 								code: "HOBO_CI_INFISICAL_SIGN_IN",
-								message: "No owner channel serves this project.",
+								message: "Infisical's sign-in did not complete.",
 							};
-						const outcome = await infisicalOwnerSession({
-							family: "ci",
-							run: machineRunner(),
-							which: (bin) => whichOnPath(bin),
-							toolsDir: hoboToolsDir(),
-							emit: () => undefined,
-							interactive: false,
-							owner,
-						});
-						return outcome.kind === "session"
-							? { ok: true, session: outcome.jwt }
-							: outcome.kind === "refused"
-								? { ok: false, code: outcome.code, message: outcome.message }
-								: {
-										ok: false,
-										code: "HOBO_CI_INFISICAL_SIGN_IN",
-										message: "Infisical's sign-in did not complete.",
-									};
-					},
-				}
-			: undefined),
+			};
+		},
 		...(ownerSession !== undefined
 			? {
 					ownerCredentials: (cwd: string) =>
