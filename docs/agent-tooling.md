@@ -19,14 +19,20 @@ contract languages — Prisma, CUE, Protobuf, WIT, SQL, and TOML — lexed by
 dialect-aware lexer keeps triple-quoted strings and raw-string hash delimiters
 out of the comment set. The languages and source templates listed in
 [`AGENTS.md`](../AGENTS.md) — Astro included — complete the coverage list.
-Commit checks read staged content, CI checks the PR diff, and the worktree
+Tool directives such as `oxlint-disable-next-line <rule>` are allowed, but an
+ESLint or Oxlint disable or enable directive that carries a `-- <reason>`
+explanation is refused like any other explanatory comment. Commit checks read staged content, CI checks the PR diff, and the worktree
 check also finds ignored agent planning artifacts; it does not inspect other
 languages or unchanged content. For renamed files, it compares against the
 original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base.
+PR check still examines the full diff against its base. An edit to an existing
+planning or design document passes when it only removes lines or repoints
+existing links, with their text unchanged, to Linear or to a commit-pinned
+`https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
+other target is refused.
 
 The anti-slop installer leaves its comment-required assertion rule disabled so
 the lint configuration follows the same source policy.
@@ -192,7 +198,7 @@ A **plugin** (skills library + methodology), v6.0.3, from the `obra/superpowers-
 - **Install (per agent):** Claude Code is wired repo-portably via [`../.claude/settings.json`](../.claude/settings.json) (`extraKnownMarketplaces` + `enabledPlugins`) — opening the repo auto-enables it. Codex / Copilot install per-machine: `<agent> plugin marketplace add obra/superpowers-marketplace && <agent> plugin install superpowers@superpowers-marketplace` (the setup script runs these when those CLIs are present). Unlike the skills tools, this is a **global plugin**, not committed skill files.
 
 ### mattpocock/skills — `mattpocock/skills` (MIT)
-A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They do not require API keys or generate planning or design documents.
+A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They do not require API keys or generate planning or design documents. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
 - Used in this repo to **close competitor gaps** — see [`docs/competitors/gap-analysis.md`](./competitors/gap-analysis.md) and the resulting design work.
 
 ### caveman — `JuliusBrussee/caveman` (MIT)
@@ -206,14 +212,22 @@ visual review and implementation across Claude Code, Codex, Cursor, and Copilot.
 **Standing duty on visual work** (TUI, dashboard, Evidence and `site/`): run
 `critique` then `audit` (and `polish` on P0/P1) and `pnpm run design:lint`
 without being asked. `design:lint` invokes `scripts/check-visual-tokens.mts`;
-the root `test/visual-tokens.test.ts` suite pins that wiring. See `AGENTS.md`
+the root `test/visual-tokens.test.ts` suite pins that wiring. Rendered-surface
+design lint lives beside each owning package:
+`packages/mcp/test/secret-capture-design-lint.test.ts`,
+`packages/connect-ui/test/connect-ui-design-lint.test.ts`,
+`packages/status-page/test/status-page-design-lint.test.ts`, and
+`packages/ci-dashboard/test/design-lint.test.ts`. See `AGENTS.md`
 “Visual quality”.
 
 Its context command uses existing source and does not contact the network. The
 image generator and concept-seed helper make network requests only when
 explicitly invoked. The common source-policy hooks apply to every harness.
 Surface-brief and critique-file writers reject writes; visual work uses the
-implemented styles and components instead. Do not invoke commands that create
+implemented styles and components instead. New-work, typeset and visualize treat the
+implemented source as the visual authority: they keep comps temporary unless
+requested as deliverables and record no direction contract, approval record,
+prompt sidecar or `DESIGN.md`. Do not invoke commands that create
 planning or design documents.
 
 Live preview sessions recover browser checkpoints after a reload or when local
@@ -591,7 +605,7 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 
 ## PR impact classification (shadow)
 
-`scripts/ci/impact-classifier.mts` classifies changed paths as meaningful or inert (identical bytes, canonical-JSON equality, whitespace-only markdown, or an unchanged TypeScript token stream once trivia is dropped; directive comments, JSDoc, shebangs and ASI-significant newlines stay meaningful). The PR impact gate runs it in shadow mode by default (`HOBO_IMPACT_GATE=shadow` repo variable): it only reports the lanes inert paths would drop, and execution is unchanged. `HOBO_IMPACT_GATE=enforce` is currently an alias for shadow — no wiring consumes the classification in any mode. Nothing consumes the meaningful-paths file yet — raw-text-scanning tests (design lint, redaction walks) and known scanner false-inert classes (regex literals, JSX text, newlines inside block comments) make inert enforcement inside `packages/**` unsafe until scan roots are modeled and the tokenizer is parser-driven, so shadow counts are optimistic and are not enforcement evidence; `off` disables classification, and a change to the classifier itself always classifies every path meaningful. The classifier is Node-builtins-only and fail-closed — without a loadable `typescript` package (the pre-install path) code files stay meaningful, and the tokenizer bails to meaningful whenever a scan stops advancing or either side fails to parse (per-extension script kind: TS/TSX/JS/JSX). `scripts/ci/dependent-tests.mts` accepts `--base=` so its root `package.json`/`turbo.json` scoping matches the workflow's `affected-lanes` decision; scripts-only manifest edits no longer widen merge-group workspace tests to the whole workspace. Tests: `scripts/test/impact-classifier.test.ts`, `scripts/test/dependent-tests.test.ts`; the latter lists by name every suite whose vitest config merges the root config, so adding such a package (for example `provider-agent37`) means adding it to that list.
+`scripts/ci/impact-classifier.mts` classifies changed paths as meaningful or inert (identical bytes, canonical-JSON equality, whitespace-only markdown, or an unchanged TypeScript token stream once trivia is dropped; directive comments, JSDoc, shebangs and ASI-significant newlines stay meaningful). Added or deleted files, unparsable input, a missing base or tokenizer, and a change set of more than 300 paths are always meaningful. The PR impact gate runs it in shadow mode by default (`HOBO_IMPACT_GATE=shadow` repo variable): it only reports the lanes inert paths would drop, and execution is unchanged. `HOBO_IMPACT_GATE=enforce` is currently an alias for shadow — no wiring consumes the classification in any mode. Nothing consumes the meaningful-paths file yet — raw-text-scanning tests (design lint, redaction walks) and known scanner false-inert classes (regex literals, JSX text, newlines inside block comments) make inert enforcement inside `packages/**` unsafe until scan roots are modeled and the tokenizer is parser-driven, so shadow counts are optimistic and are not enforcement evidence; `off` disables classification, and a change to the classifier itself always classifies every path meaningful. The classifier is Node-builtins-only and fail-closed — without a loadable `typescript` package (the pre-install path) code files stay meaningful, and the tokenizer bails to meaningful whenever a scan stops advancing or either side fails to parse (per-extension script kind: TS/TSX/JS/JSX). `scripts/ci/dependent-tests.mts` accepts `--base=` so its root `package.json`/`turbo.json` scoping matches the workflow's `affected-lanes` decision; scripts-only manifest edits no longer widen merge-group workspace tests to the whole workspace. Tests: `scripts/test/impact-classifier.test.ts`, `scripts/test/dependent-tests.test.ts`; the latter lists by name every suite whose vitest config merges the root config, so adding such a package (for example `provider-agent37`) means adding it to that list.
 
 ## Code formatting with Biome
 
