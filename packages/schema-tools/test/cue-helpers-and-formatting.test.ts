@@ -101,7 +101,7 @@ describe("readFileStat", () => {
 			await writeFile(file, "hello", "utf8");
 			const result = await readFileStat(file);
 			expect(result.content).toBe("hello");
-			expect(typeof result.mtimeMs).toBe("number");
+			expect(result.mtimeMs).toEqual(expect.any(Number));
 			expect(result.mtimeMs).toBeGreaterThan(0);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
