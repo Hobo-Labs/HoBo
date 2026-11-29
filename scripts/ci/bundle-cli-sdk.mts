@@ -5,7 +5,6 @@ import {
 	existsSync,
 	readdirSync,
 	readFileSync,
-	renameSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -421,11 +420,10 @@ export async function bundleCliSdk(
 			staging,
 			"patterns/starter/cli",
 			template,
-			"project/.gitignore",
+			"project/.gitignore.tpl",
 		);
-		if (!existsSync(file) || existsSync(`${file}.tpl`))
+		if (!existsSync(file) || existsSync(file.slice(0, -".tpl".length)))
 			throw new Error(`CLI starter gitignore contract changed: ${template}`);
-		renameSync(file, `${file}.tpl`);
 	}
 	const assets: Record<string, string> = {};
 	for (const name of ["patterns", "atoms", "vocabulary"])
