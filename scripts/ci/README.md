@@ -22,6 +22,12 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The gate holds every package test to turbo's own task graph: a test may load
+another workspace package only when turbo builds that package first, through a
+`workspace:` dependency of the package or a `<package>#build` entry in the
+task's `dependsOn` in `turbo.json`. A reach it cannot model is reported rather
+than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
+repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
 
