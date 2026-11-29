@@ -28,6 +28,9 @@ describe("parseConcernCases", () => {
 			/both a throw/u,
 		],
 		["malformed JSON", "{not json", /is not JSON/u],
+		["a row that is not an object", '["f"]', /is not a JSON object/u],
+		["a non-string name", row('"name":1,"expect":1'), /string "name"/u],
+		["a non-array input", row('"input":1,"expect":1'), /array "input"/u],
 		["no cases at all", "# only a comment\n", /declares no cases/u],
 	])("refuses %s", (_label, text, expected) => {
 		expect(() => parseConcernCases(text, "cases")).toThrow(expected);
@@ -78,8 +81,8 @@ describe("callableMembers", () => {
 });
 
 describe("assertCase", () => {
-	const returned = (value: unknown) => ({ returned: value });
-	const threw = (error: unknown) => ({ threw: error });
+	const returned = <T>(value: T) => ({ returned: value });
+	const threw = <T>(error: T) => ({ threw: error });
 
 	it.each([
 		[
