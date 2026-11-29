@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
-	FleetRejection,
+	AssignmentRejection,
 	parseStartBindingInput,
 	type StrictFleetStore,
 } from "@hobo/ci/fleet-v2";
@@ -188,7 +188,7 @@ export function createStartFenceHandler(options: {
 				{ headers: { "cache-control": "no-store" } },
 			);
 		} catch (error) {
-			if (error instanceof FleetRejection)
+			if (error instanceof AssignmentRejection)
 				return response(409, { error: "request rejected" });
 			return response(503, { error: "authorization unavailable" });
 		}
