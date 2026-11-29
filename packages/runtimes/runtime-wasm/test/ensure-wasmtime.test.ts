@@ -72,7 +72,7 @@ describe("defaultHoboHome", () => {
 
 	it("falls back to a stable path when none is set", () => {
 		const home = defaultHoboHome({});
-		expect(typeof home).toBe("string");
+		expect(home).toEqual(expect.any(String));
 		expect(home.length).toBeGreaterThan(0);
 		expect(defaultHoboHome({})).toBe(home);
 	});
