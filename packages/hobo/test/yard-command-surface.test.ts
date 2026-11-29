@@ -157,19 +157,22 @@ describe("init flag validation", () => {
 		}
 	});
 
-	it("accepts each documented component host", async () => {
+	it.each([
+		"local",
+		"wasm",
+		"oci",
+		"cloud-native",
+	])("accepts the %s component host", async (host) => {
 		// The toolchain stand-ins matter here too: `init` ensures the host it was
 		// given, so `wasm` and `oci` would otherwise reach for a real download and
 		// a real cluster rather than exercising the flag-acceptance branch.
-		for (const host of ["local", "wasm", "oci", "cloud-native"]) {
-			const dir = home();
-			const result = await run(["init"], {
-				hoboHome: dir,
-				env: toolchainEnv(dir),
-				flags: { host, force: true },
-			});
-			expect(result.status).not.toBe("invalid_host");
-		}
+		const dir = home();
+		const result = await run(["init"], {
+			hoboHome: dir,
+			env: toolchainEnv(dir),
+			flags: { host, force: true },
+		});
+		expect(result.status).not.toBe("invalid_host");
 	});
 
 	it("accepts init with no host, defaulting rather than refusing", async () => {
