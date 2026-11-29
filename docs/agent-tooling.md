@@ -212,7 +212,12 @@ visual review and implementation across Claude Code, Codex, Cursor, and Copilot.
 **Standing duty on visual work** (TUI, dashboard, Evidence and `site/`): run
 `critique` then `audit` (and `polish` on P0/P1) and `pnpm run design:lint`
 without being asked. `design:lint` invokes `scripts/check-visual-tokens.mts`;
-the root `test/visual-tokens.test.ts` suite pins that wiring. See `AGENTS.md`
+the root `test/visual-tokens.test.ts` suite pins that wiring. Rendered-surface
+design lint lives beside each owning package:
+`packages/mcp/test/secret-capture-design-lint.test.ts`,
+`packages/connect-ui/test/connect-ui-design-lint.test.ts`,
+`packages/status-page/test/status-page-design-lint.test.ts`, and
+`packages/ci-dashboard/test/design-lint.test.ts`. See `AGENTS.md`
 “Visual quality”.
 
 Its context command uses existing source and does not contact the network. The
