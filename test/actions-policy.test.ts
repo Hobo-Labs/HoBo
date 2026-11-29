@@ -628,7 +628,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
 			if (
-				((file === "hobo-ci.yml" || file === "release-hobo.yml") &&
+				(file === "release-hobo.yml" &&
 					lines[start] === "  release-hobo-integration:") ||
 				(file === "release-hobo-pr.yml" &&
 					lines[start] === "  release-integration:")

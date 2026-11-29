@@ -140,7 +140,7 @@ export const DEFAULT_MAX_WAIT_SECONDS = 120;
  * This many jobs already waiting for a label: a new run's jobs would queue
  * behind them. The fleet's box has two slots, so four waiting is two rounds.
  */
-export const DEFAULT_MAX_QUEUED = 4;
+export const DEFAULT_MAX_QUEUED = 32;
 /** How far back a started job still says how quickly the backend picks jobs up. */
 export const RECENT_PICKUP_SECONDS = 15 * 60;
 /** A job queued this long was abandoned, not kept waiting; it says nothing about now. */

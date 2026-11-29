@@ -204,11 +204,11 @@ describe("turbo-cache action on the box", () => {
 		);
 	});
 
-	it("matches the committed .hobo/ci.json, which names no server today", () => {
+	it("matches the committed .hobo/ci.json, which omits turboCache when no server is configured", () => {
 		const committed = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		assert.deepEqual(committed.turboCache, { api: "" });
+		assert.equal(committed.turboCache, undefined);
 	});
 
 	it("refuses a cache server address that is not a plain https URL", () => {

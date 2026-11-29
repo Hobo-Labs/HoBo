@@ -598,7 +598,16 @@ describe("local signoff in the fleet decision", () => {
 			(entry: { id: string }) => entry.id === "hostinger-arc",
 		);
 		arc.enabled = true;
-		source.integrations[0].enabled = true;
+		source.integrations = [
+			{
+				id: "blacksmith",
+				provider: "blacksmith",
+				enabled: true,
+				organization: "Hobo-Labs",
+				runsOn: ["blacksmith-2vcpu-ubuntu-2404"],
+				auth: { method: "github-app" },
+			},
+		];
 		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
 			{
 				id: "ci:hostinger-arc",
@@ -1285,7 +1294,16 @@ describe("local signoff in the fleet decision", () => {
 			makePolicyBranch("opaque-policy", JSON.stringify(opaquePolicy));
 			const inventoryPolicy = JSON.parse(originalPolicy);
 			inventoryPolicy.environments.ci.policy.providers[3].enabled = true;
-			inventoryPolicy.integrations[0].enabled = true;
+			inventoryPolicy.integrations = [
+				{
+					id: "blacksmith",
+					provider: "blacksmith",
+					enabled: true,
+					organization: "Hobo-Labs",
+					runsOn: ["blacksmith-2vcpu-ubuntu-2404"],
+					auth: { method: "github-app" },
+				},
+			];
 			inventoryPolicy.runnerRouting.externalPools = [
 				{ labels: ["pool.ubuntu-1"], runnerNamePrefix: "pool-", maxRunners: 1 },
 			];

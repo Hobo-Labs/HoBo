@@ -241,7 +241,10 @@ describe("whether a backend is taking jobs", () => {
 	// jobs, the oldest 283 s old against a 300 s limit, and the next run joined it.
 	it("is not once many jobs are waiting, however young the oldest is", () => {
 		assert.equal(
-			takingJobs({ ...up, queued: 11, oldestWaitSeconds: 30 }, limits),
+			takingJobs(
+				{ ...up, queued: DEFAULT_MAX_QUEUED + 7, oldestWaitSeconds: 30 },
+				limits,
+			),
 			false,
 		);
 		assert.equal(
@@ -271,7 +274,12 @@ describe("the routing decision", () => {
 		assert.equal(routed.runner, "ubuntu-24.04");
 		assert.match(routed.reason, /38 waiting, the oldest for 3600 s/);
 		assert.match(routed.reason, /no local box is enrolled/);
-		assert.match(routed.reason, /limits are 120 s and 4 waiting/);
+		assert.match(
+			routed.reason,
+			new RegExp(
+				`limits are ${DEFAULT_MAX_WAIT_SECONDS} s and ${DEFAULT_MAX_QUEUED} waiting`,
+			),
+		);
 	});
 
 	it("says so when the reason is a slow recent pickup", () => {
@@ -2872,8 +2880,9 @@ describe("the script reading the slip", () => {
 
 	it("takes nothing about routing from the environment", async () => {
 		await withGithub(fleetUpPages, async (apiUrl) => {
-			const retired: readonly string[] =
-				JSON.parse(COMMITTED).runnerRouting.retiredVariables;
+			const parsed = readRunnerRouting(COMMITTED);
+			assert.ok(parsed);
+			const retired: readonly string[] = parsed.retiredVariables;
 			assert.ok(retired.length > 0);
 			const { decision } = await route(apiUrl, undefined, {
 				...Object.fromEntries(retired.map((name) => [name, "github"])),
@@ -3780,7 +3789,7 @@ describe("replaying the recorded production cases with no slip (M5)", () => {
 			);
 			assert.match(
 				decision.reason,
-				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 4 waiting; no routing slip decided \(no routing slip\)$/,
+				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 32 waiting; no routing slip decided \(no routing slip\)$/,
 			);
 		});
 	});

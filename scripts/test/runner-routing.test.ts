@@ -112,13 +112,14 @@ describe("the dependency-free routing reader", () => {
 			{ ...base, extra: true },
 			{ ...base, localRunner: "false" },
 			{ ...base, queue: { ...base.queue, maxQueued: 0 } },
+			{ ...base, queue: { ...base.queue, maxQueued: 1001 } },
 			{ ...base, queue: { ...base.queue, maxWaitSeconds: 1.5 } },
 			{ ...base, labels: { ...base.labels, github: "Ubuntu-24.04" } },
 			{ ...base, box: { ...base.box, trunkLend: true } },
 			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
-			{ ...base, mainWorkspaceParallelCap: 9 },
+			{ ...base, box: { ...base.box, slots: 65 } },
+			{ ...base, mainWorkspaceParallelCap: 33 },
 			{ ...base, mergeGroup: { reusePrFabric: "false" } },
-			{ ...base, mergeGroup: {} },
 			{ ...base, mergeGroup: null },
 			{
 				...base,
@@ -139,6 +140,24 @@ describe("the dependency-free routing reader", () => {
 		assert.equal(readRunnerRouting("{}"), undefined);
 		assert.equal(readRunnerRouting("not json"), undefined);
 		assert.equal(readRunnerRouting(undefined), undefined);
+	});
+
+	it("accepts minimal and partial runnerRouting configs identically in both parsers", () => {
+		const samples = [
+			{},
+			{ mergeGroup: {} },
+			{ box: { slots: 16, trunkSlots: 4, mergeGroupLeases: 8 } },
+			{ box: { slots: 1 } },
+			{ queue: { maxQueued: 64 }, mainWorkspaceParallelCap: 16 },
+		];
+		for (const sample of samples) {
+			const mine = parseRunnerRouting(sample);
+			const theirs = parseWithZod(sample);
+			assert.ok(mine);
+			assert.deepEqual(mine, theirs);
+		}
+		assert.equal(parseRunnerRouting({ box: { slots: 1 } })?.box.trunkSlots, 0);
+		assert.equal(parseRunnerRouting({ box: { slots: 16 } })?.box.trunkSlots, 1);
 	});
 
 	it("reads mergeGroup.reusePrFabric in both parsers, on when absent", () => {

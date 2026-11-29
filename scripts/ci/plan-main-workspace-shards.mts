@@ -30,7 +30,7 @@ import {
 } from "./runner-routing.mts";
 import { loadWorkspaceDurations } from "./workspace-test-durations.mts";
 
-export const DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP = 4;
+export const DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP = 8;
 
 export function mainWorkspaceParallelCap(
 	policy: RunnerRouting | undefined,

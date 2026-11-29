@@ -6,9 +6,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type JsonValue, main } from "../ci/route-runner.mts";
+import { readRunnerRouting } from "../ci/runner-routing.mts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const config = JSON.parse(readFileSync(join(root, ".hobo/ci.json"), "utf8"));
+const rawConfig = readFileSync(join(root, ".hobo/ci.json"), "utf8");
+const config = JSON.parse(rawConfig);
+const committedRouting = readRunnerRouting(rawConfig);
 const routing = (pin: string) =>
 	JSON.stringify({
 		...config,
@@ -356,7 +359,7 @@ describe("PR batch routing", () => {
 	});
 
 	it("keeps the committed policy's PR batches off hobo-trunk", async () => {
-		assert.equal(config.runnerRouting.box.trunkLend, 0);
+		assert.equal(committedRouting?.box.trunkLend, 0);
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
 			eventPayload: sameRepositoryPayload,

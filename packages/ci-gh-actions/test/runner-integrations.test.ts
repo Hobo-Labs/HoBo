@@ -89,23 +89,32 @@ describe("runner integrations", () => {
 		}
 	});
 
-	it("the repository config declares integrations and still parses", () => {
+	it("accepts the repository config without disabled integrations and rejects secret values", () => {
 		const json = readFileSync(
 			new URL("../../../.hobo/ci.json", import.meta.url),
 			"utf8",
 		);
-		expect(
-			parseCiRunnerIntegrations(json)
-				.map((i) => i.provider)
-				.sort(),
-		).toEqual(["blacksmith", "boat", "depot", "jog"]);
+		expect(parseCiRunnerIntegrations(json)).toEqual([]);
 		expect(CiProjectDocumentSchema.safeParse(JSON.parse(json)).success).toBe(
 			true,
 		);
-		const withSecret = JSON.parse(json);
-		withSecret.integrations[0].organization = token("ghp_");
-		expect(() => parseCiRunnerIntegrations(JSON.stringify(withSecret))).toThrow(
-			/^invalid CI runner integrations/,
-		);
+		const withIntegrations = {
+			...JSON.parse(json),
+			integrations: [
+				buildRunnerIntegration("blacksmith", { organization: "Hobo-Labs" }),
+				buildRunnerIntegration("depot", { organization: "Hobo-Labs" }),
+				buildRunnerIntegration("jog", { organization: "Hobo-Labs" }),
+				buildRunnerIntegration("boat", { organization: "Hobo-Labs" }),
+			],
+		};
+		expect(
+			parseCiRunnerIntegrations(JSON.stringify(withIntegrations))
+				.map((i) => i.provider)
+				.sort(),
+		).toEqual(["blacksmith", "boat", "depot", "jog"]);
+		withIntegrations.integrations[0].organization = token("ghp_");
+		expect(() =>
+			parseCiRunnerIntegrations(JSON.stringify(withIntegrations)),
+		).toThrow(/^invalid CI runner integrations/);
 	});
 });

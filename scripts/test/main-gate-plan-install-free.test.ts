@@ -63,25 +63,25 @@ function plan(env: Record<string, string>) {
 
 describe("main-gate-plan install-free", () => {
 	it("sizes shards from committed routing policy, never from a reading of the fleet or the environment", () => {
-		assert.equal(DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP, 4);
-		assert.equal(mainWorkspaceParallelCap(undefined), 4);
+		assert.equal(DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP, 8);
+		assert.equal(mainWorkspaceParallelCap(undefined), 8);
 		const project = JSON.parse(
 			readFileSync(join(REPO_ROOT, ".hobo/ci.json"), "utf8"),
 		);
 		const committed = readRunnerRouting(JSON.stringify(project));
 		assert.ok(committed);
 		assert.deepEqual(readCommittedRunnerRouting(REPO_ROOT), committed);
-		assert.equal(mainWorkspaceParallelCap(committed), 4);
+		assert.equal(mainWorkspaceParallelCap(committed), 8);
 		project.runnerRouting.mainWorkspaceParallelCap = 2;
 		assert.equal(
 			mainWorkspaceParallelCap(readRunnerRouting(JSON.stringify(project))),
 			2,
 		);
-		for (const value of [0, 9, 2.5, "two"]) {
+		for (const value of [0, 33, 2.5, "two"]) {
 			project.runnerRouting.mainWorkspaceParallelCap = value;
 			assert.equal(
 				mainWorkspaceParallelCap(readRunnerRouting(JSON.stringify(project))),
-				4,
+				8,
 				String(value),
 			);
 		}
@@ -112,10 +112,10 @@ describe("main-gate-plan install-free", () => {
 	it("runs plan-main-workspace-shards without resolving workspace node_modules", () => {
 		const capped = plan({ MAIN_WORKSPACE_PARALLEL_CAP: "2" });
 		assert.equal(capped.status, 0, `${capped.stdout}\n${capped.stderr}`);
-		assert.match(capped.stderr, /parallelCap=4/u);
-		const retired: readonly string[] = JSON.parse(
-			readFileSync(join(REPO_ROOT, ".hobo", "ci.json"), "utf8"),
-		).runnerRouting.retiredVariables;
+		assert.match(capped.stderr, /parallelCap=8/u);
+		const committed = readCommittedRunnerRouting(REPO_ROOT);
+		assert.ok(committed);
+		const retired = committed.retiredVariables;
 		assert.ok(retired.length > 0);
 		const capacity = JSON.stringify({
 			version: 1,
@@ -132,6 +132,6 @@ describe("main-gate-plan install-free", () => {
 			),
 		);
 		assert.equal(unset.status, 0, `${unset.stdout}\n${unset.stderr}`);
-		assert.match(unset.stderr, /parallelCap=4/u);
+		assert.match(unset.stderr, /parallelCap=8/u);
 	});
 });
