@@ -7,7 +7,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-	FleetEventType,
+	AssignmentEventType,
 	parseCapacityGroup,
 	parseCiDemand,
 	parseControllerIncarnation,
@@ -427,7 +427,9 @@ describe("strict start-fence controller", () => {
 		expect((await handle(request(JSON.stringify(payload)))).status).toBe(200);
 		expect(
 			(await store.events()).filter(
-				(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+				(event) =>
+					event.type ===
+					AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 			),
 		).toHaveLength(1);
 	});
@@ -511,7 +513,9 @@ describe("strict start-fence controller", () => {
 		expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
 		expect(
 			(await store.events()).filter(
-				(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+				(event) =>
+					event.type ===
+					AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 			),
 		).toHaveLength(1);
 	});
