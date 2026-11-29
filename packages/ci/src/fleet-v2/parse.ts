@@ -3,6 +3,10 @@ import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { z } from "zod";
 import {
+	type AssignmentEvent,
+	AssignmentEventSchema,
+	AssignmentEventType,
+	AssignmentRejectionCode,
 	type CapacityGroup,
 	CapacityGroupSchema,
 	type CiDemand,
@@ -17,12 +21,6 @@ import {
 	ExecutionKeySchema,
 	type ExecutionProfile,
 	ExecutionProfileSchema,
-	type AssignmentEvent,
-	AssignmentEventSchema,
-	AssignmentEventType,
-	AssignmentRejectionCode,
-	type WorkerObservation,
-	WorkerObservationSchema,
 	type OfferAdmission,
 	OfferAdmissionSchema,
 	type Outbox,
@@ -31,13 +29,15 @@ import {
 	RunnerSlotSchema,
 	type WorkerDelivery,
 	WorkerDeliverySchema,
+	type WorkerObservation,
+	WorkerObservationSchema,
 } from "../_generated/fleet_v2_pb.js";
 import {
+	AssignmentRejection,
 	CAPACITY_GROUP_STATES,
 	CI_DEMAND_STATES,
 	EFFECT_STATES,
 	EXECUTION_CLAIM_STATES,
-	AssignmentRejection,
 	OUTBOX_STATES,
 	RUNNER_SLOT_STATES,
 	WORKER_DELIVERY_STATES,
@@ -115,7 +115,10 @@ const eventSubjects = new Set([
 ]);
 
 function invalid(message: string): never {
-	throw new AssignmentRejection(AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD, message);
+	throw new AssignmentRejection(
+		AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
+		message,
+	);
 }
 
 function requireRecord(condition: unknown, message: string): asserts condition {
@@ -433,8 +436,10 @@ export function parseFleetEvent(json: string): ParsedFleetEvent {
 	if (event.incarnationId) id(event.incarnationId, "incarnation ID");
 	requireRecord(
 		Number.isInteger(event.rejectionCode) &&
-			event.rejectionCode >= AssignmentRejectionCode.FLEET_REJECTION_CODE_UNSPECIFIED &&
-			event.rejectionCode <= AssignmentRejectionCode.FLEET_REJECTION_CODE_QUARANTINED,
+			event.rejectionCode >=
+				AssignmentRejectionCode.FLEET_REJECTION_CODE_UNSPECIFIED &&
+			event.rejectionCode <=
+				AssignmentRejectionCode.FLEET_REJECTION_CODE_QUARANTINED,
 		"invalid fleet rejection code",
 	);
 	return branded(event);

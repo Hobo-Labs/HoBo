@@ -9,6 +9,10 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
+	type AssignmentEvent,
+	AssignmentEventSchema,
+	AssignmentEventType,
+	AssignmentRejectionCode,
 	type CapacityGroup,
 	CapacityGroupSchema,
 	type CiDemand,
@@ -21,11 +25,6 @@ import {
 	ExecutionClaimSchema,
 	type ExecutionProfile,
 	ExecutionProfileSchema,
-	type AssignmentEvent,
-	AssignmentEventSchema,
-	AssignmentEventType,
-	AssignmentRejectionCode,
-	WorkerObservationSchema,
 	type OfferAdmission,
 	OfferAdmissionSchema,
 	type Outbox,
@@ -34,6 +33,7 @@ import {
 	RunnerSlotSchema,
 	type WorkerDelivery,
 	WorkerDeliverySchema,
+	WorkerObservationSchema,
 } from "../_generated/fleet_v2_pb.js";
 import {
 	executionAccountId,
@@ -79,12 +79,18 @@ function body(row: unknown): string {
 
 function positiveInteger(value: number, field: string): void {
 	if (!Number.isSafeInteger(value) || value <= 0 || value > 0xffffffff)
-		rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD, `invalid ${field}`);
+		rejectFleet(
+			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
+			`invalid ${field}`,
+		);
 }
 
 function leaseDuration(value: number): void {
 	if (!Number.isSafeInteger(value) || value < 1 || value > 300000)
-		rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD, "invalid delivery lease");
+		rejectFleet(
+			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
+			"invalid delivery lease",
+		);
 }
 
 export class PostgresStrictFleetStore implements StrictFleetStore {
@@ -762,7 +768,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const key = executionKeyId(input.demandKey);
 			const demand = await this.demandInside(client, key, true);
 			if (!demand)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "demand not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"demand not found",
+				);
 			const current = await this.currentIncarnationInside(client);
 			if (!current || input.slot.incarnationId !== current.id)
 				rejectFleet(
@@ -789,9 +798,15 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				);
 			const offer = await this.offerInside(client, input.slot.offerId);
 			if (!offer || offer.accountId !== input.slot.accountId)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "Offer admission not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"Offer admission not found",
+				);
 			if (offer.state !== "active")
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED, "Offer is revoked");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED,
+					"Offer is revoked",
+				);
 			if (
 				offer.policyRevision !== input.expectedPolicyRevision ||
 				offer.observationHash !== input.slot.offerObservationHash
@@ -827,7 +842,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				input.slot.capacityGroupId,
 			);
 			if (!group)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "capacity group not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"capacity group not found",
+				);
 			if (group.accountId !== executionAccountId(input.demandKey))
 				rejectFleet(
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_INELIGIBLE,
@@ -966,7 +984,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		return this.tx(async (client) => {
 			const slot = await this.slotInside(client, id, true);
 			if (!slot)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "runner slot not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"runner slot not found",
+				);
 			if (slot.state !== expected)
 				rejectFleet(
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_TRANSITION,
@@ -1055,7 +1076,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		return this.tx(async (client) => {
 			const effect = await this.effectInside(client, input.effectId, true);
 			if (!effect)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "effect not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"effect not found",
+				);
 			await this.assertEffectIncarnationCurrent(client, effect);
 			const now = await this.now(client);
 			const activeResult = await client.query(
@@ -1217,7 +1241,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			await this.fenceInside(client, input);
 			const effect = await this.effectInside(client, input.effectId, true);
 			if (!effect)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "effect not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"effect not found",
+				);
 			await this.assertEffectIncarnationCurrent(client, effect);
 			transitionEffect(effect.state as EffectState, "dispatching");
 			effect.state = "dispatching";
@@ -1246,7 +1273,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const delivery = await this.fenceInside(client, input);
 			const effect = await this.effectInside(client, input.effectId, true);
 			if (!effect)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "effect not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"effect not found",
+				);
 			await this.assertEffectIncarnationCurrent(client, effect);
 			const nextEffect =
 				input.outcome === "confirmed"
@@ -1329,7 +1359,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			);
 		const offer = await this.offerInside(client, slot.offerId);
 		if (offer?.state !== "active")
-			rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED, "Offer is revoked");
+			rejectFleet(
+				AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED,
+				"Offer is revoked",
+			);
 		const group = await this.capacityInside(client, slot.capacityGroupId);
 		if (!group || ["paused", "revoked"].includes(group.state))
 			rejectFleet(
@@ -1355,7 +1388,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		return this.tx(async (client) => {
 			const slot = await this.slotInside(client, input.slotId, true);
 			if (!slot)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "runner slot not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"runner slot not found",
+				);
 			const key = executionKeyId(input.key);
 			const existing = await this.claimInside(client, key, true);
 			if (existing) {
@@ -1371,7 +1407,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					);
 				const demand = await this.demandInside(client, key, true);
 				if (!demand)
-					rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "actual demand not found");
+					rejectFleet(
+						AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+						"actual demand not found",
+					);
 				await this.verifyStart(client, slot, demand, input);
 				if (existing.profileId !== input.assignment.profileId)
 					rejectFleet(
@@ -1387,7 +1426,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				);
 			const demand = await this.demandInside(client, key, true);
 			if (!demand)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "actual demand not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"actual demand not found",
+				);
 			await this.verifyStart(client, slot, demand, input);
 			if (slot.state === "bound")
 				rejectFleet(
@@ -1489,7 +1531,8 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					.parse(row);
 				const event = fromJsonString(AssignmentEventSchema, parsed.body);
 				if (
-					event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED &&
+					event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED &&
 					event.subjectId === claim.id
 				)
 					await client.query(
@@ -1509,7 +1552,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		return this.tx(async (client) => {
 			const initial = await this.claimByIdInside(client, input.claimId);
 			if (!initial)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "execution claim not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"execution claim not found",
+				);
 			const slot = await this.slotInside(client, initial.runnerSlotId, true);
 			if (!slot)
 				rejectFleet(
@@ -1518,7 +1564,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				);
 			const claim = await this.claimByIdInside(client, input.claimId, true);
 			if (!claim)
-				rejectFleet(AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND, "execution claim not found");
+				rejectFleet(
+					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
+					"execution claim not found",
+				);
 			const terminal = ["completed", "failed", "cancelled"].includes(
 				claim.state,
 			);

@@ -10,7 +10,10 @@ export class AssignmentRejection extends Error {
 	}
 }
 
-export function rejectFleet(code: AssignmentRejectionCode, message: string): never {
+export function rejectFleet(
+	code: AssignmentRejectionCode,
+	message: string,
+): never {
 	throw new AssignmentRejection(code, message);
 }
 

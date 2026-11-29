@@ -12,10 +12,10 @@ import {
 } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-	type CiDemand,
 	AssignmentEventType,
 	AssignmentRejection,
 	AssignmentRejectionCode,
+	type CiDemand,
 	type ParsedExecutionKey,
 	PostgresStrictFleetStore,
 	parseCapacityGroup,
@@ -448,7 +448,9 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			const reevaluated = reservation(parsedKey("2"), "second", 1);
 			await expect(
 				store.reserveCapacity(reevaluated.input),
-			).rejects.toMatchObject({ code: AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_EXHAUSTED });
+			).rejects.toMatchObject({
+				code: AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_EXHAUSTED,
+			});
 			expect(await store.capacityGroup("device-1")).toMatchObject({
 				reservedUnits: 1,
 				seq: 1,
@@ -536,7 +538,9 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			).toHaveLength(1);
 			expect(
 				(await store.events()).filter(
-					(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 				),
 			).toHaveLength(1);
 			const winner = results.findIndex(
@@ -655,12 +659,16 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 			const events = await store.events();
 			expect(
 				events.filter(
-					(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_COMPLETED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_COMPLETED,
 				),
 			).toHaveLength(1);
 			expect(
 				events.filter(
-					(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_CAPACITY_RELEASED,
+					(event) =>
+						event.type ===
+						AssignmentEventType.FLEET_EVENT_TYPE_CAPACITY_RELEASED,
 				),
 			).toHaveLength(1);
 			expect(JSON.stringify(events)).not.toContain(reserved.bindingSecret);
