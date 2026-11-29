@@ -48,6 +48,7 @@ const activeCiFiles = new Set([
 	"release-pricing.yml",
 	"release-ts-autocode.yml",
 	"fleet-integration.yml",
+	"fleet-enrollment.yml",
 ]);
 /**
  * The probe: one job per self-hosted label, there only to be picked up, so the
@@ -780,6 +781,7 @@ export const REQUIRED_PULL_REQUEST_TYPES = [
 	"synchronize",
 	"reopened",
 	"ready_for_review",
+	"converted_to_draft",
 ] as const;
 
 export const ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES = new Map<
@@ -925,7 +927,11 @@ export function draftGateEntryJobs(
 	if (file === "actions-lock.yml") return ["actions-lock"];
 	if (file === "release-hobo-pr.yml")
 		return ["release-integration", ...aggregateJobs];
-	if (file === "dev-env-smoke.yml" || file === "examples-e2e.yml")
+	if (
+		file === "dev-env-smoke.yml" ||
+		file === "examples-e2e.yml" ||
+		file === "fleet-enrollment.yml"
+	)
 		return jobIds;
 	return [];
 }
