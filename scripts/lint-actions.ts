@@ -1189,7 +1189,7 @@ function lintWorkflowYaml(
 		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
 		const mergeGroupScripts =
 			file === "hobo-ci.yml" &&
-			jobLine === "  scripts-tests:" &&
+			(jobLine === "  scripts-tests:" || jobLine === "  pr_gate_plan:") &&
 			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
 		const mergeGroupPages =
 			file === "release-hobo.yml" &&

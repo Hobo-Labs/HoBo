@@ -499,6 +499,13 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		assert.notEqual(hoboCi(`${routeJob}${scriptsJob("scripts-tests", "")}`), 0);
+		assert.equal(
+			hoboCi(
+				`${routeJob}${scriptsJob("pr_gate_plan", "    needs: [route]\n")}`,
+			),
+			0,
+		);
+		assert.notEqual(hoboCi(`${routeJob}${scriptsJob("pr_gate_plan", "")}`), 0);
 		assert.notEqual(
 			hoboCi(
 				`${routeJob}${scriptsJob("workspace_tests", "    needs: [route]\n")}`,
