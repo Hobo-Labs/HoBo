@@ -19,14 +19,20 @@ contract languages — Prisma, CUE, Protobuf, WIT, SQL, and TOML — lexed by
 dialect-aware lexer keeps triple-quoted strings and raw-string hash delimiters
 out of the comment set. The languages and source templates listed in
 [`AGENTS.md`](../AGENTS.md) — Astro included — complete the coverage list.
-Commit checks read staged content, CI checks the PR diff, and the worktree
+Tool directives such as `oxlint-disable-next-line <rule>` are allowed, but an
+ESLint or Oxlint disable or enable directive that carries a `-- <reason>`
+explanation is refused like any other explanatory comment. Commit checks read staged content, CI checks the PR diff, and the worktree
 check also finds ignored agent planning artifacts; it does not inspect other
 languages or unchanged content. For renamed files, it compares against the
 original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base.
+PR check still examines the full diff against its base. An edit to an existing
+planning or design document passes when it only removes lines or repoints
+existing links, with their text unchanged, to Linear or to a commit-pinned
+`https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
+other target is refused.
 
 The anti-slop installer leaves its comment-required assertion rule disabled so
 the lint configuration follows the same source policy.
