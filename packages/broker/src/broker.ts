@@ -70,8 +70,6 @@ export interface BrokerResolution {
 	outcome: "resolved" | "rejected";
 	receipt?: ResolutionReceipt;
 	rejection?: ResolutionRejection;
-	// Ed25519 detached signature over the receipt/rejection's canonical JSON,
-	// present when the broker is configured with a signing key.
 	signature?: ResolutionSignature;
 	events: BrokerEvent[];
 }
@@ -108,14 +106,8 @@ export interface HoboBrokerDeps {
 	trustLegacyEstimates?: boolean;
 	deliveryPlane?: DeliveryPlane;
 	signingKey?: ResolutionSigningKey;
-	/**
-	 * Optional approved provider/catalog ceiling applied in addition to the
-	 * active Rail (not a substitute for Station occupancy).
-	 */
 	environment?: BrokerEnvironment;
-	/** Station occupancy — required. Conductor holds no durable Connection state. */
 	stationId: string;
-	/** Active Rail content hash — required on every resolve. */
 	railHash: string;
 }
 
@@ -146,8 +138,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 			"rail-inactive: Conductor requires active railHash (hobo station rails activate)",
 		);
 	}
-	// Parse, don't validate: the policy document crosses the parser boundary
-	// once; from here on the broker only ever sees the refined domain types.
 	const policies = parseBrokerPolicySet(cloneAsJson(deps.policies));
 	const policyHash = policyHashOf(policies);
 	const gatePlane =
@@ -368,8 +358,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				);
 			}
 
-			// Plane 0 — connector registry: required connector kinds must be
-			// registered and enabled before the broker will act on their behalf.
 			if (policies.requiredConnectorKinds.length > 0) {
 				const missing = deps.connectors?.missingKinds(
 					policies.requiredConnectorKinds,
@@ -387,8 +375,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				}
 			}
 
-			// Plane 0.5 — admin controls: the Broker Environment must be approved
-			// and its pinned catalog snapshot must match the live catalog.
 			if (deps.environment !== undefined) {
 				if (!deps.environment.approved) {
 					return reject(
@@ -421,8 +407,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				}
 			}
 
-			// Placement policy selection: the broker only acts on configured
-			// policy — no applicable placement policy means no placement.
 			const effective = effectivePlacementPolicy(policies, request.scope);
 			if (effective === undefined) {
 				return reject(
@@ -438,7 +422,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				);
 			}
 
-			// Junction-governance lockdown: explicit Camps required.
 			if (
 				effective.requireExplicitCamps &&
 				request.scope.campId === undefined
@@ -1454,7 +1437,6 @@ export function parseScaleDirective(
 			"invalid-scale-directive: replicas must be an integer >= 0",
 		);
 	}
-	// Dependent constraint (broker.cue): scale-to-zero means zero replicas.
 	if (direction === "zero" && replicas !== 0) {
 		throw new BrokerParseError(
 			"invalid-scale-directive",
@@ -1465,8 +1447,6 @@ export function parseScaleDirective(
 	return { resourceId, direction: direction as ScaleDirection, replicas };
 }
 
-// ---- Broker decision read model ----
-
 export interface BrokerDecisionRow {
 	requestId: string;
 	outcome: "resolved" | "rejected";
@@ -1474,9 +1454,6 @@ export interface BrokerDecisionRow {
 	reasonCodes: string[];
 }
 
-// Materialized view over the broker's decision facts: a pure fold, so the
-// projection rebuilds from the event store from zero. Snapshot/restore below
-// persist the current rows to a read store for cached current reads.
 export function foldBrokerDecisions(
 	events: Iterable<{ type: string; data?: unknown }>,
 ): BrokerDecisionRow[] {

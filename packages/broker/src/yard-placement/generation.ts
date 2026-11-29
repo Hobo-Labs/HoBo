@@ -49,10 +49,6 @@ export interface YardGenerationConnector {
 	compensate?(plan: YardGenerationPlan): Promise<YardGenerationResult>;
 }
 
-/**
- * Pure decision: whether generation is allowed and which runtime/connector wins.
- * Default effect is deny.
- */
 export function planYardGeneration(options: {
 	readonly ownerTenantId: string;
 	readonly requestedLayout: YardLayout;
@@ -230,10 +226,6 @@ export function planYardGeneration(options: {
 	};
 }
 
-/**
- * In-memory generation saga coordinator: leases by idempotency key so concurrent
- * identical requests share one attempt.
- */
 export interface YardGenerationSaga {
 	readonly run: (plan: YardGenerationPlan) => Promise<YardGenerationResult>;
 	readonly inspect: (
