@@ -1,6 +1,5 @@
-/** Release-scoped mise toolchain for Nerdbank.GitVersioning (not in CI runner image). */
 import { spawn, spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 export type NbgvToolchainLog = (line: string) => void;
 
@@ -19,23 +18,34 @@ export function nbgvMiseReleaseDir(repoRoot: string): string {
 	return join(repoRoot, NBGV_MISE_DIR);
 }
 
-/** argv for `mise -C <releaseDir> install --locked` (not deprecated `install --config`). */
 export function nbgvMiseInstallArgv(releaseDir: string): readonly string[] {
-	return ["-C", releaseDir, "install", "--locked"];
+	return ["-C", releaseDir, "install", "--locked", "dotnet"];
 }
 
-/**
- * Env for `mise exec` from repo root with `release/mise.toml` tools (dotnet).
- * `-C release` would chdir into `release/` and break root `pnpm exec nbgv`.
- */
+export function nbgvMiseExecPath(
+	basePath: string | undefined,
+	hostNodeExecPath: string = process.execPath,
+): string {
+	const nodeDir = dirname(hostNodeExecPath);
+	return [nodeDir, ...(basePath ? [basePath] : [])].join(delimiter);
+}
+
 export function nbgvMiseExecEnv(
 	repoRoot: string,
 	base: NodeJS.ProcessEnv = process.env,
+	hostNodeExecPath: string = process.execPath,
 ): NodeJS.ProcessEnv {
-	return { ...base, MISE_CONFIG_DIR: nbgvMiseReleaseDir(repoRoot) };
+	const rootMiseToml = resolve(repoRoot, "mise.toml");
+	const existing = base.MISE_IGNORED_CONFIG_PATHS;
+	const ignored = existing ? `${rootMiseToml}:${existing}` : rootMiseToml;
+	return {
+		...base,
+		MISE_CONFIG_DIR: nbgvMiseReleaseDir(repoRoot),
+		MISE_IGNORED_CONFIG_PATHS: ignored,
+		PATH: nbgvMiseExecPath(base.PATH, hostNodeExecPath),
+	};
 }
 
-/** True when `mise which dotnet` resolves using `release/mise.toml`. */
 export function nbgvDotnetResolvable(
 	repoRoot: string,
 	log: NbgvToolchainLog = defaultLog,
