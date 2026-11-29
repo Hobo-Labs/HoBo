@@ -1,16 +1,16 @@
 import type {
+	AssignmentEvent,
 	CapacityGroup,
 	CiDemand,
 	ControllerIncarnation,
 	Effect,
 	ExecutionClaim,
 	ExecutionProfile,
-	FleetEvent,
-	Observation,
 	OfferAdmission,
 	Outbox,
 	RunnerSlot,
 	WorkerDelivery,
+	WorkerObservation,
 } from "../_generated/fleet_v2_pb.js";
 import type {
 	ParsedCapacityGroup,
@@ -109,7 +109,7 @@ export interface StrictFleetStore {
 	outbox(effectId: string): Promise<Outbox | undefined>;
 	deliveries(effectId: string): Promise<WorkerDelivery[]>;
 	observationSequence(workerId: string): Promise<number>;
-	events(): Promise<FleetEvent[]>;
+	events(): Promise<AssignmentEvent[]>;
 }
 
-export type { ExecutionProfile, Observation, OfferAdmission };
+export type { ExecutionProfile, OfferAdmission, WorkerObservation };
