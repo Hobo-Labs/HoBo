@@ -3,13 +3,26 @@
 These rules apply to every agent, plugin, skill, and harness and take precedence
 over conflicting repository workflow guidance.
 
+- Do not create GitHub blobs directly, including through the Git Data API or
+  blob-creation tools. Use local Git commits and `git push` for repository changes.
 - Write self-documenting code. Do not add explanatory comments, commented-out
   code, TODOs, FIXMEs, or other deferred-work markers. Refactor names, types,
   and functions to make intent clear. Retain only required license notices and
   directives consumed by compilers or tools, such as `/* @vite-ignore */` for
-  dynamic imports.
-- Complete unfinished work when practical. Track remaining work in the HoBo
-  Linear team and remove deferred-work markers from the repository.
+  dynamic imports. Preserve comments used as input
+  by comment-driven training and its executable fixtures. Independent
+  submodules follow their own rules unless their work is explicitly requested.
+- Treat TODOs and other deferred markers as flags. Resolve a small in-scope
+  task directly or record genuinely unfinished work in the HoBo Linear team,
+  using an existing issue when possible, before removing its marker. Do not
+  invent feature work or change behavior merely to remove a comment.
+- Do not run GitHub Actions validation on draft pull requests. The first routing
+  job on every `pull_request` workflow skips draft events, so no Fabric runners
+  start until the pull request is marked ready for review. Review and validate
+  work locally while it stays draft. When every required ready-state gate is
+  green, the pull request may enter the merge queue. Any gate failure sends it
+  back to draft for in-place fixes on the same branch; mark it ready again to
+  re-run CI—do not open a new pull request to fix that branch's failing gates.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,
@@ -24,8 +37,8 @@ over conflicting repository workflow guidance.
   and report any contradiction before building. The `hobo-setup` skill covers
   owner interaction and the `sdlc` skill covers landing pull requests.
 - Do not create or retain planning documents, roadmaps, or design documents.
-  Track outstanding work in Linear, then remove them. Keep user and operator
-  documentation about behavior that actually exists.
+  Record genuinely outstanding work in Linear, then remove the artifacts. Keep
+  user and operator documentation about behavior that actually exists.
 - These rules apply even when a plugin or skill requests a plan or design
   artifact. Work directly from the request and report concrete blockers.
 - When work needs an MCP server, check the active host's tools. If the server
@@ -60,7 +73,7 @@ over conflicting repository workflow guidance.
   not Git-linked; do not reconnect it or treat the missing link as a defect.
 
 Agent edit hooks run the common source policy for Claude Code, Codex, Cursor,
-Gemini, and Copilot. Standalone documentation comments follow the same rule. Run
+and Copilot. Standalone documentation comments follow the same rule. Run
 `pnpm run source:guard -- --worktree` when checking manually, including ignored
 agent artifacts in nested projects;
 the pre-commit hook checks staged changes. The same edit hooks run
@@ -938,7 +951,7 @@ Run the smallest sufficient lane through `pnpm agent:check`; no-arg mode validat
 
 ## Main train release versioning (repo + CI)
 
-Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for the main train. [`version.json`](version.json) + **[Nerdbank.GitVersioning](https://dotnet.github.io/Nerdbank.GitVersioning/)** (`nerdbank-gitversioning` via `pnpm exec nbgv` under **`release/mise.toml`** dotnet only — not root [`mise.toml`](mise.toml)) compute **`0.0.0-alpha.{height+offset}`** from git. After green **`HoBo CI Fabric`** on a release-relevant **`main`** push, [`.github/workflows/release-hobo.yml`](.github/workflows/release-hobo.yml) (`workflow_run`) publishes npm (**`alpha`** dist-tag only), GHCR, and Pages, then **`release-tag`** ( **`environment: production`** ) SSH-signs the tag and pushes it over **HTTPS** with **`GITHUB_TOKEN`**. Use [`scripts/ci/compute-release-version.mts`](scripts/ci/compute-release-version.mts) locally after `mise -C release install --locked`.
+Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for the main train. [`version.json`](version.json) + **[Nerdbank.GitVersioning](https://dotnet.github.io/Nerdbank.GitVersioning/)** (`nerdbank-gitversioning` via `pnpm exec nbgv` under **`release/mise.toml`** dotnet only — not root [`mise.toml`](mise.toml)) compute **`0.0.0-alpha.{height+offset}`** from git. After green **`HoBo CI Fabric`** on a release-relevant **`main`** push, [`.github/workflows/release-hobo.yml`](.github/workflows/release-hobo.yml) (`workflow_run`) publishes npm (**`alpha`** dist-tag only), GHCR, and Pages, then **`release-tag`** ( **`environment: production`** ) SSH-signs the tag and pushes it over **HTTPS** with **`GITHUB_TOKEN`**. Use [`scripts/ci/compute-release-version.mts`](scripts/ci/compute-release-version.mts) locally after [`scripts/ci/ensure-nbgv-toolchain.mts`](scripts/ci/ensure-nbgv-toolchain.mts), which runs `mise -C release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (the same append preflight uses for `/etc/mise/config.toml`).
 
 ## Cursor Cloud specific instructions
 
