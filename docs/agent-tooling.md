@@ -26,7 +26,11 @@ original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base.
+PR check still examines the full diff against its base. An edit to an existing
+planning or design document passes when it only removes lines or repoints
+existing links, with their text unchanged, to Linear or to a commit-pinned
+`https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
+other target is refused.
 
 The anti-slop installer leaves its comment-required assertion rule disabled so
 the lint configuration follows the same source policy.
