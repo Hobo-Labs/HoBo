@@ -27,6 +27,7 @@ import type {
 	MemberId,
 	RegistryView,
 } from "@hobo/fleet";
+import type { JwtSvidIssuer } from "@hobo/identity";
 import type {
 	ArtifactKind,
 	ArtifactRef,
@@ -497,6 +498,7 @@ export type PromoteRequest = Readonly<{
 	freightId: FreightId;
 	targets: readonly CampId[];
 	idempotencyKey: string;
+	driverOnly?: boolean;
 	pipeline?: string;
 	node?: string;
 	sourceCampId?: CampId;
@@ -507,6 +509,11 @@ export type PromoteRequest = Readonly<{
 	intent?: DeltaIntent;
 	/** How an up promotion handles resources absent from its declaration. */
 	deploymentMode?: "incremental" | "complete";
+}>;
+
+export type PromotionTickOptions = Readonly<{
+	promotionId?: PromotionId;
+	allowDriverOnly?: boolean;
 }>;
 
 export interface PromotionService {
@@ -532,7 +539,7 @@ export interface PromotionService {
 		query?: Readonly<{ campId?: CampId; limit?: number }>,
 	): Promise<readonly PromotionRecord[]>;
 	/** Advance in-flight sagas from journal state. Safe to repeat. */
-	tick(ctx: CdContext): Promise<void>;
+	tick(ctx: CdContext, options?: PromotionTickOptions): Promise<void>;
 }
 
 export interface PreviewEnvironments {
@@ -815,6 +822,9 @@ export type DeliveryFleet = Readonly<{
 	station: Pick<FleetClient, "issueToken" | "approveKey" | "accept" | "revoke">;
 	forward(dpopProof: string): Pick<FleetClient, "enroll" | "credentials">;
 	authenticate: EnrollmentAuthority["authenticate"];
+	assertMemberActive(
+		memberId: MemberId,
+	): Promise<import("@hobo/fleet").Outcome<true>>;
 }>;
 
 export interface AgentEnrollment {
@@ -1420,6 +1430,8 @@ export interface CdFactories {
 			readonly rails: RailDeliveryReader;
 			readonly inventory: CampInventory;
 			readonly fleet?: DeliveryFleet | undefined;
+			readonly publicOrigin?: string;
+			readonly agentIssuer?: JwtSvidIssuer;
 		},
 	): AgentEnrollment;
 	/** "./agent" (WP11) */
