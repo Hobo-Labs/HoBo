@@ -26,6 +26,7 @@ import type {
 	MemberId,
 	RegistryView,
 } from "@hobo/fleet";
+import type { JwtSvidIssuer } from "@hobo/identity";
 import type {
 	ArtifactKind,
 	ArtifactRef,
@@ -479,6 +480,7 @@ export type PromoteRequest = Readonly<{
 	freightId: FreightId;
 	targets: readonly CampId[];
 	idempotencyKey: string;
+	driverOnly?: boolean;
 	pipeline?: string;
 	node?: string;
 	sourceCampId?: CampId;
@@ -487,6 +489,11 @@ export type PromoteRequest = Readonly<{
 	fanoutId?: FanoutId;
 	intent?: DeltaIntent;
 	deploymentMode?: "incremental" | "complete";
+}>;
+
+export type PromotionTickOptions = Readonly<{
+	promotionId?: PromotionId;
+	allowDriverOnly?: boolean;
 }>;
 
 export interface PromotionService {
@@ -511,7 +518,7 @@ export interface PromotionService {
 	list(
 		query?: Readonly<{ campId?: CampId; limit?: number }>,
 	): Promise<readonly PromotionRecord[]>;
-	tick(ctx: CdContext): Promise<void>;
+	tick(ctx: CdContext, options?: PromotionTickOptions): Promise<void>;
 }
 
 export interface PreviewEnvironments {
@@ -643,6 +650,34 @@ export interface PublisherPort {
 	): Promise<ReconcileObservationRecord>;
 }
 
+export type ClusterSyncObservation = Readonly<{
+	state: "converged" | "converging" | "blocked";
+	healthy: boolean;
+	appliedRevision: string;
+	reason?: Readonly<{ code: string; message: string }>;
+}>;
+
+export interface ClusterSyncPort {
+	readonly target: string;
+	getWorkload(
+		input: Readonly<{ name: string; namespace: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<JsonObject>>;
+	requestSync(
+		input: Readonly<{
+			name: string;
+			namespace: string;
+			revision: string;
+			manual?: boolean;
+		}>,
+		ctx: CdContext,
+	): Promise<Outcome<void>>;
+	observeSync(
+		input: Readonly<{ name: string; namespace: string; revision: string }>,
+		ctx: CdContext,
+	): Promise<ClusterSyncObservation>;
+}
+
 export type HealthSamples = Readonly<{
 	values: readonly number[];
 	fromMs: number;
@@ -756,6 +791,9 @@ export type DeliveryFleet = Readonly<{
 	station: Pick<FleetClient, "issueToken" | "approveKey" | "accept" | "revoke">;
 	forward(dpopProof: string): Pick<FleetClient, "enroll" | "credentials">;
 	authenticate: EnrollmentAuthority["authenticate"];
+	assertMemberActive(
+		memberId: MemberId,
+	): Promise<import("@hobo/fleet").Outcome<true>>;
 }>;
 
 export interface AgentEnrollment {
@@ -1324,6 +1362,8 @@ export interface CdFactories {
 			readonly rails: RailDeliveryReader;
 			readonly inventory: CampInventory;
 			readonly fleet?: DeliveryFleet | undefined;
+			readonly publicOrigin?: string;
+			readonly agentIssuer?: JwtSvidIssuer;
 		},
 	): AgentEnrollment;
 	createHttpTransport(

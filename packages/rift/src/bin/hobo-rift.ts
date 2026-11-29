@@ -8,10 +8,13 @@ import {
 	listDebris,
 	pruneDebris,
 	quoteVector,
+	type Registry,
+	RiftRegistryError,
 	readRegistry,
 	rebuildRegistry,
 	removeWorkspace,
 	runInWorkspace,
+	type WorkspaceRecord,
 } from "../workspace.js";
 
 const argv = process.argv.slice(2);
@@ -46,10 +49,31 @@ const command = verb();
 const root = flag("root") ?? process.cwd();
 const json = ours.includes("--json");
 
-function emit(human: string, data: unknown): void {
+type RiftCommandOutput =
+	| (ReturnType<typeof detectCapability> & {
+			contract: ReturnType<typeof deriveContract>;
+	  })
+	| ReturnType<typeof initRoot>
+	| WorkspaceRecord
+	| Registry
+	| (Registry & { debris: readonly string[] })
+	| { removed: readonly string[] }
+	| { removed: boolean; name: string };
+
+function emit(human: string, data: RiftCommandOutput): void {
 	process.stdout.write(
 		json ? `${JSON.stringify(data, null, 2)}\n` : `${human}\n`,
 	);
+}
+
+function withRegistryErrors<T>(action: () => T): T {
+	try {
+		return action();
+	} catch (error) {
+		if (!(error instanceof RiftRegistryError)) throw error;
+		process.stderr.write(`${error.message}\n`);
+		process.exit(1);
+	}
 }
 
 if (command === "capability") {
@@ -66,11 +90,13 @@ if (command === "capability") {
 	);
 } else if (command === "create") {
 	const name = flag("name") ?? `ws-${Date.now()}`;
-	const created = createWorkspace({
-		root,
-		name,
-		copyAll: ours.includes("--copy-all"),
-	});
+	const created = withRegistryErrors(() =>
+		createWorkspace({
+			root,
+			name,
+			copyAll: ours.includes("--copy-all"),
+		}),
+	);
 	if (!created.workspace) {
 		process.stderr.write(`${created.reason ?? "create failed"}\n`);
 		process.exit(1);
@@ -82,7 +108,7 @@ if (command === "capability") {
 	}
 	emit(created.workspace.path, created.workspace);
 } else if (command === "list") {
-	const registry = readRegistry(root);
+	const registry = withRegistryErrors(() => readRegistry(root));
 	const parked = listDebris(root);
 	emit(
 		[
@@ -105,8 +131,11 @@ if (command === "capability") {
 		{ removed },
 	);
 } else if (command === "repair") {
-	const registry = rebuildRegistry(root);
-	if (registry.undecidable) process.stderr.write(`${registry.undecidable}\n`);
+	const registry = withRegistryErrors(() => rebuildRegistry(root));
+	if (registry.undecidable) {
+		process.stderr.write(`${registry.undecidable}\n`);
+		process.exitCode = 1;
+	}
 	emit(
 		`registry now lists ${registry.workspaces.length} workspace(s)`,
 		registry,
@@ -117,7 +146,7 @@ if (command === "capability") {
 		process.stderr.write("remove needs --name\n");
 		process.exit(2);
 	}
-	const removed = removeWorkspace(root, name);
+	const removed = withRegistryErrors(() => removeWorkspace(root, name));
 	emit(removed ? `removed ${name}` : `no workspace named ${name}`, {
 		removed,
 		name,
@@ -134,7 +163,9 @@ if (command === "capability") {
 		);
 		process.exit(2);
 	}
-	const record = readRegistry(root).workspaces.find((w) => w.name === name);
+	const record = withRegistryErrors(() => readRegistry(root)).workspaces.find(
+		(w) => w.name === name,
+	);
 	if (!record) {
 		process.stderr.write(`no workspace named ${name} under ${root}\n`);
 		process.exit(1);

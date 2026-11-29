@@ -55,6 +55,7 @@ export {
 	ExtensionRegistryError,
 	parseExtensionPointId,
 } from "./extension-registry.js";
+export { ImmutableJournalError } from "./immutable-journal-error.js";
 export type { JsonObject, JsonValue } from "./json.js";
 export type {
 	CapabilityManifestBundle,
