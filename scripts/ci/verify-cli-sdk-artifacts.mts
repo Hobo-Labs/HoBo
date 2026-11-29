@@ -483,19 +483,13 @@ async function verifyArchiveBytes(
 	for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
 		const source = join(workspace, "packages/patterns", assetRoot);
 		for (const name of await filesUnder(source))
-			expected.push(
-				join(assetRoot, name).replace(/\/\.gitignore$/u, "/.gitignore.tpl"),
-			);
+			expected.push(join(assetRoot, name));
 	}
 	const actual = Object.keys(provenance.assets).sort();
 	if (JSON.stringify(expected.sort()) !== JSON.stringify(actual))
 		throw new Error("CLI archive asset list differs from the source");
 	for (const asset of actual) {
-		const source = join(
-			workspace,
-			"packages/patterns",
-			asset.replace(/\/\.gitignore\.tpl$/u, "/.gitignore"),
-		);
+		const source = join(workspace, "packages/patterns", asset);
 		const archived = await readFile(join(pkg, asset));
 		if (
 			!(await readFile(source)).equals(archived) ||
