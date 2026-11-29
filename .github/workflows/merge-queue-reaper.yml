@@ -3,6 +3,9 @@ name: Merge queue reaper
 on:
   schedule:
     - cron: "*/5 * * * *"
+  workflow_run:
+    workflows: ["HoBo CI Fabric"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry-run:
