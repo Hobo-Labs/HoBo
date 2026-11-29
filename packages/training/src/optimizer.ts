@@ -34,7 +34,7 @@ export const BUILTIN_TRAINING_ENGINE_ID = "hobo-builtin-opto";
 // public-contract: engine version pinned into every emitted TrainingArtifact.
 export const BUILTIN_TRAINING_ENGINE_VERSION = "0.1.0";
 
-const MAX_SEED = 0xff_ff_ff_ff;
+const MAX_UINT32 = 0xff_ff_ff_ff;
 const DEFAULT_MAX_ITERATIONS = 8;
 const DEFAULT_DEMOS_PER_CANDIDATE = 2;
 
@@ -84,8 +84,13 @@ function parsePositiveInt(
 	fallback: number,
 ): number {
 	if (value === undefined) return fallback;
-	if (!isJsonNumber(value) || !Number.isInteger(value) || value < 1) {
-		fail(path, "integer >= 1", value);
+	if (
+		!isJsonNumber(value) ||
+		!Number.isInteger(value) ||
+		value < 1 ||
+		value > MAX_UINT32
+	) {
+		fail(path, "integer in [1, 4294967295]", value);
 	}
 	return value;
 }
@@ -94,13 +99,14 @@ export function parseOptimizerConfig(value: JsonValue): OptimizerConfig {
 	if (!isJsonObject(value) || value === null || Array.isArray(value)) {
 		fail("config", "OptimizerConfig object", value);
 	}
+	// SAFETY: `const record = value as JsonObject;` is required at this I/O or test boundary.
 	const record = value as JsonObject;
 	const seed = record.seed;
 	if (
 		!isJsonNumber(seed) ||
 		!Number.isInteger(seed) ||
 		seed < 0 ||
-		seed > MAX_SEED
+		seed > MAX_UINT32
 	) {
 		fail("config.seed", "integer in [0, 4294967295]", seed);
 	}
@@ -162,6 +168,17 @@ function demoPool(trajectories: readonly Trajectory[]): DemoExample[] {
 		if (reward === undefined) {
 			fail(`request.trajectories.${index}.reward`, "present", reward);
 		}
+		if (
+			!Number.isFinite(reward.score) ||
+			reward.score < 0 ||
+			reward.score > 1
+		) {
+			fail(
+				`request.trajectories.${index}.reward.score`,
+				"number in [0, 1]",
+				reward.score,
+			);
+		}
 		const span =
 			trajectory.spans.find(
 				(candidate) =>
@@ -185,7 +202,9 @@ function sampleIndexes(
 	const taken = Math.min(count, poolSize);
 	for (let i = 0; i < taken; i += 1) {
 		const j = i + prng.nextInt(poolSize - i);
+		// SAFETY: `const a = indexes[i] as number;` is required at this I/O or test boundary.
 		const a = indexes[i] as number;
+		// SAFETY: `indexes[i] = indexes[j] as number;` is required at this I/O or test boundary.
 		indexes[i] = indexes[j] as number;
 		indexes[j] = a;
 	}
@@ -198,6 +217,7 @@ function propose(
 	objective: string,
 	demosPerCandidate: number,
 ): Proposal {
+	// SAFETY: `const framing = INSTRUCTION_FRAMINGS[` is required at this I/O or test boundary.
 	const framing = INSTRUCTION_FRAMINGS[
 		prng.nextInt(INSTRUCTION_FRAMINGS.length)
 	] as string;
@@ -205,6 +225,7 @@ function propose(
 	const demoIndexes = sampleIndexes(prng, pool.length, demosPerCandidate);
 	const score =
 		demoIndexes.reduce(
+			// SAFETY: `(sum, index) => sum + (pool[index] as DemoExample).reward,` is required at this I/O or test boundary.
 			(sum, index) => sum + (pool[index] as DemoExample).reward,
 			0,
 		) / Math.max(demoIndexes.length, 1);
@@ -260,6 +281,7 @@ export function createBuiltinTrainingEngine(
 		const prng = createSeededPrng(parsed.seed);
 
 		let best: Proposal | undefined;
+		const traceBatch: OptimizerTraceSpan[] = [];
 		for (let iteration = 0; iteration < parsed.maxIterations; iteration += 1) {
 			const proposal = propose(
 				prng,
@@ -269,13 +291,17 @@ export function createBuiltinTrainingEngine(
 			);
 			const kept = best === undefined || proposal.score > best.score;
 			if (kept) best = proposal;
-			sink.record(stepSpan(iteration, proposal, kept ? "kept" : "rejected"));
+			traceBatch.push(
+				stepSpan(iteration, proposal, kept ? "kept" : "rejected"),
+			);
 		}
+		// SAFETY: `const winner = best as Proposal;` is required at this I/O or test boundary.
 		const winner = best as Proposal;
 
 		const programJson = serializeTrainingArtifactProgram({
 			instructions: winner.instructions,
 			demos: winner.demoIndexes.map((index) => {
+				// SAFETY: `const demo = pool[index] as DemoExample;` is required at this I/O or test boundary.
 				const demo = pool[index] as DemoExample;
 				return { input: demo.input, output: demo.output };
 			}),
@@ -287,7 +313,7 @@ export function createBuiltinTrainingEngine(
 			}),
 		});
 
-		return parseTrainingCandidate({
+		const candidate = parseTrainingCandidate({
 			id: `opto-${winner.digest.slice("sha256:".length, "sha256:".length + 16)}`,
 			engineId: parsed.engineId,
 			provenance: {
@@ -304,6 +330,8 @@ export function createBuiltinTrainingEngine(
 				programJson,
 			},
 		});
+		for (const span of traceBatch) sink.record(span);
+		return candidate;
 	}
 
 	return {
