@@ -15,10 +15,6 @@ writeFileSync(
 	argo.files[0]?.content ?? "",
 );
 writeFileSync(
-	join(out, "hobo-set.configmap.json.golden"),
-	argo.files[1]?.content ?? "",
-);
-writeFileSync(
 	join(out, "hobo-set.configmap.argocd.golden"),
 	argo.files[1]?.content ?? "",
 );
