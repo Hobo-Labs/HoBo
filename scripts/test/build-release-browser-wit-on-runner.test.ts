@@ -37,7 +37,7 @@ describe("release browser-wit runner smoke", () => {
 			workflow.indexOf("\n  # The offline proof of the release realizer path"),
 		);
 		expect(block).toContain(
-			"runs-on: ${{ github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON",
+			"runs-on: ${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON",
 		);
 		expect(block).toContain("'hobo'");
 		expect(block.slice(0, block.indexOf("    env:"))).toContain(
