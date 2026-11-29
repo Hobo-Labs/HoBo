@@ -380,7 +380,7 @@ export async function provisionInfisicalAccess(
 						? await options.owner?.choose?.({
 								title: "Infisical project",
 								message: `Your Infisical organization has several Secrets Management projects and none is named ${HOBO_PROJECT}. Choose the one HoBo should keep this ${options.family.toUpperCase()} project's secrets in.`,
-								options: names,
+								choices: names.map((name) => ({ value: name, label: name })),
 							})
 						: undefined;
 				project = candidates.find((candidate) => candidate.name === picked);

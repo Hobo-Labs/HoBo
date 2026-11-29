@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { relaySetupForm } from "@hobo/ci-gh-actions";
 import { RELAY_SETUP_ENTRIES } from "@hobo/ci-vercel";
-import type { SettingsStore } from "@hobo/connect-ui";
+import type { OwnerSettingsStore } from "@hobo/hobo-ci";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -129,9 +129,12 @@ function expectConformant(sent: readonly JsonObject[]) {
 	}
 }
 
-function emptyLocator(): SettingsStore {
+function emptyLocator(): OwnerSettingsStore {
 	const saved: Record<string, string> = {};
 	return {
+		assertCurrent: () => {},
+		onOwnerChoice: () => {},
+		selectionRevision: () => 0,
 		read: async () => ({ ...saved }),
 		write: async (entries: Readonly<Record<string, string>>) => {
 			Object.assign(saved, entries);
@@ -246,6 +249,7 @@ describe("every elicitation/create form HoBo sends conforms to MCP 2025-11-25", 
 	it("asks the owner to choose among named options in a conformant form", async () => {
 		const sent: JsonObject[] = [];
 		const owner = createMcpOwnerChannel({
+			canConfirm: () => true,
 			form: async (params) => {
 				sent.push(params);
 				return { action: "accept", content: { choice: "payments" } };
@@ -254,20 +258,25 @@ describe("every elicitation/create form HoBo sends conforms to MCP 2025-11-25", 
 		const request = {
 			title: "Infisical project",
 			message: "Choose the project HoBo should use.",
-			options: ["billing", "payments"],
+			choices: ["billing", "payments"].map((name) => ({
+				value: name,
+				label: name,
+			})),
 		};
 		expect(await owner.choose?.(request)).toBe("payments");
 		expectConformant(sent);
 		expect(
 			await createMcpOwnerChannel({
+				canConfirm: () => true,
 				form: async () => ({ action: "decline" }),
 			}).choose?.(request),
-		).toBeNull();
+		).toBeUndefined();
 		expect(
 			await createMcpOwnerChannel({
+				canConfirm: () => true,
 				form: async () => ({ action: "accept", content: { choice: "other" } }),
 			}).choose?.(request),
-		).toBeNull();
+		).toBeUndefined();
 		expect(await createMcpOwnerChannel({}).choose?.(request)).toBeUndefined();
 	});
 

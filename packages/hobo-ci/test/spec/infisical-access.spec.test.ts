@@ -370,7 +370,7 @@ describe("SPEC R8: a remote box signs in through the owner channel", () => {
 				},
 				captureSecret: async (request: {
 					name: string;
-					title: string;
+					title?: string;
 					instructions: string;
 				}) => {
 					asked.push(request.instructions);
@@ -627,11 +627,11 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 				id: paymentsProjectId,
 			},
 		]);
-	const choosing = (answer: string | null | undefined) => {
+	const choosing = (answer: string | undefined) => {
 		const asked: {
 			message: string;
-			title: string;
-			options: readonly string[];
+			title?: string;
+			choices: readonly { value: string; label: string }[];
 		}[] = [];
 		return {
 			asked,
@@ -641,8 +641,8 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 				holds: () => false,
 				choose: async (request: {
 					message: string;
-					title: string;
-					options: readonly string[];
+					title?: string;
+					choices: readonly { value: string; label: string }[];
 				}) => {
 					asked.push(request);
 					return answer;
@@ -665,7 +665,10 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 		expect(owner.asked).toEqual([
 			expect.objectContaining({
 				title: "Infisical project",
-				options: ["billing", "payments"],
+				choices: ["billing", "payments"].map((name) => ({
+					value: name,
+					label: name,
+				})),
 			}),
 		]);
 		const asked = JSON.stringify(owner.asked);
@@ -674,8 +677,8 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 		expect(asked).not.toMatch(/proj-/u);
 	});
 
-	it("refuses as before when the owner declines the choice or the host shows no form", async () => {
-		for (const answer of [null, undefined]) {
+	it("refuses as before when the owner leaves the choice unanswered or supplies an unknown name", async () => {
+		for (const answer of [undefined, "unrecognized"]) {
 			const result = await provisionInfisicalAccess({
 				...base(signedIn(), ambiguous()),
 				owner: choosing(answer).owner,
