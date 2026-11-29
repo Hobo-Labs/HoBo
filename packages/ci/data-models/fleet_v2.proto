@@ -129,7 +129,7 @@ message Outbox {
   string created_at = 5;
 }
 
-message Observation {
+message WorkerObservation {
   string worker_id = 1;
   string account_id = 2;
   uint32 sequence = 3;
@@ -145,7 +145,7 @@ message OfferAdmission {
   string state = 5;
 }
 
-enum FleetRejectionCode {
+enum AssignmentRejectionCode {
   FLEET_REJECTION_CODE_UNSPECIFIED = 0;
   FLEET_REJECTION_CODE_INVALID_RECORD = 1;
   FLEET_REJECTION_CODE_INVALID_TRANSITION = 2;
@@ -175,7 +175,7 @@ enum FleetRejectionCode {
   FLEET_REJECTION_CODE_QUARANTINED = 26;
 }
 
-enum FleetEventType {
+enum AssignmentEventType {
   FLEET_EVENT_TYPE_UNSPECIFIED = 0;
   FLEET_EVENT_TYPE_DEMAND_OBSERVED = 1;
   FLEET_EVENT_TYPE_DEMAND_DEDUPLICATED = 2;
@@ -198,14 +198,14 @@ enum FleetEventType {
   FLEET_EVENT_TYPE_CAPACITY_QUARANTINED = 19;
 }
 
-message FleetEvent {
+message AssignmentEvent {
   string id = 1;
-  FleetEventType type = 2;
+  AssignmentEventType type = 2;
   string at = 3;
   string account_id = 4;
   string subject_type = 5;
   string subject_id = 6;
   ExecutionKey execution_key = 7;
   string incarnation_id = 8;
-  FleetRejectionCode rejection_code = 9;
+  AssignmentRejectionCode rejection_code = 9;
 }
