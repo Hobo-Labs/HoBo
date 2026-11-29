@@ -181,6 +181,9 @@ before the artifacts are accepted.
 Published SDK package manifests use public package names, and staged SDK imports
 are rewritten to match. OCI app staging provides workspace-name links for app
 packages that still use workspace names.
+The clean-install acceptance compares scaffold and codegen files from the
+packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
+both sides, so the intended scope rewrite is not reported as drift.
 Its Turbo builds honor the runner's `HOBO_TURBO_CONCURRENCY` memory limit.
 The staging test checks the configured-store fallback with no package manager on `PATH`.
 
