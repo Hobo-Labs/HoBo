@@ -363,8 +363,7 @@ export async function reconcileFleet(
 		members.map(async (backend) => {
 			try {
 				await ensureFleetControlTables(backend, layout);
-			} catch {
-			}
+			} catch {}
 		}),
 	);
 	const register = sqlAssignmentRegister(members, layout);
