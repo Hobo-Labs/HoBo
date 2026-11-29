@@ -692,7 +692,8 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			if (
 				runsOn === routedRunsOn ||
 				(file === "hobo-ci.yml" &&
-					lines[start] === "  scripts-tests:" &&
+					(lines[start] === "  scripts-tests:" ||
+						lines[start] === "  pr_gate_plan:") &&
 					runsOn ===
 						"${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
 			) {
