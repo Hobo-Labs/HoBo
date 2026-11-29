@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/public/ci/setup.md).
 
-141 codes.
+172 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -58,11 +58,12 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `packages/hobo/src/ci-command.ts` |
 | [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `packages/hobo/src/ci-connect.ts` |
 | [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `packages/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `packages/hobo/src/ci-relay-deploy-credential.ts` |
+| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `packages/hobo/src/ci-relay-deploy-credential.ts`, `packages/hobo/src/ci-relay-managed.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `packages/hobo/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `packages/hobo/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `packages/hobo/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDLE_PROVIDER`](#hobo_ci_deploy_bindle_provider) | `packages/hobo/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_BUDGET_EXHAUSTED`](#hobo_ci_deploy_budget_exhausted) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BUILD_FAILED`](#hobo_ci_deploy_build_failed) | `packages/hobo/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`](#hobo_ci_deploy_checkout_mismatch) | `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_COMMIT_MISMATCH`](#hobo_ci_deploy_commit_mismatch) | `packages/hobo/src/ci-relay-verify.ts` |
@@ -71,23 +72,27 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_DEPLOY_FAILED`](#hobo_ci_deploy_failed) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_FREIGHT_REFUSED`](#hobo_ci_deploy_freight_refused) | `packages/hobo/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_INCOMPLETE`](#hobo_ci_deploy_incomplete) | `packages/hobo/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED`](#hobo_ci_deploy_live_verification_failed) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_NOT_QUALIFIED`](#hobo_ci_deploy_not_qualified) | `packages/hobo/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_NOT_READY`](#hobo_ci_deploy_not_ready) | `packages/hobo/src/ci-relay-delivery.ts`, `packages/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_NOT_STAGED`](#hobo_ci_deploy_not_staged) | `packages/hobo/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_NOT_STAGED`](#hobo_ci_deploy_not_staged) | `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_NO_ANSWER`](#hobo_ci_deploy_no_answer) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_NO_CAMP`](#hobo_ci_deploy_no_camp) | `packages/hobo/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_NO_HTTP_ENTRY`](#hobo_ci_deploy_no_http_entry) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_PLANNED`](#hobo_ci_deploy_planned) | `packages/hobo/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED`](#hobo_ci_deploy_preview_commit_unverified) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_PROMOTE_FAILED`](#hobo_ci_deploy_promote_failed) | `packages/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_PROMOTION_REFUSED`](#hobo_ci_deploy_promotion_refused) | `packages/hobo/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_PROMOTION_REFUSED`](#hobo_ci_deploy_promotion_refused) | `packages/hobo/src/ci-relay-delivery.ts`, `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED`](#hobo_ci_deploy_relay_not_configured) | `packages/hobo/src/ci-relay-verify.ts` |
 | [`HOBO_CI_DEPLOY_RELAY_NOT_READY`](#hobo_ci_deploy_relay_not_ready) | `packages/hobo/src/ci-relay-verify.ts` |
 | [`HOBO_CI_DEPLOY_ROLLBACK_FAILED`](#hobo_ci_deploy_rollback_failed) | `packages/hobo/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN`](#hobo_ci_deploy_rollback_target_unknown) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_ROLLED_BACK`](#hobo_ci_deploy_rolled_back) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_SETTING_REFUSED`](#hobo_ci_deploy_setting_refused) | `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_SOURCE_UNPINNED`](#hobo_ci_deploy_source_unpinned) | `packages/hobo/src/ci-relay-delivery.ts`, `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_STAGED_NOT_READY`](#hobo_ci_deploy_staged_not_ready) | `packages/hobo/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_STAGE_FAILED`](#hobo_ci_deploy_stage_failed) | `packages/hobo/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_TEAM_MISMATCH`](#hobo_ci_deploy_team_mismatch) | `packages/hobo/src/ci-relay-managed.ts` |
 | [`HOBO_CI_DEPLOY_VERCEL_REFUSED`](#hobo_ci_deploy_vercel_refused) | `packages/hobo/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_VERIFICATION_FAILED`](#hobo_ci_deploy_verification_failed) | `packages/hobo/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`](#hobo_ci_deploy_verify_origin_unset) | `packages/hobo/src/ci-relay-deploy.ts` |
@@ -111,6 +116,7 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `packages/hobo-ci/src/prepare.ts` |
 | [`HOBO_CI_GITHUB_SETUP`](#hobo_ci_github_setup) | `packages/hobo/src/ci-github-connect.ts` |
 | [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_INFISICAL_SIGN_IN`](#hobo_ci_infisical_sign_in) | `packages/hobo/src/cli.ts` |
 | [`HOBO_CI_INIT_NOTHING_APPLIED`](#hobo_ci_init_nothing_applied) | `packages/hobo/src/ci-init.ts` |
 | [`HOBO_CI_INIT_PARTIAL`](#hobo_ci_init_partial) | `packages/hobo/src/ci-init.ts` |
 | [`HOBO_CI_INSTALLATION_MISMATCH`](#hobo_ci_installation_mismatch) | `packages/hobo/src/ci-command.ts` |
@@ -123,6 +129,25 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_MACHINE_SIGN_IN`](#hobo_ci_machine_sign_in) | `packages/hobo/src/ci-machine-connect.ts` |
 | [`HOBO_CI_MACHINE_UNSUPPORTED`](#hobo_ci_machine_unsupported) | `packages/hobo/src/ci-machine-connect.ts` |
 | [`HOBO_CI_MACHINE_USAGE`](#hobo_ci_machine_usage) | `packages/hobo/src/ci-machine-connect.ts`, `packages/hobo/src/ci-machine.ts` |
+| [`HOBO_CI_MANAGED_BUDGET`](#hobo_ci_managed_budget) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_CONCURRENT_RELEASE`](#hobo_ci_managed_concurrent_release) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_CONFIG_INVALID`](#hobo_ci_managed_config_invalid) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_DEPLOYED`](#hobo_ci_managed_deployed) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_DEPLOY_FAILED`](#hobo_ci_managed_deploy_failed) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_FAILED`](#hobo_ci_managed_failed) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_JOURNAL_REQUIRED`](#hobo_ci_managed_journal_required) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_JOURNAL_UNAVAILABLE`](#hobo_ci_managed_journal_unavailable) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PIN_MISMATCH`](#hobo_ci_managed_pin_mismatch) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PLACEMENT_INVALID`](#hobo_ci_managed_placement_invalid) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PLANNED`](#hobo_ci_managed_planned) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PREVIEW`](#hobo_ci_managed_preview) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PROJECT_UNAVAILABLE`](#hobo_ci_managed_project_unavailable) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_RECOVERY_FAILED`](#hobo_ci_managed_recovery_failed) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_RELEASE_UNCONFIRMED`](#hobo_ci_managed_release_unconfirmed) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SETTINGS_MISSING`](#hobo_ci_managed_settings_missing) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SOURCE_INVALID`](#hobo_ci_managed_source_invalid) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SOURCE_UNAVAILABLE`](#hobo_ci_managed_source_unavailable) | `packages/hobo/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_TARGET_INVALID`](#hobo_ci_managed_target_invalid) | `packages/hobo/src/ci-relay-managed.ts` |
 | [`HOBO_CI_MCP_AUTH_REQUIRED`](#hobo_ci_mcp_auth_required) | `packages/ci-gh-actions/src/relay-mcp-insights.ts` |
 | [`HOBO_CI_MCP_BUSY`](#hobo_ci_mcp_busy) | `packages/ci-gh-actions/src/relay-mcp-insights.ts` |
 | [`HOBO_CI_MCP_FAILED`](#hobo_ci_mcp_failed) | `packages/ci-gh-actions/src/relay-mcp-insights.ts` |
@@ -135,24 +160,30 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `packages/hobo/src/ci-route.ts` |
 | [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `packages/hobo/src/ci-init.ts` |
 | [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `packages/hobo/src/ci-insights.ts`, `packages/hobo/src/ci-runs.ts`, `packages/hobo/src/ci-usage.ts` |
+| [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `packages/hobo-ci/src/prepare.ts` |
 | [`HOBO_CI_RELAY_ERROR`](#hobo_ci_relay_error) | `packages/hobo/src/ci-activity.ts`, `packages/hobo/src/ci-command.ts` |
 | [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `packages/hobo/src/ci-runs.ts` |
 | [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `packages/hobo/src/ci-route.ts` |
 | [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `packages/hobo/src/ci-runs.ts` |
 | [`HOBO_CI_RUN_NOT_FOUND`](#hobo_ci_run_not_found) | `packages/hobo/src/ci-runs.ts` |
+| [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `packages/hobo/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `packages/hobo/src/ci-app-create.ts`, `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_SESSION_REQUIRED`](#hobo_ci_secret_store_session_required) | `packages/hobo/src/ci-relay-deploy-credential.ts` |
+| [`HOBO_CI_SECRET_STORE_SIGN_IN`](#hobo_ci_secret_store_sign_in) | `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_UNREACHABLE`](#hobo_ci_secret_store_unreachable) | `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_USAGE`](#hobo_ci_secret_store_usage) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFIED`](#hobo_ci_secret_store_verified) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFY_FAILED`](#hobo_ci_secret_store_verify_failed) | `packages/hobo/src/ci-secret-store-connect.ts` |
@@ -593,7 +624,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_AUTH_REQUIRED
 
-Returned from `packages/hobo/src/ci-relay-deploy-credential.ts`.
+Returned from `packages/hobo/src/ci-relay-deploy-credential.ts`, `packages/hobo/src/ci-relay-managed.ts`.
 
 Messages:
 
@@ -603,6 +634,10 @@ The owner's store session holds no Vercel deploy token at {RELAY_DEPLOY_TOKEN_RE
 
 ```text
 {RELAY_DEPLOY_TOKEN_REF} in the owner's store is not a single-line Vercel token. Run hobo cd up again to reconnect HoBo's Vercel account.
+```
+
+```text
+HoBo CD needs access to the Vercel connection in the owner's selected store session.
 ```
 
 What to do: follow the message.
@@ -671,6 +706,22 @@ Message:
 
 What to do: follow the message.
 
+### HOBO_CI_DEPLOY_BUDGET_EXHAUSTED
+
+Returned from `packages/hobo/src/ci-relay-deploy.ts`.
+
+Messages:
+
+```text
+The deploy deadline {…} passed before production was created.
+```
+
+```text
+The deploy deadline {…} passed before production traffic was promoted.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_DEPLOY_BUILD_FAILED
 
 Returned from `packages/hobo/src/vercel-prebuilt.ts`.
@@ -733,6 +784,10 @@ deploy/delivery.ts: {loaded.code}: {loaded.message}. {loaded.remediation}
 ```
 
 ```text
+The relay finalizer needs exactly one {pipeline}/{node} pipeline node; found {finalizationTargets}.
+```
+
+```text
 CD refused the relay's delivery records: {…}
 ```
 
@@ -752,7 +807,18 @@ CD could not be configured: {…}
 The CD journal could not be opened (cd-store-unavailable): {…}
 ```
 
-What to do: follow the message.
+```text
+The relay finalization suite has no finalizer configured
+```
+
+```text
+The relay finalization suite ran for another promotion
+```
+
+What to do:
+
+- Run staged production through hobo ci deploy with its finalizer.
+- Run the finalizer for the Freight and Camp being delivered.
 
 ### HOBO_CI_DEPLOY_FAILED
 
@@ -794,6 +860,18 @@ The promotion of {freight.alias} to {campId} had not finished ({…}) when the w
 
 What to do: follow the message.
 
+### HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED
+
+Returned from `packages/hobo/src/ci-relay-deploy.ts`.
+
+Message:
+
+```text
+Vercel accepted the promotion, but {liveOrigin} did not become healthy for the pinned commit before the deploy deadline.{recovery.note}
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_DEPLOY_NOT_QUALIFIED
 
 Returned from `packages/hobo/src/ci-relay-delivery.ts`.
@@ -830,9 +908,13 @@ What to do:
 
 ### HOBO_CI_DEPLOY_NOT_STAGED
 
-Returned from `packages/hobo/src/vercel-prebuilt.ts`.
+Returned from `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/vercel-prebuilt.ts`.
 
 Messages:
+
+```text
+The build staged for Freight {freightId} ({existing.id}) names commit {…}, not {pinned}: it is not promoted.
+```
 
 ```text
 Project {input.project} has no build staged for Freight {input.freightId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview --build prebuilt for {input.sha} first.
@@ -898,6 +980,22 @@ Dry run: nothing was sent to Vercel, and no deploy token was read.
 
 What to do: follow the message.
 
+### HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED
+
+Returned from `packages/hobo/src/ci-relay-deploy.ts`.
+
+Messages:
+
+```text
+A staged production deploy pinned to --sha verifies exactly that commit's deployment; {RELAY_VERIFY_ORIGIN.production} is not set to an https origin, so this deploy would verify none.
+```
+
+```text
+A --wait deploy pinned to --sha verifies exactly that commit's deployment; this {target} deploy would verify none. Pass --sha with GitHub OIDC verification (preview) or --target production with --sha.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_DEPLOY_PROMOTE_FAILED
 
 Returned from `packages/hobo/src/vercel-prebuilt.ts`.
@@ -905,26 +1003,56 @@ Returned from `packages/hobo/src/vercel-prebuilt.ts`.
 Message:
 
 ```text
-Vercel refused to promote {staged.id}: {…}
+Vercel refused to promote {staged.id}: {reason}
 ```
 
 What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_PROMOTION_REFUSED
 
-Returned from `packages/hobo/src/ci-relay-delivery.ts`.
+Returned from `packages/hobo/src/ci-relay-delivery.ts`, `packages/hobo/src/ci-relay-deploy.ts`.
 
 Messages:
+
+```text
+Camp {request.campId}'s desired Set {…} carries Freight {…}, not {request.freightId}: the finalizer never runs for another promotion's candidate
+```
 
 ```text
 CD refused to promote {freight.alias} to {campId}: {…}
 ```
 
 ```text
+The promotion of {freight.alias} to {campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.
+```
+
+```text
+The promotion of {freight.alias} to {campId} ended {…}, but the Camp's desired Set {set.setId} carries Freight {set.freightId}, not {freight.freightId}: the finalizer never runs for another promotion's candidate.
+```
+
+```text
 The promotion of {freight.alias} to {campId} ended {…}: {…}
 ```
 
-What to do: follow the message.
+```text
+The staged production deployment was not qualified; production traffic was not changed.
+```
+
+```text
+Production has no current deployment; staged production requires a distinct previous production deployment for rollback; production traffic was not changed.
+```
+
+```text
+Production traffic names {…}, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.
+```
+
+```text
+Production traffic names no deployment, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.
+```
+
+What to do:
+
+- Re-run hobo ci deploy for the Freight being delivered; its own promotion drives the finalizer.
 
 ### HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED
 
@@ -980,6 +1108,18 @@ What to do:
 Returned from `packages/hobo/src/ci-relay-deploy.ts`.
 
 Message: composed when the command runs.
+
+What to do: follow the message.
+
+### HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN
+
+Returned from `packages/hobo/src/ci-relay-deploy.ts`.
+
+Message:
+
+```text
+The staged deployment is already current production, but {liveOrigin} is not healthy for the pinned commit and no previous production deployment was recorded; manual recovery is required.
+```
 
 What to do: follow the message.
 
@@ -1060,6 +1200,18 @@ vercel {…} failed (exit {result.code}) trying to {what}:
 
 ```text
 vercel deploy reported success, but project {input.project} lists no production build with {VERCEL_PREBUILT_META.freight}={input.freightId}.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_DEPLOY_TEAM_MISMATCH
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The selected Vercel connection does not belong to the relay's team.
 ```
 
 What to do: follow the message.
@@ -1401,6 +1553,18 @@ What to do:
 
 - Run hobo ci up --hand-off without --json or -q.
 
+### HOBO_CI_INFISICAL_SIGN_IN
+
+Returned from `packages/hobo/src/cli.ts`.
+
+Message:
+
+```text
+Infisical's sign-in did not complete.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_INIT_NOTHING_APPLIED
 
 Returned from `packages/hobo/src/ci-init.ts`.
@@ -1538,6 +1702,238 @@ Message:
 ```text
 {message}
 {HELP}
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_BUDGET
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Managed delivery needs at least three minutes before its deadline.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_CONCURRENT_RELEASE
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Production changed while an earlier release was unfinished; inspect it before retrying.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_CONFIG_INVALID
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The pinned relay needs a Vercel Yard, delivery records, Bindle and secret-store binding.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_DEPLOYED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+HoBo CD delivered {repository}@{sha} to {productionOrigin}; production health verified.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_DEPLOY_FAILED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Vercel could not create the {target} source deployment.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_FAILED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Managed delivery could not complete; inspect the CD journal and deployment status.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_JOURNAL_REQUIRED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+GitHub Actions delivery needs its scoped deployment token and matching repository and commit for durable recovery.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_JOURNAL_UNAVAILABLE
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The durable release checkpoint could not be read safely.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_PIN_MISMATCH
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The CD Freight does not match the pinned source.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_PLACEMENT_INVALID
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The relay Yard must identify the same Vercel project, team, repository and workspace for both Camps.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_PLANNED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Would deliver {repository}@{sha} to {project} through HoBo CD using {source.files.length} committed files{…}. No credential was read and nothing was deployed.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_PREVIEW
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+HoBo CD delivered {repository}@{sha} to a Vercel preview; its deployment record is READY.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_PROJECT_UNAVAILABLE
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The selected Vercel project could not be verified for this team.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_RECOVERY_FAILED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Messages:
+
+```text
+The interrupted release could not be verified: {recovered.code}; rollback {…}.
+```
+
+```text
+The interrupted release could not be checked safely.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_RELEASE_UNCONFIRMED
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+CD did not confirm the production release and public health checks.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_SETTINGS_MISSING
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+A production binding asks for store coordinates, which never become Vercel variables.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_SOURCE_INVALID
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Managed delivery needs a full commit SHA and a valid ref.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_SOURCE_UNAVAILABLE
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+The pinned relay commit and its workspace inputs could not be read.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_MANAGED_TARGET_INVALID
+
+Returned from `packages/hobo/src/ci-relay-managed.ts`.
+
+Message:
+
+```text
+Managed delivery target must be preview or production.
 ```
 
 What to do: follow the message.
@@ -1712,6 +2108,20 @@ The GitHub request timed out. A rerun may already have been accepted; inspect th
 
 What to do: follow the message.
 
+### HOBO_CI_OWNER_CHOICE_CHANGED
+
+Returned from `packages/hobo-ci/src/prepare.ts`.
+
+Message:
+
+```text
+The owner changed the selected store while this operation was running.
+```
+
+What to do:
+
+- Run hobo ci up again for the selected store.
+
 ### HOBO_CI_RELAY_ERROR
 
 Returned from `packages/hobo/src/ci-activity.ts`, `packages/hobo/src/ci-command.ts`.
@@ -1793,6 +2203,38 @@ What to do:
 
 - Run hobo ci list --all-branches and pass a run ID.
 
+### HOBO_CI_SECRET_STORE_AMBIGUOUS
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Message:
+
+```text
+Your Infisical organization has more than one {name}; keep one and run again.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_SECRET_STORE_API
+
+Returned from `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Messages:
+
+```text
+Infisical refused setting up {RELAY_LAYOUT_NAMES.readerIdentity} in {RELAY_LAYOUT_NAMES.deployProject}: {error.message}
+```
+
+```text
+Infisical refused {what} (HTTP {response.status}).
+```
+
+```text
+Infisical answered {what} with something HoBo does not read.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_BINDING_EXISTS
 
 Returned from `packages/hobo/src/ci-secret-store-connect.ts`.
@@ -1872,6 +2314,18 @@ What to do:
 
 - Choose infisical, 1password, or bitwarden in the store locator.
 
+### HOBO_CI_SECRET_STORE_LAYOUT_MISSING
+
+Returned from `packages/hobo/src/ci-secret-store-connect.ts`.
+
+Message:
+
+```text
+Your Infisical organization has no {…}: HoBo found the rest by name. Create what is missing under exactly that name and run again.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_NOT_CONNECTED
 
 Returned from `packages/hobo/src/ci-app-create.ts`, `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/ci-secret-store-connect.ts`.
@@ -1947,6 +2401,22 @@ hobo ci deploy reads the Vercel deploy token only through the owner's store sess
 
 What to do: follow the message.
 
+### HOBO_CI_SECRET_STORE_SIGN_IN
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Messages:
+
+```text
+The Infisical sign-in names no organization; sign in to Infisical again.
+```
+
+```text
+Infisical refused {what} (HTTP {response.status}).
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_UNAVAILABLE
 
 Returned from `packages/hobo-ci/src/prepare.ts`.
@@ -1960,6 +2430,18 @@ Cannot verify the existing GitHub connection in the secret store.
 What to do:
 
 - Check store access, the saved owner and relay, and reconcile any partial credentials before retrying.
+
+### HOBO_CI_SECRET_STORE_UNREACHABLE
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Message:
+
+```text
+Infisical could not be reached while {what}.
+```
+
+What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_USAGE
 
@@ -2086,7 +2568,7 @@ hobo ci up deploys the current branch, and this checkout is not on one.
 
 What to do:
 
-- Check out the branch to deploy (pushed to GitHub), or use hobo ci deploy --ref \<ref>.
+- Check out a local branch, or use hobo ci deploy --managed --ref \<ref> --sha \<full-commit>.
 
 ### HOBO_CI_UP_PLATFORM_DRIFT
 
