@@ -138,7 +138,7 @@ function assertFabricShardHostedPlaywrightPreflight(
 	);
 }
 
-test("Fabric workspace shards always install pinned Chromium on hosted runners", async () => {
+test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -174,6 +174,10 @@ test("Fabric workspace shards always install pinned Chromium on hosted runners",
 	assert.doesNotMatch(
 		preflight,
 		/restore-keys:[\s\S]*playwright-chromium-headless-shell-\$\{\{ runner\.arch \}\}-/u,
+	);
+	assert.match(
+		preflight,
+		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
 	);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
