@@ -19,12 +19,13 @@ import {
 	verbHelpText,
 	type YardRuntime,
 } from "@hobo/cli";
-import type { HttpTransport } from "@hobo/core";
+import type { HttpTransport, TrustedVault } from "@hobo/core";
 import type { Outcome } from "@hobo/fleet";
 import {
 	type AppHandOffMode,
 	egressFetch,
 	egressFrom,
+	type OwnerChannel,
 	parseAppHandOffMode,
 	REDIRECT_RECEIVER_SETTING,
 	type RedirectReceiver,
@@ -54,6 +55,11 @@ import {
 	CI_DEPLOY_OPTIONS,
 	runCiRelayDeploy,
 } from "./ci-relay-deploy.js";
+import type { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
+import {
+	CI_DEPLOY_MANAGED_OPTIONS,
+	runCiRelayManaged,
+} from "./ci-relay-managed.js";
 import type { VercelCliRunner } from "./ci-relay-provision.js";
 import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
@@ -69,6 +75,7 @@ import { type CiServeOptions, runCiServe } from "./ci-serve.js";
 import { fleetViews } from "./fleet-command.js";
 import { createFleetRuntime } from "./fleet-runtime.js";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
+import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";
 import type { VercelFetch } from "./vercel-client.js";
@@ -304,7 +311,7 @@ async function saveLink(
 	}
 }
 
-function parseCiArgs(args: readonly string[]) {
+export function parseCiArgs(args: readonly string[]) {
 	return parseArgs({
 		args: [...args],
 		allowPositionals: true,
@@ -372,6 +379,7 @@ function parseCiArgs(args: readonly string[]) {
 			"create-project": { type: "boolean" },
 			provision: { type: "boolean" },
 			adopt: { type: "boolean" },
+			managed: { type: "boolean" },
 			deadline: { type: "string" },
 			budget: { type: "string" },
 			"owner-id": { type: "string" },
@@ -514,6 +522,7 @@ export function createCiCommand(
 	deps: {
 		env?: NodeJS.ProcessEnv;
 		fetch?: typeof fetch;
+		credentialFetch?: typeof fetch;
 		interactive?: boolean;
 		prompt?: (question: string) => Promise<string>;
 		git?: (args: readonly string[], cwd: string) => Promise<string>;
@@ -522,6 +531,15 @@ export function createCiCommand(
 		now?: () => number;
 		/** The Vercel transport of `hobo ci deploy`; the global fetch when absent. */
 		vercelFetch?: VercelFetch;
+		deployCredentials?: TrustedVault;
+		ownerSession?: TrustedVault;
+		ownerFor?: (
+			cwd: string,
+		) => Pick<OwnerChannel, "vault" | "storeSettings"> | undefined;
+		ownerSettings?: Parameters<
+			typeof loadOwnerDeployCredentials
+		>[0]["ownerSettings"];
+		readDeployCredential?: typeof readRelayDeployToken;
 		/** The Vercel CLI `hobo ci deploy --provision` runs; spawned when absent. */
 		vercelCli?: VercelCliRunner;
 		vercelBuild?: VercelBuildRunner;
@@ -537,7 +555,7 @@ export function createCiCommand(
 		ownerCredentials?: (cwd: string) => CredentialResolver;
 		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
 		ownerEntries?: (cwd: string) => OwnerStoreEntries;
-		ownerInfisicalSession?: () => Promise<OwnerInfisicalSession>;
+		ownerInfisicalSession?: (cwd: string) => Promise<OwnerInfisicalSession>;
 		hostingerHttp?: HttpTransport;
 		commands?: readonly CiCommand[];
 		kubernetesHttp?: (tls: KubernetesTlsMaterial) => HttpTransport;
@@ -546,7 +564,7 @@ export function createCiCommand(
 ): CommandModule {
 	return {
 		implemented: true,
-		async run({ args, flags, emitProgress }) {
+		async run({ args, flags, context, emitProgress }) {
 			if (args.length === 0) return { message: CI_HELP };
 			if (args[0] === "fleet") {
 				const [, verb, ...rest] = args;
@@ -644,8 +662,39 @@ export function createCiCommand(
 				});
 			}
 			if (command === "deploy") {
+				const owner = deps.ownerFor?.(context.cwd);
+				const ownerSession = owner?.vault ?? deps.ownerSession;
+				const ownerSettings = owner?.storeSettings ?? deps.ownerSettings;
 				if (positionals.length !== 1)
 					return usage("hobo ci deploy takes no positional arguments.");
+				if (values.managed === true) {
+					const allowed = new Set<string>(CI_DEPLOY_MANAGED_OPTIONS);
+					const unsupported = Object.entries(values).find(
+						([key, value]) => value !== undefined && !allowed.has(key),
+					);
+					if (unsupported)
+						return usage(
+							`--${unsupported[0]} does not apply to hobo ci deploy --managed.`,
+						);
+					return runCiRelayManaged({
+						cwd: flags.cwd,
+						values,
+						env: deps.env ?? process.env,
+						...bindingStoreFor(deps.ownerEntries, flags.cwd),
+						...(deps.deployCredentials !== undefined
+							? { credentials: deps.deployCredentials }
+							: undefined),
+						...(ownerSession !== undefined ? { ownerSession } : undefined),
+						...(ownerSettings !== undefined ? { ownerSettings } : undefined),
+						...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
+						...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
+						...(deps.now !== undefined ? { now: deps.now } : undefined),
+						...(deps.hoboHome !== undefined
+							? { home: deps.hoboHome }
+							: undefined),
+						emitProgress,
+					});
+				}
 				if (values.adopt === true) {
 					const adoptable = new Set<string>(CI_DEPLOY_ADOPT_OPTIONS);
 					const other = Object.entries(values).find(
@@ -684,6 +733,15 @@ export function createCiCommand(
 					values,
 					env: deps.env ?? process.env,
 					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
+					...(deps.deployCredentials !== undefined
+						? { credentials: deps.deployCredentials }
+						: undefined),
+					...(deps.readDeployCredential !== undefined
+						? { readDeployCredential: deps.readDeployCredential }
+						: undefined),
 					...(deps.ownerCredentials !== undefined
 						? { ownerCredentials: deps.ownerCredentials(flags.cwd) }
 						: undefined),
@@ -724,6 +782,7 @@ export function createCiCommand(
 						`--${unsupported[0]} does not apply to hobo ci secret-store.`,
 					);
 				const ownerCredentials = deps.ownerCredentials?.(flags.cwd);
+				const signIn = deps.ownerInfisicalSession;
 				return runCiSecretStore({
 					subcommand: positionals[1] ?? "",
 					cwd: flags.cwd,
@@ -733,10 +792,13 @@ export function createCiCommand(
 						? { credentials: ownerCredentials }
 						: undefined),
 					...bindingStoreFor(deps.ownerEntries, flags.cwd),
-					...(deps.ownerInfisicalSession !== undefined
-						? { ownerInfisicalSession: deps.ownerInfisicalSession }
+					...(signIn !== undefined
+						? { ownerInfisicalSession: () => signIn(flags.cwd) }
 						: undefined),
 					...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
 					...(deps.runtime !== undefined
 						? { runtime: deps.runtime }
 						: undefined),
@@ -777,7 +839,9 @@ export function createCiCommand(
 								: String(values["owner-id"]),
 						env: deps.env ?? process.env,
 						emitProgress,
-						fetch: deps.fetch,
+						...((deps.credentialFetch ?? deps.fetch) !== undefined
+							? { fetch: deps.credentialFetch ?? deps.fetch }
+							: undefined),
 						sleep: deps.sleep,
 					});
 				const allowed = new Set([
