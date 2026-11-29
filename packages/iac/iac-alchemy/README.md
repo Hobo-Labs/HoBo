@@ -285,7 +285,7 @@ semantics, and queue deduplication and leases are implemented.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
-for each supplied HoBo catalog entry with the reason.
+for each supplied HoBo catalog entry with the reason; HTTP UI kits are partial.
 Alchemy namespaces can separate multiple mapped Cloudflare Bindles in one
 stack. Include their resulting FQNs in the admitted target and source
 requirements, and migrate existing durable state before changing a namespace.
