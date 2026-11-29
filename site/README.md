@@ -319,7 +319,12 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
   release and publishes when the site is behind and a release path (`site/**` among
   them) changed in between. Because it asks what is *published* rather than what the
   triggering commit touched, a deploy that failed or was skipped is retried by the
-  next green run; it never publishes a commit older than the one already live. To
+  next green run; it never publishes a commit older than the one already live. The
+  decision lives in `scripts/lib/release-pages-stale.mts`: it publishes when there
+  is no `gh-pages` branch, when its commit names no source sha or one outside this
+  commit's history, and when GitHub's compare lists more than 300 changed files
+  (the endpoint's limit, so no path can be ruled out); a renamed file counts under
+  both its old and new path. To
   publish `main` without waiting for a push, run the **HoBo release** workflow from
   `main` with **`publish_pages`** ticked. See
   [finding 110](../docs/ci/findings/0110-a-failed-pages-deploy-was-never-retried.md)
