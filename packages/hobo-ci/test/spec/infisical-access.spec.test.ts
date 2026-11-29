@@ -370,7 +370,7 @@ describe("SPEC R8: a remote box signs in through the owner channel", () => {
 				},
 				captureSecret: async (request: {
 					name: string;
-					title: string;
+					title?: string;
 					instructions: string;
 				}) => {
 					asked.push(request.instructions);
@@ -612,6 +612,106 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 		expect(text).toContain("payments");
 		expect(text).not.toMatch(/1f0c2a4e|2f0c2a4e|proj-1/u);
 		expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+	});
+
+	const billingProjectId = "00000000-0000-4000-8000-000000000001";
+	const paymentsProjectId = "00000000-0000-4000-8000-000000000002";
+	const ambiguous = () =>
+		fakeInfisical([
+			{
+				...secretsProject("proj-a", "billing"),
+				id: billingProjectId,
+			},
+			{
+				...secretsProject("proj-b", "payments"),
+				id: paymentsProjectId,
+			},
+		]);
+	const choosing = (answer: string | undefined) => {
+		const asked: {
+			message: string;
+			title?: string;
+			choices: readonly { value: string; label: string }[];
+		}[] = [];
+		return {
+			asked,
+			owner: {
+				openUrl: async () => {},
+				captureSecret: async () => undefined,
+				holds: () => false,
+				choose: async (request: {
+					message: string;
+					title?: string;
+					choices: readonly { value: string; label: string }[];
+				}) => {
+					asked.push(request);
+					return answer;
+				},
+			},
+		};
+	};
+
+	it("asks the owner which project when several have none named hobo, by name only", async () => {
+		const owner = choosing("payments");
+		const result = await provisionInfisicalAccess({
+			...base(signedIn(), ambiguous()),
+			owner: owner.owner,
+			folder,
+		});
+		expect(result).toMatchObject({
+			kind: "ready",
+			projectId: paymentsProjectId,
+		});
+		expect(owner.asked).toEqual([
+			expect.objectContaining({
+				title: "Infisical project",
+				choices: ["billing", "payments"].map((name) => ({
+					value: name,
+					label: name,
+				})),
+			}),
+		]);
+		const asked = JSON.stringify(owner.asked);
+		expect(asked).not.toContain(billingProjectId);
+		expect(asked).not.toContain(paymentsProjectId);
+		expect(asked).not.toMatch(/proj-/u);
+	});
+
+	it("refuses as before when the owner leaves the choice unanswered or supplies an unknown name", async () => {
+		for (const answer of [undefined, "unrecognized"]) {
+			const result = await provisionInfisicalAccess({
+				...base(signedIn(), ambiguous()),
+				owner: choosing(answer).owner,
+				folder,
+			});
+			expect(result).toMatchObject({
+				kind: "refused",
+				code: "HOBO_CD_INFISICAL_PROJECT_AMBIGUOUS",
+			});
+		}
+	});
+
+	it("does not offer a choice between projects that share a name", async () => {
+		const owner = choosing("billing");
+		const result = await provisionInfisicalAccess({
+			...base(
+				signedIn(),
+				fakeInfisical([
+					{
+						...secretsProject("proj-a", "billing"),
+						id: billingProjectId,
+					},
+					{
+						...secretsProject("proj-b", "billing"),
+						id: paymentsProjectId,
+					},
+				]),
+			),
+			owner: owner.owner,
+			folder,
+		});
+		expect(result).toMatchObject({ kind: "refused" });
+		expect(owner.asked).toEqual([]);
 	});
 
 	it("never repeats an id Infisical quotes in a refusal", async () => {
