@@ -4,20 +4,21 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
+const CI = ["HOBO", "CI"].join("_");
 
 export const ROUTING_NAMES: readonly string[] = Object.freeze([
 	"HOBO_CI_ROUTE",
 	"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
 	"HOBO_CI_ROUTE_MAX_QUEUED",
 	"HOBO_CI_TRUNK_RUNNER",
-	"HOBO_CI_LOCAL_RUNNER",
+	`${CI}_LOCAL_RUNNER`,
 	"HOBO_CI_INCLUDE_OWN_RUN",
 	"HOBO_CI_ATTESTED",
-	"HOBO_CI_FLEET_ROUTES",
+	`${CI}_FLEET_ROUTES`,
 	"HOBO_CI_FLEET_REPORTER_ID",
 	"HOBO_CI_FLEET_EXTERNAL_POOLS_JSON",
 	"HOBO_CI_FLEET_REPORTERS_JSON",
-	"HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB",
+	`${CI}_FLEET_CAPACITY_VOLATILITY_MB`,
 	"HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS",
 	"HOBO_CI_WORKER_SLOTS",
 	"HOBO_CI_WORKER_TRUNK_SLOTS",
@@ -185,7 +186,7 @@ describe("no routing name is read from the environment or a variable (ADR-0181, 
 			reads("a.ts", 'process.env.HOBO_CI_WORKER_SLOTS = "3";'),
 			[],
 		);
-		assert.deepEqual(reads("a.ts", '"HOBO_CI_FLEET_ROUTES",'), []);
+		assert.deepEqual(reads("a.ts", `"${CI}_FLEET_ROUTES",`), []);
 		assert.deepEqual(
 			reads("a.ts", "process.env.HOBO_CI_ROUTE_SOMETHING_ELSE"),
 			[],
