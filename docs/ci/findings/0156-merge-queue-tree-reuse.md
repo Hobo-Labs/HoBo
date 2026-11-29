@@ -166,8 +166,9 @@ job itself succeeded and reported `pr-fabric-green=true`, the same shape it
 uses for an attestation; its `pr_fabric()` helper names exactly those three
 job ids, so nothing else is accepted for it. Everything else is untouched:
 
-- **PR impact plan** still runs: it is seconds of node built-ins, and the gate
-  still requires its result.
+- **PR impact plan** still runs: it is seconds of node built-ins on a hosted
+  runner for merge groups ([finding 175](0175-the-merge-group-plan-job-waited-on-the-trunk-past-the-check-timeout.md)),
+  and the gate still requires its result.
 - **Secret scan** keeps its own job (pull requests) and the full-history
   betterleaks scan on main; nothing here skips either.
 - **Required merge-only checks** — CI runner image (already skipped on
