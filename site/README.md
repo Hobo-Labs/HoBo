@@ -413,7 +413,13 @@ Notes:
 - **`pnpm --filter hobo-site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (catalog → pool → ship → live WIT invoke). `site:deploy` runs it before
-  every publish; `HOBO_SKIP_DIST_VERIFY=1` skips it.
+  every publish, then `landing:verify-dist`, which checks every landing-trail
+  stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
+- `site:deploy` first builds the site's workspace dependencies
+  (`turbo run build --filter hobo-site^...`), since the Examples catalog imports
+  them through their built `dist/`. It nests the media catalogue under `media/`
+  in the same published tree rather than merging the two Astro builds, so its
+  `/HoBo/media` base must match that path.
 - OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
   bridge: `pnpm --filter hobo-site run examples:bridge`, then open
   `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
