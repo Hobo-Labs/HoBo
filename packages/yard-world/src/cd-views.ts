@@ -288,7 +288,6 @@ export function renderPromotionTrace(
 	};
 }
 
-
 export interface DeliveryCampRow {
 	campId: string;
 	conditions: Record<string, string>;
