@@ -71,6 +71,11 @@ export {
 export type { RivetkitModule } from "./load-rivetkit.js";
 export { loadRivetkit, loadRivetkitClient } from "./load-rivetkit.js";
 export {
+	dispatchRivetOutbox,
+	type RivetOutboxEffect,
+	type RivetOutboxEffectInput,
+} from "./outbox.js";
+export {
 	parseRivetRuntimeConfig,
 	parseRivetRuntimeMode,
 } from "./parse.js";
@@ -95,7 +100,6 @@ export {
 // public-contract: package id compose and Matching pin.
 export const HOBO_RUNTIME_RIVET_PACKAGE = "@hobo/runtime-rivet";
 
-/** Profiles this resolver claims. Grammar-legal kv refinements, not actor.*. */
 export const RIVET_RESOLVER_PROFILES = [
 	"kv.durable-object/v1",
 	"kv.durable-object.event-journal/v1",
