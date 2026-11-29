@@ -153,7 +153,6 @@ const mustPrivate = [
 	"packages/camps/package.json",
 	"packages/yards/package.json",
 	"packages/junctions/package.json",
-	"packages/componentize/package.json",
 	"packages/stage-gate/package.json",
 ];
 for (const rel of mustPrivate) {
@@ -162,6 +161,24 @@ for (const rel of mustPrivate) {
 	const pkg = JSON.parse(read(rel)) as { private?: boolean; name?: string };
 	if (pkg.private !== true) {
 		failures.push(`${pkg.name ?? rel} must be private: true`);
+	}
+}
+
+const componentizeManifest = "packages/componentize/package.json";
+if (existsSync(path.join(repoRoot, componentizeManifest))) {
+	// SAFETY: assertion to `JSON.parse(read(componentizeManifest)) as { private?: boolean; name?: string }` is required at this boundary.
+	const pkg = JSON.parse(read(componentizeManifest)) as {
+		private?: boolean;
+		name?: string;
+	};
+	// SAFETY: assertion to `JSON.parse(read("release/npm-scope-map.json")) as { packages?: Record<string, string> }` is required at this boundary.
+	const scopeMap = JSON.parse(read("release/npm-scope-map.json")) as {
+		packages?: Record<string, string>;
+	};
+	if (pkg.private !== true && !scopeMap.packages?.[pkg.name ?? ""]) {
+		failures.push(
+			`${pkg.name ?? componentizeManifest} is public but has no published name in release/npm-scope-map.json`,
+		);
 	}
 }
 
