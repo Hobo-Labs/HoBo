@@ -17,7 +17,7 @@ or not proven".
 **Date:** 2026-11-16; revised 2026-11-17
 **Builds on:** [ADR-0181](../design/adr/routing-slips.md#adr-0181) (routing policy is
 committed configuration; the relay decides; unknown changes nothing).
-**Relates to:** [CI fleet balancing](../design/ci-fleet-balancing.md) (cost-ranked
+**Relates to:** [CI fleet balancing](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/ci-fleet-balancing.md) (cost-ranked
 admission), the [RelayRunner capture](../competitors/relayrunner.md).
 
 ## Context
