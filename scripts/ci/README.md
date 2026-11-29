@@ -67,6 +67,16 @@ deletes nothing and saves nothing; with an unreadable summary it deletes
 nothing and saves. A read-only cache (`TURBO_CACHE=local:r`) is left alone, and
 an entry another job's prune removed mid-listing is skipped.
 
+## Main test base
+
+`resolve-main-test-base.mts` picks the base the Main full gate tests affected
+workspace packages from on a `main` push: the newest successful `hobo-ci.yml`
+push run on `main` whose commit is an ancestor of the pushed commit (from at
+most 30 of that workflow's own runs, read within 15 seconds), else the push's
+`before` commit, else the pushed commit's parent. A slow, refused or unreadable
+answer counts as no green run, never an error. A scheduled run gets no base and
+runs repo-wide.
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
