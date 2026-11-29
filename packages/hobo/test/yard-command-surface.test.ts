@@ -114,9 +114,6 @@ describe("init flag validation", () => {
 		"oci",
 		"cloud-native",
 	])("accepts the %s component host", async (host) => {
-		// The toolchain stand-ins matter here too: `init` ensures the host it was
-		// given, so `wasm` and `oci` would otherwise reach for a real download and
-		// a real cluster rather than exercising the flag-acceptance branch.
 		const dir = home();
 		const result = await run(["init"], {
 			hoboHome: dir,
@@ -132,10 +129,6 @@ describe("init flag validation", () => {
 	});
 
 	it("names the recovery paths when init fails", async () => {
-		// The most common cause is a yard.json that already exists — which means
-		// the first run *worked*. The remediation says so first, because the
-		// instinct on seeing a failure is to re-run with --force and overwrite a
-		// working install.
 		const dir = home();
 		initBareMetalYard({ hoboHome: dir });
 		const result = await run(["init"], { hoboHome: dir });

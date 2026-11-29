@@ -177,7 +177,6 @@ export function createPipelineController(
 	const recordedAvailability = new Set<string>();
 	const sources = new Set<string>();
 	const requestedKeys = new Map<string, "automatic" | "manual" | undefined>();
-	/** Freight id → Camp id → latest env.Promoted time. */
 	const promotedAt = new Map<string, Map<string, number>>();
 	const currentByNode = new Map<string, string>();
 	const holdByNode = new Map<string, AutoPromotionHold>();
