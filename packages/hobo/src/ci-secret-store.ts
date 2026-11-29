@@ -296,6 +296,7 @@ export interface CiSecretStoreInput {
 	readonly values: Values;
 	readonly env: Readonly<Record<string, string | undefined>>;
 	readonly fetch?: typeof fetch;
+	readonly credentialFetch?: typeof fetch;
 	readonly runtime?: YardRuntime;
 	readonly interactive: boolean;
 	readonly prompt: (question: string) => Promise<string>;
@@ -304,7 +305,12 @@ export interface CiSecretStoreInput {
 	readonly allowLoopback?: boolean;
 	readonly bindingStore?: SecretStoreBindingStore;
 	readonly credentials?: CredentialResolver;
+	readonly ownerInfisicalSession?: () => Promise<OwnerInfisicalSession>;
 }
+
+export type OwnerInfisicalSession =
+	| { readonly ok: true; readonly session: string }
+	| { readonly ok: false; readonly code: string; readonly message: string };
 
 async function gatherEvidence(input: CiSecretStoreInput) {
 	const send = input.fetch ?? fetch;
