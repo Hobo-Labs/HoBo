@@ -19,7 +19,7 @@ export const COMPOSE_FAILURES = Object.freeze({
 	"compose-simulate-required":
 		"The in-memory store and the simulated realizer are fixtures; they are reachable only with --simulate.",
 	"compose-artifacts-invalid":
-		"The artifact store configuration is invalid. Use filesystem (default under HOBO_HOME), s3-compatible with a credentialRef, or memory with --simulate.",
+		"The artifact store configuration is invalid. Use filesystem or simulated memory for one replica, or s3-compatible storage with a credentialRef for multiple replicas.",
 	"compose-runbook-unconfigured":
 		"No RunbookExecutor is composed, so RUNBOOK hooks fail closed. Compose the Station runbook executor (hobo runbook) before declaring RUNBOOK hooks.",
 	"compose-suite-unconfigured":
@@ -30,6 +30,12 @@ export const COMPOSE_FAILURES = Object.freeze({
 		"A NOTIFY hook named a channel with no composed sink; the notification was dropped (NOTIFY is best-effort). Configure the channel's CloudEvents webhook sink.",
 	"rail-delivery-invalid":
 		"The Rail's `delivery` object does not parse as RailDeliveryRecord; the Rail is treated as binding no Camp sets. Republish the Rail with a valid delivery object.",
+	"compose-engine-unknown":
+		"No CD engine is registered under this target name. Register a gitops publisher (`argo-cd`, `flux`) or another engine package at compose time.",
+	"compose-engine-not-publisher":
+		"The named CD engine is not a GitOps publisher. Use `engines.clusterSync(name)` for cluster sync engines.",
+	"compose-engine-not-cluster-sync":
+		"The named CD engine is not a cluster sync client. Use `engines.publisher(name)` for GitOps publishers.",
 } as const);
 
 export type ComposeFailureCode = keyof typeof COMPOSE_FAILURES;
