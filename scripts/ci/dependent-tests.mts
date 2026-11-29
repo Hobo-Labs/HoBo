@@ -1247,6 +1247,17 @@ export type GraphTask = Readonly<{
 /** The task graph turbo would run for `turbo run test` over these dirs. */
 export type TestGraph = (dirs: readonly string[]) => readonly GraphTask[];
 
+function packageTestScript(dir: string): string | undefined {
+	try {
+		const manifest = parseManifest(readFileSync(`${dir}/package.json`, "utf8"));
+		const scripts = manifest?.scripts;
+		if (!isObject(scripts)) return undefined;
+		return isString(scripts.test) ? scripts.test : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * The `pnpm` argument lists that run a plan.
  *
@@ -1309,38 +1320,25 @@ function buildConcurrencyFromEnv(): string {
 	);
 }
 
-function workspaceTestScript(directory: string): string | undefined {
-	try {
-		const manifest: { scripts?: { test?: string } } = JSON.parse(
-			readFileSync(`${directory}/package.json`, "utf8"),
-		);
-		return manifest.scripts?.test;
-	} catch {
-		return undefined;
-	}
-}
-
 export function planCommands(
 	plan: TestPlan,
 	turboArgs: readonly string[],
 	concurrency: string,
 	graph: TestGraph,
 	buildConcurrency?: string,
-	readTestScript: (
-		directory: string,
-	) => string | undefined = workspaceTestScript,
+	readTestScript: (dir: string) => string | undefined = packageTestScript,
 ): readonly (readonly string[])[] {
 	const test = ["exec", "turbo", "run", "test"];
 	const parallel = `--concurrency=${concurrency}`;
-	const emptySuiteFlag = (directory: string): string[] =>
-		/(?:^|\s)--passWithNoTests(?:\s|=|$)/u.test(readTestScript(directory) ?? "")
-			? []
-			: ["--passWithNoTests"];
 	const affected = turboAffectedArgs();
 	if (plan.mode === "all")
 		return [[...test, ...affected, parallel, ...turboArgs]];
 	const slices = plan.vitestShards ?? new Map<string, VitestShardSlices>();
 	const commands: string[][] = [];
+	const passWithNoTests = (dir: string): readonly string[] =>
+		/(?:^|\s)--passWithNoTests(?:\s|=|$)/u.test(readTestScript(dir) ?? "")
+			? []
+			: ["--passWithNoTests"];
 	const buildFirst = buildConcurrency !== undefined && affected.length === 0;
 	const buildPass = (tasks: readonly GraphTask[]) => {
 		const builds = tasks
@@ -1399,7 +1397,7 @@ export function planCommands(
 			"--only",
 			parallel,
 			"--",
-			...emptySuiteFlag(dir),
+			...passWithNoTests(dir),
 			...files,
 		]);
 	for (const [dir, spec] of [...slices].sort(([a], [b]) => a.localeCompare(b)))
@@ -1410,7 +1408,7 @@ export function planCommands(
 				"--only",
 				parallel,
 				"--",
-				...emptySuiteFlag(dir),
+				...passWithNoTests(dir),
 				`--shard=${index + 1}/${spec.count}`,
 			]);
 	return commands;
