@@ -1,17 +1,17 @@
-import { FleetRejectionCode } from "../_generated/fleet_v2_pb.js";
+import { AssignmentRejectionCode } from "../_generated/fleet_v2_pb.js";
 
-export class FleetRejection extends Error {
-	readonly code: FleetRejectionCode;
+export class AssignmentRejection extends Error {
+	readonly code: AssignmentRejectionCode;
 
-	constructor(code: FleetRejectionCode, message: string) {
+	constructor(code: AssignmentRejectionCode, message: string) {
 		super(message);
-		this.name = "FleetRejection";
+		this.name = "AssignmentRejection";
 		this.code = code;
 	}
 }
 
-export function rejectFleet(code: FleetRejectionCode, message: string): never {
-	throw new FleetRejection(code, message);
+export function rejectFleet(code: AssignmentRejectionCode, message: string): never {
+	throw new AssignmentRejection(code, message);
 }
 
 export const CI_DEMAND_STATES = [
@@ -126,7 +126,7 @@ function transition<State extends string>(
 	if (from === to) return from;
 	if (!allowed.includes(to))
 		rejectFleet(
-			FleetRejectionCode.INVALID_TRANSITION,
+			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_TRANSITION,
 			`invalid ${kind} transition ${from} -> ${to}`,
 		);
 	return to;

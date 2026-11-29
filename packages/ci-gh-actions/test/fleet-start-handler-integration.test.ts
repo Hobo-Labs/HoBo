@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-	FleetEventType,
+	AssignmentEventType,
 	parseCapacityGroup,
 	parseCiDemand,
 	parseControllerIncarnation,
@@ -241,7 +241,7 @@ it("routes a verified GitHub assignment through SQLite, with an idempotent recei
 		const events = await store.events();
 		expect(
 			events.filter(
-				(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+				(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 			),
 		).toHaveLength(1);
 		expect((await handle(request(body))).status).toBe(200);
@@ -258,7 +258,7 @@ it("routes a verified GitHub assignment through SQLite, with an idempotent recei
 		expect((await handle(request(body))).status).toBe(503);
 		expect(
 			(await store.events()).filter(
-				(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+				(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 			),
 		).toHaveLength(1);
 		expect(githubCalls).toBeGreaterThan(0);
@@ -306,7 +306,7 @@ it("removes a start binding when the assignment changes after commit", async () 
 		).toBe("eligible");
 		expect(
 			(await store.events()).filter(
-				(event) => event.type === FleetEventType.EXECUTION_START_AUTHORIZED,
+				(event) => event.type === AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED,
 			),
 		).toHaveLength(0);
 	} finally {

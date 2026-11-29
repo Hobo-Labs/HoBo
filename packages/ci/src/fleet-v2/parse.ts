@@ -17,12 +17,12 @@ import {
 	ExecutionKeySchema,
 	type ExecutionProfile,
 	ExecutionProfileSchema,
-	type FleetEvent,
-	FleetEventSchema,
-	FleetEventType,
-	FleetRejectionCode,
-	type Observation,
-	ObservationSchema,
+	type AssignmentEvent,
+	AssignmentEventSchema,
+	AssignmentEventType,
+	AssignmentRejectionCode,
+	type WorkerObservation,
+	WorkerObservationSchema,
 	type OfferAdmission,
 	OfferAdmissionSchema,
 	type Outbox,
@@ -37,7 +37,7 @@ import {
 	CI_DEMAND_STATES,
 	EFFECT_STATES,
 	EXECUTION_CLAIM_STATES,
-	FleetRejection,
+	AssignmentRejection,
 	OUTBOX_STATES,
 	RUNNER_SLOT_STATES,
 	WORKER_DELIVERY_STATES,
@@ -58,9 +58,9 @@ export type ParsedCapacityGroup = ParsedFleetRecord<CapacityGroup>;
 export type ParsedControllerIncarnation =
 	ParsedFleetRecord<ControllerIncarnation>;
 export type ParsedOutbox = ParsedFleetRecord<Outbox>;
-export type ParsedObservation = ParsedFleetRecord<Observation>;
+export type ParsedObservation = ParsedFleetRecord<WorkerObservation>;
 export type ParsedOfferAdmission = ParsedFleetRecord<OfferAdmission>;
-export type ParsedFleetEvent = ParsedFleetRecord<FleetEvent>;
+export type ParsedFleetEvent = ParsedFleetRecord<AssignmentEvent>;
 
 export interface StartBindingInput {
 	slotId: string;
@@ -115,7 +115,7 @@ const eventSubjects = new Set([
 ]);
 
 function invalid(message: string): never {
-	throw new FleetRejection(FleetRejectionCode.INVALID_RECORD, message);
+	throw new AssignmentRejection(AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD, message);
 }
 
 function requireRecord(condition: unknown, message: string): asserts condition {
@@ -183,8 +183,8 @@ function message<T extends import("@bufbuild/protobuf").Message>(
 	try {
 		return fromJsonString(schema, json);
 	} catch (error) {
-		throw new FleetRejection(
-			FleetRejectionCode.INVALID_RECORD,
+		throw new AssignmentRejection(
+			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
 			`invalid fleet protobuf JSON: ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
@@ -397,7 +397,7 @@ export function parseOutbox(json: string): ParsedOutbox {
 }
 
 export function parseObservation(json: string): ParsedObservation {
-	const observation = message(ObservationSchema, json);
+	const observation = message(WorkerObservationSchema, json);
 	id(observation.workerId, "worker ID");
 	id(observation.accountId, "account ID");
 	positive(observation.sequence, "observation sequence");
@@ -417,12 +417,12 @@ export function parseOfferAdmission(json: string): ParsedOfferAdmission {
 }
 
 export function parseFleetEvent(json: string): ParsedFleetEvent {
-	const event = message(FleetEventSchema, json);
+	const event = message(AssignmentEventSchema, json);
 	id(event.id);
 	requireRecord(
 		Number.isInteger(event.type) &&
-			event.type >= FleetEventType.DEMAND_OBSERVED &&
-			event.type <= FleetEventType.CAPACITY_QUARANTINED,
+			event.type >= AssignmentEventType.FLEET_EVENT_TYPE_DEMAND_OBSERVED &&
+			event.type <= AssignmentEventType.FLEET_EVENT_TYPE_CAPACITY_QUARANTINED,
 		"invalid fleet event type",
 	);
 	timestamp(event.at, "event time");
@@ -433,8 +433,8 @@ export function parseFleetEvent(json: string): ParsedFleetEvent {
 	if (event.incarnationId) id(event.incarnationId, "incarnation ID");
 	requireRecord(
 		Number.isInteger(event.rejectionCode) &&
-			event.rejectionCode >= FleetRejectionCode.UNSPECIFIED &&
-			event.rejectionCode <= FleetRejectionCode.QUARANTINED,
+			event.rejectionCode >= AssignmentRejectionCode.FLEET_REJECTION_CODE_UNSPECIFIED &&
+			event.rejectionCode <= AssignmentRejectionCode.FLEET_REJECTION_CODE_QUARANTINED,
 		"invalid fleet rejection code",
 	);
 	return branded(event);

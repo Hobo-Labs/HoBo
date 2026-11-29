@@ -5,8 +5,8 @@ import type {
 	Effect,
 	ExecutionClaim,
 	ExecutionProfile,
-	FleetEvent,
-	Observation,
+	AssignmentEvent,
+	WorkerObservation,
 	OfferAdmission,
 	Outbox,
 	RunnerSlot,
@@ -109,7 +109,7 @@ export interface StrictFleetStore {
 	outbox(effectId: string): Promise<Outbox | undefined>;
 	deliveries(effectId: string): Promise<WorkerDelivery[]>;
 	observationSequence(workerId: string): Promise<number>;
-	events(): Promise<FleetEvent[]>;
+	events(): Promise<AssignmentEvent[]>;
 }
 
-export type { ExecutionProfile, Observation, OfferAdmission };
+export type { ExecutionProfile, WorkerObservation, OfferAdmission };
