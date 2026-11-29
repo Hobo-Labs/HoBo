@@ -10,16 +10,28 @@ import {
 	SelectionCandidateError,
 } from "../src/index.js";
 
+type PactJson =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly PactJson[]
+	| PactBody;
+
+interface PactBody {
+	readonly [key: string]: PactJson;
+}
+
 type Interaction = {
 	readonly description: string;
 	readonly request: {
 		readonly method: string;
 		readonly path: string;
-		readonly body: unknown;
+		readonly body: PactJson;
 	};
 	readonly response: {
 		readonly status: number;
-		readonly body: Record<string, unknown>;
+		readonly body: PactBody;
 	};
 };
 
@@ -99,16 +111,16 @@ describe("hobo-selection-candidate-catalog (provider contract)", () => {
 
 	it("exercises canonicalisation on a row a provider actually authored unsorted", () => {
 		const neon = PACT.interactions[0];
-		expect(neon).toBeDefined();
+		if (neon === undefined) throw new Error("expected a recorded interaction");
 		const authored = (
-			neon?.request.body as { producesBindingProfiles: readonly string[] }
+			neon.request.body as { producesBindingProfiles: readonly string[] }
 		).producesBindingProfiles;
 		expect(authored).toStrictEqual([
 			"binding.postgresql/v1",
 			"binding.neon-serverless/v1",
 		]);
 		expect(
-			JSON.parse(String(neon?.response.body.canonical))
+			JSON.parse(String(neon.response.body.canonical))
 				.produces_binding_profiles,
 		).toStrictEqual(["binding.neon-serverless/v1", "binding.postgresql/v1"]);
 	});

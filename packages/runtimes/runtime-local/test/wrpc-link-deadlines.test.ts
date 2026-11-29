@@ -23,16 +23,19 @@ const pin = (interfaceId: typeof KV) => ({
 
 function blockingLink(options: { nowMs?: number } = {}) {
 	const store = new ProviderHandlerStore();
-	const link = createWrpcLinkLayer({
+	const linkOptions = {
 		transport: createInProcessTransport({ store, codec: createJsonWitCodec() }),
 		compatibilityFloor: FLOOR,
 		store,
-		...(options.nowMs !== undefined
-			? { clock: { nowMs: () => options.nowMs as number } }
-			: {}),
-	});
-	let release: (value?: unknown) => void = () => undefined;
-	const gate = new Promise((resolve) => {
+	};
+	const { nowMs } = options;
+	const link = createWrpcLinkLayer(
+		nowMs === undefined
+			? linkOptions
+			: { ...linkOptions, clock: { nowMs: () => nowMs } },
+	);
+	let release: () => void = () => undefined;
+	const gate = new Promise<void>((resolve) => {
 		release = resolve;
 	});
 	link.registerComponent({ id: "api", imports: [pin(KV)] });
@@ -117,8 +120,8 @@ describe("a deadline that expires", () => {
 			store,
 			maxInFlight: 1,
 		});
-		let release: (value?: unknown) => void = () => undefined;
-		const gate = new Promise((resolve) => {
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		link.registerComponent({ id: "api", imports: [pin(KV)] });
