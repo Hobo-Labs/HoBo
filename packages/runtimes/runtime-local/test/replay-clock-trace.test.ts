@@ -1,4 +1,3 @@
-
 import { NondeterministicClockError, parseRunId } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
@@ -79,7 +78,7 @@ describe("replaying a recorded run", () => {
 		const trace = recorded((live) => {
 			live.clock.advance(5_000);
 		});
-		expect(typeof replayClockTrace(trace).finalNow).toBe("string");
+		expect(replayClockTrace(trace).finalNow).toEqual(expect.any(String));
 	});
 
 	it("is repeatable — two replays of one trace agree", () => {
@@ -207,6 +206,6 @@ describe("the queue/clock handle", () => {
 
 	it("defaults to a usable clock with no options at all", () => {
 		const live = createRuntimeLocalQueueClock();
-		expect(typeof live.clock.now()).toBe("string");
+		expect(live.clock.now()).toEqual(expect.any(String));
 	});
 });
