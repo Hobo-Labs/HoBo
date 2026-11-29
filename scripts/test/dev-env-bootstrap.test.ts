@@ -150,7 +150,7 @@ describe("dev-env bootstrap", () => {
 				"/bin/bash",
 				[
 					"-c",
-					'source scripts/lib/mise-path.sh && mise_ensure_on_path && printf "%s\\n" "$PATH" && hobo_mise ready',
+					'PATH=; source scripts/lib/mise-path.sh && mise_ensure_on_path && printf "%s\\n" "$PATH" && hobo_mise ready',
 				],
 				{
 					cwd: REPO_ROOT,

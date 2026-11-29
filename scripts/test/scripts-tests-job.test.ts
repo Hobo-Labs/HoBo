@@ -173,6 +173,23 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
 	});
 
+	it("runs the queue lanes on a focused Boat dispatch", () => {
+		const probe = /inputs\.route == 'boat' && inputs\.boat_queue_probe/u;
+		assert.match(job("pr_gate_plan").if, probe);
+		assert.match(scripts.if, probe);
+		for (const id of [
+			"ci-runner-image",
+			"data-live",
+			"main-gate-plan",
+			"main_gate_finish",
+		]) {
+			assert.match(
+				job(id).if,
+				/!\(inputs\.route == 'boat' && inputs\.boat_queue_probe\)/u,
+			);
+		}
+	});
+
 	it("runs all scripts test files once across the required matrix", () => {
 		const source = asObject(jobs?.["scripts-tests"]);
 		const strategy = asObject(source?.strategy);

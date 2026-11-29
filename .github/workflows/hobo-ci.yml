@@ -205,6 +205,7 @@ jobs:
     # A push whose per-commit file lists contain no image input also skips, satisfying needs at
     # once so Main full gate does not wait for a no-op. Missing file lists and forced pushes build.
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
       (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.event_name != 'merge_group' && (
       github.event_name != 'push' ||
@@ -447,6 +448,7 @@ jobs:
     name: Agent plugin provenance
     needs: route
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
       !cancelled() && needs.route.result == 'success' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'schedule' ||
@@ -1531,6 +1533,7 @@ jobs:
     # (`reroute`), so they follow what the fleet can take now, not a minute ago.
     needs: [route, ci-runner-image]
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
       !cancelled() && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
@@ -2182,7 +2185,7 @@ jobs:
     # where a fleet runner took 30 s to 2 min to arrive for twelve seconds of work
     # (finding 154). The secret scan it ran is now a step of Main workspace plan.
     needs: [route, main-gate, main-gate-plan, main_workspace_tests]
-    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && !(inputs.route == 'boat' && inputs.boat_queue_probe) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -2442,6 +2445,7 @@ jobs:
     name: Live data engines (PostgreSQL 16, MongoDB 8)
     needs: route
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
       (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
