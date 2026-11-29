@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -15,8 +17,6 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const runner = join(root, "scripts/run-relevant-checks.ts");
-// See run-relevant-checks-git-failure.test.ts: only tsx maps the runner's
-// `./relevant-check-policy.js` import to its source.
 const tsx = import.meta.resolve("tsx");
 
 const scratch: string[] = [];
@@ -30,14 +30,39 @@ function tempDir(): string {
 	return dir;
 }
 
-// Node, git and sh, and no package manager: the directory node ships in also
-// holds pnpm.
+function osBinWithoutPackageManagers(): string {
+	const hide = new Set([
+		"pnpm",
+		"npm",
+		"npx",
+		"yarn",
+		"yarnpkg",
+		"corepack",
+		"bun",
+		"pnpx",
+	]);
+	const dest = join(tempDir(), "bin-os");
+	mkdirSync(dest);
+	for (const dir of ["/usr/bin", "/bin"]) {
+		if (!existsSync(dir)) continue;
+		for (const name of readdirSync(dir)) {
+			if (hide.has(name)) continue;
+			const to = join(dest, name);
+			if (existsSync(to)) continue;
+			try {
+				symlinkSync(join(dir, name), to);
+			} catch {}
+		}
+	}
+	return dest;
+}
+
 const nodeBin = join(tempDir(), "bin");
 mkdirSync(nodeBin);
 symlinkSync(process.execPath, join(nodeBin, "node"));
 const env = {
 	HOME: tempDir(),
-	PATH: [nodeBin, "/usr/bin", "/bin"].join(":"),
+	PATH: [nodeBin, osBinWithoutPackageManagers()].join(":"),
 	GIT_CONFIG_GLOBAL: "/dev/null",
 	GIT_CONFIG_NOSYSTEM: "1",
 	GIT_AUTHOR_NAME: "fixture",
@@ -64,14 +89,10 @@ function runChecks(cwd: string, ...flags: string[]) {
 	);
 }
 
-// A gate that cannot start is a failed gate, and the person committing has to
-// be told which one and why: the runner used to print only its `▶` line.
 describe("agent:check when a check cannot start", () => {
 	it("says which check could not start and why", () => {
 		const repo = tempDir();
 		git(repo, ["init", "--quiet"]);
-		// A root package.json with none of the selected scripts keeps them on
-		// pnpm, and there is no pnpm here.
 		write(repo, "package.json", "{}\n");
 		write(repo, "docs/note.md", "# note\n");
 		git(repo, ["add", "."]);
@@ -92,9 +113,6 @@ describe("agent:check when a check cannot start", () => {
 		write(repo, "packages/foo/package.json", '{ "name": "foo" }\n');
 		write(repo, "packages/foo/src/a.ts", "export const a = 1;\n");
 		git(repo, ["add", "."]);
-		// Every `pnpm run` gate this change selects passes, through the
-		// launcher; only the workspace tests are an exec of turbo, which is not
-		// installed.
 		const explained = runChecks(repo, "--explain");
 		assert.equal(explained.status, 0, explained.stderr);
 		const names = [...explained.stdout.matchAll(/^- pnpm run (\S+)/gmu)].map(
