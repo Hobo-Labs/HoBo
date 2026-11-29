@@ -25,7 +25,7 @@ describe("openPatternIndex", () => {
 	it("builds an in-memory index from a catalog when no path is given", () => {
 		const index = memoryIndex();
 		expect(index.driver).toBeDefined();
-		expect(typeof index.ftsAvailable).toBe("boolean");
+		expect(index.ftsAvailable).toEqual(expect.any(Boolean));
 	});
 
 	it("refuses when neither a usable path nor a catalog fallback is available", () => {
@@ -71,7 +71,7 @@ describe("searchIndexLexical", () => {
 		const index = memoryIndex();
 		const hits = searchIndexLexical(index, ["starter"]);
 		expect(hits.length).toBeGreaterThan(0);
-		expect(hits.every((hit) => typeof hit.patternId === "string")).toBe(true);
+		for (const hit of hits) expect(hit.patternId).toEqual(expect.any(String));
 	});
 
 	it("assigns contiguous one-based ranks", () => {
@@ -146,7 +146,7 @@ describe("loadIndexVectors", () => {
 		const rows = loadIndexVectors(memoryIndex());
 		expect(rows.length).toBeGreaterThan(0);
 		for (const row of rows) {
-			expect(typeof row.patternId).toBe("string");
+			expect(row.patternId).toEqual(expect.any(String));
 			expect(row.patternId.length).toBeGreaterThan(0);
 			expect(row.dimensions).toBeGreaterThan(0);
 			expect(row.blob.byteLength).toBe(row.dimensions * 4);
