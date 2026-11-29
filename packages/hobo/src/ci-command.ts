@@ -65,6 +65,7 @@ import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
 import {
 	CI_SECRET_STORE_OPTIONS,
+	type OwnerInfisicalSession,
 	ownerSecretStoreBindingStore,
 	runCiSecretStore,
 	SECRET_STORE_ONLY_OPTIONS,
@@ -521,6 +522,7 @@ export function createCiCommand(
 	deps: {
 		env?: NodeJS.ProcessEnv;
 		fetch?: typeof fetch;
+		credentialFetch?: typeof fetch;
 		interactive?: boolean;
 		prompt?: (question: string) => Promise<string>;
 		git?: (args: readonly string[], cwd: string) => Promise<string>;
@@ -553,6 +555,9 @@ export function createCiCommand(
 		ownerCredentials?: (cwd: string) => CredentialResolver;
 		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
 		ownerEntries?: (cwd: string) => OwnerStoreEntries;
+		ownerInfisicalSessionFor?: (
+			cwd: string,
+		) => (() => Promise<OwnerInfisicalSession>) | undefined;
 		hostingerHttp?: HttpTransport;
 		commands?: readonly CiCommand[];
 		kubernetesHttp?: (tls: KubernetesTlsMaterial) => HttpTransport;
@@ -730,6 +735,9 @@ export function createCiCommand(
 					values,
 					env: deps.env ?? process.env,
 					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
 					...(deps.deployCredentials !== undefined
 						? { credentials: deps.deployCredentials }
 						: undefined),
@@ -776,6 +784,9 @@ export function createCiCommand(
 						`--${unsupported[0]} does not apply to hobo ci secret-store.`,
 					);
 				const ownerCredentials = deps.ownerCredentials?.(flags.cwd);
+				const ownerInfisicalSession = deps.ownerInfisicalSessionFor?.(
+					flags.cwd,
+				);
 				return runCiSecretStore({
 					subcommand: positionals[1] ?? "",
 					cwd: flags.cwd,
@@ -785,7 +796,13 @@ export function createCiCommand(
 						? { credentials: ownerCredentials }
 						: undefined),
 					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(ownerInfisicalSession !== undefined
+						? { ownerInfisicalSession }
+						: undefined),
 					...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
 					...(deps.runtime !== undefined
 						? { runtime: deps.runtime }
 						: undefined),
@@ -826,7 +843,9 @@ export function createCiCommand(
 								: String(values["owner-id"]),
 						env: deps.env ?? process.env,
 						emitProgress,
-						fetch: deps.fetch,
+						...((deps.credentialFetch ?? deps.fetch) !== undefined
+							? { fetch: deps.credentialFetch ?? deps.fetch }
+							: undefined),
 						sleep: deps.sleep,
 					});
 				const allowed = new Set([

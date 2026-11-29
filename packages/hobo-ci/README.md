@@ -48,7 +48,10 @@ variables; loader hooks and arbitrary application variables are excluded.
 Other CI paths still read credentials from the environment. The store is found through
 a locator in the owner's HoBo settings
 (`~/.config/hobo/projects/<project>/secret-store.json`, never the repository:
-which store, its ids, no credential). You sign in on the setup page: an Infisical access token from your
+which store, its ids, no credential). `hobo ci up` and `hobo cd up` read the
+locator of the directory they were invoked from (`--cwd`, or the HoBo MCP tool's
+`cwd`), the one `choose_secret_store` saves the choice for, not the directory
+the HoBo MCP server process runs in. You sign in on the setup page: an Infisical access token from your
 own `infisical login`, the 1Password desktop app (`OP_ACCOUNT`, unlocked with
 your biometrics), or a Bitwarden Secrets Manager machine account token on the
 US or EU cloud. The sign-in's vault buffer is cleared when setup ends, including
@@ -81,8 +84,11 @@ in memory only. Nothing is stored in the agent's session or environment.
 When HoBo provisions its own Infisical access, it checks the project the
 locator names and uses it only if it is a Secrets Management project. Otherwise
 it uses the organization's only Secrets Management project, or the one named
-`hobo`, or creates `hobo`; several projects with none named `hobo` refuse with
-`HOBO_<FAMILY>_INFISICAL_PROJECT_AMBIGUOUS`, naming them. The environment is
+`hobo`, or creates `hobo`. When several projects have none named `hobo`, an
+owner channel that shows forms (the HoBo MCP server) asks the owner to pick one
+by name; without that form, or when the owner declines or two projects share a
+name, the run refuses with `HOBO_<FAMILY>_INFISICAL_PROJECT_AMBIGUOUS`, naming
+them. The environment is
 `INFISICAL_ENVIRONMENT` (default `prod`) when the project has it, else the
 first of `production`, `prod`, `staging` and `dev`, else a `prod` environment
 HoBo creates. The resolved project and environment are written back to the

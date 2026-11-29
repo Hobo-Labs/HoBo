@@ -248,6 +248,7 @@ export async function prepareGithubConnection(
 	try {
 		const outcome = await prepareGithubWithVault(input, {
 			...deps,
+			cwd: deps.cwd ?? input.cwd,
 			fetch: deps.fetch ?? lazyEgressFetch(deps.env ?? process.env),
 			vault,
 			handoff,
