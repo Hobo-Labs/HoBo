@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { relaySetupForm } from "@hobo/ci-gh-actions";
 import { RELAY_SETUP_ENTRIES } from "@hobo/ci-vercel";
-import type { SettingsStore } from "@hobo/connect-ui";
+import type { OwnerSettingsStore } from "@hobo/hobo-ci";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -129,9 +129,12 @@ function expectConformant(sent: readonly JsonObject[]) {
 	}
 }
 
-function emptyLocator(): SettingsStore {
+function emptyLocator(): OwnerSettingsStore {
 	const saved: Record<string, string> = {};
 	return {
+		assertCurrent: () => {},
+		onOwnerChoice: () => {},
+		selectionRevision: () => 0,
 		read: async () => ({ ...saved }),
 		write: async (entries: Readonly<Record<string, string>>) => {
 			Object.assign(saved, entries);
@@ -241,6 +244,40 @@ describe("every elicitation/create form HoBo sends conforms to MCP 2025-11-25", 
 			message: "Approve it, then submit.",
 		});
 		expectConformant(sent);
+	});
+
+	it("asks the owner to choose among named options in a conformant form", async () => {
+		const sent: JsonObject[] = [];
+		const owner = createMcpOwnerChannel({
+			canConfirm: () => true,
+			form: async (params) => {
+				sent.push(params);
+				return { action: "accept", content: { choice: "payments" } };
+			},
+		});
+		const request = {
+			title: "Infisical project",
+			message: "Choose the project HoBo should use.",
+			choices: ["billing", "payments"].map((name) => ({
+				value: name,
+				label: name,
+			})),
+		};
+		expect(await owner.choose?.(request)).toBe("payments");
+		expectConformant(sent);
+		expect(
+			await createMcpOwnerChannel({
+				canConfirm: () => true,
+				form: async () => ({ action: "decline" }),
+			}).choose?.(request),
+		).toBeUndefined();
+		expect(
+			await createMcpOwnerChannel({
+				canConfirm: () => true,
+				form: async () => ({ action: "accept", content: { choice: "other" } }),
+			}).choose?.(request),
+		).toBeUndefined();
+		expect(await createMcpOwnerChannel({}).choose?.(request)).toBeUndefined();
 	});
 
 	it("captures each owner value in a conformant form, with and without its link", async () => {
