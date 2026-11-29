@@ -817,12 +817,20 @@ describe("reading GitHub's queue", () => {
 				status: "queued",
 			})),
 		};
+		const jobsPerRun = Math.ceil(DEFAULT_MAX_QUEUED / 4);
 		let jobLists = 0;
 		const { jobs } = await observeQueue({
 			read: async (path) => {
 				if (!path.includes("/jobs")) return many;
 				jobLists += 1;
-				return jobsPage(100, 20);
+				return {
+					jobs: Array.from({ length: jobsPerRun }, () => ({
+						run_id: 100,
+						status: "queued",
+						labels: ["hobo"],
+						created_at: at(20),
+					})),
+				};
 			},
 			repository: "acme/app",
 			ownRunId: 1,
@@ -830,8 +838,13 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(jobLists, DEFAULT_MAX_QUEUED);
-		assert.equal(labelLoad(jobs, "hobo", NOW).queued, DEFAULT_MAX_QUEUED);
+		const expectedRuns = Math.ceil(DEFAULT_MAX_QUEUED / jobsPerRun);
+		assert.equal(jobLists, expectedRuns);
+		assert.ok(jobLists < MAX_RUN_LOOKUPS);
+		assert.equal(
+			labelLoad(jobs, "hobo", NOW).queued,
+			expectedRuns * jobsPerRun,
+		);
 	});
 
 	it("reads a bounded number of runs when the label is quiet", async () => {
@@ -1803,7 +1816,7 @@ describe("the script reading the slip", () => {
 	});
 
 	const saturatedHostedQueue = () =>
-		Array.from({ length: 5 }, (_, index) =>
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) =>
 			waiting("ubuntu-24.04", 10 + index),
 		);
 
@@ -1924,7 +1937,9 @@ describe("the script reading the slip", () => {
 
 	it("admits a young full merge-group trunk queue without relaxing PR routing", async () => {
 		const youngTrunkQueue = [
-			...Array.from({ length: 5 }, () => waiting("hobo-trunk", 0)),
+			...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+				waiting("hobo-trunk", 0),
+			),
 			recentPickup("hobo-trunk"),
 		];
 		const { decision } = await mergeGroupRoute(observed(youngTrunkQueue));
@@ -1932,7 +1947,7 @@ describe("the script reading the slip", () => {
 		const prDecision = await chooseRunner({
 			observe: async () => ({
 				jobs: [
-					...Array.from({ length: 5 }, () => ({
+					...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () => ({
 						runId: 40,
 						labels: ["hobo"],
 						createdAtMs: NOW,
@@ -2686,7 +2701,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo-trunk"),
-				...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo-trunk", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP, {
@@ -2722,7 +2739,9 @@ describe("the script reading the slip", () => {
 				return {
 					jobs: [
 						pickup("hobo-trunk"),
-						...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+						...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+							waiting("hobo-trunk", 10),
+						),
 					],
 				};
 			if (path.includes("/runs/42/jobs"))
@@ -2761,7 +2780,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo"),
-				...Array.from({ length: 5 }, () => waiting("hobo", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP);
@@ -3178,7 +3199,7 @@ describe("hobo pool saturation overflow", () => {
 				})
 			: undefined;
 	const hostedSaturated = (): JsonValue[] =>
-		Array.from({ length: 5 }, (_, index) => ({
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) => ({
 			run_id: 40,
 			status: "queued",
 			labels: ["ubuntu-24.04"],

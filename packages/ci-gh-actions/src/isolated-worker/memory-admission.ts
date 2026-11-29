@@ -24,6 +24,7 @@ import type {
 	WorkerMemoryConfig,
 } from "./memory-classes.js";
 import { learnedReservationMb } from "./memory-peaks.js";
+import { MAX_WORKER_SLOTS } from "./worker-slots.js";
 
 export type MemoryLease = Readonly<{
 	id: string;
@@ -108,7 +109,7 @@ export function createWorkerMemoryAdmission(
 	if (
 		!Number.isInteger(prCapWithTrunk) ||
 		prCapWithTrunk < 0 ||
-		prCapWithTrunk > 8
+		prCapWithTrunk > MAX_WORKER_SLOTS
 	)
 		throw new Error("invalid PR cap with trunk");
 	const volatilityMb = options.volatilityMb ?? 0;
