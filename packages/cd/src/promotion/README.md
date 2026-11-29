@@ -16,6 +16,13 @@ journal and the ports allow; the compensation path runs ON_FAILURE hooks and
 rolls the environment group back. `tick` resumes any promotion from its
 journal, so a crash anywhere resumes by re-reading facts.
 
+`driverOnly: true` marks a promotion whose finalization belongs to one driver.
+The journal stores the `hobo.cd/driver-only:` prefix without changing the
+promotion id. Its initial request and generic ticks leave it pending;
+`tick(ctx, { promotionId, allowDriverOnly: true })` advances only the owning
+promotion, so a generic `tick` cannot bypass `AFTER_QUALIFIED` finalization.
+Reusing the key with a different `driverOnly` value fails idempotency reuse.
+
 | # | Step (per Camp) | Port | Recorded as |
 |---|---|---|---|
 | 1 | authorize (`promote`, `rail.promote`, `preview.create`) | `CdAuthorizer` | refusal, or `proposal=true` for proposal-only principals |
@@ -113,18 +120,28 @@ The maintained verification skill executes five isolated implementation
 mutations, four TLA+ mutations, and one induction mutation. Every weakened
 guard must produce its expected counterexample before the baseline advances.
 
-New rollbacks claim a separate `cd-rollback-claim-<rollback-id>` stream before
-effects. Its metadata binds the Camp, reason, requested Set, and current Set;
-the result stores the request fingerprint. Conflicting requests using the same
-key are refused. If the current Set has changed since the claim, a retry is
-refused for reconciliation instead of attempting another rollback. A historical
-rollback without a fingerprint cannot safely establish its original target
-Set, so its retry is refused; inspect the previous result before using a new
-key. The rollback rechecks its base before preparing the Delta; the desired
-state port must atomically enforce that base through apply. A claim does not
-fence concurrent retries of the same rollback or prove that a failed result
-append left no external effects. Rail effects and other effects that do not
-change the current Set need separate reconciliation.
+New rollbacks snapshot their inputs and claim a separate
+`cd-rollback-claim-<rollback-id>` stream before effects. The claim binds the
+Camp, reason, requested Set, and current Set; the result stores the request
+fingerprint. Conflicting requests using the same key are refused. A second
+durable claim binds a unique execution token to that request and Set. Only the
+attempt that observes its own returned and stored token may start rollback
+effects, including Rail restoration. An overlapping retry sees a conflict, or
+returns the recorded result if it has finished. This requires an atomic,
+durable event store that preserves claim metadata and unique tokens; upgrade
+or stop all old promotion workers before relying on this protocol, since an
+old worker does not honor the execution claim.
+
+A claim whose result is unknown must be inspected and reconciled before new
+work. A crash, lost acknowledgement, denied operation after the execution
+claim, or result-append failure can leave such a claim even when no effect
+occurred. An unfinished legacy claim predating execution fencing is also
+refused; completed historical results are returned only when their binding
+can be matched. A changed current Set is refused for reconciliation. The
+rollback rechecks its base before preparing a Delta, and the desired-state
+port must atomically enforce that base through apply. Different rollback keys,
+other concurrent Camp changes, external provider behavior, and recovery of an
+effect whose result was not recorded require separate coordination.
 
 ## Parse, don't validate
 
@@ -168,7 +185,7 @@ never re-checks:
 | `gatekeeper.ts` | `DeployGate`, `FanoutAggregateGate` | `evaluateGatekeeper` with the Camp's enforced Rail pack (binding, else Station Rail, else permissive default); can-deploy fails closed on unknown running versions; unverified provenance and stale trust evidence deny; residency over declared Yard regions; ownership conflicts (I22); windows passed through; candidate Rail evaluated in shadow and recorded through `ShadowRecorder` (D24). |
 | `approval.ts` | `ApprovalPort` | A2H handoff (NotificationPort) decided by an authorized human; CloudEvents webhook approver with an HMAC-SHA256 signed callback; the decision records the authenticated caller principal, and the body's `approver` only as an `unverified-approver=` claim. Subjects `promotion:<id>/<scope>`. |
 | `trails.ts` | `TrailsMigrations` | Bound to `@hobo/trails` `executeDataMigration` by composition; label `hobo.cd/data-migration`. |
-| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/hobo`), SUITE → `VerifyPort`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. |
+| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/hobo`), SUITE → `VerifyPort`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. Hook failures forward only codes declared by `HOOK_REASON` and the fail-closed unconfigured runbook/suite codes; unregistered codes are filtered. |
 
 ## Contracts and proofs
 
@@ -238,8 +255,8 @@ stateDiagram-v2
 
 The rollback-retry model assumes the effect changes the current Set and the
 check and effect are atomic. TLC explored five states and nine steps; five
-same-label steps are hidden. Rail effects and concurrent reads need additional
-fencing.
+same-label steps are hidden. The separate execution claim covers overlapping
+attempts using one rollback key; the model below does not represent that claim.
 
 ```mermaid
 stateDiagram-v2
@@ -248,4 +265,26 @@ stateDiagram-v2
   Claimed --> Reconcile: another change advances the Set
   Claimed --> ResultUncertain: apply rollback
   ResultUncertain --> ResultRecorded: record result
+```
+
+The execution-claim model considers two attempts using one rollback key,
+including a lost or mismatched acknowledgement and an unfinished legacy
+claim. Its atomic journal and distinct token assumptions are described in the
+verification skill. TLC explored 74 states and 184 steps; this projection hides
+158 same-label steps, including competing and forged responses.
+
+```mermaid
+stateDiagram-v2
+  s0: Waiting for execution claim
+  s1: Legacy claim requires reconciliation
+  s2: Claim response lost and needs reconciliation
+  s3: Claim response mismatched
+  s4: Execution token recorded
+  s5: Rollback effect started
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: claim response lost
+  s0 --> s3: mismatched response
+  s0 --> s4: claim token
+  s4 --> s5: start rollback effect
 ```
