@@ -1,4 +1,4 @@
-
+import { isCollectedText, isInvocable } from "./collected.js";
 import { TestHarnessError } from "./errors.js";
 
 export const TEST_RUNNERS: readonly string[] = Object.freeze([
@@ -8,7 +8,9 @@ export const TEST_RUNNERS: readonly string[] = Object.freeze([
 
 export type TestRunnerId = "vitest" | "node:test";
 
-export type RunnerHook = (fn: () => void | Promise<void>) => unknown;
+export type RunnerHook = (fn: () => void | Promise<void>) => void;
+
+export type RunnerTest = (name: string, fn: () => void | Promise<void>) => void;
 
 export interface RunnerAdapter {
 	readonly id: string;
@@ -16,7 +18,7 @@ export interface RunnerAdapter {
 	readonly afterAll: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly test: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly test: RunnerTest;
 }
 
 export interface VitestRunnerModule {
@@ -24,8 +26,8 @@ export interface VitestRunnerModule {
 	readonly afterAll: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly it?: (name: string, fn: () => void | Promise<void>) => unknown;
-	readonly test?: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly it?: RunnerTest;
+	readonly test?: RunnerTest;
 }
 
 export interface NodeTestRunnerModule {
@@ -33,15 +35,15 @@ export interface NodeTestRunnerModule {
 	readonly after: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly test: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly test: RunnerTest;
 }
 
-function requireFunction(
-	value: unknown,
+function requireFunction<T>(
+	value: T,
 	member: string,
 	moduleName: string,
-): void {
-	if (typeof value !== "function") {
+): asserts value is NonNullable<T> {
+	if (!isInvocable(value)) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			`the supplied ${moduleName} module has no callable \`${member}\``,
@@ -65,7 +67,7 @@ export function createVitestRunnerAdapter(
 		afterAll: module.afterAll,
 		beforeEach: module.beforeEach,
 		afterEach: module.afterEach,
-		test: test as RunnerAdapter["test"],
+		test,
 	});
 }
 
@@ -87,32 +89,43 @@ export function createNodeTestRunnerAdapter(
 	});
 }
 
-export function parseRunnerAdapter(value: unknown): RunnerAdapter {
-	const candidate = value as Partial<RunnerAdapter> | null | undefined;
-	if (candidate === null || typeof candidate !== "object") {
+export function parseRunnerAdapter(
+	candidate: Partial<RunnerAdapter> | null | undefined,
+): RunnerAdapter {
+	if (
+		candidate === null ||
+		candidate === undefined ||
+		Object(candidate) !== candidate ||
+		isInvocable(candidate)
+	) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			"the `runner` option is not a RunnerAdapter",
 			"build one with createVitestRunnerAdapter(...) or createNodeTestRunnerAdapter(...)",
 		);
 	}
-	for (const member of [
-		"beforeAll",
-		"afterAll",
-		"beforeEach",
-		"afterEach",
-		"test",
-	] as const) {
-		requireFunction(candidate[member], member, "runner adapter");
-	}
-	if (typeof candidate.id !== "string" || candidate.id.length === 0) {
+	const { id, beforeAll, afterAll, beforeEach, afterEach, test } = candidate;
+	requireFunction(beforeAll, "beforeAll", "runner adapter");
+	requireFunction(afterAll, "afterAll", "runner adapter");
+	requireFunction(beforeEach, "beforeEach", "runner adapter");
+	requireFunction(afterEach, "afterEach", "runner adapter");
+	requireFunction(test, "test", "runner adapter");
+	if (!isCollectedText(id) || id.length === 0) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			"the `runner` option has no non-empty `id`",
 			"build the adapter with createVitestRunnerAdapter(...) or createNodeTestRunnerAdapter(...) so it carries an id",
 		);
 	}
-	return Object.freeze({ ...(candidate as RunnerAdapter) });
+	return Object.freeze({
+		...candidate,
+		id,
+		beforeAll,
+		afterAll,
+		beforeEach,
+		afterEach,
+		test,
+	});
 }
 
 export type RunnerEnvironment = Readonly<Record<string, string | undefined>>;
