@@ -14,12 +14,25 @@ scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
 `PLAYWRIGHT_BROWSERS_PATH` pointing at that directory (never `/opt/pw-browsers`).
 Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers`.
 
+## Runtime test reaches
+
+Package tests that load another workspace package through a computed path must
+declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
+`check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
+names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
+CLI path and does not register that reach. CD listener tests that reach
+`@hobo/camps` are registered there.
+The dependent-test planner adds `--passWithNoTests` to subset and shard runs
+only when the package's Vitest script does not already declare it.
+
 ## Draft pull request CI (Nov 2026)
 
-Pull request workflows listen only on `opened`, `synchronize`, `reopened`, and
-`ready_for_review` (`examples-e2e.yml` also listens on `labeled` so adding
-`hobo/e2e` or `hobo/e2e-quarantine` to a ready pull request can start those
-lanes; entry job conditions still skip drafts). The first routing job on each `pull_request`-triggered
+Pull request workflows listen only on `opened`, `synchronize`, `reopened`,
+`ready_for_review`, and `converted_to_draft` (`examples-e2e.yml` also listens on
+`labeled` so adding `hobo/e2e` or `hobo/e2e-quarantine` to a ready pull request
+can start those lanes; entry job conditions still skip drafts). Converting a
+pull request to draft starts a run in the workflow's concurrency group, which
+cancels the in-flight ready run, and every job of the new run skips. The first routing job on each `pull_request`-triggered
 workflow carries `github.event_name != 'pull_request' || github.event.pull_request.draft == false`, so a draft schedules no runner jobs. Required aggregate gates
 (for example `pr-gate` in `hobo-ci.yml`) run only when the pull request is not a
 draft; their scripts fail closed if prerequisites were skipped without an
@@ -38,6 +51,20 @@ GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 (ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+
+## Merge queue reaper
+
+When an entry leaves the merge queue (a check timeout, a conflict), GitHub
+deletes its `gh-readonly-queue/...` branch but leaves that entry's
+`merge_group` runs queued. Their jobs keep their place in the fleet's queue,
+take each `hobo-trunk` runner that frees up oldest first, and the live
+entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
+`.github/workflows/merge-queue-reaper.yml` every five minutes on a
+GitHub-hosted runner with `actions: write`, force-cancels every pending
+`merge_group` run on a queue branch that no longer exists and is at least two
+minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
+self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
+run unless `dry-run` is false.
 
 ## Fleet service release images
 
@@ -87,7 +114,9 @@ When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When
 `.github/workflows/hobo-ci.yml` changes, bump `SHADOW_WORKFLOW_BLOB` in
-`attestation.mts` to `git hash-object` of that file.
+`attestation.mts` to `git hash-object` of that file; the same test pins it. The
+main-gate **Verify agent plugin attestation** step passes the job
+`GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
 Hermetic checks live in
 [`scripts/test/release-freight.test.ts`](../test/release-freight.test.ts).
 Page and OCI realize behavior is documented in [`packages/hobo/CD.md`](../../packages/hobo/CD.md).
@@ -232,9 +261,11 @@ the protobuf, CUE, or PACT checks.
 The CLI declaration helper copies the workspace dependency closure into an isolated
 TypeScript project. It preserves public SDK alias imports, rejects undeclared external
 imports and type references, compares exported names, and typechecks the result. Its
-generator is pinned to 9.5.1 for Node 22 compatibility. The staging runner records
-declaration source and license hashes along with the final declaration hash, and the
-synchronous staging wrapper propagates any failure before packaging.
+generator is pinned to 9.5.1 for Node 22 compatibility. `run-cli-sdk-bundle.mts` lists
+`@hobo/identity` with the other vendored declaration packages because `@hobo/cd` exports
+types that reference it. The staging runner records declaration source and license hashes
+along with the final declaration hash, and the synchronous staging wrapper propagates
+any failure before packaging.
 
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
