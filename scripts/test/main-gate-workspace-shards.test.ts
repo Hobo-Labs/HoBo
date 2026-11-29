@@ -45,6 +45,15 @@ describe("main full gate workspace sharding", () => {
 		assert.match(plan, /main-gate-plan-\$\{\{ github\.sha \}\}/u);
 		assert.match(main, /resolve-main-test-base\.mts/u);
 		assert.match(main, /--external-workspace-tests/u);
+		const verification = main.slice(
+			main.indexOf("      - name: Verify agent plugin attestation"),
+			main.indexOf("      - name: S0 gate set"),
+		);
+		assert.match(
+			verification,
+			/run: pnpm run agent-plugin:build && pnpm run agent-plugin:check -- --verify-attestation/u,
+		);
+		assert.match(verification, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/u);
 		assert.doesNotMatch(main, /name: Workspace tests/u);
 		assert.doesNotMatch(main, /Plan main workspace test shards/u);
 	});
@@ -84,10 +93,13 @@ describe("main full gate workspace sharding", () => {
 			gateStart,
 			workflow.indexOf("  main_workspace_tests:", gateStart),
 		);
-		assert.match(gate, /needs: \[route, ci-runner-image\]/u);
 		assert.match(
 			gate,
-			/!cancelled\(\) && needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
+			/needs: \[route, ci-runner-image, agent-plugin-provenance\]/u,
+		);
+		assert.match(
+			gate,
+			/!cancelled\(\) && needs\.agent-plugin-provenance\.result == 'success' &&\s+github\.ref == 'refs\/heads\/main' &&\s+needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
 		);
 		const planStart = workflow.indexOf("  main-gate-plan:");
 		const plan = workflow.slice(planStart, gateStart);
@@ -131,20 +143,23 @@ describe("main full gate workspace sharding", () => {
 		// The finish job only adds up the other jobs' results, so like the two
 		// required gates it never asks the fleet for a runner (finding 154).
 		assert.equal(runsOn(job("main_gate_finish")), "ubuntu-24.04");
-		assert.match(job("main_gate_finish"), /^    permissions: \{\}$/mu);
+		assert.match(job("main_gate_finish"), /^ {4}permissions: \{\}$/mu);
 		assert.doesNotMatch(job("main_gate_finish"), /^\s+(- )?uses: /mu);
 		assert.match(
 			job("main-gate-plan"),
-			/^      shard_runner: \$\{\{ steps\.reroute\.outputs\.shard_runner \|\| needs\.route\.outputs\.shard_runner \}\}$/mu,
+			/^ {6}shard_runner: \$\{\{ steps\.reroute\.outputs\.shard_runner \|\| needs\.route\.outputs\.shard_runner \}\}$/mu,
 		);
-		assert.match(job("main-gate"), /^    needs: \[route, ci-runner-image\]$/mu);
+		assert.match(
+			job("main-gate"),
+			/^ {4}needs: \[route, ci-runner-image, agent-plugin-provenance\]$/mu,
+		);
 	});
 
 	it("the re-ask runs after the full checkout and falls back to the run's route", () => {
 		const plan = job("main-gate-plan");
 		assert.match(
 			plan,
-			/^    permissions:\n      actions: read\n      contents: read$/mu,
+			/^ {4}permissions:\n {6}actions: read\n {6}contents: read$/mu,
 		);
 		const steps = plan.slice(plan.indexOf("    steps:"));
 		const full = steps.indexOf("          fetch-depth: 0");
@@ -186,10 +201,10 @@ describe("main full gate workspace sharding", () => {
 		// 154): the plan job looks at the layer, and only on the box worker, so a
 		// run the route sent to GitHub-hosted or a local box does nothing here.
 		const deps = job("ci-deps-image");
-		assert.match(deps, /^    needs: \[route\]$/mu);
+		assert.match(deps, /^ {4}needs: \[route\]$/mu);
 		assert.match(
 			deps,
-			/^    if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
 		);
 		const plan = job("main-gate-plan");
 		const check = plan.slice(
@@ -218,12 +233,15 @@ describe("main full gate workspace sharding", () => {
 	it("can be pinned from a dispatch, which reaches the route script as an argument", () => {
 		assert.match(
 			workflow,
-			/^  workflow_dispatch:\n    inputs:\n      route:\n/mu,
+			/^ {2}workflow_dispatch:\n {4}inputs:\n {6}route:\n/mu,
 		);
-		assert.match(
-			job("route"),
-			/route: \$\{\{ \(inputs\.route \|\| 'auto'\) \}\}/u,
+		const route = job("route");
+		assert.ok(
+			route.indexOf("      - id: route\n") > route.indexOf("path: .ci-trusted"),
 		);
+		assert.doesNotMatch(route, /id: trusted-route/u);
+		assert.doesNotMatch(route, /merge_group=fleet/u);
+		assert.match(route, /route: \$\{\{ inputs\.route \|\| 'auto' \}\}/u);
 		assert.doesNotMatch(workflow, /vars\.HOBO_CI_/u);
 	});
 });
@@ -239,11 +257,11 @@ function job(name: string): string {
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start > -1, name);
 	const next = lines.findIndex(
-		(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/u.test(line),
+		(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/u.test(line),
 	);
 	return lines.slice(start, next === -1 ? undefined : next).join("\n");
 }
 
 function runsOn(block: string): string | undefined {
-	return /^    runs-on: (.*)$/mu.exec(block)?.[1];
+	return /^ {4}runs-on: (.*)$/mu.exec(block)?.[1];
 }
