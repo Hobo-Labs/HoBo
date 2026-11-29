@@ -1,8 +1,3 @@
-// `createPipelineController`: the PipelineController port (D4, D21, D24).
-// Commands append to `cd-pipeline-<name>`; queries read one catch-up
-// projection over pipeline, availability, source and promotion facts. `tick`
-// is safe to repeat: every request carries an idempotency key, and keys the
-// journal already holds are not requested again.
 import { clone, create, type JsonValue } from "@bufbuild/protobuf";
 import {
 	AutoPromotion,
@@ -24,6 +19,7 @@ import {
 	RolloutStrategy,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
+import { fanoutIdFor } from "../fanout/controller.js";
 import { parseHalted, parseStarted, parseStatusFact } from "../fanout/facts.js";
 import type {
 	AutoPromotionHold,
@@ -81,7 +77,6 @@ import {
 } from "./origin-slots.js";
 import { ORIGIN_SOURCES, PIPELINE_METRIC, PIPELINE_REASON } from "./reasons.js";
 
-/** Station and data subject a placed node's Placement decides for (composed by WP18). */
 export type PlacementContextResolver = (
 	input: Readonly<{ pipeline: PipelineRecord; node: PipelineNodeRecord }>,
 ) => Promise<
@@ -95,15 +90,8 @@ export type PipelineControllerDeps = CdBase & {
 	readonly fanout: FanoutController;
 	readonly topology: TopologyReader;
 	readonly authorizer: CdAuthorizer;
-	/**
-	 * Optional: windows read at request time, so a freeze that begins during a
-	 * tick blocks the requests after it. Without it the promotion gate (which
-	 * always evaluates windows, D10) is the only check.
-	 */
 	readonly windows?: ChangeWindows | undefined;
-	/** Optional: metrics. Telemetry is advisory; the journal is the record. */
 	readonly telemetry?: TelemetrySink | undefined;
-	/** Required to start fan-outs; without it placed nodes never auto-promote (fail closed). */
 	readonly placementContext?: PlacementContextResolver | undefined;
 };
 
@@ -138,14 +126,12 @@ const FANOUT_SETTLED = new Set<FanoutState>([
 const PIPELINE_STREAM = /^cd-pipeline-(.+)$/;
 const SOURCE_STREAM = /^cd-source-(.+)$/;
 
-/** Digest of what a pipeline says, independent of who applied it. */
 function pipelineDigest(record: PipelineRecord): string {
 	const copy = clone(PipelineRecordSchema, record);
 	copy.definedBy = "";
 	return digestOf(body(PipelineRecordSchema, copy));
 }
 
-/** An idempotency key carried by a promotion body owned by WP6, read structurally. */
 function idempotencyKeyIn(data: JsonValue | undefined): string | undefined {
 	if (!isJsonObject(data)) return undefined;
 	const direct = data.idempotencyKey ?? data.idempotency_key;
@@ -168,7 +154,6 @@ function newestFirst(a: FreightRecord, b: FreightRecord): number {
 	return a.freightId < b.freightId ? 1 : a.freightId > b.freightId ? -1 : 0;
 }
 
-/** The node's fan-out with every unset field at its CD_DEFAULTS value. */
 export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
 	const declared = node.fanout;
 	const out = create(FanoutRecordSchema, declared ?? {});
@@ -180,7 +165,6 @@ export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
 		out.progressDeadlineMs = BigInt(CD_DEFAULTS.fanoutProgressDeadlineMs);
 	if (out.maxFailures === 0 && out.maxFailuresPercent === 0)
 		out.maxFailuresPercent = CD_DEFAULTS.fanoutMaxFailuresPercent;
-	// proto3 cannot tell an unset bool from false; the safe default (D21) applies.
 	out.rollbackOnHalt = out.rollbackOnHalt || CD_DEFAULTS.fanoutRollbackOnHalt;
 	return out;
 }
@@ -198,9 +182,7 @@ export function createPipelineController(
 	const recordedAvailability = new Set<string>();
 	const sources = new Set<string>();
 	const requestedKeys = new Map<string, "automatic" | "manual" | undefined>();
-	/** Freight id → Camp id → latest env.Promoted time. */
 	const promotedAt = new Map<string, Map<string, number>>();
-	/** `${pipeline}|${node}` → Freight of the latest env.Promoted. */
 	const currentByNode = new Map<string, string>();
 	const promotedFreightByNode = new Map<string, Map<string, true>>();
 	const holdByNode = new Map<string, AutoPromotionHold>();
@@ -211,6 +193,7 @@ export function createPipelineController(
 		pending: Map<string, Set<string>>;
 	};
 	const manualPromoteByNode = new Map<string, ManualPromotion>();
+	const fanoutModeById = new Map<string, "automatic" | "manual">();
 	type QueuedFanout = {
 		freightId: string;
 		heldAtMs: number;
@@ -254,6 +237,14 @@ export function createPipelineController(
 			fanoutId: next.fanoutId,
 			pending: new Map(),
 		});
+	}
+
+	function rememberFanoutMode(
+		fanoutId: string,
+		mode: "automatic" | "manual" | undefined,
+	): void {
+		if (fanoutId === "" || mode === undefined) return;
+		fanoutModeById.set(fanoutId, mode);
 	}
 
 	function endManualPin(nodeKey: string): void {
@@ -350,13 +341,15 @@ export function createPipelineController(
 			const started = parseStarted(event.data);
 			if (!started?.pipeline || !started.node || !started.freightId) return;
 			const mode = event.meta?.promotionRequestMode;
-			if (
-				mode === "automatic" ||
-				(mode === undefined &&
-					started.idempotencyKey ===
-						pipelineKey(started.pipeline, started.node, started.freightId))
-			)
+			const legacyAutomatic =
+				mode === undefined &&
+				started.idempotencyKey ===
+					pipelineKey(started.pipeline, started.node, started.freightId);
+			if (mode === "automatic" || legacyAutomatic) {
+				rememberFanoutMode(started.fanoutId, "automatic");
 				return;
+			}
+			if (mode === "manual") rememberFanoutMode(started.fanoutId, "manual");
 			const nodeKey = `${started.pipeline}|${started.node}`;
 			const prior = manualPromoteByNode.get(nodeKey);
 			if (prior?.fanoutId === started.fanoutId) return;
@@ -677,12 +670,25 @@ export function createPipelineController(
 		idempotencyKey = pipelineKey(pipeline.name, node.name, freightId),
 	): Promise<Outcome<void>> {
 		const attributes = { pipeline: pipeline.name, node: node.name };
+		const minted = fanoutIdFor(
+			deps.tenant,
+			pipeline.name,
+			node.name,
+			idempotencyKey,
+		);
 		const existing = await deps.fanout.list({
 			pipeline: pipeline.name,
 			node: node.name,
 		});
 		const prior = existing.find((status) => status.freightId === freightId);
 		if (prior) {
+			const priorMode = fanoutModeById.get(prior.fanoutId);
+			if (
+				prior.fanoutId === minted &&
+				prior.state === FanoutState.RUNNING &&
+				(priorMode === undefined || priorMode === requestMode)
+			)
+				return { ok: true, value: undefined };
 			if (
 				prior.state === FanoutState.HALTED ||
 				prior.state === FanoutState.ROLLED_BACK ||
@@ -745,6 +751,8 @@ export function createPipelineController(
 			ctx,
 		);
 		if (started.ok) {
+			rememberFanoutMode(minted, requestMode);
+			rememberFanoutMode(started.value.fanoutId, requestMode);
 			metric(PIPELINE_METRIC.fanoutStarted, ctx.now(), attributes);
 			return { ok: true, value: undefined };
 		}
@@ -775,7 +783,6 @@ export function createPipelineController(
 			else await request(pipeline, node, freightId, node.campIds, key, ctx);
 			return;
 		}
-		// Approval only: the bypass covers each approved Camp, one request per Camp.
 		for (const campId of candidate.availability.approvedCampIds)
 			await request(
 				pipeline,
@@ -848,7 +855,6 @@ export function createPipelineController(
 		const running = fanouts.filter(
 			(status) => status.state === FanoutState.RUNNING,
 		);
-		// Never converge late entrants onto Freight that is still rolling out.
 		if (running.some((status) => status.freightId === stable)) return;
 		const busy = new Set(
 			running.flatMap((status) => [...status.pending, ...status.inFlight]),
