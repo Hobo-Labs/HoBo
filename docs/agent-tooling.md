@@ -32,7 +32,14 @@ PR check still examines the full diff against its base. An edit to an existing
 planning or design document passes when it only removes lines or repoints
 existing links, with their text unchanged, to Linear or to a commit-pinned
 `https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
-other target is refused.
+other target is refused. A Markdown file counts as a planning or design
+document when it sits under a `design(s)`, `plans`, `roadmaps`,
+`architecture(s)`, `adr(s)`, `rfc(s)` or `proposals` directory; when it is named
+`design`, `roadmap` or `plan`, ends in `-design`, `-roadmap`, `-plan`,
+`-architecture`, `-adr`, `-rfc` or `-proposal` (or the `_` forms), or is named
+`architecture`, `adr`, `rfc` or `proposal` with an optional `-` or `_` suffix;
+or when its front matter `type` names a plan, design, roadmap, architecture,
+RFC or proposal.
 
 The anti-slop installer leaves its comment-required assertion rule disabled so
 the lint configuration follows the same source policy.
