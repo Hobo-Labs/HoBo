@@ -172,6 +172,9 @@ or packing. Runtime grounding and SQLite internal dependencies are transformed
 first and included with their licenses. Every remaining runtime, peer, and
 optional workspace dependency must belong to the SDK publish train; otherwise
 staging stops before producing a tarball.
+`@hobo/componentize` is in that train because the published CLI depends on it,
+so it is public; `pnpm run ship:gap-closure` accepts it while
+`release/npm-scope-map.json` gives it a published name.
 
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps
