@@ -610,13 +610,13 @@ function ownerStoreOpener(
 		const signIn = createTrustedVault();
 		const workloadOidc = workloadOidcOf(env);
 		try {
+			const configured =
+				Boolean(env.HOBO_SECRET_STORE) || hasSecretStoreLocator(cwd, env);
 			const owner = await ownerStore("ci", signIn, {
 				env: withoutSecretEnv(env),
 				cwd,
 				...(workloadOidc !== undefined ? { workloadOidc } : undefined),
 			});
-			const configured =
-				Boolean(env.HOBO_SECRET_STORE) || hasSecretStoreLocator(cwd, env);
 			if (owner.opened === undefined && configured)
 				throw new Error("Cannot open the owner's secret store.");
 			return owner.opened;
