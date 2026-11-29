@@ -78,6 +78,7 @@ describe("broker environments — admin controls", () => {
 
 	it("rejects resolutions against an unapproved environment", async () => {
 		const broker = createBroker({
+			trustLegacyEstimates: true,
 			policies: basePolicies,
 			catalog,
 			stationId: "station:test",
@@ -96,6 +97,7 @@ describe("broker environments — admin controls", () => {
 
 	it("rejects when the pinned catalog snapshot is stale", async () => {
 		const broker = createBroker({
+			trustLegacyEstimates: true,
 			policies: basePolicies,
 			catalog,
 			stationId: "station:test",
@@ -114,6 +116,7 @@ describe("broker environments — admin controls", () => {
 
 	it("bounds placement eligibility to the environment's approved providers", async () => {
 		const broker = createBroker({
+			trustLegacyEstimates: true,
 			policies: basePolicies,
 			catalog,
 			stationId: "station:test",
@@ -128,8 +131,6 @@ describe("broker environments — admin controls", () => {
 		});
 		const result = await broker.resolve(baseRequest);
 		expect(result.outcome).toBe("resolved");
-		// The cheaper provider exists in the catalog but is outside the
-		// approved environment, so the approved (pricier) provider wins.
 		expect(result.receipt?.placements[0]?.providerId).toBe(
 			"@hobo/provider-pricey",
 		);
@@ -139,6 +140,7 @@ describe("broker environments — admin controls", () => {
 describe("hosted authority surface (HTTP)", () => {
 	it("serves resolve/scale/rejection-matrix over a real node:http server", async () => {
 		const broker = createBroker({
+			trustLegacyEstimates: true,
 			policies: basePolicies,
 			catalog,
 			stationId: "station:test",
@@ -193,6 +195,7 @@ describe("hosted authority surface (HTTP)", () => {
 
 	it("maps billing rejections to 402 through the pure handler", async () => {
 		const broker = createBroker({
+			trustLegacyEstimates: true,
 			policies: basePolicies,
 			catalog,
 			stationId: "station:test",
