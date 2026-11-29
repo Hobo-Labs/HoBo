@@ -458,6 +458,8 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/providers/provider-convex->packages/sdk",
 	"packages/providers/provider-agentv->packages/training-pipeline",
 	"packages/providers/provider-ax->packages/runtime",
+	"packages/iac/iac-alchemy->packages/runtime",
+	"packages/runtimes/runtime-rivet->packages/runtime",
 	// The runner tier (#891/#892) composes @hobo/runner-github's shared
 	// execution-host vocabulary (SKU catalog, host registry, dispatch
 	// tracking) rather than reaching it through a core port; runner-github is
