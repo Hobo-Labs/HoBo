@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { JsonObject } from "../src/json.js";
 import { createServeControlCommand } from "../src/serve-control-command.js";
 
 const temps: string[] = [];
@@ -22,7 +23,7 @@ function home(): string {
 async function serve(
 	args: readonly string[],
 	options: {
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: JsonObject;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
 		readonly port?: number;
@@ -32,20 +33,16 @@ async function serve(
 	} = {},
 ) {
 	const lines: string[] = [];
+	const { flags = {}, hoboHome, env = {}, port = 0, ...deps } = options;
 	const command = createServeControlCommand({
-		hoboHome: options.hoboHome ?? home(),
-		env: options.env ?? {},
+		...deps,
+		hoboHome: hoboHome ?? home(),
+		env,
 		once: true,
 		log: (line) => lines.push(line),
-		...(options.port === undefined ? { port: 0 } : { port: options.port }),
-		...(options.host === undefined ? {} : { host: options.host }),
-		...(options.demo === undefined ? {} : { demo: options.demo }),
-		...(options.demoSeed === undefined ? {} : { demoSeed: options.demoSeed }),
+		port,
 	});
-	const result = (await command.run({
-		args,
-		flags: options.flags ?? {},
-	} as never)) as Record<string, unknown>;
+	const result = await command.run({ args, flags } as never);
 	return { result, lines };
 }
 
@@ -83,9 +80,7 @@ describe("target selection", () => {
 
 	it("prints a usage line an operator can copy", async () => {
 		const { result } = await serve(["dashboard"]);
-		expect(String((result.data as Record<string, unknown>).usage)).toContain(
-			"hobo serve control",
-		);
+		expect(String(result.data?.usage)).toContain("hobo serve control");
 	});
 
 	it("does not bind anything when it refuses", async () => {
@@ -137,20 +132,18 @@ describe("the startup line", () => {
 describe("bind result", () => {
 	it("returns the bound url", async () => {
 		const { result } = await serve(["control"]);
-		expect(String((result.data as Record<string, unknown>).url)).toContain(
-			"http://",
-		);
+		expect(String(result.data?.url)).toContain("http://");
 	});
 
 	it("returns the port that was actually bound, not the one requested", async () => {
 		const { result } = await serve(["control"]);
-		expect((result.data as Record<string, unknown>).port).toBeGreaterThan(0);
+		expect(result.data?.port).toBeGreaterThan(0);
 	});
 
 	it("returns the home so a caller can confirm the yard", async () => {
 		const dir = home();
 		const { result } = await serve(["control"], { hoboHome: dir });
-		expect((result.data as Record<string, unknown>).hoboHome).toBe(dir);
+		expect(result.data?.hoboHome).toBe(dir);
 	});
 
 	it("says it bound rather than that it is serving", async () => {
@@ -190,7 +183,7 @@ describe("port resolution", () => {
 			flags: { port: 0 },
 			env: { HOBO_CONTROL_PORT: "65000" },
 		});
-		expect((result.data as Record<string, unknown>).port).not.toBe(65_000);
+		expect(result.data?.port).not.toBe(65_000);
 	});
 
 	it("prefers the injected dependency over both", async () => {
@@ -199,7 +192,7 @@ describe("port resolution", () => {
 			flags: { port: 65_001 },
 			env: { HOBO_CONTROL_PORT: "65002" },
 		});
-		expect((result.data as Record<string, unknown>).port).not.toBe(65_001);
+		expect(result.data?.port).not.toBe(65_001);
 	});
 });
 
@@ -230,7 +223,7 @@ describe("home resolution", () => {
 			flags: { home: "/nonexistent/elsewhere" },
 			env: { HOBO_HOME: "/nonexistent/env" },
 		});
-		expect((result.data as Record<string, unknown>).hoboHome).toBe(dir);
+		expect(result.data?.hoboHome).toBe(dir);
 	});
 
 	it("falls back to the --home flag", async () => {
@@ -241,11 +234,11 @@ describe("home resolution", () => {
 			once: true,
 			log: () => {},
 		});
-		const result = (await command.run({
+		const result = await command.run({
 			args: ["control"],
 			flags: { home: dir },
-		} as never)) as Record<string, unknown>;
-		expect((result.data as Record<string, unknown>).hoboHome).toBe(dir);
+		} as never);
+		expect(result.data?.hoboHome).toBe(dir);
 	});
 
 	it("ignores an empty --home rather than treating it as a path", async () => {
@@ -256,11 +249,11 @@ describe("home resolution", () => {
 			once: true,
 			log: () => {},
 		});
-		const result = (await command.run({
+		const result = await command.run({
 			args: ["control"],
 			flags: { home: "" },
-		} as never)) as Record<string, unknown>;
-		expect((result.data as Record<string, unknown>).hoboHome).toBe(dir);
+		} as never);
+		expect(result.data?.hoboHome).toBe(dir);
 	});
 
 	it("falls back to the environment when no flag is given", async () => {
@@ -271,16 +264,15 @@ describe("home resolution", () => {
 			once: true,
 			log: () => {},
 		});
-		const result = (await command.run({
+		const result = await command.run({
 			args: ["control"],
 			flags: {},
-		} as never)) as Record<string, unknown>;
-		expect((result.data as Record<string, unknown>).hoboHome).toBe(dir);
+		} as never);
+		expect(result.data?.hoboHome).toBe(dir);
 	});
 });
 
 describe("ambient defaults", () => {
-
 	it("reads the real process environment when none is injected", async () => {
 		const previous = process.env.HOBO_CONTROL_DEMO;
 		process.env.HOBO_CONTROL_DEMO = "1";
@@ -334,7 +326,7 @@ describe("holding the process open", () => {
 		const running = command.run({
 			args: ["control"],
 			flags: {},
-		} as never) as Promise<Record<string, unknown>>;
+		} as never);
 		await new Promise((resolve) => setImmediate(resolve));
 		process.emit(signal as never);
 		const result = await running;
@@ -352,13 +344,11 @@ describe("holding the process open", () => {
 		const running = command.run({
 			args: ["control"],
 			flags: {},
-		} as never) as Promise<Record<string, unknown>>;
+		} as never);
 		await new Promise((resolve) => setImmediate(resolve));
 		process.emit("SIGINT" as never);
 		const result = await running;
-		expect(String((result.data as Record<string, unknown>).url)).toContain(
-			"http://",
-		);
+		expect(String(result.data?.url)).toContain("http://");
 	});
 });
 
