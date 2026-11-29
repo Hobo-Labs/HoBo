@@ -1,35 +1,3 @@
-/**
- * The kubectl transport's two *waiting* paths: rollout-status and
- * port-forward.
- *
- * `kubectl-transport-paths.test.ts` pins which invocation each request
- * produces. These two paths are different in kind — they loop, they watch a
- * long-running child, and they have deadlines — so what matters is not the
- * argv but **what they do while they wait and how they give up**.
- *
- * **A rollout that reports failure is not necessarily a failed rollout.**
- * `kubectl rollout status` times out on its own schedule and exits non-zero;
- * the deployment may still be coming up. So a non-zero exit falls through to
- * polling endpoints, and a service with addresses is ready regardless of what
- * the rollout command said. Treating the first non-zero as fatal would fail
- * deploys that were about to succeed.
- *
- * **Giving up is a 504 carrying the CLI's own text.** The stderr is the only
- * description of *why* the cluster never became ready; a bare "timeout" would
- * make every failure look identical.
- *
- * **A port-forward that dies is a 503, not a hang.** The child is long-running
- * by design, so the loop has to distinguish "not ready yet" from "already
- * exited" — and an exited child must be reported immediately rather than
- * waited out for the full deadline.
- *
- * **A port-forward that never signals readiness is killed.** Leaving the child
- * running after returning would leak a process holding a loopback port for the
- * life of the station.
- *
- * The stand-in `kubectl` is a real script on disk, so the child process, its
- * exit code and its streamed output are all genuine.
- */
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -44,11 +12,6 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-/**
- * Write a stand-in `kubectl` whose body is the given JavaScript. The script
- * receives `argv` and may exit, print, or stay alive — which is what the
- * waiting paths need and a scripted answer table cannot express.
- */
 function kubectlScript(body: string): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-kubectl-wait-"));
 	dirs.push(dir);
@@ -67,10 +30,34 @@ function kubectlScript(body: string): string {
 function transport(body: string) {
 	return createProcessKubectlTransport({
 		kubectlBin: kubectlScript(body),
-		// The stand-in is a node script, so its shebang still needs node's own
-		// directory on PATH.
 		env: { PATH: dirname(process.execPath) },
 	});
+}
+
+function portForwardListeningBody(
+	options: {
+		stream?: "stdout" | "stderr";
+		line?: string;
+		prefix?: string;
+	} = {},
+): string {
+	const stream = options.stream ?? "stdout";
+	const writer =
+		stream === "stderr" ? "process.stderr.write" : "process.stdout.write";
+	const line =
+		options.line ?? "'Forwarding from 127.0.0.1:' + localPort + ' -> 8080\\n'";
+	const prefix = options.prefix ?? "";
+	return `
+		if (argv[0] === "port-forward") {
+			${prefix}const mapping = argv[argv.length - 1];
+			const localPort = Number(mapping.split(":")[0]);
+			const http = require("node:http");
+			http.createServer().listen(localPort, "127.0.0.1", () => {
+				${writer}(${line});
+				setInterval(() => {}, 1000);
+			});
+		} else { process.exit(0); }
+	`;
 }
 
 describe("waiting for a rollout", () => {
@@ -88,8 +75,6 @@ describe("waiting for a rollout", () => {
 	});
 
 	it("falls through to endpoints when rollout status fails", async () => {
-		// `kubectl rollout status` times out on its own schedule. A deployment
-		// that is nearly up exits non-zero and then becomes ready seconds later.
 		const api = transport(`
 			if (argv[0] === "rollout") { process.stderr.write("timed out"); process.exit(1); }
 			if (argv[0] === "get") { process.stdout.write("10.0.0.1"); process.exit(0); }
@@ -104,14 +89,10 @@ describe("waiting for a rollout", () => {
 				timeoutMs: 5_000,
 			},
 		});
-		// Treating the first non-zero as fatal would fail deploys that were
-		// about to succeed.
 		expect(result).toMatchObject({ status: 200, body: { ready: true } });
 	});
 
 	it("keeps waiting while endpoints have no addresses", async () => {
-		// An endpoints object exists but is empty while pods are still starting.
-		// Exit 0 with empty stdout must not read as ready.
 		const api = transport(`
 			if (argv[0] === "rollout") { process.exit(1); }
 			if (argv[0] === "get") { process.stdout.write("   "); process.exit(0); }
@@ -143,8 +124,6 @@ describe("waiting for a rollout", () => {
 				timeoutMs: 700,
 			},
 		});
-		// A transient API error is not a verdict; the loop rides it out until
-		// the caller's own deadline.
 		expect(result).toMatchObject({ status: 504, body: { ready: false } });
 	});
 
@@ -162,11 +141,9 @@ describe("waiting for a rollout", () => {
 				timeoutMs: 700,
 			},
 		});
-		// The stderr is the only description of *why*. A bare "timeout" would
-		// make ImagePullBackOff and a crash-looping container look identical.
-		expect(String((result.body as { error?: string }).error)).toContain(
-			"ImagePullBackOff",
-		);
+		expect(result.body).toMatchObject({
+			error: expect.stringContaining("ImagePullBackOff"),
+		});
 	});
 
 	it("falls back to a generic message when the CLI said nothing", async () => {
@@ -183,15 +160,13 @@ describe("waiting for a rollout", () => {
 				timeoutMs: 700,
 			},
 		});
-		expect(String((result.body as { error?: string }).error)).toContain(
-			"timeout waiting for ready",
-		);
+		expect(result.body).toMatchObject({
+			error: expect.stringContaining("timeout waiting for ready"),
+		});
 	});
 
 	it("defaults the namespace when none is given", async () => {
 		const api = transport("process.exit(0);");
-		// A rollout wait against the wrong namespace would watch a deployment
-		// that is not the one being deployed.
 		expect(
 			await api.handle({
 				method: "POST",
@@ -204,12 +179,7 @@ describe("waiting for a rollout", () => {
 
 describe("port-forwarding", () => {
 	it("reports the forwarded port once kubectl says it is forwarding", async () => {
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
+		const api = transport(portForwardListeningBody());
 		const result = await api.handle({
 			method: "POST",
 			path: "/kubectl/port-forward",
@@ -223,14 +193,11 @@ describe("port-forwarding", () => {
 	});
 
 	it("matches the readiness line case-insensitively", async () => {
-		// The exact casing of kubectl's line is not part of any contract, so the
-		// match must not be brittle against a client-version change.
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				process.stdout.write("forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
+		const api = transport(
+			portForwardListeningBody({
+				line: "'forwarding from 127.0.0.1:' + localPort + ' -> 8080\\n'",
+			}),
+		);
 		expect(
 			(
 				await api.handle({
@@ -245,12 +212,32 @@ describe("port-forwarding", () => {
 	});
 
 	it("reads the readiness line from stderr too", async () => {
-		// kubectl has printed this on either stream across versions; the
-		// transport watches both.
+		const api = transport(portForwardListeningBody({ stream: "stderr" }));
+		expect(
+			(
+				await api.handle({
+					method: "POST",
+					path: "/kubectl/port-forward",
+					body: { service: "web" },
+				})
+			).status,
+		).toBe(200);
+	});
+
+	it("waits for the loopback socket even when kubectl prints the readiness line early", async () => {
 		const api = transport(`
 			if (argv[0] === "port-forward") {
-				process.stderr.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
+				const mapping = argv[argv.length - 1];
+				const localPort = Number(mapping.split(":")[0]);
+				process.stdout.write(
+					"Forwarding from 127.0.0.1:" + localPort + " -> 8080\\n",
+				);
+				const http = require("node:http");
+				setTimeout(() => {
+					http.createServer().listen(localPort, "127.0.0.1", () => {
+						setInterval(() => {}, 1000);
+					});
+				}, 200);
 			} else { process.exit(0); }
 		`);
 		expect(
@@ -279,8 +266,6 @@ describe("port-forwarding", () => {
 				service: "missing",
 			},
 		});
-		// An exited child must be reported immediately rather than waited out
-		// for the full 30-second deadline.
 		expect(result.status).toBe(503);
 	});
 
@@ -299,14 +284,12 @@ describe("port-forwarding", () => {
 				service: "missing",
 			},
 		});
-		expect(String((result.body as { error?: string }).error)).toContain(
-			"not found",
-		);
+		expect(result.body).toMatchObject({
+			error: expect.stringContaining("not found"),
+		});
 	});
 
 	it("reports a 503 even when the child exits zero without forwarding", async () => {
-		// A clean exit that never printed the readiness line is still a failure:
-		// nothing is listening, and returning 200 would hand back a dead port.
 		const api = transport(`
 			if (argv[0] === "port-forward") { process.exit(0); }
 			process.exit(0);
@@ -323,15 +306,12 @@ describe("port-forwarding", () => {
 	});
 
 	it("defaults the target port when none is given", async () => {
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				if (!argv.join(" ").includes(":8080")) { process.exit(1); }
-				process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
-		// 8080 is the default a Bindle's web role listens on; forwarding to the
-		// wrong port would connect to nothing.
+		const api = transport(
+			portForwardListeningBody({
+				prefix:
+					'if (!argv.join(" ").includes(":8080")) { process.exit(1); }\n\t\t\t',
+			}),
+		);
 		expect(
 			(
 				await api.handle({
@@ -344,15 +324,11 @@ describe("port-forwarding", () => {
 	});
 
 	it("addresses the service, not a pod", async () => {
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				if (!argv.includes("svc/web")) { process.exit(1); }
-				process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
-		// Forwarding to a pod pins traffic to one replica and breaks the moment
-		// it is rescheduled.
+		const api = transport(
+			portForwardListeningBody({
+				prefix: 'if (!argv.includes("svc/web")) { process.exit(1); }\n\t\t\t',
+			}),
+		);
 		expect(
 			(
 				await api.handle({
@@ -365,13 +341,12 @@ describe("port-forwarding", () => {
 	});
 
 	it("passes the namespace through", async () => {
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				if (!(argv.includes("-n") && argv.includes("prod"))) { process.exit(1); }
-				process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
+		const api = transport(
+			portForwardListeningBody({
+				prefix:
+					'if (!(argv.includes("-n") && argv.includes("prod"))) { process.exit(1); }\n\t\t\t',
+			}),
+		);
 		expect(
 			(
 				await api.handle({
@@ -387,12 +362,7 @@ describe("port-forwarding", () => {
 	});
 
 	it("picks a free local port rather than a fixed one", async () => {
-		const api = transport(`
-			if (argv[0] === "port-forward") {
-				process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-				setInterval(() => {}, 1000);
-			} else { process.exit(0); }
-		`);
+		const api = transport(portForwardListeningBody());
 		const first = await api.handle({
 			method: "POST",
 			path: "/kubectl/port-forward",
@@ -407,19 +377,12 @@ describe("port-forwarding", () => {
 				service: "web",
 			},
 		});
-		// Two forwards on one station must not collide on a hard-coded port.
 		expect(first.body).not.toEqual(second.body);
 	});
 });
 
 describe("tearing a forward down", () => {
-	/** A kubectl that forwards successfully and stays alive until signalled. */
-	const forwarding = `
-		if (argv[0] === "port-forward") {
-			process.stdout.write("Forwarding from 127.0.0.1:1234 -> 8080\\n");
-			setInterval(() => {}, 1000);
-		} else { process.exit(0); }
-	`;
+	const forwarding = portForwardListeningBody();
 
 	it("kills the forwarding child when its resources are deleted", async () => {
 		const api = transport(forwarding);
@@ -433,8 +396,6 @@ describe("tearing a forward down", () => {
 			path: "/kubectl/resources",
 			body: { namespace: "default", name: "web" },
 		});
-		// A forward outliving the deployment it forwarded to would hold a
-		// loopback port for the life of the station and proxy to nothing.
 		expect(result.status).toBe(200);
 	});
 
@@ -455,15 +416,11 @@ describe("tearing a forward down", () => {
 			path: "/kubectl/http-proxy",
 			body: { service: "web", path: "/" },
 		});
-		// The forward is gone, so a proxy attempt must be an honest 503 rather
-		// than a connection to whatever now holds that port.
 		expect(proxied.status).toBe(503);
 	});
 
 	it("deletes resources that never had a forward", async () => {
 		const api = transport("process.exit(0);");
-		// Tearing down a deployment that was never port-forwarded is the normal
-		// case; it must not depend on a forward existing.
 		expect(
 			(
 				await api.handle({
@@ -483,8 +440,8 @@ describe("tearing a forward down", () => {
 			body: { service: "ghost", path: "/" },
 		});
 		expect(result.status).toBe(503);
-		expect(String((result.body as { error?: string }).error)).toContain(
-			"no active port-forward",
-		);
+		expect(result.body).toMatchObject({
+			error: expect.stringContaining("no active port-forward"),
+		});
 	});
 });
