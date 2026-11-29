@@ -17,6 +17,9 @@ This proof does not build or operate a hosted Yard runtime, provision cloud reso
 APIs, use live customer data, create support automation, or claim GA readiness. It records the M3
 release-candidate evidence gate that later GA handoff work must consume.
 
+The M1 dogfood-alpha cutline evidence cites the archived HOBO-454 cutline proof, which now lives
+in a Linear document.
+
 ## Verification
 
 ```powershell
