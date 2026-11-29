@@ -747,7 +747,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-strip-types --no-warnings scripts/ci/prune-stray-workspace-packages.mts
-          if [ -n "$TREE" ]; then
+          if [ "$SCOPE" = "affected" ] && [ -n "$TREE" ]; then
             proven="$(node --experimental-strip-types --no-warnings scripts/ci/proven-tree.mts \
               --proven="$BASE" --tree="$TREE" --base="$MERGE_GROUP_BASE")" || proven=""
             if [ "$proven" != "$BASE" ]; then BASE="$MERGE_GROUP_BASE"; SCOPE="repo-wide"; fi
