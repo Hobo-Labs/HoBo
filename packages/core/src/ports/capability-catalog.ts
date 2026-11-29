@@ -176,7 +176,6 @@ export type EnvType = (typeof ENV_TYPES)[number];
 
 export function isEnvType(value: JsonValue | undefined): value is EnvType {
 	return (
-		isJsonString(value) &&
-		(ENV_TYPES as readonly string[]).includes(value)
+		isJsonString(value) && (ENV_TYPES as readonly string[]).includes(value)
 	);
 }

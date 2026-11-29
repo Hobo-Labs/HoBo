@@ -41,7 +41,6 @@ function refuse(code: number, codeName: string): never {
 	throw new MongoCommandError({ code, codeName });
 }
 
-
 function storedText(text: string): string {
 	return Buffer.from(text, "utf8").toString("utf8");
 }
@@ -133,7 +132,6 @@ function storedDocument(document: MongoDocument): MongoDocument {
 	return freezeJson(value);
 }
 
-
 const TYPE_RANK: Readonly<Record<MongoBsonType, number>> = Object.freeze({
 	minKey: 0,
 	null: 1,
@@ -219,7 +217,6 @@ function slotOf(id: MongoValue): string {
 	return JSON.stringify(id);
 }
 
-
 const RULE_KEYWORDS = new Set([
 	"bsonType",
 	"required",
@@ -275,7 +272,6 @@ function assertValid(
 		);
 	}
 }
-
 
 interface Collection {
 	validator: MongoDocument | undefined;
