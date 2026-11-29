@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isJsonObject } from "./json.js";
 import type { WorldLayout } from "./layout-model.js";
 
 export const LAYOUT_SAVE_DEBOUNCE_MS = 200;
@@ -32,8 +33,7 @@ export class LayoutStore {
 		try {
 			const raw = readFileSync(this.pathFor(stationId), "utf8");
 			const parsed = JSON.parse(raw) as WorldLayout;
-			if (typeof parsed !== "object" || parsed === null) return undefined;
-			return parsed;
+			return isJsonObject(parsed) ? parsed : undefined;
 		} catch {
 			return undefined;
 		}
@@ -63,7 +63,7 @@ export class LayoutStore {
 	}
 
 	flush(): void {
-		for (const [stationId, entry] of [...this.pending.entries()]) {
+		for (const [stationId, entry] of this.pending) {
 			clearTimeout(entry.timer);
 			this.pending.delete(stationId);
 			this.saveNow(stationId, entry.layout);
