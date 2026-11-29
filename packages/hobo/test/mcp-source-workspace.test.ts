@@ -88,7 +88,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/hobo imports first",
 				}),
 			})
 			.parse(JSON.parse(readFileSync(`${REPO}.mcp.json`, "utf8")));
-		expect(config.mcpServers.hobo.args).toContain(
+		expect(config.mcpServers.hobo.args.join(" ")).toContain(
 			"packages/hobo/src/bin/hobo-mcp.ts",
 		);
 		expect(pathToFileURL(`${REPO}packages/hobo/src/bin/hobo-mcp.ts`).href).toBe(
