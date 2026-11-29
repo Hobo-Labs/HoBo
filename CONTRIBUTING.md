@@ -87,6 +87,12 @@ Two rules that keep the licence surface clean:
 - **New dependencies must pass `pnpm run licenses:check`**, which enforces the
   permissive allowlist in `scripts/check-licenses.ts`. If a dependency's licence is
   not listed, raise it in the PR rather than editing the allowlist silently.
+  The check also requires `"license": "MIT"` in every workspace manifest, and a
+  LICENSE file beside every package that is not `"private": true`, listed in its
+  `files` when it has one, so the published tarball carries it. A dual-licensed dependency passes when any term is
+  allowed. Only dependencies reachable from a publishable package fail the check;
+  development-only ones are reported without failing it. Without
+  `node_modules/.pnpm` the dependency half reports SKIPPED rather than passing.
 
 ## Pull request expectations
 
