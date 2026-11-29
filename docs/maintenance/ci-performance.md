@@ -289,7 +289,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   first parent contained in the group's base) and outputs it as `proven-base`. The plan job,
   PR impact validation and each workspace shard run `scripts/ci/proven-tree.mts`, which fetches it,
   checks its tree and ancestry again, and checks out a local commit with the group's tree over it, so
-  the gate scope, the S0 gate set and the shard plan all diff from it. Anything missing or doubtful
+  the gate scope, the S0 gate set and the shard plan all diff from it. The S0 gate set runs it only
+  for an affected check: a repo-wide check builds the agent plugin, which requires the checked-out
+  commit to be the group head. Anything missing or doubtful
   keeps `merge_group.base_sha`; a later job that cannot repeat the proof widens to `check:all` or
   every suite of its shard. The same `reusePrFabric` policy gates it
   ([finding 163](../ci/findings/0163-merge-groups-retested-what-the-pull-request-run-proved.md)).
