@@ -34,6 +34,16 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: >-
+        Prune job disk on self-hosted when the docker data root or workspace
+        has less than HOBO_CI_RUNNER_DISK_HEADROOM_GB free (default 12 GiB)
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      run: |
+        set -euo pipefail
+        node --experimental-strip-types --no-warnings scripts/ci/runner-job-disk-prune.mts
     # The daemon deletes the host-mounted work dir at job teardown; /tmp goes with
     # the --rm container. Only untagged images over a day old are pruned here: the
     # base build's layer cache and every tagged image stay, and so does a build in
@@ -66,6 +76,12 @@ runs:
       env:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
       run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
+    - name: Stop when the merge group left the queue
+      if: github.event_name == 'merge_group'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "${GITHUB_ACTION_PATH}/merge-group-live.sh"
     - name: Restore Playwright headless shell (hosted)
       if: inputs.browser == 'true' && runner.environment == 'github-hosted'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
