@@ -469,7 +469,7 @@ jobs:
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1314,8 +1314,14 @@ jobs:
           --filter=@hobo/ci --filter=@hobo/cd --filter=@hobo/identity
           --filter=@hobo/storage-sqlite --filter=@hobo/runtime
           --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%} --output-logs=new-only
+      - name: Prefetch formal verification tools
+        timeout-minutes: 10
+        run: node --import tsx scripts/ci/prefetch-formal-verification-tools.mts
       - name: Check state machines
         timeout-minutes: 20
+        env:
+          FORMAL_MODEL_TIMEOUT_SEC: 600
+          FORMAL_SKILL_TIMEOUT_SEC: 900
         run: pnpm run verify:state-machines -- "--jobs=$(nproc)"
 
   pr-gate:

@@ -22,6 +22,8 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The dependent-test planner adds `--passWithNoTests` to subset and shard runs
+only when the package's Vitest script does not already declare it.
 
 ## Draft pull request CI (Nov 2026)
 

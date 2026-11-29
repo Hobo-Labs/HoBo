@@ -1,3 +1,5 @@
+import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
+
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,6 +61,7 @@ describe("BrokerYardPlacement provider verification", () => {
 		});
 		const result = await resolveBindleDeployment(deployment, {
 			brokerId: "broker:pact",
+			authorizeLocalHosting: approveLocalHosting,
 			catalog,
 			seedLocalYard: false,
 			priorEvents: [

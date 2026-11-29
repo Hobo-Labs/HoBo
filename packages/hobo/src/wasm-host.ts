@@ -1,3 +1,4 @@
+import type { BindleDefinition } from "@hobo/bindles";
 import { must } from "@hobo/core/total-access";
 import {
 	createInProcessWasmtimeEngine,
@@ -111,6 +112,7 @@ export async function serveProjectOnWasmHost(
 
 export async function serveProjectOnLocalYard(options: {
 	readonly projectDir: string;
+	readonly definition?: BindleDefinition;
 	readonly yard?: BareMetalYard;
 	readonly port?: number;
 	readonly hoboHome?: string;
