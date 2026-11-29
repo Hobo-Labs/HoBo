@@ -1,25 +1,21 @@
 import type { CommandRunInput, PrepareInput } from "@hobo/cli";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	type InfisicalAccessOptions,
 	type OpenedSecretStore,
+	type OwnerStoreDeps,
 	prepareGithubConnection,
+	provisionOnePasswordAccess,
 } from "../../src/index.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../support/onepassword-service-account.js";
 import {
 	handedOverInfisicalToken,
 	heldOwnerChannel,
 	readOwnerTurn,
 } from "../support/remote-owner.js";
-
-// SPEC: a ceremony run through the HoBo MCP server. The server calls the CLI
-// with --json, so no progress line reaches the agent: everything the owner
-// must do arrives in the refusal or through the owner channel. Derived from
-// the real-binary smoke: after the Infisical sign-in, `cd up` answered
-// "omit --json and -q", which no agent can do through MCP, and hid why the
-// store did not open.
 
 function throughMcp(): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
@@ -48,6 +44,56 @@ const lines = (outcome: Awaited<ReturnType<typeof prepareGithubConnection>>) =>
 		: [];
 
 describe("SPEC hand-off through MCP: no progress lines, no silent refusals", () => {
+	it("opens an existing 1Password account through the owner channel", async () => {
+		const token = ONE_PASSWORD_TEST_TOKEN;
+		const kept = createTrustedVault();
+		const owner = { ...heldOwnerChannel(), vault: kept };
+		owner.deposit("OP_SERVICE_ACCOUNT_TOKEN", token);
+		const runCommand = vi.fn(async () => ({ code: 1, stdout: "", stderr: "" }));
+		const store: OpenedSecretStore = {
+			id: "1password",
+			port: createMemorySecretsPort({ id: "memory" }),
+			reference: () => "fixture-reference",
+		};
+		let opens = 0;
+		const openStore: NonNullable<OwnerStoreDeps["openStore"]> = async (
+			_id,
+			_coordinates,
+			signIn,
+		) => {
+			opens += 1;
+			expect(signIn.reveal("OP_SERVICE_ACCOUNT_TOKEN")).toBe(token);
+			return { ok: true, store };
+		};
+		const outcome = await prepareGithubConnection(throughMcp(), {
+			env: {},
+			ownerChannel: owner,
+			runCommand,
+			openStore,
+			onePasswordAccess: (options) =>
+				provisionOnePasswordAccess({
+					...options,
+					validateServiceAccount: async () => true,
+				}),
+			locator: {
+				read: async () => ({
+					HOBO_SECRET_STORE: "1password",
+					OP_VAULT_ID: "a".repeat(26),
+				}),
+				write: async () => undefined,
+			},
+		});
+		expect(outcome).toMatchObject({
+			kind: "refused",
+			result: { code: "HOBO_CI_SETTINGS_NEEDED" },
+		});
+		expect(opens).toBeGreaterThan(0);
+		expect(runCommand).not.toHaveBeenCalled();
+		expect(kept.reveal("OP_SERVICE_ACCOUNT_TOKEN")).toBe(token);
+		expect(JSON.stringify(outcome)).not.toContain(token);
+		kept.clear();
+	});
+
 	it("a store that will not open says why, never 'omit --json'", async () => {
 		const outcome = await prepareGithubConnection(throughMcp(), {
 			env: { CLAUDE_CODE_REMOTE: "true" },
@@ -141,9 +187,6 @@ describe("SPEC hand-off through MCP: no progress lines, no silent refusals", () 
 
 describe("SPEC hand-off through MCP: one sign-in serves every later run", () => {
 	it("the store sign-in HoBo created is kept for the server's lifetime (memory only), not asked for again", async () => {
-		// Derived from the real-binary smoke: the run after provisioning asked
-		// the owner to sign in to Infisical again, because the token lived
-		// only in that run's vault.
 		const kept = createTrustedVault();
 		const owner = { ...heldOwnerChannel(), vault: kept };
 		let provisioned = 0;
@@ -194,7 +237,6 @@ describe("SPEC hand-off through MCP: one sign-in serves every later run", () => 
 		expect(provisioned).toBe(1);
 		expect(JSON.stringify(second)).not.toMatch(/INFISICAL_SIGN_IN/u);
 		expect(tokens.at(-1)).toBe("identity-token");
-		// Memory only: nothing about it was written to the owner's settings.
 		expect(JSON.stringify(await deps.locator.read())).not.toContain(
 			"identity-token",
 		);
