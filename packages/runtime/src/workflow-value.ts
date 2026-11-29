@@ -481,10 +481,7 @@ function faithfullyReproduces<T>(
 	original: T,
 	captured: JsonValue,
 ): captured is T & JsonValue {
-	return isDeepStrictEqual(
-		cloneAsJson(original as JsonValue),
-		captured,
-	);
+	return isDeepStrictEqual(cloneAsJson(original as JsonValue), captured);
 }
 
 function captureWorkflowValue<T>(value: T): T {
