@@ -172,6 +172,9 @@ or packing. Runtime grounding and SQLite internal dependencies are transformed
 first and included with their licenses. Every remaining runtime, peer, and
 optional workspace dependency must belong to the SDK publish train; otherwise
 staging stops before producing a tarball.
+`@hobo/componentize` is in that train because the published CLI depends on it,
+so it is public; `pnpm run ship:gap-closure` accepts it while
+`release/npm-scope-map.json` gives it a published name.
 
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps
@@ -181,6 +184,9 @@ before the artifacts are accepted.
 Published SDK package manifests use public package names, and staged SDK imports
 are rewritten to match. OCI app staging provides workspace-name links for app
 packages that still use workspace names.
+The clean-install acceptance compares scaffold and codegen files from the
+packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
+both sides, so the intended scope rewrite is not reported as drift.
 Its Turbo builds honor the runner's `HOBO_TURBO_CONCURRENCY` memory limit.
 The staging test checks the configured-store fallback with no package manager on `PATH`.
 
