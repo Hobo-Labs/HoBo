@@ -198,7 +198,7 @@ A **plugin** (skills library + methodology), v6.0.3, from the `obra/superpowers-
 - **Install (per agent):** Claude Code is wired repo-portably via [`../.claude/settings.json`](../.claude/settings.json) (`extraKnownMarketplaces` + `enabledPlugins`) — opening the repo auto-enables it. Codex / Copilot install per-machine: `<agent> plugin marketplace add obra/superpowers-marketplace && <agent> plugin install superpowers@superpowers-marketplace` (the setup script runs these when those CLIs are present). Unlike the skills tools, this is a **global plugin**, not committed skill files.
 
 ### mattpocock/skills — `mattpocock/skills` (MIT)
-A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They do not require API keys or generate planning or design documents.
+A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They do not require API keys or generate planning or design documents. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
 - Used in this repo to **close competitor gaps** — see [`docs/competitors/gap-analysis.md`](./competitors/gap-analysis.md) and the resulting design work.
 
 ### caveman — `JuliusBrussee/caveman` (MIT)
@@ -224,7 +224,10 @@ Its context command uses existing source and does not contact the network. The
 image generator and concept-seed helper make network requests only when
 explicitly invoked. The common source-policy hooks apply to every harness.
 Surface-brief and critique-file writers reject writes; visual work uses the
-implemented styles and components instead. Do not invoke commands that create
+implemented styles and components instead. New-work, typeset and visualize treat the
+implemented source as the visual authority: they keep comps temporary unless
+requested as deliverables and record no direction contract, approval record,
+prompt sidecar or `DESIGN.md`. Do not invoke commands that create
 planning or design documents.
 
 Live preview sessions recover browser checkpoints after a reload or when local
