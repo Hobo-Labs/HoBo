@@ -36,13 +36,15 @@ interface SimBindle {
 	kind: Character["kind"];
 }
 
-const TOPOLOGY: {
+interface SimTopology {
 	station: string;
 	yards: { id: string; name: string }[];
 	camps: { id: string; name: string; yardId: string; rect: Camp["rect"] }[];
 	junctions: { id: string; name: string; from: string; to: string }[];
 	bindles: SimBindle[];
-} = {
+}
+
+const TOPOLOGY = {
 	station: "station-local",
 	yards: [
 		{ id: "yard-platform", name: "platform" },
@@ -108,7 +110,7 @@ const TOPOLOGY: {
 		{ name: "operator-sam", campId: "camp-platform-ops", kind: "crew" },
 		{ name: "reconciler", campId: "camp-platform-ops", kind: "actor" },
 	],
-};
+} satisfies SimTopology;
 
 const OPS_CAMP = {
 	id: "camp-platform-ops",
@@ -138,35 +140,37 @@ export interface Simulation {
 	step(): AgentEvent[];
 }
 
-const SPAN_SHAPES: {
+interface SpanTemplate {
 	name: string;
 	kind: SpanKind;
-	attrs: Record<string, string>;
-}[] = [
-	{ name: "HTTP POST /bindles", kind: "server", attrs: {} },
-	{ name: "GET /trails/:id", kind: "server", attrs: {} },
-	{ name: "pg SELECT", kind: "client", attrs: { "db.system": "postgresql" } },
-	{ name: "redis GET", kind: "client", attrs: { "db.system": "redis" } },
-	{
-		name: "queue publish",
-		kind: "producer",
-		attrs: { "messaging.system": "nats" },
-	},
-	{
-		name: "queue consume",
-		kind: "consumer",
-		attrs: { "messaging.system": "nats" },
-	},
-	{ name: "reconcile loop", kind: "internal", attrs: {} },
+	attrs: Readonly<Record<string, string>>;
+}
+
+function spanTemplate(
+	name: string,
+	kind: SpanKind,
+	attrs: Readonly<Record<string, string>> = {},
+): SpanTemplate {
+	return { name, kind, attrs };
+}
+
+const SPAN_TEMPLATES = [
+	spanTemplate("HTTP POST /bindles", "server"),
+	spanTemplate("GET /trails/:id", "server"),
+	spanTemplate("pg SELECT", "client", { "db.system": "postgresql" }),
+	spanTemplate("redis GET", "client", { "db.system": "redis" }),
+	spanTemplate("queue publish", "producer", { "messaging.system": "nats" }),
+	spanTemplate("queue consume", "consumer", { "messaging.system": "nats" }),
+	spanTemplate("reconcile loop", "internal"),
 ];
 
-const KIND_TO_OTLP: Record<SpanKind, number> = {
+const KIND_TO_OTLP = {
 	internal: 1,
 	server: 2,
 	client: 3,
 	producer: 4,
 	consumer: 5,
-};
+} satisfies Record<SpanKind, number>;
 
 interface OpenSpan {
 	spanId: string;
@@ -291,6 +295,17 @@ export function createSimulation(seed = 1): Simulation {
 			startMs: number;
 		},
 	): OtlpTraceRequest {
+		const otlpSpan = {
+			traceId: span.traceId,
+			spanId: span.spanId,
+			name: span.name,
+			kind: KIND_TO_OTLP[span.kind],
+			startTimeUnixNano: String(span.startMs * 1_000_000),
+			attributes: Object.entries(span.attrs).map(([key, value]) => ({
+				key,
+				value: { stringValue: value },
+			})),
+		};
 		return {
 			resourceSpans: [
 				{
@@ -299,22 +314,9 @@ export function createSimulation(seed = 1): Simulation {
 						{
 							scope: { name: "simulator" },
 							spans: [
-								{
-									traceId: span.traceId,
-									spanId: span.spanId,
-									...(span.parentSpanId !== undefined
-										? { parentSpanId: span.parentSpanId }
-										: {}),
-									name: span.name,
-									kind: KIND_TO_OTLP[span.kind],
-									startTimeUnixNano: String(span.startMs * 1_000_000),
-									attributes: Object.entries(span.attrs).map(
-										([key, value]) => ({
-											key,
-											value: { stringValue: value },
-										}),
-									),
-								},
+								span.parentSpanId === undefined
+									? otlpSpan
+									: { ...otlpSpan, parentSpanId: span.parentSpanId },
 							],
 						},
 					],
@@ -332,6 +334,12 @@ export function createSimulation(seed = 1): Simulation {
 			traceId?: string;
 		},
 	): OtlpLogsRequest {
+		const logRecord = {
+			timeUnixNano: String(clock * 1_000_000),
+			severityNumber: record.severityNumber,
+			severityText: record.severityText,
+			body: { stringValue: record.message },
+		};
 		return {
 			resourceLogs: [
 				{
@@ -340,15 +348,9 @@ export function createSimulation(seed = 1): Simulation {
 						{
 							scope: { name: "simulator" },
 							logRecords: [
-								{
-									timeUnixNano: String(clock * 1_000_000),
-									severityNumber: record.severityNumber,
-									severityText: record.severityText,
-									body: { stringValue: record.message },
-									...(record.traceId !== undefined
-										? { traceId: record.traceId }
-										: {}),
-								},
+								record.traceId === undefined
+									? logRecord
+									: { ...logRecord, traceId: record.traceId },
 							],
 						},
 					],
@@ -449,24 +451,29 @@ export function createSimulation(seed = 1): Simulation {
 					);
 				}
 			} else if (roll < 0.45 + 0.35) {
-				const shape = pick(SPAN_SHAPES);
+				const template = pick(SPAN_TEMPLATES);
 				spanSeq += 1;
 				const spanId = `span-${spanSeq}`;
 				const traceId = `trace-${spanSeq}`;
 				const crossing =
-					rng() < 0.2 && (shape.kind === "client" || shape.kind === "producer")
+					rng() < 0.2 &&
+					(template.kind === "client" || template.kind === "producer")
 						? Object.values(state.junctions).find(
 								(j) => j.fromCampId === ch.campId || j.toCampId === ch.campId,
 							)
 						: undefined;
-				const attrs = { ...shape.attrs };
-				if (crossing !== undefined) attrs["hobo.junction"] = crossing.id;
+				const attrs = Object.fromEntries([
+					...Object.entries(template.attrs),
+					...(crossing === undefined
+						? []
+						: [["hobo.junction", crossing.id] as const]),
+				]);
 				tracePayloads.push(
 					tracePayload(ch, {
 						traceId,
 						spanId,
-						name: shape.name,
-						kind: shape.kind,
+						name: template.name,
+						kind: template.kind,
 						attrs,
 						startMs: clock,
 					}),
@@ -487,7 +494,7 @@ export function createSimulation(seed = 1): Simulation {
 							traceId,
 							spanId: `span-${spanSeq}`,
 							parentSpanId: spanId,
-							name: shape.name,
+							name: template.name,
 						});
 					}
 				}
