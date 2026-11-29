@@ -176,6 +176,9 @@ export interface ResolutionReceipt {
 	stationId: string;
 	railHash: string;
 	guest?: GuestResolutionEvidence;
+	quoteHash?: string;
+	pricingBindingDigest?: string;
+	authorizedUsd?: number;
 }
 
 // domain-view: machine-readable per-plane refusal; wire form is RejectionReason in data-models/broker.proto.
