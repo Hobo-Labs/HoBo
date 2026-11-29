@@ -15,7 +15,6 @@ import {
 	SkillParseError,
 } from "../src/index.js";
 
-// The real mirrored tree this package distributes.
 const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"../../..",

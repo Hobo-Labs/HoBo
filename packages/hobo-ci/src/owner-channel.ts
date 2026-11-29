@@ -85,6 +85,7 @@ export interface OwnerChannel {
 	}): Promise<boolean | undefined>;
 	canConfirm?(): boolean;
 	choose?(request: {
+		readonly title?: string;
 		readonly message: string;
 		readonly choices: readonly {
 			readonly value: string;

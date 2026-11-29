@@ -77,13 +77,13 @@ HoBo's goal is a third path: **cloud portability without hiding the cloud**.
 ## Core ideas
 
 Core cloud hosting budget decisions and movement follow the
-[budgeted hosting transition contract](./docs/design/hosting-budget-transitions.md):
+[budgeted hosting transition contract](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md):
 effects and resilience are explicit, bounded commitments are reserved before activation,
 unknown provider outcomes retain their holds, and recovery/retirement require observations.
-The [provider production walkthrough](./docs/design/hosting-provider-production.md)
+The [provider production walkthrough](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-provider-production.md)
 records native execution support, enforceable operating bounds, credential custody,
 and actual anonymous acceptance separately from modeled provider tests.
-The [shared budget policy](./docs/design/shared-budget-policy.md) applies the same
+The [shared budget policy](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/shared-budget-policy.md) applies the same
 authored controls and financial authority to CI, with explicit routing objectives,
 required workload metrics and durable attempt/usage handling.
 
@@ -188,7 +188,7 @@ pnpm run actions:lint
 
 General hosted GitHub Actions CI uses the **HoBo CI Fabric** on self-hosted `hobo` runners (see [`.github/workflows/hobo-ci.yml`](./.github/workflows/hobo-ci.yml)). Release pipelines ([`release-hobo.yml`](./.github/workflows/release-hobo.yml), [`release-ts-autocode.yml`](./.github/workflows/release-ts-autocode.yml)) and the manual [HoBo runner acceptance workflow](./.github/workflows/hobo-ci-acceptance.yml) are registered in `scripts/lint-actions.ts`. Run `pnpm run actions:lint` before changing workflow YAML; it enforces SHA-pinned third-party actions, `runs-on: hobo` on active fabric workflows, and composite action pinning under `.github/actions/**`. Policy tests call the exported `lintActionsRepository()` in-process (not a subprocess per fixture) and set `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` so fixture trees are not slowed by per-invocation remote pin checks under CI contention.
 
-The `actions lock` workflow verifies `.github/workflows/actions.lock` and uploads a patch when it needs updating. Its regeneration preserves full-SHA action pins; apply the patch and run `pnpm run actions:lint` before committing it. When adding a pinned action, verify its upstream commit and add the pin to `scripts/action-pin-allowlist.json` for offline checks.
+The `actions lock` workflow verifies `.github/workflows/actions.lock` and uploads a patch when it needs updating. Its regeneration preserves full-SHA action pins; apply the patch and run `pnpm run actions:lint` before committing it. When adding a pinned action, verify its upstream commit and add the pin to `scripts/action-pin-allowlist.json` for offline checks. `fleet-integration.yml` records `actions/checkout`, `jdx/mise-action`, and `actions/upload-artifact` pins in the lockfile like other workflows.
 
 For a local release-quality verification pass, use `pnpm run verify:full`. The opt-in `pnpm run verify:extended` adds coverage, mutation, property, and fuzz testing.
 
