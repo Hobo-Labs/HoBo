@@ -22,13 +22,17 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The dependent-test planner adds `--passWithNoTests` to subset and shard runs
+only when the package's Vitest script does not already declare it.
 
 ## Draft pull request CI (Nov 2026)
 
-Pull request workflows listen only on `opened`, `synchronize`, `reopened`, and
-`ready_for_review` (`examples-e2e.yml` also listens on `labeled` so adding
-`hobo/e2e` or `hobo/e2e-quarantine` to a ready pull request can start those
-lanes; entry job conditions still skip drafts). The first routing job on each `pull_request`-triggered
+Pull request workflows listen only on `opened`, `synchronize`, `reopened`,
+`ready_for_review`, and `converted_to_draft` (`examples-e2e.yml` also listens on
+`labeled` so adding `hobo/e2e` or `hobo/e2e-quarantine` to a ready pull request
+can start those lanes; entry job conditions still skip drafts). Converting a
+pull request to draft starts a run in the workflow's concurrency group, which
+cancels the in-flight ready run, and every job of the new run skips. The first routing job on each `pull_request`-triggered
 workflow carries `github.event_name != 'pull_request' || github.event.pull_request.draft == false`, so a draft schedules no runner jobs. Required aggregate gates
 (for example `pr-gate` in `hobo-ci.yml`) run only when the pull request is not a
 draft; their scripts fail closed if prerequisites were skipped without an
@@ -55,8 +59,9 @@ deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
 take each `hobo-trunk` runner that frees up oldest first, and the live
 entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
-`.github/workflows/merge-queue-reaper.yml` every five minutes on a
-GitHub-hosted runner with `actions: write`, force-cancels every pending
+`.github/workflows/merge-queue-reaper.yml` every five minutes and after
+each `HoBo CI Fabric` run completes (GitHub starts scheduled runs late or
+skips them under load), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
 `merge_group` run on a queue branch that no longer exists and is at least two
 minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
@@ -94,6 +99,11 @@ locators authorize through the workflow job `GITHUB_TOKEN` only when
 resolver scope is `release-probe` or `cd-realize:<logicalCampId>` (for example
 `cd-realize:hobo-release/pages-candidate`, matching pipeline promotion ids;
 `releaseWorkflowGithubAppScopeAllowed`).
+Pages verification probes use a separate transport from the GitHub provider.
+The probe authenticates through the `release-probe` scope and reports healthy
+only for a built Pages revision matching the current `gh-pages` head. The
+provider receives GitHub's actual build status, so queued and failed builds
+are observed instead of being mistaken for missing builds and requested again.
 Blocked release verdicts and `::error::` lines use
 `releaseFreightLogFragment` from `@hobo/cd/reconcile` (`@hobo/provider-redaction`
 detectors, fail closed) before aggregation or logging.

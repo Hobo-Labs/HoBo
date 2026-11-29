@@ -8,7 +8,6 @@ const { describe, it } = await testRunner();
 const root = join(import.meta.dirname, "..", "..");
 const workflowDir = join(root, ".github", "workflows");
 
-/** Only main-gate may branch above 20 minutes for the weekly schedule sweep. */
 const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 
 type LongJob = Readonly<{ minutes: number; why: string }>;
@@ -46,6 +45,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 45,
 			why: "HoBo Fleet: the same sandbox, NATS and relay provisioning as fleet-verify, then every fleet *.integration.test.ts; splitting it would provision the sandbox runtime once per shard",
+		},
+	],
+	[
+		"fleet-enrollment.yml:strict-store",
+		{
+			minutes: 40,
+			why: "HoBo Fleet: Postgres store conformance via Testcontainers and the start-fence suite share one job; the 40-minute limit leaves time for those database tests after a slow dependency install",
 		},
 	],
 	[

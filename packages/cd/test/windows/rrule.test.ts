@@ -1,6 +1,3 @@
-// The RRULE subset and its wall-clock expansion, with DST golden cases for
-// America/Chicago (2026-03-08 spring forward, 2026-11-01 fall back) and
-// Europe/London (2026-03-29 spring forward, 2026-10-25 fall back).
 import { describe, expect, it } from "vitest";
 import {
 	fromLocal,
@@ -259,6 +256,18 @@ describe("RRULE subset", () => {
 				expect(parsed.reasons[0]?.code).toBe("window-rrule-invalid");
 				expect(parsed.reasons[0]?.remediation).not.toBe("");
 			}
+		}
+	});
+
+	it("maps each weekday and refuses unknown weekday codes", () => {
+		const parsed = parseRrule("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU");
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) throw new Error("valid weekday list was refused");
+		expect(parsed.value.byDay.map((day) => day.weekday)).toEqual([
+			0, 1, 2, 3, 4, 5, 6,
+		]);
+		for (const code of ["XX", "M", "MOX", "", "MO,"]) {
+			expect(parseRrule(`FREQ=WEEKLY;BYDAY=${code}`).ok, code).toBe(false);
 		}
 	});
 

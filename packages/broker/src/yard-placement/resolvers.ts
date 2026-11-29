@@ -17,10 +17,6 @@ export const EMPTY_RESOLVER_CONFIG: PrimitiveResolverConfig = Object.freeze({
 	labels: Object.freeze({}),
 });
 
-/**
- * Compose resolver pins for Yard → Camp → Bindle → resource under a fixed
- * provider. Bindle never contributes provider-specific pins.
- */
 export function composeResolverPins(options: {
 	readonly providerId: string;
 	readonly yardDefaults: PrimitiveResolverConfig;
@@ -32,7 +28,6 @@ export function composeResolverPins(options: {
 	const pinMap = new Map<string, { resolverId: string; source: string }>();
 	const contributing: string[] = [];
 
-	// Lowest: provider defaults for this provider.
 	for (const d of options.providerDefaults) {
 		if (d.providerId && d.providerId !== options.providerId) continue;
 		if (d.default) {
@@ -40,19 +35,15 @@ export function composeResolverPins(options: {
 			contributing.push(d.id);
 		}
 	}
-	// Authored yard defaults
 	for (const p of options.yardDefaults.pins) {
 		pinMap.set(p.slot, { resolverId: p.resolverId, source: "yard" });
 	}
-	// Camp config
 	for (const p of options.campConfig.pins) {
 		pinMap.set(p.slot, { resolverId: p.resolverId, source: "camp" });
 	}
-	// Broker policy pins (highest choice layer, still subject to deny)
 	for (const p of options.policyPins ?? []) {
 		const prior = pinMap.get(p.slot);
 		if (prior && prior.resolverId !== p.resolverId) {
-			// equal-precedence conflict if both policy — simplify: policy wins over authored
 		}
 		pinMap.set(p.slot, { resolverId: p.resolverId, source: "policy" });
 	}
@@ -68,7 +59,6 @@ export function composeResolverPins(options: {
 				{ code: "resolver-denied" },
 			);
 		}
-		// Provider constraint: resolver id must be platform or match provider prefix / listed.
 		if (
 			resolverId.includes(".") &&
 			!resolverId.startsWith("hobo.") &&
@@ -95,9 +85,21 @@ export function buildExecutionUnits(options: {
 	readonly providerId: string;
 	readonly campId: string;
 	readonly bindleName: string;
-	readonly resourceIds: readonly string[];
-	readonly residualDefinitionIds: readonly string[];
+	readonly resourcePlacements: readonly {
+		readonly resourceId: string;
+		readonly definitionId: string;
+	}[];
 }): readonly ExecutionUnit[] {
+	const resourceIds = new Set<string>();
+	for (const placement of options.resourcePlacements) {
+		if (!placement.resourceId.trim() || !placement.definitionId.trim())
+			throw new TypeError("resource and definition identities are required");
+		if (resourceIds.has(placement.resourceId))
+			throw new TypeError(
+				`duplicate resource identity ${placement.resourceId}`,
+			);
+		resourceIds.add(placement.resourceId);
+	}
 	const units: ExecutionUnit[] = [
 		Object.freeze({
 			unitId: `unit:yard:${options.yardId}`,
@@ -130,7 +132,8 @@ export function buildExecutionUnits(options: {
 			residualDefinitions: Object.freeze([] as string[]),
 		}),
 	];
-	for (const resourceId of options.resourceIds) {
+	for (const placement of options.resourcePlacements) {
+		const resourceId = placement.resourceId;
 		units.push(
 			Object.freeze({
 				unitId: `unit:resource:${resourceId}`,
@@ -139,13 +142,10 @@ export function buildExecutionUnits(options: {
 				yardId: options.yardId,
 				destroyWithBindle: true,
 				claims: Object.freeze([`resource:${resourceId}`]),
-				residualDefinitions: Object.freeze(
-					options.residualDefinitionIds.filter((d) => d.includes(resourceId)),
-				),
+				residualDefinitions: Object.freeze([placement.definitionId]),
 			}),
 		);
 	}
-	// Shared infrastructure unit is never destroyed with bindle.
 	units.push(
 		Object.freeze({
 			unitId: `unit:shared:${options.yardId}`,
@@ -187,7 +187,6 @@ export function defaultProviderResolvers(
 		mk("substrate", "camp.substrate"),
 		mk("workload", "bindle.workload"),
 		mk("network", "yard.network"),
-		// Event-store fold resolver: rebuilds inventory + generation from yard.* facts.
 		Object.freeze({
 			schemaVersion: "hobo.primitive-resolver/v1" as const,
 			id: `${providerId}.yard.event-store/v1`,
