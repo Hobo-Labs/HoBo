@@ -7,11 +7,19 @@ Manifest scope `policy` metadata survives parsing and canonical serialization. B
 limits and contract-effect/resilience references therefore participate in the manifest
 hash; removing or changing them changes the deployment input. Malformed policy objects
 are rejected. Financial enforcement belongs to the hosting planner and shared authority
-([budgeted hosting transitions](../../docs/design/hosting-budget-transitions.md)).
+([budgeted hosting transitions](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md)).
 
 Use `b.project()` for an infrastructure project that owns or groups other
 resources. It is a deployment dependency, not an HTTP entrypoint; use `b.web()`
 or `b.api()` for the application that serves requests.
+
+Ordinary HTTP handlers infer an HTTP capability without requiring a particular
+execution host. Container and Wasm-component dependencies infer their actual
+runtime requirements, including both when they occur together. An explicit
+runtime declaration is retained alongside those inferred dependencies. To
+require Wasm for an ordinary handler, declare `runtimes: ["wasm"]` explicitly;
+older inferred Bindles labeled all HTTP handlers as requiring Wasm. A saved
+definition retains that older requirement until it is regenerated and reviewed.
 
 The canonical shared budget language is `policy.budgetPolicy` with discriminator
 `hobo.budget-policy/v1`. Parsing uses `@hobo/core`'s typed policy contract and
