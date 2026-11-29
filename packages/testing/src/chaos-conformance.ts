@@ -70,11 +70,13 @@ export interface ChaosSubject {
 	) => ChaosSubjectRun;
 }
 
+export interface ChaosReconcileOutcome {
+	readonly physicalId?: string;
+	readonly action?: string;
+}
+
 export interface ChaosSubjectRun {
-	readonly reconcile: () => Promise<{
-		readonly physicalId?: string;
-		readonly action?: string;
-	}>;
+	readonly reconcile: () => Promise<ChaosReconcileOutcome>;
 	readonly countResources: () => number;
 	readonly countCreates: () => number;
 }
@@ -126,7 +128,7 @@ async function runOne(
 	const writeLandedFirstAttempt = resourcesFirstAttempt > 0;
 
 	injecting = false;
-	let retry: { physicalId?: string; action?: string } = {};
+	let retry: ChaosReconcileOutcome = {};
 	let retryRejected = false;
 	try {
 		retry = await run.reconcile();
@@ -176,7 +178,7 @@ async function runOne(
 		writeLandedFirstAttempt,
 		resourcesAfterRetry,
 		createsAfterRetry,
-		physicalIdStable: typeof retry.physicalId === "string",
+		physicalIdStable: retry.physicalId !== undefined,
 		retryAction: retry.action,
 		violations,
 	};

@@ -12,7 +12,6 @@ import {
 } from "./errors.js";
 import { PLUGIN_DECLARATION_SCHEMA } from "./schema.js";
 
-
 export interface DefinePluginSpec {
 	package: string;
 	entry: string;
@@ -55,12 +54,26 @@ export function definePlugin(spec: DefinePluginSpec): SdkPluginDeclaration {
 	});
 }
 
+export type PluginExportFunction = (...args: never[]) => void;
+
+export type PluginModuleExport =
+	| string
+	| number
+	| boolean
+	| bigint
+	| symbol
+	| null
+	| undefined
+	| PluginExportFunction
+	| readonly PluginModuleExport[]
+	| { readonly [name: string]: PluginModuleExport };
+
 export function assertPluginExports(
 	declaration: SdkPluginDeclaration,
-	moduleExports: Record<string, unknown>,
+	moduleExports: { readonly [name: string]: PluginModuleExport },
 ): void {
 	for (const extension of declaration.manifest.extensions) {
-		if (typeof moduleExports[extension.export] !== "function") {
+		if (!(moduleExports[extension.export] instanceof Function)) {
 			throw new SdkDeclarationError(
 				"definePlugin",
 				`extensions.${extension.export}`,
