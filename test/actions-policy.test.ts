@@ -651,8 +651,6 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			}
 			const condition =
 				block.match(/^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m)?.[1] ?? "";
-			const mergeGroupTrunkRunsOn =
-				"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
 			if (
 				file === "release-pricing.yml" &&
 				lines[start] === "  pricing-release-publish:"
@@ -670,11 +668,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				continue;
 			}
 			if ((lines[start] ?? "") === "  route:") {
-				assert.equal(
-					runsOn,
-					file === "hobo-ci.yml" ? mergeGroupTrunkRunsOn : "ubuntu-24.04",
-					`${file}: route`,
-				);
+				assert.equal(runsOn, "ubuntu-24.04", `${file}: route`);
 				assert.match(
 					block,
 					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
@@ -684,12 +678,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (
-				runsOn === "ubuntu-24.04" ||
-				(file === "hobo-ci.yml" &&
-					runsOn === mergeGroupTrunkRunsOn &&
-					lines[start] === "  pr-gate:")
-			) {
+			if (runsOn === "ubuntu-24.04") {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,
@@ -703,14 +692,26 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			if (
 				runsOn === routedRunsOn ||
 				(file === "hobo-ci.yml" &&
-					lines[start] === "  scripts-tests:" &&
+					(lines[start] === "  scripts-tests:" ||
+						lines[start] === "  pr_gate_plan:") &&
 					runsOn ===
-						"${{ github.event_name == 'merge_group' && 'agent37' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
+						"${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
 			) {
 				assert.match(
 					block,
 					/^ {4}needs: (route|\[route[,\]])/m,
 					`${file}:${lines[start]} must need route`,
+				);
+				continue;
+			}
+			if (
+				file === "release-hobo.yml" &&
+				lines[start] === "  release-pages-browser-wit-smoke:"
+			) {
+				assert.equal(
+					runsOn,
+					"${{ github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo') }}",
+					`${file}:${lines[start]}`,
 				);
 				continue;
 			}
