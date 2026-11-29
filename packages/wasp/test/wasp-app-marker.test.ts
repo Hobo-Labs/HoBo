@@ -11,7 +11,7 @@ import {
 	waspRootFromAnnotations,
 } from "../src/wasp-app.js";
 
-function messageOf(fn: () => unknown): string {
+function messageOf(fn: () => void): string {
 	try {
 		fn();
 	} catch (error) {
@@ -41,9 +41,7 @@ describe("waspApp refuses a root it cannot vouch for", () => {
 
 	test("a non-string root is refused", () => {
 		for (const root of [undefined, null, 42, {}]) {
-			expect(messageOf(() => waspApp(root as unknown as string))).toContain(
-				"non-empty",
-			);
+			expect(messageOf(() => waspApp(root as never))).toContain("non-empty");
 		}
 	});
 
@@ -108,10 +106,11 @@ describe("waspApp accepts and normalises a real root", () => {
 describe("the stamped marker", () => {
 	test("both metadata symbols carry the same meta", () => {
 		const App = waspApp("apps/web");
-		const specific = (App as unknown as Record<symbol, unknown>)[
-			WASP_WEBAPP_METADATA
-		];
-		const generic = (App as unknown as Record<symbol, unknown>)[WEBAPP_META];
+		const specific = Object.getOwnPropertyDescriptor(
+			App,
+			WASP_WEBAPP_METADATA,
+		)?.value;
+		const generic = Object.getOwnPropertyDescriptor(App, WEBAPP_META)?.value;
 		expect(specific).toEqual(generic);
 	});
 
@@ -146,6 +145,11 @@ describe("waspMetaOf", () => {
 		for (const value of [undefined, null, 42, "apps/web", {}, []]) {
 			expect(waspMetaOf(value)).toBeUndefined();
 		}
+	});
+
+	test("a subclass of a stamped class inherits its marker", () => {
+		class Web extends waspApp("apps/web") {}
+		expect(waspMetaOf(Web)?.root).toBe("apps/web");
 	});
 
 	test("an unstamped function is not a marker", () => {

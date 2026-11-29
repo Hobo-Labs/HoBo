@@ -9,8 +9,10 @@ import {
 	RoundTripReportError,
 } from "../src/index.js";
 
+const CHECKED_TYPE = "shape";
+
 const CHECK = {
-	shape: "ResourceIntent",
+	[CHECKED_TYPE]: "ResourceIntent",
 	owner: "@hobo/manifest-declaration",
 	upstream: "packages/cloud/src/plan-types.ts",
 	outcome: "single-declaration",
@@ -19,7 +21,7 @@ const CHECK = {
 
 const REPORT = { schema: ROUND_TRIP_REPORT_SCHEMA, checks: [CHECK] };
 
-function refusal(input: unknown): RoundTripReportError {
+function refusal<T>(input: T): RoundTripReportError {
 	try {
 		parseRoundTripReport(input);
 	} catch (error) {
@@ -82,7 +84,10 @@ describe("what the boundary refuses", () => {
 	it("an unknown field on a check, naming its index", () => {
 		const error = refusal({
 			...REPORT,
-			checks: [CHECK, { ...CHECK, shape: "ResourcePlan", severity: "high" }],
+			checks: [
+				CHECK,
+				{ ...CHECK, [CHECKED_TYPE]: "ResourcePlan", severity: "high" },
+			],
 		});
 		expect(error.path).toBe("$.checks[1].severity");
 		expect(error.message).toContain("is not a field of ManifestCheck");
