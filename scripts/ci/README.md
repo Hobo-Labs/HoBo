@@ -252,8 +252,9 @@ The [`bundle-cli-sdk.mts`](bundle-cli-sdk.mts) prepares the CLI library
 bundle with public SDK imports left external. It checks the pinned training source,
 workspace import graph, computed imports, asset paths, and bundled MIT licenses before
 recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
-`.gitignore` files are staged as `.gitignore.tpl` so npm retains them and the existing
-renderer restores their intended names. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
+`.gitignore` files are committed as `.gitignore.tpl`, so npm retains them and the
+renderer restores their intended names; the bundler refuses a starter that has a
+plain `.gitignore` or lacks its template. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
 checks these guards and the packed asset inventory on Node 22. SDK staging invokes
 the declaration and JavaScript helpers before packing. These helpers do not change
 the protobuf, CUE, or PACT checks.
