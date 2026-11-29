@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { JsonObject } from "../../src/json.js";
 import {
 	parseReplayDivergence,
 	parseReplayReport,
@@ -31,7 +32,7 @@ const DIVERGENCE = {
 	first_divergent_event_key: "s1:1",
 };
 
-function messageOf(thunk: () => unknown): string {
+function messageOf(thunk: () => void): string {
 	try {
 		thunk();
 	} catch (error) {
@@ -41,7 +42,7 @@ function messageOf(thunk: () => unknown): string {
 	return expect.unreachable("expected a ReplayParseError") as never;
 }
 
-function envelope(overrides: Record<string, unknown> = {}) {
+function envelope(overrides: JsonObject = {}) {
 	return {
 		id: "01",
 		streamId: "s1",
@@ -355,13 +356,13 @@ describe("createInMemoryEventStore", () => {
 });
 
 describe("createEventStoreReader", () => {
-	function coreStore(events: Array<Record<string, unknown>>) {
+	function coreStore(events: readonly JsonObject[]) {
 		return {
 			read(streamId: string, fromSeq?: number) {
 				const matching = events.filter(
 					(event) =>
 						event.streamId === streamId &&
-						(fromSeq === undefined || (event.seq as number) >= fromSeq),
+						(fromSeq === undefined || Number(event.seq) >= fromSeq),
 				);
 				return {
 					async *[Symbol.asyncIterator]() {
