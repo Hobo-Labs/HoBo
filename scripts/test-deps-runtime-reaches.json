@@ -36,6 +36,11 @@
 			"reason": "creates a temporary checkout and evidence tree to test symlink handling; it does not load the draft workspace"
 		},
 		{
+			"from": "packages/ci-gh-actions/test/self-update.test.ts",
+			"needs": ["@hobo/ci#build"],
+			"why": "runs the box daemon's --self-check entry, which imports @hobo/ci and @hobo/ci-gh-actions from their dist; the string \"packages/ci\" it holds is one of the daemon's own paths a self-update diffs, not an import"
+		},
+		{
 			"from": "packages/cli/test/generated-runtime-execution.test.ts",
 			"needs": [
 				"@hobo/core#build",
@@ -75,19 +80,39 @@
 			"why": "loads ../../bindles/dist/index.js by URL"
 		},
 		{
+			"from": "packages/hobo/test/ci-relay-deploy.test.ts",
+			"needs": ["@hobo/ci-vercel#build", "@hobo/contracts#build"],
+			"why": "loads the relay's bindle and delivery declarations by URL and exercises the Vercel deployment pact"
+		},
+		{
 			"from": "packages/hobo/src/ci-up-relay.ts",
 			"needs": ["@hobo/ci-vercel#build"],
 			"why": "finds the bundled relay project at ../ci-vercel beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
-			"from": "packages/hobo/test/ci-relay-deploy.test.ts",
-			"needs": ["@hobo/ci-vercel#build", "@hobo/contracts#build"],
-			"why": "exercises relay deploy against packages/ci-vercel and contract fixtures resolved under ../../ci-vercel at run time"
-		},
-		{
 			"from": "packages/hobo/test/ci-relay-prebuilt.test.ts",
 			"needs": ["@hobo/ci-vercel#build"],
 			"why": "copies packages/ci-vercel into a fixture rooted under ../../ci-vercel at run time"
+		},
+		{
+			"from": "packages/hobo/src/ci-relay-source.ts",
+			"needs": ["@hobo/ci-vercel#build"],
+			"why": "reads the pinned relay workspace closure rooted at packages/ci-vercel at run time"
+		},
+		{
+			"from": "packages/hobo/test/cd-listener.test.ts",
+			"needs": ["@hobo/camps#build"],
+			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
+		},
+		{
+			"from": "packages/hobo/test/ci-relay-source.test.ts",
+			"needs": ["@hobo/ci-vercel#build"],
+			"why": "exercises relay source collection against packages/ci-vercel at run time"
+		},
+		{
+			"from": "packages/hobo/test/evals/owner-ceremony-smoke.eval.test.ts",
+			"needs": ["@hobo/ci-vercel#build"],
+			"why": "names packages/ci-vercel as the owner ceremony project at run time"
 		}
 	]
 }
