@@ -89,11 +89,9 @@ describe("init flag validation", () => {
 		);
 	});
 
-	it("accepts a port given as a number or a numeric string", async () => {
-		for (const port of [4000, "4000"]) {
-			const result = await run(["init"], { flags: { port, force: true } });
-			expect(result.status).not.toBe("invalid_port");
-		}
+	it.each([4000, "4000"])("accepts a port given as %j", async (port) => {
+		const result = await run(["init"], { flags: { port, force: true } });
+		expect(result.status).not.toBe("invalid_port");
 	});
 
 	it("accepts init with no port at all", async () => {
@@ -116,6 +114,9 @@ describe("init flag validation", () => {
 		"oci",
 		"cloud-native",
 	])("accepts the %s component host", async (host) => {
+		// The toolchain stand-ins matter here too: `init` ensures the host it was
+		// given, so `wasm` and `oci` would otherwise reach for a real download and
+		// a real cluster rather than exercising the flag-acceptance branch.
 		const dir = home();
 		const result = await run(["init"], {
 			hoboHome: dir,
@@ -131,17 +132,16 @@ describe("init flag validation", () => {
 	});
 
 	it("names the recovery paths when init fails", async () => {
-		const first = await run(["init"], { flags: { force: true } });
-		// SAFETY: successful init reports its optional install root.
-		const firstHome = first.data as { hoboHome?: string } | undefined;
-		const second = await run(["init"], {
-			hoboHome: firstHome?.hoboHome ?? home(),
-		});
-		if (!second.ok) {
-			expect((second.remediation ?? []).join(" ")).toContain(
-				"hobo yard status",
-			);
-		}
+		// The most common cause is a yard.json that already exists — which means
+		// the first run *worked*. The remediation says so first, because the
+		// instinct on seeing a failure is to re-run with --force and overwrite a
+		// working install.
+		const dir = home();
+		initBareMetalYard({ hoboHome: dir });
+		const result = await run(["init"], { hoboHome: dir });
+		expect(result.ok).toBe(false);
+		expect(result.code).toBe("HOBO_YARD_INIT_FAILED");
+		expect((result.remediation ?? []).join(" ")).toContain("hobo yard status");
 	});
 });
 
