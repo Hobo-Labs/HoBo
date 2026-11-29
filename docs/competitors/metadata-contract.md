@@ -9,7 +9,10 @@ tags: [hobo, competitors, contract]
 
 > Normative. Every canonical competitor capture under `docs/competitors/` **must** satisfy this contract.
 > It is machine-checked by `pnpm run docs:competitors` (`scripts/check-competitor-docs.ts`), which the
-> repo docs linter runs for any changed file under `docs/competitors/`.
+> repo docs linter runs for any changed file under `docs/competitors/`. `--fix` regenerates the derived
+> matrix and freshness ledger, whose content depends only on front matter, never on the day it runs.
+> A capture's age is read at check time and only reported: one researched more than 180 days ago is
+> listed as due for refresh without failing the check.
 
 This contract exists so that competitor research can be written **once**, in one canonical document per
 product, while category pages, the cross-category matrix, and the freshness ledger are **derived views**
