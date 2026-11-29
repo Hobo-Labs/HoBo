@@ -7,6 +7,7 @@ import {
 	createIacFinancialServices,
 	createSqliteBudgetAdmissionAuthority,
 	HostingPolicyProofSchema,
+	hostingQuoteDigest,
 	IacTargetLiabilityEvidenceSchema,
 } from "@hobo-labs/broker";
 import { QuoteScenarioSchema } from "@hobo-labs/pricing";
@@ -82,6 +83,7 @@ try {
 			proof: create(HostingPolicyProofSchema, {
 				requestDigest: input.requestDigest,
 				quoteId: input.quote.quoteId,
+				quoteDigest: hostingQuoteDigest(input.quote),
 				identity: input.identity,
 				effect: "allow",
 				policyHash: "sha256:policy",
