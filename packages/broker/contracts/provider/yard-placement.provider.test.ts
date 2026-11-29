@@ -1,5 +1,3 @@
-import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
-
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +18,7 @@ import {
 	yardEvent,
 } from "../../src/index.js";
 import type { JsonObject } from "../../src/json.js";
+import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 // SAFETY: assertion required at this I/O or test boundary.
