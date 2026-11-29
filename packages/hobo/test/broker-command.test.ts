@@ -62,6 +62,7 @@ function runContext(
 	flags: Record<string, string>,
 	args: string[] = ["resolve"],
 ) {
+	// SAFETY: assertion required at this I/O or test boundary.
 	return {
 		args,
 		flags: { ...stationFlags(dir), ...flags },
@@ -83,12 +84,21 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				spendEstimateUsd: 5,
 			}),
 		);
-		const command = createBrokerCommand({ catalog });
+		const unconfigured = await createBrokerCommand({ catalog }).run(
+			runContext({ policies: policiesPath, request: requestPath }),
+		);
+		expect(unconfigured.ok).toBe(false);
+		expect(unconfigured.message).toContain("quote-authority-required");
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
 		);
 		expect(result.ok).toBe(true);
 		expect(result.code).toBe("HOBO_BROKER_RESOLVED");
+		// SAFETY: assertion required at this I/O or test boundary.
 		const receipt = (result.data as { receipt: { placements: unknown[] } })
 			.receipt;
 		expect(receipt.placements).toHaveLength(1);
@@ -106,7 +116,10 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				spendEstimateUsd: 500,
 			}),
 		);
-		const command = createBrokerCommand({ catalog });
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
 		);
@@ -118,7 +131,11 @@ describe("hobo broker — the Conductor on the CLI", () => {
 
 	it("broker up with no cloud config registers this machine as a local provider host", async () => {
 		const bare = await mkdtemp(join(tmpdir(), "hobo-broker-bare-"));
-		const command = createBrokerCommand({ catalog });
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
+		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
 			args: ["up"],
 			flags: { cwd: bare, ...stationFlags(bare) },
@@ -127,10 +144,13 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		} as never);
 		expect(result.ok).toBe(true);
 		expect(result.code).toBe("HOBO_BROKER_UP");
+		// SAFETY: assertion required at this I/O or test boundary.
 		const data = result.data as {
 			catalog: string;
 			receipt: {
 				placements: Array<{ providerId: string; marginalPrice: string }>;
+				authorizedUsd: number;
+				quoteHash: string;
 			};
 			ticket: { engine: string };
 			events: Array<{ type: string }>;
@@ -140,6 +160,8 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			"@hobo/provider-local-host",
 		);
 		expect(data.receipt.placements[0]?.marginalPrice).toBe("0.00");
+		expect(data.receipt.authorizedUsd).toBe(0);
+		expect(data.receipt.quoteHash).toMatch(/^sha256:/u);
 		expect(data.ticket.engine).toBe("in-proc");
 		const types = data.events.map((event) => event.type);
 		expect(types).toContain("broker.Resolved");
@@ -166,7 +188,11 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				},
 			}),
 		);
-		const command = createBrokerCommand({ catalog });
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
+		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
 			args: ["up"],
 			flags: { cwd: project, ...stationFlags(project) },
@@ -174,20 +200,67 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			emitProgress: () => {},
 		} as never);
 		expect(result.ok).toBe(true);
-		const receipt = (
-			result.data as {
-				receipt: { placements: Array<{ resourceId: string }> };
-			}
-		).receipt;
+		const receipt =
+			// SAFETY: assertion required at this I/O or test boundary.
+			(
+				result.data as {
+					receipt: { placements: Array<{ resourceId: string }> };
+				}
+			).receipt;
 		expect(receipt.placements.map((p) => p.resourceId).sort()).toEqual([
 			"api",
 			"media",
 		]);
 	});
 
+	it("does not assume a registry-backed deployment has a zero estimate", async () => {
+		const project = await mkdtemp(join(tmpdir(), "hobo-broker-registry-"));
+		await writeFile(
+			join(project, "hobo.broker.json"),
+			JSON.stringify({ ...policies, catalog: "registry" }),
+		);
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: assertion required at this I/O or test boundary.
+		const result = await command.run({
+			args: ["up"],
+			flags: { cwd: project, ...stationFlags(project) },
+			context: { cwd: project, projectDir: project },
+			emitProgress: () => {},
+		} as never);
+		expect(result.ok).toBe(false);
+		expect(result.message).toMatch(/request|estimate/iu);
+		const requestPath = join(project, "request.json");
+		await writeFile(
+			requestPath,
+			JSON.stringify({
+				schemaVersion: "hobo.broker/v1",
+				requestId: "registry-request",
+				scope: { bindleId: "app" },
+				requirements: [{ resourceId: "api", port: "hobo:http-service" }],
+				spendEstimateUsd: 500,
+			}),
+		);
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: assertion required at this I/O or test boundary.
+		const estimated = await command.run({
+			args: ["up"],
+			flags: { cwd: project, request: requestPath, ...stationFlags(project) },
+			context: { cwd: project, projectDir: project },
+			emitProgress: () => {},
+		} as never);
+		expect(estimated.ok).toBe(false);
+		expect(estimated.message).toContain("billing:spend-cap-exceeded");
+	});
+
 	it("broker config --init scaffolds, then config validates and summarizes", async () => {
 		const project = await mkdtemp(join(tmpdir(), "hobo-broker-cfg-"));
-		const command = createBrokerCommand({ catalog });
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
+		// SAFETY: assertion required at this I/O or test boundary.
 		const init = await command.run({
 			args: ["config"],
 			flags: { cwd: project, init: true },
@@ -197,6 +270,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		expect(init.ok).toBe(true);
 		expect(init.code).toBe("HOBO_BROKER_CONFIG_INIT");
 
+		// SAFETY: assertion required at this I/O or test boundary.
 		const summary = await command.run({
 			args: ["config"],
 			flags: { cwd: project },
@@ -205,11 +279,13 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		} as never);
 		expect(summary.ok).toBe(true);
 		expect(summary.status).toBe("config_valid");
+		// SAFETY: assertion required at this I/O or test boundary.
 		const config = (summary.data as { config: JsonObject }).config;
 		expect(config.catalog).toBe("local-host");
 		expect(config.policyEngine).toBe("builtin");
 		expect(String(config.policyHash)).toMatch(/^sha256:/);
 
+		// SAFETY: assertion required at this I/O or test boundary.
 		const again = await command.run({
 			args: ["config"],
 			flags: { cwd: project, init: true },
@@ -240,6 +316,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
+			trustLegacyEstimates: true,
 			fetchFn: async () => ({
 				status: 200,
 				json: async () => ({
@@ -256,6 +333,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				}),
 			}),
 		});
+		// SAFETY: assertion required at this I/O or test boundary.
 		const summary = await command.run({
 			args: ["config"],
 			flags: { cwd: project },
@@ -264,13 +342,26 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		} as never);
 		expect(summary.status).toBe("config_valid");
 		expect(
+			// SAFETY: assertion required at this I/O or test boundary.
 			(summary.data as { config: { policyEngine: string } }).config
 				.policyEngine,
 		).toBe("opa");
 
+		const requestPath = join(project, "request.json");
+		await writeFile(
+			requestPath,
+			JSON.stringify({
+				schemaVersion: "hobo.broker/v1",
+				requestId: "opa-test",
+				scope: { bindleId: "app" },
+				requirements: [{ resourceId: "api", port: "hobo:http-service" }],
+				spendEstimateUsd: 1,
+			}),
+		);
+		// SAFETY: assertion required at this I/O or test boundary.
 		const up = await command.run({
 			args: ["up"],
-			flags: { cwd: project, ...stationFlags(project) },
+			flags: { cwd: project, request: requestPath, ...stationFlags(project) },
 			context: { cwd: project, projectDir: project },
 			emitProgress: () => {},
 		} as never);
@@ -279,10 +370,14 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	});
 
 	it("prints the rejection matrix and rejects unknown subcommands", async () => {
-		const command = createBrokerCommand({ catalog });
+		const command = createBrokerCommand({
+			catalog,
+			trustLegacyEstimates: true,
+		});
 		const matrix = await command.run(runContext({}, ["matrix"]));
 		expect(matrix.ok).toBe(true);
 		expect(
+			// SAFETY: assertion required at this I/O or test boundary.
 			(matrix.data as { matrix: unknown[] }).matrix.length,
 		).toBeGreaterThan(10);
 
