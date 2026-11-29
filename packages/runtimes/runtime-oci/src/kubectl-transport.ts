@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import {
 	isJsonString,
 	type JsonObject,
@@ -70,6 +71,20 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function loopbackAccepts(localPort: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const socket = connect({ host: "127.0.0.1", port: localPort });
+		const finish = (ok: boolean) => {
+			socket.removeAllListeners();
+			socket.destroy();
+			resolve(ok);
+		};
+		socket.once("connect", () => finish(true));
+		socket.once("error", () => finish(false));
+		socket.setTimeout(250, () => finish(false));
+	});
+}
+
 export function createProcessKubectlTransport(
 	options: ProcessKubectlTransportOptions = {},
 ): KubectlTransport {
@@ -121,6 +136,7 @@ export function createProcessKubectlTransport(
 		name: "KubernetesClusterApi",
 		async handle(request: KubectlRequest): Promise<KubectlResponse> {
 			const path = request.path;
+			// SAFETY: assertion required at this I/O or test boundary.
 			const body = (request.body ?? {}) as JsonObject;
 
 			if (path === "/kubectl/version") {
@@ -140,6 +156,7 @@ export function createProcessKubectlTransport(
 				}
 				let clientVersion: string | null = null;
 				try {
+					// SAFETY: assertion required at this I/O or test boundary.
 					const parsed = JSON.parse(result.stdout) as {
 						clientVersion?: { gitVersion?: string };
 					};
@@ -191,11 +208,14 @@ export function createProcessKubectlTransport(
 
 			if (path === "/kubectl/apply") {
 				const namespace = String(body.namespace ?? "default");
+				// SAFETY: assertion required at this I/O or test boundary.
 				const manifests = (body.manifests as unknown[]) ?? [];
 				for (const manifest of manifests) {
 					const doc = {
+						// SAFETY: assertion required at this I/O or test boundary.
 						...(manifest as object),
 						metadata: {
+							// SAFETY: assertion required at this I/O or test boundary.
 							...(manifest as { metadata?: object }).metadata,
 							namespace,
 						},
@@ -289,7 +309,10 @@ export function createProcessKubectlTransport(
 							},
 						};
 					}
-					if (/Forwarding from\s+127\.0\.0\.1:/i.test(log)) {
+					if (
+						/Forwarding from\s+127\.0\.0\.1:/i.test(log) &&
+						(await loopbackAccepts(localPort))
+					) {
 						ready = true;
 						break;
 					}
@@ -326,6 +349,7 @@ export function createProcessKubectlTransport(
 				}
 				const target = `${forward.loopbackUrl}${reqPath.startsWith("/") ? reqPath : `/${reqPath}`}`;
 				const headers =
+					// SAFETY: assertion required at this I/O or test boundary.
 					(body.headers as Record<string, string> | undefined) ?? {};
 				const init: RequestInit = { method, headers };
 				if (body.body !== undefined && method !== "GET" && method !== "HEAD") {
