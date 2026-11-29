@@ -181,7 +181,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   build hashes match theirs; on the box the shared host cache already holds them) and saves `.turbo/cache` under `turbo-<os>-main-build-…`, pruned with
   `HOBO_TURBO_CACHE_KEEP_DAYS=0` to that tree's builds. On a deps-layer miss it pulls the published
   `ghcr.io/<repository>/hobo-ci-deps:<checkout-key>` image (`packages: read`) and materializes
-  `/opt/hobo-deps`, then links and checks again. Materialize refuses tar members whose ancestor chain
+  `/opt/hobo-deps`, then links and checks again. A `docker manifest inspect` miss is checked again
+  against the registry with the job token, since a runner's Docker can miss an image GHCR serves.
+  Only a registry miss, or a registry that cannot be read before `/opt/hobo-deps` is touched, counts as
+  missing after Docker's miss, and neither removes the payload an earlier link step may point at. Any
+  other registry answer (a refused token, a digest or key mismatch, an oversized or escaping layer), or
+  a connection that fails once extraction has begun, is a failure that removes the partial payload.
+  Materialize refuses tar members whose ancestor chain
   inside `/opt/hobo-deps` contains a symlink, so extraction cannot write or delete outside the payload.
   If key or repository resolution fails before a pull, a warm pnpm store still allows install;
   otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. `pnpm install` runs
@@ -289,7 +295,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   first parent contained in the group's base) and outputs it as `proven-base`. The plan job,
   PR impact validation and each workspace shard run `scripts/ci/proven-tree.mts`, which fetches it,
   checks its tree and ancestry again, and checks out a local commit with the group's tree over it, so
-  the gate scope, the S0 gate set and the shard plan all diff from it. Anything missing or doubtful
+  the gate scope, the S0 gate set and the shard plan all diff from it. The S0 gate set runs it only
+  for an affected check: a repo-wide check builds the agent plugin, which requires the checked-out
+  commit to be the group head. Anything missing or doubtful
   keeps `merge_group.base_sha`; a later job that cannot repeat the proof widens to `check:all` or
   every suite of its shard. The same `reusePrFabric` policy gates it
   ([finding 163](../ci/findings/0163-merge-groups-retested-what-the-pull-request-run-proved.md)).
