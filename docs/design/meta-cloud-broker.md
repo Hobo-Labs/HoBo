@@ -38,7 +38,6 @@ This M0 record defines the accepted productization scope for the Meta-cloud Brok
 build broker runtime code, Yard planner behavior, provider adapters, admin UI, Gatekeeper policy
 changes, token broker changes, Contract IR changes, or provider Capability Manifest changes.
 
-
 ## M0 Acceptance Record
 
 Meta-cloud Broker is accepted for M1 only when this record and the executable draft proof agree on:
