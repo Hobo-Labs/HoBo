@@ -65,10 +65,7 @@ it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenan
 			assert(files.has(path), `${path} missing from npm pack`);
 			assert.equal(
 				await readFile(join(temp, path), "utf8"),
-				await readFile(
-					join(root, "packages/patterns", path.replace(/\.tpl$/, "")),
-					"utf8",
-				),
+				await readFile(join(root, "packages/patterns", path), "utf8"),
 			);
 		}
 	} finally {
