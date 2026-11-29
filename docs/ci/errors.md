@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/public/ci/setup.md).
 
-166 codes.
+172 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -116,6 +116,7 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `packages/hobo-ci/src/prepare.ts` |
 | [`HOBO_CI_GITHUB_SETUP`](#hobo_ci_github_setup) | `packages/hobo/src/ci-github-connect.ts` |
 | [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_INFISICAL_SIGN_IN`](#hobo_ci_infisical_sign_in) | `packages/hobo/src/cli.ts` |
 | [`HOBO_CI_INIT_NOTHING_APPLIED`](#hobo_ci_init_nothing_applied) | `packages/hobo/src/ci-init.ts` |
 | [`HOBO_CI_INIT_PARTIAL`](#hobo_ci_init_partial) | `packages/hobo/src/ci-init.ts` |
 | [`HOBO_CI_INSTALLATION_MISMATCH`](#hobo_ci_installation_mismatch) | `packages/hobo/src/ci-command.ts` |
@@ -165,19 +166,24 @@ for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/pub
 | [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `packages/hobo/src/ci-route.ts` |
 | [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `packages/hobo/src/ci-runs.ts` |
 | [`HOBO_CI_RUN_NOT_FOUND`](#hobo_ci_run_not_found) | `packages/hobo/src/ci-runs.ts` |
+| [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `packages/hobo/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `packages/hobo/src/ci-app-create.ts`, `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_SESSION_REQUIRED`](#hobo_ci_secret_store_session_required) | `packages/hobo/src/ci-relay-deploy-credential.ts` |
+| [`HOBO_CI_SECRET_STORE_SIGN_IN`](#hobo_ci_secret_store_sign_in) | `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `packages/hobo-ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_UNREACHABLE`](#hobo_ci_secret_store_unreachable) | `packages/hobo/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_USAGE`](#hobo_ci_secret_store_usage) | `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFIED`](#hobo_ci_secret_store_verified) | `packages/hobo/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFY_FAILED`](#hobo_ci_secret_store_verify_failed) | `packages/hobo/src/ci-secret-store-connect.ts` |
@@ -1547,6 +1553,18 @@ What to do:
 
 - Run hobo ci up --hand-off without --json or -q.
 
+### HOBO_CI_INFISICAL_SIGN_IN
+
+Returned from `packages/hobo/src/cli.ts`.
+
+Message:
+
+```text
+Infisical's sign-in did not complete.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_INIT_NOTHING_APPLIED
 
 Returned from `packages/hobo/src/ci-init.ts`.
@@ -2185,6 +2203,38 @@ What to do:
 
 - Run hobo ci list --all-branches and pass a run ID.
 
+### HOBO_CI_SECRET_STORE_AMBIGUOUS
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Message:
+
+```text
+Your Infisical organization has more than one {name}; keep one and run again.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_SECRET_STORE_API
+
+Returned from `packages/hobo/src/ci-secret-store-connect.ts`, `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Messages:
+
+```text
+Infisical refused setting up {RELAY_LAYOUT_NAMES.readerIdentity} in {RELAY_LAYOUT_NAMES.deployProject}: {error.message}
+```
+
+```text
+Infisical refused {what} (HTTP {response.status}).
+```
+
+```text
+Infisical answered {what} with something HoBo does not read.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_BINDING_EXISTS
 
 Returned from `packages/hobo/src/ci-secret-store-connect.ts`.
@@ -2264,6 +2314,18 @@ What to do:
 
 - Choose infisical, 1password, or bitwarden in the store locator.
 
+### HOBO_CI_SECRET_STORE_LAYOUT_MISSING
+
+Returned from `packages/hobo/src/ci-secret-store-connect.ts`.
+
+Message:
+
+```text
+Your Infisical organization has no {…}: HoBo found the rest by name. Create what is missing under exactly that name and run again.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_NOT_CONNECTED
 
 Returned from `packages/hobo/src/ci-app-create.ts`, `packages/hobo/src/ci-relay-deploy.ts`, `packages/hobo/src/ci-secret-store-connect.ts`.
@@ -2339,6 +2401,22 @@ hobo ci deploy reads the Vercel deploy token only through the owner's store sess
 
 What to do: follow the message.
 
+### HOBO_CI_SECRET_STORE_SIGN_IN
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Messages:
+
+```text
+The Infisical sign-in names no organization; sign in to Infisical again.
+```
+
+```text
+Infisical refused {what} (HTTP {response.status}).
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_SECRET_STORE_UNAVAILABLE
 
 Returned from `packages/hobo-ci/src/prepare.ts`.
@@ -2352,6 +2430,18 @@ Cannot verify the existing GitHub connection in the secret store.
 What to do:
 
 - Check store access, the saved owner and relay, and reconcile any partial credentials before retrying.
+
+### HOBO_CI_SECRET_STORE_UNREACHABLE
+
+Returned from `packages/hobo/src/ci-secret-store-resolve.ts`.
+
+Message:
+
+```text
+Infisical could not be reached while {what}.
+```
+
+What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_USAGE
 
