@@ -89,11 +89,9 @@ describe("init flag validation", () => {
 		);
 	});
 
-	it("accepts a port given as a number or a numeric string", async () => {
-		for (const port of [4000, "4000"]) {
-			const result = await run(["init"], { flags: { port, force: true } });
-			expect(result.status).not.toBe("invalid_port");
-		}
+	it.each([4000, "4000"])("accepts a port given as %j", async (port) => {
+		const result = await run(["init"], { flags: { port, force: true } });
+		expect(result.status).not.toBe("invalid_port");
 	});
 
 	it("accepts init with no port at all", async () => {
@@ -131,17 +129,12 @@ describe("init flag validation", () => {
 	});
 
 	it("names the recovery paths when init fails", async () => {
-		const first = await run(["init"], { flags: { force: true } });
-		// SAFETY: successful init reports its optional install root.
-		const firstHome = first.data as { hoboHome?: string } | undefined;
-		const second = await run(["init"], {
-			hoboHome: firstHome?.hoboHome ?? home(),
-		});
-		if (!second.ok) {
-			expect((second.remediation ?? []).join(" ")).toContain(
-				"hobo yard status",
-			);
-		}
+		const dir = home();
+		initBareMetalYard({ hoboHome: dir });
+		const result = await run(["init"], { hoboHome: dir });
+		expect(result.ok).toBe(false);
+		expect(result.code).toBe("HOBO_YARD_INIT_FAILED");
+		expect((result.remediation ?? []).join(" ")).toContain("hobo yard status");
 	});
 });
 
