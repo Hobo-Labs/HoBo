@@ -13,6 +13,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
+import type { JwtSvidIssuer } from "@hobo/identity";
 import {
 	ReconcilerMode,
 	type RetentionPolicyRecord,
@@ -73,6 +74,11 @@ import type {
 import { placedCampsFrom } from "../promotion/placed.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+import {
+	type CdEngineRegistration,
+	type CdEngineRegistry,
+	createCdEngineRegistry,
+} from "./engines.js";
 import { ComposeError } from "./errors.js";
 import {
 	unconfiguredFanoutCost,
@@ -160,6 +166,7 @@ export type CdComposeInput = Readonly<{
 	factories: CdFactories;
 	adapters: CdComposeAdapters;
 	http: HttpTransport;
+	verificationHttp?: HttpTransport;
 	credentials: CredentialResolver;
 	/** Webhook HMAC secrets for nudges; defaults to `credentials`. */
 	webhookSecrets?: CredentialResolver;
@@ -170,6 +177,8 @@ export type CdComposeInput = Readonly<{
 	policyPack: PolicyPack;
 	topology: TopologyReader;
 	railCatalog: RailCatalog;
+	publicOrigin?: string;
+	agentIssuer?: JwtSvidIssuer;
 	/** CI bridge: HOBO_CI subscriptions read these (C15). */
 	readCiEvents?: CiEventReader;
 	readCiArtifact?: CiArtifactReader;
@@ -180,6 +189,7 @@ export type CdComposeInput = Readonly<{
 	telemetryHeaders?: Readonly<Record<string, string>>;
 	members?: CampMembers;
 	fleet?: DeliveryFleet;
+	engines?: readonly CdEngineRegistration[];
 }>;
 
 export type ComposedContinuousDelivery = ContinuousDelivery &
@@ -190,6 +200,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		shadow: ShadowRecorder;
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
+		engines: CdEngineRegistry;
 	}>;
 
 const MODE_NAMES: ReadonlyMap<ReconcilerMode, string> = new Map([
@@ -223,6 +234,7 @@ function scopeOver(
 export function wireContinuousDelivery(
 	input: CdComposeInput,
 ): ComposedContinuousDelivery {
+	const engineRegistry = createCdEngineRegistry(input.engines ?? []);
 	const { base, factories: f, adapters: a } = input;
 	const built: Partial<Record<keyof CdComposeScope, unknown>> = {};
 	const scope = scopeOver(built);
@@ -366,7 +378,7 @@ export function wireContinuousDelivery(
 	// Verification (WP9). Posture series feed INFORM-node verification (D24).
 	const suites = a.suites?.(scope) ?? unconfiguredSuites({ telemetry: sink });
 	const healthSources = f.createHealthSources({
-		http: input.http,
+		http: input.verificationHttp ?? input.http,
 		credentials: input.credentials,
 		posture,
 	});
@@ -376,7 +388,7 @@ export function wireContinuousDelivery(
 			...base,
 			sources: healthSources,
 			suites,
-			http: input.http,
+			http: input.verificationHttp ?? input.http,
 		}),
 	);
 
@@ -491,6 +503,12 @@ export function wireContinuousDelivery(
 		rails,
 		inventory,
 		fleet: input.fleet,
+		...(input.publicOrigin === undefined
+			? undefined
+			: { publicOrigin: input.publicOrigin }),
+		...(input.agentIssuer === undefined
+			? undefined
+			: { agentIssuer: input.agentIssuer }),
 	});
 	const feed = f.createDeliveryFeedHandler({
 		...base,
@@ -590,6 +608,7 @@ export function wireContinuousDelivery(
 		shadow,
 		postureSeries: posture,
 		scope,
+		engines: engineRegistry,
 	});
 }
 
