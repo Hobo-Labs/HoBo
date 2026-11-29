@@ -14,7 +14,6 @@ import {
 	type JsonValue,
 } from "../json.js";
 
-/** Schema versions for yard-first placement records. */
 // public-contract: yard instance registration schema id.
 export const YARD_INSTANCE_SCHEMA = "hobo.yard-instance/v1" as const;
 // public-contract: yard inventory snapshot schema id.
@@ -53,10 +52,6 @@ export interface CampLayout {
 	readonly runtimeRequirements: readonly string[];
 }
 
-/**
- * Planning record comparing requested Yard to live instances / runtimes.
- * Not a topology primitive.
- */
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
 export interface YardLayout {
 	readonly providerId?: string;
@@ -81,7 +76,6 @@ export interface YardPlacementRequest {
 	readonly requestedLayout: YardLayout;
 	readonly bindleManifestHash: ContentHash;
 	readonly bindleRequirementsHash: ContentHash;
-	/** Request only — never authorizes generation. Broker policy is authoritative. */
 	readonly allowGenerationRequested: boolean;
 }
 
@@ -128,10 +122,6 @@ export interface YardInventorySnapshot {
 	readonly contentHash: ContentHash;
 }
 
-/**
- * Broker-approved runtime template capable of hosting/generating a Yard.
- * Not an app runtime backend and not a live Yard instance.
- */
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
 export interface YardRuntimeRegistration {
 	readonly schemaVersion: typeof YARD_RUNTIME_SCHEMA;
@@ -264,7 +254,6 @@ export interface BindleDeploymentRequest {
 	readonly objective: string;
 	readonly spendEstimateUsd: number;
 	readonly ownerTenantId: string;
-	/** Resource requirements for residual placement under selected Yard provider. */
 	readonly resources: readonly {
 		readonly resourceId: string;
 		readonly port: string;
@@ -325,8 +314,19 @@ export interface ExecutionUnit {
 	readonly residualDefinitions: readonly string[];
 }
 
+export interface LocalHostingProof {
+	readonly schemaVersion: "hobo.local-hosting-proof/v1";
+	readonly bindingDigest: ContentHash;
+	readonly effect: "allow" | "allow-degraded";
+	readonly obligationsSatisfied: true;
+	readonly policyHash: string;
+	readonly evidenceRef: string;
+	readonly liabilityBoundMicros: 0;
+}
+
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
 export interface YardPlacementReceipt {
+	readonly localHostingProof?: LocalHostingProof;
 	readonly budgetReservation?: BudgetReservation;
 	readonly hostingQuote?: HostingQuote;
 	readonly hostingPolicyProof?: HostingPolicyProof;
@@ -451,14 +451,14 @@ function stringMap(
 	if (!value || !isJsonObject(value) || Array.isArray(value)) {
 		return Object.freeze({});
 	}
-	const out: Record<string, string> = {};
+	const entries: Array<[string, string]> = [];
 	// SAFETY: assertion required at this I/O or test boundary.
 	for (const key of Object.keys(value as object).sort()) {
 		// SAFETY: assertion required at this I/O or test boundary.
 		const v = (value as JsonObject)[key];
-		if (isJsonString(v)) out[key] = v;
+		if (isJsonString(v)) entries.push([key, v]);
 	}
-	return Object.freeze(out);
+	return Object.freeze(Object.fromEntries(entries));
 }
 
 function jsonMap(
@@ -467,13 +467,13 @@ function jsonMap(
 	if (!value || !isJsonObject(value) || Array.isArray(value)) {
 		return Object.freeze({});
 	}
-	const out: Record<string, JsonValue> = {};
+	const entries: Array<[string, JsonValue]> = [];
 	// SAFETY: assertion required at this I/O or test boundary.
 	for (const key of Object.keys(value as object).sort()) {
 		// SAFETY: assertion required at this I/O or test boundary.
-		out[key] = toJson((value as JsonObject)[key]);
+		entries.push([key, toJson((value as JsonObject)[key])]);
 	}
-	return Object.freeze(out);
+	return Object.freeze(Object.fromEntries(entries));
 }
 
 function toJson(value: JsonValue | undefined): JsonValue {
@@ -485,7 +485,11 @@ function toJson(value: JsonValue | undefined): JsonValue {
 	) {
 		return value;
 	}
-	if (Array.isArray(value)) return value.map(toJson);
+	if (Array.isArray(value)) {
+		const items = value.map(toJson);
+		Object.freeze(items);
+		return items;
+	}
 	if (value && isJsonObject(value)) {
 		return jsonMap(value);
 	}
