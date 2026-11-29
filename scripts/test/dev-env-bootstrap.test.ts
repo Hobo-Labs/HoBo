@@ -14,6 +14,7 @@ import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { REPO_ROOT } from "./support/pins-support.ts";
 
+const withoutStartupFiles = ["--noprofile", "--norc"];
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
 
 describe("dev-env bootstrap", () => {
@@ -81,7 +82,11 @@ describe("dev-env bootstrap", () => {
 				for (let attempt = 0; attempt < 2; attempt++) {
 					const result = spawnSync(
 						"bash",
-						["scripts/bootstrap-dev.sh", "--project-only"],
+						[
+							...withoutStartupFiles,
+							"scripts/bootstrap-dev.sh",
+							"--project-only",
+						],
 						{
 							cwd: REPO_ROOT,
 							encoding: "utf8",
@@ -118,7 +123,11 @@ describe("dev-env bootstrap", () => {
 			for (const fn of ["mise_ensure_on_path", "mise_ensure_installed"]) {
 				const result = spawnSync(
 					"bash",
-					["-c", `source scripts/lib/mise-path.sh && ${fn}`],
+					[
+						...withoutStartupFiles,
+						"-c",
+						`source scripts/lib/mise-path.sh && ${fn}`,
+					],
 					{
 						cwd: REPO_ROOT,
 						encoding: "utf8",
@@ -149,8 +158,9 @@ describe("dev-env bootstrap", () => {
 			const result = spawnSync(
 				"/bin/bash",
 				[
+					...withoutStartupFiles,
 					"-c",
-					'PATH=; source scripts/lib/mise-path.sh && mise_ensure_on_path && printf "%s\\n" "$PATH" && hobo_mise ready',
+					'source scripts/lib/mise-path.sh && mise_ensure_on_path && printf "%s\\n" "$PATH" && hobo_mise ready',
 				],
 				{
 					cwd: REPO_ROOT,
@@ -172,7 +182,11 @@ describe("dev-env bootstrap", () => {
 			writeFileSync(installer, "exit 0\n");
 			const result = spawnSync(
 				"bash",
-				["-c", "source scripts/lib/mise-path.sh && mise_ensure_on_path"],
+				[
+					...withoutStartupFiles,
+					"-c",
+					"source scripts/lib/mise-path.sh && mise_ensure_on_path",
+				],
 				{
 					cwd: REPO_ROOT,
 					encoding: "utf8",
@@ -203,6 +217,7 @@ describe("dev-env bootstrap", () => {
 			const result = spawnSync(
 				"bash",
 				[
+					...withoutStartupFiles,
 					"-c",
 					"source scripts/lib/mise-path.sh; if mise_ensure_on_path; then exit 0; else exit 8; fi",
 				],
