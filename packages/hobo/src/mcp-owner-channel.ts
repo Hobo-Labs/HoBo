@@ -323,19 +323,22 @@ export function createMcpOwnerChannel(
 			return Accepted.safeParse(await answer).success;
 		},
 		canConfirm: () => options.canConfirm?.() === true,
-		async choose({ message, choices }) {
+		async choose({ title = "Organization", message, choices }) {
 			if (options.canConfirm?.() !== true || choices.length === 0)
 				return undefined;
 			const answer = await options.form?.({
+				mode: "form",
 				message,
 				requestedSchema: {
 					type: "object",
 					properties: {
 						choice: {
 							type: "string",
-							title: "Organization",
-							enum: choices.map((item) => item.value),
-							enumNames: choices.map((item) => item.label),
+							title,
+							oneOf: choices.map((item) => ({
+								const: item.value,
+								title: item.label,
+							})),
 						},
 					},
 					required: ["choice"],
