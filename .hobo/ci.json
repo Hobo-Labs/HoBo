@@ -103,7 +103,7 @@
     {
       "id": "boat",
       "provider": "boat",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["boat"],
       "auth": { "method": "device" }

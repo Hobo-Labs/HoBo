@@ -50,6 +50,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
 	judgeRoutingSlip,
+	parseJson,
 	type ParsedRoutingSlip,
 	type RoutingSlipClassName,
 	type RoutingSlipRefusal,
@@ -101,7 +102,13 @@ export function agent37Capacity(
 }
 
 /** `auto` falls back; the others pin one tier, `fleet` being the behaviour before routing. */
-export const ROUTE_MODES = ["auto", "fleet", "local", "github"] as const;
+export const ROUTE_MODES = [
+	"auto",
+	"fleet",
+	"local",
+	"github",
+	"boat",
+] as const;
 export type RouteMode = (typeof ROUTE_MODES)[number];
 
 /**
@@ -132,7 +139,7 @@ export const MAX_PROBE_LOOKUPS = 3;
 export const PROBE_WAIT_SECONDS = 60;
 export const PROBE_POLL_SECONDS = 10;
 
-export type RouteTier = "fleet" | "local" | "github" | "agent37";
+export type RouteTier = "fleet" | "local" | "github" | "agent37" | "boat";
 
 /** A job has waited this long for a label: that backend is not taking jobs. */
 export const DEFAULT_MAX_WAIT_SECONDS = 120;
@@ -314,7 +321,7 @@ function describeLoad(
  * defaults when left out.
  */
 export function routeRunner(input: {
-	mode: RouteMode;
+	mode: RunnerRouting["pin"];
 	fleetLabel: string;
 	localLabel?: string | undefined;
 	githubLabel?: string | undefined;
@@ -668,7 +675,7 @@ export async function chooseRunner(input: {
 	observe: (nowMs: number) => Promise<QueueView>;
 	now: () => number;
 	sleep: (seconds: number) => Promise<void>;
-	mode: RouteMode;
+	mode: RunnerRouting["pin"];
 	fleetLabel: string;
 	localLabel?: string | undefined;
 	githubLabel?: string | undefined;
@@ -1226,7 +1233,7 @@ export const DEFAULT_TRUNK_LEND = false;
 
 /** What the route job takes from `runnerRouting`, or the code's defaults. */
 export type RouteSettings = Readonly<{
-	pin: RouteMode;
+	pin: RunnerRouting["pin"];
 	limits: RouteLimits;
 	labels: RunnerRouting["labels"];
 	localRunner: boolean;
@@ -1404,11 +1411,6 @@ async function hasVerifiedBatchCapacity(
 	);
 }
 
-/**
- * `--route <auto|fleet|local|github>`, `--include-own-run <true|false>` and
- * `--attested <true|false>`, each also as `--name=value`. Anything else is
- * an error, so the action's fallback says the script did not run.
- */
 export function parseRouteArgs(argv: readonly string[]): RouteArgs {
 	const values = new Map<string, string>();
 	for (let index = 0; index < argv.length; index += 1) {
@@ -1639,11 +1641,35 @@ export async function main(
 	}> = {},
 ): Promise<RouteDecision> {
 	const args = parseRouteArgs(argv);
-	const settings = routeSettings(
-		readRunnerRouting(
-			"routingConfig" in io ? io.routingConfig : readRoutingPolicy(),
-		),
-	);
+	const config = "routingConfig" in io ? io.routingConfig : readRoutingPolicy();
+	if (args.route === "boat") {
+		const integrations = asList(
+			asObject(parseJson(config ?? ""))?.integrations,
+		);
+		const boat = integrations
+			.map(asObject)
+			.find(
+				(entry) =>
+					entry?.id === "boat" &&
+					entry.provider === "boat" &&
+					(entry.enabled === undefined || entry.enabled === true),
+			);
+		const label = asText(asList(boat?.runsOn)[0]);
+		if (!label || !/^boat(?:-small|-large|-xlarge)?$/u.test(label))
+			throw new Error(
+				"The Boat route requires an enabled boat integration with a valid runner label in .hobo/ci.json",
+			);
+		return report(
+			{
+				tier: "boat",
+				runner: label,
+				reason: "routing is pinned to Boat",
+				slip: { kind: "unasked", why: "pinned" },
+			},
+			env,
+		);
+	}
+	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
 	const event = env.GITHUB_EVENT_NAME ?? "";
 	const fleetLabel = fleetLabelFor(event, labels);
