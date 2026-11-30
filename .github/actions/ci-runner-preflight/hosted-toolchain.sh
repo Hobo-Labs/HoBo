@@ -51,17 +51,7 @@ if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_f
 		mise_ensure_on_path
 	fi
 	hobo_mise trust ./mise.toml
-	for attempt in 1 2 3; do
-		if hobo_mise install; then
-			break
-		fi
-		if [[ "$attempt" == 3 ]]; then
-			echo "::error::mise install failed after ${attempt} attempts" >&2
-			exit 1
-		fi
-		echo "::warning::mise install attempt ${attempt} failed (lockfile URL probe); retrying the tools that did not install"
-		sleep $((attempt * 5))
-	done
+	mise_install_tools_with_retry
 	if [[ -n "${MISE_INSTALL_PATH:-}" ]]; then
 		mise_bin_dir="${MISE_INSTALL_PATH%/*}"
 		echo "${mise_bin_dir:-/}" >>"${GITHUB_PATH}"
