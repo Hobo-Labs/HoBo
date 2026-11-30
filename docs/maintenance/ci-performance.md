@@ -701,12 +701,14 @@ minutes, no such job has waited 120 seconds, none it took in the last hour
 had, and fewer than 4 are waiting. The hour is deliberate: the probe is one
 small job, and a run sent to the fleet because a runner took the probe at once
 waited 17 minutes for runners. The route job reads the three longest finished
-runs of the last hour to find such waits after their run has ended. The **Fleet probe** workflow, started by each CI
-run, keeps a pickup on record for every label that has a runner behind it. A
-label that is down holds one probe job that goes on waiting, which reads as a
-label past its limit; it has its own concurrency group, so it does not hold
-up the probe of another label. After a quiet spell a run waits up to 60 seconds for that probe before giving
-up on the fleet. Runs that start together take turns: one that started just
+runs of the last hour to find such waits after their run has ended. The **Fleet probe** workflow, run every five
+minutes and on manual dispatch, keeps a pickup on record for every label that
+has a runner behind it. No pull request runs it, so no pull request's checks
+carry a probe job that another pull request's probe can cancel. A label that
+is down holds one probe job that goes on waiting, which reads as a label past
+its limit; it has its own concurrency group, so it does not hold up the probe
+of another label. A run that starts while a probe is under way waits up to 60
+seconds for it before giving up on the fleet. Runs that start together take turns: one that started just
 after another that has not chosen yet goes to GitHub-hosted. The two required
 gates are always GitHub-hosted. A run that says `runner: ubuntu-24.04 (github)`
 in its Route runners log was sent there for one of those reasons, and the same
