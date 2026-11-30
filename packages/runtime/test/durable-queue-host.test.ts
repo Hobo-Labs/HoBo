@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { DURABLE_QUEUE_MAX_LIMITS, type DurableQueue } from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
 
 const limits = {
@@ -282,19 +282,15 @@ describe("durable queue async component host", () => {
 	it("uses captured promise observation and returns non-thenable variants", async () => {
 		const host = createDurableQueueWitHost(provider(committed), options);
 		/* oxlint-disable unicorn/no-thenable -- SAFETY: the original intrinsic is restored before awaiting. */
-		const original = Object.getOwnPropertyDescriptor(Promise.prototype, "then");
+		const originalThen = Promise.prototype.then;
 		let attempt: ReturnType<typeof host.enqueue>;
 		try {
-			Object.defineProperty(Promise.prototype, "then", {
-				configurable: true,
-				value() {
-					throw Error("changed then");
-				},
+			Reflect.set(Promise.prototype, "then", () => {
+				throw Error("changed then");
 			});
 			attempt = host.enqueue(request());
 		} finally {
-			if (original !== undefined)
-				Object.defineProperty(Promise.prototype, "then", original);
+			Reflect.set(Promise.prototype, "then", originalThen);
 		}
 		/* oxlint-enable unicorn/no-thenable */
 		const result = await attempt;
