@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { isJsonObject, isJsonString } from "./json.js";
+
 export type WaspEnvScope = "server" | "client" | "general";
 
 export type WaspBindleKind = "container" | "bucket" | "external" | "env";
@@ -53,11 +55,11 @@ const RELATIVE_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/u;
 
 const DOTS_ONLY_SEGMENT = /^\.+$/u;
 
-export function isWaspEnvKey(value: unknown): value is WaspEnvKey {
-	return typeof value === "string" && ENV_KEY.test(value);
+export function isWaspEnvKey<T>(value: T): value is T & WaspEnvKey {
+	return isJsonString(value) && ENV_KEY.test(value);
 }
 
-export function parseWaspEnvKey(value: unknown, field = "envKey"): WaspEnvKey {
+export function parseWaspEnvKey<T>(value: T, field = "envKey"): WaspEnvKey {
 	if (!isWaspEnvKey(value)) {
 		throw new WaspInputRejectedError(
 			field,
@@ -67,8 +69,8 @@ export function parseWaspEnvKey(value: unknown, field = "envKey"): WaspEnvKey {
 	return value;
 }
 
-export function parseWaspRelativeRoot(value: unknown, field = "root"): string {
-	if (typeof value !== "string" || value.trim().length === 0) {
+export function parseWaspRelativeRoot<T>(value: T, field = "root"): string {
+	if (!isJsonString(value) || value.trim().length === 0) {
 		throw new WaspInputRejectedError(field, "expected a non-empty path");
 	}
 	const relative = value.trim().split(path.sep).join("/");
@@ -84,11 +86,11 @@ export function parseWaspRelativeRoot(value: unknown, field = "root"): string {
 	return relative;
 }
 
-export function parseWaspAppRoot(
-	repoRoot: unknown,
-	root: unknown,
+export function parseWaspAppRoot<Repo, Root>(
+	repoRoot: Repo,
+	root: Root,
 ): WaspAppRoot {
-	if (typeof repoRoot !== "string" || repoRoot.length === 0) {
+	if (!isJsonString(repoRoot) || repoRoot.length === 0) {
 		throw new WaspInputRejectedError("repoRoot", "expected a non-empty path");
 	}
 	const relative = parseWaspRelativeRoot(root);
@@ -103,11 +105,11 @@ export function parseWaspAppRoot(
 	return Object.freeze({ relative, absolute });
 }
 
-export function parseWaspEnvExample(
-	text: unknown,
+export function parseWaspEnvExample<T>(
+	text: T,
 	relativePath: ".env.server.example" | ".env.client.example",
 ): WaspEnvExampleFile {
-	if (typeof text !== "string") {
+	if (!isJsonString(text)) {
 		throw new WaspInputRejectedError(
 			relativePath,
 			"expected the file contents as text",
@@ -134,16 +136,16 @@ export function parseWaspEnvExample(
 	});
 }
 
-export function parseWaspWebAppMeta(
-	value: unknown,
+export function parseWaspWebAppMeta<T>(
+	value: T,
 ): { readonly framework: "wasp"; readonly root: string } | undefined {
-	if (typeof value !== "object" || value === null) return undefined;
-	const meta = value as { framework?: unknown; root?: unknown };
-	if (meta.framework !== "wasp") return undefined;
-	if (typeof meta.root !== "string" || meta.root.trim().length === 0) {
+	if (!isJsonObject(value)) return undefined;
+	const { framework, root } = value;
+	if (framework !== "wasp") return undefined;
+	if (!isJsonString(root) || root.trim().length === 0) {
 		return undefined;
 	}
-	const relative = meta.root.trim();
+	const relative = root.trim();
 	if (
 		!RELATIVE_PATH.test(relative) ||
 		relative.split("/").some((segment) => DOTS_ONLY_SEGMENT.test(segment))
@@ -153,22 +155,15 @@ export function parseWaspWebAppMeta(
 	return Object.freeze({ framework: "wasp", root: relative });
 }
 
-export function parseWaspWebAppAnnotation(
-	value: unknown,
+export function parseWaspWebAppAnnotation<T>(
+	value: T,
 ): WaspWebAppAnnotation | undefined {
-	if (typeof value !== "object" || value === null) return undefined;
-	const annotation = value as {
-		provider?: unknown;
-		option?: unknown;
-		config?: unknown;
-	};
-	if (annotation.provider !== "hobo" || annotation.option !== "webapp") {
+	if (!isJsonObject(value)) return undefined;
+	const { provider, option, config } = value;
+	if (provider !== "hobo" || option !== "webapp") {
 		return undefined;
 	}
-	const config = annotation.config;
-	if (typeof config !== "object" || config === null) return undefined;
-	if ((config as { framework?: unknown }).framework !== "wasp")
-		return undefined;
+	if (!isJsonObject(config) || config.framework !== "wasp") return undefined;
 	const meta = parseWaspWebAppMeta(config);
 	if (meta === undefined) {
 		throw new WaspInputRejectedError(

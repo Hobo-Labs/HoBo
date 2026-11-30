@@ -10,14 +10,12 @@ import {
 
 function host(options: { leaseTtlMs?: number; start?: string } = {}) {
 	const clock = createManualActorClock(options.start);
+	const { leaseTtlMs } = options;
 	return {
 		clock,
-		port: createInMemoryActorHost({
-			clock,
-			...(options.leaseTtlMs !== undefined
-				? { leaseTtlMs: options.leaseTtlMs }
-				: {}),
-		}),
+		port: createInMemoryActorHost(
+			leaseTtlMs === undefined ? { clock } : { clock, leaseTtlMs },
+		),
 	};
 }
 

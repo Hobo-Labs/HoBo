@@ -279,7 +279,7 @@ describe("fence tokens", () => {
 			fenceToken: 42,
 		});
 		expect(parsed.fenceToken).toBe(42n);
-		expect(typeof parsed.fenceToken).toBe("bigint");
+		expect(parsed.fenceToken).toEqual(expect.any(BigInt));
 	});
 
 	it("parses a decimal string fence token", () => {
