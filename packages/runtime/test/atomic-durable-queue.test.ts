@@ -1,9 +1,9 @@
 import { DURABLE_QUEUE_MAX_LIMITS, durableQueueOperation } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
+	type AtomicQueueStore,
 	createAtomicDurableQueue,
 	inspectAtomicDurableQueue,
-	type AtomicQueueStore,
 } from "../src/atomic-durable-queue.js";
 import {
 	ATOMIC_QUEUE_MAX_EVENTS,
