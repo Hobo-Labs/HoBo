@@ -5,9 +5,9 @@ import {
 	encodeAtomicQueueCheckpoint,
 } from "../src/atomic-queue-checkpoint.js";
 import {
+	type AtomicQueueRequest,
 	emptyAtomicQueueState,
 	transitionAtomicQueue,
-	type AtomicQueueRequest,
 } from "../src/atomic-queue-transition.js";
 
 const limits = {
