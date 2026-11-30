@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { parseStoredEnvelope } from "../../src/eventstore/parse.js";
+import type { JsonObject } from "../../src/json.js";
 
-const row = (overrides: Record<string, unknown> = {}) => ({
+const row = (overrides: JsonObject = {}) => ({
 	id: "01JQZX000000000000000EVT1",
 	type: "run.Started",
 	v: 1,

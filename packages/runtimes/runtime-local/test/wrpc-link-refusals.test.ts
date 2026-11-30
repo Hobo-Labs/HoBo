@@ -23,14 +23,11 @@ function layer(options: { maxInFlight?: number } = {}) {
 		store,
 		codec: createJsonWitCodec(),
 	});
-	return createWrpcLinkLayer({
-		transport,
-		compatibilityFloor: FLOOR,
-		store,
-		...(options.maxInFlight !== undefined
-			? { maxInFlight: options.maxInFlight }
-			: {}),
-	});
+	const linkOptions = { transport, compatibilityFloor: FLOOR, store };
+	const { maxInFlight } = options;
+	return createWrpcLinkLayer(
+		maxInFlight === undefined ? linkOptions : { ...linkOptions, maxInFlight },
+	);
 }
 
 const pin = (interfaceId: typeof KV, version = "0.2.0") => ({

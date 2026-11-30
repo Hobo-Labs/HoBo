@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { SqliteDriver, SqliteStatement } from "../src/driver.js";
+import type {
+	SqliteDriver,
+	SqliteRow,
+	SqliteStatement,
+} from "../src/driver.js";
 import {
 	assertIntegrity,
 	createMemoryNodeSqliteDriver,
@@ -11,10 +15,11 @@ import {
 	SCHEMA_VERSION,
 	StreamIntegrityError,
 } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 
 const NOW = "2026-08-08T00:00:00.000Z";
 
-function legacyEvent(overrides: Record<string, unknown> = {}) {
+function legacyEvent(overrides: JsonObject = {}) {
 	return {
 		stream_id: "s1",
 		seq: 1,
@@ -30,8 +35,8 @@ function legacyEvent(overrides: Record<string, unknown> = {}) {
 
 function stubDriver(
 	responses: {
-		get?: (sql: string) => Record<string, unknown> | undefined;
-		all?: (sql: string) => Record<string, unknown>[];
+		get?: (sql: string) => SqliteRow | undefined;
+		all?: (sql: string) => SqliteRow[];
 		onExec?: (sql: string) => void;
 	} = {},
 ): SqliteDriver {
