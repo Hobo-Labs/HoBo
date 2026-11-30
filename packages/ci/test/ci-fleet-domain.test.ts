@@ -18,7 +18,6 @@ import {
 	ConfigureStationBudget,
 	DispatchJob,
 	ExternalRunnerId,
-	StationCapacityView,
 	JobDispatch,
 	JobDispatchCompleted,
 	JobDispatchExpired,
@@ -49,6 +48,7 @@ import {
 	SlotId,
 	StartBindingConflict,
 	StationBudgetConfigured,
+	StationCapacityView,
 	StationFleet,
 	StationId,
 } from "../src/domain/index.js";

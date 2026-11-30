@@ -152,7 +152,9 @@ describe("@hobo/ci/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () =>
 					const receipt = yield* client.RegisterRunnerPool(stationId, {
 						spec: LOCAL_POOL,
 					});
-					yield* client.StationCapacityView.get(stationId, { atLeast: receipt });
+					yield* client.StationCapacityView.get(stationId, {
+						atLeast: receipt,
+					});
 				}).pipe(Effect.scoped, Effect.provide(FirstWorld)),
 			);
 		} finally {
