@@ -1093,6 +1093,27 @@ test("a main-gate betterleaks hang-contract edit selects its regression test", (
 	}
 });
 
+const isRunnerSpendGuard = (check: {
+	command: string;
+	args: readonly string[];
+}) =>
+	check.command === "node" &&
+	check.args.includes("scripts/test/runner-integrations-enabled.test.ts");
+
+test("a routing policy or router edit selects the enabled-integration and prepaid-spend guard", () => {
+	for (const file of [
+		".hobo/ci.json",
+		"scripts/ci/route-runner.mts",
+		"scripts/ci/runner-routing.mts",
+		"scripts/test/runner-integrations-enabled.test.ts",
+	]) {
+		assert.ok(plan([file]).checks.some(isRunnerSpendGuard), file);
+	}
+	assert.ok(
+		!plan(["packages/core/src/index.ts"]).checks.some(isRunnerSpendGuard),
+	);
+});
+
 test("unrelated changes do not select the betterleaks hang-contract test", () => {
 	assert.ok(
 		!plan(["packages/core/src/index.ts"]).checks.some(

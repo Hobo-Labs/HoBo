@@ -5,10 +5,12 @@ import { parseCiRunnerIntegrations } from "../src/project-config.js";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import {
 	buildRunnerIntegration,
+	disabledRunnerIntegrations,
 	looksLikeSecret,
 	RUNNER_PROVIDER_PROFILES,
 	RunnerIntegrationSchema,
 	redactSecrets,
+	undeclaredRunnerProviders,
 } from "../src/runner-integrations.js";
 
 // Runtime-only synthetic credentials; never persisted.
@@ -102,6 +104,16 @@ describe("runner integrations", () => {
 		expect(CiProjectDocumentSchema.safeParse(JSON.parse(json)).success).toBe(
 			true,
 		);
+		const committed = parseCiRunnerIntegrations(json);
+		expect(disabledRunnerIntegrations(committed)).toEqual([]);
+		expect(undeclaredRunnerProviders(committed)).toEqual([]);
+		const disabled = JSON.parse(json);
+		disabled.integrations[1].enabled = false;
+		expect(
+			disabledRunnerIntegrations(
+				parseCiRunnerIntegrations(JSON.stringify(disabled)),
+			),
+		).toEqual(["depot"]);
 		const withSecret = JSON.parse(json);
 		withSecret.integrations[0].organization = token("ghp_");
 		expect(() => parseCiRunnerIntegrations(JSON.stringify(withSecret))).toThrow(

@@ -187,7 +187,10 @@ export async function planRunnerVerification(input: {
 	)
 		return {
 			kind: "runner",
-			tier: slip.decision.tier === "agent37" ? "overflow" : slip.decision.tier,
+			tier:
+				slip.decision.tier === "agent37" || slip.decision.tier === "external"
+					? "overflow"
+					: slip.decision.tier,
 			runner: slip.decision.runner,
 		};
 	if (!Number.isFinite(input.nowMs))

@@ -30,6 +30,39 @@ There is no verdict fetch from the route job, and no repository variable,
 input or environment variable carries routing. The slip carries no slot
 count, so shard planning reads none from it.
 
+## Capacity order for batches
+
+Merge groups of `hobo-ci.yml` and `release-hobo.yml`, and same-repository pull
+request batches that find GitHub-hosted runners saturated, take the first rung
+with idle capacity:
+
+1. `hobo-trunk` (merge groups; pull requests only with `runnerRouting.box.trunkLend`).
+2. `hobo`, when an online runner is idle on the runner page or the queue shows
+   it picking jobs up, and the pool is not saturated.
+3. The enabled external capacity in `.hobo/ci.json`
+   (`runnerRouting.externalPools` and every `integrations` entry), the one with
+   the most idle runners first, then the one with the most prepaid minutes left.
+4. `ubuntu-24.04`, after the repository is verified public.
+
+A fork never receives a fleet or external label.
+
+The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
+`scripts/ci/route-runner.mts` records how each provider is paid:
+
+| Provider | Paid by | Eligible when |
+|---|---|---|
+| `agent37` | prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
+| `jog` | prepaid credits | as above, on private repositories only |
+| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | a balance reader reports at least one prepaid or included minute left, read within three hours |
+
+The balance reader (`PrepaidObserver`) is installed by a trusted host. The
+standalone action has none, so metered providers are skipped with a
+`hobo-ci-prepaid-refusal` warning that names the provider and why
+(`unverified`, `exhausted`, `stale`, `observer-failed`, `public-repository`).
+A Boat dispatch (`route: boat`) needs the same verified balance.
+`scripts/test/runner-integrations-enabled.test.ts` keeps every committed
+integration enabled.
+
 ## Nothing installed
 
 The script runs from a sparse checkout with Node only. It imports

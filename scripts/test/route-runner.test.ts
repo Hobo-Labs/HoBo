@@ -27,6 +27,8 @@ import {
 	DEFAULT_MAX_WAIT_SECONDS,
 	DEFAULT_RUNNER_LABELS,
 	DEFAULT_TRUNK_LEND,
+	type ExternalCandidate,
+	externalCandidates,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -45,17 +47,21 @@ import {
 	mergeGroupTrunkHasIdleCapacity,
 	NO_ROUTING_SLIP,
 	observeQueue,
+	PREPAID_EVIDENCE_MAX_AGE_MS,
 	PROBE_POLL_SECONDS,
 	PROBE_WAIT_SECONDS,
 	PROBE_WORKFLOW_PATH,
 	type PrBatchCapacityVerifier,
+	type PrepaidObserver,
 	parseNodeCpuPercent,
 	parseRouteArgs,
 	parseRouteMode,
+	prepaidVerdict,
 	probeRunIds,
 	type QueueView,
 	RECENT_PICKUP_SECONDS,
 	type RouteDecision,
+	rankExternalCapacity,
 	refusingJobs,
 	routeAnnotation,
 	routeClass,
@@ -629,9 +635,11 @@ describe("the routing slip", () => {
 		// A GitHub API that never answers: only the read's own limit ends the wait.
 		const hanging: typeof fetch = (_url, init) =>
 			new Promise((_resolve, reject) => {
-				init?.signal?.addEventListener("abort", () =>
-					reject(init.signal?.reason),
-				);
+				const heldOpen = setInterval(() => {}, 1_000);
+				init?.signal?.addEventListener("abort", () => {
+					clearInterval(heldOpen);
+					reject(init.signal?.reason);
+				});
 			});
 		const startedMs = performance.now();
 		const reading = await askSlip({
@@ -1346,10 +1354,16 @@ describe("the script as a whole", () => {
 						routingConfig: COMMITTED,
 						fetch: async () =>
 							assert.fail("a pinned Boat route must not read the slip"),
+						now: () => SLIP_NOW,
+						observePrepaid: async (candidate) => {
+							assert.equal(candidate.provider, "boat");
+							return { minutesRemaining: 30, observedAtMs: SLIP_NOW };
+						},
 					},
 				),
 			);
 			assert.equal(decision.tier, "boat");
+			assert.match(decision.reason, /30 prepaid minute/u);
 			assert.match(
 				readFileSync(output, "utf8"),
 				/runner=boat\ntier=boat\nshard_runner=boat\n/u,
@@ -1357,6 +1371,32 @@ describe("the script as a whole", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("refuses a Boat dispatch whose prepaid credit is unverified or spent", async () => {
+		const dispatch = (observePrepaid?: PrepaidObserver) =>
+			main(
+				["--route", "boat"],
+				{ GITHUB_EVENT_NAME: "workflow_dispatch" },
+				{
+					routingConfig: COMMITTED,
+					fetch: async () =>
+						assert.fail("a pinned Boat route must not read the slip"),
+					now: () => SLIP_NOW,
+					observePrepaid,
+				},
+			);
+		await assert.rejects(dispatch(), /prepaid Boat credit \(unverified\)/u);
+		await assert.rejects(
+			dispatch(async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW })),
+			/prepaid Boat credit \(exhausted\)/u,
+		);
+		await assert.rejects(
+			dispatch(async () => {
+				throw new Error("billing API down");
+			}),
+			/prepaid Boat credit \(observer-failed\)/u,
+		);
 	});
 
 	it("uses GitHub-hosted, and says why, when there is no slip and the queue cannot be read", async () => {
@@ -2374,7 +2414,99 @@ describe("the script reading the slip", () => {
 		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, false);
 	});
 
-	it("keeps an automatic merge-group release on verified public compute", async () => {
+	const mergeGroupLadder = (
+		answer: (path: string) => JsonValue,
+		observePrepaid?: PrepaidObserver,
+	) =>
+		printedBy(() =>
+			main(
+				[],
+				{
+					...mergeGroupCi,
+					GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+					GITHUB_RUN_ID: "50",
+					GITHUB_API_URL: "https://api.github.com",
+				},
+				{
+					routingConfig: COMMITTED,
+					eventPayload: SAME_REPOSITORY_PULL,
+					fetch: async (url) =>
+						publicRepoRead(url) ??
+						Response.json(
+							answer(String(url).replace("https://api.github.com", "")),
+						),
+					now: () => SLIP_NOW,
+					observePrepaid,
+				},
+			),
+		);
+
+	it("routes a merge group to the hobo pool when the trunk is not taking jobs", async () => {
+		const { decision } = await mergeGroupLadder(
+			observed([...saturatedHostedQueue(), pickup("hobo")]),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["fleet", "hobo", "none"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
+		);
+	});
+
+	it("routes a merge group to idle prepaid external capacity before GitHub-hosted", async () => {
+		const asked: string[] = [];
+		const { decision } = await mergeGroupLadder(
+			observed([...saturatedHostedQueue(), pickup("boat")]),
+			async (candidate) => {
+				asked.push(candidate.label);
+				return { minutesRemaining: 45, observedAtMs: SLIP_NOW - 60_000 };
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["boat", "boat", "queue"],
+		);
+		assert.deepEqual(asked, ["boat"]);
+		assert.match(decision.reason, /45 prepaid minute\(s\) remain at boat/u);
+	});
+
+	it("keeps a merge group off metered external capacity whose prepaid balance is unverified, spent or stale", async () => {
+		for (const [observePrepaid, why] of [
+			[undefined, "unverified"],
+			[
+				async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW }),
+				"exhausted",
+			],
+			[
+				async () => ({
+					minutesRemaining: 500,
+					observedAtMs: SLIP_NOW - PREPAID_EVIDENCE_MAX_AGE_MS - 1,
+				}),
+				"stale",
+			],
+		] as const) {
+			const { decision, lines } = await mergeGroupLadder(
+				observed([...saturatedHostedQueue(), pickup("boat")]),
+				observePrepaid,
+			);
+			assert.deepEqual(
+				[decision.tier, decision.runner, decision.refusedBy],
+				["github", "ubuntu-24.04", "queue"],
+			);
+			assert.ok(
+				lines.some(
+					(line) =>
+						line.startsWith("::warning title=hobo-ci-prepaid-refusal::") &&
+						line.includes(`"why":"${why}"`),
+				),
+				lines.join("\n"),
+			);
+		}
+	});
+
+	it("keeps an automatic merge-group release on verified public compute when its queue cannot be read", async () => {
 		const { decision } = await printedBy(() =>
 			main(
 				[],
@@ -2396,13 +2528,13 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["github", "ubuntu-24.04", "none"],
+			["github", "ubuntu-24.04", "queue"],
 		);
 		assert.match(
 			decision.reason,
 			/public standard-runner compute was verified/u,
 		);
-		assert.deepEqual(decision.slip, { kind: "unasked", why: "batch" });
+		assert.deepEqual(decision.slip, { kind: "unasked", why: "merge-group" });
 	});
 
 	it("falls back to GitHub-hosted instead of choosing trunk without recent pickup", async () => {
@@ -3555,7 +3687,7 @@ describe("hobo pool saturation overflow", () => {
 			),
 			lines.join("\n"),
 		);
-		assert.equal(runnerPageReads, 1);
+		assert.equal(runnerPageReads, 2);
 	});
 
 	it("keeps a saturated same-repository PR batch on GitHub-hosted without an idle target fleet runner", async () => {
@@ -4468,5 +4600,135 @@ describe("the workflows that route", () => {
 				path,
 			);
 		assert.match(action, /scripts\/ci\/route-runner\.mts/);
+	});
+});
+
+describe("prepaid-only external capacity", () => {
+	const config = readFileSync(
+		new URL("../../.hobo/ci.json", import.meta.url),
+		"utf8",
+	);
+	const candidate = (provider: string, label: string): ExternalCandidate => {
+		const found = externalCandidates(
+			config,
+			routeSettings(undefined).externalPools,
+		)
+			.concat(
+				externalCandidates(
+					config,
+					JSON.parse(config).runnerRouting.externalPools,
+				),
+			)
+			.find((entry) => entry.provider === provider && entry.label === label);
+		assert.ok(found, `${provider} ${label}`);
+		return found;
+	};
+
+	it("offers every enabled pool and integration in committed order", () => {
+		const parsed = JSON.parse(config);
+		assert.deepEqual(
+			externalCandidates(config, parsed.runnerRouting.externalPools).map(
+				(entry) => [entry.provider, entry.label, entry.basis],
+			),
+			[
+				["agent37", "hobo-agent37", "prepaid-wallet"],
+				["blacksmith", "blacksmith-2vcpu-ubuntu-2404", "metered"],
+				["depot", "depot-ubuntu-24.04", "metered"],
+				["jog", "jog", "prepaid-wallet"],
+				["boat", "boat", "metered"],
+			],
+		);
+		parsed.integrations[0].enabled = false;
+		assert.ok(
+			!externalCandidates(JSON.stringify(parsed), []).some(
+				(entry) => entry.provider === "blacksmith",
+			),
+		);
+	});
+
+	it("spends only verified prepaid credit or a prepaid wallet", async () => {
+		const now = () => 1_000_000_000;
+		const blacksmith = candidate("blacksmith", "blacksmith-2vcpu-ubuntu-2404");
+		const fresh = async () => ({ minutesRemaining: 10, observedAtMs: now() });
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: fresh,
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: 10 },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, { now, publicRepository: true }),
+			{ eligible: false, why: "unverified" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 0, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "exhausted" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 5, observedAtMs: now() + 1 }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "stale" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 1.5, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "observer-failed" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("agent37", "hobo-agent37"), {
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: undefined },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("agent37", "hobo-agent37"), {
+				observe: async () => ({ minutesRemaining: 0, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "exhausted" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("jog", "jog"), {
+				observe: fresh,
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "public-repository" },
+		);
+	});
+
+	it("spreads work to the pool with the most idle runners, then the most prepaid minutes", () => {
+		const boat = candidate("boat", "boat");
+		const depot = candidate("depot", "depot-ubuntu-24.04");
+		const agent37 = candidate("agent37", "hobo-agent37");
+		assert.deepEqual(
+			rankExternalCapacity([
+				{ candidate: agent37, idleRunners: 1, minutesRemaining: undefined },
+				{ candidate: boat, idleRunners: 3, minutesRemaining: 10 },
+				{ candidate: depot, idleRunners: 3, minutesRemaining: 900 },
+			]).map((entry) => entry.candidate.provider),
+			["depot", "boat", "agent37"],
+		);
+		assert.deepEqual(
+			rankExternalCapacity([
+				{ candidate: boat, idleRunners: 1, minutesRemaining: 10 },
+				{ candidate: depot, idleRunners: 1, minutesRemaining: 10 },
+			]).map((entry) => entry.candidate.provider),
+			["boat", "depot"],
+		);
 	});
 });
