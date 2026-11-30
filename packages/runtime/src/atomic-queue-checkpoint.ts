@@ -3,8 +3,8 @@ import {
 	base64,
 	bytes,
 	decodeEvent,
-	encodeEvent,
 	encodedLimits,
+	encodeEvent,
 	parseVector,
 	serializeVector,
 	tuple,
@@ -16,9 +16,9 @@ import {
 	type AtomicQueueReceipt,
 	type AtomicQueueRequest,
 	type AtomicQueueState,
-	type QueueResult,
 	fingerprint,
 	messageSignature,
+	type QueueResult,
 } from "./atomic-queue-transition.js";
 import {
 	parseQueueEnqueue,
@@ -258,7 +258,7 @@ function validateReceipt(
 			!("idempotencyKey" in value) ||
 			"body" in value
 		)
-			return invalid();
+			invalid();
 		const message = matchMessage(value.messageId, messages);
 		if (
 			value.idempotencyKey !== message.idempotencyKey ||
@@ -268,17 +268,17 @@ function validateReceipt(
 		return;
 	}
 	if (request.kind === "dequeue") {
-		if (!isArray(value)) return invalid();
+		if (!isArray(value)) invalid();
 		for (let index = 0; index < value.length; index++)
 			validateDelivery(value[index], messages, nextLease);
 		return;
 	}
 	if (request.kind === "extendLease") {
-		if (!("body" in value)) return invalid();
+		if (!("body" in value)) invalid();
 		validateDelivery(value, messages, nextLease);
 		return;
 	}
-	if (!("messageId" in value) || !("leaseId" in value)) return invalid();
+	if (!("messageId" in value) || !("leaseId" in value)) invalid();
 	matchMessage(value.messageId, messages);
 	validateLease(value.leaseId, nextLease);
 }

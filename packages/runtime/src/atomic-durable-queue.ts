@@ -11,18 +11,18 @@ import {
 } from "./atomic-queue-checkpoint.js";
 import {
 	ATOMIC_QUEUE_MAX_EVENTS,
+	type AtomicQueueCheckpointRef,
+	type AtomicQueueEvent,
 	decodeAtomicQueueLog,
 	encodeAtomicQueueLog,
 	serializeVector,
-	type AtomicQueueEvent,
-	type AtomicQueueCheckpointRef,
 } from "./atomic-queue-log.js";
 import {
+	type AtomicQueueRequest,
+	type AtomicQueueState,
+	type AtomicQueueTransition,
 	emptyAtomicQueueState,
 	transitionAtomicQueue,
-	type AtomicQueueRequest,
-	type AtomicQueueTransition,
-	type AtomicQueueState,
 } from "./atomic-queue-transition.js";
 import {
 	parseQueueDequeue,
