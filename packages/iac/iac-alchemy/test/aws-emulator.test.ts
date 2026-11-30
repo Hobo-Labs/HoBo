@@ -37,14 +37,14 @@ import { startAwsHttpServer } from "../src/aws-http-server.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import {
-	awsDynamoDurableQueueMappers,
-	withAwsDynamoDurableQueue,
-} from "../src/aws-queue-mapper.js";
-import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
 import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
+import {
+	awsDynamoDurableQueueMappers,
+	withAwsDynamoDurableQueue,
+} from "../src/aws-queue-mapper.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
 import {
