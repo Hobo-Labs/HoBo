@@ -1,11 +1,11 @@
 import { types } from "node:util";
 import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
-import { createAwsRuntimeBoundary } from "./aws-runtime-boundary.js";
 import {
+	type AwsKvGrant,
 	createAwsDynamoKvStore,
 	inspectAwsDynamoKvStore,
-	type AwsKvGrant,
 } from "./aws-kv.js";
+import { createAwsRuntimeBoundary } from "./aws-runtime-boundary.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 const apply = Reflect.apply;
