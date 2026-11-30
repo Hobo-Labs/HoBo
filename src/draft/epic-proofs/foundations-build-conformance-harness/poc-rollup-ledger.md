@@ -24,3 +24,14 @@
 |---|---|---|
 | `src/draft/technical-proofs/slsa-provenance-certification-contract` | final validated leaf hardening | Build provenance and conformance evidence unchanged. |
 | `src/draft/technical-proofs/hobo-wit-toolchain-contract` | generator tests get a 30 s timeout (CI runner load) | WIT toolchain evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/technical-proofs/component-host-conformance-suite` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-componentize-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-core-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-wit-toolchain-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/signed-artifact-publish-install-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/slsa-provenance-certification-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
