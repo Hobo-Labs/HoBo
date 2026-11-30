@@ -65,11 +65,25 @@ mise_trust_hobo_root() {
 	fi
 }
 
+mise_install_tools_with_retry() {
+	local attempt=1 attempts="${MISE_TOOLS_INSTALL_ATTEMPTS:-3}" delay="${MISE_TOOLS_INSTALL_RETRY_DELAY:-5}"
+	until hobo_mise install; do
+		if ((attempt >= attempts)); then
+			echo "mise: tool install failed after ${attempts} attempts" >&2
+			return 1
+		fi
+		echo "mise: tool install attempt ${attempt} failed (lockfile URL probe); retrying the tools that did not install in ${delay}s" >&2
+		sleep "$delay"
+		attempt=$((attempt + 1))
+		delay=$((delay * 2))
+	done
+}
+
 mise_install_project_tools() {
 	local root="${1:-.}"
 	(
 		cd "$root"
 		mise_trust_hobo_root "$root"
-		hobo_mise install
+		mise_install_tools_with_retry
 	)
 }

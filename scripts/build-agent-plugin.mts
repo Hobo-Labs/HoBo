@@ -270,7 +270,7 @@ export async function buildAgentPlugin(
 				"plugins/hobo/src/bitwarden-sdk-napi.mts",
 			),
 		},
-		external: ["typescript"],
+		external: ["typescript", "@effect/platform-bun/*", "react-devtools-core"],
 		banner: {
 			js: 'import { createRequire as __hoboCreateRequire } from "node:module";const require = __hoboCreateRequire(import.meta.url);',
 		},
