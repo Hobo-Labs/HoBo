@@ -1,17 +1,53 @@
-export function isRecursiveSubset(
-	expected: unknown,
-	actual: unknown,
+const tagOf = Object.prototype.toString;
+
+interface ComparedRecord {
+	readonly [key: string]: ComparedValue;
+}
+
+type ComparedValue =
+	| string
+	| number
+	| boolean
+	| bigint
+	| symbol
+	| null
+	| undefined
+	| ((...args: never[]) => void)
+	| readonly ComparedValue[]
+	| ComparedRecord;
+
+function isComparedRecord<T>(value: T): value is T & ComparedRecord {
+	return (
+		Object(value) === value &&
+		!Array.isArray(value) &&
+		!(value instanceof Function)
+	);
+}
+
+function strictlyEqual<Value>(left: Value, right: Value): boolean {
+	return left === right;
+}
+
+function runtimeKind<T>(value: T): string {
+	if (value instanceof Function) return "function";
+	if (Object(value) === value) return "object";
+	return tagOf.call(value);
+}
+
+export function isRecursiveSubset<Expected, Actual>(
+	expected: Expected,
+	actual: Actual,
 	path = "$",
 ): boolean {
-	if (expected === actual) {
+	if (strictlyEqual<Expected | Actual>(expected, actual)) {
 		return true;
 	}
 
 	if (expected === null || expected === undefined) {
-		return expected === actual;
+		return false;
 	}
 
-	if (typeof expected !== typeof actual) {
+	if (runtimeKind(expected) !== runtimeKind(actual)) {
 		return false;
 	}
 
@@ -24,63 +60,37 @@ export function isRecursiveSubset(
 		);
 	}
 
-	if (typeof expected === "object" && expected !== null) {
-		if (
-			typeof actual !== "object" ||
-			actual === null ||
-			Array.isArray(actual)
-		) {
+	if (isComparedRecord(expected)) {
+		if (!isComparedRecord(actual)) {
 			return false;
 		}
-		const expectedRecord = expected as Record<string, unknown>;
-		const actualRecord = actual as Record<string, unknown>;
-		return Object.keys(expectedRecord).every((key) =>
-			isRecursiveSubset(
-				expectedRecord[key],
-				actualRecord[key],
-				`${path}.${key}`,
-			),
+		return Object.keys(expected).every((key) =>
+			isRecursiveSubset(expected[key], actual[key], `${path}.${key}`),
 		);
 	}
 
 	return false;
 }
 
-export function subsetMismatchPath(
-	expected: unknown,
-	actual: unknown,
+export function subsetMismatchPath<Expected, Actual>(
+	expected: Expected,
+	actual: Actual,
 	path = "$",
 ): string | undefined {
 	if (isRecursiveSubset(expected, actual, path)) {
 		return undefined;
 	}
 
-	if (
-		expected === null ||
-		expected === undefined ||
-		typeof expected !== "object" ||
-		Array.isArray(expected)
-	) {
+	if (!isComparedRecord(expected) || !isComparedRecord(actual)) {
 		return path;
 	}
 
-	if (typeof actual !== "object" || actual === null || Array.isArray(actual)) {
-		return path;
-	}
-
-	const expectedRecord = expected as Record<string, unknown>;
-	const actualRecord = actual as Record<string, unknown>;
-
-	for (const key of Object.keys(expectedRecord)) {
+	for (const key of Object.keys(expected)) {
 		const childPath = `${path}.${key}`;
-		if (!(key in actualRecord)) {
+		if (!(key in actual)) {
 			return childPath;
 		}
-		const nested = subsetMismatchPath(
-			expectedRecord[key],
-			actualRecord[key],
-			childPath,
-		);
+		const nested = subsetMismatchPath(expected[key], actual[key], childPath);
 		if (nested) {
 			return nested;
 		}

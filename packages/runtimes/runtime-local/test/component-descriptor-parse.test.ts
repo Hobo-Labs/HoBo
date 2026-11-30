@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ComponentHostError } from "../src/errors.js";
+import type { JsonObject } from "../src/json.js";
 import {
 	isInterfaceId,
 	parseComponentDescriptor,
@@ -134,7 +135,7 @@ describe("a provider descriptor", () => {
 });
 
 describe("a link request", () => {
-	const request = (overrides: Record<string, unknown> = {}) => ({
+	const request = (overrides: JsonObject = {}) => ({
 		componentId: "api",
 		importInterface: KV,
 		providerId: "kv",
