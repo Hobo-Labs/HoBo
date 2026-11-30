@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import {
 	parseQueueDequeue,
 	parseQueueEnqueue,
-	parseQueueSettlement,
 	parseQueueProviderOutcome,
+	parseQueueSettlement,
 } from "../src/durable-queue-boundary.js";
 
 const limits = {
@@ -17,21 +17,22 @@ const limits = {
 	leaseMs: 100,
 };
 const op = { id: "v1.1234.abcdefghijklmnop", expiresAtMs: 1234n };
-const request = () => ({
+const request = (attribute = { key: "k", value: "v" }) => ({
 	operation: op,
 	message: {
 		idempotencyKey: "job",
 		body: new Uint8Array([1, 2]),
-		attributes: [{ key: "k", value: "v" }],
+		attributes: [attribute],
 	},
 });
 
 describe("durable queue component boundary", () => {
 	it("copies accepted request data before the caller can mutate it", () => {
-		const input = request();
+		const attribute = { key: "k", value: "v" };
+		const input = request(attribute);
 		const result = parseQueueEnqueue(input, limits);
 		input.message.body[0] = 9;
-		input.message.attributes[0]!.value = "changed";
+		attribute.value = "changed";
 		expect([...result.message.body]).toEqual([1, 2]);
 		expect(result.message.attributes).toEqual([{ key: "k", value: "v" }]);
 		expect(result.operation).toEqual({ id: op.id, expiresAtMs: 1234 });
