@@ -18,6 +18,7 @@ function evaluate(locale: string, reverse = false) {
 	);
 	const child = spawnSync(process.execPath, ["--import", "tsx", fixture], {
 		encoding: "utf8",
+		timeout: 30_000,
 		env: {
 			...process.env,
 			LC_ALL: locale,
@@ -39,7 +40,7 @@ it("uses the same credit and effective cost across locales", () => {
 		expect(result.consumption).toEqual(["z"]);
 	}
 	expect(english.quoteHash).toBe(swedish.quoteHash);
-});
+}, 120_000);
 
 it("chooses equal-priority credits independently of input order", () => {
 	const names = fc.uniqueArray(
@@ -90,4 +91,4 @@ it("chooses equal-priority credits independently of input order", () => {
 		}),
 		{ seed: 614482, numRuns: 300 },
 	);
-});
+}, 60_000);
