@@ -146,7 +146,20 @@ describe("static AWS queue schedules", () => {
 	it.each([
 		"",
 		"\u0000",
+		"\u0008",
+		"\u000b",
+		"\u000c",
+		"\u000e",
+		"\u001f",
 		"\ud800",
+		"\udbff",
+		"\udc00",
+		"\udfff",
+		"a\ud800",
+		"\ud800a",
+		"\udc00\ud800",
+		"￾",
+		"￿",
 		"<aws.scheduler.scheduled-time>",
 		"a".repeat(65_537),
 	])("rejects invalid queue message bodies", (input) => {
@@ -155,6 +168,21 @@ describe("static AWS queue schedules", () => {
 				tick: { roleArn, input },
 			}),
 		).toThrow();
+	});
+
+	it.each([
+		"\t\n\r",
+		" ~\u007f",
+		" �",
+		"𐀀",
+		"􏿿",
+		"tick 😀",
+	])("accepts well-formed queue message bodies", (input) => {
+		expect(() =>
+			awsStaticScheduleMappers(awsBindleMappers(), {
+				tick: { roleArn, input },
+			}),
+		).not.toThrow();
 	});
 
 	it("rejects accessor-backed configuration without invoking it", () => {
