@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
 	parseQueueDequeue,
 	parseQueueEnqueue,
-	parseQueueSettlement,
 	parseQueueProviderOutcome,
+	parseQueueSettlement,
 } from "../src/durable-queue-boundary.js";
 
 const limits = {
