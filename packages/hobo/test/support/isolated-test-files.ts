@@ -18,6 +18,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/mcp-owner-detached.test.ts",
 	"test/mcp-owner-portability.test.ts",
 	"test/mcp-owner-session.test.ts",
+	"test/mcp-serve-store-choice.test.ts",
 	"test/owner-write-guard-portability.test.ts",
 	"test/owner-write-guard.test.ts",
 	"test/pinned-git-source.test.ts",

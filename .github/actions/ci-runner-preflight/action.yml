@@ -75,6 +75,7 @@ runs:
       shell: bash
       env:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
     - name: Stop when the merge group left the queue
       if: github.event_name == 'merge_group'
