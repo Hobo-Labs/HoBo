@@ -80,3 +80,35 @@ nothing that validated before stops validating.
 | `src/draft/technical-proofs/sre-diagnose-projection-contract` | final validated leaf hardening | SRE diagnosis evidence unchanged. |
 | `src/draft/technical-proofs/sre-mttd-mttr-postmortem-contract` | final validated leaf hardening | Incident postmortem evidence unchanged. |
 | `src/draft/technical-proofs/sre-operator-skeleton-contract` | final validated leaf hardening | Operator workflow evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/exp-proofs/dx/sre-drift-remediation-journey-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/alertmanager-routing-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/autonomous-drift-remediation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/chaos-experiment-orchestration-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/crew-event-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/delivery-orchestrator-skeleton-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/disaster-recovery-failover-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/dr-failover-integrity-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/endpoint-monitor-operator-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/failure-taxonomy-safe-fix-classifier` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/gated-autonomous-remediation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-remediation-action-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/human-operator-console-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/incident-aggregate-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/on-call-escalation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/operator-integration-ports-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/policy-engine-port-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/policy-gated-flag-flips-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/remediation-safety-gate-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/runaway-remediation-guard-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/runbook-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/runbook-execution-engine-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/slo-as-code-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sre-decision-tree-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sre-diagnose-projection-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sre-mttd-mttr-postmortem-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sre-operator-skeleton-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
