@@ -146,13 +146,13 @@ function scope(
 }
 
 describe("the scripts lane is a pull-request gate", () => {
-	it("runs pnpm run test:scripts on the routed runner for pull requests and on GitHub-hosted ubuntu-24.04 for merge groups", () => {
+	it("runs pnpm run test:scripts on the routed runner for pull requests and on the auxiliary runner or GitHub-hosted fallback for merge groups", () => {
 		assert.equal(scripts.name, "Scripts tests");
 		assert.ok(scripts.needs.includes("route"));
 		assert.ok(scripts.needs.includes("ci-runner-image"));
 		assert.equal(
 			scripts.runsOn,
-			`\${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (${ROUTED.slice(4, -3)}) }}`,
+			`\${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (${ROUTED.slice(4, -3)}) }}`,
 		);
 		assert.match(scripts.if, /!cancelled\(\)/u);
 		assert.match(scripts.if, /github\.event_name == 'pull_request'/u);
@@ -171,6 +171,23 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(preflight >= 0, "the job runs ci-runner-preflight");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
+	});
+
+	it("runs the queue lanes on a focused Boat dispatch", () => {
+		const probe = /inputs\.route == 'boat' && inputs\.boat_queue_probe/u;
+		assert.match(job("pr_gate_plan").if, probe);
+		assert.match(scripts.if, probe);
+		for (const id of [
+			"ci-runner-image",
+			"data-live",
+			"main-gate-plan",
+			"main_gate_finish",
+		]) {
+			assert.match(
+				job(id).if,
+				/!\(inputs\.route == 'boat' && inputs\.boat_queue_probe\)/u,
+			);
+		}
 	});
 
 	it("runs all scripts test files once across the required matrix", () => {

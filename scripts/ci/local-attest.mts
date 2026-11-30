@@ -986,6 +986,10 @@ export function localContext(state: {
 		event === when ? value : "";
 	return (path) => {
 		if (path === "github.event_name") return event;
+		if (path === "inputs.route") return "";
+		if (path === "inputs.boat_queue_probe") return false;
+		if (path === "needs.route.outputs.tier") return "local";
+		if (path === "needs.route.outputs.merge-group-aux-runner") return "";
 		if (path === "github.sha") return target.mergeCommit;
 		if (path === "github.base_ref")
 			return eventValue("pull_request", target.baseBranch);
