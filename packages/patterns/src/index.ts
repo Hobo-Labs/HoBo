@@ -32,7 +32,11 @@ export {
 	encodePatternDocument,
 	encodeVectorBlob,
 } from "./encode.js";
-export { type DenseEncoderPort, rejectModel2Vec } from "./model2vec-port.js";
+export {
+	type DenseEncoderPort,
+	type Model2VecRejection,
+	rejectModel2Vec,
+} from "./model2vec-port.js";
 export {
 	canonicalJson,
 	type ParsedApplicationRequest,
