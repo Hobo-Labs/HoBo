@@ -8,6 +8,11 @@ import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "../src/eventstore/eventstore.js";
+import type { JsonValue } from "../src/json.js";
+
+interface AppendOverrides {
+	readonly [field: string]: JsonValue | undefined;
+}
 
 const dirs: string[] = [];
 
@@ -26,10 +31,7 @@ function store(options: { partitionId?: string } = {}) {
 	});
 }
 
-const appendAt = (
-	expectedSeq: number,
-	overrides: Record<string, unknown> = {},
-) =>
+const appendAt = (expectedSeq: number, overrides: AppendOverrides = {}) =>
 	({
 		expectedSeq,
 		actor: { kind: "user", id: "local-developer" },
@@ -37,7 +39,7 @@ const appendAt = (
 		...overrides,
 	}) as never;
 
-const event = (type = "thing.Happened", data: unknown = { a: 1 }) =>
+const event = (type = "thing.Happened", data: JsonValue = { a: 1 }) =>
 	({
 		type,
 		data,

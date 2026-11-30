@@ -3,13 +3,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { digest, normalizeText } from "../codegen/text.js";
-import type { JsonObject } from "../json.js";
 import {
 	type AgentDocsArtifact,
 	type GenerateAgentDocsInput,
 	generateAgentDocs,
 } from "./generate.js";
-
 
 export type AgentDocsDriftStatus = "missing" | "changed" | "extra";
 
@@ -20,11 +18,15 @@ export interface AgentDocsDriftEntry {
 	readonly actualDigest?: string;
 }
 
+export interface AgentDocsErrorDetail {
+	readonly drift?: readonly AgentDocsDriftEntry[];
+}
+
 export class AgentDocsError extends Error {
 	constructor(
 		readonly code: string,
 		message: string,
-		readonly detail: Readonly<Record<string, unknown>> = {},
+		readonly detail: AgentDocsErrorDetail = {},
 	) {
 		super(message);
 		this.name = "AgentDocsError";
