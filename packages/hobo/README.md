@@ -1058,6 +1058,8 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 
+`@hobo/hobo` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/hobo` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
+
 `src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity/domain` + `@hobo/identity/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
