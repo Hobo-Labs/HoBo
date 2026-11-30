@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createOciRuntimeHost, ensureOciRuntime } from "../src/host.js";
+import {
+	createOciRuntimeHost,
+	ensureOciRuntime,
+	type OciRuntimeHostOptions,
+} from "../src/host.js";
 import { KubectlUnavailableError } from "../src/kubectl-transport.js";
 import type { KubernetesClient } from "../src/kubernetes-client.js";
 
@@ -47,7 +51,7 @@ function fakeK8s(
 			deleted.push(name);
 		},
 		...overrides,
-	} as unknown as KubernetesClient;
+	} as KubernetesClient;
 	return { client, applied, waited, forwarded, deleted, closed };
 }
 
@@ -181,7 +185,6 @@ describe("servePrivate — container dependencies", () => {
 			env?: Record<string, string>;
 		}>,
 		fake = fakeK8s(),
-		ctx: Record<string, unknown> = {},
 	) => {
 		const result = await createOciRuntimeHost({
 			kubernetes: fake.client,
@@ -190,7 +193,6 @@ describe("servePrivate — container dependencies", () => {
 			hoboHome: "/tmp/h",
 			privateComponents: [],
 			env: {},
-			...ctx,
 		} as never);
 		return { result, fake };
 	};
@@ -435,7 +437,7 @@ describe("Kubernetes name sanitizing", () => {
 
 describe("the runtime image a component runs in", () => {
 	const detailsFor = async (
-		options: Record<string, unknown>,
+		options: OciRuntimeHostOptions,
 		env: NodeJS.ProcessEnv = {},
 	) => {
 		const fake = fakeK8s();
@@ -483,7 +485,7 @@ describe("a dependency's environment", () => {
 			hoboHome: "/tmp/h",
 			privateComponents: [],
 			env: {},
-			...(bindleEnv !== undefined ? { bindleEnv } : {}),
+			bindleEnv,
 		} as never);
 		const manifests = fake.applied[0] as Array<{
 			spec?: {

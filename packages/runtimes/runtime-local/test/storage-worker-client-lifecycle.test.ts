@@ -15,10 +15,10 @@ afterEach(() => {
 function client(partitionId?: string) {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-storage-worker-"));
 	dirs.push(dir);
-	return new StorageWorkerClient({
-		dbPath: join(dir, "events.sqlite"),
-		...(partitionId !== undefined ? { partitionId } : {}),
-	});
+	const dbPath = join(dir, "events.sqlite");
+	return new StorageWorkerClient(
+		partitionId === undefined ? { dbPath } : { dbPath, partitionId },
+	);
 }
 
 const SPAWN_FAILURE = /Cannot find module|storage worker exited/;
