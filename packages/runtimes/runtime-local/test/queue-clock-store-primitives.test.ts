@@ -12,20 +12,28 @@ import {
 	normalizePositiveInteger,
 	normalizeStore,
 	parseInstantMs,
+	type QueueMessageRecord,
 	requireNonEmptyString,
 	snapshotStore,
 } from "../src/queue-clock-store.js";
 
-function message(overrides: Record<string, unknown> = {}) {
+function message(
+	overrides: Partial<QueueMessageRecord> = {},
+): QueueMessageRecord {
 	return {
 		messageId: "m-1",
+		queueName: "q",
+		idempotencyKey: "k-1",
+		body: null,
 		state: "pending",
-		processing: false,
-		completedAtMs: null,
 		availableAtMs: 0,
+		deliveryAttempt: 0,
+		leaseId: null,
 		leaseExpiresAtMs: null,
+		completedAtMs: null,
+		processing: false,
 		...overrides,
-	} as never;
+	};
 }
 
 describe("instant helpers", () => {
@@ -101,10 +109,7 @@ describe("appendTrace", () => {
 		const store = normalizeStore();
 		const event = { type: "clock.tick", atMs: 1 } as never;
 		appendTrace(store, event);
-		const appended = store.trace[store.trace.length - 1] as Record<
-			string,
-			unknown
-		>;
+		const appended = store.trace[store.trace.length - 1];
 		expect(appended).not.toBe(event);
 		expect(Object.isFrozen(appended)).toBe(true);
 	});
@@ -134,11 +139,12 @@ describe("normalizeStore — fresh", () => {
 			startInstant: "2026-01-01T00:00:00.000Z",
 		});
 		expect(store.trace).toHaveLength(1);
-		const first = store.trace[0] as Record<string, unknown>;
-		expect(first.type).toBe("clock.started");
-		expect(first.seed).toBe("s");
-		expect(first.atMs).toBe(Date.parse("2026-01-01T00:00:00.000Z"));
-		expect(first.at).toBeDefined();
+		expect(store.trace[0]).toMatchObject({
+			type: "clock.started",
+			seed: "s",
+			atMs: Date.parse("2026-01-01T00:00:00.000Z"),
+			at: expect.any(String),
+		});
 	});
 
 	it("refuses an empty seed", () => {
@@ -356,9 +362,9 @@ describe("isAvailableForLease", () => {
 	});
 
 	it("withholds a message in a state it does not recognise", () => {
-		expect(isAvailableForLease(message({ state: "dead-lettered" }), 100)).toBe(
-			false,
-		);
+		expect(
+			isAvailableForLease(message({ state: "dead-lettered" as never }), 100),
+		).toBe(false);
 	});
 
 	it("offers a completed-timestamped message whose state disagrees", () => {
