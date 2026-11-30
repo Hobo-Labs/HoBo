@@ -15,6 +15,8 @@ type PackageManifest = {
 };
 
 const bundled = ["backend-routing", "fleet"] as const;
+const workspaceOnlySubpaths = new Set(["./domain-platform"]);
+const workspaceOnlyDependencies = ["@alchemy.run/domain", "effect"] as const;
 const allowedDependencies = new Set([
 	"@hobo/core",
 	"@hobo/fleet",
@@ -27,9 +29,12 @@ export function prepareSqliteSdkManifest(
 ): PackageManifest {
 	if (manifest.name !== "@hobo/storage-sqlite") return manifest;
 	const entry = manifest.exports?.["."];
+	const subpaths = Object.keys(manifest.exports ?? {}).filter(
+		(key) => key !== ".",
+	);
 	if (
 		!entry ||
-		Object.keys(manifest.exports ?? {}).length !== 1 ||
+		subpaths.some((key) => !workspaceOnlySubpaths.has(key)) ||
 		entry.types !== "./dist/index.d.ts" ||
 		entry.default !== "./dist/index.js" ||
 		Object.keys(entry).sort().join(",") !== "default,types"
@@ -37,6 +42,7 @@ export function prepareSqliteSdkManifest(
 		throw new Error("SQLite SDK bundle has an unsupported export map");
 	}
 	const dependencies = { ...manifest.dependencies };
+	for (const name of workspaceOnlyDependencies) delete dependencies[name];
 	for (const name of Object.keys(dependencies)) {
 		if (name !== "@hobo/core" && name !== "@hobo/backend-routing") {
 			throw new Error(
@@ -59,6 +65,8 @@ export function prepareSqliteSdkManifest(
 			readFileSync(join(root, "packages", name, "package.json"), "utf8"),
 		);
 		for (const [dependency, range] of Object.entries(pkg.dependencies ?? {})) {
+			if ((workspaceOnlyDependencies as readonly string[]).includes(dependency))
+				continue;
 			if (!allowedDependencies.has(dependency)) {
 				throw new Error(
 					`SQLite SDK bundle has unsupported dependency ${dependency} in ${name}`,
@@ -76,7 +84,7 @@ export function prepareSqliteSdkManifest(
 	if (!protobuf)
 		throw new Error("SQLite SDK bundle is missing its protobuf dependency");
 	dependencies["@bufbuild/protobuf"] = protobuf;
-	return { ...manifest, dependencies };
+	return { ...manifest, exports: { ".": entry }, dependencies };
 }
 
 function declarationFiles(dir: string): string[] {
@@ -131,9 +139,15 @@ export function bundleSqliteSdk(
 			"--target=node22",
 			"--external:@hobo/core",
 			"--external:@bufbuild/*",
+			...workspaceOnlyDependencies.map((name) => `--external:${name}`),
 			`--outfile=${join(output, "index.js")}`,
 		],
 		{ cwd: root, stdio: "inherit" },
 	);
 	if (result.status !== 0) throw new Error("SQLite SDK bundle failed");
+	const bundle = readFileSync(join(output, "index.js"), "utf8");
+	for (const name of workspaceOnlyDependencies) {
+		if (bundle.includes(`from "${name}`) || bundle.includes(`require("${name}`))
+			throw new Error(`SQLite SDK bundle imports workspace-only ${name}`);
+	}
 }
