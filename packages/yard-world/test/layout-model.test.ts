@@ -72,7 +72,7 @@ function world(): WorldState {
 			ch1: {
 				id: "ch1",
 				name: "Alice",
-				kind: "service",
+				kind: "bindle",
 				stationId: "st1",
 				campId: "c1",
 				desk: { x: 3, y: 3 },
@@ -80,11 +80,15 @@ function world(): WorldState {
 				state: "idle",
 				stateSince: 0,
 				health: 1,
+				bubble: undefined,
+				bubbleSince: 0,
+				path: [],
+				activeSpans: {},
 			},
 			chOther: {
 				id: "chOther",
 				name: "Bob",
-				kind: "service",
+				kind: "bindle",
 				stationId: "st2",
 				campId: "cOther",
 				desk: { x: 1, y: 1 },
@@ -92,10 +96,14 @@ function world(): WorldState {
 				state: "idle",
 				stateSince: 0,
 				health: 1,
+				bubble: undefined,
+				bubbleSince: 0,
+				path: [],
+				activeSpans: {},
 			},
 		},
 		packets: {},
-	} as unknown as WorldState;
+	};
 }
 
 function validLayout(state: WorldState): WorldLayout {
@@ -288,7 +296,7 @@ describe("applyLayout", () => {
 });
 
 describe("validateLayout", () => {
-	const reasonsFor = (mutate: (layout: WorldLayout) => unknown) => {
+	const reasonsFor = <T>(mutate: (layout: WorldLayout) => T) => {
 		const state = world();
 		const layout = validLayout(state);
 		const candidate = mutate(layout) ?? layout;

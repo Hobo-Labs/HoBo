@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createMemoryNodeSqliteDriver, SqliteJournal } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 
 const clock = { now: () => "2026-07-27T12:00:00.000Z" };
 const actor = { kind: "system" as const, id: "test" };
@@ -18,7 +19,7 @@ async function readAll(j: SqliteJournal, streamId: string) {
 	return events;
 }
 
-function baseOpts(overrides: Record<string, unknown> = {}) {
+function baseOpts(overrides: JsonObject = {}) {
 	return { expectedSeq: 0, actor, tenant: "t", ...overrides } as never;
 }
 
@@ -121,8 +122,9 @@ describe("event batch validation", () => {
 			const data = { nested: { value: 1 } };
 			await j.append("s1", [{ type: "a.A", data }], baseOpts());
 			data.nested.value = 999;
-			const events = await readAll(j, "s1");
-			expect((events[0]?.data as typeof data).nested.value).toBe(1);
+			const [first] = await readAll(j, "s1");
+			if (first === undefined) throw new Error("expected the appended event");
+			expect((first.data as typeof data).nested.value).toBe(1);
 		} finally {
 			j.close();
 		}
