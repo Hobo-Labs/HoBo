@@ -26,7 +26,7 @@ inputs:
     default: ""
   save-playwright-cache:
     description: >-
-      When `true` on a GitHub-hosted browser job, persist the Playwright
+      When `true` on a GitHub-hosted or Boat browser job, persist the Playwright
       headless-shell install after a cache miss. Matrix shards should set this
       on shard 0 only so parallel saves do not race on a cold key.
     required: false
@@ -83,7 +83,7 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/merge-group-live.sh"
     - name: Restore Playwright headless shell (hosted)
-      if: inputs.browser == 'true' && runner.environment == 'github-hosted'
+      if: inputs.browser == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       id: playwright_browser_cache
       with:
@@ -92,7 +92,7 @@ runs:
         restore-keys: |
           playwright-chromium-headless-shell-${{ hashFiles('pnpm-lock.yaml', 'scripts/lib/ci-runner-contract.mts', 'scripts/lib/playwright-headless-shell-install.mts', 'scripts/lib/playwright-headless-shell-archive.mts', 'scripts/ci/install-hosted-playwright-browser.mts') }}-${{ runner.arch }}-
     - name: Install Playwright headless shell (hosted)
-      if: inputs.browser == 'true' && runner.environment == 'github-hosted'
+      if: inputs.browser == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true')
       shell: bash
       env:
         HOBO_CI_PLAYWRIGHT_BROWSERS_ROOT: ${{ runner.temp }}/hobo-pw-browsers
@@ -103,7 +103,7 @@ runs:
         echo "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH}" >> "$GITHUB_ENV"
         echo "hosted toolchain: Playwright headless shell at ${PLAYWRIGHT_BROWSERS_PATH}"
     - name: Save Playwright headless shell (hosted)
-      if: inputs.browser == 'true' && inputs.save-playwright-cache == 'true' && runner.environment == 'github-hosted' && steps.playwright_browser_cache.outputs.cache-hit != 'true'
+      if: inputs.browser == 'true' && inputs.save-playwright-cache == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true') && steps.playwright_browser_cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/hobo-pw-browsers
