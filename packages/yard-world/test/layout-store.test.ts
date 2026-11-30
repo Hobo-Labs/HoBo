@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import type { JsonObject } from "../src/json.js";
 import {
 	defaultWorldHome,
 	LAYOUT_SAVE_DEBOUNCE_MS,
@@ -18,7 +19,7 @@ import {
 
 const home = () => mkdtempSync(join(tmpdir(), "hobo-yard-world-"));
 
-const layout = (overrides: Record<string, unknown> = {}) =>
+const layout = (overrides: JsonObject = {}) =>
 	({ nodes: { "yard:a": { x: 1, y: 2 } }, ...overrides }) as never;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
