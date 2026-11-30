@@ -1334,6 +1334,31 @@ describe("the committed routing policy the route job reads", () => {
 });
 
 describe("the script as a whole", () => {
+	it("routes an explicit Boat dispatch and its shards using the committed integration", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-boat-route-"));
+		try {
+			const output = join(dir, "output");
+			const { decision } = await printedBy(() =>
+				main(
+					["--route", "boat"],
+					{ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_OUTPUT: output },
+					{
+						routingConfig: COMMITTED,
+						fetch: async () =>
+							assert.fail("a pinned Boat route must not read the slip"),
+					},
+				),
+			);
+			assert.equal(decision.tier, "boat");
+			assert.match(
+				readFileSync(output, "utf8"),
+				/runner=boat\ntier=boat\nshard_runner=boat\n/u,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("uses GitHub-hosted, and says why, when there is no slip and the queue cannot be read", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
@@ -4007,6 +4032,7 @@ describe("the routing step without a decision", () => {
 		route?: string;
 		includeOwnRun?: string;
 		attested?: string;
+		status?: number;
 	}) => {
 		const expressions = script
 			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
@@ -4035,7 +4061,7 @@ describe("the routing step without a decision", () => {
 					GITHUB_ACTION_PATH: actionDir,
 				},
 			});
-			assert.equal(run.status, 0, run.stderr);
+			assert.equal(run.status, chosen.status ?? 0, run.stderr);
 			return { stdout: run.stdout, output: readFileSync(output, "utf8") };
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -4062,6 +4088,15 @@ describe("the routing step without a decision", () => {
 		);
 	});
 
+	it("fails an explicit Boat dispatch when routing cannot run", () => {
+		const { stdout, output } = fallBack({ route: "boat", status: 1 });
+		assert.match(
+			stdout,
+			/::error::Boat was requested but runner routing failed/u,
+		);
+		assert.equal(output, "");
+	});
+
 	it("passes what the run chose to the script as arguments, never as environment", () => {
 		assert.match(
 			script,
@@ -4070,7 +4105,7 @@ describe("the routing step without a decision", () => {
 		// Only a fixed literal can come out of each expression.
 		assert.ok(
 			script.includes(
-				`route='\${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'auto' }}'`,
+				`route='\${{ contains(fromJSON('["auto","fleet","local","github","boat"]'), inputs.route) && inputs.route || 'auto' }}'`,
 			),
 		);
 		assert.doesNotMatch(script, /HOBO_CI_/);
@@ -4410,7 +4445,7 @@ describe("the workflows that route", () => {
 		const ci = read(".github/workflows/hobo-ci.yml");
 		assert.match(
 			ci,
-			/ {6}route:\n {8}description: .*\n {8}type: choice\n {8}options: \[auto, fleet, local, github\]\n/,
+			/ {6}route:\n {8}description: .*\n {8}type: choice\n {8}options: \[auto, fleet, local, github, boat\]\n/,
 		);
 		assert.match(
 			ci,
