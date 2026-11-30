@@ -1,13 +1,21 @@
 import type { JsonValue } from "./json.js";
 
-export function diagnosticJson(value: unknown): JsonValue | undefined {
+const tagOf = Object.prototype.toString;
+
+function runtimeKind<T>(value: T): string {
+	if (value instanceof Function) return "function";
+	if (Object(value) === value) return "object";
+	return tagOf.call(value).slice("[object ".length, -1).toLowerCase();
+}
+
+export function diagnosticJson<T>(value: T): JsonValue | undefined {
 	if (value === undefined) return undefined;
 	try {
 		const text = JSON.stringify(value);
-		if (text === undefined) return `[unserializable ${typeof value}]`;
+		if (text === undefined) return `[unserializable ${runtimeKind(value)}]`;
 		return JSON.parse(text) as JsonValue;
 	} catch {
-		return `[unserializable ${typeof value}]`;
+		return `[unserializable ${runtimeKind(value)}]`;
 	}
 }
 

@@ -1,4 +1,9 @@
-
+import {
+	type CollectedRecord,
+	isCollectedRecord,
+	isCollectedText,
+	isInvocable,
+} from "./collected.js";
 import { TestHarnessError } from "./errors.js";
 import { isHttpServedKind } from "./fidelity.js";
 
@@ -18,31 +23,23 @@ export interface TestTopology {
 	}[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function stringList(value: unknown): readonly string[] {
+function stringList<T>(value: T): readonly string[] {
 	if (!Array.isArray(value)) return [];
-	return value.filter((entry): entry is string => typeof entry === "string");
+	return value.filter((entry): entry is string => isCollectedText(entry));
 }
 
-function entrypointFactory(bindle: Record<string, unknown>, alias: string) {
+function hasEntrypointFactory(bindle: CollectedRecord, alias: string): boolean {
 	const entrypoint = bindle.entrypoint;
-	if (typeof entrypoint !== "function") return undefined;
+	if (!isInvocable(entrypoint)) return false;
 	try {
-		const factory = (entrypoint as (name: string) => unknown).call(
-			bindle,
-			alias,
-		);
-		return typeof factory === "function" ? factory : undefined;
+		return isInvocable(entrypoint.call(bindle, alias));
 	} catch {
-		return undefined;
+		return false;
 	}
 }
 
-export function parseTestTopology(bindle: unknown): TestTopology {
-	if (!isRecord(bindle)) {
+export function parseTestTopology<T>(bindle: T): TestTopology {
+	if (!isCollectedRecord(bindle)) {
 		throw new TestHarnessError(
 			"HARNESS_BINDLE_INVALID",
 			"the harness was handed a value that is not a collected Bindle definition",
@@ -50,7 +47,7 @@ export function parseTestTopology(bindle: unknown): TestTopology {
 		);
 	}
 	const resources = bindle.resources;
-	if (!isRecord(resources)) {
+	if (!isCollectedRecord(resources)) {
 		throw new TestHarnessError(
 			"HARNESS_BINDLE_INVALID",
 			"the collected Bindle has no `resources` record",
@@ -60,17 +57,19 @@ export function parseTestTopology(bindle: unknown): TestTopology {
 
 	const aliases = Object.keys(resources).sort();
 	const declared = new Map<string, Set<string>>();
+	const kinds = new Map<string, string>();
 	for (const alias of aliases) declared.set(alias, new Set<string>());
 
 	for (const alias of aliases) {
 		const record = resources[alias];
-		if (!isRecord(record) || typeof record.kind !== "string") {
+		if (!isCollectedRecord(record) || !isCollectedText(record.kind)) {
 			throw new TestHarnessError(
 				"HARNESS_BINDLE_INVALID",
 				`resource "${alias}" has no string \`kind\``,
 				"every collected resource record carries `kind`; re-collect the Bindle rather than hand-building the record",
 			);
 		}
+		kinds.set(alias, record.kind);
 		const bucket = declared.get(alias);
 		if (bucket === undefined) continue;
 		for (const dependency of stringList(record.dependsOn)) {
@@ -78,11 +77,12 @@ export function parseTestTopology(bindle: unknown): TestTopology {
 		}
 	}
 
-	if (Array.isArray(bindle.edges)) {
-		for (const edge of bindle.edges) {
-			if (!isRecord(edge)) continue;
+	const edges = bindle.edges;
+	if (Array.isArray(edges)) {
+		for (const edge of edges) {
+			if (!isCollectedRecord(edge)) continue;
 			const { from, to } = edge;
-			if (typeof from !== "string" || typeof to !== "string") continue;
+			if (!isCollectedText(from) || !isCollectedText(to)) continue;
 			declared.get(from)?.add(to);
 		}
 	}
@@ -92,8 +92,7 @@ export function parseTestTopology(bindle: unknown): TestTopology {
 	const nodes: TestTopologyNode[] = [];
 
 	for (const alias of aliases) {
-		const record = resources[alias] as Record<string, unknown>;
-		const kind = record.kind as string;
+		const kind = kinds.get(alias) ?? "";
 		const all = [...(declared.get(alias) ?? new Set<string>())].sort();
 		const inside = all.filter((dependency) => declared.has(dependency));
 		for (const dependency of all) {
@@ -105,13 +104,12 @@ export function parseTestTopology(bindle: unknown): TestTopology {
 				kind,
 				dependsOn: Object.freeze(inside),
 				hasEntrypoint:
-					isHttpServedKind(kind) &&
-					entrypointFactory(bindle, alias) !== undefined,
+					isHttpServedKind(kind) && hasEntrypointFactory(bindle, alias),
 			}),
 		);
 	}
 
-	const name = typeof bindle.name === "string" ? bindle.name : "app";
+	const name = isCollectedText(bindle.name) ? bindle.name : "app";
 
 	return Object.freeze({
 		name,
