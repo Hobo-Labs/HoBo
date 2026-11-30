@@ -1,10 +1,10 @@
 import { DURABLE_QUEUE_MAX_LIMITS, durableQueueOperation } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
-	emptyAtomicQueueState,
-	transitionAtomicQueue,
 	type AtomicQueueRequest,
 	type AtomicQueueState,
+	emptyAtomicQueueState,
+	transitionAtomicQueue,
 } from "../src/atomic-queue-transition.js";
 
 const limits = {
