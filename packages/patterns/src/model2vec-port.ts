@@ -6,11 +6,13 @@ export type DenseEncoderPort = {
 	encode(texts: readonly string[]): Promise<readonly Float32Array[]>;
 };
 
-export function rejectModel2Vec(): {
+export interface Model2VecRejection {
 	readonly adopted: false;
 	readonly reason: string;
 	readonly gates: readonly string[];
-} {
+}
+
+export function rejectModel2Vec(): Model2VecRejection {
 	return {
 		adopted: false,
 		reason:
