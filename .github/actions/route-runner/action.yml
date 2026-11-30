@@ -5,10 +5,18 @@ description: >-
   is. When the queue cannot be read, or the script cannot run,
   GitHub-hosted is chosen and a warning says why. Auto-routed pull-request
   batches require verified public standard-runner pricing or a verified fleet
-  batch claim. Automatic release merge-group batches use a verified public
-  standard runner unless explicitly pinned. If routing fails, these batches stop
-  before queuing jobs. Pinned to the fleet, it stays there.
-  A Boat dispatch fails if its configured runner label cannot be resolved.
+  batch claim. Automatic merge-group batches of hobo-ci.yml and
+  release-hobo.yml route capacity first: hobo-trunk with positive pickup
+  evidence, then an idle hobo runner, then the enabled external pool or
+  integration with the most idle runners that is paid from prepaid credit, and
+  a verified public standard runner last. A saturated same-repository PR batch
+  follows the same order below hobo-trunk. Metered providers (Boat, Blacksmith,
+  Depot) are used only while an installed balance reader reports prepaid or
+  included minutes left; otherwise a hobo-ci-prepaid-refusal warning says why
+  and the next rung is tried. If routing fails, these batches stop before
+  queuing jobs. Pinned to the fleet, it stays there.
+  A Boat dispatch fails if its configured runner label cannot be resolved or
+  its prepaid balance cannot be verified.
   What the fleet can take is not passed in: the script reads the routing slip
   the box relay writes to refs/hobo/routing-slip (ADR-0181) and the routing
   policy committed in .hobo/ci.json (runnerRouting), so the workflow must check
@@ -55,7 +63,7 @@ outputs:
     description: The runs-on label for this run's jobs.
     value: ${{ steps.route.outputs.runner }}
   tier:
-    description: fleet, local, github or boat.
+    description: fleet, local, github, agent37, boat or external.
     value: ${{ steps.route.outputs.tier }}
   shard_runner:
     description: The runs-on label for the main gate's shards (the run's class).

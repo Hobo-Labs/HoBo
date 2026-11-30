@@ -79,7 +79,7 @@
     {
       "id": "blacksmith",
       "provider": "blacksmith",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["blacksmith-2vcpu-ubuntu-2404"],
       "auth": { "method": "github-app" }
@@ -87,7 +87,7 @@
     {
       "id": "depot",
       "provider": "depot",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["depot-ubuntu-24.04"],
       "auth": { "method": "github-app" }
@@ -95,7 +95,7 @@
     {
       "id": "jog",
       "provider": "jog",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["jog"],
       "auth": { "method": "github-app" }

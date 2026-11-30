@@ -185,6 +185,19 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	...SIGNED_LOCAL_RUN_TESTS,
 ]);
 
+export const RUNNER_SPEND_TESTS = [
+	"scripts/test/runner-integrations-enabled.test.ts",
+	"scripts/test/pr-batch-route.test.ts",
+	"scripts/test/route-runner.test.ts",
+];
+
+const RUNNER_SPEND_GUARDED = new Set([
+	".hobo/ci.json",
+	"scripts/ci/route-runner.mts",
+	"scripts/ci/runner-routing.mts",
+	...RUNNER_SPEND_TESTS,
+]);
+
 /** Whether a changed file is one the signed-local-run guards protect. */
 function guardsSignedLocalRuns(file: string): boolean {
 	return (
@@ -830,6 +843,15 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"blobless main-gate betterleaks must write an exit file and bound the wait (finding 75)",
+		});
+	}
+
+	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+		checks.push({
+			command: "node",
+			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
+			reason:
+				"every committed runner provider integration stays enabled, and routing spends only prepaid capacity in capacity order",
 		});
 	}
 

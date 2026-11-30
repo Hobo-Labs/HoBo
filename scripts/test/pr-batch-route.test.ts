@@ -142,7 +142,16 @@ describe("PR batch routing", () => {
 			GITHUB_WORKFLOW_REF:
 				"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
 		};
-		for (const args of [[], ["--include-own-run", "true"]]) {
+		for (const [args, reason] of [
+			[
+				[],
+				/no healthy hobo-trunk capacity and no idle hobo or prepaid external capacity/u,
+			],
+			[
+				["--include-own-run", "true"],
+				/merge-group batch.*no verified fleet capacity/u,
+			],
+		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
 				fetch: readPublic,
@@ -151,11 +160,61 @@ describe("PR batch routing", () => {
 				[decision.tier, decision.runner],
 				["github", "ubuntu-24.04"],
 			);
-			assert.match(
-				decision.reason,
-				/merge-group batch.*no verified fleet capacity/u,
-			);
+			assert.match(decision.reason, reason);
 		}
+	});
+
+	it("routes a merge-group release batch to an idle hobo runner before GitHub-hosted", async () => {
+		const decision = await main(
+			[],
+			{
+				...env,
+				GITHUB_EVENT_NAME: "merge_group",
+				GITHUB_WORKFLOW_REF:
+					"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
+			},
+			{
+				routingConfig: routing("auto"),
+				eventPayload: {},
+				fetch: fleetRunnerQueueFetch(runnerPage("hobo", 3, 1)),
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["fleet", "hobo", "none"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
+		);
+	});
+
+	it("routes a merge-group release batch to an idle prepaid-wallet pool when hobo is busy", async () => {
+		const decision = await main(
+			[],
+			{
+				...env,
+				GITHUB_EVENT_NAME: "merge_group",
+				GITHUB_WORKFLOW_REF:
+					"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
+			},
+			{
+				routingConfig: routing("auto"),
+				eventPayload: {},
+				fetch: fleetRunnerQueueFetch({
+					runners: [
+						...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
+						...(runnerPage("hobo-agent37", 2, 0) as { runners: JsonValue[] })
+							.runners,
+					],
+				}),
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["agent37", "hobo-agent37"],
+		);
+		assert.match(decision.reason, /prepaid wallet/u);
 	});
 
 	it("refuses the merge-group release fallback when public compute cannot be verified", async () => {
@@ -452,6 +511,59 @@ describe("PR batch routing", () => {
 		assert.ok(
 			!asked.some((path) => path.includes("/actions/runs")),
 			asked.join("\n"),
+		);
+	});
+
+	it("never gives a fork PR batch a fleet or external label, even with idle prepaid capacity", async () => {
+		const idleEverywhere: JsonValue = {
+			runners: ["hobo", "hobo-trunk", "hobo-agent37", "boat"].flatMap(
+				(label) =>
+					(runnerPage(label, 2, 0) as { runners: JsonValue[] }).runners,
+			),
+		};
+		const decision = await main([], env, {
+			routingConfig: routingWithTrunkLend(1),
+			eventPayload: forkPayload,
+			fetch: fleetRunnerQueueFetch(idleEverywhere),
+			observePrepaid: async () => ({
+				minutesRemaining: 1_000,
+				observedAtMs: Date.now(),
+			}),
+		});
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+	});
+
+	it("diverts a saturated same-repository PR batch to idle prepaid external capacity when hobo is busy", async () => {
+		const page: JsonValue = {
+			runners: [
+				...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
+				...(runnerPage("boat", 3, 0) as { runners: JsonValue[] }).runners,
+			],
+		};
+		const asked: string[] = [];
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(page),
+			observePrepaid: async (candidate) => {
+				asked.push(candidate.provider);
+				return { minutesRemaining: 120, observedAtMs: Date.now() };
+			},
+		});
+		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
+		assert.deepEqual(asked, ["boat"]);
+		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
+		const unverified = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(page),
+		});
+		assert.deepEqual(
+			[unverified.tier, unverified.runner],
+			["github", "ubuntu-24.04"],
 		);
 	});
 
