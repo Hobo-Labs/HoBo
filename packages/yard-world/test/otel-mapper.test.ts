@@ -1,4 +1,3 @@
-
 import { describeConcern } from "@hobo/contract-harness";
 import { applyEvent, emptyWorld, visibleCharacters } from "../src/model.js";
 import {
@@ -112,7 +111,7 @@ function crossCampPayload(childCamp = "camp-b"): OtlpTraceRequest {
 	};
 }
 
-const PRESETS: Record<string, () => OtlpTraceRequest> = {
+const PRESETS = {
 	"cross-camp": () => crossCampPayload(),
 	"cross-camp-same-camp": () => crossCampPayload("camp-a"),
 	"cross-camp-parent-only": () => ({
@@ -121,7 +120,7 @@ const PRESETS: Record<string, () => OtlpTraceRequest> = {
 	"cross-camp-child-only": () => ({
 		resourceSpans: crossCampPayload().resourceSpans?.slice(1),
 	}),
-};
+} satisfies Record<string, () => OtlpTraceRequest>;
 
 function worldWithCampsAndJunction() {
 	const state = emptyWorld();
@@ -173,12 +172,12 @@ function payloadOf(submission: Submission): OtlpTraceRequest {
 	return onePayload(submission.payload);
 }
 
-const KEEP: Record<string, (type: string) => boolean> = {
+const KEEP = {
 	all: () => true,
 	started: (type) => type === "span-started",
 	"except-ended": (type) => type !== "span-ended",
 	none: () => false,
-};
+} satisfies Record<string, (type: string) => boolean>;
 
 function run(ask: Ask) {
 	let state =
@@ -211,7 +210,7 @@ describeConcern("otel mapper", {
 		after: (ask: Ask) => {
 			const { state, events, index } = run(ask);
 			return {
-				events: events as readonly Record<string, unknown>[],
+				events,
 				eventTypes: events.map((event) => event.type),
 				characters: state.characters,
 				packetIds: Object.keys(state.packets).sort(),

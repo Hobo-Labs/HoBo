@@ -7,8 +7,9 @@ import {
 	parseBuildManifest,
 	parseServiceDeclaration,
 } from "../src/build/parse.js";
+import type { JsonValue } from "../src/json.js";
 
-function parseBuildArtifact(raw: unknown) {
+function parseBuildArtifact(raw: JsonValue) {
 	const parsed = parseBuildManifest({
 		schema: BUILD_MANIFEST_SCHEMA,
 		artifacts: [raw],
@@ -30,7 +31,7 @@ const ARTIFACT = {
 	source: "src/api.ts",
 };
 
-function codeOf(run: () => unknown): string {
+function codeOf(run: () => void): string {
 	try {
 		run();
 	} catch (error) {
@@ -113,7 +114,7 @@ describe("parseBuildArtifact", () => {
 	});
 
 	it("refuses an artifact that is not an object", () => {
-		for (const raw of [undefined, null, "artifact", 7]) {
+		for (const raw of [null, "artifact", 7, true, []]) {
 			expect(codeOf(() => parseBuildArtifact(raw))).toBe(
 				"HOBO_BUILD_SOURCE_PARSE",
 			);
