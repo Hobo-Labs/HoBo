@@ -6,6 +6,7 @@ import { applyScopeToManifest } from "./npm-publish-scope.mts";
 type PricingManifest = Parameters<typeof applyScopeToManifest>[0] & {
 	version: string;
 	private?: boolean | undefined;
+	publishConfig?: { access?: string | undefined } | undefined;
 };
 
 const semver =
@@ -34,13 +35,17 @@ export function stagePricingManifest(
 	source: PricingManifest,
 	ref: string,
 ): PricingManifest {
-	if (source.name !== "@hobo/pricing" || source.private !== true)
+	if (
+		source.name !== "@hobo/pricing" ||
+		source.private !== undefined ||
+		source.publishConfig?.access !== "public"
+	)
 		throw new Error("Unexpected Pricing source package");
 	const version = pricingVersion(ref, source.version);
 	const staged = applyScopeToManifest(source, undefined, { version });
 	if (staged.name !== "@hobo-labs/pricing")
 		throw new Error("Unexpected public Pricing package mapping");
-	return Object.assign(staged, { version, private: undefined });
+	return Object.assign(staged, { version });
 }
 
 export function verifyPricingManifest(
