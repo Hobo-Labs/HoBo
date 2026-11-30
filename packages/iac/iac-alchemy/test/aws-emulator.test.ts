@@ -24,10 +24,10 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../bindles/src/bindle.js";
-import { createAtomicDurableQueue } from "../../../runtime/src/atomic-durable-queue.js";
-import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { sessionReplay } from "../../../bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../bindles/src/types.js";
+import { createAtomicDurableQueue } from "../../../runtime/src/atomic-durable-queue.js";
+import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
 import {
 	awsHttpBindings,
