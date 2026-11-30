@@ -90,4 +90,54 @@ describe("mise install retry", () => {
 			installer.cleanup();
 		}
 	});
+
+	it("retries a tool install until the failed tools install", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mise-tools-retry-"));
+		const counter = join(dir, "runs");
+		writeFileSync(counter, "0");
+		const fakeMise = join(dir, "mise");
+		writeFileSync(
+			fakeMise,
+			[
+				"#!/bin/sh",
+				'n=$(cat "$HOBO_MISE_RETRY_COUNTER")',
+				"n=$((n + 1))",
+				'printf "%s\\n" "$n" > "$HOBO_MISE_RETRY_COUNTER"',
+				'[ "$n" -gt 1 ]',
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		try {
+			const run = (attempts: number) =>
+				spawnSync(
+					"bash",
+					[
+						"-c",
+						"source scripts/lib/mise-path.sh && mise_install_tools_with_retry",
+					],
+					{
+						cwd: REPO_ROOT,
+						encoding: "utf8",
+						env: {
+							PATH: "/usr/bin:/bin",
+							MISE_INSTALL_PATH: fakeMise,
+							HOBO_MISE_RETRY_COUNTER: counter,
+							MISE_TOOLS_INSTALL_ATTEMPTS: String(attempts),
+							MISE_TOOLS_INSTALL_RETRY_DELAY: "0",
+						},
+					},
+				);
+			const recovered = run(3);
+			assert.equal(recovered.status, 0, recovered.stderr);
+			assert.equal(Number(readFileSync(counter, "utf8")), 2);
+			assert.match(recovered.stderr, /tool install attempt 1 failed/u);
+			writeFileSync(counter, "-5");
+			const exhausted = run(2);
+			assert.notEqual(exhausted.status, 0);
+			assert.match(exhausted.stderr, /tool install failed after 2 attempts/u);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });
