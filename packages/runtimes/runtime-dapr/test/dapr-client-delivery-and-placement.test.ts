@@ -4,6 +4,7 @@ import {
 	createInMemoryDaprClient,
 	resolveDaprClientFromEnv,
 } from "../src/dapr-client.js";
+import type { JsonValue } from "../src/json.js";
 
 async function publishAll(
 	client: ReturnType<typeof createInMemoryDaprClient>,
@@ -305,7 +306,7 @@ describe("state and reminders", () => {
 	const save = (
 		client: ReturnType<typeof createInMemoryDaprClient>,
 		key: string,
-		value: unknown,
+		value: JsonValue,
 		storeName = "store",
 	) =>
 		client.saveState({
