@@ -710,7 +710,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			) {
 				assert.equal(
 					runsOn,
-					"${{ github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo') }}",
+					"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}",
 					`${file}:${lines[start]}`,
 				);
 				continue;
