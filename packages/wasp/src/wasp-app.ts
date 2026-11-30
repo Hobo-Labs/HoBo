@@ -50,11 +50,18 @@ export function waspApp(root: string): new () => object {
 	return WaspApp;
 }
 
-export function waspMetaOf(binding: unknown): WaspWebAppMeta | undefined {
-	if (typeof binding !== "function") return undefined;
-	return parseWaspWebAppMeta(
-		(binding as unknown as Record<symbol, unknown>)[WASP_WEBAPP_METADATA],
-	);
+export function waspMetaOf<T>(binding: T): WaspWebAppMeta | undefined {
+	if (!(binding instanceof Function)) return undefined;
+	let current: object | null = binding;
+	while (current !== null) {
+		const descriptor = Object.getOwnPropertyDescriptor(
+			current,
+			WASP_WEBAPP_METADATA,
+		);
+		if (descriptor !== undefined) return parseWaspWebAppMeta(descriptor.value);
+		current = Object.getPrototypeOf(current);
+	}
+	return undefined;
 }
 
 export function waspAnnotation(meta: WaspWebAppMeta): ProviderAnnotation {
