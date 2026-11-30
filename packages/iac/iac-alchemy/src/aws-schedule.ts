@@ -24,6 +24,7 @@ const isProxy = types.isProxy;
 const execRegex = RegExp.prototype.exec;
 const stringIncludes = String.prototype.includes;
 const stringSlice = String.prototype.slice;
+const charCodeAt = String.prototype.charCodeAt;
 const byteLength = Buffer.byteLength;
 const parseNumber = Number;
 
@@ -32,7 +33,39 @@ export interface AwsStaticScheduleOptions {
 	readonly input: string;
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, eslint/no-control-regex -- SAFETY: caller-owned data is validated using captured intrinsics before registration. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: caller-owned data is validated using captured intrinsics before registration. */
+function isForbiddenControlUnit(unit: number): boolean {
+	return unit < 0x20 && unit !== 0x09 && unit !== 0x0a && unit !== 0x0d;
+}
+
+function isHighSurrogate(unit: number): boolean {
+	return unit >= 0xd800 && unit <= 0xdbff;
+}
+
+function isLowSurrogate(unit: number): boolean {
+	return unit >= 0xdc00 && unit <= 0xdfff;
+}
+
+function hasForbiddenMessageCharacter(value: string): boolean {
+	const length = value.length;
+	let index = 0;
+	while (index < length) {
+		const unit: number = apply(charCodeAt, value, [index]);
+		if (isForbiddenControlUnit(unit) || unit === 0xfffe || unit === 0xffff)
+			return true;
+		if (isLowSurrogate(unit)) return true;
+		if (isHighSurrogate(unit)) {
+			if (index + 1 >= length) return true;
+			const next: number = apply(charCodeAt, value, [index + 1]);
+			if (!isLowSurrogate(next)) return true;
+			index += 2;
+		} else {
+			index += 1;
+		}
+	}
+	return false;
+}
+
 function cronField(value: string | undefined, max: number): boolean {
 	if (value === "*") return true;
 	if (value === undefined) return false;
@@ -194,11 +227,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			typeof input.value !== "string" ||
 			input.value.length === 0 ||
 			input.value.length > 65_536 ||
-			apply(
-				execRegex,
-				/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u,
-				[input.value],
-			) !== null ||
+			hasForbiddenMessageCharacter(input.value) ||
 			apply(stringIncludes, input.value, ["<aws.scheduler."]) ||
 			byteLength(input.value, "utf8") > 65_536
 		)
@@ -290,4 +319,4 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 	// SAFETY: every base field was copied as own data and schedule is the checked mapper above.
 	return freeze(merged) as typeof base & { readonly schedule: typeof schedule };
 }
-/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, eslint/no-control-regex */
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */

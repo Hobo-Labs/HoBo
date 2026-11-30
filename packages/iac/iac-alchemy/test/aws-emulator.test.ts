@@ -24,10 +24,10 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../bindles/src/bindle.js";
-import { createAtomicDurableQueue } from "../../../runtime/src/atomic-durable-queue.js";
-import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { sessionReplay } from "../../../bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../bindles/src/types.js";
+import { createAtomicDurableQueue } from "../../../runtime/src/atomic-durable-queue.js";
+import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
 import {
 	awsHttpBindings,
@@ -36,7 +36,6 @@ import {
 import { startAwsHttpServer } from "../src/aws-http-server.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
-import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
 import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
@@ -45,6 +44,7 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
 import {
