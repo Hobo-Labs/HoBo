@@ -33,13 +33,10 @@ function client(
 	};
 }
 
-const bodiesFor = (
-	transport: { requests: KubectlRequest[] },
-	path: string,
-): Record<string, unknown>[] =>
+const bodiesFor = (transport: { requests: KubectlRequest[] }, path: string) =>
 	transport.requests
 		.filter((request) => request.path === path)
-		.map((request) => (request.body ?? {}) as Record<string, unknown>);
+		.map((request) => request.body ?? {});
 
 describe("construction", () => {
 	it("defaults the namespace and reports it", () => {
