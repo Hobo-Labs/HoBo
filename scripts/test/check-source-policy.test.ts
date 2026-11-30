@@ -652,6 +652,18 @@ f: /* TODO: remove block */`;
 			assert.ok(result.stderr.includes(artifact), artifact);
 	});
 
+	it("skips a nested agent checkout instead of reading it as a file", () => {
+		const repo = fixture();
+		write(repo, ".gitignore", ".claude/worktrees/\n**/.sdlc/\n");
+		const nested = join(repo, ".claude/worktrees/agent-example");
+		mkdirSync(nested, { recursive: true });
+		git(nested, "init", "--quiet");
+		write(nested, ".sdlc/example/state.md", "# State\n");
+		const result = guard(repo, "--worktree");
+		assert.doesNotMatch(result.stderr, /EISDIR|unable to inspect changes/u);
+		assert.equal(result.status, 0, result.stderr);
+	});
+
 	it("preserves experience evidence while rejecting synthetic planning files", () => {
 		for (const file of [
 			".optimizexp/INIT.md",

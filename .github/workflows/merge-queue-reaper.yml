@@ -17,13 +17,13 @@ permissions:
   actions: write
   contents: read
 
-concurrency:
-  group: merge-queue-reaper
-  cancel-in-progress: false
-
 jobs:
   reaper:
     name: Cancel orphaned merge-queue runs
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'merge_group'
+    concurrency:
+      group: merge-queue-reaper
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

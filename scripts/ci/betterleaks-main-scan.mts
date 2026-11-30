@@ -222,9 +222,26 @@ export function prefetchRangeBlobs(
 	}
 	if (blobs.size === 0) return 0;
 	const ids = [...blobs];
+	const remote =
+		spawnSync("git", ["config", "--get", "extensions.partialClone"], {
+			cwd,
+			env,
+			encoding: "utf8",
+			timeout: remaining(),
+		}).stdout?.trim() || "origin";
 	const fetched = spawnSync(
 		"git",
-		["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+		[
+			"-c",
+			"fetch.negotiationAlgorithm=noop",
+			"fetch",
+			"--no-tags",
+			"--no-write-fetch-head",
+			"--recurse-submodules=no",
+			"--filter=blob:none",
+			"--stdin",
+			remote,
+		],
 		{
 			cwd,
 			env,
@@ -234,10 +251,26 @@ export function prefetchRangeBlobs(
 			timeout: remaining(),
 		},
 	);
-	const results = fetched.stdout?.trimEnd().split("\n") ?? [];
+	const checked =
+		fetched.error || fetched.status !== 0
+			? undefined
+			: spawnSync(
+					"git",
+					["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+					{
+						cwd,
+						env: { ...env, GIT_NO_LAZY_FETCH: "1" },
+						encoding: "utf8",
+						input: `${ids.join("\n")}\n`,
+						maxBuffer: 64 * 1024 * 1024,
+						timeout: remaining(),
+					},
+				);
+	const results = checked?.stdout?.trimEnd().split("\n") ?? [];
 	if (
-		fetched.error ||
-		fetched.status !== 0 ||
+		checked === undefined ||
+		checked.error ||
+		checked.status !== 0 ||
 		results.length !== ids.length ||
 		results.some((line, i) => line !== `${ids[i]} blob`)
 	) {
