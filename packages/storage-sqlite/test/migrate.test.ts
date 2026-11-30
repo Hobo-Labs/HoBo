@@ -32,7 +32,7 @@ function legacyFixture(
 		>[1]["snapshots"];
 	} = {},
 ) {
-	return {
+	const fixture = {
 		events: overrides.events ?? [
 			{
 				stream_id: "orders-1",
@@ -45,8 +45,9 @@ function legacyFixture(
 				data: { total: 42 },
 			},
 		],
-		...(overrides.snapshots ? { snapshots: overrides.snapshots } : {}),
 	};
+	const { snapshots } = overrides;
+	return snapshots ? { ...fixture, snapshots } : fixture;
 }
 
 describe("a fresh store", () => {
@@ -401,7 +402,7 @@ describe("the legacy fixture helper", () => {
 		const row = driver
 			.prepare("SELECT data FROM events WHERE id = ?")
 			.get("evt-1");
-		expect(typeof row?.data).toBe("string");
+		expect(row?.data).toEqual(expect.any(String));
 		expect(JSON.parse(String(row?.data))).toEqual({ total: 42 });
 	});
 
