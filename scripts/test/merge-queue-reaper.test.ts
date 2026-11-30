@@ -161,12 +161,17 @@ describe("the reaper workflow", () => {
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
 	);
-	it("runs every five minutes and after each CI Fabric run, on GitHub-hosted with only actions: write", () => {
+	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub-hosted with only actions: write", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
 		assert.match(
 			workflow,
 			/ {2}workflow_run:\n {4}workflows: \["HoBo CI Fabric"\]\n {4}types: \[completed\]\n/,
 		);
+		assert.match(
+			workflow,
+			/ {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.event == 'merge_group'\n {4}concurrency:\n {6}group: merge-queue-reaper\n/,
+		);
+		assert.doesNotMatch(workflow, /^concurrency:/mu);
 		assert.match(workflow, /runs-on: ubuntu-24.04/);
 		assert.match(
 			workflow,
