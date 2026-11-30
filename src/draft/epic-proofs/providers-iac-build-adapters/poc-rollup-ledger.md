@@ -49,3 +49,38 @@
 | `src/draft/technical-proofs/provider-vercel-contract` | latest validated leaf hardening | Vercel provider preview/apply evidence unchanged. |
 | `src/draft/technical-proofs/hobo-realize-emission-contract` | JSON-boundary repair: cloneAsJson at IacProgram context/visit/build-ref boundaries; build-reference predicate replaced with a parser | Emission shape, portability report, and provider simulations unchanged. |
 | `src/draft/technical-proofs/provider-cloudflare-contract` | Local emission context aligned with the upstream JsonValue contract | Cloudflare realization and preview/apply evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/technical-proofs/adopt-in-place-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/build-dagger-provider-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/build-wasm-provider-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/execution-host-provider-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/generateprovider-correctness-spike` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/generation-provider-loop-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-realize-emission-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-cdktf-import-only-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-crossplane-backend-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-drift-refresh-fidelity-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-opentofu-backend-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-partial-apply-compensation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-pulumi-backend-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/iac-state-model-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/malicious-provider-containment-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/multi-cloud-shop-provider-e2e-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/non-iac-driver-adapters-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-authoring-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-aws-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-azure-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-capability-manifest-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-cloudflare-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-default-definitions-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-fly-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-gcp-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-kubernetes-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-local-zero-infra` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-vercel-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/resource-pack-distribution-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/vm-microvm-build-providers-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
