@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { JsonObject } from "../src/json.js";
 import { createProcessKubectlTransport } from "../src/kubectl-transport.js";
 
 const dirs: string[] = [];
@@ -61,7 +62,7 @@ function transportFor(options: Parameters<typeof forwardingKubectl>[0] = {}) {
 	});
 }
 
-const post = (path: string, body: unknown) => ({
+const post = (path: string, body: JsonObject) => ({
 	method: "POST",
 	path,
 	body,
@@ -131,7 +132,7 @@ describe("opening a port-forward", () => {
 describe("proxying a request over the tunnel", () => {
 	const proxy = (
 		transport: Awaited<ReturnType<typeof forwarded>>["transport"],
-		body: Record<string, unknown>,
+		body: JsonObject,
 	) => transport.handle(post("/kubectl/http-proxy", body) as never);
 
 	it("refuses when no forward is open for the service", async () => {
