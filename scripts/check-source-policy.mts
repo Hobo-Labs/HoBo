@@ -235,7 +235,9 @@ function untrackedFiles(mode: Mode): string[] {
 			stdio: ["ignore", "pipe", "pipe"],
 		},
 	);
-	return `${untracked}${ignoredAgentArtifacts}`.split("\0").filter(Boolean);
+	return `${untracked}${ignoredAgentArtifacts}`
+		.split("\0")
+		.filter((file) => file !== "" && !file.endsWith("/"));
 }
 
 function contents(mode: Mode, file: string): string {
