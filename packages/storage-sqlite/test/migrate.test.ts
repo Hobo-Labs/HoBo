@@ -402,7 +402,7 @@ describe("the legacy fixture helper", () => {
 		const row = driver
 			.prepare("SELECT data FROM events WHERE id = ?")
 			.get("evt-1");
-		expect(row?.data).toEqual(expect.any(String));
+		expect(row?.data).toBeTypeOf("string");
 		expect(JSON.parse(String(row?.data))).toEqual({ total: 42 });
 	});
 
