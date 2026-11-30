@@ -33,6 +33,15 @@ import type {
 	ProfileMaturity,
 } from "./descriptor.js";
 import type { BindleRuntime, RealizationKind } from "./ids.js";
+import {
+	isJsonArray,
+	isJsonBoolean,
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
 import type {
 	CapabilityRequirement,
 	ProfileConstraint,
@@ -175,51 +184,54 @@ function fail(message: string): never {
 }
 
 function member<T extends string>(
-	value: unknown,
+	value: JsonValue | undefined,
 	allowed: readonly T[],
 	field: string,
 ): T {
-	if (
-		typeof value !== "string" ||
-		!(allowed as readonly string[]).includes(value)
-	) {
+	const known = allowed.find((entry) => entry === value);
+	if (known === undefined) {
 		fail(
 			`${field} must be one of ${allowed.map((entry) => JSON.stringify(entry)).join(", ")}, received ${JSON.stringify(value)}`,
 		);
 	}
-	return value as T;
+	return known;
 }
 
-function text(value: unknown, field: string): string {
-	if (typeof value !== "string") {
+function text(value: JsonValue | undefined, field: string): string {
+	if (!isJsonString(value)) {
 		fail(`${field} must be a string, received ${JSON.stringify(value)}`);
 	}
 	return value;
 }
 
-function flag(value: unknown, field: string): boolean {
-	if (typeof value !== "boolean") {
+function flag(value: JsonValue | undefined, field: string): boolean {
+	if (!isJsonBoolean(value)) {
 		fail(`${field} must be a boolean, received ${JSON.stringify(value)}`);
 	}
 	return value;
 }
 
-function textList(value: unknown, field: string): readonly string[] {
-	if (!Array.isArray(value)) {
-		fail(`${field} must be an array, received ${JSON.stringify(value)}`);
-	}
-	return value.map((entry, index) => text(entry, `${field}[${index}]`));
+function textList(
+	value: JsonValue | undefined,
+	field: string,
+): readonly string[] {
+	return list(value, field).map((entry, index) =>
+		text(entry, `${field}[${index}]`),
+	);
 }
 
-function record(value: unknown, field: string): Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+function record<T>(value: T, field: string): JsonObject {
+	if (!isJsonObject(value)) {
 		fail(`${field} must be an object, received ${JSON.stringify(value)}`);
 	}
-	return value as Record<string, unknown>;
+	return value;
 }
 
-function list(value: unknown, field: string): readonly unknown[] {
-	if (!Array.isArray(value)) {
+function list(
+	value: JsonValue | undefined,
+	field: string,
+): readonly JsonValue[] {
+	if (!isJsonArray(value)) {
 		fail(`${field} must be an array, received ${JSON.stringify(value)}`);
 	}
 	return value;
@@ -232,7 +244,7 @@ function stringListOf(
 }
 
 function fromStringList(
-	value: unknown,
+	value: JsonValue | undefined,
 	field: string,
 ): readonly string[] | undefined {
 	if (value === undefined) return undefined;
@@ -244,12 +256,9 @@ function toWireValue(
 	value: boolean | number | string | readonly string[],
 	field: string,
 ): WireRequirementValue {
-	if (typeof value === "boolean") return { bool_value: value };
-	if (typeof value === "string") return { string_value: value };
-	if (Array.isArray(value)) {
-		return { string_set_value: { values: [...(value as readonly string[])] } };
-	}
-	if (typeof value === "number") {
+	if (isJsonBoolean(value)) return { bool_value: value };
+	if (isJsonString(value)) return { string_value: value };
+	if (isJsonNumber(value)) {
 		if (!Number.isFinite(value)) {
 			fail(
 				`${field} is ${String(value)}; a non-finite requirement value has no wire encoding and no meaning as a threshold`,
@@ -258,13 +267,16 @@ function toWireValue(
 		if (Number.isSafeInteger(value)) return { int_value: String(value) };
 		return { double_value: value };
 	}
+	if (isJsonArray(value)) {
+		return { string_set_value: { values: [...value] } };
+	}
 	return fail(
 		`${field} must be a boolean, number, string, or string array, received ${JSON.stringify(value)}`,
 	);
 }
 
 function fromWireValue(
-	value: unknown,
+	value: JsonValue | undefined,
 	field: string,
 ): boolean | number | string | readonly string[] {
 	const wrapper = record(value, field);
@@ -306,7 +318,7 @@ function fromWireValue(
 	}
 	if ("double_value" in wrapper) {
 		const raw = wrapper.double_value;
-		if (typeof raw !== "number" || !Number.isFinite(raw)) {
+		if (!isJsonNumber(raw) || !Number.isFinite(raw)) {
 			fail(
 				`${field}.double_value must be a finite number, received ${JSON.stringify(raw)}`,
 			);
@@ -322,7 +334,10 @@ function toWireConstraint(value: ProfileConstraint): WireProfileConstraint {
 	return { profile_id: value.profileId, version_range: value.versionRange };
 }
 
-function fromWireConstraint(value: unknown, field: string): ProfileConstraint {
+function fromWireConstraint(
+	value: JsonValue,
+	field: string,
+): ProfileConstraint {
 	const entry = record(value, field);
 	return {
 		profileId: text(
@@ -331,6 +346,16 @@ function fromWireConstraint(value: unknown, field: string): ProfileConstraint {
 		) as ProfileConstraint["profileId"],
 		versionRange: text(entry.version_range, `${field}.version_range`),
 	};
+}
+
+function toWireRuntime(
+	runtime: CapabilityRequirement["runtime"],
+): WireRuntimeRequirement {
+	const allowed = [...runtime.allowed];
+	const preferred = [...runtime.preferred];
+	return runtime.required === undefined
+		? { allowed, preferred }
+		: { required: runtime.required, allowed, preferred };
 }
 
 /**
@@ -344,20 +369,14 @@ function fromWireConstraint(value: unknown, field: string): ProfileConstraint {
 export function toCapabilityRequirementWire(
 	value: CapabilityRequirement,
 ): WireCapabilityRequirement {
-	return {
+	const wire = {
 		required_profiles: value.requiredProfiles.map(toWireConstraint),
 		preferred_profiles: value.preferredProfiles.map((entry) => ({
 			...toWireConstraint(entry),
 			weight: entry.weight,
 		})),
 		prohibited_profiles: value.prohibitedProfiles.map(toWireConstraint),
-		runtime: {
-			...(value.runtime.required !== undefined
-				? { required: value.runtime.required }
-				: {}),
-			allowed: [...value.runtime.allowed],
-			preferred: [...value.runtime.preferred],
-		},
+		runtime: toWireRuntime(value.runtime),
 		realization: {
 			native: value.realization.native,
 			pack: value.realization.pack,
@@ -381,8 +400,41 @@ export function toCapabilityRequirementWire(
 				...value.portability.requiredMigrationProfiles,
 			],
 		},
-		...(value.trustRef !== undefined ? { trust_ref: value.trustRef } : {}),
 	};
+	return value.trustRef === undefined
+		? wire
+		: { ...wire, trust_ref: value.trustRef };
+}
+
+function fromWireRuntime(
+	value: JsonValue | undefined,
+): CapabilityRequirement["runtime"] {
+	const runtimeWire = record(value, "runtime");
+	const required = runtimeWire.required;
+	const allowed = textList(
+		runtimeWire.allowed,
+		"runtime.allowed",
+	) as readonly BindleRuntime[];
+	const preferred = textList(
+		runtimeWire.preferred,
+		"runtime.preferred",
+	) as readonly BindleRuntime[];
+	return required === undefined
+		? { allowed, preferred }
+		: {
+				required: text(required, "runtime.required") as BindleRuntime,
+				allowed,
+				preferred,
+			};
+}
+
+function fromWireWeight(value: JsonValue | undefined, field: string): number {
+	if (!isJsonNumber(value) || !Number.isInteger(value) || value < 0) {
+		fail(
+			`${field}.weight must be a non-negative integer, received ${JSON.stringify(value)}`,
+		);
+	}
+	return value;
 }
 
 /**
@@ -391,8 +443,8 @@ export function toCapabilityRequirementWire(
  * Deliberately does not call {@link parseCapabilityRequirement}: re-parsing
  * would re-derive every default and make a lossy encoder look lossless.
  */
-export function fromCapabilityRequirementWire(
-	wire: unknown,
+export function fromCapabilityRequirementWire<T>(
+	wire: T,
 ): CapabilityRequirement {
 	const root = record(wire, "CapabilityRequirement");
 
@@ -412,13 +464,8 @@ export function fromCapabilityRequirementWire(
 	).map((entry, index) => {
 		const field = `preferred_profiles[${index}]`;
 		const parsed = fromWireConstraint(entry, field);
-		const weight = record(entry, field).weight;
-		if (!Number.isInteger(weight) || (weight as number) < 0) {
-			fail(
-				`${field}.weight must be a non-negative integer, received ${JSON.stringify(weight)}`,
-			);
-		}
-		return { ...parsed, weight: weight as number };
+		const weight = fromWireWeight(record(entry, field).weight, field);
+		return { ...parsed, weight };
 	});
 
 	const prohibitedProfiles = list(
@@ -428,28 +475,14 @@ export function fromCapabilityRequirementWire(
 		fromWireConstraint(entry, `prohibited_profiles[${index}]`),
 	);
 
-	const runtimeWire = record(root.runtime, "runtime");
-	const requiredRuntime = runtimeWire.required;
-	const runtime: CapabilityRequirement["runtime"] = {
-		...(requiredRuntime !== undefined
-			? { required: text(requiredRuntime, "runtime.required") as BindleRuntime }
-			: {}),
-		allowed: textList(
-			runtimeWire.allowed,
-			"runtime.allowed",
-		) as readonly BindleRuntime[],
-		preferred: textList(
-			runtimeWire.preferred,
-			"runtime.preferred",
-		) as readonly BindleRuntime[],
-	};
+	const runtime = fromWireRuntime(root.runtime);
 
 	const realizationWire = record(root.realization, "realization");
-	const realization: Readonly<Record<RealizationKind, boolean>> = {
+	const realization = {
 		native: flag(realizationWire.native, "realization.native"),
 		pack: flag(realizationWire.pack, "realization.pack"),
 		bridge: flag(realizationWire.bridge, "realization.bridge"),
-	};
+	} satisfies Readonly<Record<RealizationKind, boolean>>;
 
 	const features: StructuredFeatureRequirementInput[] = list(
 		root.features,
@@ -481,7 +514,7 @@ export function fromCapabilityRequirementWire(
 	const portabilityWire = record(root.portability, "portability");
 	const trustRef = root.trust_ref;
 
-	return {
+	const requirement = {
 		requiredProfiles,
 		preferredProfiles,
 		prohibitedProfiles,
@@ -503,38 +536,29 @@ export function fromCapabilityRequirementWire(
 				"portability.required_migration_profiles",
 			),
 		},
-		...(trustRef !== undefined
-			? { trustRef: text(trustRef, "trust_ref") }
-			: {}),
 	};
+	return trustRef === undefined
+		? requirement
+		: { ...requirement, trustRef: text(trustRef, "trust_ref") };
 }
 
 function toWireSourceRef(value: EvidenceSourceRef): WireEvidenceSourceRef {
-	return {
-		url: value.url,
-		checked_at: value.checkedAt,
-		...(value.note !== undefined ? { note: value.note } : {}),
-	};
+	const ref = { url: value.url, checked_at: value.checkedAt };
+	return value.note === undefined ? ref : { ...ref, note: value.note };
 }
 
-function toWireFeature(value: FeatureDescriptor): WireFeatureDescriptor {
+function toWireDescriptor(
+	value: FeatureDescriptor | GuaranteeDescriptor,
+): WireFeatureDescriptor {
 	const enumValues = stringListOf(value.enumValues);
-	return {
+	const descriptor = {
 		key: value.key,
 		description: value.description,
 		value_kind: value.valueKind,
-		...(enumValues !== undefined ? { enum_values: enumValues } : {}),
 	};
-}
-
-function toWireGuarantee(value: GuaranteeDescriptor): WireGuaranteeDescriptor {
-	const enumValues = stringListOf(value.enumValues);
-	return {
-		key: value.key,
-		description: value.description,
-		value_kind: value.valueKind,
-		...(enumValues !== undefined ? { enum_values: enumValues } : {}),
-	};
+	return enumValues === undefined
+		? descriptor
+		: { ...descriptor, enum_values: enumValues };
 }
 
 export function toCapabilityProfileDescriptorWire(
@@ -542,26 +566,60 @@ export function toCapabilityProfileDescriptorWire(
 ): WireCapabilityProfileDescriptor {
 	const conflictsWith = stringListOf(value.conflictsWith);
 	const requires = stringListOf(value.requires);
-	return {
+	const head = {
 		schema_version: value.schemaVersion,
 		id: value.id,
 		primitive: value.primitive,
 		display_name: value.displayName,
 		description: value.description,
 		refines: [...value.refines],
-		...(conflictsWith !== undefined ? { conflicts_with: conflictsWith } : {}),
-		...(requires !== undefined ? { requires } : {}),
+	};
+	const withConflicts =
+		conflictsWith === undefined
+			? head
+			: { ...head, conflicts_with: conflictsWith };
+	const withRequires =
+		requires === undefined ? withConflicts : { ...withConflicts, requires };
+	return {
+		...withRequires,
 		requirement_schema_ref: value.requirementSchemaRef,
 		conformance_suite_ref: value.conformanceSuiteRef,
-		features: value.features.map(toWireFeature),
-		guarantees: value.guarantees.map(toWireGuarantee),
+		features: value.features.map(toWireDescriptor),
+		guarantees: value.guarantees.map(toWireDescriptor),
 		maturity: value.maturity,
 		source_refs: value.sourceRefs.map(toWireSourceRef),
 	};
 }
 
-export function fromCapabilityProfileDescriptorWire(
-	wire: unknown,
+function fromWireDescriptor<Kind extends string>(
+	entry: JsonValue,
+	field: string,
+	valueKinds: readonly Kind[],
+) {
+	const item = record(entry, field);
+	const enumValues = fromStringList(item.enum_values, `${field}.enum_values`);
+	const descriptor = {
+		key: text(item.key, `${field}.key`),
+		description: text(item.description, `${field}.description`),
+		valueKind: member(item.value_kind, valueKinds, `${field}.value_kind`),
+	};
+	return enumValues === undefined ? descriptor : { ...descriptor, enumValues };
+}
+
+function fromWireSourceRef(entry: JsonValue, field: string): EvidenceSourceRef {
+	const item = record(entry, field);
+	const note = item.note;
+	const ref = {
+		url: text(item.url, `${field}.url`),
+		checkedAt: text(item.checked_at, `${field}.checked_at`),
+	};
+	return note === undefined
+		? ref
+		: { ...ref, note: text(note, `${field}.note`) };
+}
+
+export function fromCapabilityProfileDescriptorWire<T>(
+	wire: T,
 ): CapabilityProfileDescriptor {
 	const root = record(wire, "CapabilityProfileDescriptor");
 	const schemaVersion = text(root.schema_version, "schema_version");
@@ -572,24 +630,15 @@ export function fromCapabilityProfileDescriptorWire(
 	}
 	const conflictsWith = fromStringList(root.conflicts_with, "conflicts_with");
 	const requires = fromStringList(root.requires, "requires");
-	const sourceRefs = list(root.source_refs, "source_refs").map(
-		(entry, index) => {
-			const field = `source_refs[${index}]`;
-			const item = record(entry, field);
-			const note = item.note;
-			return {
-				url: text(item.url, `${field}.url`),
-				checkedAt: text(item.checked_at, `${field}.checked_at`),
-				...(note !== undefined ? { note: text(note, `${field}.note`) } : {}),
-			};
-		},
+	const sourceRefs = list(root.source_refs, "source_refs").map((entry, index) =>
+		fromWireSourceRef(entry, `source_refs[${index}]`),
 	);
 	if (sourceRefs.length === 0) {
 		fail(`${schemaVersion} descriptor must cite at least one evidence source`);
 	}
 
-	return {
-		schemaVersion: "hobo.capability-profile/v1",
+	const head = {
+		schemaVersion: "hobo.capability-profile/v1" as const,
 		id: text(root.id, "id"),
 		primitive: member(
 			root.primitive,
@@ -610,8 +659,13 @@ export function fromCapabilityProfileDescriptorWire(
 		displayName: text(root.display_name, "display_name"),
 		description: text(root.description, "description"),
 		refines: textList(root.refines, "refines"),
-		...(conflictsWith !== undefined ? { conflictsWith } : {}),
-		...(requires !== undefined ? { requires } : {}),
+	};
+	const withConflicts =
+		conflictsWith === undefined ? head : { ...head, conflictsWith };
+	const withRequires =
+		requires === undefined ? withConflicts : { ...withConflicts, requires };
+	return {
+		...withRequires,
 		requirementSchemaRef: text(
 			root.requirement_schema_ref,
 			"requirement_schema_ref",
@@ -620,42 +674,12 @@ export function fromCapabilityProfileDescriptorWire(
 			root.conformance_suite_ref,
 			"conformance_suite_ref",
 		),
-		features: list(root.features, "features").map((entry, index) => {
-			const field = `features[${index}]`;
-			const item = record(entry, field);
-			const enumValues = fromStringList(
-				item.enum_values,
-				`${field}.enum_values`,
-			);
-			return {
-				key: text(item.key, `${field}.key`),
-				description: text(item.description, `${field}.description`),
-				valueKind: member(
-					item.value_kind,
-					FEATURE_VALUE_KINDS,
-					`${field}.value_kind`,
-				),
-				...(enumValues !== undefined ? { enumValues } : {}),
-			};
-		}),
-		guarantees: list(root.guarantees, "guarantees").map((entry, index) => {
-			const field = `guarantees[${index}]`;
-			const item = record(entry, field);
-			const enumValues = fromStringList(
-				item.enum_values,
-				`${field}.enum_values`,
-			);
-			return {
-				key: text(item.key, `${field}.key`),
-				description: text(item.description, `${field}.description`),
-				valueKind: member(
-					item.value_kind,
-					GUARANTEE_VALUE_KINDS,
-					`${field}.value_kind`,
-				),
-				...(enumValues !== undefined ? { enumValues } : {}),
-			};
-		}),
+		features: list(root.features, "features").map((entry, index) =>
+			fromWireDescriptor(entry, `features[${index}]`, FEATURE_VALUE_KINDS),
+		),
+		guarantees: list(root.guarantees, "guarantees").map((entry, index) =>
+			fromWireDescriptor(entry, `guarantees[${index}]`, GUARANTEE_VALUE_KINDS),
+		),
 		maturity: member(root.maturity, MATURITIES, "maturity") as ProfileMaturity,
 		sourceRefs,
 	};
@@ -670,8 +694,8 @@ export function toCapabilityProfileCatalogWire(
 	};
 }
 
-export function fromCapabilityProfileCatalogWire(
-	wire: unknown,
+export function fromCapabilityProfileCatalogWire<T>(
+	wire: T,
 ): readonly CapabilityProfileDescriptor[] {
 	const root = record(wire, "CapabilityProfileCatalog");
 	const schemaVersion = text(root.schema_version, "schema_version");

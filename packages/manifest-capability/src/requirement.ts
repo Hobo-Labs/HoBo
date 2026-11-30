@@ -106,7 +106,7 @@ export type CapabilityRequirement = {
 	readonly trustRef?: string;
 };
 
-const PROVIDER_SHAPED = /(provider|vendor|account|tenant)Id$/iu;
+const PROVIDER_IDENTIFIER_KEY = /(provider|vendor|account|tenant)Id$/iu;
 
 function parseConstraint(input: ProfileConstraintInput): ProfileConstraint {
 	const parsed = parseProfileId(input.profileId);
@@ -152,7 +152,7 @@ export function parseCapabilityRequirement(
 	input: CapabilityRequirementInput,
 ): CapabilityRequirement {
 	for (const key of Object.keys(input)) {
-		if (PROVIDER_SHAPED.test(key)) {
+		if (PROVIDER_IDENTIFIER_KEY.test(key)) {
 			throw new CapabilityRequirementError(
 				`capability requirements must stay provider-neutral; remove ${key}`,
 			);
@@ -213,15 +213,18 @@ export function parseCapabilityRequirement(
 		a.key.localeCompare(b.key),
 	);
 
-	const runtime: CapabilityRequirement["runtime"] = {
-		...(requiredRuntime !== undefined
-			? { required: requiredRuntime as BindleRuntime }
-			: {}),
-		allowed: parseRuntimes(input.runtime?.allowed),
-		preferred: parseRuntimes(input.runtime?.preferred),
-	};
+	const allowed = parseRuntimes(input.runtime?.allowed);
+	const preferredRuntimes = parseRuntimes(input.runtime?.preferred);
+	const runtime: CapabilityRequirement["runtime"] =
+		requiredRuntime === undefined
+			? { allowed, preferred: preferredRuntimes }
+			: {
+					required: requiredRuntime as BindleRuntime,
+					allowed,
+					preferred: preferredRuntimes,
+				};
 
-	return {
+	const requirement: CapabilityRequirement = {
 		requiredProfiles: required,
 		preferredProfiles: preferred,
 		prohibitedProfiles: prohibited,
@@ -237,6 +240,8 @@ export function parseCapabilityRequirement(
 				...(input.portability?.requiredMigrationProfiles ?? []),
 			].sort((a, b) => a.localeCompare(b)),
 		},
-		...(input.trustRef !== undefined ? { trustRef: input.trustRef } : {}),
 	};
+	return input.trustRef === undefined
+		? requirement
+		: { ...requirement, trustRef: input.trustRef };
 }

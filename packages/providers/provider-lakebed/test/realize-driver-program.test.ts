@@ -7,6 +7,7 @@ import {
 	type DriverProgram,
 	LAKEBED_DRIVER,
 } from "../src/driver-program.js";
+import type { JsonObject, JsonValue } from "../src/json.js";
 import { LAKEBED_PROVIDER_TARGET } from "../src/options.js";
 import {
 	isRealizablePort,
@@ -17,6 +18,15 @@ import {
 	resolveEquivalence,
 } from "../src/realize.js";
 import type { ResourcePlan } from "../src/types.js";
+
+function inputsOf(driver: DriverProgram): JsonObject {
+	return driver.resources[0]?.inputs ?? {};
+}
+
+function entriesOf(driver: DriverProgram, input: string): readonly JsonValue[] {
+	const value = inputsOf(driver)[input];
+	return Array.isArray(value) ? value : [];
+}
 
 const plan = (overrides: Partial<ResourcePlan> = {}): ResourcePlan =>
 	({ name: "web", port: "compute", ...overrides }) as ResourcePlan;
@@ -122,7 +132,7 @@ describe("realizeResourcePlan", () => {
 
 	it("carries the port, service, and features into the resource inputs", () => {
 		const { driver } = realizeResourcePlan(plan());
-		const inputs = driver.resources[0]?.inputs as Record<string, unknown>;
+		const inputs = inputsOf(driver);
 		expect(inputs.port).toBe("compute");
 		expect(inputs.providerService).toBeTruthy();
 		expect(Array.isArray(inputs.features)).toBe(true);
@@ -150,19 +160,13 @@ describe("realizeResourcePlan", () => {
 
 	it("emits deps as opaque provider resource ids, not references", () => {
 		const { driver } = realizeResourcePlan(plan({ deps: ["cache"] } as never));
-		expect(
-			(driver.resources[0]?.inputs as { bindings: unknown }).bindings,
-		).toEqual([{ providerResourceId: "cache" }]);
+		expect(inputsOf(driver).bindings).toEqual([
+			{ providerResourceId: "cache" },
+		]);
 	});
 
 	it("emits no bindings when the plan declares no deps", () => {
-		expect(
-			(
-				realizeResourcePlan(plan()).driver.resources[0]?.inputs as {
-					bindings: unknown;
-				}
-			).bindings,
-		).toEqual([]);
+		expect(inputsOf(realizeResourcePlan(plan()).driver).bindings).toEqual([]);
 	});
 
 	it("produces a program its own assert accepts", () => {
@@ -195,9 +199,7 @@ describe("realizeResourcePlans", () => {
 			plan({ name: "web", deps: ["cache"] } as never),
 			plan({ name: "cache", port: "kv" }),
 		]);
-		expect(
-			(driver.resources[0]?.inputs as { bindings: unknown }).bindings,
-		).toEqual([
+		expect(inputsOf(driver).bindings).toEqual([
 			{ resource: "cache", ref: "${resources.cache.outputs.binding}" },
 		]);
 	});
@@ -239,7 +241,7 @@ describe("realizeResourcePlans", () => {
 });
 
 describe("realizeTrafficRoutingPlan", () => {
-	const routing = (overrides: Record<string, unknown> = {}) =>
+	const routing = (overrides: JsonObject = {}) =>
 		({
 			planId: "plan-1",
 			intent: {
@@ -309,8 +311,7 @@ describe("realizeTrafficRoutingPlan", () => {
 				],
 			}),
 		);
-		const backends = (driver.resources[0]?.inputs as { backends: unknown[] })
-			.backends;
+		const backends = entriesOf(driver, "backends");
 		expect(backends[0]).toEqual({ id: "b1", service: "web" });
 		expect(backends[1]).toEqual({
 			id: "b2",
@@ -333,7 +334,7 @@ describe("realizeTrafficRoutingPlan", () => {
 				},
 			}),
 		);
-		const rules = (driver.resources[0]?.inputs as { rules: unknown[] }).rules;
+		const rules = entriesOf(driver, "rules");
 		expect(rules[0]).toMatchObject({ backends: ["b1", "b2"] });
 	});
 
@@ -353,22 +354,15 @@ describe("realizeTrafficRoutingPlan", () => {
 				},
 			}),
 		);
-		expect(
-			(
-				withMatch.driver.resources[0]?.inputs as {
-					rules: Record<string, unknown>[];
-				}
-			).rules[0]?.match,
-		).toEqual({ pathPrefix: "/api", headers: { "x-a": "1" } });
+		expect(entriesOf(withMatch.driver, "rules")[0]).toHaveProperty("match", {
+			pathPrefix: "/api",
+			headers: { "x-a": "1" },
+		});
 
 		const withoutMatch = realizeTrafficRoutingPlan(routing());
-		expect(
-			(
-				withoutMatch.driver.resources[0]?.inputs as {
-					rules: Record<string, unknown>[];
-				}
-			).rules[0],
-		).not.toHaveProperty("match");
+		expect(entriesOf(withoutMatch.driver, "rules")[0]).not.toHaveProperty(
+			"match",
+		);
 	});
 
 	it("emits both a routeId and a binding output", () => {

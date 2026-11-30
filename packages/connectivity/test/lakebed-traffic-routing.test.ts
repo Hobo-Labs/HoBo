@@ -1,11 +1,22 @@
 import { parseRoutingPlan, type RoutingPlan } from "@hobo/core";
 import { describe, expect, test } from "vitest";
 
+import { isJsonObject, type JsonObject } from "../src/json.js";
 import {
 	buildTrafficRouteProgram,
 	createLakebedTrafficRouting,
 	type LakebedTrafficDriverProgram,
 } from "../src/traffic-routing/lakebed.js";
+
+function emittedRecords(
+	program: LakebedTrafficDriverProgram,
+	input: "backends" | "rules",
+): readonly JsonObject[] {
+	const value = program.resources[0]?.inputs[input];
+	return Array.isArray(value)
+		? value.filter((entry) => isJsonObject(entry))
+		: [];
+}
 
 type Backend = {
 	id: string;
@@ -36,25 +47,23 @@ function plan(
 		planId?: string;
 		rules?: RuleInput[];
 		backends?: Backend[];
-		availability?: Record<string, unknown>;
-		resiliency?: Record<string, unknown>;
+		availability?: JsonObject;
+		resiliency?: JsonObject;
 	} = {},
 ): RoutingPlan {
 	const rules = overrides.rules ?? [{ backends: [backend()] }];
 	const backends = overrides.backends ?? rules.flatMap((r) => r.backends);
+	const { availability, resiliency } = overrides;
+	const baseIntent = { service: "checkout", tenantId: "tenant-a", rules };
+	const withAvailability =
+		availability === undefined ? baseIntent : { ...baseIntent, availability };
+	const intent =
+		resiliency === undefined
+			? withAvailability
+			: { ...withAvailability, resiliency };
 	return parseRoutingPlan({
 		planId: overrides.planId ?? "plan:lakebed:1",
-		intent: {
-			service: "checkout",
-			tenantId: "tenant-a",
-			rules,
-			...(overrides.availability !== undefined
-				? { availability: overrides.availability }
-				: {}),
-			...(overrides.resiliency !== undefined
-				? { resiliency: overrides.resiliency }
-				: {}),
-		},
+		intent,
 		backends,
 		createdAt: "2026-08-03T15:00:00.000Z",
 	} as never);
@@ -519,9 +528,7 @@ describe("buildTrafficRouteProgram", () => {
 				rules: [{ backends: [{ id: "b1", service: "s" }] }],
 			}),
 		);
-		const emitted = (
-			program.resources[0]?.inputs.backends as Array<Record<string, unknown>>
-		)[0];
+		const [emitted] = emittedRecords(program, "backends");
 		expect(emitted && "endpoint" in emitted).toBe(false);
 		expect(emitted && "weight" in emitted).toBe(false);
 		expect(emitted && "locationHints" in emitted).toBe(false);
@@ -537,9 +544,7 @@ describe("buildTrafficRouteProgram", () => {
 				],
 			}),
 		);
-		const emitted = (
-			program.resources[0]?.inputs.backends as Array<Record<string, unknown>>
-		)[0];
+		const [emitted] = emittedRecords(program, "backends");
 		expect(emitted?.weight).toBe(25);
 		expect(emitted?.locationHints).toEqual(["eu-west"]);
 		expect(emitted?.endpoint).toBe("http://127.0.0.1:7071");
@@ -547,17 +552,13 @@ describe("buildTrafficRouteProgram", () => {
 
 	test("rules reference backends by id, not by value", () => {
 		const program = buildTrafficRouteProgram(plan());
-		const rules = program.resources[0]?.inputs.rules as Array<
-			Record<string, unknown>
-		>;
+		const rules = emittedRecords(program, "rules");
 		expect(rules[0]?.backends).toEqual(["backend:1"]);
 	});
 
 	test("a rule match is emitted only when present", () => {
 		const without = buildTrafficRouteProgram(plan());
-		const withoutRules = without.resources[0]?.inputs.rules as Array<
-			Record<string, unknown>
-		>;
+		const withoutRules = emittedRecords(without, "rules");
 		expect(withoutRules[0] && "match" in withoutRules[0]).toBe(false);
 
 		const withMatch = buildTrafficRouteProgram(
@@ -565,9 +566,7 @@ describe("buildTrafficRouteProgram", () => {
 				rules: [{ backends: [backend()], match: { pathPrefix: "/admin" } }],
 			}),
 		);
-		const withRules = withMatch.resources[0]?.inputs.rules as Array<
-			Record<string, unknown>
-		>;
+		const withRules = emittedRecords(withMatch, "rules");
 		expect(withRules[0]?.match).toEqual({ pathPrefix: "/admin" });
 	});
 
@@ -592,10 +591,10 @@ describe("buildTrafficRouteProgram", () => {
 
 describe("metering", () => {
 	function bus() {
-		const emitted: Array<Record<string, unknown>> = [];
+		const emitted: JsonObject[] = [];
 		return {
 			bus: {
-				async emit(event: Record<string, unknown>) {
+				async emit(event: JsonObject) {
 					emitted.push(event);
 				},
 			},
@@ -607,9 +606,7 @@ describe("metering", () => {
 		const { bus: metering, emitted } = bus();
 		await routing({ metering: metering as never }).apply(plan());
 		expect(emitted).toHaveLength(1);
-		expect((emitted[0] as { eventType?: string }).eventType).toBe(
-			"routing.plan.apply",
-		);
+		expect(emitted[0]?.eventType).toBe("routing.plan.apply");
 	});
 
 	test("a partial realization meters as degraded", async () => {
@@ -617,9 +614,7 @@ describe("metering", () => {
 		await routing({ metering: metering as never }).apply(
 			plan({ availability: { minHealthyBackends: 2 } }),
 		);
-		expect((emitted[0] as { eventType?: string }).eventType).toBe(
-			"routing.plan.degraded",
-		);
+		expect(emitted[0]?.eventType).toBe("routing.plan.degraded");
 	});
 
 	test("an unrealizable plan meters as a denial", async () => {
@@ -627,15 +622,13 @@ describe("metering", () => {
 		await routing({ metering: metering as never }).apply(
 			plan({ rules: [{ backends: [backend()], match: { pathPrefix: "/a" } }] }),
 		);
-		expect((emitted[0] as { eventType?: string }).eventType).toBe(
-			"routing.plan.deny",
-		);
+		expect(emitted[0]?.eventType).toBe("routing.plan.deny");
 	});
 
 	test("the event is scoped to the plan's tenant", async () => {
 		const { bus: metering, emitted } = bus();
 		await routing({ metering: metering as never }).apply(plan());
-		expect((emitted[0] as { tenantId?: string }).tenantId).toBe("tenant-a");
+		expect(emitted[0]?.tenantId).toBe("tenant-a");
 	});
 
 	test("a metering failure does not fail the apply", async () => {

@@ -60,7 +60,7 @@ export function projectBuildManifest(
 	};
 }
 
-export function stableStringify(value: unknown): string {
+export function stableStringify<T>(value: T): string {
 	return `${JSON.stringify(value, replacer)}\n`;
 
 	function replacer(_key: string, inner: JsonValue): JsonValue {

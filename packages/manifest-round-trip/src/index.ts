@@ -50,7 +50,7 @@ declare const roundTripReportBrand: unique symbol;
 
 // domain-view:
 export type ManifestCheck = {
-	readonly shape: string;
+	readonly typeName: string;
 	/** The package that owns it now, e.g. `@hobo/manifest-declaration`. */
 	readonly owner: string;
 	readonly upstream: string;
@@ -78,64 +78,105 @@ export class RoundTripReportError extends Error {
 	}
 }
 
-const CHECK_KEYS = ["shape", "owner", "upstream", "outcome", "detail"] as const;
+const TYPE_NAME_FIELD = "shape";
+
+const CHECK_KEYS = [
+	TYPE_NAME_FIELD,
+	"owner",
+	"upstream",
+	"outcome",
+	"detail",
+] as const;
+
+const tagOf = Object.prototype.toString;
+
+type JsonValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly JsonValue[]
+	| JsonObject;
+
+interface JsonObject {
+	readonly [key: string]: JsonValue;
+}
+
+function isJsonObject<T>(value: T): value is T & JsonObject {
+	return (
+		value !== null &&
+		value !== undefined &&
+		!Array.isArray(value) &&
+		tagOf.call(value) === "[object Object]"
+	);
+}
+
+function isJsonString<T>(value: T): value is T & string {
+	return tagOf.call(value) === "[object String]";
+}
 
 function fail(path: string, detail: string): never {
 	throw new RoundTripReportError(path, detail);
 }
 
-function objectAt(value: unknown, path: string): Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+function objectAt<T>(value: T, path: string): JsonObject {
+	if (!isJsonObject(value)) {
 		fail(path, `expected an object, got ${describe(value)}`);
 	}
-	return value as Record<string, unknown>;
+	return value;
 }
 
-function describe(value: unknown): string {
+function runtimeKind<T>(value: T): string {
+	if (value instanceof Function) return "function";
+	if (Object(value) === value) return "object";
+	return tagOf.call(value).slice("[object ".length, -1).toLowerCase();
+}
+
+function describe<T>(value: T): string {
 	if (value === null) return "null";
 	if (value === undefined) return "undefined";
 	if (Array.isArray(value)) return "an array";
-	return `${typeof value} ${JSON.stringify(value)}`;
+	return `${runtimeKind(value)} ${JSON.stringify(value)}`;
 }
 
-function nonEmptyString(
-	source: Record<string, unknown>,
-	key: string,
-	path: string,
-): string {
+function nonEmptyString(source: JsonObject, key: string, path: string): string {
 	if (!Object.hasOwn(source, key)) fail(`${path}.${key}`, "is required");
 	const value = source[key];
-	if (typeof value !== "string") {
+	if (!isJsonString(value)) {
 		fail(`${path}.${key}`, `expected a string, got ${describe(value)}`);
 	}
 	if (value.length === 0) fail(`${path}.${key}`, "must not be empty");
 	return value;
 }
 
-function parseCheck(input: unknown, path: string): ManifestCheck {
+function isCheckOutcome(value: string): value is CheckOutcome {
+	return CHECK_OUTCOMES.some((outcome) => outcome === value);
+}
+
+function parseCheck(input: JsonValue, path: string): ManifestCheck {
 	const source = objectAt(input, path);
 	for (const key of Object.keys(source)) {
-		if (!(CHECK_KEYS as readonly string[]).includes(key)) {
+		if (!CHECK_KEYS.some((known) => known === key)) {
 			fail(`${path}.${key}`, "is not a field of ManifestCheck");
 		}
 	}
 	const outcome = nonEmptyString(source, "outcome", path);
-	if (!(CHECK_OUTCOMES as readonly string[]).includes(outcome)) {
+	if (!isCheckOutcome(outcome)) {
 		fail(
 			`${path}.outcome`,
 			`expected one of ${CHECK_OUTCOMES.join(", ")}, got ${JSON.stringify(outcome)}`,
 		);
 	}
 	return Object.freeze({
-		shape: nonEmptyString(source, "shape", path),
+		typeName: nonEmptyString(source, TYPE_NAME_FIELD, path),
 		owner: nonEmptyString(source, "owner", path),
 		upstream: nonEmptyString(source, "upstream", path),
-		outcome: outcome as CheckOutcome,
+		outcome,
 		detail: nonEmptyString(source, "detail", path),
 	});
 }
 
-export function parseRoundTripReport(input: unknown): RoundTripReport {
+export function parseRoundTripReport<T>(input: T): RoundTripReport {
 	const source = objectAt(input, "$");
 	for (const key of Object.keys(source)) {
 		if (key !== "schema" && key !== "checks") {
@@ -164,13 +205,13 @@ export function parseRoundTripReport(input: unknown): RoundTripReport {
 	const seen = new Set<string>();
 	for (const [index, raw] of rawChecks.entries()) {
 		const check = parseCheck(raw, `$.checks[${index}]`);
-		if (seen.has(check.shape)) {
+		if (seen.has(check.typeName)) {
 			fail(
-				`$.checks[${index}].shape`,
-				`duplicates ${JSON.stringify(check.shape)}`,
+				`$.checks[${index}].${TYPE_NAME_FIELD}`,
+				`duplicates ${JSON.stringify(check.typeName)}`,
 			);
 		}
-		seen.add(check.shape);
+		seen.add(check.typeName);
 		checks.push(check);
 	}
 	return Object.freeze({
@@ -179,13 +220,22 @@ export function parseRoundTripReport(input: unknown): RoundTripReport {
 	}) as RoundTripReport;
 }
 
-function sortKeys(value: unknown): unknown {
+function checkRecord(check: ManifestCheck): JsonObject {
+	return {
+		[TYPE_NAME_FIELD]: check.typeName,
+		owner: check.owner,
+		upstream: check.upstream,
+		outcome: check.outcome,
+		detail: check.detail,
+	};
+}
+
+function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
-	if (value && typeof value === "object") {
-		const source = value as Record<string, unknown>;
-		const out: Record<string, unknown> = {};
-		for (const key of Object.keys(source).sort())
-			out[key] = sortKeys(source[key]);
+	if (isJsonObject(value)) {
+		const out: { [key: string]: JsonValue } = {};
+		for (const key of Object.keys(value).sort())
+			out[key] = sortKeys(value[key] ?? null);
 		return out;
 	}
 	return value;
@@ -201,7 +251,9 @@ function sortKeys(value: unknown): unknown {
  * today; pinning the comparator is what keeps that true.
  */
 export function canonicalRoundTripReportJson(report: RoundTripReport): string {
-	return JSON.stringify(sortKeys(report));
+	return JSON.stringify(
+		sortKeys({ schema: report.schema, checks: report.checks.map(checkRecord) }),
+	);
 }
 
 export function hashRoundTripReport(report: RoundTripReport): ReportHash {

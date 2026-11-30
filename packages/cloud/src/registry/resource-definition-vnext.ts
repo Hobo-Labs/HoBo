@@ -20,7 +20,13 @@ import type {
 	ProviderClass,
 	SelectionCandidate,
 } from "@hobo/capability-profiles";
-import type { JsonObject, JsonValue } from "../json.js";
+import {
+	isJsonBoolean,
+	isJsonNumber,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "../json.js";
 import type { ResourceDefinition } from "./catalog.js";
 
 export const RESOURCE_DEFINITION_VNEXT_SCHEMA =
@@ -216,7 +222,9 @@ export function semanticsDigestInput(
 				.sort(([a], [b]) => a.localeCompare(b))
 				.map(([key, value]): [string, JsonValue] => [
 					key,
-					typeof value === "object" ? [...value] : value,
+					isJsonString(value) || isJsonNumber(value) || isJsonBoolean(value)
+						? value
+						: [...value],
 				]),
 		),
 	};
