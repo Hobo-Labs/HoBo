@@ -262,7 +262,7 @@ const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const MERGE_GROUP_SCRIPTS_RUNS_ON =
-	"${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
+	"${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
 
 const MERGE_GROUP_PAGES_RUNS_ON =
 	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
