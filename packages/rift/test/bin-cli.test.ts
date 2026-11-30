@@ -36,13 +36,13 @@ async function run(argv: readonly string[]): Promise<RunResult> {
 
 	const outSpy = vi
 		.spyOn(process.stdout, "write")
-		.mockImplementation((chunk: unknown) => {
+		.mockImplementation((chunk: string | Uint8Array) => {
 			stdout.push(String(chunk));
 			return true;
 		});
 	const errSpy = vi
 		.spyOn(process.stderr, "write")
-		.mockImplementation((chunk: unknown) => {
+		.mockImplementation((chunk: string | Uint8Array) => {
 			stderr.push(String(chunk));
 			return true;
 		});
@@ -157,9 +157,11 @@ describe("capability", () => {
 			isolatesInPlaceWrites: boolean;
 			contract: unknown;
 		};
-		expect(typeof parsed.tier).toBe("string");
-		expect(typeof parsed.reason).toBe("string");
-		expect(typeof parsed.isolatesInPlaceWrites).toBe("boolean");
+		expect(parsed).toMatchObject({
+			tier: expect.any(String),
+			reason: expect.any(String),
+			isolatesInPlaceWrites: expect.any(Boolean),
+		});
 		expect(parsed.contract).toBeDefined();
 	});
 

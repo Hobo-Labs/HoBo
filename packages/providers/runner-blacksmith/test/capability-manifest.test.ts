@@ -22,7 +22,7 @@ for (const [label, manifestOf] of surfaces) {
 	describe(`${label} capability manifest`, () => {
 		it("names the provider", () => {
 			const manifest = manifestOf();
-			expect(typeof manifest.providerId).toBe("string");
+			expect(manifest.providerId).toEqual(expect.any(String));
 			expect(manifest.providerId.length).toBeGreaterThan(0);
 		});
 
@@ -72,9 +72,7 @@ describe("build machine provider capability manifest", () => {
 		expect(manifest.provider.id.length).toBeGreaterThan(0);
 		expect(manifest.provider.kind).toBe("execution-host-provider");
 		expect(manifest.provider.adapter).toBe("blacksmith");
-		expect(
-			(manifest as unknown as { providerId?: string }).providerId,
-		).toBeUndefined();
+		expect(manifest).not.toHaveProperty("providerId");
 	});
 
 	it("honours an explicit provider id", () => {
