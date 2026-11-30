@@ -31,7 +31,7 @@ function journalOnDisk() {
 	return { journal, raw };
 }
 
-const fact = (overrides: Record<string, unknown> = {}) => ({
+const fact = (overrides: { readonly [field: string]: string } = {}) => ({
 	eventId: "evt-1",
 	type: "actor.started",
 	payload: new Uint8Array([1, 2, 3]),
@@ -97,12 +97,12 @@ describe("optional fact fields", () => {
 });
 
 describe("a revision the driver did not return as a number", () => {
-	function headWith(revision: unknown) {
+	function headWith(revision: string | number) {
 		const { journal, raw } = journalOnDisk();
 		journal.head("stream-1");
 		raw
 			.prepare(`UPDATE hobo_actor_head SET revision = ? WHERE stream_id = ?`)
-			.run(revision as never, "stream-1");
+			.run(revision, "stream-1");
 		return journal;
 	}
 
@@ -132,12 +132,12 @@ describe("a revision the driver did not return as a number", () => {
 });
 
 describe("an owner epoch the driver did not return as a bigint", () => {
-	function epochWith(epoch: unknown) {
+	function epochWith(epoch: string | number) {
 		const { journal, raw } = journalOnDisk();
 		journal.head("stream-1");
 		raw
 			.prepare(`UPDATE hobo_actor_head SET owner_epoch = ? WHERE stream_id = ?`)
-			.run(epoch as never, "stream-1");
+			.run(epoch, "stream-1");
 		return journal;
 	}
 
