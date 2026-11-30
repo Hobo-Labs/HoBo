@@ -51,7 +51,7 @@ The mirrored `verify-broker-budget-authority` skill's BrokerBudget model keeps u
 
 Generated command tests use the caller's environment. For pnpm scripts, select the checkout's pinned pnpm version and a writable package store.
 
-Agent post-tool hooks run `scripts/agent-source-policy.mts` against the worktree and, when available, `origin/main`. The hook requires the repository dependencies to be installed.
+Agent post-tool hooks run `scripts/agent-source-policy.mts` against the worktree and, when available, `origin/main`. The hook requires the repository dependencies to be installed. A nested git checkout under the worktree, such as an isolated agent worktree in `.claude/worktrees/`, is a separate repository: git lists it as one directory entry, and the guard skips it instead of reading it as a file.
 
 Project exploration and generation, capture, doctor, initialization, surveys, evidence posting, and review workflows check their implicit `.optimizexp` write scopes for links and other unsafe entries. Evidence posting validates all scenario files before posting any comment, including in dry runs, and formats paths and transcripts as literal evidence. It refers to videos and larger files by their committed paths; it does not upload or compress them. When a feature ID exists in multiple projects, select one with `--project` before posting. These checks assume paths stay stable during the operation; explicitly selected output destinations and commands the operator asks the harness to run remain the operator's responsibility.
 

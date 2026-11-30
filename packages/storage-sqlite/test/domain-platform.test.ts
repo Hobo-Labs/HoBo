@@ -8,10 +8,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	createNodeSqliteDriver,
 	createSqliteDomainPlatform,
 	initSqliteDomainTables,
-} from "../src/index.js";
+} from "../src/domain-platform.js";
+import { createNodeSqliteDriver } from "../src/index.js";
 
 const CounterId = Schema.String.pipe(Schema.brand("CounterId"));
 

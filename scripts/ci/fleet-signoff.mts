@@ -181,6 +181,7 @@ export async function planRunnerVerification(input: {
 	}
 	if (
 		slip.ok &&
+		slip.decision.tier !== "boat" &&
 		slip.decision.slip?.kind === "used" &&
 		slip.decision.slip.reason === "pinned"
 	)
@@ -520,7 +521,7 @@ export function readRunnerOverflowPolicy(
 				const runsOn = asText(rawLabel);
 				if (!runsOn || !label.test(runsOn)) return undefined;
 				// The connect command omits this optional flag; omission is not off.
-				if (integration.enabled !== false)
+				if (integration.enabled !== false && provider !== "boat")
 					add(`integration:${id}:${runsOn}`, runsOn, true);
 			}
 		}

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
+import type { SqliteDriver } from "@hobo/storage-sqlite";
 import {
 	createSqliteDomainPlatform,
 	type SqliteDomainPlatformOptions,
-	type SqliteDriver,
-} from "@hobo/storage-sqlite";
+} from "@hobo/storage-sqlite/domain-platform";
 import * as Layer from "effect/Layer";
 import { CiFleet, CiFleetHandlers } from "../domain/index.js";
 import type { RunnerBackendService } from "./rivet.js";

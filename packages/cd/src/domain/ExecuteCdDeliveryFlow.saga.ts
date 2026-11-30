@@ -373,7 +373,10 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					finalConvergence._tag !== "Converged"
 						? `pull-convergence-degraded:${finalConvergence.summary}`
 						: `pull-convergence-revision-mismatch:expected=${targetRevision},applied=${finalConvergence.appliedRevision}`;
-				yield* rollbackAndNotifyStage(targetRevision, NonEmptyReason.make(reason));
+				yield* rollbackAndNotifyStage(
+					targetRevision,
+					NonEmptyReason.make(reason),
+				);
 				return;
 			}
 
