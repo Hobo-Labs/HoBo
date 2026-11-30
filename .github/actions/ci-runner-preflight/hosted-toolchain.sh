@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Gives a GitHub-hosted machine the toolchain the hobo runner image bakes in,
 # so a job routed there (scripts/ci/route-runner.mts) runs the same steps.
-# A no-op anywhere else: the fleet's image and a local box already carry it.
 #
 # Before the working tree holds the toolchain's own files (a sparse checkout
 # that has not fetched them yet) only Node is put on PATH, which is all the
 # checkout needs.
 set -euo pipefail
 
-if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
+if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && [ "${HOBO_CI_BOAT_DISPATCH:-}" != "true" ]; then
 	exit 0
 fi
 
@@ -52,7 +51,7 @@ if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_f
 		mise_ensure_on_path
 	fi
 	hobo_mise trust ./mise.toml
-	hobo_mise install
+	mise_install_tools_with_retry
 	if [[ -n "${MISE_INSTALL_PATH:-}" ]]; then
 		mise_bin_dir="${MISE_INSTALL_PATH%/*}"
 		echo "${mise_bin_dir:-/}" >>"${GITHUB_PATH}"
@@ -74,5 +73,5 @@ for candidate in "$(command -v node || true)" \
 		exit 0
 	fi
 done
-echo "::error::no Node 22.18 or later on this GitHub-hosted machine" >&2
+echo "::error::no Node 22.18 or later on this hosted runner" >&2
 exit 1

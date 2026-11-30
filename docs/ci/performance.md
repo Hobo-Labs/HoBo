@@ -250,6 +250,10 @@ of two or three runs at once, queueing still pushes it past five. In order of ex
    two handoffs per run, but each is a required check by name, so that needs the ruleset changed with it.
    Not done here. On trunk runs, the secret scan runs inside Main full gate in parallel with its checks,
    so a main push needs one fewer slot. Pull requests keep the separate required "Secret scan" job.
+   The range scan's blob prefetch asks the promisor remote for every blob in the range in one
+   `git fetch --stdin` request and then checks them locally. Lazy fetching one blob at a time against
+   the thousand-odd refs of a full checkout took longer than its 90-second limit on every main push
+   from 2026-11-29 07:32 until this change; the batch fetch takes about two seconds for 6,871 blobs.
 
 Risk to keep in mind: the box's pnpm store is a read-write host mount shared by every job, fork PRs
 included (`forkPullRequestEnvironment: ci`). pnpm verifies tarball integrity against the lockfile on fetch,
