@@ -369,7 +369,10 @@ describe("renderScorecard", () => {
 		const rows = caseRows(catalog(), scenarios, new Map([["R02", "passed"]]));
 		const page = renderScorecard(catalog(), rows);
 		assert.equal(page, renderScorecard(catalog(), rows));
-		assert.match(page, /^# /);
+		assert.match(
+			page,
+			/^---\ntype: CI Reference\n[\s\S]*?\n---\n\n# HoBo CI parity scorecard\n/,
+		);
 		assert.match(page, /Do not edit/);
 		assert.match(page, /\| pass \| 1 \|/);
 		assert.match(page, /\| met-differently \| 1 \|/);
