@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "vitest";
 import {
 	pricingDistTag,
@@ -10,7 +12,7 @@ import {
 const source = {
 	name: "@hobo/pricing",
 	version: "0.0.1",
-	private: true,
+	publishConfig: { access: "public" },
 	dependencies: { "@bufbuild/protobuf": "2.12.1" },
 };
 
@@ -19,7 +21,8 @@ test("stage only the mapped Pricing package at the exact tag version", () => {
 	assert.equal(staged.name, "@hobo-labs/pricing");
 	assert.equal(staged.version, "1.2.3-rc.1");
 	assert.equal(staged.private, undefined);
-	assert.equal(source.private, true);
+	assert.deepEqual(staged.publishConfig, { access: "public" });
+	assert.equal(source.version, "0.0.1");
 	verifyPricingManifest(staged, "refs/tags/pricing-v1.2.3-rc.1");
 	assert.throws(() =>
 		stagePricingManifest(
@@ -27,12 +30,28 @@ test("stage only the mapped Pricing package at the exact tag version", () => {
 			"refs/tags/pricing-v1.2.3",
 		),
 	);
-	assert.throws(() =>
-		stagePricingManifest(
-			{ ...source, private: false },
-			"refs/tags/pricing-v1.2.3",
+	for (const manifest of [
+		{ ...source, private: true },
+		{ ...source, private: false },
+		{ ...source, publishConfig: undefined },
+		{ ...source, publishConfig: { access: "restricted" } },
+	])
+		assert.throws(() =>
+			stagePricingManifest(manifest, "refs/tags/pricing-v1.2.3"),
+		);
+});
+
+test("stage the workspace Pricing manifest for a pull request dry run", () => {
+	const manifest = JSON.parse(
+		readFileSync(
+			join(import.meta.dirname, "..", "..", "packages/pricing/package.json"),
+			"utf8",
 		),
 	);
+	const staged = stagePricingManifest(manifest, "refs/pull/1/merge");
+	assert.equal(staged.name, "@hobo-labs/pricing");
+	assert.equal(staged.version, manifest.version);
+	assert.equal(staged.private, undefined);
 });
 
 test("reject malformed tags and tarball mismatches", () => {
