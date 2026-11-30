@@ -47,10 +47,11 @@ describe("main_gate_finish workspace prerequisites", () => {
 		assert.doesNotMatch(finish, /betterleaks/u);
 	});
 
-	it("accepts a skipped gate only when the merge queue passed this tree", () => {
+	it("accepts a skipped gate for a green merge queue or a Boat branch dispatch", () => {
 		type Case = Readonly<{
 			main: string;
 			green: string;
+			boatBranch?: boolean;
 			plan?: string;
 			shards?: string;
 			workspace?: string;
@@ -59,6 +60,14 @@ describe("main_gate_finish workspace prerequisites", () => {
 		const cases: Case[] = [
 			{ main: "skipped", green: "true", ok: true },
 			{ main: "skipped", green: "false", ok: false },
+			{ main: "skipped", green: "false", boatBranch: true, ok: true },
+			{
+				main: "skipped",
+				green: "false",
+				boatBranch: true,
+				plan: "failure",
+				ok: false,
+			},
 			{ main: "skipped", green: "", ok: false },
 			{ main: "failure", green: "true", ok: false },
 			{ main: "cancelled", green: "true", ok: false },
@@ -80,6 +89,7 @@ describe("main_gate_finish workspace prerequisites", () => {
 				env: {
 					...process.env,
 					MAIN_RESULT: entry.main,
+					BOAT_BRANCH_DISPATCH: String(entry.boatBranch ?? false),
 					MERGE_QUEUE_GREEN: entry.green,
 					PLAN_RESULT: entry.plan ?? "success",
 					PLAN_SHARDS: entry.shards ?? "[]",
@@ -119,6 +129,7 @@ describe("main_gate_finish workspace prerequisites", () => {
 				env: {
 					...process.env,
 					MAIN_RESULT: "success",
+					BOAT_BRANCH_DISPATCH: "false",
 					PLAN_RESULT: entry.plan,
 					PLAN_SHARDS: entry.shards,
 					WORKSPACE_RESULT: entry.workspace,
