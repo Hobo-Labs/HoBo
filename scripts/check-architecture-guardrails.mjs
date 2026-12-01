@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const IMPLEMENTATION_EXTENSIONS = new Set([
 	".cjs",
@@ -39,17 +40,58 @@ const SOURCE_EXTENSIONS = new Set([
 	".wit",
 ]);
 
-const COMMENT_OR_LITERAL =
-	/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+const SCRIPT_EXTENSIONS = new Set([
+	".cjs",
+	".cts",
+	".js",
+	".jsx",
+	".mjs",
+	".mts",
+	".ts",
+	".tsx",
+]);
+const JSX_EXTENSIONS = new Set([".jsx", ".tsx"]);
 const TEST_SOURCE_PATH =
 	/(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[^/]+$/u;
-const RAW_INPUT = /\bunknown\b|\bJSON\s*\.\s*parse\b|\.json\s*\(/u;
-const PARSER_WORD =
-	/ (parse|parsed|parser|parsers|parses|parsing|decode|decoded|decoder|decoders|decodes|decoding|brand|branded) /u;
+const IDENTIFIER = /^[A-Za-z_$#][\w$]*$/u;
+const PARSER_NAME_WORDS = / (parse|decode|parser|decoder) /u;
 const EVENT_STORE_WORDS = / event stores? /u;
-const EVENT_WORDS = / (events?|commands?) /u;
-const READ_SIDE_WORDS =
-	/ (projections?|projector|materialized views?|read (stores?|models?)|snapshots?|folds?|reducers?) /u;
+const EVENT_TYPE_WORDS = / (events?|commands?) /u;
+const STORE_WORDS = / stores? /u;
+const READ_SIDE_NAME_WORDS =
+	/ (projections?|projector|materialized views?|read models?|folds?|reducers?|snapshot stores?) /u;
+const BRAND_PROPERTY = /^_*brand$/iu;
+const TYPE_DECLARATION_KEYWORDS = new Set(["class", "interface", "enum"]);
+const VALUE_DECLARATION_KEYWORDS = new Set(["function", "const", "let", "var"]);
+const METHOD_PRECEDERS = new Set([
+	"{",
+	"}",
+	";",
+	",",
+	"*",
+	"abstract",
+	"async",
+	"get",
+	"override",
+	"private",
+	"protected",
+	"public",
+	"readonly",
+	"set",
+	"static",
+]);
+const CLASS_FIELD_MODIFIERS = new Set([
+	"override",
+	"private",
+	"protected",
+	"public",
+	"readonly",
+	"static",
+]);
+const FUNCTION_VALUE_STARTS = new Set(["(", "async", "function"]);
+const DATA_MODEL_DECLARATION =
+	/\b(?:message|enum|service|record|variant|resource)\s+([A-Za-z_][\w-]*)|(?:^|\s)#([A-Za-z_]\w*)\s*:/gu;
+const LITERAL_PLACEHOLDER = '""';
 
 const PRODUCTION_PACKAGE_PARENTS = new Set(["packages"]);
 const NESTED_PRODUCTION_CATEGORIES = new Set([
@@ -111,13 +153,13 @@ const REQUIRED_CHECKS = [
 	{
 		code: "missing-parse-derived-type",
 		message:
-			"Source that accepts raw input (unknown, JSON.parse, .json()) must parse it into derived types through named parse/decode functions or branded types.",
+			"Source that accepts raw input (unknown, JSON.parse, .json()) must declare its own parse/decode function, method, or const, or a branded/derived type; calls to built-in or library parsers do not count.",
 		passes: (evidence) => evidence.hasParseDerivedTypes,
 	},
 	{
 		code: "missing-event-architecture",
 		message:
-			"Source that names an event store must also name its commands/events and the projection, materialized view, read model, snapshot, or fold that reads them.",
+			"Source that names an event store must also declare an event or command type and a read side (projection, materialized view, read model, fold, reducer, or snapshot store).",
 		passes: (evidence) => evidence.hasEventArchitecture,
 	},
 	{
@@ -156,32 +198,23 @@ export async function checkArchitectureGuardrails({
 		(packageRoot) => !frozen.has(packageRoot),
 	);
 	const problems = foreignLockfileProblems(normalizedFiles);
+	const { baseline, problems: baselineProblems } = guardrailBaseline(root);
+	problems.push(...baselineProblems);
 
-	const evidenceByPackage = await Promise.all(
-		packageRoots.map(async (packageRoot) => ({
-			packageRoot,
-			evidence: await collectEvidence(root, packageRoot),
-		})),
-	);
-
-	const checksFor = (packageRoot) =>
-		isProductionPackageRoot(packageRoot)
-			? [...REQUIRED_CHECKS, ...PRODUCTION_CHECKS]
-			: REQUIRED_CHECKS;
-
-	const baseline = guardrailBaseline(root);
 	const isBaselined = (code, packageRoot) =>
 		(baseline[code] ?? []).includes(packageRoot);
+	const staleBaselineProblem = (code, packageRoot) => ({
+		code: "stale-guardrail-baseline",
+		message: `${code} now passes; remove ${packageRoot} from ${GUARDRAIL_BASELINE_PATH}.`,
+		packageRoot,
+	});
 
-	for (const { packageRoot, evidence } of evidenceByPackage) {
+	for (const packageRoot of packageRoots) {
+		const evidence = await collectEvidence(root, packageRoot);
 		for (const check of checksFor(packageRoot)) {
 			const passes = check.passes(evidence);
 			if (passes && isBaselined(check.code, packageRoot)) {
-				problems.push({
-					code: "stale-guardrail-baseline",
-					message: `${check.code} now passes; remove ${packageRoot} from ${GUARDRAIL_BASELINE_PATH}.`,
-					packageRoot,
-				});
+				problems.push(staleBaselineProblem(check.code, packageRoot));
 			}
 			if (!passes && !isBaselined(check.code, packageRoot)) {
 				problems.push({
@@ -197,22 +230,81 @@ export async function checkArchitectureGuardrails({
 		}
 	}
 
+	const baselineOnlyRoots = unique(Object.values(baseline).flat()).filter(
+		(packageRoot) => !packageRoots.includes(packageRoot),
+	);
+	for (const packageRoot of baselineOnlyRoots) {
+		const evidence = await collectEvidence(root, packageRoot);
+		if (!evidence.hasImplementationFiles) {
+			problems.push({
+				code: "missing-baseline-root",
+				message: `${packageRoot} has no implementation files; remove it from ${GUARDRAIL_BASELINE_PATH}.`,
+				packageRoot,
+			});
+			continue;
+		}
+		for (const [code, baselinedRoots] of Object.entries(baseline)) {
+			if (!baselinedRoots.includes(packageRoot)) continue;
+			const check = checksFor(packageRoot).find(
+				(candidate) => candidate.code === code,
+			);
+			if (!check || check.passes(evidence)) {
+				problems.push(staleBaselineProblem(code, packageRoot));
+			}
+		}
+	}
+
 	return { packageRoots, problems };
+}
+
+function checksFor(packageRoot) {
+	return isProductionPackageRoot(packageRoot)
+		? [...REQUIRED_CHECKS, ...PRODUCTION_CHECKS]
+		: REQUIRED_CHECKS;
 }
 
 const GUARDRAIL_BASELINE_PATH = "scripts/architecture-guardrails-baseline.json";
 
 function guardrailBaseline(root) {
+	const baselineFile = path.join(root, ...GUARDRAIL_BASELINE_PATH.split("/"));
+	if (!existsSync(baselineFile)) return { baseline: {}, problems: [] };
+	const invalid = (reason) => ({
+		baseline: {},
+		problems: [
+			{
+				code: "invalid-guardrail-baseline",
+				message: `${GUARDRAIL_BASELINE_PATH} ${reason}`,
+				packageRoot: GUARDRAIL_BASELINE_PATH,
+			},
+		],
+	});
+	let baseline;
 	try {
-		return JSON.parse(
-			readFileSync(
-				path.join(root, ...GUARDRAIL_BASELINE_PATH.split("/")),
-				"utf8",
-			),
-		);
-	} catch {
-		return {};
+		baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
+	} catch (error) {
+		return invalid(`cannot be read as JSON: ${error.message}`);
 	}
+	if (Object.prototype.toString.call(baseline) !== "[object Object]") {
+		return invalid("must be an object mapping check codes to package roots.");
+	}
+	const knownCodes = new Set(
+		[...REQUIRED_CHECKS, ...PRODUCTION_CHECKS].map((check) => check.code),
+	);
+	for (const [code, packageRoots] of Object.entries(baseline)) {
+		if (!knownCodes.has(code)) {
+			return invalid(`names unknown check code ${code}.`);
+		}
+		if (
+			!Array.isArray(packageRoots) ||
+			!packageRoots.every(
+				(packageRoot) =>
+					Object.prototype.toString.call(packageRoot) === "[object String]",
+			)
+		) {
+			return invalid(`must list package roots as strings under ${code}.`);
+		}
+	}
+	return { baseline, problems: [] };
 }
 
 function frozenPromotedProofRoots(root) {
@@ -253,7 +345,8 @@ async function collectEvidence(root, packageRoot) {
 	const files = existsSync(absolutePackageRoot)
 		? await listFiles(absolutePackageRoot, absolutePackageRoot)
 		: [];
-	const sourceCode = [];
+	const sourceTokens = [];
+	const dataModelNames = [];
 	const typeScriptSources = [];
 	const protoTypes = new Set();
 	const cueTexts = [];
@@ -263,6 +356,7 @@ async function collectEvidence(root, packageRoot) {
 	let hasDataModelsCue = false;
 	let hasMisplacedDataModel = false;
 	let hasContractsPact = false;
+	let hasRawInput = false;
 
 	for (const file of files) {
 		const normalized = normalizePath(file);
@@ -315,7 +409,16 @@ async function collectEvidence(root, packageRoot) {
 				"utf8",
 			);
 			if (!TEST_SOURCE_PATH.test(normalized)) {
-				sourceCode.push(contents.replace(COMMENT_OR_LITERAL, " "));
+				const isScript = SCRIPT_EXTENSIONS.has(ext);
+				const tokens = isScript
+					? scriptTokens(contents, ext)
+					: dataModelTokens(contents);
+				sourceTokens.push(tokens);
+				if (isScript) {
+					hasRawInput = hasRawInput || takesRawInput(tokens);
+				} else {
+					dataModelNames.push(...dataModelDeclarations(contents));
+				}
 			}
 			if (ext === ".ts" && normalized.startsWith("src/")) {
 				typeScriptSources.push({ file: normalized, contents });
@@ -323,11 +426,25 @@ async function collectEvidence(root, packageRoot) {
 		}
 	}
 
-	const combinedSourceCode = sourceCode.join("\n");
-	const sourceWords = identifierWords(combinedSourceCode);
+	const declarations = sourceTokens.flatMap(declaredNames);
+	declarations.push(
+		...dataModelNames.map((name) => ({ name, isType: true, isValue: false })),
+	);
+	const sourceWords = identifierWords(
+		sourceTokens.flat().filter((token) => IDENTIFIER.test(token)),
+	);
 	const combinedCueText = cueTexts.join("\n");
+	const declaresName = (pattern, accepts = () => true) =>
+		declarations.some(
+			(declaration) =>
+				accepts(declaration) &&
+				pattern.test(identifierWords([declaration.name])),
+		);
 
 	return {
+		hasImplementationFiles: files.some((file) =>
+			isImplementationFile(normalizePath(file)),
+		),
 		hasPactContract,
 		hasProtobufDefinition,
 		hasCueConstraints:
@@ -336,11 +453,18 @@ async function collectEvidence(root, packageRoot) {
 				cueDefinesType(combinedCueText, typeName),
 			),
 		hasParseDerivedTypes:
-			!RAW_INPUT.test(combinedSourceCode) ||
-			PARSER_WORD.test(sourceWords.replaceAll(" json parse ", " json ")),
+			!hasRawInput ||
+			declaresName(PARSER_NAME_WORDS, (declaration) => declaration.isValue) ||
+			sourceTokens.some(declaresBrandedType),
 		hasEventArchitecture:
 			!EVENT_STORE_WORDS.test(sourceWords) ||
-			(EVENT_WORDS.test(sourceWords) && READ_SIDE_WORDS.test(sourceWords)),
+			(declaresName(
+				EVENT_TYPE_WORDS,
+				(declaration) =>
+					declaration.isType &&
+					!STORE_WORDS.test(identifierWords([declaration.name])),
+			) &&
+				declaresName(READ_SIDE_NAME_WORDS)),
 		hasDataModelsProto,
 		hasDataModelsCue,
 		hasMisplacedDataModel,
@@ -352,13 +476,223 @@ async function collectEvidence(root, packageRoot) {
 	};
 }
 
-function identifierWords(code) {
-	const words = (code.match(/[A-Za-z][A-Za-z0-9]*/gu) ?? []).map((identifier) =>
+const LITERAL_KINDS = new Set([
+	ts.SyntaxKind.StringLiteral,
+	ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+	ts.SyntaxKind.TemplateHead,
+	ts.SyntaxKind.TemplateMiddle,
+	ts.SyntaxKind.TemplateTail,
+	ts.SyntaxKind.RegularExpressionLiteral,
+	ts.SyntaxKind.JsxText,
+]);
+
+const EXPRESSION_END_KINDS = new Set([
+	ts.SyntaxKind.Identifier,
+	ts.SyntaxKind.PrivateIdentifier,
+	ts.SyntaxKind.NumericLiteral,
+	ts.SyntaxKind.BigIntLiteral,
+	ts.SyntaxKind.StringLiteral,
+	ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+	ts.SyntaxKind.TemplateTail,
+	ts.SyntaxKind.RegularExpressionLiteral,
+	ts.SyntaxKind.CloseParenToken,
+	ts.SyntaxKind.CloseBracketToken,
+	ts.SyntaxKind.CloseBraceToken,
+	ts.SyntaxKind.PlusPlusToken,
+	ts.SyntaxKind.MinusMinusToken,
+	ts.SyntaxKind.ThisKeyword,
+	ts.SyntaxKind.SuperKeyword,
+	ts.SyntaxKind.TrueKeyword,
+	ts.SyntaxKind.FalseKeyword,
+	ts.SyntaxKind.NullKeyword,
+]);
+
+function endsExpression(kind) {
+	return (
+		EXPRESSION_END_KINDS.has(kind) ||
+		(kind >= ts.SyntaxKind.FirstContextualKeyword &&
+			kind <= ts.SyntaxKind.LastContextualKeyword)
+	);
+}
+
+function scriptTokens(contents, ext) {
+	const scanner = ts.createScanner(
+		ts.ScriptTarget.Latest,
+		true,
+		JSX_EXTENSIONS.has(ext)
+			? ts.LanguageVariant.JSX
+			: ts.LanguageVariant.Standard,
+		contents,
+	);
+	const tokens = [];
+	const templateBraceDepths = [];
+	let braceDepth = 0;
+	let previousKind;
+	for (
+		let kind = scanner.scan();
+		kind !== ts.SyntaxKind.EndOfFileToken;
+		kind = scanner.scan()
+	) {
+		if (
+			(kind === ts.SyntaxKind.SlashToken ||
+				kind === ts.SyntaxKind.SlashEqualsToken) &&
+			!endsExpression(previousKind)
+		) {
+			kind = scanner.reScanSlashToken();
+		} else if (kind === ts.SyntaxKind.OpenBraceToken) {
+			braceDepth += 1;
+		} else if (kind === ts.SyntaxKind.CloseBraceToken) {
+			if (templateBraceDepths.at(-1) === braceDepth) {
+				kind = scanner.reScanTemplateToken(false);
+				if (kind === ts.SyntaxKind.TemplateTail) templateBraceDepths.pop();
+			} else {
+				braceDepth -= 1;
+			}
+		}
+		if (kind === ts.SyntaxKind.TemplateHead) {
+			templateBraceDepths.push(braceDepth);
+		}
+		previousKind = kind;
+		tokens.push(
+			LITERAL_KINDS.has(kind) ? LITERAL_PLACEHOLDER : scanner.getTokenText(),
+		);
+	}
+	return tokens;
+}
+
+function withoutDataModelComments(contents) {
+	return contents
+		.replace(/\/\*[\s\S]*?\*\//gu, " ")
+		.replace(/\/\/[^\n]*/gu, " ");
+}
+
+function dataModelTokens(contents) {
+	return (
+		withoutDataModelComments(contents)
+			.replace(/"(?:\\.|[^"\\\n])*"/gu, LITERAL_PLACEHOLDER)
+			.match(/[A-Za-z_$#][\w$]*|[^\s\w]/gu) ?? []
+	);
+}
+
+function dataModelDeclarations(contents) {
+	return [
+		...withoutDataModelComments(contents).matchAll(DATA_MODEL_DECLARATION),
+	].map((match) => match[1] ?? match[2]);
+}
+
+function takesRawInput(tokens) {
+	return tokens.some(
+		(token, index) =>
+			token === "unknown" ||
+			(token === "JSON" &&
+				tokens[index + 1] === "." &&
+				tokens[index + 2] === "parse") ||
+			(token === "." &&
+				tokens[index + 1] === "json" &&
+				tokens[index + 2] === "("),
+	);
+}
+
+function declaredNames(tokens) {
+	const declarations = [];
+	const declare = (name, isType) =>
+		declarations.push({ name, isType, isValue: !isType });
+	for (const [index, token] of tokens.entries()) {
+		const next = tokens[index + 1];
+		if (
+			VALUE_DECLARATION_KEYWORDS.has(token) ||
+			TYPE_DECLARATION_KEYWORDS.has(token)
+		) {
+			const nameIndex = next === "*" ? index + 2 : index + 1;
+			const name = tokens[nameIndex] ?? "";
+			const constructsObject =
+				tokens[nameIndex + 1] === "=" && tokens[nameIndex + 2] === "new";
+			if (IDENTIFIER.test(name) && !constructsObject) {
+				declare(name, TYPE_DECLARATION_KEYWORDS.has(token));
+			}
+		} else if (
+			token === "type" &&
+			IDENTIFIER.test(next ?? "") &&
+			(tokens[index + 2] === "=" || tokens[index + 2] === "<")
+		) {
+			declare(next, true);
+		} else if (declaresMember(tokens, index)) {
+			declare(token, false);
+		}
+	}
+	return declarations;
+}
+
+function declaresMember(tokens, index) {
+	const previous = tokens[index - 1];
+	const next = tokens[index + 1];
+	if (!IDENTIFIER.test(tokens[index])) return false;
+	if (METHOD_PRECEDERS.has(previous) && next === "(") {
+		const after = tokens[closingParenIndex(tokens, index + 1) + 1];
+		return after === "{" || after === ":";
+	}
+	if (CLASS_FIELD_MODIFIERS.has(previous) && next === "=") return true;
+	return (
+		(previous === "{" || previous === ",") &&
+		next === ":" &&
+		FUNCTION_VALUE_STARTS.has(tokens[index + 2])
+	);
+}
+
+function closingParenIndex(tokens, openIndex) {
+	let depth = 0;
+	for (let index = openIndex; index < tokens.length; index += 1) {
+		if (tokens[index] === "(") depth += 1;
+		if (tokens[index] === ")") depth -= 1;
+		if (depth === 0) return index;
+	}
+	return tokens.length;
+}
+
+function declaresBrandedType(tokens) {
+	return tokens.some((token, index) => {
+		const next = tokens[index + 1];
+		const memberIndex =
+			tokens[index + 2] === "readonly" ? index + 3 : index + 2;
+		const member = tokens[memberIndex] ?? "";
+		const computedMember = tokens[memberIndex + 1] ?? "";
+		return (
+			(token === "unique" && next === "symbol") ||
+			/^_+brand$/iu.test(token) ||
+			(token === "&" &&
+				next === "{" &&
+				(BRAND_PROPERTY.test(member) ||
+					(member === "[" &&
+						/ brand /u.test(identifierWords([computedMember]))))) ||
+			((token === "Brand" || token === "Branded") && next === "<") ||
+			(token === "Brand" &&
+				next === "." &&
+				tokens[index + 2] === "Brand" &&
+				tokens[index + 3] === "<") ||
+			(token === "z" &&
+				next === "." &&
+				(tokens[index + 2] === "infer" || tokens[index + 2] === "output") &&
+				tokens[index + 3] === "<") ||
+			(token === "Schema" &&
+				next === "." &&
+				tokens[index + 2] === "Type" &&
+				tokens[index + 3] === "<") ||
+			(token === "typeof" &&
+				IDENTIFIER.test(next ?? "") &&
+				tokens[index + 2] === "." &&
+				tokens[index + 3] === "Type")
+		);
+	});
+}
+
+function identifierWords(identifiers) {
+	const words = identifiers.map((identifier) =>
 		identifier
 			.replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
-			.replace(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2"),
+			.replace(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2")
+			.replace(/[_$#-]+/gu, " "),
 	);
-	return ` ${words.join(" ").toLowerCase().replace(/\s+/gu, " ")} `;
+	return ` ${words.join(" ").toLowerCase().replace(/\s+/gu, " ").trim()} `;
 }
 
 const PARALLEL_TYPE_MARKERS = ["domain-view:", "parallel-type-allowed:"];
