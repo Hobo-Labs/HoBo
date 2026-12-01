@@ -45,24 +45,33 @@ with idle capacity:
 3. The enabled external capacity in `.hobo/ci.json`
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
-   While GitHub-hosted is saturated, an on-demand pool in
-   `runnerRouting.externalPools` (Agent37 provisions one runner per queued job,
-   up to `maxRunners`) also counts as capacity without an idle registered
-   runner: its free slots are `maxRunners` minus the jobs already waiting for
-   its label, read from the Actions jobs API the route token can read. The
-   runner list needs `administration: read`, which the route job's token lacks,
-   so on-demand slots are what keep a saturated batch off `ubuntu-24.04`. A pool
-   with a job waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup
-   in the last hour, an unreadable job queue, or every slot waiting gets no
-   batch. Verified idle runners rank above on-demand slots.
+   An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
+   runner per queued job, up to `maxRunners`) is always capped by its open
+   slots: `maxRunners` minus the jobs waiting for its label and the jobs
+   running on it, read from the Actions jobs API the route token can read. A
+   job whose status is not `completed` counts as running. A recent pickup does
+   not lift the cap: with no slot open the pool gets nothing. An open slot is
+   a coarse admission gate, not a reservation for the batch: one admission
+   sends every job of the batch that takes its runner from the route output to
+   the pool. While GitHub-hosted is saturated, an open slot counts as capacity
+   without an idle registered runner or a recent pickup. The runner list needs
+   `administration: read`, which the route job's token lacks, so on-demand
+   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
+   waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
+   hour, an unreadable job queue, or every slot held gets no batch. Verified
+   idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
 
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules. Its route notice keeps
-refusedBy `queue` and names the external tier and runner.
+most idle runners, under the same prepaid rules. The on-demand Agent37 pool
+qualifies there with a recent pickup and an open slot under the same cap. This
+rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
+the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
+paid-minute budget. Its route notice keeps refusedBy `queue` and names the
+external tier and runner.
 
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:

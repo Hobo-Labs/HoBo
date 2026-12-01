@@ -94,6 +94,14 @@ const agent37Job = (waitSeconds: number): JsonValue => ({
 	labels: ["hobo-agent37"],
 	created_at: new Date(Date.now() - waitSeconds * 1000).toISOString(),
 });
+const runningAgent37 = (): JsonValue => ({
+	run_id: 40,
+	status: "in_progress",
+	labels: ["hobo-agent37"],
+	runner_name: "hobo-a37-1",
+	created_at: new Date(Date.now() - 35_000).toISOString(),
+	started_at: new Date(Date.now() - 30_000).toISOString(),
+});
 const refusingAgent37 = agent37Job(
 	config.runnerRouting.queue.maxWaitSeconds + 30,
 );
@@ -577,7 +585,7 @@ describe("PR batch routing", () => {
 			},
 		});
 		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
-		assert.ok(asked.includes("boat"), asked.join(","));
+		assert.deepEqual(asked, ["agent37", "boat"]);
 		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
 		const unverified = await main([], env, {
 			routingConfig: routing("auto"),
@@ -664,7 +672,10 @@ describe("PR batch routing", () => {
 			decision.reason,
 			/GitHub-hosted runners have no idle capacity/u,
 		);
-		assert.match(decision.reason, /8 on-demand runner slot\(s\) free/u);
+		assert.match(
+			decision.reason,
+			/hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+		);
 		assert.match(decision.reason, /prepaid wallet/u);
 		assert.ok(
 			!lines.some(
@@ -691,7 +702,10 @@ describe("PR batch routing", () => {
 			[decision.tier, decision.runner],
 			["agent37", "hobo-agent37"],
 		);
-		assert.match(decision.reason, /5 on-demand runner slot\(s\) free/u);
+		assert.match(
+			decision.reason,
+			/hobo-agent37 has 5 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+		);
 	});
 
 	it("keeps a saturated PR batch hosted when the on-demand pool is refusing jobs or full", async () => {
@@ -699,6 +713,15 @@ describe("PR batch routing", () => {
 		const scenarios: JsonValue[][] = [
 			[refusingAgent37],
 			Array.from({ length: pool }, () => agent37Job(5)),
+			Array.from({ length: pool }, runningAgent37),
+			[
+				{ ...(runningAgent37() as object), status: "completed" },
+				...Array.from({ length: pool }, () => agent37Job(5)),
+			],
+			[
+				runningAgent37(),
+				...Array.from({ length: pool - 1 }, () => agent37Job(5)),
+			],
 		];
 		for (const poolJobs of scenarios) {
 			const outcome: { value: RouteDecision; lines: string[] } = await quietly(
