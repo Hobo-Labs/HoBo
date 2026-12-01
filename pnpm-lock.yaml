@@ -415,9 +415,6 @@ importers:
       '@hobo/provider-netlify':
         specifier: workspace:*
         version: link:../../packages/providers/provider-netlify
-      '@hobo/provider-vercel':
-        specifier: workspace:*
-        version: link:../../packages/providers/provider-vercel
       '@hobo/provider-webernetes':
         specifier: workspace:*
         version: link:../../packages/providers/provider-webernetes
@@ -4527,9 +4524,6 @@ importers:
       '@hobo/provider-convex':
         specifier: workspace:*
         version: link:../packages/providers/provider-convex
-      '@hobo/provider-vercel':
-        specifier: workspace:*
-        version: link:../packages/providers/provider-vercel
       '@hobo/recipes':
         specifier: workspace:*
         version: link:../packages/recipes

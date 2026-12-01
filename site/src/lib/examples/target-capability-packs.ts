@@ -1,5 +1,4 @@
 
-import { supportsAnonymousTemporaryDeploy as vercelSupportsAnonymousTemporaryDeploy } from "@hobo/provider-vercel/temporary-capability";
 import type { ResourceClass } from "./policy-planner.js";
 
 export type TargetCapabilityPack = {
@@ -112,17 +111,6 @@ export const TARGET_CAPABILITY_PACKS = {
 		environment:
 			"Netlify anonymous deploy (netlify deploy --allow-anonymous / Drop); claim within ~1h — never NETLIFY_AUTH_TOKEN",
 		supportsAnonymousTemporaryDeploy: true,
-	}),
-	vercel: packFromNative({
-		label: "Vercel",
-		resourceClass: "anonymous-remote",
-		native: ["http", "compute", "objectStore", "database", "kv"],
-		environment:
-			"Vercel requires a verified account-backed deployment; browser Drop is not an anonymous SDK API",
-		supportsAnonymousTemporaryDeploy: vercelSupportsAnonymousTemporaryDeploy,
-		canHostNow: false,
-		unavailableReason:
-			"Vercel has no documented anonymous temporary deployment API in this adapter. Choose a provider with an available anonymous API.",
 	}),
 	lakebed: packFromNative({
 		label: "Lakebed (local)",

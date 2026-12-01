@@ -72,6 +72,36 @@ describe("lakebed anonymous temporary station", () => {
 		);
 	});
 
+	it("accepts the dashboard claim host the pinned CLI issues", () => {
+		const parsed = parseLakebedDeployOutput(
+			JSON.stringify(
+				{
+					claimed: false,
+					access: "public",
+					claimUrl:
+						"https://dashboard.lakebed.dev/claim/dep_ht-8BZx4oMgIG0gw/provider-issued-token",
+					deployId: "dep_ht-8BZx4oMgIG0gw",
+					expiresAt: "2026-12-08T11:20:13.025Z",
+					inspect: {
+						logs: "https://clear-river-43dd126238.lakebed.app/__lakebed/logs",
+					},
+					inspectPolicy: "private",
+					updatedAt: "2026-12-01T11:20:13.025Z",
+					url: "https://clear-river-43dd126238.lakebed.app",
+				},
+				null,
+				2,
+			),
+		);
+		expect(parsed).toEqual({
+			deployId: "dep_ht-8BZx4oMgIG0gw",
+			stationUrl: "https://clear-river-43dd126238.lakebed.app",
+			claimUrl:
+				"https://dashboard.lakebed.dev/claim/dep_ht-8BZx4oMgIG0gw/provider-issued-token",
+			expiresAt: "2026-12-08T11:20:13.025Z",
+		});
+	});
+
 	it("rejects URLs that are not owned Lakebed endpoints", () => {
 		expect(() =>
 			parseLakebedDeployOutput(
