@@ -127,7 +127,7 @@ describe("resolveMainTestBase", () => {
 					eventName: "push",
 					pushBefore: commits[2] ?? "",
 					head,
-					lastGreenSha: found,
+					lastGreenSha: found ?? "",
 				});
 				assert.equal(
 					resolved.source,
