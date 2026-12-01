@@ -10,7 +10,10 @@ because this step is running there.
 1. **The routing slip** ([ADR-0181](../../../docs/design/adr/routing-slips.md)). The
    box relay writes it to `refs/hobo/routing-slip`. The script reads it with
    the job's own token and `contents: read`: `GET /git/ref`, then
-   `GET /git/commits`, three seconds in all. A slip that has not expired,
+   `GET /git/commits`, three seconds in all. A call GitHub answers with
+   429 or a 5xx, or drops, is tried up to three times in all inside those
+   three seconds, after GitHub's `Retry-After` when it fits, else after
+   250 ms and then 500 ms; any other answer is final. A slip that has not expired,
    names this repository and names only labels in
    `runnerRouting.labels` decides the run's class (`pr`, `fork` or `trunk`).
 2. **The queue rule**, when there is no usable slip. It reads GitHub's queue
@@ -42,25 +45,33 @@ with idle capacity:
 3. The enabled external capacity in `.hobo/ci.json`
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
-   While GitHub-hosted is saturated, an on-demand pool in
-   `runnerRouting.externalPools` (Agent37 provisions one runner per queued job,
-   up to `maxRunners`) also counts as capacity without an idle registered
-   runner: its free slots are `maxRunners` minus the jobs waiting for or running
-   on its label, read from the Actions jobs API the route token can read. The
-   runner list needs `administration: read`, which the route job's token lacks,
-   so on-demand slots are what keep a saturated batch off `ubuntu-24.04`. A pool
-   with a job waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup
-   in the last hour, an unreadable job queue, or every slot waiting gets no
-   batch. Verified idle runners rank above on-demand slots, and a pool seen
-   taking jobs still gets no more than its free slots.
+   An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
+   runner per queued job, up to `maxRunners`) is always capped by its open
+   slots: `maxRunners` minus the jobs waiting for its label and the jobs
+   running on it, read from the Actions jobs API the route token can read. A
+   job whose status is not `completed` counts as running. A recent pickup does
+   not lift the cap: with no slot open the pool gets nothing. An open slot is
+   a coarse admission gate, not a reservation for the batch: one admission
+   sends every job of the batch that takes its runner from the route output to
+   the pool. While GitHub-hosted is saturated, an open slot counts as capacity
+   without an idle registered runner or a recent pickup. The runner list needs
+   `administration: read`, which the route job's token lacks, so on-demand
+   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
+   waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
+   hour, an unreadable job queue, or every slot held gets no batch. Verified
+   idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
 
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules. Its route notice keeps
-refusedBy `queue` and names the external tier and runner.
+most idle runners, under the same prepaid rules. The on-demand Agent37 pool
+qualifies there with a recent pickup and an open slot under the same cap. This
+rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
+the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
+paid-minute budget. Its route notice keeps refusedBy `queue` and names the
+external tier and runner.
 
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:
@@ -97,8 +108,9 @@ has no included minutes) has no evidence and is refused.
 
 Integrations are on-demand in the same way, under the same saturation rule:
 their slots are `maxConcurrency` (default 2) minus the jobs waiting for or
-running on the label. On top of that an integration is used only after a runner
-has been seen on it: a pickup in the queue or a pickup the ledger recorded
+running on the label, and one seen picking a job up counts as one verified idle
+runner, still capped by those slots. On top of that an integration is used only
+after a runner has been seen on it: a pickup in the queue or a pickup the ledger recorded
 within 26 hours. The same workflow sends one empty job to each ledger label
 that still has minutes left once a day (05:41 UTC, or `probe: true` on a
 dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the

@@ -80,6 +80,7 @@ import {
 	workflowFile,
 } from "../ci/route-runner.mts";
 import {
+	ROUTING_SLIP_READ_ATTEMPTS,
 	ROUTING_SLIP_READ_TIMEOUT_MS,
 	RUNNER_ROUTING_PATH,
 	type RunnerRouting,
@@ -687,6 +688,145 @@ describe("the routing slip", () => {
 			{ ok: false, why: "the routing slip could not be read (HTTP 502)" },
 		);
 	});
+
+	const flaky = (
+		failures: ReadonlyMap<string, readonly (Response | Error)[]>,
+		asked: string[] = [],
+	): typeof fetch => {
+		const served = slipApi(OPEN_SLIP);
+		const left = new Map(
+			[...failures].map(([suffix, answers]) => [suffix, [...answers]]),
+		);
+		return async (url, init) => {
+			asked.push(String(url));
+			for (const [suffix, answers] of left)
+				if (String(url).endsWith(suffix) && answers.length > 0) {
+					const answer = answers.shift();
+					if (answer instanceof Error) throw answer;
+					if (answer) return answer;
+				}
+			return served(url, init);
+		};
+	};
+	const askThrough = (get: typeof fetch) =>
+		askSlip({
+			apiUrl: "https://api.github.test",
+			repository: "Hobo-Labs/HoBo",
+			token: "job-token",
+			labels: DEFAULT_RUNNER_LABELS,
+			routeClass: "trunk",
+			nowMs: () => SLIP_NOW,
+			fetch: get,
+		});
+	const unavailable = (headers: Record<string, string> = {}) =>
+		Response.json({ message: "Service Unavailable" }, { status: 503, headers });
+
+	it("reads the slip when GitHub answers 503 once at either call (#1975)", async () => {
+		for (const suffix of [
+			"/git/ref/hobo/routing-slip",
+			`/git/commits/${SLIP_SHA}`,
+		]) {
+			const asked: string[] = [];
+			const reading = await askThrough(
+				flaky(new Map([[suffix, [unavailable()]]]), asked),
+			);
+			assert.ok(reading.ok, `a 503 at ${suffix} lost the verdict`);
+			assert.equal(reading.decision.runner, "hobo-trunk");
+			assert.equal(asked.filter((url) => url.endsWith(suffix)).length, 2);
+		}
+	});
+
+	it("waits the Retry-After GitHub gives when it fits the three seconds, and no longer", async () => {
+		const startedMs = performance.now();
+		const reading = await askThrough(
+			flaky(
+				new Map([
+					["/git/ref/hobo/routing-slip", [unavailable({ "retry-after": "1" })]],
+				]),
+			),
+		);
+		const tookMs = performance.now() - startedMs;
+		assert.ok(reading.ok);
+		assert.ok(tookMs >= 900, `took ${tookMs} ms`);
+		const asked: string[] = [];
+		const late = await askThrough(
+			flaky(
+				new Map([
+					[
+						"/git/ref/hobo/routing-slip",
+						[unavailable({ "retry-after": "120" })],
+					],
+				]),
+				asked,
+			),
+		);
+		assert.deepEqual(late, {
+			ok: false,
+			why: "the routing slip could not be read (HTTP 503)",
+		});
+		assert.equal(asked.length, 1);
+	});
+
+	it("retries a dropped connection and 5xx or 429 answers, never a 4xx answer", async () => {
+		const dropped = await askThrough(
+			flaky(
+				new Map([
+					["/git/ref/hobo/routing-slip", [new TypeError("fetch failed")]],
+				]),
+			),
+		);
+		assert.ok(dropped.ok);
+		for (const status of [429, 500, 502, 504]) {
+			const reading = await askThrough(
+				flaky(
+					new Map([
+						[
+							"/git/ref/hobo/routing-slip",
+							[Response.json({ message: "busy" }, { status })],
+						],
+					]),
+				),
+			);
+			assert.ok(reading.ok, `HTTP ${status} was not retried`);
+		}
+		for (const status of [401, 403, 422]) {
+			const asked: string[] = [];
+			assert.deepEqual(
+				await askThrough(
+					flaky(
+						new Map([
+							[
+								"/git/ref/hobo/routing-slip",
+								[Response.json({ message: "no" }, { status })],
+							],
+						]),
+						asked,
+					),
+				),
+				{
+					ok: false,
+					why: `the routing slip could not be read (HTTP ${status})`,
+				},
+			);
+			assert.equal(asked.length, 1);
+		}
+	});
+
+	it("stops after three tries at a GitHub API that keeps answering 503", async () => {
+		const asked: string[] = [];
+		const startedMs = performance.now();
+		const reading = await askThrough(async (url) => {
+			asked.push(String(url));
+			return unavailable();
+		});
+		const tookMs = performance.now() - startedMs;
+		assert.deepEqual(reading, {
+			ok: false,
+			why: "the routing slip could not be read (HTTP 503)",
+		});
+		assert.equal(asked.length, ROUTING_SLIP_READ_ATTEMPTS);
+		assert.ok(tookMs < ROUTING_SLIP_READ_TIMEOUT_MS, `took ${tookMs} ms`);
+	});
 });
 
 describe("reading GitHub's queue", () => {
@@ -753,13 +893,21 @@ describe("reading GitHub's queue", () => {
 					started_at: at(50),
 				},
 				{ run_id: 9, status: "queued", labels: ["hobo"] },
+				{
+					run_id: 9,
+					labels: ["hobo"],
+					runner_name: "hobo-3",
+					created_at: at(40),
+					started_at: at(30),
+				},
 				"junk",
 			],
 		};
 		assert.deepEqual(seenJobs(page), [
 			waiting("hobo", 60, 9),
 			{ ...taken("hobo", 300, 100), runId: 9 },
-			{ ...taken("hobo", 20, 880), runId: 9 },
+			{ ...taken("hobo", 20, 880), runId: 9, finished: true },
+			{ ...taken("hobo", 10, 30), runId: 9 },
 		]);
 	});
 
@@ -1726,6 +1874,14 @@ describe("the script reading the slip", () => {
 		labels: [label],
 		created_at: new Date(SLIP_NOW - seconds * 1000).toISOString(),
 	});
+	const running = (label: string) => ({
+		run_id: 40,
+		status: "in_progress",
+		labels: [label],
+		runner_name: "runner-2",
+		created_at: new Date(SLIP_NOW - 35_000).toISOString(),
+		started_at: new Date(SLIP_NOW - 30_000).toISOString(),
+	});
 	const runnersPage = (
 		label: string,
 		online: number,
@@ -2534,7 +2690,7 @@ describe("the script reading the slip", () => {
 		);
 		assert.match(
 			decision.reason,
-			/no healthy hobo-trunk capacity; hobo has no idle capacity; hobo-agent37 has 8 on-demand runner slot\(s\) free/u,
+			/no healthy hobo-trunk capacity; hobo has no idle capacity; hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
 		);
 		assert.ok(
 			!lines.some((line) =>
@@ -2902,7 +3058,7 @@ describe("the script reading the slip", () => {
 				assert.match(decision.reason, /fleet-open/u);
 				assert.match(
 					decision.reason,
-					/hobo-agent37 has 1 idle runner\(s\) and agent37 draws on a prepaid wallet/u,
+					/hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job and agent37 draws on a prepaid wallet/u,
 				);
 				assert.deepEqual(noticesIn(lines), [
 					notice({
@@ -2915,6 +3071,55 @@ describe("the script reading the slip", () => {
 				]);
 			},
 		);
+	});
+
+	it("keeps a queue-refused run off the on-demand pool when waiting or running jobs hold every slot, even after a recent pickup", async () => {
+		for (const held of [
+			Array.from({ length: 8 }, () => waiting("hobo-agent37", 30)),
+			Array.from({ length: 8 }, () => running("hobo-agent37")),
+		]) {
+			await withGithub(
+				observed([
+					...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+					pickup("hobo-agent37"),
+					...held,
+				]),
+				async (apiUrl) => {
+					const { decision } = await route(apiUrl, OPEN_SLIP);
+					assert.deepEqual(
+						[decision.tier, decision.runner, decision.refusedBy],
+						["github", "ubuntu-24.04", "queue"],
+					);
+				},
+			);
+		}
+	});
+
+	it("routes a saturated merge group to the on-demand pool only while a slot is free of waiting and running jobs", async () => {
+		const { decision: partly } = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				pickup("hobo-agent37"),
+				...Array.from({ length: 5 }, () => running("hobo-agent37")),
+				waiting("hobo-agent37", 20),
+			]),
+		);
+		assert.deepEqual(
+			[partly.tier, partly.runner],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL],
+		);
+		assert.match(
+			partly.reason,
+			/hobo-agent37 has 2 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+		);
+		const { decision: full } = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				pickup("hobo-agent37"),
+				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+			]),
+		);
+		assert.deepEqual([full.tier, full.runner], ["github", "ubuntu-24.04"]);
 	});
 
 	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {

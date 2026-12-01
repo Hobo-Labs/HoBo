@@ -15,7 +15,6 @@ import {
 	type JsonValue,
 	LEDGER_RESERVE_MINUTES_PER_SLOT,
 	ledgerObservation,
-	onDemandSlots,
 	PROVIDER_LEDGER_KIND,
 	parseProviderLedger,
 	prepaidVerdict,
@@ -392,27 +391,6 @@ describe("on-demand provider capacity", () => {
 	const depot = byProvider("depot");
 	const runnersPage = { total_count: 0, runners: [] };
 	const runsPage = (runs: JsonValue[]) => ({ workflow_runs: runs });
-
-	it("counts free slots from jobs still queued or running on the label", () => {
-		const seen = [
-			{ runId: 1, labels: [DEPOT], createdAtMs: NOW - 10_000 },
-			{
-				runId: 1,
-				labels: [DEPOT],
-				createdAtMs: NOW - 10_000,
-				startedAtMs: NOW - 5_000,
-			},
-			{
-				runId: 1,
-				labels: [DEPOT],
-				createdAtMs: NOW - 10_000,
-				startedAtMs: NOW - 9_000,
-				completedAtMs: NOW - 1_000,
-			},
-		];
-		assert.equal(onDemandSlots(seen, DEPOT, 4), 2);
-		assert.equal(onDemandSlots(seen, DEPOT, 1), 0);
-	});
 
 	const ladder = (observe: Parameters<typeof prepaidVerdict>[1]["observe"]) =>
 		selfHostedLadder({
