@@ -188,6 +188,8 @@ export const RunnerIntegrationSchema = z
 			.array(z.string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/))
 			.min(1)
 			.max(8),
+		includedMinutesPerMonth: z.number().int().min(0).max(10_000_000).optional(),
+		maxConcurrency: z.number().int().min(1).max(1000).optional(),
 		auth: z
 			.object({
 				method: z.enum(RUNNER_INTEGRATION_AUTH_METHODS),

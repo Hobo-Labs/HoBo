@@ -412,22 +412,37 @@ every box job, ARC pod and GitHub-hosted runner can replay what another already
 built. It is separate from the relay and optional; nothing uses it until
 `.hobo/ci.json` names the server's URL in `turboCache.api` (committed
 configuration, read by `.github/actions/turbo-cache` from the checkout; no
-repository variable carries it), and the workflows find the variable
-`TURBO_TEAM` (any slug) and the secret `TURBO_TOKEN` (the token below). Agents
-never create that variable or secret
-([AGENTS.md](../../../AGENTS.md#repository-rules-for-every-agent)).
+repository variable carries it).
+
+The server holds no shared secret. It runs in `AUTH_MODE=jwt` and accepts only
+GitHub Actions OIDC tokens: it verifies the signature against
+`https://token.actions.githubusercontent.com/.well-known/jwks`, the issuer
+`https://token.actions.githubusercontent.com`, the audience, the `repository`
+claim (read and write) and, for each team the request names, the
+`repository_owner` claim.
 
 ```sh
 docker compose --env-file /abs/path/to/turbo-cache.env \
   -f packages/ci-gh-actions/deploy/turbo-cache/compose.yml up -d
 ```
 
-The env file sets `HOBO_CI_TURBO_CACHE_TOKEN`, and optionally
+The env file sets `HOBO_CI_TURBO_CACHE_AUDIENCE` (exactly the committed
+`turboCache.api` value) and `HOBO_CI_TURBO_CACHE_REPOSITORY` (the `owner/name`
+of the repository whose jobs use the cache), and optionally
 `HOBO_CI_TURBO_CACHE_BIND` (default `127.0.0.1`), `HOBO_CI_TURBO_CACHE_PORT`
-(default `3000`) and `HOBO_CI_TURBO_CACHE_VOLUME`. Keep it outside the checkout.
+(default `3000`) and `HOBO_CI_TURBO_CACHE_VOLUME`. None of them is a secret.
 To serve ARC pods or another box, bind the private address they reach this host
-on; do not expose it publicly without TLS in front. Fork pull requests receive
-no token, so they neither read nor write the cache.
+on; do not expose it publicly without TLS in front. The server must reach
+`token.actions.githubusercontent.com` to fetch GitHub's signing keys.
+
+On the CI side, commit `"turboCache": { "api": "<server URL>", "auth": "oidc" }`.
+In a job that has `permissions: id-token: write`, the action requests an id
+token whose audience is that URL and exports it as `TURBO_TOKEN`, with the
+repository owner as `TURBO_TEAM`; the workflow's `turbo-token` input is
+ignored. GitHub mints no id token for a pull request from a fork or for a job
+without that permission, so those jobs keep the `actions/cache` fallback
+without an error. `auth` defaults to `token`, which sends the `turbo-token`
+input to the server or to Vercel's cache as before.
 
 ## ARC runner node caches
 
@@ -475,6 +490,15 @@ warm too; a second run for the same commit finds the Job already there.
 whether its newest prewarm Job succeeded, failed or is still running;
 `--json` carries the record as `data.fleetCaches`. Run `--apply` again after
 a `helm upgrade` of a scale set, which replaces the pod template.
+
+After that, each push to main that changes `pnpm-lock.yaml` runs
+`.github/workflows/runner-cache-prewarm.yml` on the trunk label. Its one job
+runs `scripts/ci/prewarm-runner-store.mts`, which `pnpm fetch`es that lockfile
+into the shared store of whichever runner takes it: the box worker's
+host-mounted store or the ARC node's `HOBO_CI_PNPM_STORE_DIR`. A runner with
+neither fetches nothing and succeeds. It needs no cluster credential and no
+secret, so it warms only the node the job lands on; `--prewarm <sha>` still
+reaches every node of a scale set.
 
 Inside the pod, `scripts/ci/pnpm-install.mts` installs into the store named by
 `HOBO_CI_PNPM_STORE_DIR` when it is writable, `.github/actions/turbo-cache`

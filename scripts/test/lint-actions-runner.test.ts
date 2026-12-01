@@ -726,6 +726,39 @@ describe("Actions runner policy", () => {
 		"utf8",
 	);
 
+	const committedLedger = readFileSync(
+		fileURLToPath(
+			new URL("../../.github/workflows/provider-ledger.yml", import.meta.url),
+		),
+		"utf8",
+	);
+
+	it("lets the provider ledger count minutes on a hosted runner and probe each ledger label doing nothing", () => {
+		assert.equal(lintFile("provider-ledger.yml", committedLedger), 0);
+		for (const [from, to] of [
+			["runs-on: ubuntu-24.04", "runs-on: hobo"],
+			[
+				"run: node --no-warnings scripts/ci/provider-ledger.mts",
+				"run: node --no-warnings scripts/ci/provider-ledger.mts && curl https://example.test",
+			],
+			[
+				"      contents: write",
+				"      contents: write\n      pull-requests: write",
+			],
+			['      - run: "true"', "      - run: npm test"],
+			[
+				"    permissions: {}\n    steps:",
+				"    permissions:\n      contents: read\n    steps:",
+			],
+			["runs-on: ${{ matrix.label }}", "runs-on: ubuntu-24.04"],
+		] as const)
+			assert.notEqual(
+				lintFile("provider-ledger.yml", committedLedger.replace(from, to)),
+				0,
+				`${from} -> ${to}`,
+			);
+	});
+
 	it("lets the probe gate the local box on committed policy, read with the route job's reader", () => {
 		assert.equal(lintFile("fleet-probe.yml", committedProbe), 0);
 		// The gate job pinned line for line: anything else it runs is refused.
