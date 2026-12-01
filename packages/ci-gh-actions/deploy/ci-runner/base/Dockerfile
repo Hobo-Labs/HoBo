@@ -5,11 +5,6 @@
 #   docker build -f base/Dockerfile -t hobo-ci-runner-base:local .
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 
-ARG RUNNER_VERSION=2.338.2
-ARG RUNNER_SHA256_X64=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
-ARG RUNNER_SHA256_ARM64=670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945
-ARG TARGETARCH
-
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY system-packages.txt /tmp/system-packages.txt
@@ -20,6 +15,10 @@ RUN apt-get update \
 RUN groupadd --gid 1000 runner \
   && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash runner
 
+ARG RUNNER_VERSION=2.338.2
+ARG RUNNER_SHA256_X64=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+ARG RUNNER_SHA256_ARM64=670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945
+ARG TARGETARCH
 RUN case "${TARGETARCH:-amd64}" in \
       arm64) runner_arch=arm64; digest="${RUNNER_SHA256_ARM64}" ;; \
       amd64) runner_arch=x64; digest="${RUNNER_SHA256_X64}" ;; \

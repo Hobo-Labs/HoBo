@@ -2,11 +2,6 @@
 # Hermetic HoBo CI runner: declared apt packages + mise.lock toolchains + pinned betterleaks.
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 
-ARG BETTERLEAKS_VERSION=1.10.1
-ARG BETTERLEAKS_SHA256_X64=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
-ARG BETTERLEAKS_SHA256_ARM64=62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf
-ARG TARGETARCH
-
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY packages/ci-gh-actions/deploy/ci-runner/system-packages.txt /tmp/system-packages.txt
@@ -32,6 +27,10 @@ RUN mise trust ./mise.toml \
   && mise exec -- syft version \
   && mise exec -- turbo --version
 
+ARG BETTERLEAKS_VERSION=1.10.1
+ARG BETTERLEAKS_SHA256_X64=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
+ARG BETTERLEAKS_SHA256_ARM64=62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf
+ARG TARGETARCH
 RUN case "${TARGETARCH:-amd64}" in \
       arm64) betterleaks_arch=arm64; digest="${BETTERLEAKS_SHA256_ARM64}" ;; \
       amd64) betterleaks_arch=x64; digest="${BETTERLEAKS_SHA256_X64}" ;; \
