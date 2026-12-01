@@ -4751,8 +4751,6 @@ importers:
 
   src/draft/exp-proofs/cx/workspace-activation-telemetry-contract: {}
 
-  src/draft/exp-proofs/dx/adr-0064-ui-generation-citation-contract: {}
-
   src/draft/exp-proofs/dx/app-dev-journey-contract: {}
 
   src/draft/exp-proofs/dx/artifact-store-scope-contract: {}
@@ -4785,8 +4783,6 @@ importers:
       '@hobo/convex':
         specifier: workspace:*
         version: link:../../../../../packages/convex
-
-  src/draft/exp-proofs/dx/dapr-parity-anchor-audit: {}
 
   src/draft/exp-proofs/dx/data-flywheel-privacy-spike: {}
 
@@ -5307,8 +5303,6 @@ importers:
   src/draft/technical-proofs/guardrail-policy-gate-contract: {}
 
   src/draft/technical-proofs/hobo-612-dev-local-loop-poc: {}
-
-  src/draft/technical-proofs/hobo-703-aspire-waitfor-parity-audit: {}
 
   src/draft/technical-proofs/hobo-add-install-verification-contract: {}
 

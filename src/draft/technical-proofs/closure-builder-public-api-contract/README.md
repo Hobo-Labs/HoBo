@@ -15,6 +15,7 @@ starts.
 - Local variables and returned object keys are aliases only. Resource identity is
   HoBo-generated.
 - `dependsOn()` is the only v1 relationship verb.
+- The Bindle example in [`docs/reference/sdk-contracts.md`](../../../../docs/reference/sdk-contracts.md) uses no legacy explicit-resource syntax.
 
 Scope out: runtime app-host behavior, manifest lowering, codegen, collection
 coverage, generated resource identity implementation, and end-to-end author-flow
