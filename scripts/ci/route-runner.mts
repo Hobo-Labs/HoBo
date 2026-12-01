@@ -1244,7 +1244,8 @@ export function rankExternalCapacity(
 
 export const DEFAULT_INTEGRATION_CONCURRENCY = 2;
 export const ON_DEMAND_PICKUP_MAX_AGE_MS = 26 * 60 * 60 * 1000;
-export const LEDGER_RESERVE_MINUTES_PER_SLOT = 90;
+export const LEDGER_MAX_AGE_MS = 75 * 60 * 1000;
+export const LEDGER_RESERVE_MINUTES_PER_SLOT = 120;
 export const PROVIDER_LEDGER_REF = "refs/hobo/provider-ledger";
 export const PROVIDER_LEDGER_KIND = "hobo-provider-ledger";
 
@@ -1322,6 +1323,11 @@ export function ledgerObservation(
 		throw new Error(`${candidate.label} records no included minutes`);
 	if (ledger.month !== utcMonth(nowMs))
 		throw new Error(`the provider ledger is for ${ledger.month}`);
+	if (
+		ledger.observedAtMs > nowMs ||
+		nowMs - ledger.observedAtMs > LEDGER_MAX_AGE_MS
+	)
+		throw new Error("the provider ledger is older than one scan");
 	const entry = ledger.labels[candidate.label];
 	if (entry === undefined)
 		throw new Error(`the provider ledger does not count ${candidate.label}`);

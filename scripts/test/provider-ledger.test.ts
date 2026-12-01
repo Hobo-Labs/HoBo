@@ -6,6 +6,7 @@ import {
 	ledgerLabels,
 	ledgerMessage,
 	ledgerState,
+	probeLabels,
 	scanProviderLedger,
 } from "../ci/provider-ledger.mts";
 import {
@@ -142,6 +143,78 @@ describe("provider ledger", () => {
 				NOW,
 			),
 		);
+	});
+
+	it("refuses a ledger older than one scan and probes only labels with minutes left", () => {
+		const depot = byProvider("depot");
+		const ledger = (observedAtMs: number, minutes: number) => ({
+			month: "2026-12",
+			observedAtMs,
+			labels: { [DEPOT]: { minutes }, [BLACKSMITH]: { minutes: 0 } },
+		});
+		assert.throws(() =>
+			ledgerObservation(depot, ledger(NOW - 76 * 60_000, 0), NOW),
+		);
+		assert.equal(
+			ledgerObservation(depot, ledger(NOW - 70 * 60_000, 0), NOW)
+				.minutesRemaining,
+			2000 - 4 * LEDGER_RESERVE_MINUTES_PER_SLOT,
+		);
+		const message = (minutes: number, observedAtMs = NOW) =>
+			JSON.stringify({
+				v: 1,
+				kind: PROVIDER_LEDGER_KIND,
+				...ledger(observedAtMs, minutes),
+			});
+		assert.deepEqual(probeLabels(config, message(0), NOW), [BLACKSMITH, DEPOT]);
+		assert.deepEqual(probeLabels(config, message(1999), NOW), [BLACKSMITH]);
+		assert.deepEqual(probeLabels(config, message(0, 0), NOW), []);
+	});
+
+	it("reopens a run behind the cursor that is running again", async () => {
+		const read = async (path: string): Promise<JsonValue> => {
+			if (path.includes("status=in_progress"))
+				return {
+					workflow_runs: [
+						{
+							id: 5,
+							created_at: "2026-12-15T08:00:00Z",
+							status: "in_progress",
+						},
+					],
+				};
+			if (path.includes("runs/5/jobs"))
+				return {
+					jobs: [
+						job(DEPOT, "2026-12-15T08:00:00Z", "2026-12-15T08:05:00Z"),
+						job(DEPOT, "2026-12-15T11:55:00Z"),
+					],
+				};
+			return { total_count: 0, workflow_runs: [], jobs: [] };
+		};
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.deepEqual(scan.state.openRunIds, [5]);
+		assert.equal(scan.minutes[DEPOT], 5 + 5 + 5);
 	});
 
 	it("refuses a label the ledger has not counted", () => {

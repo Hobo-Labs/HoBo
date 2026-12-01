@@ -268,11 +268,11 @@ describe("turbo-cache action on the box", () => {
 		);
 	});
 
-	it("matches the committed .hobo/ci.json, which names no server today and signs in with OIDC", () => {
+	it("matches the committed .hobo/ci.json, which names no server today and keeps token sign-in until one exists", () => {
 		const committed = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		assert.deepEqual(committed.turboCache, { api: "", auth: "oidc" });
+		assert.deepEqual(committed.turboCache, { api: "" });
 	});
 
 	it("signs in to the committed cache server with a GitHub OIDC token instead of a stored one", async () => {

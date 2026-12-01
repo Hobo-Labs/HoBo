@@ -65,10 +65,16 @@ read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
-ledger is for this month and less than three hours old. The scan lists runs in
+ledger is for this month and at most `LEDGER_MAX_AGE_MS` (75 minutes, one scan
+and a margin) old. `maxConcurrency` should be the provider plan's own limit on
+jobs at once, which bounds what can run between scans. The scan lists runs in
 one-hour windows from its cursor, counts each run once when it finishes (runs
 still in progress are counted up to now and kept as open run ids), and treats a
-label it has not counted as unknown, not unused. A ledger that has not caught
+label it has not counted as unknown, not unused. A run behind the cursor that
+is queued or running again (a re-run) is reopened and counted again when it
+finishes, which can only over-count. The ledger sees this repository only:
+included minutes are per provider account, so another repository using the
+same labels needs headroom left in `includedMinutesPerMonth`. A ledger that has not caught
 up with the month's runs, or found a window with more than the 1,000 runs
 GitHub will list, is written with `observedAtMs: 0`, which reads as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
 has no included minutes) has no evidence and is refused.
@@ -78,7 +84,7 @@ minus the jobs still queued or running on the label, and a label with a job
 waiting past `maxWaitSeconds` takes none. One is used only after a runner has
 been seen on it: an idle registered runner, a pickup in the queue, or a pickup
 the ledger recorded within 26 hours. The same workflow sends one empty job to
-each ledger label once a day (05:41 UTC, or `probe: true` on a dispatch) to
+each ledger label that still has minutes left once a day (05:41 UTC, or `probe: true` on a dispatch) to
 keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
 provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
 `public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)

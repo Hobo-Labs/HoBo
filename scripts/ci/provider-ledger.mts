@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import {
 	externalCandidates,
 	type JsonValue,
+	ledgerObservation,
 	PROVIDER_LEDGER_KIND,
 	PROVIDER_LEDGER_REF,
 	parseProviderLedger,
@@ -204,6 +205,29 @@ export async function scanProviderLedger(input: {
 		await settle({ id, completed: asText(run?.status) === "completed" });
 		reads += 1;
 	}
+	const reopened = new Set(start.openRunIds);
+	for (const status of ["queued", "in_progress"])
+		for (const entry of list(
+			asObject(
+				await input.read(
+					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
+				),
+			)?.workflow_runs,
+		)) {
+			const run = asObject(entry);
+			const id = whole(run?.id);
+			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+			if (
+				id === undefined ||
+				Number.isNaN(createdAtMs) ||
+				reopened.has(id) ||
+				after({ id, createdAtMs, completed: false }, start)
+			)
+				continue;
+			reopened.add(id);
+			await settle({ id, completed: false });
+			reads += 1;
+		}
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
 	let cursorRunId = start.cursorRunId;
 	scan: for (
@@ -279,6 +303,25 @@ export function ledgerMessage(scan: LedgerScan, nowMs: number): string {
 	});
 }
 
+export function probeLabels(
+	config: string | undefined,
+	message: string,
+	nowMs: number,
+): string[] {
+	const ledger = parseProviderLedger(message);
+	if (!ledger) return [];
+	return externalCandidates(config, []).flatMap((candidate) => {
+		if (candidate.includedMinutesPerMonth === undefined) return [];
+		try {
+			return ledgerObservation(candidate, ledger, nowMs).minutesRemaining > 0
+				? [candidate.label]
+				: [];
+		} catch {
+			return [];
+		}
+	});
+}
+
 export function ledgerLabels(config: string | undefined): string[] {
 	return externalCandidates(config, [])
 		.filter((candidate) => candidate.includedMinutesPerMonth !== undefined)
@@ -333,7 +376,7 @@ async function main(): Promise<void> {
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`labels=${JSON.stringify(labels)}\n`,
+			`labels=${JSON.stringify(probeLabels(config, message, nowMs))}\n`,
 		);
 }
 

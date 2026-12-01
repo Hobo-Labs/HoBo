@@ -13,16 +13,15 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: provider-ledger
-  cancel-in-progress: false
-
 jobs:
   ledger:
     name: Count provider minutes
     if: github.repository == 'Hobo-Labs/HoBo'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    concurrency:
+      group: provider-ledger
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: write
