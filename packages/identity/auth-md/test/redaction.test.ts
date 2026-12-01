@@ -39,28 +39,28 @@ import {
 	scopes,
 } from "./fixtures.js";
 
-const JWT_SHAPED =
+const JWT_LIKE_TOKEN =
 	"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZ2VudCJ9.c2lnbmF0dXJlLXZhbHVl";
-const PEM_SHAPED =
+const PEM_LIKE_KEY =
 	"-----BEGIN PRIVATE KEY-----\nMIIBVgIBADANBgkq\n-----END PRIVATE KEY-----";
 
 describe("sensitive references", () => {
 	it("serialize as [redacted] and keep material off the object", () => {
-		const ref = createSensitive("access-token", JWT_SHAPED, "handle-1");
+		const ref = createSensitive("access-token", JWT_LIKE_TOKEN, "handle-1");
 
 		expect(JSON.stringify(ref)).toBe(`"${REDACTED}"`);
 		expect(String(ref)).toBe(REDACTED);
-		expect(Object.values(ref)).not.toContain(JWT_SHAPED);
-		expect(JSON.stringify({ token: ref })).not.toContain(JWT_SHAPED);
+		expect(Object.values(ref)).not.toContain(JWT_LIKE_TOKEN);
+		expect(JSON.stringify({ token: ref })).not.toContain(JWT_LIKE_TOKEN);
 		expect(isSensitiveRef(ref)).toBe(true);
-		expect(discloseSensitive(ref)).toBe(JWT_SHAPED);
+		expect(discloseSensitive(ref)).toBe(JWT_LIKE_TOKEN);
 	});
 });
 
 describe("the redacting formatter", () => {
 	it("removes JWT, PEM, and bearer-shaped strings from free text", () => {
-		expect(redactText(`token=${JWT_SHAPED}`)).not.toContain(JWT_SHAPED);
-		expect(redactText(PEM_SHAPED)).toBe(REDACTED);
+		expect(redactText(`token=${JWT_LIKE_TOKEN}`)).not.toContain(JWT_LIKE_TOKEN);
+		expect(redactText(PEM_LIKE_KEY)).toBe(REDACTED);
 		expect(redactText("Authorization: Bearer abcdef0123456789")).toContain(
 			REDACTED,
 		);
@@ -69,19 +69,20 @@ describe("the redacting formatter", () => {
 	it("removes secret-named fields at any depth", () => {
 		const formatted = formatRedacted({
 			outer: {
-				private_key: PEM_SHAPED,
-				accessToken: JWT_SHAPED,
+				private_key: PEM_LIKE_KEY,
+				accessToken: JWT_LIKE_TOKEN,
 				registrationRef: "reg_01H8XABCDEF",
 			},
 		});
 
 		expect(formatted).not.toContain("MIIBVgIBADANBgkq");
-		expect(formatted).not.toContain(JWT_SHAPED);
+		expect(formatted).not.toContain(JWT_LIKE_TOKEN);
 		expect(formatted).toContain("reg_01H8XABCDEF");
 	});
 
 	it("survives circular structures", () => {
-		const node: Record<string, unknown> = { name: "loop" };
+		type LoopNode = { name: string; self?: LoopNode };
+		const node: LoopNode = { name: "loop" };
 		node.self = node;
 		expect(formatRedacted(node)).toContain("[circular]");
 	});
@@ -91,13 +92,13 @@ describe("errors carry no material", () => {
 	it("scrubs secrets out of message and details", () => {
 		const error = new AuthMdError(
 			"AUTHMD_ASSERTION_INVALID",
-			`assertion ${JWT_SHAPED} failed`,
-			{ assertion: JWT_SHAPED },
+			`assertion ${JWT_LIKE_TOKEN} failed`,
+			{ assertion: JWT_LIKE_TOKEN },
 		);
 
-		expect(error.message).not.toContain(JWT_SHAPED);
-		expect(JSON.stringify(error)).not.toContain(JWT_SHAPED);
-		expect(formatRedacted(error)).not.toContain(JWT_SHAPED);
+		expect(error.message).not.toContain(JWT_LIKE_TOKEN);
+		expect(JSON.stringify(error)).not.toContain(JWT_LIKE_TOKEN);
+		expect(formatRedacted(error)).not.toContain(JWT_LIKE_TOKEN);
 	});
 });
 
