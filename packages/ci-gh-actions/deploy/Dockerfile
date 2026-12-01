@@ -31,6 +31,38 @@ RUN --mount=type=cache,id=hobo-ci-relay-pnpm-store,target=/pnpm-store \
     rm -f /out/node_modules/.pnpm-workspace-state-v1.json && \
     mkdir -p /workspace-deps/node_modules/.pnpm && \
     mv /out/node_modules/.pnpm/@hobo+* /workspace-deps/node_modules/.pnpm/
+RUN find /out /workspace-deps -path '*/node_modules/.pnpm/typescript@*' -prune -o -type f \
+      \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.tsbuildinfo' \) \
+      -exec rm -f {} +
+RUN node --input-type=module <<'EOF'
+import { createHash } from "node:crypto";
+import { linkSync, lstatSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+const firstCopy = new Map();
+let linkedBytes = 0;
+const walk = (directory) => {
+  const entries = readdirSync(directory, { withFileTypes: true })
+    .sort((left, right) => (left.name < right.name ? -1 : 1));
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) walk(path);
+    if (!entry.isFile()) continue;
+    const { mode, size } = lstatSync(path);
+    if (size === 0) continue;
+    const key = `${mode}:${createHash("sha256").update(readFileSync(path)).digest("hex")}`;
+    const original = firstCopy.get(key);
+    if (original === undefined) {
+      firstCopy.set(key, path);
+      continue;
+    }
+    unlinkSync(path);
+    linkSync(original, path);
+    linkedBytes += size;
+  }
+};
+walk("/out/node_modules");
+console.log(`hardlinked ${Math.round(linkedBytes / 2 ** 20)} MiB of identical files`);
+EOF
 
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
 ENV NODE_ENV=production HOBO_CI_HOST=0.0.0.0 HOBO_CI_PORT=8787 HOBO_CI_DB=/var/lib/hobo-ci/relay.sqlite
