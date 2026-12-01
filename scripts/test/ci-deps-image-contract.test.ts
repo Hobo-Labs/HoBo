@@ -878,6 +878,7 @@ describe("CI deps publisher contract", () => {
 		includes(workflow, "types: [completed]");
 		includes(workflow, "branches: [main]");
 		includes(workflow, "workflow_dispatch:");
+		includes(workflow, "timeout-minutes: 40");
 		includes(workflow, "timeout-minutes: 20");
 		includes(workflow, "cancel-in-progress: true");
 		includes(

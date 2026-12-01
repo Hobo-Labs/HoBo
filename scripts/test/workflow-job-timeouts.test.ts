@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"ci-deps-publish.yml:publish",
+		{
+			minutes: 40,
+			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
+		},
+	],
+	[
 		"release-hobo.yml:release-contract",
 		{
 			minutes: 40,
@@ -24,6 +31,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 40,
 			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"release-hobo.yml:release-oci-build-tag",
+		{
+			minutes: 30,
+			why: "Each image leg pulls the published deps layer before it builds; on fleet runners that pull ran past the 7-minute default budget and the 20-minute job, so the leg gets a 15-minute pull budget and the cold CLI job's 30 minutes",
 		},
 	],
 	[
@@ -173,11 +187,21 @@ describe("GitHub Actions job timeouts", () => {
 		assert.ok(job, "missing dedicated CLI image build job");
 		const timeout = jobTimeoutLine(job.block);
 		assert.equal(timeout, "30", "the cold CLI job needs extra time");
-		for (const id of ["release-oci-build-tag", "release-oci-build-mcp"]) {
-			const other = jobs.find((entry) => entry.id === id);
-			assert.ok(other, `missing ${id}`);
-			assert.equal(jobTimeoutLine(other.block), "20", `${id} keeps 20 minutes`);
-		}
+		const mcp = jobs.find((entry) => entry.id === "release-oci-build-mcp");
+		assert.ok(mcp, "missing release-oci-build-mcp");
+		assert.equal(
+			jobTimeoutLine(mcp.block),
+			"20",
+			"the MCP job keeps 20 minutes",
+		);
+		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
+		assert.ok(tag, "missing release-oci-build-tag");
+		assert.equal(
+			jobTimeoutLine(tag.block),
+			"30",
+			"image legs pull the deps layer first",
+		);
+		assert.match(tag.block, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS: "900000"/u);
 		assert.doesNotThrow(() =>
 			assertJobTimeout("release-hobo.yml", job.id, timeout),
 		);
@@ -186,7 +210,7 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
 		assert.throws(() =>
-			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "30"),
+			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "31"),
 		);
 	});
 
