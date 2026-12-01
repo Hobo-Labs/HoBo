@@ -34,6 +34,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
+		"release-hobo.yml:release-oci-build-tag",
+		{
+			minutes: 30,
+			why: "Each image leg pulls the published deps layer before it builds; on fleet runners that pull ran past the 7-minute default budget and the 20-minute job, so the leg gets a 15-minute pull budget and the cold CLI job's 30 minutes",
+		},
+	],
+	[
 		"release-hobo.yml:release-oci-build-cli",
 		{
 			minutes: 30,
@@ -180,11 +187,21 @@ describe("GitHub Actions job timeouts", () => {
 		assert.ok(job, "missing dedicated CLI image build job");
 		const timeout = jobTimeoutLine(job.block);
 		assert.equal(timeout, "30", "the cold CLI job needs extra time");
-		for (const id of ["release-oci-build-tag", "release-oci-build-mcp"]) {
-			const other = jobs.find((entry) => entry.id === id);
-			assert.ok(other, `missing ${id}`);
-			assert.equal(jobTimeoutLine(other.block), "20", `${id} keeps 20 minutes`);
-		}
+		const mcp = jobs.find((entry) => entry.id === "release-oci-build-mcp");
+		assert.ok(mcp, "missing release-oci-build-mcp");
+		assert.equal(
+			jobTimeoutLine(mcp.block),
+			"20",
+			"the MCP job keeps 20 minutes",
+		);
+		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
+		assert.ok(tag, "missing release-oci-build-tag");
+		assert.equal(
+			jobTimeoutLine(tag.block),
+			"30",
+			"image legs pull the deps layer first",
+		);
+		assert.match(tag.block, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS: "900000"/u);
 		assert.doesNotThrow(() =>
 			assertJobTimeout("release-hobo.yml", job.id, timeout),
 		);
@@ -193,7 +210,7 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
 		assert.throws(() =>
-			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "30"),
+			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "31"),
 		);
 	});
 
