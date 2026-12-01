@@ -191,6 +191,19 @@ describe("loadVerifiedReleaseOciCandidate", () => {
 		expect(calls.map((call) => call[0])).toEqual(["tar", "docker"]);
 	});
 
+	it("accepts the release tag's v prefix, as the image build labels the bare semver", () => {
+		identity();
+		process.env.HOBO_RELEASE_VERSION = `v${VERSION}`;
+		const exec: ReleaseOciLayoutExec = (command) =>
+			command === "docker" ? "Loaded image: hobo-sdk:candidate-loadtest\n" : "";
+		expect(
+			loadVerifiedReleaseOciCandidate(IMAGE, layout(REVISION), {
+				imageExists: () => false,
+				exec,
+			}).loaded,
+		).toBe(true);
+	});
+
 	it("does not load a layout built from a different revision", () => {
 		identity();
 		const exec: ReleaseOciLayoutExec = () => {

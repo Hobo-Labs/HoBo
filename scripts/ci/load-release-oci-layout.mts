@@ -73,7 +73,7 @@ function releaseIdentity() {
 			"HOBO_RELEASE_REVISION must be the 40-hex commit the layout was built from",
 		);
 	}
-	return { version, revision };
+	return { version: version.replace(/^v(?=\d)/u, ""), revision };
 }
 
 export function loadVerifiedReleaseOciCandidate(
