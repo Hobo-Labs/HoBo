@@ -108,6 +108,9 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			if (name === "backend-routing") {
 				manifest.dependencies["@hobo/fleet"] =
 					`npm:@hobo-labs/fleet@${version}`;
+				delete manifest.dependencies["@alchemy.run/domain"];
+				delete manifest.dependencies.effect;
+				manifest.exports = { ".": manifest.exports["."] };
 			}
 			await writeFile(join(target, "package.json"), JSON.stringify(manifest));
 		}
@@ -120,7 +123,9 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		const stagedManifest = JSON.parse(
 			await readFile(join(dirs["storage-sqlite"]!, "package.json"), "utf8"),
 		);
-		assert.deepEqual(stagedManifest.exports, originalManifest.exports);
+		assert.deepEqual(stagedManifest.exports, {
+			".": originalManifest.exports["."],
+		});
 		bundleSqliteSdk(
 			dirs["storage-sqlite"]!,
 			join(root, "packages/storage-sqlite"),

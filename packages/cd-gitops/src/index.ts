@@ -14,13 +14,28 @@ export {
 	ENGINE_CREDENTIAL_SCOPE,
 	type EngineVerdict,
 	fluxVerdict,
+	type ObserveArgoSelectorOptions,
+	observeArgoApplicationsBySelector,
 	observeEngine,
+	type TriggerArgoSyncOptions,
+	triggerArgoSync,
 } from "./engines/index.js";
 export {
 	GITOPS_FAILURES,
 	GitopsError,
 	type GitopsFailureCode,
 } from "./errors.js";
+export {
+	createArgoCdPullFlowAdapter,
+	createArgoCdPullFlowLayer,
+	createFluxPullFlowAdapter,
+	createFluxPullFlowLayer,
+	createGitopsPullFlowAdapter,
+	type GitopsEngineTarget,
+	type GitopsPullFlowAdapterOptions,
+	type GitopsPullFlowPlan,
+	type GitopsPullFlowRenderContext,
+} from "./flow-adapter.js";
 export {
 	createBitbucketClient,
 	createGiteaClient,
@@ -30,6 +45,9 @@ export {
 	type FileChange,
 	GIT_CREDENTIAL_SCOPE,
 	type GitHostClient,
+	type PullRequestInfo,
+	type PullRequestMergeMethod,
+	type PullRequestState,
 	type RemoteFile,
 } from "./hosts/index.js";
 export {
@@ -60,3 +78,13 @@ export {
 	sha256Digest,
 	stableDocument,
 } from "./render.js";
+export {
+	applyJsonPathUpdate,
+	applyKustomizeImageUpdate,
+	applyManifestUpdateStep,
+	applyYamlScalarUpdate,
+	type JsonPathUpdateStep,
+	type KustomizeImageUpdateStep,
+	type ManifestUpdateStep,
+	type YamlScalarUpdateStep,
+} from "./updaters.js";

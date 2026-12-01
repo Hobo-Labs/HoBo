@@ -5,6 +5,7 @@ const ISOLATED = [
 	"contracts/backend-swap.consumer.test.ts",
 	"contracts/local-runner.pact.test.ts",
 	"test/ci-store-contract.test.ts",
+	"test/gh-relay-host.test.ts",
 	"test/pact-broker.test.ts",
 ];
 
@@ -16,6 +17,11 @@ const common = {
 	testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	hookTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	restoreMocks: true,
+	server: {
+		deps: {
+			inline: [/@alchemy\.run\//, /\/alchemy\//],
+		},
+	},
 } as const;
 
 export default defineConfig({
