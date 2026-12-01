@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"ci-deps-publish.yml:publish",
+		{
+			minutes: 40,
+			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
+		},
+	],
+	[
 		"release-hobo.yml:release-contract",
 		{
 			minutes: 40,
