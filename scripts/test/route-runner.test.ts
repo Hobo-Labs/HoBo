@@ -2815,6 +2815,105 @@ describe("the script reading the slip", () => {
 		);
 	});
 
+	it("sends a run the queue rule refused the fleet to idle prepaid external capacity before GitHub-hosted", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["agent37", "hobo-agent37", "queue"],
+				);
+				assert.match(decision.reason, /fleet-open/u);
+				assert.match(
+					decision.reason,
+					/hobo-agent37 has 1 idle runner\(s\) and agent37 draws on a prepaid wallet/u,
+				);
+				assert.deepEqual(noticesIn(lines), [
+					notice({
+						tier: "agent37",
+						runner: "hobo-agent37",
+						slip: "used",
+						why: "fleet-open",
+						refusedBy: "queue",
+					}),
+				]);
+			},
+		);
+	});
+
+	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("blacksmith-2vcpu-ubuntu-2404"),
+				pickup("boat"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["github", "ubuntu-24.04", "queue"],
+				);
+				assert.deepEqual(
+					lines
+						.filter((line) =>
+							line.startsWith("::warning title=hobo-ci-prepaid-refusal::"),
+						)
+						.map((line) => JSON.parse(line.split("::")[2] ?? "{}"))
+						.map((record) => [record.provider, record.why]),
+					[
+						["blacksmith", "unverified"],
+						["boat", "unverified"],
+					],
+				);
+			},
+		);
+	});
+
+	it("never sends a fork's queue-refused run to external capacity", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision } = await printedBy(() =>
+					main(
+						[],
+						{
+							GITHUB_EVENT_NAME: "pull_request",
+							GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+							GITHUB_RUN_ID: "51",
+							GITHUB_API_URL: apiUrl,
+						},
+						{
+							routingConfig: COMMITTED,
+							eventPayload: {
+								pull_request: {
+									base: { repo: { full_name: "Hobo-Labs/HoBo" } },
+									head: { repo: { full_name: "someone/HoBo" } },
+								},
+							},
+							fetch: async (url, init) =>
+								String(url).includes("/git/")
+									? slipApi(undefined)(url, init)
+									: fetch(url, init),
+							now: () => SLIP_NOW,
+						},
+					),
+				);
+				assert.deepEqual(
+					[decision.tier, decision.runner],
+					["github", "ubuntu-24.04"],
+				);
+			},
+		);
+	});
+
 	it("uses an enrolled local runner with a recent pickup when the fleet is stalled", async () => {
 		await withGithub(
 			observed([waiting("hobo", 300), pickup("hobo-local-host")]),

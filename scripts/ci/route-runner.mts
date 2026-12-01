@@ -2616,6 +2616,30 @@ export async function main(
 			reason: `${decision.reason}; no verified fleet capacity and Broker claim, so the merge-group batch remains on ${labels.github}`,
 			refusedBy: "queue",
 		};
+	if (
+		decision.tier === "github" &&
+		decision.refusedBy === "queue" &&
+		runClassName !== "fork"
+	) {
+		const external = await selfHostedLadder({
+			read,
+			repository,
+			ownRunId: Number(env.GITHUB_RUN_ID),
+			now,
+			fleetLabel: undefined,
+			candidates,
+			limits,
+			publicRepository: true,
+			observePrepaid: io.observePrepaid,
+			runId: env.GITHUB_RUN_ID,
+		}).catch(() => undefined);
+		if (external)
+			decision = {
+				...external,
+				reason: `${decision.reason}; ${external.reason}`,
+				refusedBy: "queue",
+			};
+	}
 	if (slip.ok)
 		return report(
 			{

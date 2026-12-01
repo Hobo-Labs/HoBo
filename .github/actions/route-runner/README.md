@@ -46,6 +46,11 @@ with idle capacity:
 
 A fork never receives a fleet or external label.
 
+Any other run the queue rule sends away from the fleet (refusedBy `queue`)
+takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
+most idle runners, under the same prepaid rules. Its route notice keeps
+refusedBy `queue` and names the external tier and runner.
+
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:
 
