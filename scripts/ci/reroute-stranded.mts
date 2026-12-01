@@ -25,6 +25,22 @@ export const MAX_REROUTES_PER_SWEEP = 10;
 export const MAX_REROUTE_ATTEMPT = 3;
 export const CANCEL_SETTLE_SECONDS = 120;
 export const CANCEL_POLL_SECONDS = 10;
+export const PROBE_REFRESH_SECONDS = 5 * 60;
+
+const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
+	Array.isArray(value) ? value : [];
+
+export function probeIsStale(
+	probeRunsPage: JsonValue | undefined,
+	nowMs: number,
+): boolean {
+	const newest = asList(asObject(probeRunsPage)?.workflow_runs).reduce<number>(
+		(latest, entry) =>
+			Math.max(latest, Date.parse(asText(asObject(entry)?.created_at) ?? "")),
+		Number.NEGATIVE_INFINITY,
+	);
+	return !(nowMs - newest < PROBE_REFRESH_SECONDS * 1000);
+}
 const REROUTABLE_EVENTS: ReadonlySet<string> = new Set([
 	"pull_request",
 	"push",
@@ -224,8 +240,11 @@ export async function main(
 		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
 		return parseJson(await response.text()) ?? null;
 	};
-	const post = (path: string) =>
-		io.fetch(`${api}/repos/${repository}${path}`, { method: "POST", headers });
+	const post = (path: string, body?: Readonly<Record<string, string>>) => {
+		const init: RequestInit = { method: "POST", headers };
+		if (body !== undefined) init.body = JSON.stringify(body);
+		return io.fetch(`${api}/repos/${repository}${path}`, init);
+	};
 	const labels = sweptLabels(io.config);
 	if (labels.size === 0) {
 		io.log("reroute-stranded: no self-hosted or external label is routed");
@@ -245,12 +264,24 @@ export async function main(
 				await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
 			),
 		);
+	const probeWorkflow = `/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}`;
+	const probeRunsPage = await get(`${probeWorkflow}/runs?per_page=3`).catch(
+		() => null,
+	);
+	const defaultBranch = env.REROUTE_STRANDED_PROBE_REF ?? "";
+	if (probeIsStale(probeRunsPage, io.now()) && defaultBranch !== "") {
+		if (dryRun) io.log("reroute-stranded: the fleet probe is stale (dry run)");
+		else {
+			const dispatched = await post(`${probeWorkflow}/dispatches`, {
+				ref: defaultBranch,
+			});
+			io.log(
+				`reroute-stranded: the newest fleet probe is older than ${PROBE_REFRESH_SECONDS / 60} minutes; dispatching one answered ${dispatched.status}`,
+			);
+		}
+	}
 	const probeJobs: SeenJob[] = [];
-	const probeRuns = asObject(
-		await get(
-			`/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}/runs?per_page=3`,
-		).catch(() => null),
-	)?.workflow_runs;
+	const probeRuns = asObject(probeRunsPage)?.workflow_runs;
 	for (const entry of Array.isArray(probeRuns) ? probeRuns : []) {
 		const id = asNumber(asObject(entry)?.id);
 		if (id !== undefined)
