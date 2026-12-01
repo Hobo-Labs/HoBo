@@ -510,6 +510,13 @@ function isAlwaysHostedJob(
 				/^\s*-?\s*run: node scripts\/ci\/merge-queue-reaper\.mts$/.test(line),
 			)
 		);
+	if (/^ {2}reroute:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/reroute-stranded\.mts$/.test(line),
+			)
+		);
 	if (/^ {2}supersession:$/.test(jobLine))
 		return (
 			runsOn === HOSTED_RUNS_ON &&

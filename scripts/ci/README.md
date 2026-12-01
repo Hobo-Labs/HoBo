@@ -83,6 +83,26 @@ most 30 of that workflow's own runs, read within 15 seconds), else the push's
 answer counts as no green run, never an error. A scheduled run gets no base and
 runs repo-wide.
 
+## Stranded-run reroute
+
+A run routed to a self-hosted or external pool that then stops picking jobs up
+keeps its jobs queued on that label until someone cancels it: the route
+decision is in the route job's output, and re-running failed jobs reuses it.
+`reroute-stranded.mts`, the `reroute` job of
+`.github/workflows/merge-queue-reaper.yml` every five minutes on a
+GitHub-hosted runner with `actions: write`, reads every unfinished routed run
+(the workflows in `ROUTED_WORKFLOW_PATHS`, never the fleet probe) and its jobs,
+plus the fleet probe's newest runs. A run is stranded when a job of it has
+waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
+external candidate) for ten minutes while no job on that label started in the
+last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+it, waits for the cancel to settle, and re-runs the whole run, so its route job
+chooses again with the abandoned jobs on record, which takes that pool's
+traffic share to 0 until a runner there picks a job up on time. Merge-group
+runs are left to the merge queue; a run already on its third attempt is only
+reported. Each run is recorded as a `hobo-ci-reroute` warning. A manual
+dispatch is a dry run unless `dry-run` is false.
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub

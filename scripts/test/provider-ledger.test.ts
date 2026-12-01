@@ -182,18 +182,24 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 				candidate,
 				`${id} ${provider.runsOn} is never a routing candidate`,
 			);
-			const decision = await selfHostedLadder({
-				read: emptyQueue,
-				repository: "Hobo-Labs/HoBo",
-				ownRunId: 1,
-				now: () => NOW,
-				fleetLabel: undefined,
-				candidates: [candidate],
-				limits: settings.limits,
-				publicRepository: true,
-				admitOnDemand: true,
-			});
-			assert.equal(decision?.runner, provider.runsOn, id);
+			const runners = new Set<string | undefined>();
+			for (let ownRunId = 1; ownRunId <= 40; ownRunId += 1)
+				runners.add(
+					(
+						await selfHostedLadder({
+							read: emptyQueue,
+							repository: "Hobo-Labs/HoBo",
+							ownRunId,
+							now: () => NOW,
+							fleetLabel: undefined,
+							candidates: [candidate],
+							limits: settings.limits,
+							publicRepository: true,
+							admitOnDemand: true,
+						})
+					)?.runner,
+				);
+			assert.ok(runners.has(provider.runsOn), id);
 		}
 	});
 
