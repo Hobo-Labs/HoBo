@@ -3,14 +3,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { After, Given, Then, When } from "@cucumber/cucumber";
 
-import { createSimpleTrafficRouting } from "../../../../../../packages/connectivity/src/index.js";
+import { createSimpleTrafficRouting } from "../../../../../../packages/fleet/connectivity/src/index.js";
 import {
 	allowDecision,
 	parseTenantId,
 	type PolicyDecision,
 	type RoutingPlan,
 	type RoutingPlanId,
-} from "../../../../../../packages/core/src/index.js";
+} from "../../../../../../packages/foundation/core/src/index.js";
 import {
 	createRoutingControlLoop,
 	CUTOVER_EVENTS,
@@ -19,7 +19,7 @@ import {
 	ROUTING_LOOP_EVENTS,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../../../../../../packages/stations/src/index.js";
+} from "../../../../../../packages/cloud/stations/src/index.js";
 
 const tenantId = parseTenantId("tenant-a");
 

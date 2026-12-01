@@ -19,15 +19,15 @@ import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
-} from "../../packages/core/src/index.js";
-import { createDurableHostingMutationJournal } from "../../packages/hobo/src/hosting-mutation-journal.js";
-import * as cloudflare from "../../packages/providers/provider-cloudflare/src/index.js";
-import * as lakebed from "../../packages/providers/provider-lakebed/src/index.js";
-import * as neon from "../../packages/providers/provider-neon/src/index.js";
-import * as netlify from "../../packages/providers/provider-netlify/src/index.js";
-import * as prisma from "../../packages/providers/provider-prisma-postgres/src/index.js";
-import * as upstash from "../../packages/providers/provider-upstash/src/index.js";
-import { createRuntimeLocalEventStore } from "../../packages/runtimes/runtime-local/src/index.js";
+} from "../../packages/foundation/core/src/index.js";
+import { createDurableHostingMutationJournal } from "../../apps/hobo/src/hosting-mutation-journal.js";
+import * as cloudflare from "../../packages/providers/cloudflare/src/index.js";
+import * as lakebed from "../../packages/providers/lakebed/src/index.js";
+import * as neon from "../../packages/providers/neon/src/index.js";
+import * as netlify from "../../packages/providers/netlify/src/index.js";
+import * as prisma from "../../packages/providers/prisma-postgres/src/index.js";
+import * as upstash from "../../packages/providers/upstash/src/index.js";
+import { createRuntimeLocalEventStore } from "../../packages/runtime/local/src/index.js";
 
 export type AnonymousAcceptanceProvider =
 	| "cloudflare"

@@ -27,7 +27,7 @@ cases = [
 def check(case):
     name, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-connection-mutant-') as temp:
-        source = repo / 'packages/identity'
+        source = repo / 'packages/identity/core'
         scratch = Path(temp) / 'identity'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

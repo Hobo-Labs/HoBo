@@ -1,8 +1,8 @@
 from pathlib import Path
 import shutil, subprocess, tempfile
 repo=Path(__file__).resolve().parents[4];base=Path(tempfile.mkdtemp(prefix='hobo-bindles-mutants-'));scratch=base/'bindles'
-shutil.copytree(repo/'packages/bindles',scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
-(scratch/'node_modules').symlink_to(repo/'packages/bindles/node_modules',target_is_directory=True)
+shutil.copytree(repo/'packages/bindles/core',scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
+(scratch/'node_modules').symlink_to(repo/'packages/bindles/core/node_modules',target_is_directory=True)
 (scratch/'tsconfig.json').unlink()
 config=Path(__file__).resolve().parents[1]/'models/vitest.config.mts'
 targets={name:scratch/'src'/name for name in ('bindle.ts','dependencies.ts')}

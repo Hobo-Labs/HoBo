@@ -146,19 +146,24 @@ function scopeRepository() {
 		"scripts/ci/job-scope.mts",
 		"scripts/ci/affected-lanes.mts",
 		"scripts/lib/read-stdin.mts",
+		"scripts/lib/workspace-packages.mts",
 	])
 		copy(root, path);
-	copy(root, "pnpm-workspace.yaml", 'packages:\n  - "packages/*"\n');
-	copy(root, "packages/hobo/package.json", '{"name":"@hobo/hobo"}\n');
+	copy(
+		root,
+		"pnpm-workspace.yaml",
+		'packages:\n  - "packages/*/*"\n  - "apps/*"\n',
+	);
+	copy(root, "apps/hobo/package.json", '{"name":"@hobo/hobo"}\n');
 	for (const path of [
 		".github/workflows/release-hobo-pr.yml",
 		"scripts/test/release-integration-job.test.ts",
-		"packages/hobo/vitest.release-integration.config.ts",
-		"packages/hobo/test/support/release-integration-test-files.ts",
-		"packages/hobo/test/vercel-project.test.ts",
-		"packages/hobo/test/evals/ceremony-explorer.eval.test.ts",
-		"packages/hobo/test/cd-runner-fleet-delivery.test.ts",
-		"packages/hobo/test/cd-md-examples.test.ts",
+		"apps/hobo/vitest.release-integration.config.ts",
+		"apps/hobo/test/support/release-integration-test-files.ts",
+		"apps/hobo/test/vercel-project.test.ts",
+		"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
+		"apps/hobo/test/cd-runner-fleet-delivery.test.ts",
+		"apps/hobo/test/cd-md-examples.test.ts",
 	])
 		copy(root, path, "\n");
 	writeFileSync(join(root, "README.md"), "base\n");
@@ -295,12 +300,12 @@ describe("release integration pull-request and merge-queue lane", () => {
 			".github/workflows/release-hobo-pr.yml",
 			"scripts/ci/job-scope.mts",
 			"scripts/test/release-integration-job.test.ts",
-			"packages/hobo/vitest.release-integration.config.ts",
-			"packages/hobo/test/support/release-integration-test-files.ts",
-			"packages/hobo/test/vercel-project.test.ts",
-			"packages/hobo/test/evals/ceremony-explorer.eval.test.ts",
-			"packages/hobo/test/cd-runner-fleet-delivery.test.ts",
-			"packages/hobo/test/cd-md-examples.test.ts",
+			"apps/hobo/vitest.release-integration.config.ts",
+			"apps/hobo/test/support/release-integration-test-files.ts",
+			"apps/hobo/test/vercel-project.test.ts",
+			"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
+			"apps/hobo/test/cd-runner-fleet-delivery.test.ts",
+			"apps/hobo/test/cd-md-examples.test.ts",
 		];
 		for (const event of ["pull_request", "merge_group"]) {
 			const paths = (asList(asObject(trigger(train, event))?.paths) ?? []).map(
@@ -320,8 +325,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 				return path === undefined ? [] : [path];
 			});
 			for (const path of [
-				"packages/providers/provider-oci-registry/src/resolver.ts",
-				"packages/providers/provider-oci-registry/test/resolver.test.ts",
+				"packages/providers/oci-registry/src/resolver.ts",
+				"packages/providers/oci-registry/test/resolver.test.ts",
 			])
 				assert.ok(
 					anyPathMatchesReleaseHoboFilters([path], paths),

@@ -11,9 +11,9 @@ description: Verify explicit broker spend estimates across JSON, protobuf and th
 
 ## Covered code
 
-- `packages/broker/src/policies.ts`, `packages/broker/data-models/broker.proto` and its generated `src/_generated/broker_pb.ts` define the JSON and wire boundary. `packages/broker/data-models/broker.cue` requires the estimate.
-- `packages/hobo/src/broker-command.ts` chooses the local catalog or requires a request document for registry-backed `broker up`.
-- `packages/broker/test/request-estimate-presence.test.ts` checks absent versus explicit zero through real protobuf binary and JSON, both aliases, 500 generated explicit values (seed 614503) and 500 generated conflicts (seed 614504). `packages/broker/test/local-host.test.ts` checks every local catalog definition has zero marginal price. `packages/hobo/test/broker-command.test.ts` exercises the real CLI assembly, local flow and registry refusal.
+- `packages/economics/broker/src/policies.ts`, `packages/economics/broker/data-models/broker.proto` and its generated `src/_generated/broker_pb.ts` define the JSON and wire boundary. `packages/economics/broker/data-models/broker.cue` requires the estimate.
+- `apps/hobo/src/broker-command.ts` chooses the local catalog or requires a request document for registry-backed `broker up`.
+- `packages/economics/broker/test/request-estimate-presence.test.ts` checks absent versus explicit zero through real protobuf binary and JSON, both aliases, 500 generated explicit values (seed 614503) and 500 generated conflicts (seed 614504). `packages/economics/broker/test/local-host.test.ts` checks every local catalog definition has zero marginal price. `apps/hobo/test/broker-command.test.ts` exercises the real CLI assembly, local flow and registry refusal.
 
 ## Run
 
@@ -33,7 +33,7 @@ Z3 proves for arbitrary exact-real numeric values that the abstract alias guards
 
 The local CLI assumption depends on `createLocalHostCatalog` advertising only zero-priced definitions. All other estimates remain caller assertions: an explicit zero can still understate a paid deployment. This check does not authenticate prices or bind a quote to a provider or request. The general broker now invokes the pricing helper under a trusted host authority unless legacy estimates are explicitly trusted; see `verify-broker-quote-admission`. Protobuf clients must explicitly serialize zero; old scalar encoders that omitted zero produce an absent field and are rejected until migrated.
 
-For a scratch implementation mutation, copy `packages/broker` or `packages/hobo` to a temporary package directory, link its `node_modules`, and set `BROKER_REQUEST_VERIFY_PACKAGE_ROOT` or `HOBO_REQUEST_VERIFY_PACKAGE_ROOT` respectively. Remove the required-estimate check or restore the registry CLI's fabricated zero; the real-code check must fail. Restore the code and rerun the skill.
+For a scratch implementation mutation, copy `packages/economics/broker` or `apps/hobo` to a temporary package directory, link its `node_modules`, and set `BROKER_REQUEST_VERIFY_PACKAGE_ROOT` or `HOBO_REQUEST_VERIFY_PACKAGE_ROOT` respectively. Remove the required-estimate check or restore the registry CLI's fabricated zero; the real-code check must fail. Restore the code and rerun the skill.
 
 ## Keep in sync
 

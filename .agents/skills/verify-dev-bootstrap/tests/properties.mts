@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-const requireRuntime = createRequire(path.resolve('packages/runtime/package.json'));
+const requireRuntime = createRequire(path.resolve('packages/runtime/core/package.json'));
 const fc = requireRuntime('fast-check');
 const root = process.env.HOBO_BOOTSTRAP_VERIFY_ROOT ?? process.cwd();
 const writeExecutable = (file: string, text: string) => writeFileSync(file, text, { mode: 0o755 });

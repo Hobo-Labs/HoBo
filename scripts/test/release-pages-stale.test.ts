@@ -106,7 +106,10 @@ describe("decidePagesDeploy", () => {
 			filters,
 			source: source(
 				`deploy: ${deployed}`,
-				ahead(["site/src/pages/index.astro", "packages/ci/src/journal.ts"]),
+				ahead([
+					"site/src/pages/index.astro",
+					"packages/ci/core/src/journal.ts",
+				]),
 			),
 		});
 		expect(decision.deploy).toBe(true);
@@ -128,7 +131,7 @@ describe("decidePagesDeploy", () => {
 	it.each([
 		"media/src/pages/index.astro",
 		"docs/ci/performance.md",
-		"packages/core/src/index.ts",
+		"packages/foundation/core/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
 		"site/src/pages/index.astro",
 		"version.json",

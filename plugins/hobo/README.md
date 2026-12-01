@@ -116,8 +116,8 @@ checks report that provenance is absent and cannot be reused as CI validation.
 The build deletes a legacy local attestation before bundling so an old
 bearer-token record cannot survive beside new output.
 
-The build bundles `packages/hobo/src/bin/hobo-mcp.ts` (esbuild resolves
-through `@hobo/hobo`), copies `packages/hobo/fixtures/deploy` to
+The build bundles `apps/hobo/src/bin/hobo-mcp.ts` (esbuild resolves
+through `@hobo/hobo`), copies `apps/hobo/fixtures/deploy` to
 `fixtures/deploy` (the deploy providers read it relative to the bundle), and
 leaves `typescript` and the native Bitwarden SDK resolvable from the
 surrounding checkout rather than inlining them. Run the server with

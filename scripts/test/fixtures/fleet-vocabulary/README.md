@@ -18,19 +18,20 @@ is wired to a root `package.json` command and each has a test under
 `node --import tsx scripts/check-fleet-vocabulary.mts [--root=<dir>] [--json]`
 exits 1 when any rule finds something and prints one line per finding
 (`rule <n>: <path>:<line>: <detail>`); `--json` also writes
-`{ "findings": [...] }` to stdout.
+`{ "findings": [...] }` to stdout. In the pathspecs below, `<pkg>` is each
+workspace package directory: `packages/*/*`, `apps/*` or `tools/*`.
 
 | Rule | Finds | Pathspecs | Allowlist |
 |---|---|---|---|
-| 1 | An import of, or a dependency on, `@nats-io/*` | `packages/*/src/**`, `packages/*/test/**`, `packages/*/package.json`, `scripts/**` | `packages/fleet-nats/**` |
-| 2 | An import of, or a dependency on, `@number0/iroh` | as rule 1 | `packages/fleet-p2p/**` |
-| 3 | A function, `const`, class or object method named after a fleet-owned function (names only) | `packages/*/src/**`, `scripts/**` | `packages/fleet/src/**` |
-| 4 | A protobuf `message` named after a fleet record | `packages/**/*.proto` | `packages/fleet/data-models/**` |
-| 5 | An identifier containing `InternalMesh`, `INTERNAL_MESH` or `internalMesh` | `packages/*/src/**`, `packages/*/test/**`, `scripts/**` | none |
-| 6 | A removed environment variable (the relay mesh's, the NATS client's, the fleet state's, `HOBO_CI_FLEET_CAPACITY*`, `HOBO_CI_FLEET_ROUTES`, `HOBO_CI_LOCAL_RUNNER`, `HOBO_CI_LOCAL_REPOSITORY`, `HOBO_CI_LOCAL_TRUSTED`, `HOBO_TAILSCALE_AUTHKEY`; the full list is `RULE_6` in the guard, and the test builds the first three from parts so the repository-wide retired-variable grep stays empty; a test that must name one, such as `scripts/test/routing-name-guard.test.ts`, builds it from parts the same way) | `packages/*/src/**`, `packages/*/test/**`, `packages/*/scripts/**`, `scripts/**`, `.github/**`, `.devcontainer/**`, `deploy/**` | none |
+| 1 | An import of, or a dependency on, `@nats-io/*` | `<pkg>/src/**`, `<pkg>/test/**`, `<pkg>/package.json`, `scripts/**` | `packages/fleet/nats/**` |
+| 2 | An import of, or a dependency on, `@number0/iroh` | as rule 1 | `packages/fleet/p2p/**` |
+| 3 | A function, `const`, class or object method named after a fleet-owned function (names only) | `<pkg>/src/**`, `scripts/**` | `packages/fleet/core/src/**` |
+| 4 | A protobuf `message` named after a fleet record | `packages/**/*.proto`, `apps/**/*.proto`, `tools/**/*.proto` | `packages/fleet/core/data-models/**` |
+| 5 | An identifier containing `InternalMesh`, `INTERNAL_MESH` or `internalMesh` | `<pkg>/src/**`, `<pkg>/test/**`, `scripts/**` | none |
+| 6 | A removed environment variable (the relay mesh's, the NATS client's, the fleet state's, `HOBO_CI_FLEET_CAPACITY*`, `HOBO_CI_FLEET_ROUTES`, `HOBO_CI_LOCAL_RUNNER`, `HOBO_CI_LOCAL_REPOSITORY`, `HOBO_CI_LOCAL_TRUSTED`, `HOBO_TAILSCALE_AUTHKEY`; the full list is `RULE_6` in the guard, and the test builds the first three from parts so the repository-wide retired-variable grep stays empty; a test that must name one, such as `scripts/test/routing-name-guard.test.ts`, builds it from parts the same way) | `<pkg>/src/**`, `<pkg>/test/**`, `<pkg>/scripts/**`, `scripts/**`, `.github/**`, `.devcontainer/**`, `deploy/**` | none |
 | 7 | A path the fleet work deletes that still exists | the paths themselves | none |
 | 8 | The specifier `@hobo/backend-fleet` or `@hobo/ci/mesh` | as rule 1, and `.github/**` | none |
-| 9 | An exported name starting with `Fleet`, `fleet` or `FLEET_` | `packages/*/src/**`, `scripts/**`, except `packages/fleet*/**` | see the allowlist file |
+| 9 | An exported name starting with `Fleet`, `fleet` or `FLEET_` | `<pkg>/src/**`, `scripts/**`, except `packages/fleet/**` | see the allowlist file |
 
 The guard, its allowlist, its test and everything in this directory are never
 scanned, nor is anything under `docs/` or `site/`. An allowlist entry is
@@ -42,8 +43,8 @@ guard's test lists every entry, so a new entry is added there too.
 `node --import tsx scripts/check-fleet-docs.mts [--root=<dir>]` exits 1 and
 prints one line per gap when:
 
-- an event type in `packages/fleet/src/events.ts` is missing from the
-  `## Events` section of `packages/fleet/README.md`;
+- an event type in `packages/fleet/core/src/events.ts` is missing from the
+  `## Events` section of `packages/fleet/core/README.md`;
 - a runbook file is missing under `docs/maintenance/fleet/`. The eleven names
   are `RUNBOOK_FILES` in the script (named so that rule 9 does not find
   the guard scripts themselves): `install-and-upgrade.md`,
@@ -58,7 +59,7 @@ prints one line per gap when:
 first builds the contract packages with turbo (the emitter reads workspace
 dependencies through their built declarations), then runs
 `scripts/emit-fleet-contracts.mts --check`, then
-`git diff --exit-code <newest Fleet-Contract commit> -- 'packages/*/contracts/api.snapshot.d.ts' packages/fleet/data-models`.
+`git diff --exit-code <newest Fleet-Contract commit> -- 'packages/*/contracts/api.snapshot.d.ts' packages/fleet/core/data-models`.
 Both must pass. Its tests are in `scripts/test/fleet-outcome.test.ts`.
 
 ## `fleet:outcome <id>`

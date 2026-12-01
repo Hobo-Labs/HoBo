@@ -11,10 +11,10 @@ description: Verify exact Yard quotes, generation identity, readiness and provid
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/deploy.ts`: `prepareYardHostingWork` and `resolveBindleDeployment` check exact Yard identity, generation result identity and readiness, validate and privately capture supported normalized provider events, and retain funded exposure on refusal.
-- `packages/broker/src/yard-placement/event-store-resolvers.ts`: the local ready normalizer retains the generation attempt ID.
-- `packages/broker/test/yard-generation-identity.test.ts`: exact-Yard quote examples, early refusal of a missing exact ID and 100 generated mismatches, seed 614589. The request parser rejects a missing exact ID before the quote check; `verify-yard-request-wire` models that input boundary separately.
-- `packages/broker/test/yard-event-store-folds.test.ts`: funded real SQLite and Azure-connector scenarios, including mismatched results, a retry inspected under the original attempt, missing or foreign signals, mutable/forged normalized events, sequence ownership, missing readiness, and failure to write uncertainty. Forty generated foreign-signal cases use seed 614590.
+- `packages/economics/broker/src/yard-placement/deploy.ts`: `prepareYardHostingWork` and `resolveBindleDeployment` check exact Yard identity, generation result identity and readiness, validate and privately capture supported normalized provider events, and retain funded exposure on refusal.
+- `packages/economics/broker/src/yard-placement/event-store-resolvers.ts`: the local ready normalizer retains the generation attempt ID.
+- `packages/economics/broker/test/yard-generation-identity.test.ts`: exact-Yard quote examples, early refusal of a missing exact ID and 100 generated mismatches, seed 614589. The request parser rejects a missing exact ID before the quote check; `verify-yard-request-wire` models that input boundary separately.
+- `packages/economics/broker/test/yard-event-store-folds.test.ts`: funded real SQLite and Azure-connector scenarios, including mismatched results, a retry inspected under the original attempt, missing or foreign signals, mutable/forged normalized events, sequence ownership, missing readiness, and failure to write uncertainty. Forty generated foreign-signal cases use seed 614590.
 
 ## Run
 
@@ -32,7 +32,7 @@ The executable check runs the real broker fixtures. To exercise individual code 
 
 The models abstract prior policy and quote approval, asynchronous provider behavior, durable storage and concurrent executions. A connector's explicit ready result, provider evidence, normalizer semantics and host-supplied prior events are trusted; the checks do not prove actual remote readiness or TypeScript refinement. They do not establish full event-schema validity, liveness, crash recovery or cross-process atomicity. The related `verify-yard-generation-authority` and `verify-yard-funded-admission` skills check other bounded slices of generation authority and budget admission.
 
-For a broken-code check, copy `packages/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_GENERATION_STATE_VERIFY_PACKAGE_ROOT`, and make `request.yard.requestedYardId !== genDecision.plan.expectedYardId` false in its `deploy.ts`. This skill must fail the real exact-Yard generation assertion. Restore the source and rerun the unmodified skill.
+For a broken-code check, copy `packages/economics/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_GENERATION_STATE_VERIFY_PACKAGE_ROOT`, and make `request.yard.requestedYardId !== genDecision.plan.expectedYardId` false in its `deploy.ts`. This skill must fail the real exact-Yard generation assertion. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

@@ -13,8 +13,8 @@ description: Verify status-site slug validation completes before filesystem chan
 
 ## Covered code and checks
 
-- `packages/status-page/src/site.ts` resolves and validates slugs, detects duplicates and writes static site files.
-- `packages/status-page/test/site-preflight.test.ts` checks a duplicate after valid pages, a malformed later slug with an existing sentinel, and 28 generated duplicate positions. `test/site.test.ts` covers valid site output and the existing slug rules.
+- `packages/observability/status-page/src/site.ts` resolves and validates slugs, detects duplicates and writes static site files.
+- `packages/observability/status-page/test/site-preflight.test.ts` checks a duplicate after valid pages, a malformed later slug with an existing sentinel, and 28 generated duplicate positions. `test/site.test.ts` covers valid site output and the existing slug rules.
 
 From the repository root with dependencies installed, run:
 

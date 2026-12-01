@@ -13,8 +13,8 @@ description: Verify fuzz-oracle snapshot restoration and replay baselines.
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` parses the serialized snapshot, checks its projected fingerprint, restores detached rows, retains a runtime-private fresh baseline, exposes the rollback target read-only, records later replacements and replays them.
-- `packages/fuzz/test/property/model-replay.test.ts` checks fresh and existing restores, 100 generated histories, rollback across the replacement, malformed snapshots, clock exhaustion and attempted caller edits of restore metadata. `test/property/control-model.test.ts` checks checkpoint and retry behavior. [verify-fuzz-snapshot-clock](../verify-fuzz-snapshot-clock/SKILL.md) covers the related clock transitions.
+- `tools/fuzz/src/model.ts` parses the serialized snapshot, checks its projected fingerprint, restores detached rows, retains a runtime-private fresh baseline, exposes the rollback target read-only, records later replacements and replays them.
+- `tools/fuzz/test/property/model-replay.test.ts` checks fresh and existing restores, 100 generated histories, rollback across the replacement, malformed snapshots, clock exhaustion and attempted caller edits of restore metadata. `test/property/control-model.test.ts` checks checkpoint and retry behavior. [verify-fuzz-snapshot-clock](../verify-fuzz-snapshot-clock/SKILL.md) covers the related clock transitions.
 
 From the repository root with dependencies installed, run:
 

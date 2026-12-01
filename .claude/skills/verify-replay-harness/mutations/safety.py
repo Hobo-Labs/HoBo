@@ -18,7 +18,7 @@ cases = [
 for name, filename, before, after in cases:
     with tempfile.TemporaryDirectory(prefix='hobo-replay-safe-seq-mutant-') as temp:
         scratch = Path(temp) / 'runtime'
-        source = repo / 'packages/runtime'
+        source = repo / 'packages/runtime/core'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)
         (scratch / 'tsconfig.json').unlink()

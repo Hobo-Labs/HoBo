@@ -13,8 +13,8 @@ description: Verify detached training trace snapshots and drain behavior.
 
 ## Covered code and checks
 
-- `packages/training/src/trace-sink.ts` snapshots and freezes recorded spans and attributes and swaps the queue on drain. `src/optimizer.ts` records the optimizer's step spans.
-- `packages/training/test/trace-sink-snapshots.test.ts` checks source and attribute mutations, frozen results, repeated drains and 100 deterministic record/drain sequences with seed `0x55a762d3`. Existing optimizer tests check trace capture and replay.
+- `packages/training/core/src/trace-sink.ts` snapshots and freezes recorded spans and attributes and swaps the queue on drain. `src/optimizer.ts` records the optimizer's step spans.
+- `packages/training/core/test/trace-sink-snapshots.test.ts` checks source and attribute mutations, frozen results, repeated drains and 100 deterministic record/drain sequences with seed `0x55a762d3`. Existing optimizer tests check trace capture and replay.
 - The related [seeded generator skill](../verify-training-prng/SKILL.md) covers deterministic generator inputs and state.
 
 The related [optimizer config skill](../verify-training-config/SKILL.md) checks count bounds and abstract loop progress.

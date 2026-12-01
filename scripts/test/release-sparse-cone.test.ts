@@ -225,10 +225,10 @@ describe("release-hobo publish jobs install order", () => {
 			"scripts/lib/ci-runner-contract.mts",
 			"mise.toml",
 			"mise.lock",
-			"packages/ci-gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/ci-gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/ci-gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
-			"packages/ci-gh-actions/deploy/ci-runner/build.sh",
+			"packages/ci/gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
+			"packages/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
+			"packages/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
 		}

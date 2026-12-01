@@ -332,7 +332,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		[["scripts/test/route-runner.test.ts"], "run=true"],
 		[["test/actions-policy.test.ts"], "run=true"],
 		[[".github/workflows/hobo-ci.yml"], "run=true"],
-		[["docs/ci/performance.md", "packages/ci/src/index.ts"], "run=false"],
+		[["docs/ci/performance.md", "packages/ci/core/src/index.ts"], "run=false"],
 		[["scriptsx/a.ts", "testing/a.ts", "x/.github/a.yml"], "run=false"],
 	] as const)
 		it(`decides ${expected} for a merge group that changes ${changed.join(", ")}`, () => {

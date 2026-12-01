@@ -1,8 +1,8 @@
 # HoBo Runtime Primitives POC
 
-> **Promoted to production:** `hobo:runtime@0.1.0` primitive interfaces now ship from [`packages/wit/wit/deps/hobo-runtime/`](../../../../packages/wit/wit/deps/hobo-runtime/) (`@hobo/wit`, HOBO-590).
+> **Promoted to production:** `hobo:runtime@0.1.0` primitive interfaces now ship from [`packages/wasm/wit/wit/deps/hobo-runtime/`](../../../../packages/wasm/wit/wit/deps/hobo-runtime/) (`@hobo/wit`, HOBO-590).
 
-> **Reference implementation (draft):** TS runtime primitives (`workflow`, `step`, `actor`, `saga`, hooks, timers) live in [`hobo-runtime-ts-primitives/`](../hobo-runtime-ts-primitives/) (HOBO-600); production promotion to `packages/runtime/` follows S1-01/S1-05/S1-06 merge.
+> **Reference implementation (draft):** TS runtime primitives (`workflow`, `step`, `actor`, `saga`, hooks, timers) live in [`hobo-runtime-ts-primitives/`](../hobo-runtime-ts-primitives/) (HOBO-600); production promotion to `packages/runtime/core/` follows S1-01/S1-05/S1-06 merge.
 
 This package proves the HOBO-13 `hobo:runtime@0.1.0` primitive contract:
 

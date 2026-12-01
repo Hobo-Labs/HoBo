@@ -1,6 +1,6 @@
 # HoBo reference examples
 
-Atomic copyable patterns live in [`packages/patterns`](../packages/patterns/README.md) (`@hobo/patterns`, ADR-0153). `examples/*` stay full apps — they are not the catalog.
+Atomic copyable patterns live in [`packages/bindles/patterns`](../packages/bindles/patterns/README.md) (`@hobo/patterns`, ADR-0153). `examples/*` stay full apps — they are not the catalog.
 
 `examples/*` are HoBo's reference example apps: runnable, production-grade
 packages that make the product story inspectable without becoming a hidden
@@ -14,7 +14,7 @@ derived types, and event-driven CQRS shape.
 
 | Example | What it proves | Local run |
 |---|---|---|
-| [`hello-bindle/`](./hello-bindle/README.md) | Minimal Bindle: private API + public web via mesh. Consumes shared [`@hobo/adapter-hono`](../packages/adapters/adapter-hono/README.md); `src/api.ts` is bundled to wasm for isolated-wasm. | **`pnpm hobo up --cwd examples/hello-bindle` / `pnpm hobo dev --cwd examples/hello-bindle`** (the root `pnpm hobo` script builds the CLI on first use). Also `pnpm --filter @hobo/example-hello-bindle test`. |
+| [`hello-bindle/`](./hello-bindle/README.md) | Minimal Bindle: private API + public web via mesh. Consumes shared [`@hobo/adapter-hono`](../packages/bindles/hono/README.md); `src/api.ts` is bundled to wasm for isolated-wasm. | **`pnpm hobo up --cwd examples/hello-bindle` / `pnpm hobo dev --cwd examples/hello-bindle`** (the root `pnpm hobo` script builds the CLI on first use). Also `pnpm --filter @hobo/example-hello-bindle test`. |
 | [`firecrawl-research/`](./firecrawl-research/README.md) | External developer-service wiring with `b.connector(firecrawl)`: connector metadata from `@hobo/connector-firecrawl`, the official Firecrawl SDK as a separate app dependency, and Station-issued Connection tokens that can resolve personal/team/organization-authorized access. | Tests-first; live connector needs a Station-issued token. |
 | [`multi-cloud-shop/`](./multi-cloud-shop/README.md) | A shop (storefront, API, kv store, orders queue) as one unchanged Bindle. Provider pins belong on a Yard, never the Bindle. | **`hobo plan` / `hobo up`** on the local Yard (kv + queue ports). Tests: `pnpm --filter @hobo/example-multi-cloud-shop test`. |
 | [`durable-agent/`](./durable-agent/README.md) | A durable, tool-invoking agent on `@hobo/runtime`'s authoring surface (`agent()` + `createWorkflowEngine()`). | **Tests only** — no `src/bindle.ts`, so `hobo up` is the wrong verb. `pnpm --filter @hobo/example-durable-agent test`. |

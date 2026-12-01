@@ -49,12 +49,10 @@ export function workspaceFor(file: string) {
 	);
 	if (exp) return `src/draft/exp-proofs/${exp[1]}/${exp[2]}`;
 	const production = normalized.match(
-		/^(packages|examples)\/(?:(runtimes|providers|iac|build)\/)?([^/]+)\//u,
+		/^(packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
 	if (!production) return undefined;
-	return production[2]
-		? `${production[1]}/${production[2]}/${production[3]}`
-		: `${production[1]}/${production[3]}`;
+	return `${production[1]}/${production[2]}`;
 }
 
 function workspaceTestRelevant(file: string) {
@@ -126,9 +124,9 @@ const TS_AUTOCODE_SPECIFIER =
  * of them imports ts-autocode, so the import check alone would not select it.
  */
 const GROUNDING_DRIFT_INPUTS = new Set([
-	"packages/runtime/src/json.ts",
-	"packages/runtime/src/training/types.ts",
-	"packages/runtime/tsconfig.json",
+	"packages/runtime/core/src/json.ts",
+	"packages/runtime/core/src/training/types.ts",
+	"packages/runtime/core/tsconfig.json",
 	"tsconfig.base.json",
 ]);
 
@@ -277,6 +275,8 @@ export function selectRelevantChecks(
 		"test",
 		"tests",
 		"packages",
+		"apps",
+		"tools",
 		"examples",
 		"site",
 	]);
@@ -316,9 +316,9 @@ export function selectRelevantChecks(
 			/^scripts\/(?:check-visual-tokens\.mts|visual-token-contract\.json)$/u,
 			/^test\/visual-tokens\.test\.ts$/u,
 			/^turbo\.json$/u,
-			/^packages\/connect-ui\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
-			/^packages\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
-			/^packages\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
+			/^packages\/surfaces\/connect-ui\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
+			/^packages\/surfaces\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
+			/^packages\/observability\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
 			/(?:^|\/)(?:palette|visual-tokens?|themes?)(?:\.[^/]+)?$/u,
 			/(?:^|\/)DESIGN\.md$/u,
 			/^site\/(src\/styles|src\/components|src\/layouts)\//u,
@@ -335,7 +335,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/patterns\/patterns\//u.test(file) &&
+				!/(^|\/)packages\/bindles\/patterns\/patterns\//u.test(file) &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
@@ -434,8 +434,8 @@ export function selectRelevantChecks(
 	}
 
 	const domainModelChanged = touchedAny([
-		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/src\/domain\//u,
-		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/test\/.*-domain\.test\.ts$/u,
+		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\/src\/domain\//u,
+		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\/test\/.*-domain\.test\.ts$/u,
 		/^scripts\/check-domain-boundaries\.mts$/u,
 	]);
 	if (domainModelChanged) {
@@ -451,7 +451,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				PACKAGE_TYPESCRIPT.test(file) &&
-				/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\//u.test(
+				/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\//u.test(
 					file,
 				),
 		) ||
@@ -475,8 +475,8 @@ export function selectRelevantChecks(
 	}
 
 	const relayChecksChanged = touchedAny([
-		/^packages\/ci-gh-actions\/src\/relay-checks\//u,
-		/^packages\/ci-gh-actions\/test\/relay-checks\.test\.ts$/u,
+		/^packages\/ci\/gh-actions\/src\/relay-checks\//u,
+		/^packages\/ci\/gh-actions\/test\/relay-checks\.test\.ts$/u,
 	]);
 	if (relayChecksChanged) {
 		checks.push({
@@ -729,11 +729,11 @@ export function selectRelevantChecks(
 	const agentPluginBundleInputs = files.some(
 		(file) =>
 			/^plugins\/hobo\/(bin|fixtures|src)\//u.test(file) ||
-			file.startsWith("packages/hobo/src/") ||
-			file.startsWith("packages/hobo-ci/src/") ||
+			file.startsWith("apps/hobo/src/") ||
+			file.startsWith("packages/ci/project/src/") ||
 			file === "scripts/build-agent-plugin.mts",
 	);
-	if (agentPluginBundleInputs && !narrowWorkspaces.has("packages/hobo")) {
+	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/hobo")) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -741,7 +741,7 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				"--filter=./packages/hobo",
+				"--filter=./apps/hobo",
 				"--output-logs=new-only",
 				turboConcurrencyArg(),
 			],
@@ -773,10 +773,10 @@ export function selectRelevantChecks(
 			file === "scripts/lib/nbgv-release-version.mts" ||
 			file === "scripts/build-agent-plugin.mts" ||
 			file === "scripts/test/check-agent-plugin.test.ts" ||
-			file.startsWith("packages/agent-skills/") ||
-			file.startsWith("packages/hobo-ci/") ||
-			file.startsWith("packages/hobo/src/") ||
-			file === "packages/hobo/test/agent-plugin-bundle.test.ts" ||
+			file.startsWith("tools/agent-skills/") ||
+			file.startsWith("packages/ci/project/") ||
+			file.startsWith("apps/hobo/src/") ||
+			file === "apps/hobo/test/agent-plugin-bundle.test.ts" ||
 			file.startsWith("tools/agent-plugins/schemas/") ||
 			file === "docs/agent-tooling.md" ||
 			file === "version.json" ||
@@ -976,8 +976,8 @@ export function selectRelevantChecks(
 		/^features\/hobo-ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
-		/^packages\/(ci|ci-gh-actions|ci-dashboard)\/(src|test\/support)\//u,
-		/^packages\/hobo\/(src\/ci-|test\/support\/ci-)/u,
+		/^packages\/ci\/(core|gh-actions|dashboard)\/(src|test\/support)\//u,
+		/^apps\/hobo\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || parityChanged) {
 		checks.push({
@@ -1025,10 +1025,10 @@ export function selectRelevantChecks(
 			reason: "visual/story state changed",
 		});
 	const propertyOracleChanged = touchedAny([
-		/^packages\/bindles\/src\/manifest\//u,
-		/^packages\/control-api\/src\//u,
+		/^packages\/bindles\/core\/src\/manifest\//u,
+		/^packages\/surfaces\/control-api\/src\//u,
 	]);
-	if (propertyOracleChanged && !workspaces.includes("packages/fuzz")) {
+	if (propertyOracleChanged && !workspaces.includes("tools/fuzz")) {
 		checks.push({
 			command: "pnpm",
 			args: ["run", "test:property"],

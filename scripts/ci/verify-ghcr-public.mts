@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { parseChallenge } from "../../packages/providers/provider-oci-registry/src/challenge.ts";
+import { parseChallenge } from "../../packages/providers/oci-registry/src/challenge.ts";
 
 const PUBLIC_IMAGE =
 	/^ghcr\.io\/([a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+)@(sha256:[a-f0-9]{64})$/u;

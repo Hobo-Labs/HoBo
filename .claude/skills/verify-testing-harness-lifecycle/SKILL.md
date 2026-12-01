@@ -13,9 +13,9 @@ description: Verify in-process test graph startup, teardown, retry, and redeploy
 
 ## Covered code and checks
 
-- `packages/testing/src/harness.ts` shares starts and teardown, retains failure fences, and retries cleanup.
-- `packages/testing/src/lanes/in-process.ts` opens listeners in dependency order, closes them in reverse order, and preserves incomplete startup cleanup for retry.
-- `packages/testing/test/harness-lifecycle.test.ts` exercises all 64 combinations of one through four concurrent start, destroy, and redeploy calls in the tested ordering, plus reentrant startup and failed operations. `test/in-process-cleanup.test.ts` uses real local listeners and injects a close failure to check cleanup and retry.
+- `packages/testing/core/src/harness.ts` shares starts and teardown, retains failure fences, and retries cleanup.
+- `packages/testing/core/src/lanes/in-process.ts` opens listeners in dependency order, closes them in reverse order, and preserves incomplete startup cleanup for retry.
+- `packages/testing/core/test/harness-lifecycle.test.ts` exercises all 64 combinations of one through four concurrent start, destroy, and redeploy calls in the tested ordering, plus reentrant startup and failed operations. `test/in-process-cleanup.test.ts` uses real local listeners and injects a close failure to check cleanup and retry.
 
 From the repository root with dependencies installed, run:
 

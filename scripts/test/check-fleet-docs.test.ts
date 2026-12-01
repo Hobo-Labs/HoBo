@@ -21,8 +21,8 @@ type Tree = Map<string, string>;
 function complete(): Tree {
 	const tree: Tree = new Map(
 		Object.entries({
-			"packages/fleet/src/events.ts": EVENTS,
-			"packages/fleet/README.md":
+			"packages/fleet/core/src/events.ts": EVENTS,
+			"packages/fleet/core/README.md":
 				"# Fleet\n\nEvents: `fleet.TokenIssued`, `fleet.TokenRevoked`.\n",
 		}),
 	);
@@ -56,14 +56,14 @@ describe("checkFleetDocs", () => {
 	it("refuses an event missing from the fleet README", () => {
 		const tree = complete();
 		tree.set(
-			"packages/fleet/README.md",
+			"packages/fleet/core/README.md",
 			"# Fleet\n\nEvents: `fleet.TokenIssued`, `fleet.TokenRevokedLater`.\n",
 		);
 		expect(checkFleetDocs(write(tree))).toEqual([
 			{
 				kind: "event",
 				subject: "fleet.TokenRevoked",
-				detail: "fleet.TokenRevoked is not in packages/fleet/README.md",
+				detail: "fleet.TokenRevoked is not in packages/fleet/core/README.md",
 			},
 		]);
 	});
@@ -83,7 +83,7 @@ describe("checkFleetDocs", () => {
 
 	it("refuses a missing fleet README as a gap, not a crash", () => {
 		const tree = complete();
-		tree.delete("packages/fleet/README.md");
+		tree.delete("packages/fleet/core/README.md");
 		const kinds = checkFleetDocs(write(tree)).map((gap) => gap.kind);
 		expect(kinds).toContain("document");
 		expect(kinds).toContain("event");

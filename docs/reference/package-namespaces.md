@@ -10,6 +10,48 @@ tags: [hobo, reference]
 This note is the canonical import-ownership map for HoBo TypeScript packages. It
 backs ADR-0087 and gives docs, generators, and boundary lint one table to check.
 
+## Directory Layout
+
+Directories group packages by family; they do not rename them. A package's npm
+name stays what its `package.json` says, so imports never change when a package
+moves between directories.
+
+- `packages/<family>/<member>` holds every library and adapter.
+- `apps/<name>` holds the deployable applications.
+- `tools/<name>` holds internal workspace tooling that is never published.
+
+| Directory | Members (`@hobo` package) |
+|---|---|
+| `packages/bindles/` | `convex` (`@hobo/convex`), `core` (`@hobo/bindles`), `hono` (`@hobo/adapter-hono`), `patterns` (`@hobo/patterns`), `wasp` (`@hobo/wasp`) |
+| `packages/capability/` | `bindings` (`@hobo/bindings`), `matrix` (`@hobo/capability-matrix`), `profiles` (`@hobo/capability-profiles`), `recipes` (`@hobo/recipes`), `trust` (`@hobo/trust`) |
+| `packages/cd/` | `argocd` (`@hobo/cd-argocd`), `core` (`@hobo/cd`), `gitops` (`@hobo/cd-gitops`), `kube-fleet` (`@hobo/cd-kube-fleet`), `project` (`@hobo/hobo-cd`), `resolver-components` (`@hobo/resolver-components`), `vercel` (`@hobo/cd-vercel`) |
+| `packages/ci/` | `ado` (`@hobo/ci-ado`), `agent` (`@hobo/ci-agent`), `cf` (`@hobo/ci-cf`), `core` (`@hobo/ci`), `dagger` (`@hobo/ci-dagger`), `dashboard` (`@hobo/ci-dashboard`), `gh-actions` (`@hobo/ci-gh-actions`), `project` (`@hobo/hobo-ci`), `vercel` (`@hobo/ci-vercel`) |
+| `packages/cloud/` | `claims` (`@hobo/claims`), `core` (`@hobo/cloud`), `registry` (`@hobo/registry`), `stations` (`@hobo/stations`) |
+| `packages/connectors/` | `acp` (`@hobo/connector-acp`), `firecrawl` (`@hobo/connector-firecrawl`) |
+| `packages/data/` | `core` (`@hobo/data-core`), `cqrs` (`@hobo/data`), `drizzle` (`@hobo/adapter-drizzle`), `events` (`@hobo/events`), `mongodb` (`@hobo/data-mongodb`), `postgres` (`@hobo/data-postgres`), `sqlite` (`@hobo/data-sqlite`), `trails` (`@hobo/trails`) |
+| `packages/economics/` | `backend-routing` (`@hobo/backend-routing`), `broker` (`@hobo/broker`), `dispatcher` (`@hobo/dispatcher`), `pricing` (`@hobo/pricing`) |
+| `packages/fleet/` | `agent` (`@hobo/fleet-agent`), `authority` (`@hobo/fleet-authority`), `connectivity` (`@hobo/connectivity`), `core` (`@hobo/fleet`), `nats` (`@hobo/fleet-nats`), `p2p` (`@hobo/fleet-p2p`) |
+| `packages/foundation/` | `core` (`@hobo/core`), `redaction` (`@hobo/provider-redaction`) |
+| `packages/governance/` | `cedar` (`@hobo/provider-cedar`), `contracts` (`@hobo/contracts`), `opa` (`@hobo/provider-opa`), `policy` (`@hobo/policy`) |
+| `packages/iac/` | `alchemy-rivet` (`@hobo/alchemy-rivet`), `alchemy` (`@hobo/iac-alchemy`), `crossplane` (`@hobo/iac-crossplane`), `pulumi` (`@hobo/iac-pulumi`), `terraform` (`@hobo/iac-terraform`) |
+| `packages/identity/` | `auth-adapter-contract` (`@hobo/auth-adapter-contract`), `auth-md` (`@hobo/auth-md`), `better-auth` (`@hobo/adapter-better-auth`), `core` (`@hobo/identity`) |
+| `packages/manifest/` | `capability` (`@hobo/manifest-capability`), `declaration` (`@hobo/manifest-declaration`), `plan` (`@hobo/manifest-plan`), `provider` (`@hobo/provider-manifest`), `request` (`@hobo/manifest-request`) |
+| `packages/observability/` | `replay` (`@hobo/replay`), `status-page` (`@hobo/status-page`), `yard-world` (`@hobo/yard-world`) |
+| `packages/packs/` | `better-auth` (`@hobo/pack-better-auth`), `framework` (`@hobo/pack-framework`), `postgres-oci` (`@hobo/pack-postgres-oci`), `valkey-oci` (`@hobo/pack-valkey-oci`) |
+| `packages/providers/` | `aws` (`@hobo/provider-aws`), `azure` (`@hobo/provider-azure`), `browser-wasm` (`@hobo/provider-browser-wasm`), `cloudflare` (`@hobo/provider-cloudflare`), `config` (`@hobo/provider-config`), `convex` (`@hobo/provider-convex`), `digitalocean` (`@hobo/provider-digitalocean`), `flux` (`@hobo/provider-flux`), `gcp` (`@hobo/provider-gcp`), `github` (`@hobo/provider-github`), `hetzner` (`@hobo/provider-hetzner`), `hostinger` (`@hobo/provider-hostinger`), `kafka` (`@hobo/provider-kafka`), `kubernetes` (`@hobo/provider-kubernetes`), `lakebed` (`@hobo/provider-lakebed`), `local` (`@hobo/provider-local`), `neon` (`@hobo/provider-neon`), `netlify` (`@hobo/provider-netlify`), `npm` (`@hobo/provider-npm`), `oci-registry` (`@hobo/provider-oci-registry`), `prisma-postgres` (`@hobo/provider-prisma-postgres`), `railway` (`@hobo/provider-railway`), `ttl-sh` (`@hobo/provider-ttl-sh`), `turso` (`@hobo/provider-turso`), `upstash` (`@hobo/provider-upstash`), `vercel-blob` (`@hobo/provider-vercel-blob`), `vercel` (`@hobo/provider-vercel`), `webernetes` (`@hobo/provider-webernetes`) |
+| `packages/runners/` | `agent37` (`@hobo/provider-agent37`), `blacksmith` (`@hobo/runner-blacksmith`), `depot` (`@hobo/runner-depot`), `github` (`@hobo/runner-github`) |
+| `packages/runtime/` | `browser` (`@hobo/runtime-browser`), `celld` (`@hobo/runtime-celld`), `cloud-native` (`@hobo/runtime-cloud-native`), `core` (`@hobo/runtime`), `dapr` (`@hobo/runtime-dapr`), `local` (`@hobo/runtime-local`), `oci` (`@hobo/runtime-oci`), `rivet` (`@hobo/runtime-rivet`), `wasm` (`@hobo/runtime-wasm`) |
+| `packages/secrets/` | `1password` (`@hobo/adapter-1password`), `bitwarden` (`@hobo/adapter-bitwarden`), `infisical` (`@hobo/adapter-infisical`), `openbao` (`@hobo/adapter-openbao`), `opensesame` (`@hobo/adapter-opensesame`), `store-claim` (`@hobo/secret-store-claim`) |
+| `packages/storage/` | `kv-redis-compatible` (`@hobo/kv-redis-compatible`), `postgres` (`@hobo/storage-postgres`), `r2-object` (`@hobo/r2-object`), `sqlite` (`@hobo/storage-sqlite`) |
+| `packages/surfaces/` | `cli` (`@hobo/cli`), `connect-ui` (`@hobo/connect-ui`), `control-api` (`@hobo/control-api`), `management` (`@hobo/management`), `mcp` (`@hobo/mcp`), `sdk` (`@hobo/sdk`) |
+| `packages/swe/` | `claude` (`@hobo/swe-claude`), `codex` (`@hobo/swe-codex`), `copilot` (`@hobo/swe-copilot`), `cursor` (`@hobo/swe-cursor`), `gemini` (`@hobo/swe-gemini`), `grok` (`@hobo/swe-grok`), `shared` (`@hobo/swe-shared`) |
+| `packages/testing/` | `conformance` (`@hobo/conformance`), `contract-harness` (`@hobo/contract-harness`), `core` (`@hobo/testing`) |
+| `packages/topology/` | `camps` (`@hobo/camps`), `cloud-providers` (`@hobo/cloud-providers`), `junctions` (`@hobo/junctions`), `yards` (`@hobo/yards`) |
+| `packages/training/` | `agentv` (`@hobo/provider-agentv`), `ax` (`@hobo/provider-ax`), `core` (`@hobo/training`), `evals` (`@hobo/evals`), `pipeline` (`@hobo/training-pipeline`) |
+| `packages/wasm/` | `componentize` (`@hobo/componentize`), `wit` (`@hobo/wit`) |
+| `apps/` | `hobo` (`@hobo/hobo`), `rift` (`@hobo/rift`) |
+| `tools/` | `agent-skills` (`@hobo/agent-skills`), `ci-guard` (`@hobo/ci-guard`), `fuzz` (`@hobo/fuzz`), `manifest-round-trip` (`@hobo/manifest-round-trip`), `redaction-test-harness` (`@hobo/redaction-test-harness`), `schema-tools` (`@hobo/schema-tools`), `stage-gate` (`@hobo/stage-gate`) |
+
 ## Namespace Rules
 
 - `hobo:sdk` is the WIT package contract. It is not the same thing as npm
@@ -38,7 +80,7 @@ backs ADR-0087 and gives docs, generators, and boundary lint one table to check.
 | `bindle(name, builderFn)`, `.allow`, `.with` | `@hobo/bindles` | app authors | App manifest assembly belongs with the resource idiom layer; app-host behavior belongs to imported app/framework code. |
 | `sessionReplay({ enabled?, sampleRate? })` | `@hobo/bindles` | app authors | Session Replay platform annotation for every **App Kit** (default-on at construction; opt out with `enabled: false`). Runtime wrap/inject lives in `@hobo/replay`. |
 | closure builder methods (`b.api()`, `b.web()`, `b.kv()`, `b.bucket()`, `b.queue()`, `b.topic()`, `b.secret()`, `b.data()`, `b.service()`) | `@hobo/bindles` | app authors | Explicit Bindle v1 resource methods stay inside the closure builder and do not take resource name arguments. Names come from the record keys the builder returns. |
-| standalone IfC resource factories (`api`, `kv`, `bucket`, `queue`, `topic`, `secret`, `data`, `schedule`, `websocket`, `job`, `web`, `service`, `flag`, `auth`, `crypto`, `notify`, `guardrail`, `ui`, `experiment`) | `@hobo/bindles` | app authors | Plan 21 catalog (19 factories); frozen in `packages/bindles/contracts/bindles-public-api.snapshot.json`. `search` is not a factory (ADR-0034). Golden evals are an always-on same-Camp sidecar (default suite plus optional project / trainable overlays), not a factory. Legacy names such as `database`, `objectStore`, `rollout`, `slo`, and `trainable` are not part of this catalog. |
+| standalone IfC resource factories (`api`, `kv`, `bucket`, `queue`, `topic`, `secret`, `data`, `schedule`, `websocket`, `job`, `web`, `service`, `flag`, `auth`, `crypto`, `notify`, `guardrail`, `ui`, `experiment`) | `@hobo/bindles` | app authors | Plan 21 catalog (19 factories); frozen in `packages/bindles/core/contracts/bindles-public-api.snapshot.json`. `search` is not a factory (ADR-0034). Golden evals are an always-on same-Camp sidecar (default suite plus optional project / trainable overlays), not a factory. Legacy names such as `database`, `objectStore`, `rollout`, `slo`, and `trainable` are not part of this catalog. |
 | `connector` | `@hobo/bindles` | app authors | Connector binding is an app-level external dependency declaration, not operator topology. |
 | `config`, `secretRef`, `env`, `fromBinding` | `@hobo/bindles` | app authors | Config references are app authoring values that resolve through bindles. |
 | `secret` | `@hobo/bindles` | app authors | Managed secret resources are catalog resources; `secretRef` is the config-value reference. |

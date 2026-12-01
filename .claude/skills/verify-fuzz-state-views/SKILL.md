@@ -13,8 +13,8 @@ description: Verify detached fuzz-oracle state and checkpoint read views.
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` owns the backing maps, returns detached views and resource records, keeps tenant restore internal, and performs rollback and replay.
-- `packages/fuzz/test/property/model-replay.test.ts` generates 100 verb-list and outcome combinations, mutates every public view and returned resource, and checks the original checkpoint and replay. `test/property/control-model.test.ts` exercises normal retries, interrupts and rollbacks.
+- `tools/fuzz/src/model.ts` owns the backing maps, returns detached views and resource records, keeps tenant restore internal, and performs rollback and replay.
+- `tools/fuzz/test/property/model-replay.test.ts` generates 100 verb-list and outcome combinations, mutates every public view and returned resource, and checks the original checkpoint and replay. `test/property/control-model.test.ts` exercises normal retries, interrupts and rollbacks.
 - Related skills cover [snapshot clocks](../verify-fuzz-snapshot-clock/SKILL.md), [restore and replay](../verify-fuzz-restore/SKILL.md), [capability inputs](../verify-fuzz-capability-input/SKILL.md), and [event history](../verify-fuzz-event-history/SKILL.md).
 
 From the repository root with dependencies installed, run:

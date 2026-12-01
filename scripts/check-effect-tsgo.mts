@@ -5,6 +5,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	listPackageDirs,
+	packageDirFor,
+	packageNameOf,
+} from "./lib/workspace-packages.mts";
 
 export type PackageManifestSummary = Readonly<{
 	name?: string;
@@ -52,19 +57,25 @@ export function packageUsesEffect(packageJsonPath: string): boolean {
 	return depNames.some(isEffectDependency);
 }
 
-export function workspaceDirForPath(filePath: string): string | undefined {
-	const normalized = toPosix(filePath);
-	const nested = normalized.match(
-		/^(packages|examples)\/(runtimes|providers|iac|build)\/([^/]+)(?:\/|$)/u,
-	);
-	if (nested?.[1] && nested[2] && nested[3]) {
-		return `${nested[1]}/${nested[2]}/${nested[3]}`;
-	}
-	const direct = normalized.match(/^(packages|examples)\/([^/]+)(?:\/|$)/u);
-	if (direct?.[1] && direct[2]) {
-		return `${direct[1]}/${direct[2]}`;
-	}
-	return undefined;
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const WORKSPACE_PACKAGE_ROOTS = [
+	"packages",
+	"examples",
+	"apps",
+	"tools",
+] as const;
+
+export function workspaceDirForPath(
+	filePath: string,
+	rootDir: string = DEFAULT_ROOT,
+): string | undefined {
+	const normalized = toPosix(filePath).replace(/^\.\//u, "");
+	if (
+		!WORKSPACE_PACKAGE_ROOTS.some((root) => normalized.startsWith(`${root}/`))
+	)
+		return undefined;
+	return packageDirFor(normalized, { root: rootDir });
 }
 
 function walkWorkspacePackageDirs(
@@ -97,7 +108,7 @@ function walkWorkspacePackageDirs(
 
 function discoverWorkspacePackageDirs(rootDir: string): readonly string[] {
 	const packageDirs = new Set<string>();
-	for (const relRoot of ["packages", "examples"] as const) {
+	for (const relRoot of WORKSPACE_PACKAGE_ROOTS) {
 		const absRoot = join(rootDir, relRoot);
 		if (!existsSync(absRoot)) continue;
 		let entries: string[];
@@ -157,7 +168,7 @@ export function selectEffectTsgoTargets(
 	}
 	const packageDirs = new Set<string>();
 	for (const file of changedFiles) {
-		const pkgDir = workspaceDirForPath(file);
+		const pkgDir = workspaceDirForPath(file, rootDir);
 		if (pkgDir !== undefined) {
 			packageDirs.add(pkgDir);
 		}
@@ -251,20 +262,21 @@ export function resolveExplicitPackagePaths(
 	rootDir: string,
 	rawNames: readonly string[],
 ): readonly string[] {
+	const packageDirs = listPackageDirs(rootDir).filter((dir) =>
+		/^(?:packages|apps|tools)\//u.test(dir),
+	);
+	const names = new Map(
+		packageDirs.map((dir) => [dir, packageNameOf(dir, rootDir)] as const),
+	);
 	return rawNames.map((entry) => {
 		const normalized = toPosix(entry).replace(/^\.\//u, "");
-		if (workspaceDirForPath(normalized) !== undefined) return normalized;
-		for (const candidate of [
-			`packages/${normalized}`,
-			`packages/iac/${normalized}`,
-			`packages/providers/${normalized}`,
-			`packages/runtimes/${normalized}`,
-			`packages/build/${normalized}`,
-		]) {
-			if (existsSync(join(rootDir, candidate, "package.json"))) {
-				return candidate;
-			}
-		}
+		if (workspaceDirForPath(normalized, rootDir) === normalized)
+			return normalized;
+		const byName =
+			packageDirs.find((dir) => names.get(dir) === normalized) ??
+			packageDirs.find((dir) => names.get(dir) === `@hobo/${normalized}`) ??
+			packageDirs.find((dir) => dir.split("/").at(-1) === normalized);
+		if (byName !== undefined) return byName;
 		return normalized;
 	});
 }

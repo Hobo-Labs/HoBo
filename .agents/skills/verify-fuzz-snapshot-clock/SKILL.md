@@ -13,8 +13,8 @@ description: Verify fuzz-oracle checkpoint revisions across retries and rollback
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` advances and validates the clock, records snapshots by clock, retries resource applications, restores tenant snapshots and replays events.
-- `packages/fuzz/test/property/control-model.test.ts` generates retry histories, revisits each checkpoint and checks resource status, apply count and replay. It also tests post-rollback checkpoints and fail-closed clock exhaustion. `test/property/model-replay.test.ts` checks replay and restore examples.
+- `tools/fuzz/src/model.ts` advances and validates the clock, records snapshots by clock, retries resource applications, restores tenant snapshots and replays events.
+- `tools/fuzz/test/property/control-model.test.ts` generates retry histories, revisits each checkpoint and checks resource status, apply count and replay. It also tests post-rollback checkpoints and fail-closed clock exhaustion. `test/property/model-replay.test.ts` checks replay and restore examples.
 
 From the repository root with dependencies installed, run:
 

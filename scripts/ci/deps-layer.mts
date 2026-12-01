@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import {
 	access,
 	lstat,
@@ -14,6 +14,11 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+	isWorkspaceContainer,
+	packageDirsByName,
+	readWorkspaceGlobs,
+} from "../lib/workspace-packages.mts";
 
 const command = process.argv[2];
 const payload = process.env.HOBO_CI_DEPS_PAYLOAD ?? "/opt/hobo-deps";
@@ -79,6 +84,17 @@ async function resolveLayerKey(): Promise<string | undefined> {
 	return payloadLayerKey();
 }
 
+const PACKAGE_ROOTS = ["packages", "apps", "tools"] as const;
+
+function packageContainers(): readonly string[] {
+	const globs = readWorkspaceGlobs(root);
+	return PACKAGE_ROOTS.filter(
+		(container) =>
+			isWorkspaceContainer(container, globs) &&
+			existsSync(join(root, container)),
+	);
+}
+
 async function collapsePackageNodeModules(): Promise<number> {
 	let collapsed = 0;
 	const visit = async (directory: string): Promise<void> => {
@@ -103,7 +119,8 @@ async function collapsePackageNodeModules(): Promise<number> {
 			await visit(path);
 		}
 	};
-	await visit(join(root, "packages"));
+	for (const container of packageContainers())
+		await visit(join(root, container));
 	return collapsed;
 }
 
@@ -182,28 +199,23 @@ async function matches(expected: string): Promise<Match> {
 	);
 	if (!store.ok) return miss(store.reason);
 	if (!store.value) return miss("virtual-store");
+	const workspaceDirs = packageDirsByName(root);
+	const actionsDir = workspaceDirs.get("@hobo/ci-gh-actions");
+	const ciDir = workspaceDirs.get("@hobo/ci");
+	if (actionsDir === undefined || ciDir === undefined)
+		return miss("workspace-link");
 	const workspaceLink = await step(
 		"workspace-link",
 		async () =>
 			(await realpath(
-				join(
-					root,
-					"packages",
-					"ci-gh-actions",
-					"node_modules",
-					"@hobo",
-					"ci",
-					"package.json",
-				),
-			)) === join(root, "packages", "ci", "package.json"),
+				join(root, actionsDir, "node_modules", "@hobo", "ci", "package.json"),
+			)) === join(root, ciDir, "package.json"),
 	);
 	if (!workspaceLink.ok) return miss(workspaceLink.reason);
 	if (!workspaceLink.value) return miss("workspace-link");
 	const tsx = await step("tsx-unresolved", () => {
 		createRequire(join(root, "package.json")).resolve("tsx");
-		createRequire(
-			join(root, "packages", "ci-gh-actions", "package.json"),
-		).resolve("tsx");
+		createRequire(join(root, actionsDir, "package.json")).resolve("tsx");
 	});
 	if (!tsx.ok) return miss(tsx.reason);
 	const executable = spawnSync("pnpm", ["exec", "tsx", "--version"], {

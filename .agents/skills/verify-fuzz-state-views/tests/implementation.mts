@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = process.env.FUZZ_VIEWS_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/fuzz');
+const root = process.env.FUZZ_VIEWS_VERIFY_PACKAGE_ROOT ?? path.resolve('tools/fuzz');
 const config = fileURLToPath(new URL('../models/vitest.config.mts', import.meta.url));
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
 const result = spawnSync(process.execPath, [vitest, 'run', 'test/property/control-model.test.ts', 'test/property/model-replay.test.ts', '--root', root, '--config', config, '--maxWorkers=1', '--no-file-parallelism'], { stdio: 'inherit' });

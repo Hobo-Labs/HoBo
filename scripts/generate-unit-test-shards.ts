@@ -15,8 +15,8 @@ const commonInputs = [
 	"scripts/**",
 ];
 const trailingInputs = [
-	"packages/runtimes/runtime-wasm/src/**",
-	"packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts",
+	"packages/runtime/wasm/src/**",
+	"packages/runtime/wasm/test/wasmtime-global-setup.ts",
 ];
 
 const tasks = Object.fromEntries(

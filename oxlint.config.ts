@@ -50,10 +50,12 @@ export default defineConfig({
 	overrides: [
 		{
 			files: [
-				"packages/*/src/domain/**/*.ts",
-				"packages/*/src/host/**/*.ts",
-				"packages/ci/src/cluster/**/*.ts",
-				"packages/iac/iac-alchemy/src/**/*.ts",
+				"packages/*/*/src/domain/**/*.ts",
+				"packages/*/*/src/host/**/*.ts",
+				"apps/*/src/domain/**/*.ts",
+				"apps/*/src/host/**/*.ts",
+				"packages/ci/core/src/cluster/**/*.ts",
+				"packages/iac/alchemy/src/**/*.ts",
 			],
 			jsPlugins: [
 				{

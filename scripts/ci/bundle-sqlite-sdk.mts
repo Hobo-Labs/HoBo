@@ -17,6 +17,10 @@ type PackageManifest = {
 };
 
 const bundled = ["backend-routing", "fleet"] as const;
+export const SQLITE_SDK_BUNDLED_DIRS = {
+	"backend-routing": "packages/economics/backend-routing",
+	fleet: "packages/fleet/core",
+} as const satisfies Readonly<Record<(typeof bundled)[number], string>>;
 const domainPlatformSubpath = "./domain-platform";
 const domainPlatformPeers = ["@alchemy.run/domain", "effect"] as const;
 const allowedDependencies = new Set([
@@ -81,7 +85,10 @@ export function prepareSqliteSdkManifest(
 	let protobuf: string | undefined;
 	for (const name of bundled) {
 		const pkg: PackageManifest = JSON.parse(
-			readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+			readFileSync(
+				join(root, SQLITE_SDK_BUNDLED_DIRS[name], "package.json"),
+				"utf8",
+			),
 		);
 		for (const [dependency, range] of Object.entries(pkg.dependencies ?? {})) {
 			if ((domainPlatformPeers as readonly string[]).includes(dependency))
@@ -137,7 +144,7 @@ export function bundleSqliteSdk(
 	const output = join(staging, "dist");
 	const vendor = join(output, "_vendor");
 	for (const name of bundled) {
-		const src = join(root, "packages", name);
+		const src = join(root, SQLITE_SDK_BUNDLED_DIRS[name]);
 		const target = join(vendor, name);
 		for (const file of declarationFiles(join(src, "dist"))) {
 			const destination = join(target, relative(join(src, "dist"), file));

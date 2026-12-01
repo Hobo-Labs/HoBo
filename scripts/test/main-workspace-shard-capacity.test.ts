@@ -55,15 +55,15 @@ describe("main workspace shard capacity", () => {
 		const plan: TestPlan = {
 			mode: "scoped",
 			full: [
-				"packages/ci",
-				"packages/ci-gh-actions",
-				"packages/ci-vercel",
-				"packages/hobo",
-				"packages/data-postgres",
+				"packages/ci/core",
+				"packages/ci/gh-actions",
+				"packages/ci/vercel",
+				"apps/hobo",
+				"packages/data/postgres",
 			],
 			subsets: new Map([
-				["packages/ci-agent", ["test/daemon.test.ts"]],
-				["packages/ci-ado", ["test/ado.test.ts"]],
+				["packages/ci/agent", ["test/daemon.test.ts"]],
+				["packages/ci/ado", ["test/ado.test.ts"]],
 			]),
 			skipped: [],
 		};

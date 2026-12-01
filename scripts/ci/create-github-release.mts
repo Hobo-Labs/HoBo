@@ -46,8 +46,8 @@ import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
 const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/cd/dist/reconcile/release-freight-detail.js",
-) as typeof import("../../packages/cd/src/reconcile/release-freight-detail.ts");
+	"../../packages/cd/core/dist/reconcile/release-freight-detail.js",
+) as typeof import("../../packages/cd/core/src/reconcile/release-freight-detail.ts");
 
 const {
 	formatReleaseFreightBlockedReason,
@@ -61,7 +61,7 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const CORE_DIST = join(repoRoot, "packages/core/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/foundation/core/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{
@@ -99,22 +99,23 @@ function withLatin1MarkerWhenPresent(
 }
 
 /** The built `hobo` package whose `hobo deploy` composition records and promotes. */
-export const HOBO_CLI_DIST = join(
-	repoRoot,
-	"packages",
-	"hobo",
-	"dist",
-	"index.js",
-);
+export const HOBO_CLI_DIST = join(repoRoot, "apps", "hobo", "dist", "index.js");
 const HOBO_CD_RUNTIME_DIST = join(
 	repoRoot,
-	"packages",
+	"apps",
 	"hobo",
 	"dist",
 	"cd-runtime.js",
 );
-const CD_DIST = join(repoRoot, "packages", "cd", "dist", "index.js");
-const BINDLES_DIST = join(repoRoot, "packages", "bindles", "dist", "index.js");
+const CD_DIST = join(repoRoot, "packages", "cd", "core", "dist", "index.js");
+const BINDLES_DIST = join(
+	repoRoot,
+	"packages",
+	"bindles",
+	"core",
+	"dist",
+	"index.js",
+);
 
 /** The release topology (`--yard`): the hobo-release Yard and its pipelines. */
 export const RELEASE_DELIVERY_MODULE = join(

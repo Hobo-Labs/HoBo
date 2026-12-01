@@ -13,12 +13,12 @@ description: Verify replay cleanup, sequence boundaries, input snapshots and num
 
 ## Covered code and checks
 
-- `packages/runtime/src/replay/equivalence.ts` installs and restores temporary globals and computes sequence vectors and target boundaries used by `assertReplayEqualsLive`; `replayer.ts` checks journal positions before callbacks and `parse.ts` validates report positions.
-- `packages/runtime/test/replay/equivalence-cleanup.test.ts` checks nonwritable setup, accessor refusal, callback exceptions and changed descriptors. Seed 614609 generates 80 setup and callback-failure combinations. A child process deliberately makes the random descriptor unrestorable and checks the independent clock cleanup without permanently modifying the test process.
-- `packages/runtime/test/replay/sequence-safety.test.ts` checks unsafe events, target limits, report positions, and workflow replay before callbacks; seeds 614612 and 614613 each generate 100 safe or unsafe positions.
-- `packages/runtime/test/replay/target-snapshot.test.ts` checks hidden own targets, getters, and caller edits to targets and events; seed 614611 generates 100 target edits.
-- `packages/runtime/test/replay/sequence-vector.test.ts` checks special property names, inherited target entries including the captured target’s prototype, and 150 generated event histories (seed 614610).
-- `packages/runtime/test/replay/equivalence.test.ts` exercises the existing deterministic-fold and divergence checks.
+- `packages/runtime/core/src/replay/equivalence.ts` installs and restores temporary globals and computes sequence vectors and target boundaries used by `assertReplayEqualsLive`; `replayer.ts` checks journal positions before callbacks and `parse.ts` validates report positions.
+- `packages/runtime/core/test/replay/equivalence-cleanup.test.ts` checks nonwritable setup, accessor refusal, callback exceptions and changed descriptors. Seed 614609 generates 80 setup and callback-failure combinations. A child process deliberately makes the random descriptor unrestorable and checks the independent clock cleanup without permanently modifying the test process.
+- `packages/runtime/core/test/replay/sequence-safety.test.ts` checks unsafe events, target limits, report positions, and workflow replay before callbacks; seeds 614612 and 614613 each generate 100 safe or unsafe positions.
+- `packages/runtime/core/test/replay/target-snapshot.test.ts` checks hidden own targets, getters, and caller edits to targets and events; seed 614611 generates 100 target edits.
+- `packages/runtime/core/test/replay/sequence-vector.test.ts` checks special property names, inherited target entries including the captured target’s prototype, and 150 generated event histories (seed 614610).
+- `packages/runtime/core/test/replay/equivalence.test.ts` exercises the existing deterministic-fold and divergence checks.
 - The related [evidence skill](../verify-replay-evidence/SKILL.md) checks that returned reports remain immutable.
 
 - The related [stream identity skill](../verify-replay-stream-identity/SKILL.md) checks primitive identities and binds captured journal events to their requested stream.

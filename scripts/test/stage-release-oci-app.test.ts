@@ -31,6 +31,7 @@ import {
 } from "../ci/stage-release-oci-app.mts";
 import { SDK_PACKAGES } from "../ci/stage-sdk-artifacts.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
+import { listPackageDirs } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -364,7 +365,7 @@ describe("release OCI app staging", () => {
 				"package.json",
 				"node_modules/zod/index.js",
 				".git/config",
-				"packages/hobo/src/index.ts",
+				"apps/hobo/src/index.ts",
 				"app-old/dist/index.js",
 			])
 				expect(
@@ -472,8 +473,10 @@ describe("release OCI app staging", () => {
 				? readdirSync(path).flatMap((name) => walk(join(path, name)))
 				: [path];
 		let checked = 0;
-		for (const directory of readdirSync(join(root, "packages"))) {
-			const packageRoot = join(root, "packages", directory);
+		for (const directory of listPackageDirs(root).filter((dir) =>
+			/^(?:packages|apps|tools)\//u.test(dir),
+		)) {
+			const packageRoot = join(root, directory);
 			const manifestPath = join(packageRoot, "package.json");
 			if (!existsSync(manifestPath)) continue;
 			const { name, files } = WorkspaceManifest.parse(
@@ -507,7 +510,7 @@ describe("release OCI app staging", () => {
 			existsSync(
 				join(
 					root,
-					"packages/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+					"packages/bindles/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
 				),
 			),
 		).toBe(true);

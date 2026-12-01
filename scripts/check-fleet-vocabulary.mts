@@ -80,41 +80,41 @@ const RULE_6 = new RegExp(
 );
 
 const RULE_7_DELETES = [
-	"packages/connectivity/src/crypto/dpop.ts",
-	"packages/connectivity/src/crypto/jwt-svid.ts",
-	"packages/ci/src/mesh/**",
-	"packages/ci/src/fleet/**",
-	"packages/ci/src/fleet-overflow.ts",
-	"packages/ci/scripts/fleet-docs.ts",
-	"packages/hobo/src/ci-mesh-status.ts",
-	"packages/hobo/test/bare-metal-mesh.test.ts",
-	"packages/backend-routing/src/assignment.ts",
-	"packages/backend-routing/src/ephemeral-replica.ts",
-	"packages/backend-routing/src/backend.ts",
-	"packages/backend-routing/test/ephemeral-replica.test.ts",
-	"packages/backend-routing/test/fixtures.ts",
-	"packages/backend-routing/test/replica-pact.test.ts",
-	"packages/backend-routing/test/replica-pact.ts",
-	"packages/backend-routing/contracts/ephemeral-assignment-replica.pact.json",
-	"packages/data-postgres/src/fleet/policy.ts",
-	"packages/data-postgres/test/fleet-assignment.test.ts",
+	"packages/fleet/connectivity/src/crypto/dpop.ts",
+	"packages/fleet/connectivity/src/crypto/jwt-svid.ts",
+	"packages/ci/core/src/mesh/**",
+	"packages/ci/core/src/fleet/**",
+	"packages/ci/core/src/fleet-overflow.ts",
+	"packages/ci/core/scripts/fleet-docs.ts",
+	"apps/hobo/src/ci-mesh-status.ts",
+	"apps/hobo/test/bare-metal-mesh.test.ts",
+	"packages/economics/backend-routing/src/assignment.ts",
+	"packages/economics/backend-routing/src/ephemeral-replica.ts",
+	"packages/economics/backend-routing/src/backend.ts",
+	"packages/economics/backend-routing/test/ephemeral-replica.test.ts",
+	"packages/economics/backend-routing/test/fixtures.ts",
+	"packages/economics/backend-routing/test/replica-pact.test.ts",
+	"packages/economics/backend-routing/test/replica-pact.ts",
+	"packages/economics/backend-routing/contracts/ephemeral-assignment-replica.pact.json",
+	"packages/data/postgres/src/fleet/policy.ts",
+	"packages/data/postgres/test/fleet-assignment.test.ts",
 	"scripts/ci/load-fleet-capacity.mts",
-	"packages/ci-gh-actions/src/mesh-nats.ts",
-	"packages/ci-gh-actions/src/mesh-records.ts",
-	"packages/ci-gh-actions/src/mesh-nodes-reader.ts",
-	"packages/ci-gh-actions/src/mesh-node.ts",
-	"packages/ci-gh-actions/src/mesh-join.ts",
-	"packages/ci-gh-actions/src/mesh-worker.ts",
-	"packages/ci-gh-actions/src/fleet-state.ts",
-	"packages/ci-gh-actions/src/fleet-capacity.ts",
-	"packages/ci-gh-actions/src/fleet-routes.ts",
-	"packages/ci-gh-actions/src/fleet-absorb.ts",
-	"packages/ci-gh-actions/src/local-runner.ts",
-	"packages/ci-gh-actions/scripts/local-runner.ts",
-	"packages/ci-gh-actions/scripts/mesh-trust.mts",
-	"packages/ci-gh-actions/scripts/mesh-demo.mts",
-	"packages/ci-gh-actions/data-models/mesh.proto",
-	"packages/ci-gh-actions/src/_generated/mesh_pb.ts",
+	"packages/ci/gh-actions/src/mesh-nats.ts",
+	"packages/ci/gh-actions/src/mesh-records.ts",
+	"packages/ci/gh-actions/src/mesh-nodes-reader.ts",
+	"packages/ci/gh-actions/src/mesh-node.ts",
+	"packages/ci/gh-actions/src/mesh-join.ts",
+	"packages/ci/gh-actions/src/mesh-worker.ts",
+	"packages/ci/gh-actions/src/fleet-state.ts",
+	"packages/ci/gh-actions/src/fleet-capacity.ts",
+	"packages/ci/gh-actions/src/fleet-routes.ts",
+	"packages/ci/gh-actions/src/fleet-absorb.ts",
+	"packages/ci/gh-actions/src/local-runner.ts",
+	"packages/ci/gh-actions/scripts/local-runner.ts",
+	"packages/ci/gh-actions/scripts/mesh-trust.mts",
+	"packages/ci/gh-actions/scripts/mesh-demo.mts",
+	"packages/ci/gh-actions/data-models/mesh.proto",
+	"packages/ci/gh-actions/src/_generated/mesh_pb.ts",
 ] as const;
 
 const RULE_9 = /^(?:Fleet|fleet|FLEET_)/u;
@@ -125,28 +125,35 @@ interface Rule {
 	readonly except?: readonly string[];
 }
 
+const PACKAGE_ROOTS = ["packages/*/*", "apps/*", "tools/*"] as const;
+
+function inPackages(...tails: readonly string[]): string[] {
+	return PACKAGE_ROOTS.flatMap((root) =>
+		tails.map((tail) => `${root}/${tail}`),
+	);
+}
+
 const IMPORT_PATHSPECS = [
-	"packages/*/src/**",
-	"packages/*/test/**",
-	"packages/*/package.json",
+	...inPackages("src/**", "test/**", "package.json"),
 	"scripts/**",
 ] as const;
 
 const RULES: readonly Rule[] = [
 	{ rule: 1, pathspecs: IMPORT_PATHSPECS },
 	{ rule: 2, pathspecs: IMPORT_PATHSPECS },
-	{ rule: 3, pathspecs: ["packages/*/src/**", "scripts/**"] },
-	{ rule: 4, pathspecs: ["packages/**/*.proto"] },
+	{ rule: 3, pathspecs: [...inPackages("src/**"), "scripts/**"] },
+	{
+		rule: 4,
+		pathspecs: ["packages/**/*.proto", "apps/**/*.proto", "tools/**/*.proto"],
+	},
 	{
 		rule: 5,
-		pathspecs: ["packages/*/src/**", "packages/*/test/**", "scripts/**"],
+		pathspecs: [...inPackages("src/**", "test/**"), "scripts/**"],
 	},
 	{
 		rule: 6,
 		pathspecs: [
-			"packages/*/src/**",
-			"packages/*/test/**",
-			"packages/*/scripts/**",
+			...inPackages("src/**", "test/**", "scripts/**"),
 			"scripts/**",
 			".github/**",
 			".devcontainer/**",
@@ -156,8 +163,8 @@ const RULES: readonly Rule[] = [
 	{ rule: 8, pathspecs: [...IMPORT_PATHSPECS, ".github/**"] },
 	{
 		rule: 9,
-		pathspecs: ["packages/*/src/**", "scripts/**"],
-		except: ["packages/fleet*/**"],
+		pathspecs: [...inPackages("src/**"), "scripts/**"],
+		except: ["packages/fleet/**"],
 	},
 ];
 
@@ -367,6 +374,8 @@ export function scanVocabulary(
 	const files: string[] = [];
 	for (const top of [
 		"packages",
+		"apps",
+		"tools",
 		"scripts",
 		".github",
 		".devcontainer",

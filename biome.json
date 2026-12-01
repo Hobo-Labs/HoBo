@@ -3,6 +3,9 @@
 	"files": {
 		"includes": [
 			"packages/**",
+			"apps/**",
+			"tools/**",
+			"!tools/oxlint/**",
 			"scripts/**",
 			"test/**",
 			"!test/output/**",
@@ -24,7 +27,15 @@
 	},
 	"overrides": [
 		{
-			"includes": ["packages/**", "!packages/**/dist/**"],
+			"includes": [
+				"packages/**",
+				"!packages/**/dist/**",
+				"apps/**",
+				"!apps/**/dist/**",
+				"tools/**",
+				"!tools/**/dist/**",
+				"!tools/oxlint/**"
+			],
 			"linter": {
 				"enabled": true,
 				"rules": {

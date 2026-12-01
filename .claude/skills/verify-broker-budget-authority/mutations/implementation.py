@@ -8,7 +8,7 @@ import tempfile
 
 skill = Path(__file__).resolve().parent.parent
 root = skill.parents[2]
-package = root / "packages/broker"
+package = root / "packages/economics/broker"
 vitest = root / "node_modules/vitest/vitest.mjs"
 config = skill / "models/vitest.config.mts"
 properties = "test/budget-authority.property.test.ts"
@@ -51,7 +51,7 @@ def killed(property_run, output: str) -> bool:
 
 
 with tempfile.TemporaryDirectory(prefix="hobo-broker-code-mutants-") as directory:
-    scratch = Path(directory) / "packages/broker"
+    scratch = Path(directory) / "packages/economics/broker"
     cache = Path(directory) / "vitest-cache"
     scratch.parent.mkdir()
     cache.mkdir()

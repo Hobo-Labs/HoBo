@@ -13,8 +13,8 @@ description: Verify that uncertain CI runner slots retain capacity until confirm
 
 ## Covered code
 
-- `packages/ci/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `state-machine.ts`, and `strict-store.ts`.
-- `packages/ci/test/fleet-v2-store-conformance.test.ts`.
+- `packages/ci/core/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `state-machine.ts`, and `strict-store.ts`.
+- `packages/ci/core/test/fleet-v2-store-conformance.test.ts`.
 
 ## Run
 

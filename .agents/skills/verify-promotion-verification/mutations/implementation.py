@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
-package = root / "packages/cd"
+package = root / "packages/cd/core"
 vitest = root / "node_modules/vitest/vitest.mjs"
 config = root / ".agents/skills/verify-promotion-verification/models/vitest.config.mts"
 cases = [
@@ -49,7 +49,7 @@ cases = [
 
 with tempfile.TemporaryDirectory(prefix="hobo-promotion-code-mutants-") as directory:
     scratch_root = Path(directory)
-    scratch = scratch_root / "packages/cd"
+    scratch = scratch_root / "packages/cd/core"
     scratch.parent.mkdir()
     shutil.copy2(root / "tsconfig.base.json", scratch_root / "tsconfig.base.json")
     shutil.copytree(

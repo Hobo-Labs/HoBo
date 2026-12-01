@@ -1,27 +1,27 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { RunnerOrderLookup, RunnerOrderSource } from "../../../packages/ci/src/runner-order/ports.js";
+import type { RunnerOrderLookup, RunnerOrderSource } from "../../../packages/ci/core/src/runner-order/ports.js";
 import {
 	DEFAULT_RUNNER_ORDER,
 	parseRunnerOrder,
-} from "../../../packages/ci/src/runner-order/order.js";
+} from "../../../packages/ci/core/src/runner-order/order.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
 	InMemoryRouteJournal,
-} from "../../../packages/ci/src/runner-order/testing.js";
-import { loadView } from "../../../packages/ci-dashboard/src/load.js";
-import { parseDashboardLocation } from "../../../packages/ci-dashboard/src/location.js";
-import { DashboardReadApi } from "../../../packages/ci-dashboard/src/read-api.js";
-import { createDashboardRoute } from "../../../packages/ci-dashboard/src/route.js";
-import { DASHBOARD_VIEWS, PROJECT_CONFIG_PATH } from "../../../packages/ci-dashboard/src/views.js";
-import { createReadApi } from "../../../packages/ci-gh-actions/src/read-api.js";
+} from "../../../packages/ci/core/src/runner-order/testing.js";
+import { loadView } from "../../../packages/ci/dashboard/src/load.js";
+import { parseDashboardLocation } from "../../../packages/ci/dashboard/src/location.js";
+import { DashboardReadApi } from "../../../packages/ci/dashboard/src/read-api.js";
+import { createDashboardRoute } from "../../../packages/ci/dashboard/src/route.js";
+import { DASHBOARD_VIEWS, PROJECT_CONFIG_PATH } from "../../../packages/ci/dashboard/src/views.js";
+import { createReadApi } from "../../../packages/ci/gh-actions/src/read-api.js";
 import {
 	NOW,
 	type ReadApiFixture,
 	GITHUB_RATE,
 	readApiFixture,
-} from "../../../packages/ci-gh-actions/test/support/read-api-fixture.js";
+} from "../../../packages/ci/gh-actions/test/support/read-api-fixture.js";
 
 const ORIGIN = "https://relay.test";
 const REPOSITORY = "octo/app";

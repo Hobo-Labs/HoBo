@@ -1,13 +1,13 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Telemetry and alerts"
-description: "Metrics, DORA, alert rules and SLOs. Assembled from the Runbook section of packages/cd/src/telemetry/README.md."
+description: "Metrics, DORA, alert rules and SLOs. Assembled from the Runbook section of packages/cd/core/src/telemetry/README.md."
 tags: [hobo, cd, runbook, telemetry]
 ---
 
 # HoBo.CD runbook: Telemetry and alerts
 
-Metrics, DORA, alert rules and SLOs. This page is assembled from the **Runbook** section of `packages/cd/src/telemetry/README.md`,
+Metrics, DORA, alert rules and SLOs. This page is assembled from the **Runbook** section of `packages/cd/core/src/telemetry/README.md`,
 which stays the source of truth; update that section and re-assemble. The
 symptom index is [index.md](./index.md).
 

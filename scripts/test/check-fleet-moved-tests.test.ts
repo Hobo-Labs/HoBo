@@ -316,16 +316,16 @@ describe("the moved-test table", () => {
 				`${row.outcome} ${row.lane} ${row.mode} ${row.base} -> ${row.next} [${row.helpers === "any" ? "any" : row.helpers.join(",")}]`,
 		);
 		expect(rows).toEqual([
-			"O15 L05 exact packages/data-postgres/test/fleet-assignment.test.ts -> packages/fleet/test/assignment/register.test.ts [entry,writer]",
-			"O15 L05 exact packages/data-postgres/test/fleet-model.ts -> packages/fleet/test/assignment/fleet-model.ts []",
-			"O15 L05 exact packages/backend-routing/test/ephemeral-replica.test.ts -> packages/fleet/test/assignment/ephemeral-replica.test.ts []",
-			"O15 L05 exact packages/backend-routing/test/fixtures.ts -> packages/fleet/test/assignment/fixtures.ts []",
-			"O15 L05 exact packages/backend-routing/test/replica-pact.test.ts -> packages/fleet/test/assignment/replica-pact.test.ts []",
-			"O15 L05 exact packages/backend-routing/test/replica-pact.ts -> packages/fleet/test/assignment/replica-pact.ts []",
-			"O16 L17 exact packages/ci-vercel/test/cache-fleet.test.ts -> packages/ci-vercel/test/cache-fleet.test.ts [member,world]",
-			"O16 L17 exact packages/ci-vercel/test/cache-backend.test.ts -> packages/ci-vercel/test/cache-backend.test.ts []",
-			"O17 L21 assertions packages/data-postgres/test/fleet-policy.test.ts -> packages/data-postgres/test/fleet-policy.test.ts [any]",
-			"O17 L21 assertions packages/backend-routing/test/routing.test.ts -> packages/backend-routing/test/routing.test.ts [any]",
+			"O15 L05 exact packages/data/postgres/test/fleet-assignment.test.ts -> packages/fleet/core/test/assignment/register.test.ts [entry,writer]",
+			"O15 L05 exact packages/data/postgres/test/fleet-model.ts -> packages/fleet/core/test/assignment/fleet-model.ts []",
+			"O15 L05 exact packages/economics/backend-routing/test/ephemeral-replica.test.ts -> packages/fleet/core/test/assignment/ephemeral-replica.test.ts []",
+			"O15 L05 exact packages/economics/backend-routing/test/fixtures.ts -> packages/fleet/core/test/assignment/fixtures.ts []",
+			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.test.ts -> packages/fleet/core/test/assignment/replica-pact.test.ts []",
+			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.ts -> packages/fleet/core/test/assignment/replica-pact.ts []",
+			"O16 L17 exact packages/ci/vercel/test/cache-fleet.test.ts -> packages/ci/vercel/test/cache-fleet.test.ts [member,world]",
+			"O16 L17 exact packages/ci/vercel/test/cache-backend.test.ts -> packages/ci/vercel/test/cache-backend.test.ts []",
+			"O17 L21 assertions packages/data/postgres/test/fleet-policy.test.ts -> packages/data/postgres/test/fleet-policy.test.ts [any]",
+			"O17 L21 assertions packages/economics/backend-routing/test/routing.test.ts -> packages/economics/backend-routing/test/routing.test.ts [any]",
 		]);
 	});
 });
@@ -341,8 +341,8 @@ function tree(files: Record<string, string>): string {
 }
 
 describe("checkMovedTests", () => {
-	const routing = "packages/backend-routing/test/routing.test.ts";
-	const policy = "packages/data-postgres/test/fleet-policy.test.ts";
+	const routing = "packages/economics/backend-routing/test/routing.test.ts";
+	const policy = "packages/data/postgres/test/fleet-policy.test.ts";
 	const bases = new Map([
 		[routing, ROUTING_BASE],
 		[policy, ROUTING_BASE],
@@ -412,8 +412,8 @@ describe("the command", () => {
 	}
 
 	it("compares against the base tag in git and exits by the result", () => {
-		const routing = "packages/backend-routing/test/routing.test.ts";
-		const policy = "packages/data-postgres/test/fleet-policy.test.ts";
+		const routing = "packages/economics/backend-routing/test/routing.test.ts";
+		const policy = "packages/data/postgres/test/fleet-policy.test.ts";
 		const root = tree({ [routing]: ROUTING_MOVED, [policy]: ROUTING_MOVED });
 		git(root, "init", "-q");
 		git(root, "add", "-A");

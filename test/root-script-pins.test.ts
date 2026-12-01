@@ -39,6 +39,6 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 	);
 	assert.equal(
 		packageJson.scripts["typecheck"],
-		'turbo run typecheck --filter "./packages/*" --filter @hobo/draft-connectivity-tier-ir-contract --concurrency=100%',
+		'turbo run typecheck --filter "./packages/**" --filter "./apps/*" --filter "./tools/*" --filter @hobo/draft-connectivity-tier-ir-contract --concurrency=100%',
 	);
 });

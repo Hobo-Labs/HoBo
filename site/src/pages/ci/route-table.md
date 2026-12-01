@@ -17,7 +17,7 @@ A **label** provider can only take a job that asks for its label, and GitHub fix
 While the box has room, every class stays where it is today:
 
 <!-- generated:routes-box-free:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"hobo","trunk":"hobo-trunk"}
@@ -28,7 +28,7 @@ While the box has room, every class stays where it is today:
 When the box is full, new jobs are pointed at the best provider that can take them:
 
 <!-- generated:routes-box-full:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}

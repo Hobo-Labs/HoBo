@@ -19,7 +19,7 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `packages/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
 The gate holds every package test to turbo's own task graph: a test may load
@@ -157,7 +157,7 @@ main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
 Hermetic checks live in
 [`scripts/test/release-freight.test.ts`](../test/release-freight.test.ts).
-Page and OCI realize behavior is documented in [`packages/hobo/CD.md`](../../packages/hobo/CD.md).
+Page and OCI realize behavior is documented in [`apps/hobo/CD.md`](../../apps/hobo/CD.md).
 While holding the Pages publish slot, the stable job verifies that `gh-pages`
 still names its exact candidate source before promotion. A superseded or
 unverifiable source fails the job so it cannot report a stale promotion as passed.

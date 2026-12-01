@@ -11,10 +11,10 @@ description: Verify complete-quote plan ranking, safe budget fallback and pricin
 
 ## Covered code
 
-- `packages/broker/src/broker.ts`: `placementChoices`, `enumeratePlans`, quote and attestation callbacks, exact quoted-total sorting, gate/billing fallback, authority rechecks and delivery. The hard search bound is 128 complete combinations of eligible definitions and regions. Every plan needs an eligible, host-attested quote; static budget/cap denials may be excluded only after evidence validation.
-- `packages/broker/src/metering.ts` and `planes.ts`: the default hold accounts for existing exposure and declares `noReservationCreated` only for a budget or cap denial before a new hold; a custom billing plane must make the same guarantee. Policy denial or approval is not bypassed.
-- `packages/broker/src/policies.ts` and `data-models/broker.cue`: duplicate resource IDs reject in both runtime parsing and the CUE contract. The CUE test checks a valid and an invalid request.
-- `packages/broker/test/whole-quote-routing.test.ts` checks multi-resource and region combinations, missing and ineligible quotes, mixed marginal units, the exact 128-plan boundary, existing holds, unsafe denials, catalog and authority changes, policy approval and duplicate IDs. Generated tests compare 180 static-budget and 120 existing-hold cases to independent integer references (seeds 614520 and 614521). `quote-admission.test.ts`, `default-billing-holds.test.ts` and `delivery-authorization.test.ts` cover the supporting checks, including authority replacement inside final delivery attestation.
+- `packages/economics/broker/src/broker.ts`: `placementChoices`, `enumeratePlans`, quote and attestation callbacks, exact quoted-total sorting, gate/billing fallback, authority rechecks and delivery. The hard search bound is 128 complete combinations of eligible definitions and regions. Every plan needs an eligible, host-attested quote; static budget/cap denials may be excluded only after evidence validation.
+- `packages/economics/broker/src/metering.ts` and `planes.ts`: the default hold accounts for existing exposure and declares `noReservationCreated` only for a budget or cap denial before a new hold; a custom billing plane must make the same guarantee. Policy denial or approval is not bypassed.
+- `packages/economics/broker/src/policies.ts` and `data-models/broker.cue`: duplicate resource IDs reject in both runtime parsing and the CUE contract. The CUE test checks a valid and an invalid request.
+- `packages/economics/broker/test/whole-quote-routing.test.ts` checks multi-resource and region combinations, missing and ineligible quotes, mixed marginal units, the exact 128-plan boundary, existing holds, unsafe denials, catalog and authority changes, policy approval and duplicate IDs. Generated tests compare 180 static-budget and 120 existing-hold cases to independent integer references (seeds 614520 and 614521). `quote-admission.test.ts`, `default-billing-holds.test.ts` and `delivery-authorization.test.ts` cover the supporting checks, including authority replacement inside final delivery attestation.
 
 ## Run
 
@@ -36,7 +36,7 @@ Z3 proves the ranking and fit obligations for an arbitrary finite number of plan
 
 Examples of the guarded failures: a cheap marginal-price provider can have the more expensive whole quote; an unsafe denial may have created a hold, so retrying can commit twice; a host callback can replace its authority while the broker is checking evidence. The real-code regression tests must refuse or select correctly in each case.
 
-For implementation mutation, copy `packages/broker` to a scratch package with linked `node_modules`, set `BROKER_WHOLE_QUOTE_VERIFY_PACKAGE_ROOT`, and remove the whole-total comparison or another guard. The real-code checks must fail. Restore the source and rerun the unmodified skill.
+For implementation mutation, copy `packages/economics/broker` to a scratch package with linked `node_modules`, set `BROKER_WHOLE_QUOTE_VERIFY_PACKAGE_ROOT`, and remove the whole-total comparison or another guard. The real-code checks must fail. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

@@ -1,7 +1,7 @@
 import {
 	componentizeHelloBindle,
 	validateWasmComponentArtifact,
-} from "../../../../../packages/componentize/src/index.js";
+} from "../../../../../packages/wasm/componentize/src/index.js";
 
 import type { BuildArtifact } from "./parse.js";
 

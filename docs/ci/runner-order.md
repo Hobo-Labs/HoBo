@@ -40,7 +40,7 @@ reason when nothing fits. The cases are scored on the generated [parity scorecar
 ## Decision
 
 1. **The runner order is a record.** `RunnerOrder`
-   (`packages/ci/data-models/runner_route.proto`) holds the ordered steps, a
+   (`packages/ci/core/data-models/runner_route.proto`) holds the ordered steps, a
    retry policy, whether unhealthy runner types are skipped, and the size
    `auto` means. A step is `fleet`, `machine`, `github` or a hosted provider.
    `github` may carry a share of the included Actions minutes; a hosted
@@ -172,7 +172,7 @@ reports another job's result has no pattern of its own yet.
 - **Events:** the command `runner.route.Requested` and the event
   `runner.route.Decided` name the boundary a host implements; the decision
   record is the event payload and the read model's row.
-- **PACT:** `packages/hobo/contracts/ci-insights-github.pact.json` pins the
+- **PACT:** `apps/hobo/contracts/ci-insights-github.pact.json` pins the
   GitHub reads of the insight commands. The relay's GitHub boundary is pinned
-  by the pacts under `packages/ci-gh-actions/contracts/` (relay answer,
+  by the pacts under `packages/ci/gh-actions/contracts/` (relay answer,
   webhooks, billing, runner labels, read API, MCP tools).

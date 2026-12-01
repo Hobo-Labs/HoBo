@@ -14,11 +14,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
-import * as originalRuntime from "../../packages/runtime/src/index.js";
-import * as originalSqlite from "../../packages/storage-sqlite/src/index.js";
+import * as originalRuntime from "../../packages/runtime/core/src/index.js";
+import * as originalSqlite from "../../packages/storage/sqlite/src/index.js";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
+	SQLITE_SDK_BUNDLED_DIRS,
 } from "../ci/bundle-sqlite-sdk.mts";
 import {
 	applyScopeToManifest,
@@ -28,6 +29,7 @@ import {
 	prepareRuntimeGroundingManifest,
 	vendorRuntimeGrounding,
 } from "../ci/vendor-runtime-grounding.mts";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, "../..");
@@ -50,7 +52,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 	try {
 		await mkdir(consumer);
 		for (const name of packages) {
-			const source = join(root, "packages", name);
+			const source = join(root, packageDirForName(`@hobo/${name}`, root)!);
 			const target = dirs[name]!;
 			await mkdir(target);
 			await cp(join(source, "dist"), join(target, "dist"), { recursive: true });
@@ -116,7 +118,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		}
 		const originalManifest = JSON.parse(
 			await readFile(
-				join(root, "packages/storage-sqlite/package.json"),
+				join(root, "packages/storage/sqlite/package.json"),
 				"utf8",
 			),
 		);
@@ -137,7 +139,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(
 			dirs["storage-sqlite"]!,
-			join(root, "packages/storage-sqlite"),
+			join(root, "packages/storage/sqlite"),
 			root,
 		);
 		vendorRuntimeGrounding({
@@ -338,7 +340,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 				"package/LICENSE.fleet",
 			])
 				assert(contents.stdout.split("\n").includes(file));
-			for (const name of ["backend-routing", "fleet"]) {
+			for (const name of ["backend-routing", "fleet"] as const) {
 				const embedded = await run("tar", [
 					"-xOzf",
 					archive.get("@hobo-labs/storage-sqlite")!,
@@ -346,7 +348,10 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 				]);
 				assert.equal(
 					embedded.stdout,
-					await readFile(join(root, "packages", name, "LICENSE"), "utf8"),
+					await readFile(
+						join(root, SQLITE_SDK_BUNDLED_DIRS[name], "LICENSE"),
+						"utf8",
+					),
 				);
 			}
 		} finally {
@@ -362,8 +367,8 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 it("rejects SQLite bundle dependency drift", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-sqlite-guard-"));
 	try {
-		for (const name of ["backend-routing", "fleet"]) {
-			const dir = join(temp, "packages", name);
+		for (const name of ["backend-routing", "fleet"] as const) {
+			const dir = join(temp, SQLITE_SDK_BUNDLED_DIRS[name]);
 			await mkdir(dir, { recursive: true });
 			await writeFile(
 				join(dir, "package.json"),

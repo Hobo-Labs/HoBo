@@ -22,7 +22,7 @@ export type Violation = Readonly<{
 }>;
 
 export const OWNER_STORE_PATH =
-	"Use HoBo's owner store session instead: the owner connects their own secret store through HoBo MCP's choose_secret_store or the HoBo CLI, and code reads each credential as owner://<NAME> through the session's CredentialResolver (packages/hobo/src/owner-store-session.ts). Agents never store secrets, and the rule in AGENTS.md admits no exceptions.";
+	"Use HoBo's owner store session instead: the owner connects their own secret store through HoBo MCP's choose_secret_store or the HoBo CLI, and code reads each credential as owner://<NAME> through the session's CredentialResolver (apps/hobo/src/owner-store-session.ts). Agents never store secrets, and the rule in AGENTS.md admits no exceptions.";
 
 export const PER_JOB_TOKEN = "GITHUB_TOKEN";
 
@@ -523,6 +523,7 @@ function names(args: readonly string[], filter: string): string[] {
 	return git([
 		...args,
 		"--find-renames",
+		"-l0",
 		"--name-only",
 		`--diff-filter=${filter}`,
 		"-z",
@@ -544,9 +545,42 @@ export function addedLineNumbers(patch: string): Set<number> {
 	return added;
 }
 
-function addedIn(args: readonly string[], file: string): Set<number> {
+function renameSources(args: readonly string[]): Map<string, string> {
+	const fields = git([
+		...args,
+		"--find-renames",
+		"-l0",
+		"--name-status",
+		"--diff-filter=R",
+		"-z",
+		"--",
+	]).split("\0");
+	const sources = new Map<string, string>();
+	for (let index = 0; index + 2 < fields.length; index += 3) {
+		const from = fields[index + 1];
+		const to = fields[index + 2];
+		if (from !== undefined && to !== undefined) sources.set(to, from);
+	}
+	return sources;
+}
+
+function addedIn(
+	args: readonly string[],
+	file: string,
+	from?: string,
+): Set<number> {
 	return addedLineNumbers(
-		git([...args, "--no-color", "--no-ext-diff", "--unified=0", "--", file]),
+		git([
+			...args,
+			"--find-renames",
+			"-l0",
+			"--no-color",
+			"--no-ext-diff",
+			"--unified=0",
+			"--",
+			...(from === undefined ? [] : [from]),
+			file,
+		]),
 	);
 }
 
@@ -587,6 +621,8 @@ export function collectChanges(mode: Mode): Change[] {
 	const args = diffArgs(mode);
 	const parents = mergeParentArgs(mode);
 	const created = new Set(names(args, "ACR"));
+	const moved = renameSources(args);
+	const parentMoves = parents.map(renameSources);
 	const extra = untracked(mode);
 	const files = [...new Set([...names(args, "ACMRT"), ...extra])];
 	return files.map((file) => {
@@ -600,9 +636,9 @@ export function collectChanges(mode: Mode): Change[] {
 		const lines = content.includes("\0") ? [] : content.split(/\r?\n/u);
 		let numbers = whole
 			? new Set(lines.map((_, index) => index + 1))
-			: addedIn(args, file);
-		for (const parent of parents) {
-			const fromParent = addedIn(parent, file);
+			: addedIn(args, file, moved.get(file));
+		for (const [index, parent] of parents.entries()) {
+			const fromParent = addedIn(parent, file, parentMoves[index]?.get(file));
 			numbers = new Set([...numbers].filter((line) => fromParent.has(line)));
 		}
 		return {

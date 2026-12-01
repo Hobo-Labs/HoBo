@@ -14,7 +14,7 @@ without importing unmerged S6-03/S6-08 production code.
   writes, reasoning engine behind a port, AI-governance sandbox, MCP tool
   surface, SLO breach dispatch, low-risk canary + auto-rollback, prod approval
   gate, credential/agent-activity audit trail.
-- **Out:** real `packages/sdk` / `packages/agent-skills` runtime, HolmesGPT
+- **Out:** real `packages/surfaces/sdk` / `tools/agent-skills` runtime, HolmesGPT
   adapter, live deployment sagas, governance-plane enforcement.
 
 ## Proof command

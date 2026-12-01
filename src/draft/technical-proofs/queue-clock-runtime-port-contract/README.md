@@ -5,9 +5,9 @@ and [HOBO-596](https://linear.app/quickdeploy-ai/issue/HOBO-596), pinning the
 runtime-local `Queue` and `Clock` ports required by ADR-0002 and Plan 2 / Plan
 11.
 
-> **Promotion (S1-07 / HOBO-596):** production ports landed in `packages/core`
-> (`Queue`/`VirtualClock` interfaces + proto/CUE), `packages/runtimes/runtime-local`
-> (`createRuntimeLocalQueueClock`, `replayClockTrace`), and `packages/conformance/`
+> **Promotion (S1-07 / HOBO-596):** production ports landed in `packages/foundation/core`
+> (`Queue`/`VirtualClock` interfaces + proto/CUE), `packages/runtime/local`
+> (`createRuntimeLocalQueueClock`, `replayClockTrace`), and `packages/testing/conformance/`
 > (`runQueueClockConformance` + `fixtures/runtime-ports/*`). This draft POC is
 > retained for historical contract evidence; use production packages for new work.
 

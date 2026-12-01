@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { KEPT_LOCATOR } from "../../packages/provider-redaction/dist/provider-redaction.js";
-import { assertRevealsNoMore } from "../../packages/redaction-test-harness/dist/redaction-differential.js";
+import { KEPT_LOCATOR } from "../../packages/foundation/redaction/dist/provider-redaction.js";
+import { assertRevealsNoMore } from "../../tools/redaction-test-harness/dist/redaction-differential.js";
 import { redactRelayDeployText } from "../ci/relay-deploy-redaction.mts";
 import { retiredRelayDeployRedactNoise } from "./fixtures/relay-deploy-retired-redact-noise.js";
 

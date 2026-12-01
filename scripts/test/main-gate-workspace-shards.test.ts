@@ -22,9 +22,9 @@ describe("main full gate workspace sharding", () => {
 		assert.ok(trusted > -1);
 		assert.doesNotMatch(
 			route.slice(0, trusted),
-			/packages\/ci\/src\/fleet-overflow\.ts/u,
+			/packages\/ci\/core\/src\/fleet-overflow\.ts/u,
 		);
-		assert.doesNotMatch(route, /packages\/ci\/src\/fleet\/capacity\.ts/u);
+		assert.doesNotMatch(route, /packages\/ci\/core\/src\/fleet\/capacity\.ts/u);
 	});
 
 	it("plans shards in main-gate-plan and runs them outside the S0 job", () => {

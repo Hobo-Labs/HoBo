@@ -11,9 +11,9 @@ description: Verify broker threshold crossings, recoveries and their numeric rep
 
 ## Covered code
 
-- `packages/broker/src/budget-signals.ts` uses the serialized decimals of number inputs to sum usage and credits, compare each threshold, and refuse underflow or a numeric projection that reverses the decision. `budgetSignalThresholdUsd` exposes the threshold's numeric projection.
-- `packages/broker/src/billing-decimal.ts` and `packages/pricing/src/decimal.ts` supply decimal conversion, arithmetic and formatting. The model assumes these operations implement exact decimal arithmetic.
-- `packages/ci/src/policy.ts` checks the Broker threshold projection before accepting a signal. `packages/broker/test/budget-signal-arithmetic.test.ts` covers early crossings, sub-nanodollar charges, recovery, floating-point addition, unrepresentable values and 500 generated histories checked against an independent integer-unit reference (seed 614510). `packages/ci/test/budget-signal-policy.test.ts` checks real Broker-to-CI projection and rejects the previous rounded value.
+- `packages/economics/broker/src/budget-signals.ts` uses the serialized decimals of number inputs to sum usage and credits, compare each threshold, and refuse underflow or a numeric projection that reverses the decision. `budgetSignalThresholdUsd` exposes the threshold's numeric projection.
+- `packages/economics/broker/src/billing-decimal.ts` and `packages/economics/pricing/src/decimal.ts` supply decimal conversion, arithmetic and formatting. The model assumes these operations implement exact decimal arithmetic.
+- `packages/ci/core/src/policy.ts` checks the Broker threshold projection before accepting a signal. `packages/economics/broker/test/budget-signal-arithmetic.test.ts` covers early crossings, sub-nanodollar charges, recovery, floating-point addition, unrepresentable values and 500 generated histories checked against an independent integer-unit reference (seed 614510). `packages/ci/core/test/budget-signal-policy.test.ts` checks real Broker-to-CI projection and rejects the previous rounded value.
 
 ## Run
 
@@ -35,7 +35,7 @@ The Z3 obligations prove, for arbitrary nonnegative exact-real spend, credits an
 
 Outputs remain numeric projections and cannot represent every exact decimal. A threshold underflow, an amount underflow or overflow, or a projection whose comparison would disagree with the exact decision causes refusal. Older signals calculated with nine-place rounding can conflict with the corrected replay; reconcile them and upgrade Broker and CI together. Existing consumers that assume nine-place thresholds need migration.
 
-For scratch mutations, copy `packages/broker` or `packages/ci` to a temporary package directory, link its `node_modules`, and set `BUDGET_ARITHMETIC_BROKER_ROOT` or `BUDGET_ARITHMETIC_CI_ROOT` to that copy. Restore the earlier broker fold or CI threshold check; the corresponding real-code test must fail. Restore the code and rerun the skill.
+For scratch mutations, copy `packages/economics/broker` or `packages/ci/core` to a temporary package directory, link its `node_modules`, and set `BUDGET_ARITHMETIC_BROKER_ROOT` or `BUDGET_ARITHMETIC_CI_ROOT` to that copy. Restore the earlier broker fold or CI threshold check; the corresponding real-code test must fail. Restore the code and rerun the skill.
 
 ## Keep in sync
 

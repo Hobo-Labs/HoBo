@@ -1,7 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { posix } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
+import {
+	isWorkspaceContainer,
+	matchesWorkspaceGlob,
+	packageDirsByName,
+	readWorkspaceGlobs,
+} from "../lib/workspace-packages.mts";
 
 export type AffectedLanes =
 	| { readonly mode: "skip"; readonly reason: string }
@@ -33,10 +38,6 @@ const tagOf = Object.prototype.toString;
 
 function isJsonObject<T>(value: T): value is T & JsonObject {
 	return tagOf.call(value) === "[object Object]";
-}
-
-function isJsonString(value: JsonValue | undefined): value is string {
-	return tagOf.call(value) === "[object String]";
 }
 
 function parseRootObject(text: string | undefined): JsonObject | undefined {
@@ -115,63 +116,11 @@ function turboPackageNames(
 	return [...packages];
 }
 
-let cachedPackageDirs: Map<string, string> | undefined;
+let cachedPackageDirs: ReadonlyMap<string, string | undefined> | undefined;
 
 function workspacePackageDir(name: string): string | undefined {
-	cachedPackageDirs ??= indexWorkspacePackages();
-	const dir = cachedPackageDirs.get(name);
-	return dir === undefined || dir === "" ? undefined : dir;
-}
-
-function indexWorkspacePackages(): Map<string, string> {
-	const yaml = readFileSync(
-		new URL("../../pnpm-workspace.yaml", import.meta.url),
-		"utf8",
-	);
-	const block = /^packages:\n((?:[ \t]+-[^\n]*\n)+)/m.exec(yaml)?.[1] ?? "";
-	const patterns = [...block.matchAll(/-\s*["']?([^"'\n]+?)["']?\s*$/gm)]
-		.map((match) => match[1] ?? "")
-		.filter((pattern) => pattern !== "" && !pattern.startsWith("!"));
-	const map = new Map<string, string>();
-	for (const pattern of patterns) {
-		for (const dir of expandWorkspacePattern(pattern)) {
-			const manifestPath = posix.join(dir, "package.json");
-			if (!existsSync(manifestPath)) continue;
-			let packageName: string | undefined;
-			try {
-				const value: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
-				if (isJsonObject(value) && isJsonString(value.name))
-					packageName = value.name;
-			} catch {
-				continue;
-			}
-			if (packageName === undefined) continue;
-			const prior = map.get(packageName);
-			map.set(packageName, prior !== undefined && prior !== dir ? "" : dir);
-		}
-	}
-	return map;
-}
-
-function expandWorkspacePattern(pattern: string): readonly string[] {
-	let dirs = ["."];
-	for (const segment of pattern.split("/")) {
-		if (segment === "") continue;
-		if (segment === "*") {
-			dirs = dirs.flatMap((dir) => {
-				try {
-					return readdirSync(dir, { withFileTypes: true })
-						.filter((entry) => entry.isDirectory())
-						.map((entry) => posix.join(dir, entry.name));
-				} catch {
-					return [];
-				}
-			});
-			continue;
-		}
-		dirs = dirs.map((dir) => posix.join(dir, segment));
-	}
-	return dirs;
+	cachedPackageDirs ??= packageDirsByName();
+	return cachedPackageDirs.get(name);
 }
 
 /**
@@ -258,31 +207,61 @@ const GLOBAL_INPUTS = [
 ];
 /** Lockfile edits invalidate Turbo hashes but must not force a full-workspace PR test sweep when package-scoped paths are also present. */
 const LOCKFILE_ONLY_GLOBAL = /^pnpm-lock\.yaml$/;
-const WORKSPACE = /^(packages|examples)\/([^/]+)\//;
-const GROUP_GLOB =
-	/^\s*-\s*["']?((?:packages|examples)\/[^/"'*]+)\/\*["']?\s*$/;
+const PACKAGE_LANE_ROOTS: ReadonlySet<string> = new Set([
+	"packages",
+	"examples",
+	"apps",
+	"tools",
+]);
 
-/**
- * Directories whose children are workspace packages (`packages/providers/*`),
- * read from pnpm-workspace.yaml's `packages/<group>/*` entries.
- */
-export function workspaceGroups(workspaceYaml: string): ReadonlySet<string> {
-	const groups = new Set<string>();
-	for (const line of workspaceYaml.split("\n")) {
-		const match = GROUP_GLOB.exec(line);
-		if (match?.[1]) groups.add(match[1]);
-	}
-	return groups;
+export function packageLaneGlobs(
+	globs: readonly string[] = readWorkspaceGlobs(),
+): readonly string[] {
+	return globs.filter((glob) =>
+		PACKAGE_LANE_ROOTS.has(glob.split("/")[0] ?? ""),
+	);
 }
 
-const WORKSPACE_GROUPS = workspaceGroups(
-	readFileSync(new URL("../../pnpm-workspace.yaml", import.meta.url), "utf8"),
-);
+const PACKAGE_LANE_GLOBS = packageLaneGlobs();
+
+const NON_PACKAGE_DIRS: ReadonlySet<string> = new Set([
+	"tools/agent-plugins",
+	"tools/oxlint",
+	"tools/pins",
+]);
+
+type PackageLane =
+	| { readonly kind: "package"; readonly dir: string }
+	| { readonly kind: "outside" }
+	| { readonly kind: "widen"; readonly reason: string };
+
+function packageLaneOf(
+	path: string,
+	exists: (path: string) => boolean,
+	globs: readonly string[],
+): PackageLane {
+	const segments = path.split("/").slice(0, -1);
+	let crossedContainer = false;
+	for (let length = segments.length; length > 0; length--) {
+		const dir = segments.slice(0, length).join("/");
+		if (isWorkspaceContainer(dir, globs)) {
+			crossedContainer ||= length > 1 || matchesWorkspaceGlob(dir, globs);
+			continue;
+		}
+		if (!matchesWorkspaceGlob(dir, globs)) continue;
+		if (exists(`${dir}/package.json`)) return { kind: "package", dir };
+		if (NON_PACKAGE_DIRS.has(dir)) return { kind: "outside" };
+		return { kind: "widen", reason: `${dir} removed or not a package` };
+	}
+	return crossedContainer
+		? { kind: "widen", reason: `${path} is not inside a package` }
+		: { kind: "outside" };
+}
 
 export function affectedLanes(
 	paths: readonly string[],
 	exists: (dir: string) => boolean = existsSync,
-	groups: ReadonlySet<string> = WORKSPACE_GROUPS,
+	globs: readonly string[] = PACKAGE_LANE_GLOBS,
 	readRootFile?: ReadRootFile,
 ): AffectedLanes {
 	const changed = paths
@@ -296,18 +275,10 @@ export function affectedLanes(
 	for (const path of changed) {
 		if (path.split("/").some((part) => part === ".." || part === "."))
 			return { mode: "all", reason: `unnormalised path: ${path}` };
-		const match = WORKSPACE.exec(path);
-		if (match) {
-			let dir = `${match[1]}/${match[2]}`;
-			if (groups.has(dir)) {
-				const child = path.slice(dir.length + 1).split("/");
-				if (child.length < 2)
-					return { mode: "all", reason: `${path} is not inside a package` };
-				dir = `${dir}/${child[0]}`;
-			}
-			if (!exists(`${dir}/package.json`))
-				return { mode: "all", reason: `${dir} removed or not a package` };
-			dirs.add(dir);
+		const lane = packageLaneOf(path, exists, globs);
+		if (lane.kind === "widen") return { mode: "all", reason: lane.reason };
+		if (lane.kind === "package") {
+			dirs.add(lane.dir);
 			continue;
 		}
 		if (path === "package.json" && rootManifestWidens(readRootFile))
@@ -382,7 +353,7 @@ export function mainGateScope(
 				toolchainIsPackageLaneInput("mise.lock", readRootFile),
 		);
 	if (ci) return { mode: "repo-wide", reason: `CI input changed: ${ci}` };
-	const lanes = affectedLanes(paths, exists, WORKSPACE_GROUPS, readRootFile);
+	const lanes = affectedLanes(paths, exists, PACKAGE_LANE_GLOBS, readRootFile);
 	return lanes.mode === "all"
 		? { mode: "repo-wide", reason: lanes.reason }
 		: { mode: "affected" };
@@ -447,7 +418,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	const lanes = affectedLanes(
 		input.split("\n"),
 		existsSync,
-		WORKSPACE_GROUPS,
+		PACKAGE_LANE_GLOBS,
 		readRootFile,
 	);
 	if (lanes.mode === "filtered") {

@@ -11,9 +11,9 @@ description: Verify exact associations between Yard resource requests, selected 
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/deploy.ts` snapshots and parses the request before callbacks, validates resource IDs and ports, rejects duplicate resource IDs, places each resource, and passes explicit selected resource/definition pairs to receipt construction.
-- `packages/broker/src/yard-placement/resolvers.ts` implements `buildExecutionUnits`. It checks unique nonempty resource identities and nonempty definition identities and records each pair directly. Its public input is `resourcePlacements`, not the former parallel ID arrays.
-- `packages/broker/test/yard-resource-binding.test.ts` checks a concrete substring collision, direct duplicate IDs, malformed request input, a caller mutation during a capability callback and 100 generated resource/definition arrays (seed 614523). The surrounding Yard placement, parsing, residual-placement and event-store tests exercise integration.
+- `packages/economics/broker/src/yard-placement/deploy.ts` snapshots and parses the request before callbacks, validates resource IDs and ports, rejects duplicate resource IDs, places each resource, and passes explicit selected resource/definition pairs to receipt construction.
+- `packages/economics/broker/src/yard-placement/resolvers.ts` implements `buildExecutionUnits`. It checks unique nonempty resource identities and nonempty definition identities and records each pair directly. Its public input is `resourcePlacements`, not the former parallel ID arrays.
+- `packages/economics/broker/test/yard-resource-binding.test.ts` checks a concrete substring collision, direct duplicate IDs, malformed request input, a caller mutation during a capability callback and 100 generated resource/definition arrays (seed 614523). The surrounding Yard placement, parsing, residual-placement and event-store tests exercise integration.
 
 ## Run
 
@@ -31,7 +31,7 @@ Z3 checks two arbitrary resource and definition IDs under a unique-resource prem
 
 The models abstract catalog selection as an already chosen association and do not prove capability matching, actual provider execution, atomic persistence or TypeScript refinement. They cover the copied resource list, not mutable host callbacks or every nested request field. Camp parsing and the new preflight refusals precede residual binding; `verify-yard-camp-binding` checks them separately. The separate `verify-yard-request-wire` skill checks the request codec, while the protobuf receipt still omits execution-unit details; this model does not establish a wire round trip. `verify-yard-local-hosting` checks local host authorization, and `verify-yard-funded-admission` checks funded quote-to-work and context fences separately; the outer broker receipt requires separate work.
 
-For implementation mutation, copy `packages/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_BINDING_VERIFY_PACKAGE_ROOT`, and replace the direct definition association with substring filtering. The real-code tests must fail. Restore the source and rerun the unmodified skill.
+For implementation mutation, copy `packages/economics/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_BINDING_VERIFY_PACKAGE_ROOT`, and replace the direct definition association with substring filtering. The real-code tests must fail. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

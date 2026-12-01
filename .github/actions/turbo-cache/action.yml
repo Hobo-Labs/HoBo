@@ -2,7 +2,7 @@ name: HoBo Turbo cache
 description: >-
   Turbo remote cache when configured: Vercel's, or the fleet's own cache server
   when committed `turboCache.api` in .hobo/ci.json names one
-  (packages/ci-gh-actions/deploy/turbo-cache), which every box, ARC pod and
+  (packages/ci/gh-actions/deploy/turbo-cache), which every box, ARC pod and
   GitHub-hosted runner then shares. With `turboCache.auth: oidc` a job with
   `id-token: write` signs in with a GitHub OIDC token for that address instead
   of the turbo-token input. The address is read from the checkout

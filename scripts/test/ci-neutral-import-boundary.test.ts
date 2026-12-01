@@ -9,7 +9,7 @@ import {
 } from "../lib/ci-neutral-import-boundary.mts";
 
 const repoRoot = join(import.meta.dirname, "../..");
-const packagesDir = join(repoRoot, "packages");
+const ciCore = join(repoRoot, "packages/ci/core");
 
 describe("ci-neutral-import-boundary", () => {
 	it("builds a transitive workspace closure for @hobo/ci without ci-gh-actions", () => {
@@ -21,32 +21,28 @@ describe("ci-neutral-import-boundary", () => {
 	});
 
 	it("resolves cross-package folders from relative specifiers", () => {
-		const from = join(packagesDir, "ci/src/domain/foo.ts");
+		const from = join(ciCore, "src/domain/foo.ts");
 		assert.equal(
 			crossPackageFolderFromRelativeImport(
 				from,
-				"../../../broker/src/index.js",
-				packagesDir,
+				"../../../../economics/broker/src/index.js",
+				repoRoot,
 			),
-			"broker",
+			"packages/economics/broker",
 		);
 		assert.equal(
-			crossPackageFolderFromRelativeImport(
-				from,
-				"../cluster/bar.js",
-				packagesDir,
-			),
+			crossPackageFolderFromRelativeImport(from, "../cluster/bar.js", repoRoot),
 			null,
 		);
 	});
 
 	it("rejects closure and escape violations for neutral ci imports", () => {
 		const allow = buildCiNeutralImportAllowlist(repoRoot);
-		const from = join(packagesDir, "ci/src/domain/foo.ts");
+		const from = join(ciCore, "src/domain/foo.ts");
 		assert.equal(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../../broker/src/index.js",
+				"../../../../economics/broker/src/index.js",
 				repoRoot,
 				allow,
 			),
@@ -55,7 +51,7 @@ describe("ci-neutral-import-boundary", () => {
 		assert.match(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../../hobo/src/index.js",
+				"../../../../../apps/hobo/src/index.js",
 				repoRoot,
 				allow,
 			) ?? "",
@@ -64,7 +60,7 @@ describe("ci-neutral-import-boundary", () => {
 		assert.match(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../ci-gh-actions/src/index.js",
+				"../../../gh-actions/src/index.js",
 				repoRoot,
 				allow,
 			) ?? "",

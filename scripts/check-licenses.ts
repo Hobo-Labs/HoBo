@@ -80,7 +80,7 @@ function readManifest(file: string): Manifest {
 
 function workspaceManifests(): string[] {
 	const found: string[] = ["package.json"];
-	for (const root of ["packages", "examples"]) {
+	for (const root of ["packages", "apps", "tools", "examples"]) {
 		if (!existsSync(root)) continue;
 		for (const entry of readdirSync(root)) {
 			const dir = join(root, entry);

@@ -13,11 +13,11 @@ description: Check financial-source admission, credit selection, economic basis,
 
 ## Covered code
 
-- `packages/pricing/src/{quote,state,catalog,rating,order}.ts`: version selection, financial-source validation, working-state ordering, rating, consumption and basis.
-- `packages/pricing/test/pricing-source-identity.test.ts`: duplicate, foreign, missing, and multi-account source cases; same-account and no-source acceptance; legacy replay; 300 generated cases (seed 614485).
-- `packages/pricing/test/pricing-source-values.test.ts`: amount, capacity, source unit, economic basis and historical replay checks; 660 generated cases (seeds 614486 and 614487).
-- `packages/pricing/test/pricing-locale.test.ts` and `test/fixtures/pricing-locale.mts`: cross-process locale tests, versions, and 300 generated credit permutations (seed 614482).
-- `packages/pricing/test/golden-replay.test.ts`, `test/adversarial-10.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: stored v1–v4 replay and selected pricing and consumer boundaries.
+- `packages/economics/pricing/src/{quote,state,catalog,rating,order}.ts`: version selection, financial-source validation, working-state ordering, rating, consumption and basis.
+- `packages/economics/pricing/test/pricing-source-identity.test.ts`: duplicate, foreign, missing, and multi-account source cases; same-account and no-source acceptance; legacy replay; 300 generated cases (seed 614485).
+- `packages/economics/pricing/test/pricing-source-values.test.ts`: amount, capacity, source unit, economic basis and historical replay checks; 660 generated cases (seeds 614486 and 614487).
+- `packages/economics/pricing/test/pricing-locale.test.ts` and `test/fixtures/pricing-locale.mts`: cross-process locale tests, versions, and 300 generated credit permutations (seed 614482).
+- `packages/economics/pricing/test/golden-replay.test.ts`, `test/adversarial-10.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: stored v1–v4 replay and selected pricing and consumer boundaries.
 
 ## Run
 

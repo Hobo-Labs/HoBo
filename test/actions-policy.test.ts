@@ -15,7 +15,7 @@ import { lintActionsRepository } from "../scripts/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
-		"../packages/ci-gh-actions/templates/hobo-ci-smoke.yml",
+		"../packages/ci/gh-actions/templates/hobo-ci-smoke.yml",
 		import.meta.url,
 	),
 	"utf8",
@@ -81,7 +81,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		);
 		assert.match(
 			text,
-			/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx packages\/ci-guard\/bin\/assert-ci-contract\.ts/u,
+			/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
 			`${job} asserts the CI fabric contract`,
 		);
 	}
@@ -504,7 +504,7 @@ ${routeWithDraftGate}  ci-deps-image:
         run: ${command}
 `;
 	const build =
-		"bash packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+		"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 	// The fallback may validate a candidate, but never promotes it.
 	const boxed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, build) }),
@@ -555,7 +555,7 @@ ${routeWithDraftGate}  ci-deps-image:
 		await fixture({
 			"hobo-ci.yml": workflow("hobo", "true").replace(
 				"    steps:",
-				"    # see packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
+				"    # see packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
 			),
 		}),
 	);

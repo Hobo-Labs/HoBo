@@ -11,8 +11,8 @@ description: Verify that malformed Yard placement requirements and missing estim
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/deploy.ts`: `resolveBindleDeployment` snapshots and parses a request before policy or host callbacks. `parseBindleDeploymentRequest` requires a finite nonnegative estimate and an ID for exact Yard selection, preserves explicit zero, rejects invalid explicit selection modes and blank Yard IDs, and validates supplied constraint lists, labels, layouts and nested Camp declarations before normalization.
-- `packages/broker/test/yard-request-validation.test.ts` reproduces the former bug: a malformed residency value was dropped, and a local host authorized the resulting unrestricted request. It checks rejection before authorization, a missing exact Yard ID, invalid amounts and constraint fields, the intentional default selection modes, and 100 generated unrecognized modes (seed 614579). Parser, Camp and wire suites run with it.
+- `packages/economics/broker/src/yard-placement/deploy.ts`: `resolveBindleDeployment` snapshots and parses a request before policy or host callbacks. `parseBindleDeploymentRequest` requires a finite nonnegative estimate and an ID for exact Yard selection, preserves explicit zero, rejects invalid explicit selection modes and blank Yard IDs, and validates supplied constraint lists, labels, layouts and nested Camp declarations before normalization.
+- `packages/economics/broker/test/yard-request-validation.test.ts` reproduces the former bug: a malformed residency value was dropped, and a local host authorized the resulting unrestricted request. It checks rejection before authorization, a missing exact Yard ID, invalid amounts and constraint fields, the intentional default selection modes, and 100 generated unrecognized modes (seed 614579). Parser, Camp and wire suites run with it.
 
 ## Run
 
@@ -28,7 +28,7 @@ The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an install
 
 The parser model treats the synchronous parse as one step and abstracts Yard matching, policy and the host as a later authorization request. `verify-yard-request-wire` separately models exact Yard identity at the decoder and CUE boundaries. This skill does not prove that valid restrictions are satisfied by the selected Yard, that the host approves, that JavaScript refines the model, or that non-JSON JavaScript values survive the initial JSON snapshot. An absent selection mode intentionally defaults to `compatible`; an absent estimate no longer defaults to zero. Existing callers must supply an estimate and exact Yard ID explicitly and recompute affected request digests and quotes.
 
-For the mandatory broken-code check, copy `packages/broker` to a scratch directory, link its `node_modules`, remove its copied `tsconfig.json`, set `BROKER_REQUEST_VERIFY_PACKAGE_ROOT`, and remove `validateRequestedYardLayout(yardRaw.requestedLayout);` from the copied `deploy.ts`. Run this skill: the real-code residency test must fail on an assertion showing that invalid work was authorized. Restore the source and rerun the unmodified skill.
+For the mandatory broken-code check, copy `packages/economics/broker` to a scratch directory, link its `node_modules`, remove its copied `tsconfig.json`, set `BROKER_REQUEST_VERIFY_PACKAGE_ROOT`, and remove `validateRequestedYardLayout(yardRaw.requestedLayout);` from the copied `deploy.ts`. Run this skill: the real-code residency test must fail on an assertion showing that invalid work was authorized. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

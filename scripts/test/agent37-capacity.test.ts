@@ -11,7 +11,7 @@ import {
 	type RunnerTierState,
 	selectRunnerTier,
 	selectRunnerVerification,
-} from "../../packages/ci/src/runner-routing/tiers.ts";
+} from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import {
 	planRunnerVerification,
 	readRunnerOverflowPolicy,

@@ -13,8 +13,8 @@ description: Verify status-page measurement ordering, label validity and histori
 
 ## Covered code and checks
 
-- `packages/status-page/src/projection.ts` validates SLO payloads, orders measurements and maintains per-day history. `src/model.ts` renders the resulting component label, current status and history.
-- `packages/status-page/test/signal-order.test.ts` checks all six arrival orders of three distinct timestamps, equal timestamps, late targets, omitted and malformed labels, and 100 deterministic five-sample sequences with seed `0x136a8c29`.
+- `packages/observability/status-page/src/projection.ts` validates SLO payloads, orders measurements and maintains per-day history. `src/model.ts` renders the resulting component label, current status and history.
+- `packages/observability/status-page/test/signal-order.test.ts` checks all six arrival orders of three distinct timestamps, equal timestamps, late targets, omitted and malformed labels, and 100 deterministic five-sample sequences with seed `0x136a8c29`.
 - Related skills cover [freshness](../verify-status-page-freshness/SKILL.md), [maintenance](../verify-status-page-maintenance/SKILL.md) and [incidents](../verify-status-page-incident/SKILL.md).
 
 From the repository root with dependencies installed, run:

@@ -10,20 +10,20 @@ const FLEET_CONTRACT_PACKAGES: readonly Readonly<{
 	dir: string;
 	entries: "exports" | readonly string[];
 }>[] = [
-	{ dir: "packages/fleet", entries: "exports" },
-	{ dir: "packages/fleet-nats", entries: "exports" },
-	{ dir: "packages/fleet-p2p", entries: "exports" },
-	{ dir: "packages/fleet-agent", entries: "exports" },
-	{ dir: "packages/fleet-authority", entries: "exports" },
+	{ dir: "packages/fleet/core", entries: "exports" },
+	{ dir: "packages/fleet/nats", entries: "exports" },
+	{ dir: "packages/fleet/p2p", entries: "exports" },
+	{ dir: "packages/fleet/agent", entries: "exports" },
+	{ dir: "packages/fleet/authority", entries: "exports" },
 	{
-		dir: "packages/identity",
+		dir: "packages/identity/core",
 		entries: ["src/fleet/index.ts", "src/attestation.ts"],
 	},
 	{
-		dir: "packages/connectivity",
+		dir: "packages/fleet/connectivity",
 		entries: ["src/overlay-transport.ts", "src/minters/index.ts"],
 	},
-	{ dir: "packages/ci-gh-actions", entries: ["src/fleet-work/index.ts"] },
+	{ dir: "packages/ci/gh-actions", entries: ["src/fleet-work/index.ts"] },
 ];
 
 const SNAPSHOT = "contracts/api.snapshot.d.ts";

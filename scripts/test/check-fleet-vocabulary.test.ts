@@ -28,25 +28,25 @@ function found(tree: string): Array<{ rule: number; path: string }> {
 describe("fleet:vocabulary rules", () => {
 	it("rule 1 refuses an import of, or a dependency on, @nats-io/* outside fleet-nats", () => {
 		expect(found("rule-1")).toEqual([
-			{ rule: 1, path: "packages/app/package.json" },
-			{ rule: 1, path: "packages/app/src/bus.ts" },
-			{ rule: 1, path: "packages/app/test/lazy.ts" },
+			{ rule: 1, path: "packages/demo/app/package.json" },
+			{ rule: 1, path: "packages/demo/app/src/bus.ts" },
+			{ rule: 1, path: "packages/demo/app/test/lazy.ts" },
 		]);
 	});
 
 	it("rule 2 refuses an import of, or a dependency on, @number0/iroh outside fleet-p2p", () => {
 		expect(found("rule-2")).toEqual([
-			{ rule: 2, path: "packages/app/package.json" },
-			{ rule: 2, path: "packages/app/src/p2p.ts" },
+			{ rule: 2, path: "packages/demo/app/package.json" },
+			{ rule: 2, path: "packages/demo/app/src/p2p.ts" },
 			{ rule: 2, path: "scripts/dial.mts" },
 		]);
 	});
 
 	it("rule 3 refuses a function, const, class or object method with a fleet-owned name", () => {
 		expect(found("rule-3")).toEqual([
-			{ rule: 3, path: "packages/app/src/dpop.ts" },
-			{ rule: 3, path: "packages/app/src/envelope.ts" },
-			{ rule: 3, path: "packages/app/src/rank.ts" },
+			{ rule: 3, path: "packages/demo/app/src/dpop.ts" },
+			{ rule: 3, path: "packages/demo/app/src/envelope.ts" },
+			{ rule: 3, path: "packages/demo/app/src/rank.ts" },
 			{ rule: 3, path: "scripts/turns.mts" },
 		]);
 	});
@@ -54,7 +54,7 @@ describe("fleet:vocabulary rules", () => {
 	it("rule 4 refuses a proto message with a fleet record name outside fleet/data-models", () => {
 		expect(found("rule-4")).toEqual([
 			{ rule: 4, path: "packages/adapters/deep/data-models/deep.proto" },
-			{ rule: 4, path: "packages/app/data-models/app.proto" },
+			{ rule: 4, path: "packages/demo/app/data-models/app.proto" },
 		]);
 		const details = scanVocabulary(join(fixtures, "rule-4")).map(
 			(finding) => finding.detail,
@@ -65,11 +65,11 @@ describe("fleet:vocabulary rules", () => {
 	it("rule 4 reads no declaration from a proto comment that names a fleet record", () => {
 		const tree = mkdtempSync(join(tmpdir(), "fleet-vocabulary-comment-"));
 		try {
-			mkdirSync(join(tree, "packages", "app", "data-models"), {
+			mkdirSync(join(tree, "packages", "demo", "app", "data-models"), {
 				recursive: true,
 			});
 			writeFileSync(
-				join(tree, "packages", "app", "data-models", "app.proto"),
+				join(tree, "packages", "demo", "app", "data-models", "app.proto"),
 				[
 					'syntax = "proto3";',
 					"",
@@ -88,8 +88,8 @@ describe("fleet:vocabulary rules", () => {
 
 	it("rule 5 refuses an identifier containing InternalMesh, and never scans the guard", () => {
 		expect(found("rule-5")).toEqual([
-			{ rule: 5, path: "packages/app/src/mesh.ts" },
-			{ rule: 5, path: "packages/app/test/mesh.ts" },
+			{ rule: 5, path: "packages/demo/app/src/mesh.ts" },
+			{ rule: 5, path: "packages/demo/app/test/mesh.ts" },
 		]);
 	});
 
@@ -98,9 +98,9 @@ describe("fleet:vocabulary rules", () => {
 			{ rule: 6, path: ".devcontainer/devcontainer.json" },
 			{ rule: 6, path: ".github/workflows/ci.yml" },
 			{ rule: 6, path: "deploy/fleet/host.env" },
-			{ rule: 6, path: "packages/app/scripts/run.sh" },
-			{ rule: 6, path: "packages/app/src/env.ts" },
-			{ rule: 6, path: "packages/app/src/env.ts" },
+			{ rule: 6, path: "packages/demo/app/scripts/run.sh" },
+			{ rule: 6, path: "packages/demo/app/src/env.ts" },
+			{ rule: 6, path: "packages/demo/app/src/env.ts" },
 		]);
 		const details = scanVocabulary(join(fixtures, "rule-6")).map(
 			(finding) => finding.detail,
@@ -113,9 +113,11 @@ describe("fleet:vocabulary rules", () => {
 		const name = (...parts: string[]) => ["HOBO", "CI", ...parts].join("_");
 		const dir = mkdtempSync(join(tmpdir(), "fleet-vocabulary-rule-6-"));
 		try {
-			mkdirSync(join(dir, "packages", "app", "src"), { recursive: true });
+			mkdirSync(join(dir, "packages", "demo", "app", "src"), {
+				recursive: true,
+			});
 			writeFileSync(
-				join(dir, "packages", "app", "src", "env.ts"),
+				join(dir, "packages", "demo", "app", "src", "env.ts"),
 				[
 					`export const a = process.env.${name("MESH", "URL")};`,
 					`export const b = process.env.${name("NATS", "CREDS")};`,
@@ -137,7 +139,7 @@ describe("fleet:vocabulary rules", () => {
 
 	it("rule 7 refuses a path a lane deletes that still exists", () => {
 		expect(found("rule-7")).toEqual([
-			{ rule: 7, path: "packages/ci/src/mesh" },
+			{ rule: 7, path: "packages/ci/core/src/mesh" },
 			{ rule: 7, path: "scripts/ci/load-fleet-capacity.mts" },
 		]);
 	});
@@ -145,9 +147,9 @@ describe("fleet:vocabulary rules", () => {
 	it("rule 8 refuses the former backend-fleet package and @hobo/ci/mesh as specifiers, dependencies and workflow filters", () => {
 		expect(found("rule-8")).toEqual([
 			{ rule: 8, path: ".github/workflows/test.yml" },
-			{ rule: 8, path: "packages/app/package.json" },
-			{ rule: 8, path: "packages/app/src/routing.ts" },
-			{ rule: 8, path: "packages/app/src/routing.ts" },
+			{ rule: 8, path: "packages/demo/app/package.json" },
+			{ rule: 8, path: "packages/demo/app/src/routing.ts" },
+			{ rule: 8, path: "packages/demo/app/src/routing.ts" },
 		]);
 	});
 
@@ -155,11 +157,23 @@ describe("fleet:vocabulary rules", () => {
 		const nine = scanVocabulary(join(fixtures, "rule-9"));
 		expect(nine.map(({ rule, path, name }) => ({ rule, path, name }))).toEqual(
 			expect.arrayContaining([
-				{ rule: 9, path: "packages/app/src/fleet.ts", name: "fleetPlan" },
-				{ rule: 9, path: "packages/app/src/fleet.ts", name: "FleetThing" },
-				{ rule: 9, path: "packages/app/src/fleet.ts", name: "FleetMember" },
-				{ rule: 9, path: "packages/app/src/fleet.ts", name: "FleetHolder" },
-				{ rule: 9, path: "packages/app/src/fleet.ts", name: "FLEET_LIMIT" },
+				{ rule: 9, path: "packages/demo/app/src/fleet.ts", name: "fleetPlan" },
+				{ rule: 9, path: "packages/demo/app/src/fleet.ts", name: "FleetThing" },
+				{
+					rule: 9,
+					path: "packages/demo/app/src/fleet.ts",
+					name: "FleetMember",
+				},
+				{
+					rule: 9,
+					path: "packages/demo/app/src/fleet.ts",
+					name: "FleetHolder",
+				},
+				{
+					rule: 9,
+					path: "packages/demo/app/src/fleet.ts",
+					name: "FLEET_LIMIT",
+				},
 				{ rule: 9, path: "scripts/mode.mts", name: "fleetMode" },
 			]),
 		);
@@ -211,18 +225,19 @@ describe("fleet:vocabulary allowlist", () => {
 				),
 			);
 		expect(allow.map(({ rule, path }) => ({ rule, path }))).toEqual([
-			{ rule: 1, path: "packages/fleet-nats/**" },
-			{ rule: 2, path: "packages/fleet-p2p/**" },
-			{ rule: 3, path: "packages/fleet/src/**" },
-			{ rule: 4, path: "packages/fleet/data-models/**" },
-			{ rule: 9, path: "packages/backend-routing/src/**" },
-			{ rule: 9, path: "packages/data-postgres/src/fleet/**" },
+			{ rule: 1, path: "packages/fleet/nats/**" },
+			{ rule: 2, path: "packages/fleet/p2p/**" },
+			{ rule: 3, path: "packages/fleet/core/src/**" },
+			{ rule: 4, path: "packages/fleet/core/data-models/**" },
+			{ rule: 9, path: "packages/economics/backend-routing/src/**" },
+			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
 			{
 				rule: 9,
-				path: "packages/ci-gh-actions/src/jit-runner-fleet-recovery.ts",
+				path: "packages/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 			},
-			{ rule: 9, path: "packages/hobo/src/ci-fleet-caches.ts" },
-			{ rule: 9, path: "packages/hobo/src/fleet-command.ts" },
+			{ rule: 9, path: "apps/hobo/src/ci-fleet-caches.ts" },
+			{ rule: 9, path: "packages/iac/alchemy/src/cluster/index.ts" },
+			{ rule: 9, path: "apps/hobo/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
@@ -239,9 +254,11 @@ describe("matchesGlob", () => {
 			true,
 		);
 		expect(matchesGlob("packages/c.proto", "packages/**/*.proto")).toBe(true);
-		expect(matchesGlob("packages/fleet-nats/x", "packages/fleet*/**")).toBe(
+		expect(matchesGlob("packages/fleet/nats/x", "packages/fleet/**")).toBe(
 			true,
 		);
-		expect(matchesGlob("packages/fleet/x", "packages/fleet*/**")).toBe(true);
+		expect(matchesGlob("packages/fleet-nats/x", "packages/fleet/**")).toBe(
+			false,
+		);
 	});
 });

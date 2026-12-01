@@ -11,9 +11,9 @@ description: Verify budget signal reconstruction, replay and conflicting journal
 
 ## Covered code
 
-- `packages/broker/src/budget-signals.ts` reconstructs signals from usage and credits, compares recorded signals and journal metadata against each reconstructed transition, and returns event inputs with deterministic idempotency keys.
-- `packages/broker/test/budget-signal-identity.test.ts` checks foreign tenants and periods, same-key payload changes, mixed matching and conflicting records, missing scope and amounts, invalid credits, overflow, and a real SQLite key collision. It runs 500 generated usage and credit histories with seed 614508. `budget-signal-history.test.ts` checks orphaned crossings and recoveries, versioned resets, and 500 generated histories with a fact removed (seed 614509). `budget-signals.test.ts` checks resets, crossing, recovery, and replay through SQLite.
-- `packages/storage-sqlite/src/journal.ts` provides the real journal used by those tests. Its per-stream idempotency deduplication can hide an event if an unrelated event occupied the key.
+- `packages/economics/broker/src/budget-signals.ts` reconstructs signals from usage and credits, compares recorded signals and journal metadata against each reconstructed transition, and returns event inputs with deterministic idempotency keys.
+- `packages/economics/broker/test/budget-signal-identity.test.ts` checks foreign tenants and periods, same-key payload changes, mixed matching and conflicting records, missing scope and amounts, invalid credits, overflow, and a real SQLite key collision. It runs 500 generated usage and credit histories with seed 614508. `budget-signal-history.test.ts` checks orphaned crossings and recoveries, versioned resets, and 500 generated histories with a fact removed (seed 614509). `budget-signals.test.ts` checks resets, crossing, recovery, and replay through SQLite.
+- `packages/storage/sqlite/src/journal.ts` provides the real journal used by those tests. Its per-stream idempotency deduplication can hide an event if an unrelated event occupied the key.
 
 ## Run
 
@@ -33,7 +33,7 @@ The Z3 obligations cover every combination of abstract evidence-completeness, re
 
 Callers must replay the complete target stream and preserve metadata. A different event can occupy a key between reading and appending: inspect deduplicated append results and reconcile mismatches. The fold assumes its input stream and financial facts are truthful and complete; it cannot authenticate a perfectly forged matching record or detect an absent fact when no recorded signal exposes the omission. Older unscoped or incomplete records now require reconciliation. Legacy tenant/lifetime policy and versioned policy have different scope requirements. Arithmetic accuracy is outside this skill; see `verify-budget-signal-arithmetic` for the separately maintained threshold and wire checks.
 
-For a scratch mutation, copy `packages/broker` to a temporary package directory, link its `node_modules`, set `BUDGET_SIGNAL_VERIFY_PACKAGE_ROOT` to that copy and restore the earlier `budget-signals.ts`. The real-code checks must fail. Restore the code and rerun the skill.
+For a scratch mutation, copy `packages/economics/broker` to a temporary package directory, link its `node_modules`, set `BUDGET_SIGNAL_VERIFY_PACKAGE_ROOT` to that copy and restore the earlier `budget-signals.ts`. The real-code checks must fail. Restore the code and rerun the skill.
 
 ## Keep in sync
 

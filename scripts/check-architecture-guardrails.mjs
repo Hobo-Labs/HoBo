@@ -93,19 +93,23 @@ const DATA_MODEL_DECLARATION =
 	/\b(?:message|enum|service|record|variant|resource)\s+([A-Za-z_][\w-]*)|(?:^|\s)#([A-Za-z_]\w*)\s*:/gu;
 const LITERAL_PLACEHOLDER = '""';
 
-const PRODUCTION_PACKAGE_PARENTS = new Set(["packages"]);
-const NESTED_PRODUCTION_CATEGORIES = new Set([
-	"adapters",
-	"runtimes",
-	"providers",
-	"iac",
-	"connectors",
-	"packs",
+const PRODUCTION_PACKAGE_PARENTS = new Set(["packages", "apps", "tools"]);
+const PRODUCTION_PACKAGE_DEPTH = new Map([
+	["packages", 3],
+	["apps", 2],
+	["tools", 2],
 ]);
 
 export function isProductionPackageRoot(packageRoot) {
 	return PRODUCTION_PACKAGE_PARENTS.has(
 		normalizePath(packageRoot).split("/")[0],
+	);
+}
+
+function isWorkspacePackageRoot(root, packageRoot) {
+	return (
+		!/^(?:apps|tools)\//u.test(packageRoot) ||
+		existsSync(path.join(root, ...packageRoot.split("/"), "package.json"))
 	);
 }
 
@@ -195,7 +199,8 @@ export async function checkArchitectureGuardrails({
 	const normalizedFiles = unique((files ?? []).map(normalizePath));
 	const frozen = frozenPromotedProofRoots(root);
 	const packageRoots = implementationPackageRoots(normalizedFiles).filter(
-		(packageRoot) => !frozen.has(packageRoot),
+		(packageRoot) =>
+			!frozen.has(packageRoot) && isWorkspacePackageRoot(root, packageRoot),
 	);
 	const problems = foreignLockfileProblems(normalizedFiles);
 	const { baseline, problems: baselineProblems } = guardrailBaseline(root);
@@ -792,7 +797,9 @@ function changedFiles(args) {
 		baseArg?.slice("--base=".length) ?? process.env.HOBO_ARCHITECTURE_BASE;
 
 	if (args.has("--all")) {
-		return split(git(["ls-files", "packages", "examples", "src/draft"]));
+		return split(
+			git(["ls-files", "packages", "apps", "tools", "examples", "src/draft"]),
+		);
 	}
 
 	if (args.has("--staged")) {
@@ -822,11 +829,9 @@ function git(args) {
 
 function implementationPackageRoot(file) {
 	const parts = normalizePath(file).split("/");
-	if (PRODUCTION_PACKAGE_PARENTS.has(parts[0]) && parts.length >= 3) {
-		if (parts[1] && NESTED_PRODUCTION_CATEGORIES.has(parts[1]) && parts[2]) {
-			return parts.slice(0, 3).join("/");
-		}
-		return parts.slice(0, 2).join("/");
+	const depth = PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
+	if (depth !== undefined) {
+		return parts.length > depth ? parts.slice(0, depth).join("/") : undefined;
 	}
 
 	if (parts[0] !== "src" || parts[1] !== "draft" || !parts[2]) return undefined;

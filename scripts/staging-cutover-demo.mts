@@ -31,7 +31,7 @@ import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../packages/connectivity/src/index.js";
+} from "../packages/fleet/connectivity/src/index.js";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -39,12 +39,12 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../packages/core/src/index.js";
+} from "../packages/foundation/core/src/index.js";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../packages/stations/src/index.js";
+} from "../packages/cloud/stations/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";

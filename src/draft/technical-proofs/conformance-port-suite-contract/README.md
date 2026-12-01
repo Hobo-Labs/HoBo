@@ -4,7 +4,7 @@ Independent POC for HOBO-5. It pins the branch-sized contract for the
 `@hobo/conformance` port-suite harness and the SDK parity report lane.
 
 > **Promotion note (HOBO-585):** the typed, event-sourced harness is promoted to
-> [`packages/conformance/`](../../../../packages/conformance/README.md) as the
+> [`packages/testing/conformance/`](../../../../packages/testing/conformance/README.md) as the
 > production `@hobo/conformance` package. This proof remains historical evidence
 > for the branch-sized contract semantics.
 
@@ -34,7 +34,7 @@ Independent POC for HOBO-5. It pins the branch-sized contract for the
 
 ## Scope Boundary
 
-This proof is not the production package; HOBO-585 promotes its harness semantics to `packages/conformance/`. Real runtime/provider port suites, provider certification, CI publishing integration, signing, and the full multi-language SDK matrix remain separate slices.
+This proof is not the production package; HOBO-585 promotes its harness semantics to `packages/testing/conformance/`. Real runtime/provider port suites, provider certification, CI publishing integration, signing, and the full multi-language SDK matrix remain separate slices.
 
 ## Verification
 

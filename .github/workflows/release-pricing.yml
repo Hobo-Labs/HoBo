@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      - "packages/pricing/**"
+      - "packages/economics/pricing/**"
       - "release/npm-scope-map.json"
       - "scripts/ci/npm-publish-scope.mts"
       - "scripts/ci/pricing-release.mts"
@@ -68,7 +68,7 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             scripts/ci/route-runner.mts
-            packages/ci/src/fleet-overflow.ts
+            packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
             .hobo/ci.json
       - id: route
@@ -152,8 +152,8 @@ jobs:
           artifact="$RUNNER_TEMP/hobo-pricing-release"
           rm -rf "$staging" "$artifact"
           mkdir -p "$staging" "$artifact"
-          cp -a packages/pricing/. "$staging/"
-          node --no-warnings scripts/ci/pricing-release.mts stage "$RELEASE_REF" packages/pricing/package.json "$staging/package.json"
+          cp -a packages/economics/pricing/. "$staging/"
+          node --no-warnings scripts/ci/pricing-release.mts stage "$RELEASE_REF" packages/economics/pricing/package.json "$staging/package.json"
           npm pack "$staging" --ignore-scripts --pack-destination "$artifact"
           mv "$artifact"/*.tgz "$artifact/pricing.tgz"
           if [[ "$RELEASE_REF" == refs/tags/pricing-v* ]]; then

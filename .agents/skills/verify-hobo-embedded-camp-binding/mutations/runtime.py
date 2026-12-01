@@ -7,8 +7,8 @@ import tempfile
 repo = Path(os.environ.get('HOBO_EMBEDDED_CAMP_VERIFY_REPO', Path(__file__).resolve().parents[4]))
 base = Path(tempfile.mkdtemp(prefix='hobo-embedded-camp-mutants-'))
 scratch = base / 'hobo'
-shutil.copytree(repo / 'packages/hobo', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
-(scratch / 'node_modules').symlink_to(repo / 'packages/hobo/node_modules', target_is_directory=True)
+shutil.copytree(repo / 'apps/hobo', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
+(scratch / 'node_modules').symlink_to(repo / 'apps/hobo/node_modules', target_is_directory=True)
 (scratch / 'tsconfig.json').unlink()
 source = scratch / 'src/broker-runtime.ts'
 original = source.read_text()
