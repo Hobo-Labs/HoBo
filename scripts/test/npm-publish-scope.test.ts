@@ -72,11 +72,11 @@ describe("npm-publish-scope", () => {
 			assert.throws(
 				() =>
 					applyScopeToManifest(
-						{ name: "@hobo/cli", [section]: { "@hobo/cloud": "workspace:*" } },
+						{ name: "@hobo/cli", [section]: { "@hobo/camps": "workspace:*" } },
 						map,
 						{ version: "0.0.0-alpha.1" },
 					),
-				/runtime workspace dependency @hobo\/cloud has no public package mapping/,
+				/runtime workspace dependency @hobo\/camps has no public package mapping/,
 			);
 		}
 	});

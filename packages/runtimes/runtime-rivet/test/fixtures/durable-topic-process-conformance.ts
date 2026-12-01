@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DurableMessagingConformanceHarness } from "@hobo/conformance";
 import {
-	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
-	RIVET_DURABLE_TOPIC_BUS_LIMITS,
-} from "../../src/durable-topic-bus.js";
+	DURABLE_TOPIC_REDUCER_CAPABILITIES as RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
+	DURABLE_TOPIC_REDUCER_LIMITS as RIVET_DURABLE_TOPIC_BUS_LIMITS,
+} from "@hobo/runtime/durable-topic-reducer";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
@@ -23,6 +23,10 @@ const semanticDigest = `sha256:${"b".repeat(64)}`;
 type WorkerReply = null | { status: number; body: string };
 type WorkerRequest =
 	| { kind: "advance"; delta: number }
+	| { kind: "arm-commit-barrier" }
+	| { kind: "fail-before-commit" }
+	| { kind: "release-commit-barrier" }
+	| { kind: "block-receipt"; reason: "revocation" | "capacity" | "unavailable" }
 	| {
 			kind: "fetch";
 			tenant: "tenant-a" | "tenant-b";
@@ -38,6 +42,7 @@ type Worker = {
 	child: ChildProcess;
 	exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 	call: (message: WorkerRequest) => Promise<WorkerReply>;
+	onCommitReached: (listener: () => void) => void;
 	pending: Map<number, Pending>;
 };
 
@@ -52,6 +57,7 @@ async function startWorker(
 	});
 	const pending = new Map<number, Pending>();
 	let serial = 0;
+	let commitReached = () => {};
 	let ready = () => {};
 	let failed = (_error: Error) => {};
 	const started = new Promise<void>((resolve, reject) => {
@@ -85,6 +91,10 @@ async function startWorker(
 			error?: string;
 			result?: unknown;
 		};
+		if (message.kind === "commit-reached") {
+			commitReached();
+			return;
+		}
 		if (message.kind === "ready") {
 			ready();
 			return;
@@ -144,6 +154,9 @@ async function startWorker(
 		child,
 		exited,
 		pending,
+		onCommitReached: (listener) => {
+			commitReached = listener;
+		},
 		call: (message) =>
 			new Promise((resolve, reject) => {
 				const id = ++serial;
@@ -212,6 +225,7 @@ export async function createProcessBusConformanceHost(
 		throw error;
 	}
 	let epoch = 0;
+	let verified = true;
 	let closed = false;
 	let changing = false;
 	let transition: Promise<void> | undefined;
@@ -220,31 +234,49 @@ export async function createProcessBusConformanceHost(
 	let barrier:
 		| { reached: () => void; wait: Promise<void>; release: () => void }
 		| undefined;
+	let concurrentBarrier:
+		| {
+				count: number;
+				reached: () => void;
+				wait: Promise<void>;
+				release: () => void;
+		  }
+		| undefined;
 	const releases: Array<() => void> = [];
+	const activeFetches = new Set<Promise<WorkerReply>>();
+	let commitRelease: (() => Promise<void>) | undefined;
 	const grants: Array<ReturnType<typeof createRivetDurableTopicMetadataGrant>> =
 		[];
 	const unavailable = async (): Promise<never> => {
 		throw new Error("fixture control unavailable");
 	};
+	const replaceOwner = async (nextVerified: boolean) => {
+		if (closed || changing) throw new Error("fixture is not available");
+		changing = true;
+		epoch++;
+		for (const grant of grants.splice(0)) grant.revoke();
+		transition = (async () => {
+			if (commitRelease !== undefined) await commitRelease();
+			await Promise.allSettled(activeFetches);
+			await stopWorker(worker);
+			if (closed) throw new Error("fixture closed during restart");
+			worker = await startWorker(directory, clock, options.afterRestartReady);
+			if (closed) throw new Error("fixture closed during restart");
+			verified = nextVerified;
+		})();
+		try {
+			await transition;
+		} catch (error) {
+			verified = false;
+			closed = true;
+			throw error;
+		} finally {
+			transition = undefined;
+			changing = false;
+		}
+	};
 	const controls: Omit<DurableMessagingConformanceHarness, "connect"> = {
-		async restart() {
-			if (closed || changing) throw new Error("fixture is not available");
-			changing = true;
-			epoch++;
-			for (const grant of grants.splice(0)) grant.revoke();
-			transition = (async () => {
-				await stopWorker(worker);
-				if (closed) throw new Error("fixture closed during restart");
-				worker = await startWorker(directory, clock, options.afterRestartReady);
-				if (closed) throw new Error("fixture closed during restart");
-			})();
-			try {
-				await transition;
-			} finally {
-				transition = undefined;
-				changing = false;
-			}
-		},
+		restart: () => replaceOwner(verified),
 		async close() {
 			if (closing !== undefined) return closing;
 			closed = true;
@@ -253,6 +285,8 @@ export async function createProcessBusConformanceHost(
 			for (const grant of grants.splice(0)) grant.revoke();
 			closing = (async () => {
 				try {
+					if (commitRelease !== undefined) await commitRelease();
+					await Promise.allSettled(activeFetches);
 					if (transition !== undefined) await transition.catch(() => {});
 				} finally {
 					try {
@@ -271,19 +305,78 @@ export async function createProcessBusConformanceHost(
 			clock += delta;
 		},
 		async loseNextMutationResponse(point) {
-			if (point !== "after-commit") return unavailable();
+			if (point === "before-commit") {
+				if ((await worker.call({ kind: "fail-before-commit" })) !== null)
+					throw new Error("invalid commit fault response");
+				return;
+			}
 			drop = "throw";
 		},
 		async loseNextMutationTransport(mode) {
 			drop = mode;
 		},
 		rejectNextDeadLetterWrite: unavailable,
-		blockNextReceiptLookup: unavailable,
-		switchAuthority: unavailable,
-		holdConcurrentMutations: unavailable,
-		async holdNextMutation(point) {
-			if (point !== "before-dispatch" || barrier !== undefined)
+		async blockNextReceiptLookup(reason) {
+			if ((await worker.call({ kind: "block-receipt", reason })) !== null)
+				throw new Error("invalid receipt fault response");
+		},
+		switchAuthority: (mode) => replaceOwner(mode === "verified-shared"),
+		async holdConcurrentMutations() {
+			if (
+				concurrentBarrier !== undefined ||
+				barrier !== undefined ||
+				commitRelease !== undefined
+			)
 				return unavailable();
+			let reached = () => {};
+			const reachedPromise = new Promise<void>((resolve) => {
+				reached = resolve;
+			});
+			let release = () => {};
+			const wait = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			concurrentBarrier = { count: 0, reached, wait, release };
+			releases.push(release);
+			return { reached: reachedPromise, release: async () => release() };
+		},
+		async holdNextMutation(point) {
+			if (
+				barrier !== undefined ||
+				concurrentBarrier !== undefined ||
+				commitRelease !== undefined
+			)
+				return unavailable();
+			if (point === "before-commit") {
+				const captured = worker;
+				let reached = () => {};
+				const reachedPromise = new Promise<void>((resolve) => {
+					reached = resolve;
+				});
+				captured.onCommitReached(reached);
+				let releasePromise: Promise<void> | undefined;
+				commitRelease = () => {
+					releasePromise ??= captured
+						.call({ kind: "release-commit-barrier" })
+						.then((response) => {
+							if (response !== null)
+								throw new Error("invalid commit barrier response");
+							commitRelease = undefined;
+						});
+					return releasePromise;
+				};
+				try {
+					if ((await captured.call({ kind: "arm-commit-barrier" })) !== null)
+						throw new Error("invalid commit barrier response");
+				} catch (error) {
+					commitRelease = undefined;
+					throw error;
+				}
+				const release = commitRelease;
+				if (release === undefined)
+					throw new Error("commit barrier unavailable");
+				return { reached: reachedPromise, release };
+			}
 			let reached = () => {};
 			const reachedPromise = new Promise<void>((resolve) => {
 				reached = resolve;
@@ -315,15 +408,33 @@ export async function createProcessBusConformanceHost(
 					if (closed || boundEpoch !== epoch)
 						throw new Error("old worker fenced");
 				}
+				const paired = concurrentBarrier;
+				if (paired !== undefined && path !== "/events") {
+					paired.count++;
+					if (paired.count === 2) {
+						concurrentBarrier = undefined;
+						paired.reached();
+					}
+					await paired.wait;
+					if (closed || boundEpoch !== epoch)
+						throw new Error("old worker fenced");
+				}
 				if (typeof init.body !== "string")
 					throw new Error("invalid request body");
-				const response = await worker.call({
+				const pending = worker.call({
 					kind: "fetch",
 					tenant,
 					path,
 					headers: Object.fromEntries(new Headers(init.headers).entries()),
 					body: init.body,
 				});
+				activeFetches.add(pending);
+				let response: WorkerReply;
+				try {
+					response = await pending;
+				} finally {
+					activeFetches.delete(pending);
+				}
 				if (response === null) throw new Error("invalid worker response");
 				if (drop !== undefined && path !== "/events") {
 					const mode = drop;
@@ -356,12 +467,12 @@ export async function createProcessBusConformanceHost(
 				},
 				metadataGrant: grant,
 				verifyTransport: (claim) =>
-					!closed && boundEpoch === epoch && claim.fetch === fetch,
+					!closed && verified && boundEpoch === epoch && claim.fetch === fetch,
 				authorize: (claim) => ({
 					"x-hobo-proof": signFixtureClaim(claim, "request"),
 					"x-hobo-instance-proof": signFixtureClaim(claim, "instance"),
 				}),
-				revalidate: () => !closed && boundEpoch === epoch,
+				revalidate: () => !closed && verified && boundEpoch === epoch,
 				fetch,
 			};
 		},

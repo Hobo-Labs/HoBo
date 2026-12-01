@@ -42,9 +42,10 @@ describe("Cloudflare coverage of the real HoBo catalog", () => {
 			"web",
 			"service",
 			"flag",
+			"ui",
 		]);
 		expect(support.filter((row) => row.status === "unsupported")).toHaveLength(
-			CATALOG_ROWS.length - 9,
+			CATALOG_ROWS.length - 10,
 		);
 		expect(
 			support.find((row) => row.kind === "queue")?.unsupportedOperations,

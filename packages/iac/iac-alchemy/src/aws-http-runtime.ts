@@ -1,5 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: host values and application handlers cross a checked runtime boundary. */
 import { types } from "node:util";
+import type { CryptographyPort } from "@hobo/core/cryptography";
+import type { NotificationPort } from "@hobo/core/notification";
+import {
+	type DurableQueue,
+	type DurableQueueLimits,
+	inspectAtomicDurableQueue,
+} from "@hobo/runtime/atomic-durable-queue";
 import {
 	type BoundaryPending,
 	createBoundaryDeferred,
@@ -7,17 +14,36 @@ import {
 	raceBoundary,
 } from "./async-boundary.js";
 import {
+	type AwsKmsGrant,
+	inspectAwsKmsCryptography,
+} from "./aws-cryptography.js";
+import { captureAwsHttpGraph } from "./aws-http-graph.js";
+import {
 	AwsKvError,
 	type AwsKvGrant,
 	type AwsKvStore,
 	inspectAwsDynamoKvStore,
 } from "./aws-kv.js";
 import {
+	type AwsNotificationGrant,
+	inspectAwsNotificationPublisher,
+} from "./aws-notification.js";
+import { inspectAwsQueueAtomicStore } from "./aws-queue-atomic-store.js";
+import {
 	AwsS3Error,
 	type AwsS3Grant,
 	type AwsS3Store,
 	inspectAwsS3Store,
 } from "./aws-s3.js";
+import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
+import { scopeAwsNotification } from "./aws-scoped-notification.js";
+import { scopeAwsQueue } from "./aws-scoped-queue.js";
+import {
+	AwsSecretError,
+	type AwsSecretGrant,
+	type AwsSecretStore,
+	inspectAwsSecretStore,
+} from "./aws-secret.js";
 import type { BindleForAlchemy } from "./bindle.js";
 import { observeOrdinaryPromise } from "./node-promise-boundary.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
@@ -48,12 +74,17 @@ const contextBindings = new WeakMap<object, AwsHttpBindings>();
 const weakGet = WeakMap.prototype.get;
 const weakSet = WeakMap.prototype.set;
 const apply = Reflect.apply;
+const arraySome = Array.prototype.some;
 const define = Object.defineProperty;
 const freeze = Object.freeze;
 const schedule = setTimeout;
 const cancelTimer = clearTimeout;
 const mapGet = Map.prototype.get;
 const mapSet = Map.prototype.set;
+const setHas = Set.prototype.has;
+const setAdd = Set.prototype.add;
+const NativeSet = Set;
+const arrayPush = Array.prototype.push;
 const arrayIncludes = Array.prototype.includes;
 const responseStatus = Object.getOwnPropertyDescriptor(
 	Response.prototype,
@@ -84,6 +115,13 @@ const cancelStream = ReadableStream.prototype.cancel;
 const read = ReadableStreamDefaultReader.prototype.read;
 const cancel = ReadableStreamDefaultReader.prototype.cancel;
 const release = ReadableStreamDefaultReader.prototype.releaseLock;
+const bytesSet = Uint8Array.prototype.set;
+const nonThenable: PropertyDescriptor = Object.create(null);
+nonThenable.value = undefined;
+nonThenable.writable = false;
+nonThenable.enumerable = false;
+nonThenable.configurable = false;
+freeze(nonThenable);
 
 type Json =
 	| string
@@ -110,6 +148,10 @@ export interface AwsBindleContext extends AwsContextRef {
 export interface AwsHttpBindings {
 	kv(name: string): AwsKvStore;
 	bucket(name: string): AwsS3Store;
+	secret(name: string): AwsSecretStore;
+	queue(name: string): DurableQueue;
+	notify(name: string): NotificationPort;
+	crypto(name: string): CryptographyPort;
 }
 export type AwsHttpEntrypoint = (
 	context?: AwsBindleContext,
@@ -118,6 +160,15 @@ export type AwsHttpBindingClaim = Readonly<
 	{ bindleName: string; applicationName: string; resourceName: string } & (
 		| { kind: "kv"; grant: AwsKvGrant }
 		| { kind: "bucket"; grant: AwsS3Grant }
+		| { kind: "secret"; grant: AwsSecretGrant }
+		| { kind: "notify"; grant: AwsNotificationGrant }
+		| { kind: "crypto"; grant: AwsKmsGrant }
+		| {
+				kind: "queue";
+				grant: AwsKvGrant;
+				limits: DurableQueueLimits;
+				allow: readonly string[];
+		  }
 	)
 >;
 export interface AwsBindleApplication {
@@ -134,7 +185,7 @@ export function awsHttpBindings(context?: AwsContextRef): AwsHttpBindings {
 	return result;
 }
 function protect(response: Response): Response {
-	define(response, "then", { value: undefined });
+	define(response, "then", nonThenable);
 	return response;
 }
 const fallbackUnavailable = freeze(
@@ -275,7 +326,9 @@ async function bufferResponse(
 			)
 				throw new Error("response too large");
 			total += length;
-			chunks.push(new Uint8Array(new Uint8Array(buffer, offset, length)));
+			chunks[chunks.length] = new Uint8Array(
+				new Uint8Array(buffer, offset, length),
+			);
 		}
 		if (!complete) throw new Error("response has too many chunks");
 	} finally {
@@ -291,11 +344,18 @@ async function bufferResponse(
 	if (declaredLength !== null && declaredLength !== String(total))
 		throw new Error("invalid content length");
 	const bytes = new Uint8Array(total);
-	let offset = 0;
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset);
-		offset += chunk.byteLength;
+	let written = 0;
+	for (let index = 0; index < chunks.length; index++) {
+		const chunk = chunks[index];
+		if (chunk === undefined || !byteLength)
+			throw new Error("invalid response bytes");
+		const chunkLength: number = apply(byteLength, chunk, []);
+		if (chunkLength > total - written)
+			throw new Error("invalid response bytes");
+		apply(bytesSet, bytes, [chunk, written]);
+		written += chunkLength;
 	}
+	if (written !== total) throw new Error("invalid response bytes");
 	return protect(new NativeResponse(bytes, { status, statusText, headers }));
 }
 async function bufferResponseSafely(
@@ -349,17 +409,33 @@ function samePermissions(
 export function createAwsBindleApplication<Requirements>(options: {
 	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
 	readonly applicationName: string;
-	readonly stores: Readonly<Record<string, AwsKvStore | AwsS3Store>>;
+	readonly stores: Readonly<
+		Record<
+			string,
+			| AwsKvStore
+			| AwsS3Store
+			| AwsSecretStore
+			| DurableQueue
+			| NotificationPort
+			| CryptographyPort
+		>
+	>;
 	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
 }): AwsBindleApplication {
 	if (
 		!options ||
 		types.isProxy(options) ||
 		Reflect.ownKeys(options).length !== 4 ||
-		["bindle", "applicationName", "stores", "verifyBinding"].some((key) => {
-			const field = Object.getOwnPropertyDescriptor(options, key);
-			return !field || !Object.hasOwn(field, "value") || !field.enumerable;
-		}) ||
+		apply(
+			arraySome,
+			["bindle", "applicationName", "stores", "verifyBinding"],
+			[
+				(key: string) => {
+					const field = Object.getOwnPropertyDescriptor(options, key);
+					return !field || !Object.hasOwn(field, "value") || !field.enumerable;
+				},
+			],
+		) ||
 		!options.bindle ||
 		types.isProxy(options.bindle) ||
 		!options.stores ||
@@ -371,139 +447,122 @@ export function createAwsBindleApplication<Requirements>(options: {
 	)
 		throw new Error("invalid AWS application options");
 	const { bindle, applicationName, verifyBinding } = options;
-	const declaration = Object.hasOwn(bindle.resources, applicationName)
-		? bindle.resources[applicationName]
-		: undefined;
-	const entrypoint = bindle.entrypoint(applicationName);
+	const graph = captureAwsHttpGraph(bindle, applicationName);
+	const { entrypoint } = graph;
 	if (
-		!declaration ||
-		typeof bindle.name !== "string" ||
-		bindle.name.length === 0 ||
-		bindle.name.length > 200 ||
-		typeof applicationName !== "string" ||
-		applicationName.length === 0 ||
-		applicationName.length > 200 ||
-		declaration.name !== applicationName ||
-		!["web", "api", "service"].includes(declaration.kind) ||
-		typeof entrypoint !== "function" ||
-		types.isProxy(entrypoint) ||
-		(bindle.connectors && Object.keys(bindle.connectors).length !== 0)
-	)
-		throw new Error("unsupported AWS HTTP application");
-	if (
-		declaration.annotations.length > 1 ||
-		declaration.annotations.some(
-			(annotation) =>
-				annotation.provider !== "hobo" ||
-				annotation.option !== "session-replay" ||
-				Object.getOwnPropertyDescriptor(annotation.config, "enabled")?.value !==
-					false ||
-				Object.keys(annotation.config).some(
-					(key) => !["enabled", "defaultSupply", "sampleRate"].includes(key),
-				),
-		)
-	)
-		throw new Error("session replay and HTTP annotations are unsupported");
-	const edges = bindle.edges
-		.filter((edge) => edge.from === applicationName)
-		.map((edge) => edge.to)
-		.sort();
-	if (
-		edges.length > 256 ||
-		new Set(edges).size !== edges.length ||
 		Object.getOwnPropertySymbols(options.stores).length !== 0 ||
-		Reflect.ownKeys(options.stores).length !== edges.length
+		Reflect.ownKeys(options.stores).length !== graph.bindings.length
 	)
 		throw new Error("AWS application dependencies are incomplete");
-	const physicalIdentities = new Set<string>();
+	const physicalIdentities = new NativeSet<string>();
 	const entries: {
 		name: string;
 		claim: AwsHttpBindingClaim;
-		store: AwsKvStore | AwsS3Store;
+		store:
+			| AwsKvStore
+			| AwsS3Store
+			| AwsSecretStore
+			| DurableQueue
+			| NotificationPort
+			| CryptographyPort;
 	}[] = [];
-	for (const name of edges) {
-		const dependency = Object.hasOwn(bindle.resources, name)
-			? bindle.resources[name]
-			: undefined;
+	for (let index = 0; index < graph.bindings.length; index++) {
+		const binding = graph.bindings[index];
+		if (!binding) throw new Error("AWS application dependency is invalid");
+		const { name } = binding;
 		const field = Object.getOwnPropertyDescriptor(options.stores, name);
-		if (
-			!dependency ||
-			dependency.name !== name ||
-			dependency.stableId !== `${dependency.kind}:${name}` ||
-			!field ||
-			!Object.hasOwn(field, "value") ||
-			!field.enumerable
-		)
+		if (!field || !Object.hasOwn(field, "value") || !field.enumerable)
 			throw new Error("AWS application dependency is invalid");
-		if (
-			typeof name !== "string" ||
-			name.length === 0 ||
-			name.length > 200 ||
-			dependency.annotations.length !== 1
-		)
-			throw new Error("AWS application dependency is invalid");
-		const marker = dependency.annotations[0];
-		const markerFields: Partial<Record<string, PropertyDescriptor>> = marker
-			? Object.getOwnPropertyDescriptors(marker.config)
-			: {};
-		const kvMarker =
-			marker?.provider === "aws" &&
-			marker.option === "dynamodb-kv" &&
-			Object.keys(markerFields).length === 3 &&
-			markerFields.runtime?.value === "node-js" &&
-			markerFields.consistency?.value === "strong" &&
-			markerFields.maxValueBytes?.value === 262_144;
-		const bucketMarker =
-			marker?.provider === "aws" &&
-			marker.option === "bounded-s3" &&
-			Object.keys(markerFields).length === 3 &&
-			markerFields.runtime?.value === "node-js" &&
-			markerFields.digest?.value === "sha256" &&
-			markerFields.maxObjectBytes?.value === 1_048_576;
 		const kv = inspectAwsDynamoKvStore(field.value);
 		const bucket = inspectAwsS3Store(field.value);
+		const secret = inspectAwsSecretStore(field.value);
+		const notification = inspectAwsNotificationPublisher(field.value);
+		const cryptography = inspectAwsKmsCryptography(field.value);
+		const queue = inspectAtomicDurableQueue(field.value);
+		const queueGrant =
+			queue === undefined ? undefined : inspectAwsQueueAtomicStore(queue.store);
 		const claim =
-			kv &&
-			kvMarker &&
-			dependency.kind === "kv" &&
-			samePermissions(dependency.declaredAllow, kv.allow)
+			kv && binding.kind === "kv" && samePermissions(binding.allow, kv.allow)
 				? Object.freeze({
-						bindleName: bindle.name,
+						bindleName: graph.bindleName,
 						applicationName,
 						resourceName: name,
 						kind: "kv" as const,
 						grant: kv,
 					})
 				: bucket &&
-						bucketMarker &&
-						dependency.kind === "bucket" &&
-						samePermissions(dependency.declaredAllow, bucket.allow)
+						binding.kind === "bucket" &&
+						samePermissions(binding.allow, bucket.allow)
 					? Object.freeze({
-							bindleName: bindle.name,
+							bindleName: graph.bindleName,
 							applicationName,
 							resourceName: name,
 							kind: "bucket" as const,
 							grant: bucket,
 						})
-					: undefined;
+					: secret &&
+							binding.kind === "secret" &&
+							samePermissions(binding.allow, secret.allow)
+						? Object.freeze({
+								bindleName: graph.bindleName,
+								applicationName,
+								resourceName: name,
+								kind: "secret" as const,
+								grant: secret,
+							})
+						: queue &&
+								queueGrant &&
+								binding.kind === "queue" &&
+								apply(arrayIncludes, queueGrant.allow, ["get"]) &&
+								apply(arrayIncludes, queueGrant.allow, ["set"])
+							? Object.freeze({
+									bindleName: graph.bindleName,
+									applicationName,
+									resourceName: name,
+									kind: "queue" as const,
+									grant: queueGrant,
+									limits: queue.limits,
+									allow: binding.allow,
+								})
+							: notification &&
+									binding.kind === "notify" &&
+									samePermissions(binding.allow, ["send"])
+								? Object.freeze({
+										bindleName: graph.bindleName,
+										applicationName,
+										resourceName: name,
+										kind: "notify" as const,
+										grant: notification,
+									})
+								: cryptography &&
+										binding.kind === "crypto" &&
+										samePermissions(binding.allow, cryptography.allow)
+									? Object.freeze({
+											bindleName: graph.bindleName,
+											applicationName,
+											resourceName: name,
+											kind: "crypto" as const,
+											grant: cryptography,
+										})
+									: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
-			claim.kind === "kv"
+			claim.kind === "kv" || claim.kind === "queue"
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
-				: `bucket|${claim.grant.bucketName}`;
-		if (physicalIdentities.has(identity))
+				: claim.kind === "bucket"
+					? `bucket|${claim.grant.bucketName}`
+					: claim.kind === "notify"
+						? `sns|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.topicName}`
+						: claim.kind === "crypto"
+							? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
+							: `secret|${claim.grant.secretArn}`;
+		if (apply(setHas, physicalIdentities, [identity]))
 			throw new Error("AWS store identities must be unique");
-		physicalIdentities.add(identity);
-		entries.push({ name, claim, store: field.value });
+		apply(setAdd, physicalIdentities, [identity]);
+		apply(arrayPush, entries, [{ name, claim, store: field.value }]);
 	}
-	const kinds = edges.map((name) => bindle.resources[name]?.kind).sort();
-	const declared = [...declaration.dependsOn].sort();
-	if (
-		kinds.length !== declared.length ||
-		kinds.some((kind, index) => kind !== declared[index])
-	)
-		throw new Error("AWS dependency graph is incomplete");
+
 	const verified = (claim: AwsHttpBindingClaim) => {
 		try {
 			return acceptSynchronousTrue(verifyBinding(claim));
@@ -533,13 +592,51 @@ export function createAwsBindleApplication<Requirements>(options: {
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
 			const scoped = new Map<
 				string,
-				{ kind: "kv" | "bucket"; store: AwsKvStore | AwsS3Store }
+				{
+					kind: "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto";
+					store:
+						| AwsKvStore
+						| AwsS3Store
+						| AwsSecretStore
+						| DurableQueue
+						| NotificationPort
+						| CryptographyPort;
+				}
 			>();
 			for (let index = 0; index < entries.length; index++) {
 				const entry = entries[index];
 				if (!entry) return unavailable();
 				const claim = entry.claim;
-				if (claim.kind === "kv") {
+				if (claim.kind === "queue") {
+					const store = entry.store as DurableQueue;
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "queue",
+							store: scopeAwsQueue(store, claim.limits, claim.allow, () =>
+								live(claim),
+							),
+						},
+					]);
+				} else if (claim.kind === "notify") {
+					const store = entry.store as NotificationPort;
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "notify",
+							store: scopeAwsNotification(store, () => live(claim)),
+						},
+					]);
+				} else if (claim.kind === "crypto") {
+					const store = entry.store as CryptographyPort;
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "crypto",
+							store: scopeAwsCryptography(store, () => live(claim)),
+						},
+					]);
+				} else if (claim.kind === "kv") {
 					// SAFETY: the store's KV brand and matching claim were checked at construction.
 					const store = entry.store as AwsKvStore;
 					const before = () => {
@@ -588,7 +685,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 							}),
 						},
 					]);
-				} else {
+				} else if (claim.kind === "bucket") {
 					// SAFETY: the store's S3 brand and matching claim were checked at construction.
 					const store = entry.store as AwsS3Store;
 					const before = () => {
@@ -631,6 +728,57 @@ export function createAwsBindleApplication<Requirements>(options: {
 							}),
 						},
 					]);
+				} else {
+					const store = entry.store as AwsSecretStore;
+					const before = () => {
+						if (!live(claim))
+							throw new AwsSecretError(
+								"AWS_SECRET_DENIED",
+								"request grant is unavailable",
+							);
+					};
+					const after = (versionId?: string) => {
+						if (!live(claim))
+							throw new AwsSecretError(
+								versionId === undefined
+									? "AWS_SECRET_READ_UNAVAILABLE"
+									: "AWS_SECRET_MUTATION_OUTCOME_UNKNOWN",
+								"request grant changed",
+								versionId,
+							);
+					};
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "secret",
+							store: Object.freeze({
+								async put(value: Uint8Array, versionId: string) {
+									before();
+									const result = await store.put(value, versionId);
+									after(versionId);
+									return result;
+								},
+								async access() {
+									before();
+									const result = await store.access();
+									after();
+									return result;
+								},
+								async accessVersion(versionId: string) {
+									before();
+									const result = await store.accessVersion(versionId);
+									after();
+									return result;
+								},
+								async listVersions() {
+									before();
+									const result = await store.listVersions();
+									after();
+									return result;
+								},
+							}),
+						},
+					]);
 				}
 			}
 			const context: AwsBindleContext = Object.freeze({
@@ -642,7 +790,22 @@ export function createAwsBindleApplication<Requirements>(options: {
 				kv(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
-						| { kind: "kv" | "bucket"; store: AwsKvStore | AwsS3Store }
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "kv")
 						throw new Error("KV binding is unavailable");
@@ -652,12 +815,119 @@ export function createAwsBindleApplication<Requirements>(options: {
 				bucket(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
-						| { kind: "kv" | "bucket"; store: AwsKvStore | AwsS3Store }
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "bucket")
 						throw new Error("bucket binding is unavailable");
 					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as AwsS3Store;
+				},
+				queue(name: string) {
+					const item:
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
+						| undefined = apply(mapGet, scoped, [name]);
+					if (!active || item?.kind !== "queue")
+						throw new Error("queue binding is unavailable");
+					return item.store as DurableQueue;
+				},
+				notify(name: string) {
+					const item:
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
+						| undefined = apply(mapGet, scoped, [name]);
+					if (!active || item?.kind !== "notify")
+						throw new Error("notification binding is unavailable");
+					return item.store as NotificationPort;
+				},
+				crypto(name: string) {
+					const item:
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
+						| undefined = apply(mapGet, scoped, [name]);
+					if (!active || item?.kind !== "crypto")
+						throw new Error("cryptography binding is unavailable");
+					return item.store as CryptographyPort;
+				},
+				secret(name: string) {
+					const item:
+						| {
+								kind:
+									| "kv"
+									| "bucket"
+									| "secret"
+									| "queue"
+									| "notify"
+									| "crypto";
+								store:
+									| AwsKvStore
+									| AwsS3Store
+									| AwsSecretStore
+									| DurableQueue
+									| NotificationPort
+									| CryptographyPort;
+						  }
+						| undefined = apply(mapGet, scoped, [name]);
+					if (!active || item?.kind !== "secret")
+						throw new Error("secret binding is unavailable");
+					return item.store as AwsSecretStore;
 				},
 			});
 			apply(weakSet, contextBindings, [context, resources]);

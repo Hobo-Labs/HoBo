@@ -972,6 +972,245 @@ try {
 			`AwsHttpBindings ${label}: ${invariant} counterexample found\n`,
 		);
 	}
+	const ingressSource = readFileSync(
+		join(sharedDirectory, "AwsHttpIngress.tla"),
+		"utf8",
+	);
+	const ingressResult = check(
+		"AwsHttpIngress",
+		sharedDirectory,
+		join(scratch, "aws-ingress"),
+	);
+	if (
+		ingressResult.status !== 0 ||
+		!ingressResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsHttpIngress model checking failed:\n${ingressResult.stdout}\n${ingressResult.stderr}`,
+		);
+	process.stdout.write(ingressResult.stdout);
+	const ingressCases = [
+		[
+			"dispatch-oversized",
+			'/\\ state[r] = "reading" /\\ ~timedOut[r] /\\ units[r] <= MaxUnits',
+			'/\\ state[r] = "reading" /\\ ~timedOut[r]',
+			"NoOversizedDispatch",
+		],
+		[
+			"release-on-read-timeout",
+			'TimeoutRead(r) ==\n  /\\ state[r] = "reading"\n  /\\ state\' = [state EXCEPT ![r] = "canceling"]\n  /\\ timedOut\' = [timedOut EXCEPT ![r] = TRUE]\n  /\\ response\' = [response EXCEPT ![r] = "timeout"]\n  /\\ UNCHANGED <<slots, units, dispatched>>',
+			'TimeoutRead(r) ==\n  /\\ state[r] = "reading"\n  /\\ state\' = [state EXCEPT ![r] = "canceling"]\n  /\\ timedOut\' = [timedOut EXCEPT ![r] = TRUE]\n  /\\ response\' = [response EXCEPT ![r] = "timeout"]\n  /\\ slots\' = slots \\ {r} /\\ UNCHANGED <<units, dispatched>>',
+			"OutstandingRetainsSlot",
+		],
+		["timeout-witness", undefined, undefined, "NeverTimedOut"],
+		["dispatch-witness", undefined, undefined, "NeverDispatched"],
+	] as const;
+	for (const [label, before, after, invariant] of ingressCases) {
+		if (before !== undefined && ingressSource.split(before).length !== 2)
+			throw new Error(`AwsHttpIngress ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-ingress-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsHttpIngress.tla"),
+			before === undefined
+				? ingressSource
+				: ingressSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsHttpIngress.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Requests = {r1, r2}\n          Limit = 1\n          MaxUnits = 1\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsHttpIngress", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsHttpIngress ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsHttpIngress ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const secretSource = readFileSync(
+		join(sharedDirectory, "AwsSecretVersions.tla"),
+		"utf8",
+	);
+	const secretResult = check(
+		"AwsSecretVersions",
+		sharedDirectory,
+		join(scratch, "aws-secret"),
+	);
+	if (
+		secretResult.status !== 0 ||
+		!secretResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsSecretVersions model checking failed:\n${secretResult.stdout}\n${secretResult.stderr}`,
+		);
+	process.stdout.write(secretResult.stdout);
+	const secretCases = [
+		[
+			"overwrite-version",
+			'/\\ state \\in {"running", "timedout"} /\\ versions[token] = "none"',
+			'/\\ state \\in {"running", "timedout"}',
+			"OneVersionPerToken",
+		],
+		[
+			"release-on-timeout",
+			"/\\ UNCHANGED <<slot, grant, token, payload, versions, writes, responseVerified>>",
+			"/\\ slot' = FALSE /\\ UNCHANGED <<grant, token, payload, versions, writes, responseVerified>>",
+			"TimeoutRetainsSlot",
+		],
+		[
+			"skip-grant-check",
+			'IF grant THEN "success" ELSE "unknown"',
+			'"success"',
+			"SuccessIsConfirmed",
+		],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+		["timeout-witness", undefined, undefined, "NeverTimeout"],
+	] as const;
+	for (const [label, before, after, invariant] of secretCases) {
+		if (before !== undefined && secretSource.split(before).length !== 2)
+			throw new Error(`AwsSecretVersions ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-secret-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsSecretVersions.tla"),
+			before === undefined ? secretSource : secretSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsSecretVersions.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Tokens = {t1, t2}\n          Payloads = {p1, p2}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check(
+			"AwsSecretVersions",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsSecretVersions ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsSecretVersions ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const orderingSource = readFileSync(
+		join(sharedDirectory, "AwsSecretOrdering.tla"),
+		"utf8",
+	);
+	const orderingResult = check(
+		"AwsSecretOrdering",
+		sharedDirectory,
+		join(scratch, "aws-secret-ordering"),
+	);
+	if (
+		orderingResult.status !== 0 ||
+		!orderingResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsSecretOrdering model checking failed:\n${orderingResult.stdout}\n${orderingResult.stderr}`,
+		);
+	process.stdout.write(orderingResult.stdout);
+	const orderingCases = [
+		["ignore-order", "Unique(o) /\\ Sorted(o)", "Unique(o)", "NewestFirst"],
+		[
+			"accept-tie",
+			'IF Distinct THEN "success" ELSE "unavailable"',
+			'"success"',
+			"TieRejected",
+		],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+		["unavailable-witness", undefined, undefined, "NeverUnavailable"],
+	] as const;
+	for (const [label, before, after, invariant] of orderingCases) {
+		if (before !== undefined && orderingSource.split(before).length !== 2)
+			throw new Error(`AwsSecretOrdering ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-secret-ordering-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsSecretOrdering.tla"),
+			before === undefined
+				? orderingSource
+				: orderingSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsSecretOrdering.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Versions = {v1, v2, v3}\n          Times = {1, 2, 3}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check(
+			"AwsSecretOrdering",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsSecretOrdering ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsSecretOrdering ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const httpSecretSource = readFileSync(
+		join(sharedDirectory, "AwsHttpSecret.tla"),
+		"utf8",
+	);
+	const httpSecretResult = check(
+		"AwsHttpSecret",
+		sharedDirectory,
+		join(scratch, "aws-http-secret"),
+	);
+	if (
+		httpSecretResult.status !== 0 ||
+		!httpSecretResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsHttpSecret model checking failed:\n${httpSecretResult.stdout}\n${httpSecretResult.stderr}`,
+		);
+	process.stdout.write(httpSecretResult.stdout);
+	const httpSecretCases = [
+		[
+			"skip-recheck",
+			'IF request = "active" /\\ grant THEN "success" ELSE "unknown"',
+			'"success"',
+			"SuccessVerified",
+		],
+		[
+			"lose-write-id",
+			'THEN "none" ELSE token',
+			'THEN "none" ELSE "none"',
+			"UnknownIdentifiesWrite",
+		],
+		["unknown-witness", undefined, undefined, "NeverUnknown"],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+	] as const;
+	for (const [label, before, after, invariant] of httpSecretCases) {
+		if (before !== undefined && httpSecretSource.split(before).length !== 2)
+			throw new Error(`AwsHttpSecret ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-http-secret-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsHttpSecret.tla"),
+			before === undefined
+				? httpSecretSource
+				: httpSecretSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsHttpSecret.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Tokens = {t1, t2}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsHttpSecret", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsHttpSecret ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsHttpSecret ${label}: ${invariant} counterexample found\n`,
+		);
+	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

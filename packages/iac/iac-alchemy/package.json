@@ -3,13 +3,16 @@
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
-	"private": true,
 	"engines": {
 		"node": ">=22.19.0"
 	},
 	"files": [
+		"LICENSE",
 		"dist"
 	],
+	"publishConfig": {
+		"access": "public"
+	},
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -22,6 +25,10 @@
 		"./aws": {
 			"types": "./dist/aws.d.ts",
 			"default": "./dist/aws.js"
+		},
+		"./aws/schedule": {
+			"types": "./dist/aws-schedule.d.ts",
+			"default": "./dist/aws-schedule.js"
 		},
 		"./aws/vite": {
 			"types": "./dist/aws-vite.d.ts",
@@ -91,6 +98,14 @@
 			"types": "./dist/aws-kv.d.ts",
 			"default": "./dist/aws-kv.js"
 		},
+		"./aws/secret": {
+			"types": "./dist/aws-secret.d.ts",
+			"default": "./dist/aws-secret.js"
+		},
+		"./aws/secret-mapper": {
+			"types": "./dist/aws-secret-mapper.d.ts",
+			"default": "./dist/aws-secret-mapper.js"
+		},
 		"./aws/kv-mapper": {
 			"types": "./dist/aws-kv-mapper.d.ts",
 			"default": "./dist/aws-kv-mapper.js"
@@ -106,6 +121,42 @@
 		"./aws/http-runtime": {
 			"types": "./dist/aws-http-runtime.d.ts",
 			"default": "./dist/aws-http-runtime.js"
+		},
+		"./aws/http-source": {
+			"types": "./dist/aws-http-source.d.ts",
+			"default": "./dist/aws-http-source.js"
+		},
+		"./aws/http-mapper": {
+			"types": "./dist/aws-http-mapper.d.ts",
+			"default": "./dist/aws-http-mapper.js"
+		},
+		"./aws/http-server": {
+			"types": "./dist/aws-http-server.d.ts",
+			"default": "./dist/aws-http-server.js"
+		},
+		"./aws/notification-mapper": {
+			"types": "./dist/aws-notification-mapper.d.ts",
+			"default": "./dist/aws-notification-mapper.js"
+		},
+		"./aws/notification": {
+			"types": "./dist/aws-notification.d.ts",
+			"default": "./dist/aws-notification.js"
+		},
+		"./aws/queue-store": {
+			"types": "./dist/aws-queue-atomic-store.d.ts",
+			"default": "./dist/aws-queue-atomic-store.js"
+		},
+		"./aws/queue-mapper": {
+			"types": "./dist/aws-queue-mapper.d.ts",
+			"default": "./dist/aws-queue-mapper.js"
+		},
+		"./aws/cryptography": {
+			"types": "./dist/aws-cryptography.d.ts",
+			"default": "./dist/aws-cryptography.js"
+		},
+		"./aws/cryptography-mapper": {
+			"types": "./dist/aws-cryptography-mapper.d.ts",
+			"default": "./dist/aws-cryptography-mapper.js"
 		},
 		"./runners": {
 			"types": "./dist/runners/index.d.ts",
@@ -145,7 +196,9 @@
 		}
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1"
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/core": "workspace:*",
+		"@hobo/runtime": "workspace:*"
 	},
 	"peerDependencies": {
 		"@alchemy.run/aws": "2.0.0-beta.87",

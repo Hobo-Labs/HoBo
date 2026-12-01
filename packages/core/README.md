@@ -12,7 +12,37 @@ lock and capped-ring helpers; bindings in `@hobo/kv-redis-compatible` and
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
 
+The `@hobo/core/notification` entrypoint exports the asynchronous notification
+contract. The asynchronous `NotificationPort` accepts a bounded, well-formed message and
+caller-chosen attempt ID. `accepted` means the provider accepted a submission,
+not that any recipient received it. `unknown` means it may have accepted the
+submission; the port does not promise deduplication or safe retry. A rejection
+describes only this attempt and does not settle an earlier unknown attempt.
+
 The asynchronous `DurableMessaging` port exposes finite limits and makes committed, rejected, unknown, and expired outcomes explicit. Implementations live outside core; the accompanying finite-state tests exercise bounded scenarios and do not prove an implementation correct.
+
+`DurableQueue` is the provider-neutral asynchronous byte-and-attribute queue
+contract. Its limits parser accepts bounded provider limits and copies them
+without invoking accessors or proxy traps. Zero delay or zero attributes are
+explicit supported limits; the host must enforce the selected limits and scope
+on each operation. Operation identities use the same expiry-bound format as
+durable messaging. Unknown or expired outcomes require reconciliation. This
+port declares no provider implementation. `delivery-exhausted` explicitly
+reports a retained message that can no longer be redelivered automatically.
+The local JSON `Queue` API does not implement the component queue contract.
+The bounded `DurableQueue` model checks one host, one operation, two possible
+payloads, and two lease generations without modeling host restarts. It checks dispatch, retained capacity, conflicts,
+and stale-lease settlement, and reaches committed effects after unknown and
+expired outcomes. Provider commit, receipt durability, the clock and lease
+fencing are modeled as atomic trusted actions; the model is not a proof of an
+implementation or of eventual completion.
+The separate `AtomicQueueCas` model explores two callers, one operation ID,
+two payloads and two attempts, including competing writes, lost responses,
+replay and expiry. It assumes linearizable atomic storage and does not model
+serialization, leases, host restarts or implementation correctness.
+`QueueCompaction` separately checks two callers and two operation identities
+through receipt expiry, atomic compaction and stale writes. It assumes atomic
+revision checks and does not model snapshot serialization or prove a compactor.
 
 `Messaging.ack` and `Messaging.nack` are asynchronous and must be awaited. Live
 adapters report a transport failure or deadline as `MESSAGING_SETTLEMENT_UNKNOWN`:
@@ -203,3 +233,42 @@ stateDiagram-v2
   CheckingPolicy --> PolicyAllows: all applicable checks pass
   CheckingPolicy --> PlanNeedsEvidence: plan requires native evidence before admission
 ```
+
+The bounded `QueueReclamation` model checks that completed-message reclamation
+preserves live receipt references and never reuses a message identity. Reclamation
+requires an unchanged store revision; the model abstracts payloads and storage.
+
+The bounded `QueueRedrive` model checks one-effect replay, live-lease and
+receipt fencing, and stale compare-and-swap. Mutations independently test the
+lease, receipt and revision guards. It abstracts provider storage and
+does not prove the queue implementation or external host authorization.
+
+The bounded `QueueInspection` model checks disclosure against revocation and a
+changed revision between reads. It assumes a truthful linearizable store and
+does not prove the implementation, payload content or later authorization.
+
+The bounded `QueueExport` model assumes a trusted host confirms a durable sink
+receipt and checks that confirmation uses an unchanged queue revision. It does
+not prove sink delivery, idempotency, the host or the implementation.
+
+The bounded `QueuePagination` model checks ordered message-ID scans and requires
+the caller to restart when the observed revision changes. It abstracts payloads
+and does not prove the implementation or enforce caller behavior.
+
+The bounded `QueueSnapshotTime` model checks that lease expiry during a paged
+scan does not admit messages outside the original observation time. It abstracts
+provider clocks and does not prove the implementation.
+
+The bounded `model/NotificationSubmission.tla` explores authorization at dispatch
+and disclosure, rejection before dispatch, and unknown outcomes before or after
+provider commit. The model abstracts a single submission and a trusted transport;
+it does not prove an implementation or guarantee message delivery.
+
+The `@hobo/core/cryptography` port defines bounded asynchronous encryption and
+decryption requests. Request bytes are copied before a provider can use them;
+shared-memory views are rejected. A completed result carries owned result bytes,
+a rejection occurred before dispatch, and an unknown result requires the caller
+to account for a provider operation that may have occurred. A provider may
+impose smaller input bounds and must disclose them. Signing and verification are
+separate operations and are not implied by this port. An attempt ID is for
+correlation; it does not deduplicate calls or guarantee that a retry is free.

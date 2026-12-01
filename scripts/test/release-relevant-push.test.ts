@@ -183,6 +183,8 @@ describe("as the release workflow runs it", () => {
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
 			"scripts/ci/verify-cli-sdk-artifacts.mts",
 			"scripts/ci/cli-sdk-acceptance-child.mts",
+			"scripts/ci/financial-sdk-acceptance-child.mts",
+			"scripts/ci/fixtures/financial-sdk-scenario.json",
 			"scripts/ci/bundle-cli-sdk.mts",
 			"scripts/ci/bundle-cli-declarations.mts",
 			"scripts/ci/run-cli-sdk-bundle.mts",

@@ -22,7 +22,7 @@ for (const [label, manifestOf] of surfaces) {
 	describe(`${label} capability manifest`, () => {
 		it("names the provider", () => {
 			const manifest = manifestOf();
-			expect(manifest.providerId).toEqual(expect.any(String));
+			expect(manifest.providerId).toBeTypeOf("string");
 			expect(manifest.providerId.length).toBeGreaterThan(0);
 		});
 

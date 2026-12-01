@@ -1,5 +1,8 @@
 # `@hobo/runtime-rivet`
 
+SDK releases stage this package as `@hobo-labs/runtime-rivet`; the workspace
+name in the examples is `@hobo/runtime-rivet`.
+
 Optional **Camp runtime** with a HoBo-owned local journal and Rivet-compatible
 actor keys. The local host remains an oracle. The separate distributed journal
 uses a real RivetKit actor and an asynchronous lease host.
@@ -257,3 +260,35 @@ engine crash, production ingress, distributed ownership or independently
 verified fault placement.
 
 Synchronous actor and journal authorities must return synchronously. Ordinary native promise rejections are observed and refused. Exotic or proxied promises are refused without reading their thenables or constructors; the caller remains responsible for handling any rejection from an exotic promise.
+
+The Rivet topic actor uses the provider-neutral bounded reducer from
+`@hobo/runtime/durable-topic-reducer` with its actor-local transactional journal.
+
+The actor uses the provider-neutral SQLite topic receipt journal from
+`@hobo/runtime/durable-topic-journal`.
+
+The bounded topic models and reducer model tests are shared with the
+provider-neutral runtime.
+
+The separate-process topic harness exercises paired concurrent publishes,
+consumer claims, lease expiry and compaction races at a pre-dispatch barrier.
+It does not claim to inject faults inside the SQLite transaction.
+
+The SQLite test harness can deny disclosure after a receipt read or suppress
+the read result to exercise recovery and privacy for revoked or unavailable
+receipt authority, including through the separate-process harness.
+
+The process harness can also hold a SQLite transaction after applying its
+state and receipt writes and before commit, for expiry and pending-conflict
+scenarios. Host teardown drains that work and fences result disclosure.
+
+A separate fault can abort the next transaction before commit; the caller sees
+an unknown outcome and must reconcile the operation after reopening the store.
+
+The process harness can replace the owner using the same SQLite directory. An
+unverified replacement cannot dispatch; a verified replacement may reconcile
+receipts after the old process has terminated and its grants are retired. A
+failed replacement closes the test host instead of leaving a dispatchable owner.
+
+The separate-process suite exercises audit retention using one topic and
+bounded publication and compaction cycles.

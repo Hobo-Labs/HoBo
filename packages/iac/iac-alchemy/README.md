@@ -1,5 +1,9 @@
 # @hobo/iac-alchemy
 
+The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
+use the workspace name `@hobo/iac-alchemy`; external consumers use the
+corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
+
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
@@ -8,10 +12,21 @@ this adapter or the Alchemy library.
 Each configured stack supplies its own provider layers; `runtimeLayer` supplies
 the Alchemist services. A conditional choice between stacks with different
 provider requirements can use a union of those requirement types.
-Rivet integrations use the optional `@alchemy.run/rivet` beta.87 and
-`rivetkit` 3.0.0 peers; install both when using Rivet components.
-The `@hobo/iac-alchemy/rivet` entry point binds HoBo HTTP applications to
-Alchemy Rivet DurableObjects. `@hobo/iac-alchemy/rivet/runtime` provides the
+AWS mappings require the optional `@alchemy.run/aws` beta.87 peer; AWS runtime
+adapters also require `@distilled.cloud/aws` 1.0.0-rc.20. Rivet integrations
+require the optional `@alchemy.run/rivet` beta.87 and `rivetkit` 3.0.0 peers.
+Install the peers for the targets your application uses.
+`describeAwsPrimitiveSupport(catalog, mappers)` reports the operations and
+limitations declared by the exact composed AWS mapper set; omitting `mappers`
+reports the default infrastructure-only mappings. A partial report does not
+establish that application bindings or provider authorization are configured.
+`describeCloudflarePrimitiveSupport(catalog, mappers)` likewise reports the
+selected Cloudflare mapper operations and limitations, including the opt-in
+bounded Worker KV and R2 adapters. Unsupported operations remain explicit in
+the selected report. Its default describes the base mappers.
+The `@hobo/iac-alchemy/rivet` entry point binds HoBo HTTP applications, including
+HTTP-served UI kits, to Alchemy Rivet DurableObjects. UI `render` and `drive`
+operations remain unsupported and cannot be granted. `@hobo/iac-alchemy/rivet/runtime` provides the
 actor runtime without importing the IaC provider, and `@hobo/iac-alchemy/rivet/multi`
 maps multiple applications to separately attested pool and runner domains.
 The host must verify each source and dependency closure, authenticate requests,
@@ -62,6 +77,34 @@ historical source observation before approving the plan.
 Alchemy does not run the multi-pool mapper while reconstructing a deletion;
 the host's plan verifier must also authenticate the affected pool and runner
 ownership and maintain its fencing until deletion completes.
+The AWS mapper maps a secret declaration to an Alchemy
+`AWS.SecretsManager.Secret`, with a 30-day deletion recovery window and no
+secret value in IaC configuration. For bounded Node.js version operations,
+select `withAwsVersionedSecret(bindle, { credentials: true })` and compose
+`awsVersionedSecretBindleMappers()` from `@hobo/iac-alchemy/aws/secret-mapper`.
+Use `createAwsSecretStore` from `@hobo/iac-alchemy/aws/secret` with the exact
+mapped secret ARN, host-issued resource and grant epochs, explicit permissions,
+a synchronous verifier and the AWS credentials and HTTP Effect layer.
+
+`put(bytes, versionId)` requires a canonical UUID persisted by the host before
+dispatch. An uncertain write reports that same ID; reconcile it or retry with
+the same ID and bytes. The host must authenticate the secret incarnation,
+enforce IAM, fence in-flight operations during ownership changes, and protect
+secret bytes and version IDs appropriately. `access` also permits pinned reads
+and version listing. Values are binary and limited to 64 KiB; listing rejects
+more than 100 versions, versions without canonical UUIDs or timestamps, or
+versions with equal timestamps whose newest-first order cannot be established.
+The bounded `AwsSecretOrdering` model checks sorting and tie rejection for three
+versions; it assumes the provider reports truthful timestamps.
+The provider's creation timestamps are its only ordering evidence, so equal
+timestamps cannot establish which version is newer.
+An `AWSCURRENT` label does not establish the order of tied older versions.
+String-valued secrets and WASI bindings are not supported. HTTP applications
+may use scoped secret bindings as described below.
+The `AwsSecretVersions` bounded model assumes persisted IDs, provider
+idempotency, trusted host verification, timeout delivery and transport
+completion; it does not prove AWS behavior.
+
 AWS DynamoDB supports an explicitly selected, bounded Node.js KV subset. Keep
 its provider choice outside the Bindle: pass the neutral Bindle through
 `withAwsDynamoKv(bindle, { cache: true })` and use
@@ -70,14 +113,14 @@ optional `@distilled.cloud/aws` peer and use `createAwsDynamoKvStore` from
 `@hobo/iac-alchemy/aws/kv` with the mapped table's physical name, AWS partition, owner account and region,
 host-issued resource and grant epochs, an explicit operation allow-list, a
 per-key authorization verifier, and the AWS credentials and HTTP Effect layer.
-The host must authenticate the actual table incarnation, never reuse a
+The host must authenticate the actual table incarnation and each call, never reuse a
 revoked epoch, fence outstanding requests during ownership changes, and enforce
 matching IAM permissions. Requests use the full table ARN. Reads are strongly consistent; keys are limited to 2,048 UTF-8
 bytes and values to 256 KiB. A failed or timed-out write or delete has an
 unknown outcome and requires reconciliation. Each store retains capacity for a
-timed-out request until the transport settles. This subset does not bind a
-HoBo application or WASI guest to the table, implement transactions, or prevent
-out-of-band AWS access. The bounded `AwsKvRuntime` model assumes the host's
+timed-out request until the transport settles. The HTTP binding is described
+below. WASI guests, transactions and prevention of out-of-band AWS access are
+not implemented. The bounded `AwsKvRuntime` model assumes the host's
 verifier and transport behave as specified; it does not prove those components.
 It models one bounded store and permits transport to remain in flight after a
 caller times out.
@@ -92,9 +135,11 @@ and grant, per-key authorization, IAM and the AWS credentials and HTTP Effect
 layer. Each operation sends S3's expected-owner condition. It
 supports objects up to 1 MiB, 1,024-byte keys, at most 1,024 body chunks and
 SHA-256 content-digest metadata. Failed writes and deletes have unknown
-outcomes; the host must fence ownership changes and reconcile them. It does not
-bind an application or WASI guest, implement blob events or version management,
-or authenticate the digest against a separate authority.
+outcomes; the host must fence ownership changes and reconcile them. The HTTP
+binding is described below. WASI guests, blob events, version management and
+digest authentication against a separate authority are not implemented.
+The runtime reports a successful write only after transport completion, even if
+application code replaces `Promise.race`.
 The bounded `AwsS3Objects` model uses one key and a collision-free abstract
 digest. It includes out-of-band objects with foreign metadata, oversized bodies
 and corrupted digests; it does not prove the hash implementation or provider.
@@ -105,22 +150,109 @@ the store; the host must still authenticate it and authorize each operation.
 The store captures its allowed operations at construction, so later changes to
 application array prototypes do not change the captured grant.
 
-A Node.js HTTP host can bind those two AWS stores to a Bindle application with
+A Node.js HTTP host can serve a `web`, `api`, `service` or `ui` kit and bind
+the selected DynamoDB, S3 and versioned secret stores to a Bindle application with
 `createAwsBindleApplication` and read them through `awsHttpBindings(context)`
-from `@hobo/iac-alchemy/aws/http-runtime`. The host supplies the selected
-Bindle, its application name, exactly the declared stores, and a synchronous
-verifier that authenticates each exact captured store grant. The runtime rejects forged stores,
-extra permissions and unverified bindings, and retires scoped handles when the
-request ends. It buffers responses up to 1 MiB, 1,024 chunks and 16 KiB of
-headers; a stalled handler keeps one of 32 capacity slots until it settles.
-The host must authenticate HTTP requests, independently enforce IAM and fence
-in-flight AWS operations across grant or resource ownership changes. This host
-adapter does not yet map or start an Alchemy AWS HTTP resource, bound incoming
-request bodies, stream responses, or provide connectors or session replay. The
-bounded `AwsHttpBindings` model checks request retirement, grant revalidation
-and timed-out capacity. It assumes host verification and transport behavior;
-it does not prove AWS, HTTP parsing, byte limits or liveness.
-The model explores one application with two request slots.
+from `@hobo/iac-alchemy/aws/http-runtime`. UI kits support HTTP serving only;
+the UI `render` and `drive` operations remain unsupported and cannot be granted.
+Use `secret(name)` for a versioned
+secret. The host supplies the selected Bindle, its application name, exactly
+the declared stores, and a synchronous verifier that authenticates each exact
+captured store grant. The runtime rejects forged stores, extra permissions and
+unverified bindings, and retires scoped handles when the request ends. The
+bounded `AwsHttpSecret` model checks the secret write outcome and retained
+version ID across request retirement and grant revocation; it assumes one
+request and write, a trusted host verifier, a captured token, provider
+idempotency and transport completion. The runtime buffers responses up to 1 MiB,
+1,024 chunks and 16 KiB of headers; a stalled handler keeps one of 32 capacity
+slots until it settles.
+The host captures one bounded, deterministic graph for runtime binding and
+source registration; accessors, duplicate dependencies and missing edges fail
+before application logic runs. The source resolver must synchronously create
+branded stores for the exact provisioned identities. DynamoDB, SNS, KMS and Secrets Manager
+bindings use their full ARNs; S3 uses its globally scoped bucket name. The host
+verifies ownership epochs.
+For an Alchemy AWS Web Function, create a source in the application's entry
+module. The `host` below is your own authority: it creates the branded stores
+for the provided physical names, verifies each grant, and supplies AWS clients.
+
+```ts
+import { defineAwsHttpSource } from "@hobo/iac-alchemy/aws/http-source";
+import { startAwsHttpServer } from "@hobo/iac-alchemy/aws/http-server";
+
+export const source = defineAwsHttpSource({
+  bindle: selectedBindle, // apply the appropriate AWS target choices first
+  applicationName: "web",
+  environment: process.env,
+  resolveStores: (bindings) => host.resolveStores(bindings),
+  verifyBinding: (claim) => host.verifyBinding(claim),
+});
+
+if (process.env.AWS_LAMBDA_HTTP_ENDPOINT) {
+  await startAwsHttpServer(source);
+}
+```
+
+Use the same source when mapping the Bindle. `main` must be the existing
+canonical absolute path to that entry module. The host must verify that the
+reviewed module starts this exact source, and fence the source and its complete
+dependency closure throughout planning and deployment.
+
+```ts
+import { awsDynamoKvBindleMappers } from "@hobo/iac-alchemy/aws/kv-mapper";
+import { awsS3BindleMappers } from "@hobo/iac-alchemy/aws/s3-mapper";
+import { awsHttpBindleMappers } from "@hobo/iac-alchemy/aws/http-mapper";
+import { awsVersionedSecretBindleMappers } from "@hobo/iac-alchemy/aws/secret-mapper";
+
+const mappers = awsHttpBindleMappers({
+  source,
+  main,
+  authType: "IamAuth",
+  maxEnvironments: 2,
+  rateLimit: 100,
+  sourceFence: host.sourceFence,
+  verifySource: (claim) => host.verifySource(claim),
+}, awsVersionedSecretBindleMappers(awsS3BindleMappers(awsDynamoKvBindleMappers())));
+// Pass selectedBindle and mappers to mapBindleToAlchemy and the normal
+// financial planning and admission flow.
+```
+
+The required endpoint limits bound the advertised execution environments and
+request rate; they do not themselves enforce a monetary budget. A supplied
+financial model must cover the Web Function and all provider-managed effects,
+including its execution role, logs, code assets, requests and storage. The host
+must verify the inventory and model; unknown or unbounded liability remains
+subject to the policy plane's explicit unpriced decision.
+The financial preview checks the mapped Web Function, DynamoDB table and S3
+bucket together. Missing or incomplete pricing is rejected for budget-based
+routing; a fully covered quote can be ranked before any budget reservation or
+provider effect. The preview test uses stub providers.
+
+The mapper creates `AWS.Lambda.WebFunction`; the listener starts the attested
+source on its supplied endpoint. The source resolves the exact mapped resource
+names from the function environment and fails closed if names or grants change.
+It rechecks resolved names around host verification before invoking a resource
+operation and before returning its result. These checks are not atomic with
+provider dispatch: a change between them can leave a charged operation with an
+unknown outcome, even though the result is withheld.
+`ApplicationManaged` is also available when the application itself
+authenticates every request. The host must independently enforce IAM and fence
+in-flight AWS operations across grant or resource ownership changes. The
+listener buffers request bodies up to 1 MiB in at most 1,024 chunks before
+dispatch, accepts at most 32 concurrent ingress operations, and returns 408 on
+a 10-second deadline. A timed-out ingress read retains its slot until
+cancellation settles; the application runtime independently retains its slot
+until a timed-out handler settles. These limits do not bound the HTTP parser,
+network connections or upstream services; the host must set its own ingress
+and network limits. The bounded `AwsHttpIngress` model covers dispatch,
+timeout and ingress slot retention with abstract body units. It treats the
+application call as complete when its response promise settles and assumes the
+parser, transport, timer, cancellation and application behave as modeled.
+Streaming responses, connectors and session replay are not supported.
+The bounded `AwsHttpBindings` model checks request retirement, grant
+revalidation and timed-out capacity. It assumes host verification and transport
+behavior; it does not prove AWS, HTTP parsing, byte limits or liveness.
+The model explores one application and two requests sharing one capacity slot.
 
 Cloudflare components use the optional `@alchemy.run/cloudflare` beta.87 peer.
 Import their mappings from `@hobo/iac-alchemy/cloudflare` and the application
@@ -161,7 +293,7 @@ semantics, and queue deduplication and leases are implemented.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
-for each supplied HoBo catalog entry with the reason.
+for each supplied HoBo catalog entry with the reason; HTTP UI kits are partial.
 Alchemy namespaces can separate multiple mapped Cloudflare Bindles in one
 stack. Include their resulting FQNs in the admitted target and source
 requirements, and migrate existing durable state before changing a namespace.
@@ -348,13 +480,23 @@ const provider = createAlchemyIacProvider({
 const assessment = await provider.assessPricing(host.program);
 const providerCoverage = assessment.providerCoverage.providers;
 const budgetBeforeAdmission = assessment.budget;
-const outcome = await provider.applyWithAdmission(host.program);
+if (assessment.admissionPath.kind !== "bounded-budget") {
+  throw new Error(`No bounded budget route: ${assessment.admissionPath.kind}`);
+}
+const outcome = await provider.applyWithAdmission(host.program, host.persistedRequestId);
+const budgetAtAdmission = outcome.admission.budget;
 ```
 
 The coverage report identifies each provider as quoted, unavailable, incomplete,
-or unverified, and identifies the source of a quoted model. The quote scenario
+or unverified, and identifies the source of a quoted model. In this example,
+`budgetBeforeAdmission` says no budget was evaluated or reserved. The
+`bounded-budget` path requires evaluation; `budgetAtAdmission` reports the
+actual evaluation and held reservation after admission. The quote scenario
 must cover the declared inventory and its candidate indexes.
 The host must independently verify the scope and liability of its estimate.
+The host persists the request ID and reuses it for retries of the same
+operation. Reconcile an uncertain route and any issued admission before
+attempting another provider effect.
 Destroy has its own price scenario; an apply quote is not assumed to cover it.
 To use an unpriced target, omit the pricing models and configure the broker's
 explicit unpriced policy and exposure authority. Admission otherwise refuses
@@ -745,7 +887,7 @@ it does not prove those assumptions or the implementation.
 JSON queue actor in one Rivet program. The host must attest the registry, source,
 transport, pool and isolation domain. Admission and response authorization are
 separate decisions; an uncertain queue operation requires reconciliation. This
-does not implement the synchronous HoBo WIT queue or Bindle queue dependencies.
+does not implement the HoBo WIT queue or Bindle queue dependencies.
 The bounded `model/RivetHttpQueue.tla` checks one HTTP request and one enqueue
 under its stated host authority, fencing and draining assumptions; it does not
 prove those assumptions, the implementation or the provider.
@@ -819,16 +961,19 @@ broker wire (synthetic signing material only; no live Worker/D1 deploy).
 On Linux x64 with Docker, `pnpm --filter @hobo/iac-alchemy run test:aws-emulator`
 runs the mapped AWS resources and budget-routing scenarios against both the
 Vercel Labs AWS emulator and the official AWS Emulator. The runner downloads
-and verifies a pinned official package, starts an isolated loopback-only
-container, and removes it afterward. It bind-mounts the unpacked binary when
-the Docker daemon can see that path. A job container's `/tmp` is often a
-private tmpfs, and an Actions runner's daemon may be in another mount
-namespace, so the runner probes host-visible work directories and, when none
-of those paths are visible, copies the binary into a private image instead.
+and verifies a pinned official package, copies its binary into a temporary
+private image, and starts an isolated loopback-only container. The runner
+removes the container and image afterward.
 An existing copy of the same package may be supplied with
 `HOBO_AWS_EMULATOR_PACKAGE`; its digest is still checked.
+The runner includes the secret runtime and HTTP ingress, mapper, and financial
+preview specifications alongside the storage and emulator tests.
+The queue export scenario uses a fresh mapped queue identity for each run so
+previous simulator messages cannot satisfy or obscure its delivery check.
 The pricing workflow uses HoBo's routed CI runner for the simulator job, with
-the same hosted fallback as the other pricing checks and a 20-minute job limit.
+the same hosted fallback as the other pricing checks and a 40-minute job limit.
+The bounded-model job has a 60-minute overall limit; individual model-checking
+processes retain their own limits, and the CI timeout guard enforces this cap.
 The bounded `model/IacGrant.tla` checks grant and fencing decisions under stated
 host assumptions; it does not prove the implementation or external provider.
 
@@ -970,16 +1115,100 @@ and clock correctness remain independently verified host responsibilities.
 
 ### AWS infrastructure and financial routing
 
-The optional AWS mapper registers Alchemy DynamoDB tables, S3 buckets, SQS queues
-and SNS topics for the corresponding HoBo declarations. This increment provides
-infrastructure only: runtime operations and application bindings are not yet
-supported, and unsupported operations are reported explicitly. Budget-based
+The optional AWS mapper registers Alchemy DynamoDB tables, S3 buckets, SQS queues,
+SNS topics, Secrets Manager secrets, KMS keys and Cognito user pools for the corresponding
+HoBo declarations. The user pool uses Alchemy's defaults; the host must configure
+identity policy and clients before use. The auth mapping does not implement token
+verification or session operations and rejects declarations that require them.
+Official AWS Emulator tests cover priced, denied-unpriced and explicitly
+authorized-unpriced admission before creating the mapped user pool.
+The notification declaration maps to its own SNS topic; the base mapper does not
+bind sends or subscriptions, so `notify().allow("send")` is rejected. `withAwsSnsNotification` and
+`awsSnsNotificationMappers` opt a declaration into a bounded SNS send mapping.
+The `@hobo/iac-alchemy/aws/notification` entrypoint provides a scoped publisher
+for the resulting topic. An AWS HTTP application can bind that publisher with
+`awsHttpBindings(context).notify(name)` when its declaration depends on the
+selected notification. The host supplies the exact topic grant, synchronous
+verifier, AWS transport and binding authorization. The source compares the
+full mapped topic ARN, including partition, account and region, with the grant.
+A valid
+submission returns `accepted` only after SNS returns a receipt and the grant is
+still valid. Authorization or capacity rejection means no dispatch for that
+attempt; `unknown` can mean SNS accepted the message, and retry can duplicate
+it. Automatic AWS retries are disabled. SNS acceptance does not guarantee
+subscriber delivery; subscribers and their permissions are host-managed.
+The official AWS Emulator also checks priced, denied-unpriced and authorized
+unpriced admission before creating the selected notification topic, and sends
+from an HTTP application through that admitted topic. Provisioning admission
+does not perform a new budget check for each subsequent send.
+The base crypto mapper creates a symmetric Alchemy `AWS.KMS.Key` and rejects
+runtime operations. An explicit KMS selection enables bounded encryption and
+decryption, including application bindings; signing and verification remain
+unsupported. The host controls key policy and deletion and must reconcile an
+unknown creation before retrying. The simulator suite exercises Alchemy key
+reconciliation and the application binding against a pinned Moto image because
+the official AWS Emulator does not currently implement KMS. It also checks
+priced, denied-unpriced and authorized-unpriced admission before key creation;
+the priced case uses the admitted key from a request-scoped HTTP handler.
+The WebSocket mapper creates an Alchemy `AWS.ApiGatewayV2.Api` with the WebSocket
+protocol and requires `sessionReplay({ enabled: false })`. It creates no routes,
+integrations or application bindings and rejects all WebSocket operations.
+Official AWS Emulator tests exercise priced, denied-unpriced and authorized
+unpriced admission before creating that API.
+Explicitly selected KV, S3, queue and secret runtimes support the bounded
+operations and HTTP bindings described above; unsupported operations are
+reported explicitly. Budget-based
 routing requires a complete supplied pricing model. An explicitly authorized
 unpriced admission instead bypasses budget evaluation and holds unbounded
 exposure; uncertain partial applies retain exposure for reconciliation. The
 mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
+
+### AWS static queue schedules
+
+The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
+for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
+supports wildcard day and weekday fields, and numeric, wildcard or step minute,
+hour and month fields. It rejects other cron
+forms before registering resources. Supply a nonempty, valid Unicode SQS message
+body and an existing Scheduler execution role for each declared schedule.
+Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
+rejected so a configured body remains literal.
+The mapper composes with an AWS mapper set whose entries are own data properties
+and which does not already define a schedule mapper.
+
+```ts
+import { bindle, cadence } from "@hobo/bindles";
+import { awsBindleMappers } from "@hobo/iac-alchemy/aws";
+import { awsStaticScheduleMappers } from "@hobo/iac-alchemy/aws/schedule";
+
+const app = bindle("repair", (b) => {
+	const queue = b.queue();
+	return { queue, tick: b.schedule().dependsOn(queue).with(cadence("*/15 * * * *")) };
+});
+const mappers = awsStaticScheduleMappers(awsBindleMappers(), {
+	tick: { roleArn: "arn:aws:iam::123456789012:role/scheduler-send", input: '{"kind":"repair"}' },
+});
+```
+
+Pass `app` and `mappers` to `mapBindleToAlchemy` with the normal requirement,
+source and financial checks. The inventory includes both the schedule and its
+queue; bounded-budget routing requires supplied pricing that covers both.
+Authorized unpriced routing bypasses budget evaluation as described above. An
+incomplete supplied model does not fall back to unpriced routing. The role is
+an existing external resource, so the trusted host must authenticate its
+account, trust policy and permission to send to the exact queue. AWS may deliver
+more than once or after the scheduled minute. The mapping does not implement the
+dynamic HoBo scheduler port, queue consumption, or application bindings. The
+official emulator test checks resource reconciliation and message delivery; it
+does not establish production timing or IAM behavior.
+The bounded `AwsStaticSchedule` model covers invalid targets and configuration,
+complete budget coverage, missing versus supplied models, and explicit unpriced
+admission. A supplied model with incomplete coverage cannot take the unpriced
+path even when policy permits unpriced execution. It treats the host's
+role authentication and the financial engine's admission decision as trusted
+inputs; it does not prove provider delivery or the implementation itself.
 
 ### AWS Vite websites
 
@@ -999,7 +1228,6 @@ must authenticate the table incarnation and each operation, enforce AWS permissi
 and fence in-flight work. Values are limited to 256 KiB to leave room for keys and
 attributes within DynamoDB's item limit. If completion observation cannot be
 established after an effect may have started, its capacity remains occupied.
-This slice does not yet map the runtime into applications.
 The shared transport boundary permits at most 32 concurrent operations per
 store and uses a ten-second deadline. A deadline does not stop the provider.
 
@@ -1007,8 +1235,130 @@ The optional Node.js S3 runtime supports bounded object reads, writes and
 deletes with per-key grants and a one MiB object limit. The host authenticates
 the bucket incarnation and IAM scope on each operation. Responses with invalid
 metadata or ranges consume at most one chunk so the stream scope closes;
-uncertain mutations require reconciliation. This runtime is not yet bound to
-applications.
+uncertain mutations require reconciliation.
+
+The internal AWS queue atomic store uses a strongly consistent read and a
+conditional DynamoDB write for one bounded state document. A failed conditional
+write, denied disclosure, timeout, or service error reports `unknown`: an
+underlying request may have committed before its response was lost. A caller
+must reconcile durable operation receipts before retrying; an `unknown` result
+is not proof of a conflict or of no effect. Each queue requires a dedicated,
+exclusively owned table and host-verified resource epoch; deleting or recreating
+that table without fencing can lose receipts or permit an ABA revision. Factory
+inspection exposes the captured grant for host binding; it does not verify IAM or
+the table's actual incarnation. This
+storage layer does not yet implement queue messages, leases, the SQS mapping, or
+component bindings. The official AWS Emulator test resets its test record and
+checks conditional writes, reopening, and concurrent writers against an
+Alchemy-created table.
+
+`@hobo/iac-alchemy/aws/queue-store` exports the DynamoDB atomic store for use
+with `@hobo/runtime/atomic-durable-queue` and its asynchronous component host.
+The official AWS Emulator test runs a host through this store, including a lost
+write response, provider reopening, redelivery and stale-lease rejection. The
+store requires a dedicated table with a string `pk` partition key and exclusive,
+epoch-fenced ownership. `withAwsDynamoDurableQueue` and
+`awsDynamoDurableQueueMappers` from `@hobo/iac-alchemy/aws/queue-mapper` select
+an Alchemy `AWS.DynamoDB.Table` for a HoBo queue. The mapper reports its 512-event
+segment and 256-KiB record bounds. Financial preview must cover that table or use
+an explicitly authorized unpriced path. A supplied model must account for
+the expected table storage, reads and writes; individual queue calls do not run
+budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
+integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
+a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
+`defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
+with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source
+checks the factory identities and full table ARN; the host must independently verify
+the account, table incarnation, IAM permissions, queue limits, application grant
+and pricing. The binding exposes only declared enqueue/dequeue operations and
+expires with the HTTP request. A denied or revoked operation returns `unknown`
+with its operation identity because an earlier attempt may have committed.
+The official AWS Emulator test exercises this binding against the Alchemy-created
+table, including changed table ARNs and authorization. A trusted owner
+must authorize and call the provider's `compact()` and `reclaimCompleted()`
+operations when needed. Reclaiming a completed message ends its message-key
+deduplication after live receipts expire. These storage reads and writes must be
+included in the supplied pricing model; the owner can explicitly redrive exhausted messages after their live receipts
+and final lease expire. The owner can confirm an independently verified durable
+dead-letter export using the observed queue revision and destination receipt;
+HoBo does not send or authenticate that export automatically.
+
+The trusted queue owner can inspect a bounded batch of exhausted messages and
+then redrive them. The observation can become stale and does not prove that an
+external dead-letter export committed; the owner must fence and reconcile it.
+
+Dead-letter confirmation is an owner operation. The host must provide a durable,
+idempotent destination and verify its receipt; an unknown destination or queue
+outcome requires reconciliation. Price the destination and the additional queue
+reads and writes when supplying the financial model.
+
+Official AWS Emulator tests exercise queue deployment through financial
+admission: a supplied model reserves budget before table creation, missing
+pricing blocks creation unless an unpriced policy explicitly authorizes it, and
+an authorized unpriced deployment records unbounded exposure. This admission
+applies to deployment, not individual queue calls. The priced scenario also
+enqueues and receives a message through the admitted table and HoBo's
+asynchronous queue host.
+
+Owner inspection supports snapshot-bound pagination for advancing past blocked
+exhausted messages. A changed queue returns `changed` and requires a restart.
+
+The optional `@hobo/iac-alchemy/aws/cryptography` runtime implements bounded
+asynchronous encrypt and decrypt calls against a scoped symmetric KMS key. The
+host supplies an exact key, grant epochs, allowed operations and a synchronous
+verifier. Encrypt accepts at most 4,096 plaintext bytes and decrypt accepts at
+most 6,144 ciphertext bytes. Results are disclosed only while the grant remains
+valid. KMS calls are not retried automatically; an unknown outcome may have
+incurred a provider charge. The runtime does not admit each operation against
+a HoBo budget or implement signing and verification. The HTTP binding below
+connects the scoped runtime to an application.
+
+Select the symmetric runtime for declared crypto resources with
+`withAwsKmsCryptography(bindle, { key: true })` and map them with
+`awsKmsCryptographyMappers()`. The selected resource is an Alchemy `AWS.KMS.Key`;
+the support report lists encrypt and decrypt while rejecting sign and verify.
+Without this explicit choice, the base mapping remains infrastructure only.
+An AWS HTTP handler obtains its request-scoped port using
+`awsHttpBindings(context).crypto("key")`. The source compares the full mapped
+key ARN with the grant, including partition, account and region; the host must
+also verify the grant and its ownership epoch. Access is revoked when the request
+ends. Deployment admission does not budget each later KMS operation.
+
+The bounded `AwsCryptoOperation` model checks authorization at dispatch and
+result disclosure, rejection before dispatch, and retention of capacity after a
+timeout until the transport settles. Mutation checks exercise each guard, and
+reachability witnesses cover unknown outcomes before and after processing,
+capacity rejection and subsequent recovery. The model abstracts two calls and a
+single capacity slot; it assumes a truthful transport and verifier, and does not
+prove the TypeScript implementation, AWS behavior or budget admission.
+
+The bounded `AwsSourceRevalidation` model checks the source identity and grant
+at invocation and disclosure, and distinguishes rejection before dispatch from
+an unknown result that can occur before or after provider dispatch. A
+reachability witness shows that the source can change between the scoped check
+and provider dispatch. The model uses one
+operation, one irreversible source change and one revocation; it assumes the
+host verifier and transport behave as modeled and does not prove the code.
+
+AWS HTTP graph capture uses saved array and object operations to preserve the
+validated dependency and permission snapshot when application callbacks alter
+mutable JavaScript prototypes. Provider-side ownership and fencing checks remain
+necessary at dispatch.
+
+The bounded `AwsGraphCapture` model checks that accepted bindings match a
+captured graph despite later input or method changes, and rejects duplicate
+dependency names and mismatched declarations. It also checks that HTTP-served UI
+applications cannot grant `render` or `drive`. It considers two resource names
+with arbitrary kinds, a web or UI app, and one requested UI operation; it assumes
+snapshots and saved operations are faithful, and
+does not prove the TypeScript implementation or host fencing.
+
+Cloudflare Workers can serve HTTP UI kits with selected HTTP dependencies. UI
+`render` and `drive` operations remain unsupported and cannot be granted. The
+bounded `HttpUiMapping` model checks source attestation, disabled replay and one
+requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
+admission predicates and does not prove the implementations or providers.
 
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 

@@ -1,6 +1,11 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/test/durable-queue-async-component.test.ts",
+			"needs": ["@hobo/wit#build"],
+			"why": "builds an asynchronous queue component using WIT tools and sources reached through a computed path"
+		},
+		{
 			"from": "packages/runtimes/runtime-rivet/test/durable-topic-async-live.test.ts",
 			"needs": ["@hobo/wit#build"],
 			"why": "loads WIT sources and component tools from the sibling workspace"
@@ -17,12 +22,12 @@
 		},
 		{
 			"from": "packages/extension-alchemy-rivet/test/rivet-bindle-topic-live.mjs",
-			"needs": ["@hobo/iac-alchemy#build", "@hobo/runtime-rivet#build"],
+			"needs": ["@hobo/iac-alchemy#build", "@hobo/runtime#build", "@hobo/runtime-rivet#build"],
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
 		},
 		{
 			"from": "packages/extension-alchemy-rivet/test/rivet-topic-live.mjs",
-			"needs": ["@hobo/iac-alchemy#build", "@hobo/runtime-rivet#build"],
+			"needs": ["@hobo/iac-alchemy#build", "@hobo/runtime#build", "@hobo/runtime-rivet#build"],
 			"why": "runs a spawned fixture that loads the adapter and runtime through computed module paths"
 		},
 		{

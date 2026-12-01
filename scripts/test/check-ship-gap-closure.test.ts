@@ -43,6 +43,20 @@ describe("check-ship-gap-closure", () => {
 		assert.match(residual, /does \*\*not\*\* claim H-V1 fixed/i);
 	});
 
+	it("accepts a public @hobo/componentize published with the CLI SDK", () => {
+		const componentize = JSON.parse(
+			readFileSync(join(root, "packages/componentize/package.json"), "utf8"),
+		) as { private?: boolean; name: string };
+		const scopeMap = JSON.parse(
+			readFileSync(join(root, "release/npm-scope-map.json"), "utf8"),
+		) as { packages: Record<string, string> };
+		assert.notEqual(componentize.private, true);
+		assert.equal(
+			scopeMap.packages[componentize.name],
+			"@hobo-labs/componentize",
+		);
+	});
+
 	it("product CLI bin is only on @hobo/hobo (dual-bin resolved)", () => {
 		const cli = JSON.parse(
 			readFileSync(join(root, "packages/cli/package.json"), "utf8"),

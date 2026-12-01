@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { reviewedLicense } from "./lib/reviewed-license-exceptions.js";
 
 const ALLOWED = new Set([
 	"0BSD",
@@ -238,7 +239,11 @@ function checkInbound(): void {
 				checked += 1;
 
 				const id = `${manifest.name}@${manifest.version}`;
-				if (REVIEWED_EXCEPTIONS.has(manifest.name)) continue;
+				if (
+					REVIEWED_EXCEPTIONS.has(manifest.name) ||
+					reviewedLicense(manifest.name, manifest.version)
+				)
+					continue;
 
 				const ids = licenseIdsOf(manifest);
 				const bucket = production.has(manifest.name) ? offenders : devOffenders;

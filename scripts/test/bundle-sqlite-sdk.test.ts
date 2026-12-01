@@ -123,9 +123,18 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		const stagedManifest = JSON.parse(
 			await readFile(join(dirs["storage-sqlite"]!, "package.json"), "utf8"),
 		);
-		assert.deepEqual(stagedManifest.exports, {
-			".": originalManifest.exports["."],
+		assert.deepEqual(stagedManifest.exports, originalManifest.exports);
+		assert.deepEqual(stagedManifest.peerDependencies, {
+			"@alchemy.run/domain":
+				originalManifest.dependencies["@alchemy.run/domain"],
+			effect: originalManifest.dependencies.effect,
 		});
+		assert.deepEqual(stagedManifest.peerDependenciesMeta, {
+			"@alchemy.run/domain": { optional: true },
+			effect: { optional: true },
+		});
+		assert.equal(stagedManifest.dependencies["@alchemy.run/domain"], undefined);
+		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(
 			dirs["storage-sqlite"]!,
 			join(root, "packages/storage-sqlite"),

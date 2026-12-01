@@ -1,15 +1,21 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
+import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
+import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
+import { Key, KeyProvider } from "@alchemy.run/aws/KMS";
 import { Providers } from "@alchemy.run/aws/Providers";
 import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
+import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { create } from "@bufbuild/protobuf";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -20,6 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bindle } from "../../../bindles/src/bindle.js";
+import { sessionReplay } from "../../../bindles/src/session-replay.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -44,7 +51,25 @@ import {
 	usage,
 	workload,
 } from "../../../pricing/test/fixtures.js";
+import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
+import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
+import {
+	awsKmsCryptographyMappers,
+	withAwsKmsCryptography,
+} from "../src/aws-cryptography-mapper.js";
+import { awsHttpBindings } from "../src/aws-http-runtime.js";
+import { defineAwsHttpSource } from "../src/aws-http-source.js";
+import { createAwsNotificationPublisher } from "../src/aws-notification.js";
+import {
+	awsSnsNotificationMappers,
+	withAwsSnsNotification,
+} from "../src/aws-notification-mapper.js";
+import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
+import {
+	awsDynamoDurableQueueMappers,
+	withAwsDynamoDurableQueue,
+} from "../src/aws-queue-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -90,6 +115,13 @@ function fixture(
 	withPricing: boolean,
 	allowUnpriced = false,
 	official = false,
+	resource:
+		| "bucket"
+		| "queue"
+		| "auth"
+		| "notify"
+		| "websocket"
+		| "crypto" = "bucket",
 ) {
 	const server = createServer(awsPlugin, { baseUrl: "http://localhost:4566" });
 	const credentials = {
@@ -97,6 +129,10 @@ function fixture(
 		secretAccessKey: Redacted.make("local"),
 	};
 	let effects = 0;
+	const mutationTargets: string[] = [];
+	const mutationRequests: string[] = [];
+	const createdTables: string[] = [];
+	const createdTopics: string[] = [];
 	let liabilityRequests = 0;
 	const exposuresAtEffects: { reservedMicros: number; unbounded: number }[] =
 		[];
@@ -109,24 +145,79 @@ function fixture(
 		});
 	};
 	const officialEndpoint = official
-		? new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "")
+		? new URL(
+				(resource === "crypto"
+					? process.env.HOBO_ALCHEMY_KMS_EMULATOR
+					: process.env.HOBO_ALCHEMY_AWS_ENDPOINT) ?? "",
+			)
 		: undefined;
 	if (
 		officialEndpoint &&
-		(officialEndpoint.protocol !== "https:" ||
+		(officialEndpoint.protocol !==
+			(resource === "crypto" ? "http:" : "https:") ||
 			!["localhost", "127.0.0.1", "[::1]"].includes(officialEndpoint.hostname))
 	)
 		throw new Error("expected HTTPS loopback");
 	const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-	if (official && !caPath) throw new Error("AWS Emulator CA is required");
-	const ca = caPath && official ? readFileSync(caPath) : undefined;
+	if (official && resource !== "crypto" && !caPath)
+		throw new Error("AWS Emulator CA is required");
+	const ca =
+		caPath && official && resource !== "crypto"
+			? readFileSync(caPath)
+			: undefined;
 	const observedHttp = Layer.effect(
 		HttpClient.HttpClient,
 		Effect.map(
 			HttpClient.HttpClient,
 			HttpClient.tapRequest((req) =>
 				Effect.sync(() => {
-					if (req.method !== "GET" && req.method !== "HEAD") {
+					const action =
+						req.body._tag === "Uint8Array"
+							? new URLSearchParams(
+									new TextDecoder().decode(req.body.body),
+								).get("Action")
+							: null;
+					const target = req.headers["x-amz-target"] ?? action;
+					if (
+						req.method !== "GET" &&
+						req.method !== "HEAD" &&
+						![
+							"DynamoDB_20120810.DescribeTable",
+							"AWSCognitoIdentityProviderService.ListUserPools",
+							"AWSCognitoIdentityProviderService.DescribeUserPool",
+							"AWSCognitoIdentityProviderService.ListTagsForResource",
+							"ListTopics",
+							"GetTopicAttributes",
+							"ListTagsForResource",
+							"TrentService.ListKeys",
+							"TrentService.DescribeKey",
+							"TrentService.GetKeyPolicy",
+							"TrentService.GetKeyRotationStatus",
+							"TrentService.ListResourceTags",
+						].includes(target ?? "")
+					) {
+						mutationTargets.push(target ?? "");
+						mutationRequests.push(`${req.method} ${new URL(req.url).pathname}`);
+						if (target === "CreateTopic") {
+							if (req.body._tag !== "Uint8Array")
+								throw Error("expected topic request body");
+							const name = new URLSearchParams(
+								new TextDecoder().decode(req.body.body),
+							).get("Name");
+							if (!name) throw Error("topic name missing");
+							createdTopics.push(name);
+						}
+						if (
+							req.headers["x-amz-target"] === "DynamoDB_20120810.CreateTable"
+						) {
+							if (req.body._tag !== "Uint8Array")
+								throw Error("expected table request body");
+							const body: { TableName?: string } = JSON.parse(
+								new TextDecoder().decode(req.body.body),
+							);
+							if (!body.TableName) throw Error("table name missing");
+							createdTables.push(body.TableName);
+						}
 						recordEffect();
 					}
 				}),
@@ -167,20 +258,90 @@ function fixture(
 		),
 		fetchLayers,
 	);
+	const definition =
+		resource === "crypto"
+			? mapBindleToAlchemy(
+					withAwsKmsCryptography(
+						bindle("shop", (b) => ({
+							objects: b.crypto().allow("encrypt", "decrypt"),
+						})),
+						{ objects: true },
+					),
+					awsKmsCryptographyMappers(),
+					{ assessRequirements: () => ({ status: "supported" }) },
+				)
+			: resource === "websocket"
+				? mapBindleToAlchemy(
+						bindle("shop", (b) => ({
+							objects: b.websocket().with(sessionReplay({ enabled: false })),
+						})),
+						awsBindleMappers(),
+						{ assessRequirements: () => ({ status: "supported" }) },
+					)
+				: resource === "notify"
+					? mapBindleToAlchemy(
+							withAwsSnsNotification(
+								bindle("shop", (b) => ({ objects: b.notify().allow("send") })),
+								{ objects: true },
+							),
+							awsSnsNotificationMappers(),
+							{ assessRequirements: () => ({ status: "supported" }) },
+						)
+					: resource === "auth"
+						? mapBindleToAlchemy(
+								bindle("shop", (b) => ({ objects: b.auth() })),
+								awsBindleMappers(),
+								{ assessRequirements: () => ({ status: "supported" }) },
+							)
+						: resource === "queue"
+							? mapBindleToAlchemy(
+									withAwsDynamoDurableQueue(
+										bindle("shop", (b) => ({
+											objects: b.queue().allow("enqueue", "dequeue"),
+										})),
+										{ objects: true },
+									),
+									awsDynamoDurableQueueMappers(),
+									{ assessRequirements: () => ({ status: "supported" }) },
+								)
+							: mapBindleToAlchemy(
+									bindle("shop", (b) => ({ objects: b.bucket() })),
+									awsBindleMappers(),
+									{ assessRequirements: () => ({ status: "supported" }) },
+								);
 	const stack = Stack(
 		"Demo",
 		{
-			providers: Layer.effect(Providers, Provider.collection([Bucket])).pipe(
+			providers: Layer.effect(
+				Providers,
+				Provider.collection([Bucket, Table, UserPool, Topic, Api, Key]),
+			).pipe(
 				Layer.provideMerge(BucketProvider()),
+				Layer.provideMerge(TableProvider()),
+				Layer.provideMerge(UserPoolProvider()),
+				Layer.provideMerge(TopicProvider()),
+				Layer.provideMerge(ApiProvider()),
+				Layer.provideMerge(KeyProvider()),
 				Layer.provideMerge(awsLayers),
 			),
 			state: inMemoryState(),
 		},
-		mapBindleToAlchemy(
-			bindle("shop", (b) => ({ objects: b.bucket() })),
-			awsBindleMappers(),
-			{ assessRequirements: () => ({ status: "supported" }) },
-		).pipe(Effect.map(() => ({}))),
+		definition.pipe(
+			Effect.map((mapped) => {
+				if (resource === "notify") {
+					const topic = mapped.primary.objects;
+					if (!topic || topic.Type !== Topic.Type)
+						throw new Error("mapped SNS topic missing");
+					return { topicArn: (topic as Topic).topicArn };
+				}
+				if (resource !== "crypto") return {};
+				const key = mapped.primary.objects;
+				if (!key || key.Type !== Key.Type)
+					throw new Error("mapped KMS key missing");
+				const mappedKey = key as Key;
+				return { keyId: mappedKey.keyId, keyArn: mappedKey.keyArn };
+			}),
+		),
 	);
 
 	const authorityOptions: Parameters<
@@ -319,7 +480,18 @@ function fixture(
 			resources: [
 				{
 					resourceId: "objects",
-					resourceType: Bucket.Type,
+					resourceType:
+						resource === "crypto"
+							? Key.Type
+							: resource === "websocket"
+								? Api.Type
+								: resource === "notify"
+									? Topic.Type
+									: resource === "queue"
+										? Table.Type
+										: resource === "auth"
+											? UserPool.Type
+											: Bucket.Type,
 					providerId: "sandbox",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
@@ -355,6 +527,11 @@ function fixture(
 		reopenAuthority: () =>
 			createSqliteBudgetAdmissionAuthority(authorityOptions),
 		effects: () => effects,
+		mutationTargets: () => mutationTargets,
+		mutationRequests: () => mutationRequests,
+		createdTables: () => createdTables,
+		createdTopics: () => createdTopics,
+		awsLayers,
 		exposuresAtEffects: () => exposuresAtEffects,
 		liabilityRequests: () => liabilityRequests,
 		server,
@@ -362,6 +539,7 @@ function fixture(
 }
 
 const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
+const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
 
 describe("budget routing for an Alchemy AWS bucket", () => {
 	async function pricedSelection(f: ReturnType<typeof fixture>) {
@@ -418,6 +596,601 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 						),
 				).toBe(true);
 				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"admits a priced mapped queue before provisioning its DynamoDB table",
+		async () => {
+			const f = fixture(true, false, true, "queue");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+				const [tableName] = f.createdTables();
+				if (!tableName || f.createdTables().length !== 1)
+					throw Error("expected the admitted queue table");
+				const limits = {
+					nameBytes: 32,
+					payloadBytes: 64,
+					attributeCount: 2,
+					attributeBytes: 32,
+					batchSize: 2,
+					delayMs: 1000,
+					leaseMs: 100,
+					operationWindowMs: 10000,
+					deliveryAttempts: 2,
+					retainedMessages: 4,
+					retainedReceipts: 20,
+				};
+				const store = createAwsQueueAtomicStore({
+					grant: {
+						tableName,
+						accountId: "000000000000",
+						partition: "aws",
+						region: "us-east-1",
+						resourceEpoch: `sha256:${"a".repeat(64)}`,
+						grantEpoch: `sha256:${"b".repeat(64)}`,
+						allow: ["get", "set", "delete"],
+					},
+					verify: () => true,
+					layer: f.awsLayers,
+				});
+				const now = () => 1000;
+				const queue = createAtomicDurableQueue({ store, limits, now });
+				const host = createDurableQueueWitHost(queue, {
+					limits,
+					now,
+					authorize: () => true,
+					maxInFlight: 2,
+					timeoutMs: 5000,
+				});
+				expect(
+					await host.enqueue({
+						operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+						message: {
+							idempotencyKey: "job",
+							body: new Uint8Array([1, 2]),
+							attributes: [],
+						},
+					}),
+				).toMatchObject({ tag: "committed", val: { messageId: "m1" } });
+				expect(
+					await host.dequeue({
+						operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+						maxMessages: 1,
+						visibilityTimeoutMs: 10n,
+					}),
+				).toMatchObject({
+					tag: "committed",
+					val: [{ messageId: "m1", body: new Uint8Array([1, 2]) }],
+				});
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks an unpriced mapped queue before any AWS Emulator mutation",
+		async () => {
+			const f = fixture(false, false, true, "queue");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"reserves supplied pricing before creating a mapped Cognito pool",
+		async () => {
+			const f = fixture(true, false, true, "auth");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain(
+					"AWSCognitoIdentityProviderService.CreateUserPool",
+				);
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"denies a mapped Cognito pool without pricing or explicit unpriced policy",
+		async () => {
+			const f = fixture(false, false, true, "auth");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records unbounded exposure before an authorized unpriced Cognito pool",
+		async () => {
+			const f = fixture(false, true, true, "auth");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain(
+					"AWSCognitoIdentityProviderService.CreateUserPool",
+				);
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	moto(
+		"reserves supplied pricing before creating a mapped KMS key",
+		async () => {
+			const f = fixture(true, false, true, "crypto");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain("TrentService.CreateKey");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+				const { keyId, keyArn } = result.outputs;
+				if (!keyId || !keyArn) throw new Error("admitted KMS key missing");
+				const arn =
+					/^arn:(aws(?:-[a-z0-9]+)*):kms:([a-z0-9-]+):([0-9]{12}):key\/(.+)$/u.exec(
+						keyArn,
+					);
+				if (!arn || arn[4] !== keyId || !arn[1] || !arn[2] || !arn[3])
+					throw new Error("invalid admitted key ARN");
+				const crypto = createAwsKmsCryptography({
+					grant: {
+						keyId,
+						partition: arn[1],
+						region: arn[2],
+						accountId: arn[3],
+						resourceEpoch: DIGEST,
+						grantEpoch: DIGEST,
+						allow: ["encrypt", "decrypt"],
+					},
+					verify: () => true,
+					layer: f.awsLayers,
+				});
+				const appDefinition = bindle("shop", (b) => {
+					const objects = b.crypto().allow("encrypt", "decrypt");
+					return {
+						objects,
+						web: b
+							.web((context) => async () => {
+								const bound = awsHttpBindings(context).crypto("objects");
+								const encrypted = await bound.encrypt({
+									attemptId: "priced_encrypt_123",
+									data: new Uint8Array([7, 8]),
+								});
+								if (encrypted.status !== "completed")
+									return new Response(null, { status: 500 });
+								const decrypted = await bound.decrypt({
+									attemptId: "priced_decrypt_123",
+									data: encrypted.data,
+								});
+								if (decrypted.status !== "completed")
+									return new Response(null, { status: 500 });
+								return Response.json({ data: Array.from(decrypted.data) });
+							})
+							.with(sessionReplay({ enabled: false }))
+							.dependsOn(objects),
+					};
+				});
+				const app = defineAwsHttpSource({
+					bindle: withAwsKmsCryptography(appDefinition, { objects: true }),
+					applicationName: "web",
+					environment: { HOBO_RESOURCE_0: keyArn },
+					resolveStores: () => ({ objects: crypto }),
+					verifyBinding: (claim) =>
+						claim.kind === "crypto" && claim.grant.keyId === keyId,
+				});
+				const response = await app.fetch(new Request("https://app.test"));
+				expect(response.status).toBe(200);
+				expect(await response.json()).toEqual({ data: [7, 8] });
+				expect(f.mutationTargets()).toContain("TrentService.Encrypt");
+				expect(f.mutationTargets()).toContain("TrentService.Decrypt");
+				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	moto(
+		"denies a mapped KMS key without pricing or explicit unpriced policy",
+		async () => {
+			const f = fixture(false, false, true, "crypto");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	moto(
+		"records unbounded exposure before an authorized unpriced KMS key",
+		async () => {
+			const f = fixture(false, true, true, "crypto");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain("TrentService.CreateKey");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"reserves pricing before creating a mapped SNS notification topic",
+		async () => {
+			const f = fixture(true, false, true, "notify");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain("CreateTopic");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+				const [topicName] = f.createdTopics();
+				if (!topicName || f.createdTopics().length !== 1)
+					throw Error("admitted topic missing");
+				const topicArn = result.outputs.topicArn;
+				if (!topicArn) throw Error("admitted topic ARN missing");
+				expect(topicArn).toBe(
+					`arn:aws:sns:us-east-1:000000000000:${topicName}`,
+				);
+				const publisher = createAwsNotificationPublisher({
+					grant: {
+						topicName,
+						accountId: "000000000000",
+						partition: "aws",
+						region: "us-east-1",
+						resourceEpoch: DIGEST,
+						grantEpoch: DIGEST,
+					},
+					verify: () => true,
+					layer: f.awsLayers,
+				});
+				const appDefinition = bindle("shop", (b) => {
+					const objects = b.notify().allow("send");
+					return {
+						objects,
+						web: b
+							.web(
+								(context) => async () =>
+									Response.json(
+										await awsHttpBindings(context).notify("objects").send({
+											attemptId: "abcdefghijklmnop",
+											body: "priced notification",
+										}),
+									),
+							)
+							.with(sessionReplay({ enabled: false }))
+							.dependsOn(objects),
+					};
+				});
+				const app = defineAwsHttpSource({
+					bindle: withAwsSnsNotification(appDefinition, { objects: true }),
+					applicationName: "web",
+					environment: { HOBO_RESOURCE_0: topicArn },
+					resolveStores: () => ({ objects: publisher }),
+					verifyBinding: (claim) =>
+						claim.kind === "notify" && claim.grant.topicName === topicName,
+				});
+				expect(
+					await (await app.fetch(new Request("https://app.test"))).json(),
+				).toMatchObject({ status: "accepted" });
+				expect(f.mutationTargets()).toContain("Publish");
+				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks an unpriced notification topic without explicit authorization",
+		async () => {
+			const f = fixture(false, false, true, "notify");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records unbounded exposure before an authorized unpriced notification topic",
+		async () => {
+			const f = fixture(false, true, true, "notify");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain("CreateTopic");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"reserves pricing before creating a mapped WebSocket API",
+		async () => {
+			const f = fixture(true, false, true, "websocket");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationRequests()).toContain("POST /v2/apis");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks an unpriced WebSocket API without explicit authorization",
+		async () => {
+			const f = fixture(false, false, true, "websocket");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records unbounded exposure before an authorized unpriced WebSocket API",
+		async () => {
+			const f = fixture(false, true, true, "websocket");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.mutationRequests()).toContain("POST /v2/apis");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records unbounded exposure before an explicitly authorized unpriced queue apply",
+		async () => {
+			const f = fixture(false, true, true, "queue");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
 			} finally {
 				f.authority.close();
 				f.routeAuthority.close();

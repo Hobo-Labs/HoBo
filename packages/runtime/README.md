@@ -742,3 +742,126 @@ caller must persist across restarts.
 The durable messaging boundary captures its array mapping intrinsic before
 processing Bindle graphs and provider results. Later changes to
 `Array.prototype.map` cannot change the grants or mapped message data.
+
+`createDurableQueueWitHost` in `@hobo/runtime/durable-queue-host` exposes the
+asynchronous queue component interface around a `DurableQueue` provider. It
+checks and copies component requests and provider responses, authorizes dispatch
+and disclosure, and reports an uncertain outcome when a call times out, access
+is denied, or a response cannot be trusted. Work that outlives a timeout keeps
+its per-host capacity slot until it settles; a repeated in-flight operation is
+not dispatched again by that host. Deadline observation and the in-flight guard
+use captured intrinsics; result variants have no inherited `then` property. The
+provider must durably bind operation IDs to exact requests, fence leases, and
+supply idempotent replay across hosts and
+restarts. The host creator must authenticate and scope the queue binding, attest
+the limits, supply a trusted clock and authorization callback, and bound the
+number of host instances. A synchronous blocked callback cannot be interrupted
+by the deadline. The bounded queue model describes a single-dispatch abstraction;
+it does not prove this host or the provider's replay and durability assumptions.
+The host does not itself implement or map a cloud queue.
+
+The atomic queue transition function records bounded operation receipts, message
+idempotency, lease generations, and explicit capacity, identifier exhaustion and
+delivery exhaustion outcomes. Exhausted messages remain retained until a trusted
+owner redrives them. There is no dead-letter operation, so a finite queue can
+require operator reconciliation.
+
+`createAtomicDurableQueue` from `@hobo/runtime/atomic-durable-queue` connects the
+transition function to an injected atomic store. The store must provide durable,
+linearizable reads and compare-and-swap over one exclusively owned, epoch-fenced
+record. The provider reconstructs state from a versioned log, checks its revision
+and declared limits, and returns unknown on an ambiguous write. Factory-backed
+inspection identifies the exact store and captured limits for host binding; it
+does not authenticate the storage service or prove its semantics. All writers
+must use the same monotonic clock. The log allows at most 512 state-changing operations
+between checkpoints and 256 KiB for the entire record, including its checkpoint.
+New operations return unknown when either bound is reached.
+
+A trusted owner may call `compact()` to atomically checkpoint messages, lease
+counters and unexpired receipts and prune expired receipts. It returns
+`compacted`, `empty` or `unknown`; an unknown compaction may have committed and
+may be retried. Compaction consumes storage reads and writes and is not exposed
+through the component queue interface. It does not reclaim retained messages, and
+may itself return unknown if the checkpoint does not fit. The owner must authorize
+compaction, fence old writers and preserve the record across restarts; deleting it
+destroys receipts and idempotency history. The checkpoint codec checks structure,
+limits, identities, lease references and delivery content, but cannot prove the
+history of an externally forged record. The log version must change when replay
+semantics change.
+
+The queue runtime exports request snapshot helpers so hosts can copy and validate
+a complete operation before invoking authorization callbacks. Factory inspection
+identifies the exact store and captured limits; the host must still authenticate
+that store and its authority.
+
+Queue checkpoints accept strictly increasing message identities with gaps, so a
+future authorized reclamation can preserve the monotonic next identity. Live
+receipts must still refer to a retained message.
+
+A trusted owner can call `reclaimCompleted()` to remove completed messages once
+all unexpired committed receipts that reference them have expired. It atomically
+checkpoints the survivors with a revision fence; an `unknown` response may have
+committed and can be retried. Reclamation ends message-key deduplication for each
+removed message, so a later enqueue with the same key creates a new message and
+the owner must choose its retention window accordingly. Active and exhausted
+messages are never reclaimed by this operation. This does not provide a
+dead-letter operation.
+
+A trusted owner can call `redriveExhausted({ operation, messageId })` after the
+last lease and all live committed receipts for the message expire. It requeues
+the same message and key, resets its delivery attempt count, and keeps the lease
+sequence monotonic. The operation ID must be persisted and reused after an
+unknown response; a replay returns its recorded result without redriving again.
+A rejected operation is final for that ID: use a new ID after resolving the
+reason for rejection. The operation does not move data to a dead-letter queue.
+
+A trusted owner can call `inspectExhausted()` to obtain at most `batchSize`
+exhausted messages whose final lease has expired, including copied payloads and
+attributes. `nextPage` contains the message-ID cursor, revision, and observation
+time; pass it to the next inspection to continue the same snapshot. The queue
+returns `changed` if the revision differs, so restart the scan. Lease expiry
+between pages does not change the observation time; start a new scan to include
+messages that became eligible later. The returned revision and observation
+time describe a snapshot, which can become stale immediately. Inspection reads
+the store twice to recheck authorization and revision before disclosure. Hosts must
+revalidate and fence ownership before acting, protect payloads, and use an
+idempotent destination when exporting data. The component queue does not expose
+this inspection API.
+
+After an owner has independently confirmed a durable external dead-letter export,
+it can call `confirmExhaustedExport({ operation, messageId, expectedRevision,
+exportReceipt })` with the inspection revision and a bounded destination receipt.
+The queue records that receipt and marks the exhausted message completed using a
+conditional write and verifies the historical revision when replaying the log.
+It does not send or verify the external export: the trusted
+host must authenticate the receipt, ensure destination durability and idempotency,
+and reconcile unknown sink and queue outcomes. A stale inspection or uncertain
+queue write returns `unknown` with the same operation ID. Retry the same request
+first; if the queue changed, inspect again and reconcile the sink before issuing
+a new operation. Completed-message reclamation is separate and waits for live
+receipts to expire.
+
+`@hobo/runtime/durable-topic-reducer` exposes the bounded topic state
+transitions independently of a hosting provider. It does not persist state,
+serialize concurrent transitions, issue operation receipts, authenticate a
+caller or provide a messaging transport; a host must supply those guarantees.
+
+`@hobo/runtime/durable-topic-journal` provides a SQLite receipt journal for
+the reducer. The supplied database must serialize isolated transactions and
+atomically commit state and receipts, and the host must enforce ownership,
+authorization, clock and semantic identity. An unknown outcome requires
+reconciliation using the same operation identity before its original expiry.
+An `expired` result does not establish whether an earlier attempt committed.
+If authorization is revoked after commit, the journal withholds the receipt;
+an authorized owner can reconcile it before the original expiry.
+
+The bounded topic and declared-topic models live alongside the provider-neutral
+runtime. They assume transactional persistence, a truthful clock, ownership and
+authorization; they do not prove the implementation or those host guarantees.
+
+The bounded `TopicJournal` model covers retries, authorization at start and
+disclosure, digest changes, expiry, and unknown results before and after an
+effect. It explores at most three attempts for one operation and assumes atomic
+transactions and truthful host authorization. Its start step abstracts an
+authorized operation after the transaction clock check; it does not prove the
+code or provider behavior.
