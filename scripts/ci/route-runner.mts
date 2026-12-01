@@ -1323,16 +1323,18 @@ export function ledgerObservation(
 	if (ledger.month !== utcMonth(nowMs))
 		throw new Error(`the provider ledger is for ${ledger.month}`);
 	const entry = ledger.labels[candidate.label];
+	if (entry === undefined)
+		throw new Error(`the provider ledger does not count ${candidate.label}`);
 	const reserve =
 		(candidate.concurrency ?? DEFAULT_INTEGRATION_CONCURRENCY) *
 		LEDGER_RESERVE_MINUTES_PER_SLOT;
 	return {
 		minutesRemaining: Math.max(
 			0,
-			candidate.includedMinutesPerMonth - (entry?.minutes ?? 0) - reserve,
+			candidate.includedMinutesPerMonth - entry.minutes - reserve,
 		),
 		observedAtMs: ledger.observedAtMs,
-		lastPickupAtMs: entry?.lastPickupAtMs,
+		lastPickupAtMs: entry.lastPickupAtMs,
 	};
 }
 

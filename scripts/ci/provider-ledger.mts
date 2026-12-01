@@ -21,10 +21,14 @@ import {
 
 export const MAX_RUNS_PER_SCAN = 400;
 export const MAX_JOB_PAGES_PER_RUN = 5;
+export const SCAN_WINDOW_MS = 60 * 60 * 1000;
+export const MAX_RUNS_PER_WINDOW = 1000;
 
 export type LedgerState = Readonly<{
 	month: string;
+	cursorCreatedAtMs: number;
 	cursorRunId: number;
+	openRunIds: readonly number[];
 	settled: Readonly<Record<string, number>>;
 	lastPickupAtMs: Readonly<Record<string, number>>;
 }>;
@@ -35,7 +39,11 @@ export type LedgerScan = Readonly<{
 	minutes: Readonly<Record<string, number>>;
 }>;
 
-type ListedRun = Readonly<{ id: number; completed: boolean }>;
+type ListedRun = Readonly<{
+	id: number;
+	createdAtMs: number;
+	completed: boolean;
+}>;
 
 const list = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
@@ -58,15 +66,28 @@ export function ledgerState(
 	const month = utcMonth(nowMs);
 	const body = asObject(parseJson(text ?? ""));
 	const cursor = asObject(body?.cursor);
+	const monthStartMs = Date.parse(`${month}-01T00:00:00Z`);
+	const createdAtMs = whole(cursor?.createdAtMs);
 	if (
 		!parseProviderLedger(text ?? "") ||
 		asText(body?.month) !== month ||
-		whole(cursor?.runId) === undefined
+		whole(cursor?.runId) === undefined ||
+		createdAtMs === undefined ||
+		createdAtMs < monthStartMs
 	)
-		return { month, cursorRunId: 0, settled: {}, lastPickupAtMs: {} };
+		return {
+			month,
+			cursorCreatedAtMs: monthStartMs,
+			cursorRunId: 0,
+			openRunIds: [],
+			settled: {},
+			lastPickupAtMs: {},
+		};
 	return {
 		month,
+		cursorCreatedAtMs: createdAtMs,
 		cursorRunId: whole(cursor?.runId) ?? 0,
+		openRunIds: list(cursor?.openRunIds).flatMap((id) => whole(id) ?? []),
 		settled: counts(cursor?.settled),
 		lastPickupAtMs: counts(cursor?.lastPickupAtMs),
 	};
@@ -88,31 +109,37 @@ export function jobMinutes(
 	return Math.max(1, Math.ceil(Math.max(0, endMs - startedAtMs) / 60_000));
 }
 
-async function runsAbove(
+const after = (run: ListedRun, state: LedgerState) =>
+	run.createdAtMs > state.cursorCreatedAtMs ||
+	(run.createdAtMs === state.cursorCreatedAtMs && run.id > state.cursorRunId);
+
+async function runsInWindow(
 	read: QueueReader,
 	repository: string,
-	month: string,
-	cursorRunId: number,
-): Promise<ListedRun[]> {
+	fromMs: number,
+	toMs: number,
+): Promise<ListedRun[] | undefined> {
+	const range = `${new Date(fromMs).toISOString()}..${new Date(toMs - 1000).toISOString()}`;
 	const runs: ListedRun[] = [];
-	for (let page = 1; ; page++) {
+	for (let page = 1; page <= MAX_RUNS_PER_WINDOW / 100; page++) {
 		const body = asObject(
 			await read(
-				`/repos/${repository}/actions/runs?created=%3E%3D${month}-01&per_page=100&page=${page}`,
+				`/repos/${repository}/actions/runs?created=${encodeURIComponent(range)}&per_page=100&page=${page}`,
 			),
 		);
+		if ((whole(body?.total_count) ?? 0) > MAX_RUNS_PER_WINDOW) return undefined;
 		const entries = list(body?.workflow_runs).flatMap((entry) => {
 			const run = asObject(entry);
 			const id = whole(run?.id);
-			return id === undefined
+			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+			return id === undefined || Number.isNaN(createdAtMs)
 				? []
-				: [{ id, completed: asText(run?.status) === "completed" }];
+				: [{ id, createdAtMs, completed: asText(run?.status) === "completed" }];
 		});
-		runs.push(...entries.filter((run) => run.id > cursorRunId));
-		if (entries.length < 100 || entries.some((run) => run.id <= cursorRunId))
-			break;
+		runs.push(...entries);
+		if (entries.length < 100) break;
 	}
-	return runs.sort((left, right) => left.id - right.id);
+	return runs;
 }
 
 export async function scanProviderLedger(input: {
@@ -127,22 +154,14 @@ export async function scanProviderLedger(input: {
 	const settled = { ...start.settled };
 	const lastPickupAtMs = { ...start.lastPickupAtMs };
 	const pending: Record<string, number> = {};
-	const runs = await runsAbove(
-		input.read,
-		input.repository,
-		start.month,
-		start.cursorRunId,
-	);
 	const budget = input.maxRuns ?? MAX_RUNS_PER_SCAN;
-	let cursorRunId = start.cursorRunId;
-	let contiguous = true;
-	for (const run of runs.slice(0, budget)) {
+	const readJobs = async (runId: number) => {
 		const perRun: Record<string, number> = {};
 		for (let page = 1; page <= MAX_JOB_PAGES_PER_RUN; page++) {
 			const jobs = list(
 				asObject(
 					await input.read(
-						`/repos/${input.repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100&page=${page}`,
+						`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=all&per_page=100&page=${page}`,
 					),
 				)?.jobs,
 			);
@@ -151,28 +170,87 @@ export async function scanProviderLedger(input: {
 					const minutes = jobMinutes(job, label, input.nowMs);
 					if (minutes === undefined) continue;
 					perRun[label] = (perRun[label] ?? 0) + minutes;
-					const startedAtMs = Date.parse(
-						asText(asObject(job)?.started_at) ?? "",
-					);
 					lastPickupAtMs[label] = Math.max(
 						lastPickupAtMs[label] ?? 0,
-						startedAtMs,
+						Date.parse(asText(asObject(job)?.started_at) ?? ""),
 					);
 				}
 			if (jobs.length < 100) break;
 		}
-		contiguous &&= run.completed;
-		const into = contiguous ? settled : pending;
+		return perRun;
+	};
+	const add = (
+		into: Record<string, number>,
+		perRun: Record<string, number>,
+	) => {
 		for (const [label, minutes] of Object.entries(perRun))
 			into[label] = (into[label] ?? 0) + minutes;
-		if (contiguous) cursorRunId = run.id;
+	};
+	const openRunIds: number[] = [];
+	const settle = async (run: Readonly<{ id: number; completed: boolean }>) => {
+		const perRun = await readJobs(run.id);
+		if (run.completed) add(settled, perRun);
+		else {
+			add(pending, perRun);
+			openRunIds.push(run.id);
+		}
+	};
+	let reads = 0;
+	let complete = true;
+	for (const id of start.openRunIds) {
+		const run = asObject(
+			await input.read(`/repos/${input.repository}/actions/runs/${id}`),
+		);
+		await settle({ id, completed: asText(run?.status) === "completed" });
+		reads += 1;
+	}
+	let cursorCreatedAtMs = start.cursorCreatedAtMs;
+	let cursorRunId = start.cursorRunId;
+	scan: for (
+		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
+		fromMs <= input.nowMs;
+		fromMs += SCAN_WINDOW_MS
+	) {
+		const window = await runsInWindow(
+			input.read,
+			input.repository,
+			fromMs,
+			fromMs + SCAN_WINDOW_MS,
+		);
+		if (window === undefined) {
+			complete = false;
+			break;
+		}
+		const fresh = window
+			.filter((run) => after(run, start))
+			.sort(
+				(left, right) =>
+					left.createdAtMs - right.createdAtMs || left.id - right.id,
+			);
+		for (const run of fresh) {
+			if (reads >= budget) {
+				complete = false;
+				break scan;
+			}
+			await settle(run);
+			reads += 1;
+			cursorCreatedAtMs = run.createdAtMs;
+			cursorRunId = run.id;
+		}
 	}
 	const minutes: Record<string, number> = {};
 	for (const label of input.labels)
 		minutes[label] = (settled[label] ?? 0) + (pending[label] ?? 0);
 	return {
-		state: { month: start.month, cursorRunId, settled, lastPickupAtMs },
-		complete: runs.length <= budget,
+		state: {
+			month: start.month,
+			cursorCreatedAtMs,
+			cursorRunId,
+			openRunIds,
+			settled,
+			lastPickupAtMs,
+		},
+		complete,
 		minutes,
 	};
 }
@@ -192,7 +270,9 @@ export function ledgerMessage(scan: LedgerScan, nowMs: number): string {
 		observedAtMs: scan.complete ? nowMs : 0,
 		labels,
 		cursor: {
+			createdAtMs: scan.state.cursorCreatedAtMs,
 			runId: scan.state.cursorRunId,
+			openRunIds: scan.state.openRunIds,
 			settled: scan.state.settled,
 			lastPickupAtMs: scan.state.lastPickupAtMs,
 		},

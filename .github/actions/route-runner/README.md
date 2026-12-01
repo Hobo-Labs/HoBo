@@ -65,9 +65,12 @@ read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
-ledger is for this month and less than three hours old. A ledger that has not
-caught up with the month's runs is written with `observedAtMs: 0`, which reads
-as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
+ledger is for this month and less than three hours old. The scan lists runs in
+one-hour windows from its cursor, counts each run once when it finishes (runs
+still in progress are counted up to now and kept as open run ids), and treats a
+label it has not counted as unknown, not unused. A ledger that has not caught
+up with the month's runs, or found a window with more than the 1,000 runs
+GitHub will list, is written with `observedAtMs: 0`, which reads as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
 has no included minutes) has no evidence and is refused.
 
 Integrations are on-demand: their capacity is `maxConcurrency` (default 2)

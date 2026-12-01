@@ -144,6 +144,16 @@ describe("provider ledger", () => {
 		);
 	});
 
+	it("refuses a label the ledger has not counted", () => {
+		assert.throws(() =>
+			ledgerObservation(
+				byProvider("depot"),
+				{ month: "2026-12", observedAtMs: NOW, labels: {} },
+				NOW,
+			),
+		);
+	});
+
 	it("subtracts used minutes and a reserve per concurrent slot", () => {
 		const depot = byProvider("depot");
 		const observation = ledgerObservation(
@@ -193,35 +203,44 @@ describe("provider ledger", () => {
 		);
 	});
 
-	it("advances its cursor only over finished runs and restarts each month", async () => {
-		const pages = {
-			runs: {
-				workflow_runs: [
-					{ id: 12, status: "completed" },
-					{ id: 11, status: "in_progress" },
-					{ id: 10, status: "completed" },
-					{ id: 9, status: "completed" },
-				],
-			},
-			"9": {
-				jobs: [job(DEPOT, "2026-12-15T09:00:00Z", "2026-12-15T09:05:00Z")],
-			},
-			"10": {
-				jobs: [job(DEPOT, "2026-12-15T10:00:00Z", "2026-12-15T10:10:00Z")],
-			},
-			"11": { jobs: [job(DEPOT, "2026-12-15T11:50:00Z")] },
-			"12": {
-				jobs: [job(BLACKSMITH, "2026-12-15T11:00:00Z", "2026-12-15T11:04:00Z")],
-			},
+	it("counts each run once, keeps open runs open, and lists runs in hour windows", async () => {
+		const run = (id: number, createdAt: string, status: string) => ({
+			id,
+			created_at: createdAt,
+			status,
+		});
+		const listed = [
+			run(9, "2026-12-15T09:00:00Z", "completed"),
+			run(10, "2026-12-15T10:00:00Z", "completed"),
+			run(11, "2026-12-15T11:40:00Z", "in_progress"),
+			run(12, "2026-12-15T11:45:00Z", "completed"),
+		];
+		const jobsOf = {
+			"9": [job(DEPOT, "2026-12-15T09:00:00Z", "2026-12-15T09:05:00Z")],
+			"10": [job(DEPOT, "2026-12-15T10:00:00Z", "2026-12-15T10:10:00Z")],
+			"11": [job(DEPOT, "2026-12-15T11:50:00Z")],
+			"12": [job(BLACKSMITH, "2026-12-15T11:46:00Z", "2026-12-15T11:50:00Z")],
 		} satisfies Record<string, JsonValue>;
+		const asked: string[] = [];
 		const read = async (path: string): Promise<JsonValue> => {
-			if (path.includes("/actions/runs?")) return pages.runs;
-			const id = /runs\/(\d+)\/jobs/u.exec(path)?.[1] ?? "";
-			return (
-				Object.entries(pages).find(([key]) => key === id)?.[1] ?? {
-					jobs: [],
-				}
-			);
+			asked.push(path);
+			const range = /created=([^&]+)/u.exec(path)?.[1];
+			if (range !== undefined) {
+				const [from = "", to = ""] = decodeURIComponent(range).split("..");
+				const inside = listed.filter(
+					(entry) =>
+						Date.parse(entry.created_at) >= Date.parse(from) &&
+						Date.parse(entry.created_at) <= Date.parse(to),
+				);
+				return { total_count: inside.length, workflow_runs: inside };
+			}
+			const id = /runs\/(\d+)\/jobs/u.exec(path)?.[1];
+			if (id !== undefined)
+				return {
+					jobs: Object.entries(jobsOf).find(([key]) => key === id)?.[1] ?? [],
+				};
+			const detail = /runs\/(\d+)$/u.exec(path)?.[1];
+			return { id: Number(detail), status: "completed" };
 		};
 		const previous = JSON.stringify({
 			v: 1,
@@ -229,7 +248,13 @@ describe("provider ledger", () => {
 			month: "2026-12",
 			observedAtMs: NOW - 3_600_000,
 			labels: {},
-			cursor: { runId: 8, settled: { [DEPOT]: 7 }, lastPickupAtMs: {} },
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T08:30:00Z"),
+				runId: 8,
+				openRunIds: [],
+				settled: { [DEPOT]: 7 },
+				lastPickupAtMs: {},
+			},
 		});
 		const scan = await scanProviderLedger({
 			read,
@@ -239,18 +264,29 @@ describe("provider ledger", () => {
 			nowMs: NOW,
 		});
 		assert.equal(scan.complete, true);
-		assert.equal(scan.state.cursorRunId, 10);
-		assert.deepEqual(scan.state.settled, { [DEPOT]: 22 });
+		assert.equal(scan.state.cursorRunId, 12);
+		assert.deepEqual(scan.state.openRunIds, [11]);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 22, [BLACKSMITH]: 4 });
 		assert.deepEqual(scan.minutes, { [BLACKSMITH]: 4, [DEPOT]: 32 });
-		const written = JSON.parse(ledgerMessage(scan, NOW));
-		assert.equal(written.observedAtMs, NOW);
+		assert.ok(
+			asked
+				.filter((path) => path.includes("created="))
+				.every((path) => !path.includes("%3E%3D")),
+		);
 		assert.deepEqual(
 			parseProviderLedger(ledgerMessage(scan, NOW))?.labels[DEPOT],
-			{
-				minutes: 32,
-				lastPickupAtMs: Date.parse("2026-12-15T11:50:00Z"),
-			},
+			{ minutes: 32, lastPickupAtMs: Date.parse("2026-12-15T11:50:00Z") },
 		);
+		const next = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [BLACKSMITH, DEPOT],
+			previous: ledgerMessage(scan, NOW),
+			nowMs: NOW + 600_000,
+		});
+		assert.deepEqual(next.state.openRunIds, []);
+		assert.deepEqual(next.state.settled, { [DEPOT]: 42, [BLACKSMITH]: 4 });
+		assert.equal(next.state.cursorRunId, 12);
 		assert.equal(
 			ledgerState(previous, Date.parse("2027-01-01T00:30:00Z")).cursorRunId,
 			0,
@@ -265,6 +301,17 @@ describe("provider ledger", () => {
 		});
 		assert.equal(partial.complete, false);
 		assert.equal(JSON.parse(ledgerMessage(partial, NOW)).observedAtMs, 0);
+		const crowded = await scanProviderLedger({
+			read: async (path) =>
+				path.includes("created=")
+					? { total_count: 1001, workflow_runs: [] }
+					: { jobs: [] },
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(crowded.complete, false);
 	});
 });
 
