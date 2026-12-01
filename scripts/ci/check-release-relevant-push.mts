@@ -19,6 +19,7 @@ function git(cwd: string, args: readonly string[]) {
 		cwd,
 		encoding: "utf8",
 		env: { ...process.env, LC_ALL: "C" },
+		maxBuffer: 256 * 1024 * 1024,
 	});
 }
 
