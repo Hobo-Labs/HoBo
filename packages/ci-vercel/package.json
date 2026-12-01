@@ -54,6 +54,6 @@
     "ci:local": "node dist/turbo-ci-cli.js",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "lint": "biome check .",
-    "test": "node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run"
+    "test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run"
   }
 }
