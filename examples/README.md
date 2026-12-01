@@ -43,7 +43,7 @@ The static site never provisions a remote provider directly. The
 ships with the Pages deploy; `scripts/deploy-site.mts` refuses to publish
 without it, and `examples:verify-dist` drives the built artifact end-to-end
 before every publish). Webernetes/Lakebed stations provision through the
-optional local bridge (`?bridge=`); Cloudflare, Netlify, and Vercel report a
+optional local bridge (`?bridge=`); Cloudflare and Netlify report a
 precise executor/bridge requirement until a trusted bootstrap path exists —
 per-target failures skip with remediation and never abort the pool. No token,
 claim URL, or account-level credential belongs in app metadata, generated

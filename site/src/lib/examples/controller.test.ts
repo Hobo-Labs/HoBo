@@ -60,7 +60,7 @@ describe("Examples Home Station", () => {
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
 		expect(targetPackCanHostNow("lakebed")).toBe(true);
 		expect(targetPackCanHostNow("netlify")).toBe(true);
-		expect(targetPackCanHostNow("vercel")).toBe(false);
+		expect(() => targetPackCanHostNow("vercel")).toThrow(/Unknown Environment Station target/);
 
 		const multi = resolveStationDeployPlan(
 			yards,
@@ -146,7 +146,7 @@ describe("Examples Home Station", () => {
 		);
 	});
 
-	it("selects only Yard-allowed candidates and refuses unavailable anonymous Vercel hosting", async () => {
+	it("selects only Yard-allowed candidates with a working anonymous temporary deploy", async () => {
 		const catalog = await loadExamplesCatalog();
 		const hello = catalog.find(({ id }) => id === "hello-world")!;
 		const saas = catalog.find(({ id }) => id === "opensaas")!;
@@ -157,7 +157,6 @@ describe("Examples Home Station", () => {
 				"cloudflare",
 				"lakebed",
 				"netlify",
-				"vercel",
 				"webernetes",
 			].sort(),
 		);
@@ -169,11 +168,13 @@ describe("Examples Home Station", () => {
 			"yard:webernetes",
 			"yard:lakebed",
 			"yard:cloudflare",
-			"yard:vercel",
 		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
-		expect(targetPackCanHostNow("vercel")).toBe(false);
- expect(resolveExampleDeployPlan(hello).skipped).toContainEqual(expect.objectContaining({target:expect.objectContaining({id:"vercel"}),reason:"cannot-host"}));
+		expect(
+			resolveExampleDeployPlan(hello).skipped.filter(
+				({ reason }) => reason === "cannot-host",
+			),
+		).toEqual([]);
 	});
 
 	it("loads yard deploy surfaces for Pool Code", async () => {
@@ -183,7 +184,8 @@ describe("Examples Home Station", () => {
 			"examples/try-site/yards/cloudflare.deploy.ts",
 		);
 		expect(byId.railway).toBeUndefined();
-		expect(byId.vercel?.source).toContain("@hobo/provider-vercel");
+		expect(byId.vercel).toBeUndefined();
+		expect(byId.netlify?.source).toContain("@hobo/provider-netlify");
 		expect(byId.cloudflare?.source).not.toMatch(/\bcli\s*:/);
 		expect(byId.cloudflare?.source).toContain("@hobo/provider-cloudflare");
 		expect(byId["browser-wasm"]?.source).toContain("browserWasm");
@@ -205,8 +207,8 @@ describe("Examples Home Station", () => {
 		expect(yardSelectionSummary(options, both)).toBe("Local · 2 stations");
 		expect(toggleYardUiOption(both, local!).size).toBe(0);
 		const allIds = new Set(allYardUiTargetIds(options));
-		expect(allIds.size).toBe(6);
-		expect(yardSelectionSummary(options, allIds)).toBe("All · 6 stations");
+		expect(allIds.size).toBe(5);
+		expect(yardSelectionSummary(options, allIds)).toBe("All · 5 stations");
 		expect(allYardUiTargetIds(options)).toEqual(
 			expect.arrayContaining(["browser-wasm", "webernetes", "cloudflare"]),
 		);
@@ -314,9 +316,9 @@ describe("Examples Home Station", () => {
 	it("treats partial Pool provision as success, zero stations as failure", async () => {
 		const { poolDeployOutcome } = await import("./controller.js");
 		expect(poolDeployOutcome(1, []).state).toBe("stations-ready");
-		const partial = poolDeployOutcome(1, ["cloudflare", "vercel"]);
+		const partial = poolDeployOutcome(1, ["cloudflare", "netlify"]);
 		expect(partial.state).toBe("stations-ready");
-		expect(partial.line).toContain("cloudflare, vercel");
+		expect(partial.line).toContain("cloudflare, netlify");
 		const failed = poolDeployOutcome(0, ["cloudflare"]);
 		expect(failed.state).toBe("failed");
 		expect(failed.line).toContain("no Environment Stations");
