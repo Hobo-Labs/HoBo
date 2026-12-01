@@ -38,6 +38,16 @@ jobs:
     steps:
       - run: "true"
 
+  agent37-fleet:
+    name: hobo-agent37 picks a job up
+    runs-on: hobo-agent37
+    concurrency:
+      group: fleet-probe-hobo-agent37
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
   local-box-enrolled:
     name: local box enrolled
     runs-on: ubuntu-24.04
