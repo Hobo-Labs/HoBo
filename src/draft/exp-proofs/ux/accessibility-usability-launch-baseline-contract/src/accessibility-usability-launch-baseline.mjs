@@ -188,7 +188,7 @@ export const ACCESSIBILITY_USABILITY_BASELINE = {
   ],
   dependencies: [
     {
-      source: "docs/design/workspace-onboarding-ux.md",
+      source: "https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35",
       reason: "Names onboarding surfaces and explicitly scopes accessibility audit output out of workspace M0.",
     },
     {
@@ -200,7 +200,7 @@ export const ACCESSIBILITY_USABILITY_BASELINE = {
       reason: "Routes usability beta feedback to Product UX and launch cutline owners.",
     },
     {
-      source: "docs/design/pre-launch-outcome-contract.md",
+      source: "https://linear.app/quickdeploy-ai/document/pre-launch-outcome-contract-and-value-baseline-archived-fd0978d0f203",
       reason: "Maps launch evidence into plan/diff, go/no-go, telemetry, support, and release-note surfaces.",
     },
     {

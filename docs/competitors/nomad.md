@@ -77,7 +77,7 @@ primitives, which is why it fits estates Kubernetes does not.
 | `runtime-portability` | Multiple task drivers, so the same scheduler covers heterogeneous workloads |
 | `reconciliation` | Allocation lifecycle and rescheduling |
 
-[`lineage.md`](../design/lineage.md) records Nomad as a **pillar, pivoted**: the heterogeneous
+[`lineage.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/lineage.md) records Nomad as a **pillar, pivoted**: the heterogeneous
 scheduling and federation intent are taken, realized through the wasmCloud lattice and the
 Junction/Yard/Camp hierarchy rather than through a Nomad cluster.
 
@@ -251,7 +251,7 @@ nomad-pack destroy prometheus
 
 | Nomad feature                     | HoBo equivalent                                                          | Status | HoBo doc                                                                                            |
 | --------------------------------- | ------------------------------------------------------------------------ | ------ | --------------------------------------------------------------------------------------------------- |
-| Constraints/affinities/spread     | Context-matching selects Resource Definitions; ADR-0108 covers substrate scheduler hints; the planner now ships a HoBo-native placement-criteria vocabulary (property selectors, affinity/anti-affinity, spread, pickN — `packages/cloud/src/planner/placement.ts`, 0017 E19) | ✅     | [25](../design/platform-engineering.md#plan-25), [iteration hook](../design/platform-engineering.md#node-placement-and-system-workloads-iteration-hooks) |
+| Constraints/affinities/spread     | Context-matching selects Resource Definitions; ADR-0108 covers substrate scheduler hints; the planner now ships a HoBo-native placement-criteria vocabulary (property selectors, affinity/anti-affinity, spread, pickN — `packages/cloud/src/planner/placement.ts`) | ✅     | [25](../design/platform-engineering.md#plan-25), [iteration hook](../design/platform-engineering.md#node-placement-and-system-workloads-iteration-hooks) |
 | Rolling update/canary/auto-revert | Deployment events, progressive delivery gates, rollback/replay           | ✅     | [05](../design/reliability-observability-cost.md#plan-05), [11](../design/data-plane.md#plan-11)    |
 | Service checks + drain lifecycle  | Endpoint Monitor/SRE operators + health projections + policy-gated drain | ➕     | [40](../design/operators-sre.md#plan-40), [05](../design/reliability-observability-cost.md#plan-05) |
 | ACLs/namespaces                   | Project/Yard/Camp RBAC and policy                                        | ✅     | [12](../design/security-networking.md#plan-12)                                                      |
@@ -322,7 +322,7 @@ nomad-pack destroy prometheus
 
 ## Better-together / integration posture
 
-- **Borrow** — recorded in [`lineage.md`](../design/lineage.md): heterogeneous scheduling and
+- **Borrow** — recorded in [`lineage.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/lineage.md): heterogeneous scheduling and
   federation intent. Worth adding explicitly — **constraint / affinity / spread as a declarative
   placement vocabulary** is a well-designed language for expressing placement preferences, and HoBo's
   matching inputs would benefit from being that legible.
@@ -347,7 +347,7 @@ nomad-pack destroy prometheus
 
 - [Nomad documentation](https://developer.hashicorp.com/nomad/docs) — jobspec, task drivers, scheduling, constraints, federation, Nomad Pack
 - [hashicorp/nomad](https://github.com/hashicorp/nomad) — source and current licence
-- HoBo-side: [`design/lineage.md`](../design/lineage.md) records Nomad as a pivoted pillar
+- HoBo-side: [`design/lineage.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/lineage.md) records Nomad as a pivoted pillar
 
 This capture predates the research contract and was restructured to it on 2026-08-20 with its
 original research preserved. Current licence terms and post-acquisition roadmap were not

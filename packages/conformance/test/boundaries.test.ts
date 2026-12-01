@@ -44,6 +44,51 @@ describe("validateBoundaryImports", () => {
 	});
 });
 
+describe("provider composition packages", () => {
+	it("allows a composition to depend on adapters without exposing it to core", () => {
+		const extension = "packages/extension-example";
+		const first = "packages/iac/iac-example";
+		const second = "packages/runtimes/runtime-example";
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({ from: extension, to: first }),
+				parseWorkspaceEdge({ from: extension, to: second }),
+			]).errors,
+		).toEqual([]);
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({ from: first, to: second }),
+			]).errors.join("\n"),
+		).toContain("adapters must not import each other");
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({ from: "packages/core", to: extension }),
+			]).errors.join("\n"),
+		).toContain("core must not import HoBo packages");
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({ from: first, to: extension }),
+			]).errors.join("\n"),
+		).toContain("adapters may import only core ports");
+	});
+
+	it("classifies only single-directory, well-formed extension names", () => {
+		expect(classifyPackage("packages/extension-example-2")).toEqual({
+			kind: "package",
+			layer: 3,
+		});
+		for (const path of [
+			"packages/extension-",
+			"packages/extension-Example",
+			"packages/extension-example-",
+			"packages/extension-example--other",
+			"packages/extension-example/other",
+			"packages/extension-example/../core",
+		])
+			expect(classifyPackage(path).kind, path).toBe("unknown");
+	});
+});
+
 describe("detectWorkspaceCycles", () => {
 	it("rejects cli/runtime circular dependencies", () => {
 		const result = detectWorkspaceCycles([
@@ -97,6 +142,23 @@ describe("workspace-skeleton-boundary pact", () => {
 		expect(result.errors.length).toBeGreaterThan(0);
 		expect(result.errors.join("\n")).toMatch(
 			/adapters must not import each other/,
+		);
+	});
+
+	it("allows both adapters to use the shared R2 protocol without importing each other", () => {
+		const edges = ["provider-cloudflare", "provider-upstash"].map((provider) =>
+			parseWorkspaceEdge({
+				from: `packages/providers/${provider}`,
+				to: "packages/r2-object",
+			}),
+		);
+		expect(validateBoundaryImports(edges).errors).toEqual([]);
+		const direct = parseWorkspaceEdge({
+			from: "packages/providers/provider-upstash",
+			to: "packages/providers/provider-cloudflare",
+		});
+		expect(validateBoundaryImports([direct]).errors).toContain(
+			"adapters must not import each other: packages/providers/provider-upstash -> packages/providers/provider-cloudflare",
 		);
 	});
 });
@@ -269,6 +331,9 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 	it.each([
 		"packages/adapters/adapter-openbao",
 		"packages/adapters/adapter-opensesame",
+		"packages/adapters/adapter-infisical",
+		"packages/adapters/adapter-1password",
+		"packages/adapters/adapter-bitwarden",
 	])("%s -> @hobo/identity is permitted", (from) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to: IDENTITY })])
@@ -309,6 +374,22 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 		[
 			"packages/adapters/adapter-opensesame",
 			"packages/providers/provider-vercel",
+		],
+		["packages/adapters/adapter-infisical", "packages/ci-vercel"],
+		["packages/adapters/adapter-infisical", "packages/hobo"],
+		[
+			"packages/adapters/adapter-infisical",
+			"packages/adapters/adapter-openbao",
+		],
+		["packages/adapters/adapter-1password", "packages/hobo"],
+		[
+			"packages/adapters/adapter-1password",
+			"packages/adapters/adapter-infisical",
+		],
+		["packages/adapters/adapter-bitwarden", "packages/ci-vercel"],
+		[
+			"packages/adapters/adapter-bitwarden",
+			"packages/adapters/adapter-1password",
 		],
 	])("%s -> %s is still refused", (from, to) => {
 		expect(

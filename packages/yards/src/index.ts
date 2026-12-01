@@ -8,6 +8,14 @@ export {
 	type YardBindingInput,
 } from "./binding.js";
 export {
+	productVendor,
+	providerKey,
+	providerManagedConnectivity,
+	YardBoundaryError,
+	type YardBoundaryViolation,
+	yardBoundaryViolations,
+} from "./boundaries.js";
+export {
 	BuilderError,
 	type BuilderErrorCode,
 	buildCamp,
@@ -53,5 +61,4 @@ export {
 	yardToContract,
 } from "./yard.js";
 
-// public-contract: package identity for boundary contracts.
 export const HOBO_YARDS_PACKAGE = "@hobo/yards";

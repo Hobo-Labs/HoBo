@@ -26,8 +26,14 @@ const CREDENTIAL_WORD =
 const CREDENTIAL_INFIX = /TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|APIKEY/u;
 
 // Names a storage integration owns: it writes the connection strings itself.
+// The relay's cache backends (ADR-0179) are among them: Upstash and Vercel KV
+// (`UPSTASH_*`, `KV_*`, `REDIS_*`), Turso (`TURSO_*`, `LIBSQL_*`), Vercel Blob
+// (`BLOB_*`) and a Valkey URL held in the config service (`VALKEY_*`).
 const STORAGE_NAME =
-	/^(?:DATABASE|POSTGRES|PG[A-Z]*|REDIS|MONGO[A-Z]*|MYSQL|KV|BLOB|EDGE_CONFIG)(?:_|$)/u;
+	/^(?:DATABASE|POSTGRES|PG[A-Z]*|REDIS|MONGO[A-Z]*|MYSQL|KV|BLOB|EDGE_CONFIG|TURSO|LIBSQL|UPSTASH|VALKEY)(?:_|$)/u;
+
+const STORE_COORDINATE_NAME =
+	/^INFISICAL(?:_|$)|(?:^|_)(?:PROJECT|TEAM|ORG|IDENTITY|WORKSPACE|VAULT)_IDS?$|(?:^|_)OIDC(?:_|$)|(?:^|_)SUBJECT$|(?:^|_)(?:STORE_)?BINDING$/u;
 
 // The most of a value this path sends; Vercel's own limit is far higher.
 const ENV_VALUE_LIMIT = 4096;
@@ -44,6 +50,8 @@ export function refusedEnvKeyReason(key: string): string | undefined {
 	if (!ENV_KEY.test(key))
 		return "is not an environment variable name (letters, digits and _, not starting with a digit)";
 	const upper = key.toUpperCase();
+	if (STORE_COORDINATE_NAME.test(upper))
+		return "names a secret-store coordinate or a config-service setting: coordinates live only in the owner's secret store and reach a deployment only inside a build HoBo makes from the owner's store session";
 	if (isForbiddenSecretEnvKey(key) || STORAGE_NAME.test(upper))
 		return "names a connection string or a storage integration's variable";
 	if (

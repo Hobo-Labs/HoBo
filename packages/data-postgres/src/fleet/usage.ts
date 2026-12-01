@@ -1,51 +1,18 @@
-/**
- * Usage metering: what a host actually sent to each backend this period.
- *
- * A plan's allowance is spent by use, and a provider's dashboard is not
- * something a scheduled job can read. So the host counts what it sends (one
- * statement is one operation) and adds the count to a per-period row on the
- * backend the statements went to. "Operations used this month" is then a
- * measurement the policy can project from, not an estimate.
- *
- * The count is a lower bound. An instance that is stopped before it flushes
- * loses what it had not yet written; a host bounds that by flushing often.
- */
+import {
+	billingPeriod,
+	FLEET_USAGE_UNITS,
+	type FleetUsageUnit,
+} from "@hobo/backend-routing";
 import { PostgresDataError } from "../errors.js";
 import type { FleetLayout } from "./layout.js";
-import { column, type FleetBackend, parseCount } from "./sql.js";
+import { column, type PostgresBackend, parseCount } from "./sql.js";
 
-/** The units an allowance, and therefore a measurement, can be stated in. */
-export const FLEET_USAGE_UNITS = [
-	"operations",
-	"compute-hours",
-	"storage-bytes",
-] as const;
-
-export type FleetUsageUnit = (typeof FLEET_USAGE_UNITS)[number];
-
-export type BillingPeriod = {
-	/** `YYYY-MM` of the UTC calendar month. */
-	readonly id: string;
-	readonly startsAtMs: number;
-	readonly endsAtMs: number;
-};
-
-/** The UTC calendar month containing `nowMs`. */
-export function billingPeriod(nowMs: number): BillingPeriod {
-	if (!Number.isSafeInteger(nowMs) || nowMs < 0)
-		throw new PostgresDataError(
-			"FLEET_RECORD_INVALID",
-			"a billing period needs a non-negative instant",
-		);
-	const now = new Date(nowMs);
-	const year = now.getUTCFullYear();
-	const month = now.getUTCMonth();
-	return {
-		id: `${year}-${String(month + 1).padStart(2, "0")}`,
-		startsAtMs: Date.UTC(year, month, 1),
-		endsAtMs: Date.UTC(year, month + 1, 1),
-	};
-}
+export {
+	type BillingPeriod,
+	billingPeriod,
+	FLEET_USAGE_UNITS,
+	type FleetUsageUnit,
+} from "@hobo/backend-routing";
 
 // parallel-type-allowed: the parsed in-process measurement read back through readUsage; the proto PostgresFleetUsage is its wire projection.
 export type PostgresFleetUsage = {
@@ -64,9 +31,8 @@ function parseUnit(value: string): FleetUsageUnit {
 	return unit;
 }
 
-/** Add `amount` to a backend's counter for one period and unit. */
 export async function addUsage(
-	backend: FleetBackend,
+	backend: PostgresBackend,
 	layout: FleetLayout,
 	usage: PostgresFleetUsage,
 ): Promise<void> {
@@ -85,9 +51,8 @@ export async function addUsage(
 	);
 }
 
-/** A backend's counters for one period. */
 export async function readUsage(
-	backend: FleetBackend,
+	backend: PostgresBackend,
 	layout: FleetLayout,
 	period: string,
 ): Promise<readonly PostgresFleetUsage[]> {
@@ -103,9 +68,8 @@ export async function readUsage(
 	}));
 }
 
-/** The size of the backend's database, the measurement for a storage allowance. */
 export async function measureStorageBytes(
-	backend: FleetBackend,
+	backend: PostgresBackend,
 ): Promise<number> {
 	const result = await backend.executor.query(
 		"SELECT pg_database_size(current_database())::text AS bytes",
@@ -114,23 +78,15 @@ export async function measureStorageBytes(
 }
 
 export type UsageMeter = {
-	/** Count statements sent to one backend. */
 	record(backendId: string, statements?: number): void;
-	/** Statements counted and not yet written for one backend. */
 	pending(backendId: string): number;
-	/** Write every backend's pending count to that backend, keeping what fails. */
 	flush(
-		backends: readonly FleetBackend[],
+		backends: readonly PostgresBackend[],
 		layout: FleetLayout,
 		nowMs: number,
 	): Promise<void>;
 };
 
-/**
- * In-memory statement counters, written out by `flush`. A backend that cannot
- * be reached keeps its count for the next flush; nothing is dropped and
- * nothing is counted twice.
- */
 export function createUsageMeter(): UsageMeter {
 	const counts = new Map<string, number>();
 	return {

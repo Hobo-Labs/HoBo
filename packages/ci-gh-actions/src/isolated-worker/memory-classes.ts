@@ -42,6 +42,8 @@ const JOB_CLASSES = {
 	"Attest GHCR images": "light",
 	"Attest hobo-code GHCR image": "light",
 	"CI runner image (mise oci)": "heavy",
+	// Planning is Node-only (turbo plan + cache upload); light admission avoids a 4096 MiB hold on thin main runs.
+	"Main workspace plan": "light",
 	"PR impact gate": "light",
 	"PR impact validation": "heavy",
 	"PR affected package lanes": "heavy",
@@ -242,6 +244,7 @@ export function resolveWorkerMemoryConfig(
 	return config;
 }
 
+// public-contract: workflow job title used for deps-layer learned memory admission.
 export const CI_DEPS_LAYER_JOB_NAME = "CI deps layer (pnpm)";
 /** Class floor; learned peaks may raise the container limit above this. */
 export const CI_DEPS_LAYER_MEMORY_FLOOR_MB = 4096;

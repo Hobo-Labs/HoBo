@@ -13,8 +13,11 @@
 - [`03-data-plane.md`](./03-data-plane.md) — Data plane, AI generation, agents & operators
 - [`07-portability-extensibility.md`](./07-portability-extensibility.md) — Portability, extensibility, deployment topology & scope
 
-## Standalone placement ADRs
+## Standalone ADRs
 - [`yard-first-placement.md`](./yard-first-placement.md) — Yard owns provider selection; Camp provider-neutral until attached; Camps movable via Trails (implemented)
+- [`hosted-relay-stateless.md`](./hosted-relay-stateless.md) — ADR-0179: the hosted CI relay keeps no durable state (config service, cache with TTL/CAS, Vercel Queues, GitHub as system of record)
+- [`fleet-verdict.md`](./fleet-verdict.md) — ADR-0180: runner routing asks the relay for a fleet verdict over HTTP at decision time; no capacity figure leaves the relay and nothing about the fleet reaches the route job through a variable (transport superseded by ADR-0181)
+- [`routing-slips.md`](./routing-slips.md) — ADR-0181: the box relay hands each run its route on a routing slip (a parentless commit at `refs/hobo/routing-slip`) and routing policy is committed in `.hobo/ci.json`; no environment or repository variable carries routing
 
 ## Index
 
@@ -25,7 +28,7 @@
 | 0003 | Event sourcing + CQRS (command store, actor-produced events, cached materializations) | [architecture-core](01-architecture-core.md#adr-0003) |
 | 0004 | Choreography sagas + virtual actors for orchestration | [architecture-core](01-architecture-core.md#adr-0004) |
 | 0005 | One ports/adapters shape for cloud, IaC & build (dagger-adjacent, wasm-on-OCI) | [architecture-core](01-architecture-core.md#adr-0005) |
-| 0006 | IaC mechanism: pluggable adapters (Pulumi · Crossplane · Terraform · OpenTofu); Nix optional not default; per-resource stacks | [architecture-core](01-architecture-core.md#adr-0006) · [devx-devenv-nix](../devx-devenv-nix.md) |
+| 0006 | IaC mechanism: pluggable adapters (Pulumi · Crossplane · Terraform · OpenTofu); Nix optional not default; per-resource stacks | [architecture-core](01-architecture-core.md#adr-0006) · [devx-devenv-nix](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/devx-devenv-nix.md) |
 | 0007 | Provider-specific options via an idiomatic typed-options builder (`.with(...)`) | [architecture-core](01-architecture-core.md#adr-0007) |
 | 0008 | Keyless agent identity (SVID/OIDC federation) + token broker | [identity-security](02-identity-security.md#adr-0008) |
 | 0009 | Capability Manifest capability/auth standard + Registry | [identity-security](02-identity-security.md#adr-0009) |
@@ -144,7 +147,7 @@
 | 0133 | Hard environment network isolation + optional Privileged Access Gateway | [identity-security](02-identity-security.md#adr-0133) |
 | 0134 | HoBo Trails: app-owned continuous migration recipes that compose continuous identity | [identity-security](02-identity-security.md#adr-0134) |
 | 0135 | SQLite is the default embedded EventStore/runtime journal behind HoBo ports; single-owner partitions; not the public portability boundary | [data-plane sqlite default](03-data-plane-sqlite-default.md) |
-| 0136 | Effects on Contracts (Verse-inspired EffectSpec) + visible secondary ResilienceProfile; no Effect-TS/Polly/XState public deps | [data-plane effects+resiliency](03-data-plane-effects-resiliency.md) |
+| 0136 | Effects on Contracts (Verse-inspired EffectSpec) + visible secondary ResilienceProfile; no Effect-TS/Polly/XState public deps | [data-plane effects+resiliency](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/adr/03-data-plane-effects-resiliency.md) |
 | 0137 | Session Replay on every App Kit (`@hobo/replay`); Kit ≠ WIT membrane; `replay.*`; dual fixtures; distinct from event-log replay | [data-plane](03-data-plane.md#adr-0137) |
 | 0138 | Messaging plane unification; Kafka first-class capability provider; Dapr optional Camp runtime / ActorHost dual realization | [architecture-core](01-architecture-core.md#adr-0138) |
 | 0139 | HoBo Code: coding harness and harness multiplexer (`hobo-code` / `@hobo/code`) | [data-plane](03-data-plane.md#adr-0139) |
@@ -185,3 +188,7 @@
 | 0176 | Provider pricing uses deterministic fail-closed decimal quotes in `@hobo/pricing`; dispatcher v1 remains untouched | [provider-pricing](provider-pricing.md#adr-0176) |
 | 0177 | Data engines are one package each over a common `@hobo/data-core` contract (SQLite, PostgreSQL, MongoDB); continuous data migration is a closed pattern catalog, selected deterministically, proven by one conformance kit, and gated by a custody-path policy verdict re-evaluated before every phase | [data-plane](03-data-plane.md#adr-0177) |
 | 0178 | A provider's auth flows, capability mappings, and billing models are one serialized manifest (`@hobo/provider-manifest`) deserialized into the existing pricing-catalog and capability-manifest types | [provider-manifest](provider-manifest.md#adr-0178) |
+| 0179 | The hosted CI relay keeps no durable state: config and secrets in a separate service (Infisical, Vercel OIDC), short-lived job state in a Redis-protocol cache it may lose, Vercel Queues for intake and per-lease steps, GitHub as the system of record; supersedes the relay database, relay database fleet and Neon broker | [hosted-relay-stateless](hosted-relay-stateless.md#adr-0179) |
+| 0180 | Runner routing asks the relay for a fleet verdict: the relay decides which fleet labels new work should stay off and reports them with an expiry, the hosted relay serves them at `GET /v1/fleet/verdicts/{owner}/{repo}`, and the route job asks at decision time; supersedes the `HOBO_CI_FLEET_STATE` and `HOBO_CI_FLEET_CAPACITY` variables as route-job inputs | [fleet-verdict](fleet-verdict.md#adr-0180) |
+| 0181 | The box relay hands each run its route on a routing slip: its answer per class (`pr`, `fork`, `trunk`), written as the message of a parentless commit at `refs/hobo/routing-slip` and read by the route job with `contents: read`; used only unexpired, for its repository and with committed labels, else the queue rule decides; routing policy committed as `runnerRouting` in `.hobo/ci.json`; supersedes ADR-0180's hosted verdict transport | [routing-slips](routing-slips.md#adr-0181) |
+| 0182 | HoBo.CD (`@hobo/cd`, D1–D26): Freight discovered by pull from any registry or Git host or ingested from any CI by OIDC/in-toto, moved through a pipeline graph with lineage, converged by fenced per-Camp pull reconcilers on every platform (built-in or WASM resolver components), verified deterministically (fail closed), targeted by deterministic Placement, fanned out under a failure budget, failed over only as a governed saga, and Rails delivered (INFORM → ENFORCE) and observed as posture | [architecture-core](01-architecture-core.md#adr-0182) |

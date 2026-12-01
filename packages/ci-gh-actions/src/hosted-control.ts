@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import {
 	clone,
 	create,
+	fromBinary,
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { compareFinancialTime, validFinancialTime } from "@hobo/broker";
 import {
 	AccountSchema,
 	AccountStateSchema,
@@ -30,6 +32,20 @@ import {
 	SandboxPricingSchema,
 	SnapshotSchema,
 } from "@hobo/ci";
+import {
+	FLEET_VIEW_CONTEXT,
+	type FleetClient,
+	type FleetFailure,
+	type FleetId,
+	type FleetVerdict,
+	type FleetView,
+	FleetViewSchema,
+	MEMBER_RECORD_CONTEXT,
+	type MemberList,
+	MemberListSchema,
+	type MemberRecord,
+	MemberRecordSchema,
+} from "@hobo/fleet";
 import { z } from "zod";
 import {
 	accountLease,
@@ -151,14 +167,14 @@ function requireFreshObservation(
 			throw new ControlError(409, "financial observation timestamp required");
 		return;
 	}
-	const incomingTime = Date.parse(incomingAt);
-	const previousTime = previousAt ? Date.parse(previousAt) : undefined;
 	if (
-		!Number.isFinite(incomingTime) ||
-		incomingTime > Date.parse(now) ||
-		(previousTime !== undefined &&
-			(incomingTime < previousTime ||
-				(incomingTime === previousTime && !unchanged)))
+		!validFinancialTime(incomingAt) ||
+		!validFinancialTime(now) ||
+		(previousAt !== "" && !validFinancialTime(previousAt)) ||
+		compareFinancialTime(incomingAt, now) > 0 ||
+		(previousAt !== "" &&
+			(compareFinancialTime(incomingAt, previousAt) < 0 ||
+				(compareFinancialTime(incomingAt, previousAt) === 0 && !unchanged)))
 	)
 		throw new ControlError(409, "stale or conflicting financial observation");
 }
@@ -175,6 +191,107 @@ function policyState(state: ConfigurationState, accountId: string): string {
 	});
 	if (account) result.account = account;
 	return toJsonString(AccountStateSchema, result);
+}
+
+export const RELAY_FLEET_MEMBERS_PATH = "/v1/fleet/members";
+
+export type RelayFleetReads = Pick<
+	FleetClient,
+	"listMembers" | "fleetView" | "fleetVerdict"
+>;
+
+export type RelayFleet = Readonly<{
+	reads: RelayFleetReads;
+	fleetId: FleetId;
+}>;
+
+export function relayFleetReads(client: FleetClient): RelayFleetReads {
+	return {
+		listMembers: (request) => client.listMembers(request),
+		fleetView: (request) => client.fleetView(request),
+		fleetVerdict: (request) => client.fleetVerdict(request),
+	};
+}
+
+export const RELAY_READS_NO_FLEET = "this relay reads no fleet";
+
+function authorityRefusal(error: FleetFailure): ControlError {
+	const status =
+		error.code === "fleet-unknown" || error.code === "member-unknown"
+			? 404
+			: error.code === "unavailable"
+				? 503
+				: 502;
+	return new ControlError(
+		status,
+		`the fleet authority refused the read (${error.code})`,
+	);
+}
+
+function configured(fleet: RelayFleet | undefined): RelayFleet {
+	if (!fleet) throw new ControlError(503, RELAY_READS_NO_FLEET);
+	return fleet;
+}
+
+export async function relayFleetMemberList(
+	fleet: RelayFleet | undefined,
+): Promise<MemberList> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.listMembers({ fleet: fleetId });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	return answer.value;
+}
+
+export function relayMemberRecords(list: MemberList): MemberRecord[] {
+	return list.members
+		.filter((envelope) => envelope.context === MEMBER_RECORD_CONTEXT)
+		.map((envelope) => fromBinary(MemberRecordSchema, envelope.payload));
+}
+
+export async function relayFleetView(
+	fleet: RelayFleet | undefined,
+): Promise<FleetView> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.fleetView({ fleetId });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	if (answer.value.context !== FLEET_VIEW_CONTEXT)
+		throw new ControlError(502, "the fleet authority answered another record");
+	return fromBinary(FleetViewSchema, answer.value.payload);
+}
+
+export async function relayFleetVerdict(
+	fleet: RelayFleet | undefined,
+	label: string,
+): Promise<FleetVerdict> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.fleetVerdict({ fleetId, label });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	return answer.value;
+}
+
+/**
+ * The control routes that write configuration, or keep records a relay with
+ * a read-only config source has no place for (ADR-0179 §8): policy and
+ * provider writes, budget signals and usage observations, the inbox
+ * quarantine, and repository setup with its operation records. On such a
+ * relay each answers 410 (`readOnlyConfig`).
+ */
+export function isConfigWriteRoute(method: string, path: string): boolean {
+	if (path.startsWith("/v2/accounts/self/inbox/")) return true;
+	if (path.startsWith("/v1/accounts/self/repositories/")) return true;
+	if (method === "PUT")
+		return (
+			path === "/v1/accounts/self/policy" ||
+			path === "/v2/accounts/self/policy" ||
+			path === "/v2/accounts/self/providers"
+		);
+	if (method === "POST")
+		return (
+			path === "/v2/accounts/self/signals" ||
+			path === "/v2/accounts/self/observations" ||
+			path === "/v2/accounts/self/rate-observations"
+		);
+	return false;
 }
 
 /** Account-scoped async control plane for a durable hosted relay. */
@@ -197,6 +314,14 @@ export function createHostedControlPlane(options: {
 		allowedDomains: readonly string[];
 		deploymentId: string | null;
 	};
+	fleet?: RelayFleet | undefined;
+	/**
+	 * The relay reads its configuration from a config service and never
+	 * writes it (the hosted relay, ADR-0179): every `isConfigWriteRoute`
+	 * answers 410 naming where configuration is written instead. Read
+	 * routes are unchanged.
+	 */
+	readOnlyConfig?: Readonly<{ configService: string }> | undefined;
 }) {
 	const { store, relay } = options;
 	const state = (): Promise<ConfigurationState> => configurationState(store);
@@ -240,12 +365,23 @@ export function createHostedControlPlane(options: {
 		return fromJsonString(OnboardingOperationSchema, saved.bodyJson);
 	}
 	return async (request: Request): Promise<Response | undefined> => {
-		const path = new URL(request.url).pathname;
+		const url = new URL(request.url);
+		const path = url.pathname;
 		if (
 			!path.startsWith("/v1/accounts/self/") &&
-			!path.startsWith("/v2/accounts/self/")
+			!path.startsWith("/v2/accounts/self/") &&
+			path !== RELAY_FLEET_MEMBERS_PATH
 		)
 			return undefined;
+		if (options.readOnlyConfig && isConfigWriteRoute(request.method, path))
+			return response(
+				410,
+				JSON.stringify({
+					error:
+						"configuration is read-only on this relay: write it with `hobo ci`, which updates the config service",
+					configService: options.readOnlyConfig.configService,
+				}),
+			);
 		try {
 			const principal = await options.authenticate(
 				request.headers.get("authorization") ?? undefined,
@@ -269,6 +405,18 @@ export function createHostedControlPlane(options: {
 								: "policy:write";
 			if (!principal.scopes.includes(required))
 				throw new ControlError(403, "account scope required");
+			// account credential that may read (`policy:read`) may see it. The
+			if (path === RELAY_FLEET_MEMBERS_PATH) {
+				if (request.method !== "GET")
+					throw new ControlError(405, "method not allowed");
+				return response(
+					200,
+					toJsonString(
+						MemberListSchema,
+						await relayFleetMemberList(options.fleet),
+					),
+				);
+			}
 			if (path === "/v2/accounts/self/runtime" && request.method === "GET") {
 				if (!options.runtimeDiagnostic)
 					throw new ControlError(404, "runtime diagnostic unavailable");
@@ -678,7 +826,10 @@ export function createHostedControlPlane(options: {
 						offer.freeMinutes === observation.freeMinutes &&
 							offer.priceMicrosPerMinute === observation.priceMicrosPerMinute &&
 							offer.spentMicros === observation.spentMicros &&
-							offer.validUntil === observation.validUntil &&
+							validFinancialTime(offer.validUntil) &&
+							validFinancialTime(observation.validUntil) &&
+							compareFinancialTime(offer.validUntil, observation.validUntil) ===
+								0 &&
 							offer.sourceUrl === observation.sourceUrl &&
 							(offer.sandboxPricing
 								? toJsonString(SandboxPricingSchema, offer.sandboxPricing)

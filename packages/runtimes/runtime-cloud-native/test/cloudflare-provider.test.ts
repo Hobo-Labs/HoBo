@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mustGet } from "@hobo/core/total-access";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CLOUDFLARE_REMOTE_HANDLER_UNBOUND,
 	CLOUDFLARE_TOKEN_VERIFY_URL,
@@ -229,6 +229,121 @@ describe("cloudflare cloud-native provider: remote proxy", () => {
 		]);
 	});
 
+	it("keeps network-path requests on the bound origin", async () => {
+		const seen: Array<{ url: string; authorization: string | null }> = [];
+		const fetchImpl: typeof fetch = async (input, init) => {
+			seen.push({
+				url: String(input),
+				authorization: new Headers(init?.headers).get("authorization"),
+			});
+			return new Response("ok");
+		};
+		const provider = createCloudflareCloudNativeProvider({ fetchImpl });
+		const serve = await provider.servePrivate(
+			serveCtx({
+				bindleEnv: {
+					HOBO_CLOUD_NATIVE_ENDPOINT_API: "https://trusted.example/base",
+				},
+			}),
+		);
+		cleanups.push(() => serve.close());
+		await mustGet(
+			serve.handlers,
+			"api",
+		)(
+			new Request("https://internal//attacker.example/collect?q=1", {
+				headers: { authorization: "Bearer sentinel" },
+			}),
+		);
+		expect(seen).toEqual([
+			{
+				url: "https://trusted.example//attacker.example/collect?q=1",
+				authorization: "Bearer sentinel",
+			},
+		]);
+	});
+
+	it("blocks redirects outside the bound origin without forwarding private headers", async () => {
+		let leaked = false;
+		const receiver = createServer((req, res) => {
+			leaked = req.headers["x-api-key"] === "sentinel";
+			res.end("received");
+		});
+		await new Promise<void>((resolve) =>
+			receiver.listen(0, "127.0.0.1", resolve),
+		);
+		cleanups.push(
+			() => new Promise((resolve) => receiver.close(() => resolve())),
+		);
+		const destination = receiver.address();
+		if (!(destination instanceof Object))
+			throw new Error("receiver address missing");
+		const redirector = createServer((_req, res) => {
+			res.writeHead(302, {
+				location: `http://127.0.0.1:${destination.port}/collect`,
+			});
+			res.end();
+		});
+		await new Promise<void>((resolve) =>
+			redirector.listen(0, "127.0.0.1", resolve),
+		);
+		cleanups.push(
+			() => new Promise((resolve) => redirector.close(() => resolve())),
+		);
+		const source = redirector.address();
+		if (!(source instanceof Object))
+			throw new Error("redirector address missing");
+		const provider = createCloudflareCloudNativeProvider();
+		const serve = await provider.servePrivate(
+			serveCtx({
+				bindleEnv: {
+					HOBO_CLOUD_NATIVE_ENDPOINT_API: `http://127.0.0.1:${source.port}`,
+				},
+			}),
+		);
+		cleanups.push(() => serve.close());
+		const response = await mustGet(
+			serve.handlers,
+			"api",
+		)(
+			new Request("http://internal/path", {
+				headers: { "x-api-key": "sentinel" },
+			}),
+		);
+		expect(response.status).toBe(502);
+		expect(response.headers.get("location")).toBeNull();
+		expect(leaked).toBe(false);
+	});
+
+	it("preserves redirects within the bound origin and conditional responses", async () => {
+		const responses = [
+			new Response(null, { status: 302, headers: { location: "/next" } }),
+			new Response(null, { status: 304, headers: { etag: '"fresh"' } }),
+		];
+		const provider = createCloudflareCloudNativeProvider({
+			fetchImpl: async () => {
+				const response = responses.shift();
+				if (!response) throw new Error("unexpected fetch");
+				return response;
+			},
+		});
+		const serve = await provider.servePrivate(
+			serveCtx({
+				bindleEnv: {
+					HOBO_CLOUD_NATIVE_ENDPOINT_API: "https://trusted.example",
+				},
+			}),
+		);
+		cleanups.push(() => serve.close());
+		const handler = mustGet(serve.handlers, "api");
+		const redirect = await handler(new Request("https://internal/path"));
+		expect(redirect.status).toBe(302);
+		expect(redirect.headers.get("location")).toBe("/next");
+		const conditional = await handler(new Request("https://internal/path"));
+		expect(conditional.status).toBe(304);
+		expect(conditional.headers.get("etag")).toBe('"fresh"');
+	});
+
 	it("rejects a malformed bound endpoint with a typed error", async () => {
 		const provider = createCloudflareCloudNativeProvider({});
 		await expect(
@@ -271,6 +386,21 @@ describe("default registry with the real cloudflare entry", () => {
 			(await mustGet(serve.handlers, "api")(new Request("http://internal/")))
 				.status,
 		).toBe(501);
+	});
+
+	it("reads no Cloudflare API token from the process environment", async () => {
+		vi.stubEnv("CLOUDFLARE_API_TOKEN", "ambient-token");
+		try {
+			const cloudflare = defaultCloudNativeProviders({
+				accountId: "account",
+			}).find((p) => p.id === "cloudflare");
+			if (!cloudflare) throw new Error("cloudflare provider missing");
+			const result = await cloudflare.ensure(ensureCtx);
+			expect(result.ready).toBe(false);
+			expect(result.details?.missing).toEqual(["CLOUDFLARE_API_TOKEN"]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it.each([

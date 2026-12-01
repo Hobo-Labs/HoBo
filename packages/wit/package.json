@@ -14,6 +14,21 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./wasi-keyvalue-store": {
+			"types": "./src/generated/local-services/interfaces/wasi-keyvalue-store.d.ts"
+		},
+		"./wasi-blobstore": {
+			"types": "./src/generated/local-services/interfaces/wasi-blobstore-blobstore.d.ts"
+		},
+		"./runtime-primitives": {
+			"types": "./src/generated/runtime-primitives/interfaces/hobo-runtime-types.d.ts"
+		},
+		"./durable-messaging": {
+			"types": "./src/generated/durable-messaging-guest/interfaces/hobo-durable-messaging-messaging.d.ts"
+		},
+		"./queue": {
+			"types": "./src/generated/queue-guest/interfaces/hobo-queue-queue.d.ts"
 		}
 	},
 	"publishConfig": {
@@ -31,7 +46,9 @@
 	},
 	"devDependencies": {
 		"@bytecodealliance/jco": "1.24.3",
+		"@bytecodealliance/jco-transpile": "0.24.0",
 		"@types/node": "^22.15.29",
+		"componentize-qjs": "0.5.0",
 		"tsx": "^4.20.3",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.9"

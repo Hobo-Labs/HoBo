@@ -10,6 +10,7 @@ import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
 	createSqliteBudgetAdmissionAuthority,
+	EntitlementClaimSchema,
 	ProviderAccountExposureSchema,
 } from "@hobo/broker";
 import {
@@ -295,6 +296,89 @@ const actorContext = {
 };
 
 describe("durable core hosting financial authority composition", () => {
+	it("rejects an entitlement observed later within the current millisecond", async () => {
+		const initial = snapshot();
+		initial.entitlements = [
+			create(BudgetEntitlementSchema, {
+				kind: "allowance",
+				bucketId: "credit",
+				unit: "request",
+				periodId: "period",
+				remainingUnits: 10,
+				observedAt: "2026-10-29T12:00:00.000000900Z",
+				validUntil: new Date(VALID).toISOString(),
+			}),
+		];
+		const fx = fixture(initial);
+		const resolve = fx.bridge().resolve;
+		if (!resolve) throw new Error("fixture bridge missing resolver");
+		const request = {
+			budgetId: "hosting",
+			tenantId: "tenant",
+			bindle: deployment("time-boundary").bindle,
+			objective: "maximize-credits",
+		};
+		await expect(resolve(request)).rejects.toThrow(/entitlement exposure/u);
+		fx.setClock(NOW + 1);
+		await expect(resolve(request)).resolves.toMatchObject({
+			budget: { budgetId: "hosting" },
+		});
+	});
+
+	it("rejects a future snapshot even when an authority adapter returns it", async () => {
+		const fx = fixture();
+		const future = fx.authority.read(new Date(NOW).toISOString());
+		future.observedAt = "2026-10-29T12:00:00.000000900Z";
+		const port: BudgetAdmissionAuthority = {
+			...fx.authority,
+			read: () => future,
+		};
+		const resolve = fx.bridge(port).resolve;
+		if (!resolve) throw new Error("fixture bridge missing resolver");
+		await expect(
+			resolve({
+				budgetId: "hosting",
+				tenantId: "tenant",
+				bindle: deployment("future-snapshot").bindle,
+				objective: "maximize-credits",
+			}),
+		).rejects.toThrow(/financial evidence/u);
+	});
+
+	it("rejects an invalid entitlement date from an authority adapter", async () => {
+		const initial = snapshot();
+		initial.entitlements = [
+			create(BudgetEntitlementSchema, {
+				kind: "allowance",
+				bucketId: "credit",
+				unit: "request",
+				periodId: "period",
+				remainingUnits: 10,
+				observedAt: new Date(NOW).toISOString(),
+				validUntil: new Date(VALID).toISOString(),
+			}),
+		];
+		const fx = fixture(initial);
+		const invalid = fx.authority.read(new Date(NOW).toISOString());
+		const bucket = invalid.entitlements[0];
+		if (!bucket) throw new Error("fixture entitlement missing");
+		bucket.observedAt = "2026-09-31T00:00:00Z";
+		const port: BudgetAdmissionAuthority = {
+			...fx.authority,
+			read: () => invalid,
+		};
+		const resolve = fx.bridge(port).resolve;
+		if (!resolve) throw new Error("fixture bridge missing resolver");
+		await expect(
+			resolve({
+				budgetId: "hosting",
+				tenantId: "tenant",
+				bindle: deployment("invalid-entitlement").bindle,
+				objective: "maximize-credits",
+			}),
+		).rejects.toThrow(/timestamp/u);
+	});
+
 	it("adopts the gateway's hold once and forbids another transition from spending that authorization", async () => {
 		const fx = fixture(),
 			deps = deploymentDeps(fx),
@@ -483,6 +567,7 @@ describe("durable core hosting financial authority composition", () => {
 		initial.entitlements = [
 			create(BudgetEntitlementSchema, {
 				bucketId: "shared",
+				kind: "allowance",
 				unit: "request",
 				periodId: "period",
 				remainingUnits: 1,
@@ -563,6 +648,7 @@ describe("durable core hosting financial authority composition", () => {
 		initial.entitlements = [
 			create(BudgetEntitlementSchema, {
 				bucketId: "half-hour",
+				kind: "allowance",
 				unit: "time-ms",
 				periodId: "period",
 				remainingUnits: 1_800_000,
@@ -696,6 +782,51 @@ describe("durable core hosting financial authority composition", () => {
 			).ok,
 		).toBe(true);
 		expect(fx.authority.read(new Date(NOW).toISOString()).spentMicros).toBe(40);
+	});
+	it("refuses settlement evidence whose entitlement claim has no kind", async () => {
+		const fx = fixture(),
+			commitment = proposal(input(fx.authority));
+		await reserve(fx.bridge(), "one", commitment);
+		let settled = 0;
+		const authority: BudgetAdmissionAuthority = {
+			...fx.authority,
+			settle: (...args) => {
+				settled++;
+				return fx.authority.settle(...args);
+			},
+		};
+		const bridge = fx.bridge(authority, {
+			settlement: async (request) => ({
+				actualMicros: request.settledMicros,
+				usageEvidenceRef: request.evidenceRef,
+				sourceStoppedEvidenceRef: request.sourceStoppedEvidenceRef,
+				providerAccounts: [
+					create(ProviderAccountExposureSchema, {
+						providerAccountId: "account:host",
+						liabilityMicros: request.settledMicros,
+					}),
+				],
+				entitlementClaims: [
+					create(EntitlementClaimSchema, {
+						bucketId: "free",
+						unit: "request",
+						units: 1,
+						kind: "",
+					}),
+				],
+			}),
+		});
+		expect(
+			(
+				await bridge.settle({
+					...ref("one", commitment),
+					settledMicros: 40,
+					evidenceRef: "usage",
+					sourceStoppedEvidenceRef: "retired",
+				})
+			).ok,
+		).toBe(false);
+		expect(settled).toBe(0);
 	});
 	it("records an actual overrun even when the caller understates the settlement", async () => {
 		const fx = fixture(),

@@ -16,6 +16,7 @@
  *   `ROLLBACK` itself, which works through a transaction-mode pooler because a
  *   pooler pins a connection for exactly that span.
  */
+import { Health } from "@hobo/fleet";
 import { PostgresDataError } from "../errors.js";
 
 export type SqlParameter = string | number | boolean | null;
@@ -38,14 +39,12 @@ export type SqlExecutor = SqlSession & {
 	session<T>(run: (session: SqlSession) => Promise<T>): Promise<T>;
 };
 
-/** One member of a fleet: an opaque id and the way to reach it. */
-export type FleetBackend = {
+export type PostgresBackend = {
 	readonly id: string;
 	readonly executor: SqlExecutor;
 };
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/u;
-const BACKEND_ID = /^[a-z0-9][a-z0-9_-]{0,62}$/u;
 
 /**
  * A lower-case unquoted PostgreSQL identifier. Table names and prefixes are
@@ -56,17 +55,6 @@ export function parseFleetIdentifier(value: string, field: string): string {
 		throw new PostgresDataError(
 			"FLEET_CONFIGURATION_INVALID",
 			`${field} must be a lower-case PostgreSQL identifier`,
-			{ detail: { field } },
-		);
-	return value;
-}
-
-/** A backend id is opaque to the fleet; it only has to be a stable short token. */
-export function parseFleetBackendId(value: string, field = "backend"): string {
-	if (!BACKEND_ID.test(value))
-		throw new PostgresDataError(
-			"FLEET_CONFIGURATION_INVALID",
-			`${field} must be a short lower-case token`,
 			{ detail: { field } },
 		);
 	return value;
@@ -150,16 +138,6 @@ export async function inTransaction<T>(
 	});
 }
 
-/** Why a backend did not answer. `unknown` is a failure nobody has classified. */
-export const FLEET_FAILURE_CLASSES = [
-	"unreachable",
-	"quota-exhausted",
-	"auth",
-	"unknown",
-] as const;
-
-export type FleetFailureClass = (typeof FLEET_FAILURE_CLASSES)[number];
-
 const QUOTA_MESSAGE =
 	/exceeded the [a-z -]*quota|quota (?:has been |was |is )?exceeded|over (?:its |the |your )?quota|plan limit|usage limit|limit (?:has been )?(?:reached|exceeded)/iu;
 const AUTH_MESSAGE =
@@ -177,22 +155,15 @@ const NETWORK_CODES = new Set([
 const NETWORK_MESSAGE =
 	/timeout|timed out|connection terminated|connection refused|connection reset|could not connect|server closed the connection|the database system is (?:starting up|shutting down)/iu;
 
-/**
- * Classify a failed statement from its SQLSTATE or driver code and its text.
- *
- * Only the class leaves this function. The message is read and never returned,
- * because a driver's message can carry a host name or a connection string.
- */
-export function classifyFleetFailure(
-	error: Error | undefined,
-): FleetFailureClass {
-	if (error === undefined) return "unknown";
+export function classifyFleetFailure(error: Error | undefined): Health {
+	if (error === undefined) return Health.UNKNOWN;
 	const code = "code" in error ? String(error.code) : "";
 	// 53xxx is "insufficient resources"; a provider that enforces a plan reports
 	// it either there or only in the message, so the message is checked first.
-	if (QUOTA_MESSAGE.test(error.message)) return "quota-exhausted";
-	if (code.startsWith("28") || AUTH_MESSAGE.test(error.message)) return "auth";
-	if (code === "53100" || code === "53400") return "quota-exhausted";
+	if (QUOTA_MESSAGE.test(error.message)) return Health.QUOTA_EXHAUSTED;
+	if (code.startsWith("28") || AUTH_MESSAGE.test(error.message))
+		return Health.AUTH;
+	if (code === "53100" || code === "53400") return Health.QUOTA_EXHAUSTED;
 	if (
 		code.startsWith("08") ||
 		code.startsWith("57P") ||
@@ -200,8 +171,8 @@ export function classifyFleetFailure(
 		NETWORK_CODES.has(code) ||
 		NETWORK_MESSAGE.test(error.message)
 	)
-		return "unreachable";
-	return "unknown";
+		return Health.UNREACHABLE;
+	return Health.UNKNOWN;
 }
 
 /** SQLSTATE of a failed statement, when the driver exposed one. */

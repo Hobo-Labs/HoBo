@@ -1,11 +1,11 @@
 ---
 type: CI Performance Finding
-title: "Finding 94: deps publisher Docker headroom sampling"
+title: "Finding 94: deps publisher docker headroom"
 description: "Publisher build-deps refused when bind mounts did not match DockerRootDir device; CI deps layer needed learned memory above 4096 MiB."
 tags: [hobo, ci, deps-layer, docker, publisher]
 ---
 
-# Finding 94: deps publisher docker headroom sampling
+# Finding 94: deps publisher docker headroom
 
 ## Evidence
 
@@ -28,9 +28,14 @@ Deps-layer jobs reused the heavy unmeasured reservation (**4096 MiB**) until thr
 1. `build-deps.sh` — device-matched candidates first, then any sampleable bind mount, then host `DockerRootDir` via `sample_docker_headroom_via_host`; `host:` prefix paths for repeated samples.
 2. `deps-docker-headroom.ts` + tests — document the resolution order for regression.
 3. `memory-classes.ts` — `CI deps layer (pnpm)` uses `CI_DEPS_LAYER_MEMORY_LEARNED_MIN_MB` (**4352**) before learned peaks apply.
+4. `deps-build-headroom-defaults.mts` — `build-deps.sh` defaults align with `depsBuildDockerReserve()` (210000 free inodes, not legacy 400000).
+5. `deps-build-docker-reserve.ts` — zod-free reserve math so `build-deps.sh` can `node --import ts-source-resolve` before `pnpm install` (no `ERR_MODULE_NOT_FOUND: zod`).
+6. `ci-deps-image-mount.test.ts` — stage the synthetic job on `HOBO_CI_HOST_JOB_DIRECTORY` when set, not under `_hobo_work` inside the job container (nested `docker -v` must see `HoBo/HoBo` on the host path).
+7. Same test skips when `docker info` fails or `docker run` hits `EPIPE` (ARC runners without a reachable daemon).
 
 ## Proof
 
 - `packages/ci-gh-actions/test/deps-docker-headroom.test.ts`
 - `packages/ci-gh-actions/test/memory-classes.test.ts`
 - `scripts/test/ci-deps-image-contract.test.ts`
+- `scripts/test/deps-build-headroom-defaults.test.ts`

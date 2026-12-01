@@ -138,12 +138,36 @@
     {
       "name": "ci",
       "role": "delivery",
-      "summary": "Connect a repository and inspect CI runs (connect/list/inspect)",
+      "summary": "Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project",
       "cli": "hobo ci",
       "mcpTool": "ci",
       "capability": {
         "port": "hobo:mcp",
         "resource": "tool:ci",
+        "verb": "call"
+      }
+    },
+    {
+      "name": "cd",
+      "role": "delivery",
+      "summary": "Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy",
+      "cli": "hobo cd",
+      "mcpTool": "cd",
+      "capability": {
+        "port": "hobo:mcp",
+        "resource": "tool:cd",
+        "verb": "call"
+      }
+    },
+    {
+      "name": "fleet",
+      "role": "control plane",
+      "summary": "Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)",
+      "cli": "hobo fleet",
+      "mcpTool": "fleet",
+      "capability": {
+        "port": "hobo:mcp",
+        "resource": "tool:fleet",
         "verb": "call"
       }
     },
@@ -474,7 +498,7 @@
     {
       "name": "serve",
       "role": "control plane",
-      "summary": "Local control-plane HTTP+SSE for the Yard game UI",
+      "summary": "Serve the local control-plane HTTP and SSE API",
       "cli": "hobo serve",
       "mcpTool": "serve",
       "capability": {

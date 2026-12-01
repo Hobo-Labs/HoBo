@@ -14,29 +14,25 @@ import {
 	type IacProgram,
 	type IacResource,
 } from "./iac-program.js";
-import type { JsonObject } from "./json.js";
+import { isJsonString, type JsonObject } from "./json.js";
+import { CLOUDFLARE_PROVIDER_ID } from "./manifest.js";
 import type { ResourcePlan } from "./types.js";
 
-// A container/CI image the build machine produces for a realized resource
-// (control-plane.md BuildSpec). Emitted alongside the IacProgram for ports that
-// carry a build artifact (Workers scripts componentized to wasm).
 export interface BuildSpec {
 	kind: "hobo.build-spec/v1";
 	artifacts: Array<{ id: string; source: string; target: string }>;
 }
 
-// Reverse of EQUIVALENCE_CLASSES: capability PortKind -> equivalence class key.
 const PORT_TO_CLASS = {
 	compute: "web/service",
 	kv: "kv",
 	objectStore: "objectStore",
+	queue: "queue",
+	schedule: "schedule",
 } as const satisfies Record<string, InitialCapabilityPort>;
 
 export type RealizablePort = keyof typeof PORT_TO_CLASS;
 
-// Output names each Cloudflare resource class publishes. Every class exposes a
-// `binding` output so cross-resource bind edges resolve as
-// `${resources.<dep>.outputs.binding}` references.
 function outputsForClass(resourceClass: string): readonly string[] {
 	switch (resourceClass) {
 		case "cloudflare:workers-script":
@@ -45,6 +41,10 @@ function outputsForClass(resourceClass: string): readonly string[] {
 			return ["namespaceId", "binding"];
 		case "cloudflare:r2-bucket":
 			return ["bucketName", "endpoint", "binding"];
+		case "cloudflare:queue":
+			return ["queueName", "binding"];
+		case "cloudflare:cron-trigger":
+			return ["cron", "binding"];
 		default:
 			return ["binding"];
 	}
@@ -58,6 +58,10 @@ function primaryOutput(resourceClass: string): string {
 			return "namespaceId";
 		case "cloudflare:r2-bucket":
 			return "bucketName";
+		case "cloudflare:queue":
+			return "queueName";
+		case "cloudflare:cron-trigger":
+			return "cron";
 		default:
 			return "binding";
 	}
@@ -74,11 +78,7 @@ export function resolveEquivalence(port: string) {
 	return EQUIVALENCE_CLASSES[PORT_TO_CLASS[port]];
 }
 
-/** Merge only Cloudflare-owned option blocks; foreign provider blocks drop. */
 export function mergeCloudflareOptions(
-	// Core's ResourcePlan carries opaque option blocks (ADR-0156); every HoBo
-	// `.with(...)` builder emits the shared TypedOptionBlock shape, and
-	// foreign-provider blocks drop below by providerId.
 	options: ResourcePlan["options"] = [],
 ): JsonObject {
 	const merged = {};
@@ -91,20 +91,36 @@ export function mergeCloudflareOptions(
 	return merged;
 }
 
-function buildResource(plan: ResourcePlan, withBindRefs: boolean): IacResource {
+function buildResource(
+	plan: ResourcePlan,
+	withBindRefs: boolean,
+	classOf: ReadonlyMap<string, string> = new Map(),
+): IacResource {
 	const mapping = resolveEquivalence(plan.port);
 	const resourceClass = mapping.resourceClass;
-	const bindings = (plan.deps ?? []).map((dep) =>
-		withBindRefs
-			? { resource: dep, ref: `\${resources.${dep}.outputs.binding}` }
-			: { providerResourceId: dep },
-	);
+	const bindings = (plan.deps ?? []).map((dep) => {
+		const resourceType = classOf.get(dep);
+		const typed = resourceType === undefined ? undefined : { resourceType };
+		return withBindRefs
+			? {
+					resource: dep,
+					ref: `\${resources.${dep}.outputs.binding}`,
+					...typed,
+				}
+			: { providerResourceId: dep, ...typed };
+	});
 
 	const inputs = {
 		port: plan.port,
 		providerService: mapping.providerService,
 		features: [...mapping.features],
-		options: mergeCloudflareOptions(plan.options),
+		options: {
+			...mergeCloudflareOptions(plan.options),
+			...(plan.port === "schedule" &&
+			isJsonString(plan.realizationParameters?.cron)
+				? { cron: plan.realizationParameters.cron }
+				: undefined),
+		},
 		bindings,
 		...(plan.region === undefined ? undefined : { region: plan.region }),
 	};
@@ -139,11 +155,6 @@ function primaryRef(resource: IacResource): string {
 	return `\${resources.${resource.name}.outputs.${output}}`;
 }
 
-/**
- * Realize a single provider-neutral ResourcePlan into a one-resource Pulumi
- * IacProgram (+ optional BuildSpec). The emitted program matches the shape
- * @hobo/iac-pulumi.validateIacProgram() accepts.
- */
 export function realizeResourcePlan(plan: ResourcePlan): {
 	iac: IacProgram;
 	build?: BuildSpec;
@@ -163,10 +174,11 @@ export function realizeResourcePlan(plan: ResourcePlan): {
 	return build ? { iac, build } : { iac };
 }
 
-/**
- * Realize a whole DeploymentPlan (multiple resources with bind edges) into one
- * multi-resource IacProgram whose bind references resolve across resources.
- */
+const CLOUDFLARE_PLAN_PROVIDERS: ReadonlySet<string> = new Set([
+	CLOUDFLARE_PROVIDER_TARGET,
+	CLOUDFLARE_PROVIDER_ID,
+]);
+
 export function realizeResourcePlans(
 	plans: ResourcePlan[],
 	options: { deploymentId?: string } = {},
@@ -174,7 +186,15 @@ export function realizeResourcePlans(
 	if (plans.length === 0) {
 		throw new Error("cannot realize an empty deployment plan");
 	}
-	const resources = plans.map((plan) => buildResource(plan, true));
+	const classOf = new Map(
+		plans.flatMap((plan) =>
+			CLOUDFLARE_PLAN_PROVIDERS.has(plan.provider) &&
+			isRealizablePort(plan.port)
+				? [[plan.name, resolveEquivalence(plan.port).resourceClass] as const]
+				: [],
+		),
+	);
+	const resources = plans.map((plan) => buildResource(plan, true, classOf));
 	const deploymentId = options.deploymentId ?? "hello-bindle-cloudflare";
 	const first = resources[0];
 	if (first === undefined) {
@@ -197,7 +217,6 @@ export function realizeResourcePlans(
 		: { iac };
 }
 
-/** Lower a hello-bindle plan to provider-neutral ResourcePlans. */
 export function toResourcePlans(plan: HelloBindlePlan): ResourcePlan[] {
 	return plan.resources.map((resource) => ({
 		name: resource.id,
@@ -213,7 +232,6 @@ export function toResourcePlans(plan: HelloBindlePlan): ResourcePlan[] {
 	}));
 }
 
-/** Realize an entire hello-bindle plan end-to-end. */
 export function realizeHelloBindle(plan: HelloBindlePlan): {
 	iac: IacProgram;
 	build?: BuildSpec;

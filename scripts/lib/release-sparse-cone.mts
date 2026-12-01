@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
@@ -115,6 +116,14 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 	]);
 }
 
+export const HOBO_RELEASE_PAGES_MATERIALIZE_PATHS = [
+	"examples/browser-runtime/wit",
+] as const;
+
+export function hoboReleasePagesMaterializePaths(): readonly string[] {
+	return Object.freeze([...HOBO_RELEASE_PAGES_MATERIALIZE_PATHS]);
+}
+
 /** gh-pages release job (no root vitest). */
 export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
@@ -126,6 +135,7 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"release",
 		"external",
 		"examples",
+		"src",
 		"media",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
@@ -198,6 +208,17 @@ export function formatSparseCheckoutBlock(cones: readonly string[]): string {
 	return `${cones.join("\n")}\n`;
 }
 
+export function sparsePathLooksLikeNestedFile(
+	repoRelativePath: string,
+): boolean {
+	const normalized = repoRelativePath.trim().replace(/^\.\//, "");
+	if (!normalized.includes("/")) {
+		return false;
+	}
+	const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+	return base.includes(".");
+}
+
 /** Git cone mode treats each pattern as a directory; root manifests are checked out separately. */
 export function splitSparseCheckoutPaths(
 	all: readonly string[],
@@ -212,7 +233,10 @@ export function splitSparseCheckoutPaths(
 	for (const path of all) {
 		const normalized = path.trim();
 		if (!normalized) continue;
-		if (rootFileSet.has(normalized)) {
+		if (
+			rootFileSet.has(normalized) ||
+			sparsePathLooksLikeNestedFile(normalized)
+		) {
 			rootFiles.push(normalized);
 			continue;
 		}
@@ -242,9 +266,12 @@ export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
 	]);
 }
 
-export function requiredPathsForHoboReleasePages(): readonly string[] {
+export function requiredPathsForHoboReleasePages(
+	repoRoot: string,
+): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
+		...depsContextPaths(repoRoot),
 		"site/package.json",
 		"site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",

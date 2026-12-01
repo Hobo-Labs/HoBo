@@ -2,12 +2,13 @@ import { expect, it } from "vitest";
 import {
 	admissionRank,
 	createAdmissionOrder,
+	isMainTrunkFleetDeferJob,
+	mainTrainReleasePhase,
 	TRUNK_RANK,
 } from "../src/admission-order.js";
 import type { GithubTransport } from "../src/github.js";
 import { run } from "./fixtures.js";
 
-/** The run fields admission reads; a run id with no entry answers 404. */
 type RunEntry = Readonly<{ event: string; startedAt: string | null }>;
 
 function transport(runs: ReadonlyMap<number, RunEntry>) {
@@ -39,6 +40,7 @@ const ref = (runId: number, jobId = runId) => ({
 it("ranks merge-queue and trunk runs ahead of pull requests and sweeps", () => {
 	expect(admissionRank("merge_group")).toBe(0);
 	expect(admissionRank("push")).toBe(0);
+	expect(admissionRank("workflow_run")).toBe(0);
 	expect(admissionRank("workflow_dispatch")).toBe(0);
 	expect(admissionRank("pull_request")).toBe(1);
 	expect(admissionRank("pull_request_target")).toBe(1);
@@ -69,7 +71,6 @@ it("looks each run up once and retries a failed lookup next tick", async () => {
 	const { github, calls } = transport(runs);
 	const order = createAdmissionOrder(github);
 	const items = [ref(2), ref(1), ref(1, 11)];
-	// The unknown run waits behind the pull request it cannot be ranked against.
 	expect(
 		(await order(items, (item) => item)).map((item) => item.jobId),
 	).toEqual([1, 11, 2]);
@@ -110,6 +111,106 @@ it("ranks the trunk-only label ahead of pull requests when run lookups fail", as
 	expect(await order.rank(general)).toBe(1);
 });
 
+it("admits Main workspace plan before Main full gate on the same push run", async () => {
+	const { github } = transport(
+		new Map([[1, { event: "push", startedAt: "2026-10-26T12:00:00Z" }]]),
+	);
+	const expected = new Map([
+		[10, 120_000],
+		[11, 600_000],
+		[12, 90_000],
+	]);
+	const order = createAdmissionOrder(github, {
+		expectedMs: (_repository, jobId) => expected.get(jobId) ?? 0,
+	});
+	const fabric = (jobId: number, jobName: string) => ({
+		...ref(1, jobId),
+		jobName,
+	});
+	expect(
+		(
+			await order(
+				[
+					fabric(11, "Main full gate"),
+					fabric(12, "Main workspace test shard 1"),
+					fabric(10, "Main workspace plan"),
+				],
+				(item) => item,
+			)
+		).map((item) => item.jobId),
+	).toEqual([10, 11, 12]);
+});
+
+it("admits CI deps layer after plan and before full gate on the same push", async () => {
+	const { github } = transport(
+		new Map([[1, { event: "push", startedAt: "2026-10-26T12:00:00Z" }]]),
+	);
+	const order = createAdmissionOrder(github);
+	const fabric = (jobId: number, jobName: string) => ({
+		...ref(1, jobId),
+		jobName,
+	});
+	expect(
+		(
+			await order(
+				[
+					fabric(14, "Main full gate"),
+					fabric(13, "CI deps layer (pnpm)"),
+					fabric(12, "Main workspace plan"),
+				],
+				(item) => item,
+			)
+		).map((item) => item.jobId),
+	).toEqual([12, 13, 14]);
+});
+
+it("does not prioritize CI deps layer ahead of PR impact validation on pull requests", async () => {
+	const { github } = transport(
+		new Map([
+			[1, { event: "pull_request", startedAt: "2026-10-26T12:00:00Z" }],
+		]),
+	);
+	const order = createAdmissionOrder(github);
+	const fabric = (jobId: number, jobName: string) => ({
+		...ref(1, jobId),
+		jobName,
+	});
+	expect(
+		(
+			await order(
+				[
+					fabric(20, "CI deps layer (pnpm)"),
+					fabric(21, "PR impact validation"),
+				],
+				(item) => item,
+			)
+		).map((item) => item.jobId),
+	).toEqual([21, 20]);
+});
+
+it("orders main workspace shards by index within a run before duration ties", async () => {
+	const { github } = transport(
+		new Map([[1, { event: "push", startedAt: "2026-10-26T12:00:00Z" }]]),
+	);
+	const expected = new Map([
+		[100, 200_000],
+		[101, 50_000],
+		[102, 150_000],
+	]);
+	const order = createAdmissionOrder(github, {
+		expectedMs: (_repository, jobId) => expected.get(jobId) ?? 0,
+	});
+	const shard = (jobId: number, index: number) => ({
+		...ref(1, jobId),
+		jobName: `Main workspace test shard ${index}`,
+	});
+	expect(
+		(
+			await order([shard(100, 2), shard(101, 0), shard(102, 1)], (item) => item)
+		).map((item) => item.jobId),
+	).toEqual([101, 102, 100]);
+});
+
 it("admits a run's longest expected job first, inside the rank and run order", async () => {
 	const { github } = transport(
 		new Map([
@@ -136,8 +237,6 @@ it("admits a run's longest expected job first, inside the rank and run order", a
 		ref(1, 13),
 		ref(1, 12),
 	];
-	// Newer push run 2 leads the older run 1; both outrank the pull request.
-	// Inside run 1, the 85 s job leads and the job with no history (14) goes last.
 	expect(
 		(await order(items, (item) => item)).map((item) => item.jobId),
 	).toEqual([21, 12, 13, 11, 14, 31]);
@@ -249,4 +348,102 @@ it("uses primed run data without another GitHub request", async () => {
 		(await order([ref(2), ref(1)], (item) => item)).map((item) => item.jobId),
 	).toEqual([1, 2]);
 	expect(calls).toEqual([2]);
+});
+
+it("admits workflow_run release jobs ahead of pull requests", async () => {
+	const { github } = transport(
+		new Map([
+			[1, { event: "workflow_run", startedAt: "2026-10-26T12:00:00Z" }],
+			[2, { event: "pull_request", startedAt: "2026-10-26T11:00:00Z" }],
+		]),
+	);
+	const order = createAdmissionOrder(github);
+	const release = {
+		...ref(1, 50),
+		jobName: "Build all OCI images on tag (gate publish)",
+	};
+	expect(
+		(await order([ref(2), release], (item) => item)).map((item) => item.jobId),
+	).toEqual([50, 2]);
+	expect(await order.rank(release)).toBe(TRUNK_RANK);
+});
+
+it("includes main gate finish in trunk fleet defer eligibility", () => {
+	expect(isMainTrunkFleetDeferJob("Main full gate (finish)", "push")).toBe(
+		true,
+	);
+	expect(isMainTrunkFleetDeferJob("Unrelated diagnostics job", "push")).toBe(
+		false,
+	);
+});
+
+it("orders main-train release phases within one workflow_run", async () => {
+	const { github } = transport(
+		new Map([
+			[1, { event: "workflow_run", startedAt: "2026-10-26T12:00:00Z" }],
+		]),
+	);
+	const order = createAdmissionOrder(github);
+	const job = (jobId: number, jobName: string) => ({
+		...ref(1, jobId),
+		jobName,
+	});
+	expect(
+		mainTrainReleasePhase("Build all OCI images on tag (gate publish)"),
+	).toBe(2);
+	expect(
+		mainTrainReleasePhase(
+			"Build all OCI images on tag (gate publish) (hobo-ci-serve)",
+		),
+	).toBe(2);
+	expect(
+		isMainTrunkFleetDeferJob(
+			"Build all OCI images on tag (gate publish)",
+			"workflow_run",
+		),
+	).toBe(true);
+	expect(
+		isMainTrunkFleetDeferJob(
+			"Build all OCI images on tag (gate publish) (hobo-ci-serve)",
+			"workflow_run",
+		),
+	).toBe(true);
+	expect(
+		(
+			await order(
+				[
+					job(30, "Publish GHCR images (tagged release)"),
+					job(10, "Main train release gate (nbgv)"),
+					job(20, "Release contract + affected OCI images"),
+					job(25, "Build all OCI images on tag (gate publish)"),
+				],
+				(item) => item,
+			)
+		).map((item) => item.jobId),
+	).toEqual([10, 20, 25, 30]);
+});
+
+it("orders release matrix legs with their non-matrix phase", async () => {
+	const { github } = transport(
+		new Map([
+			[1, { event: "workflow_run", startedAt: "2026-10-26T12:00:00Z" }],
+		]),
+	);
+	const order = createAdmissionOrder(github);
+	const job = (jobId: number, jobName: string) => ({
+		...ref(1, jobId),
+		jobName,
+	});
+	expect(
+		(
+			await order(
+				[
+					job(30, "Publish GHCR images (tagged release) (hobo-cli)"),
+					job(25, "Build all OCI images on tag (gate publish) (hobo-mcp)"),
+					job(20, "Release contract + affected OCI images"),
+				],
+				(item) => item,
+			)
+		).map((item) => item.jobId),
+	).toEqual([20, 25, 30]);
 });

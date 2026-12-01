@@ -1,10 +1,16 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statfsSync,
+	statSync,
+} from "node:fs";
 import { cpus, homedir, hostname, loadavg } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
-/** Box worker: launch isolated-container leases from a local SQLite journal (default) or a shared Postgres relay partition. */
+/** Box worker: launch isolated-container leases from its own SQLite journal. */
 import { toJsonString } from "@bufbuild/protobuf";
 import {
 	ConfigurationSchema,
@@ -13,20 +19,24 @@ import {
 	parseConfiguration,
 } from "@hobo/ci";
 import {
-	attachPostgresPoolErrorHandler,
+	applyCommittedBoxProviders,
+	awaitWorkerBackgroundDrainIdle,
+	boxFleetLabels,
 	boxGitMirrorPath,
+	boxLeaseIdsOf,
 	ciEventSinkFromEnv,
+	controllerDigestFromEnv,
+	countLiveBoxContainers,
 	createBoxGitMirror,
 	createCiEventEmitter,
 	createCliDockerDriver,
 	createCompositeIsolatedHost,
+	createContainerStallGuard,
 	createDepsImageEnsurer,
-	createFleetCapacityPublisher,
-	createFleetRoutePublisher,
 	createGithubAppTransport,
 	createGithubJobPoller,
 	createGithubOidcVerifier,
-	createHeadroomTrunkOverflow,
+	createHeldJobPruner,
 	createHostedRelayRuntime,
 	createHostHealthMonitor,
 	createIsolatedContainerController,
@@ -39,43 +49,101 @@ import {
 	createPollLogFilter,
 	createRelayTrace,
 	createRetiredWorkDirectorySweeper,
+	createRoutingHolds,
+	createRoutingSlipIssuer,
+	createRoutingStallWatch,
+	createRunnerPickupMemory,
+	createSelfUpdater,
 	createStoragePeaks,
 	createWorkerMemoryAdmission,
-	createWorkerMesh,
 	createWorkerStorageAdmission,
+	DEFAULT_DRAIN_BACKGROUND_BOUND_MS,
+	DEPS_BUILD_ADMISSION_ID,
 	type DepsImageProcessRequest,
+	decideRoutingSlipClasses,
 	defaultDepsRoot,
 	defaultGitMirrorFallbackRoot,
 	defaultGitMirrorPreferredRoot,
 	describeWaitingJobs,
+	evaluateRoutingSlip,
 	generalLeaseIdsFor,
 	type HostedInboxStore,
+	hostPressureBlocksAdmission,
+	hostResourcePressureLogFields,
 	type IsolatedWorkerStore,
 	isIsolatedContainerOffer,
-	memoryRequestForJob,
-	mergeDrainInFlightCount,
-	meshSettingsFromEnv,
+	localWorkerFreeSlots,
+	mainShardParallelLaunchCapacity,
+	mergeHeldPruneWitness,
 	parseWorkerStopMode,
+	type RepositoryRunnersView,
+	ROUTING_SLIP_SAMPLE_MS,
+	ROUTING_SLIP_STATE_LOG_MS,
+	type RunnerJobsSeen,
 	readAvailableMemoryMb,
+	readBoxMemberSettings,
+	readBoxRoutingPolicy,
+	readCommittedBoxProviders,
+	readHandedWorkerSecrets,
 	readHostHealthSample,
 	readHostMemory,
+	readHostResourcePressureSample,
+	readRepositoryRunners,
+	refreshHeldPruneWitnessFromStore,
 	relayTraceSinkFromEnv,
+	releaseEntryPath,
 	resolvedStorageReserve,
 	resolveGitMirrorRoot,
 	resolveWorkerMemoryConfig,
 	resolveWorkerSlotConfig,
 	resolveWorkerStorePlan,
+	retireRepositoryVariables,
+	routingEnvironmentNamesSet,
+	routingSlipIssuerStateFields,
+	routingSlipLeader,
+	runnerRoutingLabels,
+	runningAsControllerRelease,
+	SELF_CHECK_ARGUMENT,
+	SELF_UPDATE_CHECK_MS,
+	SELF_UPDATE_DEFAULT_ENTRY,
+	shouldForceExitDrainOnRepeatSignal,
 	singleFlight,
 	stopIsolatedWorker,
 	storageReserveForClass,
+	storageReserveForDepsBuild,
 	storageReserveForJob,
 	traceGithubTransport,
+	withGithubReadCache,
+	workerAdmissionPaused,
+	workerHostFiles,
 } from "@hobo/ci-gh-actions";
+import type { FleetView, MemberId } from "@hobo/fleet";
+import { z } from "zod";
 import { ciRunnerImageVersion } from "../../../scripts/lib/ci-runner-contract.mts";
 import { depsKeyForRoot } from "../../../scripts/lib/deps-key.mts";
 import { loadWorkerBudgetAdapter } from "./worker-budget-adapter.mts";
 
 const exec = promisify(execFile);
+
+function memberNameOf(host: string): string {
+	const name = host
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]/gu, "-")
+		.replace(/^[^a-z0-9]+/u, "")
+		.slice(0, 63);
+	return name === "" ? "box" : name;
+}
+
+function ciGhActionsVersion(): string {
+	const manifest = z
+		.object({ version: z.string().min(1) })
+		.safeParse(
+			JSON.parse(
+				readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+			),
+		);
+	return manifest.success ? manifest.data.version : "0.0.0";
+}
 
 function required(name: string): string {
 	const value = process.env[name];
@@ -94,27 +162,23 @@ function inodeReserve(name: string, fallback: number): number {
 	return reserve;
 }
 
-/** Optional NATS credentials, from the variable or its `_FILE`. */
-function natsCredentials() {
-	const read = (name: string) => {
-		const file = process.env[`${name}_FILE`];
-		const value = file
-			? readFileSync(file, "utf8").trimEnd()
-			: process.env[name];
-		return value ? value : undefined;
-	};
-	return {
-		token: read("HOBO_CI_NATS_TOKEN"),
-		user: read("HOBO_CI_NATS_USER"),
-		password: read("HOBO_CI_NATS_PASSWORD"),
-	};
+function freeDiskMbOf(path: string): number | undefined {
+	try {
+		const stats = statfsSync(path);
+		const megabytes = Math.floor((stats.bavail * stats.bsize) / (1024 * 1024));
+		return Number.isSafeInteger(megabytes) && megabytes >= 0
+			? megabytes
+			: undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 function storageLeases(leases: readonly Lease[]) {
 	return leases.map((lease) => ({
 		id: lease.id,
 		sandboxName: lease.sandboxName,
-		jobId: String(lease.jobId),
+		jobId: String(lease.actualJobId > 0 ? lease.actualJobId : lease.jobId),
 	}));
 }
 
@@ -122,17 +186,6 @@ function secretOrFile(name: string): string {
 	const file = process.env[`${name}_FILE`];
 	return file ? readFileSync(file, "utf8").trimEnd() : required(name);
 }
-
-/**
- * Set once the worker has joined a mesh: its own log events say what became
- * of the jobs it took, and that is what its reliability is scored from.
- */
-let meshOutcomes:
-	| ((
-			event: string,
-			fields: Readonly<Record<string, string | number | boolean>>,
-	  ) => void)
-	| undefined;
 
 // Off unless OTEL_EXPORTER_OTLP_ENDPOINT (or the traces-specific variable) or
 // HOBO_CI_TRACE_FILE is set. Every log event below is also a span, and so is
@@ -181,7 +234,6 @@ function log(
 	fields: Readonly<Record<string, string | number | boolean>> = {},
 ) {
 	console.error(JSON.stringify({ event, ...fields }));
-	meshOutcomes?.(event, fields);
 	relayTrace.event(event, fields);
 	ciEvents.emit(event, fields);
 }
@@ -201,7 +253,10 @@ async function output(
 	return stdout;
 }
 
-function runDepsProcess(request: DepsImageProcessRequest): Promise<void> {
+function runProcess(
+	request: DepsImageProcessRequest,
+	what: string,
+): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(request.command, request.args, {
 			cwd: request.cwd,
@@ -213,42 +268,64 @@ function runDepsProcess(request: DepsImageProcessRequest): Promise<void> {
 		child.once("error", reject);
 		child.once("close", (code, signal) => {
 			if (code === 0) resolve();
-			else
-				reject(
-					new Error(
-						`deps image command failed (${code ?? signal ?? "unknown"})`,
-					),
-				);
+			else reject(new Error(`${what} failed (${code ?? signal ?? "unknown"})`));
 		});
 	});
 }
 
-const plan = resolveWorkerStorePlan(process.env, homedir());
+// Routing policy is committed configuration (ADR-0181, decision 4): the
+// `runnerRouting` block of `.hobo/ci.json` in this daemon's own checkout. No
+// environment variable chooses a label, a tier, a pool, a slot split, a limit
+// or a reporter here (R2).
+const checkoutRoot = defaultDepsRoot(import.meta.url);
+const routingPolicy = readBoxRoutingPolicy(checkoutRoot);
+const routing = routingPolicy.policy;
+// The commit this daemon runs, for its start log and every slip it writes.
+const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
+	cwd: checkoutRoot,
+})
+	.then(({ stdout }) => stdout.trim())
+	.catch(() => "")
+	.then((sha) => (/^[0-9a-f]{40}$/u.test(sha) ? sha : undefined));
+if (process.argv.includes(SELF_CHECK_ARGUMENT)) {
+	await Promise.all([
+		import("@hobo/ci/sqlite"),
+		import("@hobo/fleet-agent"),
+		import("@hobo/fleet-nats"),
+		import("@hobo/core"),
+	]);
+	readCommittedBoxProviders(
+		checkoutRoot,
+		process.env.HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID ?? "",
+	);
+	console.error(
+		JSON.stringify({
+			event: "hobo_ci_self_check_passed",
+			commit: daemonCommit ?? "unknown",
+			routingPolicy: routingPolicy.source,
+		}),
+	);
+	process.exit(0);
+}
+const plan = resolveWorkerStorePlan(
+	process.env,
+	homedir(),
+	routing.box.jobAdmission,
+);
 const appId = required("HOBO_CI_GITHUB_APP_ID");
-const privateKey = process.env.HOBO_CI_GITHUB_APP_KEY_FILE
-	? readFileSync(process.env.HOBO_CI_GITHUB_APP_KEY_FILE, "utf8")
-	: secretOrFile("HOBO_CI_GITHUB_APP_PRIVATE_KEY");
-// A worker's configuration is its own file or variable. One that has
-// neither and is told where a mesh is asks the mesh, so adding a box takes a
-// NATS address and App credentials and nothing else.
-const meshBootSettings = meshSettingsFromEnv(process.env, hostname());
+// A supervising host (hobo ci serve --with-worker) hands the key and the
+// webhook secret over on an inherited pipe, not the environment or a file.
+const handed = readHandedWorkerSecrets(process.env);
+const privateKey =
+	handed?.githubAppPrivateKey ??
+	(process.env.HOBO_CI_GITHUB_APP_KEY_FILE
+		? readFileSync(process.env.HOBO_CI_GITHUB_APP_KEY_FILE, "utf8")
+		: secretOrFile("HOBO_CI_GITHUB_APP_PRIVATE_KEY"));
 const localConfiguration = process.env.HOBO_CI_CONFIG
 	? readFileSync(process.env.HOBO_CI_CONFIG, "utf8")
 	: process.env.HOBO_CI_CONFIG_JSON;
-const sharedConfiguration =
-	localConfiguration === undefined && meshBootSettings
-		? await (await import("@hobo/ci-gh-actions/mesh-nats")).readNatsMeshConfig({
-				servers: meshBootSettings.servers,
-				namespace: meshBootSettings.namespace,
-				replicas: meshBootSettings.replicas,
-				name: `hobo-ci-worker ${meshBootSettings.nodeId} (configuration)`,
-				...natsCredentials(),
-			})
-		: undefined;
 const configuration = parseConfiguration(
-	localConfiguration ??
-		sharedConfiguration?.value ??
-		required("HOBO_CI_CONFIG_JSON"),
+	localConfiguration ?? required("HOBO_CI_CONFIG_JSON"),
 );
 const workerAccountId = required("HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID");
 // No ingress in pull mode, so the origin is informational (runner container env).
@@ -258,9 +335,10 @@ const publicOrigin =
 		: required("HOBO_CI_PUBLIC_URL");
 // The secret only authenticates pushed webhooks; pull mode never verifies one.
 const webhookSecret =
-	plan.admission === "pull" && !process.env.HOBO_CI_WEBHOOK_SECRET
+	handed?.webhookSecret ??
+	(plan.admission === "pull" && !process.env.HOBO_CI_WEBHOOK_SECRET
 		? randomBytes(32).toString("hex")
-		: required("HOBO_CI_WEBHOOK_SECRET");
+		: required("HOBO_CI_WEBHOOK_SECRET"));
 // Slots bound container count only. Memory admission also requires active + reserved
 // requests (including a warm container) to fit the host/cgroup budget, and reserves
 // the heavy class for trunk. While a trunk lease is active, prCapWithTrunk limits
@@ -268,10 +346,39 @@ const webhookSecret =
 // is per process, not a container budget: native code, pnpm/turbo children and page
 // cache must fit in the class too.
 // One slot is reserved for hobo-trunk jobs by default when there are at least two.
-// Shared-label jobs never borrow it unless HOBO_CI_WORKER_TRUNK_LEND=1.
-// The offer's concurrency must equal the slot count.
+// Shared-label jobs never borrow it unless runnerRouting.box.trunkLend is 1.
+// The offer's concurrency must equal the slot count, so the box's own offers
+// take it from the committed policy, whatever the configuration says.
 const { slots, trunkSlots, mergeGroupLeases, prCapWithTrunk } =
-	resolveWorkerSlotConfig(process.env);
+	resolveWorkerSlotConfig(routing.box);
+const fleetLabels = boxFleetLabels(routing, trunkSlots);
+const boxOffers = applyCommittedBoxProviders(
+	configuration,
+	workerAccountId,
+	readCommittedBoxProviders(checkoutRoot, workerAccountId),
+);
+for (const change of boxOffers.changed)
+	log("hobo_ci_isolated_worker_offer_committed", change);
+for (const entry of boxOffers.uncommitted)
+	log("hobo_ci_isolated_worker_offer_uncommitted", {
+		...entry,
+		conflicting: boxOffers.conflicting.includes(entry.offerId),
+	});
+for (const account of configuration.accounts)
+	for (const offer of account.offers)
+		if (
+			isIsolatedContainerOffer(offer) &&
+			offer.providerAccountId === workerAccountId &&
+			offer.concurrency !== slots
+		) {
+			log("hobo_ci_isolated_worker_offer_concurrency", {
+				accountId: account.id,
+				offerId: offer.id,
+				configured: offer.concurrency,
+				slots,
+			});
+			offer.concurrency = slots;
+		}
 const workRoot =
 	process.env.HOBO_CI_WORKER_WORK_ROOT ??
 	join(
@@ -298,30 +405,66 @@ const hostMemMb = Math.min(
 	hostMemorySample.cgroupMemoryLimitMb ?? Number.MAX_SAFE_INTEGER,
 );
 const workerMemoryMb = memoryConfig.classes.heavy;
+const capacityVolatilityMb = routing.box.capacityVolatilityMb;
+let lastHostPressureLogAt = 0;
+const hostPressureSample = () => readHostResourcePressureSample(Date.now());
+const containerStallGuard = createContainerStallGuard({
+	read: hostPressureSample,
+});
+// A started job's reservation stays counted against host memory this long.
+const memoryRampMs = Number(
+	process.env.HOBO_CI_WORKER_MEMORY_RAMP_MS ?? "120000",
+);
+if (!Number.isInteger(memoryRampMs) || memoryRampMs < 0)
+	throw new Error("invalid HOBO_CI_WORKER_MEMORY_RAMP_MS");
+// Free memory has to have lasted this long before a job is admitted on it.
+const memoryLowWaterMs = Number(
+	process.env.HOBO_CI_WORKER_MEMORY_LOW_WATER_MS ?? "60000",
+);
+if (!Number.isInteger(memoryLowWaterMs) || memoryLowWaterMs < 0)
+	throw new Error("invalid HOBO_CI_WORKER_MEMORY_LOW_WATER_MS");
 const memoryAdmission = createWorkerMemoryAdmission(memoryConfig, {
 	log,
 	prCapWithTrunk,
 	availableMemoryMb: readAvailableMemoryMb,
+	volatilityMb: capacityVolatilityMb,
+	hostPressure: hostPressureSample,
+	hostCores: () => cpus().length,
+	memoryRampMs,
+	availableWindowMs: memoryLowWaterMs,
 });
-const trunkLend = process.env.HOBO_CI_WORKER_TRUNK_LEND ?? "0";
-if (trunkLend !== "0" && trunkLend !== "1")
-	throw new Error("invalid HOBO_CI_WORKER_TRUNK_LEND");
-const lendTrunkSlots = trunkLend === "1";
-// Off unless set: the relay then keeps HOBO_CI_FLEET_ROUTES current so new jobs
-// can ask a label provider for a runner while the box is full. The App needs
-// repository "Variables: write" for it; a refused write is logged and ignored.
-const fleetRoutesFlag = process.env.HOBO_CI_FLEET_ROUTES ?? "0";
-if (fleetRoutesFlag !== "0" && fleetRoutesFlag !== "1")
-	throw new Error("invalid HOBO_CI_FLEET_ROUTES");
-const publishFleetRoutes = fleetRoutesFlag === "1";
+const lendTrunkSlots = routing.box.trunkLend === 1;
 const intervalMs = Number(process.env.HOBO_CI_WORKER_POLL_MS ?? "2000");
 if (!Number.isFinite(intervalMs) || intervalMs < 1000)
 	throw new Error("invalid HOBO_CI_WORKER_POLL_MS");
+const inboxDeliveryTimeoutMs = Number(
+	process.env.HOBO_CI_INBOX_DELIVERY_TIMEOUT_MS ?? "5000",
+);
+if (
+	!Number.isFinite(inboxDeliveryTimeoutMs) ||
+	inboxDeliveryTimeoutMs < 500 ||
+	!Number.isInteger(inboxDeliveryTimeoutMs)
+)
+	throw new Error("invalid HOBO_CI_INBOX_DELIVERY_TIMEOUT_MS");
+const inboxDrainBudgetMs = Number(
+	process.env.HOBO_CI_INBOX_DRAIN_BUDGET_MS ?? "30000",
+);
+if (
+	!Number.isFinite(inboxDrainBudgetMs) ||
+	inboxDrainBudgetMs < 1_000 ||
+	!Number.isInteger(inboxDrainBudgetMs)
+)
+	throw new Error("invalid HOBO_CI_INBOX_DRAIN_BUDGET_MS");
 const drainTimeoutMs = Number(
 	process.env.HOBO_CI_WORKER_DRAIN_TIMEOUT_MS ?? "1800000",
 );
 if (!Number.isFinite(drainTimeoutMs) || drainTimeoutMs < 1_000)
 	throw new Error("invalid HOBO_CI_WORKER_DRAIN_TIMEOUT_MS");
+const noContainerDrainMaxMs = Number(
+	process.env.HOBO_CI_WORKER_DRAIN_NO_CONTAINER_MS ?? "60000",
+);
+if (!Number.isFinite(noContainerDrainMaxMs) || noContainerDrainMaxMs < 1_000)
+	throw new Error("invalid HOBO_CI_WORKER_DRAIN_NO_CONTAINER_MS");
 const stopMode = parseWorkerStopMode(process.env.HOBO_CI_WORKER_STOP_MODE);
 const depsPollMs = Number(process.env.HOBO_CI_DEPS_POLL_MS ?? "300000");
 if (!Number.isFinite(depsPollMs) || depsPollMs < 1_000)
@@ -348,66 +491,49 @@ if (
 
 let store: HostedInboxStore & IsolatedWorkerStore;
 let closeStore: () => Promise<void> = async () => {};
+// Where this worker meets its host's CD agent (`hobo deploy agent run`): the
+const runnerHostFiles = workerHostFiles(plan.store.path);
+const admissionPausedByAgent = () => workerAdmissionPaused(runnerHostFiles);
+// The release this worker runs, when its daemon's supervisor started it at
+const controllerDigest = controllerDigestFromEnv(process.env);
 const budgetAdapter = await loadWorkerBudgetAdapter(
 	process.env.HOBO_CI_TRUSTED_BUDGET_ADAPTER,
 	plan.store.kind,
 );
 try {
-	if (plan.store.kind === "sqlite") {
-		const { SqliteCiStore } = await import("@hobo/ci/sqlite");
-		mkdirSync(dirname(plan.store.path), { recursive: true, mode: 0o700 });
-		const sqlite = new SqliteCiStore(
-			plan.store.path,
-			budgetAdapter?.kind === "sqlite"
-				? { sharedBudget: budgetAdapter.hooks }
-				: {},
-		);
-		store = sqlite;
-		closeStore = async () => sqlite.close();
-		// This worker owns its journal, so the operator's config file is the policy
-		// source: apply it when it changed. A refused change (for example an active
-		// lease pinning a provider identity) keeps the stored policy and says why.
-		const current = await sqlite.configuration();
-		const desired = toJsonString(ConfigurationSchema, configuration);
-		if (
-			!current?.configuration ||
-			toJsonString(ConfigurationSchema, current.configuration) !== desired
-		) {
-			try {
-				const applied = await sqlite.configure(
-					configuration,
-					current?.revision ?? 0,
-					new Date().toISOString(),
-				);
-				log("hobo_ci_isolated_worker_configured", {
-					revision: applied.revision,
-				});
-			} catch (error) {
-				if (!current?.configuration) throw error;
-				log("hobo_ci_isolated_worker_configuration_kept", {
-					revision: current.revision,
-					message: error instanceof Error ? error.message : "unknown",
-				});
-			}
+	const { SqliteCiStore } = await import("@hobo/ci/sqlite");
+	mkdirSync(dirname(plan.store.path), { recursive: true, mode: 0o700 });
+	const sqlite = new SqliteCiStore(
+		plan.store.path,
+		budgetAdapter ? { sharedBudget: budgetAdapter.hooks } : {},
+	);
+	store = sqlite;
+	closeStore = async () => sqlite.close();
+	// This worker owns its journal, so the operator's config file is the policy
+	// source: apply it when it changed. A refused change (for example an active
+	// lease pinning a provider identity) keeps the stored policy and says why.
+	const current = await sqlite.configuration();
+	const desired = toJsonString(ConfigurationSchema, configuration);
+	if (
+		!current?.configuration ||
+		toJsonString(ConfigurationSchema, current.configuration) !== desired
+	) {
+		try {
+			const applied = await sqlite.configure(
+				configuration,
+				current?.revision ?? 0,
+				new Date().toISOString(),
+			);
+			log("hobo_ci_isolated_worker_configured", {
+				revision: applied.revision,
+			});
+		} catch (error) {
+			if (!current?.configuration) throw error;
+			log("hobo_ci_isolated_worker_configuration_kept", {
+				revision: current.revision,
+				message: error instanceof Error ? error.message : "unknown",
+			});
 		}
-	} else {
-		const [{ PostgresCiStore }, { default: pg }] = await Promise.all([
-			import("@hobo/ci/postgres"),
-			import("pg"),
-		]);
-		const pool = new pg.Pool({
-			connectionString: required(plan.store.urlEnv),
-			max: 2,
-		});
-		attachPostgresPoolErrorHandler(pool);
-		closeStore = () => pool.end();
-		store = new PostgresCiStore(
-			pool,
-			"default",
-			budgetAdapter?.kind === "postgres"
-				? { sharedBudget: budgetAdapter.hooks }
-				: {},
-		);
 	}
 } catch (error) {
 	try {
@@ -457,7 +583,7 @@ try {
 		target: eventExport.target,
 	});
 	const github = traceGithubTransport(
-		createGithubAppTransport({ appId, privateKey }),
+		withGithubReadCache(createGithubAppTransport({ appId, privateKey })),
 		relayTrace,
 	);
 	// The poller learns job durations from the jobs lists it already reads; the
@@ -475,13 +601,23 @@ try {
 	const depsRepository =
 		process.env.HOBO_CI_DEPS_REPOSITORY ?? "Hobo-Labs/HoBo";
 	const depsImage = process.env.HOBO_CI_DEPS_IMAGE ?? "hobo-ci-deps:local";
-	const depsRoot =
-		process.env.HOBO_CI_DEPS_ROOT ?? defaultDepsRoot(import.meta.url);
+	// A release staged by digest has no checkout to find the repository from.
+	const depsRoot = releaseEntryPath({
+		env: process.env,
+		name: "HOBO_CI_DEPS_ROOT",
+		release: runningAsControllerRelease(),
+		fallback: () => defaultDepsRoot(import.meta.url),
+	});
 	if (pnpmStore && statSync(pnpmStore).dev !== statSync(workRoot).dev)
 		throw new Error(
 			"pnpm store and work root must share a filesystem for hardlinks",
 		);
-	const docker = createCliDockerDriver({ env: process.env, log });
+	let fleetHostDocker = () => false;
+	const docker = createCliDockerDriver({
+		env: process.env,
+		log,
+		hostDocker: () => fleetHostDocker(),
+	});
 	const workFs = createNodeWorkerStorageFileSystem();
 	const retiredSweep = createRetiredWorkDirectorySweeper({
 		fs: workFs,
@@ -499,6 +635,7 @@ try {
 		docker,
 		activeLeases: async () => storageLeases(await store.activeLeases()),
 		scheduleRetiredSweep: retiredSweep.trigger,
+		drainRetiredSweep: retiredSweep.drain,
 		defaultJobReserve: storageReserveForClass("standard"),
 		pnpmStore: pnpmStore
 			? createPnpmStoreMaintenance({
@@ -625,6 +762,7 @@ try {
 	const worker = createIsolatedContainerController({
 		store,
 		github,
+		onStorageGrantRelease: (jobId) => storageAdmission.release(String(jobId)),
 		publicOrigin,
 		docker,
 		workerAccountId,
@@ -676,13 +814,20 @@ try {
 		containerEnv,
 		workRoot,
 		workFs,
+		storageAdmission,
 		scheduleRetiredSweep: retiredSweep.trigger,
+		containerStallGuard,
+		noContainerDrainMaxMs,
 	});
 	const firstReconciliation = await worker.reconcileLeases();
-	let liveWorkerLeaseIds = firstReconciliation.liveLeaseIds;
+	let liveLaunchSlotsInUse = countLiveBoxContainers(await store.activeLeases());
+	let drainJobInFlight = firstReconciliation.drainJobInFlight;
 	let inUseWorkerMemoryMb = firstReconciliation.inUseMemoryMb;
 	await worker.reconcileOrphanJobs();
+	await worker.reconcileStallRecoveries();
 	let depsImageEnsurer: ReturnType<typeof createDepsImageEnsurer> | undefined;
+	let depsImageWorkRunning = false;
+	let warmContainersStarting = 0;
 	if (depsImage && depsRepository.toLowerCase() === "hobo-labs/hobo") {
 		depsImageEnsurer = createDepsImageEnsurer({
 			root: depsRoot,
@@ -741,8 +886,37 @@ try {
 					await output("docker", ["tag", source, target], depsRoot, 30_000);
 				},
 			},
-			processes: { run: runDepsProcess },
-			onEvent: ({ event, ...fields }) => log(event, fields),
+			processes: {
+				run: (request) => runProcess(request, "deps image command"),
+			},
+			idleForBuild: async () => {
+				try {
+					return (await store.activeLeases()).length === 0;
+				} catch {
+					return false;
+				}
+			},
+			// The grant is refused when the build's reserve does not fit.
+			onBuildSlot: {
+				acquire: async () =>
+					storageAdmission.admit(
+						storageLeases(await store.activeLeases()),
+						DEPS_BUILD_ADMISSION_ID,
+						storageReserveForDepsBuild(),
+					),
+				release: () => storageAdmission.release(DEPS_BUILD_ADMISSION_ID),
+			},
+			onEvent: ({ event, ...fields }) => {
+				// The box's own deps-image work: while it runs the box is not idle.
+				if (event === "hobo_ci_deps_image_ensure_started")
+					depsImageWorkRunning = true;
+				else if (
+					event === "hobo_ci_deps_image_ensure" ||
+					event === "hobo_ci_deps_image_ensure_failed"
+				)
+					depsImageWorkRunning = false;
+				log(event, fields);
+			},
 		});
 	}
 	const host = createCompositeIsolatedHost({ store, worker: worker.host });
@@ -755,67 +929,61 @@ try {
 		connections: async () =>
 			(await store.configuration())?.configuration?.connections ?? [],
 	});
-	const capacityVolatilityMb = Number(
-		process.env.HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB ?? "1024",
+	const localFleetCapacitySnapshot = async () => {
+		const active = await store.activeLeases();
+		const hoboFreeSlots = localWorkerFreeSlots(slots, active);
+		const capacity = await fleetMember?.daemon.fleetCapacity();
+		return capacity === undefined
+			? { hoboFreeSlots }
+			: { hoboFreeSlots, fleetFreeSlots: capacity.freeSlots };
+	};
+	const headroomFleetDeferMs = routing.box.trunkHeadroomFleetDeferMs;
+	const unlaunchedReserveMs = Number(
+		process.env.HOBO_CI_UNLAUNCHED_RESERVE_MS ?? "25000",
 	);
 	if (
-		!Number.isFinite(capacityVolatilityMb) ||
-		capacityVolatilityMb < 0 ||
-		!Number.isInteger(capacityVolatilityMb)
+		!Number.isFinite(unlaunchedReserveMs) ||
+		unlaunchedReserveMs < 0 ||
+		!Number.isInteger(unlaunchedReserveMs)
 	)
-		throw new Error("invalid HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB");
-	const fleetRoutes = publishFleetRoutes
-		? createFleetRoutePublisher({
-				github,
-				log,
-				unhealthyOfferIds: (account) => {
-					const bad = new Set<string>();
-					const isolated = account.offers.filter(
-						(offer) =>
-							isIsolatedContainerOffer(offer) &&
-							offer.providerAccountId === workerAccountId,
-					);
-					if (hostHealth.current().state === "critical") {
-						for (const offer of isolated) bad.add(offer.id);
-						return bad;
-					}
-					const availableMb = readAvailableMemoryMb();
-					if (
-						!memoryAdmitHeadroom(
-							availableMb,
-							memoryConfig.classes.heavy,
-							memoryConfig.reserveMb,
-							capacityVolatilityMb,
-						)
-					) {
-						for (const offer of isolated) bad.add(offer.id);
-					}
-					return bad;
-				},
-			})
-		: undefined;
-	const fleetCapacity = publishFleetRoutes
-		? createFleetCapacityPublisher({ github, log })
-		: undefined;
-	const trunkHeadroomOverflowMs = Number(
-		process.env.HOBO_CI_TRUNK_HEADROOM_OVERFLOW_MS ?? "120000",
+		throw new Error("invalid HOBO_CI_UNLAUNCHED_RESERVE_MS");
+	const unlaunchedBacklogMinAgeMs = Number(
+		process.env.HOBO_CI_UNLAUNCHED_BACKLOG_MIN_AGE_MS ??
+			String(unlaunchedReserveMs),
 	);
 	if (
-		!Number.isFinite(trunkHeadroomOverflowMs) ||
-		trunkHeadroomOverflowMs < 0 ||
-		!Number.isInteger(trunkHeadroomOverflowMs)
+		!Number.isFinite(unlaunchedBacklogMinAgeMs) ||
+		unlaunchedBacklogMinAgeMs < 0 ||
+		!Number.isInteger(unlaunchedBacklogMinAgeMs)
 	)
-		throw new Error("invalid HOBO_CI_TRUNK_HEADROOM_OVERFLOW_MS");
-	const headroomTrunkOverflow = createHeadroomTrunkOverflow({
-		github,
-		memoryAdmission,
-		availableMemoryMb: readAvailableMemoryMb,
-		volatilityMb: capacityVolatilityMb,
-		overflowAfterMs: trunkHeadroomOverflowMs,
-		now: () => Date.now(),
-		log,
-	});
-	let mesh: ReturnType<typeof createWorkerMesh> | undefined;
+		throw new Error("invalid HOBO_CI_UNLAUNCHED_BACKLOG_MIN_AGE_MS");
+	const unlaunchedReReserveCooldownMs = Number(
+		process.env.HOBO_CI_UNLAUNCHED_RE_RESERVE_COOLDOWN_MS ?? "30000",
+	);
+	if (
+		!Number.isFinite(unlaunchedReReserveCooldownMs) ||
+		unlaunchedReReserveCooldownMs < 0 ||
+		!Number.isInteger(unlaunchedReReserveCooldownMs)
+	)
+		throw new Error("invalid HOBO_CI_UNLAUNCHED_RE_RESERVE_COOLDOWN_MS");
+	let fleetMemberDraining = false;
+	let fleetMember:
+		| Readonly<{
+				daemon: Readonly<{
+					fleetCapacity(): Promise<{ freeSlots: number } | undefined>;
+					fleetView(): Promise<FleetView | undefined>;
+					memberId(): MemberId | undefined;
+					hostDocker(): boolean;
+					refreshFleet(): Promise<void>;
+					agent: Readonly<{
+						start(): Promise<void>;
+						drain(): Promise<void>;
+						stop(): Promise<void>;
+					}>;
+				}>;
+				timer: ReturnType<typeof setInterval>;
+		  }>
+		| undefined;
 	const runtime = createHostedRelayRuntime({
 		store,
 		github,
@@ -829,154 +997,200 @@ try {
 		mergeGroupLeaseLimit: mergeGroupLeases,
 		jobPickupMetadata,
 		lendTrunkSlots,
+		trunkSlots,
 		memoryAdmission,
 		storageAdmission,
 		storageJobReserve,
 		mergeQueuePositions: () => mergeQueueCache.snapshot(),
-		fleetRoutes,
-		headroomTrunkOverflow,
-		fleetCapacity: fleetCapacity
-			? {
-					publish: (input) => fleetCapacity.publish(input),
-					snapshot: async () => {
-						const hoboFreeSlots = Math.max(0, slots - liveWorkerLeaseIds.size);
-						const meshCap = await mesh?.observe();
-						const meshFree = meshCap?.freeSlots ?? hoboFreeSlots;
-						return {
-							hoboFreeSlots,
-							arcFreeSlots: Math.max(0, meshFree - hoboFreeSlots),
-						};
-					},
-				}
-			: undefined,
+		headroomFleetDeferMs,
+		unlaunchedReservationRelease: {
+			boundMs: unlaunchedReserveMs,
+			backlogMinAgeMs: unlaunchedBacklogMinAgeMs,
+			reReserveCooldownMs: unlaunchedReReserveCooldownMs,
+			launchSlots: slots,
+			backlogImmediate:
+				process.env.HOBO_CI_UNLAUNCHED_BACKLOG_IMMEDIATE !== "0",
+		},
+		parallelLaunchCapacity: () =>
+			mainShardParallelLaunchCapacity({
+				availableMb: memoryAdmission.availableLowWaterMb(),
+				requestMb: memoryConfig.classes.standard,
+				reserveMb: memoryConfig.reserveMb,
+				volatilityMb: capacityVolatilityMb,
+				launchSlots: slots,
+			}),
+		fleetCapacity: { snapshot: localFleetCapacitySnapshot },
 		control: async () => undefined,
 		onTickTiming: (timing) =>
 			log("hobo_ci_isolated_worker_tick_slow", {
 				...timing,
 				workerReconcileMs,
 			}),
+		inboxDeliveryTimeoutMs,
+		inboxDrainBudgetMs,
+		onInboxDeliveryEvent: (event, fields) => log(event, fields),
 	});
-	// Relay mesh: off unless HOBO_CI_NATS_URL names a server. With it, this
-	// worker advertises its free slots and takes a queued job only on its turn
-	// (see docs/design/ci-relay-mesh.md). It only applies when the worker reads
-	// GitHub's queue itself.
-	const meshSettings =
-		plan.admission === "pull"
-			? meshSettingsFromEnv(process.env, hostname())
-			: undefined;
-	const natsMesh = meshSettings
-		? (await import("@hobo/ci-gh-actions/mesh-nats")).createNatsMesh({
-				servers: meshSettings.servers,
-				namespace: meshSettings.namespace,
-				replicas: meshSettings.replicas,
-				name: `hobo-ci-worker ${meshSettings.nodeId}`,
-				onStatus: (status) => log("hobo_ci_mesh_nats", { status }),
-				...natsCredentials(),
-			})
+	const memberSettings = readBoxMemberSettings(checkoutRoot, process.env, {
+		journalDirectory: dirname(plan.store.path),
+	});
+	const memberKeys = memberSettings
+		? (await import("@hobo/fleet-agent")).createFileKeyStore(
+				memberSettings.home,
+			)
 		: undefined;
-	let meshDraining = false;
-	mesh =
-		meshSettings && natsMesh
-			? createWorkerMesh({
-					settings: meshSettings,
-					board: natsMesh.board,
-					claims: natsMesh.claims,
-					freeSlots: () => slots - liveWorkerLeaseIds.size,
-					totalSlots: slots,
-					healthy: () => !meshDraining,
-					servesTrunk: trunkSlots > 0,
-					// Memory a new job could have: what the worker's budget has
-					// left, and no more than the host can spare above its reserve.
-					free: () => {
-						const budgetLeftMb = memoryConfig.budgetMb - inUseWorkerMemoryMb;
-						const availableMb = readAvailableMemoryMb();
-						return {
-							memoryMb: Math.max(
-								0,
-								Math.floor(
-									availableMb === undefined
-										? budgetLeftMb
-										: Math.min(
-												budgetLeftMb,
-												availableMb - memoryConfig.reserveMb,
-											),
-								),
+	const memberEnrolled =
+		memberKeys !== undefined &&
+		(await memberKeys.readState()).trust !== undefined;
+	if (
+		memberSettings &&
+		memberKeys &&
+		(memberEnrolled || memberSettings.bootstrapTokenFile !== undefined)
+	) {
+		const authorityUrl = memberSettings.authorityUrl;
+		const fleetName = memberSettings.fleet;
+		const tenant = memberSettings.tenant;
+		for (const [name, value] of [
+			["HOBO_FLEET_SANDBOX_RUNTIME", memberSettings.sandbox.runtime],
+			["HOBO_FLEET_SANDBOX_CACHE", memberSettings.sandbox.cache],
+			[
+				"HOBO_FLEET_SANDBOX_DOWNLOAD",
+				memberSettings.sandbox.download ? undefined : "0",
+			],
+		] as const) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		const [ciGh, fleetAgent, fleetNats, core] = await Promise.all([
+			import("@hobo/ci-gh-actions"),
+			import("@hobo/fleet-agent"),
+			import("@hobo/fleet-nats"),
+			import("@hobo/core"),
+		]);
+		const fleetLog = (
+			event: string,
+			fields: Readonly<Record<string, string | number | boolean>>,
+		) => log(event, fields);
+		const connections = async () =>
+			(await store.configuration())?.configuration?.connections ?? [];
+		const keys = memberKeys;
+		const standardDiskMb = Math.ceil(
+			storageReserveForClass("standard").workRootBytes / (1024 * 1024),
+		);
+		let daemon: ReturnType<typeof ciGh.composeFleetDaemon>;
+		const egress = fleetAgent.createEgressProxyFactory({
+			fleetAllow: () => daemon.fleetAllow(),
+			log: fleetLog,
+		});
+		daemon = ciGh.composeFleetDaemon({
+			keys,
+			authorityUrl,
+			tenant: core.parseTenantId(tenant),
+			fleet: fleetName,
+			connector: fleetNats.createNatsBusConnector(),
+			host: fleetAgent.createHostCapacity({
+				slots,
+				workRoot,
+				labels: fleetLabels,
+			}),
+			admission: {
+				slots,
+				labels: fleetLabels,
+				read: async () => {
+					const availableMb = readAvailableMemoryMb();
+					const freeDisk = freeDiskMbOf(workRoot);
+					const budgetLeftMb = memoryConfig.budgetMb - inUseWorkerMemoryMb;
+					return {
+						usedSlots: liveLaunchSlotsInUse,
+						hostHealth: hostHealth.current().state,
+						draining: fleetMemberDraining,
+						memoryAdmits:
+							!hostPressureBlocksAdmission(hostPressureSample()) &&
+							memoryAdmitHeadroom(
+								availableMb,
+								memoryConfig.classes.standard,
+								memoryConfig.reserveMb,
+								capacityVolatilityMb,
 							),
-						};
+						storageAdmits: freeDisk === undefined || freeDisk >= standardDiskMb,
+						freeMemoryMb:
+							availableMb === undefined
+								? budgetLeftMb
+								: Math.min(
+										budgetLeftMb,
+										availableMb - memoryConfig.reserveMb - capacityVolatilityMb,
+									),
+						freeDiskMb: freeDisk,
+					};
+				},
+			},
+			work: {
+				source: ciGh.createGithubActionsWorkSource({
+					poller: {
+						github,
+						durations: jobDurations,
+						connections,
+						ingest: (delivery) => runtime.ingestWebhook(delivery),
 					},
-					platform: { os: process.platform, arch: process.arch },
-					// A job is sized by the same memory class the worker would
-					// reserve for it at launch.
-					needs: (job) => ({
-						memoryMb: memoryRequestForJob(job.name, memoryConfig).memoryMb,
+					mintRegistration: ciGh.createJitRegistrationMinter({
+						github,
+						connections,
 					}),
-					log,
-				})
-			: undefined;
-	meshOutcomes = mesh?.record;
-	log("hobo_ci_mesh", {
-		enabled: mesh !== undefined,
-		configuration:
-			localConfiguration !== undefined
-				? "local"
-				: sharedConfiguration
-					? "mesh"
-					: "none",
-		nodeId: meshSettings?.nodeId ?? "",
-		namespace: meshSettings?.namespace ?? "",
-		servers: meshSettings?.servers.length ?? 0,
-		stepMs: meshSettings?.stepMs ?? 0,
-	});
-	// Every 10 s: say what this worker can take, then read what the mesh can.
-	const meshBeat = async () => {
-		await mesh?.advertise();
-		await mesh?.observe();
-	};
-	const meshAdvertTimer = mesh
-		? setInterval(() => void meshBeat(), 10_000)
-		: undefined;
-	meshAdvertTimer?.unref();
-	// Keep the mesh's copy of the configuration in step with this worker's.
-	// A worker with its own file never has it overwritten: a difference is
-	// reported, and an operator decides which side is right.
-	const syncMeshConfiguration = async () => {
-		if (!natsMesh) return;
-		const mine = toJsonString(ConfigurationSchema, configuration);
-		const shared = await natsMesh.config.read();
-		if (!shared) {
-			const published = await natsMesh.config.publish(mine);
-			log("hobo_ci_mesh_config_published", {
-				revision: published === "conflict" ? 0 : published.revision,
-				conflict: published === "conflict",
-			});
-		} else if (
-			toJsonString(ConfigurationSchema, parseConfiguration(shared.value)) !==
-			mine
-		)
-			log("hobo_ci_mesh_config_drift", {
-				revision: shared.revision,
-				source: localConfiguration === undefined ? "mesh" : "local",
-			});
-	};
-	// The first connection is made in the background; advertise as soon as it is up.
-	void natsMesh?.ready.then(
-		async () => {
-			await meshBeat();
-			await syncMeshConfiguration().catch((error) =>
-				log("hobo_ci_mesh_config_sync_failed", {
-					message: error instanceof Error ? error.message : "unknown",
+					now: Date.now,
+					log: fleetLog,
+				}),
+				runner: ciGh.createGithubActionsWorkRunner(),
+			},
+			sandboxes: await fleetAgent.sandboxDrivers({ log: fleetLog }),
+			egress,
+			agentVersion: controllerDigest ?? ciGhActionsVersion(),
+			now: Date.now,
+			log: fleetLog,
+			fetch,
+		});
+		if (!memberEnrolled && memberSettings.bootstrapTokenFile !== undefined) {
+			const enrolled = await daemon.agent.enroll(
+				ciGh.boxEnrollment({
+					tenant: core.parseTenantId(tenant),
+					fleet: fleetName,
+					name: memberSettings.memberName ?? memberNameOf(hostname()),
+					bootstrapToken: readFileSync(
+						memberSettings.bootstrapTokenFile,
+						"utf8",
+					).trim(),
+					region: memberSettings.region,
+					platform: { os: process.platform, arch: process.arch },
 				}),
 			);
-		},
-		(error) =>
-			log("hobo_ci_mesh_nats", {
-				status: "failed",
-				message: error instanceof Error ? error.message : "unknown",
-			}),
-	);
+			if (!enrolled.ok)
+				throw new Error(`fleet enrollment failed: ${enrolled.error.code}`);
+		}
+		await daemon.agent.start();
+		fleetHostDocker = () => daemon.hostDocker();
+		const timer = setInterval(() => {
+			void daemon.refreshFleet().catch(() => undefined);
+		}, 10_000);
+		timer.unref();
+		void daemon.refreshFleet().catch(() => undefined);
+		fleetMember = { daemon, timer };
+	}
+	log("hobo_ci_fleet_member", {
+		enabled: fleetMember !== undefined,
+		fleet: memberSettings?.fleet ?? "",
+		configured: memberSettings !== undefined,
+		enrolled: memberEnrolled,
+	});
 	const pollIngestCoalesce = createPollIngestCoalesce();
-	const poller =
+	const heldJobPruner =
 		plan.admission === "pull"
+			? createHeldJobPruner({
+					store,
+					coalesce: pollIngestCoalesce,
+					clearTrunkWait: (job) => runtime.clearTrunkWait(job),
+					log: (event, fields) => log(event, fields),
+				})
+			: undefined;
+	const poller =
+		plan.admission === "pull" && fleetMember === undefined
 			? createGithubJobPoller({
 					github,
 					durations: jobDurations,
@@ -985,7 +1199,6 @@ try {
 					connections: async () =>
 						(await store.configuration())?.configuration?.connections ?? [],
 					ingest: (delivery) => runtime.ingestWebhook(delivery),
-					claim: async (job) => (mesh ? mesh.claim(job) : true),
 					onIngestError: (jobId, message) =>
 						log("hobo_ci_isolated_worker_job_ingest_failed", {
 							jobId,
@@ -994,15 +1207,36 @@ try {
 					onGithubError: (failure) =>
 						log("hobo_ci_isolated_worker_github_read_failed", { ...failure }),
 					beforePoll: () => mergeQueueCache.refresh(),
+					onMainFabricTrunkQueued: (repository) => {
+						warmContainersStarting += 1;
+						void worker
+							.prewarm(repository)
+							.catch((error) =>
+								log("hobo_ci_main_fabric_prewarm_failed", {
+									repository,
+									message: error instanceof Error ? error.message : "unknown",
+								}),
+							)
+							.finally(() => {
+								warmContainersStarting -= 1;
+							});
+					},
 				})
 			: undefined;
 	const pollWorthLogging = createPollLogFilter();
+	const runnerPickups = createRunnerPickupMemory();
+	let latestRunnerJobs: RunnerJobsSeen | undefined;
 
 	let draining = false;
+	let workerDrainStartedAtMs: number | undefined;
+	let shutdownSignalCount = 0;
+	let shutdownForceExitInFlight = false;
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	let jobPollTimer: ReturnType<typeof setInterval> | undefined;
+	let inboxDrainTimer: ReturnType<typeof setInterval> | undefined;
 	let gcTimer: ReturnType<typeof setInterval> | undefined;
 	let tickInFlight: Promise<void> | undefined;
+	let inboxDrainInFlight: Promise<void> | undefined;
 	let jobPollInFlight: Promise<void> | undefined;
 	let gcInFlight: Promise<void> | undefined;
 	let orphanReconcileInFlight: Promise<void> | undefined;
@@ -1018,6 +1252,7 @@ try {
 		lastOrphanReconcileAt = now;
 		orphanReconcileInFlight = worker
 			.reconcileOrphanJobs()
+			.then(() => worker.reconcileStallRecoveries())
 			.catch((error) => {
 				log("hobo_ci_orphan_job_reconcile_failed", {
 					message: error instanceof Error ? error.message : "unknown",
@@ -1031,17 +1266,61 @@ try {
 	const reconcileAndLaunch = singleFlight(async () => {
 		// Sampled at most every ten seconds; never fails the tick.
 		await hostHealth.observe();
+		const pressureAt = Date.now();
+		if (pressureAt - lastHostPressureLogAt >= 10_000) {
+			lastHostPressureLogAt = pressureAt;
+			log(
+				"hobo_ci_host_resource_pressure",
+				hostResourcePressureLogFields(hostPressureSample()),
+			);
+		}
 		const workerReconcileStartedAt = Date.now();
 		const reconciliation = await worker.reconcileLeases();
 		workerReconcileMs = Date.now() - workerReconcileStartedAt;
-		liveWorkerLeaseIds = reconciliation.liveLeaseIds;
+		liveLaunchSlotsInUse = countLiveBoxContainers(await store.activeLeases());
+		drainJobInFlight = reconciliation.drainJobInFlight;
 		inUseWorkerMemoryMb = reconciliation.inUseMemoryMb;
 		runOrphanJobReconcile();
 		if (!reconciliation.inventoryKnown) return;
-		// In push mode the hosted relay drains the shared inbox; in pull mode
-		// this worker is the only consumer of its own.
-		await runtime.tick({ maxDeliveries: poller ? 10 : 0 });
+		// Pull workers drain the inbox on a separate timer so admission ticks stay
+		// under slow-tick alerting; push relay hosts still bound inbox work in tick.
+		// The host's CD agent may have closed admission to swap the controller:
+		// inspect leases, admit nothing new; running jobs are untouched.
+		await runtime.tick({
+			maxDeliveries: poller ? 0 : 10,
+			admit: !admissionPausedByAgent(),
+		});
+		if (heldJobPruner) {
+			const pruned = await heldJobPruner.maybePrune();
+			if (pruned > 0) void runTick().catch(() => undefined);
+		}
 	});
+
+	function runInboxDrain(): void {
+		if (draining || !poller || inboxDrainInFlight) return;
+		inboxDrainInFlight = runtime
+			.drainInbox()
+			.then((result) => {
+				if (result.processed > 0 || result.failed > 0 || result.timedOut > 0) {
+					log("hobo_ci_inbox_drain_pass", {
+						processed: result.processed,
+						failed: result.failed,
+						timedOut: result.timedOut,
+						deliveriesMs: result.deliveriesMs,
+						budgetExhausted: result.budgetExhausted,
+					});
+				}
+				if (result.ingressWantsDispatch) void runTick();
+			})
+			.catch((error) => {
+				log("hobo_ci_inbox_drain_failed", {
+					message: error instanceof Error ? error.message : "unknown",
+				});
+			})
+			.finally(() => {
+				inboxDrainInFlight = undefined;
+			});
+	}
 
 	function runTick(): Promise<void> {
 		if (tickInFlight) return tickInFlight;
@@ -1062,9 +1341,22 @@ try {
 		if (draining || !poller || jobPollInFlight) return;
 		jobPollInFlight = poller
 			.poll()
-			.then((summary) => {
+			.then(async (summary) => {
+				heldJobPruner?.observePollWitness(
+					summary.heldPruneWitness ?? {
+						terminalRuns: [],
+						terminalJobs: [],
+					},
+				);
+				const { waiting, runnerJobs, ...counts } = summary;
+				if (runnerJobs) {
+					latestRunnerJobs = runnerJobs;
+					runnerPickups.remember(runnerJobs);
+				}
+				const pruned = (await heldJobPruner?.maybePrune()) ?? 0;
+				if (summary.accepted > 0 || pruned > 0)
+					void runTick().catch(() => undefined);
 				if (!pollWorthLogging(summary, Date.now())) return;
-				const { waiting, ...counts } = summary;
 				log("hobo_ci_isolated_worker_jobs_polled", {
 					...counts,
 					waitingJobs: waiting.length,
@@ -1127,11 +1419,15 @@ try {
 	}
 
 	log("hobo_ci_isolated_worker_started", {
+		commit: daemonCommit ?? "unknown",
+		routingPolicy: routingPolicy.source,
 		store: plan.store.kind,
 		admission: plan.admission,
 		publicOrigin,
 		pollMs: intervalMs,
 		jobPollMs: plan.jobPollMs,
+		inboxDeliveryTimeoutMs,
+		inboxDrainBudgetMs,
 		hostMemMb,
 		workerMemoryMb,
 		memoryBudgetMb: memoryConfig.budgetMb,
@@ -1144,7 +1440,6 @@ try {
 		trunkSlots,
 		mergeGroupLeases,
 		lendTrunkSlots,
-		publishFleetRoutes,
 		workRoot,
 		pnpmStoreMounted: pnpmStore !== "",
 		pnpmStorePruneIntervalMs,
@@ -1152,6 +1447,15 @@ try {
 		drainTimeoutMs,
 		stopMode,
 	});
+	// Routing comes from committed policy (ADR-0181, decision 4): name, once, any
+	// routing variable still set on the box, so an override that stopped
+	// applying is visible. Never its value.
+	const ignoredRoutingNames = routingEnvironmentNamesSet(process.env);
+	if (ignoredRoutingNames.length > 0)
+		log("hobo_ci_routing_environment_ignored", {
+			names: ignoredRoutingNames.join(","),
+			policy: routingPolicy.source,
+		});
 
 	gcTimer = setInterval(runGc, gcIntervalMs);
 	pollTimer = setInterval(() => {
@@ -1162,7 +1466,36 @@ try {
 		});
 	}, intervalMs);
 	if (poller) {
-		runJobPoll();
+		const inboxDrainIntervalMs = Math.min(intervalMs, 5_000);
+		runInboxDrain();
+		inboxDrainTimer = setInterval(runInboxDrain, inboxDrainIntervalMs);
+		void (async () => {
+			if (heldJobPruner) {
+				const storeWitness = await refreshHeldPruneWitnessFromStore({
+					store,
+					github,
+				});
+				if (
+					storeWitness.terminalRuns.length > 0 ||
+					storeWitness.terminalJobs.length > 0
+				) {
+					heldJobPruner.observePollWitness(
+						mergeHeldPruneWitness(
+							{ terminalRuns: [], terminalJobs: [] },
+							storeWitness,
+						),
+					);
+					const pruned = await heldJobPruner.maybePrune(true);
+					if (pruned > 0) void runTick().catch(() => undefined);
+				}
+			}
+			runJobPoll();
+		})().catch((error) => {
+			log("hobo_ci_held_job_startup_prune_failed", {
+				message: error instanceof Error ? error.message : "unknown",
+			});
+			runJobPoll();
+		});
 		jobPollTimer = setInterval(() => {
 			runJobPoll();
 			runOrphanJobReconcile();
@@ -1170,36 +1503,363 @@ try {
 	}
 	runDepsImageEnsure();
 
+	const memberFleet = async () => {
+		const self = fleetMember?.daemon.memberId();
+		if (!fleetMember || self === undefined) return undefined;
+		const view = await fleetMember.daemon.fleetView().catch(() => undefined);
+		return view === undefined ? undefined : { view, self };
+	};
+	const evaluateRouting = async (
+		runners: RepositoryRunnersView | undefined,
+		active: Awaited<ReturnType<typeof store.activeLeases>>,
+	) => {
+		const nowMs = Date.now();
+		const idle =
+			active.length === 0 &&
+			liveLaunchSlotsInUse === 0 &&
+			!depsImageWorkRunning &&
+			warmContainersStarting === 0 &&
+			gcInFlight === undefined;
+		const pickups = runnerPickups.list(nowMs);
+		const ownLeaseIds = new Set<string>();
+		for (const id of boxLeaseIdsOf(pickups))
+			if (await store.get(id)) ownLeaseIds.add(id);
+		const seen = latestRunnerJobs;
+		return evaluateRoutingSlip({
+			nowMs,
+			labels: fleetLabels,
+			idle,
+			freeSlots: Math.max(0, slots - liveLaunchSlotsInUse),
+			draining,
+			host: {
+				availableMb: readAvailableMemoryMb(),
+				pressure: hostPressureSample(),
+				health: hostHealth.current(),
+			},
+			admission: {
+				standardClassMb: memoryConfig.classes.standard,
+				reserveMb: memoryConfig.reserveMb,
+				volatilityMb: capacityVolatilityMb,
+			},
+			pools: routing.externalPools,
+			minFreeRunners: routing.verdict.minFreeRunners,
+			poll:
+				seen === undefined
+					? undefined
+					: {
+							completedAtMs: Date.parse(seen.completedAt),
+							inProgress: seen.inProgress.map((job) => ({
+								label: job.label,
+								runnerName: job.runnerName,
+								startedAtMs: Date.parse(job.startedAt ?? seen.completedAt),
+							})),
+						},
+			runners: { view: runners },
+			fleet: await memberFleet(),
+			ownLeaseIds,
+			pickups,
+		});
+	};
+	// GitHub's runner list per repository, read only when pools are declared
+	// and no more than every 30 s; a failed read is unknown (R3).
+	const runnerViews = new Map<string, RepositoryRunnersView | undefined>();
+	const runnerViewReadAt = new Map<string, number>();
+	const readRunners = async (
+		installationId: number,
+		repository: string,
+	): Promise<RepositoryRunnersView | undefined> => {
+		const nowMs = Date.now();
+		if (routing.externalPools.length === 0)
+			return { readAtMs: nowMs, runners: [] };
+		if (nowMs - (runnerViewReadAt.get(repository) ?? 0) < 30_000)
+			return runnerViews.get(repository);
+		runnerViewReadAt.set(repository, nowMs);
+		const view = await readRepositoryRunners(
+			github,
+			{ installationId, repository },
+			nowMs,
+		);
+		runnerViews.set(repository, view);
+		return view;
+	};
+	const connectedTargets = async () => {
+		const seen = new Map<string, number>();
+		for (const connection of (await store.configuration())?.configuration
+			?.connections ?? [])
+			if (!seen.has(connection.repository))
+				seen.set(connection.repository, connection.installationId);
+		return [...seen].map(([repository, installationId]) => ({
+			repository,
+			installationId,
+		}));
+	};
+	const slipHolds = new Map<string, ReturnType<typeof createRoutingHolds>>();
+	const STALL_WAITING_STATES = new Set([
+		"reserved",
+		"dispatching",
+		"dispatched",
+		"claiming",
+	]);
+	const stallWatch = createRoutingStallWatch({
+		stallMs: routing.verdict.stallMs,
+		startedAtMs: Date.now(),
+	});
+	const labelOfLease = (lease: Lease) =>
+		workerRunnerLabels.get(`${lease.repository}:${lease.jobId}`) ===
+		routing.labels.trunk
+			? routing.labels.trunk
+			: routing.labels.fleet;
+	const decideSlip = async (repository: string) => {
+		const nowMs = Date.now();
+		const target = (await connectedTargets()).find(
+			(entry) => entry.repository === repository,
+		);
+		const active = await store.activeLeases();
+		const evaluation = await evaluateRouting(
+			target ? await readRunners(target.installationId, repository) : undefined,
+			active,
+		);
+		let holds = slipHolds.get(repository);
+		if (!holds) {
+			holds = createRoutingHolds({
+				labels: fleetLabels,
+				enterMs: routing.verdict.enterMs,
+				exitMs: routing.verdict.exitMs,
+			});
+			slipHolds.set(repository, holds);
+		}
+		holds.observe(nowMs, new Set(evaluation.blocked.keys()));
+		// A label stalls on the box, whatever repository its work came from, so
+		// the watch sees every lease: filtered per repository, a running job of
+		// another repository would read as a fresh start on every pass. Work is
+		// waiting from reservation until its runner starts it, so a container
+		// whose runner never takes the job counts too.
+		const stalled = stallWatch.observe(
+			nowMs,
+			active.map((lease) => ({
+				id: lease.id,
+				label: labelOfLease(lease),
+				waiting: STALL_WAITING_STATES.has(lease.state),
+				started: lease.state === "running",
+				assignedAtMs: Date.parse(lease.createdAt) || nowMs,
+			})),
+		);
+		return decideRoutingSlipClasses({
+			policy: routing,
+			served: evaluation.served,
+			refused: holds.blocked(),
+			stalled,
+			full: evaluation.full,
+		});
+	};
+	const hostSlipNodeId = hostname()
+		.replace(/[^A-Za-z0-9_-]/g, "-")
+		.slice(0, 64);
+	const slipNodeId = fleetMember?.daemon.memberId() ?? hostSlipNodeId;
+	const slipIssuer = daemonCommit
+		? createRoutingSlipIssuer({
+				github,
+				labels: runnerRoutingLabels(routing),
+				relay: { nodeId: slipNodeId, commit: daemonCommit },
+				leader: async () => {
+					if (!fleetMember) return true;
+					const fleet = await memberFleet();
+					if (fleet === undefined) return true;
+					return routingSlipLeader(fleet, Date.now()) === fleet.self;
+				},
+				targets: connectedTargets,
+				decide: decideSlip,
+				enabled: () => !draining,
+				log,
+				// Once per start, on the leader: delete the retired variables
+				// (ADR-0181, decision 6). A 403 is logged once and never retried here.
+				onFirstLead: async () => {
+					for (const target of await connectedTargets())
+						await retireRepositoryVariables(github, {
+							installationId: target.installationId,
+							repository: target.repository,
+							names: routing.retiredVariables,
+							log,
+						});
+				},
+			})
+		: undefined;
+	if (!slipIssuer)
+		log("hobo_ci_slip_leader", {
+			leader: false,
+			nodeId: slipNodeId,
+			reason: "commit-unknown",
+		});
+	const slipTimer = slipIssuer
+		? setInterval(() => void slipIssuer.tick(), ROUTING_SLIP_SAMPLE_MS)
+		: undefined;
+	slipTimer?.unref();
+	void slipIssuer?.tick();
+	const slipStateTimer = slipIssuer
+		? setInterval(
+				() =>
+					log(
+						"hobo_ci_slip_issuer_state",
+						routingSlipIssuerStateFields(slipIssuer.state()),
+					),
+				ROUTING_SLIP_STATE_LOG_MS,
+			)
+		: undefined;
+	slipStateTimer?.unref();
+
+	const entryPath = relative(checkoutRoot, process.argv[1] ?? "");
+	const selfUpdater = createSelfUpdater({
+		settings: routing.selfUpdate,
+		checkoutRoot,
+		currentCommit: daemonCommit,
+		worktreesRoot: join(
+			process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"),
+			"hobo-ci",
+			"self-update",
+		),
+		entry:
+			entryPath === "" || entryPath.startsWith("..")
+				? SELF_UPDATE_DEFAULT_ENTRY
+				: entryPath,
+		args: process.argv.slice(2),
+		execPath: process.execPath,
+		execArgv: process.execArgv,
+		env: process.env,
+		git: async (args, cwd) =>
+			(
+				await exec("git", [...args], {
+					cwd,
+					env: process.env,
+					timeout: 10 * 60_000,
+					maxBuffer: 16 * 1024 * 1024,
+				})
+			).stdout,
+		run: (command, args, cwd, env) =>
+			runProcess(
+				{ command, args: [...args], cwd, env: { ...env } },
+				`${command} ${args[0] ?? ""}`.trim(),
+			),
+		idle: async () =>
+			!draining &&
+			liveLaunchSlotsInUse === 0 &&
+			!depsImageWorkRunning &&
+			warmContainersStarting === 0 &&
+			gcInFlight === undefined &&
+			(await store.activeLeases()).length === 0,
+		stop: () =>
+			new Promise<void>((resolve) => {
+				void shutdown("self-update", {
+					mode: "handoff",
+					finish: async () => resolve(),
+				});
+			}),
+		execve: process.execve?.bind(process),
+		exit: (code) => process.exit(code),
+		log,
+	});
+	const selfUpdateTimer = setInterval(
+		() =>
+			void selfUpdater.tick().catch((error) =>
+				log("hobo_ci_self_update_check_failed", {
+					message: error instanceof Error ? error.message : "unknown",
+				}),
+			),
+		SELF_UPDATE_CHECK_MS,
+	);
+	selfUpdateTimer.unref();
+
 	let shutdownOnce: Promise<void> | undefined;
 	let runningWorkerContainers = 0;
 
-	async function shutdown(signal: string) {
+	async function shutdown(
+		signal: string,
+		override?: {
+			mode: typeof stopMode;
+			finish: (code: number) => Promise<void>;
+		},
+	) {
 		if (shutdownOnce) return shutdownOnce;
+		const mode = override?.mode ?? stopMode;
+		const finish =
+			override?.finish ?? (async (code: number) => process.exit(code));
 		shutdownOnce = (async () => {
 			draining = true;
+			workerDrainStartedAtMs = Date.now();
 			if (pollTimer) clearInterval(pollTimer);
 			if (jobPollTimer) clearInterval(jobPollTimer);
+			if (inboxDrainTimer) clearInterval(inboxDrainTimer);
 			if (depsEnsureTimer) clearTimeout(depsEnsureTimer);
 			if (gcTimer) clearInterval(gcTimer);
 			await worker.discardWarm().catch(() => undefined);
 			log("hobo_ci_isolated_worker_draining", { signal });
-			// Tell the mesh at once: the others stop waiting for this node's turn.
-			meshDraining = true;
-			if (meshAdvertTimer) clearInterval(meshAdvertTimer);
-			await mesh?.advertise();
-			await jobPollInFlight;
-			await orphanReconcileInFlight;
-			await gcInFlight;
-			if (tickInFlight) {
-				await tickInFlight.catch(() => undefined);
+			fleetMemberDraining = true;
+			if (fleetMember) {
+				clearInterval(fleetMember.timer);
+				await fleetMember.daemon.agent.drain().catch(() => undefined);
 			}
+			// No more slips: the last one expires on its own (ADR-0181).
+			if (slipTimer) clearInterval(slipTimer);
+			if (slipStateTimer) clearInterval(slipStateTimer);
+			clearInterval(selfUpdateTimer);
+			const backgroundKinds = (): (
+				| "tick"
+				| "inbox"
+				| "jobPoll"
+				| "gc"
+				| "orphanReconcile"
+			)[] => {
+				const kinds: (
+					| "tick"
+					| "inbox"
+					| "jobPoll"
+					| "gc"
+					| "orphanReconcile"
+				)[] = [];
+				if (tickInFlight) kinds.push("tick");
+				if (inboxDrainInFlight) kinds.push("inbox");
+				if (jobPollInFlight) kinds.push("jobPoll");
+				if (gcInFlight) kinds.push("gc");
+				if (orphanReconcileInFlight) kinds.push("orphanReconcile");
+				return kinds;
+			};
+			const background = await awaitWorkerBackgroundDrainIdle({
+				inFlight: backgroundKinds,
+				boundMs: DEFAULT_DRAIN_BACKGROUND_BOUND_MS,
+				onProgress: ({ inFlight, elapsedMs, boundMs }) =>
+					log("hobo_ci_drain_progress", {
+						phase: "background",
+						inFlight: inFlight.join(","),
+						elapsedMs,
+						boundMs,
+					}),
+			});
+			if (background.timedOut) {
+				log("hobo_ci_drain_progress", {
+					phase: "background",
+					timedOut: true,
+					inFlight: background.inFlight.join(","),
+					boundMs: DEFAULT_DRAIN_BACKGROUND_BOUND_MS,
+				});
+			}
+			tickInFlight = undefined;
+			jobPollInFlight = undefined;
+			inboxDrainInFlight = undefined;
+			gcInFlight = undefined;
+			orphanReconcileInFlight = undefined;
 			const reconcileDrain = async () => {
 				const workerReconcileStartedAt = Date.now();
-				const reconciliation = await worker.reconcileLeases({ draining: true });
+				const reconciliation = await worker.reconcileLeases({
+					draining: true,
+					drainStartedAtMs: workerDrainStartedAtMs,
+				});
 				workerReconcileMs = Date.now() - workerReconcileStartedAt;
-				liveWorkerLeaseIds = reconciliation.liveLeaseIds;
+				liveLaunchSlotsInUse = countLiveBoxContainers(
+					await store.activeLeases(),
+				);
+				drainJobInFlight = reconciliation.drainJobInFlight;
 				inUseWorkerMemoryMb = reconciliation.inUseMemoryMb;
 				await worker.reconcileOrphanJobs();
+				await worker.reconcileStallRecoveries();
 				if (reconciliation.inventoryKnown) await runtime.tick({ admit: false });
 				try {
 					const listed = await listWorkerContainers();
@@ -1210,20 +1870,16 @@ try {
 					runningWorkerContainers = 0;
 				}
 			};
-			const inFlight = async () =>
-				mergeDrainInFlightCount(
-					liveWorkerLeaseIds.size,
-					runningWorkerContainers,
-				);
+			const inFlight = async () => drainJobInFlight;
 			await reconcileDrain();
-			if (stopMode === "drain")
+			if (mode === "drain")
 				log("hobo_ci_isolated_worker_drain_started", {
 					inFlight: await inFlight(),
 					timeoutMs: drainTimeoutMs,
 				});
 			let reported = -1;
 			const result = await stopIsolatedWorker({
-				mode: stopMode,
+				mode,
 				inFlight,
 				reconcile: reconcileDrain,
 				pollMs: Math.min(intervalMs, 5_000),
@@ -1233,6 +1889,14 @@ try {
 					reported = remaining;
 					log("hobo_ci_isolated_worker_drain_waiting", { remaining });
 				},
+				onProgress: ({ remaining, elapsedMs, timeoutMs }) =>
+					log("hobo_ci_drain_progress", {
+						phase: "jobs",
+						remaining,
+						elapsedMs,
+						timeoutMs,
+						runningWorkerContainers,
+					}),
 			});
 			if (result.mode === "handoff") {
 				log("hobo_ci_isolated_worker_handoff", { running: result.remaining });
@@ -1243,32 +1907,21 @@ try {
 					remaining: result.remaining,
 				});
 			}
-			if (stopMode === "drain") await retiredSweep.drain();
-			if (stopMode === "drain" && fleetRoutes) {
-				// Leaving for good: nobody will keep the route table current, so
-				// every class goes back to its hobo label. A handoff leaves it,
-				// because the successor takes over within seconds.
-				const state = await store.configuration().catch(() => undefined);
-				for (const connection of state?.configuration?.connections ?? [])
-					await fleetRoutes.reset({
-						installationId: connection.installationId,
-						repository: connection.repository,
-					});
-			}
+			if (mode === "drain") await retiredSweep.drain();
 			await closeStore();
 			await Promise.race([
-				natsMesh?.close().catch(() => undefined),
+				fleetMember?.daemon.agent.stop().catch(() => undefined),
 				new Promise((resolve) => setTimeout(resolve, 2000).unref()),
 			]);
 			await closeTrace();
-			process.exit(result.mode === "handoff" || result.drained ? 0 : 1);
+			await finish(result.mode === "handoff" || result.drained ? 0 : 1);
 		})().catch(async (error) => {
 			await closeStore().catch(() => undefined);
 			log("hobo_ci_isolated_worker_shutdown_failed", {
 				message: error instanceof Error ? error.message : "unknown",
 			});
 			await closeTrace();
-			process.exit(1);
+			await finish(1);
 		});
 		return shutdownOnce;
 	}
@@ -1278,6 +1931,41 @@ try {
 	// with no listener would kill the drain.
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => {
+			shutdownSignalCount += 1;
+			void (async () => {
+				if (
+					!shutdownForceExitInFlight &&
+					draining &&
+					shutdownSignalCount >= 2
+				) {
+					let running = runningWorkerContainers;
+					try {
+						const listed = await listWorkerContainers();
+						running = listed.filter(
+							(c) => c.state === "running" && c.name.startsWith("hobo-"),
+						).length;
+					} catch {
+						/* keep last runningWorkerContainers */
+					}
+					if (
+						await shouldForceExitDrainOnRepeatSignal({
+							signalCount: shutdownSignalCount,
+							draining: true,
+							runningWorkerContainers: running,
+						})
+					) {
+						shutdownForceExitInFlight = true;
+						log("hobo_ci_isolated_worker_drain_force_exit", {
+							signal,
+							signals: shutdownSignalCount,
+							running,
+						});
+						await closeStore().catch(() => undefined);
+						await closeTrace();
+						process.exit(0);
+					}
+				}
+			})();
 			void shutdown(signal);
 		});
 } catch (error) {

@@ -9,44 +9,18 @@ const staged = spawnSync(
 );
 if (staged.status !== 0) process.exit(staged.status ?? 1);
 const files = staged.stdout.split(/\r?\n/).filter(Boolean);
-const stagedGenerated = files.filter((file) =>
+const generated = files.filter((file) =>
 	/(^|\/)(generated|_generated(?:-assets)?|src\/gen)(\/|$)/.test(file),
 );
-if (stagedGenerated.length === 0) process.exit(0);
-// A relay package ships its checked-in migrations as a module that is a copy
-// of its db/migrations/, written by the relay's schema tooling (db:generate,
-// db:ship). Check the real property rather than which files were staged with
-// it: the tooling's database-free check fails unless the module is exactly
-// what db/migrations loads to. A module that passes needs nothing more.
-const SHIPPED_MIGRATIONS =
-	/^(packages\/[^/]+)\/src\/_generated-assets\/schema-migrations\.ts$/;
-const generated = stagedGenerated.filter((file) => {
-	const owner = SHIPPED_MIGRATIONS.exec(file)?.[1];
-	if (owner === undefined) return true;
-	const check = spawnSync(
-		process.execPath,
-		["--import", "tsx", "../ci/db/tooling/cli.mts", "check"],
-		{ cwd: owner, encoding: "utf8" },
-	);
-	if (check.status === 0) {
-		console.error(
-			`Shipped migrations of ${owner} staged; the schema tooling reports they match db/migrations. Allowing.`,
-		);
-		return false;
-	}
-	console.error(
-		`Shipped migrations of ${owner} staged, and the schema tooling reports drift; run db:ship there.`,
-	);
-	return true;
-});
 if (generated.length === 0) process.exit(0);
 const schema = files.some((file) => /\.(proto|cue|wit)$/.test(file));
 const generator = files.some(
 	(file) =>
 		/(^|\/)buf(\.gen)?\.yaml$/.test(file) ||
-		/^packages\/ci-vercel\/scripts\/generate-(assets|proxy-bundle)\.mts$/.test(
+		/^packages\/ci-vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
 			file,
 		) ||
+		/^packages\/ci-vercel\/offers\/[^/]+\.provider\.yaml$/.test(file) ||
 		/^src\/draft\/technical-proofs\/s0-04-protobuf-cue-codegen\/packages\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(
 			file,
 		) ||
@@ -59,15 +33,15 @@ const generator = files.some(
 );
 if (schema || generator) process.exit(0);
 
-// Catch-up case: output for a schema that landed in an *earlier* commit.
-//
-// The staged-source check above is a proxy for the property that actually
-// matters — "generated output matches its sources" — and the proxy cannot
-// express a commit that only emits missing output. Rather than widen it into an
-// allowlist, verify the real property: the codegen checker regenerates into a
-// scratch tree and reports DRIFT if anything on disk differs from what the
-// current schemas produce. CLEAN means these files are exactly what the
-// generator emits, which is the whole point of the guard.
+const relayAsset = "packages/ci-vercel/src/_generated-assets/relay-assets.ts";
+const relayInput = files.some(
+	(file) =>
+		file === "packages/ci-gh-actions/templates/hobo-ci-host.yml" ||
+		file === "packages/ci-gh-actions/src/bootstrap.ts",
+);
+if (relayInput && generated.every((file) => file === relayAsset))
+	process.exit(0);
+
 const protobufOutputs = generated.every((file) =>
 	/^packages\/[^/]+\/src\/_generated\//.test(file),
 );
@@ -85,7 +59,6 @@ if (protobufOutputs) {
 	);
 	let status = "";
 	try {
-		// SAFETY: assertion to `.parse(check.stdout) as { status?: string }).st` is required at this boundary.
 		status = (JSON.parse(check.stdout) as { status?: string }).status ?? "";
 	} catch {
 		status = "";
@@ -100,26 +73,33 @@ if (protobufOutputs) {
 		`Generated protobuf outputs staged without a source change, and codegen reports ${status || "an unreadable result"}.`,
 	);
 }
-// The sandbox proxy bundle is built from the relay's own sources, so a source
-// change regenerates it with no generator or schema change to stage. Same
-// answer as above: check the real property. The generator's --check rebuilds
-// the bundle and fails unless the file on disk is exactly what it emits.
-const proxyBundle =
-	"packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts";
-if (generated.every((file) => file === proxyBundle)) {
+const checkedGenerators = [
+	{
+		output: relayAsset,
+		script: "scripts/generate-assets.mts",
+		name: "Relay assets",
+	},
+	{
+		output: "packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
+		script: "scripts/generate-proxy-bundle.mts",
+		name: "Sandbox proxy bundle",
+	},
+];
+for (const { output, script, name } of checkedGenerators) {
+	if (!generated.every((file) => file === output)) continue;
 	const check = spawnSync(
 		process.execPath,
-		["--import", "tsx", "scripts/generate-proxy-bundle.mts", "--check"],
+		["--import", "tsx", script, "--check"],
 		{ cwd: "packages/ci-vercel", encoding: "utf8" },
 	);
 	if (check.status === 0) {
 		console.error(
-			"Sandbox proxy bundle staged without a generator change; the generator reports it matches its sources. Allowing.",
+			`${name} staged without a generator change; the generator reports it matches its sources. Allowing.`,
 		);
 		process.exit(0);
 	}
 	console.error(
-		"Sandbox proxy bundle staged without a generator change, and the generator reports drift.",
+		`${name} staged without a generator change, and the generator reports drift.`,
 	);
 }
 console.error(

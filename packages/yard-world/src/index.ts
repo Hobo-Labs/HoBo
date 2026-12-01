@@ -1,12 +1,28 @@
-/**
- * @hobo/yard-world — pure yard-world model for HoBo observability.
- *
- * Public surface: the typed event model + reducer, the OTLP/JSON mappers
- * (traces, logs, metrics), the bounded trace index, layout-as-data with
- * validation, and the deterministic simulator. No I/O here — the node-only
- * layout persistence lives behind the `@hobo/yard-world/layout-store` subpath.
- */
-
+export {
+	CD_FLEET_METRICS,
+	CD_SPAN_ATTR,
+	type CdResult,
+	type CdSpan,
+	COMPLIANCE_WATCH_RATIO,
+	type ComplianceCell,
+	type ComplianceHeatmap,
+	complianceHeatmap,
+	type DeliveryCampRow,
+	type DeliveryCampsView,
+	deliveryCampsView,
+	type FreightTimeline,
+	type FreightTimelineEntry,
+	freightTimeline,
+	type HeatBand,
+	heatBand,
+	type PipelineGraph,
+	type PipelineGraphEdge,
+	type PipelineGraphNode,
+	type PromotionTraceRendering,
+	parseCdSpans,
+	pipelineGraph,
+	renderPromotionTrace,
+} from "./cd-views.js";
 export {
 	applyLayout,
 	deriveLayout,
@@ -57,6 +73,7 @@ export {
 	attributesToRecord,
 	characterIdFor,
 	ensureCharacter,
+	liftCdTopology,
 	METRIC_HEALTH_MAP,
 	mapLogsPayload,
 	mapMetricsPayload,

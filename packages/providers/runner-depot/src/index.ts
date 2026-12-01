@@ -17,15 +17,17 @@ export {
 	createDepotClient,
 	DEPOT_API_ERROR,
 	DEPOT_CREDENTIALS_MISSING,
+	DEPOT_PROJECT_TOKEN_REF,
 	DepotApiError,
 	type DepotBuildHandle,
 	type DepotBuildStatus,
 	type DepotClient,
 	type DepotClientOptions,
+	type DepotCredentialResolver,
 	DepotCredentialsMissingError,
 	type DepotFetch,
 	type DepotFetchResponse,
-	envDepotTokenProvider,
+	ownerDepotTokenProvider,
 } from "./depot-client.js";
 export {
 	AUTH_SCHEMA,
@@ -49,5 +51,4 @@ export {
 	type DepotRunnerProviderOptions,
 } from "./runner-provider.js";
 
-// public-contract: the package id consumers assert against.
 export const HOBO_RUNNER_DEPOT_PACKAGE = "@hobo/runner-depot";

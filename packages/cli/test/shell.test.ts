@@ -24,6 +24,8 @@ const canonicalVerbNames = [
 	"feature",
 	"deploy",
 	"ci",
+	"cd",
+	"fleet",
 	"incident",
 	"claim",
 	"recipes",
@@ -98,7 +100,9 @@ Canonical verbs:
   access      identity      Request elevated/cross-env access or break-glass (short-lived capability; audited)
   feature     delivery      OpenFeature flags / canary / experiment status (list|eval|set|kill)
   deploy      delivery      Attested continuous delivery status/logs/rollback (secret-free)
-  ci          delivery      Connect a repository and inspect CI runs (connect/list/inspect)
+  ci          delivery      Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project
+  cd          delivery      Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy
+  fleet       control plane Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)
   incident    delivery      CD failure disposition: A2H handoff or sandboxed self-heal
   claim       identity      Bind an anonymous deployment to an account
   recipes     read-only     List and inspect deployment recipes and their claim terms
@@ -126,7 +130,7 @@ Canonical verbs:
   broker      governance    Resolve placements through the broker (the Conductor)
   yard        control plane Install and inspect the default bare-metal Yard
   station     control plane Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb
-  serve       control plane Local control-plane HTTP+SSE for the Yard game UI
+  serve       control plane Serve the local control-plane HTTP and SSE API
   replay      observability Session Replay list/get/open/summarize/retention/doctor (privacy-first; distinct from event-log replay)
   derivative  extensibility Manage derived HoBo implementations
   runbook     SRE           Execute or replay incident runbooks
@@ -191,7 +195,6 @@ describe("HoBo CLI shell", () => {
 			"forge",
 			"train",
 			"crew",
-			"fleet",
 		]) {
 			expect(result.stdout).not.toMatch(new RegExp(`^  ${retired}\\s`, "m"));
 		}

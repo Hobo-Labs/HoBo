@@ -29,4 +29,9 @@ const generated = execFileSync(
 		encoding: "utf8",
 	},
 );
-await writeFile(destination, generated);
+if (process.argv.includes("--check")) {
+	if ((await readFile(destination, "utf8")) !== generated)
+		throw new Error("relay assets are stale; regenerate them");
+} else {
+	await writeFile(destination, generated);
+}

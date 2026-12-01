@@ -6,6 +6,7 @@ import {
 	type ManifestV1,
 	parseManifest,
 } from "../manifest/index.js";
+import type { BindleEdge } from "../types.js";
 import {
 	addContainer,
 	type ComponentHandle,
@@ -18,24 +19,20 @@ import {
 } from "../wiring/index.js";
 import { type CollectionEvent, createCollectionEvents } from "./events.js";
 
-// Run-to-collect (S1-12b). The static path (compileBindleManifest) enumerates an
-// explicit handle array; run-to-collect instead RUNS the Bindle's components in
-// resource-collection mode — the `define` closure declares resources by calling
-// the collector — then folds the observed handles through the very same
-// compileBindleManifest so the produced manifest IR is byte-identical to the
-// static compile (canonicalManifestHash equal). Two runs of one target are
-// deterministic. No manifest compilation is reinvented here.
-
 export interface ComponentHostDescriptor {
 	readonly kind: string;
 	readonly version: string;
 }
 
-// The collector a Bindle's components receive while running in collection mode.
-// Each factory mirrors a wiring factory, records the handle in declaration
-// order, and returns it so bind maps can reference earlier resources.
 export interface CollectionContext {
-	data(name: string, options?: { paradigm?: string }): ResourceHandle;
+	data(
+		name: string,
+		options?: {
+			paradigm?: string;
+			allow?: readonly string[];
+			annotations?: JsonObject;
+		},
+	): ResourceHandle;
 	service(
 		name: string,
 		options?: {
@@ -57,6 +54,7 @@ export interface CollectionContext {
 export interface CollectionTarget {
 	readonly bindleId: string;
 	readonly componentHost: ComponentHostDescriptor;
+	readonly dependencies?: readonly BindleEdge[];
 	define(collect: CollectionContext): void;
 }
 
@@ -79,10 +77,6 @@ export class CollectionEngineError extends Error {
 	}
 }
 
-// Wrap a compiled WiringManifest (schema + resources, no host) into the full
-// manifest IR the rest of HoBo parses — the single seam both the run-to-collect
-// engine and any static-compile comparison flow through, guaranteeing hash
-// parity by construction.
 export function manifestFromWiring(
 	wiring: WiringManifest,
 	componentHost: ComponentHostDescriptor,
@@ -125,7 +119,42 @@ export function collectBindleManifest(
 
 	target.define(Object.freeze(collect));
 
-	const wiring = compileBindleManifest(handles);
+	const compiled = compileBindleManifest(handles);
+	const dependencies = new Map<string, Set<string>>();
+	for (const edge of target.dependencies ?? []) {
+		if (
+			!Object.hasOwn(compiled.resources, edge.from) ||
+			!Object.hasOwn(compiled.resources, edge.to)
+		)
+			throw new CollectionEngineError(
+				"HOBO_COLLECT_DEPENDENCY_UNKNOWN",
+				`Resource dependency ${edge.from} -> ${edge.to} refers to an undeclared resource`,
+			);
+		const targets = dependencies.get(edge.from) ?? new Set<string>();
+		targets.add(edge.to);
+		dependencies.set(edge.from, targets);
+	}
+	const wiring: WiringManifest = dependencies.size
+		? {
+				...compiled,
+				resources: Object.fromEntries(
+					Object.entries(compiled.resources).map(([name, resource]) => {
+						const targets = dependencies.get(name);
+						return [
+							name,
+							targets
+								? {
+										...resource,
+										bind: [
+											...new Set([...(resource.bind ?? []), ...targets]),
+										].sort(),
+									}
+								: resource,
+						];
+					}),
+				),
+			}
+		: compiled;
 	const manifest = manifestFromWiring(wiring, target.componentHost);
 	const manifestHash = canonicalManifestHash(manifest);
 
@@ -151,7 +180,6 @@ export function collectBindleManifest(
 function collectBindKeys(manifest: ManifestV1): string[] {
 	const keys: string[] = [];
 	for (const [id, resource] of Object.entries(manifest.value.resources)) {
-		// SAFETY: assertion required at this I/O or test boundary.
 		const bindings = (resource as { bindings?: JsonObject }).bindings;
 		if (bindings && isJsonObject(bindings)) {
 			for (const alias of Object.keys(bindings)) {

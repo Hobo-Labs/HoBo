@@ -8,9 +8,6 @@ import {
 	ResourceMutationJournalEntrySchema,
 } from "@hobo/core";
 
-/** Durable single-attempt claim before an external mutation. Only the process
- * that commits a fresh claim may send. A crash/lost acknowledgement is uncertain,
- * including a crash between the claim and the network call. */
 export function createDurableHostingMutationJournal(options: {
 	readonly store: DurableEventStore;
 	readonly tenantId: string;
@@ -125,6 +122,18 @@ export function createDurableHostingMutationJournal(options: {
 	}
 	return {
 		persistence: "durable-cas",
+		async inspect({ mutationId, requestDigest }) {
+			digest(requestDigest);
+			const current = await read(mutationId);
+			if (!current.entry) return { status: "missing" };
+			verify(current.entry, requestDigest);
+			return {
+				status:
+					current.entry.status === "acknowledged"
+						? "acknowledged"
+						: "uncertain",
+			};
+		},
 		async claim({ mutationId, requestDigest }) {
 			digest(requestDigest);
 			const current = await read(mutationId);
@@ -141,7 +150,6 @@ export function createDurableHostingMutationJournal(options: {
 				await write(mutationId, requestDigest, "claimed", current.seq);
 				return { status: "claimed" };
 			} catch (error) {
-				// A committed claim with a lost response must never become a second send.
 				const observed = await read(mutationId);
 				if (!observed.entry) throw error;
 				verify(observed.entry, requestDigest);

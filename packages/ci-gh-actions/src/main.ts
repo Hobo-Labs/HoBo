@@ -1,5 +1,7 @@
 import { createPrivateKey } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { create } from "@bufbuild/protobuf";
 import { ConfigurationSchema, parseConfiguration } from "@hobo/ci";
@@ -10,6 +12,12 @@ import { createGithubAppTransport, type GithubAppTransport } from "./github.js";
 import { createGithubOidcVerifier } from "./oidc.js";
 import { acquirePartitionLock } from "./partition-lock.js";
 import { createRelayHost, type RelayAgent } from "./relay-host.js";
+import {
+	createRelayWiring,
+	type RelayWiring,
+	relayWiringFlags,
+	relayWiringOn,
+} from "./relay-wiring.js";
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
 	const value = env[name];
@@ -19,6 +27,13 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 function secret(env: NodeJS.ProcessEnv, name: string): string {
 	const file = env[`${name}_FILE`];
 	return file ? readFileSync(file, "utf8").trimEnd() : required(env, name);
+}
+
+/** Relay secrets a host hands over in memory (see `startRelayFromEnvironment`). */
+export interface RelaySecrets {
+	readonly githubAppPrivateKey: string;
+	readonly webhookSecret: string;
+	readonly ingressForwardSecret?: string;
 }
 
 /**
@@ -32,6 +47,12 @@ export async function startRelayFromEnvironment(
 	ports: {
 		github?: GithubAppTransport;
 		/**
+		 * The App's private key and webhook secret, held in memory by a host
+		 * that read them from the owner's secret store into its trusted vault.
+		 * When given, neither is read from a file or this configuration.
+		 */
+		secrets?: RelaySecrets;
+		/**
 		 * Builds the optional CI agent once the store is open. It is handed the
 		 * repositories this relay is connected to, read fresh on every call.
 		 */
@@ -40,6 +61,7 @@ export async function startRelayFromEnvironment(
 				readonly { installationId: number; repository: string }[]
 			>;
 		}) => RelayAgent | Promise<RelayAgent>;
+		dashboard?: (request: Request) => Promise<Response | undefined>;
 	} = {},
 ) {
 	const publicUrl = new URL(required(env, "HOBO_CI_PUBLIC_URL"));
@@ -68,23 +90,26 @@ export async function startRelayFromEnvironment(
 	const port = Number(env.HOBO_CI_PORT ?? "8787");
 	if (!Number.isInteger(port) || port < 1 || port > 65535)
 		throw new Error("invalid relay port");
-	const privateKey = readFileSync(
-		required(env, "HOBO_CI_GITHUB_APP_KEY_FILE"),
-		"utf8",
-	);
+	const privateKey =
+		ports.secrets?.githubAppPrivateKey ??
+		readFileSync(required(env, "HOBO_CI_GITHUB_APP_KEY_FILE"), "utf8");
 	if (createPrivateKey(privateKey).asymmetricKeyType !== "rsa")
 		throw new Error("GitHub App key must be RSA");
 	const authenticate = createControlAuthenticator(
 		readFileSync(required(env, "HOBO_CI_CONTROL_TOKENS_FILE"), "utf8"),
 	);
-	const webhookSecret = secret(env, "HOBO_CI_WEBHOOK_SECRET");
-	const ingressForwardSecret = env.HOBO_CI_INGRESS_FORWARD_SECRET
-		? secret(env, "HOBO_CI_INGRESS_FORWARD_SECRET")
-		: undefined;
+	const webhookSecret =
+		ports.secrets?.webhookSecret ?? secret(env, "HOBO_CI_WEBHOOK_SECRET");
+	const ingressForwardSecret =
+		ports.secrets?.ingressForwardSecret ??
+		(env.HOBO_CI_INGRESS_FORWARD_SECRET
+			? secret(env, "HOBO_CI_INGRESS_FORWARD_SECRET")
+			: undefined);
 	const assets = relayInstallAssets();
 	const database = required(env, "HOBO_CI_DB");
 	const lock = await acquirePartitionLock(database);
 	let store: SqliteCiStore;
+	let wiring: RelayWiring | undefined;
 	try {
 		store = new SqliteCiStore(database);
 	} catch (error) {
@@ -109,15 +134,52 @@ export async function startRelayFromEnvironment(
 					}),
 				),
 		});
+		const relayLog = (
+			event: string,
+			fields: Readonly<Record<string, string | number | boolean>>,
+		) =>
+			process.stdout.write(
+				`${JSON.stringify({ level: "info", event, ...fields })}\n`,
+			);
+		const github =
+			ports.github ??
+			createGithubAppTransport({
+				appId: required(env, "HOBO_CI_GITHUB_APP_ID"),
+				privateKey,
+			});
+		const flags = relayWiringFlags(env);
+		const wired = relayWiringOn(flags)
+			? createRelayWiring({
+					flags,
+					github,
+					connections: async () =>
+						(
+							(await store.configuration())?.configuration?.connections ?? []
+						).map((connection) => ({
+							accountId: connection.accountId,
+							installationId: connection.installationId,
+							repository: connection.repository,
+							public: connection.publicRepositoryAcknowledged,
+						})),
+					database:
+						env.HOBO_CI_WIRING_DB ??
+						join(dirname(database), "relay-wiring.sqlite"),
+					node: `relay-${hostname()}`,
+					dashboard: ports.dashboard,
+					authenticate,
+					log: relayLog,
+				})
+			: undefined;
+		wiring = wired;
 		const { service, runtime } = createRelayHost({
 			store,
 			agent,
-			github:
-				ports.github ??
-				createGithubAppTransport({
-					appId: required(env, "HOBO_CI_GITHUB_APP_ID"),
-					privateKey,
-				}),
+			wiring: wired && {
+				onWebhook: (webhook) => void wired.onWebhook(webhook),
+				page: (request) => wired.page(request),
+				control: (request) => wired.control(request),
+			},
+			github,
 			identity: createGithubOidcVerifier(publicUrl.origin),
 			webhookSecret,
 			ingressForwardSecret,
@@ -143,9 +205,11 @@ export async function startRelayFromEnvironment(
 			service,
 			runtime,
 			store,
+			wiring: wired,
 			stop() {
 				stopping ??= (async () => {
 					const result = await service.stop();
+					wired?.close();
 					if (result.drained) await lock.release();
 					return result;
 				})();
@@ -153,13 +217,19 @@ export async function startRelayFromEnvironment(
 			},
 		};
 	} catch (error) {
+		wiring?.close();
 		store.close();
 		await lock.release();
 		throw error;
 	}
 }
 const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(entry).href) {
+// Not inside a bundled controller release, whose entry is another module.
+if (
+	process.env.HOBO_CI_RELEASE_BUILD !== "1" &&
+	entry &&
+	import.meta.url === pathToFileURL(entry).href
+) {
 	startRelayFromEnvironment()
 		.then((running) => {
 			const stop = () => {

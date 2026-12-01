@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	bridgeAddress,
+	cachedImageArchive,
 	DATA_LIVE_LABEL,
 	type DockerResult,
+	ensureCachedImage,
+	FIXTURE_OPEN_FILES,
 	type LaneIo,
 	LIVE_ENGINE_IMAGES_PATH,
 	LIVE_PACKAGES,
@@ -13,7 +24,9 @@ import {
 	liveUrls,
 	MONGO_PRIMARY_PROBE,
 	MONGO_RSEQ_TUNABLE,
+	MONGOSH_HOME,
 	mongoRunArgv,
+	mongoshExecArgv,
 	parseListing,
 	parseLiveEngineImages,
 	postgresRunArgv,
@@ -67,7 +80,6 @@ describe("the containers", () => {
 			mongodb: "hobo-data-live-mongo-4242-2-data-live",
 		});
 		assert.notDeepEqual(liveContainerNames("4242-3-data-live"), names);
-		// Anything that is not a name character becomes a dash.
 		assert.equal(
 			liveContainerNames("Run 7/job").postgres,
 			"hobo-data-live-pg-run-7-job",
@@ -81,18 +93,30 @@ describe("the containers", () => {
 			mongoRunArgv("mongo", MONGO),
 		]) {
 			assert.ok(argv.includes(`${DATA_LIVE_LABEL}=1`));
-			// The box daemon removes lease-less containers under this label.
 			assert.ok(!argv.join(" ").includes("hobo.ci/isolated"));
-			// A server that exits during start-up must leave its logs behind.
 			assert.ok(!argv.includes("--rm"));
 			assert.ok(argv.includes("--detach"));
-			// Sibling containers are outside the job's cgroup, so each is bounded.
 			assert.equal(argv[argv.indexOf("--memory") + 1], "1024m");
-			// A published port would bind the host's loopback, not the job's.
 			assert.ok(!argv.includes("--publish") && !argv.includes("-p"));
-			// The network a fleet job container is on, named and not defaulted.
 			assert.equal(argv[argv.indexOf("--network") + 1], "bridge");
+			assert.equal(
+				argv[argv.indexOf("--ulimit") + 1],
+				`nofile=${FIXTURE_OPEN_FILES}:${FIXTURE_OPEN_FILES}`,
+			);
 		}
+		assert.ok(FIXTURE_OPEN_FILES >= 64_000);
+	});
+
+	it("start locally with the same open-file limit CI gives them", () => {
+		const compose = readFileSync(
+			"packages/data-core/deploy/compose.live-engines.yml",
+			"utf8",
+		);
+		assert.equal(
+			compose.match(new RegExp(`nofile: ${FIXTURE_OPEN_FILES}\\n`, "gu"))
+				?.length,
+			2,
+		);
 	});
 
 	it("stop themselves, so a job that is killed does not leave servers running", () => {
@@ -102,7 +126,6 @@ describe("the containers", () => {
 		] as const) {
 			assert.equal(argv[argv.indexOf("--entrypoint") + 1], "timeout");
 			assert.ok(argv.indexOf("--entrypoint") < argv.indexOf(image));
-			// `timeout`'s arguments, then the image's own entrypoint and server.
 			assert.deepEqual(
 				argv.slice(argv.indexOf(image) + 1, argv.indexOf(image) + 5),
 				[
@@ -131,7 +154,6 @@ describe("the containers", () => {
 
 	it("start MongoDB as a replica set with a bounded cache", () => {
 		const argv = mongoRunArgv("mongo", MONGO);
-		// Without this MongoDB 8 refuses to start on Linux 6.19+ (SERVER-121912).
 		assert.equal(MONGO_RSEQ_TUNABLE, "GLIBC_TUNABLES=glibc.pthread.rseq=1");
 		assert.equal(argv[argv.indexOf("--env") + 1], MONGO_RSEQ_TUNABLE);
 		assert.ok(argv.indexOf("--env") < argv.indexOf(MONGO));
@@ -212,7 +234,6 @@ describe("the stale-container sweep", () => {
 			]),
 			["hobo-data-live-mongo-1-1-data-live"],
 		);
-		// On a shared box an undateable container may be a running job's server.
 		assert.deepEqual(
 			staleContainers([{ name: "x", createdAt: "garbage" }], now, []),
 			[],
@@ -242,7 +263,6 @@ function failed(stderr: string): DockerResult {
 	return { status: 1, stdout: "", stderr };
 }
 
-/** A lane whose docker is `answer`; everything it does is recorded in order. */
 function fakeLane(answer: (args: readonly string[]) => DockerResult) {
 	const calls: (readonly string[])[] = [];
 	const out: string[] = [];
@@ -267,7 +287,6 @@ function fakeLane(answer: (args: readonly string[]) => DockerResult) {
 	return { io, calls, out, notes };
 }
 
-/** A docker in which both servers come up at once. */
 function healthy(args: readonly string[]): DockerResult {
 	const last = args.at(-1) ?? "";
 	if (args[0] === "exec" && last === "show wal_level") return ok("logical\n");
@@ -302,12 +321,10 @@ describe("starting the servers", () => {
 			.map((args) => args.at(-1))
 			.lastIndexOf(MONGO_PRIMARY_PROBE);
 		assert.ok(lastProbe > 0 && lastProbe < firstOut);
-		// The job log records what the run was against.
 		assert.match(
 			lane.notes.join("\n"),
 			/PostgreSQL 16\.15 at 172\.17\.0\.2, MongoDB 8\.0\.34 at 172\.17\.0\.3/u,
 		);
-		// A healthy start removes only a previous attempt's containers, before it runs.
 		assert.deepEqual(removed(lane.calls), [[NAMES.postgres, NAMES.mongodb]]);
 		assert.ok(
 			lane.calls.findIndex((args) => args[0] === "rm") <
@@ -320,7 +337,6 @@ describe("starting the servers", () => {
 		const lane = fakeLane((args) => {
 			if (args.at(-1) === "show wal_level") {
 				asked += 1;
-				// Connection refused, then the wrong answer, then the real server.
 				if (asked === 1) return failed("psql: connection refused");
 				if (asked === 2) return ok("replica\n");
 			}
@@ -347,7 +363,6 @@ describe("starting the servers", () => {
 			startLiveServers(lane.io, NAMES, IMAGES),
 			/the MongoDB replica set exited during start-up/u,
 		);
-		// Nothing reaches stdout, so nothing reaches $GITHUB_ENV.
 		assert.deepEqual(lane.out, []);
 		assert.equal(lane.calls.filter((args) => args[0] === "<pause>").length, 0);
 		assert.match(
@@ -385,7 +400,6 @@ describe("starting the servers", () => {
 			/docker run failed \(exit 1\): Unable to find image \| docker: toomanyrequests/u,
 		);
 		assert.deepEqual(lane.out, []);
-		// The PostgreSQL that did start is not left behind.
 		assert.deepEqual(removed(lane.calls).at(-1), [
 			NAMES.postgres,
 			NAMES.mongodb,
@@ -401,6 +415,46 @@ describe("starting the servers", () => {
 		await assert.rejects(
 			startLiveServers(lane.io, NAMES, IMAGES),
 			/docker inspect failed \(exit 1\): Cannot connect/u,
+		);
+	});
+});
+
+describe("probing MongoDB", () => {
+	it("keeps mongosh's own files out of the data directory", () => {
+		assert.equal(MONGOSH_HOME, "HOME=/tmp");
+		assert.deepEqual(mongoshExecArgv("mongo"), [
+			"exec",
+			"--env",
+			MONGOSH_HOME,
+			"mongo",
+			"mongosh",
+			"--quiet",
+			"--eval",
+		]);
+	});
+
+	it("runs every mongosh the lane starts that way", async () => {
+		const lane = fakeLane(healthy);
+		await startLiveServers(lane.io, NAMES, IMAGES);
+		const shells = lane.calls.filter((args) => args.includes("mongosh"));
+		assert.ok(shells.length >= 2);
+		for (const args of shells)
+			assert.deepEqual(args.slice(0, 4), [
+				"exec",
+				"--env",
+				MONGOSH_HOME,
+				NAMES.mongodb,
+			]);
+	});
+
+	it("gives the compose healthcheck the same home", () => {
+		const compose = readFileSync(
+			"packages/data-core/deploy/compose.live-engines.yml",
+			"utf8",
+		);
+		assert.match(
+			compose,
+			/test:\n\s+- CMD\n\s+- env\n\s+- HOME=\/tmp\n\s+- mongosh\n/u,
 		);
 	});
 });
@@ -421,7 +475,6 @@ describe("stopping the servers", () => {
 	});
 });
 
-/** One package's part of the lane's output, as pnpm and vitest print it. */
 function packageRun(name: string, tests: string): string {
 	return [
 		`> ${name}@0.0.1 pretest /work/packages/x`,
@@ -500,7 +553,27 @@ describe("the proof that the live lanes ran", () => {
 			liveRunVerdict(extra, LIVE_PACKAGES).problems.join("\n"),
 			/@hobo\/pricing: a summary from an unexpected package/u,
 		);
-		assert.equal(liveRunVerdict("", LIVE_PACKAGES).problems.length, 5);
+		assert.equal(
+			liveRunVerdict("", LIVE_PACKAGES).problems.length,
+			LIVE_PACKAGES.length,
+		);
+	});
+
+	it("requires the PostgreSQL Broker recovery test to run", () => {
+		const withoutBroker = LIVE_PACKAGES.filter(
+			(name) => name !== "@hobo/broker",
+		)
+			.map((name) => packageRun(name, "1 passed (1)"))
+			.join("\n");
+		const skipped = `${withoutBroker}\n${packageRun("@hobo/broker", "1 skipped (1)")}`;
+		assert.match(
+			liveRunVerdict(skipped, LIVE_PACKAGES).problems.join("\n"),
+			/@hobo\/broker: not every test ran and passed \(1 skipped\)/u,
+		);
+		assert.match(
+			liveRunVerdict(withoutBroker, LIVE_PACKAGES).problems.join("\n"),
+			/@hobo\/broker: expected one test summary, found 0/u,
+		);
 	});
 });
 
@@ -540,15 +613,14 @@ describe("the workflow job and the script agree", () => {
 			job,
 			/if: always\(\) && steps\.scope\.outputs\.run == 'true'\n +run: .*data-live-servers\.mts down/u,
 		);
-		// A manual run never takes the diff's word for it.
 		assert.match(job, /"\$GITHUB_EVENT_NAME" != "pull_request"/u);
 	});
 
-	it("runs on pull requests and manual dispatch only, never on a schedule", () => {
-		const condition = /^    if: (.+)$/mu.exec(job)?.[1] ?? "";
+	it("runs on pull requests and full manual dispatches", () => {
+		const condition = /^    if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
 		assert.equal(
-			condition,
-			"github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'",
+			condition?.trim().replace(/\s+/gu, " "),
+			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
 		);
 	});
 
@@ -563,5 +635,83 @@ describe("the workflow job and the script agree", () => {
 			LIVE_PACKAGES,
 		);
 		assert.match(script, /--workspace-concurrency=1/u);
+		assert.match(
+			script,
+			/--filter @hobo\/broker test test\/budget-fleet-postgres\.test\.ts/u,
+		);
+		assert.match(
+			job,
+			/packages\/broker\/test\/budget-fleet-postgres\.test\.ts/u,
+		);
+		assert.match(job, /--filter=@hobo\/broker\.\.\./u);
+	});
+});
+
+describe("the node-local image cache", () => {
+	function cacheLane(present: boolean) {
+		const calls: (readonly string[])[] = [];
+		const io: LaneIo = {
+			docker: (args) => {
+				calls.push(args);
+				if (args[0] === "image")
+					return present ? ok("sha256:x\n") : failed("No such image");
+				if (args[0] === "save") {
+					writeFileSync(args[2] ?? "", "layers");
+					return ok("");
+				}
+				return ok("");
+			},
+			pause: async () => {},
+			out: () => {},
+			note: () => {},
+			now: () => 0,
+		};
+		return { io, calls };
+	}
+
+	it("names an archive by the image digest and refuses a tag", () => {
+		assert.equal(
+			cachedImageArchive("/cache", POSTGRES),
+			`/cache/${DIGEST}.tar`,
+		);
+		assert.throws(
+			() => cachedImageArchive("/cache", "postgres:16"),
+			/digest-pinned/u,
+		);
+	});
+
+	it("uses an image the engine already holds without touching the cache", () => {
+		const lane = cacheLane(true);
+		assert.equal(ensureCachedImage(lane.io, POSTGRES, tmpdir()), "present");
+		assert.equal(lane.calls.length, 1);
+	});
+
+	it("pulls once into an empty engine, saves the archive, then loads it on the next fresh engine", () => {
+		const dir = mkdtempSync(join(tmpdir(), "data-live-image-cache-"));
+		try {
+			const first = cacheLane(false);
+			assert.equal(ensureCachedImage(first.io, MONGO, dir), "pulled");
+			assert.deepEqual(first.calls[1], ["pull", MONGO]);
+			assert.ok(existsSync(cachedImageArchive(dir, MONGO)));
+			const second = cacheLane(false);
+			assert.equal(ensureCachedImage(second.io, MONGO, dir), "loaded");
+			assert.deepEqual(second.calls[1], [
+				"load",
+				"--input",
+				cachedImageArchive(dir, MONGO),
+			]);
+			assert.equal(
+				second.calls.some((args) => args[0] === "pull"),
+				false,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves the pull to docker run when no cache directory is configured", () => {
+		const lane = cacheLane(false);
+		assert.equal(ensureCachedImage(lane.io, MONGO, undefined), "uncached");
+		assert.equal(lane.calls.length, 1);
 	});
 });

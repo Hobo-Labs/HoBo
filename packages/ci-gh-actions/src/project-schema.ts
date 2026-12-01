@@ -4,7 +4,11 @@ import {
 	CI_PROJECT_PROVIDERS_SCHEMA_REF,
 	CiProjectProviderSchema,
 } from "./project-providers.js";
+import { RelayJobsSettingsSchema } from "./relay-answer/ci-file.js";
+import { ChecksBlock } from "./relay-checks/config.js";
 import { RunnerIntegrationsSchema } from "./runner-integrations.js";
+import { RunnerOrderDocumentSchema } from "./runner-order-config.js";
+import { RunnerRoutingSchema } from "./runner-routing.js";
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
@@ -141,17 +145,10 @@ const partialPolicy = policy
 	})
 	.partial();
 const jobAdmission = z.enum(["push", "pull"]);
-/** Worker lease journal. Postgres names the env var holding its URL; never the URL itself. */
+/** Worker lease journal: a local SQLite file, the only store. */
 const workerStore = z
-	.discriminatedUnion("kind", [
-		z.object({ kind: z.literal("sqlite") }).strict(),
-		z
-			.object({
-				kind: z.literal("postgres"),
-				urlEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/),
-			})
-			.strict(),
-	])
+	.object({ kind: z.literal("sqlite") })
+	.strict()
 	.meta({ id: "WorkerStore" });
 const ciEngineId = z
 	.string()
@@ -223,6 +220,50 @@ const definitions = z
 	})
 	.strict()
 	.meta({ id: "Definitions" });
+/** An `https` URL and nothing else: the action writes it to `GITHUB_ENV` and sends the token to it. */
+export const TURBO_CACHE_API_PATTERN = /^https:\/\/[A-Za-z0-9._:/-]+$/u;
+export const TurboCacheSchema = z
+	.object({
+		api: z.union([
+			z.literal(""),
+			z.string().max(2048).regex(TURBO_CACHE_API_PATTERN),
+		]),
+	})
+	.strict()
+	.meta({ id: "TurboCache" });
+const absoluteHostPath = z
+	.string()
+	.min(2)
+	.max(1024)
+	.regex(/^\/[^\0]*$/u);
+
+export const BoxMemberSettingsSchema = z
+	.object({
+		authorityUrl: z
+			.string()
+			.max(2048)
+			.regex(
+				/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
+			),
+		fleet: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u),
+		tenant: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u),
+		region: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u),
+		memberName: z
+			.string()
+			.regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u)
+			.optional(),
+		sandbox: z
+			.object({
+				runtime: absoluteHostPath.optional(),
+				cache: absoluteHostPath.optional(),
+				download: z.boolean().optional(),
+			})
+			.strict()
+			.optional(),
+	})
+	.strict()
+	.meta({ id: "BoxMemberSettings" });
+
 export const CiProjectDocumentSchema = z
 	.object({
 		$schema: z.string().max(2048).optional(),
@@ -250,6 +291,25 @@ export const CiProjectDocumentSchema = z
 		 * and refuses credential values in it; the agent package owns its shape.
 		 */
 		agent: z.record(z.string(), z.json()).optional(),
+		/**
+		 * Committed routing policy (ADR-0181): labels, limits, the
+		 * box's slot split and the variables the relay retires. Read by the
+		 * route job and the box; never by the relay's environment selection.
+		 */
+		runnerRouting: RunnerRoutingSchema.optional(),
+
+		runnerOrder: RunnerOrderDocumentSchema.optional(),
+		fleet: BoxMemberSettingsSchema.optional(),
+		/**
+		 * The shared Turborepo cache (`.github/actions/turbo-cache`). `api` is
+		 * the base URL of a self-hosted cache server
+		 * (`packages/ci-gh-actions/deploy/turbo-cache`); empty uses Vercel's. Not
+		 * a secret: the token stays the `TURBO_TOKEN` secret. Committed, so no
+		 * repository variable carries it (ADR-0181).
+		 */
+		turboCache: TurboCacheSchema.optional(),
+		relayJobs: RelayJobsSettingsSchema.optional(),
+		checks: ChecksBlock.optional(),
 	})
 	.strict();
 
@@ -295,6 +355,7 @@ export function ciProjectJsonSchema() {
 	const { $defs, ...root } = z.toJSONSchema(CiProjectDocumentSchema, {
 		target: "draft-2020-12",
 		reused: "ref",
+		io: "input",
 	});
 	const definitions = {
 		...object.parse($defs ?? {}),
@@ -349,6 +410,12 @@ export function resolveCiProjectReferences(
 		$schema: _schema,
 		integrations: _integrations,
 		agent: _agent,
+		runnerRouting: _runnerRouting,
+		fleet: _fleet,
+		runnerOrder: _runnerOrder,
+		turboCache: _turboCache,
+		relayJobs: _relayJobs,
+		checks: _checks,
 		...document
 	} = input;
 	return expand(z.json().parse(document), 0);

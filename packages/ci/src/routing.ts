@@ -1,3 +1,8 @@
+import {
+	addFinancialMilliseconds,
+	compareFinancialTime,
+	validFinancialTime,
+} from "@hobo/broker";
 import { evaluateBudgetPolicy } from "@hobo/core";
 import { createDispatcherRegistry, decideDispatch } from "@hobo/dispatcher";
 import type {
@@ -41,8 +46,6 @@ export interface CiRoutingOptions {
 	onRefusal?: (refusal: CiRoutingRefusal) => void;
 }
 
-/** Shared by admission and pre-dispatch repricing. Negative means left wins.
- * A partly free job can still cost more than an entirely paid alternative. */
 export function compareCiRoutingCandidates(
 	left: CiRoutingCandidateCost,
 	right: CiRoutingCandidateCost,
@@ -82,18 +85,18 @@ export function compareCiRoutingCandidates(
 	return freeDifference;
 }
 
-// Timestamp-only snapshots cannot prove that a later completion at the same
-// clock tick was included. Count equality (and unknown timestamps) until a
-// strictly newer observation establishes coverage.
 export function shouldCountLocalUsage(
 	lease: Lease,
 	observedAt: string,
 ): boolean {
-	const completed = Date.parse(lease.usageCompletedAt || lease.settledAt);
-	return !Number.isFinite(completed) || completed >= Date.parse(observedAt);
+	const completed = lease.usageCompletedAt || lease.settledAt;
+	return (
+		!validFinancialTime(completed) ||
+		!validFinancialTime(observedAt) ||
+		compareFinancialTime(completed, observedAt) >= 0
+	);
 }
 
-/** Pure ranking input; availability is measured per customer-owned account. */
 export function route(
 	account: Account,
 	leases: readonly Lease[],
@@ -103,7 +106,7 @@ export function route(
 	const refuse = (code: string, reason: string, offerId = "") => {
 		options.onRefusal?.({ code, reason, offerId });
 	};
-	if (!Number.isFinite(Date.parse(now))) {
+	if (!validFinancialTime(now)) {
 		refuse(
 			"budget.invalid-time",
 			"CI routing requires an authoritative current time",
@@ -133,8 +136,8 @@ export function route(
 	const strategy = common?.objective ?? account.routingStrategy;
 	if (
 		account.usageObservedAt &&
-		(!Number.isFinite(Date.parse(account.usageObservedAt)) ||
-			Date.parse(account.usageObservedAt) > Date.parse(now))
+		(!validFinancialTime(account.usageObservedAt) ||
+			compareFinancialTime(account.usageObservedAt, now) > 0)
 	)
 		return undefined;
 	const financialScope = (lease: Lease) =>
@@ -150,6 +153,13 @@ export function route(
 		(lease) => financialScope(lease) && lease.state === "completed",
 	);
 	const minutes = account.maxRuntimeMinutes + account.startupMinutes;
+	let requiredUntil: string;
+	try {
+		requiredUntil = addFinancialMilliseconds(now, minutes * 60_000);
+	} catch {
+		refuse("budget.invalid-time", "CI duration cannot be represented");
+		return undefined;
+	}
 	const held = active.reduce((sum, lease) => sum + lease.reservedPaidMicros, 0);
 	const spent =
 		account.spentMicros +
@@ -183,32 +193,56 @@ export function route(
 			return [offer, { reserved, used, providerSpent }] as const;
 		}),
 	);
-	const providerExposures = new Map<string, number>();
-	const accounted = new Set<string>();
-	for (const [offer, accounting] of providerAccounting) {
+	const providerAccounts = new Map<
+		string,
+		{ target: string; spent: number; reports: number; hasAllocation: boolean }
+	>();
+	for (const offer of account.offers) {
+		const accounting = providerAccounting.get(offer);
+		if (!accounting) throw new Error("missing provider accounting");
 		const key = JSON.stringify([offer.provider, offer.providerAccountId]);
-		if (accounted.has(key)) continue;
-		accounted.add(key);
-		providerExposures.set(
-			offer.providerAccountId,
-			(providerExposures.get(offer.providerAccountId) ?? 0) +
-				accounting.providerSpent,
-		);
+		const previous = providerAccounts.get(key);
+		providerAccounts.set(key, {
+			target: offer.providerAccountId,
+			spent: Math.max(previous?.spent ?? 0, accounting.providerSpent),
+			reports: (previous?.reports ?? 0) + 1,
+			hasAllocation:
+				(previous?.hasAllocation ?? false) ||
+				offer.freeMinutes !== 0 ||
+				offer.sandboxAllowance !== undefined,
+		});
+	}
+	const providerExposures = new Map<string, number>();
+	for (const { target, spent } of providerAccounts.values()) {
+		providerExposures.set(target, (providerExposures.get(target) ?? 0) + spent);
 	}
 	const candidates = account.offers.flatMap((offer) => {
 		if (
 			!offer.enabled ||
 			!offer.bridgeAcknowledged ||
-			!Number.isFinite(Date.parse(offer.observedAt)) ||
-			!Number.isFinite(Date.parse(offer.validUntil)) ||
-			Date.parse(offer.observedAt) > Date.parse(now) ||
-			Date.parse(offer.validUntil) <= Date.parse(now) ||
-			Date.parse(offer.validUntil) < Date.parse(now) + minutes * 60000
+			!validFinancialTime(offer.observedAt) ||
+			!validFinancialTime(offer.validUntil) ||
+			compareFinancialTime(offer.observedAt, now) > 0 ||
+			compareFinancialTime(offer.validUntil, now) <= 0 ||
+			compareFinancialTime(offer.validUntil, requiredUntil) < 0
 		)
 			return [];
 		const accounting = providerAccounting.get(offer);
 		if (!accounting) throw new Error("missing provider accounting");
-		const { reserved, used, providerSpent } = accounting;
+		const { reserved, used } = accounting;
+		const providerAccount = providerAccounts.get(
+			JSON.stringify([offer.provider, offer.providerAccountId]),
+		);
+		if (!providerAccount) throw new Error("missing provider exposure");
+		if (providerAccount.reports > 1 && providerAccount.hasAllocation) {
+			refuse(
+				"budget.ambiguous-provider-allocation",
+				"duplicate provider account reports cannot authorize free allocation",
+				offer.id,
+			);
+			return [];
+		}
+		const providerSpent = providerAccount.spent;
 		if (reserved.length >= offer.concurrency) return [];
 		const usedFree = used
 			.filter((lease) => shouldCountLocalUsage(lease, offer.observedAt))
@@ -245,11 +279,17 @@ export function route(
 			const extraMs = offer.sandboxPricing.proxyVmRequired
 				? offer.sandboxPricing.proxyVmExtraMs
 				: 0;
-			if (
-				Date.parse(offer.validUntil) <
-				Date.parse(now) + minutes * 60000 + extraMs
-			)
+			try {
+				if (
+					compareFinancialTime(
+						offer.validUntil,
+						addFinancialMilliseconds(requiredUntil, extraMs),
+					) < 0
+				)
+					return [];
+			} catch {
 				return [];
+			}
 			try {
 				const quote = sandboxReservationQuote(
 					offer.sandboxPricing,
@@ -288,11 +328,20 @@ export function route(
 				(offer.sandboxPricing?.proxyVmRequired
 					? offer.sandboxPricing.proxyVmExtraMs
 					: 0);
-			if (
-				common.periodKind === "fixed-window" &&
-				(common.periodEndsAtMs === undefined ||
-					Date.parse(now) + durationMs > common.periodEndsAtMs)
-			) {
+			let periodUncovered = false;
+			if (common.periodKind === "fixed-window") {
+				try {
+					periodUncovered =
+						common.periodEndsAtMs === undefined ||
+						compareFinancialTime(
+							addFinancialMilliseconds(now, durationMs),
+							new Date(common.periodEndsAtMs).toISOString(),
+						) > 0;
+				} catch {
+					periodUncovered = true;
+				}
+			}
+			if (periodUncovered) {
 				refuse(
 					"budget.period-uncovered",
 					"CI host duration extends beyond the funded period",
@@ -343,9 +392,10 @@ export function route(
 		}
 		return [{ offer, free, reservedFree, paid, sandboxReservedAllowance }];
 	});
-	// Legacy fleet routing prefers the box, then ARC, then GitHub overflow.
 	// An authored shared policy ranks every admitted offer by its objective.
-	const preferred = common ? candidates : preferFleetCandidates(candidates);
+	const preferred = common
+		? candidates
+		: preferRunnerTierCandidates(candidates);
 	if (preferred.length === 0) return undefined;
 	const cost = (
 		candidate: (typeof candidates)[number],
@@ -363,8 +413,6 @@ export function route(
 		(candidate) =>
 			compareCiRoutingCandidates(cost(candidate), cost(best), strategy) === 0,
 	);
-	// Dispatcher ranks the lowest-cost shortlist, retaining its native credit
-	// rationale and deterministic tie-breaking.
 	const decision = decideDispatch({
 		category: "runner",
 		dispatchId: "ci-route",
@@ -404,12 +452,7 @@ export function route(
 	};
 }
 
-/**
- * 0 isolated box, 1 kubernetes gh-actions (ARC), 2 GitHub-hosted.
- * For legacy accounts, unranked providers are kept and a worse fleet tier is
- * dropped when a better one remains.
- */
-function fleetCandidateRank(offer: Offer): number | undefined {
+function runnerTierCandidateRank(offer: Offer): number | undefined {
 	if (
 		offer.provider === "hobo-box-worker" ||
 		offer.backend === "isolated-container"
@@ -421,18 +464,18 @@ function fleetCandidateRank(offer: Offer): number | undefined {
 	return undefined;
 }
 
-function preferFleetCandidates<T extends { offer: Offer }>(
+function preferRunnerTierCandidates<T extends { offer: Offer }>(
 	candidates: readonly T[],
 ): T[] {
 	let best: number | undefined;
 	for (const candidate of candidates) {
-		const rank = fleetCandidateRank(candidate.offer);
+		const rank = runnerTierCandidateRank(candidate.offer);
 		if (rank === undefined) continue;
 		if (best === undefined || rank < best) best = rank;
 	}
 	if (best === undefined) return [...candidates];
 	return candidates.filter((candidate) => {
-		const rank = fleetCandidateRank(candidate.offer);
+		const rank = runnerTierCandidateRank(candidate.offer);
 		return rank === undefined || rank === best;
 	});
 }

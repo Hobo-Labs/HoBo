@@ -17,6 +17,7 @@ import {
 	RepositorySetupRequestSchema,
 	SnapshotSchema,
 } from "@hobo/ci";
+import { MemberListSchema } from "@hobo/fleet";
 import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,
@@ -138,6 +139,9 @@ export function createCiRelayClient(
 		body?: string,
 		match?: string,
 		version: "v1" | "v2" = "v1",
+		root: "accounts/self" | "fleet" = "accounts/self",
+		/** Read past fields a newer relay adds, for an answer that is a report, not an instruction. */
+		lenient = false,
 	): Promise<ProtobufMessage<Desc>> {
 		const headers = new Headers();
 		if (options.ownerSession) {
@@ -165,7 +169,7 @@ export function createCiRelayClient(
 		if (body !== undefined) init.body = body;
 		let response: Response;
 		try {
-			response = await send(`${base}/${version}/accounts/self/${path}`, init);
+			response = await send(`${base}/${version}/${root}/${path}`, init);
 		} catch {
 			throw new CiRelayClientError(
 				0,
@@ -190,7 +194,9 @@ export function createCiRelayClient(
 		if (!response.ok)
 			return refuseResponse(`relay request failed (${response.status})`);
 		try {
-			return fromJsonString(schema, await responseText(response));
+			return fromJsonString(schema, await responseText(response), {
+				ignoreUnknownFields: lenient,
+			});
 		} catch {
 			throw new CiRelayClientError(
 				response.status,
@@ -337,6 +343,18 @@ export function createCiRelayClient(
 		},
 		getLeases() {
 			return request("leases", "GET", SnapshotSchema);
+		},
+		getFleetMembers() {
+			return request(
+				"members",
+				"GET",
+				MemberListSchema,
+				undefined,
+				undefined,
+				"v1",
+				"fleet",
+				true,
+			);
 		},
 		getLease(id: string) {
 			uuid(id);

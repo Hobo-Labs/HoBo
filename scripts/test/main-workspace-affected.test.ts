@@ -93,21 +93,29 @@ describe("main workspace affected-only", () => {
 			"utf8",
 		);
 		assert.match(planner, /planDependentTestsForTurboAffected/u);
+		assert.match(planner, /planHasWorkspaceWork/u);
+		assert.match(planner, /count === 0[\s\S]*"\[\]"/u);
+		assert.match(workflow, /PLAN_RESULT" != "success"/u);
+		// An empty plan (`shards=[]`) passes the finish job without shards
+		// (finding 0139); main-gate-finish.test.ts runs that step's cases.
+		assert.match(
+			workflow,
+			/PLAN_SHARDS" = "\[\]"[\s\S]*No workspace test shards planned/u,
+		);
 		assert.match(planner, /TURBO_SCM_BASE/u);
 		assert.match(dependent, /planDependentTestsForTurboAffected/u);
 		assert.match(dependent, /intersectScopedPlanWithTurboAffected/u);
 	});
 
-	it("runs the plan job beside the deps image job", () => {
+	it("runs the plan and main's deps layer check in one install-free job", () => {
 		const planStart = workflow.indexOf("  main-gate-plan:");
 		const mainStart = workflow.indexOf("  main-gate:", planStart);
 		const plan = workflow.slice(planStart, mainStart);
 		assert.match(plan, /plan-main-workspace-shards\.mts/u);
-		assert.doesNotMatch(
-			plan,
-			/needs: \[route, ci-runner-image, ci-deps-image\]/u,
-		);
 		assert.match(plan, /needs: \[route, ci-runner-image\]/u);
+		assert.match(plan, /name: Promote verified deps image/u);
+		assert.doesNotMatch(plan, /pnpm-install\.mts/u);
+		assert.match(plan, /HOBO_TURBO_INVOKER: mise/u);
 	});
 
 	it("wires TURBO_SCM_BASE and HOBO_TURBO_USE_AFFECTED on main workspace shards", () => {

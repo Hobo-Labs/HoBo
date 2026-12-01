@@ -12,7 +12,7 @@ Source issue: HOBO-421.
 Executable proof lives in
 [`src/draft/exp-proofs/ux/marketplace-ux-scope-contract`](../../src/draft/exp-proofs/ux/marketplace-ux-scope-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-421-marketplace-ux`](./proofs/hobo-421-marketplace-ux/README.md).
+[`proofs/hobo-421-marketplace-ux`](https://linear.app/quickdeploy-ai/document/hobo-421-marketplace-ux-proof-archived-2febd428c9fa).
 
 ## M0 Acceptance Record
 
@@ -113,7 +113,7 @@ the result, and which adjacent initiatives remain out of scope.
   policy pins, and support handoffs consumed by marketplace filters.
 - [Accessibility and Usability Launch Baseline](./accessibility-usability-launch-baseline.md) names
   Marketplace UX as the owner for install, trust, warning, and review flow accessibility evidence.
-- [Product Notifications and Lifecycle Communications](./product-notifications-lifecycle.md) defines
+- [Product Notifications and Lifecycle Communications](https://linear.app/quickdeploy-ai/document/product-notifications-and-lifecycle-communications-archived-d1866ae22816) defines
   marketplace and publisher lifecycle notification ownership and support-visible delivery evidence.
 - [Launch Messaging Claims](./launch-messaging-claims.md) requires launch claims to have evidence
   owner, source, risk, and state before public publication.
@@ -163,7 +163,7 @@ HOBO-562 branch evidence for the deterministic marketplace discovery and
 install-intent prototype lives in
 [`src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype`](../../src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype/README.md)
 and
-[`proofs/vibe-marketplace-discovery-prototype`](./proofs/vibe-marketplace-discovery-prototype/README.md).
+[`proofs/vibe-marketplace-discovery-prototype`](https://linear.app/quickdeploy-ai/document/hobo-562-vibe-marketplace-discovery-prototype-proof-archived-abac9a541f32).
 It composes accepted HOBO-546 mockup fixtures, HOBO-547 trust-copy fixtures, and
 HOBO-577 quickstart fixture ids into preview-only, limited-beta, installable,
 policy-blocked, deprecated, and yanked discovery paths. The proof is still a

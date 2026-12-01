@@ -53,7 +53,6 @@ async function runCommand(
 			[...args],
 			{ cwd, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 },
 			(error, stdout, stderr) => {
-				// SAFETY: `if (error && (error as NodeJS.ErrnoException).code === "ENOENT") {` is required at this I/O or test boundary.
 				if (error && (error as NodeJS.ErrnoException).code === "ENOENT") {
 					reject(new Error(`command not found: ${command}`));
 					return;
@@ -146,19 +145,43 @@ function cueDefinitionName(schemaPath: string): string {
 	return `#${pascal}`;
 }
 
+const CUE_PACKAGE_CLAUSE = /^package\s+(\w+)\s*$/m;
+
+async function unifiedSchemas(
+	schemas: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+	const packageOf = new Map<string, string | undefined>();
+	for (const schema of schemas)
+		packageOf.set(
+			schema,
+			CUE_PACKAGE_CLAUSE.exec(await readFile(schema, "utf8"))?.[1],
+		);
+	const unified = new Map<string, readonly string[]>();
+	for (const schema of schemas) {
+		const name = packageOf.get(schema);
+		unified.set(
+			schema,
+			name === undefined
+				? [schema]
+				: schemas.filter((other) => packageOf.get(other) === name),
+		);
+	}
+	return unified;
+}
+
 async function vetFixture(
 	cueBinary: string,
 	schemaPath: string,
 	fixturePath: string,
 	pkg: DataModelPackage,
 	expectValid: boolean,
+	schemaArgs: readonly string[],
 ): Promise<CueViolation[]> {
-	const schemaArg = join(pkg.dataModelsDir, schemaPath);
 	const definition = cueDefinitionName(schemaPath);
 	const absoluteFixture = join(pkg.dataModelsDir, fixturePath);
 	const result = await runCommand(
 		cueBinary,
-		["vet", "-d", definition, schemaArg, absoluteFixture],
+		["vet", "-d", definition, ...schemaArgs, absoluteFixture],
 		pkg.dataModelsDir,
 	);
 	const passed = result.code === 0;
@@ -182,12 +205,11 @@ export async function vetCueConstraints(
 ): Promise<CueVetResult> {
 	const cueBinary = await ensureCueBinary(repoRoot);
 	const violations: CueViolation[] = [];
+	const unified = await unifiedSchemas(pkg.cueSchemas);
 
-	for (const schemaPath of pkg.cueSchemas.map((absolute) =>
-		absolute.slice(pkg.dataModelsDir.length + 1),
-	)) {
-		// Flat corpora retain their package-wide meaning. Scoped corpora add
-		// checks only for their owning schema; they cannot mask flat fixtures.
+	for (const absolute of pkg.cueSchemas) {
+		const schemaPath = absolute.slice(pkg.dataModelsDir.length + 1);
+		const schemaArgs = unified.get(absolute) ?? [absolute];
 		for (const fixtureRoot of [
 			"fixtures",
 			join("fixtures", basename(schemaPath, ".cue")),
@@ -209,6 +231,7 @@ export async function vetCueConstraints(
 							join(fixtureRoot, kind, fixture),
 							pkg,
 							expectValid,
+							schemaArgs,
 						)),
 					);
 				}

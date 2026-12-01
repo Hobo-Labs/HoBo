@@ -219,6 +219,15 @@
                 "name": "get_relay_status"
               },
               {
+                "name": "list_fleet_members"
+              },
+              {
+                "name": "get_fleet_view"
+              },
+              {
+                "name": "get_fleet_verdict"
+              },
+              {
                 "name": "reconcile_lease"
               },
               {
@@ -267,6 +276,11 @@
               {
                 "uri": "hobo-ci://events",
                 "name": "events",
+                "mimeType": "application/json"
+              },
+              {
+                "uri": "hobo-ci://fleet/members",
+                "name": "fleet-members",
                 "mimeType": "application/json"
               }
             ]
@@ -465,7 +479,8 @@
               "waitMaxSeconds": 50,
               "accountCalls": 8,
               "accountWaits": 8,
-              "requestMessages": 8
+              "requestMessages": 8,
+              "mesh": "not-configured"
             }
           }
         }
@@ -698,6 +713,85 @@
         },
         "body": {
           "error": "too many JSON-RPC messages in one request; at most 8"
+        }
+      }
+    },
+    {
+      "description": "list the relay fleet's members on a host with no fleet as not configured, not as an error",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "Accept": "application/json, text/event-stream",
+          "Content-Type": "application/json",
+          "Authorization": "Bearer mcp-reader-credential-not-a-real-secret"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "method": "tools/call",
+          "params": {
+            "name": "list_fleet_members",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "result": {
+            "structuredContent": {
+              "configured": false,
+              "fleet": "",
+              "members": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read the fleet members resource",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "Accept": "application/json, text/event-stream",
+          "Content-Type": "application/json",
+          "Authorization": "Bearer mcp-reader-credential-not-a-real-secret"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "method": "resources/read",
+          "params": {
+            "uri": "hobo-ci://fleet/members"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "result": {
+            "contents": [
+              {
+                "uri": "hobo-ci://fleet/members",
+                "mimeType": "application/json",
+                "text": "{\"configured\":false,\"fleet\":\"\",\"members\":[]}"
+              }
+            ]
+          }
         }
       }
     }

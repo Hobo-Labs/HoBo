@@ -17,6 +17,19 @@ from changing that metadata.
 | [`@hobo/ci-cf`](../ci-cf/README.md) | Implemented native Cloudflare CI adapter |
 | [`@hobo/ci-ado`](../ci-ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
 
+`@hobo/ci/app` exports the provider-neutral SDK Bindles for the CI relay and its
+cache, configuration and runner peers. GitHub App and GitHub Actions runner
+declarations (`ciGithubAppBindle`, Actions relay routing, and `runs-on` parsing)
+live in `@hobo/ci-gh-actions`; `@hobo/ci/domain`, `@hobo/ci/cluster`,
+`@hobo/ci/host`, `@hobo/ci/app`, and non-GitHub CI adapters (`@hobo/ci-ado`,
+`@hobo/ci-cf`, `@hobo/ci-dagger`) remain provider-neutral (`RunnerLabel` and
+`"hosted"` tier) and are verified by `test/github-boundary.test.ts`. The relay
+declares a project, an object-store member, its API, queues and repair schedule
+in dependency order. A host places each peer in its provider's Yard and connects
+it through a Junction; the Bindles do not choose a provider or authorize a
+deployment. The repair schedule's declared cadence publishes to the relay's
+repair queue, not a separate endpoint.
+
 The legacy allocation and sandbox quote implementations live behind
 `@hobo/pricing/legacy`. The original `src/accounting.ts` and
 `src/sandbox-pricing.ts` imports remain as thin re-exports, preserving the CI
@@ -50,43 +63,34 @@ no live Vercel inventory or price verification is built into this package.
 
 Every lease and job change is appended to the partition's event journal inside
 the transaction that makes it, so the journal is already the record of what
-changed. `eventsSince({accountId, after, limit})` on `LeaseStore`,
-`SqliteCiStore` and `PostgresCiStore` reads it as a change feed: an account's
+changed. `eventsSince({accountId, after, limit})` on `LeaseStore` and
+`SqliteCiStore` reads it as a change feed: an account's
 events after a journal position, oldest first, with the position to read after
 next (`CiEventPage`, each event a `SequencedCiEvent`). Without `after` it
 returns the account's newest events. `leaseEvents({accountId, leaseId, limit})`
 reads one lease's newest events by the lease's id, through the lease index
-(`hobo_ci_events_lease_type_seq` on Postgres; `events_lease_type` on SQLite,
-which the statement names, so the read fails if the index is missing and
-never walks the journal instead).
+(`events_lease_type`, which the statement names, so the read fails if the
+index is missing and never walks the journal instead).
 Both are projections over the journal, not a second bus.
 
 - **Exact.** A read returns exactly the account's events, whatever other
-  accounts, or other partitions sharing the table's sequence, have journalled.
-  It goes through an index on the account each event names, so it touches the
-  account's own rows and none of anybody else's:
-  `hobo_ci_events_account_seq (partition_id, account_id, seq)` on Postgres,
-  `events_account_seq (json_extract(body,'$.accountId'), seq)` on SQLite. The
-  SQLite statement names its index, as the lease read does: without it the
-  read fails and never walks the journal, which would stop a single-threaded
-  host for as long as the journal is long. The Postgres statement orders each
-  half of its read by the index's own key and bounds it by a range on that
-  key, which leaves the account index as the only ordered path the planner
-  has: it cannot choose to walk the journal's primary key past every other
-  account's rows, whatever its statistics say.
-- **Order.** The position is the journal's own key (`seq`). A partition has one
-  writer at a time (SQLite) or serializes its transactions at the partition
-  lock row (Postgres), so `seq` order is commit order and a cursor never skips
-  an event. The Postgres read is one statement, so it sees one committed
-  state: a row committed while it runs is left whole for the next read.
+  accounts have journalled. It goes through an index on the account each
+  event names, so it touches the account's own rows and none of anybody
+  else's: `events_account_seq (json_extract(body,'$.accountId'), seq)`. The
+  statement names its index, as the lease read does: without it the read
+  fails and never walks the journal, which would stop a single-threaded host
+  for as long as the journal is long.
+- **Order.** The position is the journal's own key (`seq`). A journal has one
+  writer at a time, so `seq` order is commit order and a cursor never skips
+  an event.
 - **Scope.** An event belongs to the account it names, and the query selects
   by that name. A job event recorded before or apart from a lease
   (`ci.JobQueued`, `ci.JobExpired`, `ci.JobCompleted`,
   `ci.JobAssignmentCleared`) is written with the account whose connection
   holds the job's repository and installation at that moment (`jobAccountId`
   in `src/event-log.ts`), so it stays that account's however the connection
-  moves later. Writing the owner costs the Postgres admission path no extra
-  read: it comes from the configuration the transaction has already read.
+  moves later. Writing the owner costs admission no extra read: it comes
+  from the configuration the transaction has already read.
   Job events journalled before this was recorded name no account and are in
   nobody's feed: nothing guesses an owner for them. `isJobEvent` tells them
   apart for a reader, such as the account API's snapshot, that lists lease
@@ -102,99 +106,39 @@ Both are projections over the journal, not a second bus.
   newest events). So a cursor is always a position of the account's own, and
   it does not move while only other accounts journal.
 
-**The account column on Postgres, and rows from before it.** Migration
-`0001_events_account` adds `hobo_ci_events.account_id` and the index. The
-column has three states: the account the event names; `''` for an event that
-names none; `NULL` for a row that has not been stamped.
+The index is on the expression, built once when the store first opens an
+existing journal, and an event that names no account has no key in it.
 
-- *Writes.* This release stamps the account in the statement that inserts the
-  event, so every row it writes is in the account's range of the index from
-  its commit.
-- *Rows written before the column, or by a release that does not stamp.* They
-  are `NULL`. A read is exact with them there: it is one statement over both
-  halves of the index, the account's stamped rows and the unstamped rows whose
-  body names the account, merged in `seq` order. So the page is the same
-  before, during and after the fill-in, and while an old and a new release
-  write side by side. What unstamped rows cost is time, not correctness: the
-  read filters them by their body, as every read did before.
-- *The fill-in* (`stampEventAccounts`). Each store starts one when its schema
-  is in place and does not wait for it: start-up, admission and reads never
-  do. A batch is one statement in its own transaction over at most 1,000 rows
-  found through the index's `NULL` range, newest first. It locks only the
-  rows it stamps, which no writer touches again, skips rows another instance
-  is stamping (`FOR UPDATE SKIP LOCKED`), takes no table lock and never the
-  partition's lock row, so webhook admission is not queued behind it. It keeps
-  no progress of its own: what is left is whatever is still `NULL`, so a run
-  that was cut off (a frozen function instance, a restart) is resumed by the
-  next store to start, and rows an old release adds meanwhile are picked up
-  the same way. A stamped row is a new row version; autovacuum reclaims the
-  old one, batch by batch.
-- *Who a row is given to.* The account its own body names, and nothing else.
-  A job event from before owners were recorded names none: it is stamped `''`
-  and stays in nobody's feed, although its repository may be connected to an
-  account today.
-- *What does take a table lock.* Adding the column is a catalog change. The
-  index is built by a plain `CREATE INDEX IF NOT EXISTS` inside the store's
-  start-up transaction (and the migration's), which holds a `SHARE` lock on
-  `hobo_ci_events` for one build over the existing rows, once per database;
-  writers wait for it. That is the same lock every earlier index on this
-  table was added under. Neither runner can use `CREATE INDEX CONCURRENTLY`,
-  because both run in a transaction; on a journal large enough for that build
-  to matter, create the index concurrently by hand first and both find it
-  there.
-
-SQLite needs no column: the index is on the expression, built once when the
-store first opens an existing journal, and an event that names no account has
-no key in it.
-
-**Observers.** `PostgresCiStore.observer()` is the store as something that
-only watches reads it (`CiObserver`): configuration, a lease, an account's
-leases, pending jobs, quarantined deliveries, the journal's head and the two
-event reads, each
-returning the last committed state without the partition lock every other
-method takes. An agent or a dashboard reading through it is never queued in
-front of webhook admission or the worker, nor behind a long mutation.
-`SqliteCiStore` satisfies the same port directly.
+**Observers.** `CiObserver` is a store as something that only watches reads
+it: configuration, a lease, an account's leases, pending jobs, quarantined
+deliveries, the journal's head and the two event reads. `SqliteCiStore`
+satisfies it directly; the hosted relay's
+[cache store](../ci-gh-actions/README.md#relay-cache-store) through
+`observer()`.
 
 The shared store contract (`packages/ci-gh-actions/test/ci-store-contract.test.ts`)
-holds both engines to this behaviour: exact pages and a cursor that stands
-still while a neighbour journals. On SQLite it reads the plan of both event
-reads and drops the index to show the read fails without it. On Postgres it
-also proves an observer reads while the partition lock is held; reads an
-account's two events from behind 50,000 rows of other tenants and checks, with
-the statements planned without their parameters, that both halves use the
-account index and nothing scans the table or walks its primary key; and runs
-the fill-in in batches while the partition lock is held, from two instances at
-once, with the reads compared before, during and after.
+holds the store to this behaviour: exact pages and a cursor that stands still
+while a neighbour journals. It reads the plan of both event reads and drops
+the index to show the read fails without it.
 `test/event-log.test.ts` covers the page arithmetic, ownership at write time
 and a SQLite journal written before the index existed. The relay's MCP server is the consumer: see
 [`@hobo/ci-gh-actions`](../ci-gh-actions/README.md#mcp-server).
 
-## PostgreSQL hosting adapter
+## Lease stores
 
-`PostgresCiStore` (`@hobo/ci/postgres`) stores journal events, leases, queued
-jobs, terminal tombstones, policy records, and verified webhook deliveries in
-PostgreSQL tables. Mutations lock a partition row, check policy revisions and
-commit all affected records together. GitHub and provider calls run outside the
-transaction. A scoped index lets recovery read active leases and their latest
-launch intents without reading historical jobs or the entire event journal.
+`SqliteCiStore` (`@hobo/ci/sqlite`) is the durable lease store: one file, one
+writer, used by `hobo ci serve` and the box worker. The hosted relay keeps no
+durable state ([ADR-0179](../../docs/design/adr/hosted-relay-stateless.md#adr-0179));
+its store is the [cache store](../ci-gh-actions/README.md#relay-cache-store) in
+`@hobo/ci-gh-actions`. The PostgreSQL store (`PostgresCiStore`), its schema and
+migrations were removed in phase 7 of that design. The rules below hold for
+both stores.
 
-A partition's first open atomically imports an existing SQLite snapshot and
-retains that original snapshot in `hobo_ci_snapshot_backups`. The migration
-preserves event and inbox ordering, claim state, deduplication fingerprints and
-control records. A database constraint prevents an older snapshot-based relay
-from overwriting the migrated partition. **Rollback to old relay code is not
-supported:** the backup predates subsequent native writes. Drain old relay
-instances before migration, back up PostgreSQL, and restore only after reconciling
-all active runners and post-migration journal changes.
-
-The previous 28/32 MiB serialized-snapshot thresholds no longer apply. The
-partition lock still serializes all mutations for all accounts in that partition;
-account lease history is read for routing, and journal events, terminal tombstones
-and delivery fingerprints are not automatically archived. Monitor transaction
-latency and database growth and implement retention before operating at sustained
-scale. Removing completed webhook bytes from the current row does not erase
-PostgreSQL MVCC, WAL, replicas or backups; apply appropriate retention policies.
+The budget-authority tests in `test/shared-budget*.test.ts` run against a real
+PostgreSQL server (pg-mem cannot prove row locks). `HOBO_TEST_POSTGRES_URL`
+names one; when it is unset, the Vitest global setup
+(`test/support/postgres-global-setup.ts`) starts an ephemeral local cluster from
+PostgreSQL 16+ server binaries on a private Unix socket and removes it after the run.
 
 The signed webhook body is hashed independently of GitHub's unsigned delivery
 ID and event headers. Exact byte-identical bodies for one installation received
@@ -236,13 +180,12 @@ units. An observation is only as reliable as its publisher; this accounting
 alone does not verify vendor entitlements or billed usage. Exact decimal
 allocation helpers (`allocationQuote`, `divideDecimalAtMost`) are implemented in
 `@hobo/pricing/legacy` and re-exported from this package for compatibility.
-
-Run the real PostgreSQL integration contract against a disposable local database
-by setting `HOBO_CI_TEST_POSTGRES` and executing
-`node --import tsx packages/ci/scripts/postgres-contract.ts`. It checks concurrent
-reservations, revision and settlement fencing, quota races, webhook deduplication,
-quarantine/replay, snapshot migration, old-writer refusal, admission beyond 32 MiB,
-and adapter reopen. It does not verify deployed provider billing.
+The package root also exports `allocationQuote`, the isolated-retirement
+transition check (`isIsolatedRetirementTransition`) and the webhook envelope
+parser (`parseWebhookEnvelope`, `isWebhookDeliveryId`), so a store outside this
+package, such as the hosted relay's
+[cache store](../ci-gh-actions/README.md#relay-cache-store), applies the same
+rules as `SqliteCiStore`.
 
 The GitHub Actions target keeps the original workflow and its logs, artifacts,
 permissions, environments, dependencies and status checks. After one-time repository
@@ -266,6 +209,13 @@ limit and evidence URL. Prices are account-supplied integer USD microdollars per
 minute, including applicable platform fees; this package ships no vendor price
 catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
 account entitlement has one account/offer owner; there is no cross-tenant pooling.
+The public router can also receive an account directly, without the configuration
+parser. If multiple offers report the same provider account and any reports free
+runner minutes or a sandbox allowance, those offers are ineligible: the router
+cannot establish which allocation snapshot is authoritative. Other providers
+remain eligible. This rule applies even when the duplicate reports agree; publish
+a single current offer to restore that provider account's availability. Duplicate
+cash-only reports use the greatest reported exposure.
 
 `Offer.freeMinutes` is measured in **minutes on the selected runner SKU**, not
 in the provider's shared base-unit minutes. Blacksmith's x64 free balance and
@@ -319,220 +269,25 @@ Validation: `pnpm --filter @hobo/ci build`, `pnpm --filter @hobo/ci test`,
 `pnpm codegen:check --filter packages/ci`.
 
 
-## Postgres schema and migrations
-
-The relay's PostgreSQL tables are declared in Drizzle and migrated from that
-declaration. Three packages own tables, and each keeps its own `db/` directory:
-
-| Package | Schema | Tables |
-|---|---|---|
-| `@hobo/ci` | [`db/schema.ts`](db/schema.ts) | the 13 `PostgresCiStore` tables: partitions, snapshot backups, events, leases, terminal/assigned/pending jobs, configuration, control records, sandbox egress, sandbox proxies and their requests, inbox |
-| `@hobo/ci-gh-actions` | [`../ci-gh-actions/db/schema.ts`](../ci-gh-actions/db/schema.ts) | 13 tables: App states, credentials and installations; OAuth states and sessions; the platform-App fence, attempts and invitations; queued-scan cursors and API budget; webhook repairs, scan cursors and successes |
-| `@hobo/ci-vercel` | [`../ci-vercel/db/schema.ts`](../ci-vercel/db/schema.ts) | 2 tables: database probes, worker health |
-
-The shared tooling is in [`db/tooling/`](db/tooling/index.ts). It is development
-and operations code: nothing under `src/` imports it, `drizzle-orm` and
-`drizzle-kit` are dev dependencies, and every query the relay runs is still
-hand-written SQL through `pg`.
-
-Two things cross from here into `src/`, in that direction only, because a host
-applies migrations at run time (see [Standbys](#standbys-get-their-schema-from-the-migrations)):
-
-- **The runner** is [`src/schema-migrations.ts`](src/schema-migrations.ts),
-  exported as `@hobo/ci/schema-migrations` (`applyMigrations`,
-  `readSchemaLedger`, the errors and the ledger's name). The tooling re-exports
-  it; there is one runner.
-- **The migrations a package ships.** `db/migrations/` is not part of a
-  published package or a function bundle, so each package carries a copy as a
-  module, `src/_generated-assets/schema-migrations.ts`: the loaded,
-  digest-checked migration set (`schemaMigrations`). `db:generate` writes it
-  with every new migration and `db:ship` on its own; `db:check`, the test
-  suite and the generated-files pre-commit guard fail when it is missing or is
-  not what `db/migrations/` loads to. Nobody edits it.
-
-| Migration | Package | What it does |
-|---|---|---|
-| `0000_baseline` | all three | Every table as the stores' embedded DDL creates it |
-| `0001_events_account` | `@hobo/ci` | `hobo_ci_events.account_id` (nullable `text`) and `hobo_ci_events_account_seq (partition_id, account_id, seq)`, for the [exact per-account event read](#event-cursor). Two additive statements; it rewrites and fills in no row |
-
-### How a migration is produced
-
-`pnpm --filter <package> run db:generate` follows
-[ADR-0160](../../docs/design/adr/03-data-plane.md#adr-0160):
-
-1. [`@hobo/adapter-drizzle`](../adapters/adapter-drizzle/README.md) ingests
-   `db/schema.ts` into the canonical `SchemaIr` and lists, as impedance
-   findings, every construct the IR cannot carry.
-2. The adapter's engine diffs the previous IR against it with core's canonical
-   differ. The result is a HoBo `MigrationPlan`: phased, forward-only, and
-   stamped with the installed drizzle-kit version, so a toolchain upgrade
-   changes the plan digest.
-3. drizzle-kit renders the SQL. The tooling is the emitter the adapter asks its
-   host for: it pairs each statement with the plan step it implements, and the
-   adapter refuses if a step is left without SQL.
-
-It writes three files into `db/migrations/`, and the shipped module beside
-them:
-
-- `NNNN_<name>.sql`: what runs. Each statement carries a `-- step:` comment
-  naming its plan step and an `IF NOT EXISTS` guard.
-- `journal.json`: the migrations in order, each with its plan (steps, engine,
-  digest), the SHA-256 of its SQL, its impedance findings, its fallback
-  bindings and the violations query the runner checks before recording it.
-- `snapshot.json`: the schema after the last migration, which the next diff
-  starts from.
-
-A migration is never edited after it is generated; the runner refuses SQL that
-no longer hashes to what the journal recorded.
-
-### What the canonical IR does not carry
-
-The IR models tables, columns (type, nullability, single-column primary key and
-unique, literal defaults) and indexes on plain columns. The relay's schema
-needs more, and all of it is still in the SQL because drizzle-kit renders it
-from the Drizzle definition. The journal names each case:
-
-| Construct | Where | What happens |
-|---|---|---|
-| Composite primary key | 12 tables | Rendered inside `CREATE TABLE`; not diffed |
-| Table-level `UNIQUE` | sandbox egress, sandbox proxies | Rendered inside `CREATE TABLE`; not diffed |
-| `CHECK` | partitions snapshot guard, platform-App singleton | Rendered inside `CREATE TABLE`; not diffed |
-| `DEFAULT now()` and `bigserial` sequence defaults | 5 columns | Rendered inside `CREATE TABLE`; not diffed |
-| Partial index predicate | 3 inbox indexes | Index is planned on its columns; the `WHERE` is rendered but not diffed |
-| Expression index | 4 indexes on `body::jsonb ->> '…'` | Not in the IR at all, so there is no plan step. Its `CREATE INDEX` is bound to the owning table's `create-table` step and recorded under `fallbacks` |
-
-A later change to only one of these (a new predicate, a different check) is
-invisible to the differ. The generator refuses such a change rather than emit
-SQL with no plan behind it, and that migration has to be written by hand.
-
-### Applying migrations
-
-```sh
-HOBO_CI_MIGRATE_URL=postgres://… pnpm --filter @hobo/ci run db:migrate
-HOBO_CI_MIGRATE_URL=postgres://… pnpm --filter @hobo/ci-gh-actions run db:migrate
-HOBO_CI_MIGRATE_URL=postgres://… pnpm --filter @hobo/ci-vercel run db:migrate
-```
-
-One run is one transaction. It takes an advisory lock, plus the locks the
-package's stores take when they initialise, and records each applied migration
-in `hobo_ci_schema_migrations` (`scope`, `id`, `sql_sha256`, `plan_digest`,
-`engine`, `applied_at`), keyed by package and migration. A later run skips what
-is recorded, after checking the recorded digest still matches. A migration is
-recorded only if its violations query returns no rows: every column the IR
-describes is present with the right type and nullability, and every index and
-named constraint the SQL creates exists. Otherwise the run rolls back.
-
-The ledger is the one relay table outside the declared schema. The runner
-creates it, because it has to exist before the first migration can be recorded.
-
-A database whose ledger holds a migration the journal does not have is ahead
-of this code. The run is refused before any statement (`SchemaAheadError`) and
-the database is left as it is: there is no downgrade. Two runs at once apply
-once; the second waits at the lock and finds the ledger.
-
-### Standbys get their schema from the migrations
-
-The hosted relay can run on a [fleet of databases](../ci-vercel/README.md):
-one writer, and standbys that receive copies. The application's stores are
-only ever opened on the writer, so a standby cannot get its schema from their
-`initialize`. It gets it from these migrations instead:
-`prepareRelaySchema` in `@hobo/ci-vercel` applies the three packages' shipped
-sets (`RELAY_SCHEMA_MIGRATIONS`) with `applyMigrations`, over the fleet's
-control connection. That is the same SQL `db:migrate` applies, under the same
-locks, recorded in the same ledger; the standby's only writes are DDL and
-ledger rows. A fresh standby gets every table and index; one that is behind
-gets what it lacks; one that is ahead is refused by name and left alone.
-
-The writer keeps its own start-up path (next section), which the lock holds
-identical to the migrations. When the fleet prepares the writer's side of a
-refused copy it runs the stores' initialisers first and then the same
-migrations, which is the procedure under [Existing databases](#existing-databases)
-done for the operator, and leaves the writer's ledger saying what it holds.
-
-### Existing databases
-
-The baseline is safe to apply to a database the relay has already been running
-against. Every statement is guarded, so it creates only what is missing and
-leaves existing tables and rows alone; that also covers a database where some
-stores have not initialised yet. Applying it is how such a database is
-baselined: nothing changes, and the ledger gains its first row.
-
-It is not a repair tool. A table at an older layout is skipped by the guard, and
-the run is then refused: an index on a column that is not there fails, or the
-violations query reports the gap. Start the current release against that
-database first, so the stores' own `ALTER TABLE` statements bring it forward,
-then migrate.
-
-A database with history can differ from a new one in ways the migration neither
-causes nor removes. A column that `ALTER TABLE` added to an existing table sits
-after the older columns and keeps the `DEFAULT` it was added with, where a new
-database has it in `CREATE TABLE` position without one. Today that affects
-`hobo_ci_platform_app_attempts.created_ms` only, and the test suite pins it.
-
-### The stores still run their own DDL
-
-`initialize` on each store still creates its tables with the DDL embedded in
-`src/`. That is deliberate for now: the stores interleave DDL with data
-migration (the SQLite snapshot import, the inbox hash backfill) under their own
-locks, and replacing that path changes how every deployment starts. So
-`db/schema.ts` is the declared source, the embedded DDL is the runtime path, and
-two checks keep them identical:
-
-- `db/migrations/embedded-ddl.lock.json` lists every DDL statement under
-  `src/` that names a `hobo_ci_` object, whichever file it is in. The test suite
-  re-reads the source on every run, without a database, and fails if a
-  statement was added, removed or reworded.
-- Only `db:verify` writes that lock, and only after it has built one database
-  from the embedded DDL and one from the migrations on a real PostgreSQL and
-  found their catalogs identical: tables, columns (position, type, nullability,
-  default), primary-key, unique, foreign-key and check constraints, every index
-  definition including expressions and predicates, and sequences. It also
-  migrates a seeded copy of the embedded-DDL database and requires that neither
-  its catalog nor any row changes, and that a second run applies nothing.
-
-To change the schema: edit `db/schema.ts`, run `db:generate --name <words>`,
-make the same change in the store's embedded DDL, then run
-`HOBO_TEST_POSTGRES_URL=postgres://… pnpm --filter <package> run db:verify`
-against a disposable PostgreSQL whose role may create databases. `db:check` runs
-the database-free checks on their own.
-
-The same proof runs in the test suite when `HOBO_TEST_POSTGRES_URL` is set
-(`test/postgres-schema.test.ts`, `test/postgres-schema-lineage.test.ts`) and is
-skipped otherwise.
-
-### Not done yet
-
-- The stores do not apply migrations to the database they write to: their
-  embedded DDL is still the writer's start-up path, and `db:migrate` is an
-  operator step there. The one place a deployment applies migrations by
-  itself is the hosted relay's database fleet, for its standbys and for the
-  writer's side of a refused copy.
-- Generation is a development step that checks its output in. ADR-0160's
-  deploy-owned generation at the plan phase, and the gated
-  expand → backfill → contract saga in `@hobo/trails` with its `migration.*`
-  events, are not wired to the relay.
-- The generator emits additive statements only: `CREATE TABLE`, `CREATE INDEX`
-  and `ADD COLUMN`. A drop, a type change, a `NOT NULL` column that needs a
-  backfill, or an expression index added to an existing table is refused.
-- No CI lane provides a PostgreSQL, so the equivalence proof runs only where a
-  developer or operator supplies one. The lock is what CI enforces.
-- A drizzle-kit upgrade has not been exercised. A migration keeps the version it
-  was generated with; `db:check` re-renders the baseline with the installed
-  toolchain and fails if the SQL comes out different, which then needs a
-  decision, not a regeneration, because applied migrations are never rewritten.
-- The runner is one transaction, so a migration cannot build an index
-  `CONCURRENTLY`; an index on a large existing table blocks its writers for
-  the build.
-- SQLite stores (`store.ts`, `sqlite-store.ts`) are out of scope: they create
-  their own tables and indexes when they open a file.
-
 ## Local development machines
 
 A local box is also a tier in runner routing: when the fleet is not taking
 jobs, a run's jobs ask an enrolled local box (`hobo-local-host`) before they
-ask GitHub-hosted runners. `selectFleetBackend` orders the fleet, ARC, the
+ask GitHub-hosted runners. `selectRunnerTier` orders the hobo fleet, ARC, the
 local box, then GitHub-hosted; see "Runner routing" in
 [RUNNER-QUEUE.md](RUNNER-QUEUE.md).
+
+`selectRunnerVerification` keeps that runner order and can select an opt-in
+local signoff only after all enabled runner tiers are known unavailable. It
+waits on unknown capacity when no runner is available, and always waits on
+malformed or contradictory observations. This is a separate
+verification path, not a `runs-on` label or an Actions job completion.
+In the HoBo checkout, after verifying the live policy as described in the
+[runbook](RUNNER-QUEUE.md#sign-off-without-an-actions-runner),
+`pnpm ci:attest fleet --local-signoff --policy-current` can apply that choice
+to a local run and publish its covered statuses with `gh-signoff`.
+The coordinator confirms an unpinned fleet slip against recent pickup evidence
+for its exact label; a failed queue read leaves availability unknown.
 
 An account can offer its own development machine with `provider: "local"`,
 `backend: "gh-actions"`, `runsOn: "hobo-local-host"`, and `concurrency: 1`.
@@ -597,12 +352,28 @@ a different source directory/revision while reusing an old ID does not request
 a new run. Relative workspace paths are portable; host absolute paths and
 provider-specific toolchain/environment defaults are not part of this contract.
 
+`@hobo/ci/testing` provides `createScriptedPipelineBackend` for tests of the
+same `PipelineBackend` interface. Supply a backend kind and optional handlers
+for opening a session, running steps, producing artifact bytes, closing, and
+observing final usage. The returned `port` can be passed to `executePipeline`
+or `PipelineScheduler`; `calls` is a copied history of operation names and
+identifiers, and `clear()` resets that history. Each factory call has its own
+history. Its `mocked` fidelity is compatible with HoBo's test-harness
+convention. A session aborts pending work and waits for it to settle before close
+completes, so asynchronous handlers must respond to their abort signal.
+Unscripted steps succeed with empty output; an unscripted artifact is missing.
+
+The scripted backend executes no commands and contacts no provider. Its
+results, artifact bytes, allocation behavior and usage observations are test
+inputs; they do not establish provider compatibility, real cancellation,
+durability or billing finality.
+
 ## Apply routing and budgets
 
 The Node coordinator `PipelineScheduler` from `@hobo/ci/scheduler` uses
 `LeaseStore` from `@hobo/ci/store`. The Actions relay uses the same ledger
-(its SQLite store, `SqliteCiStore` from `@hobo/ci/sqlite`, wraps `LeaseStore`;
-`PostgresCiStore` implements the same port), so its reservations and native
+(its SQLite store, `SqliteCiStore` from `@hobo/ci/sqlite`, wraps `LeaseStore`),
+so its reservations and native
 pipelines cannot spend the same balance.
 Bind eligible account offer IDs to real, account-scoped backend contexts;
 construct `new PipelineScheduler(store, account.id, bindings)` for that account.
@@ -626,6 +397,16 @@ can be admitted against current policy; interrupted running leases remain uncert
 The persisted queue deadline is exclusive: allocation is refused at or after that
 instant, including after asynchronous provider preflight. A claimed financial hold
 is retained until native final usage or valid unused-release evidence resolves it.
+For a shared fixed-window budget, the full approved work duration is checked
+again after both the parent reservation and execution claim return, including
+time spent waiting for the store. The trusted allocation coverage check is
+also repeated at return. If the window can no longer fund the work, the result
+is refused and the committed hold remains for evidence-based reconciliation.
+That post-commit failure is not a pre-commit denial eligible for offer fallback.
+Callback errors that use the admission-denial type are converted to a
+reconciliation error once the hold has committed. A financial authority must
+itself use that denial type only for definitive refusals before an admission
+write; an uncertain commit or transport failure must use a different error.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci/execution` entrypoint, which has no Node ledger or Dispatcher
@@ -638,6 +419,62 @@ and `pnpm --filter @hobo/ci-gh-actions test:act --act /tmp/hobo-ci-tools/act`
 for actual local workflow execution. See its `act/README.md` for evidence and
 boundary details. The ordinary test lane includes the cross-backend command
 corpus, budget policy regressions and the SDK protocol contracts.
+
+## Runner order
+
+A runner order is the preference a person writes down: an ordered list of
+runner types (the HoBo fleet, connected machines, GitHub-hosted, and the
+hosted providers Blacksmith, Depot, Namespace, WarpBuild, Ubicloud, Boat and
+RunsOn), with an included-minutes limit on `github` and a monthly spend limit
+on a provider. A request names the label the job would ask each type for, and
+`decideRunnerRoute(order, request, facts)` walks the order and returns a
+`RunnerRouteDecision`: the label to run on, the label to queue on when every
+runner that fits is busy, or one sentence saying why nothing can take the
+job. Every step passed over is recorded with its reason. GitHub-hosted routing
+accepts only the known standard GitHub labels; an arbitrary label beginning
+with `ubuntu-`, `windows-`, or `macos-` is not treated as GitHub-hosted.
+Allocation routing above ranks published offers by cost; a runner order is
+walked as written.
+
+```ts
+import { decideRunnerRoute, parseRunnerOrder } from "@hobo/ci";
+
+const order = parseRunnerOrder(
+  '{"steps":[{"key":"machine"},{"key":"github","minutesLimitPercent":80},{"key":"depot"}]}',
+);
+const decision = decideRunnerRoute(order, request, facts);
+```
+
+The model, the skip reasons, machine sharing, provider health and automatic
+retries are in [RUNNER-ORDER.md](RUNNER-ORDER.md). The command family is
+`runner.route.Requested` → `runner.route.Decided`; the decision record is the
+event payload, so a projection of "where did this job run, and why" replays
+from the journal without re-walking anything.
+
+## CI insights
+
+`@hobo/ci/insights` holds the reports that turn a repository's runs into
+answers. They are pure functions over plain run, job and step values
+(`InsightRun`, `InsightJob`, `InsightStep`); whoever reads GitHub or a relay
+journal parses into those types first.
+
+| Report | Answers |
+| --- | --- |
+| `ciSignals(runs)` | Where time or money went that did not have to: `no-concurrency`, `same-commit`, `short-jobs` (cost); `queue-waits`, `slowest-job`, `flaky-jobs`, `runner-failures` (speed); `docs-changes`, `wide-fanout` (complexity). A signal is `shown` once it covers 30 minutes and 1% of all job minutes |
+| `runnerTimes`, `jobTimes`, `workflowTimes` | Per runner: jobs, share started, median wait, median and p90 run time, success rate. Per job: the same by runner, the fastest runner, and the speed-up against a baseline |
+| `diagnoseFailure({ job, logTail, annotations })` | The first failed step, a log excerpt ending at the last error, a kind (`infra`, `config`, `lint`, `build`, `test`, `flaky`, `unclear`) and whether a re-run is likely to pass. Terminal controls and bidirectional overrides are stripped from quoted evidence. The pattern tables are exported; nothing is sent to a model |
+| `checkPullRequestTitle(title)` | Whether a title is a Conventional Commits title, with the reason when it is not |
+
+A re-run is only ever called likely to pass for a runner or network failure.
+A failed test with a timing hint is `flaky` with the outlook left `unknown`.
+`hobo ci signals` and `hobo ci diagnose` print these reports from GitHub's
+own run history ([CLI](../hobo/CI.md#signals-and-diagnosis)).
+
+Insight timestamps are epoch milliseconds. Wait and run durations are absent
+when their required timestamps are missing and are clamped at zero when clocks
+are out of order. A completed billed job is charged in whole minutes with a
+one-minute minimum. Runner labels are trimmed and sorted without regard to case
+before reports group them.
 
 ## Persistent platform policy
 
@@ -668,7 +505,7 @@ and must have empty event and branch filters: every matching job may run.
 Changing that isolation mode
 requires draining active leases. The local workflow-bridge store leaves such
 jobs queued rather than selecting a shared host. If isolation is required after a
-PostgreSQL runner was reserved, the store cancels the unused lease and requeues
+runner was reserved, the relay cancels the unused lease and requeues
 the demand. A shared financial hold remains in place until an independently
 verified unused-evidence reference is supplied to `releaseUnusedSharedBudget`
 after that cancellation is durable; an unknown or claimed effect cannot be
@@ -710,7 +547,11 @@ const policy = defineCiPolicy({
 });
 ```
 
-Optional fleet overflow stays disabled in [`.hobo/ci.json`](../../.hobo/ci.json). Enable `github-hosted` (`ubuntu-24.04`) or `hostinger-arc` (kubernetes scale set, `runsOn: hobo-arc`) only when a full hobo fleet should spill. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+Optional fleet overflow stays disabled in [`.hobo/ci.json`](../../.hobo/ci.json) unless committed policy turns it on. Enable `github-hosted` (`ubuntu-24.04`) or `hostinger-arc` (kubernetes scale set, `runsOn: hobo-arc`) only when a full hobo fleet should spill. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+
+The `agent37-runners` provider is enabled with a matching `runnerRouting.externalPools` entry (`hobo-agent37`, prefix `hobo-a37-`, `maxRunners` 8, the provider pool's own `maxBoxes`). A PR batch whose verified fleet claim fails spills to that pool before public hosted compute only when both head and base repositories match the caller and a host-installed observer (`observeAgent37Pool`) reports free capacity. Fork, missing, or malformed pull-request evidence never reaches the observer and uses the verified public fallback instead. The route job's own token cannot read the pool, so an absent or failing observer leaves the batch on that fallback and first emits a structured `hobo-ci-agent37-refusal` warning with the pool label, run ID, run attempt and refusal reason, without provider error text. Provider and external-pool declarations are unobservable to generic signoff selection, so an Actions queue pickup alone cannot stand in for the trusted pool observer. The pure `agent37Capacity` helper turns a committed pool plus an observation into that spill target and refuses off, saturated or malformed ones. The merge-group batch and every trunk event stay off agent37: the merge batch keeps its public-compute path, and trunk runs use the queue rule, which weighs only fleet, local and hosted members.
+
+Agent37 pools support `default`, `vm` and `performance` boxes; documented shapes are 2 vCPU/4 GB, 4/8, 4/16 and 4/32, plus 8/64 for VM and performance boxes. Disk is 1–1024 whole GB. Non-US regions require `vm` or `performance`. Templates require a positive numeric `@revision`, idle TTL is 60–3600 seconds, and concurrent memory above 32 GB requires `allowAboveFreeTier: true`. Network allowlists contain 1–100 unique lowercase DNS hostnames or leading-label wildcards; IP addresses, wildcard bases with fewer than three DNS labels, and registry-style wildcards such as `*.k12.ak.us` are rejected, while specific service wildcards such as `*.actions.githubusercontent.com` remain valid. Monthly USD-microdollar budgets and create-per-hour limits are required. Agent37 offers use the `gh-actions` backend and the injected `agent37-vm-4vcpu` financial model. Zod, CUE, protobuf round-trips and runtime parsers share valid/invalid fixtures for these rules. The declaration is configuration only: it does not provision boxes or capture credentials.
 
 Authoring does not itself create provider Connections or publish policy. A
 managed host must authorize each Connection, store operator intent separately
@@ -741,13 +582,82 @@ path, cancellation and bounded-file artifact handling for Actions and ADO. It
 inherits only host plumbing and explicit step environments. The Worker-safe
 `@hobo/ci/execution` entrypoint remains free of Node process/filesystem imports.
 
-## Relay mesh (proposed)
+## Runner routing
 
-`@hobo/ci/mesh` holds the claiming core for a relay with no central node. `rankNodes(job, nodes, now)`
-orders the nodes a job fits (a free slot and enough free memory for that job) by weighted rendezvous hashing over how many copies of it each could start, scaled by the share of its recent jobs each node delivered (`./mesh/reliability.ts`: a decayed score that falls when a node drops jobs and recovers when it stops), and
-`claimTurn(...)` tells one node whether to start a runner now or how long to wait for its turn. Both
-are pure functions; nothing calls them yet. The design, its failure table and the remaining
-increments are in [CI Relay Mesh](../../docs/design/ci-relay-mesh.md).
+Choosing a runner *provider* by tier and cost is routing, not a fleet, so it
+lives here under `src/runner-routing/` with `Runner` names:
+`balanceRunnerProviders` ranks every connected provider for a job (eligibility,
+then the price the pricing engine quotes, then the budget policy) and gives a
+coded refusal for the rest; `runnerProvidersFromAccount` builds the providers
+from an account's offers and leases, and reads the hobo provider's health and
+active jobs from the hobo fleet's `FleetCapacity` when the caller passes
+`hoboCapacity`; `selectRunnerTier` and the other helpers in `tiers.ts` order the
+hobo fleet, ARC, a local box and GitHub-hosted. `memoryAdmitHeadroom` and
+`memoryAdmitParallelCount` (`src/admission/memory.ts`) answer whether a job's
+memory fits a host now. The generated parts of the docs site's runner routing
+pages come from `scripts/runner-routing-docs.ts`.
+
+The compute mesh that used to live here (`@hobo/ci/mesh`: ranking, claiming,
+reliability, reports and the hand-edited trusted-key list) is gone. Ranking,
+claims, observation and member identity are `@hobo/fleet`'s; the hobo fleet's
+verdict replaces the repository variables the relay used to publish.
+
+## HoBo's own builds as Freight
+
+HoBo delivers itself through HoBo: when HoBo CI builds `main`, each
+deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
+[`@hobo/cd`](../cd/src/freight/README.md) reads (`src/freight.ts`).
+
+| Deliverable (`HOBO_DELIVERABLES`) | Bindle | CI output path | Kind |
+| --- | --- | --- | --- |
+| `relay` | `hobo-ci-relay` | `relay/bundle` | `FUNCTION_BUNDLE` |
+| `runnerImage` | `hobo-ci-runner-fleet` | `runner-fleet/image` (the OCI image manifest; its sha256 is the image digest) | `OCI_IMAGE` |
+| `cli` | `hobo-cli` | `cli/tarball` | `PACKAGE` (npm) |
+| `sdk` | `hobo-sdk` | `sdk/tarball` | `PACKAGE` (npm) |
+| `site` | `hobo-site` | `site/bundle` | `STATIC_ASSETS` |
+
+The relay and runner-fleet rows are the Bindles and paths `hoboCiDogfoodSources`
+in `@hobo/cd` subscribes to. For each deliverable a build emits three CI
+outputs (`ciFreightOutputs`):
+
+- its bytes at the output path;
+- `<path>.freight.json`, a `hobo.freight-manifest/v1` document. It is the same
+  canonical document `@hobo/cd`'s `writeFreightManifest` writes, byte for
+  byte (`test/fixtures/relay-freight-manifest.json` was written by
+  `@hobo/cd`). `@hobo/ci` cannot import `@hobo/cd`: `@hobo/cd` depends on
+  `@hobo/stations`, which depends on `@hobo/ci`, so the schema is the contract
+  and not a shared module. `writeCiFreightManifest` refuses what the `@hobo/cd`
+  parse boundary refuses, with the same codes (`freight-manifest-invalid`,
+  `freight-secret-in-record`), and never redacts;
+- `freight/provenance.intoto.json`, one in-toto Statement v1 with an SLSA
+  provenance v1 predicate over every deliverable of the run. Each manifest
+  references it by digest. It is unsigned, so the reference says
+  `verified: false` and names no verifier: a source with `requireProvenance`
+  refuses it until a sigstore or `hobo-jwt` signer signs it.
+
+The declaration hash is sha256 over the deliverable's canonical declaration
+(Bindle, output path, kind, ecosystem, media type), so a declaration change
+with the same bytes is new Freight. Every build is bound to one commit; a
+build without a 7-64 hex commit is refused.
+
+A `@hobo/ci` pipeline exposes the outputs with `ciFreightPipelineArtifacts`:
+they become `PipelineArtifact`s of a passing result, which the store journals
+as `ci.PipelineResultObserved`, the event a `HOBO_CI` source's `CiEventReader`
+reads. An output over the one MiB artifact limit is refused, not truncated.
+The event only triggers: the source re-reads each output and checks its
+sha256 before it records Freight (I15).
+
+On GitHub Actions the outputs are files. After a green push to `main`, the
+**Main full gate (finish)** job packs the SDK and the CLI and runs
+`node packages/ci/dist/freight-cli.js --out <dir> --deliverable sdk=<tgz>
+--deliverable cli=<tgz> ...` (`src/freight-cli.ts`), then uploads `<dir>` as
+the `hobo-freight-<sha>` run artifact. `<dir>/ci-result.json` is the passing
+`ci.PipelineResultObserved` lease shape (`ciFreightResult`). The job uses no
+credential and records nothing in CD. Deliverables the workflow does not build
+(relay bundle, runner image, site bundle) are printed as
+`skipped <id>: not built by this run`; nothing is invented for them. Reading
+GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
+source reads the `@hobo/ci` store.
 
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 
@@ -758,12 +668,38 @@ GitHub's native merge queue on `main`. Optional local signoff (`gh-signoff`,
 Basecamp) does not replace the authoritative CI gate. Third-party actions pin
 full commit SHAs (catalog: [`.github/action-pins.env`](../../.github/action-pins.env);
 enforced by `pnpm run actions:lint`).
+Changes to the relay host template or bootstrap account for its embedded
+`relay-assets.ts` output only; unrelated generated files still need their own
+source or generator change.
+Every action a workflow or in-repo composite action runs, direct or
+transitive, is also locked in
+[`.github/workflows/actions.lock`](../../.github/workflows/actions.lock) by
+`gh actions-lock` (`gh extension install github/gh-actions-lock`). Same-repo
+actions use the self-repository `uses: $/.github/actions/<name>` form (runner
+2.336.0+), so the lockfile covers what they call; `actions:lint` accepts
+both forms, and the workflow tests under `scripts/test/` expect `$/`. Workflows keep full-SHA `uses:` pins, and the lockfile keys those
+entries by the same SHA with the release tag recorded as `ref`, so a run is
+pinned whether or not lockfile enforcement is on. The `actions-lock` workflow
+runs `gh actions-lock --verify` on every pull request and merge group, as a
+required status check on `main`; when it fails it uploads
+the patch the tool would write as the `actions-lock-patch` artifact. [`.github/CODEOWNERS`](../../.github/CODEOWNERS) assigns the lockfile
+an owner, so its changes need code-owner review when the `main` ruleset
+requires it. Dependabot
+([`.github/dependabot.yml`](../../.github/dependabot.yml)) proposes npm, Actions
+and Docker version updates only after a 7-day cooldown and regenerates the
+lockfile with each Actions bump. The state-machine verification job in
+`hobo-ci.yml` and the pricing model checks in `pricing-ci.yml` install Temurin
+Java 21 with `actions/setup-java` v6.3.0
+(`d1374f8ac74474200d16ef8ecee22c7ae7a51880`), pinned in both workflows,
+`actions.lock` and `scripts/action-pin-allowlist.json`. Secrets are scanned with Betterleaks (pinned
+in `mise.toml`, config `.betterleaks.toml`): staged changes in the pre-commit
+hook (`pnpm run secrets:staged`), history in the main gate.
 
 One-time org transfer steps:
 
 1. Re-register self-hosted **`hobo`** runners against **Hobo-Labs/HoBo** (runners tied to the old personal repo do not follow a transfer).
 2. Enable the merge queue on `main` branch protection and require the HoBo CI check names. **Main full gate** runs after merge (push to `main`), not on `merge_group`; to make it a required queue check, add `merge_group` back to its `if:` first, or the queue waits for a check that never reports.
-3. Set repository variables/secrets: `TURBO_TEAM` and `TURBO_TOKEN` (Vercel remote cache; fork PRs write read-only remotely).
+3. The workflows read `TURBO_TEAM` and `TURBO_TOKEN` (Vercel remote cache; fork PRs write read-only remotely) from a repository variable and secret when present. Agents never create them ([AGENTS.md](../../AGENTS.md#repository-rules-for-every-agent)); without them each runner keeps its local Turbo cache.
 
 If CI runs stay **`queued`** with no runner name, see **[RUNNER-QUEUE.md](./RUNNER-QUEUE.md)** (relay webhook, isolated onboarding, Sandbox host, JIT label contract).
 
@@ -776,3 +712,239 @@ node --import tsx scripts/ci/verify-relay-dispatch.mts
 Native Dagger checks use [`.hobo/dagger.json`](../../.hobo/dagger.json); see [`@hobo/ci-dagger`](../ci-dagger/README.md). Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
 
 `#Offer` guards every `backend` comparison behind `backend != _|_`: CUE 0.14 rejects references to an absent optional field, so unguarded `if backend == …` clauses broke `cue vet` for offers without a backend.
+
+CI routing counts the largest reported exposure among offers for the same
+provider account when applying both offer budgets and shared-policy limits.
+The configuration parser rejects duplicate provider-account offers; this
+check also protects direct calls to the public router with unvalidated data.
+An unknown observation time cannot prove that completed local usage was
+included, so that usage remains counted. See the
+[CI budget verification skill](../../.agents/skills/verify-ci-budget-routing/SKILL.md)
+for the model, generated tests, and assumptions.
+The skill also runs weakened models, a weakened proof, and broken scratch
+implementations, then restores and reruns the generated routing properties.
+Bounded TLC models disable deadlock checking on intentional terminal stutter.
+Provider snapshot aggregation ties broken on equal reports via the recorded order index.
+
+The following projection of the provider-observation model is not a runtime
+trace. TLC explored 36 states and 36 steps; the chart hides 18 steps that
+remain within a displayed state.
+
+```mermaid
+stateDiagram-v2
+  [*] --> ReadObservations
+  ReadObservations --> Admitted: highest exposure fits
+  ReadObservations --> Refused: highest exposure exceeds budget
+```
+
+The [CI budget-window verification skill](../../.agents/skills/verify-ci-budget-window/SKILL.md)
+models the post-claim time check. This projection hides 13 same-label steps
+from 24 modeled steps.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Fits
+  Fits --> Claiming: claim the financial hold
+  Claiming --> Committed: claim commits
+  Committed --> Allowed: work still fits the window
+  Committed --> Refused: work no longer fits the window; hold retained
+```
+
+The reservation projection also hides 13 same-label steps from 24 modeled
+steps. A refused committed reservation retains its hold and cannot be treated
+as a pre-commit fallback denial.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Fits
+  Fits --> Reserving: reserve the financial hold
+  Reserving --> Committed: hold commits
+  Committed --> Accepted: work still fits the window
+  Committed --> Refused: work no longer fits the window; hold retained
+```
+
+## Relay job seams
+
+The records, frozen names and ports a relay job is answered through, and
+`answerRelayJob`, the one function a relay node calls
+are described in [RELAY-JOB.md](RELAY-JOB.md). In-memory fakes of
+every port and their conformance functions are exported as
+`@hobo/ci/runner-order/testing`.
+
+## Route journal and activity
+
+The route journal keeps every relay job a node was asked and every answer it
+gave (`runner.route.Requested` and `runner.route.Decided`), so "where did this
+job run, and why" can be read after the run (ADR-0183).
+`SqliteRouteJournal`, exported as `@hobo/ci/runner-order/journal-sqlite`, is
+the `RouteJournal` port on SQLite (ADR-0135):
+
+- It takes the store's existing `DatabaseSync` handle as a constructor
+  argument and adds one `route_journal` table, so the journal sits in the
+  store's one partition with its one writer. It never begins a transaction of
+  its own; each write is one statement.
+- It is append-only. A redelivered event (the same account's same relay
+  job's same event type, held in separate columns under one unique key) keeps
+  the first entry.
+- It keeps entries for 90 days (`ROUTE_JOURNAL_RETENTION_MS`), measured
+  against a clock passed in as `nowMs`. Older entries are hidden from reads at
+  once and deleted on the next write or `prune()`.
+- It passes `routeJournalConformance` from `@hobo/ci/runner-order/testing`
+  when given a clock near the conformance events, such as
+  `{ nowMs: () => 10_000 }`; under the system clock those events are past
+  retention and are dropped on record.
+
+`activityFeed(events, filter)`, exported from `@hobo/ci`, reads journal
+entries back as one entry per relay job: where it went (`runner`, `step`,
+`machineId`), the outcome (`routed`, `waiting`, `none`, or `pending` when it
+was asked and has no answer yet), one sentence saying why, and every step the
+walk passed over in words, including steps the relay named that the order
+leaves out. It is a pure projection, so a feed rebuilt from the stored journal
+equals the one built from the same events as they happened. Like the journal,
+it keeps a job's first answer when the answer is redelivered.
+
+- Filters: `repository` (case ignored), `outcome`, `step` (the order step that
+  took the job), `machineId` and `sinceMs`.
+- Pages run newest first, 50 entries by default and at most 500. A page's
+  `next` cursor is passed back as `after`; it holds its place when newer jobs
+  arrive.
+- `journalActivity(journal, accountId, filter)` reads one account's entries
+  through the `RouteJournal` port, narrowed by repository only (a job asked
+  before `sinceMs` and answered after it keeps its request time), and
+  builds the page from at most `ACTIVITY_JOURNAL_READ_LIMIT` (20,000) of them.
+
+## Machine registry
+
+A connected machine is kept in a machine registry (ADR-0183). The rules are in
+`src/runner-order/machine-registry.ts`; `@hobo/ci/runner-order/machine-registry-sqlite`
+keeps them in the host's SQLite file (ADR-0135).
+
+- A machine signs each advert with its machine identity key (Ed25519,
+  `generateMachineIdentity` and `machineIdentityFromPem` in `@hobo/ci`), and the advert names that key. The key is pinned
+  on first use (TOFU); no trusted-key set vouches for it. An advert for the same id under
+  another key, or from another account, is refused and gives a
+  `machine.taken_over` event; it stays refused until the owner removes the
+  machine. The SQLite store refuses such a move inside its own write.
+- The advert's account and owner (GitHub user id and login) must be the ones
+  the sender authenticated as, and a renewal keeps the owner the machine
+  connected with; otherwise it is refused as `wrong_account` or `wrong_owner`.
+- An advert not renewed for 90 seconds is offline, and the walk passes the
+  machine over. An advert dated ahead of the reader's clock is kept at the
+  reader's clock.
+- Pause and sharing are the owner's settings. A renewal from the machine never
+  undoes them. A paused machine takes no new job; its running jobs finish.
+- `machineCandidates` turns adverts into the walk's `MachineCandidate` values.
+  Whether each owner can read the job's repository is an argument, so a machine
+  shared with `anyone` still serves only repositories its owner can read.
+
+`hobo ci machine status|pause|resume|share|remove` acts on one account's
+machines. By default that is the SQLite file a local node keeps under
+`HOBO_HOME` (`ci/machines.sqlite`, or `HOBO_CI_MACHINE_REGISTRY`), account
+`local` unless `--account` or `HOBO_CI_ACCOUNT_ID` names one. Each change is
+safe to repeat, and `--json` gives the result and the machine event as data.
+
+## Limit readers and provider health
+
+A runner order's two limits and its provider-health rule need measurements
+from outside the walk (ADR-0183,
+[`docs/ci/runner-order.md`](../../docs/ci/runner-order.md)).
+These readers supply them. Each answers "unmeasured" rather than throwing when
+it cannot read, so a missing measurement never blocks a step.
+
+- **Minutes.** `GithubMinutesReader` in `@hobo/ci-gh-actions` reads an owner's
+  Actions usage this month from GitHub's billing usage API
+  (`/organizations/{org}/settings/billing/usage`, then the `/users/` form) and
+  sets it against the compute the owner's plan includes. GitHub lists included
+  compute in dollars per plan, so both sides are counted in minutes of the
+  standard Linux runner at $0.006 a minute: Free 2,000, Pro and Team 3,000,
+  Enterprise 50,000 (read from GitHub's Actions billing page on 2026-11-17).
+  The burn over the last two hours comes from the relay's own job facts
+  (`githubBilledMinutes`), because the billing API reports by day. A refused
+  read, an unknown plan or a reply in another shape is unmeasured; only a 404
+  moves on to the `/users/` form. One reading is reused for five minutes.
+  Used minutes come from each item's gross amount, which overcounts an owner
+  with public-repository CI: GitHub does not charge that usage against the
+  plan, but a usage item carries no repository visibility and the included
+  allowance is reported as the same discount, so it cannot be subtracted
+  here. Such an owner reads closer to its limit than it is.
+  `contracts/github-billing-usage.pact.json` in `@hobo/ci-gh-actions` holds
+  the plan and usage reads, the 404 fallback and the 403 refusal, and a
+  consumer test drives the reader through each of them.
+- **Spend.** `LedgerSpendReader` sums this calendar month (UTC) per hosted
+  provider: settled leases first, at what the ledger charged; then each
+  finished job no settled lease covers, at its label's list rate for the
+  minutes it ran (`listPriceOfJob`). A label with no list rate adds nothing.
+- **List prices.** `HOSTED_LIST_PRICES` in `src/runner-routing/models.ts` gives every
+  routable hosted provider a per-minute rate for each size the runner-order
+  catalog routes to, with the vendor page, the day it was read and how long it
+  holds. RunsOn has none: it charges a yearly licence and AWS bills the
+  machines to the owner, which the entry records as its reason. These rates
+  price spend only; they do not take part in runner balancing.
+- **Provider health.** `SqliteProviderHealthStore`
+  (`@hobo/ci/runner-order/provider-health-sqlite`) keeps one
+  `ProviderHealthRecord` per runner type in a SQLite file, so a tripped type
+  stays tripped across a restart. `feedProviderHealth` records a start when a
+  runner took a job, or a miss when the job sat queued past ten minutes, for
+  each hosted label the job asked for; each job counts once per label and
+  outcome, so a redelivered webhook or a poller seeing the job again does not
+  count twice. While a type is tripped, only the trial job's miss doubles the
+  back-off: a miss of a job queued before the trial was let through was routed
+  before the trip, so a burst of misses leaves the first back-off. A start or
+  a miss older than the newest outcome or the trip is a late report (a poller
+  backfill, a job list read newest first): it neither clears the record nor
+  counts towards a trip, and the trip window runs from the earliest to the
+  latest miss, whatever order they were reported in. Marking the outcome counted and writing the record are one
+  SQLite transaction.
+- **Command.** `hobo ci provider-health` lists the kept records with their
+  state, misses and next trial; `hobo ci provider-health clear <provider>
+  <label>` forgets one so the next job may use it. Listing reads the file
+  read-only and never creates it. The file is `--db <path>`,
+  else `HOBO_CI_PROVIDER_HEALTH_DB`, else
+  `$HOBO_HOME/ci/serve/provider-health.sqlite`.
+
+Wiring these into a relay's route facts is the relay answerer's work; until
+then they are built and tested against the in-memory fakes and a stand-in
+GitHub, not proven against a live account. Nothing in the relay calls them
+yet, and no relay writes the provider-health file today. The wiring, in
+`cli-serve-entry`'s `StoreRouteFacts`:
+
+- open one `SqliteProviderHealthStore` at
+  `$HOBO_HOME/ci/serve/provider-health.sqlite` (the path the command reads,
+  or `HOBO_CI_PROVIDER_HEALTH_DB`), and let only that process write it.
+  The command's listing opens the file read-only and creates nothing
+  (`readProviderHealthRecords`); `clear` is the one sanctioned write from
+  outside the relay, a single delete made through SQLite's own locking
+  (busy timeout, WAL), so it never runs as a second writer alongside a
+  transaction (ADR-0135);
+- call `feedProviderHealth(store, jobFact, now)` from the `workflow_job`
+  webhook handler and from the job poller, for every queued, started and
+  completed job, and take `unhealthy` from `store.unhealthy(now)`;
+- build `GithubMinutesReader` with the App's installation token, `plan`
+  undefined (it is read), and `recentMinutes` summing `githubBilledMinutes`
+  over the relay's finished job facts for the owner since the window start;
+- build `LedgerSpendReader` from the ledger's settled leases and the same
+  finished job facts.
+
+## Alchemy Domain: `CiFleet` (`@hobo/ci/domain`)
+
+`@hobo/ci/domain` models multi-tier CI runner balancing as an `@alchemy.run/domain` bounded context with branded Effect schemas (`StationId`, `RunnerPoolId`, `JobDispatchId`, `SlotId`, `NonNegativeMicros`, `PositiveConcurrency`, `PositiveMinutes`, `PositiveSeconds`, `PositiveAttempts`) and discriminated tagged-union states:
+
+- **Aggregates**: `StationFleet` balances traffic across `local`, `hostinger`, `agent37`, `boat`, and `github` runner tiers by role, lowest utilization ratio, lowest cost per minute, and deterministic tier priority while enforcing station and payer budget ceilings (`BudgetCeilingExceeded`, `BudgetCeilingBelowExposure`); `JobDispatch` enforces immutable start-binding (`StartBindingConflict`) and queue expiry through typed command/event transitions.
+- **Saga & External System**: `DispatchJob` executes multi-tier failover across tiers through the `RunnerBackend` `Domain.ExternalSystem` with compensation-safe slot release (`ReleaseBalancedSlot`) on provisioning or bind failures.
+- **Views & API**: `StationCapacityView`, discriminated `RoutingAuditView` (`Unobserved | Queued | Bound | Completed | Failed | Expired`), and `CiFleetApi` expose materialized views and projections, snapshots, and read store queries alongside in-process and HTTP command dispatch.
+- **Superseded persistence removed**: `PostgresStrictFleetStore` and its Testcontainers harness were removed from `fleet-v2` in favor of the `CiFleet` domain model.
+
+## Portable & Rivet Hosting (`@hobo/ci/host`)
+
+`@hobo/ci/host` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
+
+- **Rivet Durable Objects**: `createCiFleetRivetLayer` hosts every `CiFleet` aggregate, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
+- **RivetKit Lease Actor**: `createCiStationLeaseRegistry` defines the `stationLease` RivetKit actor backed by embedded SQLite, live `leaseUpdated` event broadcasts, and scheduled lease expiry verified via `rivetkit/test` (`setupTest`).
+- **Portable Hosts**: `createCiFleetInMemoryLayer` (`Domain.InMemory`) and `createCiFleetSqliteLayer` (`@hobo/storage-sqlite` `createSqliteDomainPlatform`) run identical command/event, snapshot, and materialized view behavior locally and over HTTP (`Domain.protocolHttp`).
+
+## Effect Cluster Fleet Coordination (`@hobo/ci/cluster`)
+
+`@hobo/ci/cluster` coordinates multi-tier runner fleets using `effect/cluster`:
+
+- **`StationFleetCoordinator` Entity**: serializes allocation per station shard (`concurrency: 1`) with `ClusterSchema.Persisted` RPCs (`ConfigureBudget`, `RegisterPool`, `DispatchJob` keyed by `jobId`, `CompleteJob`, `ReapExpiredLeases`) and `StationSnapshot`.
+- **`createFleetLeaseReaperSingleton` (`Singleton.make`)** and **`createFleetHealthSweepCron` (`ClusterCron.make`)**: run single-active lease reaping and non-overlapping scheduled fleet sweeps.

@@ -36,24 +36,8 @@
 
 import { createHash } from "node:crypto";
 
-// The schema discriminant of a round-trip report. Hashed into the report
-// digest, so a consumer pins this exact string rather than deriving it.
-// public-contract: round-trip report schema discriminant, part of every digest.
 export const ROUND_TRIP_REPORT_SCHEMA = "hobo.manifest-round-trip/v1" as const;
 
-/**
- * What a check found.
- *
- * - `single-declaration` — the shape is declared once, in the manifest package,
- *   and the upstream package re-exports it. Nothing can drift.
- * - `parity` — the shape is still declared in both places and the two
- *   declarations agree field for field, optionality included.
- * - `divergent` — declared in both places and they do not agree. Not a test
- *   failure by itself: a recorded, named divergence with a reason is the
- *   honest state when closing it is outside the closing party's reach. A
- *   divergence with no `detail` is refused.
- */
-// public-contract: the three outcomes a decomposition check can report; pinned in the CUE and the proto enum.
 export const CHECK_OUTCOMES = [
 	"single-declaration",
 	"parity",
@@ -64,20 +48,17 @@ export type CheckOutcome = (typeof CHECK_OUTCOMES)[number];
 
 declare const roundTripReportBrand: unique symbol;
 
-// domain-view: parsed decomposition check; wire form is ManifestCheck in data-models/round_trip_report.proto.
+// domain-view:
 export type ManifestCheck = {
-	/** The exported name that moved, e.g. `ResourceIntent`. */
-	readonly shape: string;
+	readonly typeName: string;
 	/** The package that owns it now, e.g. `@hobo/manifest-declaration`. */
 	readonly owner: string;
-	/** Repo-relative path of the file it moved out of. */
 	readonly upstream: string;
 	readonly outcome: CheckOutcome;
-	/** Required on `divergent`, and refused as empty on any outcome. */
 	readonly detail: string;
 };
 
-// domain-view: parsed decomposition report; wire form is RoundTripReport in data-models/round_trip_report.proto.
+// domain-view:
 export type RoundTripReport = {
 	readonly schema: typeof ROUND_TRIP_REPORT_SCHEMA;
 	readonly checks: readonly ManifestCheck[];
@@ -88,7 +69,6 @@ export type ReportHash = `sha256:${string}`;
 
 export class RoundTripReportError extends Error {
 	readonly code = "INVALID_ROUND_TRIP_REPORT" as const;
-	/** Dotted path of the offending field, e.g. `checks[2].detail`. */
 	readonly path: string;
 
 	constructor(path: string, detail: string) {
@@ -98,70 +78,105 @@ export class RoundTripReportError extends Error {
 	}
 }
 
-const CHECK_KEYS = ["shape", "owner", "upstream", "outcome", "detail"] as const;
+const TYPE_NAME_FIELD = "shape";
+
+const CHECK_KEYS = [
+	TYPE_NAME_FIELD,
+	"owner",
+	"upstream",
+	"outcome",
+	"detail",
+] as const;
+
+const tagOf = Object.prototype.toString;
+
+type JsonValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly JsonValue[]
+	| JsonObject;
+
+interface JsonObject {
+	readonly [key: string]: JsonValue;
+}
+
+function isJsonObject<T>(value: T): value is T & JsonObject {
+	return (
+		value !== null &&
+		value !== undefined &&
+		!Array.isArray(value) &&
+		tagOf.call(value) === "[object Object]"
+	);
+}
+
+function isJsonString<T>(value: T): value is T & string {
+	return tagOf.call(value) === "[object String]";
+}
 
 function fail(path: string, detail: string): never {
 	throw new RoundTripReportError(path, detail);
 }
 
-function objectAt(value: unknown, path: string): Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+function objectAt<T>(value: T, path: string): JsonObject {
+	if (!isJsonObject(value)) {
 		fail(path, `expected an object, got ${describe(value)}`);
 	}
-	return value as Record<string, unknown>;
+	return value;
 }
 
-function describe(value: unknown): string {
+function runtimeKind<T>(value: T): string {
+	if (value instanceof Function) return "function";
+	if (Object(value) === value) return "object";
+	return tagOf.call(value).slice("[object ".length, -1).toLowerCase();
+}
+
+function describe<T>(value: T): string {
 	if (value === null) return "null";
 	if (value === undefined) return "undefined";
 	if (Array.isArray(value)) return "an array";
-	return `${typeof value} ${JSON.stringify(value)}`;
+	return `${runtimeKind(value)} ${JSON.stringify(value)}`;
 }
 
-function nonEmptyString(
-	source: Record<string, unknown>,
-	key: string,
-	path: string,
-): string {
+function nonEmptyString(source: JsonObject, key: string, path: string): string {
 	if (!Object.hasOwn(source, key)) fail(`${path}.${key}`, "is required");
 	const value = source[key];
-	if (typeof value !== "string") {
+	if (!isJsonString(value)) {
 		fail(`${path}.${key}`, `expected a string, got ${describe(value)}`);
 	}
 	if (value.length === 0) fail(`${path}.${key}`, "must not be empty");
 	return value;
 }
 
-function parseCheck(input: unknown, path: string): ManifestCheck {
+function isCheckOutcome(value: string): value is CheckOutcome {
+	return CHECK_OUTCOMES.some((outcome) => outcome === value);
+}
+
+function parseCheck(input: JsonValue, path: string): ManifestCheck {
 	const source = objectAt(input, path);
 	for (const key of Object.keys(source)) {
-		if (!(CHECK_KEYS as readonly string[]).includes(key)) {
+		if (!CHECK_KEYS.some((known) => known === key)) {
 			fail(`${path}.${key}`, "is not a field of ManifestCheck");
 		}
 	}
 	const outcome = nonEmptyString(source, "outcome", path);
-	if (!(CHECK_OUTCOMES as readonly string[]).includes(outcome)) {
+	if (!isCheckOutcome(outcome)) {
 		fail(
 			`${path}.outcome`,
 			`expected one of ${CHECK_OUTCOMES.join(", ")}, got ${JSON.stringify(outcome)}`,
 		);
 	}
 	return Object.freeze({
-		shape: nonEmptyString(source, "shape", path),
+		typeName: nonEmptyString(source, TYPE_NAME_FIELD, path),
 		owner: nonEmptyString(source, "owner", path),
 		upstream: nonEmptyString(source, "upstream", path),
-		outcome: outcome as CheckOutcome,
+		outcome,
 		detail: nonEmptyString(source, "detail", path),
 	});
 }
 
-/**
- * The parse boundary. Refuses an unknown field, an empty string anywhere, an
- * outcome outside the closed set, and two checks naming the same shape — a
- * duplicated shape means one of the two records is stale and there is no way to
- * tell which.
- */
-export function parseRoundTripReport(input: unknown): RoundTripReport {
+export function parseRoundTripReport<T>(input: T): RoundTripReport {
 	const source = objectAt(input, "$");
 	for (const key of Object.keys(source)) {
 		if (key !== "schema" && key !== "checks") {
@@ -190,13 +205,13 @@ export function parseRoundTripReport(input: unknown): RoundTripReport {
 	const seen = new Set<string>();
 	for (const [index, raw] of rawChecks.entries()) {
 		const check = parseCheck(raw, `$.checks[${index}]`);
-		if (seen.has(check.shape)) {
+		if (seen.has(check.typeName)) {
 			fail(
-				`$.checks[${index}].shape`,
-				`duplicates ${JSON.stringify(check.shape)}`,
+				`$.checks[${index}].${TYPE_NAME_FIELD}`,
+				`duplicates ${JSON.stringify(check.typeName)}`,
 			);
 		}
-		seen.add(check.shape);
+		seen.add(check.typeName);
 		checks.push(check);
 	}
 	return Object.freeze({
@@ -205,13 +220,22 @@ export function parseRoundTripReport(input: unknown): RoundTripReport {
 	}) as RoundTripReport;
 }
 
-function sortKeys(value: unknown): unknown {
+function checkRecord(check: ManifestCheck): JsonObject {
+	return {
+		[TYPE_NAME_FIELD]: check.typeName,
+		owner: check.owner,
+		upstream: check.upstream,
+		outcome: check.outcome,
+		detail: check.detail,
+	};
+}
+
+function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
-	if (value && typeof value === "object") {
-		const source = value as Record<string, unknown>;
-		const out: Record<string, unknown> = {};
-		for (const key of Object.keys(source).sort())
-			out[key] = sortKeys(source[key]);
+	if (isJsonObject(value)) {
+		const out: { [key: string]: JsonValue } = {};
+		for (const key of Object.keys(value).sort())
+			out[key] = sortKeys(value[key] ?? null);
 		return out;
 	}
 	return value;
@@ -227,7 +251,9 @@ function sortKeys(value: unknown): unknown {
  * today; pinning the comparator is what keeps that true.
  */
 export function canonicalRoundTripReportJson(report: RoundTripReport): string {
-	return JSON.stringify(sortKeys(report));
+	return JSON.stringify(
+		sortKeys({ schema: report.schema, checks: report.checks.map(checkRecord) }),
+	);
 }
 
 export function hashRoundTripReport(report: RoundTripReport): ReportHash {

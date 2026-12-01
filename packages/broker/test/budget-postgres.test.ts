@@ -3,6 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	BudgetEntitlementSchema,
 	type BudgetLedgerSnapshot,
 	BudgetLedgerSnapshotSchema,
 	HostingQuoteSchema,
@@ -42,6 +43,19 @@ function setup() {
 		}),
 	};
 }
+function addEntitlement(snapshot: BudgetLedgerSnapshot, kind: string) {
+	snapshot.entitlements = [
+		create(BudgetEntitlementSchema, {
+			bucketId: "credit",
+			kind,
+			unit: "micros",
+			periodId: "p1",
+			remainingUnits: 10,
+			observedAt: NOW,
+			validUntil: "2026-10-31T00:00:00Z",
+		}),
+	];
+}
 async function reserve(
 	authority: ReturnType<typeof createPostgresBudgetAdmissionAuthority>,
 	reservationId: string,
@@ -79,7 +93,6 @@ function input(
 	};
 }
 
-/** Set HOBO_TEST_POSTGRES_URL to an isolated real server. pg-mem cannot prove row locks. */
 describe.skipIf(!URL)(
 	"PostgreSQL shared financial authority with independent connections",
 	() => {
@@ -140,6 +153,31 @@ describe.skipIf(!URL)(
 				first.claimExecution({ ...input, expectedSeq: fresh.seq + 1 }),
 			).rejects.toThrow("budget sequence conflict");
 			expect((await second.lookup("ci:a"))?.executionDigest).toBe("execution");
+		});
+		it("rejects a kindless fresh seed before inserting a partition", async () => {
+			const { first, snapshot } = setup();
+			addEntitlement(snapshot, "");
+			await expect(first.initialize()).rejects.toThrow("entitlement scope");
+		});
+		it("normalizes a legacy persisted base without validating the reopen seed", async () => {
+			const { first, second, pool, snapshot } = setup();
+			addEntitlement(snapshot, "credit");
+			await first.initialize();
+			const id = createHash("sha256")
+				.update(
+					JSON.stringify([
+						snapshot.identity?.tenantId,
+						snapshot.identity?.budgetId,
+					]),
+				)
+				.digest("hex");
+			const updated = await pool.query(
+				"UPDATE hobo_budget_partitions SET base_body=(base_body::jsonb #- '{entitlements,0,kind}')::text WHERE id=$1",
+				[id],
+			);
+			expect(updated.rowCount).toBe(1);
+			addEntitlement(snapshot, "credit");
+			expect((await second.read(NOW)).entitlements[0]?.kind).toBe("allowance");
 		});
 		it("reopens the same durable journal without re-seeding a larger balance", async () => {
 			const { first, snapshot } = setup();
@@ -218,7 +256,6 @@ describe.skipIf(!URL)(
 		it("retains a committed hold when the COMMIT acknowledgement is lost", async () => {
 			const { snapshot, pool, second } = setup();
 			let dropAck = false;
-			// Inject response loss AFTER a real PostgreSQL commit, not a simulated transaction engine.
 			const lossyPool = new Proxy(pool, {
 				get(target, key) {
 					if (key === "connect")
@@ -238,12 +275,10 @@ describe.skipIf(!URL)(
 											}
 											return result;
 										};
-									// SAFETY: preserve the existing client's properties; only query is intercepted.
 									return connection[method as keyof typeof connection];
 								},
 							});
 						};
-					// SAFETY: preserve the existing Pool's properties; only connect is intercepted.
 					return target[key as keyof typeof target];
 				},
 			});
@@ -308,12 +343,10 @@ describe.skipIf(!URL)(
 											if (expired) lateSql.push(text);
 											return connection.query(text, values);
 										};
-									// SAFETY: preserve the real client's properties, intercepting only query.
 									return connection[method as keyof typeof connection];
 								},
 							});
 						};
-					// SAFETY: preserve the real Pool's properties, intercepting only connect.
 					return target[key as keyof typeof target];
 				},
 			});
@@ -335,7 +368,6 @@ describe.skipIf(!URL)(
 				await ciTransaction.query("ROLLBACK");
 				ciTransaction.release();
 			}
-			// Wait for this exact queued acquisition to be handed back and returned.
 			for (let attempt = 0; attempt < 50 && pool.idleCount !== 1; attempt++)
 				await new Promise((resolve) => setTimeout(resolve, 5));
 			expect(pool.waitingCount).toBe(0);

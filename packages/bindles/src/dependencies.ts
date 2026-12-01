@@ -35,6 +35,10 @@ export function dependencyAnnotation(config: {
 	readonly endpoints?: JsonObject;
 	readonly connectionString?: string;
 	readonly env?: Readonly<Record<string, string>>;
+	readonly managedBy?: {
+		readonly provider: string;
+		readonly via: "marketplace";
+	};
 }): ProviderAnnotation {
 	const frozen: JsonBag = {
 		runtime: config.runtime,
@@ -49,6 +53,11 @@ export function dependencyAnnotation(config: {
 		frozen.connectionString = config.connectionString;
 	}
 	if (config.env !== undefined) frozen.env = { ...config.env };
+	if (config.managedBy !== undefined)
+		frozen.managedBy = {
+			provider: config.managedBy.provider,
+			via: config.managedBy.via,
+		};
 	return Object.freeze({
 		provider: "hobo",
 		option: DEPENDENCY_OPTION,
@@ -67,6 +76,9 @@ export function externalDependencyAnnotation(
 			: undefined),
 		...(options.endpoints !== undefined
 			? { endpoints: options.endpoints }
+			: undefined),
+		...(options.managedBy !== undefined
+			? { managedBy: options.managedBy }
 			: undefined),
 	});
 }
@@ -133,8 +145,14 @@ export function dependencyRuntimeOf(
 export function collectRequiredRuntimes(
 	definition: BindleDefinition,
 ): readonly RequiredRuntimeKind[] {
+	return requiredRuntimesForResources(definition.resources);
+}
+
+export function requiredRuntimesForResources(
+	resources: BindleDefinition["resources"],
+): readonly RequiredRuntimeKind[] {
 	const required = new Set<RequiredRuntimeKind>();
-	for (const record of Object.values(definition.resources)) {
+	for (const record of Object.values(resources)) {
 		if (record.kind === "container") required.add("oci");
 		if (record.kind === "wasm-component") required.add("wasm");
 		for (const annotation of record.annotations) {

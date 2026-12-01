@@ -28,7 +28,7 @@ export const S0_DIRECTORY_CONES = [
 	"external",
 	"features",
 	"packages",
-	"plans",
+	"plugins",
 	"release",
 	"scripts",
 	"site",
@@ -40,10 +40,9 @@ export const S0_DIRECTORY_CONES = [
 
 export const S0_ROOT_FILES = [
 	...RELEASE_ROOT_FILES,
-	".env.example",
 	".gitattributes",
 	".gitignore",
-	".gitleaks.toml",
+	".betterleaks.toml",
 	".gitmodules",
 	".mcp.json",
 	"AGENTS.md",
@@ -100,9 +99,8 @@ export const S0_INSTALL_REQUIRED_PATHS = [
 ] as const;
 
 export const S0_REQUIRED_PATHS = [
-	".gitleaks.toml",
+	".betterleaks.toml",
 	".github/actions/hobo-checkout/action.yml",
-	"docs/ci/oci-layer-plan.md",
 	"mise.toml",
 	"mise.lock",
 	"packages/stage-gate/package.json",

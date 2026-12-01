@@ -8,6 +8,20 @@ import {
 import { learnedStorageReserve } from "../src/isolated-worker/storage-peaks.js";
 
 describe("storage job classes", () => {
+	it("maps fabric jobs to measured inode reserves", () => {
+		expect(storageReserveForJob("Main full gate")).toEqual(
+			STORAGE_CLASS_RESERVES.heavy,
+		);
+		expect(storageReserveForJob("unknown job")).toEqual(
+			STORAGE_CLASS_RESERVES.standard,
+		);
+		expect(storageClassForJob("Publish local deps image (non-blocking)")).toBe(
+			"deps_build",
+		);
+		expect(STORAGE_CLASS_RESERVES.standard.workRoot).toBe(180_000);
+		expect(STORAGE_CLASS_RESERVES.deps_build.dockerDataRoot).toBe(210_000);
+	});
+
 	it("maps release pages and OCI jobs to trunk budgets", () => {
 		expect(storageClassForJob("Publish GitHub Pages (site/)")).toBe(
 			"release_trunk",
@@ -18,6 +32,35 @@ describe("storage job classes", () => {
 		const pages = storageReserveForJob("Publish GitHub Pages (site/)");
 		expect(pages.workRootBytes).toBeGreaterThanOrEqual(
 			STORAGE_CLASS_RESERVES.heavy.workRootBytes,
+		);
+	});
+
+	it("classes a matrix leg by its job's name", () => {
+		expect(
+			storageClassForJob("Publish GHCR images (tagged release) (hobo-cli)"),
+		).toBe("release_trunk");
+		expect(
+			storageClassForJob(
+				"Build all OCI images on tag (gate publish) (hobo-mcp)",
+			),
+		).toBe("runner_image");
+		expect(storageClassForJob("Attest GHCR images (hobo-sdk)")).toBe("light");
+		expect(storageClassForJob("Publish GitHub Pages (site/)")).toBe(
+			"release_trunk",
+		);
+		expect(storageClassForJob("Unknown job (x)")).toBe("standard");
+	});
+
+	it("scales unmeasured inode budgets below class caps", () => {
+		const reserve = learnedStorageReserve(
+			undefined,
+			storageReserveForClass("heavy"),
+		);
+		expect(reserve.workRoot).toBeLessThan(
+			storageReserveForClass("heavy").workRoot,
+		);
+		expect(reserve.dockerDataRoot).toBeLessThan(
+			storageReserveForClass("heavy").dockerDataRoot,
 		);
 	});
 

@@ -1,8 +1,11 @@
+import { collectStream, manifestHostingPolicy } from "@hobo/cloud";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { createFixtureSession, loadSession } from "../cloud/session.js";
 import { stubResult } from "../cloud/stub.js";
+import { downWhatIf } from "../cloud/what-if.js";
 import {
 	createYardClient,
+	type ProgressEvent,
 	type YardRuntime,
 	type YardSession,
 } from "../cloud/yard-client.js";
@@ -13,15 +16,15 @@ export interface DownCommandDeps {
 	readonly session?: YardSession;
 }
 
-// `hobo down` — tear down what up realized. It reconstructs the DeploymentPlan
-// DAG from the Bindle (deterministic Planner) and drives the @hobo/cloud
-// compensation/destroy path: choreographed reverse-dependency Destroying ->
-// Destroyed for every provisioned ResourceActor, against the shared injected
-// runtime store. Reaches Destroyed; no real cloud calls.
+function progressLine(step: ProgressEvent): string {
+	return step.resourceId
+		? `${step.type} ${step.resourceId}: ${step.detail}`
+		: `${step.type}: ${step.detail}`;
+}
 export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 	return {
 		implemented: Boolean(deps.runtime),
-		run: async ({ context, emitProgress }) => {
+		run: async ({ context, flags, emitProgress }) => {
 			const { runtime } = deps;
 			if (!runtime) {
 				return stubResult("down");
@@ -33,8 +36,6 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 				return stubResult("down");
 			}
 
-			// Fold any providers installed via `hobo add` from the durable registry
-			// stream so the reconstructed plan matches what `up` realized.
 			await runtime.registry.refresh?.();
 
 			const session =
@@ -42,18 +43,59 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 				(await loadSession(projectDir)) ??
 				createFixtureSession();
 			const deploymentId = deploymentIdFor(projectDir);
-			const yard = createYardClient(runtime);
-			const result = await yard.down(bindle, { deploymentId, session });
-
-			for (const step of result.progress) {
-				if (step.type.startsWith("resource.")) {
-					emitProgress(
-						step.resourceId
-							? `${step.type} ${step.resourceId}: ${step.detail}`
-							: `${step.type}: ${step.detail}`,
+			if (flags.whatIf) {
+				const history = await collectStream(
+					runtime.store,
+					`deployment:${deploymentId}`,
+				);
+				let wouldDestroy: string[];
+				try {
+					wouldDestroy = await downWhatIf(
+						runtime.store,
+						deploymentId,
+						runtime.hostingBudgetRequired ||
+							manifestHostingPolicy(bindle).required ||
+							history.some((event) => event.type === "hosting.BudgetReserved")
+							? undefined
+							: runtime.delivery,
 					);
+				} catch (error) {
+					return {
+						ok: false,
+						status: "unavailable",
+						code: "HOBO_PREVIEW_UNAVAILABLE",
+						message: `hobo down --what-if: ${error instanceof Error ? error.message : String(error)}`,
+						remediation: [
+							"Wait for the current deployment to converge, then retry the preview.",
+						],
+						data: { command: "down", deploymentId },
+					};
 				}
+				return {
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: `hobo down --what-if would destroy ${wouldDestroy.length} resources${wouldDestroy.length > 0 ? ` (${wouldDestroy.join(", ")})` : ""}`,
+					data: {
+						command: "down",
+						deploymentId,
+						whatIf: true,
+						wouldDestroy,
+					},
+				};
 			}
+			const yard = createYardClient(runtime);
+			const streamed = runtime.delivery !== undefined;
+			const { result, receipt } = await yard.teardown(bindle, {
+				deploymentId,
+				session,
+				onProgress: (step) => emitProgress(progressLine(step)),
+			});
+
+			if (!streamed)
+				for (const step of result.progress)
+					if (step.type.startsWith("resource."))
+						emitProgress(progressLine(step));
 
 			const destroyed = result.status === "destroyed";
 			return {
@@ -63,12 +105,18 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 				message: destroyed
 					? `hobo down destroyed ${result.destroyed.length} resources (${result.destroyed.join(", ")})`
 					: `hobo down needs attention (status ${result.status})`,
+				remediation: destroyed
+					? []
+					: [
+							"Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
+						],
 				data: {
 					command: "down",
 					deploymentId,
 					destroyed: result.destroyed,
 					progress: result.progress,
 					identity: session.principal.id,
+					delivery: receipt,
 				},
 			};
 		},

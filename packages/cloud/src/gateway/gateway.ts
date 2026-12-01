@@ -21,6 +21,10 @@ import {
 } from "../events.js";
 import type { SharedHostingBudgetAuthority } from "../hosting-transition/budget-authority.js";
 import { isJsonObject, isJsonString } from "../json.js";
+import {
+	DeploymentHistoryScopeError,
+	readDeploymentHistory,
+} from "../orchestrator/history-scope.js";
 import type {
 	DeploymentPlan,
 	MatchDecided,
@@ -39,7 +43,12 @@ import type { PlannerRegistry } from "../registry/catalog.js";
 export interface DeployCommand {
 	deploymentId: string;
 	bindle: ManifestV1;
-	config?: { objective?: string; region?: string; budgetId?: string };
+	config?: {
+		objective?: string;
+		region?: string;
+		budgetId?: string;
+		unavailableProviders?: string[];
+	};
 }
 
 export interface GatewayContext {
@@ -89,8 +98,6 @@ interface DeploymentState {
 	requested: boolean;
 }
 
-// The write-model aggregate behind the deployment stream: a single-writer actor
-// (ActorHost lease + fencing) whose only invariant is idempotent request-once.
 const deploymentAggregate: Aggregate<
 	DeploymentState,
 	DeployCommand & { bindleHash: string; tenant: string }
@@ -101,11 +108,16 @@ const deploymentAggregate: Aggregate<
 	name: "deployment",
 	initialState: { requested: false },
 	evolve: (state, event) =>
-		event.type === "deployment.Requested" ? { requested: true } : state,
+		event.type === "deployment.Requested"
+			? { requested: true }
+			: event.type === "deployment.Planned" ||
+					event.type === "deployment.PlanRejected"
+				? { requested: false }
+				: state,
 	decide: (state, command, emitter) => {
 		if (state.requested) {
 			throw new AggregateInvariantError(
-				`deployment ${command.deploymentId} already requested`,
+				`deployment ${command.deploymentId} already has a pending request`,
 			);
 		}
 		const requested = deploymentRequested({
@@ -114,7 +126,6 @@ const deploymentAggregate: Aggregate<
 			tenant: command.tenant,
 			config: command.config ?? {},
 		});
-		// SAFETY: DeploymentRequested payload is JSON event data.
 		emitter.emit("deployment.Requested", requested.data as JsonObject);
 	},
 });
@@ -157,23 +168,65 @@ export async function deploy(
 
 	const streamId = deploymentStreamId(command.deploymentId);
 	const bindleHash = canonicalManifestHash(command.bindle);
-	const prior: EventEnvelope[] = [];
-	for await (const event of deps.store.read(streamId)) prior.push(event);
+	let prior: EventEnvelope[];
+	try {
+		prior = await readDeploymentHistory(
+			deps.store,
+			command.deploymentId,
+			context.tenant,
+		);
+	} catch (error) {
+		if (error instanceof DeploymentHistoryScopeError)
+			throw new UnauthorizedCommandError(
+				"deployment history belongs to a different tenant or deployment",
+			);
+		throw error;
+	}
 	const original = prior.find((event) => event.type === "deployment.Requested");
 	if (original && isJsonObject(original.data)) {
 		if (original.data.tenant !== context.tenant)
 			throw new UnauthorizedCommandError(
 				"deployment belongs to a different tenant",
 			);
-		if (
-			original.data.bindleHash !== bindleHash ||
-			canonicalJson(original.data.config ?? {}) !==
-				canonicalJson(command.config ?? {})
-		)
-			throw new AggregateInvariantError(
-				"deployment ID was already bound to different input",
+		if (canonicalJson(original.actor) !== canonicalJson(context.actor))
+			throw new UnauthorizedCommandError(
+				"deployment belongs to a different principal",
 			);
-		const completed = [...prior]
+	}
+	let latestIndex = -1;
+	for (const [index, event] of prior.entries())
+		if (event.type === "deployment.Requested") latestIndex = index;
+	const latest = latestIndex < 0 ? undefined : prior[latestIndex];
+	const latestCompleted =
+		latestIndex >= 0 &&
+		prior
+			.slice(latestIndex + 1)
+			.some(
+				(event) =>
+					event.type === "deployment.Planned" ||
+					event.type === "deployment.PlanRejected",
+			);
+	const sameInput =
+		latest !== undefined &&
+		isJsonObject(latest.data) &&
+		latest.data.bindleHash === bindleHash &&
+		canonicalJson(latest.data.config ?? {}) ===
+			canonicalJson(command.config ?? {});
+	if (latest !== undefined && !sameInput && !latestCompleted)
+		throw new AggregateInvariantError(
+			"deployment is pending with different input; reconcile its recorded effects before retrying admission",
+		);
+	if (
+		latest !== undefined &&
+		!sameInput &&
+		prior.some((event) => event.type === "hosting.BudgetReserved")
+	)
+		throw new AggregateInvariantError(
+			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
+		);
+	if (latest !== undefined && sameInput) {
+		const completed = prior
+			.slice(latestIndex + 1)
 			.reverse()
 			.find(
 				(event) =>
@@ -182,19 +235,18 @@ export async function deploy(
 			);
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
-				// SAFETY: this writer's durable event carries the previously typed plan.
 				const data = (
 					completed as EventEnvelope<{ plan: DeploymentPlan; planHash: string }>
 				).data;
 				const decisions = prior
+					.slice(latestIndex + 1)
 					.filter((event) => event.type === "match.Decided")
 					.map((event) => {
-						// SAFETY: match.Decided was emitted by the pure planner on this stream.
 						return event.data as MatchDecided;
 					});
-				const reservation = prior.find(
-					(event) => event.type === "hosting.BudgetReserved",
-				);
+				const reservation = prior
+					.slice(latestIndex + 1)
+					.find((event) => event.type === "hosting.BudgetReserved");
 				const reservationId =
 					reservation && isJsonObject(reservation.data)
 						? reservation.data.reservationId
@@ -212,7 +264,6 @@ export async function deploy(
 					replay.hostingReservationId = reservationId;
 				return replay;
 			}
-			// SAFETY: deployment.PlanRejected was produced by this gateway.
 			const rejected = (
 				completed as EventEnvelope<{
 					reason: string;
@@ -232,7 +283,6 @@ export async function deploy(
 		);
 	}
 
-	// 1. Command -> fact: append deployment.Requested under the single-writer lease.
 	const requested = await deploymentAggregate.execute(
 		{ store: deps.store, actorHost: deps.actorHost },
 		streamId,
@@ -246,12 +296,13 @@ export async function deploy(
 		},
 	);
 
-	// 2. Run the pure Planner and append its facts (choreography fan-out path).
 	const planConfig: PlanConfig = { deploymentId: command.deploymentId };
 	if (command.config?.objective !== undefined)
 		planConfig.objective = command.config.objective;
 	if (command.config?.region !== undefined)
 		planConfig.region = command.config.region;
+	if (command.config?.unavailableProviders !== undefined)
+		planConfig.unavailableProviders = command.config.unavailableProviders;
 
 	let outcome: PlanResult;
 	let hostingReservationId: string | undefined;

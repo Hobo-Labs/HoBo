@@ -1,11 +1,8 @@
-/**
- * `hobo serve control` — local control-plane HTTP+SSE for the Yard game UI.
- * Same management surface as CLI/MCP (ADR-0150 / ADR-0111 spirit).
- */
-
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule, CommandResult } from "@hobo/cli";
 import { createControlApiServer } from "@hobo/control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import { cdFlagsOf } from "./cd-render.js";
+import { topologyFilesOf } from "./cd-topology.js";
 import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
 
 export interface ServeControlCommandDeps {
@@ -13,13 +10,75 @@ export interface ServeControlCommandDeps {
 	readonly hoboHome?: string;
 	readonly port?: number;
 	readonly host?: string;
-	/** When true, return immediately after bind (tests). */
 	readonly once?: boolean;
-	/** Demo mode: feed the world read model from the yard-world simulator (`--demo` / HOBO_CONTROL_DEMO=1). */
 	readonly demo?: boolean;
-	/** Deterministic simulator seed (`--demo-seed` / HOBO_CONTROL_DEMO_SEED). */
 	readonly demoSeed?: number;
 	readonly log?: (line: string) => void;
+	readonly serveCd?: (input: {
+		readonly env: NodeJS.ProcessEnv;
+		readonly hoboHome: string;
+		readonly cwd: string;
+		readonly simulate: boolean;
+		readonly host: string;
+		readonly port: number;
+		readonly log: (line: string) => void;
+		readonly topologyFiles?: readonly string[];
+	}) => Promise<
+		| {
+				readonly ok: true;
+				readonly url: string;
+				readonly port: number;
+				close(): Promise<void>;
+		  }
+		| {
+				readonly ok: false;
+				readonly code: string;
+				readonly message: string;
+				readonly remediation: readonly string[];
+		  }
+	>;
+}
+
+async function defaultServeCd(
+	input: Parameters<NonNullable<ServeControlCommandDeps["serveCd"]>>[0],
+): ReturnType<NonNullable<ServeControlCommandDeps["serveCd"]>> {
+	const { openCdRuntime } = await import("./cd-runtime.js");
+	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
+	const journal = await withOwnerJournalFleet(input.env, input.cwd);
+	const runtime = await openCdRuntime({
+		env: journal.env,
+		...(journal.readSecret !== undefined
+			? { readSecret: journal.readSecret }
+			: undefined),
+		home: input.hoboHome,
+		cwd: input.cwd,
+		simulate: input.simulate,
+		...(input.topologyFiles
+			? { topologyFiles: input.topologyFiles }
+			: undefined),
+	});
+	if (!runtime.ok) {
+		const first = runtime.reasons[0];
+		return {
+			ok: false,
+			code: first?.code ?? "cd-serve-refused",
+			message: first?.message ?? "the CD runtime could not be composed",
+			remediation: runtime.reasons.map((r) => r.remediation),
+		};
+	}
+	const { startCdServer } = await import("./cd-serve.js");
+	const server = await startCdServer({
+		runtime: runtime.value,
+		host: input.host,
+		port: input.port,
+		log: input.log,
+	});
+	return {
+		ok: true,
+		url: server.url,
+		port: server.port,
+		close: () => server.close(),
+	};
 }
 
 export function createServeControlCommand(
@@ -28,14 +87,19 @@ export function createServeControlCommand(
 	return {
 		implemented: true,
 		async run({ args, flags }) {
-			// SAFETY: assertion required at this I/O or test boundary.
-			const f = flags as JsonObject;
+			const f = cdFlagsOf(flags);
 			const env = deps.env ?? process.env;
 			const target = args[0] ?? "control";
+			if (target === "cd") return serveCd(deps, f, env);
 			if (target !== "control") {
 				return {
 					ok: false,
-					message: `hobo serve: unknown target '${target}' (supported: control)`,
+					code: "HOBO_SERVE_USAGE",
+					message: `hobo serve: unknown target '${target}' (supported: control, cd)`,
+					remediation: [
+						"hobo serve control [--port 8790] [--demo] [--demo-seed 42]",
+						"hobo serve cd [--port 8791] [--host 127.0.0.1] [--simulate]",
+					],
 					data: {
 						usage: "hobo serve control [--port 8790] [--demo] [--demo-seed 42]",
 					},
@@ -89,7 +153,6 @@ export function createServeControlCommand(
 				};
 			}
 
-			// Hold process open until signal (local serve path).
 			await new Promise<void>((resolve, reject) => {
 				const stop = () => {
 					process.removeListener("SIGINT", stop);
@@ -105,5 +168,73 @@ export function createServeControlCommand(
 				data: { url: server.url },
 			};
 		},
+	};
+}
+
+async function serveCd(
+	deps: ServeControlCommandDeps,
+	f: JsonObject,
+	env: NodeJS.ProcessEnv,
+): Promise<CommandResult> {
+	const hoboHome =
+		deps.hoboHome ??
+		(isJsonString(f.home) && f.home.length > 0 ? f.home : defaultHoboHome(env));
+	const port =
+		deps.port ??
+		(isJsonNumber(f.port)
+			? f.port
+			: isJsonString(f.port)
+				? Number(f.port)
+				: Number(env.HOBO_CD_PORT ?? 8791));
+	const host = deps.host ?? (isJsonString(f.host) ? f.host : "127.0.0.1");
+	const log = deps.log ?? ((line: string) => console.error(line));
+	const simulate = f.simulate === true || f.simulate === "true";
+	const started = await (deps.serveCd ?? defaultServeCd)({
+		env,
+		hoboHome,
+		cwd: isJsonString(f.cwd) ? f.cwd : process.cwd(),
+		simulate,
+		host,
+		port: Number.isFinite(port) ? port : 8791,
+		log,
+		topologyFiles: topologyFilesOf(f, env),
+	});
+	if (!started.ok)
+		return {
+			ok: false,
+			status: "refused",
+			code: started.code,
+			message: `hobo serve cd: ${started.message}`,
+			remediation: [...started.remediation],
+			data: { target: "cd", simulated: simulate },
+		};
+	if (deps.once) {
+		await started.close();
+		return {
+			ok: true,
+			code: "HOBO_SERVE_CD_BOUND",
+			message: `hobo serve cd: bound ${started.url}`,
+			data: {
+				url: started.url,
+				port: started.port,
+				hoboHome,
+				simulated: simulate,
+			},
+		};
+	}
+	await new Promise<void>((resolve, reject) => {
+		const stop = () => {
+			process.removeListener("SIGINT", stop);
+			process.removeListener("SIGTERM", stop);
+			void started.close().then(resolve, reject);
+		};
+		process.once("SIGINT", stop);
+		process.once("SIGTERM", stop);
+	});
+	return {
+		ok: true,
+		code: "HOBO_SERVE_CD_STOPPED",
+		message: "hobo serve cd: drained and stopped",
+		data: { url: started.url, simulated: simulate },
 	};
 }

@@ -18,12 +18,17 @@ export type RelevantCheckPolicyOptions = {
 	all?: boolean;
 	includeBuild?: boolean;
 	includeBroadSweeps?: boolean;
-	/** The caller requires a separate job to run all selected workspace tests. */
+	/**
+	 * The caller requires separate jobs to run all selected workspace tests
+	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
+	 */
 	workspaceTestsCoveredExternally?: boolean;
+	pluginCheckCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
 	importsTsAutocode?: (file: string) => boolean;
+	releaseIntegrationTestFiles?: (workspace: string) => readonly string[];
 };
 
 export type RelevantCheckPolicy = {
@@ -72,12 +77,39 @@ function defaultWorkspacePackageExists(workspace: string) {
 	return existsSync(`${workspace}/package.json`);
 }
 
-function defaultWorkspacePackageName(workspace: string): string | undefined {
+const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
+
+function defaultReleaseIntegrationTestFiles(
+	workspace: string,
+): readonly string[] {
+	const list = `${workspace}/test/support/release-integration-test-files.ts`;
+	if (!existsSync(`${workspace}/${RELEASE_INTEGRATION_CONFIG}`)) return [];
+	if (!existsSync(list)) return [];
+	return [...readFileSync(list, "utf8").matchAll(/"(test\/[^"]+)"/gu)].map(
+		(match) => match[1] ?? "",
+	);
+}
+
+function defaultWorkspaceTestInfo(
+	workspace: string,
+): { name: string; narrow: boolean } | undefined {
 	try {
-		const manifest: { name?: string } = JSON.parse(
-			readFileSync(`${workspace}/package.json`, "utf8"),
-		);
-		return manifest.name;
+		const manifest: {
+			name?: string;
+			scripts?: { test?: string; pretest?: string; posttest?: string };
+		} = JSON.parse(readFileSync(`${workspace}/package.json`, "utf8"));
+		if (!manifest.name) return undefined;
+		const { test, pretest, posttest } = manifest.scripts ?? {};
+		return {
+			name: manifest.name,
+			narrow:
+				test === "vitest run" &&
+				posttest === undefined &&
+				(pretest === undefined ||
+					/^node --experimental-strip-types (?:\.\.\/)+scripts\/ensure-built\.mts$/u.test(
+						pretest,
+					)),
+		};
 	} catch {
 		return undefined;
 	}
@@ -118,10 +150,17 @@ function defaultImportsTsAutocode(file: string) {
 export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/attestation.test.ts",
 	"scripts/test/verify-attestation.test.ts",
+	"scripts/test/trusted-route.test.ts",
 	"scripts/test/attested-jobs.test.ts",
 	"scripts/test/merge-group-gate.test.ts",
 	"scripts/test/lint-actions-runner.test.ts",
+	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
+	"scripts/test/fleet-signoff.test.ts",
+	"scripts/test/github-pr-target.test.ts",
+	"scripts/test/github-status-permission.test.ts",
+	"scripts/test/github-merge-group.test.ts",
+	"scripts/test/local-merge-group.test.ts",
 ];
 
 const SIGNED_LOCAL_RUN_GUARDED = new Set([
@@ -133,10 +172,30 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	"scripts/ci/attestation.mts",
 	"scripts/ci/verify-attestation.mts",
 	"scripts/ci/local-attest.mts",
+	"scripts/ci/fleet-signoff.mts",
+	"scripts/ci/github-pr-target.mts",
+	"scripts/ci/github-target.mts",
+	"scripts/ci/github-status-permission.mts",
+	"scripts/ci/github-merge-group.mts",
 	"scripts/ci/route-runner.mts",
+	// The route script loads it, so it is on the attested path too.
+	"scripts/ci/runner-routing.mts",
 	"scripts/lib/workflow-job-steps.mts",
 	"scripts/lint-actions.ts",
 	...SIGNED_LOCAL_RUN_TESTS,
+]);
+
+export const RUNNER_SPEND_TESTS = [
+	"scripts/test/runner-integrations-enabled.test.ts",
+	"scripts/test/pr-batch-route.test.ts",
+	"scripts/test/route-runner.test.ts",
+];
+
+const RUNNER_SPEND_GUARDED = new Set([
+	".hobo/ci.json",
+	"scripts/ci/route-runner.mts",
+	"scripts/ci/runner-routing.mts",
+	...RUNNER_SPEND_TESTS,
 ]);
 
 /** Whether a changed file is one the signed-local-run guards protect. */
@@ -159,6 +218,8 @@ export function selectRelevantChecks(
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);
 	const workspacePackageExists =
 		options.workspacePackageExists ?? defaultWorkspacePackageExists;
+	const releaseIntegrationTestFiles =
+		options.releaseIntegrationTestFiles ?? defaultReleaseIntegrationTestFiles;
 	const importsTsAutocode =
 		options.importsTsAutocode ?? defaultImportsTsAutocode;
 
@@ -245,15 +306,25 @@ export function selectRelevantChecks(
 		touched(["apps/web", "packages/ui", "site"]) ||
 		touchedAny([
 			/\.(tsx|jsx|css|astro)$/u,
-			/(^|\/)DESIGN\.md$/u,
-			/^scripts\/check-design-md\.mts$/u,
+			/^scripts\/check-visual-tokens\.mts$/u,
 		]);
-	const designMdChanged =
+	const uiDiscoveryManifestChanged = touchedAny([
+		/^(?:packages|examples|apps)\/.+\/package\.json$/u,
+	]);
+	const visualTokensChanged =
 		touchedAny([
-			/(^|\/)DESIGN\.md$/u,
-			/^scripts\/check-design-md\.mts$/u,
+			/^scripts\/(?:check-visual-tokens\.mts|visual-token-contract\.json)$/u,
+			/^test\/visual-tokens\.test\.ts$/u,
+			/^turbo\.json$/u,
+			/^packages\/connect-ui\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
+			/^packages\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
+			/^packages\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
+			/(?:^|\/)(?:palette|visual-tokens?|themes?)(?:\.[^/]+)?$/u,
+			/(?:^|\/)DESIGN\.md$/u,
 			/^site\/(src\/styles|src\/components|src\/layouts)\//u,
-		]) || uiChanged;
+		]) ||
+		uiChanged ||
+		uiDiscoveryManifestChanged;
 	const behaviorChanged =
 		touched(["tests/behavior"]) ||
 		// Feature files and step definitions live inside proof packages
@@ -299,6 +370,27 @@ export function selectRelevantChecks(
 		]);
 
 	const checks: Check[] = [];
+	checks.push({
+		command: "pnpm",
+		args: [
+			"run",
+			"source:guard",
+			"--",
+			staged ? "--staged" : `--base=${options.base}`,
+		],
+		reason: "new code and documents must follow the common repository rules",
+	});
+	checks.push({
+		command: "pnpm",
+		args: [
+			"run",
+			"secrets:guard",
+			"--",
+			staged ? "--staged" : `--base=${options.base}`,
+		],
+		reason:
+			"agents never store secrets or read credentials from the environment",
+	});
 
 	if (rootConfigChanged) {
 		checks.push({
@@ -348,6 +440,67 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"anti-slop Oxlint rules enforced on changed TS/JS files (warnings denied); pre-existing backlog stays out of scope",
+		});
+	}
+
+	const domainModelChanged = touchedAny([
+		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/src\/domain\//u,
+		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/test\/.*-domain\.test\.ts$/u,
+		/^scripts\/check-domain-boundaries\.mts$/u,
+	]);
+	if (domainModelChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:domain-boundaries"],
+			reason:
+				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, Domain.verify, and Story BDD coverage",
+		});
+	}
+
+	const effectAlchemyChanged =
+		files.some(
+			(file) =>
+				PACKAGE_TYPESCRIPT.test(file) &&
+				/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\//u.test(
+					file,
+				),
+		) ||
+		touchedAny([
+			/^scripts\/check-effect-tsgo\.mts$/u,
+			/^tsconfig\.base\.json$/u,
+			/^tsconfig\.json$/u,
+		]);
+	if (effectAlchemyChanged) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"run",
+				"typecheck:effect",
+				"--",
+				staged ? "--staged" : `--base=${options.base}`,
+			],
+			reason:
+				"Effect/Alchemy workspace paths changed; run @effect/tsgo on impacted packages",
+		});
+	}
+
+	const relayChecksChanged = touchedAny([
+		/^packages\/ci-gh-actions\/src\/relay-checks\//u,
+		/^packages\/ci-gh-actions\/test\/relay-checks\.test\.ts$/u,
+	]);
+	if (relayChecksChanged) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"--filter",
+				"@hobo/ci-gh-actions",
+				"exec",
+				"vitest",
+				"run",
+				"test/relay-checks.test.ts",
+			],
+			reason:
+				"GH relay lint/check tooling changed; run the relay-checks unit lane",
 		});
 	}
 
@@ -427,9 +580,9 @@ export function selectRelevantChecks(
 			files.some((file) => file.startsWith(`${workspace}/vitest.config.`)) ||
 			(testFiles.length > 0 && vitestPaths.length === 0);
 		if (requiresFullWorkspaceTest) return [];
-		const packageName = defaultWorkspacePackageName(workspace);
-		if (!packageName) return [];
-		return [{ workspace, packageName, vitestPaths }];
+		const testInfo = defaultWorkspaceTestInfo(workspace);
+		if (!testInfo?.narrow) return [];
+		return [{ workspace, packageName: testInfo.name, vitestPaths }];
 	});
 	const narrowWorkspaces = new Set(
 		narrowWorkspaceTests.map(({ workspace }) => workspace),
@@ -457,15 +610,65 @@ export function selectRelevantChecks(
 		}
 	}
 
+	if (
+		narrowWorkspaceTests.length > 0 &&
+		!options.workspaceTestsCoveredExternally
+	) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"exec",
+				"turbo",
+				"run",
+				"build",
+				...narrowWorkspaceTests.map(
+					({ workspace }) => `--filter=./${workspace}`,
+				),
+				"--output-logs=new-only",
+				turboConcurrencyArg(),
+			],
+			reason:
+				"build each narrow-test workspace and its dependencies before running its selected tests",
+			serial: true,
+		});
+	}
+
 	for (const {
+		workspace,
 		packageName,
 		vitestPaths,
 	} of options.workspaceTestsCoveredExternally ? [] : narrowWorkspaceTests) {
-		checks.push({
-			command: "pnpm",
-			args: ["--filter", packageName, "exec", "vitest", "run", ...vitestPaths],
-			reason: `staged changes are test-only; run ${vitestPaths.length} changed test file(s) directly`,
-		});
+		const releaseOwned = new Set(releaseIntegrationTestFiles(workspace));
+		const defaultPaths = vitestPaths.filter((file) => !releaseOwned.has(file));
+		const releasePaths = vitestPaths.filter((file) => releaseOwned.has(file));
+		if (defaultPaths.length > 0)
+			checks.push({
+				command: "pnpm",
+				args: [
+					"--filter",
+					packageName,
+					"exec",
+					"vitest",
+					"run",
+					...defaultPaths,
+				],
+				reason: `staged changes are test-only; run ${defaultPaths.length} changed test file(s) directly`,
+			});
+		if (releasePaths.length > 0)
+			checks.push({
+				command: "pnpm",
+				args: [
+					"--filter",
+					packageName,
+					"exec",
+					"vitest",
+					"run",
+					"--config",
+					RELEASE_INTEGRATION_CONFIG,
+					...releasePaths,
+				],
+				reason: `staged changes are test-only; run ${releasePaths.length} changed release-integration test file(s) under their own config`,
+			});
 	}
 
 	if (workspaces.includes("site")) {
@@ -485,6 +688,21 @@ export function selectRelevantChecks(
 	}
 
 	if (draftWorkspaces.length > 0) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"exec",
+				"turbo",
+				"run",
+				"build",
+				...draftWorkspaces.map((workspace) => `--filter=./${workspace}^...`),
+				"--output-logs=new-only",
+				turboConcurrencyArg(),
+			],
+			reason:
+				"build the workspace packages changed proofs import before running their examples",
+			serial: true,
+		});
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -518,6 +736,73 @@ export function selectRelevantChecks(
 		});
 	}
 
+	const agentPluginBundleInputs = files.some(
+		(file) =>
+			/^plugins\/hobo\/(bin|fixtures|src)\//u.test(file) ||
+			file.startsWith("packages/hobo/src/") ||
+			file.startsWith("packages/hobo-ci/src/") ||
+			file === "scripts/build-agent-plugin.mts",
+	);
+	if (agentPluginBundleInputs && !narrowWorkspaces.has("packages/hobo")) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"exec",
+				"turbo",
+				"run",
+				"build",
+				"--filter=./packages/hobo",
+				"--output-logs=new-only",
+				turboConcurrencyArg(),
+			],
+			reason:
+				"build @hobo/hobo and its dependencies before bundling the plugin's MCP server",
+			serial: true,
+		});
+	}
+	if (agentPluginBundleInputs) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"--filter",
+				"@hobo/hobo",
+				"exec",
+				"vitest",
+				"run",
+				"test/agent-plugin-bundle.test.ts",
+			],
+			reason:
+				"the portable MCP bundle must build and answer initialize/tools/list when its inputs change",
+			serial: true,
+		});
+	}
+	const agentPluginChanged = files.some(
+		(file) =>
+			file.startsWith("plugins/hobo/") ||
+			file === "scripts/check-agent-plugin.ts" ||
+			file === "scripts/lib/nbgv-release-version.mts" ||
+			file === "scripts/build-agent-plugin.mts" ||
+			file === "scripts/test/check-agent-plugin.test.ts" ||
+			file.startsWith("packages/agent-skills/") ||
+			file.startsWith("packages/hobo-ci/") ||
+			file.startsWith("packages/hobo/src/") ||
+			file === "packages/hobo/test/agent-plugin-bundle.test.ts" ||
+			file.startsWith("tools/agent-plugins/schemas/") ||
+			file === "docs/agent-tooling.md" ||
+			file === "version.json" ||
+			file.startsWith(".agents/skills/hobo-setup/") ||
+			file.startsWith(".agents/skills/hobo-deploy/"),
+	);
+	if (agentPluginChanged && !options.pluginCheckCoveredExternally) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "agent-plugin:check"],
+			reason:
+				"the plugins/hobo manifest, MCP wiring, synced skills, agent-tooling extract, and release-train version pin must satisfy Agent Plugins 1.0.0",
+			serial: agentPluginBundleInputs,
+		});
+	}
+
 	if (
 		files.some(
 			(file) =>
@@ -542,8 +827,8 @@ export function selectRelevantChecks(
 	if (
 		files.some(
 			(file) =>
-				file === "scripts/ci/gitleaks-main-scan.mts" ||
-				file === "scripts/test/gitleaks-main-scan.test.ts" ||
+				file === "scripts/ci/betterleaks-main-scan.mts" ||
+				file === "scripts/test/betterleaks-main-scan.test.ts" ||
 				file === ".github/workflows/hobo-ci.yml",
 		)
 	) {
@@ -553,10 +838,19 @@ export function selectRelevantChecks(
 				"--import",
 				"tsx",
 				"--test",
-				"scripts/test/gitleaks-main-scan.test.ts",
+				"scripts/test/betterleaks-main-scan.test.ts",
 			],
 			reason:
-				"blobless main-gate gitleaks must write an exit file and bound the wait (finding 75)",
+				"blobless main-gate betterleaks must write an exit file and bound the wait (finding 75)",
+		});
+	}
+
+	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+		checks.push({
+			command: "node",
+			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
+			reason:
+				"every committed runner provider integration stays enabled, and routing spends only prepaid capacity in capacity order",
 		});
 	}
 
@@ -585,6 +879,7 @@ export function selectRelevantChecks(
 				file === "scripts/test/read-stdin.test.ts" ||
 				file === "scripts/test/job-scope.test.ts" ||
 				file === "scripts/ci/job-scope.mts" ||
+				file === "scripts/ci/state-machine-scope.mts" ||
 				file === "scripts/ci/dependent-tests.mts" ||
 				file === "scripts/ci/impact-classifier.mts",
 		)
@@ -600,6 +895,51 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"changed-path stdin readers must keep surviving a late writer on a non-blocking pipe (EAGAIN)",
+		});
+	}
+
+	if (
+		files.some(
+			(file) =>
+				file === "scripts/ci/state-machine-scope.mts" ||
+				file === "scripts/test/state-machine-scope.test.ts" ||
+				file === "scripts/ci/job-scope.mts" ||
+				file === "scripts/ci/affected-lanes.mts" ||
+				file === "scripts/verify-all-state-machines.sh" ||
+				file === "scripts/verify-state-machine.sh" ||
+				file.startsWith(".agents/skills/verify-"),
+		)
+	) {
+		checks.push({
+			command: "node",
+			args: [
+				"--import",
+				"tsx",
+				"--test",
+				"scripts/test/state-machine-scope.test.ts",
+			],
+			reason:
+				"the PR impact plan skips state-machine verification only when no changed path reaches the verification skills",
+		});
+	}
+
+	if (
+		files.some(
+			(file) =>
+				file === "scripts/verify-all-state-machines.sh" ||
+				file === "scripts/test/verify-all-state-machines.test.ts",
+		)
+	) {
+		checks.push({
+			command: "node",
+			args: [
+				"--import",
+				"tsx",
+				"--test",
+				"scripts/test/verify-all-state-machines.test.ts",
+			],
+			reason:
+				"the aggregate state-machine verifier must keep its selection, shards and bounded parallel jobs",
 		});
 	}
 
@@ -642,7 +982,14 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (behaviorChanged) {
+	const parityChanged = touchedAny([
+		/^features\/hobo-ci-parity\//u,
+		/^docs\/ci\/parity-scorecard\.md$/u,
+		/^scripts\/ci\/parity-scorecard\.mts$/u,
+		/^packages\/(ci|ci-gh-actions|ci-dashboard)\/(src|test\/support)\//u,
+		/^packages\/hobo\/(src\/ci-|test\/support\/ci-)/u,
+	]);
+	if (behaviorChanged || parityChanged) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -652,19 +999,35 @@ export function selectRelevantChecks(
 				"build",
 				"--filter={./src/draft/epic-proofs/*}^...",
 				"--filter={./src/draft/projects/*}^...",
+				// features/steps/**/*.ts loads on every run and imports these
+				// packages from source; their dependencies resolve through dist/.
+				"--filter=@hobo/conformance^...",
+				"--filter=@hobo/example-cd-conformance-kit^...",
+				"--filter=@hobo/hobo^...",
+				"--filter=@hobo/ci-gh-actions^...",
+				"--filter=@hobo/ci-dashboard^...",
+				"--filter=@hobo/fleet-authority...",
 				"--output-logs=new-only",
 				"--concurrency=100%",
 			],
 			reason:
-				"behavior steps import the proofs' workspace dependencies from dist, which a scoped run has not built",
+				"behavior steps import the proofs' and root steps' workspace dependencies from dist, which a scoped run has not built",
 			serial: true,
 		});
+	}
+	if (behaviorChanged)
 		checks.push({
 			command: "pnpm",
 			args: ["run", "test:behavior"],
 			reason: "browser-driven behavior specs; never full-stack E2E",
 		});
-	}
+	if (parityChanged)
+		checks.push({
+			command: "pnpm",
+			args: ["run", "ci:parity-scorecard:check"],
+			reason:
+				"the parity scorecard is generated from the parity scenarios and must not go stale",
+		});
 	if (visualChanged)
 		checks.push({
 			command: "pnpm",
@@ -690,6 +1053,25 @@ export function selectRelevantChecks(
 			reason: "agent workflow/eval changed; live evals are manual only",
 		});
 
+	const openSaasVitestInputs = (file: string) => {
+		const normalized = file.replaceAll("\\", "/");
+		return (
+			normalized.startsWith("examples/wasp-opensaas/app/src/") ||
+			normalized.startsWith("examples/wasp-opensaas/app/test/") ||
+			normalized.startsWith("examples/wasp-opensaas/app/scripts/") ||
+			normalized === "examples/wasp-opensaas/app/package.json" ||
+			normalized === "examples/wasp-opensaas/app/vitest.config.ts"
+		);
+	};
+	if (files.some(openSaasVitestInputs)) {
+		checks.push({
+			command: "npm",
+			args: ["--prefix", "examples/wasp-opensaas/app", "run", "ci:test:unit"],
+			reason:
+				"Open SaaS example app source/tests changed; npm ci:test:unit lane (not a pnpm workspace)",
+		});
+	}
+
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
 		checks.push({
 			command: "pnpm",
@@ -711,6 +1093,21 @@ export function selectRelevantChecks(
 		});
 	}
 
+	// Every test under scripts/test (finding 0144). A staged commit leaves it
+	// to the pull request, and CI runs it in the required job scripts-tests.
+	if (
+		touched(["scripts", "test", ".github"]) &&
+		!staged &&
+		!options.workspaceTestsCoveredExternally
+	) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "test:scripts"],
+			reason:
+				"scripts, root tests or workflows changed; the scripts lane gates pull requests",
+		});
+	}
+
 	if (automationChanged || sourceChanged) {
 		checks.push({
 			command: "pnpm",
@@ -722,8 +1119,7 @@ export function selectRelevantChecks(
 	}
 
 	// Any manifest or lockfile edit can change outbound licence metadata or
-	// pull in a dependency whose licence is not on the allowlist
-	// (docs/plans/0009-legal-compliance-audit.md findings 3 and 5).
+	// pull in a dependency whose licence is not on the allowlist.
 	if (
 		rootConfigChanged ||
 		touchedAny([
@@ -757,20 +1153,23 @@ export function selectRelevantChecks(
 		});
 		checks.push({
 			command: "pnpm",
+			args: ["run", "plans:guard"],
+			reason: "plans are working documents and are never committed",
+		});
+		checks.push({
+			command: "pnpm",
 			args: ["run", "docs:findings", "--", "--check"],
 			reason:
 				"CI performance findings and their generated index must stay valid",
 		});
 	}
 
-	// Google DESIGN.md visual contract for every web UI package (site + future apps).
-	// Pre-commit routes here via check:relevant:staged when UI/DESIGN.md changes.
-	if (designMdChanged || automationChanged) {
+	if (visualTokensChanged || automationChanged) {
 		checks.push({
 			command: "pnpm",
 			args: ["run", "design:lint"],
 			reason:
-				"web UI or DESIGN.md changed; Google designmd lint must pass for all web UI projects",
+				"UI changes must preserve the implemented palette contrast requirements",
 		});
 	}
 
@@ -824,7 +1223,7 @@ export function selectRelevantChecks(
 		schemaChanged && "schema",
 		pactChanged && "contract",
 		uiChanged && "ui",
-		designMdChanged && "design-md",
+		visualTokensChanged && "visual-tokens",
 		behaviorChanged && "behavior",
 		visualChanged && "visual",
 		agentEvalChanged && "agent-eval",

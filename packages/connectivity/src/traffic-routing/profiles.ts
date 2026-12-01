@@ -1,13 +1,11 @@
 import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
-/** Portable offline floor. */
 export const SIMPLE_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	provider: "simple",
 	offerings: [offering("inprocess.weighted", { features: ["static-weights"] })],
 	fallbacks: [],
 };
 
-/** Cloudflare Load Balancing — lifecycle create/update/delete + weighted. */
 export const CLOUDFLARE_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	{
 		provider: "cloudflare",
@@ -25,7 +23,6 @@ export const CLOUDFLARE_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 		fallbacks: ["dns.weighted", "inprocess.weighted"],
 	};
 
-/** Vercel edge canary + path/header routes. */
 export const VERCEL_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	provider: "vercel",
 	offerings: [
@@ -36,17 +33,29 @@ export const VERCEL_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	fallbacks: ["inprocess.weighted"],
 };
 
-/** Lakebed dual-layer: in-process + deploy-time driver bind. */
 export const LAKEBED_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	provider: "lakebed",
 	offerings: [
-		offering("inprocess.weighted", { features: ["capsule-endpoints"] }),
-		offering("driver.route-bind", { features: ["lakebed:traffic-route"] }),
+		offering("inprocess.weighted", {
+			features: ["capsule-endpoints", "static-weights"],
+		}),
+		offering("driver.route-bind", {
+			features: ["lakebed:traffic-route", "hobo.driver-program/v1"],
+		}),
 	],
 	fallbacks: [],
 };
 
-/** Tailscale Funnel via Junction overlay — single and multi-backend compose. */
+export const NETLIFY_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
+	provider: "other",
+	offerings: [
+		offering("inprocess.weighted", {
+			features: ["deploy-permalinks", "static-weights"],
+		}),
+	],
+	fallbacks: [],
+};
+
 export const FUNNEL_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	provider: "funnel",
 	offerings: [
@@ -66,4 +75,5 @@ export const BUILTIN_TRAFFIC_ROUTING_PROFILES: readonly TrafficRoutingProviderPr
 		VERCEL_TRAFFIC_ROUTING_PROFILE,
 		LAKEBED_TRAFFIC_ROUTING_PROFILE,
 		FUNNEL_TRAFFIC_ROUTING_PROFILE,
+		NETLIFY_TRAFFIC_ROUTING_PROFILE,
 	];

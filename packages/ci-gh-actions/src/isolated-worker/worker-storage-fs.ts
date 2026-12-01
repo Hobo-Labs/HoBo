@@ -1,13 +1,9 @@
-/**
- * Host workdir filesystem helpers for isolated CI jobs.
- * Kept dependency-free (Node built-ins only) so deps-image mount verify can
- * import this module before the full {@link ./storage-admission.js} graph loads.
- */
 import {
 	chown,
 	lstat,
 	mkdir,
 	readdir,
+	readlink,
 	rename,
 	rm,
 	rmdir,
@@ -15,6 +11,8 @@ import {
 	statfs,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { measureWorkDirInodeBreakdown } from "./work-dir-inode-breakdown.js";
+import { workDirLocalInodeEstimate } from "./work-dir-local-inodes.js";
 
 const JOB_DIRECTORY = /^hobo-[0-9a-f-]{36}$/u;
 const RETIRED_JOB_DIRECTORY = /^hobo-[0-9a-f-]{36}-[0-9a-z]+$/u;
@@ -25,13 +23,14 @@ export type WorkerFileSystemStats = Readonly<{
 	bfree: number;
 	files: number;
 	ffree: number;
-	/** Fundamental file-system block size in bytes (`statfs.bsize`). */
 	bsize: number;
 }>;
 
 export type WorkerWorkDirectoryRemoval = Readonly<{
 	bytes: number;
 	entries: number;
+	localInodes?: number;
+	inodeBreakdown?: Awaited<ReturnType<typeof measureWorkDirInodeBreakdown>>;
 }>;
 
 export type WorkerStorageFileSystem = Readonly<{
@@ -99,7 +98,17 @@ export function createNodeWorkerStorageFileSystem(
 				}
 				return { bytes, entries };
 			};
-			return measure(path);
+			const sizes = await measure(path);
+			const breakdown = await measureWorkDirInodeBreakdown(path, {
+				lstat: io.lstat,
+				readdir: async (entryPath) => io.readdir(entryPath),
+				readlink,
+			});
+			return {
+				...sizes,
+				localInodes: workDirLocalInodeEstimate(breakdown),
+				inodeBreakdown: breakdown,
+			};
 		},
 		async device(path) {
 			return (await stat(path)).dev;

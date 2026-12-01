@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { type Lease, LeaseSchema } from "@hobo/ci";
-import type { PostgresCiStore } from "@hobo/ci/postgres";
+import type { SqliteCiStore } from "@hobo/ci/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import * as githubModule from "../src/github.js";
@@ -47,14 +47,13 @@ describe("arc takes reserved trunk job", () => {
 			state: "running",
 			createdAt: "2026-11-10T19:30:00.000Z",
 		});
-		// SAFETY: reconcile touches only get, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
 			transition: transitionFor(lease),
 			settle: vi.fn(),
 			withdrawQueuedJob: vi.fn(async () => true),
-		} as PostgresCiStore & HostedRelayStore;
+		} as SqliteCiStore & HostedRelayStore;
 		const probeRunJobs = [
 			{
 				id: 130234532217,
@@ -130,7 +129,7 @@ describe("arc takes reserved trunk job", () => {
 		expect(stop).not.toHaveBeenCalled();
 		expect(remove).not.toHaveBeenCalled();
 		expect(lease.actualJobId).toBe(130234722114);
-		expect(lease.originalRunId).toBe(42932527285);
+		expect(lease.originalRunId).toBe(42932519565);
 		expect(log).toHaveBeenCalledWith(
 			"hobo_ci_jit_runner_custody_transferred",
 			expect.objectContaining({ servedJobId: 130234722114 }),

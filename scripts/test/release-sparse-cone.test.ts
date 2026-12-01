@@ -1,18 +1,21 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
 	coneCoversPath,
 	filePathsRequiredByReleaseOciContractTests,
 	formatSparseCheckoutBlock,
+	hoboReleasePagesMaterializePaths,
 	hoboReleasePagesSparseCones,
 	hoboReleaseSparseCones,
 	requiredPathsForHoboReleaseContract,
 	requiredPathsForHoboReleasePages,
 	requiredPathsForTsAutocodeReleaseContract,
 	rootVitestSetupFiles,
+	sparsePathLooksLikeNestedFile,
 	splitSparseCheckoutPaths,
 	tsAutocodeReleaseSparseCones,
 } from "../lib/release-sparse-cone.mts";
@@ -34,24 +37,6 @@ function parseWorkflowEnvMultiline(
 		.filter((line) => line.length > 0);
 }
 
-/** The sparse-checkout block of one job; the route job has a small one of its own. */
-function parseInlineSparseCheckout(
-	workflowText: string,
-	jobId: string,
-): string[] {
-	const marker = "sparse-checkout: |";
-	const job = workflowText.indexOf(`\n  ${jobId}:\n`);
-	if (job < 0) throw new Error(`workflow missing job ${jobId}`);
-	const start = workflowText.indexOf(marker, job);
-	if (start < 0) {
-		throw new Error("workflow missing sparse-checkout block");
-	}
-	return parseMultilineBlockAfterMarker(
-		workflowText.slice(start + marker.length),
-		"            ",
-	);
-}
-
 /** Paths from a job's hobo-checkout `sparse-paths:` (inline block or env ref). */
 function parseJobHoboCheckoutSparsePaths(
 	workflowText: string,
@@ -62,7 +47,7 @@ function parseJobHoboCheckoutSparsePaths(
 		throw new Error(`workflow missing job ${jobName}`);
 	}
 	const jobBlock = workflowText.slice(jobStart);
-	const checkoutMarker = "./.github/actions/hobo-checkout";
+	const checkoutMarker = "$/.github/actions/hobo-checkout";
 	const checkoutIdx = jobBlock.indexOf(checkoutMarker);
 	if (checkoutIdx < 0) {
 		throw new Error(`${jobName} missing hobo-checkout step`);
@@ -184,11 +169,18 @@ describe("release sparse cone requirements", () => {
 		}
 	});
 
-	it("hobo release pages cone covers pins fetch", () => {
+	it("hobo release pages cone covers pins fetch and deps checkout-key paths", () => {
+		const cones = hoboReleasePagesSparseCones();
+		expect(cones).toContain("src");
 		assertConeCoversPaths(
 			"hobo-release-pages",
-			hoboReleasePagesSparseCones(),
-			requiredPathsForHoboReleasePages(),
+			cones,
+			requiredPathsForHoboReleasePages(root),
+		);
+		assertConeCoversPaths(
+			"hobo-release-pages-deps",
+			cones,
+			depsContextPaths(root),
 		);
 	});
 
@@ -223,6 +215,25 @@ describe("release-hobo publish jobs install order", () => {
 		"utf8",
 	);
 
+	it("toolchain resolver checkout covers the script and every version input", () => {
+		const paths = parseJobHoboCheckoutSparsePaths(
+			hoboWorkflow,
+			"release-toolchain-image",
+		);
+		for (const required of [
+			"scripts/ci/ensure-ci-worker-image.mts",
+			"scripts/lib/ci-runner-contract.mts",
+			"mise.toml",
+			"mise.lock",
+			"packages/ci-gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/ci-gh-actions/deploy/ci-runner/base/Dockerfile",
+			"packages/ci-gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
+			"packages/ci-gh-actions/deploy/ci-runner/build.sh",
+		]) {
+			expect(coneCoversPath(paths, required), required).toBe(true);
+		}
+	});
+
 	for (const jobId of ["release-publish", "release-npm"] as const) {
 		it(`${jobId} runs materialize-release-version after pnpm install`, () => {
 			const block = parseReleaseJobBlock(hoboWorkflow, jobId);
@@ -232,6 +243,32 @@ describe("release-hobo publish jobs install order", () => {
 			expect(materializeIdx).toBeGreaterThan(installIdx);
 		});
 	}
+
+	it("release-hobo-integration fetches the ts-autocode pin before install", () => {
+		const block = parseReleaseJobBlock(
+			hoboWorkflow,
+			"release-hobo-integration",
+		);
+		const fetchIdx = block.indexOf("pnpm run pins:fetch ts-autocode");
+		const installIdx = block.indexOf(ROOT_PNPM_INSTALL);
+		expect(fetchIdx).toBeGreaterThan(0);
+		expect(installIdx).toBeGreaterThan(fetchIdx);
+	});
+
+	it("release-oci-build-tag fetches the ts-autocode pin before ci-deps-recovery", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-oci-build-tag");
+		const fetchIdx = block.indexOf("pnpm run pins:fetch ts-autocode");
+		const recoveryIdx = block.indexOf(
+			"uses: $/.github/actions/ci-deps-recovery",
+		);
+		expect(fetchIdx).toBeGreaterThan(0);
+		expect(recoveryIdx).toBeGreaterThan(fetchIdx);
+		expect(
+			block.indexOf("scripts/ci/build-release-oci-image.mts"),
+		).toBeGreaterThan(recoveryIdx);
+		expect(block).not.toContain("Link deps layer or install");
+		expect(block).not.toContain(ROOT_PNPM_INSTALL);
+	});
 
 	it("materialize-release-version avoids npm deps (gate-trust or tag-ref parse)", () => {
 		const source = readFileSync(
@@ -299,7 +336,7 @@ describe("release-hobo affected image job", () => {
 			jobStart,
 			nextJob === -1 ? undefined : nextJob,
 		);
-		expect(block).toContain("./.github/actions/ci-runner-preflight");
+		expect(block).toContain("$/.github/actions/ci-runner-preflight");
 		expect(block).toContain("scripts/ci/ensure-nbgv-toolchain.mts");
 		expect(block).toMatch(/Prepare nbgv dotnet[\s\S]*timeout-minutes: 5/u);
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
@@ -325,8 +362,12 @@ describe("release-hobo affected image job", () => {
 	it("reuses the Fabric deps layer instead of always installing", () => {
 		expect(hoboWorkflow).toContain("Link deps layer or install");
 		expect(hoboWorkflow).toContain("deps-layer.mts check --require");
+		expect(hoboWorkflow).not.toContain('if [ -n "${HOBO_CI_DEPS_LAYER:-}" ]');
+		expect(hoboWorkflow).not.toMatch(
+			/- run: pnpm install --frozen-lockfile --config\.confirmModulesPurge=false/u,
+		);
 		expect(hoboWorkflow).toContain(
-			"reusing HOBO_CI_DEPS_LAYER=${HOBO_CI_DEPS_LAYER}; skip pnpm install",
+			"reusing the runner's deps layer; skip pnpm install",
 		);
 		expect(hoboWorkflow).toContain(
 			"pnpm install --frozen-lockfile --config.confirmModulesPurge=false",
@@ -403,7 +444,7 @@ describe("release workflow sparse-checkout sync", () => {
 	});
 
 	it("release-ts-autocode sparse-checkout matches canonical cone", () => {
-		const inWorkflow = parseInlineSparseCheckout(
+		const inWorkflow = parseJobHoboCheckoutSparsePaths(
 			tsWorkflow,
 			"ts-autocode-release-contract",
 		);
@@ -426,6 +467,115 @@ describe("release workflow sparse-checkout sync", () => {
 		]);
 		expect([...split.directoryCones].sort()).toEqual(["packages", "scripts"]);
 		expect([...split.rootFiles].sort()).toEqual(["mise.toml", "package.json"]);
+	});
+
+	it("never classifies examples/browser-runtime/wit/station.wit as a directory cone", () => {
+		const wit = "examples/browser-runtime/wit/station.wit";
+		expect(sparsePathLooksLikeNestedFile(wit)).toBe(true);
+		const split = splitSparseCheckoutPaths(hoboReleasePagesSparseCones());
+		expect(split.directoryCones).not.toContain(wit);
+		const withRedundantWit = splitSparseCheckoutPaths([
+			...hoboReleasePagesSparseCones(),
+			wit,
+		]);
+		expect(withRedundantWit.directoryCones).not.toContain(wit);
+		expect(withRedundantWit.rootFiles).toContain(wit);
+		expect(coneCoversPath(withRedundantWit.directoryCones, wit)).toBe(true);
+	});
+
+	it("pages sparse cone covers browser-runtime wit via examples directory cone", () => {
+		const wit = "examples/browser-runtime/wit/station.wit";
+		const cones = hoboReleasePagesSparseCones();
+		expect(cones).not.toContain(wit);
+		expect(coneCoversPath(cones, wit)).toBe(true);
+		assertConeCoversPaths(
+			"release-pages",
+			cones,
+			requiredPathsForHoboReleasePages(root),
+		);
+	});
+
+	it("release-pages materializes wit after examples cone (run 45531803775)", () => {
+		const split = splitSparseCheckoutPaths(hoboReleasePagesSparseCones());
+		expect(split.directoryCones).toContain("examples");
+		const materialize = hoboReleasePagesMaterializePaths();
+		expect(materialize).toEqual(["examples/browser-runtime/wit"]);
+		expect(
+			coneCoversPath(split.directoryCones, "examples/browser-runtime/wit"),
+		).toBe(true);
+		const hoboWorkflow = readFileSync(
+			join(root, ".github/workflows/release-hobo.yml"),
+			"utf8",
+		);
+		const materializeEnv = parseWorkflowEnvMultiline(
+			hoboWorkflow,
+			"RELEASE_PAGES_MATERIALIZE_PATHS",
+		);
+		expect(materializeEnv).toEqual([...materialize]);
+		const releasePages = hoboWorkflow.slice(
+			hoboWorkflow.indexOf("\n  release-pages:"),
+		);
+		expect(releasePages).toMatch(
+			/materialize-paths: \$\{\{ env\.RELEASE_PAGES_MATERIALIZE_PATHS \}\}/,
+		);
+		expect(
+			existsSync(join(root, "examples/browser-runtime/wit/station.wit")),
+		).toBe(true);
+	});
+
+	it("hobo-checkout materialize step fails closed when wit tree stays absent", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/hobo-checkout/action.yml"),
+			"utf8",
+		);
+		expect(action).toMatch(/Materialize required sparse paths/);
+		expect(action).toMatch(/materialize-paths:/);
+		const block = action.slice(
+			action.indexOf("Materialize required sparse paths"),
+		);
+		expect(block).toMatch(/sparse checkout did not materialize required path/);
+		expect(block).toMatch(/sparse checkout missing or empty/);
+		expect(block).toMatch(/does not match HEAD/);
+		expect(block).toMatch(/ls -la "\$path"/);
+		expect(block).not.toMatch(/if \[ -e "\$target" \]; then[\s\S]*return 0/);
+		expect(block).toMatch(
+			/git sparse-checkout add --skip-checks -- "\$target"/,
+		);
+		expect(block).toMatch(/git checkout HEAD -- "\$target"/);
+		expect(block).toMatch(/git hash-object "\$wit_file"/);
+	});
+
+	it("materialize always refreshes paths even when left on disk (run 45539357482)", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/hobo-checkout/action.yml"),
+			"utf8",
+		);
+		const block = action.slice(
+			action.indexOf("Materialize required sparse paths"),
+			action.indexOf("Initialize submodules"),
+		);
+		expect(block).toMatch(/materialize_path/);
+		const fn = block.slice(block.indexOf("materialize_path()"));
+		expect(fn).not.toMatch(/if \[ -e "\$target" \]/);
+		expect(fn).toMatch(/git checkout HEAD -- "\$target"/);
+		expect(block).toMatch(/assert_wit_station_file/);
+	});
+
+	it("hobo-checkout rejects nested file paths in cone initialization", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/hobo-checkout/action.yml"),
+			"utf8",
+		);
+		expect(action).toMatch(/looks_like_nested_file/);
+		const split = action.indexOf("Split sparse directory cones and root files");
+		expect(split).toBeGreaterThan(-1);
+		const splitBlock = action.slice(split, split + 2_500);
+		expect(splitBlock).toMatch(
+			/is_root_file "\$path" \|\| looks_like_nested_file "\$path"/,
+		);
+		expect(splitBlock).not.toMatch(
+			/examples\/browser-runtime\/wit\/station\.wit/,
+		);
 	});
 
 	it("hobo-checkout checks out sparse root files after cone clone", () => {

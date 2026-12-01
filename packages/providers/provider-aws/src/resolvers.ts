@@ -80,7 +80,11 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import { type AwsCredentials, signAwsRequest } from "@hobo/core/aws-sigv4";
+import {
+	type AwsCredentials,
+	sha256Hex,
+	signAwsRequest,
+} from "@hobo/core/aws-sigv4";
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
@@ -313,7 +317,7 @@ async function resolveAwsCredentials(
 	if (ref.trim().length === 0) {
 		throw new ResolverError(
 			"RESOLVER_CREDENTIAL_MISSING",
-			'aws resolver: credentialRef is empty. Supply a locator such as "env://AWS_DEPLOY_CREDENTIALS" or "secret://camp/aws-deploy" and register it with the host credential resolver; the resolver never accepts inline credential material',
+			'aws resolver: credentialRef is empty. Supply a locator such as "owner://AWS_DEPLOY_CREDENTIALS" or "secret://camp/aws-deploy" and register it with the host credential resolver; the resolver never accepts inline credential material',
 		);
 	}
 	const trimmed = ref.trim();
@@ -1325,7 +1329,6 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 // SQS queues — query protocol on sqs.{region}.amazonaws.com
 // ---------------------------------------------------------------------------
 
-// public-contract: the SQS query-protocol API version every request declares.
 export const SQS_API_VERSION = "2012-11-05";
 
 const QUERY_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=utf-8";
@@ -1557,7 +1560,6 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 // SNS topics — query protocol on sns.{region}.amazonaws.com
 // ---------------------------------------------------------------------------
 
-// public-contract: the SNS query-protocol API version every request declares.
 export const SNS_API_VERSION = "2010-03-31";
 
 /** A listing that will not terminate is refused rather than half-read. */
@@ -2232,6 +2234,16 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 				context,
 				await secretsCall(context, "CreateSecret", {
 					Name: context.name,
+					// AWS SDKs inject this idempotency token; raw HTTP callers must
+					// supply one even when no initial secret version is written.
+					// https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_CreateSecret.html
+					ClientRequestToken: sha256Hex(
+						JSON.stringify([
+							"hobo.secrets-manager.create/v1",
+							context.region,
+							context.name,
+						]),
+					),
 					...(description === undefined
 						? undefined
 						: { Description: description }),

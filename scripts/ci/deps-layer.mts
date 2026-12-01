@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import {
 	access,
+	lstat,
 	readdir,
 	readFile,
 	readlink,
@@ -78,16 +79,46 @@ async function resolveLayerKey(): Promise<string | undefined> {
 	return payloadLayerKey();
 }
 
+async function collapsePackageNodeModules(): Promise<number> {
+	let collapsed = 0;
+	const visit = async (directory: string): Promise<void> => {
+		for (const entry of await readdir(directory, { withFileTypes: true })) {
+			if (!entry.isDirectory()) continue;
+			const path = join(directory, entry.name);
+			if (entry.name === "node_modules") {
+				const metadata = await lstat(path);
+				if (metadata.isSymbolicLink()) continue;
+				const relativePath = relative(root, path);
+				const payloadPath = join(payload, relativePath);
+				if (!(await exists(payloadPath))) continue;
+				const payloadStat = await lstat(payloadPath);
+				if (!payloadStat.isSymbolicLink() && !payloadStat.isDirectory())
+					continue;
+				await rm(path, { recursive: true, force: true });
+				const target = await realpath(payloadPath);
+				await symlink(target, path, "dir");
+				collapsed += 1;
+				continue;
+			}
+			await visit(path);
+		}
+	};
+	await visit(join(root, "packages"));
+	return collapsed;
+}
+
 async function linkPayload(): Promise<void> {
 	const layer = await resolveLayerKey();
 	if (!layer) return;
 	process.env.HOBO_CI_DEPS_LAYER = layer;
+	const collapsed = await collapsePackageNodeModules();
+	if (collapsed > 0) {
+		console.error(
+			`deps layer collapsed ${collapsed} package node_modules director${collapsed === 1 ? "y" : "ies"} to payload symlinks`,
+		);
+	}
 	for (const source of await payloadNodeModules()) {
 		const destination = join(root, relative(payload, source));
-		// A package the layer has and this checkout does not was dropped from
-		// the tree after the layer was built. Its directory is not brought
-		// back: one holding only `node_modules` is a package directory with
-		// none of a package's files, and the layout check fails on it.
 		if (!(await exists(dirname(destination)))) continue;
 		await rm(destination, { recursive: true, force: true });
 		await symlink(source, destination, "dir");
@@ -111,7 +142,6 @@ function miss(reason: string): Match {
 	return { match: false, reason };
 }
 
-// pnpm writes .modules.yaml as pretty-printed JSON.
 const PNPM_VIRTUAL_STORE = /"virtualStoreDir"\s*:\s*"\.pnpm"/;
 
 async function matches(expected: string): Promise<Match> {
@@ -152,7 +182,6 @@ async function matches(expected: string): Promise<Match> {
 	);
 	if (!store.ok) return miss(store.reason);
 	if (!store.value) return miss("virtual-store");
-	// The root manifest declares no workspace dependency; packages do.
 	const workspaceLink = await step(
 		"workspace-link",
 		async () =>
@@ -199,8 +228,6 @@ if (command === "link") {
 	try {
 		expected = await expectedKey();
 	} catch (error) {
-		// A missing importer (sparse S0 used to omit media/package.json) is an
-		// ordinary install fallback. Name the path so the next miss is diagnosable.
 		const detail = error instanceof Error ? error.message : String(error);
 		console.error(`deps layer checkout-key unavailable: ${detail}`);
 	}

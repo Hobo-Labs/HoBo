@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -57,11 +63,20 @@ describe("resolveGitMirrorRoot", () => {
 		);
 	});
 
+	it("creates a preferred root that does not exist yet", () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-root-"));
+		roots.push(root);
+		const mirrorRoot = join(root, "git");
+		expect(
+			resolveGitMirrorRoot(mirrorRoot, join(root, "fallback-unused")),
+		).toBe(mirrorRoot);
+		expect(existsSync(mirrorRoot)).toBe(true);
+		expect(existsSync(join(root, "fallback-unused"))).toBe(false);
+	});
+
 	it("falls back when the preferred root cannot be created", () => {
 		const fallback = mkdtempSync(join(tmpdir(), "hobo-git-mirror-fb-"));
 		roots.push(fallback);
-		// A permission failure is simulated: as root, a read-only parent
-		// directory would not stop mkdir, and this test runs as root in containers.
 		for (const code of ["EACCES", "EPERM", "EROFS"])
 			expect(
 				resolveGitMirrorRoot("/var/lib/hobo-ci/git", fallback, (root) => {
@@ -69,7 +84,6 @@ describe("resolveGitMirrorRoot", () => {
 						throw Object.assign(new Error("denied"), { code });
 				}),
 			).toBe(fallback);
-		// Any other failure is not a reason to fall back.
 		expect(() =>
 			resolveGitMirrorRoot("/var/lib/hobo-ci/git", fallback, () => {
 				throw Object.assign(new Error("full"), { code: "ENOSPC" });
@@ -100,6 +114,25 @@ describe("resolveGitMirrorRoot", () => {
 			if (priorHome === undefined) delete process.env.HOME;
 			else process.env.HOME = priorHome;
 		}
+	});
+});
+
+describe("createBoxGitMirror mirror path", () => {
+	it("reports a miss instead of throwing when the mirror path cannot be created", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-root-"));
+		roots.push(root);
+		const locked = join(root, "locked");
+		mkdirSync(locked);
+		writeFileSync(join(locked, "Hobo-Labs"), "");
+		const mirror = createBoxGitMirror({
+			root: locked,
+			repository: "Hobo-Labs/HoBo",
+			originUrl: join(root, "missing"),
+		});
+		const result = await mirror.ensure("a".repeat(40));
+		expect(result.status).toBe("miss");
+		if (result.status === "miss")
+			expect(result.reason).toMatch(/not writable|not creatable/);
 	});
 });
 
@@ -197,6 +230,132 @@ describe("createBoxGitMirror", () => {
 		const result = await mirror.ensure(first);
 		expect(result).toEqual({ status: "hit", mirror: mirror.path });
 		expect(isCompleteGitMirror(mirror.path)).toBe(true);
+	});
+
+	function missingObjects(mirrorPath: string, sha: string): string[] {
+		return git(mirrorPath, [
+			"rev-list",
+			"--objects",
+			"--no-walk",
+			"--missing=print",
+			sha,
+		])
+			.split("\n")
+			.filter((line) => line.startsWith("?"));
+	}
+
+	function checkoutFromMirrorAlone(
+		root: string,
+		mirrorPath: string,
+		sha: string,
+	): string {
+		git(mirrorPath, [
+			"config",
+			"remote.origin.url",
+			`file://${join(root, "unreachable.git")}`,
+		]);
+		const work = join(root, `work-${sha.slice(0, 8)}`);
+		mkdirSync(work);
+		git(work, ["init", "-b", "main"]);
+		git(work, [
+			"fetch",
+			"--no-tags",
+			"--filter=blob:none",
+			"--depth=1",
+			`file://${mirrorPath}`,
+			sha,
+		]);
+		git(work, ["checkout", "FETCH_HEAD"]);
+		return git(work, ["show", "HEAD:README.md"]);
+	}
+
+	function filteringSource(root: string): CommitSource & { url: string } {
+		const made = commitSource(root);
+		git(made.source, ["config", "uploadpack.allowFilter", "true"]);
+		git(made.source, ["config", "uploadpack.allowAnySHA1InWant", "true"]);
+		return { ...made, url: `file://${made.source}` };
+	}
+
+	it("builds a mirror a job can check out from alone", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-"));
+		roots.push(root);
+		const { url, second } = filteringSource(root);
+		const mirror = createBoxGitMirror({
+			root: join(root, "mirrors"),
+			repository: "Hobo-Labs/HoBo",
+			originUrl: url,
+		});
+		expect(await mirror.ensure(second)).toEqual({
+			status: "hit",
+			mirror: mirror.path,
+		});
+		expect(missingObjects(mirror.path, second)).toEqual([]);
+		expect(checkoutFromMirrorAlone(root, mirror.path, second)).toBe("two");
+	});
+
+	it("completes a blobless mirror made before the backfill fetched anything", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-"));
+		roots.push(root);
+		const { url, second } = filteringSource(root);
+		const mirror = createBoxGitMirror({
+			root: join(root, "mirrors"),
+			repository: "Hobo-Labs/HoBo",
+			originUrl: url,
+		});
+		mkdirSync(join(mirror.path, ".."), { recursive: true });
+		git(root, ["clone", "--bare", "--filter=blob:none", url, mirror.path]);
+		expect(missingObjects(mirror.path, second)).not.toEqual([]);
+
+		expect(await mirror.ensure(second)).toEqual({
+			status: "hit",
+			mirror: mirror.path,
+		});
+		expect(missingObjects(mirror.path, second)).toEqual([]);
+		expect(checkoutFromMirrorAlone(root, mirror.path, second)).toBe("two");
+	});
+
+	it("takes the commit again when a mirror with no promisor marker lacks its files", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-"));
+		roots.push(root);
+		const { url, second } = filteringSource(root);
+		const mirror = createBoxGitMirror({
+			root: join(root, "mirrors"),
+			repository: "Hobo-Labs/HoBo",
+			originUrl: url,
+		});
+		mkdirSync(join(mirror.path, ".."), { recursive: true });
+		git(root, ["clone", "--bare", "--filter=blob:none", url, mirror.path]);
+		git(mirror.path, ["config", "--unset", "remote.origin.promisor"]);
+		git(mirror.path, ["config", "--unset", "remote.origin.partialclonefilter"]);
+		expect(isCompleteGitMirror(mirror.path)).toBe(true);
+		expect(missingObjects(mirror.path, second)).not.toEqual([]);
+
+		expect(await mirror.ensure(second)).toEqual({
+			status: "hit",
+			mirror: mirror.path,
+		});
+		expect(missingObjects(mirror.path, second)).toEqual([]);
+		expect(checkoutFromMirrorAlone(root, mirror.path, second)).toBe("two");
+	});
+
+	it("misses rather than hand a job a mirror it cannot complete", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-git-mirror-"));
+		roots.push(root);
+		const { url, second } = filteringSource(root);
+		const mirror = createBoxGitMirror({
+			root: join(root, "mirrors"),
+			repository: "Hobo-Labs/HoBo",
+			originUrl: url,
+		});
+		mkdirSync(join(mirror.path, ".."), { recursive: true });
+		git(root, ["clone", "--bare", "--filter=blob:none", url, mirror.path]);
+		git(mirror.path, [
+			"config",
+			"remote.origin.url",
+			`file://${join(root, "unreachable.git")}`,
+		]);
+		const result = await mirror.ensure(second);
+		expect(result.status).toBe("miss");
 	});
 
 	it("misses a commit the origin does not have", async () => {

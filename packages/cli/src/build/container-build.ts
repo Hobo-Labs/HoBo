@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { sourceDateEpochToUnixSeconds } from "@hobo/componentize";
 import {
 	isJsonNumber,
 	isJsonObject,
@@ -39,7 +40,6 @@ function invalid(message: string): never {
 	);
 }
 
-/** Read ordinary tar entries without extracting peer-selected paths onto disk. */
 function tarEntries(bytes: Buffer): Map<string, Buffer> {
 	const entries = new Map<string, Buffer>();
 	for (let offset = 0; offset + 512 <= bytes.length; ) {
@@ -81,7 +81,6 @@ function tarEntries(bytes: Buffer): Map<string, Buffer> {
 	return entries;
 }
 
-/** Verify the index, every referenced manifest/config/layer, and their actual bytes. */
 export function validateContainerArchive(bytes: Buffer): void {
 	const files = tarEntries(bytes);
 	function json(content: Buffer | undefined, label: string): JsonObject {
@@ -175,7 +174,6 @@ export function validateContainerArchive(bytes: Buffer): void {
 	if (images === 0) invalid("archive contains no runnable image");
 }
 
-/** Build through the operator's local/self-hosted Docker Buildx or BuildKit daemon. */
 export const buildContainerImage: ContainerBuildFn = async (input) => {
 	const root = resolve(input.projectRoot);
 	const context = resolve(root, input.service.sourceRoot);
@@ -209,14 +207,15 @@ export const buildContainerImage: ContainerBuildFn = async (input) => {
 			"HOBO_BUILD_USAGE",
 			"HOBO_CONTAINER_BUILDER must be docker or buildctl",
 		);
-	const epochSeconds = /^\d+$/u.test(input.sourceDateEpoch)
-		? Number(input.sourceDateEpoch)
-		: Math.floor(Date.parse(input.sourceDateEpoch) / 1000);
-	if (!Number.isSafeInteger(epochSeconds) || epochSeconds < 0)
+	let epochSeconds: string;
+	try {
+		epochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);
+	} catch {
 		throw new BuildError(
 			"HOBO_BUILD_USAGE",
-			"SOURCE_DATE_EPOCH must name nonnegative epoch seconds or an ISO timestamp",
+			"SOURCE_DATE_EPOCH must name supported nonnegative epoch seconds or an unambiguous ISO timestamp",
 		);
+	}
 	const scratch = await mkdtemp(join(tmpdir(), "hobo-container-build-"));
 	try {
 		const archive = join(scratch, "image.tar");

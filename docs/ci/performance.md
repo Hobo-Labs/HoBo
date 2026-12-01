@@ -10,8 +10,7 @@ tags: [hobo, ci, performance]
 Goal: PR, merge-queue and main runs of **HoBo CI Fabric** (`.github/workflows/hobo-ci.yml`) finish in under
 five minutes of wall time. This note records what the data says, what has been changed, and what is still in
 the way. Day-to-day tuning knobs live in [`../maintenance/ci-performance.md`](../maintenance/ci-performance.md);
-the box worker runbook is [`packages/ci/RUNNER-QUEUE.md`](../../packages/ci/RUNNER-QUEUE.md). The plan for
-prebuilt checkout and install layers is [`oci-layer-plan.md`](./oci-layer-plan.md).
+the box worker runbook is [`packages/ci/RUNNER-QUEUE.md`](../../packages/ci/RUNNER-QUEUE.md).
 
 ## Findings
 
@@ -101,7 +100,86 @@ unindexed new finding files as notices.
 - [Finding 88: poll readmit jit churn](./findings/0088-poll-readmit-jit-churn.md)
 - [Finding 89: superseded main push held trunk slots](./findings/0089-superseded-main-push-held-trunk-slots.md)
 - [Finding 90: release ENOSPC byte admission](./findings/0090-release-enospc-byte-admission.md)
+- [Finding 91: release playwright CDN stalls GHCR](./findings/0091-release-playwright-cdn-stalls-ghcr.md)
 - [Finding 92: main plan parallel deps affected shards](./findings/0092-main-plan-parallel-deps-affected-shards.md)
+- [Finding 93: main sub3m plan pickup shards](./findings/0093-main-sub3m-plan-pickup-shards.md)
+- [Finding 94: deps publisher docker headroom](./findings/0094-deps-publisher-docker-headroom.md)
+- [Finding 95: worker custody orphan live shards](./findings/0095-worker-custody-orphan-live-shards.md)
+- [Finding 96: main fabric workspace shard regression](./findings/0096-main-fabric-workspace-shard-regression.md)
+- [Finding 97: ci runner image ghcr materialize](./findings/0097-ci-runner-image-ghcr-materialize.md)
+- [Finding 98: main gate finish checkout guard](./findings/0098-main-gate-finish-checkout-guard.md)
+- [Finding 99: main gate job pickup latency](./findings/0099-main-gate-job-pickup-latency.md)
+- [Finding 100: inode grant idle reconcile](./findings/0100-inode-grant-idle-reconcile.md)
+- [Finding 101: shared box memory stall on shard 1](./findings/0101-shared-box-memory-stall-on-shard-1.md)
+- [Finding 102: dead JIT runner shard two checkout](./findings/0102-dead-jit-runner-shard-two-checkout.md)
+- [Finding 103: offline peer JIT shard two](./findings/0103-offline-peer-jit-shard-two.md)
+- [Finding 104: unlaunched reservation custody](./findings/0104-unlaunched-reservation-custody.md)
+- [Finding 105: per-job workdir inodes](./findings/0105-per-job-workdir-inodes.md)
+- [Finding 106: unlaunched release churn](./findings/0106-unlaunched-release-churn.md)
+- [Finding 107: plan shard fleet pickup](./findings/0107-plan-shard-fleet-pickup.md)
+- [Finding 108: drain stale reservation](./findings/0108-drain-stale-reservation.md)
+- [Finding 109: pr diff base stale event sha](./findings/0109-pr-diff-base-stale-event-sha.md)
+- [Finding 110: a failed Pages deploy was never retried](./findings/0110-a-failed-pages-deploy-was-never-retried.md)
+- [Finding 111: trunk headroom fleet defer](./findings/0111-trunk-headroom-fleet-defer.md)
+- [Finding 112: inbox drain stalls poll tick](./findings/0112-inbox-drain-stalls-poll-tick.md)
+- [Finding 113: main CI starved by cancel-in-progress](./findings/0113-main-ci-starved-by-cancel-in-progress.md)
+- [Finding 114: sigterm drain counted non-job work](./findings/0114-sigterm-drain-counted-non-job-work.md)
+- [Finding 115: held jobs survive cancelled runs](./findings/0115-held-jobs-survive-cancelled-runs.md)
+- [Finding 116: main shard timeout — CPU admission](./findings/0116-main-shard-timeout-cpu-admission.md)
+- [Finding 117: shard limit below the planned shard](./findings/0117-shard-limit-below-the-planned-shard.md)
+- [Finding 118: main shard checkout promisor flake](./findings/0118-main-shard-checkout-promisor-flake.md)
+- [Finding 119: main trunk fleet pickup and admission](./findings/0119-main-trunk-fleet-pickup-and-admission.md)
+- [Finding 120: isolated container workflow timeout floor](./findings/0120-isolated-container-workflow-timeout-floor.md)
+- [Finding 121: release publish stalled push hit job limit](./findings/0121-release-publish-stalled-push-hit-job-limit.md)
+- [Finding 122: CPU admission load double-count](./findings/0122-cpu-admission-load-double-count.md)
+- [Finding 124: admission telemetry memory headroom](./findings/0124-admission-telemetry-memory-headroom.md)
+- [Finding 125: release pages affected build without merge base](./findings/0125-release-pages-affected-build-without-merge-base.md)
+- [Finding 126: release workflow_run trunk admission](./findings/0126-release-workflow-run-trunk-admission.md)
+- [Finding 127: main shard parallel admission](./findings/0127-main-shard-parallel-admission.md)
+- [Finding 128: light trunk plan and immediate fleet pickup for deps](./findings/0128-light-trunk-plan-and-immediate-fleet-pickup-for-deps.md)
+- [Finding 129: cancelled release run still queued publish legs](./findings/0129-cancelled-release-run-still-queued-publish-legs.md)
+- [Finding 130: release OCI matrix legs missed main-train trunk admission](./findings/0130-release-oci-matrix-legs-missed-main-train-trunk-admission.md)
+- [Finding 131: main shard trunk slot ceiling ignored parallel launch capacity](./findings/0131-main-shard-trunk-slot-ceiling-ignored-parallel-launch-capacity.md)
+- [Finding 132: main gate finish immediate fleet pickup](./findings/0132-main-gate-finish-immediate-fleet-pickup.md)
+- [Finding 133: route job GitHub-hosted start latency](./findings/0133-route-job-github-hosted-start-latency.md)
+- [Finding 134: main trunk pickup delay after route](./findings/0134-main-trunk-pickup-delay-after-route.md)
+- [Finding 135: main gate and shard job wall profiling](./findings/0135-main-gate-and-shard-job-wall-profiling.md)
+- [Finding 137: main gate plan preflight mise](./findings/0137-main-gate-plan-preflight-mise.md)
+- [Finding 138: release attest missing digest after cancel](./findings/0138-release-attest-missing-digest-after-cancel.md)
+- [Finding 139: main gate finish empty shard matrix](./findings/0139-main-gate-finish-empty-shard-matrix.md)
+- [Finding 140: main shard tsc codegen memory contention](./findings/0140-main-shard-tsc-codegen-memory-contention.md)
+- [Finding 141: release digest read the local name](./findings/0141-release-digest-read-the-local-name.md)
+- [Finding 142: box admission counted neither promised memory nor lasting headroom](./findings/0142-box-admission-counted-neither-promised-memory-nor-lasting-headroom.md)
+- [Finding 143: release publish needed buildx the runners lack](./findings/0143-release-publish-needed-buildx-the-runners-lack.md)
+- [Finding 144: no pull-request job ran the scripts lane](./findings/0144-no-pull-request-job-ran-the-scripts-lane.md)
+- [Finding 145: fleet verdict channel operating record](./findings/0145-fleet-verdict-channel-operating-record.md)
+- [Finding 146: route job read a capacity record no worker wrote](./findings/0146-route-job-read-a-capacity-record-no-worker-wrote.md)
+- [Finding 147: merge queue shard timed out a one-second test on a stalled box](./findings/0147-merge-queue-shard-timed-out-a-one-second-test-on-a-stalled-box.md)
+- [Finding 148: jit runner cross job custody kill](./findings/0148-jit-runner-cross-job-custody-kill.md)
+- [Finding 149: routing slip facts, main on the queue rule, hosted relay down, box on c7ec8d449](./findings/0149-routing-slip-facts-main-on-the-queue-rule-hosted-relay-down-box-on-c7ec8d449.md)
+- [Finding 151: deps image builds take a storage grant on an idle box](./findings/0151-deps-image-builds-take-a-storage-grant-on-an-idle-box.md)
+- [Finding 152: two-second job poll and hard-linked deps staging](./findings/0152-two-second-job-poll-and-hard-linked-deps-staging.md)
+- [Finding 153: deps build window, release-image GC, and leaner release contexts](./findings/0153-deps-build-window-release-image-gc-and-leaner-release-contexts.md)
+- [Finding 154: main waited for runners between jobs](./findings/0154-main-waited-for-runners-between-jobs.md)
+- [Finding 155: merge queue vitest file shards and release integration lane](./findings/0155-merge-queue-vitest-file-shards-and-release-integration-lane.md)
+- [Finding 156: merge queue tree reuse](./findings/0156-merge-queue-tree-reuse.md)
+- [Finding 157: release publish critical path](./findings/0157-release-publish-critical-path.md)
+- [Finding 158: private 1Password owner channels built, not proven](./findings/0158-private-1password-owner-channels-built-not-proven.md)
+- [Finding 159: preflight downloaded tools the job never ran](./findings/0159-preflight-downloaded-tools-the-job-never-ran.md)
+- [Finding 160: ARC pods installed from a cold store every job](./findings/0160-arc-pods-installed-from-a-cold-store-every-job.md)
+- [Finding 161: every job rebuilt a pull request's runner image](./findings/0161-every-job-rebuilt-a-pull-requests-runner-image.md)
+- [Finding 162: merge-queue shards rebuilt every package one at a time](./findings/0162-merge-queue-shards-rebuilt-every-package-one-at-a-time.md)
+- [Finding 163: merge groups retested what the pull request run proved](./findings/0163-merge-groups-retested-what-the-pull-request-run-proved.md)
+- [Finding 164: the App credentials workflow failed before any job started](./findings/0164-the-app-credentials-workflow-failed-before-any-job-started.md)
+- [Finding 165: release jobs never reused the runner's deps layer](./findings/0165-release-jobs-never-reused-the-runners-deps-layer.md)
+- [Finding 166: scripts tests waited for a separate build job](./findings/0166-scripts-tests-waited-for-a-separate-build-job.md)
+- [Finding 167: PR batches diverted to a cold trunk pool](./findings/0167-pr-batches-diverted-to-a-cold-trunk-pool.md)
+- [Finding 168: a lockfile change rebuilt every package](./findings/0168-a-lockfile-change-rebuilt-every-package.md)
+- [Finding 169: state-machine verification ran on every change](./findings/0169-state-machine-verification-ran-on-every-change.md)
+- [Finding 171: release rebuilt tested images and waited on runner capacity](./findings/0171-release-rebuilt-tested-images-and-waited-on-runner-capacity.md)
+- [Finding 172: the merge queue route job waited on the trunk it routes around](./findings/0172-the-merge-queue-route-job-waited-on-the-trunk-it-routes-around.md)
+- [Finding 173: merge-group scripts tests queued on one Agent37 box](./findings/0173-merge-group-scripts-tests-queued-on-one-agent37-box.md)
+- [Finding 174: evicted merge groups held the trunk runners](./findings/0174-evicted-merge-groups-held-the-trunk-runners.md)
 <!-- findings-index:end -->
 
 ## Data
@@ -172,6 +250,10 @@ of two or three runs at once, queueing still pushes it past five. In order of ex
    two handoffs per run, but each is a required check by name, so that needs the ruleset changed with it.
    Not done here. On trunk runs, the secret scan runs inside Main full gate in parallel with its checks,
    so a main push needs one fewer slot. Pull requests keep the separate required "Secret scan" job.
+   The range scan's blob prefetch asks the promisor remote for every blob in the range in one
+   `git fetch --stdin` request and then checks them locally. Lazy fetching one blob at a time against
+   the thousand-odd refs of a full checkout took longer than its 90-second limit on every main push
+   from 2026-11-29 07:32 until this change; the batch fetch takes about two seconds for 6,871 blobs.
 
 Risk to keep in mind: the box's pnpm store is a read-write host mount shared by every job, fork PRs
 included (`forkPullRequestEnvironment: ci`). pnpm verifies tarball integrity against the lockfile on fetch,

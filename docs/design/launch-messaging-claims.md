@@ -26,7 +26,7 @@ Source issue: HOBO-458.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-site-demo-alpha-evidence-contract`](../../src/draft/exp-proofs/cx/launch-site-demo-alpha-evidence-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-458-launch-site-demo-alpha-evidence`](./proofs/hobo-458-launch-site-demo-alpha-evidence/README.md).
+[`proofs/hobo-458-launch-site-demo-alpha-evidence`](https://linear.app/quickdeploy-ai/document/hobo-458-launch-site-demo-alpha-evidence-proof-archived-4e32cfcc1a43).
 
 The M1 dogfood/alpha gate accepts the launch-site, messaging, and demo-asset evidence map without
 building the launch site. The gate records owner-mapped evidence, blockers, accepted risks, release
@@ -57,7 +57,7 @@ cutline dependencies, follow-up rules, and parent-initiative status behavior.
 | Claim | State | Evidence owner | Evidence source | Risk | Disposition |
 |---|---|---|---|---|---|
 | HoBo is an AI-native meta-cloud that maps one app description onto provider-owned infrastructure through cloud-agnostic ports. | `implemented` | V1 Release Program & Cutline | [`v1-cutline-contract`](../../src/draft/technical-proofs/v1-cutline-contract/README.md) | Medium | Candidate with M1 dogfood/alpha cutline evidence; beta/GA evidence still required before broader operational claims. |
-| Launch demos can use accepted example-app proof modes to separate live behavior from reference or simulated evidence. | `simulated-reference` | Example Apps | [example-apps.md#M0 Acceptance Record](./example-apps.md#m0-acceptance-record) | Medium | Candidate with proof-mode label. |
+| Launch demos can use accepted example-app proof modes to separate live behavior from reference or simulated evidence. | `simulated-reference` | Example Apps | [example-apps.md#M0 Acceptance Record](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9#m0-acceptance-record) | Medium | Candidate with proof-mode label. |
 | Dogfood and beta operations evidence can support private-beta messaging before broader GA operational claims are made. | `beta-only` | V1 Dogfood Yard & Hosted Operations | HOBO-403 | High | Follow-up before public use. |
 | Customer-facing release notes will distinguish supported install paths, upgrade guidance, known limitations, and support contacts. | `future-roadmap` | V1 Release Notes & Upgrade Guide | [known-limitations-register.md](./known-limitations-register.md) | Medium | Follow-up before launch publication; scope-out claims must pass the known-limitation guard. |
 | Built-in operator agents are part of the product story, but launch wording must stay tied to current Crew design and proof evidence. | `future-roadmap` | Operators/SRE | [operators-sre.md#PLAN-40](./operators-sre.md#plan-40) | High | Scope out until proof evidence exists. |
@@ -83,7 +83,7 @@ cutline dependencies, follow-up rules, and parent-initiative status behavior.
 ## Authoritative Dependencies
 
 - [vision.md#plan-17](./vision.md#plan-17) defines competitive positioning and scope honesty.
-- [example-apps.md](./example-apps.md) defines proof modes launch demos can consume.
+- [example-apps.md](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9) defines proof modes launch demos can consume.
 - [developer-experience.md#plan-07](./developer-experience.md#plan-07) owns CLI/demo command surfaces.
 - [operators-sre.md#plan-40](./operators-sre.md#plan-40) owns Crew/operator-agent claims.
 - [ADR-0064](./adr/07-portability-extensibility.md#adr-0064) keeps monetization and business
@@ -104,7 +104,7 @@ cutline dependencies, follow-up rules, and parent-initiative status behavior.
 HOBO-465 adds the M2 private beta gate for this project. The executable proof lives in
 [`src/draft/exp-proofs/cx/launch-site-private-beta-evidence-contract`](../../src/draft/exp-proofs/cx/launch-site-private-beta-evidence-contract/README.md),
 with branch evidence summarized in
-[`proofs/hobo-465-launch-site-private-beta`](./proofs/hobo-465-launch-site-private-beta/README.md).
+[`proofs/hobo-465-launch-site-private-beta`](https://linear.app/quickdeploy-ai/document/hobo-465-launch-site-private-beta-evidence-proof-archived-fb00a6f60165).
 
 Private beta launch messaging may consume the claim register and golden-path demo records only when
 required evidence has owners, accepted sources, demo asset refresh triggers, blockers, accepted
@@ -118,7 +118,7 @@ HOBO-472 records the M3 release-candidate evidence gate for launch site, messagi
 assets. The executable proof lives in
 [`src/draft/exp-proofs/cx/launch-site-release-candidate-evidence-contract`](../../src/draft/exp-proofs/cx/launch-site-release-candidate-evidence-contract/README.md),
 with branch evidence summarized in
-[`proofs/hobo-472-launch-site-release-candidate`](./proofs/hobo-472-launch-site-release-candidate/index.md).
+[`proofs/hobo-472-launch-site-release-candidate`](https://linear.app/quickdeploy-ai/document/hobo-472-launch-site-release-candidate-evidence-archived-c3663f1bcc27).
 
 The release-candidate gate may draft launch-site and demo messaging only when owner-mapped
 evidence, blocker dispositions, accepted risks, release-cutline dependencies, missing-evidence
@@ -142,7 +142,7 @@ release-candidate evidence into GA/public launch claims.
 HOBO-479 adds the M4 GA handoff gate for this project. The executable proof lives in
 [`src/draft/exp-proofs/cx/launch-site-ga-handoff-evidence-contract`](../../src/draft/exp-proofs/cx/launch-site-ga-handoff-evidence-contract/README.md),
 with branch evidence summarized in
-[`proofs/hobo-479-launch-site-ga-handoff`](./proofs/hobo-479-launch-site-ga-handoff/index.md).
+[`proofs/hobo-479-launch-site-ga-handoff`](https://linear.app/quickdeploy-ai/document/hobo-479-launch-site-ga-handoff-evidence-archived-3fe1b5fae0df).
 
 GA launch messaging may consume the claim register, golden-path demo record, private-beta launch-site
 evidence, GA asset-manifest handoff, release cutline, release notes, support, legal/privacy, and

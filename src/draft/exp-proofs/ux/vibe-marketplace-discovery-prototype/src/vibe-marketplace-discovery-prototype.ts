@@ -124,7 +124,7 @@ export type MarketplaceDiscoveryPrototype = {
   readonly issue: "HOBO-562";
   readonly phase: "M2";
   readonly targetPackage: "src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype";
-  readonly proofNote: "docs/design/proofs/vibe-marketplace-discovery-prototype/README.md";
+  readonly proofNote: "https://linear.app/quickdeploy-ai/document/hobo-562-vibe-marketplace-discovery-prototype-proof-archived-abac9a541f32";
   readonly designRefs: readonly string[];
   readonly sourceIssues: readonly MarketplaceDiscoverySourceIssue[];
   readonly catalog: readonly MarketplaceDiscoveryCatalogFixture[];
@@ -162,14 +162,14 @@ export const MARKETPLACE_DISCOVERY_PROTOTYPE: MarketplaceDiscoveryPrototype = {
   issue: "HOBO-562",
   phase: "M2",
   targetPackage: "src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype",
-  proofNote: "docs/design/proofs/vibe-marketplace-discovery-prototype/README.md",
+  proofNote: "https://linear.app/quickdeploy-ai/document/hobo-562-vibe-marketplace-discovery-prototype-proof-archived-abac9a541f32",
   designRefs: [
     "docs/design/marketplace-ux.md",
     "docs/design/org-catalogs.md",
     "docs/design/capability-review-approval.md",
     "docs/design/marketplace-publisher-trust-evidence.md",
     "docs/design/support-workflow.md",
-    "docs/design/proofs/vibe-marketplace-installability-mockups/README.md",
+    "https://linear.app/quickdeploy-ai/document/hobo-546-vibe-marketplace-installability-mockups-proof-archived-051fb04f0b9d",
     "docs/design/proofs/vibe-marketplace-trust-copy-states/README.md",
     "docs/design/proofs/resource-lifecycle-quickstart-examples/README.md",
   ],
@@ -177,7 +177,7 @@ export const MARKETPLACE_DISCOVERY_PROTOTYPE: MarketplaceDiscoveryPrototype = {
     {
       issue: "HOBO-546",
       packagePath: "src/draft/exp-proofs/ux/vibe-marketplace-installability-mockups",
-      proofPath: "docs/design/proofs/vibe-marketplace-installability-mockups/README.md",
+      proofPath: "https://linear.app/quickdeploy-ai/document/hobo-546-vibe-marketplace-installability-mockups-proof-archived-051fb04f0b9d",
     },
     {
       issue: "HOBO-547",
@@ -455,7 +455,7 @@ export function validateMarketplaceDiscoveryPrototype(
   if (prototype.targetPackage !== "src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype") {
     errors.push({ code: "wrong-package", message: "target package drifted" });
   }
-  if (prototype.proofNote !== "docs/design/proofs/vibe-marketplace-discovery-prototype/README.md") {
+  if (prototype.proofNote !== "https://linear.app/quickdeploy-ai/document/hobo-562-vibe-marketplace-discovery-prototype-proof-archived-abac9a541f32") {
     errors.push({ code: "wrong-proof-note", message: "target proof note drifted" });
   }
 

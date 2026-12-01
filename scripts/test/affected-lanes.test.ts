@@ -265,6 +265,77 @@ describe("affected-lanes", () => {
 		assert.equal(lanesWithRoots(["turbo.json"], files).mode, "all");
 	});
 
+	it("selects only the package a turbo.json package task names", () => {
+		const files = {
+			"turbo.json": {
+				base: JSON.stringify({
+					tasks: {
+						build: { dependsOn: ["^build"] },
+						"//#test:unit:root:0": { inputs: ["old"] },
+					},
+				}),
+				head: JSON.stringify({
+					tasks: {
+						build: { dependsOn: ["^build"] },
+						"//#test:unit:root:0": { inputs: ["new"] },
+						"@hobo/hobo#build": {
+							dependsOn: ["^build", "@hobo/adapter-hono#build"],
+						},
+					},
+				}),
+			},
+		};
+		assert.deepEqual(lanesWithRoots(["turbo.json"], files), {
+			mode: "filtered",
+			filters: ["--filter=./packages/hobo"],
+		});
+		assert.deepEqual(
+			lanesWithRoots(["turbo.json", "packages/cli/src/a.ts"], files),
+			{
+				mode: "filtered",
+				filters: ["--filter=./packages/cli", "--filter=./packages/hobo"],
+			},
+		);
+		assert.deepEqual(
+			mainGateScope(["turbo.json"], present, rootReader(files)),
+			{ mode: "affected" },
+		);
+	});
+
+	it("still widens when a shared turbo task changes beside a package task", () => {
+		const files = {
+			"turbo.json": {
+				base: JSON.stringify({ tasks: { test: { inputs: ["old"] } } }),
+				head: JSON.stringify({
+					tasks: {
+						test: { inputs: ["new"] },
+						"@hobo/hobo#build": { dependsOn: ["^build"] },
+					},
+				}),
+			},
+		};
+		assert.deepEqual(lanesWithRoots(["turbo.json"], files), {
+			mode: "all",
+			reason: "workspace-wide input changed: turbo.json",
+		});
+	});
+
+	it("runs everything when a turbo.json package task names an unknown package", () => {
+		const files = {
+			"turbo.json": {
+				base: JSON.stringify({ tasks: {} }),
+				head: JSON.stringify({
+					tasks: { "@hobo/not-a-workspace-package#build": { outputs: [] } },
+				}),
+			},
+		};
+		assert.deepEqual(lanesWithRoots(["turbo.json"], files), {
+			mode: "all",
+			reason:
+				"turbo.json task names a package outside the workspace: @hobo/not-a-workspace-package",
+		});
+	});
+
 	it("runs everything for missing or unparsable root versions", () => {
 		const cases: Readonly<Record<string, RootVersions>>[] = [
 			{ "package.json": { head: JSON.stringify({ scripts: {} }) } },
@@ -399,7 +470,7 @@ describe("main-gate scope", () => {
 		const TOML = [
 			"[tools]",
 			'cue = "0.14.0"',
-			'gitleaks = "8.22.1"',
+			'betterleaks = "1.10.1"',
 			'node = "24"',
 			'pnpm = "10.33.4"',
 			'shellcheck = "0.10.0"',
@@ -445,9 +516,9 @@ describe("main-gate scope", () => {
 				mode: "filtered",
 				filters: ["--filter=./packages/ci"],
 			});
-			// Bumping or dropping one is the same kind of edit.
 			assert.equal(
-				lanes(TOML.replace('gitleaks = "8.22.1"', 'gitleaks = "8.23.0"')).mode,
+				lanes(TOML.replace('betterleaks = "1.10.1"', 'betterleaks = "1.11.0"'))
+					.mode,
 				"skip",
 			);
 			assert.equal(
@@ -475,7 +546,6 @@ describe("main-gate scope", () => {
 				lanes(withSyft.replace('HOBO_MISE = "1"', 'HOBO_MISE = "0"')).mode,
 				"all",
 			);
-			// A CI-only name outside [tools] is not a pin.
 			assert.equal(lanes(`${TOML}\n[env]\nsyft = "1"\n`).mode, "all");
 			assert.equal(
 				lanesWithRoots(["mise.toml"], {
@@ -505,7 +575,6 @@ describe("main-gate scope", () => {
 				scope(LOCK.replace("sha256:aaaa", "sha256:cccc")),
 				"repo-wide",
 			);
-			// The lock is CI-only but the manifest moved a real tool.
 			assert.equal(
 				scope(LOCK, TOML.replace('node = "24"', 'node = "26"')),
 				"repo-wide",
@@ -519,19 +588,16 @@ describe("main-gate scope", () => {
 					present,
 					rootReader({ "mise.lock": { base, head } }),
 				).mode;
-			// The node block follows syft's; its header carries a comment.
 			const commented = `${SYFT_LOCK}\n${LOCK.replace("[[tools.node]]", "[[tools.node]] # pinned")}`;
 			assert.equal(
 				scope(commented, commented.replace("24.22.2", "24.23.0")),
 				"repo-wide",
 			);
-			// `syft.plugin` is another tool, not syft.
 			const plugin = `${LOCK}\n[[tools."syft.plugin"]]\nversion = "1"\n`;
 			assert.equal(
 				scope(plugin, plugin.replace('version = "1"', 'version = "2"')),
 				"repo-wide",
 			);
-			// [tools] ends at `[env] # shell`: the key below it is an env var.
 			const env = `${TOML.replace("[env]", "[env] # shell")}syft = "1"\n`;
 			assert.equal(
 				lanesWithRoots(["mise.toml"], {

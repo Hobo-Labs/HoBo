@@ -9,7 +9,7 @@ tags: [hobo, design]
 
 This capability doc covers three planes — contracts (the `can-deploy` gate), the policy plane (decisions, obligations & gates), and feature flags & progressive delivery.
 
-### Effects on contracts + visible resiliency ([ADR-0136](./adr/03-data-plane-effects-resiliency.md))
+### Effects on contracts + visible resiliency ([ADR-0136](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/adr/03-data-plane-effects-resiliency.md))
 
 Boundary contracts may declare an optional **EffectSpec** (Verse-inspired purity
 lattice + domain I/O effects) and an optional **ResilienceProfile** (secondary
@@ -18,7 +18,7 @@ make pure isolation testing and domain-effect mocks machine-driven; effect
 widening participates in `checkCompatibility` / can-deploy. Resiliency stays
 secondary — visible in Gatekeeper reasons, CLI describe, MCP export, and events —
 and never becomes a primary control-plane noun. Application of retry schedules
-must obey [`dx-sdk-resilience-semantics.md`](./dx-sdk-resilience-semantics.md)
+must obey [`dx-sdk-resilience-semantics.md`](https://linear.app/quickdeploy-ai/document/dx-sdk-resilience-semantics-archived-112e69714185)
 (never retry `policy.Decided` deny or terminal failures; inspection is
 replay-derived). Package surface: `@hobo/contracts` + effect-aware
 `@hobo/contract-harness`.
@@ -237,6 +237,12 @@ The concrete enumeration behind [ADR-0074](./adr/02-identity-security.md#adr-007
 
 #### Decisions are events
 Every `policy.Decided` (effect + evidence + obligations), `policy.ViolationDetected`, `policy.WaiverRequested/Approved`, and obligation lifecycle is an event ([Plan 11](./data-plane.md#plan-11)) → a replayable, auditable answer to "*why was this allowed/blocked, under which pack version?*". The Gatekeeper (above) composes the policy decision with contracts + evals + conformance + cost into one `hobo verify` result.
+
+#### HoBo.CD: delivery actions, shadow decisions and posture ([ADR-0182](./adr/01-architecture-core.md#adr-0182))
+- **Delivery actions are governed.** Every mutating HoBo.CD action (`CdAction`) is authorized against a policy pack and recorded: promotion, rollback, approvals, window overrides, the two enrollment grants (`reconciler.approve-key`, `reconciler.accept`), Camp sets, Placements and score reports, taints, fan-out halt/resume/rollback, failover approval, rebalance, posture enforcement and Rail promotion. Agent principals are proposal-only unless granted ([ADR-0094](./adr/02-identity-security.md#adr-0094)).
+- **Shadow decisions.** When a Camp has a candidate Rail bound in `INFORM` mode, the gate evaluates every Delta under **both** the enforced Rail and the candidate. The enforced Rail alone decides; the candidate's result is recorded as `policy.ShadowDecided`, marked as a divergence when the two effects differ. An `INFORM` pipeline node qualifies only when divergences and the noncompliant ratio stay within its `VerificationSpec` (by default no divergences and at most 2% noncompliant over 24 h), and a Rail can reach `ENFORCE` only after that. A Rail meant to block something declares its expected divergence, so the impact is acknowledged up front.
+- **Posture** extends the `observe` and `repair` phases (above) to running targets: `observe` rules are evaluated continuously from reconciler observations, and `repair` acts only through a gated repair Delta ([governance-planes.md](./governance-planes.md)).
+- **Obligations still reshape rollouts.** "Allow but require canary" is lowered onto the best traffic capability each Camp has; if none can realize it, the promotion is refused with `progressive-unsupported`, never silently downgraded.
 
 ### The Harness — progressive delivery (flags · delivery · experiment)
 

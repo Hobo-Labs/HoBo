@@ -55,8 +55,7 @@ export {
 	ExtensionRegistryError,
 	parseExtensionPointId,
 } from "./extension-registry.js";
-// The JSON view `diagnosticJson` returns and every parse boundary accepts: a
-// package exporting those cannot keep the name of their type to itself.
+export { ImmutableJournalError } from "./immutable-journal-error.js";
 export type { JsonObject, JsonValue } from "./json.js";
 export type {
 	CapabilityManifestBundle,
@@ -97,6 +96,8 @@ export type {
 	ActorLease,
 	ActorLeaseHost,
 	ActorStateHandle,
+	AsyncActorLease,
+	AsyncActorLeaseHost,
 	FoldEvent,
 } from "./ports/actor-host.js";
 export {
@@ -365,6 +366,94 @@ export type {
 	PublicDnsConfig,
 	PublicDnsManager,
 } from "./ports/dns.js";
+export {
+	createDurableLifecycleGate,
+	type DurableLifecycleGate,
+	type DurableLifecycleGateOptions,
+	type DurableLifecycleGateScope,
+	type DurableLifecycleGateStatus,
+	type DurableLifecyclePhase,
+	type LifecycleParticipantKind,
+} from "./ports/durable-lifecycle-gate.js";
+export type {
+	DurableMessaging,
+	DurableMessagingAckReceipt,
+	DurableMessagingAttribute,
+	DurableMessagingCompactionReceipt,
+	DurableMessagingDeadLetter,
+	DurableMessagingDeadLetterCause,
+	DurableMessagingDelivery,
+	DurableMessagingEvent,
+	DurableMessagingLimits,
+	DurableMessagingMessage,
+	DurableMessagingNackReceipt,
+	DurableMessagingOperation,
+	DurableMessagingOutcome,
+	DurableMessagingPublishReceipt,
+	DurableMessagingRejectionCode,
+	DurableMessagingSubscription,
+	DurableMessagingSubscriptionReceipt,
+} from "./ports/durable-messaging.js";
+export {
+	DURABLE_MESSAGING_CONTRACT,
+	DURABLE_MESSAGING_LIMITS,
+	DURABLE_MESSAGING_WIT_INTERFACE,
+	durableMessagingOperation,
+	parseDurableMessagingLeaseId,
+	parseDurableMessagingOperation,
+} from "./ports/durable-messaging.js";
+export type {
+	DurableQueue,
+	DurableQueueDelivery,
+	DurableQueueEnqueueReceipt,
+	DurableQueueLimits,
+	DurableQueueMessage,
+	DurableQueueOperation,
+	DurableQueueOutcome,
+	DurableQueueRejectionCode,
+	DurableQueueSettlement,
+} from "./ports/durable-queue.js";
+export {
+	DURABLE_QUEUE_CONTRACT,
+	DURABLE_QUEUE_MAX_LIMITS,
+	DURABLE_QUEUE_WIT_INTERFACE,
+	durableQueueOperation,
+	parseDurableQueueLimits,
+	parseDurableQueueOperation,
+} from "./ports/durable-queue.js";
+export type {
+	EphemeralEntry,
+	EphemeralKey,
+	EphemeralLockLease,
+	EphemeralRing,
+	EphemeralRingEntry,
+	EphemeralRingOptions,
+	EphemeralRingRead,
+	EphemeralStateOperation,
+	EphemeralStatePort,
+	EphemeralTtlMs,
+	EphemeralVersion,
+	EphemeralWrite,
+	IncrementTtlMode,
+} from "./ports/ephemeral-state.js";
+export {
+	acquireEphemeralLock,
+	createEphemeralRing,
+	EPHEMERAL_RING_MAX_CAPACITY,
+	EPHEMERAL_STATE_COMMAND_COST,
+	EPHEMERAL_STATE_MAX_KEY_LENGTH,
+	EPHEMERAL_STATE_MAX_TTL_MS,
+	EPHEMERAL_STATE_MAX_VERSION_LENGTH,
+	EPHEMERAL_STATE_PORT_CONTRACT_VERSION,
+	EphemeralRingError,
+	EphemeralStateParseError,
+	parseEphemeralKey,
+	parseEphemeralTtlMs,
+	parseEphemeralVersion,
+	parseIncrementBy,
+	releaseEphemeralLock,
+	renewEphemeralLock,
+} from "./ports/ephemeral-state.js";
 export type {
 	ActorSignalEffectInput,
 	AppendOptions,
@@ -394,6 +483,7 @@ export type {
 	ReadAllOptions,
 	ResetCheckpointOptions,
 	SnapshotRecord,
+	SnapshotWriteOptions,
 	StreamFilter,
 	StreamHead,
 	Subscription,
@@ -426,6 +516,12 @@ export {
 	UnsupportedSchemaVersionError,
 } from "./ports/eventstore.js";
 export { createBoundedFetchTransport } from "./ports/fetch-http-transport.js";
+export {
+	GITHUB_APP_CREDENTIAL_SCHEME,
+	type GithubAppRepository,
+	githubAppInstallationRef,
+	parseGithubAppInstallationRef,
+} from "./ports/github-app-credential.js";
 export type {
 	HttpTransport,
 	TransportGuardErrorCode,
@@ -484,14 +580,16 @@ export type {
 	TopicSpec,
 } from "./ports/messaging.js";
 export {
+	assertDeadLetterSupported,
 	assertDeliverySupported,
 	createInMemoryMessaging,
 	createPublishResult,
 	MESSAGING_PORT_CONTRACT_VERSION,
-	MESSAGING_WIT_INTERFACE,
 	MessagingCapabilityError,
 	MessagingDeliveryError,
+	MessagingDeliveryExhaustedError,
 	MessagingParseError,
+	MessagingSettlementCommittedError,
 	PORTABLE_MESSAGING_CAPABILITIES,
 	parseActorPlacementMode,
 	parseConsumerGroupId,
@@ -506,6 +604,15 @@ export {
 	tenantScopedConsumerGroup,
 	tenantScopedTopicName,
 } from "./ports/messaging.js";
+export type { MessagingSettlementOperation } from "./ports/messaging-settlement.js";
+export {
+	createMessagingSettlementTracker,
+	MESSAGING_SETTLEMENT_ID_LIMIT,
+	MESSAGING_SETTLEMENT_LIMIT,
+	MESSAGING_SETTLEMENT_TIMEOUT_MS,
+	MessagingSettlementPendingError,
+	MessagingSettlementUnknownError,
+} from "./ports/messaging-settlement.js";
 export type {
 	MeteringBus,
 	MeteringSink,
@@ -513,6 +620,15 @@ export type {
 	UsageEventType,
 } from "./ports/metering.js";
 export { createMeteringBus, createUsageEvent } from "./ports/metering.js";
+export {
+	NOTIFICATION_CONTRACT,
+	NOTIFICATION_MAX_BODY_BYTES,
+	NOTIFICATION_MAX_SUBJECT_BYTES,
+	type NotificationOutcome,
+	type NotificationPort,
+	type NotificationRequest,
+	parseNotificationRequest,
+} from "./ports/notification.js";
 export type {
 	OfferingFidelity,
 	OfferingNegotiation,
@@ -627,6 +743,7 @@ export {
 	type ResourceMutationJournal,
 	type ResourceMutationJournalEntry,
 	ResourceMutationJournalEntrySchema,
+	ResourceMutationNotSentError,
 } from "./ports/resource-lifecycle.js";
 export type {
 	ResolvedResourceRef,
@@ -885,6 +1002,11 @@ export {
 	TrainingEngineParseError,
 	TrajectoryRewardSchema,
 } from "./ports/training-engine.js";
+export {
+	createTrustedVault,
+	TRUSTED_VAULT_DEFAULT_TTL_MS,
+	type TrustedVault,
+} from "./ports/trusted-vault.js";
 export type {
 	ComponentRegistration,
 	EstablishedLink,

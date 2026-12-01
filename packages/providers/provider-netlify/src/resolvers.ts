@@ -16,6 +16,10 @@ import {
 } from "@hobo/core";
 import { NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID } from "./definitions.js";
 import {
+	instrumentResolvers,
+	type ResolverTelemetryOptions,
+} from "./delivery-coverage.js";
+import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
@@ -24,7 +28,6 @@ import {
 	parseJsonValue,
 } from "./json.js";
 
-// public-contract: immutable static deployments are separate from the owning site.
 export const NETLIFY_STATIC_DEPLOY_PRODUCT_ID = "netlify.static-deploy/v1";
 export const NETLIFY_RESOLVED_PRODUCT_IDS = Object.freeze([
 	NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID,
@@ -800,6 +803,15 @@ export function netlifyResolvers(
 	]);
 }
 
-export function netlifyResolverRegistry(options: NetlifyResolverOptions) {
-	return createResolverRegistry(netlifyResolvers(options));
+/**
+ * The Netlify resolvers behind core's registry lookup. With `metrics` and an
+ * injected `nowMs`, every call emits `hobo.cd.resolver.operations` and
+ * `hobo.cd.resolver.duration`.
+ */
+export function netlifyResolverRegistry(
+	options: NetlifyResolverOptions & ResolverTelemetryOptions,
+) {
+	return createResolverRegistry(
+		instrumentResolvers(netlifyResolvers(options), options),
+	);
 }

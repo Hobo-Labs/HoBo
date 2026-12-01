@@ -8,10 +8,10 @@ import {
 	type ResourcePlan,
 	realizeHelloBindle,
 	realizeResourcePlan,
+	realizeResourcePlans,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
 
-// Golden per-port ResourcePlans -> expected Cloudflare resource class.
 const GOLDEN: Array<{ port: string; name: string; resourceClass: string }> = [
 	{ port: "compute", name: "web", resourceClass: "cloudflare:workers-script" },
 	{ port: "kv", name: "sessions", resourceClass: "cloudflare:kv-namespace" },
@@ -34,8 +34,6 @@ describe("realize() emits a valid IacProgram per initial port", () => {
 			};
 			const { iac } = provider.realize(plan);
 
-			// LOCAL copy of the iac-pulumi shape accepts it (see also the real
-			// @hobo/iac-pulumi composition test).
 			assert.doesNotThrow(() => assertLocalIacProgram(iac));
 			assert.equal(iac.apiVersion, "hobo.iac-program/v1");
 			assert.equal(iac.kind, "iac-program");
@@ -101,7 +99,6 @@ describe("hello-bindle realizes end-to-end", () => {
 				["sessions", "cloudflare:kv-namespace"],
 			],
 		);
-		// Worker binds to assets + sessions via ${resources.*.outputs.binding}.
 		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 		const bindings = iac.resources[0]?.inputs.bindings as Array<{
 			ref: string;
@@ -109,9 +106,6 @@ describe("hello-bindle realizes end-to-end", () => {
 		assert.deepEqual(
 			bindings.map((bind) => bind.ref),
 			[
-				// Not template literals: these are the literal output-reference strings
-				// the IaC program emits (`resources.<name>.outputs.<output>`), which is
-				// exactly what this assertion pins.
 				// biome-ignore-start lint/suspicious/noTemplateCurlyInString: literal IaC output refs
 				"${resources.assets.outputs.binding}",
 				"${resources.sessions.outputs.binding}",
@@ -119,5 +113,54 @@ describe("hello-bindle realizes end-to-end", () => {
 			],
 		);
 		assert.equal(build?.artifacts[0]?.id, "hello-bindle-wasm");
+	});
+});
+
+describe("bindings say what they point at", () => {
+	it("does not label a different provider's compute resource as a Cloudflare Worker", () => {
+		const { iac } = realizeResourcePlans([
+			{ name: "foreign", port: "compute", provider: "vercel" },
+			{
+				name: "repair",
+				port: "schedule",
+				provider: "cloudflare",
+				deps: ["foreign"],
+			},
+		]);
+		const repair = iac.resources.find((resource) => resource.name === "repair");
+		assert.deepEqual(repair?.inputs.bindings, [
+			{ resource: "foreign", ref: "${resources.foreign.outputs.binding}" },
+		]);
+	});
+
+	it("types each dependency with its sibling's resource class", () => {
+		const plans: ResourcePlan[] = [
+			{ name: "api", port: "compute", provider: "cloudflare" },
+			{ name: "hobo-ci", port: "queue", provider: "cloudflare" },
+			{ name: "tick", port: "schedule", provider: "cloudflare", deps: ["api"] },
+			{
+				name: "repair",
+				port: "schedule",
+				provider: "cloudflare",
+				deps: ["hobo-ci"],
+			},
+		];
+		const { iac } = realizeResourcePlans(plans);
+		const bindingsOf = (name: string) =>
+			iac.resources.find((resource) => resource.name === name)?.inputs.bindings;
+		assert.deepEqual(bindingsOf("tick"), [
+			{
+				resource: "api",
+				ref: "${resources.api.outputs.binding}",
+				resourceType: "cloudflare:workers-script",
+			},
+		]);
+		assert.deepEqual(bindingsOf("repair"), [
+			{
+				resource: "hobo-ci",
+				ref: "${resources.hobo-ci.outputs.binding}",
+				resourceType: "cloudflare:queue",
+			},
+		]);
 	});
 });

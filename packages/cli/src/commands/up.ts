@@ -1,38 +1,71 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { createFixtureSession, loadSession } from "../cloud/session.js";
 import { stubResult } from "../cloud/stub.js";
 import type { DeployConfig } from "../cloud/yard-client.js";
 import {
 	createYardClient,
+	type DeliverOptions,
+	FREIGHT_FILE,
+	type ProgressEvent,
 	type YardRuntime,
 	type YardSession,
 } from "../cloud/yard-client.js";
 import type { CommandModule } from "../shell/registry.js";
+import { createPlanCommand } from "./plan.js";
 
 export interface UpCommandDeps {
-	// Injected Yard runtime (tests / dev wiring): in-memory/runtime-local
-	// EventStore + ActorHost, the in-process Executor with an injected
-	// IacProvider, credential broker, and provider registry. Adapter-free `src/`
-	// leaves it undefined, so the verb stays a shell stub until wired.
 	readonly runtime?: YardRuntime;
-	// Explicit session override (tests). Otherwise the persisted `hobo login`
-	// session is used, falling back to an anonymous fixture principal the gateway
-	// still accepts.
 	readonly session?: YardSession;
 }
 
-// `hobo up` — realize the object graph (mocked lane). It parses the Bindle,
-// drives the @hobo/cloud gateway (Deploy -> facts -> DeploymentPlan) then the
-// orchestrator (choreographed ResourceActors -> deployment.Deployed) in-process
-// against the injected runtime, streaming exec.*/resource.* progress. No real
-// cloud calls: provisioning runs through the injected in-memory IacProvider.
+function progressLine(step: ProgressEvent): string {
+	return step.resourceId
+		? `${step.type} ${step.resourceId}: ${step.detail}`
+		: `${step.type}: ${step.detail}`;
+}
+
+async function readFreightFile(
+	projectDir: string,
+): Promise<Uint8Array | undefined> {
+	try {
+		return await readFile(path.join(projectDir, FREIGHT_FILE));
+	} catch {
+		return undefined;
+	}
+}
 export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 	return {
 		implemented: Boolean(deps.runtime),
-		run: async ({ context, flags, emitProgress }) => {
+		run: async (input) => {
+			const { context, flags, emitProgress } = input;
 			const { runtime } = deps;
 			if (!runtime) {
 				return stubResult("up");
+			}
+			if (flags.whatIf) {
+				const session =
+					flags.anonymous || flags.temporary
+						? createFixtureSession()
+						: deps.session;
+				const planned = await createPlanCommand({
+					runtime,
+					...(session ? { session } : undefined),
+				}).run(input);
+				return {
+					...planned,
+					...(planned.message !== undefined
+						? {
+								message: planned.message.replace(
+									/^hobo plan/,
+									"hobo up --what-if",
+								),
+							}
+						: undefined),
+					data: { ...planned.data, command: "up", whatIf: true },
+				};
 			}
 
 			const projectDir = context.projectDir ?? context.cwd;
@@ -41,14 +74,17 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 				return stubResult("up");
 			}
 
-			// Fold any providers installed via `hobo add` from the durable registry
-			// stream into the matchable snapshot before planning.
+			const boundary = await externalBoundaryRefusal(projectDir, "up");
+			if (boundary !== undefined) return boundary;
+
 			await runtime.registry.refresh?.();
 
-			const session =
-				deps.session ??
-				(await loadSession(projectDir)) ??
-				createFixtureSession();
+			const anonymous = flags.anonymous || flags.temporary;
+			const session = anonymous
+				? createFixtureSession()
+				: (deps.session ??
+					(await loadSession(projectDir)) ??
+					createFixtureSession());
 			const deploymentId = deploymentIdFor(projectDir);
 			const yard = createYardClient(runtime);
 			const config: {
@@ -56,13 +92,29 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 			} = {};
 			if (flags.budgetId) config.budgetId = flags.budgetId;
 			if (flags.region) config.region = flags.region;
-			const result = await yard.up(bindle, { deploymentId, session, config });
+			if (flags.mode === "incremental" || flags.mode === "complete")
+				config.mode = flags.mode;
+			const streamed = runtime.delivery !== undefined;
+			const freightManifest = streamed
+				? await readFreightFile(projectDir)
+				: undefined;
+			const options: DeliverOptions = {
+				deploymentId,
+				session,
+				config,
+				freightManifest,
+				to: flags.to ?? undefined,
+				rollback: flags.rollback,
+				anonymous,
+				onProgress: (step) => emitProgress(progressLine(step)),
+			};
+			const { result, receipt } = await yard.deliver(bindle, options);
 
 			if (result.status === "rejected") {
 				return {
 					ok: false,
 					status: "rejected",
-					code: "HOBO_PLAN_REJECTED",
+					code: receipt?.refusal ?? "HOBO_PLAN_REJECTED",
 					message: `hobo up rejected: ${result.reason}`,
 					remediation: result.remediations.map(
 						(item) => `${item.resource} (${item.code}): ${item.remediation}`,
@@ -72,17 +124,13 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 						deploymentId,
 						reason: result.reason,
 						remediations: result.remediations,
+						delivery: receipt,
 					},
 				};
 			}
 
-			for (const step of result.progress) {
-				emitProgress(
-					step.resourceId
-						? `${step.type} ${step.resourceId}: ${step.detail}`
-						: `${step.type}: ${step.detail}`,
-				);
-			}
+			if (!streamed)
+				for (const step of result.progress) emitProgress(progressLine(step));
 
 			const deployed = result.status === "deployed";
 			return {
@@ -90,7 +138,7 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 				status: deployed ? "deployed" : result.status,
 				code: deployed ? "HOBO_OK" : "HOBO_UP_INCOMPLETE",
 				message: deployed
-					? `hobo up deployed ${result.provisioned.length} resources (${result.provisioned.join(", ")})`
+					? `hobo up deployed ${result.provisioned.length} resources (${result.provisioned.join(", ")})${receipt?.claimHint ? `. ${receipt.claimHint}` : ""}`
 					: `hobo up did not converge (status ${result.status})`,
 				data: {
 					command: "up",
@@ -100,6 +148,7 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 					resources: result.plan.resources,
 					progress: result.progress,
 					identity: session.principal.id,
+					delivery: receipt,
 				},
 			};
 		},

@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import {
 	isJsonString,
 	type JsonObject,
@@ -7,11 +8,6 @@ import {
 	parseJsonValue,
 } from "./json.js";
 
-/**
- * HTTP-shaped request/response for the kubectl integration boundary.
- * Structurally compatible with `@hobo/contract-harness` PactRequest/PactResponse
- * so tests inject `createMockProviderFromPact` without a production dep.
- */
 export interface KubectlRequest {
 	readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 	readonly path: string;
@@ -25,11 +21,6 @@ export interface KubectlResponse {
 	readonly body?: unknown;
 }
 
-/**
- * Transport for the kubectl/cluster integration boundary.
- * Production: {@link createProcessKubectlTransport}.
- * Tests: {@link createMockProviderFromPact} from `@hobo/contract-harness`.
- */
 export interface KubectlTransport {
 	readonly name: string;
 	handle(request: KubectlRequest): KubectlResponse | Promise<KubectlResponse>;
@@ -39,7 +30,11 @@ export interface ProcessKubectlTransportOptions {
 	readonly kubectlBin?: string;
 	readonly context?: string;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly probeTimeoutMs?: number;
 }
+
+const DEFAULT_PROBE_TIMEOUT_MS = 4_000;
+const WRITE_TIMEOUT_MS = 120_000;
 
 interface KubectlRunResult {
 	readonly status: number;
@@ -76,9 +71,20 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Real kubectl process transport — the production side of the PACT boundary.
- */
+function loopbackAccepts(localPort: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const socket = connect({ host: "127.0.0.1", port: localPort });
+		const finish = (ok: boolean) => {
+			socket.removeAllListeners();
+			socket.destroy();
+			resolve(ok);
+		};
+		socket.once("connect", () => finish(true));
+		socket.once("error", () => finish(false));
+		socket.setTimeout(250, () => finish(false));
+	});
+}
+
 export function createProcessKubectlTransport(
 	options: ProcessKubectlTransportOptions = {},
 ): KubectlTransport {
@@ -89,18 +95,25 @@ export function createProcessKubectlTransport(
 		return options.context ? ["--context", options.context] : [];
 	}
 
-	function run(args: readonly string[], input?: string): KubectlRunResult {
+	const probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+
+	function run(
+		args: readonly string[],
+		input?: string,
+		timeoutMs: number = WRITE_TIMEOUT_MS,
+	): KubectlRunResult {
 		const result = spawnSync(bin, [...baseArgs(), ...args], {
 			env: { ...env },
 			encoding: "utf8",
 			input,
 			stdio: ["pipe", "pipe", "pipe"],
-			timeout: 120_000,
+			timeout: timeoutMs,
+			killSignal: "SIGKILL",
 		});
 		return {
 			status: result.status ?? 1,
 			stdout: result.stdout ?? "",
-			stderr: result.stderr ?? result.error?.message ?? "",
+			stderr: result.stderr || (result.error?.message ?? ""),
 		};
 	}
 
@@ -114,7 +127,6 @@ export function createProcessKubectlTransport(
 		return result.stdout;
 	}
 
-	// Active port-forwards keyed by service for http-proxy.
 	const forwards = new Map<
 		string,
 		{ loopbackUrl: string; localPort: number; child: ChildProcess }
@@ -128,7 +140,11 @@ export function createProcessKubectlTransport(
 			const body = (request.body ?? {}) as JsonObject;
 
 			if (path === "/kubectl/version") {
-				const result = run(["version", "--client=true", "-o", "json"]);
+				const result = run(
+					["version", "--client=true", "-o", "json"],
+					undefined,
+					probeTimeoutMs,
+				);
 				if (result.status !== 0) {
 					return {
 						status: 503,
@@ -155,7 +171,15 @@ export function createProcessKubectlTransport(
 			}
 
 			if (path === "/kubectl/cluster-info") {
-				const result = run(["cluster-info"]);
+				const requestTimeoutSeconds = Math.max(
+					1,
+					Math.floor(probeTimeoutMs / 2000),
+				);
+				const result = run(
+					["cluster-info", `--request-timeout=${requestTimeoutSeconds}s`],
+					undefined,
+					probeTimeoutMs,
+				);
 				return {
 					status: result.status === 0 ? 200 : 503,
 					body: {
@@ -285,7 +309,10 @@ export function createProcessKubectlTransport(
 							},
 						};
 					}
-					if (/Forwarding from\s+127\.0\.0\.1:/i.test(log)) {
+					if (
+						/Forwarding from\s+127\.0\.0\.1:/i.test(log) &&
+						(await loopbackAccepts(localPort))
+					) {
 						ready = true;
 						break;
 					}

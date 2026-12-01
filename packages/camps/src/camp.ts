@@ -18,15 +18,13 @@ export const CAMP_MIGRATION_CODE = "camp-provider-selection-forbidden" as const;
 export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
 	"camp-bindle-ownership-forbidden" as const;
 
-/**
- * Author a provider-neutral Camp. Camps do not own Bindles and do not select
- * cloud providers — those belong on Yard attachment / Bindle deployment requests.
- */
 export function camp(name: string, config: CampConfig = {}): Camp {
 	requireName("camp name", name);
 	if (!isPlainObject(config)) {
 		throw new TypeError("camp config must be an object");
 	}
+	if (config.logicalId !== undefined && !validLogicalId(config.logicalId))
+		throw new TypeError("camp logicalId must be a non-empty stable identity");
 
 	if (config.bindle !== undefined) {
 		throw Object.assign(
@@ -66,9 +64,6 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		typeof config.envType === "string" && config.envType.length > 0
 			? config.envType
 			: inferEnvType(env);
-	// Stated, never inferred. envType is inferred from the Camp's name for
-	// backwards compatibility, but repeating that trick for tier would make a
-	// Camp called "data-migration" silently a data-tier segment.
 	if (config.tier !== undefined && !isCampTier(config.tier as string)) {
 		throw Object.assign(
 			new Error(`camp tier ${JSON.stringify(config.tier)} is not a named tier`),
@@ -109,6 +104,9 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		contract: TOPOLOGY_CONTRACT_VERSION,
 		id,
 		name: id,
+		...(typeof config.logicalId === "string"
+			? { logicalId: config.logicalId }
+			: {}),
 		env,
 		envType,
 		...(tier !== undefined ? { tier } : {}),
@@ -122,10 +120,6 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	return deepFreeze(result);
 }
 
-/**
- * Attach a Camp into a Yard: derive provider from the Yard (never override).
- * Canonical identity becomes `<yardId>/<campId>`.
- */
 export function attachCampToYard(
 	campObject: Camp,
 	options: {
@@ -141,8 +135,17 @@ export function attachCampToYard(
 	requireName("yard id", options.yardId);
 	requireName("provider id", options.providerId);
 	if (
+		campObject.logicalId !== undefined &&
+		!validLogicalId(campObject.logicalId)
+	)
+		throw new TypeError("camp logicalId must be a non-empty stable identity");
+	const origin = campObject.enclosingYardId;
+	const moving = origin !== undefined && origin !== options.yardId;
+	if (
 		campObject.derivedProviderId !== undefined &&
-		campObject.derivedProviderId !== options.providerId
+		(!origin ||
+			(origin === options.yardId &&
+				campObject.derivedProviderId !== options.providerId))
 	) {
 		throw Object.assign(
 			new Error(
@@ -151,19 +154,50 @@ export function attachCampToYard(
 			{ code: CAMP_MIGRATION_CODE },
 		);
 	}
+	if (
+		origin &&
+		(!campObject.derivedProviderId ||
+			!campObject.id.startsWith(`${origin}/`) ||
+			campObject.id.slice(origin.length + 1).includes("/") ||
+			!campObject.id.slice(origin.length + 1) ||
+			(moving && (!campObject.placementDeclaration || !campObject.logicalId)))
+	)
+		throw new Error(
+			"Camp placement does not retain a valid provider-neutral declaration",
+		);
+	const localId = origin
+		? campObject.id.slice(origin.length + 1)
+		: campObject.id;
+	const declaration =
+		campObject.placementDeclaration ??
+		(origin
+			? undefined
+			: {
+					resolverConfig: campObject.resolverConfig,
+					resourceMappings: campObject.resourceMappings,
+				});
 	const mergedResolvers = mergeResolverConfig(
-		campObject.resolverConfig,
+		moving && declaration
+			? declaration.resolverConfig
+			: campObject.resolverConfig,
 		parseResolverConfig(options.resolverConfig),
 	);
 	const mappings =
 		options.resourceMappings !== undefined
 			? parseResourceMappings(options.resourceMappings)
-			: campObject.resourceMappings;
+			: moving && declaration
+				? declaration.resourceMappings
+				: campObject.resourceMappings;
 
 	return deepFreeze({
 		...campObject,
-		id: `${options.yardId}/${campObject.id}`,
-		name: `${options.yardId}/${campObject.id}`,
+		id: `${options.yardId}/${localId}`,
+		name: `${options.yardId}/${localId}`,
+		logicalId:
+			campObject.logicalId ?? `${options.yardId}/${options.yardId}/${localId}`,
+		...(declaration !== undefined
+			? { placementDeclaration: declaration }
+			: undefined),
 		derivedProviderId: options.providerId,
 		enclosingYardId: options.yardId,
 		resolverConfig: mergedResolvers,
@@ -171,10 +205,6 @@ export function attachCampToYard(
 	});
 }
 
-/**
- * Compatibility: accept legacy provider-bearing mappings only when every
- * provider ID equals the enclosing Yard provider; strip provider IDs.
- */
 export function parseLegacyCampMappings(
 	input: {
 		readonly defaultProvider?: ProviderSelection;
@@ -243,6 +273,7 @@ export function campToShape(campObject: Camp): CampShape {
 		: campObject.id;
 	const shape: CampShape = {
 		id: localId,
+		...(campObject.logicalId ? { logicalId: campObject.logicalId } : {}),
 		env: campObject.env,
 		envType: campObject.envType,
 		require: campObject.require,
@@ -319,7 +350,6 @@ function parseResourceMappings(
 			if (!isPlainObject(rule) || !isPlainObject(rule.selector)) {
 				throw new TypeError("resource mapping requires selector object");
 			}
-			// Reject provider field if present on legacy payloads.
 			if ("provider" in rule || "providerId" in rule) {
 				throw Object.assign(
 					new Error(
@@ -410,21 +440,7 @@ function canonicalizeProperties(
 	const keys = Object.keys(input).sort();
 	const out: Record<string, JsonValue> = {};
 	for (const key of keys) {
-		// `resolverId` is a first-class field on a mapping rule, not a property,
-		// so it is dropped rather than refused — a caller that spelled it as a
-		// property gets the field it meant, from `rule.resolverId`.
 		if (key === "resolverId") continue;
-		// Every other key this pattern names is a provider account identifier:
-		// `subscriptionId` and `resourceGroup` are Azure, `projectId` is GCP,
-		// `accountId` is AWS/Cloudflare. Allowing one into a Camp's properties
-		// is exactly the leak this module exists to prevent — a Camp that names
-		// an account is no longer placeable on any other provider.
-		//
-		// The previous shape tested this pattern and then acted only on
-		// `provider`/`providerId`, so the four account identifiers were listed
-		// as forbidden and silently accepted. `@hobo/bindles` refuses the same
-		// key set with the same pattern (`assertAnnotationAllowed`), so the
-		// Bindle authoring surface was provider-neutral and the Camp one was not.
 		if (
 			/^(provider|providerId|subscriptionId|accountId|projectId|resourceGroup)$/i.test(
 				key,
@@ -472,13 +488,11 @@ function canonicalizeLabels(
 
 function sanitizeCampId(env: string): string {
 	requireName("camp env", env);
-	// Strip legacy -<provider> suffix display convention when present.
 	return (
 		env
 			.replace(
 				/-(local|aws|azure|gcp|cloudflare|oci|wasm-sandbox)$/i,
 				(match, _provider) => {
-					// Keep as-is if the whole name is just the provider (unlikely).
 					if (match.length === env.length) return env;
 					return "";
 				},
@@ -499,6 +513,19 @@ function requireName(label: string, value: string): void {
 	if (typeof value !== "string" || value.length === 0) {
 		throw new TypeError(`${label} must be a non-empty string`);
 	}
+}
+
+function validLogicalId(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		value.length > 0 &&
+		value.length <= 512 &&
+		value === value.trim() &&
+		!Array.from(value).some((character) => {
+			const code = character.charCodeAt(0);
+			return code < 32 || code === 127;
+		})
+	);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

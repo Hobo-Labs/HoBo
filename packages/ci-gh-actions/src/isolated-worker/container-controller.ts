@@ -29,15 +29,20 @@ import {
 	recordJitEmptyExit,
 } from "../jit-empty-exit-backoff.js";
 import {
+	assignmentBlocksRunnerTeardown,
 	correlateRunnerOnRun,
+	evaluateRunnerTeardownGuard,
 	resolveRunnerAssignedJob,
-	runnerHoldsActiveJob,
 } from "../jit-runner-correlation.js";
+import { deregisterGithubRunner } from "../jit-runner-deregister.js";
 import {
 	type JobPickupMetadataCache,
 	jobPickupMetadataKey,
 } from "../job-pickup.js";
-import { runnerCustody } from "../job-runner-custody.js";
+import {
+	leaseIdFromBoxRunnerName,
+	runnerCustody,
+} from "../job-runner-custody.js";
 import {
 	jitRunnerRegistrationLabels,
 	RUNNER_LABEL,
@@ -45,9 +50,19 @@ import {
 } from "../runner-labels.js";
 import { adoptRunnerAssignment } from "../runner-lease-adoption.js";
 import {
+	capIsolatedContainerTimeoutMs,
+	ISOLATED_JIT_FOREIGN_MESH_IDLE_MS,
+	ISOLATED_JIT_QUEUED_BOUND_GRACE_MS,
+	ISOLATED_JIT_UNASSIGNED_IDLE_MS,
+} from "./container-timeout.js";
+import {
 	containerResourceWeightsForRank,
 	type DockerDriver,
 } from "./docker-driver.js";
+import {
+	type ContainerStallGuard,
+	hostResourcePressureLogFields,
+} from "./host-resource-pressure.js";
 import {
 	createWorkerLeaseReconciler,
 	hasIsolatedStopIntent,
@@ -67,8 +82,18 @@ import {
 	type OrphanJobEvent,
 	orphanJobCandidateForLease,
 } from "./orphan-jobs.js";
-import type { WorkerStorageFileSystem } from "./storage-admission.js";
+import {
+	createStallJobRecovery,
+	type StallJobRecoveryEvent,
+	stallRecoveryRecordForLease,
+} from "./stall-job-recovery.js";
+import {
+	releaseWorkerStorageGrants,
+	type WorkerStorageAdmission,
+	type WorkerStorageFileSystem,
+} from "./storage-admission.js";
 import type { StoragePeaks } from "./storage-peaks.js";
+import { effectiveIsolatedTimeoutMs } from "./workflow-job-timeout.js";
 
 const JIT_PATH = "/tmp/hobo-ci-jit";
 const WORK_TARGET = "/opt/actions-runner/_hobo_work";
@@ -200,6 +225,7 @@ export type IsolatedContainerController = {
 	host: IsolatedRunnerHost;
 	reconcileLeases: WorkerLeaseReconciler["reconcile"];
 	reconcileOrphanJobs: () => Promise<void>;
+	reconcileStallRecoveries: () => Promise<void>;
 	ready: () => Promise<boolean>;
 	/** Create one idle container ahead of demand so the next launch skips `docker create`/`start`. */
 	prewarm: (repository?: string) => Promise<void>;
@@ -215,7 +241,7 @@ const LIVE_CONTAINER_STATES = new Set([
 	"uncertain",
 ]);
 
-/** What the box worker needs from a lease store; `PostgresCiStore` and `SqliteCiStore` both qualify. */
+/** What the box worker needs from a lease store; `SqliteCiStore` qualifies. */
 export interface IsolatedWorkerStore extends HostedRelayStore {
 	settle(
 		id: string,
@@ -361,16 +387,25 @@ export function createIsolatedContainerController(options: {
 			| "hobo_ci_jit_empty_exit_backoff"
 			| "hobo_ci_jit_runner_served_other_job"
 			| "hobo_ci_jit_runner_custody_transferred"
+			| "hobo_ci_jit_settle_deferred_active_custody"
+			| "hobo_ci_jit_idle_listener_release"
+			| "hobo_ci_jit_runner_deregistered"
+			| "hobo_ci_jit_runner_ghost_released"
 			| "hobo_ci_work_dir_retired"
 			| "hobo_ci_work_dir_removed"
 			| "hobo_ci_work_dir_remove_failed"
+			| "hobo_ci_work_dir_inode_breakdown"
 			| "hobo_ci_git_mirror"
-			| "hobo_ci_deps_toolchain_drift",
+			| "hobo_ci_deps_toolchain_drift"
+			| "hobo_ci_container_stall_requeue"
+			| StallJobRecoveryEvent,
 		fields: Readonly<Record<string, string | number | boolean>>,
 	) => void;
 	now?: () => string;
 	/** Grace for a reservation between its journal write and `docker create`. */
 	orphanGraceMs?: number;
+	/** Drain cap for leases that never reach a live container (default 60s). */
+	noContainerDrainMaxMs?: number;
 	/** Requeue uncertain leases that never got a container session. */
 	uncertainWithoutContainerRecoveryMs?: number;
 	/** Max job containers alive at once on this host (default 1: the old serial behaviour). */
@@ -381,19 +416,74 @@ export function createIsolatedContainerController(options: {
 	containerEnv?: Readonly<Record<string, string>>;
 	workRoot?: string;
 	workFs?: WorkerStorageFileSystem;
+	storageAdmission?: WorkerStorageAdmission;
 	scheduleRetiredSweep?: () => void;
 	/** Only this repository may use the HoBo deps layer; empty depsImage disables it. */
 	depsRepository?: string;
 	depsImage?: string;
+	/** Release inode/disk admission grant when an isolated lease finishes. */
+	onStorageGrantRelease?: (jobId: number) => void;
+	/** Cooperative stall recovery while a job container is running. */
+	containerStallGuard?: ContainerStallGuard;
 }): IsolatedContainerController {
 	const now = options.now ?? (() => new Date().toISOString());
+	const runnerRegisteredAtMs = new Map<string, number>();
 	const orphanJobs = createOrphanJobTracker({
 		github: options.github,
 		now: () => Date.parse(now()),
 		log: (event, fields) => options.log?.(event, fields),
 	});
-	const detectOrphanJob = (lease: Lease) => {
-		const candidate = orphanJobCandidateForLease(lease, Date.parse(now()));
+	const stallRecovery = createStallJobRecovery({
+		github: options.github,
+		now: () => Date.parse(now()),
+		log: (event, fields) => options.log?.(event, fields),
+	});
+	const stallRecoveryLeaseIds = new Set<string>();
+	const deregisterLeaseRunner = async (
+		lease: Lease,
+		reason: string,
+	): Promise<void> => {
+		if (lease.runnerId <= 0) return;
+		const outcome = await deregisterGithubRunner(
+			options.github,
+			lease.installationId,
+			lease.repository,
+			lease.runnerId,
+		);
+		options.log?.("hobo_ci_jit_runner_deregistered", {
+			leaseId: lease.id,
+			jobId: lease.jobId,
+			runnerId: lease.runnerId,
+			runnerName: lease.runnerName,
+			reason,
+			outcome,
+		});
+	};
+
+	const detectOrphanJob = async (lease: Lease) => {
+		let observed: Readonly<{ jobId: number; runId: number }> | undefined;
+		if (lease.runnerName) {
+			try {
+				const assignment = await resolveRunnerAssignedJob(
+					options.github,
+					lease.installationId,
+					lease.repository,
+					lease.runnerName,
+					lease.runnerId,
+					{ reservedJobId: lease.jobId },
+				);
+				if (assignment) {
+					observed = { jobId: assignment.jobId, runId: assignment.runId };
+				}
+			} catch {
+				/* orphan telemetry falls back to lease fields */
+			}
+		}
+		const candidate = orphanJobCandidateForLease(
+			lease,
+			Date.parse(now()),
+			observed,
+		);
 		if (candidate) orphanJobs.enqueue(candidate);
 	};
 	const uncertainWithoutContainerRecoveryMs =
@@ -564,7 +654,7 @@ export function createIsolatedContainerController(options: {
 		return {
 			name,
 			image: selection.image,
-			timeoutMs,
+			timeoutMs: capIsolatedContainerTimeoutMs(timeoutMs),
 			runAsUser: "1000:1000",
 			memoryMb,
 			...containerResourceWeightsForRank(rank),
@@ -590,30 +680,22 @@ export function createIsolatedContainerController(options: {
 			(await options.docker.containerExists(containerName))
 		)
 			return;
-		if (lease.runnerName) {
-			try {
-				const assignment = await resolveRunnerAssignedJob(
-					options.github,
-					lease.installationId,
-					lease.repository,
-					lease.runnerName,
-					lease.runnerId,
-					{
-						reservedJobId: lease.jobId,
-						preferRunIds: [lease.originalRunId],
-					},
-				);
-				if (runnerHoldsActiveJob(assignment)) return;
-			} catch {
-				// Fall through when assignment cannot be resolved.
-			}
-		}
+		if (lease.runnerName && (await runnerTeardownBlocked(lease, true))) return;
 		try {
 			if (options.workFs.measureJobDirectory && lease.jobName) {
 				const measured = await options.workFs.measureJobDirectory(directory);
+				if (measured.inodeBreakdown) {
+					options.log?.("hobo_ci_work_dir_inode_breakdown", {
+						jobId: lease.jobId,
+						leaseId: lease.id,
+						jobName: lease.jobName,
+						...measured.inodeBreakdown,
+					});
+				}
+				const workRootInodes = measured.localInodes ?? measured.entries;
 				options.storagePeaks?.record(lease.jobName, {
 					workRootBytes: measured.bytes,
-					workRootInodes: measured.entries,
+					workRootInodes,
 				});
 			}
 		} catch {
@@ -891,6 +973,7 @@ export function createIsolatedContainerController(options: {
 					);
 			}
 		} finally {
+			releaseWorkerStorageGrants(options.storageAdmission, lease);
 			await cleanupWorkDirectory(lease);
 		}
 	};
@@ -982,9 +1065,8 @@ export function createIsolatedContainerController(options: {
 				)
 					throw new Error("isolated session changed during stop");
 				if (entry.sandboxStage !== "stopped") {
-					if (removalConfirmed) throw new Error("stop was not recorded");
-					if (entry.usageCompletedAt)
-						throw new Error("existing usage completion cannot be replaced");
+					if (removalConfirmed && !entry.usageCompletedAt)
+						throw new Error("stop was not recorded");
 					entry.sandboxStage = "stopped";
 				}
 				if (removalConfirmed && !entry.usageCompletedAt)
@@ -997,7 +1079,47 @@ export function createIsolatedContainerController(options: {
 		return updated;
 	};
 
-	const settleStopped = async (lease: Lease): Promise<void> => {
+	const runnerTeardownBlocked = async (
+		lease: Lease,
+		failClosed: boolean,
+		opts?: Readonly<{ observeServedJob?: boolean }>,
+	): Promise<boolean> => {
+		if (!lease.runnerName) return false;
+		const boundSinceMs =
+			runnerRegisteredAtMs.get(lease.id) ?? Date.parse(lease.createdAt);
+		const guardOpts = { failClosed } satisfies NonNullable<
+			Parameters<typeof evaluateRunnerTeardownGuard>[2]
+		>;
+		if (opts?.observeServedJob !== undefined) {
+			Object.assign(guardOpts, { observeServedJob: opts.observeServedJob });
+		}
+		return evaluateRunnerTeardownGuard(
+			options.github,
+			{
+				installationId: lease.installationId,
+				repository: lease.repository,
+				runnerName: lease.runnerName,
+				runnerId: lease.runnerId,
+				reservedJobId: lease.jobId,
+				servedJobId: lease.actualJobId > 0 ? lease.actualJobId : lease.jobId,
+				preferRunIds: [lease.originalRunId],
+				boundSinceMs,
+				nowMs: Date.parse(now()),
+			},
+			guardOpts,
+		);
+	};
+
+	const jitRunnerBlocksSettlement = async (
+		lease: Lease,
+		opts?: Readonly<{ failClosed?: boolean }>,
+	): Promise<boolean> =>
+		runnerTeardownBlocked(lease, opts?.failClosed === true);
+
+	const settleStopped = async (
+		lease: Lease,
+		opts?: Readonly<{ force?: boolean }>,
+	): Promise<void> => {
 		// Shared-budget settlement without final provider evidence deliberately
 		// leaves an estimated liability uncertain. Do not repeatedly settle and
 		// requeue it while waiting for the separate evidence reconciliation.
@@ -1022,23 +1144,21 @@ export function createIsolatedContainerController(options: {
 			completedMs > observedMs + 5_000
 		)
 			throw new Error("invalid isolated stop time");
-		if (lease.runnerName) {
-			try {
-				const assignment = await resolveRunnerAssignedJob(
-					options.github,
-					lease.installationId,
-					lease.repository,
-					lease.runnerName,
-					lease.runnerId,
-					{
-						reservedJobId: lease.jobId,
-						preferRunIds: [lease.originalRunId],
-					},
-				);
-				if (runnerHoldsActiveJob(assignment)) return;
-			} catch {
-				// Fall through to getJob when assignment cannot be resolved.
-			}
+		// `opts.force` (`forceStop`) only sets `failClosed: false` here; confirmed executing
+		// custody still defers settlement.
+		if (
+			await jitRunnerBlocksSettlement(lease, {
+				failClosed: opts?.force !== true,
+			})
+		) {
+			options.log?.("hobo_ci_jit_settle_deferred_active_custody", {
+				leaseId: lease.id,
+				reservedJobId: lease.jobId,
+				servedJobId: lease.actualJobId > 0 ? lease.actualJobId : lease.jobId,
+				runnerName: lease.runnerName,
+				runnerId: lease.runnerId,
+			});
+			return;
 		}
 		const servedJobId = lease.actualJobId > 0 ? lease.actualJobId : lease.jobId;
 		const original = await getJob(
@@ -1130,6 +1250,7 @@ export function createIsolatedContainerController(options: {
 				options.log?.("hobo_ci_jit_empty_exit", emptyExitLog);
 			}
 		}
+		await deregisterLeaseRunner(lease, "lease-settle");
 		await options.store.settle(
 			lease.id,
 			0,
@@ -1138,6 +1259,10 @@ export function createIsolatedContainerController(options: {
 			unmet,
 			completedAt,
 		);
+		releaseWorkerStorageGrants(options.storageAdmission, lease);
+		options.onStorageGrantRelease?.(lease.jobId);
+		if (lease.actualJobId > 0 && lease.actualJobId !== lease.jobId)
+			options.onStorageGrantRelease?.(lease.actualJobId);
 	};
 
 	const host: IsolatedRunnerHost = {
@@ -1318,7 +1443,10 @@ export function createIsolatedContainerController(options: {
 						const handle = await options.docker.create(
 							containerSpec(
 								name,
-								planned.reservedMinutes * 60_000,
+								effectiveIsolatedTimeoutMs(
+									planned.reservedMinutes,
+									planned.jobName,
+								),
 								memoryMb,
 								selection,
 								rank,
@@ -1487,6 +1615,7 @@ export function createIsolatedContainerController(options: {
 						runnerRegisteredAt,
 					);
 					if (!registered) throw new Error("registration revoked");
+					runnerRegisteredAtMs.set(id, Date.parse(runnerRegisteredAt));
 					assertQueueDeadline(planned, now());
 					const fields: JobPickupLogFields = {
 						jobId: registered.jobId,
@@ -1593,6 +1722,11 @@ export function createIsolatedContainerController(options: {
 		async reconcile(id: string, forceStop?: boolean) {
 			let lease = await options.store.get(id);
 			if (!lease || !LIVE_CONTAINER_STATES.has(lease.state)) return;
+			const reservedJobId = lease.jobId;
+			let runnerCustodyHoldsActive = false;
+			let runnerAssignment:
+				| Awaited<ReturnType<typeof resolveRunnerAssignedJob>>
+				| undefined;
 			if (lease.runnerName) {
 				const custody = await adoptRunnerAssignment(
 					options.store,
@@ -1602,6 +1736,10 @@ export function createIsolatedContainerController(options: {
 					options.log,
 				);
 				lease = custody.lease;
+				runnerAssignment = custody.assignment;
+				runnerCustodyHoldsActive = custody.holdsActive;
+				if (lease.actualJobId > 0 && lease.actualJobId !== reservedJobId)
+					options.onStorageGrantRelease?.(reservedJobId);
 				if (custody.holdsActive && forceStop) return;
 			}
 			if (forceStop && isUnregisteredDispatchingCreate(lease)) {
@@ -1653,28 +1791,11 @@ export function createIsolatedContainerController(options: {
 				lease = attached;
 			}
 			if (hasIsolatedStopIntent(lease)) {
-				if (lease.runnerName) {
-					try {
-						const assignment = await resolveRunnerAssignedJob(
-							options.github,
-							lease.installationId,
-							lease.repository,
-							lease.runnerName,
-							lease.runnerId,
-							{
-								reservedJobId: lease.jobId,
-								preferRunIds: [lease.originalRunId],
-							},
-						);
-						if (runnerHoldsActiveJob(assignment)) return;
-					} catch {
-						if (!forceStop) return;
-					}
-				}
+				if (await runnerTeardownBlocked(lease, forceStop !== true)) return;
 				if (!(await isolatedSessionPresent(lease))) {
 					lease = await markStopped(lease, false);
 					lease = await markStopped(lease, true);
-					await settleStopped(lease);
+					await settleStopped(lease, { force: forceStop === true });
 					await cleanupWorkDirectory(lease);
 					return;
 				}
@@ -1691,7 +1812,7 @@ export function createIsolatedContainerController(options: {
 							requeueJob(lease),
 							now(),
 						);
-						detectOrphanJob(lease);
+						await detectOrphanJob(lease);
 					}
 				}
 				return;
@@ -1749,24 +1870,18 @@ export function createIsolatedContainerController(options: {
 					if (running) return;
 				}
 				if (exited) {
-					if (lease.runnerName) {
-						try {
-							const assignment = await resolveRunnerAssignedJob(
-								options.github,
-								lease.installationId,
-								lease.repository,
-								lease.runnerName,
-								lease.runnerId,
-								{
-									reservedJobId: lease.jobId,
-									preferRunIds: [lease.originalRunId],
-								},
-							);
-							if (runnerHoldsActiveJob(assignment)) return;
-						} catch {
-							// Local exit marker is sufficient to retire the session; continue.
-						}
-					}
+					const boundSinceMs =
+						runnerRegisteredAtMs.get(lease.id) ?? Date.parse(lease.createdAt);
+					if (
+						runnerCustodyHoldsActive ||
+						assignmentBlocksRunnerTeardown(
+							runnerAssignment,
+							boundSinceMs,
+							Date.parse(now()),
+							ISOLATED_JIT_QUEUED_BOUND_GRACE_MS,
+						)
+					)
+						return;
 					const emptyKey = jitEmptyExitKey(
 						lease.repositoryId,
 						lease.jobId,
@@ -1790,35 +1905,85 @@ export function createIsolatedContainerController(options: {
 						),
 					);
 					stop = true;
-				} else if (running) return;
+				} else if (running) {
+					if (
+						!runnerCustodyHoldsActive &&
+						lease.runnerId > 0 &&
+						lease.state === "running"
+					) {
+						const registeredMs =
+							runnerRegisteredAtMs.get(lease.id) ?? Date.parse(lease.createdAt);
+						const idleMs = Number.isFinite(registeredMs)
+							? Date.parse(now()) - registeredMs
+							: 0;
+						try {
+							const reserved = await getJob(
+								options.github,
+								lease.installationId,
+								lease.repository,
+								lease.jobId,
+							);
+							const foreignMesh =
+								reserved.status === "queued" &&
+								runnerCustody(reserved.runner_name) === "foreign";
+							const unassignedIdle =
+								reserved.status === "queued" &&
+								!reserved.runner_name?.trim() &&
+								!runnerAssignment;
+							const releaseForeign =
+								foreignMesh && idleMs >= ISOLATED_JIT_FOREIGN_MESH_IDLE_MS;
+							const releaseUnassigned =
+								unassignedIdle && idleMs >= ISOLATED_JIT_UNASSIGNED_IDLE_MS;
+							if (releaseForeign || releaseUnassigned) {
+								options.log?.("hobo_ci_jit_idle_listener_release", {
+									leaseId: lease.id,
+									jobId: lease.jobId,
+									runnerName: lease.runnerName,
+									idleMs,
+									foreignMesh,
+									unassignedIdle,
+								});
+								stop = true;
+							}
+						} catch {
+							/* ambiguous GitHub read — keep listener until next tick */
+						}
+					}
+					if (!stop && options.containerStallGuard) {
+						const signal = options.containerStallGuard.evaluate(lease.id);
+						if (signal) {
+							options.log?.("hobo_ci_container_stall_requeue", {
+								leaseId: lease.id,
+								jobId: lease.jobId,
+								jobName: lease.jobName,
+								reason: signal.reason,
+								consecutive: signal.consecutive,
+								...hostResourcePressureLogFields(signal.sample),
+							});
+							stallRecovery.register(
+								stallRecoveryRecordForLease(lease, signal, Date.parse(now())),
+							);
+							stallRecoveryLeaseIds.add(lease.id);
+							options.containerStallGuard.clear(lease.id);
+							stop = true;
+						}
+					}
+					if (!stop) return;
+				}
 			}
 			if (running && stop) await measureMemoryPeak(lease);
 			const deadWhileRunning = !stop && lease.state === "running" && !running;
+			if (!stop && !running && runnerCustodyHoldsActive && lease.runnerId > 0)
+				return;
 			if (deadWhileRunning) {
 				stop = true;
-				detectOrphanJob(lease);
+				if (!stallRecoveryLeaseIds.has(lease.id)) await detectOrphanJob(lease);
 			}
 			// Dispatch may still be registering or starting this session. A normal
 			// reconciliation cannot retire it until there is a reason to stop.
 			if (!stop) return;
-			if (lease.runnerName) {
-				try {
-					const assignment = await resolveRunnerAssignedJob(
-						options.github,
-						lease.installationId,
-						lease.repository,
-						lease.runnerName,
-						lease.runnerId,
-						{
-							reservedJobId: lease.jobId,
-							preferRunIds: [lease.originalRunId],
-						},
-					);
-					if (runnerHoldsActiveJob(assignment)) return;
-				} catch {
-					if (!stop) return;
-				}
-			}
+			if (runnerCustodyHoldsActive) return;
+			if (await runnerTeardownBlocked(lease, forceStop !== true)) return;
 			let removed = false;
 			try {
 				try {
@@ -1849,9 +2014,15 @@ export function createIsolatedContainerController(options: {
 				} catch {
 					throw new Error("container stop uncertain");
 				}
-				await settleStopped(lease);
-				if (containerFailed && !deadWhileRunning) detectOrphanJob(lease);
+				await settleStopped(lease, { force: forceStop === true });
+				if (
+					containerFailed &&
+					!deadWhileRunning &&
+					!stallRecoveryLeaseIds.has(lease.id)
+				)
+					await detectOrphanJob(lease);
 			} finally {
+				stallRecoveryLeaseIds.delete(lease.id);
 				if (removed) await cleanupWorkDirectory(lease);
 			}
 		},
@@ -1859,10 +2030,39 @@ export function createIsolatedContainerController(options: {
 	const containerCustody: Parameters<
 		typeof createWorkerLeaseReconciler
 	>[0]["containerCustody"] = async ({ container, leaseId }) => {
+		if (container.state === "removing") return true;
+		const resolvedLeaseId =
+			leaseId ?? leaseIdFromBoxRunnerName(container.name) ?? undefined;
 		const leases = await options.store.activeLeases();
-		if (leaseId) {
-			const byId = await options.store.get(leaseId);
+		if (resolvedLeaseId) {
+			const byId = await options.store.get(resolvedLeaseId);
 			if (byId && ACTIVE_STATES.has(byId.state)) return true;
+			if (
+				byId?.runnerName &&
+				(byId.runnerName === container.name ||
+					byId.sandboxName === container.name)
+			) {
+				const boundSinceMs =
+					runnerRegisteredAtMs.get(byId.id) ?? Date.parse(byId.createdAt);
+				if (
+					await evaluateRunnerTeardownGuard(
+						options.github,
+						{
+							installationId: byId.installationId,
+							repository: byId.repository,
+							runnerName: byId.runnerName,
+							runnerId: byId.runnerId,
+							reservedJobId: byId.jobId,
+							servedJobId: byId.actualJobId > 0 ? byId.actualJobId : byId.jobId,
+							preferRunIds: [byId.originalRunId],
+							boundSinceMs,
+							nowMs: Date.parse(now()),
+						},
+						{ failClosed: true },
+					)
+				)
+					return true;
+			}
 		}
 		for (const lease of leases) {
 			if (!ACTIVE_STATES.has(lease.state)) continue;
@@ -1878,23 +2078,54 @@ export function createIsolatedContainerController(options: {
 				lease.runnerName === container.name &&
 				lease.runnerId > 0,
 		);
-		if (!runnerLease) return false;
-		try {
-			const assignment = await resolveRunnerAssignedJob(
-				options.github,
-				runnerLease.installationId,
-				runnerLease.repository,
-				container.name,
-				runnerLease.runnerId,
-				{
-					reservedJobId: runnerLease.jobId,
-					preferRunIds: [runnerLease.originalRunId],
-				},
-			);
-			return runnerHoldsActiveJob(assignment);
-		} catch {
-			return true;
-		}
+		const custodyLease =
+			runnerLease ??
+			(resolvedLeaseId ? await options.store.get(resolvedLeaseId) : undefined);
+		if (!custodyLease?.runnerName || custodyLease.runnerName !== container.name)
+			return false;
+		const boundSinceMs =
+			runnerRegisteredAtMs.get(custodyLease.id) ??
+			Date.parse(custodyLease.createdAt);
+		return evaluateRunnerTeardownGuard(
+			options.github,
+			{
+				installationId: custodyLease.installationId,
+				repository: custodyLease.repository,
+				runnerName: container.name,
+				runnerId: custodyLease.runnerId,
+				reservedJobId: custodyLease.jobId,
+				servedJobId:
+					custodyLease.actualJobId > 0
+						? custodyLease.actualJobId
+						: custodyLease.jobId,
+				preferRunIds: [custodyLease.originalRunId],
+				boundSinceMs,
+				nowMs: Date.parse(now()),
+			},
+			{ failClosed: true },
+		);
+	};
+	const cancelStaleGithubLease = async (
+		lease: Lease,
+		_reason: string,
+	): Promise<boolean> => {
+		const at = now();
+		const auth = await options.store.configuration();
+		const updated = await options.store.transition(
+			lease.id,
+			[...ACTIVE_STATES],
+			(entry) => {
+				entry.state = "cancelled";
+			},
+			"ci.LeaseCancelled",
+			at,
+			auth?.revision ?? 0,
+		);
+		if (!updated) return false;
+		await cleanupWorkDirectory(lease);
+		const orphan = orphanJobCandidateForLease(lease, Date.parse(at));
+		if (orphan) orphanJobs.enqueue(orphan);
+		return true;
 	};
 	const reconcilerOptions: Parameters<typeof createWorkerLeaseReconciler>[0] = {
 		store: options.store,
@@ -1902,6 +2133,8 @@ export function createIsolatedContainerController(options: {
 		workerAccountId: options.workerAccountId,
 		workerMemoryMb,
 		now: () => Date.parse(now()),
+		github: options.github,
+		cancelStaleGithubLease,
 		settleExited: async (lease) => host.reconcile(lease.id, true),
 		afterRelease: cleanupWorkDirectory,
 		onOrphanJob: orphanJobs.enqueue,
@@ -1909,6 +2142,8 @@ export function createIsolatedContainerController(options: {
 		protectedLeaseIds: () => inFlightLaunchIds,
 		containerCustody,
 	};
+	if (options.noContainerDrainMaxMs !== undefined)
+		reconcilerOptions.noContainerDrainMaxMs = options.noContainerDrainMaxMs;
 	if (options.orphanGraceMs !== undefined)
 		reconcilerOptions.orphanGraceMs = options.orphanGraceMs;
 	if (options.log) reconcilerOptions.log = options.log;
@@ -1918,6 +2153,7 @@ export function createIsolatedContainerController(options: {
 		host,
 		reconcileLeases: reconciler.reconcile,
 		reconcileOrphanJobs: orphanJobs.reconcile,
+		reconcileStallRecoveries: stallRecovery.reconcile,
 		ready: async () => !!options.workerImage && !!options.workerAccountId,
 		prewarm,
 		discardWarm: async () => {

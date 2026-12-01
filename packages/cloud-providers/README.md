@@ -105,13 +105,13 @@ fails if this block and `providerParity()` disagree):
 ```text
 aws L1-DECLARED: 8/21 resolvers declared (conformance not asserted here)
 azure L1-DECLARED: 9/18 resolvers declared (conformance not asserted here)
-cloudflare L1-DECLARED: 6/6 resolvers declared (conformance not asserted here)
+cloudflare L1-DECLARED: 7/7 resolvers declared (conformance not asserted here)
 digitalocean L1-DECLARED: 15/15 resolvers declared (conformance not asserted here)
 gcp L1-DECLARED: 9/16 resolvers declared (conformance not asserted here)
 hetzner L1-DECLARED: 5/5 resolvers declared (conformance not asserted here)
 hostinger L1-DECLARED: 5/5 resolvers declared (conformance not asserted here)
 kubernetes L1-DECLARED: 9/9 resolvers declared (conformance not asserted here)
-vercel L1-DECLARED: 3/5 resolvers declared (conformance not asserted here)
+vercel L1-DECLARED: 9/10 resolvers declared (conformance not asserted here)
 ```
 <!-- parity:end -->
 
@@ -151,7 +151,7 @@ per entry. No prices or free-tier allowances are recorded. Amazon Aurora DSQL
 is recorded in `POSTGRES_BACKEND_EXCLUSIONS` rather than given a provider id,
 because it is PostgreSQL-compatible rather than PostgreSQL. The full table, the
 naming decision and the sources' date are in
-[`docs/design/postgres-backend-catalog.md`](../../docs/design/postgres-backend-catalog.md).
+[`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
 
 ## Self-hosted PostgreSQL: which registered providers could host it
 
@@ -183,7 +183,7 @@ publish `*_HOST_FORMS`: cited, per-product statements about products
 they already declare, read here unchanged. An `undetermined` is resolved by
 citing the missing facets in that provider's host forms, never by
 special-casing the provider here. Citations per facet are in
-[`docs/design/postgres-backend-catalog.md`](../../docs/design/postgres-backend-catalog.md).
+[`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
 
 ## HONEST SCOPE
 

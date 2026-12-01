@@ -13,6 +13,42 @@ export const CI_RUNNER_SYSTEM_PACKAGES =
 	"packages/ci-gh-actions/deploy/ci-runner/system-packages.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
+export const MISE_PYTHON_TOOL = "python";
+export const MISE_PYTHON_VERSION = "3.12";
+export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
+export const JOB_SCOPED_MISE_TOOLS: readonly string[] = [
+	"betterleaks",
+	MISE_PYTHON_TOOL,
+	"syft",
+];
+
+export function requestedJobTools(
+	env: NodeJS.ProcessEnv = process.env,
+): readonly string[] | "all" {
+	const requested = env[JOB_TOOLS_ENV];
+	if (requested === undefined || requested.trim() === "all") return "all";
+	return requested.split(/[\s,]+/u).filter(Boolean);
+}
+
+export function jobMiseTools(
+	configured: readonly string[],
+	env: NodeJS.ProcessEnv = process.env,
+): readonly string[] {
+	const requested = requestedJobTools(env);
+	if (requested === "all") return configured;
+	const extras = new Set(requested);
+	return configured.filter(
+		(tool) => !JOB_SCOPED_MISE_TOOLS.includes(tool) || extras.has(tool),
+	);
+}
+
+export function unknownJobTools(
+	env: NodeJS.ProcessEnv = process.env,
+): readonly string[] {
+	const requested = requestedJobTools(env);
+	if (requested === "all") return [];
+	return requested.filter((tool) => !JOB_SCOPED_MISE_TOOLS.includes(tool));
+}
 export const CI_RUNNER_IMAGE_VERSION_INPUTS = [
 	MISE_LOCK,
 	MISE_TOML,
@@ -24,7 +60,7 @@ export const CI_RUNNER_IMAGE_VERSION_INPUTS = [
 
 /** Digest-pinned debian:bookworm-slim for the CI runner base layer (must match base/Dockerfile FROM). */
 export const CI_RUNNER_DEBIAN_BOOKWORM_SLIM =
-	"debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3";
+	"debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc";
 
 export const CI_RUNNER_TURBO_AUBE_LOCK_DIR = ".mise/locks/turbo/2.11.10";
 
@@ -200,9 +236,13 @@ function outputTail(output: string | null): string {
 }
 
 function commandFailure(result: CommandResult, fallback: string): string {
-	return (
-		result.failure ?? `${result.command ?? fallback}: ${result.out || "failed"}`
-	);
+	const command = result.command ?? fallback;
+	if (result.failure) {
+		return result.failure.startsWith(command)
+			? result.failure
+			: `${command}: ${result.failure}`;
+	}
+	return `${command}: ${result.out || "failed"}`;
 }
 
 export function spawnCommand(
@@ -247,7 +287,7 @@ export function spawnCommand(
 }
 
 function miseToolVersionArgs(tool: string): string[] {
-	return tool === "cue" || tool === "gitleaks" || tool === "syft"
+	return tool === "cue" || tool === "betterleaks" || tool === "syft"
 		? ["version"]
 		: ["--version"];
 }
@@ -313,6 +353,14 @@ export function parseMiseToolNames(miseToml: string): string[] {
 	return names;
 }
 
+export function lockedMiseToolVersion(
+	lock: string,
+	tool: string,
+): string | undefined {
+	const entry = lock.split(`[[tools.${tool}]]`)[1]?.split("\n[")[0];
+	return entry?.match(/^version = "([^"]+)"/m)?.[1];
+}
+
 const MISE_TOOL_REMEDY = `Remedy: preflight installs missing tools with mise install --locked from the checkout's ${MISE_LOCK}; if the tool still fails, rebuild with bash ${CI_RUNNER_BUILD_SCRIPT}`;
 
 export function probeMiseTool(
@@ -359,6 +407,8 @@ export type MiseToolSyncResult = {
 	readonly elapsedMs: number;
 	readonly detail: string;
 };
+
+export const MISE_TOOL_INSTALL_ATTEMPTS = 3;
 
 export function syncMissingMiseTools(
 	root: string,
@@ -409,8 +459,9 @@ export function syncMissingMiseTools(
 			`${commandFailure(listing, commandLine("mise", listArgs))}\n    ${MISE_TOOL_REMEDY}`,
 		);
 	}
-	const configuredTools = parseMiseToolNames(
-		readFileSync(join(root, MISE_TOML), "utf8"),
+	const configuredTools = jobMiseTools(
+		parseMiseToolNames(readFileSync(join(root, MISE_TOML), "utf8")),
+		env,
 	);
 	const configured = new Set(configuredTools);
 	const missing = [
@@ -425,7 +476,14 @@ export function syncMissingMiseTools(
 	if (missing.length > 0) {
 		const installArgs = ["--cd", root, "install", "--locked", ...missing];
 		installCommand = commandLine("mise", installArgs);
-		const install = run("mise", installArgs);
+		let install = run("mise", installArgs);
+		for (
+			let attempt = 1;
+			!install.ok && attempt < MISE_TOOL_INSTALL_ATTEMPTS;
+			attempt++
+		) {
+			install = run("mise", installArgs);
+		}
 		if (!install.ok) {
 			return finish(
 				false,
@@ -453,7 +511,14 @@ export function syncMissingMiseTools(
 		return finish(false, missing, pathExport.detail);
 	}
 	if (missing.length === 0) {
-		return finish(true, [], "all mise.toml tools are already installed");
+		return finish(
+			true,
+			[],
+			configuredTools.length ===
+				parseMiseToolNames(readFileSync(join(root, MISE_TOML), "utf8")).length
+				? "all mise.toml tools are already installed"
+				: `all of this job's tools are already installed (${configuredTools.join(", ")})`,
+		);
 	}
 	return finish(
 		true,
@@ -475,11 +540,6 @@ const SYSTEM_COMMANDS = {
 /** Minimum invocations the repo relies on beyond mise.toml (wasmtime tar extract, etc.). */
 export const REQUIRED_COMMANDS = ["xz", "git", "curl", "ps", "docker"] as const;
 
-/**
- * Commands added after the first hermetic image: skopeo (build.sh loads the mise oci
- * layout with it) and tmux (the @hobo/code resident session runtime). Checked when the contract runs inside a freshly built candidate
- * (`HOBO_CI_RUNNER_CONTRACT=live`), so jobs on an older image are not refused for them.
- */
 export const IMAGE_CONTRACT_COMMANDS = ["skopeo", "tmux"] as const;
 
 /**
@@ -509,7 +569,11 @@ function checkHeadlessShell(run: CommandRunner): ContractCheck {
 /** `run` defaults to spawning each probe; tests that only need check names pass a stub. */
 export function evaluateCiRunnerContract(
 	root: string,
-	options: { readonly live?: boolean; readonly run?: CommandRunner } = {},
+	options: {
+		readonly live?: boolean;
+		readonly run?: CommandRunner;
+		readonly env?: NodeJS.ProcessEnv;
+	} = {},
 ): ContractCheck[] {
 	const live = options.live ?? process.env.HOBO_CI_RUNNER_CONTRACT === "live";
 	const run = options.run ?? spawnCommand;
@@ -533,8 +597,54 @@ export function evaluateCiRunnerContract(
 	}
 
 	const miseToml = readFileSync(join(root, MISE_TOML), "utf8");
-	for (const tool of parseMiseToolNames(miseToml)) {
+	const miseLock = readFileSync(join(root, MISE_LOCK), "utf8");
+	const configuredTools = parseMiseToolNames(miseToml);
+	const jobTools = jobMiseTools(configuredTools, options.env ?? process.env);
+	for (const tool of jobTools) {
 		checks.push(probeMiseTool(tool, run, root));
+	}
+
+	if (!configuredTools.includes(MISE_PYTHON_TOOL)) {
+		checks.push({
+			ok: false,
+			name: `mise:${MISE_PYTHON_TOOL}`,
+			detail: `${MISE_TOML} must pin ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}`,
+		});
+	}
+	const lockedPython = lockedMiseToolVersion(miseLock, MISE_PYTHON_TOOL);
+	if (!lockedPython?.startsWith(`${MISE_PYTHON_VERSION}.`)) {
+		checks.push({
+			ok: false,
+			name: `mise.lock:${MISE_PYTHON_TOOL}`,
+			detail: `${MISE_LOCK} must lock ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got ${lockedPython ?? "(missing)"}`,
+		});
+	}
+	const python = jobTools.includes(MISE_PYTHON_TOOL)
+		? runMiseToolVersion(run, root, MISE_PYTHON_TOOL)
+		: undefined;
+	if (python === undefined) {
+		checks.push({
+			ok: true,
+			name: "python-version",
+			detail: `not requested by this job (${JOB_TOOLS_ENV})`,
+		});
+	} else if (python.ok && python.out.includes(`${MISE_PYTHON_VERSION}.`)) {
+		checks.push({
+			ok: true,
+			name: "python-version",
+			detail: python.out.split("\n")[0]!,
+		});
+	} else {
+		checks.push({
+			ok: false,
+			name: "python-version",
+			detail: python.ok
+				? `expected ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got: ${python.out}`
+				: commandFailure(
+						python,
+						commandLine("mise", ["exec", "--", MISE_PYTHON_TOOL, "--version"]),
+					),
+		});
 	}
 
 	const commands = live

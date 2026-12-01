@@ -47,7 +47,6 @@ export type ResourceLifecycleContext = ResourceLifecycleScope & {
 	readonly nowMs: number;
 	readonly maxAgeMs: number;
 	readonly physicalId?: string;
-	/** Expected independently observed artifact; this is never copied into proof. */
 	readonly artifactDigest?: string;
 };
 
@@ -57,6 +56,10 @@ export type ResourceLifecycleContext = ResourceLifecycleScope & {
 // domain-view: behavioral port; durable metadata is ResourceMutationJournalEntry.
 export interface ResourceMutationJournal {
 	readonly persistence: "durable-cas" | "memory";
+	inspect?(input: {
+		readonly mutationId: string;
+		readonly requestDigest: string;
+	}): Promise<{ readonly status: "missing" | "acknowledged" | "uncertain" }>;
 	claim(input: {
 		readonly mutationId: string;
 		readonly requestDigest: string;
@@ -67,7 +70,17 @@ export interface ResourceMutationJournal {
 	uncertain(mutationId: string, requestDigest: string): Promise<void>;
 }
 
-/** Parse provider evidence at the external-data boundary, then bind its scope. */
+export class ResourceMutationNotSentError extends Error {
+	readonly refusal: unknown;
+	constructor(cause: unknown) {
+		super(
+			cause instanceof Error ? cause.message : "provider mutation was not sent",
+		);
+		this.name = "ResourceMutationNotSentError";
+		this.refusal = cause;
+	}
+}
+
 export function parseResourceLifecycleObservation<T>(
 	input: T,
 	context: ResourceLifecycleContext,
@@ -184,9 +197,6 @@ export function parseResourceLifecycleObservation<T>(
 	return { ...observation, settledMicros };
 }
 
-/** Drive the actual shipped resolver read. Missing records and DELETE acks do
- * not prove terminal absence. Only provider-observed fields become evidence;
- * business health and final billing are never inferred from CP readiness. */
 export async function observeResolverLifecycle(options: {
 	readonly resolver: ResourceResolver;
 	readonly request: ResolveRequest;
@@ -228,8 +238,6 @@ export async function observeResolverLifecycle(options: {
 	});
 	if (result) {
 		const outputs = result.outputs;
-		// Durable native receipts retain their actual observation time. Reading
-		// cached evidence cannot renew freshness without another provider probe.
 		if (outputs.observedAtMs !== undefined) {
 			if (
 				!isJsonNumber(outputs.observedAtMs) ||
@@ -258,8 +266,18 @@ export async function observeResolverLifecycle(options: {
 			observation.artifactDigest = outputs.artifactDigest;
 		if (isJsonString(outputs.servingEndpoint))
 			observation.servingEndpoint = outputs.servingEndpoint;
+	} else if (
+		request.ref.physicalId &&
+		resolver.observeAbsence &&
+		(await resolver.observeAbsence(request, transport)) === true
+	) {
+		observation.status = "absent";
+		observation.operationTerminal = true;
+		observation.observedAtMs = options.nowMs?.() ?? context.nowMs;
 	}
-	// Parse protobuf JSON rather than forwarding wire bookkeeping as user data.
 	const { $typeName: _wireType, ...record } = observation;
-	return parseResourceLifecycleObservation(record, observedContext);
+	return parseResourceLifecycleObservation(record, {
+		...observedContext,
+		nowMs: options.nowMs?.() ?? observedContext.nowMs,
+	});
 }

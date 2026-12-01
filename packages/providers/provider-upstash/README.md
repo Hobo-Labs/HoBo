@@ -4,10 +4,77 @@
 API key**, handed back with a live credential in a markdown document, and
 deleted a few days later unless a human claims it.
 
-Everything here is data, pure functions, and injected ports. There is no
-`fetch`, no `Date.now()`, no `process.env`, and no filesystem access anywhere in
-`src/`: the network arrives as an `UpstashTransport`, credentials leave through a
-`SecretCustodyPort`, and the clock is a `() => number` you supply.
+The temporary Redis driver uses data, pure functions, and injected ports: its
+network arrives as an `UpstashTransport`, credentials leave through a
+`SecretCustodyPort`, and the clock is supplied by its host. The private Blob
+journal voter also provides a scoped Node HTTPS transport for its storage I/O.
+
+## Private Blob credentials and metered liability
+
+`createUpstashBlobCredentials` exchanges a custody-supplied bucket token for
+a short-lived S3 session using Upstash's credential service, as in the published
+[`@upstash/blob` 0.0.13 SDK](https://www.npmjs.com/package/@upstash/blob/v/0.0.13).
+The caller pins the
+independently observed bucket and R2 account, supplies a transport and clock,
+and reserves and claims each credential request before it is sent. Sessions are
+cached only while their token remains current and are refreshed before expiry.
+An unavailable budget, a foreign endpoint or bucket, a public bucket, or an
+expired session fails closed. Returned errors do not include provider secrets.
+The hosting supervisor supplies the guard using its durable Broker and retains
+ambiguous request reservations until they can be settled. A legacy mint guard
+claims once before I/O; callers that need a post-response check provide separate
+claim and revalidation callbacks. The journal uses that two-phase form so it
+does not accept a response after its funding hold is revoked. Its claim and
+revalidation callbacks are distinct single-use phases over one admitted hold:
+claim runs exactly once before the I/O, revalidation exactly once after it, so
+every authority hold the supervisor supplies must be a repeatable idempotent
+revocation check, never a claim-once consumer.
+
+`estimateUpstashBlobLiability` computes a conservative bound from the caller's
+observed rates and bounded operations, bytes and retention. It does not establish
+an account's prices, free allowance, quota, or spending cap. Upstash is the
+provider boundary; the underlying R2 account is also reported as a failure
+domain so two services backed by the same infrastructure are not mistaken for
+independent replicas. These primitives do not by themselves provision a bucket
+or establish deployment readiness.
+
+### Private Blob journal voter
+
+`createUpstashBlobImmutableJournalReplica` stores an anchored journal member in
+an Upstash-owned private bucket. Documents, assignments and the seal share one
+conditional ETag update, so a delayed document or assignment cannot cross a
+successful seal. A lost write response is reconciled by reading the exact
+stored value. `maxLogBytes` now bounds that entire object, including documents;
+the state may fill before an individual document reaches `maxDocumentBytes`.
+The voter reserves space for the seal. `initializeFresh` requires an
+independently verified fresh member and namespace, and a missing or mismatched
+existing identity is never initialized automatically.
+
+The earlier experimental format stored documents separately and did not fence
+an in-flight document write at the seal. The new format refuses to open or
+overwrite its assignment object; it does not migrate existing data. Before
+moving an existing generation, the host must independently fence and drain all
+old writers and in-flight requests, then use an authenticated rollover into a
+verified fresh incarnation. A missing assignment object is not evidence that a
+namespace with old documents or uncertain writes is fresh.
+
+The supervisor opens `createUpstashBlobJournalTransport` for the independently
+observed R2 account, bucket, namespace and object bound. It uses Node HTTPS with
+certificate verification, no redirects, a total deadline and bounded streaming
+responses. `assertUpstashBlobImmutableJournalWiring` checks the exact transport
+and callback identities supplied by the supervisor. The supervisor must verify
+the custody and funding authority independently. Each credential mint and R2
+operation needs its own admitted hold, checked once before its I/O and once
+after it.
+Provider observations, actual quota and price limits, physical egress funding,
+durable genesis and rollback protection, and external-effect fencing remain
+separate supervisor responsibilities.
+
+The journal generation is bounded and needs an authenticated rollover and
+archive before its capacity is exhausted. Upstash is the Yard owner; its Blob
+storage also depends on Cloudflare R2, so a voter using it shares a Cloudflare
+failure domain with Cloudflare D1. The adapter alone does not establish a
+deployed or failure-independent quorum.
 
 ## What the provider actually gives you
 
@@ -208,6 +275,55 @@ the degradation — with no clock the run reports `incomplete`, which projects t
 Substantiated: `ttl`, `atomicIncrement`, `sortedSets`, `restTransport`,
 `redisCommandSemantics`. Not substantiated and not advertised: `maxValueBytes`.
 
+## Ephemeral state over REST
+
+`createUpstashEphemeralState` binds `EphemeralStatePort` (from `@hobo/core`)
+to an Upstash database over REST. It is the shared Redis-protocol binding from
+`@hobo/kv-redis-compatible` (the same Lua scripts a self-hosted Valkey runs
+over TCP) sent as `EVALSHA`/`EVAL` through `createUpstashRestExecutor`. It
+needs a `fetch` the host hands over and nothing else: no SDK, no socket
+client, no native module, so it bundles lean into a serverless function.
+
+```ts
+import { createUpstashEphemeralState, resolveUpstashRestEnv } from "@hobo/provider-upstash";
+import { meterExecutor } from "@hobo/kv-redis-compatible";
+
+const bound = resolveUpstashRestEnv(process.env); // undefined when no pair is set
+if (bound !== undefined) {
+  log.info("ephemeral state bound", { source: bound.source.url }); // the variable name, never its value
+  const state = createUpstashEphemeralState({
+    restEndpointUrl: bound.restEndpointUrl,
+    resolveToken: bound.resolveToken,
+    network: { fetchImpl: fetch },
+    wrap: (executor) => meterExecutor(executor, { onCommand: countCommand }),
+  });
+}
+```
+
+`resolveUpstashRestEnv` reads `UPSTASH_REDIS_REST_URL` +
+`UPSTASH_REDIS_REST_TOKEN`, then `KV_REST_API_URL` + `KV_REST_API_TOKEN`, each
+pair whole, in the order the `@upstash/redis` SDK's `fromEnv()` reads them.
+A half-set pair is an error that names the missing variable; a URL off the
+`*.upstash.io` data plane is refused without being echoed; the token is read
+at call time. Which pair the Vercel Marketplace integration injects, and how
+the relay falls back to a self-hosted Valkey, is in
+[`docs/design/relay-ephemeral-state.md`](../../../docs/design/relay-ephemeral-state.md).
+
+**Failed commands are replies.** Upstash answers a failed command with HTTP
+400 and `{"error": "..."}`. The executor returns that as an error reply rather
+than throwing, because `NOSCRIPT` must reach the binding as a reply for the
+`EVAL` fallback to work, and because the executor contract says a rejected
+command is a reply. A 400 without that envelope is still a provider error.
+
+**Tested offline.** `test/ephemeral-state.test.ts` runs the 24-case
+ephemeral-state conformance suite through the real executor, its URL and
+response guard, and a real HTTP round trip to a local server that speaks the
+REST contract (bearer token, JSON command array, `200 {result}` /
+`400 {error}`). Behind that server sits the in-memory engine (always) or a
+real Valkey/Redis over RESP when `HOBO_VALKEY_SERVER_BIN`, `valkey-server`, or
+`redis-server` is available, which executes the actual Lua scripts. It proves
+the adapter and the scripts; it does not measure Upstash.
+
 ## Maturity
 
 **Experimental surface, verified-emerging provider class.** Suitable for agents,
@@ -384,6 +500,8 @@ manualTeardownGuidance()
 // Data plane
 createUpstashRestExecutor(options)   // a KvRedisExecutor over the REST API
 parseRestReply(body)
+createUpstashEphemeralState(options) // EphemeralStatePort over the REST API
+resolveUpstashRestEnv(env) · UPSTASH_REST_ENV_PAIRS
 
 // Parsing, custody, bindings, receipts
 parseStartRedisResponse(body) · describeStartRedisDatabase(db) · parseStartRedisMetrics()
@@ -407,7 +525,7 @@ pnpm --filter @hobo/provider-upstash run build
 pnpm --filter @hobo/provider-upstash run test
 ```
 
-Fully offline; there is no live lane. Fixtures live in `test/fixtures/` and every
+Fully offline; there is no live lane. The real-server ephemeral-state lane starts a local `valkey-server`/`redis-server` and is skipped without one. Fixtures live in `test/fixtures/` and every
 credential in them is obviously fake
 (`FAKE-upstash-rest-token-DO-NOT-USE-0000`, `fake-mallard-000000.upstash.io`).
 The fake token is deliberately short and hyphenated so that a fixture leaking
@@ -422,6 +540,7 @@ because the value happened to be small.
 | `test/driver.test.ts` | provisioning, custody failure modes, the 72-hour lease fixture, claim observe/verify/attest, rotation, expiry, teardown refusal |
 | `test/contract.test.ts` | replays `contracts/*.pact.json` through the real client |
 | `test/conformance.test.ts` | the full `kv.redis-compatible/v1` suite over the real REST adapter |
+| `test/ephemeral-state.test.ts` | the ephemeral-state suite over the REST adapter and a local HTTP server (in-memory engine; real Valkey/Redis when a binary is present), 400 error envelopes, Marketplace env resolution |
 | `test/definition.test.ts` | declaration honesty, selection outcomes, `PROFILE_INCOMPATIBLE` for queue and topic |
 
 ## Layout
@@ -434,6 +553,7 @@ because the value happened to be small.
 | `src/driver.ts` | lifecycle, claim state, ownership, teardown |
 | `src/custody.ts` · `src/binding.ts` | secret deposit and the portable binding |
 | `src/rest-executor.ts` | the `KvRedisExecutor` over Upstash REST |
+| `src/ephemeral-state.ts` | `EphemeralStatePort` over REST and the Marketplace env resolver |
 | `src/compile.ts` | the pure compiler |
 | `src/receipt.ts` | receipts, facts, and the credential scanner |
 | `src/transport.ts` | the injected transport port and its guard |

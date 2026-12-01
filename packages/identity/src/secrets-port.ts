@@ -27,7 +27,13 @@ export type SecretsAccessResult =
  * (not shipped with default identity installs); `opensesame` for the optional
  * `@hobo/adapter-opensesame` package, whose `access` returns the run's `osr_`
  * surrogate (never the credential it stands for) and whose `put` is read-only
- * (ADR-0170).
+ * (ADR-0170); `infisical` for the optional `@hobo/adapter-infisical` package,
+ * which signs in with a workload OIDC token (no secret zero) and reads the
+ * hosted CI relay's config and secrets (ADR-0179); `1password` and
+ * `bitwarden` for `@hobo/adapter-1password` and `@hobo/adapter-bitwarden`,
+ * the other two secrets managers an owner may choose (both sign in with a
+ * stored token, so HoBo does not use them for workload reads; ADR-0179
+ * amendment "Secrets manager, not Infisical").
  */
 export interface SecretsPort {
 	readonly id: string;
@@ -35,6 +41,9 @@ export interface SecretsPort {
 		| "vault-jwt"
 		| "openbao"
 		| "opensesame"
+		| "infisical"
+		| "1password"
+		| "bitwarden"
 		| "aws-sm"
 		| "azure-kv"
 		| "memory-fixture";
@@ -42,7 +51,20 @@ export interface SecretsPort {
 	access(name: string): Promise<SecretsAccessResult>;
 	accessVersion(name: string, versionId: string): Promise<SecretsAccessResult>;
 	listVersions(name: string): Promise<readonly string[]>;
+	/**
+	 * Write `name` only if it does not exist, atomically on the store's side:
+	 * of two concurrent calls for one name, exactly one is `created`. Only a
+	 * store that guarantees this offers it; a caller that needs a claim (an
+	 * idempotency record for a create that has no server-side idempotency)
+	 * refuses a store without it rather than emulating it with read-then-put.
+	 */
+	createOnly?(name: string, value: string): Promise<SecretsCreateOnlyResult>;
 }
+
+/** The outcome of `SecretsPort.createOnly`. */
+export type SecretsCreateOnlyResult =
+	| { readonly created: true; readonly versionId: string }
+	| { readonly created: false };
 
 /** In-memory fixture store for tests / hobo dev (contract-asserted). */
 export function createMemorySecretsPort(options?: {
@@ -108,6 +130,13 @@ export function createMemorySecretsPort(options?: {
 		},
 		async listVersions(name) {
 			return Object.freeze([...(store.get(name)?.versions ?? [])]);
+		},
+		// One process, one map: the check and the write cannot interleave.
+		async createOnly(name, value) {
+			if ((store.get(name)?.values.length ?? 0) > 0) return { created: false };
+			const versionId = `v1-${createHash("sha256").update(value).digest("hex").slice(0, 8)}`;
+			store.set(name, { versions: [versionId], values: [value] });
+			return { created: true, versionId };
 		},
 		names: () => Object.freeze([...store.keys()]),
 	};

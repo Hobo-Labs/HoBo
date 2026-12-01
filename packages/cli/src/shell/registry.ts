@@ -1,6 +1,7 @@
 import { stubResult } from "../cloud/stub.js";
 import type { CliContext, CommandResult } from "../types/envelope.js";
 import { UsageError } from "./errors.js";
+import type { SubcommandOptions } from "./subcommands.js";
 import { CANONICAL_VERBS, verbNames } from "./verbs.js";
 
 export interface CommandRunInput {
@@ -43,6 +44,10 @@ export interface CommandRunInput {
 		readonly demoSeed: string | null;
 		readonly region: string | null;
 		readonly budgetId?: string | null;
+		readonly whatIf?: boolean;
+		readonly mode?: string | null;
+		readonly relay?: string | null;
+		readonly subcommandOptions?: SubcommandOptions;
 	};
 	readonly args: readonly string[];
 	readonly verb: string;
@@ -51,9 +56,7 @@ export interface CommandRunInput {
 
 export interface CommandModule {
 	readonly run: (input: CommandRunInput) => Promise<CommandResult>;
-	// false when the module is (or behaves as) the registry stub — e.g. a
-	// cloud-lane command constructed without an injected runtime. Absent
-	// means implemented: an override wired by a composition root is real.
+
 	readonly implemented?: boolean;
 }
 
@@ -74,7 +77,7 @@ export function createCommandRegistry(
 	for (const [name, command] of Object.entries(overrides)) {
 		if (!verbNames.has(name)) {
 			throw new UsageError(`Cannot register unknown HoBo verb "${name}".`, [
-				"Register only verbs from docs/design/cli-spec.md.",
+				"Register only verbs from docs/cli-verbs.md.",
 			]);
 		}
 		registry.set(name, command);

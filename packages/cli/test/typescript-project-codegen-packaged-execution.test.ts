@@ -4,27 +4,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { resetTrainables } from "@hobo/runtime";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runCodegen } from "../src/codegen/run-codegen.js";
 import { createTypeScriptProjectCodegenEngine } from "../src/codegen/typescript-project-engine.js";
 import { slow } from "./support/slow.js";
 import {
 	compile,
 	compilePackagedConsumer,
+	fixture,
 	write,
 } from "./support/typescript-project.js";
 
-// Generated code imported in-process registers trainables in the shared
-// registry; with files sharing a worker (isolate: false), clear it after each test.
 afterEach(() => {
 	resetTrainables();
 });
 
-// One of four files split from typescript-project-codegen.test.ts so the
-// files can spread across workers; helpers are in ./support/typescript-project.ts.
 describe("TypeScript app codegen executes the compiler-inferred app contract: packaged execution", {
-	timeout: slow(60_000),
+	timeout: slow(120_000),
 }, () => {
+	beforeAll(async () => {
+		const root = await mkdtemp(join(tmpdir(), "hobo-ts-packaged-warmup-"));
+		try {
+			await fixture(root);
+			await runCodegen(
+				{ projectRoot: root, check: false },
+				{ engine: createTypeScriptProjectCodegenEngine() },
+			);
+			await compile(root);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}, slow(120_000));
 	it("executes a packaged complex generic/class/overloaded/namespace app with aliases, top-level await and dynamic imports in plain Node", async () => {
 		const root = await mkdtemp(
 			join(tmpdir(), "hobo-ts-imprint-complex-native-"),

@@ -1,5 +1,5 @@
 /**
- * Ship-readiness gap closure guard (plans 0011/0012).
+ * Ship-readiness gap closure guard.
  *
  * Asserts every residual human ID remains on the residual ledger, that key
  * agent remediations exist on disk, and that honesty markers forbid false
@@ -26,8 +26,6 @@ const REQUIRED_RESIDUAL_IDS = [
 ] as const;
 
 const REQUIRED_PATHS = [
-	"docs/plans/0011-ship-readiness-gap-review.md",
-	"docs/plans/0012-ship-remediation-plan.md",
 	"docs/design/launch-ship-targets.md",
 	"docs/design/npm-publish-allowlist.md",
 	"docs/design/instances/README.md",
@@ -155,7 +153,6 @@ const mustPrivate = [
 	"packages/camps/package.json",
 	"packages/yards/package.json",
 	"packages/junctions/package.json",
-	"packages/componentize/package.json",
 	"packages/stage-gate/package.json",
 ];
 for (const rel of mustPrivate) {
@@ -164,6 +161,22 @@ for (const rel of mustPrivate) {
 	const pkg = JSON.parse(read(rel)) as { private?: boolean; name?: string };
 	if (pkg.private !== true) {
 		failures.push(`${pkg.name ?? rel} must be private: true`);
+	}
+}
+
+const componentizeManifest = "packages/componentize/package.json";
+if (existsSync(path.join(repoRoot, componentizeManifest))) {
+	const pkg = JSON.parse(read(componentizeManifest)) as {
+		private?: boolean;
+		name?: string;
+	};
+	const scopeMap = JSON.parse(read("release/npm-scope-map.json")) as {
+		packages?: Record<string, string>;
+	};
+	if (pkg.private !== true && !scopeMap.packages?.[pkg.name ?? ""]) {
+		failures.push(
+			`${pkg.name ?? componentizeManifest} is public but has no published name in release/npm-scope-map.json`,
+		);
 	}
 }
 

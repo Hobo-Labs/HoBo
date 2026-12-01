@@ -1,8 +1,3 @@
-// Domain views of the wire contracts in data-models/broker.proto. The parsers
-// in policies.ts / broker.ts / connector-registry.ts apply the protobuf + CUE
-// constraints (parse, don't validate), so these parsed domain types are
-// unrepresentable in an invalid state past the parser boundary.
-
 import type {
 	GuestResolutionEvidence,
 	GuestResolutionInput,
@@ -23,6 +18,7 @@ export const CONNECTOR_KINDS = [
 	"azure",
 	"vercel",
 	"cloudflare",
+	"agent37",
 	"custom",
 ] as const;
 export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
@@ -40,8 +36,18 @@ export type RejectionPlane = (typeof REJECTION_PLANES)[number];
 export const SCALE_DIRECTIONS = ["up", "down", "zero"] as const;
 export type ScaleDirection = (typeof SCALE_DIRECTIONS)[number];
 
-export const DELIVERY_ENGINES = ["argo", "in-proc"] as const;
-export type DeliveryEngine = (typeof DELIVERY_ENGINES)[number];
+// public-contract: how a Camp converges (ADR-0182 D14). Neutral: the broker
+export const RECONCILER_MODES = ["conductor", "agent", "publisher"] as const;
+export type ReconcilerModeName = (typeof RECONCILER_MODES)[number];
+
+// public-contract: deprecated wire vocabulary, accepted on parse only.
+export const LEGACY_DELIVERY_ENGINES = ["argo", "in-proc"] as const;
+export type LegacyDeliveryEngine = (typeof LEGACY_DELIVERY_ENGINES)[number];
+
+// public-contract: the cd-gitops publisher a legacy `argo` engine maps to.
+export const LEGACY_ARGO_PUBLISHER = "argo-cd" as const;
+
+export type DeliveryRouteLabel = "in-proc" | "agent" | `publisher:${string}`;
 
 // domain-view: branded canonical digest of a parsed BrokerPolicySet; wire form is the policy_hash field of ResolutionReceipt in data-models/broker.proto.
 export type PolicyHash = string & { readonly __brand: "PolicyHash" };
@@ -65,19 +71,41 @@ export interface BillingPolicy {
 	quotaLimit: number;
 	budgetUsd: number;
 	spendCapUsd: number;
-	/** Explicit unlimited mode; numeric zero otherwise means no paid admission. */
 	budgetUnlimited?: boolean;
 	spendCapUnlimited?: boolean;
 }
 
-// domain-view: parsed delivery-plane policy; wire form is DeliveryPolicy in data-models/broker.proto.
-export interface DeliveryPolicy {
-	engine: DeliveryEngine;
-	syncMode: "auto" | "manual";
-	prune: boolean;
-	gitopsRepo?: string;
-	destinationNamespace?: string;
+// domain-view: parsed cd-gitops publisher reference; wire form is DeliveryPublisher in data-models/broker.proto.
+export interface DeliveryPublisher {
+	readonly target: string;
+	readonly repository?: string;
 }
+
+// domain-view: parsed (neutral) delivery-plane policy; wire form is DeliveryPolicy in data-models/broker.proto.
+export interface NeutralDeliveryPolicy {
+	readonly reconcilerMode: ReconcilerModeName;
+	readonly publisher?: DeliveryPublisher;
+	readonly syncMode: "auto" | "manual";
+	readonly prune: boolean;
+	/** @deprecated display label only (see DeliveryRouteLabel); never read for routing. */
+	readonly engine: DeliveryRouteLabel;
+}
+
+/**
+ * @deprecated The pre-D14 domain literal (`engine: argo | in-proc`). Still
+ * accepted where a policy set is built in code; every plane normalizes it
+ * with `normalizeDeliveryPolicy` before routing, and its destination
+ * namespace is never read.
+ */
+export interface LegacyDeliveryPolicy {
+	readonly engine: LegacyDeliveryEngine;
+	readonly syncMode: "auto" | "manual";
+	readonly prune: boolean;
+	readonly gitopsRepo?: string;
+	readonly destinationNamespace?: string;
+}
+
+export type DeliveryPolicy = NeutralDeliveryPolicy | LegacyDeliveryPolicy;
 
 // domain-view: parsed connector registration; wire form is ConnectorConfig in data-models/broker.proto.
 export interface ConnectorConfig {
@@ -122,7 +150,6 @@ export interface BrokerRequest {
 	scope: TopologyScope;
 	requirements: readonly ResourceRequirement[];
 	spendEstimateUsd: number;
-	/** Anonymous/pre-claim resolution inputs (ADR-0151); absent for an owned deployment. */
 	guest?: GuestResolutionInput;
 }
 
@@ -146,12 +173,12 @@ export interface ResolutionReceipt {
 	policyHash: PolicyHash;
 	placementPolicyId: string;
 	placements: readonly PlacementDecision[];
-	/** Station occupancy — required on every receipt. */
 	stationId: string;
-	/** Content-addressed active Rail hash — required on every receipt. */
 	railHash: string;
-	/** Claim-relevant evidence for a guest deployment (ADR-0151); never bearer material. */
 	guest?: GuestResolutionEvidence;
+	quoteHash?: string;
+	pricingBindingDigest?: string;
+	authorizedUsd?: number;
 }
 
 // domain-view: machine-readable per-plane refusal; wire form is RejectionReason in data-models/broker.proto.
@@ -179,10 +206,6 @@ export interface ScaleDirective {
 	replicas: number;
 }
 
-// Structural mirror of @hobo/cloud's PlannerRegistry / ResourceDefinition
-// (packages/cloud/src/registry/catalog.ts). The broker depends on the
-// catalog's *layout*, not on @hobo/cloud, so a real PlannerRegistry satisfies
-// BrokerCatalog structurally and broker stays inward of cloud.
 export interface BrokerCatalogDefinition {
 	id: string;
 	providerId: string;

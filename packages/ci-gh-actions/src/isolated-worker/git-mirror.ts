@@ -21,11 +21,9 @@ export type GitRunner = (
 	cwd?: string,
 ) => Promise<{ status: number; stdout: string; stderr: string }>;
 
-/** Prefer a durable mirror root; fall back when the preferred path is not writable. */
 export function resolveGitMirrorRoot(
 	preferred: string,
 	fallback: string,
-	/** Creates a root; a test passes one that fails as an unprivileged user's would. */
 	mkdir: (root: string) => void = (root) =>
 		mkdirSync(root, { recursive: true, mode: 0o755 }),
 ): string {
@@ -42,7 +40,6 @@ export function resolveGitMirrorRoot(
 	} catch (error: unknown) {
 		if (!(error instanceof Error)) throw error;
 		if (!("code" in error)) throw error;
-		// SAFETY: only `mkdirSync` is in try; its failures are Node system errors with string `code`.
 		const code = (error as Error & { code: string }).code;
 		if (code === "EACCES" || code === "EROFS" || code === "EPERM")
 			return tryRoot(fallback);
@@ -55,7 +52,6 @@ export function defaultGitMirrorFallbackRoot(): string {
 	return join(resolve(base), ".cache", "hobo-ci", "git");
 }
 
-/** Default mirror root on HoBo box workers (writable without `/var/lib`). */
 export function defaultGitMirrorPreferredRoot(): string {
 	const configured = process.env.HOBO_CI_GIT_MIRROR_ROOT?.trim();
 	if (configured) return configured;
@@ -172,7 +168,21 @@ export function createBoxGitMirror(options: {
 		]);
 	}
 
-	async function refreshMain(): Promise<BoxGitMirrorEnsureResult | undefined> {
+	async function servesCheckout(sha: string): Promise<boolean> {
+		const walked = await git([
+			`--git-dir=${path}`,
+			"rev-list",
+			"--objects",
+			"--no-walk",
+			"--missing=print",
+			sha,
+		]);
+		return walked.status === 0 && !/^\?/m.test(walked.stdout);
+	}
+
+	async function refreshMain(
+		refetch = false,
+	): Promise<BoxGitMirrorEnsureResult | undefined> {
 		const fetched = await git([
 			`--git-dir=${path}`,
 			"-c",
@@ -180,6 +190,7 @@ export function createBoxGitMirror(options: {
 			"fetch",
 			"--no-tags",
 			"--no-filter",
+			...(refetch ? ["--refetch"] : []),
 			"origin",
 			"+refs/heads/main:refs/heads/main",
 		]);
@@ -197,7 +208,7 @@ export function createBoxGitMirror(options: {
 	> {
 		if (!existsSync(path) || isCompleteGitMirror(path)) return undefined;
 		await stripPartialCloneMarkers();
-		const repaired = await refreshMain();
+		const repaired = await refreshMain(true);
 		if (repaired) return repaired;
 		if (!isCompleteGitMirror(path)) {
 			return {
@@ -209,7 +220,19 @@ export function createBoxGitMirror(options: {
 	}
 
 	async function cloneBare(): Promise<BoxGitMirrorEnsureResult | undefined> {
-		mkdirSync(dirname(path), { recursive: true, mode: 0o755 });
+		try {
+			mkdirSync(dirname(path), { recursive: true, mode: 0o755 });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			const denied =
+				error instanceof Error && "code" in error && error.code === "EACCES";
+			return {
+				status: "miss",
+				reason: denied
+					? `mirror path not writable: ${dirname(path)} (${message})`
+					: `mirror path not creatable: ${dirname(path)} (${message})`,
+			};
+		}
 		const cloned = await git([
 			"clone",
 			"--bare",
@@ -308,6 +331,25 @@ export function createBoxGitMirror(options: {
 			};
 		}
 
+		if (!(await servesCheckout(sha))) {
+			await git([
+				`--git-dir=${path}`,
+				"-c",
+				"gc.auto=0",
+				"fetch",
+				"--no-tags",
+				"--no-filter",
+				"--refetch",
+				"origin",
+				`+${sha}:${shaRef(sha)}`,
+			]);
+			if (!(await servesCheckout(sha))) {
+				return {
+					status: "miss",
+					reason: `mirror is missing objects of the triggering commit: ${path}`,
+				};
+			}
+		}
 		await git([`--git-dir=${path}`, "update-ref", shaRef(sha), sha]);
 		return { status: "hit", mirror: path };
 	}

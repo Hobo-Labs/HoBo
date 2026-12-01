@@ -29,9 +29,12 @@ import { config, job, NOW, SECRET } from "./fixtures.js";
 const ORIGIN = "https://ci.example.test";
 const LATER = "2026-10-26T12:01:00Z";
 const TOOLS = [
+	"get_fleet_verdict",
+	"get_fleet_view",
 	"get_lease",
 	"get_relay_status",
 	"list_events",
+	"list_fleet_members",
 	"list_leases",
 	"list_pending_jobs",
 	"list_quarantined_webhooks",
@@ -411,7 +414,11 @@ describe("relay MCP tools and resources", () => {
 			(await a.client.listResources()).resources
 				.map((entry) => entry.uri)
 				.sort(),
-		).toEqual(["hobo-ci://events", "hobo-ci://leases"]);
+		).toEqual([
+			"hobo-ci://events",
+			"hobo-ci://fleet/members",
+			"hobo-ci://leases",
+		]);
 		expect(
 			(await a.client.listResourceTemplates()).resourceTemplates.map(
 				(entry) => entry.uriTemplate,
@@ -497,6 +504,7 @@ describe("relay MCP tools and resources", () => {
 			accountCalls: 8,
 			accountWaits: 8,
 			requestMessages: 8,
+			mesh: "not-configured",
 		});
 
 		const reconciled = await a.call("reconcile_lease", {
@@ -1569,10 +1577,13 @@ describe("relay MCP journal bounds", () => {
 		expect(types(recent)).toEqual(seeded);
 		expect(recent.truncated).toBe(false);
 
-		// Far more of a neighbour's rows than a bounded look along the journal
-		// ever covered (10,000) now lie between the account's first events and
-		// its next one.
-		await neighbourWrites(h, 20_000);
+		// More of a neighbour's rows than a bounded look along the journal ever
+		// covered (10,000) now lie between the account's first events and its
+		// next one: 1,500 above plus 8,600 here. Just past the bound is enough
+		// to catch a bounded scan coming back; each write commits on its own,
+		// so seeding twice that many made this test mostly setup and pushed it
+		// past its timeout when every package's tests ran at once.
+		await neighbourWrites(h, 8_600);
 		await h.store.queue(job(9), LATER, h.revision);
 		const newest = Events.parse(
 			(await a.call("list_events")).structuredContent,

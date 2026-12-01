@@ -1,14 +1,24 @@
 import { create } from "@bufbuild/protobuf";
 import { ACTIVE_STATES, JobSchema, type Lease } from "@hobo/ci";
+import type { GithubTransport } from "../github.js";
 import type { HostedRelayStore } from "../hosted-relay.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
 import { containerPastHardTimeout } from "./container-timeout.js";
-import { workerOfferKey, workerOfferKeys } from "./daemon-shutdown.js";
+import {
+	mergeDrainInFlightCount,
+	workerOfferKey,
+	workerOfferKeys,
+} from "./daemon-shutdown.js";
 import type { DockerContainer, DockerDriver } from "./docker-driver.js";
+import {
+	leaseHasLiveContainer,
+	resolveGithubLeaseFate,
+} from "./github-lease-terminal.js";
 import {
 	type OrphanJobCandidate,
 	orphanJobCandidateForLease,
 } from "./orphan-jobs.js";
+import { effectiveIsolatedTimeoutMs } from "./workflow-job-timeout.js";
 
 export type WorkerLeaseReconciliationStore = Pick<
 	HostedRelayStore,
@@ -19,9 +29,13 @@ export type WorkerLeaseReconciliationEvent =
 	| "hobo_ci_container_orphan_removed"
 	| "hobo_ci_container_orphan_remove_failed"
 	| "hobo_ci_container_timeout_enforced"
+	| "hobo_ci_lease_github_terminal_dropped"
 	| "hobo_ci_lease_orphan_released"
 	| "hobo_ci_lease_reconciliation_failed"
 	| "hobo_ci_memory_without_containers";
+
+// public-contract: caps redeploy stall when reservations outlive GitHub or launch.
+export const DEFAULT_NO_CONTAINER_DRAIN_MAX_MS = 30_000;
 
 export type WorkerLeaseReconciliationLog = (
 	event: WorkerLeaseReconciliationEvent,
@@ -31,7 +45,7 @@ export type WorkerLeaseReconciliationLog = (
 export type WorkerLeaseReconciliationResult = Readonly<{
 	inventoryKnown: boolean;
 	liveLeaseIds: ReadonlySet<string>;
-	/** Memory reserved by the leases that are launching or running. */
+	drainJobInFlight: number;
 	inUseMemoryMb: number;
 }>;
 
@@ -66,7 +80,6 @@ function hasUnregisteredCreateIdentity(lease: Lease): boolean {
 	);
 }
 
-/** Registration cannot have started while a create is still the durable stage. */
 export function isUnregisteredUncertainCreate(lease: Lease): boolean {
 	return (
 		lease.state === "uncertain" &&
@@ -75,7 +88,6 @@ export function isUnregisteredUncertainCreate(lease: Lease): boolean {
 	);
 }
 
-/** A dispatch interrupted before its create result must retain the same fence. */
 export function isUnregisteredDispatchingCreate(lease: Lease): boolean {
 	return (
 		lease.state === "dispatching" &&
@@ -85,18 +97,18 @@ export function isUnregisteredDispatchingCreate(lease: Lease): boolean {
 	);
 }
 
-/** A durable stop intent is bound to the same isolated host session. */
 export function hasIsolatedStopIntent(lease: Lease): boolean {
 	return (
 		(lease.provider === "kubernetes" || lease.provider === "hobo-box-worker") &&
 		!lease.pipelineId &&
-		(lease.sandboxStage === "stopping" || lease.sandboxStage === "stopped") &&
 		!!lease.sandboxName &&
-		!!lease.sandboxSessionId
+		!!lease.sandboxSessionId &&
+		(lease.sandboxStage === "stopping" ||
+			lease.sandboxStage === "stopped" ||
+			!!lease.usageCompletedAt)
 	);
 }
 
-/** A lease that may still be executing a GitHub job; drain must not drop it. */
 export function leaseHoldDuringWorkerDrain(lease: Lease): boolean {
 	if (["running", "dispatched", "claiming"].includes(lease.state)) return true;
 	if (
@@ -125,10 +137,9 @@ export function createWorkerLeaseReconciler(options: {
 	onOrphanJob?: (candidate: OrphanJobCandidate) => void;
 	protectedContainerNames?: () => ReadonlySet<string>;
 	protectedLeaseIds?: () => ReadonlySet<string>;
-	/**
-	 * When this returns true, a running container must not be stopped even if it
-	 * is not on the active lease name/id sets (custody record or GitHub job).
-	 */
+	github?: GithubTransport;
+	cancelStaleGithubLease?: (lease: Lease, reason: string) => Promise<boolean>;
+	noContainerDrainMaxMs?: number;
 	containerCustody?: (input: {
 		container: DockerContainer;
 		leaseId?: string;
@@ -139,7 +150,81 @@ export function createWorkerLeaseReconciler(options: {
 	if (!Number.isInteger(orphanGraceMs) || orphanGraceMs < 0)
 		throw new Error("invalid orphan grace");
 
-	/** Memory reserved by leases that are launching or running. */
+	const orphanRemovalsInFlight = new Set<string>();
+	const noContainerDrainMaxMs =
+		options.noContainerDrainMaxMs ?? DEFAULT_NO_CONTAINER_DRAIN_MAX_MS;
+	if (!Number.isInteger(noContainerDrainMaxMs) || noContainerDrainMaxMs < 1_000)
+		throw new Error("invalid no-container drain cap");
+
+	async function releaseStaleLeaseWithoutContainer(
+		lease: Lease,
+		reason: string,
+		reconcileOptions: { draining?: boolean; drainStartedAtMs?: number },
+	): Promise<boolean> {
+		if (options.cancelStaleGithubLease) {
+			const dropped = await options.cancelStaleGithubLease(lease, reason);
+			if (dropped) {
+				options.log?.("hobo_ci_lease_github_terminal_dropped", {
+					leaseId: lease.id,
+					jobId: lease.jobId,
+					runId: lease.originalRunId,
+					reason,
+					draining: reconcileOptions.draining === true,
+				});
+			}
+			return dropped;
+		}
+		if (reconcileOptions.draining && leaseHoldDuringWorkerDrain(lease))
+			return false;
+		await options.store.abortIsolatedAndRequeue(
+			lease.id,
+			requeueJob(lease),
+			new Date(now()).toISOString(),
+		);
+		options.log?.("hobo_ci_lease_orphan_released", {
+			leaseId: lease.id,
+			jobId: lease.jobId,
+			runId: lease.originalRunId,
+			state: lease.state,
+			reason,
+			ageMs: 0,
+			memoryMb: lease.memoryMb >= 512 ? lease.memoryMb : options.workerMemoryMb,
+		});
+		return true;
+	}
+
+	async function maybeDropLeaseWithoutLiveContainer(
+		lease: Lease,
+		container: DockerContainer | undefined,
+		reconcileOptions: { draining?: boolean; drainStartedAtMs?: number },
+	): Promise<boolean> {
+		if (leaseHasLiveContainer(container)) return false;
+		if (options.github) {
+			const fate = await resolveGithubLeaseFate(options.github, lease);
+			if (fate.kind === "terminal") {
+				return releaseStaleLeaseWithoutContainer(
+					lease,
+					fate.reason,
+					reconcileOptions,
+				);
+			}
+		}
+		if (!reconcileOptions.draining) return false;
+		const drainStartedAtMs = reconcileOptions.drainStartedAtMs;
+		if (drainStartedAtMs === undefined) return false;
+		const drainAgeMs = Math.max(0, now() - drainStartedAtMs);
+		if (drainAgeMs < noContainerDrainMaxMs) return false;
+		return releaseStaleLeaseWithoutContainer(
+			lease,
+			"drain-no-container-cap",
+			reconcileOptions,
+		);
+	}
+
+	function orphanContainerKey(container: DockerContainer): string {
+		return container.containerId || container.name;
+	}
+
 	function reservedMemoryMb(owned: readonly Lease[]): number {
 		return owned
 			.filter((lease) => lease.state !== "reserved" || lease.sandboxName !== "")
@@ -152,7 +237,7 @@ export function createWorkerLeaseReconciler(options: {
 	}
 
 	async function reconcile(
-		reconcileOptions: { draining?: boolean } = {},
+		reconcileOptions: { draining?: boolean; drainStartedAtMs?: number } = {},
 	): Promise<WorkerLeaseReconciliationResult> {
 		const leases = await options.store.activeLeases();
 		const configuration = (await options.store.configuration())?.configuration;
@@ -180,6 +265,7 @@ export function createWorkerLeaseReconciler(options: {
 			return {
 				inventoryKnown: false,
 				liveLeaseIds: new Set(owned.map((lease) => lease.id)),
+				drainJobInFlight: owned.length,
 				inUseMemoryMb: reservedMemoryMb(owned),
 			};
 		}
@@ -215,14 +301,29 @@ export function createWorkerLeaseReconciler(options: {
 				activeLeaseCount: launching.length,
 			});
 		const liveLeaseIds = new Set<string>();
+		const drainJobLeaseIds = new Set<string>();
 		const protectedLeaseIds =
 			options.protectedLeaseIds?.() ?? new Set<string>();
 		for (const lease of owned) {
-			if (lease.state === "reserved" || protectedLeaseIds.has(lease.id)) {
+			const container = containerFor(lease);
+			if (protectedLeaseIds.has(lease.id)) {
 				liveLeaseIds.add(lease.id);
 				continue;
 			}
-			const container = containerFor(lease);
+			if (
+				await maybeDropLeaseWithoutLiveContainer(
+					lease,
+					container,
+					reconcileOptions,
+				)
+			)
+				continue;
+			if (lease.state === "reserved") {
+				if (leaseHasLiveContainer(container)) liveLeaseIds.add(lease.id);
+				else if (!reconcileOptions.draining) liveLeaseIds.add(lease.id);
+				if (leaseHasLiveContainer(container) || !reconcileOptions.draining)
+					continue;
+			}
 			const createdMs = Date.parse(lease.createdAt);
 			const dispatchingMs = Date.parse(lease.dispatchingAt);
 			const ageBaseMs =
@@ -233,8 +334,6 @@ export function createWorkerLeaseReconciler(options: {
 			const ageMs = Number.isFinite(ageBaseMs)
 				? Math.max(0, now() - ageBaseMs)
 				: 0;
-			// A durable stop intent must be reconciled before releasing its hold.
-			// Retry final job observation and settlement after confirmed removal.
 			if (hasIsolatedStopIntent(lease)) {
 				if (!options.settleExited) {
 					liveLeaseIds.add(lease.id);
@@ -267,15 +366,10 @@ export function createWorkerLeaseReconciler(options: {
 					liveLeaseIds.add(lease.id);
 				continue;
 			}
-			// A create can succeed after its reply is lost. A uniquely named,
-			// unregistered container may be bound and stopped by the owning host;
-			// never free its reservation merely because the reply was ambiguous.
 			if (
 				isUnregisteredUncertainCreate(lease) ||
 				isUnregisteredDispatchingCreate(lease)
 			) {
-				// Another process may still be completing a slow create. Preserve
-				// both the orphan grace and the account's configured startup window.
 				const startupMinutes =
 					configuration?.accounts.find(
 						(account) => account.id === lease.accountId,
@@ -288,8 +382,6 @@ export function createWorkerLeaseReconciler(options: {
 				const matches = containers.filter(
 					(candidate) => candidate.name === lease.sandboxName,
 				);
-				// An absent name does not fence a create whose reply was lost: the
-				// provider may still complete it after this inventory snapshot.
 				if (matches.length === 0 && !lease.sandboxSessionId) {
 					liveLeaseIds.add(lease.id);
 					continue;
@@ -323,8 +415,6 @@ export function createWorkerLeaseReconciler(options: {
 					continue;
 				}
 			}
-			// An inconsistent create record is not proof that its provider effect
-			// was absent. Keep its hold rather than requeueing on missing inventory.
 			if (
 				["dispatching", "uncertain"].includes(lease.state) &&
 				["creating", "created"].includes(lease.sandboxStage)
@@ -345,13 +435,18 @@ export function createWorkerLeaseReconciler(options: {
 					continue;
 				}
 			} else if (container) {
+				const budgetMs = effectiveIsolatedTimeoutMs(
+					lease.reservedMinutes,
+					lease.jobName,
+				);
+				const enforcedTimeoutMs = Math.max(container.timeoutMs ?? 0, budgetMs);
 				if (
 					container.state === "running" &&
-					container.timeoutMs !== undefined &&
 					container.createdAtMs !== undefined &&
+					enforcedTimeoutMs > 0 &&
 					containerPastHardTimeout(
 						container.createdAtMs,
-						container.timeoutMs,
+						enforcedTimeoutMs,
 						now(),
 					)
 				) {
@@ -362,7 +457,8 @@ export function createWorkerLeaseReconciler(options: {
 							leaseId: lease.id,
 							jobId: lease.jobId,
 							name: container.name,
-							timeoutMs: container.timeoutMs,
+							timeoutMs: enforcedTimeoutMs,
+							declaredTimeoutMs: container.timeoutMs ?? 0,
 						});
 					} catch (error) {
 						options.log?.("hobo_ci_lease_reconciliation_failed", {
@@ -440,9 +536,12 @@ export function createWorkerLeaseReconciler(options: {
 				protectedNames.has(container.name)
 			)
 				continue;
-			if (container.state === "running") {
+			if (container.state === "running" || container.state === "removing") {
+				if (container.state === "removing") continue;
 				if (reconcileOptions.draining) continue;
 				if (container.createdAtMs === undefined) continue;
+				const removalKey = orphanContainerKey(container);
+				if (orphanRemovalsInFlight.has(removalKey)) continue;
 				const leaseId = leaseIdFromBoxRunnerName(container.name);
 				if (options.containerCustody) {
 					const custodyInput =
@@ -453,10 +552,12 @@ export function createWorkerLeaseReconciler(options: {
 				}
 				const ageMs = Math.max(0, now() - container.createdAtMs);
 				if (ageMs < orphanGraceMs) continue;
+				orphanRemovalsInFlight.add(removalKey);
 				try {
 					if (options.docker.stop)
 						await options.docker.stop(container.name, container.containerId);
 					await options.docker.remove(container.name, container.containerId);
+					orphanRemovalsInFlight.delete(removalKey);
 					options.log?.("hobo_ci_container_orphan_removed", {
 						name: container.name,
 						containerId: container.containerId,
@@ -465,16 +566,24 @@ export function createWorkerLeaseReconciler(options: {
 						ageMs,
 					});
 				} catch (error) {
+					const message =
+						error instanceof Error ? error.message : String(error);
+					if (!/already in progress/i.test(message))
+						orphanRemovalsInFlight.delete(removalKey);
 					options.log?.("hobo_ci_container_orphan_remove_failed", {
 						name: container.name,
 						containerId: container.containerId,
-						message: error instanceof Error ? error.message : "unknown",
+						message,
 					});
 				}
 				continue;
 			}
+			const staleKey = orphanContainerKey(container);
+			if (orphanRemovalsInFlight.has(staleKey)) continue;
+			orphanRemovalsInFlight.add(staleKey);
 			try {
 				await options.docker.remove(container.name, container.containerId);
+				orphanRemovalsInFlight.delete(staleKey);
 				const event = "hobo_ci_container_orphan_removed";
 				if (container.timeoutMs !== undefined) {
 					options.log?.(event, {
@@ -491,16 +600,35 @@ export function createWorkerLeaseReconciler(options: {
 					});
 				}
 			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				if (!/already in progress/i.test(message))
+					orphanRemovalsInFlight.delete(staleKey);
 				options.log?.("hobo_ci_container_orphan_remove_failed", {
 					name: container.name,
 					containerId: container.containerId,
-					message: error instanceof Error ? error.message : "unknown",
+					message,
 				});
 			}
 		}
+		for (const lease of owned) {
+			if (!liveLeaseIds.has(lease.id)) continue;
+			const container = containerFor(lease);
+			if (protectedLeaseIds.has(lease.id) || leaseHasLiveContainer(container))
+				drainJobLeaseIds.add(lease.id);
+		}
+		const runningWorkerContainers = containers.filter(
+			(container) =>
+				container.state === "running" &&
+				(container.name.startsWith("hobo-") ||
+					container.name.startsWith("hobo-warm-")),
+		).length;
 		return {
 			inventoryKnown: true,
 			liveLeaseIds,
+			drainJobInFlight: mergeDrainInFlightCount(
+				drainJobLeaseIds.size,
+				runningWorkerContainers,
+			),
 			inUseMemoryMb: journalInUseMb,
 		};
 	}

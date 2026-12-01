@@ -8,6 +8,7 @@ import {
 	PINNED_PULUMI_AUTOMATION_VERSION,
 } from "./iac-pulumi-automation-adapter.js";
 import {
+	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
@@ -15,8 +16,12 @@ import {
 	type JsonObject,
 	parseJsonObject,
 } from "./json.js";
+import { PulumiEngineUnavailableError } from "./pulumi-engine-errors.js";
+import { requireStatePassphrase, statePassphrase } from "./state-passphrase.js";
 
-// The REAL Pulumi backend (docs/plans/0006 item 3-2). This engine speaks the
+export { PulumiEngineUnavailableError } from "./pulumi-engine-errors.js";
+
+// The REAL Pulumi backend. This engine speaks the
 // exact preview/apply/refresh/destroy shape the in-memory stand-in defined
 // (see the ponytail note in iac-pulumi-automation-adapter.ts) but drives the
 // actual pinned `pulumi` CLI, per-resource stack, against a file:// state
@@ -25,20 +30,8 @@ import {
 // CLI is missing — the composed default lane stays the in-memory engine
 // unless HOBO_PULUMI_LIVE opts in (see @hobo/hobo compose.ts).
 
-// public-contract: error code for a missing/broken pulumi CLI.
 export const PULUMI_CLI_MISSING = "pulumi-cli-missing";
-// public-contract: error code for a resource class with no real translation.
 export const PULUMI_UNSUPPORTED_RESOURCE = "pulumi-unsupported-resource-type";
-
-export class PulumiEngineUnavailableError extends Error {
-	code: string;
-
-	constructor(code: string, message: string) {
-		super(message);
-		this.name = "PulumiEngineUnavailableError";
-		this.code = code;
-	}
-}
 
 // The hobo resource classes provider realize() emits, mapped to real Pulumi
 // YAML type tokens (package:Resource shorthand). Anything else fails closed —
@@ -47,12 +40,16 @@ interface PulumiYamlTypeTokens {
 	"cloudflare:workers-script": string;
 	"cloudflare:kv-namespace": string;
 	"cloudflare:r2-bucket": string;
+	"cloudflare:queue": string;
+	"cloudflare:cron-trigger": string;
 }
 
 export const PULUMI_YAML_TYPE_TOKENS: PulumiYamlTypeTokens = {
 	"cloudflare:workers-script": "cloudflare:WorkersScript",
 	"cloudflare:kv-namespace": "cloudflare:WorkersKvNamespace",
 	"cloudflare:r2-bucket": "cloudflare:R2Bucket",
+	"cloudflare:queue": "cloudflare:Queue",
+	"cloudflare:cron-trigger": "cloudflare:WorkersCronTrigger",
 };
 
 function pulumiYamlToken(resourceType: string): string | undefined {
@@ -63,6 +60,10 @@ function pulumiYamlToken(resourceType: string): string | undefined {
 			return PULUMI_YAML_TYPE_TOKENS["cloudflare:kv-namespace"];
 		case "cloudflare:r2-bucket":
 			return PULUMI_YAML_TYPE_TOKENS["cloudflare:r2-bucket"];
+		case "cloudflare:queue":
+			return PULUMI_YAML_TYPE_TOKENS["cloudflare:queue"];
+		case "cloudflare:cron-trigger":
+			return PULUMI_YAML_TYPE_TOKENS["cloudflare:cron-trigger"];
 		default:
 			return undefined;
 	}
@@ -98,7 +99,6 @@ export function renderPulumiYamlProgram(
 	}
 
 	const inputs = resource.inputs ?? {};
-	// SAFETY: `const cfOptions = (inputs.options ?? {}) as JsonObject;` is required at this I/O or test boundary.
 	const cfOptions = (inputs.options ?? {}) as JsonObject;
 	const properties: JsonBag = { accountId: options.accountId };
 	if (token === "cloudflare:WorkersScript") {
@@ -108,6 +108,12 @@ export function renderPulumiYamlProgram(
 			: DEFAULT_WORKER_SCRIPT;
 	} else if (token === "cloudflare:WorkersKvNamespace") {
 		properties.title = resource.name;
+	} else if (token === "cloudflare:Queue") {
+		properties.queueName = resource.name;
+	} else if (token === "cloudflare:WorkersCronTrigger") {
+		const trigger = cronTrigger(resource, cfOptions);
+		properties.scriptName = trigger.scriptName;
+		properties.schedules = [{ cron: trigger.cron }];
 	} else {
 		properties.name = resource.name;
 	}
@@ -131,6 +137,50 @@ ${outputLines}
 `;
 }
 
+interface CronTrigger {
+	readonly scriptName: string;
+	readonly cron: string;
+}
+
+const CRON = /^\S+(\s+\S+){4}$/u;
+
+function cronTrigger(
+	resource: IacResourceLike,
+	cfOptions: JsonObject,
+): CronTrigger {
+	const cron = cfOptions.cron;
+	if (!isJsonString(cron) || !CRON.test(cron.trim()))
+		throw new PulumiEngineUnavailableError(
+			PULUMI_UNSUPPORTED_RESOURCE,
+			`cron trigger ${resource.name} has no cron expression (the Cloudflare option \`cron\`, five fields)`,
+		);
+	const bindings = resource.inputs?.bindings;
+	const dependencies = isJsonArray(bindings)
+		? bindings.filter(isJsonObject)
+		: [];
+	const workers = dependencies.flatMap((binding) => {
+		const name = binding.resource ?? binding.providerResourceId;
+		return binding.resourceType === "cloudflare:workers-script" &&
+			isJsonString(name) &&
+			name.length > 0
+			? [name]
+			: [];
+	});
+	const scriptName = workers[0];
+	if (
+		!isJsonArray(bindings) ||
+		bindings.length !== dependencies.length ||
+		dependencies.length !== 1 ||
+		workers.length !== 1 ||
+		scriptName === undefined
+	)
+		throw new PulumiEngineUnavailableError(
+			PULUMI_UNSUPPORTED_RESOURCE,
+			`cron trigger ${resource.name} must depend on exactly one Workers script to run; it depends on ${dependencies.length} resource(s), ${workers.length} of them a Workers script`,
+		);
+	return { scriptName, cron: cron.trim() };
+}
+
 const DEFAULT_WORKER_SCRIPT =
 	'export default { async fetch() { return new Response("hello from hobo"); } };';
 
@@ -139,8 +189,6 @@ function outputExpression(
 	resourceName: string,
 	output: string,
 ): string {
-	// Real provider outputs where they exist; the stable resource name for the
-	// hobo-level `binding` alias.
 	if (output === "binding") {
 		return JSON.stringify(resourceName);
 	}
@@ -148,8 +196,6 @@ function outputExpression(
 		return `\${${resourceName}.name}`;
 	}
 	if (token === "cloudflare:WorkersScript" && output === "url") {
-		// The workers.dev URL requires the account subdomain, which is not a
-		// resource output; derived at the deploy-provider layer instead.
 		return JSON.stringify(`https://${resourceName}.workers.dev`);
 	}
 	if (token === "cloudflare:WorkersKvNamespace" && output === "namespaceId") {
@@ -161,26 +207,35 @@ function outputExpression(
 	if (token === "cloudflare:R2Bucket" && output === "endpoint") {
 		return `\${${resourceName}.id}`;
 	}
+	if (token === "cloudflare:Queue" && output === "queueName") {
+		return `\${${resourceName}.queueName}`;
+	}
+	if (token === "cloudflare:WorkersCronTrigger" && output === "cron") {
+		return `\${${resourceName}.schedules[0].cron}`;
+	}
 	return `\${${resourceName}.id}`;
 }
 
 export interface PulumiCliEngineOptions {
-	// Working directory for generated programs + the file:// state backend.
 	readonly workDir: string;
 	readonly pulumiBin?: string;
 	// Environment for pulumi invocations. Must carry CLOUDFLARE_API_TOKEN for
 	// live cloudflare programs; CLOUDFLARE_ACCOUNT_ID feeds program config.
 	readonly env?: Record<string, string | undefined>;
+	readonly statePassphrase?: string;
+	readonly ephemeralState?: boolean;
 }
 
-// Create the real CLI-backed engine. Same return shape as
-// createInMemoryAutomationEngine — the adapter cannot tell them apart.
 export function createPulumiCliAutomationEngine(
 	options: PulumiCliEngineOptions,
 ) {
 	const bin = options.pulumiBin ?? "pulumi";
 	const env = options.env ?? process.env;
 	const stateDir = join(options.workDir, "state");
+	const runPassphrase = statePassphrase(
+		options.statePassphrase,
+		options.ephemeralState,
+	);
 	const programsDir = join(options.workDir, "programs");
 	let verified = false;
 
@@ -192,12 +247,13 @@ export function createPulumiCliAutomationEngine(
 				),
 			),
 			PULUMI_BACKEND_URL: `file://${stateDir}`,
-			PULUMI_CONFIG_PASSPHRASE: env.PULUMI_CONFIG_PASSPHRASE ?? "",
+			PULUMI_CONFIG_PASSPHRASE: requireStatePassphrase(runPassphrase),
 			PULUMI_SKIP_UPDATE_CHECK: "true",
 		};
 	}
 
 	function ensureAvailable(): void {
+		requireStatePassphrase(runPassphrase);
 		if (verified) {
 			return;
 		}
@@ -206,7 +262,6 @@ export function createPulumiCliAutomationEngine(
 		} catch (error) {
 			throw new PulumiEngineUnavailableError(
 				PULUMI_CLI_MISSING,
-				// SAFETY: ``pulumi CLI (${bin}) is not available: ${(error as Error).message}`,` is required at this I/O or test boundary.
 				`pulumi CLI (${bin}) is not available: ${(error as Error).message}`,
 			);
 		}
@@ -275,10 +330,6 @@ export function createPulumiCliAutomationEngine(
 
 	return {
 		pulumiVersion: PINNED_PULUMI_AUTOMATION_VERSION,
-		// Estate enumeration: the state each per-resource stack actually holds,
-		// in the same `{ [stackKey]: { resources } }` shape the in-memory engine's
-		// snapshot() returns. Binary-gated like every other operation — a missing
-		// pulumi CLI fails closed with the typed PulumiEngineUnavailableError.
 		snapshot() {
 			ensureAvailable();
 			const stacks: JsonBag = {};
@@ -292,19 +343,15 @@ export function createPulumiCliAutomationEngine(
 				const dir = join(programsDir, entry.name);
 				let outputs: JsonObject;
 				try {
-					// SAFETY: `outputs = JSON.parse(` is required at this I/O or test boundary.
 					outputs = JSON.parse(
 						run(["stack", "output", "--json", "--stack", "hobo"], dir),
 					) as JsonObject;
 				} catch {
-					// A stack with unreadable outputs holds no adoptable state.
 					continue;
 				}
 				if (Object.keys(outputs).length === 0) {
 					continue;
 				}
-				// Stack dirs are stack keys with non-portable chars mapped to `__`
-				// (see stackDir); a stack key is `${deploymentId}/${resourceName}`.
 				const parts = entry.name.split("__");
 				const resourceName = parts.at(-1) ?? entry.name;
 				const stackKey = parts.join("/");
@@ -359,8 +406,6 @@ export function createPulumiCliAutomationEngine(
 				stackOutputs: {},
 			};
 			return {
-				// `pulumi up` applies exactly the previewed plan or fails; a
-				// successful exit means the expected changes are the applied ones.
 				appliedChanges: structuredClone([...expectedChanges]),
 				outputs: Object.freeze({
 					...outputs,
@@ -436,7 +481,6 @@ interface PreviewChange {
 
 function parsePreviewSummary(raw: string): ChangeSummary {
 	try {
-		// SAFETY: CLI stdout is parsed at this I/O boundary and narrowed below.
 		const parsed = JSON.parse(raw) as JsonObject;
 		const summary = isJsonObject(parsed.changeSummary)
 			? parsed.changeSummary
@@ -450,8 +494,6 @@ function parsePreviewSummary(raw: string): ChangeSummary {
 			delete: isJsonNumber(del) ? del : 0,
 		};
 	} catch {
-		// Fail dirty, never silently clean: an unparseable preview must surface
-		// as a change so apply re-checks rather than skipping.
 		return { create: 1, update: 0, delete: 0 };
 	}
 }

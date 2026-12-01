@@ -66,6 +66,7 @@ import { redactProviderText } from "@hobo/provider-vercel";
 
 import {
 	isJsonArray,
+	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -126,6 +127,7 @@ export interface CreateGitDeploymentInput {
 	// "production", or nothing for a preview deployment: Vercel takes a request
 	// with no `target` as preview, so production is only ever asked for by name.
 	readonly target?: "production";
+	readonly autoAssignCustomDomains?: false;
 	// The project name/id (Vercel `project`); defaults to `name` when omitted.
 	readonly project?: string;
 	// Project build settings (Vercel `projectSettings`), sent only when given:
@@ -186,6 +188,15 @@ export interface VercelDeploymentResult {
 	readonly readyState?: string;
 	// The full parsed response body, for callers that need more than url/id.
 	readonly raw: JsonValue;
+}
+
+export interface VercelProjectDeployment {
+	readonly id: string;
+	readonly url: string;
+	readonly readyState?: string;
+	readonly target?: string;
+	readonly meta: Readonly<Record<string, string>>;
+	readonly createdAt?: number;
 }
 
 // The minimal fetch surface this client depends on — a subset of the WHATWG
@@ -266,6 +277,27 @@ export class VercelEnvRefusal extends Error {
 	}
 }
 
+export class VercelProductionDeploymentMissingError extends Error {
+	constructor() {
+		super("vercel-client: project read has no production deployment");
+		this.name = "VercelProductionDeploymentMissingError";
+	}
+}
+
+export class VercelPromotionUnconfirmedError extends Error {
+	readonly observedProduction: string | undefined;
+
+	constructor(observedProduction?: string) {
+		super(
+			observedProduction === undefined
+				? "vercel-client: promotion remains unconfirmed; production has no deployment"
+				: `vercel-client: promotion remains unconfirmed; production names ${observedProduction}`,
+		);
+		this.name = "VercelPromotionUnconfirmedError";
+		this.observedProduction = observedProduction;
+	}
+}
+
 // Create Deployment's answer when the project it names does not exist: 404,
 // `{"error":{"code":"not_found","message":"Project not found"}}`.
 export function isProjectNotFound(error: Error): boolean {
@@ -288,6 +320,7 @@ export interface VercelClientOptions {
 	readonly teamId?: string;
 	// The API base URL. Defaults to https://api.vercel.com (override for tests).
 	readonly baseUrl?: string;
+	readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export interface VercelClient {
@@ -313,10 +346,30 @@ export interface VercelClient {
 	// name is taken: someone made it meanwhile) answers `created: false`, with
 	// its reason, rather than failing. Any other refusal, another 409 included,
 	// is a VercelApiError.
-	createProject(name: string): Promise<VercelProjectResult>;
+	createProject(
+		name: string,
+		settings?: Readonly<{ rootDirectory?: string }>,
+	): Promise<VercelProjectResult>;
+	readProject(
+		project: string,
+	): Promise<Readonly<{ id: string; productionDeploymentId?: string }>>;
+	listProjectDeployments(input: {
+		readonly project: string;
+		readonly target?: "production" | "preview";
+		readonly limit?: number;
+	}): Promise<readonly VercelProjectDeployment[]>;
+	getProductionDeploymentId(project: string): Promise<string>;
+	promoteDeployment(project: string, deploymentId: string): Promise<void>;
+	rollbackProduction(
+		project: string,
+		deploymentId: string,
+		description?: string,
+	): Promise<void>;
 }
 
 const DEFAULT_BASE_URL = "https://api.vercel.com";
+const PROMOTION_CONFIRMATION_ATTEMPTS = 24;
+const PROMOTION_CONFIRMATION_INTERVAL_MS = 1000;
 
 // The global `fetch` presented through the injectable `VercelFetch` shape. Node
 // 18+ and modern runtimes expose a global `fetch`; we adapt it without importing
@@ -922,6 +975,9 @@ function gitDeploymentBody(input: CreateGitDeploymentInput): JsonObject {
 			...(gitSource.sha !== undefined ? { sha: gitSource.sha } : undefined),
 		},
 		...(input.target !== undefined ? { target: input.target } : undefined),
+		...(input.autoAssignCustomDomains === false
+			? { autoAssignCustomDomains: false }
+			: undefined),
 		...(input.projectSettings !== undefined
 			? { projectSettings: input.projectSettings }
 			: undefined),
@@ -1051,6 +1107,21 @@ function envStep(
 	return { key, action: "update", id: only.id };
 }
 
+function productionDeploymentId(payload: JsonObject): string {
+	const targets = payload.targets;
+	if (!isJsonObject(targets))
+		throw new VercelProductionDeploymentMissingError();
+	const production = targets.production;
+	if (!isJsonObject(production))
+		throw new VercelProductionDeploymentMissingError();
+	const id = production.id;
+	if (!isJsonString(id) || !/^dpl_[A-Za-z0-9_-]+$/u.test(id))
+		throw new Error(
+			"vercel-client: project read returned an invalid production deployment identity",
+		);
+	return id;
+}
+
 // Create the REAL Vercel deployment client. No network call happens at
 // construction; a request is formed and sent only by a method call.
 export function createVercelClient(options: VercelClientOptions): VercelClient {
@@ -1065,6 +1136,9 @@ export function createVercelClient(options: VercelClientOptions): VercelClient {
 	}
 	const secrets = tokenPatterns(token);
 	const fetchImpl = options.fetch ?? globalFetch;
+	const sleep =
+		options.sleep ??
+		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 	const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
 	const teamId = normalizeVercelTeamId(options.teamId);
 	const query = teamQuery(teamId);
@@ -1120,6 +1194,30 @@ export function createVercelClient(options: VercelClientOptions): VercelClient {
 			fetchImpl(url, { method, headers: { Authorization: `Bearer ${token}` } }),
 		);
 
+	function projectSegment(project: string) {
+		if (!project || !/^[A-Za-z0-9._-]+$/.test(project))
+			throw new Error("vercel-client: invalid project id or name");
+		return encodeURIComponent(project);
+	}
+	function deploymentSegment(deploymentId: string) {
+		if (!deploymentId || !/^[A-Za-z0-9_-]+$/.test(deploymentId))
+			throw new Error("invalid deployment receipt identity");
+		return encodeURIComponent(deploymentId);
+	}
+	const postEmpty = (what: string, url: string): Promise<VercelFetchResponse> =>
+		untilAnswered(`${what} got no answer`, secrets, () =>
+			fetchImpl(url, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${token}` },
+			}),
+		);
+	function withParams(params: Readonly<Record<string, string>>): string {
+		const search = new URLSearchParams(params);
+		if (teamId !== undefined) search.set("teamId", teamId);
+		const text = search.toString();
+		return text === "" ? "" : `?${text}`;
+	}
+
 	// A deployment's own URL, team-scoped like every other request.
 	function deploymentPath(deploymentId: string) {
 		if (!deploymentId || !/^[A-Za-z0-9_-]+$/.test(deploymentId))
@@ -1148,8 +1246,143 @@ export function createVercelClient(options: VercelClientOptions): VercelClient {
 			raw: payload,
 		};
 	}
+	const readProjectRecord = async (
+		reference: string,
+	): Promise<JsonObject & { id: string }> => {
+		const response = await send(
+			"get project",
+			"GET",
+			`${baseUrl}/v9/projects/${encodeURIComponent(reference)}${query}`,
+		);
+		if (!response.ok) throw await failure("get project", response, secrets);
+		const payload = await payloadFrom("get project", response);
+		if (!isJsonString(payload.id) || !/^prj_[A-Za-z0-9_-]+$/u.test(payload.id))
+			throw new Error(
+				"vercel-client: project read returned an invalid identity",
+			);
+		return { ...payload, id: payload.id };
+	};
 	return {
 		getDeployment: readDeployment,
+		async readProject(project: string) {
+			const what = "read project";
+			const response = await send(
+				what,
+				"GET",
+				`${baseUrl}/v9/projects/${projectSegment(project)}${query}`,
+			);
+			if (!response.ok) throw await failure(what, response, secrets);
+			const payload = await payloadFrom(what, response);
+			if (!isJsonString(payload.id) || payload.id === "")
+				throw new VercelTransportError(
+					`vercel-client: ${what} answered HTTP ${response.status} without a project id`,
+				);
+			const targets = payload.targets;
+			const production = isJsonObject(targets) ? targets.production : undefined;
+			const live = isJsonObject(production) ? production.id : undefined;
+			return {
+				id: payload.id,
+				...(isJsonString(live) && live !== ""
+					? { productionDeploymentId: live }
+					: undefined),
+			};
+		},
+		async listProjectDeployments(input) {
+			const what = "list deployments";
+			const limit = Math.min(100, Math.max(1, Math.trunc(input.limit ?? 20)));
+			const params = {
+				projectId: input.project,
+				limit: String(limit),
+				...(input.target !== undefined ? { target: input.target } : undefined),
+			};
+			projectSegment(input.project);
+			const response = await send(
+				what,
+				"GET",
+				`${baseUrl}/v6/deployments${withParams(params)}`,
+			);
+			if (!response.ok) throw await failure(what, response, secrets);
+			const payload = await payloadFrom(what, response);
+			const list = isJsonArray(payload.deployments) ? payload.deployments : [];
+			const found: VercelProjectDeployment[] = [];
+			for (const entry of list) {
+				if (!isJsonObject(entry)) continue;
+				const id = isJsonString(entry.uid) ? entry.uid : entry.id;
+				if (!isJsonString(id) || id === "") continue;
+				const meta: Record<string, string> = {};
+				if (isJsonObject(entry.meta))
+					for (const [key, value] of Object.entries(entry.meta))
+						if (isJsonString(value)) meta[key] = value;
+				const state = isJsonString(entry.readyState)
+					? entry.readyState
+					: isJsonString(entry.state)
+						? entry.state
+						: undefined;
+				found.push({
+					id,
+					url: normalizeUrl(entry.url),
+					meta,
+					...(state !== undefined ? { readyState: state } : undefined),
+					...(isJsonString(entry.target)
+						? { target: entry.target }
+						: undefined),
+					...(isJsonNumber(entry.created)
+						? { createdAt: entry.created }
+						: undefined),
+				});
+			}
+			return found;
+		},
+		async getProductionDeploymentId(project) {
+			const reference = projectRef(project);
+			return productionDeploymentId(await readProjectRecord(reference));
+		},
+		async promoteDeployment(project, deploymentId) {
+			if (!deploymentId || !/^dpl_[A-Za-z0-9_-]+$/u.test(deploymentId))
+				throw new TypeError("invalid deployment receipt identity");
+			const reference = projectRef(project);
+			const projectData = await readProjectRecord(reference);
+			const what = "promote deployment";
+			const response = await postEmpty(
+				what,
+				`${baseUrl}/v10/projects/${encodeURIComponent(projectData.id)}/promote/${encodeURIComponent(deploymentId)}${query}`,
+			);
+			if (!response.ok) throw await failure(what, response, secrets);
+			let observed: string | undefined;
+			for (
+				let attempt = 0;
+				attempt < PROMOTION_CONFIRMATION_ATTEMPTS;
+				attempt += 1
+			) {
+				try {
+					observed = productionDeploymentId(await readProjectRecord(reference));
+				} catch (error) {
+					if (!(error instanceof VercelProductionDeploymentMissingError))
+						throw error;
+					observed = undefined;
+				}
+				if (observed === deploymentId) return;
+				if (attempt + 1 < PROMOTION_CONFIRMATION_ATTEMPTS)
+					await sleep(PROMOTION_CONFIRMATION_INTERVAL_MS);
+			}
+			throw new VercelPromotionUnconfirmedError(observed);
+		},
+		async rollbackProduction(
+			project: string,
+			deploymentId: string,
+			description?: string,
+		) {
+			const what = "roll back production";
+			const response = await postEmpty(
+				what,
+				`${baseUrl}/v1/projects/${projectSegment(project)}/rollback/${deploymentSegment(deploymentId)}${withParams(
+					description !== undefined && description !== ""
+						? { description: description.slice(0, 200) }
+						: {},
+				)}`,
+			);
+			if (!response.ok) throw await failure(what, response, secrets);
+		},
 		async deleteDeployment(deploymentId: string) {
 			const response = await send(
 				"delete deployment",
@@ -1164,11 +1397,18 @@ export function createVercelClient(options: VercelClientOptions): VercelClient {
 				);
 		},
 
-		async createProject(name: string): Promise<VercelProjectResult> {
+		async createProject(
+			name: string,
+			settings: Readonly<{ rootDirectory?: string }> = {},
+		): Promise<VercelProjectResult> {
 			const made = await post(
 				"create project",
 				"/v9/projects",
-				JSON.stringify({ name }),
+				JSON.stringify(
+					settings.rootDirectory === undefined
+						? { name }
+						: { name, rootDirectory: settings.rootDirectory },
+				),
 			);
 			if (!made.ok) {
 				const refusal = await failure("create project", made, secrets);

@@ -64,8 +64,14 @@ const bool = (key: string, description: string) =>
 const integer = (key: string, description: string) =>
 	({ key, description, valueKind: "integer" }) as const;
 
-/** web */
 const WEB: readonly CapabilityProfileDescriptor[] = [
+	profile({
+		id: "web.project/v1",
+		primitive: "web",
+		displayName: "Provider web project",
+		description:
+			"An account-scoped provider project that owns web deployment configuration; it does not itself serve an artifact.",
+	}),
 	profile({
 		id: "web.static/v1",
 		primitive: "web",
@@ -101,7 +107,6 @@ const WEB: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** api */
 const API: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "api.http/v1",
@@ -126,7 +131,6 @@ const API: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** service */
 const SERVICE: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "service.worker/v1",
@@ -152,6 +156,14 @@ const SERVICE: readonly CapabilityProfileDescriptor[] = [
 		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
 	}),
 	profile({
+		id: "schedule.cron/v1",
+		primitive: "service",
+		displayName: "Cron schedule",
+		description:
+			"A five-field cron cadence that runs its target at least once per tick: a Cron Trigger on a Worker, or a scheduled message on a queue.",
+		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
+	}),
+	profile({
 		id: "service.queue-consumer/v1",
 		primitive: "service",
 		displayName: "Queue consumer",
@@ -163,7 +175,6 @@ const SERVICE: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** data */
 const DATA: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "data.relational/v1",
@@ -349,7 +360,6 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** kv */
 const KV: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "kv.key-value/v1",
@@ -471,7 +481,6 @@ const KV: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** bucket */
 const BUCKET: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "bucket.object/v1",
@@ -515,7 +524,6 @@ const BUCKET: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** queue */
 const QUEUE: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "queue.at-least-once/v1",
@@ -550,7 +558,6 @@ const QUEUE: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** topic */
 const TOPIC: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "topic.pubsub/v1",
@@ -618,7 +625,6 @@ const SECRET_REF: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** webhook + realtime */
 const WEBHOOK: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "webhook.inbound-http/v1",

@@ -87,8 +87,11 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/bindings",
 	"packages/claims",
 	"packages/trust",
+	"packages/fleet",
+	"packages/backend-routing",
 	"packages/data-postgres",
 	"packages/kv-redis-compatible",
+	"packages/r2-object",
 	// The data engine family (ADR-0177). `data-core` is the engine-neutral
 	// contract and imports only `@hobo/core`; each `data-<engine>` package
 	// implements that contract for one storage engine and meets the other
@@ -133,6 +136,7 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/manifest-request",
 	"packages/manifest-declaration",
 	"packages/manifest-plan",
+	"packages/auth-adapter-contract",
 	// The cross-manifest round-trip proof. Known but deliberately NOT a
 	// contract: it is a verification package that reads all four manifests and
 	// the packages they were decomposed out of, so it sits at layer 3 and
@@ -151,10 +155,35 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/ci-gh-actions",
 	// The optional relay agent composes the relay; nothing depends on it.
 	"packages/ci-agent",
+	"packages/ci-dashboard",
 	"packages/ci-ado",
 	"packages/ci-dagger",
 	"packages/ci-cf",
 	"packages/ci-vercel",
+	// public-contract: HoBo.CD on Vercel composes the hobo CD runtime as functions.
+	"packages/cd-vercel",
+	// `hobo ci up` / `hobo cd up` as HoBo projects: the CI and CD projects and
+	// the setup page they open, composed by `packages/hobo` at layer 3.
+	"packages/connect-ui",
+	"packages/hobo-ci",
+	"packages/hobo-cd",
+	// HoBo.CD (ADR-0182) is the delivery sibling of HoBo.CI and
+	// sits at layer 3 beside it. `@hobo/cd` composes Matching, Gatekeeper,
+	// the Harness and SVIDs through their existing packages; the three
+	// adapters around it (`cd-gitops` publisher, `cd-kube-fleet` transport and
+	// inventory, `resolver-components` WASM host) depend on `@hobo/cd` and
+	// nothing depends on them from the core. Registered with the contract
+	// commit so the run that introduces each directory is also the run that
+	// enforces its edges.
+	"packages/cd",
+	"packages/cd-gitops",
+	"packages/cd-argocd",
+	"packages/cd-kube-fleet",
+	"packages/resolver-components",
+	// The secret store a deploy chooses and hands over by claim (ADR-0179
+	// amendment): a layer-3 package that composes the Infisical adapter, the
+	// Cloudflare provider and the auth.md and claim planes; `hobo` uses it.
+	"packages/secret-store-claim",
 	"packages/core",
 	"packages/contract-harness",
 	// Test-only harness for code that reads hostile text, reached only from
@@ -171,11 +200,15 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/capability-profiles",
 	"packages/claims",
 	"packages/convex",
+	"packages/backend-routing",
 	"packages/data-postgres",
 	"packages/kv-redis-compatible",
+	"packages/r2-object",
 	"packages/packs/pack-framework",
+	"packages/packs/pack-better-auth",
 	"packages/packs/pack-postgres-oci",
 	"packages/packs/pack-valkey-oci",
+	"packages/adapters/adapter-better-auth",
 	"packages/recipes",
 	"packages/status-page",
 	"packages/trust",
@@ -199,24 +232,26 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/identity",
 	"packages/cloud",
 	"packages/connectivity",
+	"packages/connect-ui",
 	"packages/contracts",
 	"packages/broker",
 	"packages/mcp",
 	"packages/training-pipeline",
 	"packages/ci-guard",
 	"packages/control-api",
-	"packages/control-yard",
 	"packages/management",
 	"packages/replay",
 	"packages/schema-tools",
 	"packages/stations",
 	"packages/storage-sqlite",
+	// The multi-node EventStore on PostgreSQL 16+ (ADR-0182 D16): the same
+	// port as `storage-sqlite`, a different engine.
+	"packages/storage-postgres",
 	"packages/trails",
 	"packages/agent-skills",
 	"packages/evals",
 	"packages/fuzz",
 	"packages/patterns",
-	"packages/pixel-village",
 	"packages/registry",
 	"packages/dispatcher",
 	"packages/rift",
@@ -259,6 +294,11 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/data-core",
 	"packages/data-sqlite",
 	"packages/data-mongodb",
+	"packages/fleet",
+	"packages/fleet-nats",
+	"packages/fleet-p2p",
+	"packages/fleet-agent",
+	"packages/fleet-authority",
 ]);
 
 // Directories whose packages are adapters. One list, because two rules read
@@ -370,9 +410,13 @@ export function databaseDriverOf(specifier: string): string | undefined {
  * Workspace packages that are one engine's storage without being part of the
  * `data-<engine>` family. `@hobo/storage-sqlite` is the durable EventStore's
  * SQLite binding (ADR-0135): reaching it from an orchestrator is reaching
- * SQLite, whichever package the import names.
+ * SQLite, whichever package the import names. `@hobo/storage-postgres` is the
+ * same port on PostgreSQL (ADR-0182 D16), so it is one engine's storage too.
  */
-const ENGINE_SPECIFIC_STORAGE_PACKAGES = new Set(["packages/storage-sqlite"]);
+const ENGINE_SPECIFIC_STORAGE_PACKAGES = new Set([
+	"packages/storage-sqlite",
+	"packages/storage-postgres",
+]);
 
 function isEngineSpecificStorage(target: string): boolean {
 	return (
@@ -413,6 +457,8 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/providers/provider-convex->packages/sdk",
 	"packages/providers/provider-agentv->packages/training-pipeline",
 	"packages/providers/provider-ax->packages/runtime",
+	"packages/iac/iac-alchemy->packages/runtime",
+	"packages/runtimes/runtime-rivet->packages/runtime",
 	// The runner tier (#891/#892) composes @hobo/runner-github's shared
 	// execution-host vocabulary (SKU catalog, host registry, dispatch
 	// tracking) rather than reaching it through a core port; runner-github is
@@ -428,7 +474,7 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// types into @hobo/core; recorded here rather than left invisible, and
 	// scoped to these EXACT edges so no new one is admitted.
 	"packages/packs/pack-framework->packages/cloud",
-	// The policy-engine gate-plane adapters (docs/plans/0017 F30) lower engine
+	// The policy-engine gate-plane adapters lower engine
 	// verdicts onto @hobo/contracts' shared vocabulary (GatekeeperEffect,
 	// PolicyDecisionRequest). The dependency deliberately points
 	// provider->contracts so @hobo/broker can depend on the adapters without a
@@ -449,6 +495,19 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// is one exact, named line; it admits no other adapter, runtime or provider,
 	// and boundaries.test.ts pins the neighbours that stay refused.
 	"packages/adapters/adapter-opensesame->packages/identity",
+	// The Infisical adapter (ADR-0179) is the third implementer of the same
+	// port, for the same reason; one exact, named line, pinned beside the others
+	// in boundaries.test.ts.
+	"packages/adapters/adapter-infisical->packages/identity",
+	// The 1Password and Bitwarden Secrets Manager adapters (ADR-0179 amendment
+	// "Secrets manager, not Infisical") are the fourth and fifth implementers
+	// of the same port, for the same reason; one exact, named line each,
+	// pinned beside the others in boundaries.test.ts.
+	"packages/adapters/adapter-1password->packages/identity",
+	"packages/adapters/adapter-bitwarden->packages/identity",
+	"packages/packs/pack-better-auth->packages/identity",
+	"packages/iac/iac-alchemy->packages/packs/pack-better-auth",
+	"packages/iac/iac-alchemy->packages/identity",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the
@@ -630,6 +689,10 @@ export function classifyPackage(path: string): PackageClassification {
 
 	if (ADAPTER_TIER_PREFIXES.some((prefix) => path.startsWith(prefix))) {
 		return { kind: "adapter", layer: 2 };
+	}
+
+	if (/^packages\/extension-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(path)) {
+		return { kind: "package", layer: 3 };
 	}
 
 	if (KNOWN_PACKAGE_PATHS.has(path)) {

@@ -14,6 +14,18 @@ export {
 } from "./can-trail.js";
 export type { DataDualPort, LiveDataDualPort } from "./data-dual-port.js";
 export {
+	type DataHandoverInput,
+	type DataHandoverResult,
+	executeDataHandover,
+	type HandoverEndpoint,
+	type HandoverEngine,
+	type HandoverPhase,
+	type HandoverRole,
+	type HandoverSchema,
+	type HandoverVerdict,
+	inspectDataHandover,
+} from "./data-handover.js";
+export {
 	applySchemaStep,
 	createContractAssertedDataDualFixtures,
 	DATA_DUAL_SCHEMA,
@@ -143,5 +155,4 @@ export {
 	UpgradePreflightParseError,
 } from "./upgrade-preflight.js";
 
-// public-contract: package id consumers assert against.
 export const HOBO_TRAILS_PACKAGE = "@hobo/trails";

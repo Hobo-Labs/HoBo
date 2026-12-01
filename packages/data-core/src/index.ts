@@ -10,6 +10,7 @@ export * from "./executors/event-log.js";
 export * from "./executors/in-place.js";
 export * from "./executors/runtime.js";
 export * from "./facts.js";
+export * from "./fence-operation.js";
 export {
 	canonicalEncode,
 	digestOf,
@@ -29,5 +30,4 @@ export * from "./selector.js";
 export * from "./spi.js";
 export * from "./type-mapping.js";
 
-// public-contract: package id consumers assert against.
 export const HOBO_DATA_CORE_PACKAGE = "@hobo/data-core";

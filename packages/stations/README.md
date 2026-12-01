@@ -39,6 +39,10 @@ export const acme = station("acme-platform", {
 
 CLI (ops/setup, not lifecycle verbs): `hobo station init|up|down|status|rails *`.
 
+Station initialization does not discover host capabilities or register a Yard.
+`seedLocalhostYard` in `@hobo/yards` derives rows and unavailable profiles from
+caller-provided observations; Yard registration is a separate operation.
+
 ## Station capabilities (ADR-0155)
 
 `stationCapability()` declares a schema-versioned facility a Station offers its
@@ -90,7 +94,7 @@ Ordering here is a canonical sort on identifiers, carrying no preference.
 
 Catalogs are taken **structurally** (`StationYardCatalogInput` mirrors
 `YardBindingInput` without importing `@hobo/yards`) — Station is not app-topology
-containment (ADR-0131: a Station *seeds* a Yard, it does not contain one), so the
+containment (ADR-0131: a Yard seed is separate from a Station), so the
 aggregation takes the data and leaves the layer dependency un-taken. The record
 holds identifiers only, never realization parameters, so it cannot carry a
 credential.
@@ -340,3 +344,23 @@ claims `domain.RolledBack` until active/full restoration is observed.
 that returns partial realization for availability or resiliency cannot complete a
 cutover requiring those guarantees. Tests use explicit contract-backed adapters
 for stronger guarantees; they do not certify live cloud behavior.
+
+## Alchemy Domain model (`@hobo/stations/domain`)
+
+`StationRouting` models progressive traffic routing and multi-cloud cutover using
+EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
+`TrafficRoutingView`, `StartCutoverPolicy`, `ExecuteProgressiveCutover` saga,
+`TrafficRoutingBackend` port, and `StationRoutingApi`):
+
+- **Branded constrained values:** `TtlSeconds` (≥ 5), `RampWeightPercent`
+  (0–100), `NonNegativeMs`, `EpochMs`, `PositiveSwapLimit` (≥ 1),
+  `ProgressiveRampPlan` (strictly ascending percentages ending at 100),
+  `LoweredTtlEvidence` (`loweredTtlSeconds < previousTtlSeconds` and
+  `waitedSeconds >= previousTtlSeconds`), and paired `CloudBackendTarget`
+  (`provider` + `backendId`).
+- **Discriminated tagged-union state:** `TrafficRouteState` and
+  `TrafficRoutingViewState` separate `Unregistered`, `Steady`, `TtlLowering`,
+  `Ramping`, `RolledBack`, and `ReconciliationRequired`, making missing
+  incumbents/challengers and out-of-range weights or TTLs unrepresentable at
+  compile time and verified via `Domain.verify(StationRouting)` plus executable
+  `@alchemy.run/domain/Story` BDD scenarios.

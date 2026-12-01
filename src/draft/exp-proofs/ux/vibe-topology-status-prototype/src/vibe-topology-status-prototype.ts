@@ -141,7 +141,7 @@ export interface VibeTopologyStatusPrototype {
   readonly issue: "HOBO-561";
   readonly phase: "M2";
   readonly targetPackage: "src/draft/exp-proofs/ux/vibe-topology-status-prototype";
-  readonly proofNote: "docs/design/proofs/vibe-topology-status-prototype/README.md";
+  readonly proofNote: "https://linear.app/quickdeploy-ai/document/topology-status-prototype-proof-archived-1dafb5c52eb4";
   readonly designRefs: readonly string[];
   readonly sourceDependencies: readonly TopologyStatusSourceDependency[];
   readonly quickstartFixtureRefs: readonly TopologyStatusQuickstartFixtureRef[];
@@ -253,12 +253,12 @@ export const VIBE_TOPOLOGY_STATUS_PROTOTYPE = {
   issue: "HOBO-561",
   phase: "M2",
   targetPackage: "src/draft/exp-proofs/ux/vibe-topology-status-prototype",
-  proofNote: "docs/design/proofs/vibe-topology-status-prototype/README.md",
+  proofNote: "https://linear.app/quickdeploy-ai/document/topology-status-prototype-proof-archived-1dafb5c52eb4",
   designRefs: [
     "docs/design/deployment-dashboard-topology-explorer.md",
     "docs/design/developer-experience.md#plan-07",
     "docs/design/data-plane.md#plan-32",
-    "docs/design/proofs/vibe-deployment-dashboard-mockups/README.md",
+    "https://linear.app/quickdeploy-ai/document/hobo-544-vibe-deployment-dashboard-mockups-proof-archived-c7a9a2365dc0",
     "docs/design/proofs/vibe-dashboard-freshness-rbac-fixtures/README.md",
     "docs/design/proofs/resource-lifecycle-quickstart-examples/README.md",
   ],
@@ -473,7 +473,7 @@ export function parseVibeTopologyStatusPrototype(value: JsonValue): VibeTopology
   );
   expectLiteral(
     prototype.proofNote,
-    "docs/design/proofs/vibe-topology-status-prototype/README.md",
+    "https://linear.app/quickdeploy-ai/document/topology-status-prototype-proof-archived-1dafb5c52eb4",
     "proofNote",
   );
 

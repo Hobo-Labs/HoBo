@@ -108,11 +108,55 @@ describe("release-oci-attest composite action", () => {
 	});
 });
 
+/** Jobs that hold release runners or the main-train concurrency queue must not use `always()`. */
+const RELEASE_PUBLISH_CHAIN_JOBS = [
+	"release-toolchain-image",
+	"release-oci-build-tag",
+	"release-oci-build-cli",
+	"release-oci-build-mcp",
+	"release-images",
+	"release-publish",
+	"release-attest",
+	"release-npm",
+	"release-pages",
+	"release-pages-stable",
+] as const;
+
+function jobIfBlock(block: string): string {
+	const match = /^    if: >?-\n([\s\S]*?)(?=\n    needs:)/m.exec(block);
+	if (match?.[1]) return match[1].replace(/\s+/g, " ").trim();
+	const single = /^    if: (.+)$/m.exec(block);
+	if (single?.[1]) return single[1].trim();
+	throw new Error("job block missing if:");
+}
+
 describe("release attest workflow jobs", () => {
 	const hoboWorkflow = readFileSync(
 		join(root, ".github/workflows/release-hobo.yml"),
 		"utf8",
 	);
+
+	for (const jobId of RELEASE_PUBLISH_CHAIN_JOBS) {
+		it(`${jobId} does not gate on always()`, () => {
+			const block = parseReleaseJobBlock(hoboWorkflow, jobId);
+			const cond = jobIfBlock(block);
+			expect(cond).toMatch(/^!cancelled\(\)/);
+			expect(cond).not.toMatch(/\balways\(\)/);
+		});
+	}
+
+	it("release-publish waits for every OCI image build", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-publish");
+		const cond = jobIfBlock(block);
+		for (const id of [
+			"release-oci-build-tag",
+			"release-oci-build-cli",
+			"release-oci-build-mcp",
+		]) {
+			expect(cond).toContain(`needs.${id}.result == 'success'`);
+			expect(block).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${id}\\b`));
+		}
+	});
 
 	it("release-attest grants packages:write for push-to-registry attestations", () => {
 		const block = parseReleaseJobBlock(hoboWorkflow, "release-attest");
