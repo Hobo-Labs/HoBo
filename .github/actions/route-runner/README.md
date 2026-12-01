@@ -42,6 +42,16 @@ with idle capacity:
 3. The enabled external capacity in `.hobo/ci.json`
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
+   While GitHub-hosted is saturated, an on-demand pool in
+   `runnerRouting.externalPools` (Agent37 provisions one runner per queued job,
+   up to `maxRunners`) also counts as capacity without an idle registered
+   runner: its free slots are `maxRunners` minus the jobs already waiting for
+   its label, read from the Actions jobs API the route token can read. The
+   runner list needs `administration: read`, which the route job's token lacks,
+   so on-demand slots are what keep a saturated batch off `ubuntu-24.04`. A pool
+   with a job waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup
+   in the last hour, an unreadable job queue, or every slot waiting gets no
+   batch. Verified idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
