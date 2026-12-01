@@ -1471,8 +1471,14 @@ export async function selfHostedLadder(input: {
 		const onPage = idleRunnerCount(
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
+		const seenIdle = onPage > 0 ? onPage : takingLabel(candidate.label) ? 1 : 0;
 		const verifiedIdle =
-			onPage > 0 ? onPage : takingLabel(candidate.label) ? 1 : 0;
+			candidate.concurrency === undefined
+				? seenIdle
+				: Math.min(
+						seenIdle,
+						onDemandSlots(jobs ?? [], candidate.label, candidate.concurrency),
+					);
 		const onDemand = verifiedIdle === 0;
 		const idleRunners = onDemand ? freeOnDemandSlots(candidate) : verifiedIdle;
 		if (idleRunners === 0) continue;

@@ -51,7 +51,8 @@ with idle capacity:
    so on-demand slots are what keep a saturated batch off `ubuntu-24.04`. A pool
    with a job waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup
    in the last hour, an unreadable job queue, or every slot waiting gets no
-   batch. Verified idle runners rank above on-demand slots.
+   batch. Verified idle runners rank above on-demand slots, and a pool seen
+   taking jobs still gets no more than its free slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.

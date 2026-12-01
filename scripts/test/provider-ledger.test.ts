@@ -443,6 +443,48 @@ describe("on-demand provider capacity", () => {
 		assert.equal(decision?.tier, "external");
 	});
 
+	it("caps a label seen taking jobs by its free slots", async () => {
+		const busy = Array.from({ length: 4 }, (_, index) => ({
+			run_id: 7,
+			labels: [DEPOT],
+			runner_name: `r${index}`,
+			created_at: new Date(NOW - 120_000).toISOString(),
+			started_at: new Date(NOW - 60_000).toISOString(),
+			completed_at: null,
+			status: "in_progress",
+		}));
+		const decision = await selfHostedLadder({
+			read: async (path) =>
+				path.includes("/runners")
+					? runnersPage
+					: path.includes("/jobs")
+						? { jobs: busy }
+						: runsPage([
+								{
+									id: 7,
+									status: "in_progress",
+									created_at: new Date(NOW - 120_000).toISOString(),
+								},
+							]),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: undefined,
+			candidates: [depot],
+			limits: { maxWaitSeconds: 120, maxQueued: 4 },
+			publicRepository: true,
+			observePrepaid: providerLedgerObserver({
+				now: () => NOW,
+				readLedger: async () =>
+					ledgerText({
+						[DEPOT]: { minutes: 10, lastPickupAtMs: NOW - 60_000 },
+					}),
+			}),
+			admitOnDemand: true,
+		});
+		assert.equal(decision, undefined);
+	});
+
 	it("refuses one no runner has picked a job up on, or with no ledger", async () => {
 		assert.equal(
 			await ladder(
