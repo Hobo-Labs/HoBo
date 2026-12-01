@@ -50,21 +50,3 @@ Protobuf data shapes live in [`architecture/`](./architecture). CUE constraints
 bound every protobuf type. The Pact contract under
 [`architecture/pacts/`](./architecture/pacts) records the consumer/provider
 expectation between closure-builder tooling consumers and this proof package.
-
-Parse, don't validate: source text crosses `evaluateClosureBuilderTooling` once
-and becomes a derived `ClosureBuilderManifest`, `ClosureBuilderCoverage`, and
-generated alias declaration model. Coverage, collect, and codegen consumers read
-those derived records rather than reparsing broad source text.
-
-Event architecture:
-
-- Command: `EvaluateClosureBuilderTooling`.
-- Event: `closureBuilder.ToolingEvaluated`.
-- Actor: the SDK tooling actor owns one closure-builder authoring source snapshot.
-- Event store: accepted tooling-evidence events append to the design-contract
-  event store.
-- Materialized view / projection: coverage, collect, codegen, and scaffold
-  consumers read the manifest/codegen projection from that event.
-- Snapshot: this package's tests and Pact contract are the review snapshot.
-- Read store: downstream HOBO-537 end-to-end author-flow work consumes the
-  snapshot instead of reinterpreting raw issue text.

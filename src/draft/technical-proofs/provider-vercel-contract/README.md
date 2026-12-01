@@ -35,13 +35,3 @@ Design refs:
   surface convention.
 - `docs/design/adr/07-portability-extensibility.md#adr-0024`: portability
   conformance and PortabilityReport gate.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Provider Vercel Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

@@ -76,10 +76,8 @@ Feature: Gated live-fix with auto-rollback
 
 ## Architecture evidence
 
-- `architecture/` — protobuf + CUE guard artifacts
-- `architecture.md` — parse-don't-validate and event-sourcing notes
 - `contracts/pacts/` — four mocked service boundaries
-- `tests/reference-architecture.test.ts` — architecture artifact boundary test pins proto/CUE/Pact/event-architecture evidence (S3-08 pattern)
+- `tests/reference-architecture.test.ts` — architecture artifact boundary test pins proto/CUE/Pact evidence (S3-08 pattern)
 
 ## Cascade reconciliation
 

@@ -26,13 +26,3 @@ dashboard, auth broker, or the full HOBO-115 CLI shell.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\hobo-inspect-projection-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Inspect Projection Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

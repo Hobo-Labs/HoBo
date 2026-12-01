@@ -2,8 +2,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkCliDocs } from "./check-cli-docs.ts";
-import { checkCompetitorDocs } from "./check-competitor-docs.ts";
-import { checkDesignDocs } from "./check-design-docs.ts";
+import { checkDocLinks } from "./check-doc-links.ts";
 import { reachRemedy } from "./lib/base-ref.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "./lib/git-output.ts";
 
@@ -84,32 +83,20 @@ function cliFiles(markdownFiles: string[]) {
 		return (
 			file === "README.md" ||
 			file === "CLAUDE.md" ||
-			file.startsWith("docs/design/")
+			file.startsWith("docs/reference/")
 		);
 	});
 }
 
-function designFiles(markdownFiles: string[]) {
-	const fullScanInputs = new Set([
-		"docs/design/glossary.md",
-		"docs/design/adr/index.md",
-		"docs/design/event-families.md",
-		"docs/design/traceability.md",
-	]);
-	if (markdownFiles.some((file) => fullScanInputs.has(file))) return undefined;
+function linkFiles(markdownFiles: string[]) {
 	return markdownFiles.filter((file) => {
 		return (
 			file === "README.md" ||
 			file === "CLAUDE.md" ||
-			file === "docs/index.md" ||
-			file === "docs/agent-tooling.md" ||
-			file.startsWith("docs/design/")
+			file === "AGENTS.md" ||
+			file.startsWith("docs/")
 		);
 	});
-}
-
-function competitorTouched(markdownFiles: string[]) {
-	return markdownFiles.some((file) => file.startsWith("docs/competitors/"));
 }
 
 function printProblems(label: string, problems: Problem[]) {
@@ -130,36 +117,27 @@ if (markdownFiles.length === 0) {
 }
 
 const cliTargets = cliFiles(markdownFiles);
-const designTargets = designFiles(markdownFiles);
+const linkTargets = linkFiles(markdownFiles);
 const cliProblems =
 	cliTargets?.length === 0
 		? []
 		: (await checkCliDocs({ root, files: cliTargets })).problems;
-const designProblems =
-	designTargets?.length === 0
+const linkProblems =
+	linkTargets.length === 0
 		? []
-		: (await checkDesignDocs({ root, files: designTargets })).problems;
-const competitorProblems = competitorTouched(markdownFiles)
-	? (await checkCompetitorDocs({ root })).problems
-	: [];
+		: (await checkDocLinks({ root, files: linkTargets })).problems;
 
 console.log(
 	[
 		`lint: markdown changed=${markdownFiles.length}`,
 		`cli=${cliTargets ? cliTargets.length : "full"}`,
-		`design=${designTargets ? designTargets.length : "full"}`,
-		`competitors=${competitorTouched(markdownFiles) ? "full" : "skipped"}`,
+		`links=${linkTargets.length}`,
 	].join(" "),
 );
 
 printProblems("cli-docs", cliProblems);
-printProblems("design-docs", designProblems);
-printProblems("competitor-docs", competitorProblems);
+printProblems("doc-links", linkProblems);
 
-if (
-	cliProblems.length > 0 ||
-	designProblems.length > 0 ||
-	competitorProblems.length > 0
-) {
+if (cliProblems.length > 0 || linkProblems.length > 0) {
 	process.exit(1);
 }

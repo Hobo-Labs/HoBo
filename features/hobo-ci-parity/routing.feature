@@ -1,4 +1,4 @@
-Feature: Routing parity with RelayRunner
+Feature: HoBo CI routing
   The runner order decides where a job runs when HoBo CI claims it; no
   workflow job routes another. One scenario per gauntlet case; the case
   catalog is cases.json beside this file. A scenario tagged @pending waits

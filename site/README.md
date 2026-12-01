@@ -326,9 +326,7 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
   (the endpoint's limit, so no path can be ruled out); a renamed file counts under
   both its old and new path. To
   publish `main` without waiting for a push, run the **HoBo release** workflow from
-  `main` with **`publish_pages`** ticked. See
-  [finding 110](../docs/ci/findings/0110-a-failed-pages-deploy-was-never-retried.md)
-  for why it works this way.
+  `main` with **`publish_pages`** ticked.
 - **`pnpm run site:deploy`**, by hand, below.
 
 Both paths deliver the site through HoBo CD: the exact tree is recorded as

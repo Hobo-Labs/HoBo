@@ -7,7 +7,7 @@ tags: [hobo, pricing, acceptance]
 
 # Provider pricing acceptance scorecard
 
-Tracks acceptance of [`provider-pricing-commercial-terms.md`](../design/provider-pricing-commercial-terms.md) on branch `cursor/hobo-pricing-81a7`. The CI eval in `packages/pricing/test/design-scorecard-eval.test.ts` parses the table below: every row must be `pass` with evidence; `partial`, `fail`, and `deferred` block merge.
+Tracks acceptance of the [`@hobo/pricing`](../../packages/pricing/README.md) provider commercial-terms model. The CI eval in `packages/pricing/test/design-scorecard-eval.test.ts` parses the table below: every row must be `pass` with evidence; `partial`, `fail`, and `deferred` block merge.
 
 Each `pass` row is checked statically, without spawning another test runner. The evidence file must exist and its nearest `package.json` must declare `test: "vitest run"`. Because these packages use Vitest's default includes, the file must be under that package's `test/` or `contracts/` directory and have a default `.test`/`.spec` TypeScript or JavaScript suffix. TypeScript AST analysis verifies that an enabled `it`/`test` declaration matches the evidence pattern against the full name, including enclosing `describe` titles, and honors `.skip`, `.todo`, and `.only` selection. The owning package's test task still executes the evidence test behavior in the same gate.
 
@@ -60,7 +60,7 @@ Each `pass` row is checked statically, without spawning another test runner. The
 | §10.9 | pass | packages/pricing/test/adversarial-10.test.ts | 10.9 refuses to rank or sum mixed currencies |
 | §10.10 | pass | packages/pricing/test/adversarial-10.test.ts | 10.10 prices joint non-additive actions once instead of summing independent deltas |
 | §10.11 | pass | packages/dispatcher/test/dispatcher-v2-tiebreak.test.ts | 10.11 prefers sooner projected waste expiry among zero incremental ties |
-| §12.0 | pass | packages/pricing/test/section-13-invariants.test.ts | phase 0 ADR scope and offline provider-price rating boundary |
+| §12.0 | pass | packages/pricing/test/section-13-invariants.test.ts | documents the offline provider-price rating boundary |
 | §12.1 | pass | packages/pricing/test/golden-replay.test.ts | replays every pinned scenario to its exact quote and hash |
 | §12.2 | pass | packages/pricing/contracts/consumer/quote-boundary.test.ts | meets the hand-authored QuoteVector expectation |
 | §12.3 | pass | packages/dispatcher/test/dispatcher-v1-byte-identical.test.ts | keeps the complete fixed-fixture decision byte-identical |

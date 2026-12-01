@@ -168,7 +168,7 @@ relay is left alone.
   and by `GithubMinutesReader` in `@hobo/ci-gh-actions`; a reader that cannot
   answer leaves the step allowed.
 - Prices. The financial models and the dated list prices
-  (`HOSTED_LIST_PRICES`) are in [`src/fleet/models.ts`](src/fleet/models.ts).
+  (`HOSTED_LIST_PRICES`) are in `src/fleet/models.ts`.
 
 What each RelayRunner claim reached is on the generated
 [parity scorecard](../../docs/ci/parity-scorecard.md) (ADR-0183).

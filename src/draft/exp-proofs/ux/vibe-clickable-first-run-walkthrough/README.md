@@ -39,9 +39,3 @@ pnpm --prefix src/draft/exp-proofs/ux/vibe-clickable-first-run-walkthrough test
 | Target proof path is `https://linear.app/quickdeploy-ai/document/hobo-559-vibe-clickable-first-run-walkthrough-proof-archived-8d94c3fef237`. | Parser literal and this proof note pin the target path. |
 | Covers happy path, blocked path, stale/unknown evidence path, support handoff, accessibility notes, and proof-mode labels. | `scenarioPaths`, support handoff, accessibility, and proof-mode tests pin each state. |
 | Scope out remains hard. | `classifyClickableFirstRunWalkthroughRequest` rejects production UI, auth/account/billing, live providers, customer data, and proofless launch claims. |
-
-## Architecture Evidence
-
-- `architecture/` - protobuf data shapes and CUE constraints for the walkthrough record.
-- `architecture/pacts/` - Pact-style package boundary fixture.
-- `ADR.md` - parse-don't-validate and event/projection architecture note.

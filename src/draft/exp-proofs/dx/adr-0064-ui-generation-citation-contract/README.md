@@ -19,9 +19,6 @@ mcp-apps, `ui-render` port) and must not cite ADR-0064 as removing UI generation
 pnpm --prefix src/draft/exp-proofs/dx/adr-0064-ui-generation-citation-contract test
 ```
 
-Architecture-guard evidence: `ARCHITECTURE.md`, `architecture/*.proto`, `architecture/*.cue`,
-`architecture/pacts/*.pact.json`.
-
 ## Testing
 
 Run `pnpm --filter @hobo/draft-adr-0064-ui-generation-citation-contract test`

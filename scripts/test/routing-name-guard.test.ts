@@ -195,17 +195,18 @@ describe("no routing name is read from the environment or a variable (ADR-0181, 
 		assert.deepEqual(reads("a.yml", "HOBO_CI_MERGE_QUEUE_BRANCH: main"), []);
 	});
 
-	it("guards every name on ADR-0181's routing list, and only names the ADR gives", () => {
-		const adr = readFileSync(
-			join(ROOT, "docs/design/adr/routing-slips.md"),
+	it("guards every name on the README's routing list, and only names the README gives", () => {
+		const readme = readFileSync(
+			join(ROOT, "packages/ci-gh-actions/README.md"),
 			"utf8",
 		);
-		const start = adr.indexOf("### Routing list");
-		const end = adr.indexOf("Not routing:", start);
-		assert.ok(start >= 0 && end > start, "the ADR's routing list moved");
+		const start = readme.indexOf("### Routing list");
+		const end = readme.indexOf("Not routing:", start);
+		assert.ok(start >= 0 && end > start, "the README's routing list moved");
+		const routingList = readme.slice(start);
 		const listed = new Set(
 			[
-				...adr
+				...readme
 					.slice(start, end)
 					.matchAll(/`((?:HOBO_CI|MAIN)_[A-Z0-9_]+\*?)`/gu),
 			]
@@ -218,6 +219,9 @@ describe("no routing name is read from the environment or a variable (ADR-0181, 
 		];
 		for (const name of listed) assert.ok(guarded.includes(name), name);
 		for (const name of guarded)
-			assert.ok(adr.includes(`\`${name}\``), `${name} is not in ADR-0181`);
+			assert.ok(
+				routingList.includes(`\`${name}\``),
+				`${name} is not on the routing list`,
+			);
 	});
 });

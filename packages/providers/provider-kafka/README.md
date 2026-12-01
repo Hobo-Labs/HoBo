@@ -4,7 +4,7 @@ First-class **Kafka** (and Kafka-compatible: Redpanda, MSK, Confluent, Azure Eve
 
 Provides a TypeScript `Messaging` client. The provider does not implement the native asynchronous `hobo:durable-messaging` or `hobo:queue` component interfaces and does not advertise those WIT exports. Credentials are **secretless-first** (`fromBinding` / federation / `secretRef` — never plaintext in Resource Definitions).
 
-See [ADR-0138](../../../docs/design/adr/01-architecture-core.md#adr-0138).
+See ADR-0138.
 
 ## Surfaces
 

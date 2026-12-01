@@ -44,21 +44,3 @@ bound every protobuf type. The Pact contract under
 [`architecture/pacts/`](./architecture/pacts) records the consumer/provider
 expectation between downstream SDK implementation work and this public API
 contract.
-
-Parse, don't validate: untrusted contract records are parsed once by
-`parseClosureBuilderContract` into derived domain types. Core assertions accept
-the parsed/derived `ClosureBuilderContract` shape rather than broad DTO values.
-
-Event architecture:
-
-- Command: `DefineClosureBuilderPublicApi`.
-- Event: `closureBuilder.PublicApiPinned`.
-- Actor: the SDK contract actor owns one versioned closure-builder vocabulary.
-- Event store: accepted public API pin events append to the design-contract event
-  store.
-- Materialized view / projection: the closure-builder API matrix projects the
-  latest accepted package, factory, relationship, and scope rows.
-- Snapshot: reviewers inspect the current contract snapshot in this package and
-  the design docs.
-- Read store: downstream HOBO-533 through HOBO-537 work reads the snapshot
-  instead of reinterpreting raw issue text.

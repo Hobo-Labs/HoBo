@@ -1,12 +1,9 @@
 {
-	"relayRunnerCommit": "43b7c4c",
-	"sitePrefix": "apps/site/src/content/docs/docs/",
 	"cases": [
 		{
 			"id": "R01",
 			"area": "Routing",
-			"claim": "The relay is answered in about a second and bills no minutes",
-			"source": "site/concepts/routing.md",
+			"capability": "The relay is answered in about a second and bills no minutes",
 			"bar": "A check job on the `hobo-relay` label is claimed and completed within 5 s of the queued webhook in the simulator; a live run shows zero billed minutes for it",
 			"tiers": ["t2", "t3"],
 			"packages": ["12"],
@@ -15,9 +12,8 @@
 		{
 			"id": "R02",
 			"area": "Routing",
-			"claim": "A job goes to the first runner in the order that can take it now",
-			"source": "docs/architecture/pick-runner.md",
-			"bar": "Same",
+			"capability": "A job goes to the first runner in the order that can take it now",
+			"bar": "A job goes to the first runner in the order that can take it now",
 			"tiers": ["t1"],
 			"packages": [],
 			"today": { "state": "pass", "note": "" }
@@ -25,8 +21,7 @@
 		{
 			"id": "R03",
 			"area": "Routing",
-			"claim": "A runner type the job did not name, or the order leaves out, is never used",
-			"source": "site/concepts/runner-order.mdx",
+			"capability": "A runner type the job did not name, or the order leaves out, is never used",
 			"bar": "Same, and the decision lists it",
 			"tiers": ["t1"],
 			"packages": [],
@@ -35,8 +30,7 @@
 		{
 			"id": "R04",
 			"area": "Routing",
-			"claim": "When nothing fits, the relay fails with the reason and the job does not start",
-			"source": "site/concepts/routing.md",
+			"capability": "When nothing fits, the relay fails with the reason and the job does not start",
 			"bar": "When HoBo CI decides for a job and nothing fits, the decision fails with the one-sentence reason as an annotation",
 			"tiers": ["t1"],
 			"packages": ["11", "12"],
@@ -45,8 +39,7 @@
 		{
 			"id": "R05",
 			"area": "Routing",
-			"claim": "When machines are only busy the job waits in line; a cancelled job leaves it",
-			"source": "site/concepts/routing.md",
+			"capability": "When machines are only busy the job waits in line; a cancelled job leaves it",
 			"bar": "A `waiting` decision names the busy step's label",
 			"tiers": ["t1"],
 			"packages": ["11", "12"],
@@ -55,8 +48,7 @@
 		{
 			"id": "R06",
 			"area": "Routing",
-			"claim": "Public repositories never run on machines",
-			"source": "site/reference/security.md",
+			"capability": "Public repositories never run on machines",
 			"bar": "Same, and forks too",
 			"tiers": ["t1"],
 			"packages": [],
@@ -66,8 +58,7 @@
 			"id": "R06b",
 			"area": "Routing",
 			"better": true,
-			"claim": "n/a",
-			"source": "",
+			"capability": "Public repositories and fork pull requests run only on isolating machines",
 			"bar": "The fleet takes a public repo or a fork's pull request only when it isolates such jobs",
 			"tiers": ["t1"],
 			"packages": ["12"],
@@ -76,8 +67,7 @@
 		{
 			"id": "R07",
 			"area": "Routing",
-			"claim": "GitHub-hosted is used while under N% of included minutes, with a two-hour runway",
-			"source": "site/concepts/runner-order.mdx",
+			"capability": "GitHub-hosted is used while under N% of included minutes, with a two-hour runway",
 			"bar": "Same on measured usage; unmeasured usage never blocks",
 			"tiers": ["t1", "t2"],
 			"packages": ["08"],
@@ -86,8 +76,7 @@
 		{
 			"id": "R08",
 			"area": "Routing",
-			"claim": "A provider is used while under $X this month",
-			"source": "site/guides/spend-controls.md",
+			"capability": "A provider is used while under $X this month",
 			"bar": "Same, from the ledger",
 			"tiers": ["t1", "t2"],
 			"packages": ["08"],
@@ -96,8 +85,7 @@
 		{
 			"id": "R09",
 			"area": "Routing",
-			"claim": "A provider that misses three jobs in thirty minutes is skipped, retried with back-off, and can be cleared by hand",
-			"source": "docs/github-app.md",
+			"capability": "A provider that misses three jobs in thirty minutes is skipped, retried with back-off, and can be cleared by hand",
 			"bar": "Same; the record survives a restart; a command clears it",
 			"tiers": ["t1", "t2"],
 			"packages": ["08"],
@@ -106,9 +94,8 @@
 		{
 			"id": "R10",
 			"area": "Routing",
-			"claim": "A job that failed before its own steps, or lost its runner, is retried on the same, another or any runner, at most twice, never twice for one delivery",
-			"source": "site/concepts/routing.md",
-			"bar": "Same",
+			"capability": "A job that failed before its own steps, or lost its runner, is retried on the same, another or any runner, at most twice, never twice for one delivery",
+			"bar": "A job that failed before its own steps, or lost its runner, is retried on the same, another or any runner, at most twice, never twice for one delivery",
 			"tiers": ["t2"],
 			"packages": ["15"],
 			"today": { "state": "partial", "note": "classification and policy built" }
@@ -116,8 +103,7 @@
 		{
 			"id": "R11",
 			"area": "Routing",
-			"claim": "`auto` picks a size; a job can have its own size and a runner type to try first",
-			"source": "site/reference/relay-inputs.md",
+			"capability": "`auto` picks a size; a job can have its own size and a runner type to try first",
 			"bar": "Same through `size` and `first` on the routed request",
 			"tiers": ["t1", "t2"],
 			"packages": ["11"],
@@ -126,8 +112,7 @@
 		{
 			"id": "R12",
 			"area": "Routing",
-			"claim": "Re-running failed jobs routes them again without re-running the relay",
-			"source": "site/concepts/routing.md",
+			"capability": "Re-running failed jobs routes them again without re-running the relay",
 			"bar": "A re-run of failed jobs is routed again when HoBo CI claims it; no workflow job is re-run to route",
 			"tiers": ["t2"],
 			"packages": ["15"],
@@ -137,8 +122,7 @@
 			"id": "R13",
 			"area": "Routing",
 			"better": true,
-			"claim": "A sweep rescues relays queued over five minutes, but not one whose webhook never arrived",
-			"source": "docs/architecture/pick-runner.md",
+			"capability": "A sweep rescues relays queued over five minutes, but not one whose webhook never arrived",
 			"bar": "A check job whose webhook never arrived is answered within two poll intervals",
 			"tiers": ["t2"],
 			"packages": ["12"],
@@ -148,8 +132,7 @@
 			"id": "R14",
 			"area": "Routing",
 			"better": true,
-			"claim": "Matrix jobs and reusable workflows cannot be routed",
-			"source": "site/reference/faq.md",
+			"capability": "Matrix jobs and reusable workflows cannot be routed",
 			"bar": "Each leg of a matrix job whose runs-on is a HoBo label is routed when HoBo CI claims it",
 			"tiers": ["t2"],
 			"packages": ["11"],
@@ -159,8 +142,7 @@
 			"id": "R16",
 			"area": "Routing",
 			"better": true,
-			"claim": "n/a",
-			"source": "",
+			"capability": "The relay keeps answering when the hosted relay is down",
 			"bar": "With the hosted relay down, a second node answers the check job",
 			"tiers": ["t2"],
 			"packages": ["12"],
@@ -169,8 +151,7 @@
 		{
 			"id": "M01",
 			"area": "Machines",
-			"claim": "One command connects a machine; Ctrl-C takes it offline and its jobs go to the next runner with no workflow change",
-			"source": "site/get-started/quickstart.md",
+			"capability": "One command connects a machine; Ctrl-C takes it offline and its jobs go to the next runner with no workflow change",
 			"bar": "`hobo ci machine connect` on a clean machine; after it stops, the next decision skips it within 60 s",
 			"tiers": ["t2"],
 			"packages": ["14"],
@@ -179,9 +160,8 @@
 		{
 			"id": "M02",
 			"area": "Machines",
-			"claim": "Each job gets a fresh one-job runner; the machine needs no permanent runner",
-			"source": "site/runners/self-hosted.mdx",
-			"bar": "Same",
+			"capability": "Each job gets a fresh one-job runner; the machine needs no permanent runner",
+			"bar": "Each job gets a fresh one-job runner; the machine needs no permanent runner",
 			"tiers": ["t2"],
 			"packages": ["14"],
 			"today": { "state": "partial", "note": "" }
@@ -189,8 +169,7 @@
 		{
 			"id": "M03",
 			"area": "Machines",
-			"claim": "A machine must hold every label asked for; `self-hosted` means any",
-			"source": "site/concepts/routing.md",
+			"capability": "A machine must hold every label asked for; `self-hosted` means any",
 			"bar": "Same in the choice",
 			"tiers": ["t1"],
 			"packages": [],
@@ -199,9 +178,8 @@
 		{
 			"id": "M04",
 			"area": "Machines",
-			"claim": "A machine runs several jobs at once up to its slots",
-			"source": "site/concepts/routing.md",
-			"bar": "Same",
+			"capability": "A machine runs several jobs at once up to its slots",
+			"bar": "A machine runs several jobs at once up to its slots",
 			"tiers": ["t1", "t2"],
 			"packages": ["07"],
 			"today": { "state": "partial", "note": "rule built" }
@@ -209,8 +187,7 @@
 		{
 			"id": "M05",
 			"area": "Machines",
-			"claim": "A machine can be paused; running jobs finish",
-			"source": "site/reference/cli.md",
+			"capability": "A machine can be paused; running jobs finish",
 			"bar": "`hobo ci machine pause` and `resume`",
 			"tiers": ["t2"],
 			"packages": ["07"],
@@ -219,9 +196,8 @@
 		{
 			"id": "M06",
 			"area": "Machines",
-			"claim": "Sharing is only-me or anyone, and \"anyone\" still needs the owner to be able to read the repository",
-			"source": "site/guides/team-machines.md",
-			"bar": "Same",
+			"capability": "Sharing is only-me or anyone, and \"anyone\" still needs the owner to be able to read the repository",
+			"bar": "Sharing is only-me or anyone, and \"anyone\" still needs the owner to be able to read the repository",
 			"tiers": ["t1", "t2"],
 			"packages": ["07"],
 			"today": { "state": "partial", "note": "rule built" }
@@ -230,8 +206,7 @@
 			"id": "M07",
 			"area": "Machines",
 			"better": true,
-			"claim": "A per-job Linux VM on Apple silicon (experimental); otherwise jobs run on the host",
-			"source": "site/reference/security.md",
+			"capability": "A per-job Linux VM on Apple silicon (experimental); otherwise jobs run on the host",
 			"bar": "A fresh container per job by default on Linux",
 			"tiers": ["t2"],
 			"packages": ["14"],
@@ -240,8 +215,7 @@
 		{
 			"id": "M08",
 			"area": "Machines",
-			"claim": "The machine token rotates on each connect, and a takeover sends an email",
-			"source": "site/reference/security.md",
+			"capability": "The machine token rotates on each connect, and a takeover sends an email",
 			"bar": "A signed advert key per machine and a `machine.taken_over` event",
 			"tiers": ["t2"],
 			"packages": ["07"],
@@ -250,8 +224,7 @@
 		{
 			"id": "M09",
 			"area": "Machines",
-			"claim": "Removing a machine revokes it at once",
-			"source": "site/reference/security.md",
+			"capability": "Removing a machine revokes it at once",
 			"bar": "`hobo ci machine remove`; the next decision excludes it",
 			"tiers": ["t2"],
 			"packages": ["07"],
@@ -260,8 +233,7 @@
 		{
 			"id": "M10",
 			"area": "Machines",
-			"claim": "Existing self-hosted runners are added with no change on the machine",
-			"source": "docs/github-app.md",
+			"capability": "Existing self-hosted runners are added with no change on the machine",
 			"bar": "`hobo ci runners adopt`",
 			"tiers": ["t2"],
 			"packages": ["09"],
@@ -270,8 +242,7 @@
 		{
 			"id": "M11",
 			"area": "Machines",
-			"claim": "The runner program is downloaded, checksum-verified and kept current",
-			"source": "README.md",
+			"capability": "The runner program is downloaded, checksum-verified and kept current",
 			"bar": "Pinned and verified; a version bump is a commit",
 			"tiers": ["t1"],
 			"packages": [],
@@ -280,8 +251,7 @@
 		{
 			"id": "M12",
 			"area": "Machines",
-			"claim": "macOS machines take jobs",
-			"source": "site/guides/mac-builds.md",
+			"capability": "macOS machines take jobs",
 			"bar": "A macOS host runs a job",
 			"tiers": ["t2"],
 			"packages": ["22"],
@@ -290,9 +260,8 @@
 		{
 			"id": "M13",
 			"area": "Machines",
-			"claim": "The one-job credentials are checked before use and the CLI's secrets never reach job steps",
-			"source": "site/runners/self-hosted.mdx",
-			"bar": "Same",
+			"capability": "The one-job credentials are checked before use and the CLI's secrets never reach job steps",
+			"bar": "The one-job credentials are checked before use and the CLI's secrets never reach job steps",
 			"tiers": ["t1"],
 			"packages": ["14"],
 			"today": { "state": "partial", "note": "the environment allow-list exists" }
@@ -300,9 +269,8 @@
 		{
 			"id": "P01",
 			"area": "Providers",
-			"claim": "Seven hosted providers are routable by label, and a label must be the provider's own",
-			"source": "site/runners/providers.mdx",
-			"bar": "Same",
+			"capability": "Seven hosted providers are routable by label, and a label must be the provider's own",
+			"bar": "Seven hosted providers are routable by label, and a label must be the provider's own",
 			"tiers": ["t1"],
 			"packages": [],
 			"today": { "state": "pass", "note": "" }
@@ -310,8 +278,7 @@
 		{
 			"id": "P02",
 			"area": "Providers",
-			"claim": "Real usage is synced from Depot, Namespace and WarpBuild",
-			"source": "apps/site/src/content/changelog/2026-11-13-retries-queueing-and-provider-usage.md",
+			"capability": "Real usage is synced from Depot, Namespace and WarpBuild",
 			"bar": "Same three, read-only tokens",
 			"tiers": ["t2"],
 			"packages": ["23"],
@@ -320,9 +287,8 @@
 		{
 			"id": "P03",
 			"area": "Providers",
-			"claim": "Reports recognise a provider from its labels",
-			"source": "site/reference/labels.md",
-			"bar": "Same",
+			"capability": "Reports recognise a provider from its labels",
+			"bar": "Reports recognise a provider from its labels",
 			"tiers": ["t1"],
 			"packages": [],
 			"today": { "state": "pass", "note": "" }
@@ -330,8 +296,7 @@
 		{
 			"id": "P04",
 			"area": "Providers",
-			"claim": "List prices are dated and per size",
-			"source": "site/runners/providers.mdx",
+			"capability": "List prices are dated and per size",
 			"bar": "Financial models with a source and a date for every routable provider",
 			"tiers": ["t1"],
 			"packages": ["08"],
@@ -340,8 +305,7 @@
 		{
 			"id": "C01",
 			"area": "Checks",
-			"claim": "A pull request title check runs with no runner and no minutes",
-			"source": "site/concepts/optimized-checks.md",
+			"capability": "A pull request title check runs with no runner and no minutes",
 			"bar": "The relay completes the job; the allowed types are configurable",
 			"tiers": ["t2", "t3"],
 			"packages": ["20"],
@@ -350,8 +314,7 @@
 		{
 			"id": "C02",
 			"area": "Checks",
-			"claim": "Linters run in a sandbox with one result per tool",
-			"source": "site/concepts/optimized-checks.md",
+			"capability": "Linters run in a sandbox with one result per tool",
 			"bar": "Same, in a HoBo sandbox with no network",
 			"tiers": ["t2"],
 			"packages": ["20"],
@@ -360,8 +323,7 @@
 		{
 			"id": "C03",
 			"area": "Checks",
-			"claim": "The repository config file is strict, and a bad one shows as a failed check",
-			"source": "site/reference/repo-config.md",
+			"capability": "The repository config file is strict, and a bad one shows as a failed check",
 			"bar": "`.hobo/ci.json` is strict already; a broken `runnerOrder` is refused with the parser's sentence",
 			"tiers": ["t1"],
 			"packages": ["11"],
@@ -370,8 +332,7 @@
 		{
 			"id": "I01",
 			"area": "Insights",
-			"claim": "Activity lists each job, where it ran and why, with filters, for 90 days",
-			"source": "site/dashboard/activity.mdx",
+			"capability": "Activity lists each job, where it ran and why, with filters, for 90 days",
 			"bar": "`hobo ci activity`, an MCP tool and the dashboard, from the journal, 90 days",
 			"tiers": ["t2"],
 			"packages": ["05", "19"],
@@ -380,8 +341,7 @@
 		{
 			"id": "I02",
 			"area": "Insights",
-			"claim": "History shows runs and jobs with step timings, time-outs and superseded runs",
-			"source": "site/dashboard/activity.mdx",
+			"capability": "History shows runs and jobs with step timings, time-outs and superseded runs",
 			"bar": "Same from the journal",
 			"tiers": ["t2"],
 			"packages": ["06"],
@@ -390,8 +350,7 @@
 		{
 			"id": "I03",
 			"area": "Insights",
-			"claim": "Usage shows minutes against the included amount, burn, short jobs and what checks saved",
-			"source": "site/dashboard/usage.mdx",
+			"capability": "Usage shows minutes against the included amount, burn, short jobs and what checks saved",
 			"bar": "`hobo ci usage`",
 			"tiers": ["t2"],
 			"packages": ["06", "08"],
@@ -400,8 +359,7 @@
 		{
 			"id": "I04",
 			"area": "Insights",
-			"claim": "Performance compares workflows, jobs and runners, and each runner against `ubuntu-latest`",
-			"source": "site/dashboard/performance.mdx",
+			"capability": "Performance compares workflows, jobs and runners, and each runner against `ubuntu-latest`",
 			"bar": "Same; the reports exist",
 			"tiers": ["t1", "t2"],
 			"packages": ["19"],
@@ -410,8 +368,7 @@
 		{
 			"id": "I05",
 			"area": "Insights",
-			"claim": "Nine signals with thresholds, a breakdown and a trend",
-			"source": "site/dashboard/signals.mdx",
+			"capability": "Nine signals with thresholds, a breakdown and a trend",
 			"bar": "Same; breakdown and trend need stored history",
 			"tiers": ["t1", "t2"],
 			"packages": ["06", "19"],
@@ -421,8 +378,7 @@
 			"id": "I06",
 			"area": "Insights",
 			"better": true,
-			"claim": "A failed job shows its step, a log excerpt and whether a re-run will help",
-			"source": "site/reference/mcp.md",
+			"capability": "A failed job shows its step, a log excerpt and whether a re-run will help",
 			"bar": "Same, with no model and the evidence printed",
 			"tiers": ["t1", "t3"],
 			"packages": ["24"],
@@ -432,9 +388,8 @@
 		{
 			"id": "I07",
 			"area": "Insights",
-			"claim": "One OpenTelemetry trace per run attempt",
-			"source": "site/dashboard/telemetry.md",
-			"bar": "Same",
+			"capability": "One OpenTelemetry trace per run attempt",
+			"bar": "One OpenTelemetry trace per run attempt",
 			"tiers": ["t2"],
 			"packages": ["16"],
 			"today": { "state": "partial", "note": "relay spans only" }
@@ -442,8 +397,7 @@
 		{
 			"id": "S01",
 			"area": "Surfaces",
-			"claim": "A dashboard with Runners, Router, History, Performance and Signals",
-			"source": "README.md",
+			"capability": "A dashboard with Runners, Router, History, Performance and Signals",
 			"bar": "Five read-only views",
 			"tiers": ["t2"],
 			"packages": ["21"],
@@ -452,8 +406,7 @@
 		{
 			"id": "S02",
 			"area": "Surfaces",
-			"claim": "The CLI reads well for people, has `--json` for agents and is safe to retry",
-			"source": "site/reference/cli.md",
+			"capability": "The CLI reads well for people, has `--json` for agents and is safe to retry",
 			"bar": "Every command",
 			"tiers": ["t1"],
 			"packages": [],
@@ -462,8 +415,7 @@
 		{
 			"id": "S03",
 			"area": "Surfaces",
-			"claim": "`init` plans and applies workflow changes and never commits",
-			"source": "site/get-started/quickstart.md",
+			"capability": "`init` plans and applies workflow changes and never commits",
 			"bar": "Same, and the only workflow change is `runs-on` set to a HoBo label",
 			"tiers": ["t1"],
 			"packages": ["13"],
@@ -472,8 +424,7 @@
 		{
 			"id": "S04",
 			"area": "Surfaces",
-			"claim": "A read-only MCP server",
-			"source": "site/reference/mcp.md",
+			"capability": "A read-only MCP server",
 			"bar": "Tools for the order, a route explanation, activity, signals, job times and failures",
 			"tiers": ["t2"],
 			"packages": ["18"],
@@ -482,8 +433,7 @@
 		{
 			"id": "S05",
 			"area": "Surfaces",
-			"claim": "Agent skills and a one-prompt setup guide",
-			"source": "site/get-started/agents.md",
+			"capability": "Agent skills and a one-prompt setup guide",
 			"bar": "Three skills and a guide",
 			"tiers": ["t1"],
 			"packages": ["10"],
@@ -492,9 +442,8 @@
 		{
 			"id": "S06",
 			"area": "Surfaces",
-			"claim": "A read API with an OpenAPI description",
-			"source": "site/reference/api.md",
-			"bar": "Same",
+			"capability": "A read API with an OpenAPI description",
+			"bar": "A read API with an OpenAPI description",
 			"tiers": ["t2"],
 			"packages": ["17"],
 			"today": { "state": "partial", "note": "" }
@@ -502,8 +451,7 @@
 		{
 			"id": "S07",
 			"area": "Surfaces",
-			"claim": "An error catalog with stable codes",
-			"source": "site/reference/errors.mdx",
+			"capability": "An error catalog with stable codes",
 			"bar": "One generated page",
 			"tiers": ["t1"],
 			"packages": ["10"],
@@ -512,8 +460,7 @@
 		{
 			"id": "S08",
 			"area": "Surfaces",
-			"claim": "Workspaces, roles and membership from GitHub",
-			"source": "site/dashboard/workspaces.md",
+			"capability": "Workspaces, roles and membership from GitHub",
 			"bar": "Accounts and scoped tokens",
 			"tiers": [],
 			"packages": [],
@@ -522,8 +469,7 @@
 		{
 			"id": "S09",
 			"area": "Surfaces",
-			"claim": "A clean way to remove it",
-			"source": "site/dashboard/remove.md",
+			"capability": "A clean way to remove it",
 			"bar": "Restoring each moved job's `# was ...` label, and a removal page",
 			"tiers": ["t1"],
 			"packages": ["13"],
@@ -533,8 +479,7 @@
 			"id": "S10",
 			"area": "Surfaces",
 			"better": true,
-			"claim": "n/a",
-			"source": "",
+			"capability": "Routing changes are reviewed commits",
 			"bar": "A routing change is a reviewed commit; the dashboard's edit opens a pull request",
 			"tiers": ["t2"],
 			"packages": ["21"],
@@ -543,8 +488,7 @@
 		{
 			"id": "X01",
 			"area": "Security",
-			"claim": "Code, secrets and logs never pass through the gateway",
-			"source": "site/reference/privacy.md",
+			"capability": "Code, secrets and logs never pass through the gateway",
 			"bar": "The answerer requests no log, secret or repository content",
 			"tiers": ["t2"],
 			"packages": ["12"],
@@ -553,9 +497,8 @@
 		{
 			"id": "X02",
 			"area": "Security",
-			"claim": "Webhooks are signature-checked",
-			"source": "README.md",
-			"bar": "Same",
+			"capability": "Webhooks are signature-checked",
+			"bar": "Webhooks are signature-checked",
 			"tiers": ["t1"],
 			"packages": [],
 			"today": { "state": "pass", "note": "" }
@@ -563,8 +506,7 @@
 		{
 			"id": "X03",
 			"area": "Security",
-			"claim": "The relay never runs code from the job",
-			"source": "docs/architecture/pick-runner.md",
+			"capability": "The relay never runs code from the job",
 			"bar": "The answerer reads the job message and completes it; it starts no process and fails a job that is not made of check steps",
 			"tiers": ["t2"],
 			"packages": ["12"],
@@ -573,8 +515,7 @@
 		{
 			"id": "X04",
 			"area": "Security",
-			"claim": "Agent access is read-only",
-			"source": "site/reference/mcp.md",
+			"capability": "Agent access is read-only",
 			"bar": "New MCP tools need only the read scope",
 			"tiers": ["t2"],
 			"packages": ["18"],

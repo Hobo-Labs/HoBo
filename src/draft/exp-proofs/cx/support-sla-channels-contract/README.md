@@ -30,13 +30,6 @@ npm.cmd --prefix src\draft\exp-proofs\cx\support-sla-channels-contract test
   and support-SLA provider contract for accepted channel coverage and publication gates.
 - Protobuf + CUE: `proto/support_sla_channels.proto` and `cue/support_sla_channels.cue` define the
   record shapes and constraints for channel records, response targets, and publication gates.
-- Parse, don't validate: downstream M1 code must parse these records into derived domain types for
-  channel id, severity id, SLA publication mode, and owner route before any workflow consumes them.
-- Event architecture: the command `SupportSlaScopeCommand` is submitted by the launch owner actor,
-  accepted as `SupportSlaScopeAccepted` or denied as `SupportSlaPublicationDenied` events, appended
-  to the support event store, projected into materialized views for support docs, captured as
-  snapshots at beta launch, and exposed through read stores for admin console and incident
-  communication handoffs.
 
 ## Acceptance Mapping
 

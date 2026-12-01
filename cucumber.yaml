@@ -9,6 +9,7 @@ default:
     - "src/draft/projects/*/features/**/*.feature"
     - "features/fleet/*.feature"
     - "features/hobo-ci-parity/*.feature"
+    - "features/hobo-cd-*.feature"
   import:
     - "src/draft/epic-proofs/*/features/steps/**/*.ts"
     - "src/draft/projects/*/features/steps/**/*.ts"

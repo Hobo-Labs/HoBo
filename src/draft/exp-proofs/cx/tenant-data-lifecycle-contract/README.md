@@ -28,14 +28,6 @@ npm.cmd --prefix src\draft\exp-proofs\cx\tenant-data-lifecycle-contract test
 - Protobuf + CUE: `architecture/tenant_data_lifecycle_contract.proto` and
   `architecture/tenant_data_lifecycle_contract.cue` define the record shapes and constraints for the
   lifecycle contract.
-- Parse, don't validate: downstream M1 code must parse these records into derived domain types for
-  data class id, obligation state, retention class, residency sensitivity, and owner route before
-  any workflow consumes them.
-- Event architecture: the command `TenantDataLifecycleScopeCommand` is submitted by the compliance
-  owner actor, accepted as `TenantDataLifecycleScopeAccepted` or denied as
-  `TenantDataLifecycleScopeDenied` events, appended to the compliance event store, projected into
-  customer-assurance and support materialized views, captured as launch snapshots, and exposed
-  through read stores for privacy, support, and security review.
 
 ## Acceptance Mapping
 

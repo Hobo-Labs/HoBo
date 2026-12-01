@@ -1,6 +1,6 @@
 # The relay's config service
 
-Phase 3 of ADR-0179 (`docs/design/adr/hosted-relay-stateless.md`, PR #1887):
+Phase 3 of ADR-0179 (PR #1887):
 the hosted relay reads its configuration and secrets from a separate service,
 read-only, and holds no secret to do it. Which service is decided when the
 HoBo deployment runs, not beforehand: HoBo routes `secrets.config-service/v1`
@@ -41,9 +41,7 @@ them; the relay asks for one per login and caches only Infisical's token.
 
 ## Where the store comes from: chosen at deploy, handed over by claim
 
-There is no one-time owner setup. The ADR-0179 amendment
-[Secret store chosen at deploy, provisioned by claim](../../docs/design/adr/hosted-relay-stateless.md#amendment-secret-store-chosen-at-deploy-provisioned-by-claim)
-replaced the eight-step checklist that stood here: nothing is created by hand,
+There is no one-time owner setup: nothing is created by hand,
 nothing lives in Vercel environment secrets, and nothing lives in GitHub
 secrets or variables.
 
@@ -76,9 +74,7 @@ once their runtime binding lands (the amendments say what is built).
 
 ### The relay's store today: secretless first
 
-The ADR-0179 amendment
-[Secretless first](../../docs/design/adr/hosted-relay-stateless.md#amendment-secretless-first)
-narrows the table above for the hosted relay. It deploys to its Vercel
+Secretless first narrows the table above for the hosted relay. It deploys to its Vercel
 project `hobo-ci` through Vercel's Git integration (no deploy token), and the
 owner handles no secret value on the default path:
 
@@ -424,9 +420,7 @@ has no push or manual trigger: it keeps only the reusable `app-credentials`
 job that [`app-credentials.yml`](../../.github/workflows/app-credentials.yml)
 calls, and a `route` job that picks its runner.
 
-How `VERCEL_TOKEN` gets into the store is a claim step, designed and not built
-(the amendment's [deploy credential](../../docs/design/adr/hosted-relay-stateless.md#the-deploy-credential)
-records why): Vercel offers no flow in which an agent obtains a token for a
+How `VERCEL_TOKEN` gets into the store is a claim step that is not built: Vercel offers no flow in which an agent obtains a token for a
 team it does not own, and its claimable deployments cannot target an existing
 project. Until then the owner's own `vercel login` session is the only source,
 used once, and the token goes nowhere but the deploy project.
@@ -491,7 +485,7 @@ needed, with what it approves. Each is a person's act by the vendor's design:
    Settings → Security → *Secure backend access with OIDC federation* → Team).
 3. **Neon, once phase 8 has cut over**, is disconnected (Project → Settings →
    Integrations → Neon). Turso stays: it is a member of the cache fleet on its
-   free plan ([options routed by budget](../../docs/design/hosted-relay-stateless.md#options-routed-by-budget)).
+   free plan.
 
 Not provisioned by the workflow, by design: Turso, Vercel Blob and Valkey are
 rows of the Yard's catalog that no Camp chooses. Choosing one is a change to
@@ -546,15 +540,3 @@ more. The record is `RelayRuntimeConfig` in
 [`data-models/relay-runtime-config/relay_runtime_config.cue`](data-models/relay-runtime-config/relay_runtime_config.cue);
 `test/relay-runtime-config.test.ts` pins the schema's keys and optional fields
 to the protobuf record.
-
-## Open questions
-
-- Infisical free-plan limits on projects, machine identities and API rate are
-  checked when an attach-only organization is used.
-- That a project-scoped identity (`POST /api/v1/projects/{projectId}/identities`)
-  takes OIDC Auth through `POST /api/v1/auth/oidc-auth/identities/{identityId}`
-  is read from the OpenAPI document, not observed.
-- That GitHub accepts a loopback `redirect_url` in an App manifest is assumed
-  (tools such as Probot rely on it), not checked here.
-- That an Infisical `PATCH` of a missing secret answers 404 (the adapter then
-  creates it) follows the API reference; it is not observed here.

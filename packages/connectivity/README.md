@@ -5,7 +5,7 @@ Multi-tenant connectivity foundations for HoBo: **DNS-valid hierarchical naming*
 ## TrafficRouting
 
 `TrafficRoutingPort` is the portable multi-backend routing-intent seam from
-[ADR-0143](../../docs/design/adr/07-portability-extensibility.md#adr-0143). It is
+ADR-0143. It is
 adjacent to public DNS and overlay exposure: Stations coordinate plans; Junctions
 continue to own Tailscale/overlay configuration.
 
@@ -267,10 +267,6 @@ pnpm --filter @hobo/hobo test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
-
-## Architecture
-
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for Mermaid diagrams covering local named mode, overlay mode, pluggable DNS, and multi-tenant / policy / metering foundations.
 
 ## Next-step surfaces (landed)
 

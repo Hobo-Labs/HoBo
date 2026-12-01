@@ -42,7 +42,6 @@
     }
   ],
   "metadata": {
-    "pactSpecification": { "version": "2.0.0" },
-    "note": "Fixture only in Phase 1 — pinned by test/server.test.ts until a PACT runner is wired (see ADR.md tracked gaps)."
+    "pactSpecification": { "version": "2.0.0" }
   }
 }

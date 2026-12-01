@@ -7,7 +7,7 @@ because this step is running there.
 
 ## What decides
 
-1. **The routing slip** ([ADR-0181](../../../docs/design/adr/routing-slips.md)). The
+1. **The routing slip**. The
    box relay writes it to `refs/hobo/routing-slip`. The script reads it with
    the job's own token and `contents: read`: `GET /git/ref`, then
    `GET /git/commits`, three seconds in all. A slip that has not expired,

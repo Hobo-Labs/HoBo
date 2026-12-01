@@ -1,4 +1,4 @@
-Feature: Machine parity with RelayRunner
+Feature: HoBo CI machines
   A machine is a computer its owner connects so relay jobs can run on it.
   One scenario per gauntlet case; the case catalog is cases.json beside
   this file. A scenario tagged @pending waits for the work package that

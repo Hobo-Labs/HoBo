@@ -30,13 +30,3 @@ The tests prove:
 - follow-up M1-M4 work is blocked until M0 acceptance;
 - excluded UI, approval-service, Registry, payout, billing, and support tooling
   work is rejected by the scope validator.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Publisher
-  Portal Scope Contract.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ADR.md` - parse-don't-validate and event-architecture evidence.

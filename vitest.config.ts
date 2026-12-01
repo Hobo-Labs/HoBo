@@ -40,10 +40,6 @@ export default defineConfig({
     // reported ~40 failures on a clean tree and no real regression could be
     // seen through the noise. The exclusions cover:
     //
-    //  - `external/` is vendored third-party source. `external/ts-autocode` is
-    //    a git submodule with its own repository and CI; `external/pixel-agents`
-    //    is a vendored checkout. Both carry their own toolchains and test setup,
-    //    and neither is this workspace's to gate.
     //  - `dist/` is build output. Every compiled `*.test.js` there is a second,
     //    staler copy of a source test that already runs, so collecting it doubles
     //    the suite and reports failures against code nobody edited.

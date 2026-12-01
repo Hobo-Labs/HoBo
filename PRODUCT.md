@@ -57,8 +57,7 @@ lowest-common-denominator abstraction that hides the provider.
   dependency** for gates or publish (`pnpm run site:deploy`). Checkin gates
   run only through agent hooks / githooks (`pnpm agent:check`); agents must
   not wait on, cancel, or re-request Action runners.
-- Design suite, ADRs and traceability under `docs/design/`; proofs under
-  `src/draft/`; gates run through `pnpm agent:check`.
+- Proofs under `src/draft/`; gates run through `pnpm agent:check`.
 
 ## Delivery goal: CI fleet and owner setup
 
@@ -109,8 +108,7 @@ routing notices, job timings and owner-session status the repository records.
 - **Bo is the character.** `bo-idle`, `bo-walk`, `bo-walk-left` in
   `site/public/parallax/`, plus five generated action sheets in
   `site/public/bo-actions/` (site-only, geometry in `sheets.json`).
-- This identity was once replaced and then restored by owner decision
-  ([ADR-0149](docs/design/adr/07-portability-extensibility.md#adr-0149)). The
+- This identity was once replaced and then restored by owner decision. The
   governing rule from that reversal: **an implementation problem is never
   grounds to replace a product identity**, and art is authored as art and
   vendored as assets — never assembled from `rect`/`line` primitives in a

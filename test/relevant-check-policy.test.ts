@@ -365,7 +365,7 @@ test("docs-only changes do not select the konsistent structural lane", () => {
 });
 
 test("draft aggregate folders without package metadata do not select workspace tests", () => {
-	const { checks, workspaces } = plan(["src/draft/epic-proofs/_registry.md"], {
+	const { checks, workspaces } = plan(["src/draft/epic-proofs/AGENTS.md"], {
 		workspacePackageExists: () => false,
 	});
 
@@ -817,7 +817,7 @@ test("editing cucumber.yaml trips the behavior lane", () => {
 });
 
 test("unrelated docs edits do not trip the behavior lane", () => {
-	const { checks } = plan(["docs/design/vision.md"]);
+	const { checks } = plan(["docs/reference/glossary.md"]);
 	assert.ok(!checks.some(isBehaviorLane));
 });
 
@@ -866,7 +866,7 @@ test("a stale parity scorecard fails a gate", () => {
 
 test("edits away from the CI packages leave the parity scorecard alone", () => {
 	for (const file of [
-		"docs/design/vision.md",
+		"docs/reference/glossary.md",
 		"packages/hobo/src/deploy.ts",
 		"packages/ci/README.md",
 	])
@@ -986,7 +986,7 @@ test("main CI skips the relevant-mode plugin check covered by the attestation st
 
 test("unrelated docs, config, or skill edits do not select the Agent Plugins gate", () => {
 	for (const file of [
-		"docs/design/index.md",
+		"docs/reference/glossary.md",
 		"packages/core/version.json",
 		".agents/skills/install-anti-slop/SKILL.md",
 		".agents/skills/hobo-setupx/SKILL.md",
@@ -1343,7 +1343,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 	}
 	// And not for a change that touches none of it.
 	for (const file of [
-		"docs/design/index.md",
+		"docs/reference/glossary.md",
 		"packages/core/src/index.ts",
 		".github/workflows/pricing-ci.yml",
 		".hobo/ci.json",

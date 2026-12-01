@@ -71,19 +71,6 @@ Feature: Foundations, Build and Conformance Harness
 - `tests/reference-architecture.test.ts`
 - `contracts/consumer/foundations-boundaries.test.ts`
 - `contracts/pact-inventory.md`
-- `poc-rollup-ledger.md`
-- `scope-review.md`
-- `reference-implementation.yaml`
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Foundations Build Conformance Harness.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
 
 ## Cascade reconciliation (83d9b5c92)
 

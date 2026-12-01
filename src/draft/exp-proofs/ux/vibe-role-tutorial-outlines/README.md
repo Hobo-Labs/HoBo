@@ -43,12 +43,3 @@ pnpm.cmd --prefix src\draft\exp-proofs\vibe-role-tutorial-outlines test
 | Target package and proof paths are pinned. | Parser rejects drift from `src/draft/exp-proofs/ux/vibe-role-tutorial-outlines` and `https://linear.app/quickdeploy-ai/document/hobo-552-tutorial-outlines-proof-record-archived-ef2471c44aa1`. |
 | Happy path, blocked path, stale/unknown evidence path, support handoff, accessibility notes, and proof-mode labels are covered. | `coveragePaths`, outline accessibility notes, proof-mode validation, and HOBO-577 deploy/inspect/recovery fixture checks cover the accepted states and labels. |
 | Scope out remains hard. | `classifyRoleTutorialRequest` rejects final tutorial content, live provider execution, hosted docs implementation, production recordings, customer data, and proofless launch claims. |
-
-## Architecture Evidence
-
-- `architecture/` - protobuf data shapes and CUE constraints for the parsed
-  tutorial outline record. CUE uses lower-camel field names matching the
-  TypeScript boundary.
-- `architecture/pacts/` - Pact-style package boundary fixture that parses
-  through `parseVibeRoleTutorialOutlines`.
-- `ADR.md` - parse-don't-validate and event/projection architecture note.

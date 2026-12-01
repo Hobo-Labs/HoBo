@@ -15,7 +15,6 @@ published one; pass them as `deriveConnectivityPlan(definition, { trust })`).
 The receiving Yard pins it with `acceptFederatedTrust(exchange, pinned)`, which
 applies the fleet's own rule (`acceptTrust`): both signatures on first sight,
 then only a record that follows the pinned one. There is no second trust format.
-See [`ADR.md`](./ADR.md).
 
 ## Honest scope
 
@@ -71,5 +70,4 @@ config — parse, don't validate. Wire forms live in
 
 Deriving a plan is a command whose accepted result carries the
 `junction.PlanDerived` event; the composed definition is the snapshot on
-`topology.JunctionComposed`. See [`ADR.md`](./ADR.md) for the package's place
-in the event architecture.
+`topology.JunctionComposed`.

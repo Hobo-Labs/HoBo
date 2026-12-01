@@ -25,17 +25,31 @@ const DRAFT_PROOF_KINDS = new Set([
 	"projects",
 ]);
 
-const TEXT_EXTENSIONS = new Set([
+const SOURCE_EXTENSIONS = new Set([
+	".cjs",
+	".cts",
 	".cue",
 	".js",
-	".json",
-	".md",
+	".jsx",
 	".mjs",
 	".mts",
 	".proto",
 	".ts",
+	".tsx",
 	".wit",
 ]);
+
+const COMMENT_OR_LITERAL =
+	/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+const TEST_SOURCE_PATH =
+	/(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[^/]+$/u;
+const RAW_INPUT = /\bunknown\b|\bJSON\s*\.\s*parse\b|\.json\s*\(/u;
+const PARSER_WORD =
+	/ (parse|parsed|parser|parsers|parses|parsing|decode|decoded|decoder|decoders|decodes|decoding|brand|branded) /u;
+const EVENT_STORE_WORDS = / event stores? /u;
+const EVENT_WORDS = / (events?|commands?) /u;
+const READ_SIDE_WORDS =
+	/ (projections?|projector|materialized views?|read (stores?|models?)|snapshots?|folds?|reducers?) /u;
 
 const PRODUCTION_PACKAGE_PARENTS = new Set(["packages"]);
 const NESTED_PRODUCTION_CATEGORIES = new Set([
@@ -97,13 +111,13 @@ const REQUIRED_CHECKS = [
 	{
 		code: "missing-parse-derived-type",
 		message:
-			"Document or implement parse-don't-validate derived types for constrained values.",
+			"Source that accepts raw input (unknown, JSON.parse, .json()) must parse it into derived types through named parse/decode functions or branded types.",
 		passes: (evidence) => evidence.hasParseDerivedTypes,
 	},
 	{
 		code: "missing-event-architecture",
 		message:
-			"Name command/event, actor, event-store, materialized-view/projection, snapshot, and read-store behavior.",
+			"Source that names an event store must also name its commands/events and the projection, materialized view, read model, snapshot, or fold that reads them.",
 		passes: (evidence) => evidence.hasEventArchitecture,
 	},
 	{
@@ -155,9 +169,21 @@ export async function checkArchitectureGuardrails({
 			? [...REQUIRED_CHECKS, ...PRODUCTION_CHECKS]
 			: REQUIRED_CHECKS;
 
+	const baseline = guardrailBaseline(root);
+	const isBaselined = (code, packageRoot) =>
+		(baseline[code] ?? []).includes(packageRoot);
+
 	for (const { packageRoot, evidence } of evidenceByPackage) {
 		for (const check of checksFor(packageRoot)) {
-			if (!check.passes(evidence)) {
+			const passes = check.passes(evidence);
+			if (passes && isBaselined(check.code, packageRoot)) {
+				problems.push({
+					code: "stale-guardrail-baseline",
+					message: `${check.code} now passes; remove ${packageRoot} from ${GUARDRAIL_BASELINE_PATH}.`,
+					packageRoot,
+				});
+			}
+			if (!passes && !isBaselined(check.code, packageRoot)) {
 				problems.push({
 					code: check.code,
 					message:
@@ -172,6 +198,21 @@ export async function checkArchitectureGuardrails({
 	}
 
 	return { packageRoots, problems };
+}
+
+const GUARDRAIL_BASELINE_PATH = "scripts/architecture-guardrails-baseline.json";
+
+function guardrailBaseline(root) {
+	try {
+		return JSON.parse(
+			readFileSync(
+				path.join(root, ...GUARDRAIL_BASELINE_PATH.split("/")),
+				"utf8",
+			),
+		);
+	} catch {
+		return {};
+	}
 }
 
 function frozenPromotedProofRoots(root) {
@@ -212,7 +253,7 @@ async function collectEvidence(root, packageRoot) {
 	const files = existsSync(absolutePackageRoot)
 		? await listFiles(absolutePackageRoot, absolutePackageRoot)
 		: [];
-	const text = [];
+	const sourceCode = [];
 	const typeScriptSources = [];
 	const protoTypes = new Set();
 	const cueTexts = [];
@@ -265,23 +306,25 @@ async function collectEvidence(root, packageRoot) {
 				(await isPactContract(path.join(absolutePackageRoot, file)));
 		}
 
-		if (TEXT_EXTENSIONS.has(ext)) {
+		if (
+			SOURCE_EXTENSIONS.has(ext) &&
+			!/(^|\/)_generated(\/|$)/.test(normalized)
+		) {
 			const contents = await readFile(
 				path.join(absolutePackageRoot, file),
 				"utf8",
 			);
-			text.push(contents);
-			if (
-				ext === ".ts" &&
-				normalized.startsWith("src/") &&
-				!/(^|\/)_generated(\/|$)/.test(normalized)
-			) {
+			if (!TEST_SOURCE_PATH.test(normalized)) {
+				sourceCode.push(contents.replace(COMMENT_OR_LITERAL, " "));
+			}
+			if (ext === ".ts" && normalized.startsWith("src/")) {
 				typeScriptSources.push({ file: normalized, contents });
 			}
 		}
 	}
 
-	const combinedText = text.join("\n");
+	const combinedSourceCode = sourceCode.join("\n");
+	const sourceWords = identifierWords(combinedSourceCode);
 	const combinedCueText = cueTexts.join("\n");
 
 	return {
@@ -293,16 +336,11 @@ async function collectEvidence(root, packageRoot) {
 				cueDefinesType(combinedCueText, typeName),
 			),
 		hasParseDerivedTypes:
-			/parse,?\s+don['’]?t\s+validate/i.test(combinedText) &&
-			/\b(derived|parsed)\s+(?:domain\s+)?types?\b/i.test(combinedText),
+			!RAW_INPUT.test(combinedSourceCode) ||
+			PARSER_WORD.test(sourceWords.replaceAll(" json parse ", " json ")),
 		hasEventArchitecture:
-			/\bcommand/i.test(combinedText) &&
-			/\bevents?\b/i.test(combinedText) &&
-			/\bactors?\b/i.test(combinedText) &&
-			/\bevent[-\s]?stores?\b/i.test(combinedText) &&
-			/\b(materialized\s+views?|projections?)\b/i.test(combinedText) &&
-			/\bsnapshots?\b/i.test(combinedText) &&
-			/\bread\s+stores?\b/i.test(combinedText),
+			!EVENT_STORE_WORDS.test(sourceWords) ||
+			(EVENT_WORDS.test(sourceWords) && READ_SIDE_WORDS.test(sourceWords)),
 		hasDataModelsProto,
 		hasDataModelsCue,
 		hasMisplacedDataModel,
@@ -312,6 +350,15 @@ async function collectEvidence(root, packageRoot) {
 			protoTypes,
 		),
 	};
+}
+
+function identifierWords(code) {
+	const words = (code.match(/[A-Za-z][A-Za-z0-9]*/gu) ?? []).map((identifier) =>
+		identifier
+			.replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
+			.replace(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2"),
+	);
+	return ` ${words.join(" ").toLowerCase().replace(/\s+/gu, " ")} `;
 }
 
 const PARALLEL_TYPE_MARKERS = ["domain-view:", "parallel-type-allowed:"];
@@ -411,7 +458,7 @@ function changedFiles(args) {
 		baseArg?.slice("--base=".length) ?? process.env.HOBO_ARCHITECTURE_BASE;
 
 	if (args.has("--all")) {
-		return split(git(["ls-files", "packages", "examples"]));
+		return split(git(["ls-files", "packages", "examples", "src/draft"]));
 	}
 
 	if (args.has("--staged")) {

@@ -77,8 +77,7 @@ function parseCli(): CliOptions {
 		provider,
 		probeIntervalMs: Number(args.get("probe-interval-ms") ?? "1000"),
 		evidenceDir:
-			args.get("evidence-dir") ??
-			path.join("docs", "design", "instances", "staging-cutover"),
+			args.get("evidence-dir") ?? path.join(".hobo", "staging-cutover"),
 	};
 }
 

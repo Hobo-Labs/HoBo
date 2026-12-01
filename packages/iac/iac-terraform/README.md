@@ -1,8 +1,7 @@
 # @hobo/iac-terraform
 
 The HCL-lane `IacProvider` (HOBO-717): **one adapter, two interchangeable
-binaries**. OpenTofu (`tofu`) is the default per
-[control-plane.md §IaC backends](../../../docs/design/control-plane.md);
+binaries**. OpenTofu (`tofu`) is the default;
 Terraform (`terraform`) is selectable per engine — they share the
 plan/apply/state protocol, so nothing above the engine seam changes.
 
