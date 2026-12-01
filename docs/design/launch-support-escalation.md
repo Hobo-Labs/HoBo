@@ -12,7 +12,7 @@ Source issue: HOBO-408.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-support-escalation-matrix`](../../src/draft/exp-proofs/cx/launch-support-escalation-matrix/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-408-launch-support-escalation`](./proofs/hobo-408-launch-support-escalation/index.md).
+[`proofs/hobo-408-launch-support-escalation`](https://linear.app/quickdeploy-ai/document/hobo-408-launch-support-escalation-proof-archived-53b14e44d082).
 
 ## M0 Acceptance Record
 
@@ -105,7 +105,7 @@ Source issue: HOBO-460.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-support-dogfood-alpha-evidence`](../../src/draft/exp-proofs/cx/launch-support-dogfood-alpha-evidence/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-460-launch-support-dogfood-alpha`](./proofs/hobo-460-launch-support-dogfood-alpha/README.md).
+[`proofs/hobo-460-launch-support-dogfood-alpha`](https://linear.app/quickdeploy-ai/document/hobo-460-launch-support-dogfoodalpha-m1-proof-archived-e031ec9168d5).
 
 The M1 gate records six support evidence items:
 
@@ -127,7 +127,7 @@ Source issue: HOBO-467.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-support-private-beta-evidence-contract`](../../src/draft/exp-proofs/cx/launch-support-private-beta-evidence-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-467-launch-support-private-beta`](./proofs/hobo-467-launch-support-private-beta/README.md).
+[`proofs/hobo-467-launch-support-private-beta`](https://linear.app/quickdeploy-ai/document/hobo-467-launch-support-private-beta-evidence-archived-aad704d0f038).
 
 The M2 gate records six support evidence items:
 
@@ -151,7 +151,7 @@ Source issue: HOBO-474.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-support-release-candidate-evidence-contract`](../../src/draft/exp-proofs/cx/launch-support-release-candidate-evidence-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-474-launch-support-release-candidate`](./proofs/hobo-474-launch-support-release-candidate/index.md).
+[`proofs/hobo-474-launch-support-release-candidate`](https://linear.app/quickdeploy-ai/document/hobo-474-proof-record-archived-825ec9fef9d3).
 
 The M3 gate records seven support evidence items:
 
@@ -176,7 +176,7 @@ Source issue: HOBO-481.
 Executable proof lives in
 [`src/draft/exp-proofs/cx/launch-support-ga-handoff-evidence-contract`](../../src/draft/exp-proofs/cx/launch-support-ga-handoff-evidence-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-481-launch-support-ga-handoff`](./proofs/hobo-481-launch-support-ga-handoff/index.md).
+[`proofs/hobo-481-launch-support-ga-handoff`](https://linear.app/quickdeploy-ai/document/hobo-481-launch-support-ga-handoff-proof-archived-24bd228c0796).
 
 The M4 gate records eight support evidence items:
 

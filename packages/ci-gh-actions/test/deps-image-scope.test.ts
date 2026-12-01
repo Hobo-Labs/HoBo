@@ -20,6 +20,37 @@ const prAffected = workflow.jobs.pr_affected;
 const mainGate = workflow.jobs["main-gate"];
 const mainPlan = workflow.jobs["main-gate-plan"];
 
+function publisherInputs(conclusion: string, event = "workflow_run") {
+	return (path: string) => {
+		switch (path) {
+			case "github.repository":
+				return "Hobo-Labs/HoBo";
+			case "github.event_name":
+				return event;
+			case "github.event.workflow_run.conclusion":
+				return conclusion;
+			case "needs.runner-image.result":
+				return "success";
+			default:
+				throw new Error(`unexpected publisher input: ${path}`);
+		}
+	};
+}
+
+function publisherCondition(
+	expression: string,
+	conclusion: string,
+	event?: string,
+) {
+	return evaluateExpression(expression, publisherInputs(conclusion, event));
+}
+
+function publisherGroup(group: string, conclusion: string) {
+	return group.replace(/\$\{\{(.*?)\}\}/gu, (_match, expression: string) =>
+		String(evaluateExpression(expression.trim(), publisherInputs(conclusion))),
+	);
+}
+
 describe("CI deps image push scope", () => {
 	it("is its own job on pull requests and steps of the plan job on every main run", () => {
 		// Finding 154: on main the check takes seconds, and as a job it cost a
@@ -114,12 +145,18 @@ describe("CI deps image push scope", () => {
 		// the CI run's conclusion (finding 113): a skipped completion must not
 		// cancel a publish a green run started.
 		expect(publisher.concurrency).toBeUndefined();
+		expect(job.concurrency["cancel-in-progress"]).toBe(true);
+		expect(job.concurrency.group).toContain("ci-deps-publish-");
+		expect(job.concurrency.group).toContain("github.repository");
+		expect(publisherGroup(job.concurrency.group, "cancelled")).not.toBe(
+			publisherGroup(job.concurrency.group, "success"),
+		);
 		expect(job.concurrency).toEqual({
 			group:
-				"ci-deps-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion || 'dispatch' }}",
+				"ci-deps-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name }}",
 			"cancel-in-progress": true,
 		});
-		expect(job["timeout-minutes"]).toBe(20);
+		expect(job["timeout-minutes"]).toBe(40);
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
@@ -135,9 +172,14 @@ describe("CI deps image push scope", () => {
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
 		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
+		expect(publisherCondition(job.if, "success")).toBe(true);
+		expect(publisherCondition(job.if, "failure")).toBe(true);
+		expect(publisherCondition(job.if, "cancelled")).toBe(false);
+		expect(publisherCondition(job.if, "", "workflow_dispatch")).toBe(true);
 		expect(job.if).toContain(
-			"github.event.workflow_run.conclusion == 'success'",
+			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
+		expect(job.if).not.toContain('cancelled"');
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
 		);
@@ -172,13 +214,18 @@ describe("CI deps image push scope", () => {
 		expect(JSON.stringify(depsJob)).not.toContain("docker push");
 	});
 
-	it("publishes the worker image after a green main run when GHCR lacks it", () => {
+	it("publishes the worker image after a finished main run when GHCR lacks it", () => {
 		// Finding 113: a dropped main push's image change is built by no later
 		// push, and release jobs on ARC pull the worker from GHCR.
 		const job = publisher.jobs["runner-image"];
+		expect(publisherCondition(job.if, "success")).toBe(true);
+		expect(publisherCondition(job.if, "failure")).toBe(true);
+		expect(publisherCondition(job.if, "cancelled")).toBe(false);
+		expect(publisherCondition(job.if, "", "workflow_dispatch")).toBe(true);
 		expect(job.if).toContain(
-			"github.event.workflow_run.conclusion == 'success'",
+			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
+		expect(job.if).not.toContain('cancelled"');
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
 		expect(job["runs-on"]).toBe(publisher.jobs.publish["runs-on"]);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
@@ -214,7 +261,11 @@ describe("CI deps image push scope", () => {
 	});
 
 	it("does not make either gate wait for the deps image", () => {
-		expect(mainGate.needs).toEqual(["route", "ci-runner-image"]);
+		expect(mainGate.needs).toEqual([
+			"route",
+			"ci-runner-image",
+			"agent-plugin-provenance",
+		]);
 		expect(prPlan.needs).toEqual(["route"]);
 		expect(prValidation.needs).toEqual([
 			"route",
@@ -227,7 +278,6 @@ describe("CI deps image push scope", () => {
 			"pr_gate_validation",
 			"workspace_tests",
 			"pr_affected",
-			"scripts-tests-build",
 			"scripts-tests",
 			"state-machine-verification",
 		]);
@@ -253,10 +303,12 @@ describe("CI deps image push scope", () => {
 	it("resolves base, scope, and shards before validation so shards overlap the S0 gate", () => {
 		expect(prPlan.outputs).toEqual({
 			merge_base: "${{ steps.merge-group-base.outputs.base }}",
+			merge_tree: "${{ steps.merge-group-base.outputs.tree }}",
 			merge_tests: "${{ steps.merge-group-base.outputs.tests }}",
 			merge_scope: "${{ steps.merge-group-base.outputs.scope }}",
 			pr_base: "${{ steps.scm-base.outputs.base }}",
 			shards: "${{ steps.shard-plan.outputs.shards }}",
+			state_machines: "${{ steps.state-machine-scope.outputs.needed }}",
 		});
 		for (const name of [
 			"Resolve the merge group base and gate scope",

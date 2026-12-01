@@ -13,6 +13,7 @@ import { ISOLATED_JIT_QUEUED_BOUND_GRACE_MS } from "../src/isolated-worker/conta
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
 import { orphanJobCandidateForLease } from "../src/isolated-worker/orphan-jobs.js";
 import * as correlationModule from "../src/jit-runner-correlation.js";
+import { jitRunnerGithubWithoutAssignments } from "./github-deregister-mock.js";
 
 function transitionFor(lease: Lease) {
 	return vi.fn(
@@ -59,7 +60,6 @@ describe("shared hobo label JIT reassignment", () => {
 			createdAt: "2026-11-12T12:00:00.000Z",
 		});
 		const withdrawQueuedJob = vi.fn(async () => true);
-		// SAFETY: reconcile touches only get, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -182,7 +182,6 @@ describe("shared hobo label JIT reassignment", () => {
 			createdAt: "2026-11-12T12:00:00.000Z",
 		});
 		const settle = vi.fn();
-		// SAFETY: reconcile touches only get, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -318,7 +317,6 @@ describe("shared hobo label JIT reassignment", () => {
 			createdAt: "2026-11-12T12:00:00.000Z",
 		});
 		const settle = vi.fn();
-		// SAFETY: reconcile touches only get, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -431,7 +429,6 @@ describe("shared hobo label JIT reassignment", () => {
 			createdAt,
 		});
 		const settle = vi.fn();
-		// SAFETY: reconcile touches only get, activeLeases, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -508,7 +505,6 @@ describe("shared hobo label JIT reassignment", () => {
 		});
 		const settle = vi.fn();
 		const remove = vi.fn();
-		// SAFETY: reconcile touches only get, activeLeases, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -581,7 +577,6 @@ describe("shared hobo label JIT reassignment", () => {
 			createdAt: "2026-11-12T12:00:00.000Z",
 		});
 		const settle = vi.fn();
-		// SAFETY: reconcile touches only get, activeLeases, transition, settle.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -620,7 +615,7 @@ describe("shared hobo label JIT reassignment", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("falls through correlation errors to getJob before settling", async () => {
+	it("retains the runner when correlation fails even if the served job completed", async () => {
 		const leaseId = "correlation-fallthrough-getjob";
 		const lease = create(LeaseSchema, {
 			id: leaseId,
@@ -645,7 +640,6 @@ describe("shared hobo label JIT reassignment", () => {
 		});
 		const settle = vi.fn();
 		const remove = vi.fn();
-		// SAFETY: reconcile touches only get, activeLeases, transition, settle, withdrawQueuedJob.
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
@@ -677,7 +671,7 @@ describe("shared hobo label JIT reassignment", () => {
 		};
 		const controller = createIsolatedContainerController({
 			store,
-			github: githubAllowRunnerDeregister(),
+			github: deniedGithub(),
 			publicOrigin: "https://ci.example.test",
 			docker,
 			workerAccountId: "worker-a",
@@ -685,7 +679,8 @@ describe("shared hobo label JIT reassignment", () => {
 			now: () => "2026-11-12T12:10:00.000Z",
 		});
 		await controller.host.reconcile(lease.id);
-		expect(settle).toHaveBeenCalled();
+		expect(settle).not.toHaveBeenCalled();
+		expect(remove).not.toHaveBeenCalled();
 		vi.restoreAllMocks();
 	});
 
@@ -770,7 +765,6 @@ describe("shared hobo label JIT reassignment", () => {
 			const settle = vi.fn();
 			const stop = vi.fn();
 			const remove = vi.fn();
-			// SAFETY: reconcile touches only get, activeLeases, transition, settle.
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
@@ -812,7 +806,6 @@ describe("shared hobo label JIT reassignment", () => {
 			const settle = vi.fn();
 			const stop = vi.fn();
 			const remove = vi.fn();
-			// SAFETY: reconcile touches only get, activeLeases, transition, settle, withdrawQueuedJob.
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
@@ -864,7 +857,6 @@ describe("shared hobo label JIT reassignment", () => {
 			const settle = vi.fn();
 			const stop = vi.fn();
 			const remove = vi.fn();
-			// SAFETY: reconcile touches only get, activeLeases, transition, settle, withdrawQueuedJob.
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
@@ -921,7 +913,6 @@ describe("shared hobo label JIT reassignment", () => {
 			const settle = vi.fn();
 			const stop = vi.fn();
 			const remove = vi.fn();
-			// SAFETY: reconcile touches only get, activeLeases, transition, settle.
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
@@ -992,7 +983,6 @@ describe("shared hobo label JIT reassignment", () => {
 			const settle = vi.fn();
 			const stop = vi.fn();
 			const remove = vi.fn();
-			// SAFETY: reconcile touches only get, activeLeases, transition, settle.
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
@@ -1067,11 +1057,5 @@ function deniedGithub(): GithubTransport {
 }
 
 function githubAllowRunnerDeregister(): GithubTransport {
-	return {
-		async request(_installationId, path, method) {
-			if (method === "DELETE" && path.includes("/actions/runners/"))
-				return new Response(null, { status: 204 });
-			throw new Error(`unexpected ${method} ${path}`);
-		},
-	};
+	return jitRunnerGithubWithoutAssignments();
 }

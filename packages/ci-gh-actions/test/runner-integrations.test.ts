@@ -5,10 +5,12 @@ import { parseCiRunnerIntegrations } from "../src/project-config.js";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import {
 	buildRunnerIntegration,
+	disabledRunnerIntegrations,
 	looksLikeSecret,
 	RUNNER_PROVIDER_PROFILES,
 	RunnerIntegrationSchema,
 	redactSecrets,
+	undeclaredRunnerProviders,
 } from "../src/runner-integrations.js";
 
 // Runtime-only synthetic credentials; never persisted.
@@ -39,14 +41,16 @@ describe("runner integrations", () => {
 		expect(
 			RunnerIntegrationSchema.safeParse({
 				...base,
-				auth: { method: "secret-ref", secretRef: "github-secret:DEPOT_TOKEN" },
+				auth: { method: "secret-ref", secretRef: "owner://DEPOT_TOKEN" },
 			}).success,
 		).toBe(true);
 		for (const secretRef of [
 			token("depot_org_"),
 			token("ghp_"),
 			"DEPOT_TOKEN",
-			"env:lower",
+			"github-secret:DEPOT_TOKEN",
+			"env:DEPOT_TOKEN",
+			"owner://lower",
 		])
 			expect(
 				RunnerIntegrationSchema.safeParse({
@@ -79,7 +83,7 @@ describe("runner integrations", () => {
 		const sha = "b0d24bd898725c42ccd8033fba2e878a2e27a16f";
 		for (const safe of [
 			sha,
-			"github-secret:DEPOT_TOKEN",
+			"owner://DEPOT_TOKEN",
 			"blacksmith-2vcpu-ubuntu-2404",
 		]) {
 			expect(looksLikeSecret(safe)).toBe(false);
@@ -100,6 +104,16 @@ describe("runner integrations", () => {
 		expect(CiProjectDocumentSchema.safeParse(JSON.parse(json)).success).toBe(
 			true,
 		);
+		const committed = parseCiRunnerIntegrations(json);
+		expect(disabledRunnerIntegrations(committed)).toEqual([]);
+		expect(undeclaredRunnerProviders(committed)).toEqual([]);
+		const disabled = JSON.parse(json);
+		disabled.integrations[1].enabled = false;
+		expect(
+			disabledRunnerIntegrations(
+				parseCiRunnerIntegrations(JSON.stringify(disabled)),
+			),
+		).toEqual(["depot"]);
 		const withSecret = JSON.parse(json);
 		withSecret.integrations[0].organization = token("ghp_");
 		expect(() => parseCiRunnerIntegrations(JSON.stringify(withSecret))).toThrow(

@@ -121,7 +121,7 @@ package ci
  availableAt: #FleetTime
  createdAt: #FleetTime
 }
-#Observation: {
+#WorkerObservation: {
  workerId: #FleetId
  accountId: #FleetId
  sequence: int & >=1 & <=4294967295
@@ -135,24 +135,20 @@ package ci
  policyRevision: int & >=1 & <=4294967295
  state: "active" | "revoked"
 }
-#FleetRejectionCode: int & >=0 & <=26
-#FleetEventType: int & >=1 & <=19
+#AssignmentRejectionCode: int & >=0 & <=26
+#AssignmentEventType: int & >=1 & <=19
 
-#FleetEvent: {
+#AssignmentEvent: {
  id: #FleetId
- type: #FleetEventType
+ type: #AssignmentEventType
  at: #FleetTime
  accountId: #FleetId
  subjectType: "demand" | "runner-slot" | "execution-claim" | "effect" | "capacity-group" | "worker" | "controller-incarnation"
  subjectId: #FleetId
  executionKey?: #ExecutionKey
  incarnationId?: #FleetId
- rejectionCode?: #FleetRejectionCode
+ rejectionCode?: #AssignmentRejectionCode
 }
 
-#FleetV2Record: #GitHubJobKey | #DaggerPipelineKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #Observation | #OfferAdmission | #FleetEvent
-// Fixtures under fixtures/fleet_v2 are fleet records; the package-wide fixtures
-// are #Ci records and are vetted against this definition too. A fleet record
-// wins when a value fits both: an #ExecutionProfile has only lowercase string
-// fields, which #FleetRoutes also admits as extra job classes.
+#FleetV2Record: #GitHubJobKey | #DaggerPipelineKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #WorkerObservation | #OfferAdmission | #AssignmentEvent
 #FleetV2: *#FleetV2Record | #Ci

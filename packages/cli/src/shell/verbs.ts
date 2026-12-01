@@ -70,6 +70,12 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 			"Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy",
 	},
 	{
+		name: "fleet",
+		role: "control plane",
+		summary:
+			"Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)",
+	},
+	{
 		name: "incident",
 		role: "delivery",
 		summary: "CD failure disposition: A2H handoff or sandboxed self-heal",
@@ -204,7 +210,7 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 	{
 		name: "serve",
 		role: "control plane",
-		summary: "Local control-plane HTTP+SSE for the Yard game UI",
+		summary: "Serve the local control-plane HTTP and SSE API",
 	},
 	{
 		name: "replay",
@@ -245,6 +251,7 @@ export const projectScopedVerbs = new Set(
 
 				"ci",
 				"cd",
+				"fleet",
 				"claim",
 				"identity",
 				"trails",
@@ -335,6 +342,11 @@ changes nothing.
 
 Project: --project <dir>, then HOBO_CD_PROJECT, then the bundled CD project,
 then the working directory.
+
+up builds HoBo.CD's current commit once with its store binding bundled from the
+owner's store session (removed once staged), then promotes that build to
+production; the coordinates are never Vercel variables. Without the owner's
+store session it stops with HOBO_CD_UP_STORE_SESSION_REQUIRED.
 `;
 	}
 
@@ -365,13 +377,29 @@ Usage:
   hobo ci diagnose [run]           Why a run's jobs failed, and whether a re-run is likely to help
   hobo ci route                    Answer one relay job against the runner order and show the walk
                                    (see route options)
+  hobo ci machine status [<id>]    Connected machines: online, paused, busy slots, sharing
+  hobo ci machine pause <id>       Take no new jobs on a machine; running jobs finish (resume undoes it)
+  hobo ci machine share <id> <who> Take jobs for only_me or anyone who may read the repository
+  hobo ci machine remove <id>      Forget a machine and its key at once
+  hobo ci machine connect --repo <owner/name>
+                                   Run jobs routed to this computer, each in a fresh container; Ctrl-C drains
   hobo ci status                  Inspect the relay connection
+  hobo ci provider-health          Hosted runner types the relay stopped routing to; clear <provider> <label> lets one through
+  hobo ci activity                 Each relay job from the relay's journal: where it ran and why (--since, --runner, --outcome)
+  hobo ci usage                    Billed minutes, short jobs, minutes kept off GitHub and the included minutes left (--source github)
+  hobo ci performance              Workflow, job and runner times against ubuntu-latest, and the signals by slice and day
   hobo ci serve                   Host the CI relay locally (see serve options)
-  hobo ci deploy                  Deploy the hosted relay to Vercel from a git ref (see deploy options)
+  hobo ci deploy                  Deliver the hosted relay to Vercel (see deploy options)
   hobo ci secret-store plan       Choose the relay's config/secret store for this deployment
   hobo ci secret-store provision  Provision it and hand it to the owner by claim (hobo claim open)
   hobo ci secret-store connect    Record an Infisical the owner connected by hand (OIDC Auth)
   hobo ci secret-store verify     Sign in as each identity it can here; pass/fail by name
+  hobo ci fleet status            List the CI fleet's Hostinger VPS (id, hostname, state, plan)
+  hobo ci fleet restart|start <vm> Restart or start an owned VPS by id or hostname; never buys one
+                                   (token: owner://HOSTINGER_API_TOKEN via choose_secret_store)
+  hobo ci fleet caches             Plan (--plan), apply (--apply) or report (--status) the ARC scale sets'
+                                   node pnpm store and image cache; --prewarm <sha> fetches that lockfile
+                                   (kubeconfig: owner://<CONNECTION_REF>_KUBECONFIG via choose_secret_store)
 
 Role: ${verb.role}
 ${statusLine}
@@ -384,7 +412,6 @@ Connection options:
   --remote <name>              Select the Git remote
   --repo <owner/repository>    Select a GitHub repository explicitly
   --relay <https-origin>      Select the HoBo CI relay
-  --token-file <path>         Read the account credential from a file
   --installation-id <id>      Select an installed GitHub App
   --accept-all-matching-jobs  Allow isolated runners for matching repository jobs
   -y, --yes                   Skip the connection confirmation
@@ -409,7 +436,7 @@ Integration options (hobo ci connect <provider>):
   --runs-on <label>           Runner label (repeatable)
   --org <github-org>          GitHub organization the provider app is installed on
   --project-id <id>           Depot project for OIDC trust relationships
-  --secret-ref <ref>          github-secret:NAME or env:NAME (a reference, never a value)
+  --secret-ref <ref>          owner://NAME in the owner's store (a reference, never a value)
   --id <name>                 Integration id (default: provider)
   --config <path>             Alternate ci.json path
   --dry-run                   Print the entry without writing
@@ -433,20 +460,30 @@ Serve options (hobo ci serve):
   --home <path>               HOBO_HOME for serve state (credentials, db)
 
 Deploy options (hobo ci deploy; run in the relay's project directory, or pass --cwd):
-  --repo <owner/repository>   The GitHub repository Vercel builds
+  --repo <owner/repository>   The repository containing the source
   --ref <branch|tag|sha>      The git ref to deploy
   --sha <commit>              Pin the full commit sha the ref names
   --project <name>            The Vercel project
-  --target preview|production Deployment target (default: preview)
+  --target preview|production Deployment target (default: preview; managed defaults to production)
   --team <team_id>            Vercel team id (default: VERCEL_TEAM_ID)
   --set <NAME=value>          Non-secret setting to apply first (repeatable); secrets are refused
   --root-directory <dir>      Project root directory to save on the project
   --create-project            Create the project when Vercel has none by that name
+  --build git|prebuilt        git (default; preview only) or prebuilt: HoBo builds --sha once
+                              with the store binding bundled from the owner's store session,
+                              then promotes that build. Production needs prebuilt
+                              (HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT)
   --dry-run                   Print what would be sent; reads no token, sends nothing
-                              A real run reads VERCEL_TOKEN from the environment, and
-                              the team and the config service's coordinates from
-                              deploy/secret-store.binding.json when it exists.
-  --adopt                     Token-free: adopt the deployment Vercel's Git integration
+                              A real run reads the deploy credential from its trusted
+                              vault or the isolated secret-store project, not the environment,
+                              and the team and the config service's coordinates from the
+                              owner's store session (HoBo MCP's choose_secret_store);
+                              without one it stops with HOBO_CI_SECRET_STORE_SESSION_REQUIRED.
+  --managed                   Deliver --sha through HoBo CD: upload the pinned workspace,
+                              verify preview, stage production, check its public health,
+                              and attempt rollback on failure. No Git connection is needed.
+                              Use --target preview for a preview-only delivery.
+  --adopt                     Optional: adopt a deployment Vercel's Git integration
                               made of --sha (takes --sha, --repo, --ref only). Reads
                               GitHub's Deployments API with GITHUB_TOKEN, never a Vercel
                               token; verifies preview by its deployment record (READY,
@@ -462,15 +499,17 @@ Secret store options (hobo ci secret-store plan|provision; ADR-0179 amendment):
   --vercel-team-slug <slug>   Vercel team slug (the OIDC issuer's path)
   --vercel-project-id <id>    The relay's Vercel project id (prj_...)
   --allow-designed            Route to a store the relay cannot read yet
-  Writes deploy/secret-store.binding.json (coordinates only); never prints a claim link.
-Connect options (hobo ci secret-store connect; identifiers, none is a secret):
+  Writes the coordinates to the owner's secret store, never the repository; never prints
+  them or a claim link.
+Connect options (hobo ci secret-store connect; the owner's private store coordinates,
+typed by the owner in their own terminal, written to their store, never shown):
   --project-id <id>           The relay's Infisical project (folder /hobo-ci-relay)
   --deploy-project-id <id>    The deploy credential's project (VERCEL_TOKEN at /)
   --relay-identity-id <id>    hobo-ci-relay (OIDC Auth, Vercel)
   --deploy-identity-id <id>   hobo-ci-deploy (OIDC Auth, GitHub Actions)
   --team <team_id>            The Vercel team the relay's identity trusts
   --site-url <origin>         Infisical origin (default https://app.infisical.com)
-  --yes                       Replace an existing binding
+  --yes                       Replace the binding in the owner's store
 
 Init options (hobo ci init; reads and edits .github/workflows, commits nothing):
   --plan                        Show each job: ready, already on the fleet, or skipped and why (default)
@@ -512,9 +551,11 @@ Run options:
 unstructured; use --grep for text filtering.
 
 Use runs-on: hobo in a GitHub Actions workflow, then push a commit.
-Authentication: HOBO_CI_ACCOUNT_TOKEN, HOBO_CI_ACCOUNT_TOKEN_FILE or --token-file.
+Authentication: owner://HOBO_CI_ACCOUNT_TOKEN from the owner's store session
+(HoBo MCP choose_secret_store); no token file or environment variable is read.
 Relay selection: --relay or HOBO_CI_RELAY_URL on first connection. Run commands
-use the authenticated GitHub CLI (gh). Credentials are never written to the
+read GitHub with installation tokens of HoBo's GitHub App (hobo ci app create)
+minted from the owner's store session. Credentials are never written to the
 repository. Use --json, --format json or -F json for machine-readable output.
 HoBo runs existing Actions workflows; Vercel's Turbo task tags and invocation
 IDs do not apply.
@@ -549,8 +590,10 @@ Promotion:
   hobo deploy preview create <freight> --source-camp <camp> | preview list
   hobo deploy verify show <verification-id>
   hobo deploy metrics [--window-ms <ms>]
-Agents (double opt-in):
+Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
   hobo deploy agent token|enroll|approve-key|accept|run|revoke
+  aliases of hobo fleet token create|enroll --token-file|member approve|
+  member accept|run|member revoke; --token <value> is refused
 Fleet and policy:
   hobo deploy campset define|list
   hobo deploy camp list|show|taint|untaint|manage
@@ -707,6 +750,7 @@ Example:
 
 Usage:
   hobo login [global flags] [--home <path>] [--broker <uri>]
+  hobo login --relay <https-origin>
 
 Role: ${verb.role}
 ${statusLine}
@@ -714,8 +758,14 @@ Obtain a dev session/identity context and persist it to .hobo/session.json
 so hobo up / hobo down run under it. --broker targets a remote Conductor
 endpoint (--broker-uri is an accepted alias).
 
+--relay signs in to an already configured HoBo CI relay instead: the owner
+confirms one code at GitHub, and the session lives only in this process's
+memory; nothing is written. hobo ci and hobo cd take --relay <https-origin>
+to sign in the same way when a credential is first needed.
+
 Example:
   hobo login
+  hobo login --relay https://relay.example
 `;
 	}
 

@@ -164,6 +164,22 @@ unindexed new finding files as notices.
 - [Finding 155: merge queue vitest file shards and release integration lane](./findings/0155-merge-queue-vitest-file-shards-and-release-integration-lane.md)
 - [Finding 156: merge queue tree reuse](./findings/0156-merge-queue-tree-reuse.md)
 - [Finding 157: release publish critical path](./findings/0157-release-publish-critical-path.md)
+- [Finding 158: private 1Password owner channels built, not proven](./findings/0158-private-1password-owner-channels-built-not-proven.md)
+- [Finding 159: preflight downloaded tools the job never ran](./findings/0159-preflight-downloaded-tools-the-job-never-ran.md)
+- [Finding 160: ARC pods installed from a cold store every job](./findings/0160-arc-pods-installed-from-a-cold-store-every-job.md)
+- [Finding 161: every job rebuilt a pull request's runner image](./findings/0161-every-job-rebuilt-a-pull-requests-runner-image.md)
+- [Finding 162: merge-queue shards rebuilt every package one at a time](./findings/0162-merge-queue-shards-rebuilt-every-package-one-at-a-time.md)
+- [Finding 163: merge groups retested what the pull request run proved](./findings/0163-merge-groups-retested-what-the-pull-request-run-proved.md)
+- [Finding 164: the App credentials workflow failed before any job started](./findings/0164-the-app-credentials-workflow-failed-before-any-job-started.md)
+- [Finding 165: release jobs never reused the runner's deps layer](./findings/0165-release-jobs-never-reused-the-runners-deps-layer.md)
+- [Finding 166: scripts tests waited for a separate build job](./findings/0166-scripts-tests-waited-for-a-separate-build-job.md)
+- [Finding 167: PR batches diverted to a cold trunk pool](./findings/0167-pr-batches-diverted-to-a-cold-trunk-pool.md)
+- [Finding 168: a lockfile change rebuilt every package](./findings/0168-a-lockfile-change-rebuilt-every-package.md)
+- [Finding 169: state-machine verification ran on every change](./findings/0169-state-machine-verification-ran-on-every-change.md)
+- [Finding 171: release rebuilt tested images and waited on runner capacity](./findings/0171-release-rebuilt-tested-images-and-waited-on-runner-capacity.md)
+- [Finding 172: the merge queue route job waited on the trunk it routes around](./findings/0172-the-merge-queue-route-job-waited-on-the-trunk-it-routes-around.md)
+- [Finding 173: merge-group scripts tests queued on one Agent37 box](./findings/0173-merge-group-scripts-tests-queued-on-one-agent37-box.md)
+- [Finding 174: evicted merge groups held the trunk runners](./findings/0174-evicted-merge-groups-held-the-trunk-runners.md)
 <!-- findings-index:end -->
 
 ## Data
@@ -234,6 +250,10 @@ of two or three runs at once, queueing still pushes it past five. In order of ex
    two handoffs per run, but each is a required check by name, so that needs the ruleset changed with it.
    Not done here. On trunk runs, the secret scan runs inside Main full gate in parallel with its checks,
    so a main push needs one fewer slot. Pull requests keep the separate required "Secret scan" job.
+   The range scan's blob prefetch asks the promisor remote for every blob in the range in one
+   `git fetch --stdin` request and then checks them locally. Lazy fetching one blob at a time against
+   the thousand-odd refs of a full checkout took longer than its 90-second limit on every main push
+   from 2026-11-29 07:32 until this change; the batch fetch takes about two seconds for 6,871 blobs.
 
 Risk to keep in mind: the box's pnpm store is a read-write host mount shared by every job, fork PRs
 included (`forkPullRequestEnvironment: ci`). pnpm verifies tarball integrity against the lockfile on fetch,

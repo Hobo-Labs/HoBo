@@ -15,6 +15,9 @@ import { describe, it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
+const PROVEN_NONE =
+	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\n";
+
 describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 		it(`${workflow} loads the route action and verifier from the event base`, () => {
@@ -42,7 +45,6 @@ describe("base-controlled attestation verification", () => {
 				"scripts/ci/runner-routing.mts",
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",
-				"packages/ci/src/fleet-overflow.ts",
 			])
 				assert.ok(sparse.split(/\s+/u).includes(path), path);
 			const routeStep = steps.find((step) => step?.id === "route");
@@ -77,7 +79,6 @@ describe("base-controlled attestation verification", () => {
 				".hobo/ci.json",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
-				"packages/ci/src/fleet-overflow.ts",
 			])
 				assert.ok(sparse.split(/\s+/u).includes(path), path);
 			assert.equal(
@@ -187,7 +188,6 @@ describe("base-controlled attestation verification", () => {
 			for (const path of [
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
-				"packages/ci/src/fleet-overflow.ts",
 			]) {
 				const dest = join(trusted, path);
 				mkdirSync(join(dest, ".."), { recursive: true });
@@ -254,24 +254,160 @@ describe("base-controlled attestation verification", () => {
 		}
 	});
 
+	it("fails closed when a batch fleet pin cannot be verified", () => {
+		const workspace = mkdtempSync(join(tmpdir(), "hobo-fleet-pin-"));
+		try {
+			const action = workflowDocument(
+				readFileSync(".github/actions/route-runner/action.yml", "utf8"),
+			);
+			const steps = asList(asObject(action.runs)?.steps)?.map(asObject) ?? [];
+			const shell = asText(steps.find((step) => step?.id === "route")?.run)
+				?.replace(/^route='\$\{\{.*\}\}'$/mu, "route='fleet'")
+				.replace(
+					/^include_own_run='\$\{\{.*\}\}'$/mu,
+					"include_own_run='false'",
+				)
+				.replace(/^attested='\$\{\{.*\}\}'$/mu, "attested='false'");
+			assert.ok(shell);
+			const actionDir = join(workspace, ".github/actions/route-runner");
+			mkdirSync(actionDir, { recursive: true });
+			mkdirSync(join(workspace, "scripts/ci"), { recursive: true });
+			writeFileSync(
+				join(workspace, "scripts/ci/route-runner.mts"),
+				"process.exitCode = 1;\n",
+			);
+			const output = join(workspace, "output");
+			for (const event of [
+				"merge_group",
+				"pull_request",
+				"workflow_dispatch",
+			]) {
+				writeFileSync(output, "");
+				const child: SpawnSyncReturns<string> = spawnSync(
+					"bash",
+					["-c", shell],
+					{
+						cwd: workspace,
+						encoding: "utf8",
+						env: {
+							PATH: process.env.PATH ?? "",
+							GITHUB_ACTION_PATH: actionDir,
+							GITHUB_WORKSPACE: workspace,
+							GITHUB_OUTPUT: output,
+							GITHUB_EVENT_NAME: event,
+							GITHUB_WORKFLOW_REF:
+								"Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
+						},
+					},
+				);
+				const result = readFileSync(output, "utf8");
+				if (event === "workflow_dispatch") {
+					assert.equal(child.status, 0, child.stderr);
+					assert.match(result, /^runner=hobo-trunk$/mu);
+				} else {
+					assert.notEqual(child.status, 0, event);
+					assert.doesNotMatch(result, /^runner=/mu);
+				}
+			}
+			writeFileSync(
+				join(workspace, "scripts/ci/route-runner.mts"),
+				'import { appendFileSync } from "node:fs"; appendFileSync(process.env.GITHUB_OUTPUT, "runner=hobo-trunk\\n");',
+			);
+			writeFileSync(output, "");
+			const selected = spawnSync("bash", ["-c", shell], {
+				cwd: workspace,
+				encoding: "utf8",
+				env: {
+					PATH: process.env.PATH ?? "",
+					GITHUB_ACTION_PATH: actionDir,
+					GITHUB_WORKSPACE: workspace,
+					GITHUB_OUTPUT: output,
+					GITHUB_EVENT_NAME: "merge_group",
+				},
+			});
+			assert.equal(selected.status, 0, selected.stderr);
+			assert.match(readFileSync(output, "utf8"), /^runner=hobo-trunk$/mu);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
-		it(`${workflow} keeps merge-group routing on hosted runners`, () => {
+		it(`${workflow} routes merge groups from a GitHub-hosted route job`, () => {
 			const doc = workflowDocument(
 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
 			);
 			const route = asObject(asObject(doc.jobs)?.route);
 			assert.equal(route?.["runs-on"], "ubuntu-24.04");
 			assert.equal(asObject(doc.jobs)?.["mq-route-surface"], undefined);
-			const routeStep = asList(route?.steps)
-				?.map(asObject)
-				.find((step) => step?.id === "route");
+			const steps = asList(route?.steps)?.map(asObject) ?? [];
+			const routeStep = steps.find((step) => step?.id === "route");
 			const withBlock = asObject(routeStep?.with);
 			assert.equal(
 				asText(withBlock?.route),
-				workflow === "hobo-ci.yml" ? "${{ (inputs.route || 'auto') }}" : "auto",
+				workflow === "hobo-ci.yml" ? "${{ inputs.route || 'auto' }}" : "auto",
+			);
+			assert.equal(
+				steps.some((step) => step?.id === "trusted-route"),
+				false,
 			);
 		});
 	}
+
+	it("hobo-ci.yml leaves a full worktree after a merge-group route on a reused runner", () => {
+		const doc = workflowDocument(
+			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
+		);
+		const steps =
+			asList(asObject(asObject(doc.jobs)?.route)?.steps)?.map(asObject) ?? [];
+		const cleanup = steps.at(-1);
+		assert.equal(
+			cleanup?.name,
+			"Leave a full worktree for the next job on this runner",
+		);
+		assert.equal(
+			asText(cleanup?.if),
+			"always() && github.event_name == 'merge_group'",
+		);
+		const script = asText(cleanup?.run);
+		assert.ok(script);
+		const workspace = mkdtempSync(join(tmpdir(), "hobo-route-unsparse-"));
+		const env = Object.fromEntries(
+			Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+		);
+		const git = (...args: string[]) =>
+			spawnSync("git", args, { cwd: workspace, encoding: "utf8", env });
+		try {
+			assert.equal(git("init", "-q").status, 0);
+			git("config", "user.email", "ci@example.invalid");
+			git("config", "user.name", "ci");
+			mkdirSync(join(workspace, "kept"), { recursive: true });
+			mkdirSync(join(workspace, "dropped"), { recursive: true });
+			writeFileSync(join(workspace, "kept", "a.txt"), "a\n");
+			writeFileSync(join(workspace, "dropped", "b.txt"), "b\n");
+			git("add", ".");
+			git("commit", "-q", "-m", "init");
+			git("sparse-checkout", "set", "--no-cone", "/kept/");
+			git("config", "core.sparseCheckoutCone", "true");
+			mkdirSync(join(workspace, ".ci-trusted"), { recursive: true });
+			assert.equal(existsSync(join(workspace, "dropped", "b.txt")), false);
+			const ran = spawnSync("bash", ["-c", script], {
+				cwd: workspace,
+				encoding: "utf8",
+				env,
+			});
+			assert.equal(ran.status, 0, ran.stderr);
+			assert.equal(existsSync(join(workspace, "dropped", "b.txt")), true);
+			assert.equal(existsSync(join(workspace, ".ci-trusted")), false);
+			assert.equal(git("ls-files", "-t").stdout.includes("S "), false);
+			assert.notEqual(
+				git("config", "core.sparseCheckout").stdout.trim(),
+				"true",
+			);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
 
 	it("decides PR Fabric reuse beside the checked-out base action, never from the candidate's copy", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "hobo-pr-fabric-route-"));
@@ -352,7 +488,7 @@ describe("base-controlled attestation verification", () => {
 				policyOff.stdout,
 				/runnerRouting\.mergeGroup\.reusePrFabric is false/u,
 			);
-			assert.equal(policyOff.output, "reuse=false\nreuse-run=\n");
+			assert.equal(policyOff.output, PROVEN_NONE);
 			assert.equal(existsSync(marker), false);
 			writeFileSync(
 				join(workspace, ".ci-trusted", ".hobo", "ci.json"),
@@ -364,7 +500,7 @@ describe("base-controlled attestation verification", () => {
 				unreadRuns.stdout,
 				/the workflow's pull-request runs could not be read/u,
 			);
-			assert.equal(unreadRuns.output, "reuse=false\nreuse-run=\n");
+			assert.equal(unreadRuns.output, PROVEN_NONE);
 			assert.equal(existsSync(marker), false);
 			rmSync(join(trustedCi, "pr-fabric-reuse.mts"));
 			const missing = run();

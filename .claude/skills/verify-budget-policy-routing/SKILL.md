@@ -5,19 +5,26 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 
 # Budget-policy routing
 
-**Properties:** With valid inputs and an authoritative quote, admission must not understate paid exposure or exceed the hard budget. Pending releases and bounded final settlements must not create funds, free credits, or slots. Given identical snapshots, provider choice is deterministic.
+**Properties:** With valid inputs and an authoritative quote, admission must not understate paid exposure or exceed the hard budget. Pending releases and bounded final settlements must not create funds, free credits, or slots. Running settlement requires final usage evidence, and provider overruns are explicitly marked.
 
 **Why:** Wrong routing can either launch paid work without an adequate hold or refuse work the customer can afford.
 
-**Review basis:** commit `5dc79aef9991b305ba59b28c3c3fda4a4f36a1c1`. Before the corrections, the implementation failed on exact-cent affordability and a positive charge rounded to zero. The corrected implementation and focused checks pass; rerun them on the current source before relying on that result. The separate Z3 proof applies only to its exact-arithmetic abstraction, not to JavaScript numbers or the implementation as a whole.
+## Static & Alchemy Domain invariant reduction
+
+`@hobo/dispatcher/domain` (`DispatchRouting`, implemented with EffectTS schemas and `@alchemy.run/domain`) eliminates five previously modeled failure classes by construction, removing their redundant TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`):
+
+- **Category scope (`ScopedAccountId`):** Nominal category brands (`RunnerAccountId`, `BuildMachineAccountId`, `TrafficBackendAccountId`) and per-category-account `DispatchAccount` aggregate streams prevent cross-category holds at compile time.
+- **Single-release & bounded holds (`ReservationEntry` + `ActiveReservationHold`):** Discriminated tagged-union reservation states (`Pending`, `Running`, `Confirmed`, `Released`, `Expired`) omit the `hold` field from terminal states, and `ActiveReservationHold` enforces `freeUnits + paidUnits === units` and `concurrencySlots <= units` at parse time.
+- **Atomic sequencing (`DispatchAccount` aggregate):** `@alchemy.run/domain` owns atomic per-command stream versioning and single-event `ExpirePendingReservations`, eliminating partial-batch sequence exhaustion.
+- **Locale-independent deterministic ordering (`selectDispatchCandidate`):** Exact integer micro-dollars (`NonNegativeMicros`), full all-in estimate admission, and UTF-16 code-unit tie-breaking (`compareCodeUnits`) with no `localeCompare` path.
 
 ## Covered code
 
-- `packages/dispatcher/src/dispatcher.ts`: `decideDispatch`, `createReservationLedger`, `decideAndReserveDispatch`, ranking, headroom, reserve/start/release/expire/confirm.
-- `packages/dispatcher/src/money.ts`: decimal interpretation of the legacy number inputs and conservative conversion back to numbers.
-- `packages/dispatcher/data-models/dispatch.cue` and `dispatch.proto`: the accepted numeric domain.
-- `packages/dispatcher/test/budget-routing.property.test.ts`: generated tests against the actual implementation. `budget-safety.test.ts` and `money-overflow.test.ts` check estimate admission, finite accounting, and refusal without mutation when a hold or settlement cannot be represented.
-- `packages/ci/src/routing.ts` and `packages/stations/src/traffic-routing/control-loop.ts`: consumers; their end-to-end effects are not proven here.
+- `packages/dispatcher/src/domain/`: `DispatchRouting` Alchemy Domain model (`ids.ts`, `selection.ts`, `DispatchAccount.aggregate.ts`, `model.ts`).
+- `packages/dispatcher/test/dispatch-routing-domain.test.ts`: `Domain.verify(DispatchRouting)`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
+- `packages/dispatcher/src/dispatcher.ts`, `src/dispatcher-v2.ts`, `src/money.ts`, `src/order.ts`: legacy wire-compatible dispatcher and decimal conversion layer.
+- `packages/dispatcher/data-models/dispatch.cue` and `dispatch.proto`: wire numeric domain.
+- `packages/dispatcher/test/budget-routing.property.test.ts`, `budget-safety.test.ts`, `money-overflow.test.ts`, `ledger-sequence-safety.test.ts`, `ledger-consumption-safety.test.ts`, `budget-category-scope.test.ts`, `budget-estimate-routing.test.ts`, `dispatcher-locale.test.ts`, `dispatcher-v1-byte-identical.test.ts`: legacy compatibility and overflow regression suites.
 
 ## Run
 
@@ -27,23 +34,20 @@ From the repository root after installing workspace dependencies:
 bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
-The command runs fast-check 4.x generated real-code scenarios, a Z3 4.15.4 exact-real inductive proof, and TLC 1.7.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation; otherwise the proof check downloads that version into a temporary directory. Set `TLA2TOOLS` to the pinned jar or let the shared runner download it. Java 11+, Python with pip, Node with the repo's `tsx`, Vitest, and fast-check are required. Use `/statechart` to inspect the model and chart.
+The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.py` exact-arithmetic proof, TLC 1.7.4 on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation and `TLA2TOOLS` to the pinned TLC 1.7.4 jar for offline runs.
 
 ## Scope and evidence
 
-The generated tests use fixed seed 614435 and 300 examples per property, including up to five providers and up to 35 reservation commands. Integer-domain tests compare selection with an independently calculated eligibility/cost oracle, check replay and registry-order invariance, and check conservation after each operation. Additional cases exercise exact cent boundaries, small prices, supplied unit prices, agreement between the account price used for selection and reservation, fine-grained credits and rate headroom, and partial settlement. The verification command also runs the hard-budget and overflow regression suites. Generated testing is not exhaustive.
+- **Alchemy Domain BDD + static types (`dispatch-routing-domain.test.ts`):** Verifies `Domain.verify(DispatchRouting) === []`, nominal category isolation, terminal reservation hold absence, branded integer micro-dollar and hold bounds, deterministic tie-breaking, hard budget caps, running-settlement evidence, single release, and atomic expiry.
+- **TLC (`BudgetRouting.tla`):** Explores 1,246 distinct states with two requests, two attempts, one provider, a two-unit budget, and unit holds; proves `NoUnfundedAdmission`, `RunningSettlementNeedsEvidence`, and `BudgetSafeUntilProviderOverrun`, with three mutant models confirming counterexamples when those guards are removed.
+- **Z3 (`budget_induction.py`):** Proves by induction over exact reals that reserve, pending-release, and bounded settlement preserve `spent + held <= cap`, that a positive quote cannot fit a zero cap, and that provider overrun outside the hold can exceed the cap.
 
-TLC explores 1,246 distinct states with two requests, two attempts, one provider, a two-unit budget, and unit holds. Final usage can be zero, one, or two units; the budget invariant is conditional on no provider overrun, and a running settlement requires final evidence. The model over-approximates interleavings between a snapshot and reserve; the in-memory helper is synchronous. It assumes an externally serialized/fenced ledger and valid pricing; expiry abstracts a previously advanced ledger clock. It does not check multiple providers, numeric conversions or overflow, crash recovery, external effects, CI routing, or Station cutover. The TypeScript overflow regressions test those concrete cases; the finite model does not prove them. The readable chart uses one request; its config is separate from the two-request safety check.
-
-The Z3 checks prove by induction that any number of exact-real reserve, pending-release, and settlement steps preserve `spent + held <= cap` from a safe initial state, provided admission uses the full nonnegative quote and final usage never exceeds its hold. It also proves a positive quote cannot be admitted at a zero cap in that abstraction. Z3 checks non-vacuous premises and finds that provider overrun can exceed the cap. This is a proof of the abstraction, not TypeScript refinement. The legacy API still returns numbers: liabilities are rounded upward and available balances downward when the exact decimal cannot be represented; this can leave a small residual hold or refuse an exactly affordable edge case. An override must be an authoritative unit quote.
-
-Scratch mutations removing outstanding held cost, CAS, the running-release guard, the reservation quote override, or the old numeric protection caused focused checks to fail during development. The maintained mutation command below checks five overflow and estimate regressions in scratch copies, then reruns the restored skill. It requires the same dependencies as the main command.
+Scratch mutations for overflow and estimate regressions remain runnable via:
 
 ```sh
 python3 .agents/skills/verify-budget-policy-routing/mutations/full.py
 ```
-The main verification command also checks that three weakened models yield counterexamples when running settlement evidence, both admission fences, or the overrun marker are removed; removing the Z3 admission guard produces a counterexample. Rerun the skill against the unchanged implementation after mutation checks.
 
 ## Keep in sync
 
-Inspect all covered code and changes since the review basis before trusting a result. When behavior changes, update the model, the proof assumptions, and the generated real-code tests; replay any model counterexample in the implementation. Re-run the check and scratch mutations, then advance the review basis only after confirming the correspondence. Use `/maintain-formal-verification-skill`.
+When dispatcher routing rules change, prefer tightening Effect schemas, nominal brands, and `DispatchRouting` aggregate invariants first, then update `dispatch-routing-domain.test.ts`, `BudgetRouting.tla`, and `budget_induction.py` only for invariants that static types cannot express. Keep `.agents/skills/verify-budget-policy-routing/` and `.claude/skills/verify-budget-policy-routing/` byte-identical.

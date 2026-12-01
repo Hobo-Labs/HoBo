@@ -791,6 +791,7 @@ test("the behavior lane also builds what the root step definitions import", () =
 	assert.ok(
 		build?.args.includes("--filter=@hobo/example-cd-conformance-kit^..."),
 	);
+	assert.ok(build?.args.includes("--filter=@hobo/fleet-authority..."));
 });
 
 test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
@@ -818,6 +819,58 @@ test("editing cucumber.yaml trips the behavior lane", () => {
 test("unrelated docs edits do not trip the behavior lane", () => {
 	const { checks } = plan(["docs/design/vision.md"]);
 	assert.ok(!checks.some(isBehaviorLane));
+});
+
+function isParityScorecardCheck(check: Check) {
+	return (
+		check.command === "pnpm" &&
+		check.args.join(" ") === "run ci:parity-scorecard:check"
+	);
+}
+
+function behaviorBuild(checks: readonly Check[]) {
+	return checks.find(
+		(check) =>
+			check.args.join(" ").startsWith("exec turbo run build") &&
+			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
+	);
+}
+
+test("the behavior lane builds what the parity gauntlet's steps import", () => {
+	const build = behaviorBuild(plan(["cucumber.yaml"]).checks);
+	for (const filter of [
+		"--filter=@hobo/hobo^...",
+		"--filter=@hobo/ci-gh-actions^...",
+		"--filter=@hobo/ci-dashboard^...",
+	])
+		assert.ok(build?.args.includes(filter), filter);
+});
+
+test("a stale parity scorecard fails a gate", () => {
+	for (const file of [
+		"docs/ci/parity-scorecard.md",
+		"features/hobo-ci-parity/cases.json",
+		"features/hobo-ci-parity/routing.feature",
+		"scripts/ci/parity-scorecard.mts",
+		"packages/ci/src/runner-order/answer.ts",
+		"packages/ci-gh-actions/src/relay-answer/answerer.ts",
+		"packages/ci-gh-actions/test/support/github-simulator/index.ts",
+		"packages/ci-dashboard/src/views.ts",
+		"packages/hobo/src/ci-route.ts",
+	]) {
+		const { checks } = plan([file]);
+		assert.ok(checks.some(isParityScorecardCheck), file);
+		assert.equal(behaviorBuild(checks)?.serial, true, file);
+	}
+});
+
+test("edits away from the CI packages leave the parity scorecard alone", () => {
+	for (const file of [
+		"docs/design/vision.md",
+		"packages/hobo/src/deploy.ts",
+		"packages/ci/README.md",
+	])
+		assert.equal(plan([file]).checks.some(isParityScorecardCheck), false, file);
 });
 
 function isOptimizexpLane(check: Check) {
@@ -887,6 +940,112 @@ test("any skill-tree edit selects the byte-identical mirror gate", () => {
 	);
 });
 
+test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
+	for (const file of [
+		"plugins/hobo/plugin.json",
+		"plugins/hobo/mcp.json",
+		"plugins/hobo/skills/hobo-setup/SKILL.md",
+		"plugins/hobo/skills/hobo-setup/references/agent-tooling.md",
+		"tools/agent-plugins/schemas/1.0.0/plugin.schema.json",
+		"tools/agent-plugins/schemas/1.0.0/MANIFEST.sha256",
+		"scripts/check-agent-plugin.ts",
+		"scripts/lib/nbgv-release-version.mts",
+		"packages/agent-skills/src/index.ts",
+		"packages/hobo-ci/src/hand-off-audit.ts",
+		"packages/hobo/src/bin/hobo-mcp.ts",
+		"tools/agent-plugins/schemas/1.0.0/mcp.schema.json",
+		"docs/agent-tooling.md",
+		"version.json",
+		".agents/skills/hobo-setup/SKILL.md",
+		".agents/skills/hobo-setup/references/agent-tooling.md",
+		".agents/skills/hobo-deploy/SKILL.md",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(
+				(check) =>
+					check.command === "pnpm" &&
+					check.args.join(" ") === "run agent-plugin:check",
+			),
+			file,
+		);
+	}
+});
+
+test("main CI skips the relevant-mode plugin check covered by the attestation step", () => {
+	const { checks } = plan(["plugins/hobo/plugin.json"], {
+		pluginCheckCoveredExternally: true,
+	});
+	assert.ok(
+		!checks.some(
+			(check) =>
+				check.command === "pnpm" &&
+				check.args.join(" ") === "run agent-plugin:check",
+		),
+	);
+});
+
+test("unrelated docs, config, or skill edits do not select the Agent Plugins gate", () => {
+	for (const file of [
+		"docs/design/index.md",
+		"packages/core/version.json",
+		".agents/skills/install-anti-slop/SKILL.md",
+		".agents/skills/hobo-setupx/SKILL.md",
+	]) {
+		assert.ok(
+			!plan([file]).checks.some(
+				(check) =>
+					check.command === "pnpm" &&
+					check.args.join(" ") === "run agent-plugin:check",
+			),
+			file,
+		);
+	}
+});
+
+test("bundle-input changes select the plugin bundle build and smoke test", () => {
+	for (const file of [
+		"plugins/hobo/src/bitwarden-sdk-napi.mts",
+		"scripts/build-agent-plugin.mts",
+	]) {
+		const { checks } = plan([file], { staged: true });
+		const buildLane = checks.find(
+			(check) =>
+				check.command === "pnpm" &&
+				check.args.join(" ").includes("turbo") &&
+				check.args.join(" ").includes("./packages/hobo"),
+		);
+		const smokeLane = checks.find((check) =>
+			check.args.join(" ").endsWith("test/agent-plugin-bundle.test.ts"),
+		);
+		assert.ok(buildLane, `${file}: build lane`);
+		assert.equal(buildLane?.serial, true, `${file}: build serial`);
+		assert.ok(smokeLane, `${file}: smoke lane`);
+		assert.equal(smokeLane?.serial, true, `${file}: smoke serial`);
+	}
+});
+
+test("plugin bundle test still runs when packages/hobo co-changes", () => {
+	const { checks } = plan(
+		["packages/hobo/src/foo.ts", "plugins/hobo/src/bitwarden-sdk-napi.mts"],
+		{ staged: true },
+	);
+	assert.ok(
+		checks.some((check) =>
+			check.args.join(" ").endsWith("test/agent-plugin-bundle.test.ts"),
+		),
+	);
+});
+
+test("the plugin bundle test file rides the built-in narrow workspace path", () => {
+	const { checks } = plan(["packages/hobo/test/agent-plugin-bundle.test.ts"], {
+		staged: true,
+	});
+	const bundleLanes = checks.filter((check) =>
+		check.args.join(" ").includes("agent-plugin-bundle"),
+	);
+	assert.equal(bundleLanes.length, 1);
+});
+
 const isAntiSlopDriftTest = (check: {
 	command: string;
 	args: readonly string[];
@@ -934,6 +1093,27 @@ test("a main-gate betterleaks hang-contract edit selects its regression test", (
 	}
 });
 
+const isRunnerSpendGuard = (check: {
+	command: string;
+	args: readonly string[];
+}) =>
+	check.command === "node" &&
+	check.args.includes("scripts/test/runner-integrations-enabled.test.ts");
+
+test("a routing policy or router edit selects the enabled-integration and prepaid-spend guard", () => {
+	for (const file of [
+		".hobo/ci.json",
+		"scripts/ci/route-runner.mts",
+		"scripts/ci/runner-routing.mts",
+		"scripts/test/runner-integrations-enabled.test.ts",
+	]) {
+		assert.ok(plan([file]).checks.some(isRunnerSpendGuard), file);
+	}
+	assert.ok(
+		!plan(["packages/core/src/index.ts"]).checks.some(isRunnerSpendGuard),
+	);
+});
+
 test("unrelated changes do not select the betterleaks hang-contract test", () => {
 	assert.ok(
 		!plan(["packages/core/src/index.ts"]).checks.some(
@@ -953,11 +1133,35 @@ test("a changed-path stdin reader edit selects its regression tests", () => {
 		"scripts/test/read-stdin.test.ts",
 		"scripts/test/job-scope.test.ts",
 		"scripts/ci/job-scope.mts",
+		"scripts/ci/state-machine-scope.mts",
 		"scripts/ci/dependent-tests.mts",
 		"scripts/ci/impact-classifier.mts",
 	]) {
 		assert.ok(plan([file]).checks.some(isReadStdinTest), file);
 	}
+});
+
+const isStateMachineScopeTest = (check: {
+	command: string;
+	args: readonly string[];
+}) =>
+	check.command === "node" &&
+	check.args.join(" ") ===
+		"--import tsx --test scripts/test/state-machine-scope.test.ts";
+
+test("a state-machine relevance input selects the scope tests", () => {
+	for (const file of [
+		"scripts/ci/state-machine-scope.mts",
+		"scripts/test/state-machine-scope.test.ts",
+		"scripts/ci/job-scope.mts",
+		"scripts/ci/affected-lanes.mts",
+		"scripts/verify-state-machine.sh",
+		".agents/skills/verify-cd-fanout/SKILL.md",
+	])
+		assert.ok(plan([file]).checks.some(isStateMachineScopeTest), file);
+	assert.ok(
+		!plan(["docs/ci/performance.md"]).checks.some(isStateMachineScopeTest),
+	);
 });
 
 test("unrelated changes do not select the stdin reader tests", () => {
@@ -1150,6 +1354,39 @@ test("a change to anything that guards signed local runs runs those guards", () 
 			{ tests: false, nodeTest: false, actionsLint: false },
 			file,
 		);
+});
+
+const isEffectTypecheck = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "typecheck:effect";
+
+const isDomainBoundaries = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:domain-boundaries";
+
+test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () => {
+	for (const file of [
+		"packages/backend-routing/src/domain/Routing.model.ts",
+		"packages/backend-routing/test/backend-routing-domain.test.ts",
+		"tsconfig.base.json",
+		"tsconfig.json",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isEffectTypecheck),
+			`typecheck:effect for ${file}`,
+		);
+	}
+	for (const file of [
+		"packages/backend-routing/src/domain/Routing.model.ts",
+		"packages/backend-routing/test/backend-routing-domain.test.ts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isDomainBoundaries),
+			`lint:domain-boundaries for ${file}`,
+		);
+	}
 });
 
 test("UI discovery manifest changes select the visual-token gate", () => {

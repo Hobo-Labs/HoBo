@@ -17,7 +17,6 @@ const keys = [
 	"LAKEBED_TOKEN_API",
 	"HOBO_LAKEBED_TEMP_MOCK",
 	"HOBO_NETLIFY_TEMP_MOCK",
-	"HOBO_VERCEL_DROP_MOCK",
 ];
 const saved = new Map(keys.map((key) => [key, process.env[key]]));
 afterEach(() => {
@@ -62,7 +61,6 @@ describe("temporary API request isolation", () => {
 					"/api/cf-temp/opensaas",
 					"/api/lakebed-temp/station",
 					"/api/provider-temp/netlify/station",
-					"/api/vercel-temp/station",
 				].map((route) =>
 					fetch(base + route, {
 						method: "POST",
@@ -71,34 +69,24 @@ describe("temporary API request isolation", () => {
 					}),
 				),
 			);
-			expect(results.map((r) => r.status)).toEqual([400, 200, 200, 200]);
+			expect(results.map((r) => r.status)).toEqual([400, 200, 200]);
 			for (const key of keys)
 				expect(process.env[key]).toBe(
 					key.startsWith("HOBO_") ? "1" : `sentinel-${key}`,
 				);
 		});
 	});
-	it("real Vercel anonymous health reports unavailable and provision refuses without mutating the environment", async () => {
-		delete process.env.HOBO_VERCEL_DROP_MOCK;
+	it("does not serve a Vercel temporary station route", async () => {
 		process.env.VERCEL_TOKEN = "sentinel-account-token";
 		await withApi(async (base) => {
 			const health = await fetch(base + "/api/vercel-temp");
-			expect(await health.json()).toMatchObject({
-				available: false,
-				anonymous: false,
-				temporary: false,
-				mock: false,
-			});
+			expect(health.status).toBe(404);
 			const response = await fetch(base + "/api/vercel-temp/station", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: "{}",
 			});
-			expect(response.status).toBe(501);
-			expect(await response.json()).toMatchObject({
-				ok: false,
-				error: "anonymous-api-unavailable",
-			});
+			expect(response.status).toBe(404);
 			expect(process.env.VERCEL_TOKEN).toBe("sentinel-account-token");
 		});
 	});

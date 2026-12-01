@@ -986,6 +986,10 @@ export function localContext(state: {
 		event === when ? value : "";
 	return (path) => {
 		if (path === "github.event_name") return event;
+		if (path === "inputs.route") return "";
+		if (path === "inputs.boat_queue_probe") return false;
+		if (path === "needs.route.outputs.tier") return "local";
+		if (path === "needs.route.outputs.merge-group-aux-runner") return "";
 		if (path === "github.sha") return target.mergeCommit;
 		if (path === "github.base_ref")
 			return eventValue("pull_request", target.baseBranch);
@@ -1001,12 +1005,13 @@ export function localContext(state: {
 		if (path === "github.event.pull_request.number") return "";
 		if (path.startsWith("vars.") || path.startsWith("secrets.")) return "";
 		// A local run is what produces an attestation; it never has one.
-		// The remote route is checked separately by the required gate; locally,
-		// evaluate covered jobs as if that prerequisite succeeded.
 		if (path === "needs.route.result") return "success";
+		if (path === "needs.agent-plugin-provenance.result") return "success";
 		if (path === "needs.route.outputs.attested") return "false";
 		if (path === "needs.route.outputs.attested-jobs") return "[]";
 		if (path === "needs.route.outputs.pr-fabric-green") return "false";
+		if (/^needs\.route\.outputs\.proven-(base|tree|run|pr)$/u.test(path))
+			return "";
 		if (path === "strategy.job-index" && shard) return shard.index;
 		if (path === "strategy.job-total" && shard) return shard.total;
 		if (path === "matrix.shard" && shard) return shard.value;
@@ -1347,6 +1352,15 @@ export async function runAttestedJobs(input: {
 									CI: "true",
 									GITHUB_ACTIONS: "true",
 									GITHUB_EVENT_NAME: event,
+									GITHUB_JOB: job.id,
+									GITHUB_REF:
+										event === "pull_request"
+											? "refs/pull/1/merge"
+											: `refs/heads/gh-readonly-queue/${target.baseBranch}/pr-1-${target.base}`,
+									GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+									GITHUB_RUN_ATTEMPT: "1",
+									GITHUB_RUN_ID: String(startedAt.getTime()),
+									GITHUB_SERVER_URL: "https://github.com",
 									GITHUB_SHA: target.mergeCommit,
 									GITHUB_WORKSPACE: root,
 									RUNNER_TEMP: scratch,
@@ -1542,6 +1556,8 @@ const SKIPPED_ACTION_DEPENDENCIES = {
 		"scripts/lib/ci-runner-contract.mts",
 		"scripts/ci/memory-env.mts",
 		"scripts/ci/data-live-servers.mts",
+		"scripts/ci/runner-job-disk-prune.mts",
+		"scripts/lib/runner-job-disk-prune.mts",
 		"packages/ci-gh-actions/src/isolated-worker/job-memory-config.ts",
 		".mise/locks/turbo",
 	],
@@ -2887,9 +2903,8 @@ export async function main(
 		if (runnerUnavailable.some((tier) => tier !== "fleet" && tier !== "local"))
 			throw new AttestError("--runner-unavailable requires fleet or local");
 		const root = git(cwd, ["rev-parse", "--show-toplevel"]);
-		const { executeFleetVerification, observeFleetVerification } = await import(
-			"./fleet-signoff.mts"
-		);
+		const { executeRunnerVerification, observeRunnerVerification } =
+			await import("./fleet-signoff.mts");
 		const observation = {
 			cwd: root,
 			env,
@@ -2900,9 +2915,9 @@ export async function main(
 			providerUnavailable,
 			runnerUnavailable,
 		};
-		const choice: Awaited<ReturnType<typeof observeFleetVerification>> & {
+		const choice: Awaited<ReturnType<typeof observeRunnerVerification>> & {
 			baseSha?: string;
-		} = await observeFleetVerification(observation);
+		} = await observeRunnerVerification(observation);
 		if (choice.kind === "invalid-provider-assertion")
 			throw new AttestError(
 				`--provider-unavailable=${choice.provider} does not name one enabled inventory member in the trusted base`,
@@ -3053,7 +3068,7 @@ export async function main(
 				? witness.published.proof.prNumber
 				: undefined);
 		console.log("ci:attest fleet: running the local signoff fallback");
-		return executeFleetVerification({
+		return executeRunnerVerification({
 			choice,
 			runLocal: () =>
 				main(

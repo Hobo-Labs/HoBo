@@ -1,6 +1,7 @@
 export {
 	CD_NO_MANAGED_CAMPS,
 	type CdHost,
+	type CdJournalPass,
 	type CdPassCampReport,
 	type CdPassReport,
 	type CdReadiness,
@@ -8,8 +9,8 @@ export {
 	composeCdHost,
 	DEFAULT_FLEET_PASS_LEASE_TTL_MS,
 	DEFAULT_PASS_DEADLINE_MS,
-	FLEET_PASS_SUBSCRIPTION,
 	HOST_PASS_STREAM,
+	HOST_PASS_SUBSCRIPTION,
 	HOST_PASS_SUCCEEDED,
 } from "./cd-host.js";
 export {

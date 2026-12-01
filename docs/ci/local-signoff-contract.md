@@ -17,6 +17,14 @@ only after they pass, calls [basecamp/gh-signoff](https://github.com/basecamp/gh
 The [runbook](../../packages/ci/RUNNER-QUEUE.md#sign-off-without-an-actions-runner)
 has setup and operational commands.
 
+The workspace test shards and the scripts test shards run their tests from a
+detached `HEAD` with `GITHUB_HEAD_REF` and `GITHUB_BASE_REF` unset on
+`pull_request` as on `merge_group`, and a local signoff runs them the same way
+at the detached merge commit, so a test that depends on the pull request's
+branch name fails before the merge queue rather than only inside it.
+`scripts/test/scripts-tests-job.test.ts` pins the scripts lane's
+`env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF` command.
+
 ## Selection contract
 
 A configured pin or valid pinned slip wins before availability is read. An
@@ -26,30 +34,34 @@ A slip choosing a fallback records a fleet refusal, but a fresh healthy fleet
 pickup takes precedence. A slip choosing an enrolled local runner does not
 establish that it is taking jobs; the queue must establish its availability or
 refusal. A GitHub slip does not rule out a local runner enrolled since the slip
-was issued. An unusable, expired, unreadable, or tier/label-contradictory slip
-leaves the queue rule to decide.
+was issued. An `agent37` slip is valid only when its runner matches a label in
+committed `runnerRouting.externalPools`; provider declarations alone and unknown
+tiers do not authorize a slip. An unusable, expired, unreadable, or
+tier/label-contradictory slip leaves the queue rule to decide.
 
 After pins and slips, availability means *observed* availability, not a
 reservation or a guarantee that a runner will still be free. The generic
 selector uses HoBo, ARC, local, then GitHub-hosted order. The checkout
 coordinator also considers enabled provider and external-pool inventory from the
-trusted base. Providers sharing a label remain separate observations. Capacity
+trusted base. Providers sharing a label remain separate observations. Agent37
+provider and external-pool declarations are opaque to this generic selection:
+a healthy Actions queue pickup cannot establish pool availability without the
+route action's trusted `observeAgent37Pool` observer. Capacity
 with no useful queue evidence remains unknown unless the operator independently
 observes its outage and names that enabled member with `--provider-unavailable=ID`.
 Unsupported inventory stays unknown. An Actions workflow continues
 to use its own PR batch capacity proof; the local coordinator does not create
 that proof.
 
-Automatically routed `merge_group` batches in `hobo-ci.yml` pin the **Route
-runners** job on `hobo-trunk`, then the `mergeGroupFabric` path defaults routed
-work to `hobo-trunk` and the `hobo` pool unless a live GitHub-hosted queue probe
-shows zero queued jobs on `ubuntu-24.04`. The general `hobo` fleet label is used
-only as trunk-overflow saturation routing, not as the merge-queue default. For automatically routed `merge_group`
-batches in `release-hobo.yml`, the workflow selects `ubuntu-24.04` only after
-verifying the public repository and committed routing policy. It does not
-dispatch the optional box job: a one-time fleet observation cannot reserve
-capacity or recover jobs if the fleet becomes unavailable after routing. Missing
-evidence stops the release batch before jobs are queued. Explicit operator pins
+Automatically routed `merge_group` batches in `hobo-ci.yml` and
+`release-hobo.yml` run the **Route runners** job on `ubuntu-24.04` and route
+their work capacity first: `hobo-trunk` with positive pickup evidence, then an
+idle `hobo` runner, then the enabled external pool or integration with the most
+idle runners that may be paid from prepaid credit, and `ubuntu-24.04` only when
+none of those has idle capacity and the public repository was verified. Probe
+evidence of idle capacity stands in for a Broker claim on these automatic
+routes; a release merge group still leaves out the optional box job. Missing
+evidence stops the batch before jobs are queued. Explicit operator pins
 remain in effect.
 On pull requests, the route action, its executable dependencies, and routing
 policy come from the event's base checkout. Proposed workflow content can still
@@ -147,6 +159,13 @@ if their local run executed the classifiers. The checks assume the local and
 CI toolchains and installed dependencies are trusted. A missing container
 engine still omits the coupled PR impact group.
 
+Local pull-request and merge-group runs supply simulated GitHub job, event-ref,
+repository, run, attempt, commit, and server identity so agent-plugin builds
+exercise the same identity checks as Actions. These values are local simulation,
+not artifact provenance or publishing authority; no credential or new bypass is
+introduced. Non-publishing bundle markers must still match the simulated event,
+run, attempt, commit, and bundle digest.
+
 The `hobo-ci` and `release-hobo` route jobs load their route action and
 attestation verifier from a separate checkout of the event's base commit. The
 verifier still inspects the tested checkout's tree. A missing base verifier
@@ -226,7 +245,7 @@ branch-protection rule is changed.
 
 ## Evidence and live boundary
 
-- [`fleet-overflow.test.ts`](../../packages/ci/test/fleet-overflow.test.ts)
+- [`runner-routing-tiers.test.ts`](../../packages/ci/test/runner-routing-tiers.test.ts)
   exhausts all 512 combinations of four tiers in up, down, unknown, or disabled
   states and both opt-in settings, and checks malformed observations.
 - [`fleet-signoff.test.ts`](../../scripts/test/fleet-signoff.test.ts) covers
@@ -240,7 +259,10 @@ branch-protection rule is changed.
   signatures, target and base identity, trusted job policy, omitted jobs,
   per-event execution, repeated commands, failed retries, and `gh` publication
   errors. The real upstream extension has also been exercised against a mocked
-  GitHub API; neither fixture establishes a live status on GitHub.
+  GitHub API; neither fixture establishes a live status on GitHub. Its two
+  cleanup-failure cases make the temporary Git view unremovable through its
+  mode, or, for root (which ignores modes), through an immutable file
+  (`chattr +i`), so they run for every user.
 
 **Built, not yet proven in production:** a real local `ci-guard` run passed,
 but GitHub returned HTTP 403 when the upstream extension attempted to create a

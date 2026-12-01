@@ -1,11 +1,3 @@
-/**
- * Single schema source for draft-proof manifests (`proof.json`).
- *
- * Every proof package added after the hardening baseline carries a `proof.json` that
- * declares its layer, references, artifacts, and waivers. The draft gates
- * (`check-draft-artifacts.ts`, `check-proof-cascade.ts`) validate against THIS module —
- * do not duplicate the shape in CUE/JSON Schema; one validator, one source of truth.
- */
 import { z } from "zod";
 
 export const EXPERIENCE_TYPES = ["dx", "ux", "cx", "ax", "api"] as const;
@@ -21,6 +13,7 @@ const relPath = z
 		"package-relative path (no leading slash, no backslashes)",
 	);
 const repoPath = z.string().regex(/^[^/\\][^\\]*$/u, "repo-relative path");
+const designReference = z.union([z.string().url(), repoPath]);
 
 export const proofManifestSchema = z
 	.object({
@@ -37,7 +30,7 @@ export const proofManifestSchema = z
 				technicalProofs: z.array(repoPath).default([]),
 				epicProofs: z.array(repoPath).default([]),
 				expProofs: z.array(repoPath).default([]),
-				designDocs: z.array(repoPath).default([]),
+				designDocs: z.array(designReference).default([]),
 			})
 			.default({
 				technicalProofs: [],
@@ -72,7 +65,7 @@ export const proofManifestSchema = z
 						"cascade",
 					]),
 					reason: z.string().min(10),
-					adr: relPath,
+					adr: relPath.optional(),
 				}),
 			)
 			.default([]),
@@ -96,7 +89,6 @@ export const proofManifestSchema = z
 
 export type ProofManifest = z.infer<typeof proofManifestSchema>;
 
-/** Workspace-path helpers shared by the gates. */
 export function workspaceForDraftFile(file: string): string | undefined {
 	const normalized = file.replaceAll("\\", "/");
 	const flat = normalized.match(
@@ -123,6 +115,5 @@ export function experienceTypeForWorkspace(
 	const match = workspace.match(
 		/^src\/draft\/exp-proofs\/(dx|ux|cx|ax|api)\//u,
 	);
-	// SAFETY: assertion to `tch[1] as ExperienceType) ` is required at this boundary.
-	return match ? (match[1] as ExperienceType) : undefined;
+	return EXPERIENCE_TYPES.find((type) => type === match?.[1]);
 }

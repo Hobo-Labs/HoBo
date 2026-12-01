@@ -6,6 +6,7 @@ import {
 	type CampReconciler,
 	type FeedRequest,
 	type FeedResponse,
+	type HealthReport,
 } from "@hobo/cd";
 import { defaultRetention } from "@hobo/cd/compose";
 import { asCamp } from "@hobo/cd/rollout";
@@ -31,18 +32,12 @@ export function cdJson(status: number, value: unknown): FeedResponse {
 
 export type CdReadiness = "service" | "composed";
 
-// public-contract: shared subscription lease id every Vercel CD instance claims; deployed holders coordinate on this exact value.
-export const FLEET_PASS_SUBSCRIPTION = "cd:vercel:fleet-pass";
+export const HOST_PASS_SUBSCRIPTION = "cd:vercel:fleet-pass";
 export const DEFAULT_PASS_DEADLINE_MS = 240_000;
-// public-contract: the fleet pass lease must outlive the pass deadline with a margin over a Vercel function's 300 s maxDuration, so the lease never expires mid-pass.
 export const DEFAULT_FLEET_PASS_LEASE_TTL_MS = 360_000;
-// public-contract: durable readiness record every holder appends after a fully successful pass; /readyz reads it back instead of any process-local latch. The durable stream is tenant-scoped: `${tenant}:${HOST_PASS_STREAM}`.
 export const HOST_PASS_STREAM = "cd-host-pass";
-// public-contract: event type every holder appends to HOST_PASS_STREAM after a successful pass.
 export const HOST_PASS_SUCCEEDED = "host.PassSucceeded";
-// public-contract: refusal code recorded when the topology declares Camps but none are MANAGED.
 export const CD_NO_MANAGED_CAMPS = "cd-no-managed-camps";
-// public-contract: how many tail events of the readiness stream /readyz folds; the latest host.PassSucceeded among them wins.
 const HOST_PASS_LOOKBACK = 8;
 const HOST_PASS_FUTURE_SKEW_MS = 5_000;
 
@@ -60,9 +55,17 @@ export type CdPassCampReport = Readonly<{
 	detail: string;
 }>;
 
+export type CdJournalPass =
+	| Readonly<{ state: "maintained" }>
+	| Readonly<{ state: "failed"; detail: string }>
+	| Readonly<{ state: "none" }>;
+
+const JOURNAL_NONE: CdJournalPass = Object.freeze({ state: "none" });
+
 export type CdPassReport = Readonly<{
 	tick: TickReport;
 	reconciled: readonly CdPassCampReport[];
+	journal: CdJournalPass;
 	skipped: boolean;
 	skipReason?: string;
 }>;
@@ -73,7 +76,7 @@ export type CdHost = Readonly<{
 	managed: readonly CampId[];
 	reconcilers: number;
 	refusals: readonly string[];
-	pathPrefix: string;
+	pathPrefix: "/v1/cd/";
 	passDeadlineMs: number;
 	handle(request: FeedRequest, signal: AbortSignal): Promise<FeedResponse>;
 	pass(signal?: AbortSignal): Promise<CdPassReport>;
@@ -164,6 +167,7 @@ export async function composeCdHost(
 		readiness?: CdReadiness;
 		fleetPassLease?: boolean;
 		passDeadlineMs?: number;
+		health?: (report: HealthReport) => HealthReport;
 	}>,
 ): Promise<CdHost> {
 	const { runtime } = input;
@@ -183,7 +187,11 @@ export async function composeCdHost(
 	const managed: CampId[] = camps
 		.filter((camp) => camp.management === CampManagement.MANAGED)
 		.map((camp) => camp.campId);
-	if (camps.length > 0 && managed.length === 0)
+	if (
+		input.readiness === "composed" &&
+		camps.length > 0 &&
+		managed.length === 0
+	)
 		refusals.push(CD_NO_MANAGED_CAMPS);
 	const reconcilers: CampReconciler[] = [];
 	if (managed.length > 0) {
@@ -204,13 +212,17 @@ export async function composeCdHost(
 		principal: servicePrincipal,
 		telemetry: cd.sink,
 	});
+	const decorate = input.health;
 	const api = createCdControlApi({
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
 		cd,
 		topology: cd.topology,
-		service,
+		service:
+			decorate === undefined
+				? service
+				: { health: () => decorate(service.health()) },
 		telemetry: cd.sink,
 	});
 	const hostPassStream = `${config.tenant}:${HOST_PASS_STREAM}`;
@@ -320,7 +332,7 @@ export async function composeCdHost(
 			return { held: false, skipReason: "fleet-pass-unsupported" };
 		try {
 			const lease = await claim({
-				subscriptionId: FLEET_PASS_SUBSCRIPTION,
+				subscriptionId: HOST_PASS_SUBSCRIPTION,
 				partitionId: config.tenant,
 				holderId: input.holderId,
 				leaseTtlMs: fleetPassLeaseTtlMs,
@@ -341,12 +353,26 @@ export async function composeCdHost(
 		if (release === undefined) return;
 		await release
 			.call(runtime.store, {
-				subscriptionId: FLEET_PASS_SUBSCRIPTION,
+				subscriptionId: HOST_PASS_SUBSCRIPTION,
 				partitionId: config.tenant,
 				holderId: input.holderId,
 				fenceToken: lease.fenceToken,
 			})
 			.catch(() => undefined);
+	}
+
+	async function maintainJournal(): Promise<CdJournalPass> {
+		const maintain = runtime.maintainJournal;
+		if (maintain === undefined) return JOURNAL_NONE;
+		try {
+			await maintain();
+			return Object.freeze({ state: "maintained" });
+		} catch (error) {
+			return Object.freeze({
+				state: "failed",
+				detail: error instanceof Error ? error.message : String(error),
+			});
+		}
 	}
 
 	async function runPass(
@@ -363,6 +389,7 @@ export async function composeCdHost(
 					steps: Object.freeze([]),
 				}),
 				reconciled: Object.freeze([]),
+				journal: JOURNAL_NONE,
 				skipped: true,
 				...(fleet.skipReason !== undefined
 					? { skipReason: fleet.skipReason }
@@ -409,6 +436,8 @@ export async function composeCdHost(
 				reconciled.every((entry) => entry.ok);
 			const tick = reconcilesOk ? await service.tick() : undefined;
 			if (signal.aborted) throw abortErrorOf(signal);
+			const journal = await maintainJournal();
+			if (signal.aborted) throw abortErrorOf(signal);
 			const passCounts = reconcilesOk && tick?.store;
 			if (passCounts && allowRecord()) {
 				if (signal.aborted) throw abortErrorOf(signal);
@@ -423,6 +452,7 @@ export async function composeCdHost(
 						steps: Object.freeze([]),
 					}),
 				reconciled: Object.freeze(reconciled),
+				journal,
 				skipped: false,
 			});
 		} finally {

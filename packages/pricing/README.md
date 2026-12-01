@@ -1,5 +1,7 @@
 # @hobo/pricing
 
+SDK releases stage this package as `@hobo-labs/pricing`.
+
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
 commercial terms only; customer billing, payments, tax, and invoices are out of
 scope. The normative design is
@@ -47,42 +49,38 @@ fixed charges. An unavailable model remains explicit through
 `targetPricingUnavailable`. Inventory completeness and developer-supplied
 usage still need independent verification at admission.
 
-Developer-supplied single-offering and whole-target models use
-`pricing-rating/v2`, which orders identifiers by UTF-16 code units instead of
-locale collation. The version is included in the quote and its hash. Callers
-must use the same algorithm for their baseline entitlement calculation.
-`quoteScenario` and `quoteScenarioJson` retain the v1 ordering and rating
-formula, but added input, tenancy, product and selector checks can reject
-historical v1 inputs. Exact historical replay requires the original
-implementation. `quoteScenarioV2` is the explicit deterministic entry point
-for new target pricing. Reassess and reconcile outstanding reservations before
-changing the algorithm used for an existing financial operation.
-V2 validates supplied UTC timestamps to millisecond precision and orders rate
+Pricing has one rating algorithm, identified in each quote as
+`pricing-rating/v1` and included in its hash. `quoteScenario`,
+`quoteScenarioJson` and the developer-supplied single-offering and
+whole-target models all use it. It orders identifiers by UTF-16 code units
+instead of locale collation. Callers must use the same algorithm for their
+baseline entitlement calculation.
+Pricing validates supplied UTC timestamps to millisecond precision and orders rate
 schedules, grant expiries and latest measurements by instant. It rejects invalid
 calendar dates, finer precision, and conflicting latest measurements at the same
 instant. If different rate cards start at the same selected instant, it rejects
 that ambiguity as well; input order cannot silently select a cheaper value.
-V2 rejects a baseline or candidate that references a suspended or cancelled
+Pricing rejects a baseline or candidate that references a suspended or cancelled
 provider agreement with `PRICING_AGREEMENT_UNAVAILABLE`. It also rejects any
 agreement with an unknown status and an unreferenced trial agreement, because
 their baseline liability cannot be determined. Active and past-due agreements
 remain quotable; referenced trial agreements still require the applicable
 new-agreement permission. An unrelated suspended or cancelled agreement does
-not by itself prevent a quote. The legacy V1 behavior is unchanged.
+not by itself prevent a quote.
 `model/IacAgreementStatus.tla` checks this decision over one agreement and six
 abstract statuses; it does not prove the TypeScript implementation or the
 provider's reported agreement state.
-V2 includes existing active and past-due agreements in the baseline, including
+Pricing includes existing active and past-due agreements in the baseline, including
 their effect on shared credits. Every selected fixed charge with a quantity
 dimension requires an explicit agreement quantity and an explicit quantity on
 each workload for that agreement, even when the value is zero. A missing value
 returns `PRICING_FIXED_QUANTITY_UNAVAILABLE`; the developer-pricing helpers
 report an incomplete model. A selected rate card with conditional fixed charges
-requires a baseline workload with their selector values; otherwise V2 returns
+requires a baseline workload with their selector values; otherwise pricing returns
 `PRICING_FIXED_SELECTOR_UNAVAILABLE` instead of assuming no charge applies.
 `model/IacSharedFixedQuantity.tla` checks a bounded
 two-agreement shared-credit decision; it is not a proof of the implementation.
-V2 also requires distinct, bounded IDs across financial-state allowances,
+Pricing also requires distinct, bounded IDs across financial-state allowances,
 credits and commitments. Those IDs identify reservation buckets, so a model
 cannot count the same bucket twice or alias different types of entitlement.
 Allowance, credit and commitment balances must be present and nonnegative,
@@ -101,7 +99,7 @@ it is not a refinement proof of the implementation or provider evidence.
 Every selected rate card must have explicit charges, each with a unique bounded
 ID, a base and a supported charge variant. An absent charge is incomplete;
 a zero price must be expressed by an explicit zero-valued charge.
-V2 checks fixed, per-unit, package and tier amounts for valid nonnegative
+Pricing checks fixed, per-unit, package and tier amounts for valid nonnegative
 decimals in the rate-card currency before any charge is selected.
 Tier intervals must start at zero and be contiguous without overlap. A finite
 last tier is allowed, but usage beyond it is rejected rather than left unpriced;
@@ -110,7 +108,7 @@ pricing.
 Package pricing supports positive package sizes and period rounding to whole
 packages with `ceil`, `floor` or `half-up`. Event-scoped or other multiples are
 rejected; aggregating events before rounding would otherwise change the price.
-V2 rates one billing period at a time. A horizon reaching the next period, an
+Pricing rates one billing period at a time. A horizon reaching the next period, an
 unsupported calendar anchor, or an instant before the anchor is rejected until
 period splitting and the provider's renewal conventions are implemented.
 Daily and weekly periods use fixed UTC durations. Monthly anchors after day 28
@@ -121,18 +119,32 @@ agreement's billing cadence.
 An exclusive charge group must select an applicable charge. Groups spanning
 different charge variants or usage dimensions are rejected until their selection
 can be rated as a single decision.
-For unique-count meters, V2 applies period rounding after deduplication. It
+For unique-count meters, pricing applies period rounding after deduplication. It
 accepts event rounding only for a unit multiple, and rejects removals until the
 model includes source multiplicity for values shared by multiple workloads.
-V2 reports spend-commitment consumption in the rate-card currency. Callers must
+Pricing reports spend-commitment consumption in the rate-card currency. Callers must
 require that currency for credit and commitment consumption before converting
 those claims to ledger micros.
-V2 refuses rebalancing, migration and cancellation scenarios, candidate
+Pricing refuses rebalancing, migration and cancellation scenarios, candidate
 removals, and source agreement references until source-side obligations, fees
 and any allowed refunds can be included in the amounts used for routing and
-budget admission. A cancellation denied by policy remains denied. For inputs
-that it accepts, V1 retains its former source-action calculation; it is not
-sufficient for new budget admission.
+budget admission. A cancellation denied by policy remains denied.
+Each allowance, credit and commitment must belong to the financial state's
+tenant, and each agreement must name a provider account. A financial state
+with financial sources and agreements for more than one provider account is
+rejected: grants have no field identifying their account. Used plus remaining
+must not exceed the declared amount plus rollover for allowances and credits,
+or the declared amount for forfeiting commitments. Paid-credit rollover and
+commitment rollover or true-up fail closed because their carried basis or
+bucket semantics are not represented. A negative gross charge is rejected
+before any financial source is applied. These checks do not verify that the
+provider's reported capacity, prior usage, or basis is authentic.
+
+A quote from an explicitly allowed partial financial state is informational:
+it is marked ineligible for automatic selection, and unknown completeness
+values reject. The broker's quote-based authorization requires the complete
+quote and checks eligibility.
+
 Whole-target pricing requires a separate `action: "destroy"` scenario for a
 destroy operation. It must explicitly set `destroyCancelsAgreement: false`,
 have no source agreement IDs, and represent all destroy charges as added
@@ -198,12 +210,12 @@ paid/promotional credits, and provider-actual spend commitments. Baseline and
 candidate snapshots use the same pinned state; incremental amounts are
 `F(baseline + candidate) - F(baseline)`.
 
-Rating aggregates workloads by provider agreement. If two workloads in a
-snapshot have different values for a selector used by that agreement's rate
-card, the quote returns `PRICING_MODEL_UNSUPPORTED`: the kernel cannot yet
-rate those groups independently while preserving shared allowances and tiers.
-This check includes baseline and candidate workloads together. Unselected
-attributes may differ, and distinct provider agreements are checked separately.
+Rating selects charges for each workload and groups matching measurements for
+each charge before applying its pricing model, so workloads sharing an
+agreement with different selector values are rated against their own charges.
+A workload whose selector values match no charge for a measured dimension
+returns `RATE_CARD_NOT_FOUND`. Each measurement must have a product meter, and
+meter dimensions must be present and unique.
 Every baseline and candidate workload must name its agreement's product;
 a mismatch returns `INVALID_PRICING_INPUT` rather than rating a different
 product's usage against that agreement.
@@ -217,10 +229,10 @@ product's usage against that agreement.
   zero additional economic basis; purchased-credit basis is allocated pro rata.
 - Upfront provider-actual commitments support billing-period and single-UTC-hour
   buckets; cross-hour consumption fails closed.
-- No wall clock, network, environment, or live provider calls. V2 ordering
-  does not depend on locale; v1 retains its historical locale collation.
+- No wall clock, network, environment, or live provider calls. Ordering
+  does not depend on locale.
 - New agreements are denied unless explicitly enabled. Cancellation also
-  requires explicit permission; V2 currently refuses it even when permitted.
+  requires explicit permission; pricing currently refuses it even when permitted.
 
 `@hobo/pricing/legacy` exports the moved CI allocation and sandbox translators.
 Their function bodies are unchanged, and `legacy_ci.proto` mirrors the two
@@ -288,3 +300,162 @@ model. The declared `pricing.*` events belong to later actor integrations; those
 integrations must consume commands, append events to an event store, and build
 materialized-view projections and snapshots in a read store outside this pure
 rating path.
+
+## Credit-order verification
+
+The [pricing financial-source skill](../../.agents/skills/verify-pricing-credit-order/SKILL.md)
+checks source admission and the equal-priority credit flow against real code,
+bounded TLA+ models, and abstract balance proofs. The credit model explores 72 states and hides eighteen
+same-state transitions.
+
+```mermaid
+stateDiagram-v2
+  s0: Same credit state
+  s1: One host rated
+  s3: Quotes agree
+  [*] --> s0
+  s0 --> s1: rate on Swedish host or rate on English host
+  s1 --> s3: rate on English host or rate on Swedish host
+```
+
+The source-admission projection covers one abstract financial source. Its
+model explores 441 states and hides 192 same-state transitions; it assumes the
+source identity, tenant, and account classifications reflect the provider's
+actual records.
+
+```mermaid
+stateDiagram-v2
+  s0: Financial state received
+  s1: Sources accepted
+  s2: Quote rejected
+  s3: Source value applied
+  [*] --> s0
+  s0 --> s1: check tenant, identity and account
+  s0 --> s2: check tenant, identity and account
+  s1 --> s3: apply source once
+```
+
+The source-value model checks debit bounds, credit basis and commitment units
+over 2,004 states. This projection constrains inputs to 254 states and hides 96
+same-state transitions. The model treats remaining capacity after prior use as
+an input and assumes the source amounts and unit conversions are correct.
+
+```mermaid
+stateDiagram-v2
+  s0: Financial source received
+  s1: Source and charge accepted
+  s2: Quote rejected
+  s3: Source debited
+  [*] --> s0
+  s0 --> s1: check amount and basis
+  s0 --> s2: check amount and basis
+  s1 --> s3: debit or reject
+  s1 --> s2: debit or reject
+```
+
+## UTC verification
+
+The [pricing time skill](../../.agents/skills/verify-pricing-time/SKILL.md)
+checks UTC validity, evidence coverage and time ordering. Its model explores
+256 states and hides 64 same-state transitions. Timestamps are limited to
+millisecond precision, so `parseUtc` milliseconds order instants exactly.
+
+```mermaid
+stateDiagram-v2
+  s0: Inputs loaded
+  s1: Expiry ordered
+  s2: Evidence checked
+  s3: Checks complete
+  [*] --> s0
+  s0 --> s1: order credit expiry
+  s0 --> s2: check evidence interval
+  s1 --> s3: check evidence interval
+  s2 --> s3: order credit expiry
+```
+
+The latest-measurement model checks both input orders for two abstract
+observations across 64 states and hides 32 same-state transitions.
+
+```mermaid
+stateDiagram-v2
+  s0: Measurements received
+  s1: Latest value selected
+  s2: Ambiguous latest rejected
+  [*] --> s0
+  s0 --> s1: compare latest instants and values
+  s0 --> s2: compare latest instants and values
+```
+
+## Workload selector verification
+
+The [pricing selector skill](../../.agents/skills/verify-pricing-selectors/SKILL.md)
+checks per-workload selection, grouped rating and meter binding. Its selector
+model checks 608 states; this constrained projection checks 152 and hides 64
+same-state transitions. A separate binding model checks 64 states.
+
+```mermaid
+stateDiagram-v2
+  s0: Workloads received
+  s1: Quote rejected
+  s2: Matching charges selected
+  s3: Groups rated
+  [*] --> s0
+  s0 --> s1: select per workload
+  s0 --> s2: select per workload
+  s2 --> s3: rate each group
+```
+
+The tier coverage model checks 192 states for two abstract ranges and hides 72
+same-state transitions. It assumes an unbounded final tier; implementation
+tests also cover finite endpoints and inferred intermediate ends.
+
+```mermaid
+stateDiagram-v2
+  s0: Tier schedule received
+  s1: Invalid tiers rejected
+  s2: Contiguous tiers accepted
+  s3: Usage rated once
+  [*] --> s0
+  s0 --> s2: check tier boundaries
+  s0 --> s1: check tier boundaries
+  s2 --> s3: rate covered usage
+```
+
+## Financial completeness verification
+
+The [pricing eligibility skill](../../.agents/skills/verify-pricing-eligibility/SKILL.md)
+checks the quote and dispatcher gates. Its model explores 62 states and hides
+24 same-state transitions; it assumes the reported completeness is truthful.
+
+```mermaid
+stateDiagram-v2
+  s0: Financial state received
+  s1: Quote produced
+  s2: Quote rejected
+  s3: Candidate not selected
+  s4: Candidate selected
+  [*] --> s0
+  s0 --> s1: check completeness and quote
+  s0 --> s2: check completeness and quote
+  s1 --> s4: check eligibility
+  s1 --> s3: check eligibility
+```
+
+## Architecture boundaries
+
+Parse, don't validate starts at `parseJson` and `parseQuoteScenario`: untrusted
+JSON becomes a generated `QuoteScenario` before rating. `parseDecimal` derives
+the scaled-integer `Decimal` parsed type, and rating functions accept generated
+messages plus these derived domain types rather than raw DTOs.
+
+The quote kernel remains a pure query, so it has no command handler, actor,
+event-store write, materialized view projection, persisted snapshot, or read store.
+`rateSnapshot` builds only an ephemeral rating snapshot and never mutates a read
+model. The declared `pricing.*` events belong to later actor integrations; those
+integrations must consume commands, append events to an event store, and build
+materialized-view projections and snapshots in a read store outside this pure
+rating path.
+
+Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
+
+Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.

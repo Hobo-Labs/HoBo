@@ -107,6 +107,13 @@ Product: hobo
 - MCP tool: `cd`
 - Capability: { port: hobo:mcp, resource: tool:cd, verb: call }
 
+### fleet
+- Role: control plane
+- Summary: Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)
+- CLI: `hobo fleet`
+- MCP tool: `fleet`
+- Capability: { port: hobo:mcp, resource: tool:fleet, verb: call }
+
 ### incident
 - Role: delivery
 - Summary: CD failure disposition: A2H handoff or sandboxed self-heal
@@ -298,7 +305,7 @@ Product: hobo
 
 ### serve
 - Role: control plane
-- Summary: Local control-plane HTTP+SSE for the Yard game UI
+- Summary: Serve the local control-plane HTTP and SSE API
 - CLI: `hobo serve`
 - MCP tool: `serve`
 - Capability: { port: hobo:mcp, resource: tool:serve, verb: call }

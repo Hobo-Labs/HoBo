@@ -11,16 +11,23 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./domain-platform": {
+			"types": "./dist/domain-platform.d.ts",
+			"default": "./dist/domain-platform.js"
 		}
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/backend-fleet": "workspace:*",
-		"@hobo/core": "workspace:*"
+		"@alchemy.run/domain": "2.0.0-beta.87",
+		"@hobo/backend-routing": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"effect": "4.1.4"
 	},
 	"devDependencies": {
+		"@hobo/fleet": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"typescript": "^6.0.3",

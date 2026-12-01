@@ -6,21 +6,34 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	parse,
+	relative,
+	resolve,
+} from "node:path";
+import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	orderedSdkTarballPaths,
-	SDK_PACKAGES,
-} from "./stage-sdk-artifacts.mts";
+	type SdkArtifactManifest,
+} from "./sdk-artifact-manifest.mts";
+import { SDK_PACKAGES } from "./sdk-package-list.mts";
 
 const defaultRoot = join(import.meta.dirname, "..", "..");
 
-type DeployStage = {
+export type DeployStage = {
 	readonly kind: "deploy";
 	readonly packageName: string;
 	readonly buildFilter: string;
@@ -103,211 +116,19 @@ function run(root: string, command: string, args: readonly string[]): void {
 	}
 }
 
-export function tryShallowFetchOriginMain(root: string): boolean {
-	const remote = spawnSync("git", ["remote", "get-url", "origin"], {
-		cwd: root,
-		encoding: "utf8",
-	});
-	if (remote.status !== 0 || !remote.stdout.trim()) {
-		return false;
-	}
-	const result = spawnSync(
-		"git",
-		[
-			"-c",
-			"http.version=HTTP/1.1",
-			"fetch",
-			"--depth=1",
-			"--filter=blob:none",
-			"origin",
-			"main:refs/remotes/origin/main",
-		],
-		{ cwd: root, stdio: "ignore" },
-	);
-	return result.status === 0;
-}
-
-function releaseTagOrDispatchCheckout(): boolean {
-	const ref = process.env.GITHUB_REF ?? "";
-	if (ref.startsWith("refs/tags/")) return true;
-	return process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
-}
-
-function releaseTurboBaseCommit(root: string, ref: string): string | undefined {
-	const result = spawnSync(
-		"git",
-		["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
-		{ cwd: root, encoding: "utf8" },
-	);
-	if (result.status !== 0) return undefined;
-	const commit = result.stdout.trim();
-	return /^[0-9a-f]{40,64}$/u.test(commit) ? commit : undefined;
-}
-
-function refExists(root: string, ref: string): boolean {
-	return releaseTurboBaseCommit(root, ref) !== undefined;
-}
-
-function releaseTurboBaseFilterValue(
-	root: string,
-	ref: string,
-): string | undefined {
-	const commit = releaseTurboBaseCommit(root, ref);
-	if (!commit) {
-		warnTurboBaseFallback(`${ref} does not resolve to a commit`);
-		return undefined;
-	}
-	const kind = spawnSync("git", ["cat-file", "-t", ref], {
-		cwd: root,
-		encoding: "utf8",
-	});
-	return kind.status === 0 && kind.stdout.trim() === "tag" ? commit : ref;
-}
-
-function warnTurboBaseFallback(message: string): void {
-	const detail = message
-		.replace(/%/gu, "%25")
-		.replace(/\r/gu, "%0D")
-		.replace(/\n/gu, "%0A");
-	console.log(
-		`::warning title=release-turbo-base::${detail}; release OCI build uses full turbo graph`,
-	);
-}
-
-function assertReleaseTurboRefName(
-	root: string,
-	segment: string,
-	kind: "branch" | "tag",
-): void {
-	if (!segment || segment.startsWith("-")) {
-		throw new Error(`invalid release turbo base ${kind} name`);
-	}
-	const ref =
-		kind === "branch" ? `refs/heads/${segment}` : `refs/tags/${segment}`;
-	if (
-		spawnSync("git", ["check-ref-format", ref], {
-			cwd: root,
-			stdio: "ignore",
-		}).status !== 0
-	) {
-		throw new Error(`invalid release turbo base ${kind} name`);
-	}
-}
-
-function turboBaseReachable(root: string, base: string): boolean {
-	if (!refExists(root, base)) return false;
-	return (
-		spawnSync("git", ["merge-base", "--is-ancestor", base, "HEAD"], {
-			cwd: root,
-			stdio: "ignore",
-		}).status === 0
-	);
-}
-
-export function fetchReleaseTurboBase(
-	root: string,
-	configuredBase: string,
-): void {
-	const base = configuredBase.trim();
-	if (!base) return;
-	const remote = spawnSync("git", ["remote", "get-url", "origin"], {
-		cwd: root,
-		encoding: "utf8",
-	});
-	if (remote.status !== 0 || !remote.stdout.trim()) return;
-	const fetch = (args: readonly string[]) => {
-		const result = spawnSync(
-			"git",
-			["-c", "http.version=HTTP/1.1", "fetch", ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
-		if (result.status !== 0) {
-			warnTurboBaseFallback(
-				`git fetch failed with exit status ${result.status}`,
-			);
-			return;
-		}
-	};
-	if (base === "origin/main") {
-		tryShallowFetchOriginMain(root);
-		return;
-	}
-	if (base.startsWith("origin/")) {
-		const branch = base.slice("origin/".length);
-		assertReleaseTurboRefName(root, branch, "branch");
-		fetch([
-			"--depth=256",
-			"--filter=blob:none",
-			"origin",
-			"--",
-			`${branch}:refs/remotes/origin/${branch}`,
-		]);
-		return;
-	}
-	const tag = base.replace(/^refs\/tags\//u, "");
-	assertReleaseTurboRefName(root, tag, "tag");
-	fetch([
-		"--depth=256",
-		"--filter=blob:none",
-		"origin",
-		"--",
-		"main:refs/remotes/origin/main",
-	]);
-	fetch([
-		"--tags",
-		"--depth=256",
-		"--filter=blob:none",
-		"origin",
-		"--",
-		`refs/tags/${tag}:refs/tags/${tag}`,
-	]);
-}
-
-export function resolveReleaseTurboBase(
-	root: string,
-	configuredBase = process.env.HOBO_RELEASE_TURBO_BASE,
-): string | undefined {
-	const base = configuredBase?.trim();
-	if (!base) return undefined;
-	if (!turboBaseReachable(root, base)) {
-		fetchReleaseTurboBase(root, base);
-		if (!turboBaseReachable(root, base)) {
-			if (base === "origin/main") {
-				if (refExists(root, "HEAD^1") && turboBaseReachable(root, "HEAD^1"))
-					return releaseTurboBaseFilterValue(root, "HEAD^1");
-				if (releaseTagOrDispatchCheckout()) {
-					warnTurboBaseFallback(
-						`${base} unreachable on tag or dispatch checkout`,
-					);
-					return undefined;
-				}
-			}
-			if (
-				releaseTagOrDispatchCheckout() ||
-				/^v0\.0\.0-alpha\.\d+$/u.test(base)
-			) {
-				warnTurboBaseFallback(`${base} unreachable after fetch`);
-				return undefined;
-			}
-			throw new Error(
-				`HOBO_RELEASE_TURBO_BASE=${base} does not resolve to a commit; fetch that ref or use HEAD^1 on a sparse pull-request checkout`,
-			);
-		}
-	}
-	return releaseTurboBaseFilterValue(root, base);
-}
-
 export function releaseOciTurboBuildArgs(
-	root: string,
+	_root: string,
 	imageFilters: readonly string[],
+	env: NodeJS.ProcessEnv = process.env,
 ): string[] {
-	const base = resolveReleaseTurboBase(root);
+	if (imageFilters.length === 0)
+		throw new Error("release OCI build requires at least one image filter");
 	return [
 		"exec",
 		"turbo",
 		"run",
 		"build",
-		...(base ? [`--filter=...[${base}...HEAD]`] : []),
+		...(env.HOBO_TURBO_CONCURRENCY?.trim() ? [turboConcurrencyArg(env)] : []),
 		...imageFilters.map((filter) => `--filter=${filter}`),
 	];
 }
@@ -316,7 +137,6 @@ function turboBuild(root: string, filters: readonly string[]): void {
 	run(root, "pnpm", releaseOciTurboBuildArgs(root, filters));
 }
 
-/** `node_modules` path for a package name (supports scoped packages). */
 export function nodeModulesPathForPackageName(
 	appDir: string,
 	packageName: string,
@@ -341,7 +161,6 @@ type MovePackageDirDeps = {
 	readonly rmSync: typeof rmSync;
 };
 
-/** Move extracted `package/` into `node_modules`; copy+rm when rename crosses devices. */
 export function moveExtractedPackageDir(
 	pkgDir: string,
 	target: string,
@@ -364,24 +183,55 @@ export function moveExtractedPackageDir(
 	}
 }
 
-/** Temp dir for tarball extract; must sit on the same device as `appDir` (pnpm store staging). */
+export function deployedWorkspacePackageDirs(
+	appDir: string,
+	workspaceName: string,
+): readonly string[] {
+	const dirs = new Set<string>();
+	const direct = nodeModulesPathForPackageName(appDir, workspaceName);
+	if (existsSync(direct)) dirs.add(realpathSync(direct));
+	const virtualStore = join(appDir, "node_modules", ".pnpm");
+	if (!existsSync(virtualStore)) return [...dirs];
+	const entryPrefix = `${workspaceName.replace("/", "+")}@`;
+	for (const entry of readdirSync(virtualStore).sort()) {
+		if (!entry.startsWith(entryPrefix)) continue;
+		const candidate = join(
+			virtualStore,
+			entry,
+			"node_modules",
+			...workspaceName.split("/"),
+		);
+		if (existsSync(candidate)) dirs.add(realpathSync(candidate));
+	}
+	return [...dirs];
+}
+
+function linkPackageAlias(appDir: string, name: string, target: string): void {
+	const alias = nodeModulesPathForPackageName(appDir, name);
+	mkdirSync(dirname(alias), { recursive: true });
+	rmSync(alias, { recursive: true, force: true });
+	symlinkSync(relative(dirname(alias), target), alias, "dir");
+}
+
 export function sdkOverlayExtractRoot(appDir: string): string {
 	return mkdtempSync(join(appDir, ".sdk-overlay-"));
 }
 
-/**
- * Lay staged `@hobo-labs/*` tarballs into a pnpm-deploy app without `npm install`.
- * npm's arborist crashes (Node 24) when reconciling tarballs against pnpm's
- * `file:` workspace layout; direct extract preserves deploy `node_modules`.
- */
 export function installSdkTarballsIntoApp(
 	appDir: string,
 	artifactsDir: string,
 ): void {
 	const tarballs = orderedSdkTarballPaths(artifactsDir);
+	const artifactsManifest: SdkArtifactManifest = JSON.parse(
+		readFileSync(join(artifactsDir, "MANIFEST.json"), "utf8"),
+	);
 	const extractRoot = sdkOverlayExtractRoot(appDir);
 	try {
-		for (const tarball of tarballs) {
+		for (const [index, tarball] of tarballs.entries()) {
+			const entry = artifactsManifest.packages[index];
+			if (!entry || !/^@hobo\/[a-z0-9][a-z0-9._-]*$/.test(entry.workspace)) {
+				throw new Error(`invalid SDK workspace package for ${tarball}`);
+			}
 			const slot = join(extractRoot, basename(tarball, ".tgz"));
 			mkdirSync(slot, { recursive: true });
 			run(appDir, "tar", ["-xzf", resolve(tarball), "-C", slot]);
@@ -389,13 +239,25 @@ export function installSdkTarballsIntoApp(
 			const raw: unknown = JSON.parse(
 				readFileSync(join(pkgDir, "package.json"), "utf8"),
 			);
-			// SAFETY: npm pack always includes `name` in package/package.json.
 			const manifest = raw as TarballManifest;
-			if (!manifest.name) {
-				throw new Error(`SDK tarball missing name: ${tarball}`);
+			if (!manifest.name || manifest.name !== entry.public) {
+				throw new Error(
+					`SDK tarball name does not match artifact manifest: ${tarball}`,
+				);
 			}
-			const target = nodeModulesPathForPackageName(appDir, manifest.name);
-			moveExtractedPackageDir(pkgDir, target);
+			const deployed = deployedWorkspacePackageDirs(appDir, entry.workspace);
+			const [primary, ...variants] =
+				deployed.length > 0
+					? deployed
+					: [nodeModulesPathForPackageName(appDir, manifest.name)];
+			if (!primary) throw new Error(`no SDK overlay target for ${tarball}`);
+			for (const variant of variants) {
+				rmSync(variant, { recursive: true, force: true });
+				cpSync(pkgDir, variant, { recursive: true });
+			}
+			moveExtractedPackageDir(pkgDir, primary);
+			if (deployed.length > 0) linkPackageAlias(appDir, manifest.name, primary);
+			linkPackageAlias(appDir, entry.workspace, primary);
 		}
 	} finally {
 		rmSync(extractRoot, { recursive: true, force: true });
@@ -467,12 +329,14 @@ export function releaseOciStagingLocation(
 	}
 }
 
-/** Resolve from the workspace: pnpm otherwise chooses a different store for
- * a deployment target on another filesystem, breaking deployment from the workspace store. */
 export function releasePnpmStore(
 	root: string,
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
+	const configured = env.npm_config_store_dir?.trim();
+	if (configured && isAbsolute(configured) && !/[\r\n\0]/u.test(configured)) {
+		return resolve(configured);
+	}
 	const which = spawnSync("sh", ["-c", "command -v pnpm || true"], {
 		encoding: "utf8",
 		env,
@@ -490,21 +354,12 @@ export function releasePnpmStore(
 	if (result.status === 0 && isAbsolute(path) && !/[\r\n\0]/u.test(path)) {
 		return path;
 	}
-	const configured = env.npm_config_store_dir?.trim();
-	if (configured && isAbsolute(configured) && !/[\r\n\0]/u.test(configured)) {
-		return resolve(configured);
-	}
 	const detail = (result.stderr || result.stdout || "").trim();
 	throw new Error(
 		`cannot resolve the workspace pnpm store (${pnpm} ${args.join(" ")} exited ${result.status ?? "null"}${detail ? `: ${detail}` : ""})`,
 	);
 }
 
-/** Deploy is `--prefer-offline`, never `--offline`: deploy re-resolves direct
- * dependencies and a frozen install caches no registry metadata, so a cold
- * ephemeral runner must be allowed to fetch missing metadata/tarballs.
- * Versions and integrity
- * stay pinned by the shared workspace lockfile deploy resolves against. */
 export function releaseOciDeployArgs(
 	packageName: string,
 	appDir: string,
@@ -530,7 +385,7 @@ export function releaseOciDeployArgs(
 	];
 }
 
-function deployPackage(
+export function deployPackage(
 	root: string,
 	stagingRoot: string,
 	spec: DeployStage,
@@ -666,11 +521,6 @@ function dockerignoreRuleMatcher(rule: string): RegExp {
 	return new RegExp(`^${source}$`, "u");
 }
 
-/**
- * Whether Docker leaves `path` out of a build context that has this
- * `.dockerignore`: the last rule matching the path or one of its parent
- * directories decides, and a `!` rule puts the path back.
- */
 export function releaseOciDockerignoreExcludes(
 	dockerignore: string,
 	path: string,

@@ -2,7 +2,6 @@ import { constants } from "node:fs";
 import { access, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Package folder name under `packages/` → public engine id served at `/engines/<id>/`. */
 export const CI_ENGINE_PACKAGE_IDS: Readonly<Record<string, string>> =
 	Object.freeze({
 		"ci-gh-actions": "gh-actions",
@@ -12,7 +11,6 @@ export const CI_ENGINE_PACKAGE_IDS: Readonly<Record<string, string>> =
 		"ci-ado": "ado",
 	});
 
-// public-contract: default `/engines/<id>/` mount when a checkout omits an explicit engine id.
 export const DEFAULT_CI_ENGINE_ID = "gh-actions";
 
 const engineIdPattern = /^[a-z][a-z0-9-]{0,62}$/;
@@ -27,7 +25,6 @@ export function knownEngineIds(): readonly string[] {
 	);
 }
 
-/** Discover engine ids from `packages/ci-*` folders in a repository checkout. */
 export async function inventoryCiEnginesFromRepository(
 	repositoryRoot: string,
 ): Promise<readonly string[]> {

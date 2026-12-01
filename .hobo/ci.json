@@ -1,6 +1,15 @@
 {
   "$schema": "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project.schema.json",
   "defaultEnvironment": "ci",
+  "agent": {
+    "mode": "apply",
+    "engines": [
+      { "id": "primary", "kind": "harness", "model": "claude-code" },
+      { "id": "fallback", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "env:ANTHROPIC_API_KEY" }
+    ],
+    "queue": { "label": "hobo-queue", "maxDepth": 50, "maxBatchSize": 20, "maxWaitMinutes": 240, "priorityLabels": ["hotfix"] },
+    "resolution": { "maxConflictedFiles": 25, "maxConflictRegions": 100 }
+  },
   "runnerRouting": {
     "pin": "auto",
     "queue": { "maxWaitSeconds": 120, "maxQueued": 4 },
@@ -15,7 +24,7 @@
     "boxRunner": false,
     "mainWorkspaceParallelCap": 4,
     "mainGate": { "reuseMergeQueue": true },
-    "mergeGroup": { "reusePrFabric": false },
+    "mergeGroup": { "reusePrFabric": true },
     "verdict": {
       "minFreeRunners": 1,
       "enterMs": 60000,
@@ -32,10 +41,15 @@
       "trunkHeadroomFleetDeferMs": 45000,
       "jobAdmission": "pull"
     },
-    "externalPools": [],
+    "externalPools": [
+      {
+        "labels": ["hobo-agent37"],
+        "runnerNamePrefix": "hobo-a37-",
+        "maxRunners": 8
+      }
+    ],
     "retiredVariables": [
       "HOBO_CI_FLEET_ROUTES",
-      "HOBO_CI_FLEET_STATE",
       "HOBO_CI_FLEET_CAPACITY",
       "HOBO_CI_ROUTE",
       "HOBO_CI_LOCAL_RUNNER",
@@ -44,7 +58,8 @@
       "HOBO_CI_TRUNK_RUNNER",
       "HOBO_CI_BOX_RUNNER",
       "HOBO_CI_MAIN_REUSE_MERGE_QUEUE"
-    ]
+    ],
+    "selfUpdate": { "enabled": true, "intervalHours": 3 }
   },
   "turboCache": { "api": "" },
   "selection": {
@@ -64,23 +79,27 @@
     {
       "id": "blacksmith",
       "provider": "blacksmith",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["blacksmith-2vcpu-ubuntu-2404"],
+      "includedMinutesPerMonth": 3000,
+      "maxConcurrency": 4,
       "auth": { "method": "github-app" }
     },
     {
       "id": "depot",
       "provider": "depot",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["depot-ubuntu-24.04"],
+      "includedMinutesPerMonth": 2000,
+      "maxConcurrency": 4,
       "auth": { "method": "github-app" }
     },
     {
       "id": "jog",
       "provider": "jog",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["jog"],
       "auth": { "method": "github-app" }
@@ -88,7 +107,7 @@
     {
       "id": "boat",
       "provider": "boat",
-      "enabled": false,
+      "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["boat"],
       "auth": { "method": "device" }
@@ -169,6 +188,41 @@
               "minRunners": 0,
               "maxRunners": 4
             }
+          },
+          {
+            "id": "agent37-runners",
+            "kind": "agent37",
+            "connectionRef": "agent37-ci",
+            "runsOn": "hobo-agent37",
+            "enabled": true,
+            "pool": {
+              "minBoxes": 0,
+              "maxBoxes": 8,
+              "type": "vm",
+              "size": { "cpu": 2, "memory": 4, "disk": 20 },
+              "region": "us",
+              "template": "agent37-ubuntu@1",
+              "idleTtlSeconds": 600,
+              "jobTimeoutSeconds": 1800,
+              "labels": ["hobo-agent37"],
+              "network": {
+                "allow": [
+                  "github.com",
+                  "api.github.com",
+                  "codeload.github.com",
+                  "objects.githubusercontent.com",
+                  "pkg-containers.githubusercontent.com",
+                  "*.actions.githubusercontent.com",
+                  "ghcr.io",
+                  "registry.npmjs.org"
+                ]
+              },
+              "budget": {
+                "limitMicros": 2000000,
+                "period": "month",
+                "maxCreatesPerHour": 60
+              }
+            }
           }
         ],
         "budget": {
@@ -190,7 +244,7 @@
       "relayOrigin": "https://hobo-ci.vercel.app",
       "jobAdmission": "push",
       "policy": {
-        "accountId": "hobo-labs",
+        "accountId": "hobo-labs-release",
         "tenantId": "hobo-labs",
         "pool": { "label": "hobo", "os": "linux", "architecture": "x64" },
         "providers": [

@@ -1,10 +1,3 @@
-// `createCdControlApi` — the `/v1/cd/` HTTP surface the control API mounts
-// (WP12). Read routes (pipelines, Freight timeline, promotions, Camps,
-// inventory, placement decisions, fan-outs, failovers, compliance, readiness,
-// OpenAPI, SSE stream) are answered here from the module ports; every other
-// `/v1/cd/` path is handed to the delivery feed unchanged, so one mount
-// serves operators and agents. The surface is read-only: mutations go through
-// the governed commands (`hobo deploy`, MCP), never through this API.
 import type { DurableEventStore } from "@hobo/core";
 import type {
 	ContinuousDelivery,
@@ -16,12 +9,8 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
-import {
-	isStoreFailure,
-	messageOf,
-	serviceReason,
-	serviceRefusal,
-} from "./errors.js";
+import { isStoreFailure, serviceReason, serviceRefusal } from "./errors.js";
+import { sanitizedCdHealth } from "./health.js";
 import { type CdOpenApiDocument, cdOpenApi } from "./openapi.js";
 import { type CdReadRoute, parseReadRequest } from "./routes.js";
 import { cdEventStream, STREAM_DEFAULTS } from "./stream.js";
@@ -46,7 +35,6 @@ import {
 	type WireValue,
 } from "./wire.js";
 
-// public-contract: metric names the read API emits through TelemetrySink.
 export const CD_API_METRICS = Object.freeze({
 	requests: "hobo.cd.api.requests",
 	requestMs: "hobo.cd.api.request_ms",
@@ -70,9 +58,7 @@ export type CdControlApiDeps = Readonly<{
 		| "posture"
 		| "feed"
 	>;
-	/** Declared topology for `/camps/{id}/inventory` (composed by WP18). */
 	topology?: TopologyReader;
-	/** The service host, for `/v1/cd/ready`. Without it readiness is 503. */
 	service?: Readonly<{ health(): HealthReport }>;
 	telemetry?: TelemetrySink;
 	streamPollMs?: number;
@@ -84,11 +70,9 @@ export type CdControlApiDeps = Readonly<{
 export interface CdControlApi {
 	readonly pathPrefix: "/v1/cd/";
 	handle(request: FeedRequest, signal: AbortSignal): Promise<FeedResponse>;
-	/** The OpenAPI document of the read routes (merged into the control API's). */
 	openapi(): CdOpenApiDocument;
 }
 
-/** Metric label: the first path segment under /v1/cd/ (bounded, no ids). */
 function segmentOf(path: string): string {
 	const pathname = new URL(path, "http://cd.invalid").pathname;
 	return pathname.slice("/v1/cd/".length).split("/")[0] || "root";
@@ -98,13 +82,25 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 	const views: ViewDeps = { cd: d.cd, store: d.store, topology: d.topology };
 
 	function emit(points: readonly OtelMetricPoint[]): void {
-		d.telemetry?.metrics(points).catch(() => {
-			// Telemetry is best-effort.
-		});
+		try {
+			d.telemetry?.metrics(points).catch(() => undefined);
+		} catch {}
 	}
 
 	function ready(): FeedResponse {
-		const report = d.service?.health();
+		let report: HealthReport | undefined;
+		try {
+			const health = d.service?.health();
+			report = health ? sanitizedCdHealth(health) : undefined;
+		} catch {
+			return refusalResponse(
+				serviceRefusal(
+					"not-ready",
+					"Readiness could not be determined.",
+					"service",
+				),
+			);
+		}
 		if (report?.ok) return okResponse(report);
 		const failing = report?.checks.filter((c) => !c.ok) ?? [];
 		const reasons =
@@ -200,11 +196,12 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 				name,
 			];
 		} catch (error) {
-			const code = isStoreFailure(error) ? "store-unavailable" : "view-failed";
-			return [
-				refusalResponse(serviceRefusal(code, messageOf(error), name)),
-				name,
-			];
+			const storeUnavailable = isStoreFailure(error);
+			const code = storeUnavailable ? "store-unavailable" : "view-failed";
+			const message = storeUnavailable
+				? "The CD journal is unavailable."
+				: "The CD view could not be built.";
+			return [refusalResponse(serviceRefusal(code, message, name)), name];
 		}
 	}
 

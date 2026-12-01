@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import {
+	type ChargeComponent,
 	type CommitmentAmount,
 	CommitmentAmountSchema,
 	type Consumption,
@@ -27,7 +28,7 @@ import {
 	type UsageMeasurement,
 	type WorkloadDelta,
 } from "./_generated/pricing_pb.js";
-import { hasV2BaselineCharges } from "./agreement-status.js";
+import { hasBaselineCharges } from "./agreement-status.js";
 import {
 	chargeSelectorValue,
 	resolveAgreement,
@@ -51,13 +52,9 @@ import {
 	subtractDecimal,
 } from "./decimal.js";
 import { hasExplicitFixedQuantity } from "./fixed-charge-coverage.js";
-import { legacyPricingOrder, type PricingOrder } from "./ordering.js";
+import { codeUnitPricingOrder as order } from "./ordering.js";
 import { PricingFault, scopeMatches, workingState } from "./state.js";
-import {
-	legacyPricingTimeOrder,
-	type PricingTimeOrder,
-	utcPricingTimeOrder,
-} from "./time-order.js";
+import { utcPricingTimeOrder as timeOrder } from "./time-order.js";
 import { convertQuantity } from "./units.js";
 
 export type RatedSnapshot = {
@@ -199,13 +196,9 @@ function roundQuantity(
 function aggregateMeasurements(
 	meter: MeterDefinition,
 	entries: readonly { delta: WorkloadDelta; measurement: UsageMeasurement }[],
-	timeOrder: PricingTimeOrder,
 ): Quantity {
 	if (meter.aggregation === "unique-count") {
-		if (
-			timeOrder === utcPricingTimeOrder &&
-			entries.some((entry) => entry.delta.direction === "remove")
-		)
+		if (entries.some((entry) => entry.delta.direction === "remove"))
 			throw new PricingFault(
 				"PRICING_MODEL_UNSUPPORTED",
 				"unique-count removal requires source multiplicity",
@@ -226,8 +219,7 @@ function aggregateMeasurements(
 			decimalFromBigInt(BigInt(values.size)),
 			meter.unit,
 		);
-		if (timeOrder !== utcPricingTimeOrder || meter.rounding === undefined)
-			return quantity;
+		if (meter.rounding === undefined) return quantity;
 		if (meter.rounding.scope === "event") {
 			const multiple = requiredDecimal(
 				meter.rounding.multiple,
@@ -280,7 +272,7 @@ function aggregateMeasurements(
 				left.entry.measurement.observedAt,
 			),
 		)[0];
-		if (latest !== undefined && timeOrder === utcPricingTimeOrder) {
+		if (latest !== undefined) {
 			const value = quantityDecimal(latest.quantity, "latest quantity");
 			if (
 				roundedEntries.some(
@@ -437,7 +429,6 @@ function priceUsage(
 	charge: RateCard["charges"][number],
 	quantity: Quantity,
 	currency: string,
-	strictTiers: boolean,
 ): Decimal {
 	if (charge.variant.case !== "usage") {
 		throw new PricingFault(
@@ -475,7 +466,7 @@ function priceUsage(
 		);
 	}
 	if (price.case === "graduated" || price.case === "volume") {
-		return priceTiers(price.value, value, currency, price.case, strictTiers);
+		return priceTiers(price.value, value, currency, price.case);
 	}
 	throw new PricingFault(
 		"PRICING_MODEL_UNSUPPORTED",
@@ -488,7 +479,6 @@ function priceTiers(
 	quantity: Decimal,
 	currency: string,
 	mode: "graduated" | "volume",
-	strictTiers: boolean,
 ): Decimal {
 	const tiers = [...tiered.tiers].sort((left, right) =>
 		compareDecimal(
@@ -500,7 +490,6 @@ function priceTiers(
 		throw new PricingFault("INVALID_PRICING_INPUT", "tier list is empty");
 	const last = tiers[tiers.length - 1];
 	if (
-		strictTiers &&
 		mode === "graduated" &&
 		last?.to !== undefined &&
 		compareDecimal(quantity, requiredDecimal(last.to, "tier.to")) > 0
@@ -567,7 +556,6 @@ function applyCommitments(
 	lines: MutableLine[],
 	consumption: Consumption[],
 	scenario: QuoteScenario,
-	financialUnits: boolean,
 ): void {
 	for (const line of lines) {
 		for (const commitmentState of state.commitments) {
@@ -641,10 +629,7 @@ function applyCommitments(
 					sourceId: commitment.id,
 					kind: "commitment",
 					dimension: line.dimension,
-					quantity: quantityOf(
-						consumed,
-						financialUnits ? rateCard.currency : line.quantity.unit,
-					),
+					quantity: quantityOf(consumed, rateCard.currency),
 				}),
 			);
 		}
@@ -657,7 +642,6 @@ function applyCredits(
 	rateCard: RateCard,
 	lines: MutableLine[],
 	consumption: Consumption[],
-	strictBasis: boolean,
 ): void {
 	for (const line of lines) {
 		for (const creditState of state.credits) {
@@ -719,11 +703,16 @@ function applyCredits(
 					`credit ${grant.id} basis is unsupported`,
 				);
 			}
+			requireCurrency(
+				creditState.remainingBasis,
+				rateCard.currency,
+				"remaining basis",
+			);
 			const availableBasis = moneyDecimal(
 				creditState.remainingBasis,
 				"remaining basis",
 			);
-			if (strictBasis && compareDecimal(basis, availableBasis) > 0)
+			if (compareDecimal(basis, availableBasis) > 0)
 				throw new PricingFault(
 					"INVALID_PRICING_INPUT",
 					`credit ${grant.id} does not have enough remaining basis`,
@@ -822,8 +811,6 @@ function finalizeLine(line: MutableLine, currency: string): QuoteLine {
 export function rateSnapshot(
 	scenario: QuoteScenario,
 	workloads: readonly WorkloadDelta[],
-	order: PricingOrder = legacyPricingOrder,
-	timeOrder: PricingTimeOrder = legacyPricingTimeOrder,
 ): RatedSnapshot {
 	const stateView = scenario.state;
 	const catalog = scenario.catalog;
@@ -833,18 +820,14 @@ export function rateSnapshot(
 			"state and catalog are required",
 		);
 	}
-	const state = workingState(stateView, order, timeOrder);
+	const state = workingState(stateView);
 	const lines: MutableLine[] = [];
 	const consumption: Consumption[] = [];
 	let nominal = DECIMAL_ZERO;
 	let currency = "";
 	const agreementIds = new Set([
 		...state.agreements
-			.filter((agreement) =>
-				timeOrder === utcPricingTimeOrder
-					? hasV2BaselineCharges(agreement.status)
-					: agreement.status === "active",
-			)
+			.filter((agreement) => hasBaselineCharges(agreement.status))
 			.map((agreement) => agreement.id),
 		...workloads.map((workload) => workload.agreementRef),
 	]);
@@ -856,10 +839,8 @@ export function rateSnapshot(
 			agreement,
 			scenario.at,
 			scenario.horizon,
-			timeOrder,
 		);
 		if (
-			timeOrder === utcPricingTimeOrder &&
 			rateCard.charges.some(
 				(charge) =>
 					charge.variant.case === "fixed" &&
@@ -889,15 +870,33 @@ export function rateSnapshot(
 				"INVALID_PRICING_INPUT",
 				`workload product does not match agreement ${agreementRef}`,
 			);
-		const workload = agreementWorkloads[0];
+		const dimensions = new Set<string>();
+		for (const meter of product.meters) {
+			if (!meter.dimension || !meter.unit || dimensions.has(meter.dimension))
+				throw new PricingFault(
+					"INVALID_PRICING_INPUT",
+					"meter dimensions and units must be present and unique",
+				);
+			dimensions.add(meter.dimension);
+		}
+		for (const delta of agreementWorkloads)
+			for (const measurement of delta.usage)
+				if (!dimensions.has(measurement.dimension))
+					throw new PricingFault(
+						"RATE_CARD_NOT_FOUND",
+						`no meter for ${measurement.dimension}`,
+					);
+		const contexts: readonly (WorkloadDelta | undefined)[] =
+			agreementWorkloads.length > 0 ? agreementWorkloads : [undefined];
 		if (
-			timeOrder === utcPricingTimeOrder &&
 			rateCard.charges.some(
 				(charge) =>
 					charge.variant.case === "fixed" &&
-					Object.keys(charge.base?.selectors ?? {}).some(
-						(key) =>
-							chargeSelectorValue(workload, key, undefined) === undefined,
+					Object.keys(charge.base?.selectors ?? {}).some((key) =>
+						contexts.some(
+							(context) =>
+								chargeSelectorValue(context, key, undefined) === undefined,
+						),
 					),
 			)
 		)
@@ -905,32 +904,23 @@ export function rateSnapshot(
 				"PRICING_FIXED_SELECTOR_UNAVAILABLE",
 				`agreement ${agreementRef} needs explicit workload selectors for fixed charges`,
 			);
-		if (workload !== undefined && agreementWorkloads.length > 1) {
-			const selectors = new Set(
-				rateCard.charges.flatMap((charge) =>
-					Object.keys(charge.base?.selectors ?? {}),
-				),
-			);
-			for (const key of [...selectors].sort()) {
-				const selected = chargeSelectorValue(workload, key, undefined);
-				if (
-					agreementWorkloads.some(
-						(entry) => chargeSelectorValue(entry, key, undefined) !== selected,
-					)
-				)
-					throw new PricingFault(
-						"PRICING_MODEL_UNSUPPORTED",
-						`workloads sharing an agreement have different values for selector ${key}`,
-					);
+		const fixedGroups = new Map<ChargeComponent, WorkloadDelta[]>();
+		for (const context of contexts) {
+			for (const charge of selectChargeComponents(
+				rateCard,
+				context,
+				undefined,
+				"fixed",
+			)) {
+				const group = fixedGroups.get(charge) ?? [];
+				if (context !== undefined) group.push(context);
+				fixedGroups.set(charge, group);
 			}
 		}
-		for (const charge of selectChargeComponents(
-			rateCard,
-			workload,
-			undefined,
-			"fixed",
-			order,
-		)) {
+		const fixedEntries = [...fixedGroups.entries()].sort(([left], [right]) =>
+			order(left.base?.id ?? "", right.base?.id ?? ""),
+		);
+		for (const [charge, matchingWorkloads] of fixedEntries) {
 			if (charge.variant.case !== "fixed" || charge.base === undefined)
 				continue;
 			if (charge.variant.value.proration !== "none")
@@ -938,15 +928,12 @@ export function rateSnapshot(
 					"PRICING_MODEL_UNSUPPORTED",
 					"proration is not supported in batch 1",
 				);
-			if (
-				timeOrder === utcPricingTimeOrder &&
-				!hasExplicitFixedQuantity(charge, agreement, agreementWorkloads)
-			)
+			if (!hasExplicitFixedQuantity(charge, agreement, matchingWorkloads))
 				throw new PricingFault(
 					"PRICING_FIXED_QUANTITY_UNAVAILABLE",
 					`fixed charge ${charge.base.id} needs explicit agreement and workload quantities`,
 				);
-			const quantity = fixedQuantity(charge, agreementWorkloads, agreement);
+			const quantity = fixedQuantity(charge, matchingWorkloads, agreement);
 			const amount = charge.variant.value.amount;
 			requireCurrency(amount, currency, "fixed amount");
 			const unit = moneyDecimal(amount, "fixed amount");
@@ -976,29 +963,37 @@ export function rateSnapshot(
 		for (const meter of [...product.meters].sort((left, right) =>
 			order(left.dimension, right.dimension),
 		)) {
-			const entries = agreementWorkloads.flatMap((delta) =>
-				delta.usage
+			type MeterEntry = { delta: WorkloadDelta; measurement: UsageMeasurement };
+			const usageGroups = new Map<ChargeComponent, MeterEntry[]>();
+			for (const context of agreementWorkloads) {
+				const selectedEntries = context.usage
 					.filter((measurement) => measurement.dimension === meter.dimension)
-					.map((measurement) => ({ delta, measurement })),
-			);
-			const charges = selectChargeComponents(
-				rateCard,
-				workload,
-				meter.dimension,
-				"usage",
-				order,
-			);
-			if (entries.length === 0 && charges.length > 0) continue;
-			if (charges.length === 0 && entries.length > 0) {
-				throw new PricingFault(
-					"RATE_CARD_NOT_FOUND",
-					`no charge for ${meter.dimension}`,
+					.map((measurement) => ({ delta: context, measurement }));
+				if (selectedEntries.length === 0) continue;
+				const charges = selectChargeComponents(
+					rateCard,
+					context,
+					meter.dimension,
+					"usage",
 				);
+				if (charges.length === 0)
+					throw new PricingFault(
+						"RATE_CARD_NOT_FOUND",
+						`no charge for ${meter.dimension}`,
+					);
+				for (const charge of charges)
+					usageGroups.set(charge, [
+						...(usageGroups.get(charge) ?? []),
+						...selectedEntries,
+					]);
 			}
-			const measured = aggregateMeasurements(meter, entries, timeOrder);
-			for (const charge of charges) {
+			const usageEntries = [...usageGroups.entries()].sort(([left], [right]) =>
+				order(left.base?.id ?? "", right.base?.id ?? ""),
+			);
+			for (const [charge, selectedEntries] of usageEntries) {
 				if (charge.variant.case !== "usage" || charge.base === undefined)
 					continue;
+				const measured = aggregateMeasurements(meter, selectedEntries);
 				const allowance = consumeAllowances(
 					state,
 					agreement,
@@ -1008,17 +1003,8 @@ export function rateSnapshot(
 					measured,
 					consumption,
 				);
-				const strictTiers = timeOrder === utcPricingTimeOrder;
-				const billed = priceUsage(
-					charge,
-					allowance.quantity,
-					currency,
-					strictTiers,
-				);
-				nominal = addDecimal(
-					nominal,
-					priceUsage(charge, measured, currency, strictTiers),
-				);
+				const billed = priceUsage(charge, allowance.quantity, currency);
+				nominal = addDecimal(nominal, priceUsage(charge, measured, currency));
 				lines.push({
 					chargeId: charge.base.id,
 					agreementRef,
@@ -1041,6 +1027,15 @@ export function rateSnapshot(
 		const agreementLines = lines.filter(
 			(line) => line.agreementRef === agreementRef,
 		);
+		if (
+			agreementLines.some(
+				(line) => compareDecimal(line.billed, DECIMAL_ZERO) < 0,
+			)
+		)
+			throw new PricingFault(
+				"INVALID_PRICING_INPUT",
+				"gross charge cannot be negative",
+			);
 		applyCommitments(
 			state,
 			agreement,
@@ -1048,16 +1043,8 @@ export function rateSnapshot(
 			agreementLines,
 			consumption,
 			scenario,
-			timeOrder === utcPricingTimeOrder,
 		);
-		applyCredits(
-			state,
-			agreement,
-			rateCard,
-			agreementLines,
-			consumption,
-			timeOrder === utcPricingTimeOrder,
-		);
+		applyCredits(state, agreement, rateCard, agreementLines, consumption);
 	}
 	const finalized = lines.map((line) => finalizeLine(line, currency));
 	const total = (select: (line: MutableLine) => Decimal) =>

@@ -15,7 +15,10 @@ import {
 	jitEmptyExitKey,
 	jitEmptyExitLaunchBlocked,
 } from "../src/jit-empty-exit-backoff.js";
-import { jitRunnerDeregisterGithub } from "./github-deregister-mock.js";
+import {
+	jitRunnerDeregisterGithub,
+	jitRunnerGithubWithoutAssignments,
+} from "./github-deregister-mock.js";
 
 function deniedGithub(): GithubTransport {
 	return jitRunnerDeregisterGithub();
@@ -62,7 +65,6 @@ describe("jit empty exit settle race", () => {
 		});
 		const settle = vi.fn(async () => lease);
 		const withdrawQueuedJob = vi.fn(async () => true);
-		// SAFETY: reconcile uses get(), transition(), settle(), and withdrawQueuedJob().
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			transition: transitionFor(lease),
@@ -160,7 +162,6 @@ describe("jit empty exit settle race", () => {
 			createdAt: "2026-11-10T19:30:00.000Z",
 		});
 		const settle = vi.fn(async () => lease);
-		// SAFETY: reconcile uses get(), transition(), settle(), and withdrawQueuedJob().
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			transition: transitionFor(lease),
@@ -204,7 +205,7 @@ describe("jit empty exit settle race", () => {
 		const log = vi.fn();
 		const controller = createIsolatedContainerController({
 			store,
-			github: deniedGithub(),
+			github: jitRunnerGithubWithoutAssignments(),
 			publicOrigin: "https://ci.example.test",
 			docker,
 			workerAccountId: "worker-a",

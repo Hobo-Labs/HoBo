@@ -1,7 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": [
-    "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
     "scripts/visual-token-contract.json"
@@ -9,6 +8,19 @@
   "envMode": "strict",
   "globalPassThroughEnv": [
     "CI",
+    "GITHUB_ACTIONS",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_HEAD_SHA",
+    "GITHUB_SHA",
+    "GITHUB_REPOSITORY",
+    "GITHUB_SERVER_URL",
+    "TF_BUILD",
+    "BUILD_ID",
+    "TEAMCITY_VERSION",
+    "GITLAB_CI",
+    "CIRCLECI",
+    "BUILDKITE",
+    "CODEBUILD_BUILD_ID",
     "ASTRO_TELEMETRY_DISABLED",
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
@@ -55,10 +67,34 @@
       "outputs": ["dist/**"]
     },
     "@hobo/ci-guard#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@hobo/hobo#build": {
+      "dependsOn": ["^build", "@hobo/adapter-hono#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/**",
+        "!tests/**",
+        "!contracts/**",
+        "!features/**",
+        "!__snapshots__/**",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!vitest.config.*",
+        "!vitest.*.config.*",
+        "!playwright.config.*"
+      ],
+      "outputs": ["dist/**"]
+    },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
     "lint": { "outputs": [] },
-    "test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
-    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/broker#build", "@hobo/dispatcher#build", "@hobo/pricing#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"],
+      "env": ["GITHUB_RUN_ATTEMPT", "GITHUB_RUN_ID"],
+      "outputs": []
+    },
+    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/broker#build", "@hobo/dispatcher#build", "@hobo/pricing#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/conformance#test": { "dependsOn": ["build", "@hobo/storage-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/hobo#test": { "dependsOn": ["build", "@hobo/adapter-hono#build", "@hobo/provider-agentv#build", "@hobo/provider-ax#build", "@hobo/provider-browser-wasm#build", "@hobo/provider-config#build", "@hobo/provider-convex#build", "@hobo/provider-flux#build", "@hobo/provider-turso#build", "@hobo/provider-vercel-blob#build", "@hobo/provider-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/cd#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
@@ -69,6 +105,7 @@
     "test:release-integration": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/hobo#test:release-integration": { "dependsOn": ["build", "@hobo/adapter-hono#build", "@hobo/provider-agentv#build", "@hobo/provider-ax#build", "@hobo/provider-browser-wasm#build", "@hobo/provider-config#build", "@hobo/provider-convex#build", "@hobo/provider-flux#build", "@hobo/provider-turso#build", "@hobo/provider-vercel-blob#build", "@hobo/provider-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/runtime#test": { "dependsOn": ["build", "@hobo/runtime-local#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/ci-dashboard#test:unit": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:unit": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:schema": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:contract:consumer": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": ["pacts/**"] },
@@ -76,6 +113,7 @@
     "//#typecheck:root": {
       "dependsOn": [
         "@hobo/adapter-infisical#build",
+        "@hobo/agent-skills#build",
         "@hobo/bindings#build",
         "@hobo/bindles#build",
         "@hobo/ci#build",
@@ -84,6 +122,7 @@
         "@hobo/connectivity#build",
         "@hobo/core#build",
         "@hobo/dispatcher#build",
+        "@hobo/fleet-authority#build",
         "@hobo/kv-redis-compatible#build",
         "@hobo/provider-vercel#build",
         "@hobo/secret-store-claim#build"
@@ -179,7 +218,6 @@
         "site/src/styles/global.css",
         "packages/**/package.json",
         "packages/connect-ui/src/client/styles.css",
-        "packages/control-yard/public/yard.css",
         "packages/mcp/src/secret-capture/html.ts",
         "packages/status-page/src/tokens.ts",
         "examples/**/package.json",
@@ -350,7 +388,6 @@
         "@hobo/provider-convex#build",
         "@hobo/pack-valkey-oci#build",
         "@hobo/pack-postgres-oci#build",
-        "@hobo/control-yard#build",
         "@hobo/hobo#build"
       ],
       "inputs": ["!**/*"],
@@ -899,7 +936,6 @@
         "src/draft/exp-proofs/dx/dogfood-yard-acceptance-contract/**",
         "src/draft/exp-proofs/dx/package-cache-scope-contract/**",
         "src/draft/exp-proofs/dx/svid-cross-tenant-guard-contract/**",
-        "src/draft/exp-proofs/ux/control-yard/**",
         "src/draft/exp-proofs/ux/vibe-plan-annotation-pseudocode/**",
         "src/draft/projects/s0-03-hobo-core/**",
         "src/draft/projects/s6-06-finops-plane/**",

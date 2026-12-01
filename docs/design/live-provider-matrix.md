@@ -21,7 +21,7 @@ tags: [hobo, design, providers, honesty]
 | **In-memory** | Deterministic offline stand-in (default for plan/up) |
 | **Stub** | Explicit unimplemented refuse |
 
-> **Not a readiness claim:** the [PostgreSQL backend catalog](./postgres-backend-catalog.md)
+> **Not a readiness claim:** the [PostgreSQL backend catalog](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md)
 > names managed and self-hosted PostgreSQL offerings from cited vendor
 > documentation only. It provisions nothing and adds no row to this matrix.
 
@@ -54,10 +54,10 @@ Shared temp contract: `hobo.temporary-environment-station/v1` in `@hobo/core` (`
 ## Data engines (`packages/data-*`, ADR-0177)
 
 Each engine implements the `@hobo/data-core` SPI and is run against one conformance kit
-([data-engines-continuous-migration](./data-engines-continuous-migration.md#9-verification)). "Live"
+([data-engines-continuous-migration](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md#9-verification)). "Live"
 here means the kit ran against a real server. The kit grows as defects are found, so this section
 gives no case or test counts; each run's counts are in that run's CI log, and
-[§9 "What each engine skips"](./data-engines-continuous-migration.md#what-each-engine-skips) lists
+[§9 "What each engine skips"](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md#what-each-engine-skips) lists
 the skipped cases. What follows states which cases each engine skips and why.
 
 | Engine package | Default lane | Live lane | Notes |
@@ -76,7 +76,7 @@ change capture, in the fence under real concurrency, or in the native path is th
 the pull request that touches those packages, and not otherwise. An intermittent failure once seen in the live PostgreSQL lane was traced to a
 replication slot created at a bad moment and is fixed by proving a slot decodable before use; the
 residual is the table-sync slots PostgreSQL creates itself
-([honest limits](./data-engines-continuous-migration.md#10-honest-limits)).
+([honest limits](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md#10-honest-limits)).
 
 **Native logical-copy, live.** `migration.postgres.logical-copy/v1` is the one native realization
 any engine declares. Its live proof is `packages/data-postgres/test/native-live.test.ts`, which
@@ -124,7 +124,7 @@ could be replayed as if it were a live one.
 ## HoBo's own release targets (release Freight through `@hobo/cd`)
 
 HoBo releases itself through HoBo CD
-([`release-channels.md`](./release-channels.md#hobo-releases-through-hobo-cd)).
+([`release-channels.md`](../../packages/hobo/CD.md#hobo-releases-through-hobo-cd)).
 Every artifact family is recorded as Freight and promoted
 `hobo-release/<family>-candidate` -> `hobo-release/<family>-stable` by the
 `hobo deploy` composition, with the topology
@@ -137,7 +137,7 @@ Camp's one credential locator resolved by the host at call time.
 | Target | Freight artifact | Verified by | Realizer | Status |
 |---|---|---|---|---|
 | GHCR (`ghcr.io/<owner>/hobo/*`) | each built image, `ARTIFACT_KIND_OCI_IMAGE`, the root digest of its exported OCI layout, at its GHCR coordinate | every blob in the HoBo artifact store (`ecosystem: store`); a reused published tag by registry lookup | `@hobo/provider-oci-registry`, `GITHUB_TOKEN`, byte transport | **realized**: config and layers uploaded (or mounted from the toolchain repository), manifest PUT by digest with its exact bytes, release tag, digest and tag observed (I5); no `docker push`. Stable observes only (pull scope) |
-| GitHub Pages (`gh-pages`) | the `hobo.static-site-tree/v1` index (`ARTIFACT_KIND_STATIC_ASSETS`) plus file blobs | digests in the HoBo artifact store; git tree id computed locally | `@hobo/provider-github` (branch mode), `GITHUB_TOKEN` | **realized**: Git Data API blobs (looked up before upload, never re-posted), tree, commit `deploy: <sha>`, compare-and-swap ref move; replaces the gh-pages push action. Limits: history grows one commit per deploy; a change of more than about 75 files can hit GitHub's 80-per-minute content-creation limit ([release-channels.md](./release-channels.md#hobo-releases-through-hobo-cd)) |
+| GitHub Pages (`gh-pages`) | the `hobo.static-site-tree/v1` index (`ARTIFACT_KIND_STATIC_ASSETS`) plus file blobs | digests in the HoBo artifact store; git tree id computed locally | `@hobo/provider-github` (branch mode), `GITHUB_TOKEN` | **realized**: Git Data API blobs (looked up before upload, never re-posted), tree, commit `deploy: <sha>`, compare-and-swap ref move; replaces the gh-pages push action. Limits: history grows one commit per deploy; a change of more than about 75 files can hit GitHub's 80-per-minute content-creation limit ([release-channels.md](../../packages/hobo/CD.md#hobo-releases-through-hobo-cd)) |
 | npm (`@hobo-labs/*`) | each tarball, `ARTIFACT_KIND_PACKAGE`, and its Sigstore bundle `<package>@<version>.sigstore` | digests in the HoBo artifact store; the bundle bound to the tarball's sha512 | `@hobo/provider-npm`, hobodev token (`env://NPM_TOKEN`); stable anonymous | **realized offline, not yet run live**: keyless provenance signed in the release job (`@hobo/cd/provenance`), version published with the bundle attached, dist-tag set, both observed; no `npm publish`. Token auth because OIDC trusted publishing of a scoped name does not route through the transport guard. Every refusal blocks |
 
 Offline proof: `scripts/test/release-freight-realize.test.ts` runs the built

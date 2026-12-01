@@ -228,6 +228,34 @@ The broker returns a deterministic fixture-scoped token derived inside the
 vault. The real keyless OIDC-federation / provider-STS token exchange is a later
 item (S3-03); see the `ponytail:` note in `src/token-broker.ts`.
 
+## HoBo Fleet additions
+
+- **`loadSecretStoreKms(secrets, { prefix })`** — the fleet authority's
+  token-signing key, shared by every replica and kept across restarts. One
+  secret named `prefix` holds a JSON key ring
+  (`{"keys":[{"kid","privateKey" (PKCS#8 PEM),"retiredAt"?}]}`). At start it is
+  read once (or created once, with kid `<prefix>#1`; replicas that start
+  together adopt the first version written) and held in memory behind the
+  synchronous `KmsLike`. Rotate with `JwtSvidIssuer.rotateSigningKey("<prefix>#<n+1>")`:
+  the previous key stops signing at once, stays in the key set for 15 minutes
+  (the longest token lifetime) so its tokens still verify, and
+  then leaves `jwks()` everywhere. The rotation is written back to the store in
+  the background, merged with what is there; another replica sees it when it
+  next loads. The active key is the highest `n` for which `hasKey` is true. A
+  store refusal other than `secret-not-found`, or a value without material,
+  fails closed. `createInMemoryKms` remains for tests and offline development.
+- **`createDeviceHostAttestor(signer)`** — a fleet device as attestation host.
+  It takes the device's SIGN key (`<member id>#sign`), uses the member id as
+  `hostId`, and signs the launch measurement's JSON bytes as a fleet envelope
+  under `hobo-fleet/host-attestation/v1`. `hostSignature.algorithm` is
+  `hobo-fleet-envelope/eddsa` or `…/es256` (`envelopeAlgorithmOf` and
+  `envelopeAlgorithmName` map the names); `value` is
+  `base64url(payload).base64url(signature)`. `publicKeys()` is empty: the
+  verifier passes the SIGN key from the member's key bundle as
+  `verificationKey`. `verifyWorkloadAttestation` checks the signature over the
+  received bytes, then that they are the document's launch measurement.
+  `createFixtureHostAttestor` (HMAC) stays for tests.
+
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
@@ -285,10 +313,21 @@ stateDiagram-v2
 TLC explores one connection and one subject; six same-label steps are hidden.
 The model does not prove provider revocation or credential-vault behavior.
 
+## AuthOnboarding Alchemy Domain & Portable Host (`@hobo/identity/domain`, `@hobo/identity/host`)
+
+`@hobo/identity/domain` models HoBo auth onboarding, owner-vault signing-key verification (`OwnerVaultPort`), Better Auth issuer bootstrap (`BetterAuthIssuerPort`), and reusable cross-restart / cross-box sessions as an `@alchemy.run/domain` `Model` (`AuthOnboarding`) and authenticated `Api` (`AuthOnboardingApi`):
+
+- Aggregates: `AuthWorkspace` (`Uninitialized` → `VaultConfigured` → `ProvisioningIssuer` → `Ready` | `Suspended`) and `AuthSession` (`Empty` → `Active` → `Revoked`, enforcing deterministic clock expiry, signing-key fingerprint matching, and workspace-authorized cross-box reuse).
+- Saga & Policies: `BootstrapAuthWorkspace` verifies `owner://` signing-key locators and Better Auth migrations, failing closed with vault-cache invalidation compensation on failure; `StartBootstrapPolicy` and `SessionRevocationPolicy` react to issuer configuration, signing-key rotation, and session revocation.
+- Security boundaries: `CurrentAuthActor` (`Domain.RequestContext`), `AuthSessionMiddleware` (`RpcMiddleware.Service`), `WorkspaceOnboardingView`, and `ActiveSessionView` enforce owner isolation without storing raw secrets in domain state or events.
+
+`@hobo/identity/host` runs the exact same model on `Domain.InMemory` (`createAuthOnboardingInMemoryLayer`), `@hobo/storage-sqlite` (`createAuthOnboardingSqliteLayer`), or `@alchemy.run/domain/Rivet` (`createAuthOnboardingRivetLayer`), plus a RivetKit SQLite cross-box session coordinator actor (`createAuthSessionCoordinatorRegistry`, comparing signing-key fingerprints in constant time and returning `session: null` on rejected resumes) and TTL-bounded, domain-separated HMAC request-context middleware (`createSignedAuthSessionMiddlewareLayer`, refusing `System` actor elevation over HTTP).
+
 ## Verification
 
 ```sh
 pnpm --filter @hobo/identity build
+pnpm --filter @hobo/identity typecheck
 pnpm --filter @hobo/identity test
 pnpm --filter @hobo/identity test:contract:consumer
 ```

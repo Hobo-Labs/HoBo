@@ -8,6 +8,7 @@
  * resolvers' contract tests run against).
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdtempSync,
@@ -19,7 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ReleaseFreightBlockedError } from "../../packages/cd/src/reconcile/release-freight-detail.ts";
 import { slow } from "../../packages/hobo/test/support/slow.js";
+import { camps } from "../../release/hobo-release.delivery.ts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,
@@ -28,13 +31,21 @@ import {
 	qualifyReleaseCandidate,
 	RELEASE_DELIVERY_MODULE,
 	type ReleaseCdSeams,
+	type ReleaseCredentials,
 	recordReleaseFreight,
 	releaseCampId,
+	releaseCampRealizeScope,
 	releaseDriveFor,
 	releaseReportPath,
 	releaseSource,
+	releaseWorkflowCredentials,
+	releaseWorkflowGithubAppScopeAllowed,
 } from "../ci/create-github-release.mts";
-import { qualifySiteRelease } from "../deploy-site.mts";
+import {
+	promoteSiteStable,
+	qualifySiteCandidate,
+	qualifySiteRelease,
+} from "../deploy-site.mts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -113,12 +124,14 @@ function withProbes(
 		if (request.url === "https://registry.npmjs.org/-/ping")
 			return { status: 200, headers: {}, body: "{}" };
 		if (
+			pages &&
+			request.headers["user-agent"] === "hobo-cd-probe" &&
 			request.url ===
-			`https://api.github.com/repos/${OWNER}/${REPO}/pages/builds/latest`
+				`https://api.github.com/repos/${OWNER}/${REPO}/pages/builds/latest`
 		) {
-			const build = pages?.builds.at(-1);
+			const build = pages.builds.at(-1);
 			return build?.status === "built" &&
-				build.commit === pages?.refs.get("gh-pages")
+				build.commit === pages.refs.get("gh-pages")
 				? { status: 200, headers: {}, body: JSON.stringify(build) }
 				: { status: 404, headers: {}, body: "" };
 		}
@@ -126,16 +139,44 @@ function withProbes(
 	};
 }
 
-function seams(http: HttpTransport, passes = 40): ReleaseCdSeams {
-	return { http, now: clock(), drive: { passes, intervalMs: 0 } };
+function githubAppInstallationToken(token: string): ReleaseCredentials {
+	return {
+		async resolve(ref) {
+			if (ref !== `github-app://${OWNER}/${REPO}`)
+				throw new Error(`no installation for ${ref}`);
+			return { token };
+		},
+	};
+}
+
+function seams(
+	http: HttpTransport,
+	passes = 40,
+	token = GHCR_TOKEN,
+): ReleaseCdSeams {
+	return {
+		http,
+		now: clock(),
+		drive: { passes, intervalMs: 0 },
+		credentials: githubAppInstallationToken(token),
+	};
 }
 
 const env = {
 	HOBO_RELEASE_REVISION: COMMIT,
 	GITHUB_REPOSITORY: `${OWNER}/${REPO}`,
 	GITHUB_RUN_ID: "42",
-	GITHUB_TOKEN: GHCR_TOKEN,
 };
+
+function npmOidcToken(token: string): ReleaseCredentials {
+	return {
+		async resolve(ref) {
+			if (ref !== "github-actions://npm-oidc")
+				throw new Error(`no entry for ${ref}`);
+			return { token };
+		},
+	};
+}
 
 /** Every byte the release journal and artifact store hold, as text. */
 function journalText(home: string): string {
@@ -523,6 +564,58 @@ describe.skipIf(!built)(
 			expect(world.paths("PUT")).toEqual([]);
 		});
 
+		it("Pages promotion drives logical cd-realize scopes through workflow credentials", async () => {
+			const resolvedScopes: string[] = [];
+			const pagesCamp = camps.find(
+				(camp) => camp.logicalId === "hobo-release/pages-candidate",
+			);
+			expect(pagesCamp).toBeDefined();
+			const workflow = releaseWorkflowCredentials({
+				GITHUB_REPOSITORY: `${OWNER}/${REPO}`,
+				GITHUB_TOKEN: fx.TOKEN,
+			});
+			const credentials: ReleaseCredentials = {
+				async resolve(ref, scope) {
+					resolvedScopes.push(scope);
+					if (!releaseWorkflowGithubAppScopeAllowed(scope))
+						throw new ReleaseFreightBlockedError(
+							"scope-not-allowed",
+							ref,
+							scope,
+						);
+					return workflow.resolve(ref, scope);
+				},
+			};
+			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+			const github: HttpTransport = async (request) => {
+				const response = await world.transport(request);
+				if (request.method !== "GET") world.finishBuild("built");
+				return response;
+			};
+			const dist = mkdtempSync(join(tmpdir(), "hobo-site-dist-scope-"));
+			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+			writeFileSync(join(dist, ".nojekyll"), "");
+			const home = mkdtempSync(join(tmpdir(), "hobo-release-pages-scope-"));
+			await qualifySiteRelease({
+				dist,
+				home,
+				env,
+				seams: {
+					...seams(withProbes(github, []), 700, fx.TOKEN),
+					credentials,
+				},
+			});
+			expect(resolvedScopes.length).toBeGreaterThan(0);
+			expect(resolvedScopes).toContain(
+				releaseCampRealizeScope(pagesCamp ?? camps[0]!),
+			);
+			expect(
+				resolvedScopes.some(
+					(scope) => scope === `cd-realize:${pagesCamp!.campId}`,
+				),
+			).toBe(false);
+		});
+
 		it("Pages: candidate publishes the tree to gh-pages as `deploy: <sha>`, stable re-observes it", async () => {
 			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
 			const github: HttpTransport = async (request) => {
@@ -538,8 +631,8 @@ describe.skipIf(!built)(
 			await qualifySiteRelease({
 				dist,
 				home,
-				env: { ...env, GITHUB_TOKEN: fx.TOKEN },
-				seams: seams(withProbes(github, [], world), 700),
+				env,
+				seams: seams(withProbes(github, []), 700, fx.TOKEN),
 			});
 			const head = world.commits.get(world.head("gh-pages"));
 			expect(head?.message).toBe(`deploy: ${COMMIT}`);
@@ -556,6 +649,152 @@ describe.skipIf(!built)(
 					.filter((r) => r.method === "POST" && r.url.endsWith("/git/commits")),
 			).toHaveLength(1);
 			expect(journalText(home)).not.toContain(fx.TOKEN);
+		});
+
+		it("Pages: candidate records one gh-pages commit, and stable promotes that Freight without another", async () => {
+			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+			const github: HttpTransport = async (request) => {
+				const response = await world.transport(request);
+				if (request.method !== "GET") world.finishBuild("built");
+				return response;
+			};
+			const dist = mkdtempSync(join(tmpdir(), "hobo-site-dist-split-"));
+			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+			writeFileSync(join(dist, ".nojekyll"), "");
+			const home = mkdtempSync(join(tmpdir(), "hobo-release-pages-split-"));
+			const releaseSeams = seams(withProbes(github, []), 700, fx.TOKEN);
+			await qualifySiteCandidate({
+				dist,
+				home,
+				env,
+				seams: releaseSeams,
+			});
+			const afterCandidate = JSON.parse(
+				readFileSync(releaseReportPath(home, "pages"), "utf8"),
+			);
+			expect(afterCandidate.channels.candidate.outcome).toBe("qualified");
+			expect(afterCandidate.channels.stable).toBeUndefined();
+			const commits = () =>
+				world
+					.mutations()
+					.filter((r) => r.method === "POST" && r.url.endsWith("/git/commits"));
+			expect(commits()).toHaveLength(1);
+			expect(world.commits.get(world.head("gh-pages"))?.message).toBe(
+				`deploy: ${COMMIT}`,
+			);
+			await promoteSiteStable({ home, env, seams: releaseSeams });
+			const afterStable = JSON.parse(
+				readFileSync(releaseReportPath(home, "pages"), "utf8"),
+			);
+			expect(afterStable.freightId).toBe(afterCandidate.freightId);
+			expect(afterStable.channels.stable.outcome).toBe("qualified");
+			expect(commits()).toHaveLength(1);
+			expect(journalText(home)).not.toContain(fx.TOKEN);
+		});
+
+		it.each([
+			["workflow", false],
+			["injected", true],
+		])("Pages: in-flight builds do not restart with %s credentials", async (_mode, injected) => {
+			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+			const seen: TransportRequest[] = [];
+			const statuses: string[] = [];
+			let reads = 0;
+			const github: HttpTransport = async (request) => {
+				if (
+					request.method === "GET" &&
+					request.url.endsWith("/pages/builds/latest")
+				) {
+					const build = world.builds.at(-1);
+					if (build) {
+						reads++;
+						build.status =
+							reads <= 3 ? "queued" : reads <= 6 ? "building" : "built";
+						statuses.push(build.status);
+					}
+				}
+				return world.transport(request);
+			};
+			const dist = mkdtempSync(join(tmpdir(), "hobo-pages-in-flight-"));
+			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+			const home = mkdtempSync(join(tmpdir(), "hobo-pages-workflow-token-"));
+			const sharedSeams = {
+				http: withProbes(github, seen),
+				now: clock(),
+				drive: { passes: 700, intervalMs: 0 },
+			};
+			const releaseSeams = injected
+				? { ...sharedSeams, credentials: githubAppInstallationToken(fx.TOKEN) }
+				: sharedSeams;
+			await qualifySiteRelease({
+				dist,
+				home,
+				env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+				seams: releaseSeams,
+			});
+			expect(statuses).toContain("queued");
+			expect(statuses).toContain("building");
+			expect(statuses).toContain("built");
+			expect(
+				world
+					.mutations()
+					.filter(
+						(request) =>
+							request.method === "POST" &&
+							request.url.endsWith("/pages/builds"),
+					),
+			).toHaveLength(0);
+			const builds = seen.filter(
+				(request) =>
+					request.method === "GET" &&
+					request.url.endsWith("/pages/builds/latest"),
+			);
+			expect(builds.length).toBeGreaterThan(6);
+			expect(
+				builds.every(
+					(request) => request.headers.authorization === `Bearer ${fx.TOKEN}`,
+				),
+			).toBe(true);
+			const report = JSON.parse(
+				readFileSync(releaseReportPath(home, "pages"), "utf8"),
+			);
+			expect(report.channels.candidate.outcome).toBe("qualified");
+			expect(report.channels.stable.outcome).toBe("qualified");
+			expect(journalText(home)).not.toContain(fx.TOKEN);
+		});
+
+		it("Pages: workflow credentials authenticate the release probe", async () => {
+			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+			const seen: TransportRequest[] = [];
+			const github: HttpTransport = async (request) => {
+				const response = await world.transport(request);
+				if (request.method !== "GET") world.finishBuild("built");
+				return response;
+			};
+			const dist = mkdtempSync(join(tmpdir(), "hobo-site-dist-"));
+			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+			const home = mkdtempSync(join(tmpdir(), "hobo-release-pages-"));
+			await qualifySiteRelease({
+				dist,
+				home,
+				env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+				seams: {
+					http: withProbes(github, seen, world),
+					now: clock(),
+					drive: { passes: 700, intervalMs: 0 },
+				},
+			});
+			const probes = seen.filter(
+				(request) =>
+					request.headers["user-agent"] === "hobo-cd-probe" &&
+					request.url.endsWith("/pages/builds/latest"),
+			);
+			expect(probes.length).toBeGreaterThan(0);
+			expect(
+				probes.every(
+					(request) => request.headers.authorization === `Bearer ${fx.TOKEN}`,
+				),
+			).toBe(true);
 		});
 
 		it("Pages: 8-minute delayed build still qualifies", async () => {
@@ -594,11 +833,12 @@ describe.skipIf(!built)(
 			await qualifySiteRelease({
 				dist,
 				home,
-				env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+				env,
 				seams: {
-					http: withProbes(github, [], world),
+					http: withProbes(github, []),
 					now,
 					drive: { ...releaseDriveFor("pages"), intervalMs: 0 },
+					credentials: githubAppInstallationToken(fx.TOKEN),
 				},
 			});
 			expect(buildDelayMs).toBeGreaterThan(480_000);
@@ -618,11 +858,12 @@ describe.skipIf(!built)(
 				qualifySiteRelease({
 					dist,
 					home,
-					env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+					env,
 					seams: {
-						http: withProbes(world.transport, [], world),
+						http: withProbes(world.transport, []),
 						now: clock(60_000),
 						drive: { ...releaseDriveFor("pages"), intervalMs: 0 },
+						credentials: githubAppInstallationToken(fx.TOKEN),
 					},
 				}),
 			).rejects.toThrow(/blocked/u);
@@ -655,11 +896,12 @@ describe.skipIf(!built)(
 				qualifySiteRelease({
 					dist,
 					home,
-					env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+					env,
 					seams: {
-						http: withProbes(github, [], world),
+						http: withProbes(github, []),
 						now: clock(60_000),
 						drive: { ...releaseDriveFor("pages"), intervalMs: 0 },
+						credentials: githubAppInstallationToken(fx.TOKEN),
 					},
 				}),
 			).rejects.toThrow(/blocked/u);
@@ -667,13 +909,29 @@ describe.skipIf(!built)(
 				readFileSync(releaseReportPath(home, "pages"), "utf8"),
 			);
 			expect(report.channels.candidate.outcome).toBe("blocked");
+			expect(
+				world
+					.mutations()
+					.filter(
+						(request) =>
+							request.method === "POST" &&
+							request.url.endsWith("/pages/builds"),
+					),
+			).toHaveLength(0);
 		});
 
-		it("npm: candidate publishes the tarball with its signed Sigstore bundle through token auth, stable observes anonymously", async () => {
+		it("npm: scoped OIDC candidate publishes the signed tarball and stable observes anonymously", async () => {
 			const { npm, signer, sigstore } = fx;
-			const world = npm.registryWorld({ publicReads: true });
+			const world = npm.registryWorld({
+				publicReads: true,
+				bearer: npm.PUBLISH_TOKEN,
+				idToken: npm.ID_TOKEN,
+			});
 			const seen: TransportRequest[] = [];
-			const fixtures = seams(withProbes(world.transport, seen));
+			const fixtures = {
+				...seams(withProbes(world.transport, seen)),
+				credentials: npmOidcToken(npm.ID_TOKEN),
+			};
 			const build = signer.githubActionsBuild({
 				GITHUB_SERVER_URL: "https://github.com",
 				GITHUB_REPOSITORY: `${OWNER}/${REPO}`,
@@ -702,7 +960,7 @@ describe.skipIf(!built)(
 			const { verdict } = await qualifyReleaseCandidate({
 				home,
 				family: "npm",
-				env: { ...env, NPM_TOKEN: npm.TOKEN },
+				env,
 				seams: fixtures,
 				stored: [
 					{
@@ -728,7 +986,23 @@ describe.skipIf(!built)(
 			const put = world.requests.find(
 				(r) => r.method === "PUT" && r.body?.includes("_attachments"),
 			);
-			expect(put?.headers.authorization).toBe(`Bearer ${npm.TOKEN}`);
+			expect(put?.headers.authorization).toBe(`Bearer ${npm.PUBLISH_TOKEN}`);
+			const exchange = world.requests.find(
+				(r) => r.method === "POST" && r.url.includes("/oidc/token/exchange/"),
+			);
+			expect(new URL(exchange?.url ?? "").pathname).toBe(
+				`/-/npm/v1/oidc/token/exchange/package/${npm.NAME.replace("/", "%2f")}`,
+			);
+			expect(exchange?.headers.authorization).toBe(`Bearer ${npm.ID_TOKEN}`);
+			expect(published?.versions?.["1.2.3"]?.dist.integrity).toBe(
+				`sha512-${createHash("sha512").update(npm.TARBALL).digest("base64")}`,
+			);
+			const putIndex = world.requests.indexOf(put!);
+			expect(
+				world.requests
+					.slice(putIndex + 1)
+					.some((r) => r.method === "GET" && r.url.includes("?write=true")),
+			).toBe(true);
 			const attachments = JSON.parse(put?.body ?? "{}")._attachments;
 			expect(attachments[`${npm.NAME}-1.2.3.sigstore`]?.data).toBe(
 				new TextDecoder().decode(signed.bundle),
@@ -749,7 +1023,8 @@ describe.skipIf(!built)(
 			expect(
 				stableReads.every((r) => r.headers.authorization === undefined),
 			).toBe(true);
-			expect(journalText(home)).not.toContain(npm.TOKEN);
+			expect(journalText(home)).not.toContain(npm.PUBLISH_TOKEN);
+			expect(journalText(home)).not.toContain(npm.ID_TOKEN);
 		});
 
 		it("npm: a tarball without its Sigstore bundle blocks; nothing reaches the registry and nothing else publishes", async () => {
@@ -763,8 +1038,11 @@ describe.skipIf(!built)(
 				qualifyReleaseCandidate({
 					home,
 					family: "npm",
-					env: { ...env, NPM_TOKEN: "npm_fixtureToken" },
-					seams: seams(http),
+					env,
+					seams: {
+						...seams(http),
+						credentials: npmOidcToken("eyJ.a.b"),
+					},
 					stored: [
 						{
 							name: `@hobo-labs/core@${VERSION}`,

@@ -367,7 +367,7 @@ or built candidate is tagged `hobo-ci-deps:local` only after the real mounted-jo
 contract passes, then passed to keep-2 GC. `HOBO_CI_DEPS_IMAGE=` disables both
 selection and this ensure loop.
 
-GHCR publication is deliberately outside HoBo CI. `ci-deps-publish.yml` starts after a successful main fabric run (or manually), recomputes the key at that run's commit, and skips unless the keyed local image or a matching `:local` is present. It also skips an existing remote manifest. Only a genuine miss is tagged and pushed, with a five-minute workflow budget and a 240-second command timeout. A stalled registry therefore fails or cancels only the publisher; it cannot make the fabric run red. When the publisher must rebuild, `build-deps.sh` runs `scripts/ci/ensure-ci-worker-image.mts` if the checkout's computed `hobo-ci-worker:<version>` is missing in the job's Docker context (GHCR pull or bounded `build.sh` with a cached Playwright zip), instead of failing immediately when `:local` lacks a versioned tag. Release trains refuse `build.sh` when the GHCR worker is missing (see finding 91); the runner base installs headless-shell from `HOBO_CI_PLAYWRIGHT_CACHE` / staged `playwright-cache`, not unbounded CDN retries inside the Dockerfile.
+GHCR publication is deliberately outside HoBo CI. `ci-deps-publish.yml` starts after a successful main fabric run (or manually), recomputes the key at that run's commit, and skips unless the keyed local image or a matching `:local` is present. It also skips an existing remote manifest. Only a genuine miss is tagged and pushed, with a five-minute workflow budget and a 240-second command timeout. A stalled registry therefore fails or cancels only the publisher; it cannot make the fabric run red. When the publisher must rebuild and a local worker can sample Docker headroom, `build-deps.sh` resolves the remote `ghcr.io` worker manifest to an immutable digest and uses it as `TOOLCHAIN_IMAGE`, so BuildKit fetches only needed layers inside the 20-minute job cap. Otherwise it runs `scripts/ci/ensure-ci-worker-image.mts` (GHCR pull or bounded `build.sh`). The deps workflow's worker job treats a readable manifest as published without a cold pull; an absent or unreadable manifest is followed by a pull, and only explicit missing results from both probes permit a rebuild. Release trains refuse `build.sh` when the GHCR worker is missing (see finding 91); the runner base installs headless-shell from `HOBO_CI_PLAYWRIGHT_CACHE` / staged `playwright-cache`, not unbounded CDN retries inside the Dockerfile.
 
 Look for `hobo_ci_deps_image_ensure_started` with the selected key before local,
 registry, or build work, then `hobo_ci_deps_image_ensure` with
@@ -412,20 +412,100 @@ every box job, ARC pod and GitHub-hosted runner can replay what another already
 built. It is separate from the relay and optional; nothing uses it until
 `.hobo/ci.json` names the server's URL in `turboCache.api` (committed
 configuration, read by `.github/actions/turbo-cache` from the checkout; no
-repository variable carries it), and the repository has the variable
-`TURBO_TEAM` (any slug) and the secret `TURBO_TOKEN` (the token below).
+repository variable carries it).
+
+The server holds no shared secret. It runs in `AUTH_MODE=jwt` and accepts only
+GitHub Actions OIDC tokens: it verifies the signature against
+`https://token.actions.githubusercontent.com/.well-known/jwks`, the issuer
+`https://token.actions.githubusercontent.com`, the audience, the `repository`
+claim (read and write) and, for each team the request names, the
+`repository_owner` claim.
 
 ```sh
 docker compose --env-file /abs/path/to/turbo-cache.env \
   -f packages/ci-gh-actions/deploy/turbo-cache/compose.yml up -d
 ```
 
-The env file sets `HOBO_CI_TURBO_CACHE_TOKEN`, and optionally
+The env file sets `HOBO_CI_TURBO_CACHE_AUDIENCE` (exactly the committed
+`turboCache.api` value) and `HOBO_CI_TURBO_CACHE_REPOSITORY` (the `owner/name`
+of the repository whose jobs use the cache), and optionally
 `HOBO_CI_TURBO_CACHE_BIND` (default `127.0.0.1`), `HOBO_CI_TURBO_CACHE_PORT`
-(default `3000`) and `HOBO_CI_TURBO_CACHE_VOLUME`. Keep it outside the checkout.
+(default `3000`) and `HOBO_CI_TURBO_CACHE_VOLUME`. None of them is a secret.
 To serve ARC pods or another box, bind the private address they reach this host
-on; do not expose it publicly without TLS in front. Fork pull requests receive
-no token, so they neither read nor write the cache.
+on; do not expose it publicly without TLS in front. The server must reach
+`token.actions.githubusercontent.com` to fetch GitHub's signing keys.
+
+On the CI side, commit `"turboCache": { "api": "<server URL>", "auth": "oidc" }`.
+In a job that has `permissions: id-token: write`, the action requests an id
+token whose audience is that URL and exports it as `TURBO_TOKEN`, with the
+repository owner as `TURBO_TEAM`; the workflow's `turbo-token` input is
+ignored. GitHub mints no id token for a pull request from a fork or for a job
+without that permission, so those jobs keep the `actions/cache` fallback
+without an error. `auth` defaults to `token`, which sends the `turbo-token`
+input to the server or to Vercel's cache as before.
+
+## ARC runner node caches
+
+An ARC runner pod (`hobo-trunk-runner-*`, `hobo-runner-*`) starts with an empty
+pnpm store and an empty Docker engine, so every job downloaded every package
+and image again over the node's slow link ([finding 160](../../../docs/ci/findings/0160-arc-pods-installed-from-a-cold-store-every-job.md)).
+`hobo ci fleet caches` gives the scale sets node-local caches that outlive the
+pod:
+
+```sh
+hobo ci fleet caches --plan
+hobo ci fleet caches --apply --prewarm "$(git rev-parse origin/main)"
+hobo ci fleet caches --status
+```
+
+An agent runs the same verb through HoBo MCP: the `ci` tool with
+`args: ["fleet", "caches", "--apply", "--prewarm", "<sha>"]` and the project
+directory as `cwd`. Nobody runs kubectl against the cluster for this.
+
+It reads the `hostinger-arc` kubernetes pool in `.hobo/ci.json` for the
+namespace (`arc-runners`) and, by default, acts on every
+`AutoscalingRunnerSet` there (`hobo-trunk` and `hobo-runner`; `--scale-set`
+narrows it, `--namespace` overrides it). It reaches the cluster's API server
+with the kubeconfig the owner keeps in their store as
+`HOSTINGER_ARC_KUBECONFIG` (the pool's `connectionRef`, upper-cased, with
+`_KUBECONFIG`), resolved through the owner's store session; without it the
+verb refuses with `HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE` before any network
+call. The kubeconfig must carry the server, `certificate-authority-data` and
+a `token` or inline client certificate data; file paths, exec plugins and
+skipped TLS verification are refused. The identity needs `get`, `list` and
+`patch` on `autoscalingrunnersets.actions.github.com` and `create` and `list`
+on `jobs.batch` in that namespace, and nothing else.
+
+`--plan` (the default) prints the idempotent JSON patch that mounts `/var/lib/hobo-ci/pnpm-store` at `/pnpm-store` and
+`/var/lib/hobo-ci/images` at `/var/cache/hobo-ci/images` (hostPath,
+`DirectoryOrCreate`, owned by UID 1000 through the `hobo-cache-owner` init
+container), and sets `HOBO_CI_PNPM_STORE_DIR` and `HOBO_CI_IMAGE_CACHE_DIR` on
+the runner container; `--apply` sends it, guarded by the object's
+`resourceVersion`, and changes nothing on a scale set that already has the
+caches. `--prewarm <sha>` also creates a Job (`<scale set>-store-prewarm-<sha
+prefix>`) that runs `pnpm fetch --frozen-lockfile` for the whole workspace's
+lockfile at that commit into the node store, so the first job on the node is
+warm too; a second run for the same commit finds the Job already there.
+`--status` reports, for each scale set, whether the caches are mounted and
+whether its newest prewarm Job succeeded, failed or is still running;
+`--json` carries the record as `data.fleetCaches`. Run `--apply` again after
+a `helm upgrade` of a scale set, which replaces the pod template.
+
+After that, each push to main that changes `pnpm-lock.yaml` runs
+`.github/workflows/runner-cache-prewarm.yml` on the trunk label. Its one job
+runs `scripts/ci/prewarm-runner-store.mts`, which `pnpm fetch`es that lockfile
+into the shared store of whichever runner takes it: the box worker's
+host-mounted store or the ARC node's `HOBO_CI_PNPM_STORE_DIR`. A runner with
+neither fetches nothing and succeeds. It needs no cluster credential and no
+secret, so it warms only the node the job lands on; `--prewarm <sha>` still
+reaches every node of a scale set.
+
+Inside the pod, `scripts/ci/pnpm-install.mts` installs into the store named by
+`HOBO_CI_PNPM_STORE_DIR` when it is writable, `.github/actions/turbo-cache`
+keeps the Turbo local cache in `hobo-turbo-cache` inside it, and
+`scripts/ci/data-live-servers.mts up` loads the digest-pinned PostgreSQL and
+MongoDB images from `HOBO_CI_IMAGE_CACHE_DIR` (`<digest>.tar`), saving them
+there after the first pull.
 
 ## Backup, restore and stop
 

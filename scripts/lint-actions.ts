@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { COVERED_JOBS } from "./ci/attestation.mts";
+import { evaluateExpression } from "./ci/attested-jobs.mts";
 import { verifyPinnedActionSha } from "./lib/verify-action-pins.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..");
@@ -13,9 +14,18 @@ const yamlModulePath = requireFromRepo.resolve("yaml", {
 	paths: [join(lintActionsRepoRoot, "packages/ci-gh-actions")],
 });
 const yamlMod = await import(yamlModulePath);
-const { parseDocument } = yamlMod;
+const { parseDocument, isScalar, isMap, isSeq, isPair, isNode } = yamlMod;
 if (parseDocument === undefined) {
 	throw new Error("yaml package missing parseDocument");
+}
+type YamlAstNode = Readonly<{
+	range?: readonly [number, number, number] | null;
+	value?: unknown;
+}>;
+
+function isYamlStringKey(key: YamlAstNode | string): key is string {
+	const coerced = `${key}`;
+	return coerced === key;
 }
 
 export type LintActionsResult = Readonly<{
@@ -31,14 +41,15 @@ const activeCiFiles = new Set([
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
-	"fleet-enrollment.yml",
 	"pricing-ci.yml",
-	// The hosted CI relay's deploy on main (ADR-0179 phase 6).
 	"relay-deploy.yml",
 	"release-hobo.yml",
 	"release-hobo-pr.yml",
 	"release-pricing.yml",
 	"release-ts-autocode.yml",
+	"fleet-integration.yml",
+	"fleet-enrollment.yml",
+	"runner-cache-prewarm.yml",
 ]);
 /**
  * The probe: one job per self-hosted label, there only to be picked up, so the
@@ -51,6 +62,8 @@ const PROBE_RUNS_ON = new Set(["hobo", "hobo-trunk", "hobo-local-host"]);
  * `ci-health`, that runs the monitor and nothing on the fleet it watches.
  */
 const healthFile = "ci-health.yml";
+const supersessionFile = "pr-supersession.yml";
+const queueReaperFile = "merge-queue-reaper.yml";
 /** A manually dispatched, read-only identity observation on a hosted runner. */
 const hostingEvidenceFile = "hosting-evidence.yml";
 /** A manually dispatched, scoped Vercel credential observation. */
@@ -61,16 +74,23 @@ const appCredentialsFile = "app-credentials.yml";
  * it reads public action repositories only and runs no repository code.
  */
 const actionsLockFile = "actions-lock.yml";
+const providerLedgerFile = "provider-ledger.yml";
 const allowedEnabled = new Set([
 	acceptanceFile,
+	providerLedgerFile,
 	appCredentialsFile,
 	actionsLockFile,
 	probeFile,
 	healthFile,
+	supersessionFile,
+	queueReaperFile,
 	hostingEvidenceFile,
 	vercelEvidenceFile,
 	...activeCiFiles,
 ]);
+
+export const PROBE_READY_IF =
+	"(github.event_name == 'pull_request_target' && github.event.pull_request.draft == false) || (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request') || github.event_name == 'workflow_dispatch'";
 
 /**
  * The probe's one GitHub-hosted job: it reads whether a local box is enrolled
@@ -79,6 +99,7 @@ const allowedEnabled = new Set([
  */
 const PROBE_GATE_JOB = `  local-box-enrolled:
     name: local box enrolled
+    if: ${PROBE_READY_IF}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -88,6 +109,7 @@ const PROBE_GATE_JOB = `  local-box-enrolled:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: \${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -114,8 +136,23 @@ const PROBE_LOCAL_GATE = [
 function lintProbeWorkflow(errors: string[], text: string): void {
 	const lines = text.split("\n");
 	const jobsIndex = lines.indexOf("jobs:");
+	const eventControlled = /^  (?:workflow_run|pull_request_target):/m.test(
+		text,
+	);
+	if (eventControlled) {
+		const expected = `  workflow_run:
+    workflows: ["HoBo CI Fabric"]
+    types: [requested]
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]`;
+		if (!text.includes(expected))
+			errors.push(
+				`${probeFile}: probe triggers must cover ready PRs and non-PR CI runs`,
+			);
+	}
 	const starts = lines.flatMap((line, index) =>
-		index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
 	);
 	if (jobsIndex === -1 || starts.length === 0)
 		errors.push(`${probeFile}: the probe needs its jobs`);
@@ -125,6 +162,14 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 		while (block.length > 0 && block.at(-1)?.trim() === "") block.pop();
 		while (block.length > 0 && block.at(-1)?.trim().startsWith("#"))
 			block.pop();
+		if (
+			eventControlled &&
+			lines[start] !== "  local-box:" &&
+			!block.includes(`    if: ${PROBE_READY_IF}`)
+		)
+			errors.push(
+				`${probeFile}:${start + 1}: probe jobs must skip draft PR events`,
+			);
 		if (lines[start] === "  local-box-enrolled:") {
 			if (block.join("\n") !== PROBE_GATE_JOB)
 				errors.push(
@@ -160,17 +205,114 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 		errors.push(`${probeFile}: the probe must hold no permissions`);
 }
 
-/** The health monitor's workflow holds its one hosted job and nothing else. */
+const PROVIDER_LEDGER_RUN =
+	"run: node --no-warnings scripts/ci/provider-ledger.mts";
+const PROVIDER_PROBE_RUNS_ON = "${{ matrix.label }}";
+
+function lintProviderLedgerWorkflow(errors: string[], text: string): void {
+	const lines = text.split("\n");
+	const jobsIndex = lines.indexOf("jobs:");
+	const starts = lines.flatMap((line, index) =>
+		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+	);
+	if (!/^permissions: \{\}$/m.test(text))
+		errors.push(`${providerLedgerFile}: the workflow must hold no permissions`);
+	const names = starts.map((start) => lines[start]);
+	if (names.join(",") !== "  ledger:,  probe:")
+		errors.push(
+			`${providerLedgerFile}: the workflow runs exactly a ledger job and a probe job`,
+		);
+	for (const [position, start] of starts.entries()) {
+		const block = lines.slice(start, starts[position + 1] ?? lines.length);
+		const trimmed = block.map((line) => line.trim());
+		const runsOn = block
+			.map((line) => line.match(/^\s*runs-on:\s*(.*?)\s*$/)?.[1])
+			.find((value) => value !== undefined);
+		const runs = trimmed.flatMap((line) => {
+			const run = /^-?\s*run:\s*(.*)$/.exec(line)?.[1];
+			return run === undefined ? [] : [run];
+		});
+		if (lines[start] === "  ledger:") {
+			const from = block.indexOf("    permissions:") + 1;
+			const permissions = block
+				.slice(from)
+				.slice(
+					0,
+					Math.max(
+						0,
+						block.slice(from).findIndex((line) => !line.startsWith("      ")),
+					),
+				)
+				.map((line) => line.trim());
+			if (
+				runsOn !== HOSTED_RUNS_ON ||
+				!trimmed.includes(PROVIDER_LEDGER_RUN) ||
+				runs.length !== 1 ||
+				permissions.join(",") !== "actions: read,contents: write"
+			)
+				errors.push(
+					`${providerLedgerFile}:${start + 1}: the ledger job runs only scripts/ci/provider-ledger.mts on ${HOSTED_RUNS_ON} with actions: read and contents: write`,
+				);
+			continue;
+		}
+		if (
+			runsOn !== PROVIDER_PROBE_RUNS_ON ||
+			!trimmed.includes("needs: ledger") ||
+			!trimmed.includes("permissions: {}") ||
+			trimmed.some((line) => /^-?\s*uses:/.test(line)) ||
+			runs.some((run) => run !== '"true"')
+		)
+			errors.push(
+				`${providerLedgerFile}:${start + 1}: the probe job asks for each ledger label, holds no permissions and does nothing (run: "true")`,
+			);
+	}
+}
+
+const ROUTING_SLIP_PROBE_JOB = `  routing-slip-probe:
+    name: Routing slip transport
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: routing-slip-probe
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/routing-slip-probe.mts
+            scripts/ci/runner-routing.mts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Write, read back and delete refs/hobo/routing-slip-probe
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/ci/routing-slip-probe.mts --write`;
+
 function lintHealthWorkflow(errors: string[], text: string): void {
 	const lines = text.split("\n");
 	const jobsIndex = lines.indexOf("jobs:");
 	const starts = lines.flatMap((line, index) =>
-		index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
 	);
 	if (jobsIndex === -1 || starts.length === 0)
 		errors.push(`${healthFile}: the health monitor needs its ci-health job`);
 	for (const [position, start] of starts.entries()) {
 		const block = lines.slice(start, starts[position + 1] ?? lines.length);
+		if (lines[start] === "  routing-slip-probe:") {
+			const pinned = [...block];
+			while (pinned.length > 0 && pinned.at(-1)?.trim() === "") pinned.pop();
+			if (pinned.join("\n") !== ROUTING_SLIP_PROBE_JOB)
+				errors.push(
+					`${healthFile}:${start + 1}: the routing slip probe must run scripts/ci/routing-slip-probe.mts --write with its own token and contents: write, and nothing else`,
+				);
+			continue;
+		}
 		const runsOn = block
 			.map((line) => line.match(/^\s*runs-on:\s*(.*?)\s*$/)?.[1])
 			.find((value) => value !== undefined);
@@ -184,6 +326,12 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 /** The one runner choice besides `hobo`: trunk events ask for the box's trunk label. */
 const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
+
+const MERGE_GROUP_SCRIPTS_RUNS_ON =
+	"${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
+
+const MERGE_GROUP_PAGES_RUNS_ON =
+	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
 
 const ROUTED_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
@@ -207,23 +355,16 @@ const SHARD_RUNS_ON =
  * `runnerRouting` in `.hobo/ci.json`.
  */
 const ROUTING_VARIABLE = /vars\.HOBO_CI_/;
-/** ADR-0181's routing list, exhaustively, with the retired fleet channels. */
 export const ROUTING_NAMES: readonly string[] = [
 	"HOBO_CI_ROUTE",
 	"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
 	"HOBO_CI_ROUTE_MAX_QUEUED",
 	"HOBO_CI_TRUNK_RUNNER",
-	"HOBO_CI_LOCAL_RUNNER",
 	"HOBO_CI_INCLUDE_OWN_RUN",
 	"HOBO_CI_ATTESTED",
-	"HOBO_CI_FLEET_ROUTES",
-	"HOBO_CI_FLEET_STATE",
-	"HOBO_CI_FLEET_CAPACITY",
-	"HOBO_CI_FLEET_VERDICT_[A-Z0-9_]+",
-	"HOBO_CI_FLEET_REPORTER_ID",
-	"HOBO_CI_FLEET_EXTERNAL_POOLS_JSON",
-	"HOBO_CI_FLEET_REPORTERS_JSON",
-	"HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB",
+	"HOBO_CI_FLEET_[A-Z0-9_]+",
+	"HOBO_CI_LOCAL_[A-Z0-9_]+",
+	"HOBO_CI_(?:NATS|MESH)_[A-Z0-9_]+",
 	"HOBO_CI_NODE_CPU_PERCENT",
 	"HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS",
 	"HOBO_CI_WORKER_SLOTS",
@@ -336,9 +477,10 @@ function isAlwaysHostedJob(
 	block: readonly string[],
 	runsOn: string | undefined,
 ): boolean {
-	if (/^  route:$/.test(jobLine)) {
+	const gateRunsOn = runsOn === HOSTED_RUNS_ON;
+	if (/^ {2}route:$/.test(jobLine)) {
 		return (
-			runsOn === HOSTED_RUNS_ON &&
+			gateRunsOn &&
 			block.some(
 				(line) =>
 					line.trim() === "uses: ./.github/actions/route-runner" ||
@@ -347,11 +489,28 @@ function isAlwaysHostedJob(
 			)
 		);
 	}
-	if (runsOn !== HOSTED_RUNS_ON) return false;
+	if (!gateRunsOn) return false;
 	// The health monitor reads the fleet's record, so it cannot wait on the fleet.
-	if (/^  ci-health:$/.test(jobLine))
-		return block.some((line) =>
-			/^\s*-?\s*run: node scripts\/ci\/ci-health\.mts$/.test(line),
+	if (/^ {2}ci-health:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/ci-health\.mts$/.test(line),
+			)
+		);
+	if (/^ {2}reaper:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/merge-queue-reaper\.mts$/.test(line),
+			)
+		);
+	if (/^ {2}supersession:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/pr-supersession\.mts$/.test(line),
+			)
 		);
 	const stepsAt = block.findIndex((line) => line === "    steps:");
 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
@@ -436,13 +595,13 @@ function lintAttestedSkips(
 	block: readonly string[],
 	line: number,
 ): void {
-	const jobId = /^  ([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
+	const jobId = /^ {2}([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
 	const stepsAt = block.findIndex((entry) => entry === "    steps:");
 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
 	const body = stepsAt === -1 ? [] : block.slice(stepsAt);
 	if (jobId === "route") {
 		const declares = header.some((entry) =>
-			/^      attested(-jobs)?:/.test(entry),
+			/^ {6}attested(-jobs)?:/.test(entry),
 		);
 		if (!declares) return;
 		for (const needed of ATTESTATION_VERIFIER_FILES)
@@ -548,11 +707,12 @@ function isNpmOidcHostedReleaseJob(
 	jobLine: string,
 	runsOn: string | undefined,
 ): boolean {
-	const jobId = /^  ([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
+	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
-		file === "release-hobo.yml" &&
-		(jobId === "release-npm" || jobId === "release-hobo-cli") &&
-		runsOn === "ubuntu-24.04"
+		runsOn === "ubuntu-24.04" &&
+		((file === "release-hobo.yml" &&
+			(jobId === "release-npm" || jobId === "release-hobo-cli")) ||
+			(file === "release-pricing.yml" && jobId === "pricing-release-publish"))
 	);
 }
 
@@ -561,7 +721,7 @@ function isHostedReleaseIntegrationJob(
 	jobLine: string,
 	runsOn: string | undefined,
 ): boolean {
-	const jobId = /^  ([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
+	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
 		runsOn === "ubuntu-24.04" &&
 		((file === "release-hobo-pr.yml" && jobId === "release-integration") ||
@@ -582,12 +742,13 @@ const TRUNK_EVENTS = new Set([
 	"workflow_dispatch",
 	"merge_group",
 	"workflow_run",
+	"schedule",
 ]);
 
 function hasTrunkEvent(lines: readonly string[], jobsIndex: number): boolean {
 	return lines
 		.slice(0, jobsIndex)
-		.some((line) => TRUNK_EVENTS.has(/^  ([a-z_]+):/.exec(line)?.[1] ?? ""));
+		.some((line) => TRUNK_EVENTS.has(/^ {2}([a-z_]+):/.exec(line)?.[1] ?? ""));
 }
 
 function isPullRequestOnlyJob(
@@ -595,9 +756,20 @@ function isPullRequestOnlyJob(
 	workflowHasTrunkEvent: boolean,
 ): boolean {
 	if (!workflowHasTrunkEvent) return true;
-	const condition = /^    if:([^\n]*(?:\n      [^\n]*)*)/m.exec(
+	const condition = /^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m.exec(
 		block.join("\n"),
 	)?.[1];
+	const expression = extractJobLevelIf(block);
+	if (
+		expression !== undefined &&
+		normalizeDraftIfExpression(expression) ===
+			normalizeDraftIfExpression(
+				ALLOWLISTED_ENTRY_JOB_DRAFT_IF.get(
+					"examples-e2e.yml:hello-bindle-fixture-quarantine",
+				) ?? "",
+			)
+	)
+		return true;
 	return (
 		condition !== undefined &&
 		/github\.event_name\s*==\s*['"]pull_request['"]/.test(condition) &&
@@ -670,6 +842,303 @@ function lintWorkflowYamlStrict(
 	}
 }
 
+export const REQUIRED_PULL_REQUEST_TYPES = [
+	"opened",
+	"synchronize",
+	"reopened",
+	"ready_for_review",
+	"converted_to_draft",
+] as const;
+
+export const ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES = new Map<
+	string,
+	readonly string[]
+>([["examples-e2e.yml", ["labeled"]]]);
+
+export const CANONICAL_ENTRY_JOB_DRAFT_IF =
+	"github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
+export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_ENTRY_JOB_DRAFT_IF}`;
+
+const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
+	[
+		"examples-e2e.yml:hello-bindle-fixture-quarantine",
+		"github.event_name == 'pull_request' && (github.event.pull_request.draft == false) && contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')",
+	],
+	[
+		"examples-e2e.yml:hello-bindle-fixture",
+		"(github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))",
+	],
+	...[
+		"hobo-ci.yml:pr-gate",
+		"release-hobo-pr.yml:release-integration-gate",
+		"release-hobo.yml:release-pr-gate",
+	].map((key): [string, string] => [
+		key,
+		"always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+	]),
+	[
+		"release-hobo.yml:release-integration-measure-gate",
+		"always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false",
+	],
+]);
+
+export function normalizeDraftIfExpression(expression: string): string {
+	return expression
+		.replaceAll('"pull_request"', "'pull_request'")
+		.replaceAll('"false"', "'false'")
+		.replaceAll(/\s+/g, " ")
+		.trim();
+}
+
+function expectedEntryJobDraftIf(file: string, jobId: string): string {
+	const allowlisted = ALLOWLISTED_ENTRY_JOB_DRAFT_IF.get(`${file}:${jobId}`);
+	return allowlisted ?? CANONICAL_ENTRY_JOB_DRAFT_IF;
+}
+
+function pullRequestOnNode(doc: ReturnType<typeof parseDocument>) {
+	const on = doc.get("on");
+	if (!on) return undefined;
+	if (on.has?.("pull_request")) return on.get("pull_request");
+	if (Array.isArray(on.items)) {
+		for (const entry of on.items) {
+			if (entry?.has?.("pull_request")) return entry.get("pull_request");
+		}
+	}
+	return undefined;
+}
+
+function workflowHasPullRequestTrigger(
+	doc: ReturnType<typeof parseDocument>,
+	text: string,
+): boolean {
+	const on = doc.get("on");
+	if (on === null || on === undefined) {
+		return /^\s*pull_request:/m.test(text);
+	}
+	if (on.value === "pull_request") return true;
+	if (on.has?.("pull_request")) return true;
+	if (Array.isArray(on.items)) {
+		for (const entry of on.items) {
+			if (entry?.value === "pull_request") return true;
+			if (entry?.has?.("pull_request")) return true;
+		}
+	}
+	return /^\s*pull_request:/m.test(text);
+}
+
+function pullRequestTypesFromNode(
+	pr: ReturnType<typeof pullRequestOnNode>,
+): string[] {
+	if (pr === undefined || pr === null) return [];
+	const typesNode = pr.get("types");
+	if (!typesNode?.items) return [];
+	return typesNode.items.map((item: { value: string }) => String(item.value));
+}
+
+function extractJobLevelIf(block: readonly string[]): string | undefined {
+	const stepsAt = block.findIndex((line) => line === "    steps:");
+	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
+	const ifAt = header.findIndex((line) => line.startsWith("    if:"));
+	if (ifAt === -1) return undefined;
+	const lines = [header[ifAt] ?? ""];
+	const first = lines[0] ?? "";
+	if (/^\s*if:\s*>-/.test(first)) {
+		for (let index = ifAt + 1; index < header.length; index += 1) {
+			const line = header[index] ?? "";
+			if (/^    [A-Za-z0-9_-]+:/.test(line)) break;
+			if (line.startsWith("      ")) lines.push(line);
+		}
+	}
+	const folded = lines
+		.map((line, index) => {
+			if (index === 0) {
+				return line
+					.replace(/^\s*if:\s*/, "")
+					.replace(/^>-\s*/, "")
+					.trim();
+			}
+			return line.trim();
+		})
+		.join(" ");
+	return folded
+		.replace(/^\$\{\{\s*/, "")
+		.replace(/\s*\}\}$/, "")
+		.replaceAll(/\s+/g, " ")
+		.trim();
+}
+
+export function jobLevelIfHasRequiredDraftGate(
+	file: string,
+	jobId: string,
+	block: readonly string[],
+): boolean {
+	const expression = extractJobLevelIf(block);
+	if (expression === undefined) return false;
+	const expected = expectedEntryJobDraftIf(file, jobId);
+	return (
+		normalizeDraftIfExpression(expression) ===
+		normalizeDraftIfExpression(expected)
+	);
+}
+
+export function draftGateEntryJobs(
+	file: string,
+	jobIds: readonly string[],
+): readonly string[] {
+	const aggregateJobs = jobIds.filter((id) =>
+		ALLOWLISTED_ENTRY_JOB_DRAFT_IF.has(`${file}:${id}`),
+	);
+	if (jobIds.includes("route")) return ["route", ...aggregateJobs];
+	if (file === "actions-lock.yml") return ["actions-lock"];
+	if (file === "release-hobo-pr.yml")
+		return ["release-integration", ...aggregateJobs];
+	if (
+		file === "dev-env-smoke.yml" ||
+		file === "examples-e2e.yml" ||
+		file === "fleet-enrollment.yml"
+	)
+		return jobIds;
+	return [];
+}
+
+function lintPullRequestDraftPolicy(
+	errors: string[],
+	file: string,
+	text: string,
+): void {
+	const doc = parseDocument(text);
+	if (!workflowHasPullRequestTrigger(doc, text)) return;
+
+	const pr = pullRequestOnNode(doc);
+	const types = pullRequestTypesFromNode(pr);
+	const effective =
+		types.length > 0 ? types : ["opened", "synchronize", "reopened"];
+	for (const required of REQUIRED_PULL_REQUEST_TYPES) {
+		if (!effective.includes(required)) {
+			errors.push(
+				`${file}: pull_request.types must include ${required} (have: ${effective.join(", ")})`,
+			);
+		}
+	}
+	if (types.length > 0) {
+		const canonical = [...REQUIRED_PULL_REQUEST_TYPES];
+		const allowed = new Set<string>([
+			...canonical,
+			...(ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES.get(file) ?? []),
+		]);
+		const extra = effective.filter((type) => !allowed.has(type));
+		const missing = canonical.filter((type) => !effective.includes(type));
+		if (extra.length > 0 || missing.length > 0) {
+			const allowedLabel = [
+				...canonical,
+				...(ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES.get(file) ?? []),
+			].join(", ");
+			errors.push(
+				`${file}: pull_request.types must match ${allowedLabel} (have: ${effective.join(", ")})`,
+			);
+		}
+	}
+
+	const lines = text.split(/\r?\n/);
+	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	if (jobsIndex === -1) return;
+	const jobIds = lines
+		.slice(jobsIndex + 1)
+		.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+		.map((line) => line.slice(2, -1));
+	const gateJobs = draftGateEntryJobs(file, jobIds);
+	if (gateJobs.length === 0) {
+		errors.push(
+			`${file}: pull_request workflow must gate draft runs on route or its entry job`,
+		);
+		return;
+	}
+	for (const jobId of gateJobs) {
+		const start = lines.findIndex(
+			(line, index) => index > jobsIndex && line === `  ${jobId}:`,
+		);
+		if (start === -1) continue;
+		const nextJob = lines.findIndex(
+			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+		);
+		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
+		if (!jobLevelIfHasRequiredDraftGate(file, jobId, block)) {
+			errors.push(
+				`${file}:${start + 1}: job ${jobId} must skip draft pull_request runs (job-level if must be ${expectedEntryJobDraftIf(file, jobId)})`,
+			);
+		}
+	}
+	for (const jobId of jobIds.filter((id) => !gateJobs.includes(id))) {
+		const start = lines.findIndex(
+			(line, index) => index > jobsIndex && line === `  ${jobId}:`,
+		);
+		const nextJob = lines.findIndex(
+			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+		);
+		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
+		const condition = extractJobLevelIf(block);
+		const hasNeeds = block.some((line) => /^    needs:\s*/.test(line));
+		if (
+			hasNeeds &&
+			!(
+				condition &&
+				/\b(?:always|cancelled|success|failure)\(\)/i.test(condition)
+			)
+		)
+			continue;
+		try {
+			const expression = (condition ?? "true").replaceAll(
+				/startsWith\(github\.ref,\s*'refs\/tags\/[^']*'\)/gi,
+				"false",
+			);
+			const labels = new Set([
+				"ci:run-draft-checks",
+				"hobo/e2e",
+				"hobo/e2e-quarantine",
+				...[
+					...expression.matchAll(
+						/github\.event\.label\.name\s*==\s*'([^']+)'/g,
+					),
+				].map((match) => match[1] ?? ""),
+			]);
+			const runsOnDraft = [
+				"opened",
+				"synchronize",
+				"reopened",
+				"labeled",
+				"unlabeled",
+				"edited",
+				"converted_to_draft",
+			].some((action) =>
+				[...labels].some((label) =>
+					evaluateExpression(expression, (path) => {
+						if (path === "github.event_name") return "pull_request";
+						if (path === "github.event.pull_request.draft") return true;
+						if (path === "github.event.action") return action;
+						if (path === "github.event.label.name") return label;
+						if (path === "github.event.pull_request.labels.*.name")
+							return [...labels];
+						if (path === "github.repository") return "Hobo-Labs/HoBo";
+						if (path === "github.ref") return "refs/pull/1/merge";
+						if (/^needs\..+\.result$/.test(path)) return "skipped";
+						if (/^needs\..+\.outputs\./.test(path)) return "";
+						return null;
+					}),
+				),
+			);
+			if (runsOnDraft)
+				errors.push(
+					`${file}:${start + 1}: job ${jobId} must skip draft pull_request runs`,
+				);
+		} catch {
+			errors.push(
+				`${file}:${start + 1}: cannot verify that job ${jobId} skips draft pull_request runs`,
+			);
+		}
+	}
+}
+
 function lintLocalActionsNeedCheckoutFirst(
 	errors: string[],
 	file: string,
@@ -681,7 +1150,7 @@ function lintLocalActionsNeedCheckoutFirst(
 	let seenCheckout = false;
 	for (let i = stepsIndex + 1; i < block.length; i++) {
 		const line = block[i] ?? "";
-		if (/^    [A-Za-z0-9_-]+:/.test(line)) break;
+		if (/^ {4}[A-Za-z0-9_-]+:/.test(line)) break;
 		if (!/^\s+- /.test(line)) continue;
 		const indent = line.match(/^(\s*)-/)?.[1] ?? "      ";
 		let end = i + 1;
@@ -735,6 +1204,7 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
 	lintRouting(errors, file, text);
 	if (file === probeFile && !requireDisabledJobs) {
 		lintProbeWorkflow(errors, text);
@@ -742,6 +1212,8 @@ function lintWorkflowYaml(
 	}
 	if (file === healthFile && !requireDisabledJobs)
 		lintHealthWorkflow(errors, text);
+	if (file === providerLedgerFile && !requireDisabledJobs)
+		lintProviderLedgerWorkflow(errors, text);
 	const lines = text.split(/\r?\n/);
 	const jobsIndex = lines.findIndex((line) => line === "jobs:");
 	if (jobsIndex === -1) {
@@ -752,7 +1224,7 @@ function lintWorkflowYaml(
 		.map((line, index) => ({ line, index }))
 		.filter(
 			(entry) =>
-				entry.index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(entry.line),
+				entry.index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(entry.line),
 		)
 		.map((entry) => entry.index);
 	const workflowHasTrunkEvent = hasTrunkEvent(lines, jobsIndex);
@@ -784,6 +1256,14 @@ function lintWorkflowYaml(
 			runsOn,
 		);
 		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
+		const mergeGroupScripts =
+			file === "hobo-ci.yml" &&
+			(jobLine === "  scripts-tests:" || jobLine === "  pr_gate_plan:") &&
+			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
+		const mergeGroupPages =
+			file === "release-hobo.yml" &&
+			jobLine === "  release-pages-browser-wit-smoke:" &&
+			runsOn === MERGE_GROUP_PAGES_RUNS_ON;
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
@@ -794,6 +1274,8 @@ function lintWorkflowYaml(
 			runsOn !== "hobo" &&
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
+			!mergeGroupScripts &&
+			!mergeGroupPages &&
 			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!depsRoute &&
@@ -812,7 +1294,10 @@ function lintWorkflowYaml(
 			);
 		}
 		if (
-			(runsOn === ROUTED_RUNS_ON || runsOn === SHARD_RUNS_ON || depsRoute) &&
+			(runsOn === ROUTED_RUNS_ON ||
+				runsOn === SHARD_RUNS_ON ||
+				mergeGroupScripts ||
+				depsRoute) &&
 			!needsRoute(block)
 		) {
 			errors.push(
@@ -827,6 +1312,7 @@ function lintWorkflowYaml(
 		if (
 			runsOn === "hobo" ||
 			runsOn === TRUNK_RUNS_ON ||
+			mergeGroupScripts ||
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
 			depsRoute
@@ -930,6 +1416,124 @@ function lintWorkflowYaml(
 	}
 }
 
+export const COMPOSITE_STEP_UNSUPPORTED_KEYS = [
+	"timeout-minutes",
+	"runs-on",
+	"needs",
+	"strategy",
+	"concurrency",
+	"services",
+	"container",
+	"permissions",
+	"outputs",
+] as const;
+
+const COMPOSITE_STEP_UNSUPPORTED = new Set<string>(
+	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+);
+
+type YamlSourceLine = Readonly<{ line: number }>;
+
+type YamlMapKey = Readonly<{
+	text: string;
+	source: YamlSourceLine | undefined;
+}>;
+
+function sourceLineFromNode(
+	text: string,
+	node: YamlAstNode,
+): YamlSourceLine | undefined {
+	const start = node.range?.[0];
+	if (start === undefined) return undefined;
+	return { line: text.slice(0, start).split("\n").length };
+}
+
+function mapKeyText(key: YamlAstNode | string): string | undefined {
+	if (isYamlStringKey(key)) return key;
+	if (!isScalar(key)) return undefined;
+	const { value } = key;
+	const coerced = `${value}`;
+	return coerced === value ? coerced : undefined;
+}
+
+function parseYamlMapKey(
+	key: YamlAstNode | string,
+	text: string,
+): YamlMapKey | undefined {
+	const keyText = mapKeyText(key);
+	if (keyText === undefined) return undefined;
+	const source = isYamlStringKey(key)
+		? undefined
+		: isNode(key)
+			? sourceLineFromNode(text, key)
+			: undefined;
+	return { text: keyText, source };
+}
+
+function compositeStepKeyLine(
+	text: string,
+	stepIndex: number,
+	key: string,
+): number | undefined {
+	const lines = text.split("\n");
+	let stepsStarted = false;
+	let currentStep = -1;
+	let inStep = false;
+	const stepStart = /^\s+-\s/;
+	const stepKey = new RegExp(`^\\s+${key}\\s*:`);
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index] ?? "";
+		if (/^\s*steps:\s*$/.test(line)) {
+			stepsStarted = true;
+			continue;
+		}
+		if (!stepsStarted) continue;
+		if (stepStart.test(line)) {
+			currentStep++;
+			inStep = currentStep === stepIndex;
+			continue;
+		}
+		if (currentStep > stepIndex) break;
+		if (inStep && stepKey.test(line)) return index + 1;
+	}
+	return undefined;
+}
+
+export function lintCompositeStepFields(
+	errors: string[],
+	file: string,
+	text: string,
+): void {
+	const doc = parseDocument(text, { uniqueKeys: true });
+	for (const error of doc.errors) {
+		errors.push(`${file}: invalid action YAML: ${error.message.trim()}`);
+	}
+	const using = doc.get("runs")?.get("using");
+	const usingKey =
+		using === null || using === undefined
+			? undefined
+			: parseYamlMapKey(using, text);
+	if (usingKey?.text !== "composite") return;
+	const steps = doc.get("runs")?.get("steps");
+	if (steps === null || steps === undefined || !isSeq(steps)) return;
+	for (const [index, step] of steps.items.entries()) {
+		if (!isMap(step)) continue;
+		for (const pair of step.items) {
+			if (!isPair(pair)) continue;
+			const parsedKey = parseYamlMapKey(pair.key, text);
+			if (parsedKey === undefined) continue;
+			const key = parsedKey.text;
+			if (!COMPOSITE_STEP_UNSUPPORTED.has(key)) continue;
+			const line =
+				parsedKey.source?.line ?? compositeStepKeyLine(text, index, key);
+			const at = line === undefined ? file : `${file}:${line}`;
+			errors.push(
+				`${at}: composite step ${index + 1} must not set ${key} (unsupported in composite actions; use shell timeout or workflow jobs instead)`,
+			);
+		}
+	}
+}
+
 function lintCompositeActions(errors: string[], githubRoot: string): void {
 	const actionsRoot = join(githubRoot, "actions");
 	if (!existsSync(actionsRoot)) return;
@@ -946,6 +1550,7 @@ function lintCompositeActions(errors: string[], githubRoot: string): void {
 			const text = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 			lintPinnedActionRefs(errors, rel, text);
 			lintRouting(errors, rel, text);
+			lintCompositeStepFields(errors, rel, text);
 		}
 	};
 	walk(actionsRoot);

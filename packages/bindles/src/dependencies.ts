@@ -20,7 +20,6 @@ import type {
 /** Required Camp component-host runtimes implied by bindle dependencies. */
 export type RequiredRuntimeKind = "wasm" | "oci";
 
-// public-contract: serialized option name read by brokers and Camp hosts.
 export const DEPENDENCY_OPTION = "dependency" as const;
 
 /**
@@ -146,8 +145,14 @@ export function dependencyRuntimeOf(
 export function collectRequiredRuntimes(
 	definition: BindleDefinition,
 ): readonly RequiredRuntimeKind[] {
+	return requiredRuntimesForResources(definition.resources);
+}
+
+export function requiredRuntimesForResources(
+	resources: BindleDefinition["resources"],
+): readonly RequiredRuntimeKind[] {
 	const required = new Set<RequiredRuntimeKind>();
-	for (const record of Object.values(definition.resources)) {
+	for (const record of Object.values(resources)) {
 		if (record.kind === "container") required.add("oci");
 		if (record.kind === "wasm-component") required.add("wasm");
 		for (const annotation of record.annotations) {

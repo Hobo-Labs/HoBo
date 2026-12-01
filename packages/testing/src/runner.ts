@@ -1,28 +1,4 @@
-/**
- * Runner adapters behind a two-line import swap (ADR-0159 §1).
- *
- * The harness itself is runner-agnostic — `deploy`/`destroy` are plain thunks.
- * What differs between Vitest and `node:test` is only the lifecycle hook
- * names (`beforeAll`/`afterAll` vs `before`/`after`), so an adapter is a thin
- * renaming over the module the suite already imported:
- *
- * ```ts
- * import * as runnerModule from "vitest";                       // line 1
- * const runner = createVitestRunnerAdapter(runnerModule);        // line 2
- * ```
- *
- * ```ts
- * import * as runnerModule from "node:test";                     // line 1
- * const runner = createNodeTestRunnerAdapter(runnerModule);      // line 2
- * ```
- *
- * The adapter is *supplied*, never imported by this package: `vitest` is a dev
- * dependency and importing it outside a Vitest run throws. Detection is
- * therefore environment-based and fails closed — an undetected runner refuses
- * with remediation rather than guessing, because a guess that picks the wrong
- * hook names produces a suite that silently never deploys anything.
- */
-
+import { isCollectedText, isInvocable } from "./collected.js";
 import { TestHarnessError } from "./errors.js";
 
 export const TEST_RUNNERS: readonly string[] = Object.freeze([
@@ -32,7 +8,9 @@ export const TEST_RUNNERS: readonly string[] = Object.freeze([
 
 export type TestRunnerId = "vitest" | "node:test";
 
-export type RunnerHook = (fn: () => void | Promise<void>) => unknown;
+export type RunnerHook = (fn: () => void | Promise<void>) => void;
+
+export type RunnerTest = (name: string, fn: () => void | Promise<void>) => void;
 
 export interface RunnerAdapter {
 	readonly id: string;
@@ -40,7 +18,7 @@ export interface RunnerAdapter {
 	readonly afterAll: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly test: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly test: RunnerTest;
 }
 
 export interface VitestRunnerModule {
@@ -48,8 +26,8 @@ export interface VitestRunnerModule {
 	readonly afterAll: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly it?: (name: string, fn: () => void | Promise<void>) => unknown;
-	readonly test?: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly it?: RunnerTest;
+	readonly test?: RunnerTest;
 }
 
 export interface NodeTestRunnerModule {
@@ -57,15 +35,15 @@ export interface NodeTestRunnerModule {
 	readonly after: RunnerHook;
 	readonly beforeEach: RunnerHook;
 	readonly afterEach: RunnerHook;
-	readonly test: (name: string, fn: () => void | Promise<void>) => unknown;
+	readonly test: RunnerTest;
 }
 
-function requireFunction(
-	value: unknown,
+function requireFunction<T>(
+	value: T,
 	member: string,
 	moduleName: string,
-): void {
-	if (typeof value !== "function") {
+): asserts value is NonNullable<T> {
+	if (!isInvocable(value)) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			`the supplied ${moduleName} module has no callable \`${member}\``,
@@ -89,7 +67,7 @@ export function createVitestRunnerAdapter(
 		afterAll: module.afterAll,
 		beforeEach: module.beforeEach,
 		afterEach: module.afterEach,
-		test: test as RunnerAdapter["test"],
+		test,
 	});
 }
 
@@ -111,43 +89,47 @@ export function createNodeTestRunnerAdapter(
 	});
 }
 
-/** Validates an author-supplied adapter; parse boundary for `options.runner`. */
-export function parseRunnerAdapter(value: unknown): RunnerAdapter {
-	const candidate = value as Partial<RunnerAdapter> | null | undefined;
-	if (candidate === null || typeof candidate !== "object") {
+export function parseRunnerAdapter(
+	candidate: Partial<RunnerAdapter> | null | undefined,
+): RunnerAdapter {
+	if (
+		candidate === null ||
+		candidate === undefined ||
+		Object(candidate) !== candidate ||
+		isInvocable(candidate)
+	) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			"the `runner` option is not a RunnerAdapter",
 			"build one with createVitestRunnerAdapter(...) or createNodeTestRunnerAdapter(...)",
 		);
 	}
-	for (const member of [
-		"beforeAll",
-		"afterAll",
-		"beforeEach",
-		"afterEach",
-		"test",
-	] as const) {
-		requireFunction(candidate[member], member, "runner adapter");
-	}
-	if (typeof candidate.id !== "string" || candidate.id.length === 0) {
+	const { id, beforeAll, afterAll, beforeEach, afterEach, test } = candidate;
+	requireFunction(beforeAll, "beforeAll", "runner adapter");
+	requireFunction(afterAll, "afterAll", "runner adapter");
+	requireFunction(beforeEach, "beforeEach", "runner adapter");
+	requireFunction(afterEach, "afterEach", "runner adapter");
+	requireFunction(test, "test", "runner adapter");
+	if (!isCollectedText(id) || id.length === 0) {
 		throw new TestHarnessError(
 			"HARNESS_RUNNER_INVALID",
 			"the `runner` option has no non-empty `id`",
 			"build the adapter with createVitestRunnerAdapter(...) or createNodeTestRunnerAdapter(...) so it carries an id",
 		);
 	}
-	return Object.freeze({ ...(candidate as RunnerAdapter) });
+	return Object.freeze({
+		...candidate,
+		id,
+		beforeAll,
+		afterAll,
+		beforeEach,
+		afterEach,
+		test,
+	});
 }
 
 export type RunnerEnvironment = Readonly<Record<string, string | undefined>>;
 
-/**
- * Environment-only detection: Vitest sets `VITEST`/`VITEST_WORKER_ID` in every
- * worker, `node:test` sets `NODE_TEST_CONTEXT`. Reading only the environment
- * (never a global) keeps detection injectable, which is what makes the
- * fail-closed path testable from inside a runner.
- */
 export function detectRunner(
 	env: RunnerEnvironment = process.env,
 ): TestRunnerId | null {
@@ -162,7 +144,6 @@ export function detectRunner(
 	return null;
 }
 
-/** Fails closed with remediation when no runner is detected. */
 export function requireRunner(
 	env: RunnerEnvironment = process.env,
 ): TestRunnerId {

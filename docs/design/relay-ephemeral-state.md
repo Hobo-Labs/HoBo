@@ -43,7 +43,7 @@ still needs between requests is small and rebuildable from GitHub and Vercel:
 Losing any of it costs a rebuild, not correctness, so a cache with TTL is the
 right store and a database is not. On 2026-11-10 the relay's hosted Postgres
 went over quota and the relay answered 503 to everything
-([CI Relay Mesh](./ci-relay-mesh.md#no-hosted-database-in-the-job-path)); a
+([CI Relay Mesh](https://linear.app/quickdeploy-ai/document/ci-relay-mesh-design-archived-a4670b6c0c10#no-hosted-database-in-the-job-path)); a
 store the relay can afford to lose does not have that failure mode.
 
 ## The port
@@ -157,27 +157,6 @@ undocumented cases marked as assumptions, is in
 `meterLibsqlClient` counts requests and `createLibsqlUsageMeter` sums the
 binding's rows estimate.
 
-## Options routed by budget
-
-Under the 2026-11-11 amendment of ADR-0179 every binding above is a priced
-offer in HoBo's pricing catalog, and budget policy picks exactly one active
-backend: Upstash (500,000 commands a month free, then pay-as-you-go), Aiven for
-Valkey free (no command cap), Turso free (500 million rows read, 10 million
-written; blocked when exhausted), self-hosted Valkey (no provider cost), and
-Vercel Blob (first-party, conditional writes by ETag; pay-as-you-go, so
-chosen only under a declared cap). The assignment log that names the active
-backend is itself kept on the backends through this port, by majority: one
-key per backend, `hobo-ci:<env>:fleet:assignment`, written by
-`putIfAbsent` or `compareAndSet` on the version read
-(`ephemeralAssignmentReplica` in
-[`@hobo/backend-fleet`](../../packages/backend-fleet/README.md)), with the
-30-day TTL refreshed on every write and repair tick. A log a backend loses
-reads as empty and is rejoined from the others. Usage counters live on each
-backend too, `hobo-ci:<env>:fleet:usage:<backend>:<unit>:<YYYY-MM>`. A switch starts the new
-backend cold, which is safe because everything here may be lost. Sources, the
-cost table and the selection policy:
-[Options routed by budget](./hosted-relay-stateless.md#options-routed-by-budget).
-
 ## What the tests establish
 
 The same 24 conformance cases run on the in-memory engine, on a real
@@ -191,7 +170,7 @@ claims durability.
 
 ## Related
 
-- [CI Relay Mesh](./ci-relay-mesh.md) — the relay this state serves.
+- [CI Relay Mesh](https://linear.app/quickdeploy-ai/document/ci-relay-mesh-design-archived-a4670b6c0c10) — the relay this state serves.
 - [`@hobo/provider-upstash`](../../packages/providers/provider-upstash/README.md) — the REST binding.
 - [`@hobo/provider-turso`](../../packages/providers/provider-turso/README.md) — the libSQL binding.
-- [`@hobo/core` architecture](../../packages/core/ARCHITECTURE.md) — the port contracts.
+- [`@hobo/core` architecture](https://linear.app/quickdeploy-ai/document/core-architecture-evidence-archived-7966aea9ca4b) — the port contracts.

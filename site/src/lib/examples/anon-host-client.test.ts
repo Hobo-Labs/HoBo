@@ -9,8 +9,6 @@ import {
 
 describe("anon-host-client", () => {
 	it("no longer stands in Temporary Accounts via anon hosts", () => {
-		// Real temp paths: cf-temp / lakebed-temp / provider-temp.
-		// Railway/Vercel fail closed — never claim anon HTML is Temporary Accounts.
 		expect(isAnonSameOriginProvider("railway")).toBe(false);
 		expect(isAnonSameOriginProvider("browser-wasm")).toBe(false);
 		expect(isAnonSameOriginProvider("cloudflare")).toBe(false);
@@ -61,7 +59,7 @@ describe("anon-host-client", () => {
 	it("refuses blob: stationUrl from broker", async () => {
 		await expect(
 			provisionAnonStationViaSameOrigin({
-				providerId: "vercel",
+				providerId: "netlify",
 				stationId: "s1",
 				pageUrl: "http://127.0.0.1:4321/HoBo/examples/",
 				fetchImpl: async () =>
@@ -76,7 +74,7 @@ describe("anon-host-client", () => {
 							anonymous: true,
 							temporary: true,
 							hostKind: "same-origin-agent",
-							providerId: "vercel",
+							providerId: "netlify",
 						}),
 						{ status: 200 },
 					),

@@ -4,7 +4,7 @@ import {
 	parseQueueName,
 	parseTopicName,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createQueueEmulator,
 	createTestHarness,
@@ -85,7 +85,7 @@ describe("in-process service emulators", () => {
 			expect(a?.body).toEqual({ id: 7 });
 			expect(b?.body).toEqual({ id: 7 });
 			if (!a) throw new Error("message was not delivered");
-			topic.ack(a.messageId, a.leaseId);
+			await topic.ack(a.messageId, a.leaseId);
 			expect(await topic.consume(topicName, parseConsumerGroupId("a"))).toEqual(
 				[],
 			);
@@ -172,7 +172,6 @@ describe("in-process service emulators", () => {
 	});
 
 	it("refuses an invalid factory instead of silently using a default", async () => {
-		// SAFETY: model an invalid JavaScript caller bypassing the TypeScript contract.
 		await expect(
 			deployInProcess(app(), "test", { queue: null } as never),
 		).rejects.toMatchObject({
@@ -197,7 +196,6 @@ describe("in-process service emulators", () => {
 						closed.push("queue");
 					},
 				}),
-				// SAFETY: deliberately violate the TypeScript factory contract to test the JavaScript parse boundary.
 				topic: () =>
 					({
 						port: {},
@@ -304,11 +302,14 @@ describe("in-process service emulators", () => {
 		const oldDestroy = harness
 			.destroy(bindle)()
 			.catch((error: Error) => error);
-		const replacement = await harness.deploy(bindle)();
-		if (!failFirst) throw new Error("first factory did not start");
-		failFirst();
+		const pending = harness.deploy(bindle)();
+		await vi.waitFor(() => {
+			if (!failFirst) throw new Error("first factory did not start");
+		});
+		failFirst?.();
 		await oldDeploy;
 		await oldDestroy;
+		const replacement = await pending;
 		try {
 			expect(await harness.deploy(bindle)()).toBe(replacement);
 			expect(calls).toBe(2);
@@ -338,11 +339,14 @@ describe("in-process service emulators", () => {
 		});
 		const oldDeploy = harness.deploy(bindle)();
 		const oldDestroy = harness.destroy(bindle)();
-		await harness.deploy(bindle)();
-		if (!finishFirst) throw new Error("first factory did not start");
-		finishFirst();
+		const pending = harness.deploy(bindle)();
+		await vi.waitFor(() => {
+			if (!finishFirst) throw new Error("first factory did not start");
+		});
+		finishFirst?.();
 		await oldDeploy;
 		await oldDestroy;
+		await pending;
 		try {
 			await expect(harness.untilReady("jobs")).rejects.toMatchObject({
 				code: "HARNESS_ENDPOINT_UNAVAILABLE",

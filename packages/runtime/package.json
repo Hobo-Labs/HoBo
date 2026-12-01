@@ -15,6 +15,26 @@
 		"./replay": {
 			"types": "./dist/replay/index.d.ts",
 			"default": "./dist/replay/index.js"
+		},
+		"./durable-messaging-host": {
+			"types": "./dist/durable-messaging-host.d.ts",
+			"default": "./dist/durable-messaging-host.js"
+		},
+		"./durable-topic-journal": {
+			"types": "./dist/durable-topic-journal.d.ts",
+			"default": "./dist/durable-topic-journal.js"
+		},
+		"./durable-topic-reducer": {
+			"types": "./dist/durable-topic-reducer.d.ts",
+			"default": "./dist/durable-topic-reducer.js"
+		},
+		"./durable-queue-host": {
+			"types": "./dist/durable-queue-host.d.ts",
+			"default": "./dist/durable-queue-host.js"
+		},
+		"./atomic-durable-queue": {
+			"types": "./dist/atomic-durable-queue.d.ts",
+			"default": "./dist/atomic-durable-queue.js"
 		}
 	},
 	"publishConfig": {

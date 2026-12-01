@@ -1,7 +1,3 @@
-// WP19 "Fleet and policy" metrics: hobo.cd.fanout.camps{state},
-// hobo.cd.failover.count{state}, hobo.cd.compliance.noncompliant_ratio,
-// hobo.cd.policy.shadow_divergence, plus inventory gauges and the
-// collect/export/health surface of createCdTelemetry.
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
@@ -28,14 +24,14 @@ import type {
 	TelemetrySink,
 } from "../../src/ports.js";
 import {
+	type CampMetricSources,
 	CD_ALERT_RULES,
 	CD_METRICS,
 	CD_SLOS,
 	campInventoryPoints,
-	collectFleetMetrics,
+	collectCampMetrics,
 	compliancePoints,
 	createCdTelemetry,
-	type FleetSources,
 	failoverCountPoints,
 	fanoutCampsPoints,
 } from "../../src/telemetry/index.js";
@@ -153,7 +149,6 @@ describe("hobo.cd.compliance.noncompliant_ratio", () => {
 	it("is the share of evaluated Camps noncompliant, per Rail and per control", () => {
 		const points = compliancePoints(
 			[
-				// c1 was noncompliant, then compliant: the latest evaluation wins.
 				record(
 					"c1",
 					RAIL_A,
@@ -176,7 +171,6 @@ describe("hobo.cd.compliance.noncompliant_ratio", () => {
 						finding(ComplianceState.COMPLIANT, ["SC-7"]),
 					],
 				),
-				// UNKNOWN counts as noncompliant (fail closed).
 				record(
 					"c3",
 					RAIL_A,
@@ -184,7 +178,6 @@ describe("hobo.cd.compliance.noncompliant_ratio", () => {
 					"2026-11-12T01:00:00.000Z",
 					[],
 				),
-				// NOT_APPLICABLE is excluded from the denominator.
 				record(
 					"c4",
 					RAIL_A,
@@ -287,7 +280,7 @@ describe("inventory gauges", () => {
 	});
 });
 
-function sources(): FleetSources & { divergenceQueries: unknown[] } {
+function sources(): CampMetricSources & { divergenceQueries: unknown[] } {
 	const divergenceQueries: unknown[] = [];
 	return {
 		divergenceQueries,
@@ -337,7 +330,7 @@ function sources(): FleetSources & { divergenceQueries: unknown[] } {
 describe("hobo.cd.policy.shadow_divergence and the collector", () => {
 	it("sums a candidate Rail's divergences over the INFORM window", async () => {
 		const s = sources();
-		const points = await collectFleetMetrics(s, T0);
+		const points = await collectCampMetrics(s, T0);
 		expect(
 			value(
 				points.filter((p) => p.name === CD_METRICS.policyShadowDivergence),
@@ -446,6 +439,32 @@ describe("createCdTelemetry collect/export/health", () => {
 				expect.objectContaining({ name: "journal", ok: false }),
 			]),
 		);
+	});
+
+	it("redacts synchronous exporter and journal failures from health", async () => {
+		const marker = "synthetic-private-provider.invalid";
+		const store = new MemoryEventStore();
+		const sink: TelemetrySink = {
+			spans: async () => undefined,
+			metrics: () => {
+				throw new Error(marker);
+			},
+		};
+		const telemetry = createCdTelemetry({
+			store,
+			tenant: TENANT,
+			now: () => T0,
+			sink,
+		});
+		await expect(telemetry.export(context(() => T0))).resolves.toBeGreaterThan(
+			0,
+		);
+		expect(JSON.stringify(telemetry.health())).not.toContain(marker);
+		store.readAll = () => {
+			throw new Error(marker);
+		};
+		await expect(telemetry.export(context(() => T0))).resolves.toBe(0);
+		expect(JSON.stringify(telemetry.health())).not.toContain(marker);
 	});
 });
 

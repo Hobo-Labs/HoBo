@@ -7,7 +7,7 @@ are structural effects. Fixtures live beside patterns and prove parse/render
 behavior only.
 
 Zero LLM tokens on every search, render and apply. Receipts record
-`llmCalls = 0`. See [ADR.md](./ADR.md).
+`llmCalls = 0`. See [architecture record](https://linear.app/quickdeploy-ai/document/patterns-architecture-record-archived-c5cbd79bec11).
 
 ## Terms
 
@@ -29,6 +29,11 @@ pnpm --filter @hobo/patterns run eval
 pnpm --filter @hobo/patterns run build:index
 pnpm --filter @hobo/patterns run generate:vscode
 ```
+
+The trainable greeting and yard merge tests link the built `@hobo/runtime`,
+`@hobo/camps` and `@hobo/yards` into a rendered project, then type-check and
+run it, so those packages must be built first; `turbo run test` builds them
+through the package's workspace devDependencies.
 
 Programmatic use goes through `loadPatternCatalog`, `searchPatterns`,
 `renderPattern` and `applyPatternPlan`; `hobo new` reaches the CLI starters
@@ -62,3 +67,5 @@ the catalog.
   type. A string, number or boolean is coerced with `String()`, as
   `parseApplicationRequest` does; anything else is refused with
   `param <name> must be a scalar`.
+
+The published SDK package is `@hobo-labs/patterns`.

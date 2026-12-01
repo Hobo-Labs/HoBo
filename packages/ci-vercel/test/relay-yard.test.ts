@@ -19,6 +19,7 @@ const packageUrl = new URL("../", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, packageUrl), "utf8");
 
 interface PlatformConfig {
+	readonly git?: Readonly<{ readonly deploymentEnabled?: boolean }>;
 	readonly functions: Readonly<
 		Record<
 			string,
@@ -51,6 +52,10 @@ const campOf = (name: string) => {
 };
 
 describe("the relay's Yard", () => {
+	it("disables Vercel git auto-deploy so HoBo CD owns every deployment", () => {
+		expect(platform.git).toEqual({ deploymentEnabled: false });
+	});
+
 	it("is the one place the provider is named, and places the relay in its project", () => {
 		expect(relayYard.kind).toBe("yard");
 		expect(relayYard.name).toBe("hobo-ci-relay");
@@ -98,7 +103,7 @@ describe("the relay's Yard", () => {
 		}
 	});
 
-	it("binds the config service in production only; the store is chosen at deploy, its coordinates are inputs", () => {
+	it("binds the config service in production only; its coordinates are never inputs or settings, only bundled into a build", () => {
 		const production = campOf("production");
 		const preview = campOf("preview");
 		const profile = capability.secretRef.runtimeProjection;
@@ -110,22 +115,11 @@ describe("the relay's Yard", () => {
 				connectivityId: "infisical.oidc-auth/v1",
 				properties: {
 					capability: "secrets.config-service/v1",
-					bindingFile: "deploy/secret-store.binding.json",
-					inputs: [
-						"INFISICAL_IDENTITY_ID",
-						"INFISICAL_PROJECT_ID",
-						"INFISICAL_SITE_URL",
-					],
-					settings: {
-						HOBO_CI_CONFIG_SERVICE: "infisical",
-						INFISICAL_SECRET_PATH: "/hobo-ci-relay",
-					},
+					bundledBindingFile: "deploy/secret-store.binding.json",
 				},
 			}),
 		]);
-		expect(production.resolverConfig.properties).toEqual({
-			settings: { INFISICAL_ENVIRONMENT: "prod" },
-		});
+		expect(production.resolverConfig.properties).toEqual({});
 		expect(RELAY_CONFIG_SERVICE.secretPath).toBe("/hobo-ci-relay");
 	});
 

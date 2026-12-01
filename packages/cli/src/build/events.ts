@@ -60,10 +60,7 @@ export function projectBuildManifest(
 	};
 }
 
-// `unknown`: this serializes and never reads a field, so a `JsonValue`
-// parameter is a promise it neither needs nor checks -- paid for by callers
-// laundering records that are about to be stringified anyway.
-export function stableStringify(value: unknown): string {
+export function stableStringify<T>(value: T): string {
 	return `${JSON.stringify(value, replacer)}\n`;
 
 	function replacer(_key: string, inner: JsonValue): JsonValue {

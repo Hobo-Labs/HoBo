@@ -66,6 +66,13 @@ for (const name of Object.keys(process.env)) {
 		delete process.env[name];
 }
 
+function releaseBrokenCleanup(scratch: string): void {
+	const info = join(scratch, "objects", "info");
+	const hold = join(info, "hobo-hold");
+	if (existsSync(hold)) spawnSync("chattr", ["-i", hold], { stdio: "ignore" });
+	chmodSync(info, 0o700);
+}
+
 const script = fileURLToPath(
 	new URL("../ci/local-attest.mts", import.meta.url),
 );
@@ -1550,6 +1557,46 @@ describe("a local run", () => {
 		assert.equal(existsSync(home), false);
 	});
 
+	it("supplies event-specific GitHub identity for plugin builds", async () => {
+		const run = await runIn(
+			planOf([
+				{
+					id: "ci-guard",
+					steps: [
+						{
+							run: 'echo "$GITHUB_EVENT_NAME $GITHUB_JOB $GITHUB_REF $GITHUB_REPOSITORY $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $GITHUB_SHA $GITHUB_SERVER_URL" >> "$RECORD"',
+							local: "run",
+						},
+					],
+				},
+			]),
+			["pull_request", "merge_group"],
+		);
+		await run.outcome;
+		const lines = run.lines();
+		assert.equal(lines.length, 2);
+		let sharedRunId = "";
+		for (const [index, event] of ["pull_request", "merge_group"].entries()) {
+			const [name, job, ref, repository, runId, attempt, sha, server] =
+				lines[index]?.split(" ") ?? [];
+			assert.equal(name, event);
+			assert.equal(job, "ci-guard");
+			assert.equal(
+				ref,
+				event === "pull_request"
+					? "refs/pull/1/merge"
+					: `refs/heads/gh-readonly-queue/${run.target.baseBranch}/pr-1-${run.target.base}`,
+			);
+			assert.equal(repository, "Hobo-Labs/HoBo");
+			assert.match(runId ?? "", /^[0-9]+$/u);
+			assert.equal(attempt, "1");
+			assert.equal(sha, run.target.mergeCommit);
+			assert.equal(server, "https://github.com");
+			if (sharedRunId) assert.equal(runId, sharedRunId);
+			sharedRunId = runId ?? "";
+		}
+	});
+
 	it("signs nothing when a command fails, and still puts HEAD back", async () => {
 		const run = await runIn(
 			planOf([
@@ -2136,7 +2183,13 @@ if [ "\${HOBO_SIGNOFF_REQUIRE_REMOTE_REF:-0}" = 1 ]; then
 fi
 printf '%s\\n' "$@" > "$HOBO_SIGNOFF_TEST_CALLS"
 printf '%s\\n%s\\n' "$GH_HOST" "$GH_REPO" > "$HOBO_SIGNOFF_TEST_ENV"
-if [ "\${HOBO_SIGNOFF_BREAK_CLEANUP:-0}" = 1 ]; then chmod 000 objects/info; fi
+if [ "\${HOBO_SIGNOFF_BREAK_CLEANUP:-0}" = 1 ]; then
+  if [ "$(id -u)" = 0 ]; then
+    : > objects/info/hobo-hold && chattr +i objects/info/hobo-hold
+  else
+    chmod 000 objects/info
+  fi
+fi
 exit "\${HOBO_SIGNOFF_TEST_EXIT:-0}"
 `,
 			{ mode: 0o755 },
@@ -3146,7 +3199,7 @@ exec /usr/bin/git "$@"
 				/some statuses may already have been posted/u,
 			);
 		} finally {
-			chmodSync(join(scratch, "objects", "info"), 0o700);
+			releaseBrokenCleanup(scratch);
 			rmSync(scratch, { recursive: true, force: true });
 		}
 	});
@@ -3164,7 +3217,7 @@ exec /usr/bin/git "$@"
 			assert.match(result.stderr, /gh-signoff failed/u);
 			assert.match(result.stderr, /could not remove temporary Git view/u);
 		} finally {
-			chmodSync(join(scratch, "objects", "info"), 0o700);
+			releaseBrokenCleanup(scratch);
 			rmSync(scratch, { recursive: true, force: true });
 		}
 	});

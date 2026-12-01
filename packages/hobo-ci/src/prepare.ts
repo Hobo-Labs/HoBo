@@ -25,25 +25,28 @@ import {
 } from "./ceremony-settings.js";
 import { lazyEgressFetch } from "./egress.js";
 import { createGithubConnectFlow, githubAppConnected } from "./github.js";
-import { awaitHandOffStore, storeAnswers } from "./hand-off-store.js";
-import { provisionInfisicalAccess } from "./infisical-access.js";
-import { provisionOnePasswordAccess } from "./onepassword-access.js";
+import { storeAnswers, takeHandOffSignIn } from "./hand-off-store.js";
 import {
 	captureAll,
 	KEPT_STORE_SIGN_INS,
+	OwnerSelectionChangedError,
 	ownerCaptureLine,
+	StoreOperationUncertainError,
 } from "./owner-channel.js";
+import { signInOwnerStore } from "./owner-sign-in.js";
 import {
 	familySettings,
 	InvalidSecretStoreError,
 	type OwnerStoreDeps,
 	ownerLocator,
 	ownerStore,
+	ownerStoreSessionEnvironment,
 	storeChoiceGuidance,
 	storeIdOf,
 	storeSignInGuidance,
 } from "./owner-store.js";
 import { APP_HANDOFF_PAGE, createAppRemotely } from "./remote-app.js";
+import { uncertainStoreOperationRefusal } from "./store-failure.js";
 
 /** Where the owner finds each CI setting a remote run asks for. */
 const CI_SETTING_GUIDES = new Map([
@@ -60,7 +63,6 @@ import {
 	withoutStoreSignIn,
 } from "./secret-custody.js";
 import type { Env, OpenedSecretStore } from "./secret-stores.js";
-import { hoboToolsDir } from "./store-cli.js";
 
 // `hobo ci up`'s prepare step (cli-spec.md "Lifecycle families"): make sure
 // the GitHub App exists and its credentials are in the owner's secret store
@@ -109,7 +111,6 @@ function refused(
 	return { kind: "refused", result };
 }
 
-// public-contract: the prefix of the one progress line naming a page the owner must open, for an agent running with --hand-off to pass on.
 export const OWNER_PAGE_LINE_PREFIX = "HOBO_OWNER_PAGE";
 
 /** Whether this run may show the owner a page: a terminal, or an agent's hand-off. */
@@ -212,13 +213,12 @@ export async function runPage(
  * run's vault for its deploy (never an environment variable). Absent, the
  * deploy refuses and points at `hobo cd up`.
  */
-// public-contract: the store entries hobo cd up keeps the Vercel connection in.
 export const VERCEL_DEPLOY_ENTRIES = Object.freeze({
 	token: "HOBO_CD_VERCEL_TOKEN",
 	team: "HOBO_CD_VERCEL_TEAM_ID",
 });
 
-async function loadDeployCredentials(
+export async function loadDeployCredentials(
 	store: OpenedSecretStore,
 	vault: TrustedVault,
 ): Promise<void> {
@@ -244,16 +244,43 @@ export async function prepareGithubConnection(
 	// connection. The store sign-in stays in `vault` and ends with prepare.
 	const handoff = createTrustedVault();
 	try {
-		return await prepareGithubWithVault(input, {
+		const outcome = await prepareGithubWithVault(input, {
 			...deps,
+			cwd: deps.cwd ?? input.cwd,
 			fetch: deps.fetch ?? lazyEgressFetch(deps.env ?? process.env),
 			vault,
 			handoff,
 		});
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
+		}
+		return outcome;
+	} catch (error) {
+		if (error instanceof StoreOperationUncertainError) {
+			const uncertain = uncertainStoreOperationRefusal("ci");
+			handoff.clear();
+			return refused(uncertain.code, uncertain.message, uncertain.remediation);
+		}
+		if (!(error instanceof OwnerSelectionChangedError)) throw error;
+		handoff.clear();
+		return refused(
+			"HOBO_CI_OWNER_CHOICE_CHANGED",
+			"The owner changed the selected store while this operation was running.",
+			["Run hobo ci up again for the selected store."],
+		);
 	} finally {
 		// What signs this run in to the store stays for the next run, in the
 		// owner channel's memory only.
-		for (const name of KEPT_STORE_SIGN_INS) {
+		let current = true;
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch {
+			current = false;
+		}
+		for (const name of current ? KEPT_STORE_SIGN_INS : []) {
 			const value = vault.reveal(name);
 			if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
 		}
@@ -295,18 +322,21 @@ async function prepareGithubWithVault(
 	// The environment's own store sign-in (a Bitwarden Secrets Manager access
 	// token) moves into this run's vault and leaves the environment. It says
 	// Bitwarden is configured here; it is used only if the owner chose it.
-	const storeSignIn = adoptStoreSignIn(
-		deps.env === undefined ? process.env : { ...deps.env },
-		deps.vault,
-	);
+	const storeEnv = await ownerStoreSessionEnvironment(deps, env);
+	const storeSignIn =
+		storeEnv === env &&
+		adoptStoreSignIn(
+			deps.env === undefined ? process.env : { ...deps.env },
+			deps.vault,
+		);
 	const notice = ignoredSecretEnvNotice(
 		storeSignIn ? withoutStoreSignIn(env) : env,
 	);
 	if (notice !== undefined) input.run.emitProgress(notice);
-	const plainEnv = withoutSecretEnv(env);
-	if (env.HOBO_SECRET_STORE) {
+	const plainEnv = withoutSecretEnv(storeEnv);
+	if (storeEnv.HOBO_SECRET_STORE) {
 		try {
-			storeIdOf(env.HOBO_SECRET_STORE);
+			storeIdOf(storeEnv.HOBO_SECRET_STORE);
 		} catch (error) {
 			if (!(error instanceof InvalidSecretStoreError)) throw error;
 			return refused("HOBO_CI_SECRET_STORE_INVALID", error.message, [
@@ -314,14 +344,14 @@ async function prepareGithubWithVault(
 			]);
 		}
 		// The validated choice is a non-secret setting despite its name.
-		plainEnv.HOBO_SECRET_STORE = env.HOBO_SECRET_STORE;
+		plainEnv.HOBO_SECRET_STORE = storeEnv.HOBO_SECRET_STORE;
 	}
 	const vault = deps.vault;
 	const workloadOidc = deps.workloadOidc ?? workloadOidcOf(env);
-	const openOwner = () =>
+	const openOwner = (resolved?: Env) =>
 		ownerStore("ci", vault, {
 			...deps,
-			env: plainEnv,
+			env: { ...plainEnv, ...resolved },
 			// The setup page collected Bitwarden's API key: provision from it
 			// (one approved login request) before the store opens.
 			beforeOpen: async (id, values) => {
@@ -351,25 +381,21 @@ async function prepareGithubWithVault(
 		});
 	let owner: Awaited<ReturnType<typeof ownerStore>>;
 	try {
-		// A store sign-in an earlier run kept (the owner signed in once).
-		const kept = deps.ownerChannel?.vault;
-		const restored = KEPT_STORE_SIGN_INS.filter((name) => {
-			const value = kept?.reveal(name);
-			if (value === undefined || vault.has(name)) return false;
-			vault.put(name, value);
-			return true;
+		const signedIn = await signInOwnerStore({
+			family: "ci",
+			vault,
+			open: openOwner,
+			deps,
+			plainEnv,
+			workloadOidc,
+			whatIf: input.whatIf,
+			handOff: input.handOff === true,
+			silent: input.run.flags.json || input.run.flags.quiet,
+			emit: (line) => input.run.emitProgress(line),
 		});
-		owner = await openOwner();
-		// The store refused it (expired, revoked): forget it and go on as if
-		// it never was, so a stale token cannot wedge later runs.
-		if (owner.opened === undefined && restored.length > 0) {
-			for (const name of restored) {
-				vault.drop(name);
-				kept?.drop(name);
-			}
-			owner = await openOwner();
-		}
-		// The owner chooses their store; a handed-off run never assumes one.
+		if (signedIn.kind === "refused")
+			return refused(signedIn.code, signedIn.message, signedIn.remediation);
+		owner = signedIn.owner;
 		if (input.handOff === true && !input.whatIf && !owner.chosen)
 			return refused(
 				"HOBO_CI_STORE_CHOICE",
@@ -378,148 +404,27 @@ async function prepareGithubWithVault(
 					storeSignIn ? new Set(["bitwarden"] as const) : undefined,
 				),
 			);
-		// The owner chose Infisical: HoBo installs its CLI, uses the owner's
-		// session (or one browser sign-in) and creates its own identity and
-		// access through Infisical's API. Nothing is provisioned by hand.
-		if (
-			owner.id === "infisical" &&
-			// Only with the machine its caller hands it (the composed CLI).
-			deps.runCommand !== undefined &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined &&
-			!vault.has("INFISICAL_TOKEN") &&
-			workloadOidc === undefined &&
-			// A sign-in the owner chose explicitly (OAuth, the egress proxy) stands.
-			!plainEnv.INFISICAL_SIGN_IN &&
-			!(await ownerLocator(deps).read()).INFISICAL_SIGN_IN
-		) {
-			const locator = ownerLocator(deps);
-			const projectId =
-				plainEnv.INFISICAL_PROJECT_ID ??
-				(await locator.read()).INFISICAL_PROJECT_ID;
-			if (projectId !== undefined && projectId !== "") {
-				const access = await (deps.infisicalAccess ?? provisionInfisicalAccess)(
-					{
-						family: "ci",
-						projectId,
-						run: deps.runCommand,
-						which: deps.which ?? (async () => undefined),
-						toolsDir: hoboToolsDir(),
-						fetch: deps.fetch ?? fetch,
-						emit: (line) => input.run.emitProgress(line),
-						interactive: input.handOff !== true,
-						apiOrigin:
-							plainEnv.INFISICAL_SITE_URL ??
-							(await locator.read()).INFISICAL_SITE_URL ??
-							"https://app.infisical.com",
-						...(deps.ownerChannel !== undefined
-							? { owner: deps.ownerChannel }
-							: undefined),
-						...(owner.infisicalFolder !== undefined
-							? { folder: owner.infisicalFolder }
-							: undefined),
-					},
-				);
-				if (access.kind === "refused")
-					return refused(access.code, access.message, access.remediation);
-				if (access.token !== undefined)
-					vault.put("INFISICAL_TOKEN", access.token);
-				await locator.write({
-					...(await locator.read()),
-					INFISICAL_IDENTITY_ID: access.identityId,
-				});
-				owner = await openOwner();
-			}
-		}
-		// The owner chose 1Password: HoBo installs its CLI, uses the owner's
-		// session (or one sign-in their 1Password app approves) and creates its
-		// own vault-scoped service account. Nothing is provisioned by hand.
-		if (
-			owner.id === "1password" &&
-			// Only with the machine its caller hands it (the composed CLI).
-			deps.runCommand !== undefined &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined &&
-			!vault.has("OP_SERVICE_ACCOUNT_TOKEN") &&
-			// A sign-in the owner chose explicitly (desktop app, Connect) stands.
-			!plainEnv.OP_ACCOUNT &&
-			!plainEnv.OP_CONNECT_HOST
-		) {
-			const locator = ownerLocator(deps);
-			const saved = await locator.read();
-			const vaultId = plainEnv.OP_VAULT_ID ?? saved.OP_VAULT_ID;
-			if (
-				vaultId !== undefined &&
-				vaultId !== "" &&
-				!saved.OP_ACCOUNT &&
-				!saved.OP_CONNECT_HOST
-			) {
-				const access = await (
-					deps.onePasswordAccess ?? provisionOnePasswordAccess
-				)({
-					family: "ci",
-					vaultId,
-					run: deps.runCommand,
-					which: deps.which ?? (async () => undefined),
-					toolsDir: hoboToolsDir(),
-					emit: (line) => input.run.emitProgress(line),
-					interactive: input.handOff !== true,
-					...(deps.ownerChannel !== undefined
-						? { owner: deps.ownerChannel }
-						: undefined),
-					...((plainEnv.OP_SIGN_IN_ADDRESS ?? saved.OP_SIGN_IN_ADDRESS)
-						? {
-								signInAddress:
-									plainEnv.OP_SIGN_IN_ADDRESS ?? saved.OP_SIGN_IN_ADDRESS,
-							}
-						: undefined),
-				});
-				if (access.kind === "refused")
-					return refused(access.code, access.message, access.remediation);
-				vault.put("OP_SERVICE_ACCOUNT_TOKEN", access.token);
-				owner = await openOwner();
-			}
-		}
-		// The owner chose Bitwarden and gave no access token: with their
-		// personal API key the run creates its own, after one approval.
-		if (
-			owner.id === "bitwarden" &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined
-		) {
-			const refusal = await ensureBitwardenSignIn({
-				family: "ci",
-				vault,
-				env: plainEnv,
-				locator: ownerLocator(deps),
-				fetch: deps.fetch ?? fetch,
-				emit: (line) => input.run.emitProgress(line),
-				silent: input.run.flags.json || input.run.flags.quiet,
-				handOff: input.handOff === true,
-				...(deps.ownerChannel !== undefined
-					? { owner: deps.ownerChannel }
-					: undefined),
-				...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-				...(deps.handOffTimeoutMs !== undefined
-					? { timeoutMs: deps.handOffTimeoutMs }
-					: undefined),
-			});
-			if (refusal !== undefined)
-				return refused(refusal.code, refusal.message, refusal.remediation);
-			owner = await openOwner();
-		}
 		// The owner is needed only if the store does not answer yet: a silent
 		// run cannot ask, so it refuses before waiting.
 		const needsOwner =
 			input.handOff === true &&
 			!input.whatIf &&
 			!(await storeAnswers(owner, "ci"));
+		if (needsOwner && owner.handOffSignIn !== undefined) {
+			const taken = await takeHandOffSignIn({
+				family: "ci",
+				owner,
+				open: openOwner,
+				vault,
+				channel: deps.ownerChannel,
+			});
+			if (taken.kind === "refused")
+				return refused(taken.code, taken.message, taken.remediation);
+			owner = taken.owner;
+		}
 		// Through the HoBo MCP server (--json, an owner channel) no progress
 		// line reaches anyone: say why the store did not open, never wait.
-		if (
+		else if (
 			needsOwner &&
 			deps.ownerChannel !== undefined &&
 			(input.run.flags.json || input.run.flags.quiet)
@@ -531,26 +436,6 @@ async function prepareGithubWithVault(
 					"Run again: HoBo signs in to the store afresh.",
 				],
 			);
-		if (
-			needsOwner &&
-			owner.canAwaitEgressCredential &&
-			(input.run.flags.json || input.run.flags.quiet)
-		)
-			return refused(
-				"HOBO_CI_HANDOFF_SILENT",
-				"The owner hand-off needs progress output. Omit --json and -q, then retry.",
-				["Run hobo ci up --hand-off without --json or -q."],
-			);
-		if (needsOwner && owner.canAwaitEgressCredential)
-			owner = await awaitHandOffStore({
-				family: "ci",
-				open: openOwner,
-				emit: (line) => input.run.emitProgress(line),
-				...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-				...(deps.handOffTimeoutMs !== undefined
-					? { timeoutMs: deps.handOffTimeoutMs }
-					: undefined),
-			});
 		else if (needsOwner) owner = { ...owner, opened: undefined };
 	} catch (error) {
 		if (!(error instanceof InvalidSecretStoreError)) throw error;
@@ -593,7 +478,7 @@ async function prepareGithubWithVault(
 				{
 					id: "github-app",
 					outcome: "unchanged",
-					detail: `already in ${owner.opened.id} (${owner.opened.reference("HOBO_CI_GITHUB_APP_ID")})`,
+					detail: `already in ${owner.opened.id}`,
 				},
 			],
 		};
@@ -730,7 +615,7 @@ async function prepareGithubWithVault(
 				{
 					id: "github-app",
 					outcome: created.kind,
-					detail: `credentials in ${owner.opened.id} (${owner.opened.reference("HOBO_CI_GITHUB_APP_ID")})`,
+					detail: `credentials in ${owner.opened.id}`,
 				},
 			],
 		};
@@ -742,7 +627,7 @@ async function prepareGithubWithVault(
 			[
 				"Run hobo ci up --hand-off through the HoBo MCP server (its ci tool): it brings each step to you as a link or a form, wherever you are, and keeps what you give it in your secret store.",
 				"An agent can run hobo ci up --hand-off with a preconnected store and GitHub App; otherwise the run reports the available owner actions.",
-				`For CI, preconfigure an Infisical machine identity with OIDC Auth (INFISICAL_IDENTITY_ID, a non-secret setting) so the run signs in with its own OIDC token.`,
+				"For CI, run with the owner's store session (HoBo MCP's choose_secret_store): the store's coordinates stay in the owner's secret store and are never set as environment variables.",
 			],
 		);
 
@@ -891,7 +776,7 @@ async function prepareGithubWithVault(
 			{
 				id: "github-app",
 				outcome: github?.outcome() ?? "unchanged",
-				detail: `credentials in ${step.store}: ${step.references.join(", ")}`,
+				detail: `credentials in ${step.store}`,
 			},
 		],
 	};

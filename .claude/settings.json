@@ -1,7 +1,12 @@
 {
-  "$comment": "Repo-portable Claude Code plugin config. Makes obra/Superpowers (MIT; no keys) available + enabled for anyone who opens this repo. Codex/Copilot install via their own plugin marketplace \u2014 see scripts/setup-agent-tools.sh and docs/agent-tooling.md. Opt out by setting enabledPlugins.superpowers... to false or removing this block. The SessionStart hook runs scripts/ensure-hooks-path.sh (shared with the Codex, Cursor and Copilot session-start hooks), which points core.hooksPath at .githooks when it is unset; see that script and docs/agent-tooling.md.",
   "env": {
-    "IMPECCABLE_NO_UPDATE_CHECK": "1"
+    "IMPECCABLE_NO_UPDATE_CHECK": "1",
+    "MCP_TIMEOUT": "600000"
+  },
+  "permissions": {
+    "deny": [
+      "mcp__claude-code-remote__request_credential"
+    ]
   },
   "extraKnownMarketplaces": {
     "superpowers-marketplace": {
@@ -26,12 +31,40 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent-secret-policy.mts\" --format=claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent-source-policy.mts\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_completion_hook.py\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent-owner-ask-hook.mts\" --format=claude",
             "timeout": 10
           }
         ]

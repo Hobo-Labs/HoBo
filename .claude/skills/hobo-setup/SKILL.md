@@ -18,8 +18,8 @@ reason instead of assuming that trusting the worktree path is sufficient.
 
 If native tools are absent or startup needs diagnosis, initialize HoBo and list
 its tools through a separate MCP client. The repository's isolated cold-start
-test does this with the Cursor-registered launcher and temporary synthetic
-state:
+test (repo-only: it lives in the HoBo checkout) does this with the
+Cursor-registered launcher and temporary synthetic state:
 
 ```sh
 pnpm --filter @hobo/hobo exec vitest run test/mcp-cold-start.test.ts -t 'serves MCP through the registered launcher from a nested directory'
@@ -38,18 +38,103 @@ Report independent server startup, active-host attachment, and authenticated
 owner session as separate observations. Give a cause only when the evidence
 supports it; for example, a missing host tool alone does not establish a trust
 failure. The repository's supported registrations and startup steps are in
-[agent tooling](../../../docs/agent-tooling.md#hobo--hobos-own-mcp-server-this-repo).
+[agent tooling](references/agent-tooling.md#hobo--hobos-own-mcp-server-this-repo).
 
-When HoBo is connected, use its owner setup flow to establish or reuse the
-owner's store session. Before the owner enters anything, verify that the host
-and HoBo keep settings, identifiers, connection references, and credentials in
-a private temporary session and exclude them from agent-visible calls, results,
-traces, and diagnostics. Do not ask for these values in chat or put them in
-commands or the repository. The owner's store choice is theirs alone.
-After verifying that private channel, invoke HoBo's `choose_secret_store`
-without passing store settings or credentials in its arguments, and follow
-its owner-facing steps. If the tool reports setup unavailable, do not claim a
-store session was established.
+When HoBo is connected, connect the owner's store as part of that connection:
+call HoBo's `choose_secret_store` with the project directory as `cwd` and no
+store settings or credentials in its arguments. It reuses an established owner
+store session, or asks the owner directly through a host-rendered form (MCP
+form elicitation) or HoBo's store picker widget (MCP Apps); their answers go
+to HoBo, are saved in their own HoBo settings outside the repository, and HoBo
+signs in to the store through the same private channel. Its results carry
+only a status and the store's name. The owner's store choice is theirs alone.
+Do not ask for store settings, identifiers, or credentials in chat or put them
+in commands or the repository.
+Agents never store secrets: no environment variables holding credentials or
+store settings, no `.env` or other local secret files, no GitHub Actions
+secrets or variables, no credential stores of their own, and no
+`request_credential` (it stores a key in the cloud environment, outside HoBo).
+When a run needs the store's own sign-in (an Infisical access token, a
+1Password Connect token, or a Bitwarden personal API key), HoBo asks the owner
+for it with its own secret capture: the lifecycle tool's form, or
+`capture_secret` for each `HOBO_OWNER_CAPTURE` line it returns. The value goes
+to the waiting run in memory only.
+Credentials are `owner://<NAME>` entries in the store the owner connects
+through `choose_secret_store`; HoBo refuses `env://<NAME>` locators. This is
+the repository rule (AGENTS.md, "Repository rules for every agent")
+and admits no exceptions.
+
+- `established`: the session is ready. HoBo verbs read the provider
+  credentials they need (for example `owner://HOSTINGER_API_TOKEN`) from it;
+  values never reach you. `doctor` reports `ownerStoreSession`. For example,
+  the `ci` tool with `args: ["fleet", "status"]` lists the CI fleet's
+  Hostinger VPS, and `["fleet", "restart", "<vm>"]` or
+  `["fleet", "start", "<vm>"]` repairs one the account owns, and
+  `["fleet", "caches", "--status"]` (or `--plan`, or
+  `--apply --prewarm <sha>`) checks or mounts the ARC scale sets' node caches
+  with the cluster kubeconfig `owner://HOSTINGER_ARC_KUBECONFIG`; never run
+  kubectl for it. On `HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE`, call
+  `choose_secret_store` first.
+- Setup ends at `established`. Joining a Hostinger fleet is optional and
+  comes later, during development, when the owner asks for it: then call
+  `store_owner_entries` (same `cwd`) so HoBo asks the owner, one private host
+  form per entry, for `HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG` or
+  `HOBO_CI_ACCOUNT_TOKEN` and writes each straight into the store. Entries the store already holds are kept unless
+  `replace: true`. Its result lists entry names only (`stored`, `kept`,
+  `skipped`, `failed`).
+- Infisical Agent Vault: with an Infisical store that has no
+  `HOSTINGER_API_TOKEN` entry, the fleet verbs use the owner's Agent Vault
+  instead. HoBo runs the proxy itself; never start
+  `infisical agent-vault proxy` or create sessions yourself. The owner needs
+  one Agent Vault project their signed-in identity reaches (as an Agent Vault
+  admin, or through an access bundle) with an `http` service covering
+  `developers.hostinger.com`. `doctor`'s `ownerStoreSession.agentVault` and
+  the fleet's `data.credentialSource` name the service and hosts only. On
+  `HOBO_AGENT_VAULT_PROJECT_AMBIGUOUS`, ask the owner which project HoBo
+  should use; they sign in with an identity that reaches only that one.
+- `sign-in-needed` (with a code): the choice is kept; call
+  `choose_secret_store` again when the owner is ready. Do not claim the store
+  is connected.
+- `shown`: HoBo's widget is with the owner; it connects the store when they
+  submit it.
+- `decline` or `invalid`: nothing was recorded; ask again only when the owner
+  wants to.
+- `owner-page`: this host renders neither form elicitation nor MCP Apps, so
+  HoBo made its own page. Write `structuredContent.html` unchanged to a file
+  and publish it as an Artifact with `capabilities: {"db": {}}`; tell the
+  owner its key fingerprint. Ask them with your host's question prompt
+  whether they sent it. Then read the document `structuredContent.document`
+  from that artifact's database and call `submit_owner_page` with its
+  `sealed` field, unchanged. The answer is encrypted to HoBo; never ask for
+  any of it in chat. `refused` means the page expired, was already used, or
+  was altered: call `choose_secret_store` for a new one.
+- If the host declares forms but the owner never sees them (a form times
+  out or comes back cancelled at once), call `choose_secret_store` with
+  `channel: "page"`. HoBo's owner page then also takes the store's sign-in
+  (Infisical's copied session) and nothing else. A `sign-in-needed` result
+  carries a `reason` with links and identifiers redacted.
+- `secure-form-unavailable`: no private channel is wired. Report that this
+  host cannot provide a secure HoBo owner hand-off.
+
+Pass `reselect: true` only when the owner wants a different store.
+
+## Working with the owner
+
+- Show a form through the channel that actually displays it: when MCP forms
+  do not appear, use `channel: "page"` and publish the owner page. Open the
+  published page yourself and confirm it renders before pointing the owner at
+  it.
+- Never ask the owner to test, sign in again or re-submit. Verify results
+  yourself. Ask again only when `sign-in-needed` carries a `reason`, and quote
+  it; a Stop hook blocks other asks.
+- Never kill or restart HoBo's MCP server while an owner page or form is open:
+  it holds the one-use key and the sealed answer in memory. The pre-tool hook
+  refuses those commands; let the form finish.
+- Before building a credential, flow or provider, search the code and ADRs for
+  the existing one (HoBo's GitHub App, the owner store session, the owner
+  page). List the hard constraints (no stored secrets, GitHub only through the
+  App, `hobo login --relay` after a restart) against the goal and report a
+  contradiction before building.
 
 If the host or HoBo cannot provide that private flow, report which capability
 is missing. Continue safe implementation and verification authorized by the

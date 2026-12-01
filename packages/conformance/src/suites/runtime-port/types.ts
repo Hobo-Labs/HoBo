@@ -13,8 +13,6 @@ import type { JsonValue } from "../../json.js";
 export const RUNTIME_PORT_CONFORMANCE_VERSION =
 	"hobo.runtime-port-conformance/v1";
 
-// The ActorHost seam under test is the canonical `@hobo/core` port (ADR-0156);
-// the suite keeps its historical exported names as aliases.
 export type { ActorLease as ActorHostLease } from "@hobo/core";
 export type ActorHostState<S = JsonValue> = ActorStateHandle<S>;
 export type { ActorHost as ActorHostPort } from "@hobo/core";
@@ -34,7 +32,7 @@ export interface RuntimeDurabilityBackend {
 	readonly actorHost: ActorHost;
 }
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export interface ConformanceCheckResult {
 	readonly checkId: string;
 	readonly port: string;
@@ -42,13 +40,13 @@ export interface ConformanceCheckResult {
 	readonly status: "pass" | "fail";
 }
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export interface ConformanceFailure {
 	readonly checkId: string;
 	readonly message: string;
 }
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export interface RuntimePortConformanceReport {
 	readonly contract: typeof RUNTIME_PORT_CONFORMANCE_VERSION;
 	readonly backend: string;
