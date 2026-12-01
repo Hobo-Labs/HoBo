@@ -1098,7 +1098,7 @@ export async function applyHoboPoolSaturation(input: {
 	};
 }
 
-export type SpendBasis = "prepaid-wallet" | "metered";
+export type SpendBasis = "prepaid-wallet" | "prepaid-host" | "metered";
 
 export type ExternalProviderSpend = Readonly<{
 	basis: SpendBasis;
@@ -1113,6 +1113,7 @@ export const EXTERNAL_PROVIDER_SPEND = {
 		publicRepositories: true,
 		tier: "agent37",
 	},
+	arc: { basis: "prepaid-host", publicRepositories: true, tier: "external" },
 	jog: { basis: "prepaid-wallet", publicRepositories: false, tier: "external" },
 	boat: { basis: "metered", publicRepositories: true, tier: "boat" },
 	blacksmith: { basis: "metered", publicRepositories: true, tier: "external" },
@@ -1139,6 +1140,26 @@ export type ExternalCandidate = Readonly<{
 }>;
 
 const EXTERNAL_LABEL = /^[a-z0-9][a-z0-9.-]{0,63}$/u;
+
+export function externalPoolProvider(
+	config: string | undefined,
+	pool: RunnerRoutingPool,
+): "arc" | "agent37" {
+	const environments = asObject(
+		asObject(parseJson(config ?? ""))?.environments,
+	);
+	const scaleSetLabel = Object.values(environments ?? {}).some((environment) =>
+		asList(asObject(asObject(environment)?.policy)?.providers).some((entry) => {
+			const provider = asObject(entry);
+			return (
+				provider?.kind === "kubernetes" &&
+				asObject(provider.scaleSet) !== undefined &&
+				asText(provider.runsOn) === pool.labels[0]
+			);
+		}),
+	);
+	return scaleSetLabel ? "arc" : "agent37";
+}
 
 export function externalCandidates(
 	config: string | undefined,
@@ -1169,9 +1190,12 @@ export function externalCandidates(
 			pool.maxRunners >= 1 &&
 			pool.labels[0]
 		)
-			add(`external-pool:${index}`, "agent37", pool.labels[0], {
-				concurrency: pool.maxRunners,
-			});
+			add(
+				`external-pool:${index}`,
+				externalPoolProvider(config, pool),
+				pool.labels[0],
+				{ concurrency: pool.maxRunners },
+			);
 	const integrations = asList(asObject(parseJson(config ?? ""))?.integrations);
 	for (const entry of integrations) {
 		const integration = asObject(entry);
@@ -1233,6 +1257,8 @@ export async function prepaidVerdict(
 ): Promise<PrepaidVerdict> {
 	if (input.publicRepository && !candidate.publicRepositories)
 		return { eligible: false, why: "public-repository" };
+	if (candidate.basis === "prepaid-host")
+		return { eligible: true, minutesRemaining: undefined };
 	const byBasis = (): PrepaidVerdict =>
 		candidate.basis === "prepaid-wallet"
 			? { eligible: true, minutesRemaining: undefined }
@@ -1551,7 +1577,9 @@ export async function selfHostedLadder(input: {
 	if (!best) return undefined;
 	const credit =
 		best.minutesRemaining === undefined
-			? `${best.candidate.provider} draws on a prepaid wallet`
+			? best.candidate.basis === "prepaid-host"
+				? `${best.candidate.provider} runs on a prepaid host`
+				: `${best.candidate.provider} draws on a prepaid wallet`
 			: `${best.minutesRemaining} prepaid minute(s) remain at ${best.candidate.provider}`;
 	return {
 		tier: best.candidate.tier,
@@ -2380,7 +2408,11 @@ export async function main(
 				)}`,
 			);
 		};
-		for (const pool of agent37Trusted ? settings.externalPools : []) {
+		for (const pool of agent37Trusted
+			? settings.externalPools.filter(
+					(entry) => externalPoolProvider(config, entry) === "agent37",
+				)
+			: []) {
 			if (!io.observeAgent37Pool) {
 				refuseAgent37(pool, "observer-missing");
 				continue;

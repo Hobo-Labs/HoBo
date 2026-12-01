@@ -105,8 +105,17 @@ const runningAgent37 = (): JsonValue => ({
 const refusingAgent37 = agent37Job(
 	config.runnerRouting.queue.maxWaitSeconds + 30,
 );
-const abandonedAgent37: JsonValue = {
+const refusingArc: JsonValue = {
 	run_id: 40,
+	status: "queued",
+	labels: ["hobo-arc"],
+	created_at: new Date(
+		Date.now() - (config.runnerRouting.queue.maxWaitSeconds + 30) * 1000,
+	).toISOString(),
+};
+const refusingOnDemand = [refusingAgent37, refusingArc];
+const abandonedAgent37: JsonValue = {
+	run_id: 41,
 	status: "completed",
 	conclusion: "cancelled",
 	labels: ["hobo-agent37"],
@@ -372,7 +381,7 @@ describe("PR batch routing", () => {
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
 			eventPayload: sameRepositoryPayload,
-			fetch: hostedQueueFetch([...saturatedHostedJobs, refusingAgent37]),
+			fetch: hostedQueueFetch([...saturatedHostedJobs, ...refusingOnDemand]),
 		});
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
@@ -380,6 +389,22 @@ describe("PR batch routing", () => {
 		);
 		assert.match(decision.reason, /no idle capacity/u);
 		assert.match(decision.reason, /stays on ubuntu-24\.04/u);
+	});
+
+	it("diverts a saturated same-repository PR batch to Hostinger ARC while Agent37 refuses jobs", async () => {
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: hostedQueueFetch([...saturatedHostedJobs, refusingAgent37]),
+		});
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["external", "hobo-arc", "none"],
+		);
+		assert.match(
+			decision.reason,
+			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
+		);
 	});
 
 	const trunkPickup = () => ({
@@ -407,7 +432,7 @@ describe("PR batch routing", () => {
 			routingConfig: routingWithTrunkLend(0),
 			eventPayload: sameRepositoryPayload,
 			fetch: hostedQueueFetch(
-				[...saturatedHostedJobs, trunkPickup(), refusingAgent37],
+				[...saturatedHostedJobs, trunkPickup(), ...refusingOnDemand],
 				asked,
 			),
 		});
@@ -444,7 +469,7 @@ describe("PR batch routing", () => {
 			eventPayload: sameRepositoryPayload,
 			fetch: fleetRunnerQueueFetch(runnerPage("hobo-trunk", 4, 0), [
 				...saturatedHostedJobs,
-				refusingAgent37,
+				...refusingOnDemand,
 			]),
 		});
 		assert.notEqual(decision.runner, "hobo-trunk");
@@ -511,7 +536,7 @@ describe("PR batch routing", () => {
 				eventPayload: sameRepositoryPayload,
 				fetch: hostedQueueFetch([
 					...saturatedHostedJobs,
-					refusingAgent37,
+					...refusingOnDemand,
 					{
 						run_id: 40,
 						status: "queued",
@@ -603,7 +628,7 @@ describe("PR batch routing", () => {
 			eventPayload: sameRepositoryPayload,
 			fetch: fleetRunnerQueueFetch(page, [
 				...saturatedHostedJobs,
-				refusingAgent37,
+				...refusingOnDemand,
 			]),
 		});
 		assert.deepEqual(
@@ -722,7 +747,7 @@ describe("PR batch routing", () => {
 	it("keeps a saturated PR batch hosted when the on-demand pool is refusing jobs or full", async () => {
 		const pool: number = config.runnerRouting.externalPools[0].maxRunners;
 		const scenarios: JsonValue[][] = [
-			[refusingAgent37],
+			[...refusingOnDemand],
 			[abandonedAgent37],
 			Array.from({ length: pool }, () => agent37Job(5)),
 			Array.from({ length: pool }, runningAgent37),
@@ -741,7 +766,11 @@ describe("PR batch routing", () => {
 					main([], env, {
 						routingConfig: routing("auto"),
 						eventPayload: sameRepositoryPayload,
-						fetch: routeTokenFetch([...issue2943HostedJobs, ...poolJobs]),
+						fetch: routeTokenFetch([
+							...issue2943HostedJobs,
+							...poolJobs,
+							refusingArc,
+						]),
 					}),
 			);
 			const { value: decision, lines } = outcome;

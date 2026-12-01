@@ -56,7 +56,12 @@ const activeCiFiles = new Set([
  * route job can tell which labels have a runner behind them.
  */
 const probeFile = "fleet-probe.yml";
-const PROBE_RUNS_ON = new Set(["hobo", "hobo-trunk", "hobo-local-host"]);
+const PROBE_RUNS_ON = new Set([
+	"hobo",
+	"hobo-trunk",
+	"hobo-arc",
+	"hobo-local-host",
+]);
 /**
  * The CI health monitor (docs/ci/health-monitor.md): one GitHub-hosted job,
  * `ci-health`, that runs the monitor and nothing on the fleet it watches.

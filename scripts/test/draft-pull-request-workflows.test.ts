@@ -142,7 +142,12 @@ function assertDraftPolicyOnlyFailure(
 describe("draft pull request CI policy", () => {
 	it("only starts PR fleet probes for ready events while retaining trunk and manual probes", () => {
 		const text = readFileSync(join(workflowDir, "fleet-probe.yml"), "utf8");
-		for (const job of ["pr-fleet", "trunk-fleet", "local-box-enrolled"]) {
+		for (const job of [
+			"pr-fleet",
+			"trunk-fleet",
+			"arc-fleet",
+			"local-box-enrolled",
+		]) {
 			const block = jobBlockFromText(text, job);
 			assert.ok(block.includes(`    if: ${PROBE_READY_IF}`), job);
 			for (const [event, draft, upstream, expected] of [

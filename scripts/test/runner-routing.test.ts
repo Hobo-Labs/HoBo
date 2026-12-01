@@ -280,7 +280,7 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 		"packages/ci-gh-actions/scripts/isolated-worker-daemon-main.mts",
 	);
 
-	it("box: the daemon reads it from its checkout, and its fallback differs only in the agent37 pool", () => {
+	it("box: the daemon reads it from its checkout, and its fallback differs only in the external pools", () => {
 		assert.ok(committed);
 		assert.match(daemon, /readBoxRoutingPolicy\(checkoutRoot\)/u);
 		const { externalPools: committedPools, ...committedRest } = committed;
@@ -293,6 +293,11 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
 			},
 		]);
 	});
@@ -352,6 +357,11 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
 			},
 		]);
 		assert.equal(committed.verdict.stallMs, DEFAULT_ROUTING_STALL_MS);

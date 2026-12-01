@@ -29,6 +29,7 @@ import {
 	DEFAULT_TRUNK_LEND,
 	type ExternalCandidate,
 	externalCandidates,
+	externalPoolProvider,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -1475,6 +1476,11 @@ describe("the committed routing policy the route job reads", () => {
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
 			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
+			},
 		]);
 		assert.equal(defaults.localRunner, DEFAULT_LOCAL_RUNNER);
 	});
@@ -2030,7 +2036,10 @@ describe("the script reading the slip", () => {
 		Array.from({ length: 5 }, (_, index) =>
 			waiting("ubuntu-24.04", 10 + index),
 		);
-	const refusingOnDemand = () => waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200);
+	const refusingOnDemand = () => [
+		waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200),
+		waiting("hobo-arc", 200),
+	];
 
 	const prBatchCi = {
 		GITHUB_EVENT_NAME: "pull_request",
@@ -2555,7 +2564,7 @@ describe("the script reading the slip", () => {
 	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				[...saturatedHostedQueue(), refusingOnDemand()],
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 0),
 			),
 		);
@@ -2570,7 +2579,7 @@ describe("the script reading the slip", () => {
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				[...saturatedHostedQueue(), refusingOnDemand()],
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 4),
 			),
 		);
@@ -2659,7 +2668,7 @@ describe("the script reading the slip", () => {
 				observed([
 					...saturatedHostedQueue(),
 					pickup("boat"),
-					refusingOnDemand(),
+					...refusingOnDemand(),
 				]),
 				observePrepaid,
 			);
@@ -2781,7 +2790,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ??
 						new Response(
 							JSON.stringify(
-								observed([...saturatedHostedQueue(), refusingOnDemand()])(
+								observed([...saturatedHostedQueue(), ...refusingOnDemand()])(
 									String(url).replace("https://api.github.com", ""),
 								),
 							),
@@ -2821,7 +2830,7 @@ describe("the script reading the slip", () => {
 						...saturatedHostedQueue(),
 						pickup("hobo-trunk"),
 						waiting("hobo-trunk", 200),
-						refusingOnDemand(),
+						...refusingOnDemand(),
 					],
 				};
 			return {
@@ -3102,6 +3111,7 @@ describe("the script reading the slip", () => {
 				pickup("hobo-agent37"),
 				...Array.from({ length: 5 }, () => running("hobo-agent37")),
 				waiting("hobo-agent37", 20),
+				waiting("hobo-arc", 200),
 			]),
 		);
 		assert.deepEqual(
@@ -3117,9 +3127,52 @@ describe("the script reading the slip", () => {
 				...saturatedHostedQueue(),
 				pickup("hobo-agent37"),
 				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				...Array.from({ length: 4 }, () => running("hobo-arc")),
 			]),
 		);
 		assert.deepEqual([full.tier, full.runner], ["github", "ubuntu-24.04"]);
+	});
+
+	it("spreads a saturated merge group across the on-demand pools by free slots", async () => {
+		const route = async (busyAgent37: number, busyArc: number) =>
+			(
+				await mergeGroupLadder(
+					observed([
+						...saturatedHostedQueue(),
+						...Array.from({ length: busyAgent37 }, () =>
+							running("hobo-agent37"),
+						),
+						...Array.from({ length: busyArc }, () => running("hobo-arc")),
+					]),
+				)
+			).decision;
+		const agent37First = await route(0, 0);
+		assert.deepEqual(
+			[agent37First.tier, agent37First.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcNext = await route(5, 0);
+		assert.deepEqual([arcNext.tier, arcNext.runner], ["external", "hobo-arc"]);
+		assert.match(
+			arcNext.reason,
+			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
+		);
+		const arcFull = await route(5, 4);
+		assert.deepEqual(
+			[arcFull.tier, arcFull.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcRefusing = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				waiting("hobo-arc", 200),
+			]),
+		);
+		assert.deepEqual(
+			[arcRefusing.decision.tier, arcRefusing.decision.runner],
+			["github", "ubuntu-24.04"],
+		);
 	});
 
 	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {
@@ -3708,12 +3761,13 @@ describe("hobo pool saturation overflow", () => {
 			labels: ["ubuntu-24.04"],
 			created_at: new Date(SLIP_NOW - (10 + index) * 1000).toISOString(),
 		}));
-	const onDemandRefusing = (): JsonValue => ({
-		run_id: 40,
-		status: "queued",
-		labels: [AGENT37_OVERFLOW_RUNNER_LABEL],
-		created_at: new Date(SLIP_NOW - 200_000).toISOString(),
-	});
+	const onDemandRefusing = (): JsonValue[] =>
+		[AGENT37_OVERFLOW_RUNNER_LABEL, "hobo-arc"].map((label) => ({
+			run_id: 40,
+			status: "queued",
+			labels: [label],
+			created_at: new Date(SLIP_NOW - 200_000).toISOString(),
+		}));
 	const overflowRoute = (
 		answer: (path: string) => JsonValue,
 		env: Record<string, string> = {},
@@ -4033,7 +4087,7 @@ describe("hobo pool saturation overflow", () => {
 				return Response.json({ value: "95" });
 			if (path.includes("/jobs"))
 				return Response.json({
-					jobs: [...hostedSaturated(), onDemandRefusing()],
+					jobs: [...hostedSaturated(), ...onDemandRefusing()],
 				});
 			return Response.json({
 				workflow_runs: [
@@ -4119,7 +4173,7 @@ describe("hobo pool saturation overflow", () => {
 					);
 				if (path.includes("/jobs"))
 					return Response.json({
-						jobs: [...hostedSaturated(), onDemandRefusing()],
+						jobs: [...hostedSaturated(), ...onDemandRefusing()],
 					});
 				return Response.json({
 					workflow_runs: [
@@ -5018,6 +5072,7 @@ describe("prepaid-only external capacity", () => {
 			),
 			[
 				["agent37", "hobo-agent37", "prepaid-wallet"],
+				["arc", "hobo-arc", "prepaid-host"],
 				["blacksmith", "blacksmith-2vcpu-ubuntu-2404", "metered"],
 				["depot", "depot-ubuntu-24.04", "metered"],
 				["jog", "jog", "prepaid-wallet"],
@@ -5029,6 +5084,29 @@ describe("prepaid-only external capacity", () => {
 			!externalCandidates(JSON.stringify(parsed), []).some(
 				(entry) => entry.provider === "blacksmith",
 			),
+		);
+	});
+
+	it("gives the Hostinger ARC pool its own self-hosted prepaid identity", async () => {
+		const parsed = JSON.parse(config);
+		const [agent37Pool, arcPool] = parsed.runnerRouting.externalPools;
+		assert.equal(externalPoolProvider(config, agent37Pool), "agent37");
+		assert.equal(externalPoolProvider(config, arcPool), "arc");
+		const arc = candidate("arc", "hobo-arc");
+		assert.deepEqual(
+			[arc.tier, arc.basis, arc.concurrency],
+			["external", "prepaid-host", 4],
+		);
+		const now = () => 1_000_000_000;
+		assert.deepEqual(
+			await prepaidVerdict(arc, {
+				observe: async () => {
+					throw new Error("no wallet behind a prepaid host");
+				},
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: undefined },
 		);
 	});
 
