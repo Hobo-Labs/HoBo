@@ -714,6 +714,12 @@ line says which.
 
 The deps image publisher samples Docker headroom with bind-mount and host-root
 fallbacks ([finding 94](../ci/findings/0094-deps-publisher-docker-headroom.md)).
+Its publish job has 40 minutes: after a lockfile change it waits up to five
+minutes for other isolated jobs and then builds the new deps image from scratch,
+which ran past the former 20-minute limit and left main's release jobs without
+the image.
+Release OCI hand-offs compare the image's version label with the release semver
+without the tag's `v` prefix, the form the image build writes.
 One job in `hobo-ci.yml` is never routed: **CI deps layer (pnpm)** always asks
 for the fleet, because it builds the deps image in the box's own Docker
 context. No gate waits for it.
