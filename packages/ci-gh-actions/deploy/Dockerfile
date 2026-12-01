@@ -31,6 +31,9 @@ RUN --mount=type=cache,id=hobo-ci-relay-pnpm-store,target=/pnpm-store \
     rm -f /out/node_modules/.pnpm-workspace-state-v1.json && \
     mkdir -p /workspace-deps/node_modules/.pnpm && \
     mv /out/node_modules/.pnpm/@hobo+* /workspace-deps/node_modules/.pnpm/
+RUN find /out /workspace-deps -path '*/node_modules/.pnpm/typescript@*' -prune -o -type f \
+      \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.tsbuildinfo' \) \
+      -exec rm -f {} +
 
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
 ENV NODE_ENV=production HOBO_CI_HOST=0.0.0.0 HOBO_CI_PORT=8787 HOBO_CI_DB=/var/lib/hobo-ci/relay.sqlite
