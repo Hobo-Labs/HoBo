@@ -2246,6 +2246,15 @@ Then("the timed-out and superseded runs are marked", () => {
 	assert.ok(superseded && superseded.minutes > 0, "superseded run detected");
 });
 
+const gitInTempRepository = (dir: string, args: readonly string[]) =>
+	execFileSync("git", args, {
+		cwd: dir,
+		encoding: "utf8",
+		env: Object.fromEntries(
+			Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+		),
+	});
+
 Given("a repository with one workflow", async () => {
 	const dir = await makeTempDir("hobo-parity-s03-");
 	ext.initRepoDir = dir;
@@ -2263,17 +2272,12 @@ Given("a repository with one workflow", async () => {
 	].join("\n");
 	ext.initOriginalWorkflow = workflow;
 	await writeFile(join(dir, ".github", "workflows", "ci.yml"), workflow);
-	execFileSync("git", ["init", "-q"], { cwd: dir });
-	execFileSync("git", ["config", "user.email", "test@example.com"], {
-		cwd: dir,
-	});
-	execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
-	execFileSync("git", ["add", "."], { cwd: dir });
-	execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
-	ext.initBeforeHead = execFileSync("git", ["rev-parse", "HEAD"], {
-		cwd: dir,
-		encoding: "utf8",
-	}).trim();
+	gitInTempRepository(dir, ["init", "-q"]);
+	gitInTempRepository(dir, ["config", "user.email", "test@example.com"]);
+	gitInTempRepository(dir, ["config", "user.name", "Test"]);
+	gitInTempRepository(dir, ["add", "."]);
+	gitInTempRepository(dir, ["commit", "-q", "-m", "init"]);
+	ext.initBeforeHead = gitInTempRepository(dir, ["rev-parse", "HEAD"]).trim();
 });
 
 Then(
@@ -2292,10 +2296,10 @@ Then(
 
 Then("it makes no commit", () => {
 	assert.ok(ext.initRepoDir);
-	const afterHead = execFileSync("git", ["rev-parse", "HEAD"], {
-		cwd: ext.initRepoDir,
-		encoding: "utf8",
-	}).trim();
+	const afterHead = gitInTempRepository(ext.initRepoDir, [
+		"rev-parse",
+		"HEAD",
+	]).trim();
 	assert.equal(afterHead, ext.initBeforeHead);
 });
 
