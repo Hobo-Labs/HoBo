@@ -13,6 +13,48 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"hobo-ci.yml:main_workspace_tests",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:pr_gate_plan",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:release-hobo-integration",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:scripts-tests",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:state-machine-verification",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:workspace_tests",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"hobo-ci.yml:pr_gate_validation",
 		{
 			minutes: 40,
