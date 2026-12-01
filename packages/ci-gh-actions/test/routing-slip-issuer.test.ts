@@ -740,7 +740,7 @@ describe("the budget", () => {
 describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 	const root = fileURLToPath(new URL("../../..", import.meta.url));
 
-	it("reads runnerRouting from the checkout; it defaults but for the agent37 pool", () => {
+	it("reads runnerRouting from the checkout; it defaults but for the external pools", () => {
 		const read = readBoxRoutingPolicy(root);
 		expect(read.source).toBe("committed");
 		const { externalPools: committedPools, ...committed } = read.policy;
@@ -753,6 +753,11 @@ describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
 			},
 		]);
 	});

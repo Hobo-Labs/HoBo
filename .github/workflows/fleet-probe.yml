@@ -44,6 +44,17 @@ jobs:
     steps:
       - run: "true"
 
+  arc-fleet:
+    name: hobo-arc picks a job up
+    if: (github.event_name == 'pull_request_target' && github.event.pull_request.draft == false) || (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request') || github.event_name == 'workflow_dispatch'
+    runs-on: hobo-arc
+    concurrency:
+      group: fleet-probe-hobo-arc
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
   # Whether a local box is enrolled is committed configuration
   # (runnerRouting.localRunner in .hobo/ci.json), read with the route job's own
   # dependency-free reader. GitHub-hosted, so it never waits on a label it probes.

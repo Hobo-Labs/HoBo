@@ -46,6 +46,11 @@
         "labels": ["hobo-agent37"],
         "runnerNamePrefix": "hobo-a37-",
         "maxRunners": 8
+      },
+      {
+        "labels": ["hobo-arc"],
+        "runnerNamePrefix": "hobo-arc-",
+        "maxRunners": 4
       }
     ],
     "retiredVariables": [
@@ -128,7 +133,8 @@
             "id": "local-github",
             "kind": "local",
             "connectionRef": "local-github",
-            "runsOn": "hobo-local-host"
+            "runsOn": "hobo-local-host",
+            "enabled": true
           }
         ],
         "budget": {
@@ -161,27 +167,29 @@
             "kind": "vercel",
             "connectionRef": "vercel-sandbox",
             "runsOn": "sandbox",
-            "location": "vercel"
+            "location": "vercel",
+            "enabled": true
           },
           {
             "id": "oracle-free-isolated",
             "kind": "hobo-box-worker",
             "connectionRef": "oracle-free-vm",
-            "runsOn": "hobo-isolated-worker"
+            "runsOn": "hobo-isolated-worker",
+            "enabled": true
           },
           {
             "id": "github-hosted",
             "kind": "github",
             "connectionRef": "github-hosted",
             "runsOn": "ubuntu-24.04",
-            "enabled": false
+            "enabled": true
           },
           {
             "id": "hostinger-arc",
             "kind": "kubernetes",
             "connectionRef": "hostinger-arc",
             "runsOn": "hobo-arc",
-            "enabled": false,
+            "enabled": true,
             "scaleSet": {
               "name": "hobo-arc",
               "namespace": "arc-runners",
@@ -253,7 +261,8 @@
             "kind": "vercel",
             "connectionRef": "vercel-sandbox",
             "runsOn": "sandbox",
-            "location": "vercel"
+            "location": "vercel",
+            "enabled": true
           }
         ],
         "budget": {
