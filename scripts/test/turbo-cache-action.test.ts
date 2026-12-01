@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -8,8 +8,11 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import {
 	TURBO_CACHE_API_PATTERN,
 	TurboCacheSchema,
@@ -40,12 +43,12 @@ afterAll(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-type TurboCacheConfig = Readonly<{ api: string }>;
+type TurboCacheConfig = Readonly<{ api: string; auth?: string }>;
 
 const committing = (turboCache: TurboCacheConfig) =>
 	JSON.stringify({ turboCache });
 
-function configure(env: Record<string, string>, configText?: string) {
+function configuredCheckout(env: Record<string, string>, configText?: string) {
 	const root = mkdtempSync(join(tmpdir(), "turbo-cache-action-"));
 	roots.push(root);
 	const githubEnv = join(root, "github-env");
@@ -55,26 +58,87 @@ function configure(env: Record<string, string>, configText?: string) {
 	mkdirSync(join(checkout, ".hobo"), { recursive: true });
 	if (configText !== undefined)
 		writeFileSync(join(checkout, ".hobo/ci.json"), configText);
-	execFileSync("bash", ["-c", configureScript()], {
-		cwd: checkout,
-		env: {
-			PATH: process.env.PATH ?? "",
-			GITHUB_ENV: githubEnv,
-			HOBO_CI_PNPM_STORE_MOUNTED: "1",
-			npm_config_store_dir: store,
-			INPUT_TOKEN: "",
-			INPUT_TEAM: "",
-			INPUT_SHARED_RUN: "false",
-			REMOTE_MODE: "remote:rw",
-			...env,
-		},
-		stdio: ["ignore", "pipe", "pipe"],
-	});
 	return {
-		exported: readFileSync(githubEnv, "utf8").split("\n").filter(Boolean),
-		shared: join(store, "hobo-turbo-cache"),
+		options: {
+			cwd: checkout,
+			env: {
+				PATH: process.env.PATH ?? "",
+				GITHUB_ENV: githubEnv,
+				HOBO_CI_PNPM_STORE_MOUNTED: "1",
+				npm_config_store_dir: store,
+				INPUT_TOKEN: "",
+				INPUT_TEAM: "",
+				INPUT_SHARED_RUN: "false",
+				REMOTE_MODE: "remote:rw",
+				...env,
+			},
+		},
+		result: () => ({
+			exported: readFileSync(githubEnv, "utf8").split("\n").filter(Boolean),
+			shared: join(store, "hobo-turbo-cache"),
+		}),
 	};
 }
+
+function configure(env: Record<string, string>, configText?: string) {
+	const { options, result } = configuredCheckout(env, configText);
+	execFileSync("bash", ["-c", configureScript()], {
+		...options,
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	return result();
+}
+
+async function configureAsync(
+	env: Record<string, string>,
+	configText?: string,
+) {
+	const { options, result } = configuredCheckout(env, configText);
+	const { stdout } = await promisify(execFile)(
+		"bash",
+		["-c", configureScript()],
+		options,
+	);
+	return { ...result(), stdout };
+}
+
+type IdTokenRequest = Readonly<{
+	audience: string | null;
+	headers: IncomingHttpHeaders;
+}>;
+
+async function withIdTokenIssuer<T>(
+	reply: Readonly<{ status: number; body: string }>,
+	use: (requestUrl: string, requests: readonly IdTokenRequest[]) => Promise<T>,
+): Promise<T> {
+	const requests: IdTokenRequest[] = [];
+	const server = createServer((request, response) => {
+		const url = new URL(request.url ?? "/", "http://127.0.0.1");
+		requests.push({
+			audience: url.searchParams.get("audience"),
+			headers: request.headers,
+		});
+		response.writeHead(reply.status, { "content-type": "application/json" });
+		response.end(reply.body);
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const { port } = server.address() as AddressInfo;
+	try {
+		return await use(
+			`http://127.0.0.1:${port}/token?api-version=2.0`,
+			requests,
+		);
+	} finally {
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	}
+}
+
+const remoteSettings = (exported: readonly string[]) =>
+	exported.filter((line) => /^TURBO_(?:TOKEN|TEAM|API)=/u.test(line));
+
+const CACHE_API = "https://turbo-cache.example.internal:3000";
+const ID_TOKEN =
+	"eyJhbGciOiJSUzI1NiJ9.eyJyZXBvc2l0b3J5IjoiSG9iby1MYWJzL0hvQm8ifQ.c2ln";
 
 describe("turbo-cache action on the box", () => {
 	it("decides same-repository by head repo name, which a deleted fork lacks", () => {
@@ -204,11 +268,132 @@ describe("turbo-cache action on the box", () => {
 		);
 	});
 
-	it("matches the committed .hobo/ci.json, which names no server today", () => {
+	it("matches the committed .hobo/ci.json, which names no server today and signs in with OIDC", () => {
 		const committed = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		assert.deepEqual(committed.turboCache, { api: "" });
+		assert.deepEqual(committed.turboCache, { api: "", auth: "oidc" });
+	});
+
+	it("signs in to the committed cache server with a GitHub OIDC token instead of a stored one", async () => {
+		await withIdTokenIssuer(
+			{ status: 200, body: JSON.stringify({ value: ID_TOKEN }) },
+			async (requestUrl, requests) => {
+				const { exported, stdout } = await configureAsync(
+					{
+						SAME_REPO: "true",
+						INPUT_TOKEN: "stored-token",
+						INPUT_TEAM: "stored-team",
+						ACTIONS_ID_TOKEN_REQUEST_URL: requestUrl,
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+						GITHUB_REPOSITORY_OWNER: "Hobo-Labs",
+					},
+					committing({ api: CACHE_API, auth: "oidc" }),
+				);
+				assert.deepEqual(exported.slice(-4), [
+					`TURBO_TOKEN=${ID_TOKEN}`,
+					"TURBO_TEAM=Hobo-Labs",
+					`TURBO_API=${CACHE_API}`,
+					"TURBO_CACHE=local:rw,remote:rw",
+				]);
+				assert.equal(requests.length, 1);
+				assert.equal(requests[0]?.audience, CACHE_API);
+				assert.equal(
+					requests[0]?.headers.authorization,
+					"bearer request-token",
+				);
+				assert.ok(stdout.includes(`::add-mask::${ID_TOKEN}`));
+				assert.equal(
+					exported.some((line) => line.includes("stored-")),
+					false,
+				);
+			},
+		);
+	});
+
+	it("falls back to actions/cache when a job cannot mint an id token", () => {
+		const { exported } = configure(
+			{
+				SAME_REPO: "true",
+				INPUT_TOKEN: "stored-token",
+				INPUT_TEAM: "stored-team",
+				GITHUB_REPOSITORY_OWNER: "Hobo-Labs",
+			},
+			committing({ api: CACHE_API, auth: "oidc" }),
+		);
+		assert.deepEqual(remoteSettings(exported), []);
+		assert.equal(exported.at(-1), "TURBO_CACHE=local:rw");
+	});
+
+	it("asks for no id token for a pull request from another repository", async () => {
+		await withIdTokenIssuer(
+			{ status: 200, body: JSON.stringify({ value: ID_TOKEN }) },
+			async (requestUrl, requests) => {
+				const { exported } = await configureAsync(
+					{
+						SAME_REPO: "false",
+						ACTIONS_ID_TOKEN_REQUEST_URL: requestUrl,
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+						GITHUB_REPOSITORY_OWNER: "Hobo-Labs",
+					},
+					committing({ api: CACHE_API, auth: "oidc" }),
+				);
+				assert.deepEqual(exported, []);
+				assert.equal(requests.length, 0);
+			},
+		);
+	});
+
+	it("asks for no id token while no cache server is committed", async () => {
+		await withIdTokenIssuer(
+			{ status: 200, body: JSON.stringify({ value: ID_TOKEN }) },
+			async (requestUrl, requests) => {
+				const { exported } = await configureAsync(
+					{
+						SAME_REPO: "true",
+						ACTIONS_ID_TOKEN_REQUEST_URL: requestUrl,
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+						GITHUB_REPOSITORY_OWNER: "Hobo-Labs",
+					},
+					committing({ api: "", auth: "oidc" }),
+				);
+				assert.deepEqual(remoteSettings(exported), []);
+				assert.equal(requests.length, 0);
+			},
+		);
+	});
+
+	it("falls back without an error when GitHub refuses or garbles the id token", async () => {
+		for (const reply of [
+			{ status: 500, body: "{}" },
+			{ status: 200, body: JSON.stringify({ value: "bad\nTURBO_API=x" }) },
+			{ status: 200, body: "not json" },
+		])
+			await withIdTokenIssuer(reply, async (requestUrl) => {
+				const { exported } = await configureAsync(
+					{
+						SAME_REPO: "true",
+						ACTIONS_ID_TOKEN_REQUEST_URL: requestUrl,
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+						GITHUB_REPOSITORY_OWNER: "Hobo-Labs",
+					},
+					committing({ api: CACHE_API, auth: "oidc" }),
+				);
+				assert.deepEqual(remoteSettings(exported), [], reply.body);
+			});
+	});
+
+	it("accepts only token or oidc as the cache server's sign-in", () => {
+		for (const auth of ["token", "oidc"])
+			assert.equal(
+				TurboCacheSchema.safeParse({ api: "", auth }).success,
+				true,
+				auth,
+			);
+		assert.equal(
+			TurboCacheSchema.safeParse({ api: "", auth: "static" }).success,
+			false,
+		);
 	});
 
 	it("refuses a cache server address that is not a plain https URL", () => {

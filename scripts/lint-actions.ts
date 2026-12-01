@@ -49,6 +49,7 @@ const activeCiFiles = new Set([
 	"release-ts-autocode.yml",
 	"fleet-integration.yml",
 	"fleet-enrollment.yml",
+	"runner-cache-prewarm.yml",
 ]);
 /**
  * The probe: one job per self-hosted label, there only to be picked up, so the

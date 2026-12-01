@@ -228,6 +228,7 @@ export const TurboCacheSchema = z
 			z.literal(""),
 			z.string().max(2048).regex(TURBO_CACHE_API_PATTERN),
 		]),
+		auth: z.enum(["token", "oidc"]).optional(),
 	})
 	.strict()
 	.meta({ id: "TurboCache" });

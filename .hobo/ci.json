@@ -61,7 +61,7 @@
     ],
     "selfUpdate": { "enabled": true, "intervalHours": 3 }
   },
-  "turboCache": { "api": "" },
+  "turboCache": { "api": "", "auth": "oidc" },
   "selection": {
     "forkPullRequestEnvironment": "ci",
     "rules": [

@@ -96,7 +96,7 @@
               "maxItems": 50,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema149"
+                "$ref": "#/$defs/__schema150"
               }
             }
           },
@@ -1766,6 +1766,9 @@
       "properties": {
         "api": {
           "$ref": "#/$defs/__schema148"
+        },
+        "auth": {
+          "$ref": "#/$defs/__schema149"
         }
       },
       "required": [
@@ -1787,6 +1790,13 @@
       ]
     },
     "__schema149": {
+      "type": "string",
+      "enum": [
+        "token",
+        "oidc"
+      ]
+    },
+    "__schema150": {
       "type": "string",
       "pattern": "^[A-Za-z]{1,30}$"
     }
