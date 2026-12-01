@@ -554,7 +554,7 @@ describe("PR batch routing", () => {
 			},
 		});
 		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
-		assert.deepEqual(asked, ["boat"]);
+		assert.deepEqual(asked, ["blacksmith", "depot", "boat"]);
 		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
 		const unverified = await main([], env, {
 			routingConfig: routing("auto"),

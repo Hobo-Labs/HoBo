@@ -182,6 +182,7 @@ export type SeenJob = Readonly<{
 	labels: readonly string[];
 	createdAtMs: number;
 	startedAtMs?: number;
+	completedAtMs?: number;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -572,7 +573,10 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		const startedAtMs = Date.parse(asText(job.started_at) ?? "");
 		// A job that was skipped or cancelled before it ran never had a runner.
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
-		return [{ runId, labels, createdAtMs, startedAtMs }];
+		const completedAtMs = Date.parse(asText(job.completed_at) ?? "");
+		return Number.isNaN(completedAtMs)
+			? [{ runId, labels, createdAtMs, startedAtMs }]
+			: [{ runId, labels, createdAtMs, startedAtMs, completedAtMs }];
 	});
 }
 
@@ -1093,6 +1097,8 @@ export type ExternalCandidate = Readonly<{
 	tier: RouteTier;
 	basis: SpendBasis;
 	publicRepositories: boolean;
+	concurrency?: number | undefined;
+	includedMinutesPerMonth?: number | undefined;
 }>;
 
 const EXTERNAL_LABEL = /^[a-z0-9][a-z0-9.-]{0,63}$/u;
@@ -1102,7 +1108,15 @@ export function externalCandidates(
 	pools: readonly RunnerRoutingPool[],
 ): ExternalCandidate[] {
 	const candidates: ExternalCandidate[] = [];
-	const add = (id: string, provider: string, label: string) => {
+	const add = (
+		id: string,
+		provider: string,
+		label: string,
+		elastic: Pick<
+			ExternalCandidate,
+			"concurrency" | "includedMinutesPerMonth"
+		> = {},
+	) => {
 		const spend = externalProviderSpend(provider);
 		if (
 			!spend ||
@@ -1110,7 +1124,7 @@ export function externalCandidates(
 			candidates.some((candidate) => candidate.label === label)
 		)
 			return;
-		candidates.push({ id, provider, label, ...spend });
+		candidates.push({ id, provider, label, ...spend, ...elastic });
 	};
 	for (const [index, pool] of pools.entries())
 		if (pool.maxRunners >= 1 && pool.labels[0])
@@ -1122,10 +1136,19 @@ export function externalCandidates(
 		const provider = asText(integration?.provider);
 		if (!integration || !id || !provider || integration.enabled === false)
 			continue;
+		const elastic = {
+			concurrency:
+				wholeNumber(integration.maxConcurrency, 1) ??
+				DEFAULT_INTEGRATION_CONCURRENCY,
+			includedMinutesPerMonth: wholeNumber(
+				integration.includedMinutesPerMonth,
+				0,
+			),
+		};
 		for (const label of asList(integration.runsOn).flatMap(
 			(value) => asText(value) ?? [],
 		))
-			add(`integration:${id}`, provider, label);
+			add(`integration:${id}`, provider, label, elastic);
 	}
 	return candidates;
 }
@@ -1133,11 +1156,12 @@ export function externalCandidates(
 export type PrepaidObservation = Readonly<{
 	minutesRemaining: number;
 	observedAtMs: number;
+	lastPickupAtMs?: number | undefined;
 }>;
 
 export type PrepaidObserver = (
 	candidate: ExternalCandidate,
-) => Promise<PrepaidObservation>;
+) => Promise<PrepaidObservation | undefined>;
 
 export const PREPAID_EVIDENCE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
@@ -1149,7 +1173,11 @@ export type PrepaidRefusal =
 	| "public-repository";
 
 export type PrepaidVerdict =
-	| Readonly<{ eligible: true; minutesRemaining: number | undefined }>
+	| Readonly<{
+			eligible: true;
+			minutesRemaining: number | undefined;
+			lastPickupAtMs?: number | undefined;
+	  }>
 	| Readonly<{ eligible: false; why: PrepaidRefusal }>;
 
 export async function prepaidVerdict(
@@ -1162,17 +1190,19 @@ export async function prepaidVerdict(
 ): Promise<PrepaidVerdict> {
 	if (input.publicRepository && !candidate.publicRepositories)
 		return { eligible: false, why: "public-repository" };
-	if (!input.observe)
-		return candidate.basis === "prepaid-wallet"
+	const byBasis = (): PrepaidVerdict =>
+		candidate.basis === "prepaid-wallet"
 			? { eligible: true, minutesRemaining: undefined }
 			: { eligible: false, why: "unverified" };
-	let observation: PrepaidObservation;
+	if (!input.observe) return byBasis();
+	let observation: PrepaidObservation | undefined;
 	try {
 		observation = await input.observe(candidate);
 	} catch {
 		return { eligible: false, why: "observer-failed" };
 	}
-	const { minutesRemaining, observedAtMs } = observation;
+	if (observation === undefined) return byBasis();
+	const { minutesRemaining, observedAtMs, lastPickupAtMs } = observation;
 	const nowMs = input.now();
 	if (
 		!Number.isSafeInteger(minutesRemaining) ||
@@ -1186,7 +1216,9 @@ export async function prepaidVerdict(
 	)
 		return { eligible: false, why: "stale" };
 	if (minutesRemaining < 1) return { eligible: false, why: "exhausted" };
-	return { eligible: true, minutesRemaining };
+	return lastPickupAtMs !== undefined && Number.isSafeInteger(lastPickupAtMs)
+		? { eligible: true, minutesRemaining, lastPickupAtMs }
+		: { eligible: true, minutesRemaining };
 }
 
 export type ExternalCapacity = Readonly<{
@@ -1208,6 +1240,119 @@ export function rankExternalCapacity(
 				left.index - right.index,
 		)
 		.map(({ entry }) => entry);
+}
+
+export const DEFAULT_INTEGRATION_CONCURRENCY = 2;
+export const ON_DEMAND_PICKUP_MAX_AGE_MS = 26 * 60 * 60 * 1000;
+export const LEDGER_RESERVE_MINUTES_PER_SLOT = 90;
+export const PROVIDER_LEDGER_REF = "refs/hobo/provider-ledger";
+export const PROVIDER_LEDGER_KIND = "hobo-provider-ledger";
+
+export function wholeNumber(
+	value: JsonValue | undefined,
+	min: number,
+): number | undefined {
+	const number = asNumber(value);
+	return number !== undefined && Number.isSafeInteger(number) && number >= min
+		? number
+		: undefined;
+}
+
+export function onDemandSlots(
+	jobs: readonly SeenJob[],
+	label: string,
+	concurrency: number,
+): number {
+	const active = jobs.filter(
+		(job) =>
+			job.completedAtMs === undefined &&
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label,
+	).length;
+	return Math.max(0, concurrency - active);
+}
+
+export type ProviderLedgerEntry = Readonly<{
+	minutes: number;
+	lastPickupAtMs?: number | undefined;
+}>;
+
+export type ProviderLedger = Readonly<{
+	month: string;
+	observedAtMs: number;
+	labels: Readonly<Record<string, ProviderLedgerEntry>>;
+}>;
+
+export function utcMonth(ms: number): string {
+	return new Date(ms).toISOString().slice(0, 7);
+}
+
+export function parseProviderLedger(text: string): ProviderLedger | undefined {
+	const body = asObject(parseJson(text));
+	const month = asText(body?.month);
+	const observedAtMs = wholeNumber(body?.observedAtMs, 0);
+	const labels = asObject(body?.labels);
+	if (
+		body?.v !== 1 ||
+		body.kind !== PROVIDER_LEDGER_KIND ||
+		!month ||
+		!/^\d{4}-\d{2}$/u.test(month) ||
+		observedAtMs === undefined ||
+		!labels
+	)
+		return undefined;
+	const entries: Record<string, ProviderLedgerEntry> = {};
+	for (const [label, value] of Object.entries(labels)) {
+		const entry = asObject(value);
+		const minutes = wholeNumber(entry?.minutes, 0);
+		if (minutes === undefined || !EXTERNAL_LABEL.test(label)) return undefined;
+		const lastPickupAtMs = wholeNumber(entry?.lastPickupAtMs, 0);
+		entries[label] =
+			lastPickupAtMs === undefined ? { minutes } : { minutes, lastPickupAtMs };
+	}
+	return { month, observedAtMs, labels: entries };
+}
+
+export function ledgerObservation(
+	candidate: ExternalCandidate,
+	ledger: ProviderLedger,
+	nowMs: number,
+): PrepaidObservation {
+	if (candidate.includedMinutesPerMonth === undefined)
+		throw new Error(`${candidate.label} records no included minutes`);
+	if (ledger.month !== utcMonth(nowMs))
+		throw new Error(`the provider ledger is for ${ledger.month}`);
+	const entry = ledger.labels[candidate.label];
+	const reserve =
+		(candidate.concurrency ?? DEFAULT_INTEGRATION_CONCURRENCY) *
+		LEDGER_RESERVE_MINUTES_PER_SLOT;
+	return {
+		minutesRemaining: Math.max(
+			0,
+			candidate.includedMinutesPerMonth - (entry?.minutes ?? 0) - reserve,
+		),
+		observedAtMs: ledger.observedAtMs,
+		lastPickupAtMs: entry?.lastPickupAtMs,
+	};
+}
+
+export function providerLedgerObserver(input: {
+	readLedger: () => Promise<string | undefined>;
+	now: () => number;
+}): PrepaidObserver {
+	let ledger: Promise<ProviderLedger | undefined> | undefined;
+	return async (candidate) => {
+		if (candidate.basis !== "metered" || candidate.concurrency === undefined)
+			return undefined;
+		ledger ??= input
+			.readLedger()
+			.then((text) =>
+				text === undefined ? undefined : parseProviderLedger(text),
+			);
+		const read = await ledger;
+		if (!read) throw new Error("no valid provider ledger");
+		return ledgerObservation(candidate, read, input.now());
+	};
 }
 
 function idleRunnerCount(runners: FleetPoolRunners | undefined): number {
@@ -1277,12 +1422,36 @@ export async function selfHostedLadder(input: {
 			};
 	}
 	const eligible: ExternalCapacity[] = [];
+	const refuse = (candidate: ExternalCandidate, why: string) =>
+		console.log(
+			`::warning title=hobo-ci-prepaid-refusal::${escapeCommand(
+				JSON.stringify({
+					v: 1,
+					provider: candidate.provider,
+					runner: candidate.label,
+					runId: input.runId ?? "unknown",
+					why,
+				}),
+			)}`,
+		);
 	for (const candidate of input.candidates) {
+		const load = labelLoad(jobs, candidate.label, nowMs, RECENT_PICKUP_SECONDS);
 		const onPage = idleRunnerCount(
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
 		const idleRunners =
-			onPage > 0 ? onPage : takingLabel(candidate.label) ? 1 : 0;
+			candidate.concurrency === undefined
+				? onPage > 0
+					? onPage
+					: takingLabel(candidate.label)
+						? 1
+						: 0
+				: refusingJobs(load, ladderLimits)
+					? 0
+					: Math.max(
+							onPage,
+							onDemandSlots(jobs, candidate.label, candidate.concurrency),
+						);
 		if (idleRunners === 0) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
@@ -1290,17 +1459,20 @@ export async function selfHostedLadder(input: {
 			publicRepository: input.publicRepository,
 		});
 		if (!verdict.eligible) {
-			console.log(
-				`::warning title=hobo-ci-prepaid-refusal::${escapeCommand(
-					JSON.stringify({
-						v: 1,
-						provider: candidate.provider,
-						runner: candidate.label,
-						runId: input.runId ?? "unknown",
-						why: verdict.why,
-					}),
-				)}`,
-			);
+			refuse(candidate, verdict.why);
+			continue;
+		}
+		if (
+			candidate.concurrency !== undefined &&
+			onPage === 0 &&
+			load.recentPickups === 0 &&
+			!(
+				verdict.lastPickupAtMs !== undefined &&
+				verdict.lastPickupAtMs <= nowMs &&
+				nowMs - verdict.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS
+			)
+		) {
+			refuse(candidate, "no-recent-pickup");
 			continue;
 		}
 		eligible.push({
@@ -2706,7 +2878,31 @@ function report(
 	return decision;
 }
 
+export function ledgerObserverFromEnv(
+	env: NodeJS.ProcessEnv,
+	fetchImpl?: typeof fetch,
+): PrepaidObserver | undefined {
+	const repository = env.GITHUB_REPOSITORY ?? "";
+	const token = env.GITHUB_TOKEN ?? "";
+	if (!repository || !token) return undefined;
+	return providerLedgerObserver({
+		now: Date.now,
+		readLedger: async () => {
+			const read = await readRoutingSlip({
+				apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
+				repository,
+				token,
+				fetch: fetchImpl,
+				ref: PROVIDER_LEDGER_REF,
+			});
+			return read.kind === "found" ? read.text : undefined;
+		},
+	});
+}
+
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-	await main(process.argv.slice(2));
+	await main(process.argv.slice(2), process.env, {
+		observePrepaid: ledgerObserverFromEnv(process.env),
+	});
 }

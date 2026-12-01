@@ -53,13 +53,32 @@ The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 |---|---|---|
 | `agent37` | prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
 | `jog` | prepaid credits | as above, on private repositories only |
-| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | a balance reader reports at least one prepaid or included minute left, read within three hours |
+| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
 
-The balance reader (`PrepaidObserver`) is installed by a trusted host. The
-standalone action has none, so metered providers are skipped with a
-`hobo-ci-prepaid-refusal` warning that names the provider and why
-(`unverified`, `exhausted`, `stale`, `observer-failed`, `public-repository`).
-A Boat dispatch (`route: boat`) needs the same verified balance.
+The script's own entry point installs the provider ledger as its balance
+reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
+`scripts/ci/provider-ledger.mts` every hour with the workflow token: it sums
+this calendar month's (UTC) job minutes on each integration label that sets
+`includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
+to the commit message at `refs/hobo/provider-ledger`. No provider credential is
+read. The route job reads that ref and allows a metered label only while
+`includedMinutesPerMonth` minus the counted minutes minus a reserve of
+`LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
+ledger is for this month and less than three hours old. A ledger that has not
+caught up with the month's runs is written with `observedAtMs: 0`, which reads
+as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
+has no included minutes) has no evidence and is refused.
+
+Integrations are on-demand: their capacity is `maxConcurrency` (default 2)
+minus the jobs still queued or running on the label, and a label with a job
+waiting past `maxWaitSeconds` takes none. One is used only after a runner has
+been seen on it: an idle registered runner, a pickup in the queue, or a pickup
+the ledger recorded within 26 hours. The same workflow sends one empty job to
+each ledger label once a day (05:41 UTC, or `probe: true` on a dispatch) to
+keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
+provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
+`public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)
+needs the same verified balance.
 `scripts/test/runner-integrations-enabled.test.ts` keeps every committed
 integration enabled.
 

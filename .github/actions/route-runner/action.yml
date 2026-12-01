@@ -11,8 +11,8 @@ description: >-
   integration with the most idle runners that is paid from prepaid credit, and
   a verified public standard runner last. A saturated same-repository PR batch
   follows the same order below hobo-trunk. Metered providers (Boat, Blacksmith,
-  Depot) are used only while an installed balance reader reports prepaid or
-  included minutes left; otherwise a hobo-ci-prepaid-refusal warning says why
+  Depot) are used only while the provider ledger at refs/hobo/provider-ledger
+  leaves included minutes; otherwise a hobo-ci-prepaid-refusal warning says why
   and the next rung is tried. If routing fails, these batches stop before
   queuing jobs. Pinned to the fleet, it stays there.
   A Boat dispatch fails if its configured runner label cannot be resolved or

@@ -2468,7 +2468,11 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["boat", "boat", "queue"],
 		);
-		assert.deepEqual(asked, ["boat"]);
+		assert.deepEqual(asked, [
+			"blacksmith-2vcpu-ubuntu-2404",
+			"depot-ubuntu-24.04",
+			"boat",
+		]);
 		assert.match(decision.reason, /45 prepaid minute\(s\) remain at boat/u);
 	});
 
