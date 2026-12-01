@@ -89,7 +89,7 @@ describe("merge-queue reuse on main", () => {
 		assert.equal(DEFAULT_REUSE_MERGE_QUEUE, true);
 		assert.equal(reuseMergeQueueSetting(committed), true);
 		const project = JSON.parse(committed);
-		project.runnerRouting.mainGate.reuseMergeQueue = false;
+		project.runnerRouting.mainGate = { reuseMergeQueue: false };
 		assert.equal(reuseMergeQueueSetting(JSON.stringify(project)), false);
 		assert.equal(reuseMergeQueueSetting(undefined), true);
 		assert.equal(reuseMergeQueueSetting("{}"), true);

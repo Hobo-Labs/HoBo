@@ -218,9 +218,12 @@ describe("Actions runner policy", () => {
 		for (const [file, id] of [
 			["release-hobo-pr.yml", "release-integration"],
 			["release-hobo.yml", "release-hobo-integration"],
-			["hobo-ci.yml", "release-hobo-integration"],
 		] as const)
 			assert.equal(lintRunner(file, id, "ubuntu-24.04"), 0, `${file}:${id}`);
+		assert.notEqual(
+			lintRunner("hobo-ci.yml", "release-hobo-integration", "ubuntu-24.04"),
+			0,
+		);
 		assert.notEqual(
 			lintRunner("release-hobo-pr.yml", "other", "ubuntu-24.04"),
 			0,
@@ -785,19 +788,13 @@ describe("Actions runner policy", () => {
 		);
 	});
 
-	it("rejects probes that can run for draft PR events or read an untrusted checkout", () => {
-		const guard =
-			"    if: (github.event_name == 'pull_request_target' && github.event.pull_request.draft == false) || (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request') || github.event_name == 'workflow_dispatch'\n";
-		assert.notEqual(
-			lintFile("fleet-probe.yml", committedProbe.replace(guard, "")),
-			0,
-		);
+	it("rejects probes that trigger per PR or workflow_run or read an untrusted checkout", () => {
 		assert.notEqual(
 			lintFile(
 				"fleet-probe.yml",
 				committedProbe.replace(
-					"github.event.workflow_run.event != 'pull_request'",
-					"true",
+					"  workflow_dispatch:\n",
+					"  pull_request_target:\n    branches: [main]\n  workflow_dispatch:\n",
 				),
 			),
 			0,
@@ -806,9 +803,16 @@ describe("Actions runner policy", () => {
 			lintFile(
 				"fleet-probe.yml",
 				committedProbe.replace(
-					"          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}\n",
-					"",
+					"  workflow_dispatch:\n",
+					'  workflow_run:\n    workflows: ["HoBo CI Fabric"]\n  workflow_dispatch:\n',
 				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"fleet-probe.yml",
+				committedProbe.replace("          ref: ${{ github.sha }}\n", ""),
 			),
 			0,
 		);
