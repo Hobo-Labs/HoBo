@@ -2717,8 +2717,8 @@ describe("the script reading the slip", () => {
 		const agent37 = candidates.find((entry) => entry.provider === "agent37");
 		const boat = candidates.find((entry) => entry.provider === "boat");
 		assert.ok(agent37 && boat);
-		assert.equal(agent37.onDemandRunners, 8);
-		assert.equal(boat.onDemandRunners, undefined);
+		assert.equal(agent37.concurrency, 8);
+		assert.equal(boat.concurrency, 2);
 		assert.deepEqual(
 			rankExternalCapacity([
 				{

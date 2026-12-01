@@ -49,6 +49,7 @@ const activeCiFiles = new Set([
 	"release-ts-autocode.yml",
 	"fleet-integration.yml",
 	"fleet-enrollment.yml",
+	"runner-cache-prewarm.yml",
 ]);
 /**
  * The probe: one job per self-hosted label, there only to be picked up, so the
@@ -73,8 +74,10 @@ const appCredentialsFile = "app-credentials.yml";
  * it reads public action repositories only and runs no repository code.
  */
 const actionsLockFile = "actions-lock.yml";
+const providerLedgerFile = "provider-ledger.yml";
 const allowedEnabled = new Set([
 	acceptanceFile,
+	providerLedgerFile,
 	appCredentialsFile,
 	actionsLockFile,
 	probeFile,
@@ -200,6 +203,69 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 	}
 	if (!/^permissions: \{\}$/m.test(text))
 		errors.push(`${probeFile}: the probe must hold no permissions`);
+}
+
+const PROVIDER_LEDGER_RUN =
+	"run: node --no-warnings scripts/ci/provider-ledger.mts";
+const PROVIDER_PROBE_RUNS_ON = "${{ matrix.label }}";
+
+function lintProviderLedgerWorkflow(errors: string[], text: string): void {
+	const lines = text.split("\n");
+	const jobsIndex = lines.indexOf("jobs:");
+	const starts = lines.flatMap((line, index) =>
+		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+	);
+	if (!/^permissions: \{\}$/m.test(text))
+		errors.push(`${providerLedgerFile}: the workflow must hold no permissions`);
+	const names = starts.map((start) => lines[start]);
+	if (names.join(",") !== "  ledger:,  probe:")
+		errors.push(
+			`${providerLedgerFile}: the workflow runs exactly a ledger job and a probe job`,
+		);
+	for (const [position, start] of starts.entries()) {
+		const block = lines.slice(start, starts[position + 1] ?? lines.length);
+		const trimmed = block.map((line) => line.trim());
+		const runsOn = block
+			.map((line) => line.match(/^\s*runs-on:\s*(.*?)\s*$/)?.[1])
+			.find((value) => value !== undefined);
+		const runs = trimmed.flatMap((line) => {
+			const run = /^-?\s*run:\s*(.*)$/.exec(line)?.[1];
+			return run === undefined ? [] : [run];
+		});
+		if (lines[start] === "  ledger:") {
+			const from = block.indexOf("    permissions:") + 1;
+			const permissions = block
+				.slice(from)
+				.slice(
+					0,
+					Math.max(
+						0,
+						block.slice(from).findIndex((line) => !line.startsWith("      ")),
+					),
+				)
+				.map((line) => line.trim());
+			if (
+				runsOn !== HOSTED_RUNS_ON ||
+				!trimmed.includes(PROVIDER_LEDGER_RUN) ||
+				runs.length !== 1 ||
+				permissions.join(",") !== "actions: read,contents: write"
+			)
+				errors.push(
+					`${providerLedgerFile}:${start + 1}: the ledger job runs only scripts/ci/provider-ledger.mts on ${HOSTED_RUNS_ON} with actions: read and contents: write`,
+				);
+			continue;
+		}
+		if (
+			runsOn !== PROVIDER_PROBE_RUNS_ON ||
+			!trimmed.includes("needs: ledger") ||
+			!trimmed.includes("permissions: {}") ||
+			trimmed.some((line) => /^-?\s*uses:/.test(line)) ||
+			runs.some((run) => run !== '"true"')
+		)
+			errors.push(
+				`${providerLedgerFile}:${start + 1}: the probe job asks for each ledger label, holds no permissions and does nothing (run: "true")`,
+			);
+	}
 }
 
 const ROUTING_SLIP_PROBE_JOB = `  routing-slip-probe:
@@ -1146,6 +1212,8 @@ function lintWorkflowYaml(
 	}
 	if (file === healthFile && !requireDisabledJobs)
 		lintHealthWorkflow(errors, text);
+	if (file === providerLedgerFile && !requireDisabledJobs)
+		lintProviderLedgerWorkflow(errors, text);
 	const lines = text.split(/\r?\n/);
 	const jobsIndex = lines.findIndex((line) => line === "jobs:");
 	if (jobsIndex === -1) {

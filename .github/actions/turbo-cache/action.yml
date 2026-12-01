@@ -3,7 +3,9 @@ description: >-
   Turbo remote cache when configured: Vercel's, or the fleet's own cache server
   when committed `turboCache.api` in .hobo/ci.json names one
   (packages/ci-gh-actions/deploy/turbo-cache), which every box, ARC pod and
-  GitHub-hosted runner then shares. The address is read from the checkout
+  GitHub-hosted runner then shares. With `turboCache.auth: oidc` a job with
+  `id-token: write` signs in with a GitHub OIDC token for that address instead
+  of the turbo-token input. The address is read from the checkout
   here, never passed in as a repository variable. On the box worker the local cache
   is a host directory every same-repository job shares (inside the bind-mounted
   pnpm store, HOBO_CI_PNPM_STORE_MOUNTED=1), and on an ARC pod it is the node's
@@ -87,13 +89,32 @@ runs:
             echo "Turbo local cache: per-ref actions/cache (pull request from another repository)"
           fi
         fi
-        if [ -n "${INPUT_TOKEN}" ] && [ -n "${INPUT_TEAM}" ]; then
-          # The cache server, if any, is committed configuration: turboCache.api
-          # in .hobo/ci.json. No file, no Node or no such key is Vercel's cache.
-          api=""
+        committed_turbo_cache() {
           if [ -f .hobo/ci.json ] && command -v node >/dev/null 2>&1; then
-            api="$(node -e 'const fs = require("node:fs"); let api = ""; try { const value = JSON.parse(fs.readFileSync(".hobo/ci.json", "utf8"))?.turboCache?.api; if (typeof value === "string") api = value; } catch {} process.stdout.write(api);')"
+            node -e 'const fs = require("node:fs"); let value = ""; try { const field = JSON.parse(fs.readFileSync(".hobo/ci.json", "utf8"))?.turboCache?.[process.argv[1]]; if (typeof field === "string") value = field; } catch {} process.stdout.write(value);' "$1"
           fi
+        }
+        api="$(committed_turbo_cache api)"
+        auth="$(committed_turbo_cache auth)"
+        token="${INPUT_TOKEN}"
+        team="${INPUT_TEAM}"
+        if [ "${auth}" = "oidc" ]; then
+          token=""
+          team=""
+          if [ -n "${api}" ] && [ "${SAME_REPO}" = "true" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY_OWNER:-}" ]; then
+            if [[ "${api}" =~ ^https://[A-Za-z0-9._:/-]+$ ]]; then
+              token="$(node -e 'const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL); url.searchParams.set("audience", process.argv[1]); fetch(url, { headers: { authorization: "bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }, signal: AbortSignal.timeout(10000) }).then((response) => (response.ok ? response.json() : {})).then((body) => process.stdout.write(typeof body?.value === "string" ? body.value : "")).catch(() => {});' "${api}" || true)"
+              if ! [[ "${token}" =~ ^[A-Za-z0-9._-]+$ ]]; then token=""; fi
+            fi
+            if [ -n "${token}" ]; then
+              echo "::add-mask::${token}"
+              team="${GITHUB_REPOSITORY_OWNER}"
+            else
+              echo "Turbo remote cache: no GitHub OIDC token for this job"
+            fi
+          fi
+        fi
+        if [ -n "${token}" ] && [ -n "${team}" ]; then
           # A cache server's address is a URL and nothing else: it is written to
           # GITHUB_ENV, where a stray newline would set another variable.
           if [ -n "${api}" ] && ! [[ "${api}" =~ ^https://[A-Za-z0-9._:/-]+$ ]]; then
@@ -101,12 +122,14 @@ runs:
             exit 1
           fi
           {
-            echo "TURBO_TOKEN=${INPUT_TOKEN}"
-            echo "TURBO_TEAM=${INPUT_TEAM}"
+            echo "TURBO_TOKEN=${token}"
+            echo "TURBO_TEAM=${team}"
             if [ -n "${api}" ]; then echo "TURBO_API=${api}"; fi
             echo "TURBO_CACHE=local:rw,${REMOTE_MODE}"
           } >> "$GITHUB_ENV"
-          if [ -n "${api}" ]; then
+          if [ "${auth}" = "oidc" ]; then
+            echo "Turbo remote cache enabled (${REMOTE_MODE}, self-hosted, GitHub OIDC)"
+          elif [ -n "${api}" ]; then
             echo "Turbo remote cache enabled (${REMOTE_MODE}, self-hosted)"
           else
             echo "Turbo remote cache enabled (${REMOTE_MODE})"

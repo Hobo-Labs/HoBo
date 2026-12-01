@@ -82,6 +82,8 @@
       "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["blacksmith-2vcpu-ubuntu-2404"],
+      "includedMinutesPerMonth": 3000,
+      "maxConcurrency": 4,
       "auth": { "method": "github-app" }
     },
     {
@@ -90,6 +92,8 @@
       "enabled": true,
       "organization": "Hobo-Labs",
       "runsOn": ["depot-ubuntu-24.04"],
+      "includedMinutesPerMonth": 2000,
+      "maxConcurrency": 4,
       "auth": { "method": "github-app" }
     },
     {
