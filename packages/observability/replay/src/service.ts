@@ -79,20 +79,18 @@ export function createReplayService(input: {
 		startRecording(opts = {}) {
 			if (opts.seedEvents) {
 				return createTracker({
-					...(opts.sessionId !== undefined
-						? { sessionId: opts.sessionId }
-						: {}),
+					...(opts.sessionId !== undefined && { sessionId: opts.sessionId }),
 					correlation: buildCorrelation({
 						stationId,
-						...(opts.principalRef !== undefined
-							? { principalRef: opts.principalRef }
-							: {}),
+						...(opts.principalRef !== undefined && {
+							principalRef: opts.principalRef,
+						}),
 					}),
 					store: store.blobs,
 					index: store.index,
 					engine: createFixtureRecordEngine(opts.seedEvents),
 					policy: {
-						...(opts.env !== undefined ? { env: opts.env } : {}),
+						...(opts.env !== undefined && { env: opts.env }),
 						isolationClass: "local-dev",
 					},
 				});
@@ -101,7 +99,7 @@ export function createReplayService(input: {
 				stationId,
 				store: store.blobs,
 				index: store.index,
-				...(opts.env !== undefined ? { env: opts.env } : {}),
+				...(opts.env !== undefined && { env: opts.env }),
 			});
 		},
 		list(query = {}) {
@@ -136,7 +134,7 @@ export function createReplayService(input: {
 					index: store.index,
 					blobs: store.blobs,
 					stationId,
-					...(blobRefs !== undefined ? { blobRefs } : {}),
+					...(blobRefs !== undefined && { blobRefs }),
 				});
 				return {
 					ok: true as const,
@@ -160,7 +158,7 @@ export function createReplayService(input: {
 			return applyRetention({
 				index: store.index,
 				stationId,
-				...(policy !== undefined ? { policy } : {}),
+				...(policy !== undefined && { policy }),
 			});
 		},
 		erase(sessionId) {
