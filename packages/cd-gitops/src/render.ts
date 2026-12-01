@@ -132,6 +132,13 @@ export function renderPublication(
 					"argocd.argoproj.io/sync-wave": String(options.syncWave),
 				}
 			: baseAnnotations;
+	const configMapAnnotations =
+		config.engine === GitopsEngine.ARGO_CD
+			? {
+					...annotations,
+					"argocd.argoproj.io/sync-wave": String(options?.syncWave ?? 0),
+				}
+			: annotations;
 	const configMap = {
 		apiVersion: "v1",
 		kind: "ConfigMap",
@@ -139,7 +146,7 @@ export function renderPublication(
 			name: k8sName("hobo-set", set.campId),
 			namespace: destination,
 			labels,
-			annotations,
+			annotations: configMapAnnotations,
 		},
 		data: { "resolved.json": resolvedBody, "set.json": setBody },
 	};

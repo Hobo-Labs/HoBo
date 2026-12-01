@@ -94,10 +94,10 @@ HoBo vocabulary is documented in `docs/competitors/kargo.md`. This table adds
 | **Promotion template + steps** | Promotion saga + typed hooks + deterministic GitOps updaters | **met-differently** | Typed hooks (`RUNBOOK`, `NOTIFY`, `SUITE`) plus deterministic JSON/YAML/Kustomize updaters in `packages/cd-gitops/src/updaters.ts`; no expression runtime (ADR-0182 D4). |
 | **Stage / promotion variables + `${{ }}` expressions** | — | **intentional-gap** | Kargo Stage `spec.vars` and promotion expressions. HoBo has no expression runtime (ADR-0182 D4; rejected in ADR-0182 consequences). |
 | **PromotionTasks (reusable templates)** | — | **intentional-gap** | Kargo shared task CRDs. HoBo uses typed hooks + Delta saga instead. |
-| **Promotion UI / graph** | `GET /v1/cd/pipelines/*` graph API | **partial** | Service tests show per-node Freight (`packages/cd/test/service/control-api.test.ts`). No first-class promotion graph UI like Kargo's. |
+| **Promotion UI / graph** | `GET /v1/cd/pipelines/*` graph API + `hobo deploy pipeline graph` | **partial** | Service tests show per-node Freight (`packages/cd/test/service/control-api.test.ts`) and the CLI graph command (P7). No embedded promotion graph UI like Kargo's. |
 | **argocd-update / argocd-wait steps** | `createArgoCdPullFlowAdapter` + `observeArgoApplicationsBySelector` | **partial** | Git branch/PR creation, deterministic updaters, label-selector Argo observation, and optional sync trigger live in `packages/cd-gitops/src/flow-adapter.ts` (`packages/cd-gitops/test/pull-flow.test.ts`, 13 tests); production cluster traffic still pending P9. |
 | **authorized-stage annotation** | Delivery authz at promote gate | **intentional-gap** | Kargo requires `kargo.akuity.io/authorized-stage` on Applications. HoBo authorizes `CdAction`s via `@hobo/cd/authz` and policy packs, not Application annotations. |
-| **Freight timeline UI** | `GET /v1/cd/freight/{id}` | **pass** | Service test covers timeline ordering. |
+| **Freight timeline UI** | `GET /v1/cd/freight/{id}` + `hobo deploy freight timeline` | **pass** | Service test + CLI timeline command (P7). |
 
 ### Kargo gaps that are intentional (document, do not “parity” blindly)
 
@@ -186,7 +186,7 @@ green before handoff. Later PRs update row states in this file when they land.
 | **P4** | Durable auto-promotion holds in `CdStage` (`@hobo/cd/domain`) | Landed |
 | **P5** | Named multi-origin Freight slots in `CdStage` (`@hobo/cd/domain`) | Landed |
 | **P6** | Argo `sync-wave` annotations in `@hobo/cd-gitops/src/render.ts` | Landed |
-| **P7** | CLI/MCP promotion graph UI | Open |
+| **P7** | CLI: `pipeline graph` + `freight timeline` | Promotion UI partial — **implemented** (CLI commands) |
 | **P8** | EffectTS + Alchemy Domain + Rivet formalization (`@hobo/cd/domain`, `@hobo/cd/host`, `@hobo/cd-gitops`) | Landed (PR #32) |
 | **P9** | Live production cluster observation: Git publisher → Argo CONVERGED | Open (requires live Argo CD cluster) |
 
