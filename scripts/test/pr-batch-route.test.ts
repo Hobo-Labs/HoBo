@@ -105,6 +105,17 @@ const runningAgent37 = (): JsonValue => ({
 const refusingAgent37 = agent37Job(
 	config.runnerRouting.queue.maxWaitSeconds + 30,
 );
+const abandonedAgent37: JsonValue = {
+	run_id: 40,
+	status: "completed",
+	conclusion: "cancelled",
+	labels: ["hobo-agent37"],
+	runner_name: null,
+	created_at: new Date(
+		Date.now() - (config.runnerRouting.queue.maxWaitSeconds + 600) * 1000,
+	).toISOString(),
+	completed_at: new Date(Date.now() - 60_000).toISOString(),
+};
 const fleetRunnerQueueFetch = (
 	runners: JsonValue,
 	jobs: readonly JsonValue[] = saturatedHostedJobs,
@@ -712,6 +723,7 @@ describe("PR batch routing", () => {
 		const pool: number = config.runnerRouting.externalPools[0].maxRunners;
 		const scenarios: JsonValue[][] = [
 			[refusingAgent37],
+			[abandonedAgent37],
 			Array.from({ length: pool }, () => agent37Job(5)),
 			Array.from({ length: pool }, runningAgent37),
 			[
