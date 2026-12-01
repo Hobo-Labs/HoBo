@@ -710,7 +710,7 @@ describe("Actions runner policy", () => {
 		);
 
 	it("lets the probe ask for each self-hosted label by name, and do nothing", () => {
-		for (const label of ["hobo", "hobo-trunk", "hobo-local-host"])
+		for (const label of ["hobo", "hobo-trunk", "hobo-arc", "hobo-local-host"])
 			assert.equal(
 				probe(`    runs-on: ${label}\n    steps:\n      - run: "true"\n`),
 				0,

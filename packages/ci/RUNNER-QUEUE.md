@@ -289,14 +289,16 @@ A trunk job that cannot reserve for more than **10 s** logs one **`hobo_ci_trunk
 
 The daemon change and its `runnerRouting.box` trunk settings take effect only after the box daemon restarts. See [finding 9](../../docs/ci/findings/0009-a-freed-slot-went-to-whichever-job-the-worker-saw-first.md), [finding 11](../../docs/ci/findings/0011-a-runs-long-pole-was-admitted-last.md), [finding 15](../../docs/ci/findings/0015-trunk-jobs-starved-for-16-minutes.md), and [finding 23](../../docs/ci/findings/0023-the-trunk-slot-went-to-a-runner-a-pr-job-could-take.md).
 
-### 6. Optional overflow (Hostinger ARC, GitHub-hosted)
+### 6. Overflow (Hostinger ARC, GitHub-hosted)
 
-Overflow is off until you enable it. While the hobo fleet has a free slot, jobs stay there. When overflow members are enabled and hobo is full, admission spills to Hostinger ARC (`runsOn: hobo-arc`), then GitHub-hosted (`runsOn: ubuntu-24.04`). Policy rejects `ubuntu-latest`.
+Overflow is on. While the hobo fleet has a free slot, jobs stay there. When hobo is full, admission spills to Hostinger ARC (`runsOn: hobo-arc`), then GitHub-hosted (`runsOn: ubuntu-24.04`). Policy rejects `ubuntu-latest`.
 
-`.hobo/ci.json` `environments.ci.policy.providers` ships both disabled:
+`.hobo/ci.json` `environments.ci.policy.providers` ships both enabled, like every other provider:
 
-- `github-hosted`: `kind: github`, `connectionRef: github-hosted`, `runsOn: ubuntu-24.04`, `enabled: false`.
-- `hostinger-arc`: `kind: kubernetes`, `connectionRef: hostinger-arc`, `runsOn: hobo-arc`, `enabled: false`, and `scaleSet` with `name`, `namespace`, `minRunners`, and `maxRunners`. The runtime offer uses backend `gh-actions`. `isolated-container` stays paired with `runsOn: hobo-isolated-worker` on the box worker.
+- `github-hosted`: `kind: github`, `connectionRef: github-hosted`, `runsOn: ubuntu-24.04`, `enabled: true`.
+- `hostinger-arc`: `kind: kubernetes`, `connectionRef: hostinger-arc`, `runsOn: hobo-arc`, `enabled: true`, and `scaleSet` with `name`, `namespace`, `minRunners`, and `maxRunners`. The runtime offer uses backend `gh-actions`. `isolated-container` stays paired with `runsOn: hobo-isolated-worker` on the box worker.
+
+The GitHub Actions route job reaches ARC through the `runnerRouting.externalPools` entry `{ "labels": ["hobo-arc"], "runnerNamePrefix": "hobo-arc-", "maxRunners": 4 }`. It routes as provider `arc` (spend basis `prepaid-host`, the prepaid Hostinger VPS) under the same slot cap and wait refusal as the Agent37 pool, and the fleet probe's `hobo-arc` job supplies its pickup or refusal evidence.
 
 Anti-loop: a job already labeled `ubuntu-24.04` or `hobo-arc` stays on that member and is not sent back to hobo. Queued demand for a GitHub-hosted or ARC offer keeps that concrete label instead of `hobo`. Isolated abort covers Vercel Sandbox, `hobo-box-worker`, and kubernetes `isolated-container` on `hobo-isolated-worker`. It does not cancel kubernetes `gh-actions` ARC leases, and it skips kubernetes when the offer backend is unknown.
 

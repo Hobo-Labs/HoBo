@@ -46,7 +46,8 @@ with idle capacity:
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
    An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
-   runner per queued job, up to `maxRunners`) is always capped by its open
+   runner per queued job, up to `maxRunners`; the Hostinger ARC scale set
+   `hobo-arc` scales the same way up to its `maxRunners` of 4) is always capped by its open
    slots: `maxRunners` minus the jobs waiting for its label and the jobs
    running on it, read from the Actions jobs API the route token can read. A
    job whose status is not `completed` counts as running. A recent pickup does
@@ -66,8 +67,8 @@ A fork never receives a fleet or external label.
 
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules. The on-demand Agent37 pool
-qualifies there with a recent pickup and an open slot under the same cap. This
+most idle runners, under the same prepaid rules. Each on-demand pool (Agent37,
+Hostinger ARC) qualifies there with a recent pickup and an open slot under the same cap. This
 rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
 the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
 paid-minute budget. Its route notice keeps refusedBy `queue` and names the
@@ -79,6 +80,12 @@ The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 | Provider | Paid by | Eligible when |
 |---|---|---|
 | `agent37` | prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
+| `arc` | prepaid Hostinger VPS (`prepaid-host`) | its pool has an open slot; no balance reader is asked, since nothing is billed per minute |
+
+An `externalPools` entry whose first label is the `runsOn` of a kubernetes
+scale-set provider in any environment's policy routes as `arc`
+(`externalPoolProvider`); every other pool routes as `agent37`, and only
+Agent37 pools are offered to the PR batch's `observeAgent37Pool` observer.
 | `jog` | prepaid credits | as above, on private repositories only |
 | `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
 

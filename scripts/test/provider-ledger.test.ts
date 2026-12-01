@@ -19,9 +19,11 @@ import {
 	parseProviderLedger,
 	prepaidVerdict,
 	providerLedgerObserver,
+	routeSettings,
 	selfHostedLadder,
 	utcMonth,
 } from "../ci/route-runner.mts";
+import { readRunnerRouting } from "../ci/runner-routing.mts";
 
 const config = readFileSync(
 	new URL("../../.hobo/ci.json", import.meta.url),
@@ -106,6 +108,10 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 			),
 		);
 		assert.equal(verdicts.agent37?.eligible, true);
+		assert.deepEqual(verdicts.arc, {
+			eligible: true,
+			minutesRemaining: undefined,
+		});
 		assert.equal(verdicts.blacksmith?.eligible, true);
 		assert.equal(verdicts.depot?.eligible, true);
 		assert.deepEqual(verdicts.jog, {
@@ -117,6 +123,84 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 			why: "observer-failed",
 		});
 		assert.deepEqual(ledgerLabels(config), [BLACKSMITH, DEPOT]);
+	});
+
+	type PolicyProvider = Readonly<{
+		id: string;
+		kind: string;
+		runsOn: string;
+		enabled?: boolean;
+		scaleSet?: unknown;
+	}>;
+	const policyProviders = Object.entries(
+		JSON.parse(config).environments as Record<
+			string,
+			{ policy: { pool: { label: string }; providers: PolicyProvider[] } }
+		>,
+	).flatMap(([environment, { policy }]) =>
+		policy.providers.map((provider) => ({
+			id: `${environment}:${provider.id}`,
+			poolLabel: policy.pool.label,
+			provider,
+		})),
+	);
+	const settings = routeSettings(readRunnerRouting(config));
+	const directRunnerLabel = (provider: PolicyProvider) =>
+		provider.kind === "github" ||
+		provider.kind === "agent37" ||
+		(provider.kind === "kubernetes" && provider.scaleSet !== undefined);
+	const emptyQueue = async (path: string): Promise<JsonValue> =>
+		path.includes("/actions/runners")
+			? { total_count: 0, runners: [] }
+			: path.includes("/jobs")
+				? { total_count: 0, jobs: [] }
+				: { total_count: 0, workflow_runs: [] };
+
+	it("keeps every policy provider enabled", () => {
+		assert.deepEqual(
+			policyProviders
+				.filter(({ provider }) => provider.enabled !== true)
+				.map(({ id }) => id),
+			[],
+		);
+	});
+
+	it("routes every enabled direct runner label from the route job", async () => {
+		const direct = policyProviders.filter(({ provider }) =>
+			directRunnerLabel(provider),
+		);
+		assert.ok(direct.some(({ id }) => id === "ci:hostinger-arc"));
+		for (const { id, provider } of direct) {
+			if (provider.kind === "github") {
+				assert.equal(provider.runsOn, settings.labels.github, id);
+				continue;
+			}
+			const candidate = candidates.find(
+				(entry) => entry.label === provider.runsOn,
+			);
+			assert.ok(
+				candidate,
+				`${id} ${provider.runsOn} is never a routing candidate`,
+			);
+			const decision = await selfHostedLadder({
+				read: emptyQueue,
+				repository: "Hobo-Labs/HoBo",
+				ownRunId: 1,
+				now: () => NOW,
+				fleetLabel: undefined,
+				candidates: [candidate],
+				limits: settings.limits,
+				publicRepository: true,
+				admitOnDemand: true,
+			});
+			assert.equal(decision?.runner, provider.runsOn, id);
+		}
+	});
+
+	it("reaches every relay-served provider through the route job's fleet label", () => {
+		for (const { id, poolLabel, provider } of policyProviders)
+			if (!directRunnerLabel(provider))
+				assert.equal(poolLabel, settings.labels.fleet, id);
 	});
 });
 

@@ -37,6 +37,11 @@
       "labels": ["hobo-agent37"],
       "runnerNamePrefix": "hobo-a37-",
       "maxRunners": 8
+    },
+    {
+      "labels": ["hobo-arc"],
+      "runnerNamePrefix": "hobo-arc-",
+      "maxRunners": 4
     }
   ],
   "retiredVariables": [
