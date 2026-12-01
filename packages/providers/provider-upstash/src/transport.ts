@@ -16,6 +16,7 @@
  */
 import {
 	assertAllowedEndpoint as assertAllowedEndpointCore,
+	createBoundedFetchTransport,
 	TransportGuardError,
 	type TransportGuardPolicy,
 } from "@hobo/core";
@@ -59,11 +60,9 @@ export type TransportPolicy = {
 };
 
 /** The one documented no-signup origin. */
-// public-contract: allowlisted control-plane host; widening it widens egress.
 export const UPSTASH_CONTROL_PLANE_HOST = "upstash.com" as const;
 
 /** Per-database REST origins are `<name>-<id>.upstash.io`. */
-// public-contract: allowlisted data-plane suffix; widening it widens egress.
 export const UPSTASH_DATA_PLANE_HOST_SUFFIX = ".upstash.io" as const;
 
 export const UPSTASH_CONTROL_PLANE_POLICY: TransportPolicy = {
@@ -238,35 +237,21 @@ export function createGuardedTransport(
 export function createFetchTransport(options: {
 	readonly fetchImpl: typeof globalThis.fetch;
 }): UpstashTransport {
-	const { fetchImpl } = options;
+	const transport = createBoundedFetchTransport(options);
 	return {
 		async request(request) {
-			const controller = new AbortController();
-			const timer = setTimeout(() => {
-				controller.abort();
-			}, request.timeoutMs);
 			try {
-				const response = await fetchImpl(request.url, {
-					method: request.method,
-					headers: { ...request.headers },
-					...(request.body !== undefined ? { body: request.body } : undefined),
-					redirect: "manual",
-					signal: controller.signal,
-				});
-				const headers: Record<string, string> = {};
-				response.headers.forEach((value, key) => {
-					headers[key.toLowerCase()] = value;
-				});
-				const text = await response.text();
-				if (Buffer.byteLength(text, "utf8") > request.maxResponseBytes) {
-					throw new UpstashProviderError(
-						"PROVIDER_CONTRACT_CHANGED",
-						`provider response exceeded the ${request.maxResponseBytes} byte cap`,
-					);
-				}
-				return { status: response.status, headers, body: text };
+				return await transport(request);
 			} catch (cause) {
 				if (cause instanceof UpstashProviderError) throw cause;
+				if (
+					cause instanceof TransportGuardError &&
+					cause.code === "TRANSPORT_BODY_TOO_LARGE"
+				)
+					throw new UpstashProviderError(
+						"PROVIDER_CONTRACT_CHANGED",
+						cause.message,
+					);
 				// A timed-out or dropped request never proves the server did
 				// nothing, so it can only be reported as ambiguous.
 				throw new UpstashProviderError(
@@ -277,8 +262,6 @@ export function createFetchTransport(options: {
 						detail: { method: request.method },
 					},
 				);
-			} finally {
-				clearTimeout(timer);
 			}
 		},
 	};

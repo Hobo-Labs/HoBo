@@ -10,10 +10,10 @@ import {
 	createRunbookCommand,
 } from "../src/index.js";
 import type { JsonValue } from "../src/json.js";
-
-// `hobo runbook <file>` executes an ordered sequence of HoBo diagnostic steps
-// against the live deployment (the shared runtime), then reports per-step
-// outcomes. Read-only steps make it replayable.
+import {
+	createRunbookExecutor,
+	RUNBOOK_EXECUTOR_REASON,
+} from "../src/runbook-command.js";
 
 const HELLO_BINDLE = {
 	schema: "hobo.manifest/v1",
@@ -69,7 +69,6 @@ describe("createRunbookCommand", () => {
 		};
 		await withProject(runbook, async (cwd) => {
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 
@@ -87,7 +86,6 @@ describe("createRunbookCommand", () => {
 				"verify",
 				"doctor",
 			]);
-			// inspect reflects the real deployment run just before.
 			const inspect = result.data.steps.find(
 				(s: { verb: string }) => s.verb === "inspect",
 			);
@@ -102,7 +100,6 @@ describe("createRunbookCommand", () => {
 		};
 		await withProject(runbook, async (cwd) => {
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			await cli.run(["up", "--json"], { cwd });
@@ -120,14 +117,12 @@ describe("createRunbookCommand", () => {
 	});
 
 	it("reports a failed runbook when a step fails", async () => {
-		// `claim` with no account fails — the runbook surfaces it.
 		const runbook = {
 			name: "bad",
 			steps: [{ verb: "doctor" }, { verb: "claim" }],
 		};
 		await withProject(runbook, async (cwd) => {
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 
@@ -149,7 +144,6 @@ describe("createRunbookCommand", () => {
 		};
 		await withProject(runbook, async (cwd) => {
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 
@@ -164,7 +158,6 @@ describe("createRunbookCommand", () => {
 	it("errors cleanly on a missing file and no file argument", async () => {
 		await withProject({ name: "x", steps: [] }, async (cwd) => {
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 
@@ -182,9 +175,7 @@ describe("createRunbookCommand", () => {
 
 	it("reports unavailable when no runtime is wired", async () => {
 		const result = await createRunbookCommand().run({
-			// SAFETY: assertion required at this I/O or test boundary.
 			context: { cwd: "/tmp", projectDir: "/tmp" } as CliContext,
-			// SAFETY: assertion required at this I/O or test boundary.
 			flags: { cwd: "/tmp" } as never,
 			args: ["runbook.json"],
 			verb: "runbook",
@@ -192,5 +183,128 @@ describe("createRunbookCommand", () => {
 		});
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_NO_RUNTIME");
+	});
+});
+
+describe("createRunbookExecutor", () => {
+	function fakeCli(statuses: Record<string, { ok: boolean; status: string }>) {
+		const calls: string[][] = [];
+		const cli = {
+			run: async (argv: readonly string[]) => {
+				calls.push([...argv]);
+				const verb = argv[0] ?? "";
+				return {
+					stdout: JSON.stringify(
+						statuses[verb] ?? { ok: false, status: "unknown" },
+					),
+					stderr: "",
+					exitCode: 0,
+				};
+			},
+			dispatchCommand: async () => {
+				throw new Error("not used");
+			},
+		};
+		return { calls, factory: () => cli as never };
+	}
+
+	it("runs a hook's runbook through the composed CLI and echoes the hook args", async () => {
+		await withProject(
+			{ name: "precheck", steps: [{ verb: "doctor" }, { verb: "verify" }] },
+			async (cwd) => {
+				const runtime = createDefaultYardRuntime();
+				openStores.push(runtime.store as RuntimeLocalEventStore);
+				const cli = fakeCli({
+					doctor: { ok: true, status: "ok" },
+					verify: { ok: true, status: "verified" },
+				});
+				const executor = createRunbookExecutor({
+					runtime,
+					cliFactory: cli.factory,
+					projectDir: cwd,
+				});
+				const result = await executor.run(
+					{
+						path: "runbook.json",
+						args: { campId: "prod-1", point: "before-apply" },
+					},
+					{ tenant: "acme" },
+				);
+				expect(result.ok).toBe(true);
+				if (result.ok) {
+					expect(result.value.name).toBe("precheck");
+					expect(result.value.args).toEqual({
+						campId: "prod-1",
+						point: "before-apply",
+					});
+				}
+				expect(cli.calls).toEqual([
+					["doctor", "--json"],
+					["verify", "--json"],
+				]);
+			},
+		);
+	});
+
+	it("returns typed reasons with remediation for a failed step", async () => {
+		await withProject(
+			{ name: "bad", steps: [{ verb: "doctor" }, { verb: "claim" }] },
+			async (cwd) => {
+				const runtime = createDefaultYardRuntime();
+				openStores.push(runtime.store as RuntimeLocalEventStore);
+				const cli = fakeCli({
+					doctor: { ok: true, status: "ok" },
+					claim: { ok: false, status: "no_account" },
+				});
+				const result = await createRunbookExecutor({
+					runtime,
+					cliFactory: cli.factory,
+					projectDir: cwd,
+				}).run({ path: "runbook.json", args: {} }, { tenant: "acme" });
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.reasons.map((r) => r.code)).toEqual([
+						RUNBOOK_EXECUTOR_REASON.failed,
+					]);
+					expect(result.reasons[0]?.$typeName).toBe("hobo.cd.v1.ReasonRecord");
+					expect(result.reasons[0]?.remediation).toMatch(/hobo claim/);
+				}
+			},
+		);
+	});
+
+	it("refuses paths outside the project, unreadable runbooks and a missing runtime", async () => {
+		await withProject({ name: "x", steps: [] }, async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const executor = createRunbookExecutor({
+				runtime,
+				cliFactory: fakeCli({}).factory,
+				projectDir: cwd,
+			});
+			for (const outside of ["../outside.json", "/etc/passwd"]) {
+				const result = await executor.run(
+					{ path: outside, args: {} },
+					{ tenant: "acme" },
+				);
+				expect(!result.ok && result.reasons[0]?.code).toBe(
+					RUNBOOK_EXECUTOR_REASON.pathOutsideProject,
+				);
+			}
+			const missing = await executor.run(
+				{ path: "nope.json", args: {} },
+				{ tenant: "acme" },
+			);
+			expect(!missing.ok && missing.reasons[0]?.code).toBe(
+				RUNBOOK_EXECUTOR_REASON.invalid,
+			);
+			const none = await createRunbookExecutor({ projectDir: cwd }).run(
+				{ path: "runbook.json", args: {} },
+				{ tenant: "acme" },
+			);
+			expect(!none.ok && none.reasons[0]?.code).toBe(
+				RUNBOOK_EXECUTOR_REASON.noRuntime,
+			);
+		});
 	});
 });

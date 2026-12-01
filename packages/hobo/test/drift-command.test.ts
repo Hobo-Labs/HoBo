@@ -1,16 +1,22 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import type { CliContext, YardRuntime } from "@hobo/cli";
+import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/cli";
+import {
+	collectStream,
+	currentFenceToken,
+	deploymentPlanned,
+	deploymentViewProjection,
+	hashDeploymentPlan,
+} from "@hobo/cloud";
 import { must } from "@hobo/core/total-access";
 import {
 	createInMemoryStateBackend,
 	createPulumiAutomationAdapter,
 } from "@hobo/iac-pulumi";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CloudflareFetch,
 	type CloudflareFetchResponse,
@@ -20,8 +26,10 @@ import {
 	DRIFT_CHECKED_EVENT,
 	DRIFT_DETECTED_EVENT,
 	type PulumiAutomationAdapter,
+	selectPulumiEstateAdapter,
 } from "../src/index.js";
 import { isJsonObject } from "../src/json.js";
+import { ownerKeys, PULUMI_STATE_KEY } from "../src/owner-keys.js";
 
 // `hobo drift` — REAL drift detection: the declared bindle manifest's desired
 // resources are compared against the state the IaC backend actually holds.
@@ -78,9 +86,46 @@ function cfFetch(scriptGetStatus: number): CloudflareFetch {
 
 let openStores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	for (const store of openStores) store.close();
 	openStores = [];
 });
+
+async function recordLegacyUnboundPlan(runtime: YardRuntime, cwd: string) {
+	const deploymentId = deploymentIdFor(cwd);
+	const stream = `deployment:${deploymentId}`;
+	const snapshot = await deploymentViewProjection.rebuildFromZero(
+		runtime.store,
+		stream,
+	);
+	const row = deploymentViewProjection.get(snapshot, deploymentId);
+	if (!row?.plan) throw new Error("fixture requires a stored deployment plan");
+	const plan = {
+		...row.plan,
+		resources: row.plan.resources.map(
+			({ productId: _productId, ...resource }) => resource,
+		),
+	};
+	const events = await collectStream(runtime.store, stream);
+	const fenceToken = currentFenceToken(runtime.store, stream);
+	await runtime.store.append(
+		stream,
+		[
+			deploymentPlanned({
+				deploymentId,
+				planHash: hashDeploymentPlan(plan),
+				plan,
+			}),
+		],
+		{
+			expectedSeq: events.at(-1)?.seq ?? 0,
+			actor: { kind: "system", id: "legacy-plan-fixture" },
+			tenant: DEFAULT_TENANT,
+			...(fenceToken !== undefined ? { fenceToken } : undefined),
+		},
+	);
+}
 
 async function withProject(
 	callback: (cwd: string) => Promise<void>,
@@ -285,37 +330,45 @@ describe("createDriftCommand", () => {
 		});
 	});
 
-	it("reports in-sync against a live Cloudflare backend when the Worker still exists", async () => {
+	it("refuses to infer a native product from an old plan even when a Worker exists", async () => {
 		await withProject(async (cwd) => {
 			const runtime = createDefaultYardRuntime();
 			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			await cli.run(["up", "--json"], { cwd });
+			await recordLegacyUnboundPlan(runtime, cwd);
+			const nativeFetch = vi
+				.spyOn(globalThis, "fetch")
+				.mockRejectedValue(
+					new Error("unbound plan must not perform provider I/O"),
+				);
 
 			const command = createDriftCommand({
 				runtime,
 				env: CF_ENV,
 				cloudflareFetch: cfFetch(200),
 			});
-			const result = await command.run(runInput(cwd));
-
-			expect(result.ok).toBe(true);
-			expect(result.status).toBe("in-sync");
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect((result.data as DriftData).checked).toBe(2);
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect((result.data as DriftData).drifted).toEqual([]);
+			await expect(command.run(runInput(cwd))).rejects.toMatchObject({
+				code: "RESOLVER_IAC_PRODUCT_UNDECIDED",
+			});
+			expect(nativeFetch).not.toHaveBeenCalled();
 		});
 	});
 
-	it("reports divergence + a governed remediation when the live Worker is gone (404)", async () => {
+	it("does not turn an unrelated Worker 404 into retirement evidence for an unbound old plan", async () => {
 		await withProject(async (cwd) => {
 			const runtime = createDefaultYardRuntime();
 			// SAFETY: assertion required at this I/O or test boundary.
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			await cli.run(["up", "--json"], { cwd });
+			await recordLegacyUnboundPlan(runtime, cwd);
+			const nativeFetch = vi
+				.spyOn(globalThis, "fetch")
+				.mockRejectedValue(
+					new Error("unbound plan must not perform provider I/O"),
+				);
 
 			const emitted: string[] = [];
 			const command = createDriftCommand({
@@ -323,24 +376,11 @@ describe("createDriftCommand", () => {
 				env: CF_ENV,
 				cloudflareFetch: cfFetch(404),
 			});
-			const result = await command.run(runInput(cwd, (m) => emitted.push(m)));
-
-			expect(result.ok).toBe(true);
-			expect(result.status).toBe("drifted");
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect((result.data as DriftData).checked).toBe(2);
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect([...(result.data as DriftData).diverged].sort()).toEqual([
-				"service",
-				"sessions",
-			]);
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect([...(result.data as DriftData).drifted].sort()).toEqual([
-				"service",
-				"sessions",
-			]);
-			expect(result.remediation?.[0]).toMatch(/hobo up/);
-			expect(emitted.every((m) => m.endsWith("diverged"))).toBe(true);
+			await expect(
+				command.run(runInput(cwd, (message) => emitted.push(message))),
+			).rejects.toMatchObject({ code: "RESOLVER_IAC_PRODUCT_UNDECIDED" });
+			expect(emitted).toEqual([]);
+			expect(nativeFetch).not.toHaveBeenCalled();
 		});
 	});
 
@@ -359,6 +399,26 @@ describe("createDriftCommand", () => {
 			expect(result.status).toBe("no_deployment");
 			// SAFETY: assertion required at this I/O or test boundary.
 			expect((result.data as DriftData).checked).toBe(0);
+		});
+	});
+
+	it("ignores ambient cloud credentials when choosing the drift backend", async () => {
+		vi.stubEnv("HOBO_PULUMI_LIVE", undefined);
+		vi.stubEnv("HOBO_CREDENTIALS", undefined);
+		vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
+		vi.stubEnv("VERCEL_TOKEN", undefined);
+		vi.stubEnv("CLOUDFLARE_API_TOKEN", "ambient-test-token");
+		vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "ambient-test-account");
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			// SAFETY: this runtime's concrete event store is closed after the test.
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const result = await createDriftCommand({ runtime }).run(runInput(cwd));
+			expect(result).toMatchObject({
+				ok: true,
+				status: "no_deployment",
+				data: { backend: "in-memory" },
+			});
 		});
 	});
 
@@ -381,6 +441,87 @@ describe("createDriftCommand", () => {
 			expect((result.data as DriftData).backend).toBe("pulumi-live");
 			// SAFETY: assertion required at this I/O or test boundary.
 			expect((result.data as DriftData).engineCode).toBe("pulumi-cli-missing");
+		});
+	});
+
+	it("refuses a retained Pulumi workspace when no recoverable state key was supplied", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			// SAFETY: this runtime's concrete event store is closed after the test.
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const env = {
+				HOBO_PULUMI_LIVE: "1",
+				HOBO_PULUMI_BIN: "definitely-not-pulumi-xyz",
+				HOBO_PULUMI_WORKDIR: path.join(cwd, "retained-pulumi"),
+			};
+			const adapter = selectPulumiEstateAdapter({ store: runtime.store, env });
+			expect(adapter?.snapshotState).toBeInstanceOf(Function);
+			expect(() => adapter?.snapshotState?.()).toThrow(/passphrase/iu);
+			const result = await createDriftCommand({ runtime, env }).run(
+				runInput(cwd),
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				code: "HOBO_PULUMI_UNAVAILABLE",
+				data: { engineCode: "pulumi-state-passphrase-missing" },
+				remediation: [expect.stringContaining("HOBO_PULUMI_STATE_PASSPHRASE")],
+			});
+		});
+	});
+
+	it("refuses a retained Pulumi workspace when only an injected environment passphrase is present", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			// SAFETY: this runtime's concrete event store is closed after the test.
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const env = {
+				HOBO_PULUMI_LIVE: "1",
+				HOBO_PULUMI_BIN: "definitely-not-pulumi-xyz",
+				HOBO_PULUMI_WORKDIR: path.join(cwd, "retained-pulumi"),
+				PULUMI_CONFIG_PASSPHRASE: "untrusted-env-passphrase",
+			};
+			const adapter = selectPulumiEstateAdapter({ store: runtime.store, env });
+			expect(() => adapter?.snapshotState?.()).toThrow(/passphrase/iu);
+			const result = await createDriftCommand({ runtime, env }).run(
+				runInput(cwd),
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				code: "HOBO_PULUMI_UNAVAILABLE",
+				data: { engineCode: "pulumi-state-passphrase-missing" },
+			});
+			expect(env.PULUMI_CONFIG_PASSPHRASE).toBe("untrusted-env-passphrase");
+		});
+	});
+
+	it("uses the stored state key even when an injected environment includes a different passphrase", async () => {
+		await withProject(async (cwd) => {
+			const pulumi = path.join(cwd, "pulumi-fixture");
+			await writeFile(
+				pulumi,
+				'#!/bin/sh\n[ "$PULUMI_CONFIG_PASSPHRASE" = "owner-store-key" ]\n',
+				{ mode: 0o700 },
+			);
+			const runtime = createDefaultYardRuntime();
+			// SAFETY: this runtime's concrete event store is closed after the test.
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const env = {
+				HOBO_PULUMI_LIVE: "1",
+				HOBO_PULUMI_BIN: pulumi,
+				HOBO_PULUMI_WORKDIR: path.join(cwd, "retained-pulumi"),
+				PULUMI_CONFIG_PASSPHRASE: "untrusted-env-passphrase",
+			};
+			ownerKeys.put(PULUMI_STATE_KEY, "owner-store-key");
+			try {
+				const adapter = selectPulumiEstateAdapter({
+					store: runtime.store,
+					env,
+				});
+				expect(adapter?.snapshotState?.()).toEqual({});
+				expect(env.PULUMI_CONFIG_PASSPHRASE).toBe("untrusted-env-passphrase");
+			} finally {
+				ownerKeys.drop(PULUMI_STATE_KEY);
+			}
 		});
 	});
 

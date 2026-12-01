@@ -1,25 +1,11 @@
-/**
- * Golden-replay corpus + upcaster-totality gate (ADR-0032 / data-plane
- * Plan 9-11). Canonical home of the promoted `event-body-upcaster-gate`
- * draft proof.
- *
- * The corpus pins one real encoded body per (event type, version) ever
- * shipped, append-only. CI replays every entry through the current upcaster
- * chain; a body that cannot be lifted to the current version fails the gate —
- * and with it `can-deploy`. Adding a version bump without extending the
- * corpus is itself a gate failure (coverage check).
- */
 import { createHash } from "node:crypto";
 
-// public-contract: gate report schema id.
 export const EVENT_BODY_UPCASTER_GATE_SCHEMA =
 	"hobo.event-body-upcaster-gate/v1";
-// public-contract: corpus entry schema id.
 export const CORPUS_ENTRY_SCHEMA = "hobo.golden-replay-corpus-entry/v1";
-// public-contract: corpus baseline schema id.
 export const CORPUS_BASELINE_SCHEMA = "hobo.golden-replay-corpus-baseline/v1";
 
-export type EventFieldType = "string" | "u32";
+export type EventFieldType = "string" | "u32" | "bool" | "strings" | "json";
 
 export interface EventFieldSpec {
 	readonly name: string;
@@ -34,14 +20,28 @@ export interface EventBodySchema {
 	readonly fields: readonly EventFieldSpec[];
 }
 
-export type EventBodyValue = string | number | undefined;
+export type EventJsonValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly EventJsonValue[]
+	| EventJsonObject;
+export type EventJsonObject = { readonly [key: string]: EventJsonValue };
+
+export type EventBodyValue =
+	| string
+	| number
+	| boolean
+	| readonly string[]
+	| EventJsonObject
+	| undefined;
 export type EventBody = Readonly<Record<string, EventBodyValue>>;
 
 export interface EventBodyUpcaster {
 	readonly type: string;
 	readonly from: number;
 	readonly to: number;
-	/** Why the semantic change needs an upcaster (review evidence). */
 	readonly reason: string;
 	readonly upcast: (body: EventBody) => EventBody;
 }
@@ -58,7 +58,6 @@ type EventBodyInput =
 type ThrownValue = EventBodyInput;
 type CanonicalValue =
 	| EventBodyValue
-	| boolean
 	| null
 	| readonly CanonicalValue[]
 	| { readonly [key: string]: CanonicalValue };
@@ -137,7 +136,45 @@ export function u32Field(
 	});
 }
 
-/** Encode + pin a real body as an append-only corpus entry. */
+export function boolField(
+	name: string,
+	tag: number,
+	options: { readonly required?: boolean } = {},
+): EventFieldSpec {
+	return Object.freeze({
+		name,
+		tag,
+		type: "bool" as const,
+		required: options.required !== false,
+	});
+}
+
+export function stringsField(
+	name: string,
+	tag: number,
+	options: { readonly required?: boolean } = {},
+): EventFieldSpec {
+	return Object.freeze({
+		name,
+		tag,
+		type: "strings" as const,
+		required: options.required !== false,
+	});
+}
+
+export function jsonField(
+	name: string,
+	tag: number,
+	options: { readonly required?: boolean } = {},
+): EventFieldSpec {
+	return Object.freeze({
+		name,
+		tag,
+		type: "json" as const,
+		required: options.required !== false,
+	});
+}
+
 export function createCorpusEntry(
 	schema: EventBodySchema,
 	id: string,
@@ -202,7 +239,6 @@ export function runCanDeployUpcasterGate(
 		}
 	}
 
-	// Append-only: baseline entries may never vanish or change digest.
 	if (options.baselineCorpus) {
 		const current = new Map(
 			corpus.map((entry) => [corpusKey(entry), entry.bodyDigest]),
@@ -223,7 +259,6 @@ export function runCanDeployUpcasterGate(
 		}
 	}
 
-	// Totality: every version below current has exactly the next-step upcaster.
 	for (const schema of schemas) {
 		if (schema.version >= contract.currentVersion) continue;
 		const expectedTo = schema.version + 1;
@@ -235,7 +270,6 @@ export function runCanDeployUpcasterGate(
 		}
 	}
 
-	// Purity: same input twice → same output; output validates against target.
 	for (const upcaster of upcastersByFrom.values()) {
 		const sourceSchema = schemasByVersion.get(upcaster.from);
 		const targetSchema = schemasByVersion.get(upcaster.to);
@@ -278,7 +312,6 @@ export function runCanDeployUpcasterGate(
 		}
 	}
 
-	// Golden replay: every pinned body must lift to the current version.
 	for (const entry of corpus) {
 		try {
 			replays.push(
@@ -379,7 +412,6 @@ export function validateEventBody(
 	if (!body || Object(body) !== body || Array.isArray(body)) {
 		return { ok: false, errors: ["event body must be an object"] };
 	}
-	// SAFETY: the preceding guard excludes null, primitives, and arrays.
 	const record = body as EventBody;
 	const declared = new Set(schema.fields.map((field) => field.name));
 	for (const field of schema.fields) {
@@ -391,10 +423,21 @@ export function validateEventBody(
 		}
 		if (
 			field.type === "u32" &&
-			// SAFETY: Number.isInteger proves this schema-declared value is numeric.
 			(!Number.isInteger(value) || Number(value) < 0)
 		) {
 			errors.push(`${field.name} must be a non-negative integer`);
+			continue;
+		}
+		if (field.type === "bool" && value !== true && value !== false) {
+			errors.push(`${field.name} must be a boolean`);
+			continue;
+		}
+		if (field.type === "strings" && !isStringList(value)) {
+			errors.push(`${field.name} must be a list of strings`);
+			continue;
+		}
+		if (field.type === "json" && !isJsonObject(value)) {
+			errors.push(`${field.name} must be a JSON object`);
 		}
 	}
 	for (const key of Object.keys(record)) {
@@ -422,7 +465,6 @@ export function encodeEventBody(
 		const value = body[field.name];
 		if (value === undefined) continue;
 		if (field.type === "string") {
-			// SAFETY: schema validation immediately above accepts only string values here.
 			const bytes = Buffer.from(value as string, "utf8");
 			chunks.push(
 				encodeVarint((field.tag << 3) | 2),
@@ -431,7 +473,33 @@ export function encodeEventBody(
 			);
 			continue;
 		}
-		// SAFETY: schema validation immediately above accepts only u32 values here.
+		if (field.type === "bool") {
+			chunks.push(encodeVarint(field.tag << 3), encodeVarint(value ? 1 : 0));
+			continue;
+		}
+		if (field.type === "strings") {
+			for (const item of value as readonly string[]) {
+				const bytes = Buffer.from(item, "utf8");
+				chunks.push(
+					encodeVarint((field.tag << 3) | 2),
+					encodeVarint(bytes.length),
+					bytes,
+				);
+			}
+			continue;
+		}
+		if (field.type === "json") {
+			const bytes = Buffer.from(
+				canonicalJson(value as EventJsonObject),
+				"utf8",
+			);
+			chunks.push(
+				encodeVarint((field.tag << 3) | 2),
+				encodeVarint(bytes.length),
+				bytes,
+			);
+			continue;
+		}
 		chunks.push(encodeVarint(field.tag << 3), encodeVarint(value as number));
 	}
 	return Buffer.concat(chunks);
@@ -465,6 +533,27 @@ export function decodeEventBody(schema: EventBodySchema, bytes: Buffer) {
 			decoded[field.name] = value.value;
 			continue;
 		}
+		if (wireType === 0 && field.type === "bool") {
+			const value = readVarint(bytes, offset);
+			offset = value.offset;
+			decoded[field.name] = value.value !== 0;
+			continue;
+		}
+		if (wireType === 2 && (field.type === "strings" || field.type === "json")) {
+			const length = readVarint(bytes, offset);
+			offset = length.offset;
+			const text = Buffer.from(
+				bytes.subarray(offset, offset + length.value),
+			).toString("utf8");
+			offset += length.value;
+			if (field.type === "json") {
+				decoded[field.name] = JSON.parse(text) as EventJsonObject;
+				continue;
+			}
+			const earlier = decoded[field.name];
+			decoded[field.name] = isStringList(earlier) ? [...earlier, text] : [text];
+			continue;
+		}
 		throw new Error(
 			`protobuf wire type ${wireType} does not match ${field.name}`,
 		);
@@ -493,7 +582,6 @@ function readVarint(bytes: Buffer, startOffset: number) {
 	let value = 0;
 	let shift = 0;
 	for (let offset = startOffset; offset < bytes.length; offset += 1) {
-		// SAFETY: the loop bound guarantees a byte exists at this offset.
 		const byte = bytes[offset] as number;
 		value += (byte & 0x7f) * 2 ** shift;
 		if ((byte & 0x80) === 0) {
@@ -502,6 +590,21 @@ function readVarint(bytes: Buffer, startOffset: number) {
 		shift += 7;
 	}
 	throw new Error("unterminated protobuf varint");
+}
+
+function isStringList(value: EventBodyValue): value is readonly string[] {
+	return (
+		Array.isArray(value) && value.every((item) => item?.constructor === String)
+	);
+}
+
+function isJsonObject(value: EventBodyValue): value is EventJsonObject {
+	return (
+		value !== undefined &&
+		Object(value) === value &&
+		!Array.isArray(value) &&
+		Object.getPrototypeOf(value) === Object.prototype
+	);
 }
 
 function corpusKey(entry: CorpusEntry): string {
@@ -517,7 +620,6 @@ function message(error: ThrownValue): string {
 }
 
 function deepClone<T>(value: T): T {
-	// SAFETY: JSON round-tripping preserves the caller's cloneable T shape.
 	return JSON.parse(JSON.stringify(value)) as T;
 }
 
@@ -535,7 +637,6 @@ function canonicalJson(value: CanonicalValue): string {
 		return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
 	}
 	if (value && Object(value) === value) {
-		// SAFETY: the object branch guarantees an object suitable for keyed traversal.
 		const record = value as { readonly [key: string]: CanonicalValue };
 		return `{${Object.keys(record)
 			.sort()

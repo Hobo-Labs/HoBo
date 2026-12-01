@@ -17,9 +17,10 @@ const schema = files.some((file) => /\.(proto|cue|wit)$/.test(file));
 const generator = files.some(
 	(file) =>
 		/(^|\/)buf(\.gen)?\.yaml$/.test(file) ||
-		/^packages\/ci-vercel\/scripts\/generate-(assets|proxy-bundle)\.mts$/.test(
+		/^packages\/ci-vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
 			file,
 		) ||
+		/^packages\/ci-vercel\/offers\/[^/]+\.provider\.yaml$/.test(file) ||
 		/^src\/draft\/technical-proofs\/s0-04-protobuf-cue-codegen\/packages\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(
 			file,
 		) ||
@@ -32,15 +33,15 @@ const generator = files.some(
 );
 if (schema || generator) process.exit(0);
 
-// Catch-up case: output for a schema that landed in an *earlier* commit.
-//
-// The staged-source check above is a proxy for the property that actually
-// matters — "generated output matches its sources" — and the proxy cannot
-// express a commit that only emits missing output. Rather than widen it into an
-// allowlist, verify the real property: the codegen checker regenerates into a
-// scratch tree and reports DRIFT if anything on disk differs from what the
-// current schemas produce. CLEAN means these files are exactly what the
-// generator emits, which is the whole point of the guard.
+const relayAsset = "packages/ci-vercel/src/_generated-assets/relay-assets.ts";
+const relayInput = files.some(
+	(file) =>
+		file === "packages/ci-gh-actions/templates/hobo-ci-host.yml" ||
+		file === "packages/ci-gh-actions/src/bootstrap.ts",
+);
+if (relayInput && generated.every((file) => file === relayAsset))
+	process.exit(0);
+
 const protobufOutputs = generated.every((file) =>
 	/^packages\/[^/]+\/src\/_generated\//.test(file),
 );
@@ -58,7 +59,6 @@ if (protobufOutputs) {
 	);
 	let status = "";
 	try {
-		// SAFETY: assertion to `.parse(check.stdout) as { status?: string }).st` is required at this boundary.
 		status = (JSON.parse(check.stdout) as { status?: string }).status ?? "";
 	} catch {
 		status = "";
@@ -71,6 +71,35 @@ if (protobufOutputs) {
 	}
 	console.error(
 		`Generated protobuf outputs staged without a source change, and codegen reports ${status || "an unreadable result"}.`,
+	);
+}
+const checkedGenerators = [
+	{
+		output: relayAsset,
+		script: "scripts/generate-assets.mts",
+		name: "Relay assets",
+	},
+	{
+		output: "packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
+		script: "scripts/generate-proxy-bundle.mts",
+		name: "Sandbox proxy bundle",
+	},
+];
+for (const { output, script, name } of checkedGenerators) {
+	if (!generated.every((file) => file === output)) continue;
+	const check = spawnSync(
+		process.execPath,
+		["--import", "tsx", script, "--check"],
+		{ cwd: "packages/ci-vercel", encoding: "utf8" },
+	);
+	if (check.status === 0) {
+		console.error(
+			`${name} staged without a generator change; the generator reports it matches its sources. Allowing.`,
+		);
+		process.exit(0);
+	}
+	console.error(
+		`${name} staged without a generator change, and the generator reports drift.`,
 	);
 }
 console.error(

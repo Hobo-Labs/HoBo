@@ -62,24 +62,13 @@ npm.cmd --prefix src\draft\epic-proofs\progressive-delivery-harness run simulate
 
 See:
 
-- [architecture.md](./architecture.md)
-- [scope-review.md](./scope-review.md)
-- [poc-rollup-ledger.md](./poc-rollup-ledger.md)
 - [contracts/pact-inventory.md](./contracts/pact-inventory.md)
 - [simulation/README.md](./simulation/README.md)
 
-
 The openexperiment runtime-data and policy-gated flag changes are absorbed without changing assignment, exposure, rollout, or fail-closed gating semantics.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Progressive Delivery Harness.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
 
 ## Cascade reconciliation (83d9b5c92)
 
 The SDK-flag, SLO-gated rollback, SLO-promotion, and stuck-rollout technical proof refreshes are absorbed without changing progressive-delivery evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `built-in-flag-store-contract`, `cross-camp-flag-state-consistency-contract`, `delivery-experiment-adapter-conformance-suite`, `delivery-orchestrator-skeleton-contract`, `devops-canary-rollout-journey-contract`, `experiment-statistical-analysis-contract`, `flag-debt-auto-cleanup-contract`, `flag-event-contract`, `flag-ruleset-sync-contract`, `hobo-delivery-port`, `hobo-experiment-port`, `hobo-feature-flag-port`, `openexperiment-runtime-data-contract`, `openfeature-provider-adapters-contract`, `policy-gated-flag-flips-contract`, `rollback-failure-compensation-contract`, `sdk-flag-surface-contract`, `slo-gated-rollback-analysis-contract`, `slo-promotion-gate-contract`, `stuck-rollout-convergence-contract` are absorbed without changing this rollup's evidence.

@@ -2,9 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const docsRoot = path.join(root, "docs", "design");
+const docsRoot = path.join(root, "docs", "reference");
 const contractPath = path.join(docsRoot, "sdk-contracts.md");
-const designIndexPath = path.join(docsRoot, "index.md");
 const packageNamespacePath = path.join(docsRoot, "package-namespaces.md");
 
 const requiredSurfaces = [
@@ -198,16 +197,11 @@ function importedBindingName(specifier: string) {
 
 function validateContractDoc() {
 	if (!fs.existsSync(contractPath)) {
-		fail("docs/design/sdk-contracts.md is missing");
+		fail("docs/reference/sdk-contracts.md is missing");
 		return;
 	}
 
 	const contract = read(contractPath);
-	const designIndex = read(designIndexPath);
-
-	if (!designIndex.includes("./sdk-contracts.md")) {
-		fail("docs/design/index.md does not link docs/design/sdk-contracts.md");
-	}
 
 	for (const surface of requiredSurfaces) {
 		const section = sectionFor(contract, surface.heading);
@@ -270,12 +264,11 @@ function validateContractDoc() {
 
 function validatePackageNamespaceDoc() {
 	if (!fs.existsSync(packageNamespacePath)) {
-		fail("docs/design/package-namespaces.md is missing");
+		fail("docs/reference/package-namespaces.md is missing");
 		return;
 	}
 
 	const namespaceDoc = read(packageNamespacePath);
-	const designIndex = read(designIndexPath);
 	const requiredTerms = [
 		"ADR-0087",
 		"hobo:sdk",
@@ -292,12 +285,6 @@ function validatePackageNamespaceDoc() {
 		"connector",
 		"must not re-export topology factories",
 	];
-
-	if (!designIndex.includes("./package-namespaces.md")) {
-		fail(
-			"docs/design/index.md does not link docs/design/package-namespaces.md",
-		);
-	}
 
 	for (const term of requiredTerms) {
 		if (!namespaceDoc.includes(term)) {

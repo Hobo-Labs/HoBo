@@ -1,35 +1,25 @@
 #!/usr/bin/env node
-/** Turbo build for release Pages: ts-autocode-grounding before hobo-site prebuild. */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { resolveReleaseTurboBase } from "./stage-release-oci-app.mts";
+import { assertReleasePagesBrowserRuntimeWit } from "../lib/release-pages-wit.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
-export function releaseSitePrebuildTurboArgs(
-	cwd = root,
-	configuredBase = process.env.HOBO_RELEASE_TURBO_BASE,
-): string[] {
-	const base = resolveReleaseTurboBase(cwd, configuredBase);
-	if (base) {
-		const diff = spawnSync("git", ["diff", "--quiet", base, "HEAD"], {
-			cwd,
-			stdio: "ignore",
-		});
-		if (diff.status !== 0) {
-			return [
-				"exec",
-				"turbo",
-				"run",
-				"build",
-				`--filter=ts-autocode-grounding...[${base}...HEAD]`,
-			];
-		}
-	}
-	return ["exec", "turbo", "run", "build", "--filter=ts-autocode-grounding..."];
+export const RELEASE_SITE_PREBUILD_FILTER = "hobo-site...";
+
+export function releaseSitePrebuildTurboArgs(): string[] {
+	return [
+		"exec",
+		"turbo",
+		"run",
+		"build",
+		`--filter=${RELEASE_SITE_PREBUILD_FILTER}`,
+	];
 }
 
 function main(): void {
+	const checkoutRef = process.env.HOBO_RELEASE_CHECKOUT_REF?.trim() || "HEAD";
+	assertReleasePagesBrowserRuntimeWit(root, checkoutRef);
 	const args = releaseSitePrebuildTurboArgs();
 	const result = spawnSync("pnpm", args, { cwd: root, stdio: "inherit" });
 	if (result.status !== 0) {

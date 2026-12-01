@@ -22,12 +22,6 @@ The POC covers:
 pnpm --prefix src\draft\broker-environment-publication-contract test
 ```
 
-## Architecture Evidence
-
-- `architecture/` contains protobuf data shapes and CUE constraints for the publication boundary.
-- `architecture/pacts/` contains the PACT-style consumer/provider fixture for publication.
-- `ARCHITECTURE.md` records parse-don't-validate and event architecture evidence.
-
 ## Scope
 
 This package does not implement provider adapters, marketplace publishing UX, hosted broker
@@ -37,7 +31,6 @@ snapshot publication boundary needed by HOBO-526.
 ## Testing
 
 Run `pnpm --filter @hobo-draft/broker-environment-publication-contract test`
-(Vitest). The suite includes an architecture-evidence check that reads
-[`ARCHITECTURE.md`](./ARCHITECTURE.md) alongside the protobuf, CUE, and PACT
-fixtures and asserts the parse-don't-validate and event-sourcing boundary is
+(Vitest). The suite includes a contract-evidence check that reads the protobuf,
+CUE, and PACT fixtures and asserts the publication records and boundary are
 named.

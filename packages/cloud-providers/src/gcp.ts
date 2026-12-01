@@ -1,14 +1,3 @@
-/**
- * GCP: the default Yard, plus the slot factories for authoring your own.
- *
- * `Yard()` returns everything GCP *can* allocate — a catalog, not a selection.
- * Which offering a given resource gets is decided later, by ADR-0151 selection,
- * against the requirements the app actually states.
- *
- * HONEST SCOPE: `@hobo/provider-gcp` ships no deployment resolvers, so nothing
- * here deploys. A deploy against this Yard fails closed at resolution until
- * Resource Definitions and resolvers land for the `gcp.*` product ids.
- */
 import { type GcpYardSpecOptions, gcpYardSpec } from "@hobo/provider-gcp";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
@@ -37,6 +26,7 @@ export {
 	type CloudStorageOptions,
 	type CloudStorageSiteOptions,
 	type CloudTasksOptions,
+	type ComputeEngineInstanceOptions,
 	cloudFunctions,
 	cloudRun,
 	cloudRunJob,
@@ -45,6 +35,7 @@ export {
 	cloudStorage,
 	cloudStorageSite,
 	cloudTasks,
+	computeEngineInstance,
 	FIRESTORE_MODES,
 	type FirestoreMode,
 	type FirestoreOptions,
@@ -53,7 +44,9 @@ export {
 	type MemorystoreRedisOptions,
 	type MemorystoreTier,
 	memorystoreRedis,
+	type PersistentDiskOptions,
 	type PubsubOptions,
+	persistentDisk,
 	pubsub,
 	SECRET_MANAGER_REPLICATION,
 	type SecretManagerOptions,
@@ -61,25 +54,15 @@ export {
 	secretManager,
 } from "@hobo/provider-gcp";
 
-/**
- * This namespace's provider id, read when it is passed to `yard(gcp, …)`.
- *
- * A provider is stated, never inferred: without this the builder would have
- * to guess one from a Yard name or a product-id prefix, which is exactly the
- * load-bearing naming convention ADR-0144 forbids.
- */
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(gcp, …).
 export const PROVIDER_ID = "gcp";
 
-/** Yard name used when the caller does not supply one. */
-// public-contract: the name every default GCP Yard is registered under; changing it renames them all.
 export const DEFAULT_GCP_YARD_NAME = "gcp";
 
 export interface GcpYardOptions
 	extends ComposedYardOptions,
 		GcpYardSpecOptions {}
 
-/** The default GCP Yard: the full allocatable catalog, parsed and canonical. */
 export function Yard(options: GcpYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_GCP_YARD_NAME,

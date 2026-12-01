@@ -30,14 +30,6 @@ pnpm.cmd --prefix src\draft\exp-proofs\dogfood-yard-private-beta-evidence-contra
 - Protobuf + CUE: `architecture/dogfood_yard_private_beta_evidence_contract.proto` and
   `architecture/dogfood_yard_private_beta_evidence_contract.cue` define evidence, scenario,
   channel, blocker, risk, dependency, follow-up, and parent-sync records.
-- Parse, don't validate: downstream M2 code must parse these records into derived domain types for
-  scenario id, evidence channel id, owner, status, blocker, accepted risk, dependency, missing
-  evidence, and follow-up issue before using them.
-- Event architecture: `DogfoodPrivateBetaEvidenceCommand` is submitted by the Dogfood readiness
-  actor, accepted as `DogfoodPrivateBetaEvidenceAccepted` or denied as
-  `DogfoodPrivateBetaEvidenceDenied`, appended to the release-readiness event store, projected into
-  release-cutline/support/beta-readiness views, captured as a private beta snapshot, and read
-  through release/support stores.
 
 ## Acceptance Mapping
 

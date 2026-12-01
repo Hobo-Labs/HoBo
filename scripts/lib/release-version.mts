@@ -1,15 +1,9 @@
-/** Parse HoBo release git refs (v*, sdk-v*, cli-v*, code-v*) into semver + npm dist-tag. */
-
-export type ReleaseTrain = "full" | "sdk" | "cli" | "code";
+export type ReleaseTrain = "full" | "sdk" | "cli";
 
 export type ParsedReleaseRef = {
-	/** Original git tag or dispatch input (e.g. v0.0.0-alpha.0). */
 	ref: string;
-	/** Semver version without train prefix (e.g. 0.0.0-alpha.0). */
 	semver: string;
-	/** npm dist-tag: prerelease id (alpha) or `latest` for stable releases. */
 	npmDistTag: string;
-	/** GHCR tag (same as ref — never `:latest` for prereleases). */
 	ghcrTag: string;
 	train: ReleaseTrain;
 };
@@ -17,11 +11,9 @@ export type ParsedReleaseRef = {
 const TRAIN_PREFIXES: { prefix: string; train: ReleaseTrain }[] = [
 	{ prefix: "sdk-v", train: "sdk" },
 	{ prefix: "cli-v", train: "cli" },
-	{ prefix: "code-v", train: "code" },
 	{ prefix: "v", train: "full" },
 ];
 
-/** Semver 2.0 core + optional prerelease/build (no leading v). */
 export const SEMVER_CORE =
 	/^(0|[1-9]\d*)\.(0|[1-9]\d*|\d+)\.(0|[1-9]\d*|\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
@@ -43,6 +35,16 @@ export function npmDistTagFromSemver(semver: string): string {
 	return id;
 }
 
+const OCI_TAG = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/u;
+
+function assertOciTag(tag: string): void {
+	if (!OCI_TAG.test(tag)) {
+		throw new Error(
+			"OCI tag must use valid characters and be at most 128 characters",
+		);
+	}
+}
+
 export function parseReleaseRef(ref: string): ParsedReleaseRef {
 	const trimmed = ref.trim();
 	if (!trimmed) {
@@ -52,11 +54,13 @@ export function parseReleaseRef(ref: string): ParsedReleaseRef {
 		if (!trimmed.startsWith(prefix)) continue;
 		const semver = trimmed.slice(prefix.length);
 		assertSemver(semver);
+		const ghcrTag = trimmed.replace("+", "_");
+		assertOciTag(ghcrTag);
 		return {
 			ref: trimmed,
 			semver,
 			npmDistTag: npmDistTagFromSemver(semver),
-			ghcrTag: trimmed,
+			ghcrTag,
 			train,
 		};
 	}
@@ -71,7 +75,6 @@ export function tryParseReleaseRef(ref: string): ParsedReleaseRef | undefined {
 	}
 }
 
-/** CI staging refs (PR / merge queue / dispatch) → valid semver for npm pack + OCI labels. */
 export function stagingSemverFromRef(ref: string): string | undefined {
 	const trimmed = ref.trim();
 	const pr = /^pr-(.+)$/.exec(trimmed);
@@ -152,8 +155,6 @@ export function releaseImageIdsForTrain(
 			return ["hobo-sdk"];
 		case "cli":
 			return ["hobo-cli", "hobo-mcp"];
-		case "code":
-			return ["hobo-code"];
 		default:
 			return FULL_RELEASE_IMAGE_IDS;
 	}
@@ -164,6 +165,10 @@ export function ghcrImageTags(
 	imageId: string,
 	parsed: ParsedReleaseRef,
 ): string[] {
+	assertOciTag(parsed.ghcrTag);
+	if (parsed.ghcrTag !== parseReleaseRef(parsed.ref).ghcrTag) {
+		throw new Error("OCI tag does not match release ref");
+	}
 	const owner =
 		repository.toLowerCase().split("/")[0] ?? repository.toLowerCase();
 	const versionTag = `ghcr.io/${owner}/hobo/${imageId}:${parsed.ghcrTag}`;

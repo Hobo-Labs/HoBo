@@ -33,10 +33,10 @@ import {
 } from "../src/yard-placement/inventory.js";
 import * as yardPlacementTypes from "../src/yard-placement/types.js";
 
-const contentHashOf = yardPlacementTypes["contentHashOf"];
-const emptyYardPlacement = yardPlacementTypes["emptyYardLayout"];
-const parseCampPlacement = yardPlacementTypes["parseCampLayout"];
-const parseYardPlacement = yardPlacementTypes["parseYardLayout"];
+const contentHashOf = yardPlacementTypes.contentHashOf;
+const emptyYardPlacement = yardPlacementTypes.emptyYardLayout;
+const parseCampPlacement = yardPlacementTypes.parseCampLayout;
+const parseYardPlacement = yardPlacementTypes.parseYardLayout;
 type YardPlacement = ReturnType<typeof parseYardPlacement>;
 type YardGenerationPlan = yardPlacementTypes.YardGenerationPlan;
 type YardGenerationPolicy = yardPlacementTypes.YardGenerationPolicy;
@@ -553,7 +553,13 @@ describe("planYardGeneration", () => {
 	function policy(
 		overrides: Partial<YardGenerationPolicy> = {},
 	): YardGenerationPolicy {
-		return { ...DEFAULT_YARD_GENERATION_POLICY, effect: "allow", ...overrides };
+		return {
+			...DEFAULT_YARD_GENERATION_POLICY,
+			effect: "allow-if-no-match",
+			requireApproval: false,
+			requireAttestation: false,
+			...overrides,
+		};
 	}
 
 	function catalogWith(
@@ -841,6 +847,7 @@ describe("the generation saga", () => {
 
 	function saga(c: YardGenerationConnector) {
 		return createYardGenerationSaga({
+			authorizePlan: () => true,
 			connectors: new Map([[c.id, c]]),
 		});
 	}
@@ -849,7 +856,10 @@ describe("the generation saga", () => {
 		// The saga runs during a deployment; an unregistered connector is a
 		// configuration error that has to surface as a failed attempt with a
 		// code, not as an exception through the request path.
-		const s = createYardGenerationSaga({ connectors: new Map() });
+		const s = createYardGenerationSaga({
+			authorizePlan: () => true,
+			connectors: new Map(),
+		});
 		return s.run(planFor("a")).then((result) => {
 			expect(result.status).toBe("failed");
 			expect(result.failure?.code).toBe("connector-missing");
@@ -966,7 +976,10 @@ describe("the generation saga", () => {
 
 	test("inspect returns undefined for a key that was never run", () => {
 		expect(
-			createYardGenerationSaga({ connectors: new Map() }).inspect("nope"),
+			createYardGenerationSaga({
+				authorizePlan: () => true,
+				connectors: new Map(),
+			}).inspect("nope"),
 		).toBeUndefined();
 	});
 
@@ -984,7 +997,10 @@ describe("the generation saga", () => {
 			},
 		});
 		const connectors = new Map([[c.id, c]]);
-		const s = createYardGenerationSaga({ connectors });
+		const s = createYardGenerationSaga({
+			authorizePlan: () => true,
+			connectors,
+		});
 		await s.run(planFor("a"));
 		connectors.delete(c.id);
 		const result = await s.run(planFor("a"));
@@ -1004,8 +1020,8 @@ describe("localYardInstance", () => {
 		});
 		expect(yard.status).toBe("ready");
 		expect(yard.runtimeId).toBe("local-runtime");
-		expect(yard["layout"].regions).toEqual(["local"]);
-		expect(yard["layout"].componentHosts).toEqual(["local", "wasm", "oci"]);
+		expect(yard.layout.regions).toEqual(["local"]);
+		expect(yard.layout.componentHosts).toEqual(["local", "wasm", "oci"]);
 	});
 
 	test("explicit options override each default", () => {
@@ -1020,9 +1036,9 @@ describe("localYardInstance", () => {
 			capabilities: ["host:wasm"],
 		});
 		expect(yard.runtimeId).toBe("custom-rt");
-		expect(yard["layout"].regions).toEqual(["eu-west"]);
-		expect(yard["layout"].residency).toEqual(["eu"]);
-		expect(yard["layout"].componentHosts).toEqual(["wasm"]);
+		expect(yard.layout.regions).toEqual(["eu-west"]);
+		expect(yard.layout.residency).toEqual(["eu"]);
+		expect(yard.layout.componentHosts).toEqual(["wasm"]);
 		expect(yard.capabilities).toEqual(["host:wasm"]);
 	});
 
@@ -1034,7 +1050,7 @@ describe("localYardInstance", () => {
 			ownerTenantId: "t1",
 			providerId: "local",
 		});
-		expect(yard["layout"].residency).toEqual([]);
+		expect(yard.layout.residency).toEqual([]);
 	});
 
 	test("the instance and its nested shape are frozen", () => {
@@ -1044,7 +1060,7 @@ describe("localYardInstance", () => {
 			providerId: "local",
 		});
 		expect(Object.isFrozen(yard)).toBe(true);
-		expect(Object.isFrozen(yard["layout"])).toBe(true);
+		expect(Object.isFrozen(yard.layout)).toBe(true);
 		expect(Object.isFrozen(yard.capacity)).toBe(true);
 	});
 });

@@ -3,6 +3,7 @@ export {
 	type AttestationDocument,
 	type AttestationVerdict,
 	createFixtureHostAttestor,
+	type HostAttestor,
 	type LaunchMeasurement,
 	type PrincipalRef,
 	verifyWorkloadAttestation,
@@ -91,6 +92,17 @@ export {
 	validateTokenEvent,
 } from "./events.js";
 export {
+	type ExperimentFlagAllocation,
+	experimentAllocation,
+	experimentRampBucket,
+	pickExperimentVariant,
+} from "./experiment-allocation.js";
+export {
+	type ExperimentFlagPortConformance,
+	type ExperimentFlagPortFixture,
+	runExperimentFlagPortConformance,
+} from "./experiment-flag-conformance.js";
+export {
 	FEATURE_FLAG_BACKEND_RANKS,
 	type FeatureFlagBackendRank,
 	type RankedBackend,
@@ -100,7 +112,9 @@ export {
 	bucket,
 	createMigrationFlagId,
 	type DetailEvaluation,
+	experimentSubjectKey,
 	FEATURE_FLAG_PORT,
+	type FeatureFlagPort,
 	FeatureFlagStore,
 	FLAG_EVENT_SCHEMA_VERSION,
 	FLAG_EVENTS,
@@ -114,6 +128,7 @@ export {
 	type FlagTargeting,
 	type FlagValue,
 	type FractionalVariant,
+	flagContextBinding,
 	migrationCohortFlagKey,
 	pickFractionalVariant,
 } from "./feature-flag-store.js";
@@ -130,6 +145,7 @@ export {
 	gateFlagMutation,
 	ROLLOUT_START_ACTION,
 } from "./flag-policy.js";
+export { createDeviceHostAttestor, loadSecretStoreKms } from "./fleet/index.js";
 export {
 	applyRolloutToGatewayRouting,
 	composeGatewayWeightFromRollout,
@@ -153,6 +169,7 @@ export {
 	EXPERIMENT_ANALYSIS_SCHEMA,
 	type ExperimentAnalysisPort,
 	type ExperimentAnalysisResult,
+	type ExperimentExposureRecord,
 	type MediatedFlagEvaluator,
 	OFREP_RESIDUAL_SCHEMA,
 	selectDeliveryAdapter,
@@ -161,6 +178,7 @@ export {
 	createHarness,
 	HARNESS_SCHEMA,
 	Harness,
+	type HarnessOptions,
 	type HarnessPorts,
 	type ProgressiveRun,
 } from "./harness-compose.js";
@@ -169,6 +187,7 @@ export {
 	contentHashRollout,
 	DELIVERY_PORT,
 	type DeliveryHealthSignal,
+	type DeliveryPort,
 	OpenDeliveryEngine,
 	ROLLOUT_EVENT_SCHEMA,
 	ROLLOUT_EVENTS,
@@ -190,7 +209,9 @@ export {
 	EXPERIMENT_PORT,
 	type ExperimentAssignment,
 	type ExperimentDefinition,
+	type ExperimentEvaluationExposure,
 	type ExperimentEvent,
+	type ExperimentPort,
 	OpenExperimentEngine,
 } from "./harness-experiment.js";
 export {
@@ -342,6 +363,7 @@ export {
 	type ResolvedConfigEntry,
 	resolveConfigEntry,
 	type SecretsAccessResult,
+	type SecretsCreateOnlyResult,
 	type SecretsPort,
 } from "./secrets-port.js";
 export {

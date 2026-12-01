@@ -1,4 +1,5 @@
 import { create, fromJson } from "@bufbuild/protobuf";
+import type { BudgetSettlementEvidence } from "@hobo/broker";
 import {
 	type Pipeline,
 	type PipelineArtifact,
@@ -16,7 +17,6 @@ export type CloseReason = "completed" | "failed" | "cancelled" | "timed_out";
 declare const parsedPipeline: unique symbol;
 export type ParsedPipeline = Pipeline & { readonly [parsedPipeline]: true };
 
-/** A bound source workspace. Closing must stop work before it resolves. */
 export interface PipelineSession {
 	run(step: PipelineStep, signal: AbortSignal): Promise<PipelineStepResult>;
 	artifact(path: string, signal: AbortSignal): Promise<PipelineArtifact>;
@@ -25,9 +25,37 @@ export interface PipelineSession {
 export interface PipelineBackend {
 	readonly kind: BackendKind;
 	readonly capabilities: readonly PipelineCapability[];
-	open(pipeline: ParsedPipeline, signal: AbortSignal): Promise<PipelineSession>;
+	open(
+		pipeline: ParsedPipeline,
+		signal: AbortSignal,
+		scope?: PipelineExecutionScope,
+	): Promise<PipelineSession>;
+	observeFinalUsage?(
+		scope: PipelineUsageScope,
+	): Promise<PipelineUsageObservation | undefined>;
 }
-/** Only use for definitive refusal before any execution resource was created. */
+export interface PipelineUsageScope {
+	readonly leaseId: string;
+	readonly pipelineId: string;
+	readonly pipelineDigest: string;
+	readonly provider: string;
+	readonly providerAccountId: string;
+	readonly externalOperationId: string;
+}
+export interface PipelineExecutionScope extends PipelineUsageScope {
+	authorizeAllocation(): void;
+	recordExternalOperationId(id: string): void;
+}
+export interface PipelineUsageObservation
+	extends PipelineUsageScope,
+		BudgetSettlementEvidence {
+	readonly usageFinal: boolean;
+	readonly stopped: boolean;
+	readonly completedAt: string;
+	readonly billedMinutes: number;
+	readonly billedFreeMinutes: number;
+	readonly paidMicros: number;
+}
 export class BackendUnavailableError extends Error {
 	constructor(message = "backend unavailable before execution") {
 		super(message);
@@ -99,7 +127,6 @@ export function parsePipeline(json: string): ParsedPipeline {
 	Object.freeze(pipeline.steps);
 	Object.freeze(pipeline.artifactPaths);
 	Object.freeze(pipeline.requiredCapabilities);
-	// SAFETY: protobuf parsing, dependent bounds and immutable nested fields establish this derived domain type.
 	return Object.freeze(pipeline) as ParsedPipeline;
 }
 export function parseRelativePath(path: string): string {
@@ -163,7 +190,6 @@ export async function createArtifact(
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 	if (signal.aborted) {
-		// The operation may have synchronously aborted and then rejected: always observe it.
 		void promise.catch(() => undefined);
 		return Promise.reject(signal.reason);
 	}
@@ -175,7 +201,6 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 			.finally(() => signal.removeEventListener("abort", aborted));
 	});
 }
-/** Execute the same parsed pipeline on any compatible bound backend. No cross-provider retry. */
 export async function executePipeline(
 	backend: PipelineBackend,
 	pipeline: ParsedPipeline,
@@ -253,7 +278,6 @@ export async function executePipeline(
 			? "pipeline stopped"
 			: "pipeline execution failed";
 		if (!session && opening) {
-			// A late/ambiguous allocation is never safe to retry on a different provider.
 			result.status = "uncertain";
 			void opening
 				.then(
@@ -282,7 +306,6 @@ export async function executePipeline(
 	}
 	return result;
 }
-// Worker-safe wire exports for backend adapters; this entry never imports the Node ledger.
 export {
 	type Pipeline,
 	type PipelineArtifact,

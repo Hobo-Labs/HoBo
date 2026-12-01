@@ -2,8 +2,7 @@
 
 Authoring topology for **Yard** — the provider-scoped control surface that holds
 Camps, policy, placement intent, and **capability binding rows** in the
-Bindle ⊂ Camp ⊂ **Yard** ⊂ Junction model
-([ADR-0026](../../docs/design/adr/01-architecture-core.md#adr-0026)).
+Bindle ⊂ Camp ⊂ **Yard** ⊂ Junction model.
 
 This package is **thin by design**: topology objects and shape export, not the
 full hosted control plane. Runtime composition lives in `@hobo/cloud` / `@hobo/hobo`
@@ -158,7 +157,7 @@ nothing is an authoring mistake, not an empty default.
 ## The localhost seed
 
 `seedLocalhostYard(observations)` maps the Bindle catalog primitives
-(`web, api, service, data, kv, bucket, queue, topic, secretRef, webhook`) onto
+(`web, api, service, data, kv, bucket, queue, topic, secretRef, webhook, schedule`) onto
 the local implementations that stand in for them, and returns a **real** `Yard`
 — built by the same `yard()` every authored Yard goes through.
 

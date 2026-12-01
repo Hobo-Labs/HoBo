@@ -8,6 +8,11 @@ import {
 	withoutPackageManager,
 } from "./lib/env.ts";
 import { type JsonValue, runtimeKind } from "./lib/inspectable.ts";
+import {
+	type ChangedFileRecord,
+	parseChangedFileRecords,
+	stagedChangedFileRecords,
+} from "./lib/staged-merge-files.mts";
 import { type Check, selectRelevantChecks } from "./relevant-check-policy.js";
 
 const args = new Set(process.argv.slice(2));
@@ -19,23 +24,24 @@ const all = args.has("--all");
 const explain = args.has("--explain");
 const includeBuild = args.has("--build");
 const finalValidation = args.has("--final");
+const externalWorkspaceTests = args.has("--external-workspace-tests");
+const mainCiPluginAttestationCovered =
+	process.env.GITHUB_ACTIONS === "true" &&
+	process.env.GITHUB_REF === "refs/heads/main" &&
+	["push", "schedule", "workflow_dispatch"].includes(
+		process.env.GITHUB_EVENT_NAME?.trim() ?? "",
+	);
+if (externalWorkspaceTests && (staged || all || finalValidation || !baseArg)) {
+	console.error(
+		"--external-workspace-tests requires an explicit base and a separate required workspace test job",
+	);
+	process.exit(2);
+}
 const parallelLimit = Math.max(
 	1,
 	Number.parseInt(process.env.HOBO_RELEVANT_CHECK_CONCURRENCY ?? "4", 10) || 4,
 );
 
-type ChangedFileRecord = {
-	path: string;
-	status: string;
-};
-
-/**
- * How a check is actually started: pnpm-shaped checks run through
- * scripts/run-script.mts or `node_modules/.bin` (see `withoutPackageManager`),
- * so root-script gates need no usable pnpm; what still needs pnpm (turbo's
- * package-test lanes, installs) stays pnpm. A check that cannot be started that
- * way is reported and fails.
- */
 function invocationFor(
 	command: string,
 	commandArgs: string[],
@@ -172,7 +178,6 @@ async function runBounded(
 	return statuses;
 }
 
-/** The command's output, or `undefined` when it failed. */
 function tryCapture(
 	command: string,
 	commandArgs: string[],
@@ -187,17 +192,10 @@ function tryCapture(
 	return result.stdout.trim();
 }
 
-/** For probes whose failure has a meaning of its own (no merge base, no file). */
 function capture(command: string, commandArgs: string[]) {
 	return tryCapture(command, commandArgs) ?? "";
 }
 
-/**
- * The listing every gate is chosen from. A git failure here (an unknown or
- * unfetched base, a depth-1 clone's HEAD~1, no repository) used to read as an
- * empty list, so agent:check printed "ok" having selected nothing. It is an
- * error instead.
- */
 function changedListing(commandArgs: string[]): string {
 	const listed = tryCapture("git", commandArgs);
 	if (listed !== undefined) return listed;
@@ -211,17 +209,6 @@ function changedListing(commandArgs: string[]): string {
 	process.exit(2);
 }
 
-function parseChangedFileRecords(raw: string): ChangedFileRecord[] {
-	return raw
-		.split(/\r?\n/)
-		.filter(Boolean)
-		.map((line) => {
-			const [status, firstPath, secondPath] = line.split("\t");
-			return { status, path: secondPath ?? firstPath };
-		})
-		.filter((record): record is ChangedFileRecord => Boolean(record.path));
-}
-
 function changedFileRecords(): ChangedFileRecord[] {
 	if (all) {
 		return changedListing(["ls-files"])
@@ -230,15 +217,16 @@ function changedFileRecords(): ChangedFileRecord[] {
 			.map((file) => ({ status: "M", path: file }));
 	}
 	if (staged) {
-		return parseChangedFileRecords(
-			changedListing([
-				"diff",
-				"--cached",
-				"--name-status",
-				"--find-renames=100%",
-				"--diff-filter=ACMR",
-			]),
+		const mergeAware = stagedChangedFileRecords(process.cwd(), (gitArgs) =>
+			tryCapture("git", [...gitArgs]),
 		);
+		if (mergeAware === undefined) {
+			console.error(
+				"fail  agent:check — git could not list the staged files, so no check was selected.",
+			);
+			process.exit(2);
+		}
+		return mergeAware;
 	}
 	return parseChangedFileRecords(
 		changedListing([
@@ -271,17 +259,13 @@ function stableJson(value: JsonValue): string {
 
 function rootPackageJsonScriptsOnlyChanged() {
 	if (all) return false;
-	// Compare against index (staged) or HEAD when unstaged — scripts-only edits
-	// should not be treated like dependency/task-graph changes.
 	const beforeRaw = staged
 		? capture("git", ["show", "HEAD:package.json"])
 		: capture("git", ["show", `${diffBase}:package.json`]);
 	if (!beforeRaw || !fs.existsSync("package.json")) return false;
 
 	try {
-		// SAFETY: package.json is committed repo JSON; scripts key is compared by stableJson.
 		const before = JSON.parse(beforeRaw) as { scripts?: JsonValue };
-		// SAFETY: working-tree package.json is the same manifest family as HEAD.
 		const after = JSON.parse(fs.readFileSync("package.json", "utf8")) as {
 			scripts?: JsonValue;
 		};
@@ -293,9 +277,6 @@ function rootPackageJsonScriptsOnlyChanged() {
 	}
 }
 
-// The gates are handed this base in staged mode too, where nothing else diffs
-// against it, so a named one has to be a commit before anything is chosen.
-// (Otherwise the diff below refuses a base it cannot reach.)
 if (staged && baseArg !== undefined && !isCommit(base)) {
 	console.error(
 		`fail  agent:check — --base=${base} is not a commit here, so no check was selected. ${reachRemedy(base)}`,
@@ -319,11 +300,15 @@ const { checks, scopes } = selectRelevantChecks({
 	all,
 	includeBuild,
 	includeBroadSweeps: all || finalValidation,
+	workspaceTestsCoveredExternally: externalWorkspaceTests,
+	pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
 	rootPackageJsonScriptsOnlyChanged: rootPackageJsonScriptsOnlyChanged(),
 });
 
 console.log(`Changed files: ${files.length}`);
 console.log(`Detected scope: ${scopes.join(", ") || "standard"}`);
+if (externalWorkspaceTests)
+	console.log("Workspace tests must pass in the separate required CI job.");
 for (const check of checks)
 	console.log(`- ${check.command} ${check.args.join(" ")} (${check.reason})`);
 

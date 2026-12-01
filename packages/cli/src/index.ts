@@ -27,8 +27,10 @@ export {
 	type ContainerBuildFn,
 	validateContainerArchive,
 } from "./build/container-build.js";
+export { externalBoundaryRefusal } from "./cloud/boundaries.js";
 export {
 	BINDLE_SOURCE_CANDIDATES,
+	type BindleLoaderOptions,
 	compileProjectManifest,
 	DEFAULT_COMPONENT_HOST,
 	loadBindleDefinition,
@@ -52,8 +54,10 @@ export {
 	createYardClient,
 	type DownResult,
 	type PlanRendered,
+	planHostingAuthoritatively,
 	type UpResult,
 	type YardClient,
+	type YardPreflightRuntime,
 	type YardRuntime,
 	type YardSession,
 } from "./cloud/yard-client.js";
@@ -89,6 +93,20 @@ export {
 	type DevServeResult,
 } from "./commands/dev.js";
 export { createDownCommand, type DownCommandDeps } from "./commands/down.js";
+export {
+	createLifecycleFamilyCommand,
+	isLifecycleAction,
+	LIFECYCLE_ACTIONS,
+	type LifecycleAction,
+	type LifecycleFamilySpec,
+	type LifecycleFlags,
+	type PreparedStep,
+	type PrepareInput,
+	type PrepareOutcome,
+	type ProjectResolution,
+	parseLifecycleArgs,
+	resolveFamilyProject,
+} from "./commands/lifecycle-family.js";
 export { createLoginCommand, type LoginCommandDeps } from "./commands/login.js";
 export {
 	scaffoldHoboProject,
@@ -124,6 +142,17 @@ export type {
 	CommandRunInput,
 } from "./shell/registry.js";
 export { createCommandRegistry } from "./shell/registry.js";
+export {
+	DEPLOY_SUBCOMMANDS,
+	INCIDENT_SUBCOMMANDS,
+	resolveSubcommand,
+	SERVE_SUBCOMMANDS,
+	type SubcommandOptionKind,
+	type SubcommandOptions,
+	type SubcommandOptionValue,
+	VERB_SUBCOMMANDS,
+	type VerbSubcommandTable,
+} from "./shell/subcommands.js";
 export {
 	CANONICAL_VERBS,
 	GLOBAL_FLAGS,

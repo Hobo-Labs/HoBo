@@ -52,7 +52,7 @@ hobo down --camp pr-123
 | `broker` | governance | Conductor resolve / config / matrix (placement plane). |
 | `yard` | control plane | Install and inspect the default bare-metal Yard. |
 | `station` | control plane | Station ops/setup (`init` \| `up` \| `down` \| `status` \| `rails *`) — not lifecycle. |
-| `serve` | control plane | Local control-plane HTTP+SSE for the Yard game UI. |
+| `serve` | control plane | Serve the local control-plane HTTP and SSE API. |
 | `replay` | observability | Session Replay list/get/open/summarize/retention/doctor. |
 | `derivative` | extensibility | Manage derived HoBo implementations. |
 | `runbook` | SRE | Execute or replay incident runbooks under policy. |
@@ -68,4 +68,4 @@ Where other tools invent ceremony commands, HoBo folds them into the model:
 
 ## Status
 
-The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Lifecycle is `up` / `down`; `hobo deploy` is **observe-only** delivery status, not the ship verb. Interactive authoring is [`hobo-code`](/HoBo/guide/hobo-code/). The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`, `--seed`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
+The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Lifecycle is `up` / `down`; `hobo deploy` is **observe-only** delivery status, not the ship verb. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`, `--seed`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.

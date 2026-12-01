@@ -1,12 +1,12 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/16d381903c436eeda48ac8d161317cd09d5ae642c0cca9a5ba794c75b50c06bf",
+	"offerId": "offer/52493269f6616aebbae27cfdf65a408b7339d3c83da9671fef9c6443bbbbe05f",
 	"recipeId": "recipe.cloudflare.claimable-generated-report/v1",
 	"deploymentRef": "junction/recipe-cloudflare-claimable-generated-report-v1",
 	"topologyDigest": "sha256:9608b5ed6f62a60859396f905a03854d4ae1fa215952d17f85a394f6ebc7435c",
-	"resolutionDigest": "sha256:9e04a7d085d7eee1ed5e9b626abc5529bdab14066363cf780d51eac6594f0b47",
+	"resolutionDigest": "sha256:156c89161feb9ccd86bbc02fd7a316cb61aa7a69eb5dd74b1ca44d83e44421d2",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
-	"profileRegistryDigest": "sha256:34d2dba5a7e4f8808307e26150b4291a62b76181c9964e911500de50e7ddced1",
+	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
 		{
 			"placementId": "report",
@@ -81,7 +81,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:edb93d4274d1cff7f82833eeb1f0d1711244bfba3735e127f82ff9a22df530dc",
-		"signature": "sig:edb93d4274d1cff7"
+		"payloadDigest": "sha256:b9096387c721deb4e035a23be1e589fe042ab1f52a71a28cae0e086f935a3a4e",
+		"signature": "sig:b9096387c721deb4"
 	}
 }

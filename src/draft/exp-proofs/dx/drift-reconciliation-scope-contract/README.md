@@ -4,7 +4,7 @@ Executable M0 proof for HOBO-442, defining Drift Reconciliation scope and accept
 design or implementation work fans out.
 
 The authoritative design record is
-[`docs/design/drift-reconciliation.md`](../../../../docs/design/drift-reconciliation.md).
+[`docs/design/drift-reconciliation.md`](https://linear.app/quickdeploy-ai/document/drift-reconciliation-scope-and-acceptance-archived-a98b68b1b67c).
 
 ## Focused Gate
 
@@ -36,12 +36,3 @@ pnpm --prefix src\draft\drift-reconciliation-scope-contract test
 This proof deliberately does not build provider refresh schedulers, live provider polling,
 ResourceActor runtime changes, autonomous remediation, real cloud mutation, destructive cleanup,
 support ticketing, billing adjustment, or customer notification implementation.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Drift Reconciliation Scope.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ARCHITECTURE.md` - parse-don't-validate and event-architecture evidence.

@@ -17,8 +17,12 @@ import {
 	type AmbientTrainableClass,
 	scanAmbientTrainableSources,
 } from "./ambient-trainables.js";
+import {
+	createDeclarationCache,
+	type DeclarationCache,
+} from "./declaration-cache.js";
 import { emittedPath } from "./source-files.js";
-import { digest, stableStringify } from "./text.js";
+import { stableStringify } from "./text.js";
 import { buildTrainables } from "./trainables.js";
 import {
 	CodegenArtifactSchema,
@@ -31,8 +35,8 @@ import {
 	emitGeneratedDeclarations,
 	emitSourceDeclarationGraph,
 } from "./typescript-declarations.js";
+import { sourceDiagnostics } from "./typescript-diagnostics.js";
 
-/** Compiler options are behavioral configuration; TypeScript owns their schema. */
 export interface TypeScriptProjectCodegenOptions {
 	readonly entrypoints?: readonly string[];
 	readonly generatedRoot?: string;
@@ -48,7 +52,7 @@ function inside(root: string, file: string): boolean {
 	);
 }
 
-function sourceCandidate(
+export function sourceCandidate(
 	root: string,
 	file: string,
 	generatedRoots: readonly string[],
@@ -113,10 +117,7 @@ function sourceOverlay(
 	return files;
 }
 
-const defaultLibraryDocuments = ts.createDocumentRegistry(
-	ts.sys.useCaseSensitiveFileNames,
-	ts.sys.getCurrentDirectory(),
-);
+const sharedDeclarations = createDeclarationCache();
 
 function isDefaultLibrary(file: string, options: ts.CompilerOptions): boolean {
 	return (
@@ -125,9 +126,21 @@ function isDefaultLibrary(file: string, options: ts.CompilerOptions): boolean {
 	);
 }
 
+function isSharedDeclaration(
+	file: string,
+	options: ts.CompilerOptions,
+): boolean {
+	return (
+		isDefaultLibrary(file, options) ||
+		(/\.d\.[cm]?ts$/u.test(file) &&
+			resolve(file).split(sep).includes("node_modules"))
+	);
+}
+
 export function overlayCompilerHost(
 	options: ts.CompilerOptions,
 	files: ReadonlyMap<string, string>,
+	declarations: DeclarationCache = sharedDeclarations,
 ): ts.CompilerHost {
 	const host = ts.createCompilerHost(options, true);
 	const readFile = host.readFile.bind(host);
@@ -149,7 +162,7 @@ export function overlayCompilerHost(
 		const content = files.get(resolve(file));
 		if (content !== undefined)
 			return ts.createSourceFile(file, content, languageVersion, true);
-		if (shouldCreateNewSourceFile || !isDefaultLibrary(file, options))
+		if (shouldCreateNewSourceFile || !isSharedDeclaration(file, options))
 			return getSourceFile(
 				file,
 				languageVersion,
@@ -164,14 +177,7 @@ export function overlayCompilerHost(
 				onError,
 				shouldCreateNewSourceFile,
 			);
-		return defaultLibraryDocuments.acquireDocument(
-			file,
-			options,
-			ts.ScriptSnapshot.fromString(text),
-			digest(text),
-			undefined,
-			languageVersion,
-		);
+		return declarations.acquire(file, options, text, languageVersion);
 	};
 	return host;
 }
@@ -218,7 +224,6 @@ function loadProgram(
 				"HOBO_CODEGEN_SOURCE_PARSE",
 				"Could not read tsconfig.json",
 			);
-		// TS18003 is expected while selecting app roots out of a project containing generated files only.
 		const errors = ts
 			.getConfigFileParsingDiagnostics(parsed)
 			.filter((diagnostic) => diagnostic.code !== 18003);
@@ -455,7 +460,6 @@ function projectSources(
 		.sort((left, right) => left.fileName.localeCompare(right.fileName));
 }
 
-/** Only authored application roots start eagerly; imported modules keep their authored timing. */
 function applicationSources(
 	program: ts.Program,
 	root: string,
@@ -481,7 +485,6 @@ function applicationSources(
 		const absolute = resolve(root, file);
 		const direct = byPath.get(absolute);
 		if (direct) return direct;
-		// Package metadata commonly points at emitted JavaScript, rather than its TypeScript input.
 		for (const source of candidates) {
 			const inputRoot = compilerOptions.rootDir ?? root;
 			const emitted = resolve(
@@ -579,8 +582,6 @@ function applicationSources(
 		}
 	}
 
-	// Condense the compiler-resolved dependency graph into strongly connected components.
-	// Dynamic and type-only imports count as dependencies, without executing either.
 	const sources = program
 		.getSourceFiles()
 		.filter(
@@ -629,8 +630,6 @@ function applicationSources(
 		};
 		visit(source);
 	}
-	// Unreferenced type-only roots are erased and cannot suppress a runtime entry.
-	// Keep intermediates reached from runtime candidates, including lazy/type imports.
 	const reachable = new Set<string>();
 	const mark = (file: string): void => {
 		if (reachable.has(file)) return;
@@ -847,7 +846,6 @@ async function bundleRuntimeModules(
 		}
 		return {
 			artifacts,
-			// Embedded data-URL modules have no filesystem input; their bytes live in the importing source.
 			inputs: Object.keys(result.metafile?.inputs ?? {})
 				.filter((file) => !/^<.*>$/u.test(file))
 				.map((file) => resolve(root, file)),
@@ -879,7 +877,6 @@ function registrationBuild(
 	);
 }
 
-/** Copy the generated executable bundle and its module declarations beside emitted app.js. */
 export async function packageTypeScriptAppArtifacts(
 	projectRoot: string,
 	outputRoot: string,
@@ -932,7 +929,6 @@ export async function packageTypeScriptAppArtifacts(
 	return copied.sort();
 }
 
-/** Detect compiler-visible authored modules, without importing/evaluating application code. */
 export async function selectTypeScriptProjectCodegenEngine(
 	projectRoot: string,
 ): Promise<CodegenEngine | undefined> {
@@ -954,11 +950,6 @@ export async function selectTypeScriptProjectCodegenEngine(
 	return createTypeScriptProjectCodegenEngine();
 }
 
-/**
- * Imprint executable module namespaces. `typeof import` retains the compiler's
- * complete type graph: imported/nested/recursive types, overloads, generics,
- * class constructors and methods are not reconstructed from lossy text shapes.
- */
 export function createTypeScriptProjectCodegenEngine(
 	options: TypeScriptProjectCodegenOptions = {},
 ): CodegenEngine {
@@ -1018,19 +1009,15 @@ export function createTypeScriptProjectCodegenEngine(
 					"HOBO_CODEGEN_SOURCE_PARSE",
 					"TypeScript project has no exported runtime app modules",
 				);
-			const errors = [
-				...program.getSyntacticDiagnostics(),
-				...program.getSemanticDiagnostics(),
-			].filter(
-				(diagnostic) =>
-					(!diagnostic.file ||
-						sourceCandidate(
-							root,
-							diagnostic.file.fileName,
-							generatedRoots,
-							program.getCompilerOptions().outDir,
-						)) &&
-					!ambientDecoratorDiagnostic(diagnostic, root, ambient),
+			const errors = sourceDiagnostics(program, (file) =>
+				sourceCandidate(
+					root,
+					file,
+					generatedRoots,
+					program.getCompilerOptions().outDir,
+				),
+			).filter(
+				(diagnostic) => !ambientDecoratorDiagnostic(diagnostic, root, ambient),
 			);
 			if (errors.length)
 				throw new CodegenError(
@@ -1114,7 +1101,6 @@ export function createTypeScriptProjectCodegenEngine(
 					)
 					.map((source) => resolve(source.fileName)),
 			]);
-			// Package boundaries affect entry selection, module interpretation and bundler resolution.
 			for (const input of [...inputs, join(root, "app.ts")]) {
 				for (let directory = dirname(input); ; directory = dirname(directory)) {
 					const metadata = join(directory, "package.json");

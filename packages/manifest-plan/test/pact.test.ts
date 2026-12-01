@@ -9,18 +9,6 @@ import {
 	ResourcePlanError,
 } from "../src/index.js";
 
-/**
- * Executable PACT verification for the one service boundary this shape crosses.
- *
- * A `DeploymentPlan` travels inside `deployment.Planned` alongside a
- * `planHash`, and every consumer that receives it — the deployment saga, the
- * deployment-view projection, a deployment driver — must be able to recompute
- * that hash from the plan body. That agreement is the boundary contract, and
- * the pact is verified by executing it rather than by reading it: each
- * interaction's plan is parsed and hashed here, and the result is compared to
- * the digest the pact declares.
- */
-
 interface PactInteraction {
 	description: string;
 	request: { body: { plan: PlanParseInput } };
@@ -47,7 +35,7 @@ const pact: PactFile = JSON.parse(
 
 describe(`PACT ${pact.consumer.name} -> ${pact.provider.name}`, () => {
 	it("declares the interactions this suite verifies", () => {
-		expect(pact.interactions).toHaveLength(4);
+		expect(pact.interactions).toHaveLength(5);
 	});
 
 	const digestCases = pact.interactions.filter(
@@ -58,8 +46,28 @@ describe(`PACT ${pact.consumer.name} -> ${pact.provider.name}`, () => {
 	);
 
 	it("covers both outcomes the boundary has", () => {
-		expect(digestCases).toHaveLength(3);
+		expect(digestCases).toHaveLength(4);
 		expect(refusalCases).toHaveLength(1);
+	});
+
+	it("keeps the current golden-plan contract aligned with the cloud fixture", () => {
+		const currentPlan: PlanParseInput = JSON.parse(
+			readFileSync(
+				fileURLToPath(
+					new URL(
+						"../../cloud/test/fixtures/golden-plan.json",
+						import.meta.url,
+					),
+				),
+				"utf8",
+			),
+		);
+		const golden = pact.interactions.find(
+			(interaction) =>
+				interaction.description ===
+				"the current golden plan includes the selected product in its digest",
+		);
+		expect(golden?.request.body.plan).toEqual(currentPlan);
 	});
 
 	it.each(

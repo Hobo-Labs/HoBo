@@ -11,10 +11,9 @@ import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
 } from "./project-config.js";
+import { parseRunnerRouting, type RunnerRouting } from "./runner-routing.js";
 
-// public-contract: default committed CI project path at repository root.
 export const DEFAULT_CI_PROJECT_PATH = ".hobo/ci.json";
-// public-contract: gitignored local overlay merged at load time.
 export const CI_PROJECT_LOCAL_OVERRIDE_PATH = ".hobo/ci.local.json";
 
 const environmentName = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -66,7 +65,6 @@ function mergeJsonObjects(
 ): CiProjectJsonObject {
 	const merged: z.infer<typeof JsonObjectSchema> = { ...base };
 	for (const key of Object.keys(override)) {
-		// SAFETY: override is a parsed JSON object; keys index JsonValue entries.
 		const value = override[key] as z.infer<typeof JsonValue>;
 		const inherited = merged[key];
 		const inheritedObject = JsonObjectSchema.safeParse(inherited);
@@ -106,6 +104,17 @@ export interface ResolvedCiRelayRoute {
 	readonly isForkPullRequest: boolean;
 }
 
+export function parseCiRunnerRouting(json: string): RunnerRouting | undefined {
+	try {
+		const document = JsonObjectSchema.safeParse(JSON.parse(json));
+		return document.success
+			? parseRunnerRouting(document.data.runnerRouting)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export function parseCiProjectSelection(
 	document: z.infer<typeof JsonValue>,
 ): z.infer<typeof CiProjectSelectionSchema> {
@@ -115,7 +124,6 @@ export function parseCiProjectSelection(
 	);
 }
 
-/** Merge a gitignored local overlay onto committed project JSON (environments only). */
 export function mergeCiProjectLocalOverlay(
 	committedJson: string,
 	localJson: string,
@@ -180,7 +188,6 @@ export function isForkPullRequestRun(
 	);
 }
 
-/** Config ref is a branch name or 40-char commit SHA for GitHub contents API. */
 export function resolveCiConfigRefForRun(
 	run: GithubRun,
 	baseRepositoryId: number,
@@ -204,9 +211,7 @@ export function inferJobAdmission(
 		try {
 			const host = new URL(environment.relayOrigin).hostname;
 			if (host === "127.0.0.1" || host === "localhost") return "pull";
-		} catch {
-			/* fall through */
-		}
+		} catch {}
 	}
 	return "push";
 }
@@ -280,7 +285,6 @@ export function resolveCiRelayRoute(options: {
 	});
 }
 
-/** Only forward to origins declared in the resolved project config document. */
 export function assertRelayOriginAllowed(
 	route: ResolvedCiRelayRoute,
 	config: CiProjectConfig,

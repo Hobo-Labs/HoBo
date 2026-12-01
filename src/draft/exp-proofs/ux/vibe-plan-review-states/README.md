@@ -40,10 +40,3 @@ npm.cmd --prefix src\draft\exp-proofs\vibe-plan-review-states test
 | Happy path, blocked path, stale/unknown evidence path, support handoff, accessibility notes, and proof-mode labels are covered. | `scenarioPaths`, `supportHandoff`, `accessibilityNotes`, and proof-mode validation cover each acceptance state. |
 | Plan/Diff consumes accepted HOBO-577 fixtures. | `quickstartFixtureRefs` pins source issue, fixture ids, consumer, proof mode, and use notes. |
 | Scope out remains hard. | `classifyPlanReviewRequest` rejects planner/matcher/apply/rollback, live cost/provider credentials, production UI, approval workflow, and proofless launch requests. |
-
-## Architecture Evidence
-
-- `architecture/` - protobuf data shapes and CUE constraints for the plan
-  review state record.
-- `architecture/pacts/` - Pact-style package boundary fixture.
-- `ADR.md` - parse-don't-validate and event/projection architecture note.

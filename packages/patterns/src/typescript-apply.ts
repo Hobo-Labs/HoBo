@@ -14,6 +14,7 @@ import {
 import type { PatternCatalog } from "./catalog.js";
 import { PatternParseError, parseApplicationRequest } from "./parse.js";
 import { renderPattern } from "./render.js";
+import { mergeYardTopology } from "./yard-merge.js";
 
 function assertSafe(root: string, rel: string): string {
 	if (rel.startsWith("/") || rel.includes("..")) {
@@ -147,11 +148,13 @@ function allocateName(base: string, used: Set<string>): string {
 	return `${base}${n}`;
 }
 
-function unwrapSnippetFile(text: string): {
+type UnwrappedSnippet = {
 	readonly imports: ReadonlyMap<string, readonly string[]>;
 	readonly statements: readonly ts.Statement[];
 	readonly sourceFile: ts.SourceFile;
-} {
+};
+
+function unwrapSnippetFile(text: string): UnwrappedSnippet {
 	const sf = parseTs(text, "snippet.ts");
 	const imports = new Map<string, string[]>();
 	const statements: ts.Statement[] = [];
@@ -388,13 +391,13 @@ function applyStructural(previous: string, snippet: string): string {
 	return next;
 }
 
-export function planPatternApplication(input: {
+export function planPatternApplication<P>(input: {
 	readonly catalog: PatternCatalog;
 	readonly patternId: string;
 	readonly isolationRoot: string;
 	readonly targetPath: string;
 	readonly isolationRunId: string;
-	readonly params?: Readonly<Record<string, unknown>>;
+	readonly params?: Readonly<Record<string, P>>;
 }): PatternApplicationPlan {
 	const parsed = parseApplicationRequest({
 		patternId: input.patternId,
@@ -433,13 +436,13 @@ export function planPatternApplication(input: {
 	});
 }
 
-export function applyPatternPlan(input: {
+export function applyPatternPlan<P>(input: {
 	readonly catalog: PatternCatalog;
 	readonly patternId: string;
 	readonly isolationRoot: string;
 	readonly targetPath: string;
 	readonly isolationRunId: string;
-	readonly params?: Readonly<Record<string, unknown>>;
+	readonly params?: Readonly<Record<string, P>>;
 }): PatternApplicationReceipt {
 	const plan = planPatternApplication(input);
 	const pattern = input.catalog.patterns.find(
@@ -448,11 +451,9 @@ export function applyPatternPlan(input: {
 	if (!pattern) {
 		throw new PatternParseError(`unknown pattern ${input.patternId}`);
 	}
-	const rendered = renderPattern({
-		catalog: input.catalog,
-		pattern,
-		...(input.params ? { params: input.params } : {}),
-	});
+	const rendered = input.params
+		? renderPattern({ catalog: input.catalog, pattern, params: input.params })
+		: renderPattern({ catalog: input.catalog, pattern });
 	const changed: string[] = [];
 	const postimage: string[] = [];
 	let allIdempotent = true;
@@ -467,19 +468,27 @@ export function applyPatternPlan(input: {
 		} catch {
 			previous = "";
 		}
+		if (previous.trim() === "" && pattern.requires.includes("yard.topology")) {
+			throw new PatternParseError(
+				"yard topology is required before applying this pattern",
+			);
+		}
 		const merged =
 			index === 0 &&
 			(file.contents.includes("bindle(") || previous.includes("bindle("))
 				? applyStructural(previous, file.contents)
-				: previous.includes(file.contents.trim())
-					? previous
-					: previous.trim() === ""
-						? file.contents
-						: (() => {
-								throw new PatternParseError(
-									"unsupported language or non-TypeScript merge",
-								);
-							})();
+				: previous.trim() !== "" &&
+						(file.contents.includes("yard(") || previous.includes("yard("))
+					? mergeYardTopology(previous, file.contents)
+					: previous.includes(file.contents.trim())
+						? previous
+						: previous.trim() === ""
+							? file.contents
+							: (() => {
+									throw new PatternParseError(
+										"unsupported language or non-TypeScript merge",
+									);
+								})();
 		if (merged !== previous) {
 			writeFileSync(target, merged);
 			changed.push(rel);
@@ -494,7 +503,7 @@ export function applyPatternPlan(input: {
 		postimage,
 		idempotent: allIdempotent,
 		promotionRequired: true,
-		promotionRef: "hobo-code promote",
+		promotionRef: "caller-promotes",
 		llmCalls: 0,
 		llmInputTokens: 0,
 		llmOutputTokens: 0,

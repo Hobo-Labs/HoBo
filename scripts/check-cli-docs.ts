@@ -2,10 +2,9 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SPEC_PATH = path.join("docs", "design", "cli-spec.md");
+const SPEC_PATH = path.join("docs", "cli-verbs.md");
 const DEFAULT_SCAN_PATHS = [
-	path.join("docs", "design"),
-	path.join("docs", "implementation-plan.md"),
+	path.join("docs", "reference"),
 	"README.md",
 	"CLAUDE.md",
 ];
@@ -45,7 +44,6 @@ export async function loadCliSpec(root: string) {
 }
 
 export async function checkCliDocs(
-	// SAFETY: assertion to `{} as CheckCliDocsOptions` is required at this boundary.
 	{ root, files }: CheckCliDocsOptions = {} as CheckCliDocsOptions,
 ) {
 	const spec = await loadCliSpec(root);

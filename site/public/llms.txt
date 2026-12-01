@@ -18,7 +18,6 @@ The full docs dump is at https://tyler-r-kendrick.github.io/HoBo/llms-full.txt.
 - [Getting started](https://tyler-r-kendrick.github.io/HoBo/guide/getting-started/)
 - [Core concepts](https://tyler-r-kendrick.github.io/HoBo/guide/concepts/)
 - [The hobo CLI](https://tyler-r-kendrick.github.io/HoBo/guide/cli/)
-- [hobo-code](https://tyler-r-kendrick.github.io/HoBo/guide/hobo-code/)
 - [Search](https://tyler-r-kendrick.github.io/HoBo/search/)
 - [The trail map](https://tyler-r-kendrick.github.io/HoBo/guide/status/)
 
@@ -44,6 +43,23 @@ The full docs dump is at https://tyler-r-kendrick.github.io/HoBo/llms-full.txt.
 - [Continuous migration](https://tyler-r-kendrick.github.io/HoBo/cicd/migration/)
 - [Progressive delivery](https://tyler-r-kendrick.github.io/HoBo/cicd/progressive-delivery/)
 - [Generation pipeline](https://tyler-r-kendrick.github.io/HoBo/cicd/generation/)
+
+## HoBo CI
+
+- [HoBo CI overview](https://tyler-r-kendrick.github.io/HoBo/ci/)
+- [Providers](https://tyler-r-kendrick.github.io/HoBo/ci/providers/)
+- [Fleet balancing](https://tyler-r-kendrick.github.io/HoBo/ci/fleet-balancing/)
+- [Route table](https://tyler-r-kendrick.github.io/HoBo/ci/route-table/)
+- [Runner order](https://tyler-r-kendrick.github.io/HoBo/ci/runner-order/)
+- [Host health](https://tyler-r-kendrick.github.io/HoBo/ci/host-health/)
+
+## HoBo CD
+
+HoBo CD (`@hobo/cd`) is the delivery sibling of HoBo CI. It moves immutable Freight (one content-addressed Bindle version) through a pipeline graph of Camps by pull: Freight sources poll registries and Git hosts, any CI can push by OIDC trusted publishing or in-toto/SLSA, every promotion is a Delta through the Gatekeeper and change windows, fenced per-Camp reconcilers (conductor, outbound-only agent, GitOps publisher) converge every platform, verification is deterministic and fails on no data, and rollback is a Delta. Fleets use deterministic Placement, fan-out under a failure budget and governed failover; Rails are delivered INFORM then ENFORCE and observed as posture. CLI: `hobo deploy`, `hobo serve cd`, `hobo incident`. Source docs:
+
+- [Package README](https://github.com/tyler-r-kendrick/HoBo/blob/main/packages/cd/README.md)
+- [Runbooks](https://github.com/tyler-r-kendrick/HoBo/blob/main/docs/runbooks/cd/index.md)
+- [Resolver component authoring](https://github.com/tyler-r-kendrick/HoBo/blob/main/docs/reference/resolver-component-authoring.md)
 
 ## Primitives
 

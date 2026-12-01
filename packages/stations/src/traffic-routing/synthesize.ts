@@ -2,6 +2,7 @@ import {
 	type MinAvailabilitySpec,
 	type PolicyDecision,
 	parseRoutingPlan,
+	type ResiliencySpec,
 	type RoutingPlan,
 	type RoutingWeightStrategy,
 	type TenantId,
@@ -13,6 +14,11 @@ export type RoutingTopology = Readonly<{
 	tenantId: TenantId;
 	stationId?: string;
 	railHash?: `sha256:${string}`;
+	costRouting?:
+		| "stateless"
+		| "active-active-eventual"
+		| "pinned-with-replica"
+		| "single-writer";
 	backends: readonly Readonly<{
 		id: string;
 		service: string;
@@ -41,14 +47,10 @@ export function synthesizeRoutingPlan(
 	input: Readonly<{
 		topology: RoutingTopology;
 		availability?: MinAvailabilitySpec;
+		resiliency?: ResiliencySpec;
 		policyDecision: PolicyDecision;
 		now?: string;
 		planId?: string;
-		/**
-		 * Default "prefer-healthy". Pass "static" when the caller has already
-		 * folded health into explicit weights (e.g. the control loop's swap
-		 * plans) so weight-only providers can realize the plan in full.
-		 */
 		weightStrategy?: RoutingWeightStrategy;
 	}>,
 ): RoutingSynthesisResult {
@@ -122,6 +124,9 @@ export function synthesizeRoutingPlan(
 					],
 					...(input.availability !== undefined
 						? { availability: input.availability }
+						: undefined),
+					...(input.resiliency !== undefined
+						? { resiliency: input.resiliency }
 						: undefined),
 				},
 				backends,

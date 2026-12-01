@@ -3,7 +3,7 @@ name: HoBo Examples E2E
 on:
   pull_request:
     branches: [main]
-    types: [labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -11,14 +11,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: examples-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   hello-bindle-fixture:
     name: hello-bindle sandbox fixture (simulate)
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      (github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      contains(github.event.pull_request.labels.*.name, 'hobo/e2e')
-    runs-on: ${{ vars.HOBO_CI_TRUNK_RUNNER != 'false' && contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+      contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -29,12 +34,12 @@ jobs:
     env:
       HOBO_SANDBOX_CLOUD_AUDIENCE: hobo:sandbox-cloud
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           clean: false
       - run: corepack enable pnpm
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
           cache: pnpm
@@ -55,6 +60,7 @@ jobs:
     name: hello-bindle fixture quarantine (simulate)
     if: >-
       github.event_name == 'pull_request' &&
+      (github.event.pull_request.draft == false) &&
       contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')
     runs-on: hobo
     timeout-minutes: 20
@@ -65,12 +71,12 @@ jobs:
     env:
       HOBO_SANDBOX_CLOUD_AUDIENCE: hobo:sandbox-cloud
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           clean: false
       - run: corepack enable pnpm
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
           cache: pnpm

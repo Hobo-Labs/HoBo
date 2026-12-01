@@ -13,35 +13,26 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { createMeteredBillingPlane } from "./metering.js";
+import { normalizeDeliveryPolicy } from "./policies.js";
 
 import type {
 	BillingPolicy,
 	BrokerRequest,
 	DeliveryPolicy,
+	DeliveryRouteLabel,
+	NeutralDeliveryPolicy,
+	ReconcilerModeName,
 	RejectionReason,
 	ResolutionReceipt,
 } from "./types.js";
 
-// The enforcement/execution planes the broker wraps. Each plane is a port so
-// deployments can swap engines (OPA/Rego or Cedar for the policy plane, a
-// Pact broker for the contract plane, a metering service for billing, Argo CD
-// for delivery) without touching the brokering pipeline. The defaults below
-// COMPOSE @hobo/contracts — the Gatekeeper (contract compatibility + policy
-// pack + obligations + quota) is imported and RUN, not reinvented.
-
-// The engine-neutral gate verdict every policy engine lowers onto: the same
-// effect vocabulary as the Gatekeeper, per-plane machine-readable reasons,
-// and the decision facts the engine recorded (policy.Decided et al).
 export interface GateDecision {
 	effect: GatekeeperEffect;
 	reasons: RejectionReason[];
 	events: Array<JsonObject>;
 }
 
-// OPA-shaped: a decision request document in, an effect + reasons out. The
-// default runs the @hobo/contracts policy pack + Gatekeeper composition in
-// process; createOpaGatePlane (opa.ts) queries a Rego decision instead.
-// Engines may be remote, so evaluate is allowed to be async.
 export interface GatePlane {
 	evaluate(input: {
 		request: PolicyDecisionRequest;
@@ -49,22 +40,29 @@ export interface GatePlane {
 	}): GateDecision | Promise<GateDecision>;
 }
 
-// Billing enforcement plane: authorize estimated spend against the billing
-// policy (budget + per-resolution spend cap) before any placement happens.
 export interface BillingPlane {
-	authorize(input: { spendEstimateUsd: number; billing: BillingPolicy }): {
+	authorize(input: {
+		spendEstimateUsd: number;
+		billing: BillingPolicy;
+		requestId?: string;
+		requestDigest?: string;
+	}): {
 		ok: boolean;
 		reasons: RejectionReason[];
+		reservationCreated?: boolean;
+		noReservationCreated?: true;
 	};
+	release?(requestId: string, confirmedUnused: true): void;
 }
 
-// Argo-shaped delivery plane: hand an accepted receipt to the rollout engine.
-// Live engines submit over the network, so submit is allowed to be async.
 export interface DeliveryTicket {
-	engine: string;
+	/** @deprecated display label (DeliveryRouteLabel); never read for routing. */
+	engine: DeliveryRouteLabel;
+	reconcilerMode: ReconcilerModeName;
+	publisher?: string;
+	promotionId?: string;
 	target: string;
 	document: JsonObject;
-	response?: JsonObject;
 }
 
 export interface DeliveryPlane {
@@ -126,84 +124,131 @@ export function createGatekeeperGatePlane(
 }
 
 export function createBillingPlane(): BillingPlane {
-	return {
-		authorize({ spendEstimateUsd, billing }) {
-			const reasons: RejectionReason[] = [];
-			if (billing.spendCapUsd > 0 && spendEstimateUsd > billing.spendCapUsd) {
-				reasons.push({
-					plane: "billing",
-					code: "spend-cap-exceeded",
-					message: `estimated spend ${spendEstimateUsd} USD exceeds per-resolution cap ${billing.spendCapUsd} USD`,
-				});
-			}
-			if (billing.budgetUsd > 0 && spendEstimateUsd > billing.budgetUsd) {
-				reasons.push({
-					plane: "billing",
-					code: "budget-exceeded",
-					message: `estimated spend ${spendEstimateUsd} USD exceeds remaining budget ${billing.budgetUsd} USD`,
-				});
-			}
-			return { ok: reasons.length === 0, reasons };
-		},
-	};
+	return createMeteredBillingPlane([]);
 }
 
-// Render an Argo CD Application document for an accepted receipt. Pure data —
-// submission to a real Argo control plane happens behind DeliveryPlane, so
-// tests and dry runs can inspect exactly what would be applied.
-export function renderArgoApplication(
-	receipt: ResolutionReceipt,
-	policy: DeliveryPolicy,
-): JsonObject {
-	return {
-		apiVersion: "argoproj.io/v1alpha1",
-		kind: "Application",
-		metadata: {
-			name: `hobo-${receipt.requestId}`,
-			labels: {
-				"hobo.dev/broker": receipt.brokerId,
-				"hobo.dev/policy-hash": receipt.policyHash,
-			},
-		},
-		spec: {
-			project: "hobo",
-			source: {
-				repoURL: policy.gitopsRepo ?? "",
-				path: `receipts/${receipt.requestId}`,
-			},
-			destination: {
-				namespace: policy.destinationNamespace ?? "hobo",
-			},
-			syncPolicy:
-				policy.syncMode === "auto"
-					? { automated: { prune: policy.prune } }
-					: {},
-		},
-	};
+// public-contract: typed delivery-plane failures with remediation.
+export const DELIVERY_FAILURES = Object.freeze({
+	"delivery-plane-unwired": {
+		remediation:
+			"This policy routes through an agent or a GitOps publisher, which only @hobo/cd can drive. Compose the broker with createReconcilerDeliveryPlane({ requestPromotion }), or set delivery.reconcilerMode to conductor for the in-process executor.",
+	},
+	"delivery-refused": {
+		remediation:
+			"CD refused the promotion; inspect the reasons and reconcile the delivery attempt before authorizing another one.",
+	},
+	"delivery-transport-failed": {
+		remediation:
+			"The promotion may have been accepted before the response was lost. Reconcile its status with CD before authorizing another attempt.",
+	},
+} as const);
+
+export type DeliveryFailureCode = keyof typeof DELIVERY_FAILURES;
+
+export class DeliverySubmissionError extends Error {
+	readonly code: DeliveryFailureCode;
+	readonly remediation: string;
+
+	constructor(
+		code: DeliveryFailureCode,
+		message: string,
+		remediation?: string,
+	) {
+		super(message);
+		this.name = "DeliverySubmissionError";
+		this.code = code;
+		this.remediation = remediation ?? DELIVERY_FAILURES[code].remediation;
+	}
 }
 
 export function createDeliveryPlane(): DeliveryPlane {
 	return {
-		submit(receipt, policy) {
-			if (policy.engine === "argo") {
-				return {
-					engine: "argo",
-					target: policy.gitopsRepo ?? "",
-					document: renderArgoApplication(receipt, policy),
-				};
+		submit(receipt, held) {
+			const policy = normalizeDeliveryPolicy(held);
+			if (policy.reconcilerMode !== "conductor") {
+				throw new DeliverySubmissionError(
+					"delivery-plane-unwired",
+					`delivery-plane-unwired: reconcilerMode ${policy.reconcilerMode} needs the CD delivery plane`,
+				);
 			}
+			const document = cloneAsJson(receipt);
 			return {
 				engine: "in-proc",
+				reconcilerMode: "conductor",
 				target: receipt.brokerId,
-				// SAFETY: assertion required at this I/O or test boundary.
-				document: { receipt: cloneAsJson(receipt) },
+				document: { receipt: document },
 			};
 		},
 	};
 }
 
-// A minimal structural fetch so live planes stay testable against
-// pact-derived mocks and never force a global fetch polyfill.
+export type DeliveryPromotionRequest = Readonly<{
+	receipt: ResolutionReceipt;
+	delivery: NeutralDeliveryPolicy;
+}>;
+
+export type DeliveryPromotionReason = Readonly<{
+	code: string;
+	message: string;
+	remediation?: string;
+}>;
+
+export type DeliveryPromotionResult =
+	| Readonly<{ ok: true; promotionId: string; target: string }>
+	| Readonly<{ ok: false; reasons: readonly DeliveryPromotionReason[] }>;
+
+export interface ReconcilerDeliveryPlaneOptions {
+	requestPromotion: (
+		request: DeliveryPromotionRequest,
+	) => Promise<DeliveryPromotionResult>;
+}
+
+export function createReconcilerDeliveryPlane(
+	options: ReconcilerDeliveryPlaneOptions,
+): DeliveryPlane {
+	return {
+		async submit(receipt, held) {
+			const policy = normalizeDeliveryPolicy(held);
+			let result: DeliveryPromotionResult;
+			try {
+				result = await options.requestPromotion({ receipt, delivery: policy });
+			} catch (error) {
+				throw new DeliverySubmissionError(
+					"delivery-transport-failed",
+					`delivery-transport-failed: CD promotion request failed: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+			if (!result.ok) {
+				const first = result.reasons[0];
+				throw new DeliverySubmissionError(
+					"delivery-refused",
+					`delivery-refused: ${result.reasons.map((r) => `${r.code}: ${r.message}`).join("; ") || "no reason given"}`,
+					first?.remediation,
+				);
+			}
+			const publisher =
+				policy.reconcilerMode === "publisher"
+					? policy.publisher?.target
+					: undefined;
+			return {
+				engine: policy.engine,
+				reconcilerMode: policy.reconcilerMode,
+				...(publisher !== undefined ? { publisher } : undefined),
+				promotionId: result.promotionId,
+				target: result.target,
+				document: {
+					promotionId: result.promotionId,
+					requestId: receipt.requestId,
+					stationId: receipt.stationId,
+					railHash: receipt.railHash,
+					reconcilerMode: policy.reconcilerMode,
+					...(publisher !== undefined ? { publisher } : undefined),
+				},
+			};
+		},
+	};
+}
+
 export type FetchLike = (
 	url: string,
 	init: {
@@ -213,77 +258,6 @@ export type FetchLike = (
 	},
 ) => Promise<{ status: number; json(): Promise<JsonValue> }>;
 
-export interface ArgoCdDeliveryPlaneOptions {
-	endpoint: string;
-	fetchFn: FetchLike;
-	// Resolves the delivery credential OUT of the token broker; the plane
-	// never holds a raw secret itself.
-	tokenProvider?: () => Promise<string> | string;
-}
-
-// Live Argo CD submission: POST the rendered Application to the Argo CD
-// applications API. Fail-closed — a non-2xx or transport error surfaces as a
-// thrown DeliverySubmissionError, never a silently-dropped rollout.
-export class DeliverySubmissionError extends Error {
-	readonly code: string;
-
-	constructor(code: string, message: string) {
-		super(message);
-		this.name = "DeliverySubmissionError";
-		this.code = code;
-	}
-}
-
-export function createArgoCdDeliveryPlane(
-	options: ArgoCdDeliveryPlaneOptions,
-): DeliveryPlane {
-	return {
-		async submit(receipt, policy) {
-			const document = renderArgoApplication(receipt, policy);
-			const token = options.tokenProvider
-				? await options.tokenProvider()
-				: undefined;
-			let response: { status: number; json(): Promise<JsonValue> };
-			try {
-				response = await options.fetchFn(
-					`${options.endpoint.replace(/\/$/u, "")}/api/v1/applications`,
-					{
-						method: "POST",
-						headers: {
-							"content-type": "application/json",
-							...(token !== undefined
-								? { authorization: `Bearer ${token}` }
-								: undefined),
-						},
-						body: JSON.stringify(document),
-					},
-				);
-			} catch (error) {
-				throw new DeliverySubmissionError(
-					"delivery-transport-failed",
-					`Argo CD submission failed in transport: ${String(error)}`,
-				);
-			}
-			if (response.status < 200 || response.status >= 300) {
-				throw new DeliverySubmissionError(
-					"delivery-rejected",
-					`Argo CD rejected the Application (HTTP ${response.status})`,
-				);
-			}
-			// SAFETY: assertion required at this I/O or test boundary.
-			const body = (await response.json()) as JsonObject;
-			return {
-				engine: "argo",
-				target: options.endpoint,
-				document,
-				response: body,
-			};
-		},
-	};
-}
-
-// Adapt a parsed BrokerRequest into the OPA-shaped policy decision request the
-// gate plane evaluates: the most specific topology id becomes the resource.
 export function toPolicyDecisionRequest(
 	brokerId: string,
 	request: BrokerRequest,
@@ -298,8 +272,6 @@ export function toPolicyDecisionRequest(
 					? { kind: "junction", id: scope.junctionId }
 					: { kind: "bindle", id: scope.bindleId };
 	return {
-		// The broker acts as a control-plane service in the Policy IR's subject
-		// taxonomy (user | service | agent | system).
 		subject: { kind: "service", id: brokerId },
 		action: "hobo:broker:resolve",
 		resource,

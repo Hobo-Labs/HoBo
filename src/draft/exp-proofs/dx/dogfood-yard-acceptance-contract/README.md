@@ -24,13 +24,3 @@ resources, call production provider APIs, store credentials, or use live custome
 ```powershell
 npm.cmd --prefix src\draft\exp-proofs\dogfood-yard-acceptance-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Dogfood Yard Acceptance Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

@@ -1,3 +1,4 @@
+import { SURROGATE_PATTERN } from "@hobo/adapter-opensesame";
 import {
 	isJsonObject,
 	isJsonString,
@@ -55,8 +56,7 @@ function incomingHttpRequestFrom(
 	return { method, path, headers, body };
 }
 
-import { basename } from "node:path";
-
+import { basename, isAbsolute } from "node:path";
 import type {
 	BindleDefinition,
 	CollectionContext,
@@ -77,19 +77,29 @@ import {
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	foldRegistryStream,
+	type PlannerRegistry,
 	type RegistrableProvider,
 	registerProviderFact,
+	type SharedHostingBudgetAuthority,
 } from "@hobo/cloud";
-import type {
-	CloudProvider,
-	ComponentHostEvent,
-	EventStore,
-	HttpTransport,
-	InterfaceId,
-	ParsedComponentDescriptor,
-	ProviderDescriptor,
+import {
+	type CloudProvider,
+	type ComponentHostEvent,
+	createTrustedVault,
+	type DurableEventStore,
+	type EventStore,
+	type HttpTransport,
+	type InterfaceId,
+	type ParsedComponentDescriptor,
+	type ProviderDescriptor,
 } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data";
+import {
+	type OpenedSecretStore,
+	ownerStore,
+	withoutSecretEnv,
+	workloadOidcOf,
+} from "@hobo/hobo-ci";
 import {
 	createPulumiAutomationAdapter,
 	createPulumiAutomationApiEngine,
@@ -109,13 +119,17 @@ import {
 } from "@hobo/runtime-local";
 import { REGISTRY_STREAM } from "./add-command.js";
 import type { CloudflareFetch } from "./cloudflare-client.js";
-import { createCloudflareDeployProvider } from "./cloudflare-deploy-provider.js";
 import {
 	refuseUnbrokeredLane,
 	requireOpenSesameSurrogate,
 	usesOpenSesameCredentials,
 } from "./credentials-opensesame.js";
+import {
+	createProductionHostingExecution,
+	type ProductionHostingExecutionOptions,
+} from "./hosting-execution.js";
 import { ownedTempDir } from "./owned-temp-dir.js";
+import { ownerKeys, PULUMI_STATE_KEY } from "./owner-keys.js";
 import {
 	createPulumiBackedIacProvider,
 	type PulumiAutomationAdapter,
@@ -124,6 +138,7 @@ import {
 	createFetchHttpTransport,
 	createResolverBackedIacProvider,
 } from "./resolver-iac-provider.js";
+import { withSecretRefExecution } from "./secret-ref-executor.js";
 import type { FetchHandler } from "./servable-entrypoints.js";
 
 function asFetchHandler(
@@ -137,7 +152,7 @@ function asFetchHandler(
 }
 
 import type { VercelFetch } from "./vercel-client.js";
-import { createVercelDeployProvider } from "./vercel-deploy-provider.js";
+import { normalizeVercelTeamId } from "./vercel-client.js";
 
 // @hobo/hobo — the composition root (apps layer). It wires HoBo's default
 // runtimes so the composed `hobo` binary runs the cloud verbs end to end in the
@@ -203,6 +218,8 @@ export function toRegistrableProvider(
 }
 
 export interface DefaultYardRuntimeOptions {
+	/** Project whose committed secret-store locator the deploy executor may open. */
+	readonly projectDir?: string;
 	// Durable event-store data directory. Defaults to a fresh OS temp dir
 	// (`hobo-yard-*`; the mocked lane is ephemeral) that this process owns and
 	// removes when it exits, an uncaught error included (owned-temp-dir.ts), so no
@@ -237,24 +254,32 @@ export interface DefaultYardRuntimeOptions {
 }
 
 export interface SelectIacProviderDeps {
+	/** Project whose committed secret-store locator may be opened. */
+	readonly projectDir?: string;
 	// The durable event store the Pulumi-backed provider reads plans from.
 	readonly store: EventStore;
 	// The real CloudProviders whose `realize()` the Pulumi bridge drives.
 	readonly providers: readonly CloudProvider[];
 	// Optional Pulumi adapter override (forces the Pulumi lane; see above).
 	readonly adapter?: PulumiAutomationAdapter;
-	// The environment consulted for `VERCEL_TOKEN` / `CLOUDFLARE_API_TOKEN` +
-	// `CLOUDFLARE_ACCOUNT_ID`. Defaults to `process.env`.
+	// The environment consulted for `VERCEL_TOKEN` (and `VERCEL_TEAM_ID` /
+	// `VERCEL_ORG_ID`) /
+	// `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. Defaults to `process.env`.
 	readonly env?: Record<string, string | undefined>;
 	// Optional injected transport for the Vercel client (tests mock the network).
 	readonly vercelFetch?: VercelFetch;
 	// Optional injected transport for the Cloudflare client (tests mock the network).
 	readonly cloudflareFetch?: CloudflareFetch;
-	// Optional injected HTTP transport for the OPT-IN resolver-backed deploy lane
-	// (`HOBO_DEPLOY_RESOLVERS=1`). Defaults to a `globalThis.fetch` adapter. Inject
+	// Optional injected HTTP transport for the exact-resource resolver plane. Defaults to a `globalThis.fetch` adapter. Inject
 	// a fake to drive the REAL resolvers over a modelled provider account without
 	// a live token or a real socket.
 	readonly resolverTransport?: HttpTransport;
+	// The owner's secret store, for `secretRef` placements
+	// (`secret-ref-executor.ts`). By default it is opened without a page from
+	// the locator committed in the working directory.
+	readonly openSecretStore?: (
+		projectDir: string | undefined,
+	) => Promise<OpenedSecretStore | undefined>;
 }
 
 // Per-store, per-lane Pulumi adapter memo. Sharing ONE adapter (and therefore
@@ -305,7 +330,7 @@ function temporaryLiveWorkDir(): string {
 export function selectPulumiEstateAdapter(
 	deps: Pick<SelectIacProviderDeps, "store" | "env" | "adapter">,
 ): PulumiAutomationAdapter | undefined {
-	const env = deps.env ?? process.env;
+	const env = deployEnvironment(deps.env);
 	if (deps.adapter !== undefined) {
 		const byLane = pulumiAdaptersByStore.get(deps.store) ?? new Map();
 		byLane.set("memory", deps.adapter);
@@ -327,17 +352,34 @@ export function selectPulumiEstateAdapter(
 			const useCliEngine =
 				env.HOBO_PULUMI_LIVE_ENGINE === "cli" ||
 				env.HOBO_PULUMI_BIN !== undefined;
+			// A caller-named workspace survives this process and must use a
+			// recoverable passphrase. Only our owned temporary directory may use
+			// an in-memory random key.
+			const ephemeralState = env.HOBO_PULUMI_WORKDIR === undefined;
+			// A retained workspace's key is the owner's, from their secret store
+			// (`owner-keys.ts`); PULUMI_CONFIG_PASSPHRASE in this process's
+			// environment is not read.
+			const kept = ownerKeys.reveal(PULUMI_STATE_KEY);
+			const statePassphrase =
+				kept !== undefined ? { statePassphrase: kept } : undefined;
 			const engine = useCliEngine
 				? createPulumiCliAutomationEngine({
 						workDir,
 						env,
+						ephemeralState,
+						...statePassphrase,
 						// Test seam mirroring the engine's own binary gate: point at a
 						// non-existent binary to exercise the typed fail-closed path.
 						...(env.HOBO_PULUMI_BIN !== undefined
 							? { pulumiBin: env.HOBO_PULUMI_BIN }
 							: undefined),
 					})
-				: createPulumiAutomationApiEngine({ workDir, env });
+				: createPulumiAutomationApiEngine({
+						workDir,
+						env,
+						ephemeralState,
+						...statePassphrase,
+					});
 			// SAFETY: assertion required at this I/O or test boundary.
 			return createPulumiAutomationAdapter({
 				engine,
@@ -413,6 +455,38 @@ export function readPulumiEstate(
 	return estate.sort((a, b) => a.resource.localeCompare(b.resource));
 }
 
+// Deploy credentials and the process environment. A real provider token is a
+// secret, and HoBo does not read secrets from the environment: the token a
+// deploy uses comes from the owner's secret store, handed over in a trusted
+// vault (`hobo cd up`'s junction), or arrives as an explicitly injected record
+// (an embedder, a test). The one exception is OpenSesame (ADR-0170): its run
+// puts a surrogate (`osr_…`) in the variable, which only its proxy can redeem,
+// so the process environment never holds the real token. Any other value of
+// these variables in the process environment is ignored.
+const DEPLOY_TOKEN_VARIABLES = [
+	"VERCEL_TOKEN",
+	"CLOUDFLARE_API_TOKEN",
+] as const;
+const OPENSESAME_SURROGATE = new RegExp(SURROGATE_PATTERN, "u");
+
+/** The environment a composition reads deploy settings from (see above). */
+export function deployEnvironment(
+	injected?: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+	const kept: NodeJS.ProcessEnv = { ...(injected ?? process.env) };
+	if (injected === undefined) {
+		for (const name of DEPLOY_TOKEN_VARIABLES) {
+			const value = kept[name];
+			if (value !== undefined && !OPENSESAME_SURROGATE.test(value))
+				delete kept[name];
+		}
+	}
+	// Never fall back to an environment key for retained Pulumi state, even
+	// when a caller supplies an environment snapshot (as drift/import do).
+	delete kept.PULUMI_CONFIG_PASSPHRASE;
+	return kept;
+}
+
 // Credential LOCATORS for the resolver lane. The composition root is the host:
 // it read the env var, so it holds the material and hands the resolvers only a
 // name for it. These locators use the `hobo-token` scheme because that is what
@@ -443,7 +517,49 @@ function hostCredentialResolver(
 	};
 }
 
-// Build the OPT-IN resolver-backed deploy provider for whichever cloud the
+// The Vercel team the environment names: `VERCEL_TEAM_ID` (the name
+// `scripts/staging-cutover-demo.mts` already uses), else `VERCEL_ORG_ID`
+// (the Vercel CLI's) when it is a team id. Each is trimmed and taken as unset
+// when blank, the rule `createVercelClient` and `createVercelDeployProvider`
+// apply to their own `teamId`; `undefined` when neither names a team. The
+// Vercel resolver plane reads it, and the resolvers compare it with the
+// canonical `team_…` accountId Vercel returns, so a slug or bare `team_`
+// here would read as a different team on every later read: refuse it now,
+// before anything is sent, instead of after a create succeeded.
+function vercelTeamIdOf(
+	env: Record<string, string | undefined>,
+): string | undefined {
+	const named = normalizeVercelTeamId(env.VERCEL_TEAM_ID);
+	if (named !== undefined) {
+		if (named === "team_" || !named.startsWith("team_")) {
+			throw new Error(
+				"VERCEL_TEAM_ID must be the canonical team id (team_ and the rest), not a slug, a name, or a bare team_: nothing was sent to Vercel. Set VERCEL_TEAM_ID to the team_ id, or unset it to work in the token's own scope",
+			);
+		}
+		return named;
+	}
+	return vercelOrgTeamIdOf(env.VERCEL_ORG_ID);
+}
+
+// The Vercel CLI writes the id of the team or of the personal account a
+// directory is linked to into `VERCEL_ORG_ID`, and the Vercel CLI treats an
+// `orgId` that starts with `team_` as a team and any other as the user (its
+// `getOrgById`, packages/cli/src/util/projects/get-org-by-id.ts in
+// vercel/vercel). So does this: anything else is an account's, and an account
+// is not a team, so it is no `teamId` at all. A bare `team_` is neither, and is
+// refused here rather than sent as `?teamId=team_`. Read only when
+// `VERCEL_TEAM_ID` names no team.
+function vercelOrgTeamIdOf(orgId: string | undefined): string | undefined {
+	const id = normalizeVercelTeamId(orgId);
+	if (id === "team_") {
+		throw new Error(
+			'VERCEL_ORG_ID is "team_" with no id after it, so it names no team and no account: nothing was sent to Vercel. Set VERCEL_ORG_ID to the whole team id the Vercel CLI wrote (team_ and the rest), or set VERCEL_TEAM_ID',
+		);
+	}
+	return id?.startsWith("team_") ? id : undefined;
+}
+
+// Build the exact-artifact resolver-backed deploy provider for whichever cloud the
 // environment has credentials for, or `undefined` when it has none. Cloudflare
 // resolvers take a transport the host must wrap in the Cloudflare guard policy;
 // the Vercel resolvers apply their own guard internally, so the raw transport is
@@ -472,6 +588,7 @@ function resolverBackedProviderFor(
 	}
 	const vercelToken = env.VERCEL_TOKEN;
 	if (vercelToken) {
+		const teamId = vercelTeamIdOf(env);
 		return createResolverBackedIacProvider({
 			store: deps.store,
 			registry: vercelResolverRegistry({
@@ -479,6 +596,7 @@ function resolverBackedProviderFor(
 					VERCEL_RESOLVER_CREDENTIAL_REF,
 					vercelToken,
 				),
+				...(teamId !== undefined ? { teamId } : undefined),
 			}),
 			transport,
 			credentialRef: VERCEL_RESOLVER_CREDENTIAL_REF,
@@ -487,47 +605,52 @@ function resolverBackedProviderFor(
 	return undefined;
 }
 
-// Select the IaC backend on the deploy path by environment. This is HoBo's
-// thesis realized for the clouds actually reachable from its own pipeline, in
-// precedence order:
-//   - a Pulumi `adapter` override, or `HOBO_PULUMI_LIVE=1` -> the REAL pinned
-//     Pulumi engine behind the same adapter (binary- and credential-gated;
-//     docs/plans/0006 item 3-2).
-//   - no cloud credential at all -> the in-memory Pulumi-backed provider.
-//   - a cloud credential PLUS `HOBO_DEPLOY_RESOLVERS=1` -> the direct-HTTP
-//     resolver plane (`hobo.resource-resolver/v1`) behind the IacProvider port.
-//   - `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` present -> the REAL
-//     Cloudflare Workers deploy provider (cred-gated).
-//   - else `VERCEL_TOKEN` present -> the REAL Vercel deploy provider (cred-gated).
+// Live credentials select the exact-resource resolver plane. Fixture upload
+// helpers are explicitly opt-in demonstrations and never selected here.
 //
-// The resolver lane is OPT-IN and deliberately sits INSIDE the cred-gated
-// bracket: it can only replace the two bespoke deploy providers, never the
-// Pulumi lanes and never the credential-free default. Swapping a user's deploy
-// backend on an upgrade is a behaviour change nobody asked for, so
-// `HOBO_DEPLOY_RESOLVERS=1` is required and everything else behaves exactly as
-// it did before.
-//
-// A Pulumi `adapter` override always wins (it is a Pulumi adapter), keeping the
-// existing spy-adapter tests deterministic regardless of ambient env. Pulumi
-// lanes resolve through the SHARED per-store adapter memo (see
-// selectPulumiEstateAdapter) so `up`, `drift`, and `import` composed over the
-// same store all observe the same state backend.
-//
-// Before any of that, `HOBO_CREDENTIALS=opensesame` (or running as a proxied
-// run's command, `HOBO_OPENSESAME_CHILD=1`) refuses with
-// OPENSESAME_PLACEHOLDERS_ONLY unless `VERCEL_TOKEN` is an OpenSesame surrogate
-// (`osr_` + 32 hex): a proxied run whose plugin is missing or off exits 0 with a
-// placeholder, and against an emulator that accepts any token that would deploy
-// "successfully" on nothing (ADR-0170). It also refuses another provider's
-// credential beside the surrogate, and selectPulumiEstateAdapter refuses the
-// live Pulumi lane (OPENSESAME_LANE_NOT_BROKERED). With neither set, nothing
-// here changes.
+// The Vercel resolver plane works in the team `VERCEL_TEAM_ID`, else a `team_`
+// `VERCEL_ORG_ID`, names, or in the token's own scope when neither does
+// (`vercelTeamIdOf`).
 export function selectIacProvider(deps: SelectIacProviderDeps): IacProvider {
-	const env = deps.env ?? process.env;
+	// A placement on a secret store realizes a reference: whichever lane
+	// executes the rest, the store's placements are executed here.
+	const open = deps.openSecretStore;
+	return withSecretRefExecution(selectDeployLane(deps), {
+		open:
+			open === undefined
+				? () => openOwnerSecretStore(deps.env, deps.projectDir)
+				: () => open(deps.projectDir),
+		store: deps.store,
+	});
+}
+
+/** The owner's store, opened without a page (`ownerStore`), or none. */
+async function openOwnerSecretStore(
+	injected: NodeJS.ProcessEnv | undefined,
+	projectDir: string | undefined,
+): Promise<OpenedSecretStore | undefined> {
+	// A long-lived library runtime can serve several project directories; an
+	// ambient process cwd does not establish which one's locator was selected.
+	if (projectDir === undefined || !isAbsolute(projectDir)) return undefined;
+	const env = injected ?? process.env;
+	const signIn = createTrustedVault();
+	const workloadOidc = workloadOidcOf(env);
+	try {
+		return (
+			await ownerStore("cd", signIn, {
+				env: withoutSecretEnv(env),
+				cwd: projectDir,
+				...(workloadOidc !== undefined ? { workloadOidc } : undefined),
+			})
+		).opened;
+	} finally {
+		signIn.clear();
+	}
+}
+
+function selectDeployLane(deps: SelectIacProviderDeps): IacProvider {
+	const env = deployEnvironment(deps.env);
 	if (usesOpenSesameCredentials(env)) requireOpenSesameSurrogate(env);
-	const cloudflareToken = env.CLOUDFLARE_API_TOKEN;
-	const cloudflareAccountId = env.CLOUDFLARE_ACCOUNT_ID;
-	const vercelToken = env.VERCEL_TOKEN;
 	const estateAdapter = selectPulumiEstateAdapter(deps);
 	if (estateAdapter !== undefined) {
 		return createPulumiBackedIacProvider({
@@ -536,26 +659,11 @@ export function selectIacProvider(deps: SelectIacProviderDeps): IacProvider {
 			adapter: estateAdapter,
 		});
 	}
-	if (env.HOBO_DEPLOY_RESOLVERS === "1") {
-		const resolverBacked = resolverBackedProviderFor(deps, env);
-		if (resolverBacked !== undefined) return resolverBacked;
-	}
-	if (cloudflareToken && cloudflareAccountId) {
-		return createCloudflareDeployProvider({
-			token: cloudflareToken,
-			accountId: cloudflareAccountId,
-			...(deps.cloudflareFetch !== undefined
-				? { fetch: deps.cloudflareFetch }
-				: undefined),
-		});
-	}
-	return createVercelDeployProvider({
-		// SAFETY: assertion required at this I/O or test boundary.
-		token: vercelToken as string,
-		...(deps.vercelFetch !== undefined
-			? { fetch: deps.vercelFetch }
-			: undefined),
-	});
+	const resolverBacked = resolverBackedProviderFor(deps, env);
+	if (resolverBacked !== undefined) return resolverBacked;
+	throw new Error(
+		"live hosting requires an exact provider resolver configuration",
+	);
 }
 
 // Assemble the default `YardRuntime` the cloud verbs (plan/up/down) drive. This
@@ -574,10 +682,26 @@ export function createDefaultYardRuntime(
 		dataDir,
 		clock: createManualClock(),
 	});
+	return createYardRuntimeOverStore(options, store);
+}
+
+function createYardRuntimeOverStore(
+	options: DefaultYardRuntimeOptions,
+	store: ReturnType<typeof createRuntimeLocalEventStore>,
+): YardRuntime {
 	// One CloudProvider instance, shared between the planner registry (capability
 	// negotiation) and the IaC bridge (realize() on the deploy path).
 	const cloudflare = createCloudflareProvider();
+	const environment = deployEnvironment(options.env);
+	const hostingBudgetRequired =
+		options.iacAdapter === undefined &&
+		(environment.HOBO_PULUMI_LIVE === "1" ||
+			Boolean(
+				environment.CLOUDFLARE_API_TOKEN && environment.CLOUDFLARE_ACCOUNT_ID,
+			) ||
+			Boolean(environment.VERCEL_TOKEN));
 	return {
+		hostingBudgetRequired,
 		store,
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({
@@ -586,6 +710,9 @@ export function createDefaultYardRuntime(
 			iac: selectIacProvider({
 				store,
 				providers: [cloudflare],
+				...(options.projectDir !== undefined
+					? { projectDir: options.projectDir }
+					: undefined),
 				...(options.iacAdapter !== undefined
 					? { adapter: options.iacAdapter }
 					: undefined),
@@ -609,6 +736,91 @@ export function createDefaultYardRuntime(
 			base: createRegistryFromProviders([toRegistrableProvider(cloudflare)]),
 		}),
 	};
+}
+
+export interface ProductionYardRuntimeOptions
+	extends DefaultYardRuntimeOptions {
+	/** Caller-owned persistent directory. Production state never uses an exit-cleaned temporary store. */
+	readonly dataDir: string;
+	readonly nowMs: () => number;
+	configureHosting(input: {
+		readonly store: DurableEventStore;
+		readonly defaultRegistry: PlannerRegistry;
+	}): Promise<{
+		readonly registry: PlannerRegistry;
+		readonly authority: SharedHostingBudgetAuthority;
+		readonly budgetId: string;
+		readonly execution: Omit<
+			ProductionHostingExecutionOptions,
+			"store" | "budget" | "budgetId" | "nowMs"
+		>;
+	}>;
+}
+
+/** Async production composition shares one persistent event partition among
+ * gateway admission, mutation journals and the execution supervisor. Verified
+ * credential leases and native financial readers can be acquired in configureHosting. */
+export type ProductionYardRuntime = YardRuntime & {
+	readonly hostingController: ReturnType<
+		typeof createProductionHostingExecution
+	>;
+	readonly close: () => void;
+};
+
+export async function createProductionYardRuntime(
+	options: ProductionYardRuntimeOptions,
+): Promise<ProductionYardRuntime> {
+	if (!options.dataDir || !isAbsolute(options.dataDir))
+		throw new Error(
+			"production hosting requires an absolute persistent data directory",
+		);
+	const now = () => {
+		const value = options.nowMs();
+		if (!Number.isSafeInteger(value) || value < 0)
+			throw new Error("production hosting requires a valid trusted clock");
+		return value;
+	};
+	const store = createRuntimeLocalEventStore({
+		dataDir: options.dataDir,
+		clock: { now: () => new Date(now()).toISOString() },
+	});
+	try {
+		const base = createYardRuntimeOverStore(options, store);
+		const configured = await options.configureHosting({
+			store,
+			defaultRegistry: base.registry,
+		});
+		if (
+			configured.authority.persistence !== "durable-cas" ||
+			!configured.authority.resolve ||
+			!configured.budgetId ||
+			configured.execution.provider.requiresDestinationLiabilityProof !== true
+		)
+			throw new Error(
+				"production hosting requires durable financial admission, trusted quotes and native liability verification",
+			);
+		const hostingController = createProductionHostingExecution({
+			...configured.execution,
+			store,
+			budget: configured.authority,
+			budgetId: configured.budgetId,
+			nowMs: now,
+		});
+		return {
+			...base,
+			store,
+			registry: configured.registry,
+			hostingBudgetRequired: true,
+			hostingBudgetAuthority: configured.authority,
+			defaultHostingBudgetId: configured.budgetId,
+			hostingExecution: hostingController.execution,
+			hostingController,
+			close: () => store.close(),
+		};
+	} catch (error) {
+		store.close();
+		throw error;
+	}
 }
 
 // Idempotently record the DEFAULT provider set as durable registration +
@@ -723,8 +935,8 @@ export function createDefaultDevRuntime(
 	};
 }
 
-// The project-aware dev-runtime resolver `hobo dev` boots in the composed CLI
-// (docs/plans/0006 item 3-1). When the invoked project's bindle source loads
+// The project-aware dev-runtime resolver `hobo dev` boots in the composed CLI.
+// When the invoked project's bindle source loads
 // and its first api/web resource carries an app-host entrypoint (the
 // `b.api(() => app.fetch)` handler), the local Camp serves THAT handler:
 // the component descriptor's HTTP export converts the host's HttpRequest to a
@@ -843,7 +1055,7 @@ export function createDefaultCollectionTarget(
 }
 
 // The project-aware target resolver `hobo collect` runs with in the composed
-// CLI (docs/plans/0006 item 3-1): the invoked project's own bindle source wins
+// CLI: the invoked project's own bindle source wins
 // (TS loader → run-to-collect); the representative hello-bindle target remains
 // the fallback so composed `collect` never regresses to the shell stub.
 export async function resolveProjectCollectionTarget(

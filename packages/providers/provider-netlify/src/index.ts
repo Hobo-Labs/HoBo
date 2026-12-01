@@ -1,4 +1,8 @@
 export {
+	type NetlifyAnonymousHealthObservation,
+	observeNetlifyAnonymousSite,
+} from "./anonymous-health.js";
+export {
 	type AnonymousAuthorityProbe,
 	type AnonymousSiteDriver,
 	type AnonymousSiteDriverOptions,
@@ -45,6 +49,7 @@ export {
 export {
 	createNetlifyAnonymousStaticSiteDefinition,
 	createNetlifyAuthenticatedSiteDefinition,
+	createNetlifyStaticDeployDefinition,
 	NETLIFY_ANONYMOUS_STATIC_SITE_CANDIDATE,
 	NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID,
 	NETLIFY_AUTHENTICATED_SITE_CANDIDATE,
@@ -55,6 +60,21 @@ export {
 	NETLIFY_SOURCE_REFS,
 	type NetlifyDefinitionOverrides,
 } from "./definitions.js";
+export {
+	type AbsentTrafficOffering,
+	defineHostingCoverage,
+	HOSTING_COVERAGE_CONTRACT,
+	type HostingCoverage,
+	hostingProductRefusal,
+	instrumentResolvers,
+	PORTABLE_TRAFFIC_OFFERING_IDS,
+	RESOLVER_DURATION_METRIC,
+	RESOLVER_OPERATIONS_METRIC,
+	type ResolverMetricPoint,
+	type ResolverMetricSink,
+	type ResolverTelemetryOptions,
+	type UnresolvedHostingProduct,
+} from "./delivery-coverage.js";
 export {
 	type AnonymousDeployObservation,
 	assertClaimActionIsNetlify,
@@ -70,8 +90,13 @@ export {
 	type InitialCapabilityPort,
 	netlifyNativePorts,
 } from "./equivalence.js";
+export {
+	NETLIFY_FUNCTIONS_PRODUCT_ID,
+	NETLIFY_HOSTING_COVERAGE,
+	NETLIFY_UNRESOLVED_PRODUCTS,
+	netlifyProductRefusal,
+} from "./hosting-coverage.js";
 export { netlify, PROVIDER_TARGET, type TypedOptionBlock } from "./options.js";
-
 export {
 	ANONYMOUS_ENV_ALLOWLIST,
 	type AnonymousDeployArgvInput,
@@ -107,6 +132,13 @@ export {
 	toAnonymousSiteReceipt,
 } from "./receipt.js";
 export {
+	NETLIFY_RESOLVED_PRODUCT_IDS,
+	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
+	type NetlifyResolverOptions,
+	netlifyResolverRegistry,
+	netlifyResolvers,
+} from "./resolvers.js";
+export {
 	type CredentialContinuityGrade,
 	type PlacementConstraint,
 	type ProviderResourceDefinitionData,
@@ -116,6 +148,13 @@ export {
 	type ResourceDefinitionSemanticsData,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";
+export {
+	NETLIFY_DEFAULT_BINDINGS,
+	NETLIFY_STATIC_DEPLOY_PROFILE,
+	type NetlifyStaticDeploySlotOptions,
+	netlifySlots,
+	staticDeployment,
+} from "./slots.js";
 export type {
 	NetlifyAnonymousDeployResult,
 	NetlifyAnonymousTransport,
@@ -131,6 +170,11 @@ export {
 	provisionTemporaryEnvironmentStation,
 	supportsAnonymousTemporaryDeploy,
 } from "./temporary-station.js";
+export {
+	NETLIFY_TRAFFIC_ROUTING_ABSENT,
+	NETLIFY_TRAFFIC_ROUTING_OFFERING_IDS,
+	NETLIFY_TRAFFIC_ROUTING_PROFILE,
+} from "./traffic-routing-offerings.js";
 export {
 	assertAllowedEndpoint,
 	createFetchTransport,
@@ -152,5 +196,4 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-// public-contract: package identity used by generated catalogs.
 export const HOBO_PROVIDER_NETLIFY_PACKAGE = "@hobo/provider-netlify";

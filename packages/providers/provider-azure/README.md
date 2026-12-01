@@ -183,7 +183,7 @@ an unconfirmed delete *raises* with the same wording rather than returning.
 
 ### Credentials
 
-`credentialRef` is a locator (`env://AZURE_ARM_ACCESS_TOKEN`,
+`credentialRef` is a locator (`owner://AZURE_ARM_ACCESS_TOKEN`,
 `secret://camp/azure-arm-token`), enforced against the same grammar core's
 `parseResolveRequest` uses; a token-shaped value is refused with
 `RESOLVER_CREDENTIAL_NOT_A_REF`. The resolved bearer token is written to exactly
@@ -224,3 +224,49 @@ The guard constrains the request this package composes and the response it
 accepts; it cannot prove the injected transport honours `timeoutMs`, refuses a
 302 itself, or terminates TLS against the real ARM certificate. Passing this
 package's tests is not evidence that an Azure deployment works.
+
+### Budgeted Container Apps execution
+
+Budgeted execution supplies `ownershipRef` and `artifactDigest`, both complete sha256
+references. The resolver persists them as `hobo.owner` / `hobo.artifact` ARM tags and
+publishes its observed tag as `outputs.artifactMarker`. `outputs.artifactDigest` is
+the independently read container image's immutable OCI digest. Tags do not verify
+content. Owned resources
+with different or missing ownership are never implicitly adopted. A different artifact
+requires a fresh immutable target name. Names must be unique per resource lifetime:
+ARM deletion cannot fence a later recreation under a reused name.
+
+`outputs.ready` requires exactly one approved container, no unapproved init containers,
+the declared image, CPU, memory, replica bounds and ingress shape,
+`provisioningState: Succeeded`, `runningStatus: Running`, and matching
+nonempty latest/ready revision names. Explicit CPU, memory, minimum and maximum replica
+bounds are required in this mode. A terminal ARM operation alone does not establish
+application readiness. Fresh application health remains a separate execution gate.
+
+The resolver guards its own transport and physical/resource identity. A `200` GET
+without a resource body is unknown, never absence. Retirement validates ownership and
+the source artifact, then requires a scoped absent read after the delete; even `204`
+is followed by observation. `test/hosting-lifecycle.test.ts` covers these refusal paths
+and capacity drift. Static cost hints are marked `estimate` or `unknown` rather than
+being treated as current billing evidence; admission requires scoped bounded quotes.
+
+## Host forms for self-hosted data stores
+
+`AZURE_HOST_FORMS` (`src/host-forms.ts`) states, for compute products this
+package already declares, whether each could host a self-managed, stateful,
+TCP-served data store such as PostgreSQL: a long-running VM or container, a
+persistent volume, inbound TCP, and enough control to run backups. Every facet
+is cited to the vendor's documentation with the date it was read. It adds no
+product and does not change the published Capability Manifest; it is read by
+`assessSelfHostedDataStore` in `@hobo/core`. Cited documentation only — nothing
+has been deployed onto these products from this repository. See
+[`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
+
+### Virtual machine and block storage (catalog only)
+
+`virtualMachine()` (`azure.virtual-machine/v1`, slot `service`, `service.worker/v1`) and `managedDisk()`
+(`azure.managed-disk/v1`, slot `bucket`, `bucket.filesystem/v1`) are in the default Yard so
+the VM-plus-block-storage form can be declared and assessed. They are catalog
+only: both ids are in `AZURE_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
+nothing here provisions either. `AZURE_HOST_FORMS` cites the vendor's
+documentation for the VM and for the attached volume.

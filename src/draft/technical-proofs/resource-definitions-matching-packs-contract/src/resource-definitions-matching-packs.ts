@@ -2,7 +2,7 @@ import {
   contentAddressDeploymentSet,
   diffDeploymentSet,
   foldDeploymentProjections,
-} from "../../../../../docs/design/proofs/hobo-50-deployment-set-delta/projection-model.ts";
+} from "./deployment-set-projection.ts";
 
 import {
   CURRENT_SCHEMA_VERSION,

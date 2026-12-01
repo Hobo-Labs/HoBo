@@ -1,163 +1,91 @@
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
-	installSdkTarballsIntoApp,
+	deployedWorkspacePackageDirs,
 	moveExtractedPackageDir,
-	nodeModulesPathForPackageName,
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
 	releaseOciDeployArgs,
 	releaseOciDockerignore,
+	releaseOciDockerignoreExcludes,
 	releaseOciStagingLocation,
 	releaseOciTurboBuildArgs,
-	resolveReleaseTurboBase,
+	releasePnpmStore,
 	sdkOverlayExtractRoot,
 	stageReleaseOciApp,
 } from "../ci/stage-release-oci-app.mts";
-import {
-	SDK_PACKAGES,
-	stageSdkArtifactsDir,
-} from "../ci/stage-sdk-artifacts.mts";
+import { SDK_PACKAGES } from "../ci/stage-sdk-artifacts.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
-function runQuiet(cwd: string, command: string, args: readonly string[]): void {
-	const result = spawnSync(command, args, { cwd, stdio: "ignore" });
-	expect(result.status).toBe(0);
-}
+const NAMED_DOCUMENTS = new Set([
+	"README.md",
+	"readme.md",
+	"CHANGELOG.md",
+	"HISTORY.md",
+	"DESIGN.md",
+]);
+
+const WorkspaceManifest = z.object({
+	name: z.string().optional(),
+	files: z.array(z.string()).default([]),
+});
 
 describe("release OCI app staging", () => {
-	it("resolves the Turbo base on a sparse PR checkout", () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-base-"));
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
+	it("honors the runner's memory-aware Turbo limit when building release images", () => {
+		const previous = process.env.HOBO_TURBO_CONCURRENCY;
 		try {
-			git("init", "--quiet");
-			for (const message of ["base", "merge"]) {
-				git(
-					"-c",
-					"user.name=Release Test",
-					"-c",
-					"user.email=release@example.com",
-					"-c",
-					"commit.gpgsign=false",
-					"commit",
-					"--allow-empty",
-					"-m",
-					message,
-				);
-			}
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBe("HEAD^1");
-			expect(resolveReleaseTurboBase(repo, "HEAD")).toBe("HEAD");
-			expect(() => resolveReleaseTurboBase(repo, "refs/heads/missing")).toThrow(
-				/HOBO_RELEASE_TURBO_BASE=refs\/heads\/missing does not resolve/,
-			);
-		} finally {
-			rmSync(repo, { recursive: true, force: true });
-		}
-	});
-
-	it("builds the full importer closure on tag release when origin/main is absent", () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-tag-"));
-		const previousRef = process.env.GITHUB_REF;
-		const previousEvent = process.env.GITHUB_EVENT_NAME;
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
-		try {
-			git("init", "--quiet");
-			git(
-				"-c",
-				"user.name=Release Test",
-				"-c",
-				"user.email=release@example.com",
-				"-c",
-				"commit.gpgsign=false",
-				"commit",
-				"--allow-empty",
-				"-m",
-				"tag",
-			);
-			process.env.GITHUB_REF = "refs/tags/v0.0.0-alpha.0";
-			delete process.env.GITHUB_EVENT_NAME;
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBeUndefined();
-			process.env.GITHUB_EVENT_NAME = "workflow_dispatch";
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBeUndefined();
-		} finally {
-			if (previousRef === undefined) delete process.env.GITHUB_REF;
-			else process.env.GITHUB_REF = previousRef;
-			if (previousEvent === undefined) delete process.env.GITHUB_EVENT_NAME;
-			else process.env.GITHUB_EVENT_NAME = previousEvent;
-			rmSync(repo, { recursive: true, force: true });
-		}
-	});
-
-	it("combines SCM-affected and requested image filters", () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-filters-"));
-		const previousBase = process.env.HOBO_RELEASE_TURBO_BASE;
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
-		try {
-			git("init", "--quiet");
-			for (const message of ["base", "head"]) {
-				git(
-					"-c",
-					"user.name=Release Test",
-					"-c",
-					"user.email=release@example.com",
-					"-c",
-					"commit.gpgsign=false",
-					"commit",
-					"--allow-empty",
-					"-m",
-					message,
-				);
-			}
-			process.env.HOBO_RELEASE_TURBO_BASE = "HEAD^1";
+			process.env.HOBO_TURBO_CONCURRENCY = "1";
 			expect(
-				releaseOciTurboBuildArgs(repo, [
-					"@hobo/hobo...",
-					"@hobo/ci-gh-actions...",
-				]),
+				releaseOciTurboBuildArgs("/no-checkout-needed", ["@hobo/core"]),
+			).toContain("--concurrency=1");
+		} finally {
+			if (previous === undefined) delete process.env.HOBO_TURBO_CONCURRENCY;
+			else process.env.HOBO_TURBO_CONCURRENCY = previous;
+		}
+	});
+
+	it("always builds only the requested deployable closure", () => {
+		const previousBase = process.env.HOBO_RELEASE_TURBO_BASE;
+		try {
+			process.env.HOBO_RELEASE_TURBO_BASE = "v0.0.0-alpha.2";
+			expect(
+				releaseOciTurboBuildArgs(
+					"/no-checkout-needed",
+					["@hobo/hobo...", "@hobo/ci-gh-actions..."],
+					{},
+				),
 			).toEqual([
 				"exec",
 				"turbo",
 				"run",
 				"build",
-				"--filter=...[HEAD^1...HEAD]",
 				"--filter=@hobo/hobo...",
 				"--filter=@hobo/ci-gh-actions...",
 			]);
-			delete process.env.HOBO_RELEASE_TURBO_BASE;
-			expect(releaseOciTurboBuildArgs(repo, ["hobo-site..."])).toEqual([
-				"exec",
-				"turbo",
-				"run",
-				"build",
-				"--filter=hobo-site...",
-			]);
+			expect(() => releaseOciTurboBuildArgs("/no-checkout-needed", [])).toThrow(
+				/requires at least one image filter/,
+			);
 		} finally {
-			if (previousBase === undefined) {
+			if (previousBase === undefined)
 				delete process.env.HOBO_RELEASE_TURBO_BASE;
-			} else {
-				process.env.HOBO_RELEASE_TURBO_BASE = previousBase;
-			}
-			rmSync(repo, { recursive: true, force: true });
+			else process.env.HOBO_RELEASE_TURBO_BASE = previousBase;
 		}
 	});
 
@@ -170,7 +98,6 @@ describe("release OCI app staging", () => {
 
 	it.each([
 		["hobo-cli", "@hobo/hobo", "@hobo/hobo..."],
-		["hobo-code", "@hobo/code", "@hobo/code..."],
 		["hobo-codegen", "@hobo/schema-tools", "@hobo/schema-tools..."],
 		["hobo-ci-serve", "@hobo/ci-gh-actions", "@hobo/ci-gh-actions..."],
 	])("stages %s as a deployed app", (imageId, packageName, buildFilter) => {
@@ -187,22 +114,25 @@ describe("release OCI app staging", () => {
 	});
 
 	it("limits every deploy to the build host architecture", () => {
+		const storeDir = resolve("test-store/v10");
 		const specs = Object.values(RELEASE_OCI_STAGE_SPECS).filter(
 			(spec) => spec.kind === "deploy",
 		);
-		expect(specs).toHaveLength(4);
+		expect(specs).toHaveLength(3);
 		for (const spec of specs) {
 			const appDir = join("staging", spec.appPath);
-			expect(releaseOciDeployArgs(spec.packageName, appDir)).toEqual([
+			expect(releaseOciDeployArgs(spec.packageName, appDir, storeDir)).toEqual([
 				"--filter",
 				spec.packageName,
 				"deploy",
 				"--prod",
-				"--offline",
+				"--prefer-offline",
 				"--config.inject-workspace-packages=true",
 				"--cpu=current",
 				"--os=current",
 				"--libc=current",
+				"--store-dir",
+				storeDir,
 				appDir,
 			]);
 		}
@@ -232,8 +162,45 @@ describe("release OCI app staging", () => {
 		});
 		expect(releaseOciStagingLocation("hobo-cli", options)).toEqual(location);
 		expect(
-			releaseOciDeployArgs("@hobo/hobo", "app", location.hardlink),
+			releaseOciDeployArgs("@hobo/hobo", "app", storeDir, location.hardlink),
 		).toContain("--config.package-import-method=hardlink");
+	});
+
+	it("uses the configured store when pnpm is unavailable", () => {
+		const storeDir = resolve("/pnpm-store");
+		const emptyPath = mkdtempSync(join(tmpdir(), "hobo-no-pnpm-"));
+		try {
+			expect(
+				releasePnpmStore(root, {
+					npm_config_store_dir: storeDir,
+					PATH: emptyPath,
+				}),
+			).toBe(storeDir);
+		} finally {
+			rmSync(emptyPath, { recursive: true, force: true });
+		}
+	});
+
+	it("pins the workspace store for a deployment on another filesystem", () => {
+		const storeDir = releasePnpmStore(root);
+		const target = mkdtempSync(join(tmpdir(), "hobo-release-store-"));
+		try {
+			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
+				cwd: target,
+				encoding: "utf8",
+				env: { ...process.env, npm_config_store_dir: storeDir },
+			});
+			expect(result.status, result.stderr).toBe(0);
+			expect(result.stdout.trim()).toBe(storeDir);
+			expect(releaseOciDeployArgs("@hobo/hobo", target, storeDir)).toContain(
+				storeDir,
+			);
+			expect(() =>
+				releaseOciDeployArgs("@hobo/hobo", target, "relative"),
+			).toThrow();
+		} finally {
+			rmSync(target, { recursive: true, force: true });
+		}
 	});
 
 	it("keeps in-repo staging and default imports without a store", () => {
@@ -264,9 +231,6 @@ describe("release OCI app staging", () => {
 				{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
 				{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 			],
-		});
-		expect(RELEASE_OCI_STAGE_SPECS["hobo-code"]).toMatchObject({
-			wrappers: [{ name: "hobo-code", entrypoint: "dist/bin/hobo-code.js" }],
 		});
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-codegen"]).toMatchObject({
 			wrappers: [{ name: "hobo-codegen", entrypoint: "dist/cli.js" }],
@@ -314,6 +278,16 @@ describe("release OCI app staging", () => {
 			expect(
 				readFileSync(join(fixtureRoot, "allowed/.hobo-cli-candidate"), "utf8"),
 			).toBe("hobo-cli:candidate\n");
+			stageReleaseOciApp("hobo-mcp", join(fixtureRoot, "namespaced"), {
+				root,
+				cliCandidateRef: "hobo-cli:candidate-hobo-mcp",
+			});
+			expect(
+				readFileSync(
+					join(fixtureRoot, "namespaced/.hobo-cli-candidate"),
+					"utf8",
+				),
+			).toBe("hobo-cli:candidate-hobo-mcp\n");
 		} finally {
 			rmSync(fixtureRoot, { recursive: true, force: true });
 		}
@@ -335,7 +309,23 @@ describe("release OCI app staging", () => {
 
 	it("allowlists only staged artifacts in each docker context", () => {
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"])).toBe(
-			"*\n!.dockerignore\n!app/\n!app/**\n!app/bin/\n!app/bin/**\n",
+			[
+				"*",
+				"!.dockerignore",
+				"!app/",
+				"!app/**",
+				"!app/bin/",
+				"!app/bin/**",
+				"app/**/*.map",
+				"app/**/test/**",
+				"app/**/__tests__/**",
+				"app/**/README.md",
+				"app/**/readme.md",
+				"app/**/CHANGELOG.md",
+				"app/**/HISTORY.md",
+				"app/**/DESIGN.md",
+				"",
+			].join("\n"),
 		);
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-sdk"])).toBe(
 			"*\n!.dockerignore\n!artifacts/\n!artifacts/**\n",
@@ -346,6 +336,182 @@ describe("release OCI app staging", () => {
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-mcp"])).toBe(
 			"*\n!.dockerignore\n!.hobo-cli-candidate\n",
 		);
+	});
+
+	it("reads a .dockerignore the way Docker does", () => {
+		const rules = "*\n!keep/\n!keep/**\nkeep/**/*.log\n# note\n\n!keep/x.log\n";
+		const excluded = (path: string) =>
+			releaseOciDockerignoreExcludes(rules, path);
+		expect(excluded("other/file")).toBe(true);
+		expect(excluded("keep")).toBe(false);
+		expect(excluded("keep/a/b/file.js")).toBe(false);
+		expect(excluded("keep/a/b/run.log")).toBe(true);
+		expect(excluded("keep/run.log")).toBe(true);
+		expect(excluded("keep/x.log")).toBe(false);
+		expect(releaseOciDockerignoreExcludes("a/**/t/**\n", "a/b/t/c/d")).toBe(
+			true,
+		);
+		expect(releaseOciDockerignoreExcludes("a/**/t/**\n", "a/t/c")).toBe(true);
+		expect(releaseOciDockerignoreExcludes("a/**/t/**\n", "a/tt/c")).toBe(false);
+		expect(releaseOciDockerignoreExcludes("a.b\n", "axb")).toBe(false);
+	});
+
+	it("keeps everything outside the staged artifacts out of each context", () => {
+		for (const spec of Object.values(RELEASE_OCI_STAGE_SPECS)) {
+			const rules = releaseOciDockerignore(spec);
+			for (const stray of [
+				"Dockerfile",
+				"package.json",
+				"node_modules/zod/index.js",
+				".git/config",
+				"packages/hobo/src/index.ts",
+				"app-old/dist/index.js",
+			])
+				expect(
+					releaseOciDockerignoreExcludes(rules, stray),
+					`${spec.kind}: ${stray}`,
+				).toBe(true);
+			expect(releaseOciDockerignoreExcludes(rules, ".dockerignore")).toBe(
+				false,
+			);
+		}
+	});
+
+	it("leaves every path a release Dockerfile copies in its context", () => {
+		for (const [id, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
+			const rules = releaseOciDockerignore(spec);
+			const dockerfile = readFileSync(
+				join(root, "deploy/release-images", id, "Dockerfile"),
+				"utf8",
+			);
+			const sources = dockerfile
+				.split("\n")
+				.filter((line) => /^COPY\s/u.test(line) && !/--from=/u.test(line))
+				.flatMap((line) =>
+					line
+						.split(/\s+/u)
+						.slice(1)
+						.filter((word) => !word.startsWith("--"))
+						.slice(0, -1),
+				);
+			if (spec.kind !== "mcp") expect(sources.length, id).toBeGreaterThan(0);
+			for (const source of sources)
+				expect(
+					releaseOciDockerignoreExcludes(rules, source),
+					`${id}: COPY ${source}`,
+				).toBe(false);
+			const staged: string[] = [];
+			switch (spec.kind) {
+				case "deploy":
+					staged.push(
+						"app/package.json",
+						"app/dist/index.js",
+						"app/dist/bin/hobo.js",
+						"app/node_modules/zod/index.cjs",
+						"app/node_modules/.pnpm/pg@8.0.0/node_modules/pg/lib/native/index.js",
+						"app/node_modules/@hobo/wit/wit/world.wit",
+						"app/node_modules/x/build/Release/addon.node",
+						"app/node_modules/x/dist/module.wasm",
+						...("wrappers" in spec ? spec.wrappers : []).flatMap((wrapper) => [
+							`app/bin/${wrapper.name}`,
+							`app/${wrapper.entrypoint}`,
+						]),
+					);
+					break;
+				case "sdk":
+					staged.push(`${spec.artifactsPath}/hobo-labs-core-0.0.0.tgz`);
+					break;
+				case "site":
+					staged.push(`${spec.distPath}/docs/index.html`, spec.serverPath);
+					break;
+				case "mcp":
+					staged.push(spec.markerPath);
+					break;
+			}
+			for (const path of staged)
+				expect(
+					releaseOciDockerignoreExcludes(rules, path),
+					`${id}: ${path}`,
+				).toBe(false);
+		}
+	});
+
+	it("drops only build noise from a deploy context", () => {
+		const rules = releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"]);
+		for (const noise of [
+			"app/dist/index.js.map",
+			"app/node_modules/zod/v4/index.d.cts.map",
+			"app/node_modules/resolve/test/core.js",
+			"app/node_modules/.pnpm/qs@6.0.0/node_modules/qs/test/parse.js",
+			"app/node_modules/x/src/__tests__/a.js",
+			"app/README.md",
+			"app/node_modules/@hobo/core/README.md",
+			"app/node_modules/ms/readme.md",
+			"app/node_modules/zod/CHANGELOG.md",
+		])
+			expect(releaseOciDockerignoreExcludes(rules, noise), noise).toBe(true);
+	});
+
+	it("keeps third-party licence texts in a deploy context", () => {
+		const rules = releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"]);
+		for (const text of [
+			"app/LICENSE",
+			"app/node_modules/esbuild/LICENSE.md",
+			"app/node_modules/ms/license.md",
+			"app/node_modules/.pnpm/jose@6.0.0/node_modules/jose/LICENSE.md",
+			"app/node_modules/x/NOTICE.md",
+			"app/node_modules/x/ThirdPartyNotices.md",
+		])
+			expect(releaseOciDockerignoreExcludes(rules, text), text).toBe(false);
+	});
+
+	it("keeps every data file a workspace package ships in a deploy context", () => {
+		const rules = releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"]);
+		const walk = (path: string): string[] =>
+			statSync(path).isDirectory()
+				? readdirSync(path).flatMap((name) => walk(join(path, name)))
+				: [path];
+		let checked = 0;
+		for (const directory of readdirSync(join(root, "packages"))) {
+			const packageRoot = join(root, "packages", directory);
+			const manifestPath = join(packageRoot, "package.json");
+			if (!existsSync(manifestPath)) continue;
+			const { name, files } = WorkspaceManifest.parse(
+				JSON.parse(readFileSync(manifestPath, "utf8")),
+			);
+			if (!name) continue;
+			for (const entry of files) {
+				if (entry === "dist" || !existsSync(join(packageRoot, entry))) continue;
+				for (const file of walk(join(packageRoot, entry))) {
+					if (NAMED_DOCUMENTS.has(basename(file))) continue;
+					const shipped = relative(packageRoot, file).replaceAll("\\", "/");
+					for (const base of [
+						`app/node_modules/${name}`,
+						`app/node_modules/.pnpm/pkg@0.0.0/node_modules/${name}`,
+					])
+						expect(
+							releaseOciDockerignoreExcludes(rules, `${base}/${shipped}`),
+							`${name}: ${shipped}`,
+						).toBe(false);
+					checked++;
+				}
+			}
+		}
+		expect(
+			releaseOciDockerignoreExcludes(
+				rules,
+				"app/node_modules/@hobo/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+			),
+		).toBe(false);
+		expect(
+			existsSync(
+				join(
+					root,
+					"packages/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+				),
+			),
+		).toBe(true);
+		expect(checked).toBeGreaterThan(50);
 	});
 
 	it("writes .dockerignore into the staged context", () => {
@@ -367,45 +533,44 @@ describe("release OCI app staging", () => {
 			"@hobo/bindles",
 			"@hobo/contracts",
 			"@hobo/contract-harness",
+			"@hobo/wit",
+			"@hobo/pricing",
+			"@hobo/fleet",
+			"@hobo/backend-routing",
+			"@hobo/data-core",
+			"@hobo/provider-cedar",
+			"@hobo/provider-opa",
+			"@hobo/broker",
+			"@hobo/dispatcher",
+			"@hobo/storage-sqlite",
 			"@hobo/runtime",
 			"@hobo/runtime-local",
-			"@hobo/storage-sqlite",
-			"@hobo/wit",
+			"@hobo/runtime-rivet",
+			"@hobo/iac-alchemy",
+			"@hobo/alchemy-rivet",
+			"@hobo/bindings",
+			"@hobo/manifest-capability",
+			"@hobo/manifest-request",
+			"@hobo/capability-profiles",
+			"@hobo/provider-redaction",
+			"@hobo/claims",
+			"@hobo/data",
+			"@hobo/events",
+			"@hobo/identity",
+			"@hobo/manifest-declaration",
+			"@hobo/manifest-plan",
+			"@hobo/cloud",
+			"@hobo/registry",
+			"@hobo/ci",
+			"@hobo/connectivity",
+			"@hobo/stations",
+			"@hobo/trust",
+			"@hobo/cd",
+			"@hobo/componentize",
+			"@hobo/patterns",
 			"@hobo/cli",
 		]);
 	});
-
-	it("overlays SDK tarballs into a pnpm-deploy app without npm install", () => {
-		const previousSemver = process.env.HOBO_RELEASE_SEMVER;
-		const fixtureRoot = mkdtempSync(join(tmpdir(), "hobo-sdk-overlay-"));
-		const appDir = join(fixtureRoot, "app");
-		const artifactsDir = join(fixtureRoot, "artifacts");
-		try {
-			process.env.HOBO_RELEASE_SEMVER = "0.0.0-pr.test";
-			mkdirSync(appDir, { recursive: true });
-			runQuiet(root, "pnpm", releaseOciDeployArgs("@hobo/hobo", appDir));
-			stageSdkArtifactsDir(artifactsDir);
-			installSdkTarballsIntoApp(appDir, artifactsDir);
-			const cliPath = nodeModulesPathForPackageName(appDir, "@hobo-labs/cli");
-			expect(readFileSync(join(cliPath, "package.json"), "utf8")).toMatch(
-				/"name"\s*:\s*"@hobo-labs\/cli"/,
-			);
-			const probe = spawnSync(
-				"node",
-				[
-					"--input-type=module",
-					"-e",
-					"import('@hobo-labs/core').then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
-				],
-				{ cwd: appDir, encoding: "utf8" },
-			);
-			expect(probe.status, probe.stderr || probe.stdout).toBe(0);
-		} finally {
-			if (previousSemver === undefined) delete process.env.HOBO_RELEASE_SEMVER;
-			else process.env.HOBO_RELEASE_SEMVER = previousSemver;
-			rmSync(fixtureRoot, { recursive: true, force: true });
-		}
-	}, 240_000);
 
 	it("uses an overlay temp dir under the deploy app (same device as node_modules)", () => {
 		const appDir = mkdtempSync(join(tmpdir(), "hobo-overlay-root-"));
@@ -414,6 +579,34 @@ describe("release OCI app staging", () => {
 			const extractRoot = sdkOverlayExtractRoot(appDir);
 			expect(extractRoot.startsWith(appDir)).toBe(true);
 			expect(extractRoot).toContain(".sdk-overlay-");
+		} finally {
+			rmSync(appDir, { recursive: true, force: true });
+		}
+	});
+
+	it("finds every pnpm-deployed copy of a workspace package, direct copy first", () => {
+		const appDir = realpathSync(mkdtempSync(join(tmpdir(), "hobo-deployed-")));
+		try {
+			const store = join(appDir, "node_modules", ".pnpm");
+			const copy = (entry: string, name: string) => {
+				const dir = join(store, entry, "node_modules", ...name.split("/"));
+				mkdirSync(dir, { recursive: true });
+				return dir;
+			};
+			const peerVariant = copy("@hobo+identity@file+a_peer", "@hobo/identity");
+			const direct = copy("@hobo+identity@file+b", "@hobo/identity");
+			copy("@hobo+identity-extra@file+c", "@hobo/identity-extra");
+			mkdirSync(join(appDir, "node_modules", "@hobo"), { recursive: true });
+			symlinkSync(
+				relative(join(appDir, "node_modules", "@hobo"), direct),
+				join(appDir, "node_modules", "@hobo", "identity"),
+				"dir",
+			);
+			expect(deployedWorkspacePackageDirs(appDir, "@hobo/identity")).toEqual([
+				direct,
+				peerVariant,
+			]);
+			expect(deployedWorkspacePackageDirs(appDir, "@hobo/absent")).toEqual([]);
 		} finally {
 			rmSync(appDir, { recursive: true, force: true });
 		}

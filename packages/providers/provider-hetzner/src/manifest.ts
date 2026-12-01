@@ -22,7 +22,6 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-// public-contract: the provider id every published document carries.
 export const HETZNER_PROVIDER_ID = "@hobo/provider-hetzner";
 
 // Hetzner's location slugs (Falkenstein, Nuremberg, Helsinki, Ashburn,
@@ -133,6 +132,7 @@ export function publishCapabilityManifest(
 			const fact = COST_FACTS[port];
 			return {
 				port: mapping.port,
+				pricingStatus: "estimate",
 				sku: fact.sku,
 				unit: fact.unit,
 				marginalPrice: fact.marginalPrice,

@@ -1,5 +1,5 @@
 /**
- * Realization-result conformance suite (roadmap E20 / 0015 §B deliverable 1).
+ * Realization-result conformance suite.
  *
  * Runs against any producer of `hobo.realization-result/v1` candidates — an
  * IaC adapter lane (`fromIacOutputs`), a provider driver/recipe lane
@@ -20,7 +20,6 @@ import type { JsonValue } from "../json.js";
 
 import type { AssertionStatus } from "./eventstore.js";
 
-// public-contract: version pin for the realization-result conformance contract.
 export const REALIZATION_RESULT_CONFORMANCE_CONTRACT =
 	"hobo.realization-result-conformance/v1";
 

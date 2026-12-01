@@ -1,31 +1,34 @@
 #!/usr/bin/env node
 import { execSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+	type BoundaryViolation,
+	databaseDriverOf,
 	detectWorkspaceCycles,
 	mergeWorkspaceEdges,
 	parseWorkspaceEdge,
 	validateBoundaryImports,
 	type WorkspaceEdge,
 } from "../packages/conformance/src/boundaries.ts";
+import { importSpecifiersOf } from "./lib/test-import-specifiers.mts";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const rootArg = process.argv
+	.slice(2)
+	.find((arg) => arg.startsWith("--root="))
+	?.slice("--root=".length);
+const repoRoot =
+	rootArg === undefined || rootArg === ""
+		? join(dirname(fileURLToPath(import.meta.url)), "..")
+		: resolve(rootArg);
 const packagesRoot = join(repoRoot, "packages");
-
-type BoundaryViolationRecord = {
-	rule: string;
-	from_path: string;
-	to_path: string;
-	effect: "deny";
-};
 
 type WorkspaceSkeletonValidatedEvent = {
 	workspace_rev: string;
 	edges: Array<{ from_path: string; to_path: string }>;
-	violations: BoundaryViolationRecord[];
+	violations: BoundaryViolation[];
 };
 
 function workspaceRev(): string {
@@ -39,21 +42,6 @@ function workspaceRev(): string {
 	}
 }
 
-/**
- * The workspace globs from `pnpm-workspace.yaml`, which is the only authority on
- * what a workspace package *is*.
- *
- * This used to be an unbounded recursive walk for any `package.json`, and that
- * was the whole bug. It swept up things that are not workspace packages at all —
- * `packages/code/examples/*`, `packages/hobo/fixtures/deploy/vercel`, the
- * scaffolding templates under `packages/patterns/patterns/*` — and every one of
- * them classified as `unknown`, which makes `parseWorkspaceEdge` **throw**.
- *
- * A throw here is not a failed check, it is *no* check: the process aborted on
- * the first stray file, so the boundary gate reported nothing and passed
- * nothing, and it looked exactly like a gate with no violations to find.
- * Reading the globs means a newly added example cannot silently disable it again.
- */
 function workspaceGlobs(): string[] {
 	const raw = readFileSync(join(repoRoot, "pnpm-workspace.yaml"), "utf8");
 	const globs: string[] = [];
@@ -75,7 +63,6 @@ function workspaceGlobs(): string[] {
 	return globs;
 }
 
-/** Expand one workspace glob (only the `*` forms pnpm uses here) into directories. */
 function expandGlob(glob: string): string[] {
 	const parts = glob.split("/");
 	let candidates = [repoRoot];
@@ -94,18 +81,14 @@ function expandGlob(glob: string): string[] {
 					const full = join(base, name);
 					try {
 						if (statSync(full).isDirectory()) next.push(full);
-					} catch {
-						// A dangling symlink is not a package.
-					}
+					} catch {}
 				}
 				continue;
 			}
 			const full = join(base, part);
 			try {
 				if (statSync(full).isDirectory()) next.push(full);
-			} catch {
-				// Glob names a path that does not exist here; skip it.
-			}
+			} catch {}
 		}
 		candidates = next;
 	}
@@ -114,10 +97,6 @@ function expandGlob(glob: string): string[] {
 
 function listPackageJsonFiles(dir: string): string[] {
 	const entries: string[] = [];
-	// Scoped to the caller's root (`packages/`) exactly as before. The globs fix
-	// *how deep* discovery goes, not *how wide*: widening it to the whole
-	// workspace would pull in `src/draft/**`, which the classifier treats as
-	// external and would therefore report as outward dependencies.
 	const root = relative(repoRoot, dir).replaceAll("\\", "/");
 	for (const glob of workspaceGlobs()) {
 		if (root && !glob.startsWith(`${root}/`) && glob !== root) continue;
@@ -125,9 +104,7 @@ function listPackageJsonFiles(dir: string): string[] {
 			const candidate = join(dir, "package.json");
 			try {
 				if (statSync(candidate).isFile()) entries.push(candidate);
-			} catch {
-				// A workspace glob can match a directory without a manifest.
-			}
+			} catch {}
 		}
 	}
 	return [...new Set(entries)].sort();
@@ -137,18 +114,26 @@ function packagePathFromJson(packageJsonPath: string): string {
 	return relative(repoRoot, dirname(packageJsonPath)).replaceAll("\\", "/");
 }
 
-function hoboNameToPath(
-	name: string,
+function packageNameOf(specifier: string): string {
+	const parts = specifier.split("/");
+	return (
+		specifier.startsWith("@") ? parts.slice(0, 2) : parts.slice(0, 1)
+	).join("/");
+}
+
+function edgeTarget(
+	specifier: string,
 	packageMap: Map<string, string>,
 ): string | undefined {
-	return packageMap.get(name);
+	return (
+		packageMap.get(packageNameOf(specifier)) ?? databaseDriverOf(specifier)
+	);
 }
 
 function collectDeclaredEdges(
 	packageJsonPath: string,
 	packageMap: Map<string, string>,
 ): WorkspaceEdge[] {
-	// SAFETY: assertion to `.parse(readFileSync(packageJsonPath, "utf8")) as { dependencies?: Record<string, string>; devDependencies?: Record<strin` is required at this boundary.
 	const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
 		dependencies?: Record<string, string>;
 		devDependencies?: Record<string, string>;
@@ -157,15 +142,10 @@ function collectDeclaredEdges(
 
 	const from = packagePathFromJson(packageJsonPath);
 	const edges: WorkspaceEdge[] = [];
-	// Runtime sections first: a name in both `dependencies` and
-	// `devDependencies` is a runtime edge, and must not be softened by the
-	// dev-only marker just because the dev section also lists it.
-	const runtimeNames = new Set(
-		[
-			...Object.keys(pkg.dependencies ?? {}),
-			...Object.keys(pkg.peerDependencies ?? {}),
-		].filter((name) => name.startsWith("@hobo/")),
-	);
+	const runtimeNames = new Set([
+		...Object.keys(pkg.dependencies ?? {}),
+		...Object.keys(pkg.peerDependencies ?? {}),
+	]);
 	const depSections: readonly [Record<string, string> | undefined, boolean][] =
 		[
 			[pkg.dependencies, false],
@@ -179,11 +159,7 @@ function collectDeclaredEdges(
 		}
 
 		for (const [name] of Object.entries(section)) {
-			if (!name.startsWith("@hobo/")) {
-				continue;
-			}
-
-			const to = hoboNameToPath(name, packageMap);
+			const to = edgeTarget(name, packageMap);
 			if (!to) {
 				continue;
 			}
@@ -196,6 +172,8 @@ function collectDeclaredEdges(
 	return edges;
 }
 
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+
 function collectSourceEdges(
 	packageDir: string,
 	packageMap: Map<string, string>,
@@ -204,131 +182,42 @@ function collectSourceEdges(
 	const edges: WorkspaceEdge[] = [];
 	const from = relative(repoRoot, packageDir).replaceAll("\\", "/");
 
-	const importPatterns = [
-		/from\s+["'](@hobo\/[^"']+)["']/g,
-		/import\s+["'](@hobo\/[^"']+)["']/g,
-	];
-
-	/**
-	 * True when the match started inside a string literal rather than at a real
-	 * import statement.
-	 *
-	 * A remediation message that *quotes* an import — `'import { x } from
-	 * "@hobo/adapter-openbao"'` — matches the pattern above exactly as a real
-	 * import does, and counting it produces a dependency edge that does not
-	 * exist. That was enough to report a cycle between `@hobo/identity` and
-	 * `@hobo/adapter-openbao` where neither package imports the other.
-	 *
-	 * The test is the text on the match's own line, before the match: a real
-	 * import statement is preceded there by nothing, by `import { … }`, or by
-	 * the `} ` of a multi-line import — never by a quote. A quoted one always
-	 * carries the opening quote of the string it lives in.
-	 */
-	function insideStringLiteral(source: string, index: number): boolean {
-		const lineStart = source.lastIndexOf("\n", index) + 1;
-		const prefix = source.slice(lineStart, index);
-		return /["'`]/u.test(prefix);
-	}
-
 	function walk(dir: string): void {
 		for (const name of readdirSync(dir)) {
 			const fullPath = join(dir, name);
-			const stats = statSync(fullPath);
+			const stats = statSync(fullPath, { throwIfNoEntry: false });
+
+			if (stats === undefined) {
+				continue;
+			}
 
 			if (stats.isDirectory()) {
 				walk(fullPath);
 				continue;
 			}
 
-			if (!name.endsWith(".ts")) {
+			if (!SOURCE_FILE.test(name)) {
 				continue;
 			}
 
 			const source = readFileSync(fullPath, "utf8");
 
-			for (const pattern of importPatterns) {
-				pattern.lastIndex = 0;
-				for (const match of source.matchAll(pattern)) {
-					const depName = match[1];
-					if (!depName) {
-						continue;
-					}
-
-					if (insideStringLiteral(source, match.index)) {
-						continue;
-					}
-
-					const to = hoboNameToPath(depName, packageMap);
-					if (!to || to === from) {
-						// Self-matches are doc-comment/template-string mentions of a
-						// package's own name, not real cross-package imports.
-						continue;
-					}
-
-					edges.push(parseWorkspaceEdge({ from, to }));
+			for (const { specifier } of importSpecifiersOf(source, name)) {
+				const to = edgeTarget(specifier, packageMap);
+				if (!to || to === from) {
+					continue;
 				}
+
+				edges.push(parseWorkspaceEdge({ from, to }));
 			}
 		}
 	}
 
-	try {
+	if (statSync(srcDir, { throwIfNoEntry: false })?.isDirectory() === true) {
 		walk(srcDir);
-	} catch {
-		return edges;
 	}
 
 	return edges;
-}
-
-function classifyViolation(error: string): BoundaryViolationRecord | null {
-	const edgeMatch = /: ([^ ]+) -> ([^ ]+)$/.exec(error);
-	const from_path = edgeMatch?.[1] ?? "";
-	const to_path = edgeMatch?.[2] ?? "";
-
-	if (error.startsWith("core must not import HoBo packages:")) {
-		return { rule: "core-imports-hobo", from_path, to_path, effect: "deny" };
-	}
-
-	if (error.startsWith("adapters must not import each other:")) {
-		return {
-			rule: "adapter-imports-adapter",
-			from_path,
-			to_path,
-			effect: "deny",
-		};
-	}
-
-	if (error.startsWith("adapters may import only core ports:")) {
-		return {
-			rule: "adapter-imports-non-core",
-			from_path,
-			to_path,
-			effect: "deny",
-		};
-	}
-
-	if (error.startsWith("dependency points outward:")) {
-		return { rule: "outward-dependency", from_path, to_path, effect: "deny" };
-	}
-
-	if (error.startsWith("workspace dependency cycle:")) {
-		return { rule: "workspace-cycle", from_path, to_path, effect: "deny" };
-	}
-
-	if (
-		error.startsWith("unknown import source ") ||
-		error.startsWith("unknown import target ")
-	) {
-		const path = error.replace(/^unknown import (source|target) /, "");
-		return {
-			rule: "unknown-package",
-			from_path: path,
-			to_path: path,
-			effect: "deny",
-		};
-	}
-
-	return null;
 }
 
 function main(): void {
@@ -336,7 +225,6 @@ function main(): void {
 	const packageMap = new Map<string, string>();
 
 	for (const packageJsonPath of packageJsonFiles) {
-		// SAFETY: assertion to `eadFileSync(packageJsonPath, "utf8")) as { name?: string; }; if (pkg.` is required at this boundary.
 		const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
 			name?: string;
 		};
@@ -356,19 +244,11 @@ function main(): void {
 		);
 	}
 
-	// Deduplication used to be a bare `Map.set` keyed on `from->to`, so the
-	// surviving edge — and with it the dev marker the harness exemption keys on
-	// — was whichever discovery happened to be spread in last. Merging takes the
-	// strictest provenance instead, which makes the outcome independent of the
-	// order these two collectors are called in.
 	const edges = mergeWorkspaceEdges(discovered);
-	const boundaryErrors = validateBoundaryImports(edges).errors;
-	const cycleErrors = detectWorkspaceCycles(edges).errors;
-	const allErrors = [...boundaryErrors, ...cycleErrors];
-
-	const violations = allErrors
-		.map((error) => classifyViolation(error))
-		.filter((record): record is BoundaryViolationRecord => record !== null);
+	const boundary = validateBoundaryImports(edges);
+	const cycles = detectWorkspaceCycles(edges);
+	const allErrors = [...boundary.errors, ...cycles.errors];
+	const violations = [...boundary.violations, ...cycles.violations];
 
 	const event: WorkspaceSkeletonValidatedEvent = {
 		workspace_rev: workspaceRev(),

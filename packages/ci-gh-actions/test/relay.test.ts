@@ -5,7 +5,15 @@ import { clone } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci";
 import { afterEach, describe, expect, it } from "vitest";
 import { LeaseStore } from "../src/store.js";
-import { harness, job, NOW, queued, reserve, signed } from "./fixtures.js";
+import {
+	harness,
+	job,
+	NOW,
+	persist,
+	queued,
+	reserve,
+	signed,
+} from "./fixtures.js";
 
 const stores: LeaseStore[] = [];
 const apis: ReturnType<typeof harness>["api"][] = [];
@@ -44,6 +52,7 @@ it("discovers and settles an uncertain host when its completion webhook was lost
 	h.api.uncertain = true;
 	await h.relay.dispatchPending();
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	await h.relay.discover(lease.id);
 	expect(h.store.get(lease.id)).toMatchObject({
 		state: "completed",
@@ -63,6 +72,8 @@ it.each([
 	const offer = account.offers[0];
 	if (!offer) throw new Error("missing offer");
 	offer.provider = provider;
+	// A stored policy names the bridge backend for a Kubernetes host.
+	if (provider === "kubernetes") offer.backend = "gh-actions";
 	offer.runsOn = `${provider}-host`;
 	h.api.hostLabel = offer.runsOn;
 	const lease = await reserve(h);
@@ -83,9 +94,11 @@ it("requeues displaced original demand after a host executed a different queued 
 	const finished = queued(1);
 	finished.action = "completed";
 	finished.workflow_job.runner_name = lease.runnerName;
+	h.api.jobs.set(1, { status: "completed", runner_name: lease.runnerName });
 	const request = signed(finished);
 	await h.relay.webhook(request.body, request.signature, "workflow_job");
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	await h.relay.reconcile(lease.id, 22);
 	expect(h.store.pendingJobs().map((job) => job.id)).toEqual([2]);
 	h.store.rebuild();
@@ -95,6 +108,18 @@ it("requeues displaced original demand after a host executed a different queued 
 	expect(h.store.all().filter((entry) => entry.jobId === 2)).toHaveLength(2);
 	expect(h.api.dispatches).toBe(2);
 });
+it("does not launch when a pinned free window misses the fractional runtime end", async () => {
+	const h = setup();
+	const offer = h.configuration.accounts[0]?.offers[0];
+	if (!offer) throw new Error("missing offer");
+	offer.validUntil = "2026-10-26T12:10:00.0000001Z";
+	const lease = await reserve(h);
+	h.clock.now = "2026-10-26T12:00:00.0000009Z";
+	await h.relay.dispatchPending();
+	expect(h.api.dispatches).toBe(0);
+	expect(h.store.get(lease.id)?.state).toBe("cancelled");
+});
+
 it("does not launch expired free evidence after a reserved job waits", async () => {
 	const h = setup();
 	const lease = await reserve(h);
@@ -121,6 +146,9 @@ it("readmits a reserved free host when refreshed evidence has no remaining balan
 	if (!offer) throw new Error("missing offer");
 	offer.freeMinutes = 0;
 	offer.validUntil = "2026-11-01T00:00:00Z";
+	// Refreshed usage evidence carries its own, newer observation time.
+	offer.observedAt = NOW;
+	persist(h);
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(0);
 	expect(h.store.get(lease.id)?.state).toBe("cancelled");
@@ -140,6 +168,7 @@ it("requeues an unlaunched reservation when a cheaper host becomes eligible", as
 	cheaper.runsOn = "ubuntu-24.04";
 	cheaper.priceMicrosPerMinute = 1000;
 	account.offers.push(cheaper);
+	persist(h);
 
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(0);
@@ -167,16 +196,18 @@ it("keeps the existing reservation when the new host costs the same", async () =
 	equal.id = "equal";
 	equal.providerAccountId = "another-account";
 	account.offers.push(equal);
+	persist(h);
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(1);
 	expect(h.store.get(original.id)?.state).toBe("dispatched");
 	expect(h.store.pendingJobs()).toHaveLength(0);
 });
-it("requeues an unlaunched paid host when a partial free allocation becomes available", async () => {
+it("requeues an unlaunched paid host for partial free allocation under maximize-credits", async () => {
 	const h = setup();
 	const account = h.configuration.accounts[0];
 	const offer = account?.offers[0];
 	if (!account || !offer) throw new Error("missing offer");
+	account.routingStrategy = "maximize-credits";
 	offer.freeMinutes = 0;
 	offer.priceMicrosPerMinute = 1;
 	const original = await reserve(h);
@@ -186,6 +217,7 @@ it("requeues an unlaunched paid host when a partial free allocation becomes avai
 	free.freeMinutes = 1;
 	free.priceMicrosPerMinute = 1000;
 	account.offers.push(free);
+	persist(h);
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(0);
 	expect(h.store.get(original.id)?.state).toBe("cancelled");
@@ -207,6 +239,8 @@ it("reserves newly measured free minutes on the same unlaunched host", async () 
 	offer.freeMinutes = 0;
 	const original = await reserve(h);
 	offer.freeMinutes = 1;
+	offer.observedAt = NOW;
+	persist(h);
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(0);
 	expect(h.store.get(original.id)?.state).toBe("cancelled");
@@ -249,6 +283,32 @@ it("does not extend a pinned free window merely because fresh evidence expires l
 	await h.relay.dispatchPending();
 	expect(h.api.dispatches).toBe(0);
 	expect(h.store.get(lease.id)?.state).toBe("cancelled");
+});
+
+it("rounds a fractional extra host runtime up to the next minute", async () => {
+	const h = setup();
+	const lease = await reserve(h);
+	await h.relay.dispatchPending();
+	h.api.host.status = "completed";
+	h.api.host.run_started_at = "2026-10-26T12:00:00.0000001Z";
+	h.api.host.updated_at = "2026-10-26T12:01:00.0000009Z";
+	h.clock.now = h.api.host.updated_at;
+	await h.relay.reconcile(lease.id, 22);
+	expect(h.store.get(lease.id)?.billedMinutes).toBe(2);
+});
+
+it("keeps the hold and runner when host completion is in the future", async () => {
+	const h = setup();
+	const lease = await reserve(h);
+	await h.relay.dispatchPending();
+	await h.relay.claim(lease.id, "valid");
+	h.api.host.status = "completed";
+	h.api.host.updated_at = "2026-10-26T12:00:00.0000009Z";
+	await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(
+		/completion time/iu,
+	);
+	expect(h.api.deletes).toBe(0);
+	expect(h.store.get(lease.id)?.state).toBe("running");
 });
 
 it("does not settle a delayed host outside its pinned allocation window as free", async () => {
@@ -333,7 +393,10 @@ describe("signed GitHub intake and original job routing", () => {
 		if (condition === "event") h.api.original.event = "pull_request";
 		if (condition === "installation") payload.installation.id = 999;
 		if (condition === "repository") payload.repository.id = 999;
-		if (condition === "label") payload.workflow_job.labels = ["hobo", "gpu"];
+		if (condition === "label") {
+			payload.workflow_job.labels = ["hobo", "gpu"];
+			h.api.jobs.set(1, { labels: ["hobo", "gpu"] });
+		}
 		const request = signed(payload);
 		expect(
 			await h.relay.webhook(request.body, request.signature, "workflow_job"),
@@ -344,8 +407,12 @@ describe("signed GitHub intake and original job routing", () => {
 		const h = setup();
 		const done = queued();
 		done.action = "completed";
+		h.api.jobStatus = "completed";
 		const terminal = signed(done);
 		await h.relay.webhook(terminal.body, terminal.signature, "workflow_job");
+		// Even if a stale GitHub read still called the job queued, the recorded
+		// completion fences it.
+		h.api.jobStatus = "queued";
 		const request = signed(queued());
 		await h.relay.webhook(request.body, request.signature, "workflow_job");
 		expect(h.store.all()).toHaveLength(0);
@@ -439,6 +506,7 @@ describe("host billing and journal replay", () => {
 		const payload = queued(99);
 		payload.action = "completed";
 		payload.workflow_job.runner_name = lease.runnerName;
+		h.api.jobs.set(99, { status: "completed", runner_name: lease.runnerName });
 		const request = signed(payload);
 		await h.relay.webhook(request.body, request.signature, "workflow_job");
 		expect(h.store.get(lease.id)?.actualJobId).toBe(99);
@@ -452,6 +520,7 @@ describe("host billing and journal replay", () => {
 		await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(/completion/);
 		h.api.host.status = "completed";
 		h.api.host.updated_at = "2026-10-26T12:12:01Z";
+		h.clock.now = h.api.host.updated_at;
 		await h.relay.reconcile(lease.id, 22);
 		await h.relay.reconcile(lease.id, 22);
 		expect(h.store.get(lease.id)).toMatchObject({
@@ -467,6 +536,7 @@ describe("host billing and journal replay", () => {
 		await h.relay.dispatchPending();
 		await h.relay.claim(lease.id, "valid");
 		h.api.host.status = "completed";
+		h.clock.now = h.api.host.updated_at;
 		h.api.deleteStatus = 409;
 		await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(/cleanup/);
 		expect(h.store.get(lease.id)?.state).toBe("running");

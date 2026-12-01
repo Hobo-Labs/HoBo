@@ -12,6 +12,7 @@
 			"!**/_generated/**",
 			"!**/.hobo/**",
 			"!**/*.snap",
+			"!**/contracts/api.snapshot.d.ts",
 			"!**/*.json"
 		]
 	},
@@ -29,17 +30,6 @@
 				"rules": {
 					"suspicious": {
 						"noTemplateCurlyInString": "off"
-					}
-				}
-			}
-		},
-		{
-			"includes": ["packages/code/src/tui-components.tsx"],
-			"linter": {
-				"rules": {
-					"a11y": "off",
-					"correctness": {
-						"noUnusedImports": "off"
 					}
 				}
 			}

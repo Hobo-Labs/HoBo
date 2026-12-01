@@ -1,15 +1,27 @@
 import type { CollectionTarget } from "@hobo/bindles";
 import {
+	type CommandModule,
 	createBuildCommand,
 	createCollectCommand,
 	createDevCommand,
 	createDownCommand,
 	createHoboCli,
+	createLifecycleFamilyCommand,
 	createPlanCommand,
 	type DevRuntime,
 	type HoboCli,
 	type YardRuntime,
 } from "@hobo/cli";
+import type { SharedHostingBudgetAuthority } from "@hobo/cloud";
+import { type DeviceClock, prepareVercelConnection } from "@hobo/hobo-cd";
+import {
+	hoboToolsDir,
+	infisicalOwnerSession,
+	machineRunner,
+	type OwnerChannel,
+	prepareGithubConnection,
+	whichOnPath,
+} from "@hobo/hobo-ci";
 import { createAwsProvider } from "@hobo/provider-aws";
 import { createAzureProvider } from "@hobo/provider-azure";
 import { createDigitalOceanProvider } from "@hobo/provider-digitalocean";
@@ -22,16 +34,34 @@ import { createBlacksmithCatalogEntry } from "@hobo/runner-blacksmith";
 import { createDepotCatalogEntry } from "@hobo/runner-depot";
 import { createGithubRunnerCatalogEntry } from "@hobo/runner-github";
 import { createAccessCommand } from "./access-command.js";
-import { createAddCommand, registerInstallable } from "./add-command.js";
+import {
+	createAddCommand,
+	installableProvidersFor,
+	registerInstallable,
+} from "./add-command.js";
 import { createAttestCommand } from "./attest-command.js";
 import { createAuthMdIdentityCommand } from "./auth-md-command.js";
 import { createBrokerCommand } from "./broker-command.js";
 import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
+import { defaultJournalProvisioners } from "./cd-journal-provisioners.js";
+import {
+	cdPlacementRuntime,
+	createCdPlanCommand,
+	createCdVercelUpCommand,
+	retainPreparedOnDown,
+} from "./cd-placement.js";
 import { createCiCommand } from "./ci-command.js";
+import { openBrowser } from "./ci-github-connect.js";
+import { secretStoreOwnershipVerifier } from "./ci-secret-store.js";
+import {
+	createCiRelayPlanCommand,
+	createCiRelayUpCommand,
+} from "./ci-up-relay.js";
 import { createClaimCommand } from "./claim-command.js";
 import {
 	createDefaultYardRuntime,
+	deployEnvironment,
 	resolveProjectCollectionTarget,
 	resolveProjectDevRuntime,
 	toRegistrableProvider,
@@ -42,8 +72,12 @@ import { createDerivativeCommand } from "./derivative-command.js";
 import { createDoctorCommand } from "./doctor-command.js";
 import { createDriftCommand } from "./drift-command.js";
 import { createEraseCommand } from "./erase-command.js";
+import { resolveCdProject, resolveCiProject } from "./family-projects.js";
 import { createFeatureCommand } from "./feature-command.js";
+import { createFleetCommand } from "./fleet-command.js";
+import { createFleetRuntime } from "./fleet-runtime.js";
 import { createGenerateCommand } from "./generate-command.js";
+import type { createProductionHostingExecution } from "./hosting-execution.js";
 import { createIdentityCommand } from "./identity-command.js";
 import { createImportCommand } from "./import-command.js";
 import { createIncidentCommand } from "./incident-command.js";
@@ -55,8 +89,11 @@ import { createBrokerAwareLoginCommand } from "./login-command.js";
 import { createLogsCommand } from "./logs-command.js";
 import { createMessagingCommand } from "./messaging-command.js";
 import { createOfferCommand } from "./offer-command.js";
+import type { OwnerStoreSessions } from "./owner-store-session.js";
+import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import { createRecipesCommand } from "./recipes-command.js";
 import { createRegistryCommand } from "./registry-command.js";
+import type { RelayOwnerSessions } from "./relay-owner-session.js";
 import { createReplayCommand } from "./replay-command.js";
 import { createRunbookCommand } from "./runbook-command.js";
 import {
@@ -66,6 +103,7 @@ import {
 	createWasmRuntimeCatalogEntry,
 } from "./runtime-catalog.js";
 import { createSandboxCommand } from "./sandbox-command.js";
+import { createSecretStoreProvider } from "./secret-store-providers.js";
 import { createServeControlCommand } from "./serve-control-command.js";
 import { createStationCommand } from "./station-command.js";
 import { createTrailsCommand } from "./trails-command.js";
@@ -73,13 +111,34 @@ import { createVerifyCommand } from "./verify-command.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 import { createYardCommand } from "./yard-command.js";
 
-// For an entry point that composes this CLI in its own process (hobo-code
-// loads this module from its sibling package): the directories the
+// For an entry point that composes this CLI in its own process (a shell that
+// loads this module from another package): the directories the
 // composition owns are removed on SIGTERM, SIGHUP, SIGINT and SIGQUIT too. A
 // no-op in a worker thread; a library never calls it.
 export { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 
 export interface ComposedHoboCliOptions {
+	/**
+	 * How a ceremony reaches an owner who is not at this machine (the HoBo MCP
+	 * server's channel); without it, a remote run says where to run instead.
+	 */
+	readonly ownerChannel?: OwnerChannel;
+	readonly ownerSession?: Pick<
+		OwnerStoreSessions,
+		"credentials" | "status" | "entries" | "agentVault"
+	>;
+	readonly relaySessions?: RelayOwnerSessions;
+	/**
+	 * The clock steps that wait on a provider use (the Vercel device grant's
+	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
+	 */
+	readonly clock?: DeviceClock;
+	/** The production host supplies trusted financial and provider wiring. */
+	readonly hosting?: {
+		readonly budgetId: string;
+		readonly authority: SharedHostingBudgetAuthority;
+		readonly supervisor: ReturnType<typeof createProductionHostingExecution>;
+	};
 	// Override the default local/mocked YardRuntime shared across plan/up/down.
 	// Injecting one lets a caller (e.g. a test) hold the runtime so it can close
 	// `runtime.store` afterward.
@@ -143,6 +202,11 @@ registerInstallable("runner-blacksmith", () => createBlacksmithCatalogEntry());
 // The Depot remote-build specialist: shared-cache economics make its warm
 // builds competitive with "free" cold options (HOBO-720).
 registerInstallable("runner-depot", () => createDepotCatalogEntry());
+// The owner's secret stores serve the `secretRef` port with references only,
+// each in a Yard of its own: `hobo add infisical | bitwarden | 1password`.
+registerInstallable("infisical", () => createSecretStoreProvider("infisical"));
+registerInstallable("bitwarden", () => createSecretStoreProvider("bitwarden"));
+registerInstallable("1password", () => createSecretStoreProvider("1password"));
 // Local provider — installable via `hobo add local`; default provider id for
 // local Yard topologies (`hobo yard init`).
 registerInstallable("local", () => createLocalProvider());
@@ -154,27 +218,267 @@ registerInstallable("runtime-cloud-native", () =>
 	createCloudNativeRuntimeCatalogEntry(),
 );
 
+export function ownerForFamily(
+	owner: OwnerChannel | undefined,
+	family: "ci" | "cd",
+	cwd: string,
+): OwnerChannel | undefined {
+	if (!owner) return undefined;
+	if (owner.bindScope) return owner.bindScope(family, cwd);
+	const scoped = owner.forScope?.(family, cwd) ?? owner;
+	return {
+		...scoped,
+		...(owner.vaultFor ? { vault: owner.vaultFor(family, cwd) } : undefined),
+		...(owner.storeSettingsFor
+			? { storeSettings: owner.storeSettingsFor(family, cwd) }
+			: undefined),
+	};
+}
+
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
 ): HoboCli {
-	const runtime = options.yardRuntime ?? createDefaultYardRuntime();
+	const baseRuntime = options.yardRuntime ?? createDefaultYardRuntime();
+	const runtime: YardRuntime = options.hosting
+		? {
+				...baseRuntime,
+				hostingBudgetAuthority: options.hosting.authority,
+				defaultHostingBudgetId: options.hosting.budgetId,
+				hostingBudgetRequired: true,
+				hostingExecution: options.hosting.supervisor.execution,
+			}
+		: baseRuntime;
 	const explicitFixture =
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
+	const deployEnv = deployEnvironment();
 	const cloudConfigured =
-		process.env.HOBO_PULUMI_LIVE === "1" ||
+		options.hosting !== undefined ||
+		deployEnv.HOBO_PULUMI_LIVE === "1" ||
 		Boolean(
-			(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) ||
-				process.env.VERCEL_TOKEN,
+			(deployEnv.CLOUDFLARE_API_TOKEN && deployEnv.CLOUDFLARE_ACCOUNT_ID) ||
+				deployEnv.VERCEL_TOKEN,
 		);
 	const deployRuntime =
 		explicitFixture || cloudConfigured ? runtime : undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = createSandboxCommand();
+	// The lifecycle engine every family shares (cli-spec.md "Lifecycle
+	// Semantics"): `hobo up|down|plan` and `hobo ci|cd up|down|plan|status` are
+	// the same three commands, pointed at a different project.
+	// Always place through the embedded broker-runtime (prefer wasm-sandbox
+	// yards). Remote --broker / --anonymous paths use discovery + credential
+	// presenter. The cloud mock `createUpCommand` remains for tests that wire
+	// it directly.
+	const add = createAddCommand({ runtime });
+	// Every infra `up` holds a ceremony for what it is missing: a resource no
+	// connected provider serves opens the setup page, offers the installable
+	// providers for its port, connects the chosen ones and runs up again.
+	const up = createProviderCeremonyUp(
+		createBrokerAwareUpCommand({
+			...(deployRuntime ? { runtime: deployRuntime } : undefined),
+			persistentLocal: !explicitFixture,
+			authMdFetch: options.authMdFetch ?? fetch,
+		}),
+		{ add, candidates: installableProvidersFor },
+	);
+	const down = createLocalDeploymentDownCommand(
+		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
+	);
+	// Delivery and hosting supervisors own their own executors, so wrapping the
+	// local executor cannot prove that they retain the prepared journal and store.
+	const cdUnavailableResult = (action: "up" | "down") => ({
+		ok: false,
+		status: "unavailable",
+		code: "HOBO_CD_PREPARED_PLACEMENT_UNAVAILABLE",
+		message: `hobo cd ${action} cannot safely manage prepared resources with this runtime.`,
+		remediation: [
+			"Use a runtime that can retain the CD journal and owner store during teardown.",
+		],
+	});
+	const cdUnavailable = (action: "up" | "down"): CommandModule => ({
+		implemented: true,
+		run: async () => cdUnavailableResult(action),
+	});
+	const cdDownFallback =
+		!deployRuntime || deployRuntime.delivery || deployRuntime.hostingExecution
+			? cdUnavailable("down")
+			: createDownCommand({
+					runtime: {
+						...cdPlacementRuntime(deployRuntime),
+						executor: retainPreparedOnDown(deployRuntime.executor),
+					},
+				});
+	const cdDown = createLocalDeploymentDownCommand(cdDownFallback);
+	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
+	// missing provider says which `hobo add` would satisfy each resource.
+	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
+		add,
+		candidates: installableProvidersFor,
+		interactive: false,
+	});
+	const familyOwner = (
+		family: "ci" | "cd",
+		cwd: string,
+	): OwnerChannel | undefined =>
+		ownerForFamily(options.ownerChannel, family, cwd);
+	const ownerSession = options.ownerSession;
+	const ci = createCiCommand({
+		runtime,
+		ownerFor: (cwd) => familyOwner("ci", cwd),
+		ownerInfisicalSessionFor: (cwd) => {
+			const ownerChannel = familyOwner("ci", cwd);
+			if (!ownerChannel) return undefined;
+			return async () => {
+				const outcome = await infisicalOwnerSession({
+					family: "ci",
+					run: machineRunner(),
+					which: (bin) => whichOnPath(bin),
+					toolsDir: hoboToolsDir(),
+					emit: () => undefined,
+					interactive: false,
+					owner: ownerChannel,
+				});
+				return outcome.kind === "session"
+					? { ok: true, session: outcome.jwt }
+					: outcome.kind === "refused"
+						? { ok: false, code: outcome.code, message: outcome.message }
+						: {
+								ok: false,
+								code: "HOBO_CI_INFISICAL_SIGN_IN",
+								message: "Infisical's sign-in did not complete.",
+							};
+			};
+		},
+		...(ownerSession !== undefined
+			? {
+					ownerCredentials: (cwd: string) =>
+						ownerSession.credentials(cwd, "ci"),
+					fleetAgentVault: (cwd: string) => ownerSession.agentVault(cwd, "ci"),
+					ownerEntries: (cwd: string) => ownerSession.entries(cwd, "ci"),
+				}
+			: undefined),
+	});
+	const deploy = createDeployCommand({
+		hosting: options.hosting?.supervisor,
+		...(options.ownerSession !== undefined
+			? { credentialsFor: options.ownerSession.credentials }
+			: undefined),
+	});
 
 	return createHoboCli({
 		commands: {
-			ci: createCiCommand(),
+			// `hobo ci up|down|plan` converge the CI project; `hobo ci status`
+			// keeps inspecting the relay connection; every other subcommand is
+			// the existing CI surface.
+			ci: createLifecycleFamilyCommand({
+				family: "ci",
+				resolveProject: resolveCiProject,
+				up,
+				down,
+				// GitHub first: the App and its credentials in the owner's secret
+				// store, via the generative connect page (idempotent).
+				// The machine: install and run the chosen store's CLI.
+				prepare: (input) => {
+					const ciOwner = familyOwner("ci", input.run.context.cwd);
+					return prepareGithubConnection(input, {
+						runCommand: machineRunner(),
+						cwd: input.run.context.cwd,
+						...(ciOwner !== undefined ? { ownerChannel: ciOwner } : undefined),
+						...(options.clock !== undefined
+							? { now: options.clock.now, sleep: options.clock.sleep }
+							: undefined),
+						which: (bin) => whichOnPath(bin),
+					});
+				},
+				// The relay is placed through its own Yards (the Vercel project
+				// hobo-ci and the Yards its junction joins), and `up` delivers it.
+				plan: createCiRelayPlanCommand(runtime, plan),
+				upWith: (credentials) => ({
+					implemented: true,
+					run: (input) => {
+						const cdOwner = familyOwner("cd", input.context.cwd);
+						const relayUpDeps: Parameters<typeof createCiRelayUpCommand>[2] = {
+							...(ownerSession !== undefined
+								? {
+										owner: {
+											credentials: (cwd: string) =>
+												ownerSession.credentials(cwd, "ci"),
+											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
+										},
+									}
+								: undefined),
+							...(cdOwner?.vault ? { ownerSession: cdOwner.vault } : undefined),
+							...(cdOwner?.storeSettings
+								? { ownerSettings: cdOwner.storeSettings }
+								: undefined),
+						};
+						return createCiRelayUpCommand(credentials, up, relayUpDeps).run(
+							input,
+						);
+					},
+				}),
+				status: ci,
+				fallback: ci,
+			}),
+			// `hobo cd up|down|plan|status` converge the CD project; any other
+			// subcommand is `hobo deploy` (freight, pipeline, promote, ...).
+			cd: createLifecycleFamilyCommand({
+				family: "cd",
+				resolveProject: resolveCdProject,
+				up,
+				down: cdDown,
+				// The journal and config are placed on the Yards cd up makes for
+				// them (the journal's fleet, the owner's config service).
+				plan: createCdPlanCommand(runtime, (placed) =>
+					createProviderCeremonyUp(createPlanCommand({ runtime: placed }), {
+						add,
+						candidates: installableProvidersFor,
+						interactive: false,
+					}),
+				),
+				// Vercel first, then converge through the Vercel provider junction:
+				// the same journal, registry and actor host (one writer), with an
+				// executor whose IaC provider deploys with the junction's token,
+				// resolved from the owner's secret store for this run only.
+				// hobo cd up also provisions the CD journal's fleet.
+				prepare: (input) => {
+					if (!input.whatIf && (runtime.delivery || runtime.hostingExecution))
+						return Promise.resolve({
+							kind: "refused" as const,
+							result: cdUnavailableResult("up"),
+						});
+					const cdOwner = familyOwner("cd", input.run.context.cwd);
+					return prepareVercelConnection(input, {
+						journalProvisioners: defaultJournalProvisioners(),
+						runCommand: machineRunner(),
+						cwd: input.run.context.cwd,
+						...(cdOwner !== undefined ? { ownerChannel: cdOwner } : undefined),
+						...(options.clock !== undefined
+							? { now: options.clock.now, sleep: options.clock.sleep }
+							: undefined),
+						which: (bin) => whichOnPath(bin),
+					});
+				},
+				upWith: (credentials) =>
+					runtime.delivery || runtime.hostingExecution
+						? cdUnavailable("up")
+						: createCdVercelUpCommand({
+								credentials,
+								runtime,
+								prebuilt: { env: process.env },
+								upWith: (placed) =>
+									createBrokerAwareUpCommand({
+										runtime: placed,
+										persistentLocal: !explicitFixture,
+										authMdFetch: options.authMdFetch ?? fetch,
+									}),
+							}),
+				fallback: deploy,
+			}),
+			fleet: createFleetCommand((progress) =>
+				createFleetRuntime({ env: process.env, progress }),
+			),
 			build: createBuildCommand({ requireRealComponentize: true }),
 			// Local loop: open the Yard, place the Bindle into a Camp, run the Camp's
 			// component host (services__* + bindle env + external-only TCP).
@@ -232,19 +536,19 @@ export function createComposedHoboCli(
 					? { target: options.collectionTarget }
 					: { resolveTarget: resolveProjectCollectionTarget },
 			),
-			plan: createPlanCommand({ runtime }),
-			// Always place through the embedded broker-runtime (prefer wasm-sandbox yards).
-			// Remote --broker / --anonymous paths use discovery + credential presenter.
-			// The cloud mock `createUpCommand` remains for tests that wire it directly.
-			up: createBrokerAwareUpCommand({
-				...(deployRuntime ? { runtime: deployRuntime } : undefined),
-				persistentLocal: !explicitFixture,
-				authMdFetch: options.authMdFetch ?? fetch,
-			}),
+			plan,
+			up,
 			// Identity plane: persist profile + optional default broker association.
 			// The composition root injects the platform fetch — the login/grant
 			// modules never reach for the global, so tests drive them offline.
-			login: createBrokerAwareLoginCommand({ fetchImpl: fetch }),
+			login: createBrokerAwareLoginCommand({
+				fetchImpl: fetch,
+				...(options.ownerChannel !== undefined
+					? { relay: "owner-channel" as const }
+					: options.relaySessions !== undefined
+						? { relay: { sessions: options.relaySessions, openBrowser } }
+						: undefined),
+			}),
 			// Durable Connections: authorize once, mint short-lived tokens thereafter.
 			connection: createConnectionCommand(),
 			// Continuous identity migration observe surface (Matching/policy-driven; zero Bindle config).
@@ -260,15 +564,15 @@ export function createComposedHoboCli(
 			// OpenFeature flags + canary/experiment observe (Harness ADR-0083).
 			feature: createFeatureCommand(),
 			// Continuous delivery observe / rollback (attested apply plane).
-			deploy: createDeployCommand(),
+			deploy,
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
-			down: createLocalDeploymentDownCommand(
-				deployRuntime
-					? createDownCommand({ runtime: deployRuntime })
-					: undefined,
+			down,
+			doctor: createDoctorCommand(
+				options.ownerSession !== undefined
+					? { ownerSession: options.ownerSession.status }
+					: {},
 			),
-			doctor: createDoctorCommand(),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
 			"can-deploy": createCanDeployCommand(),
@@ -289,13 +593,15 @@ export function createComposedHoboCli(
 			claim: createClaimCommand({
 				runtime,
 				fetchImpl: options.authMdFetch ?? fetch,
+				// `hobo claim finalize secret-store` (ADR-0179 amendment).
+				verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),
 			}),
 			// Anonymous-to-owned: what HoBo can deploy before a provider login,
 			// and the proposal a human consents to before anything is created.
 			recipes: createRecipesCommand(),
 			offer: createOfferCommand({ runtime }),
 			registry: createRegistryCommand({ runtime }),
-			add: createAddCommand({ runtime }),
+			add,
 			import: createImportCommand({ runtime }),
 			generate: createGenerateCommand({ runtime }),
 			derivative: createDerivativeCommand({ runtime }),

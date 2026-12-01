@@ -4,7 +4,6 @@
 	"license": "MIT",
 	"description": "Optional Camp runtime realizing ActorHost over a HoBo-owned actor-local journal. RivetKit is the preferred engine; node:sqlite is the local/oracle driver.",
 	"type": "module",
-	"private": true,
 	"files": [
 		"LICENSE",
 		"dist"
@@ -20,10 +19,13 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@rivetkit/rivetkit-wasm": "2.3.10",
-		"rivetkit": "2.3.10"
+		"@hobo/runtime": "workspace:*",
+		"@rivetkit/rivetkit-wasm": "3.0.0",
+		"rivetkit": "3.0.0"
 	},
 	"devDependencies": {
+		"@hobo/conformance": "workspace:*",
+		"@hobo/wit": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {
@@ -31,6 +33,6 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
-		"test": "vitest run"
+		"test": "tsc --noEmit -p tsconfig.client-tests.json && vitest run"
 	}
 }

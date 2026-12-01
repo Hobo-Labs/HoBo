@@ -1,5 +1,11 @@
 import { canonicalManifestHash, type ManifestV1 } from "@hobo/bindles";
-import type { EventInput, EventStore, PrincipalRef } from "@hobo/core";
+import { canonicalJson } from "@hobo/contracts";
+import type {
+	EventEnvelope,
+	EventInput,
+	EventStore,
+	PrincipalRef,
+} from "@hobo/core";
 import type { ActorHost, JsonObject } from "@hobo/data";
 import {
 	type Aggregate,
@@ -7,18 +13,25 @@ import {
 	defineAggregate,
 } from "@hobo/data";
 import { emit } from "@hobo/events";
-
 import {
 	deploymentPlanned,
 	deploymentPlanRejected,
 	deploymentRequested,
 	matchDecided,
 } from "../events.js";
+import type { SharedHostingBudgetAuthority } from "../hosting-transition/budget-authority.js";
+import { isJsonObject, isJsonString } from "../json.js";
+import {
+	DeploymentHistoryScopeError,
+	readDeploymentHistory,
+} from "../orchestrator/history-scope.js";
 import type {
 	DeploymentPlan,
 	MatchDecided,
 	PlanRemediation,
 } from "../plan-types.js";
+import { manifestHostingPolicy } from "../planner/hosting-budget.js";
+import type { PlanResult } from "../planner/plan.js";
 import { type PlanConfig, plan } from "../planner/plan.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
 
@@ -30,7 +43,12 @@ import type { PlannerRegistry } from "../registry/catalog.js";
 export interface DeployCommand {
 	deploymentId: string;
 	bindle: ManifestV1;
-	config?: { objective?: string; region?: string };
+	config?: {
+		objective?: string;
+		region?: string;
+		budgetId?: string;
+		unavailableProviders?: string[];
+	};
 }
 
 export interface GatewayContext {
@@ -43,6 +61,8 @@ export interface GatewayDeps {
 	store: EventStore;
 	actorHost: ActorHost;
 	registry: PlannerRegistry;
+	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
+	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 }
 
 export interface AuthzResult {
@@ -78,8 +98,6 @@ interface DeploymentState {
 	requested: boolean;
 }
 
-// The write-model aggregate behind the deployment stream: a single-writer actor
-// (ActorHost lease + fencing) whose only invariant is idempotent request-once.
 const deploymentAggregate: Aggregate<
 	DeploymentState,
 	DeployCommand & { bindleHash: string; tenant: string }
@@ -90,11 +108,16 @@ const deploymentAggregate: Aggregate<
 	name: "deployment",
 	initialState: { requested: false },
 	evolve: (state, event) =>
-		event.type === "deployment.Requested" ? { requested: true } : state,
+		event.type === "deployment.Requested"
+			? { requested: true }
+			: event.type === "deployment.Planned" ||
+					event.type === "deployment.PlanRejected"
+				? { requested: false }
+				: state,
 	decide: (state, command, emitter) => {
 		if (state.requested) {
 			throw new AggregateInvariantError(
-				`deployment ${command.deploymentId} already requested`,
+				`deployment ${command.deploymentId} already has a pending request`,
 			);
 		}
 		const requested = deploymentRequested({
@@ -103,7 +126,6 @@ const deploymentAggregate: Aggregate<
 			tenant: command.tenant,
 			config: command.config ?? {},
 		});
-		// SAFETY: DeploymentRequested payload is JSON event data.
 		emitter.emit("deployment.Requested", requested.data as JsonObject);
 	},
 });
@@ -116,6 +138,7 @@ export interface DeployResultPlanned {
 	planHash: string;
 	plan: DeploymentPlan;
 	decisions: MatchDecided[];
+	hostingReservationId?: string;
 }
 
 export interface DeployResultRejected {
@@ -145,8 +168,121 @@ export async function deploy(
 
 	const streamId = deploymentStreamId(command.deploymentId);
 	const bindleHash = canonicalManifestHash(command.bindle);
+	let prior: EventEnvelope[];
+	try {
+		prior = await readDeploymentHistory(
+			deps.store,
+			command.deploymentId,
+			context.tenant,
+		);
+	} catch (error) {
+		if (error instanceof DeploymentHistoryScopeError)
+			throw new UnauthorizedCommandError(
+				"deployment history belongs to a different tenant or deployment",
+			);
+		throw error;
+	}
+	const original = prior.find((event) => event.type === "deployment.Requested");
+	if (original && isJsonObject(original.data)) {
+		if (original.data.tenant !== context.tenant)
+			throw new UnauthorizedCommandError(
+				"deployment belongs to a different tenant",
+			);
+		if (canonicalJson(original.actor) !== canonicalJson(context.actor))
+			throw new UnauthorizedCommandError(
+				"deployment belongs to a different principal",
+			);
+	}
+	let latestIndex = -1;
+	for (const [index, event] of prior.entries())
+		if (event.type === "deployment.Requested") latestIndex = index;
+	const latest = latestIndex < 0 ? undefined : prior[latestIndex];
+	const latestCompleted =
+		latestIndex >= 0 &&
+		prior
+			.slice(latestIndex + 1)
+			.some(
+				(event) =>
+					event.type === "deployment.Planned" ||
+					event.type === "deployment.PlanRejected",
+			);
+	const sameInput =
+		latest !== undefined &&
+		isJsonObject(latest.data) &&
+		latest.data.bindleHash === bindleHash &&
+		canonicalJson(latest.data.config ?? {}) ===
+			canonicalJson(command.config ?? {});
+	if (latest !== undefined && !sameInput && !latestCompleted)
+		throw new AggregateInvariantError(
+			"deployment is pending with different input; reconcile its recorded effects before retrying admission",
+		);
+	if (
+		latest !== undefined &&
+		!sameInput &&
+		prior.some((event) => event.type === "hosting.BudgetReserved")
+	)
+		throw new AggregateInvariantError(
+			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
+		);
+	if (latest !== undefined && sameInput) {
+		const completed = prior
+			.slice(latestIndex + 1)
+			.reverse()
+			.find(
+				(event) =>
+					event.type === "deployment.Planned" ||
+					event.type === "deployment.PlanRejected",
+			);
+		if (completed && isJsonObject(completed.data)) {
+			if (completed.type === "deployment.Planned") {
+				const data = (
+					completed as EventEnvelope<{ plan: DeploymentPlan; planHash: string }>
+				).data;
+				const decisions = prior
+					.slice(latestIndex + 1)
+					.filter((event) => event.type === "match.Decided")
+					.map((event) => {
+						return event.data as MatchDecided;
+					});
+				const reservation = prior
+					.slice(latestIndex + 1)
+					.find((event) => event.type === "hosting.BudgetReserved");
+				const reservationId =
+					reservation && isJsonObject(reservation.data)
+						? reservation.data.reservationId
+						: undefined;
+				const replay: DeployResultPlanned = {
+					status: "planned",
+					streamId,
+					deploymentId: command.deploymentId,
+					seq: completed.seq,
+					plan: data.plan,
+					planHash: data.planHash,
+					decisions,
+				};
+				if (isJsonString(reservationId))
+					replay.hostingReservationId = reservationId;
+				return replay;
+			}
+			const rejected = (
+				completed as EventEnvelope<{
+					reason: string;
+					remediations: PlanRemediation[];
+				}>
+			).data;
+			return {
+				status: "rejected",
+				streamId,
+				deploymentId: command.deploymentId,
+				seq: completed.seq,
+				...rejected,
+			};
+		}
+		throw new AggregateInvariantError(
+			"deployment is pending; reconcile its recorded effects before retrying admission",
+		);
+	}
 
-	// 1. Command -> fact: append deployment.Requested under the single-writer lease.
 	const requested = await deploymentAggregate.execute(
 		{ store: deps.store, actorHost: deps.actorHost },
 		streamId,
@@ -160,17 +296,77 @@ export async function deploy(
 		},
 	);
 
-	// 2. Run the pure Planner and append its facts (choreography fan-out path).
 	const planConfig: PlanConfig = { deploymentId: command.deploymentId };
 	if (command.config?.objective !== undefined)
 		planConfig.objective = command.config.objective;
 	if (command.config?.region !== undefined)
 		planConfig.region = command.config.region;
+	if (command.config?.unavailableProviders !== undefined)
+		planConfig.unavailableProviders = command.config.unavailableProviders;
 
-	const outcome = plan(command.bindle, planConfig, deps.registry);
+	let outcome: PlanResult;
+	let hostingReservationId: string | undefined;
+	const budgetId = command.config?.budgetId;
+	if (budgetId !== undefined) {
+		const authority = deps.hostingBudgetAuthority;
+		if (!authority?.resolve || authority.persistence !== "durable-cas") {
+			outcome = admissionRejected(
+				command.deploymentId,
+				"budget.authority-required",
+				"budget-aware deployment requires a durable shared authority with trusted quote resolution",
+			);
+		} else {
+			const input = await authority.resolve({
+				budgetId,
+				tenantId: context.tenant,
+				bindle: command.bindle,
+				objective:
+					planConfig.objective ??
+					manifestHostingPolicy(command.bindle).budgetPolicy?.objective ??
+					"min-cost",
+			});
+			if (
+				input.budget.budgetId !== budgetId ||
+				input.budget.tenantId !== context.tenant
+			)
+				outcome = admissionRejected(
+					command.deploymentId,
+					"budget.scope-mismatch",
+					"resolved budget belongs to a different requested scope or tenant",
+				);
+			else {
+				planConfig.hostingBudget = input;
+				outcome = plan(command.bindle, planConfig, deps.registry);
+				if (outcome.ok && outcome.hostingCommitment) {
+					const reservationId = `hosting:${context.tenant}:${command.deploymentId}`;
+					const reserved = await authority.reserve({
+						reservationId,
+						planHash: outcome.planHash,
+						commitment: outcome.hostingCommitment,
+					});
+					if (!reserved.ok)
+						outcome = admissionRejected(
+							command.deploymentId,
+							"budget.reservation-denied",
+							reserved.reason,
+						);
+					else hostingReservationId = reserved.reservationId;
+				}
+			}
+		}
+	} else outcome = plan(command.bindle, planConfig, deps.registry);
 
 	const facts: EventInput[] = [];
 	if (outcome.ok) {
+		if (hostingReservationId && outcome.hostingCommitment)
+			facts.push({
+				type: "hosting.BudgetReserved",
+				data: {
+					deploymentId: command.deploymentId,
+					reservationId: hostingReservationId,
+					commitment: outcome.hostingCommitment,
+				},
+			});
 		for (const decision of outcome.decisions)
 			facts.push(matchDecided(decision));
 		facts.push(
@@ -204,7 +400,7 @@ export async function deploy(
 	});
 
 	if (outcome.ok) {
-		return {
+		const result: DeployResultPlanned = {
 			status: "planned",
 			streamId,
 			deploymentId: command.deploymentId,
@@ -213,6 +409,9 @@ export async function deploy(
 			plan: outcome.plan,
 			decisions: outcome.decisions,
 		};
+		if (hostingReservationId)
+			result.hostingReservationId = hostingReservationId;
+		return result;
 	}
 	return {
 		status: "rejected",
@@ -221,5 +420,27 @@ export async function deploy(
 		seq: emitted.seq,
 		reason: outcome.reason,
 		remediations: outcome.remediations,
+	};
+}
+
+function admissionRejected(
+	deploymentId: string,
+	code: string,
+	reason: string,
+): PlanResult {
+	return {
+		ok: false,
+		deploymentId,
+		reason,
+		remediations: [
+			{
+				resource: "*",
+				code,
+				requiredPort: "*",
+				requiredFeatures: [],
+				missing: [],
+				remediation: reason,
+			},
+		],
 	};
 }

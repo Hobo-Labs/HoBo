@@ -3,6 +3,7 @@ import { describe, it } from "vitest";
 
 import {
 	applyScopeToManifest,
+	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
 	mapPackageName,
 } from "../ci/npm-publish-scope.mts";
@@ -22,20 +23,61 @@ describe("npm-publish-scope", () => {
 		assert.equal(staged.name, "@hobo-labs/pricing");
 	});
 
-	it("pins mapped workspace deps to the release semver for npm pack", () => {
+	it("names the source repository npm checks a provenance bundle against", () => {
+		const map = loadNpmScopeMap();
+		const staged = applyScopeToManifest({ name: "@hobo/core" }, map);
+		assert.deepEqual(staged.repository, {
+			type: "git",
+			url: "git+https://github.com/Hobo-Labs/HoBo.git",
+		});
+		assert.throws(
+			() =>
+				assertNpmScopeMapAllowlist({
+					...map,
+					repository: "https://example.com/x",
+				}),
+			/repository must be/,
+		);
+	});
+
+	it("preserves workspace import names using npm aliases", () => {
 		const map = loadNpmScopeMap();
 		const staged = applyScopeToManifest(
 			{
 				name: "@hobo/cli",
-				dependencies: {
-					"@hobo/core": "workspace:*",
-					"@hobo/cloud": "workspace:*",
-				},
+				dependencies: { "@hobo/core": "workspace:*", lodash: "^4.0.0" },
+				peerDependencies: { "@hobo/policy": "workspace:*" },
 			},
 			map,
 			{ version: "0.0.0-alpha.1" },
 		);
-		assert.equal(staged.dependencies?.["@hobo-labs/core"], "0.0.0-alpha.1");
-		assert.equal(staged.dependencies?.["@hobo/cloud"], undefined);
+		assert.equal(
+			staged.dependencies?.["@hobo/core"],
+			"npm:@hobo-labs/core@0.0.0-alpha.1",
+		);
+		assert.equal(staged.dependencies?.lodash, "^4.0.0");
+		assert.equal(
+			staged.peerDependencies?.["@hobo/policy"],
+			"npm:@hobo-labs/policy@0.0.0-alpha.1",
+		);
+	});
+
+	it("rejects unmapped workspace runtime dependencies", () => {
+		const map = loadNpmScopeMap();
+		for (const section of [
+			"dependencies",
+			"peerDependencies",
+			"optionalDependencies",
+		] as const) {
+			assert.throws(
+				() =>
+					applyScopeToManifest(
+						{ name: "@hobo/cli", [section]: { "@hobo/camps": "workspace:*" } },
+						map,
+						{ version: "0.0.0-alpha.1" },
+					),
+				/runtime workspace dependency @hobo\/camps has no public package mapping/,
+			);
+		}
 	});
 });

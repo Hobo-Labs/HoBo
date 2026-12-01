@@ -1,5 +1,7 @@
 import { fromJsonString } from "@bufbuild/protobuf";
+import { compareFinancialTime, validFinancialTime } from "@hobo/broker";
 import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
+import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
 import {
 	validateSandboxAllowance,
 	validateSandboxPricing,
@@ -15,22 +17,27 @@ export function parseConfiguration(json: string): Configuration {
 			throw new Error("invalid or duplicate account");
 		accountIds.add(account.id);
 		micros(account.budgetMicros, account.spentMicros);
+		const common = ciBudgetPolicy(account);
+		const objective = ciRoutingObjective(account.routingStrategy);
+		if (
+			common &&
+			(!common.workloads.includes("ci") ||
+				(account.routingStrategy && objective !== common.objective))
+		)
+			throw new Error("common budget policy does not match CI routing");
 		const signalKeys = Object.keys(account.routingSignalCycles);
 		if (
 			signalKeys.length !== Object.keys(account.routingSignalCrossed).length ||
 			signalKeys.some(
 				(key) =>
 					!key.startsWith("broker:") ||
-					key.length > 300 ||
+					key.length > (key.startsWith("broker:v2:") ? 12000 : 300) ||
 					!Object.hasOwn(account.routingSignalCrossed, key) ||
 					(account.routingSignalCycles[key] ?? 0) < 1,
 			)
 		)
 			throw new Error("invalid routing signal state");
-		if (
-			account.usageObservedAt &&
-			!Number.isFinite(Date.parse(account.usageObservedAt))
-		)
+		if (account.usageObservedAt && !validFinancialTime(account.usageObservedAt))
 			throw new Error("invalid account usage snapshot");
 		if (
 			!Number.isInteger(account.maxRuntimeMinutes) ||
@@ -64,9 +71,13 @@ export function parseConfiguration(json: string): Configuration {
 				(offer.provider === "cloudflare" && offer.backend !== "cf") ||
 				(offer.provider === "vercel" && offer.backend !== "sandbox") ||
 				(offer.backend === "sandbox" && offer.provider !== "vercel") ||
-				((offer.provider === "kubernetes" ||
-					offer.provider === "hobo-box-worker") &&
+				(offer.provider === "agent37" && offer.backend !== "gh-actions") ||
+				(offer.provider === "hobo-box-worker" &&
 					offer.backend !== "isolated-container") ||
+				(offer.provider === "kubernetes" &&
+					offer.backend !== "isolated-container" &&
+					(offer.backend !== "gh-actions" ||
+						offer.runsOn === "hobo-isolated-worker")) ||
 				(offer.backend === "isolated-container" &&
 					offer.provider !== "kubernetes" &&
 					offer.provider !== "hobo-box-worker")
@@ -87,6 +98,7 @@ export function parseConfiguration(json: string): Configuration {
 					"cloudflare",
 					"vercel",
 					"azure-devops",
+					"agent37",
 				].includes(offer.provider)
 			)
 				throw new Error("unsupported provider");
@@ -150,9 +162,9 @@ export function parseConfiguration(json: string): Configuration {
 			if (
 				offer.concurrency < 1 ||
 				offer.concurrency > 1000 ||
-				!Number.isFinite(Date.parse(offer.observedAt)) ||
-				!Number.isFinite(Date.parse(offer.validUntil)) ||
-				Date.parse(offer.validUntil) <= Date.parse(offer.observedAt)
+				!validFinancialTime(offer.observedAt) ||
+				!validFinancialTime(offer.validUntil) ||
+				compareFinancialTime(offer.validUntil, offer.observedAt) <= 0
 			)
 				throw new Error("invalid offer evidence");
 			if (

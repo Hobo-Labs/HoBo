@@ -7,9 +7,12 @@ Capability Manifest.
 ## Scope (in)
 
 - Initial capability ports: **compute / web-service** (Workers), **kv** (KV),
-  **objectStore** (R2)
+  **objectStore** (R2), **queue** (Queues: at-least-once delivery to a
+  consumer Worker, with delays), **schedule** (Cron Triggers: a cron expression
+  on the Worker it runs, nothing provisioned beside it)
 - Equivalence-class mappings per port (`cloudflare:workers-script`,
-  `cloudflare:kv-namespace`, `cloudflare:r2-bucket`)
+  `cloudflare:kv-namespace`, `cloudflare:r2-bucket`, `cloudflare:queue`,
+  `cloudflare:cron-trigger`)
 - `CLOUDFLARE_TRAFFIC_ROUTING_PROFILE` — declared TrafficRouting offerings
   (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching
 - `createCloudflareProvider()` implementing the `CloudProvider` contract:
@@ -17,8 +20,20 @@ Capability Manifest.
   `client(port, outputs)`
 - `realize(plan)` emits a Pulumi `IacProgram` (the exact shape
   `@hobo/iac-pulumi.validateIacProgram()` accepts) plus an optional `BuildSpec`
+- The direct Cron Triggers resolver can observe existing schedules, but refuses
+  additions and removals: Cloudflare's update replaces the Worker's whole
+  schedule list, and this resolver has no verified concurrency fence or
+  ownership evidence for individual triggers.
 - Typed `cloudflare.with.worker/r2/kv` option builders
 - Published Capability Manifest (`capabilities.json`, `auth.json`, `cost.json`)
+- `createR2ObjectClient()` — conditional R2 object reads and writes against the
+  direct account origin. A write R2 acknowledges with 200 is reported as
+  applied even when the response carries no strong ETag; it then returns no
+  `etag`, and the caller re-reads before its next conditional write.
+- `createD1ImmutableJournalReplica()` — a bounded, primary-only D1 voter for
+  HoBo's immutable journal. The voter conditionally appends its assignment log
+  and atomically checks the generation seal when inserting a document, so a
+  delayed write cannot add a new document after that seal.
 
 ## Scope (out)
 
@@ -26,7 +41,14 @@ Capability Manifest.
   emits programs, it does not apply them (temporary Environment Stations are
   the exception below)
 - The Planner (S2-02) and Yard (S2-01)
-- D1, Queues, DNS, Hyperdrive
+- General D1 provisioning, Queues, DNS, Hyperdrive
+
+The D1 voter operates on a separately enrolled Cloudflare-owned database. Its
+host must prove the account, primary endpoint, fresh incarnation and
+anti-rollback state, and fund each bounded provider request through the Broker.
+The voter does not create a database, establish an independent failure domain,
+or fence effects in another provider. An ambiguous request retains its
+financial hold until independently authenticated terminal evidence is available.
 
 ## Temporary Environment Stations (in scope)
 
@@ -120,7 +142,7 @@ Store**, **Cron Triggers**, and custom domains. Cron Triggers matter for
 capability honesty: no temporary-account product claims
 `service.scheduled/v1`.
 
-### What is *not* verified
+### Documentation and native acceptance evidence
 
 | Verified 2026-08-08 | Not verified |
 |---|---|
@@ -130,11 +152,13 @@ capability honesty: no temporary-account product claims
 | Terms of Service and Privacy Policy must be accepted in the product | |
 | REST provisioning exists ([changelog, 2026-07-14](https://developers.cloudflare.com/changelog/post/2026-07-14-temporary-accounts-api/)) | |
 
-The unverified half is contained rather than assumed: `parsePreviewAccountResponse()`
-and `parsePreviewChallengeResponse()` accept only the exact shapes above, with
-bounded lengths, and refuse anything else with `PROVIDER_CONTRACT_CHANGED`. A
-wrong guess is therefore a typed refusal at the boundary, not a half-parsed
-account — and correcting it is a change to two parsers and their fixtures.
+The table records the original documentation review. Anonymous native acceptance
+on **2026-10-30** subsequently exercised the preview challenge and provisioning
+wire contract, then the generic Worker resolver's upload, source readback,
+Workers.dev activation, HTTP response and deletion. That acceptance covers this
+Worker path, not every temporary-account resource. `parsePreviewAccountResponse()`
+and `parsePreviewChallengeResponse()` still require their bounded exact shapes
+and refuse drift with `PROVIDER_CONTRACT_CHANGED`.
 
 ### Product definitions
 
@@ -227,8 +251,6 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   pact (manifest publish + hello-bindle realize)
 - `contracts/provider-cloudflare-realize-emission.pact.json` —
   RealizeEmissionBoundary pact (ResourcePlan → IacProgram)
-- `ADR.md` — parse-don't-validate + realize-emission / event-architecture
-  evidence
 
 ## Validation
 
@@ -274,7 +296,7 @@ const outcome = await registry.get("cloudflare.r2/v1")?.reconcile(
   {
     ref: { slot: "bucket", productId: "cloudflare.r2/v1", logicalId: "app-uploads" },
     desired: {},
-    credentialRef: "env://CLOUDFLARE_API_TOKEN",
+    credentialRef: "owner://CLOUDFLARE_API_TOKEN",
   },
   transport,
 );
@@ -298,7 +320,7 @@ diagnostic and left for a human.
 
 ### Credentials are locators
 
-`credentialRef` is a locator (`env://CLOUDFLARE_API_TOKEN`,
+`credentialRef` is a locator (`owner://CLOUDFLARE_API_TOKEN`,
 `secret://camp/cf-token`), and the resolver refuses anything that looks like the
 material itself (`RESOLVER_CREDENTIAL_NOT_A_REF`) — a raw token in a request
 record is a token in the event log. A blank or unresolvable ref is
@@ -323,8 +345,10 @@ capability requirement:
 | `service` | `cloudflare.workers/v1` |
 | `web` | `cloudflare.pages/v1`, `cloudflare.workers/v1` |
 
-`web` carrying two entries is not an unresolved ambiguity to tidy away; it is
-the accurate statement that Cloudflare can serve a web capability either way.
+The HTTP Worker entry explicitly sets `workersDev: true`. A generic `workers()`
+binding leaves exposure unchanged, so allocating a queue consumer does not
+silently publish it. The compute manifest names `cloudflare.workers/v1` directly
+so selection reaches the executable Worker resolver.
 
 Every row is built from the `src/slots.ts` factories, never hand-written, so the
 catalog cannot drift from the product ids the resolvers key on.
@@ -368,11 +392,13 @@ resolvers are the effectful edge of that flow, not its owner.
 
 ## HONEST SCOPE — direct API path
 
-- **Live deploys are unproven here.** The resolvers are exercised against an
-  *injected fake* transport in `test/resolvers.test.ts`. A live deploy
-  additionally needs real credentials, real network egress, and a real
-  Cloudflare account — none of which a unit test supplies. A green test run is
-  evidence about request composition and convergence logic, not about Cloudflare.
+- **Native Worker acceptance is scoped.** On 2026-10-30 the actual generic
+  registry and bounded HTTPS transport created one anonymous Worker, read its
+  exact uploaded source from the native multipart response, observed its
+  enabled Workers.dev binding and account subdomain, and received HTTP 200
+  with the expected body. Generic delete followed by an independent native
+  read confirmed absence. Other products remain covered by offline contracts;
+  this Worker result does not establish their live behavior or final billing.
 - **The guard cannot prove what the host's transport does.** It constrains the
   request this package composes and the response it accepts. Whether the
   injected transport actually honours `timeoutMs`, refuses to follow a 302
@@ -393,14 +419,37 @@ resolvers are the effectful edge of that flow, not its owner.
 | `cloudflare.r2/v1` | `GET`/`POST`/`DELETE` `/accounts/{id}/r2/buckets[/{name}]`, `cf-r2-jurisdiction` header, `locationHint`, `storageClass` | public/managed domains (`publicBucket` is reported as a diagnostic, not applied), CORS rules, lifecycle rules, event notifications, sippy, the S3 data plane |
 | `cloudflare.d1/v1` | `GET ?name=`, `POST`, `PATCH` (read replication), `DELETE` on `/accounts/{id}/d1/database` | query execution, imports/exports, time-travel restore, per-database Worker bindings |
 | `cloudflare.kv/v1` | paged `GET`, `POST`, `DELETE` on `/accounts/{id}/storage/kv/namespaces` | key read/write/list (`ttlSeconds` is per write and is reported as a diagnostic), bulk operations, namespace rename |
+| `cloudflare.cron-triggers/v1` | `GET`/`PUT` `/accounts/{id}/workers/scripts/{script}/schedules`: adds the schedule's `cron` (its `desired.cron`, from the Bindle's cadence trait) to the Worker it runs (`desired.target`, its one dependency), keeping the script's other triggers; delete removes only that cron | a Worker that does not exist yet (refused: deploy it first), a schedule on anything but a Worker |
 | `cloudflare.queues/v1` | paged `GET`, `POST`, `PUT` (queue `settings`), `DELETE` on `/accounts/{id}/queues` | consumers (`maxBatchSize` / `maxRetries` are consumer-scoped and reported as diagnostics), producers, dead-letter wiring, message push/pull |
-| `cloudflare.workers/v1` | `GET /accounts/{id}/workers/scripts/{name}/settings`, `PUT` module upload (`multipart/form-data`), `DELETE` | routes, custom domains, `workers.dev` subdomains, cron triggers, secrets, tail/logs, versions and gradual deployments, Durable Object migrations |
+| `cloudflare.workers/v1` | Native settings and single-module source `GET`, `PUT` module upload (`multipart/form-data`), explicit Workers.dev `GET`/`POST`, observed account subdomain, `DELETE` | routes, custom domains, secret provisioning (cron triggers: `cloudflare.cron-triggers/v1`), tail/logs, versions and gradual deployments, Durable Object migrations, multi-module source proof |
 | `cloudflare.pages/v1` | `GET`, `POST`, `PATCH` (production branch), `DELETE` on `/accounts/{id}/pages/projects[/{name}]` | deployments (upload, rollback, retry), custom domains, build config beyond the production branch, Pages Functions |
 
-Two behaviours worth stating plainly rather than discovering: the Workers
-resolver **re-uploads on every reconcile** when `desired.script` is present,
-because the settings endpoint returns no script content to diff against (the
-result is still exactly one script with the requested source, reported as
-`update`); and paged lookups refuse rather than half-read if a listing has not
-terminated within 25 pages, because a truncated list cannot rule out an existing
-resource and creating one anyway would risk a duplicate.
+Workers compare the actual native source digest and requested settings before
+uploading. An unchanged Worker is adopted or reported as a noop. Source proof
+preserves UTF-8 bytes, including BOM and line endings; malformed multipart,
+unexpected modules and artifacts exceeding the bounded readback contract fail
+closed. A settings response without source cannot establish readiness. Missing
+pinned Workers require a new approved allocation identity. Paged lookups refuse
+when a listing has not terminated within 25 pages, because a truncated list
+cannot rule out an existing resource.
+
+### Anonymous acceptance and production observations
+
+The temporary-account transport enforces a total request deadline and streaming
+response-byte bound. Its FormData encoding preserves the native worker upload
+contract. A workers.dev endpoint is returned only after positive activation and
+the provider's observed subdomain; the SDK no longer fabricates a hostname when
+activation or subdomain observation is missing. Resource resolvers wrap the
+injected HTTP transport in the provider guard, rather than relying on callers to
+guard it. Placeholder zero prices carry `pricingStatus: "unknown"` and cannot
+serve as verified free hosting quotes.
+
+`deleteWorkerScript({accountId, apiToken, scriptName})` issues the scoped native
+DELETE and independently reads the script settings; authentication failures are
+not absence. The generic resolver was separately exercised through its actual
+registry: the Worker returned HTTP 200 and independent native GET confirmed 404
+after deletion at **2026-10-30T01:04:30Z**. The repeatable manual lane is
+[`hosting-anonymous-acceptance.mts`](../../../scripts/manual/hosting-anonymous-acceptance.mts),
+which persists no-replay intent and private account custody before Worker
+creation. The temporary account's eventual cleanup and final billing remain
+unconfirmed; a local TTL does not prove either.

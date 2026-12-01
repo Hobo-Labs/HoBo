@@ -38,24 +38,74 @@ describe("lakebed anonymous temporary station", () => {
 	it("parses lakebed deploy JSON and URL output", () => {
 		expect(
 			parseLakebedDeployOutput(
-				'{"deployId":"d1","url":"https://d1.lakebed.app","claimUrl":"https://lakebed.dev/claim/d1"}\n',
+				'{"deployId":"d1","url":"https://d1.lakebed.app","claimUrl":"https://lakebed.dev/claim/d1","expiresAt":"2030-01-01T00:00:00.000Z"}\n',
 			),
 		).toEqual({
 			deployId: "d1",
 			stationUrl: "https://d1.lakebed.app",
 			claimUrl: "https://lakebed.dev/claim/d1",
+			expiresAt: "2030-01-01T00:00:00.000Z",
 		});
-		const fromUrl = parseLakebedDeployOutput(
-			"Deployed: https://anon42.lakebed.app/\n",
+		expect(() =>
+			parseLakebedDeployOutput("Deployed: https://anon42.lakebed.app/\n"),
+		).toThrow("provider-issued claim URL");
+	});
+
+	it("reads current CLI pretty JSON without confusing the API and application URLs", () => {
+		const parsed = parseLakebedDeployOutput(
+			JSON.stringify(
+				{
+					api: "https://api.lakebed.dev",
+					deployId: "dep_actual",
+					expiresAt: "2030-01-01T00:00:00.000Z",
+					url: "https://actual.lakebed.app",
+					claimUrl:
+						"https://api.lakebed.dev/claim/dep_actual/provider-issued-token",
+				},
+				null,
+				2,
+			),
 		);
-		expect(fromUrl.stationUrl).toBe("https://anon42.lakebed.app/");
-		expect(fromUrl.claimUrl).toContain("claim");
+		expect(parsed.stationUrl).toBe("https://actual.lakebed.app");
+		expect(parsed.claimUrl).toBe(
+			"https://api.lakebed.dev/claim/dep_actual/provider-issued-token",
+		);
+	});
+
+	it("accepts the dashboard claim host the pinned CLI issues", () => {
+		const parsed = parseLakebedDeployOutput(
+			JSON.stringify(
+				{
+					claimed: false,
+					access: "public",
+					claimUrl:
+						"https://dashboard.lakebed.dev/claim/dep_ht-8BZx4oMgIG0gw/provider-issued-token",
+					deployId: "dep_ht-8BZx4oMgIG0gw",
+					expiresAt: "2026-12-08T11:20:13.025Z",
+					inspect: {
+						logs: "https://clear-river-43dd126238.lakebed.app/__lakebed/logs",
+					},
+					inspectPolicy: "private",
+					updatedAt: "2026-12-01T11:20:13.025Z",
+					url: "https://clear-river-43dd126238.lakebed.app",
+				},
+				null,
+				2,
+			),
+		);
+		expect(parsed).toEqual({
+			deployId: "dep_ht-8BZx4oMgIG0gw",
+			stationUrl: "https://clear-river-43dd126238.lakebed.app",
+			claimUrl:
+				"https://dashboard.lakebed.dev/claim/dep_ht-8BZx4oMgIG0gw/provider-issued-token",
+			expiresAt: "2026-12-08T11:20:13.025Z",
+		});
 	});
 
 	it("rejects URLs that are not owned Lakebed endpoints", () => {
 		expect(() =>
 			parseLakebedDeployOutput(
-				'{"deployId":"d1","url":"https://attacker.example","claimUrl":"https://lakebed.dev/claim/d1"}',
+				'{"deployId":"d1","url":"https://attacker.example","claimUrl":"https://lakebed.dev/claim/d1","expiresAt":"2030-01-01T00:00:00.000Z"}',
 			),
 		).toThrow("unexpected host");
 	});
@@ -67,6 +117,7 @@ describe("lakebed anonymous temporary station", () => {
 					deployId: `dep-${stationId}`,
 					stationUrl: `https://${stationId}.lakebed.app`,
 					claimUrl: `https://lakebed.dev/claim/dep-${stationId}`,
+					expiresAt: "2030-01-01T00:00:00.000Z",
 				};
 			},
 		};

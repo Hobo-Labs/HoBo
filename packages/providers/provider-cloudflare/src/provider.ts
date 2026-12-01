@@ -24,12 +24,12 @@ import type {
 
 export const DEFAULT_COLOS = ["WNAM", "ENAM", "WEUR"];
 
-// Marginal-cost facts per equivalence class, aligned with the published
-// cost.json bundle in manifest.ts.
 const COST_FACTS = {
 	"web/service": { sku: "cloudflare.workers.request", unit: "request" },
 	kv: { sku: "cloudflare.kv.read", unit: "operation" },
 	objectStore: { sku: "cloudflare.r2.storage.gb-month", unit: "GB-month" },
+	queue: { sku: "cloudflare.queues.operation", unit: "operation" },
+	schedule: { sku: "cloudflare.workers.cron-trigger", unit: "invocation" },
 } as const;
 
 function makeCapability(classKey: InitialCapabilityPort): Capability {
@@ -57,7 +57,8 @@ function makeCapability(classKey: InitialCapabilityPort): Capability {
 				sku: facts.sku,
 				unit: facts.unit,
 				marginalPrice: "0.0000",
-				freeTier: { unit: facts.unit, included: 100_000, reset: "monthly" },
+				pricingStatus: "unknown",
+				freeTier: { unit: facts.unit, included: 0, reset: "unknown" },
 			};
 		},
 	};
@@ -71,6 +72,10 @@ function classForPort(port: string): InitialCapabilityPort | undefined {
 			return "kv";
 		case "objectStore":
 			return "objectStore";
+		case "queue":
+			return "queue";
+		case "schedule":
+			return "schedule";
 		default:
 			return undefined;
 	}

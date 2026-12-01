@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createComposedHoboCli } from "../src/cli.js";
 import { createDoctorCommand } from "../src/doctor-command.js";
 
 // A minimal CommandRunInput: `doctor` only reads `emitProgress`, so the rest is
@@ -17,7 +21,30 @@ function runInput(emit: (m: string) => void) {
 	};
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("createDoctorCommand", () => {
+	it("does not report ambient provider tokens as usable deployment credentials", async () => {
+		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-ambient-"));
+		try {
+			vi.stubEnv("HOBO_HOME", home);
+			vi.stubEnv("HOBO_CREDENTIALS", undefined);
+			vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
+			vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
+			vi.stubEnv("VERCEL_TOKEN", "ambient-test-token");
+			const result = await createDoctorCommand().run(runInput(() => {}));
+			expect(result).toMatchObject({
+				status: "in-memory",
+				data: { backend: "in-memory", live: false },
+			});
+			expect(result.remediation).toContain(
+				"Configure an approved Vercel credential source; plain VERCEL_TOKEN in the process environment is ignored.",
+			);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	it("reports a live Cloudflare target", async () => {
 		const progress: string[] = [];
 		const command = createDoctorCommand({
@@ -33,14 +60,6 @@ describe("createDoctorCommand", () => {
 			command: "doctor",
 			backend: "cloudflare",
 			live: true,
-			codeHarness: {
-				present: true,
-				adr: "ADR-0139",
-				monetizationDefault: "on",
-				distributedDefault: "on",
-				binary: "hobo-code",
-				defaultVerb: "dispatch",
-			},
 			identityMigration: {
 				continuousDefault: true,
 				bindleConfigRequired: false,
@@ -90,8 +109,8 @@ describe("createDoctorCommand", () => {
 		expect(result.code).toBe("HOBO_DEPLOY_MOCKED");
 		expect(result.remediation).toEqual(
 			expect.arrayContaining([
-				"Set VERCEL_TOKEN to deploy for real via vercel.",
-				"Set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID to deploy for real via cloudflare.",
+				"Configure an approved Vercel credential source; plain VERCEL_TOKEN in the process environment is ignored.",
+				"Configure an approved Cloudflare credential source; plain CLOUDFLARE_API_TOKEN in the process environment is ignored. Set CLOUDFLARE_ACCOUNT_ID for cloudflare.",
 			]),
 		);
 		expect(result.data).toMatchObject({
@@ -106,6 +125,34 @@ describe("createDoctorCommand", () => {
 				identityContinuous: { bindleConfigRequired: false, handsOff: true },
 			},
 		});
+	});
+
+	it("reports no code-harness section, since hobo-code is not part of main", async () => {
+		// `toMatchObject` above ignores extra keys, so it cannot see a
+		// section coming back. Assert the key is absent outright.
+		const result = await createDoctorCommand({ env: {} }).run(
+			runInput(() => {}),
+		);
+
+		expect(result.data).not.toHaveProperty("codeHarness");
+		for (const line of result.remediation ?? []) {
+			expect(line).not.toMatch(/hobo-code|code harness/iu);
+		}
+	});
+
+	it("prints no codeHarness key from `hobo doctor --json`", async () => {
+		const cwd = mkdtempSync(join(tmpdir(), "hobo-doctor-json-"));
+		try {
+			const result = await createComposedHoboCli().run(["doctor", "--json"], {
+				cwd,
+			});
+			const envelope: { readonly data?: object } = JSON.parse(result.stdout);
+
+			expect(envelope.data).toBeDefined();
+			expect(envelope.data).not.toHaveProperty("codeHarness");
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
 	});
 
 	it("names the single missing Cloudflare var when only one of the pair is set", async () => {

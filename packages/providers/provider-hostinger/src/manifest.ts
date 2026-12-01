@@ -22,7 +22,6 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-// public-contract: the provider id every published document carries.
 export const HOSTINGER_PROVIDER_ID = "@hobo/provider-hostinger";
 
 // Hostinger's data-centre slugs (Phoenix, Boston, Amsterdam, London, São
@@ -149,6 +148,7 @@ export function publishCapabilityManifest(
 			const fact = COST_FACTS[port];
 			return {
 				port: mapping.port,
+				pricingStatus: Number(fact.marginalPrice) > 0 ? "estimate" : "unknown",
 				sku: fact.sku,
 				unit: fact.unit,
 				marginalPrice: fact.marginalPrice,

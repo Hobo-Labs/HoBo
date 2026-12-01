@@ -32,7 +32,6 @@ import {
 
 // public-contract: env var carrying the Cloudflare API token (presence-only gate).
 export const CLOUDFLARE_API_TOKEN_ENV = "CLOUDFLARE_API_TOKEN";
-// public-contract: env var carrying the Cloudflare account id (presence-only gate).
 export const CLOUDFLARE_ACCOUNT_ID_ENV = "CLOUDFLARE_ACCOUNT_ID";
 //   GET https://api.cloudflare.com/client/v4/user/tokens/verify
 //   Authorization: Bearer <token>
@@ -40,21 +39,11 @@ export const CLOUDFLARE_ACCOUNT_ID_ENV = "CLOUDFLARE_ACCOUNT_ID";
 // public-contract: token verify endpoint driven through the injected fetch.
 export const CLOUDFLARE_TOKEN_VERIFY_URL =
 	"https://api.cloudflare.com/client/v4/user/tokens/verify";
-// Binds a private resource to its deployed public endpoint via bindleEnv key
-// `HOBO_CLOUD_NATIVE_ENDPOINT_<RESOURCE>` where <RESOURCE> is the resource
-// name uppercased with non-alphanumerics as `_`.
-// public-contract: bindleEnv key prefix consumers set to bind endpoints.
 export const CLOUDFLARE_ENDPOINT_BINDLE_ENV_PREFIX =
 	"HOBO_CLOUD_NATIVE_ENDPOINT_";
-// Returned (HTTP 501) by a remote handler with no bound public endpoint yet.
-// public-contract: machine-readable unbound-handler error code.
 export const CLOUDFLARE_REMOTE_HANDLER_UNBOUND =
 	"cloudflare-remote-handler-unbound";
 
-/**
- * Typed failure for the Cloudflare cloud-native provider. Always carries
- * remediation text so callers can act without reverse-engineering the API.
- */
 export class CloudflareCloudNativeError extends Error {
 	readonly remediation: string;
 
@@ -66,11 +55,9 @@ export class CloudflareCloudNativeError extends Error {
 }
 
 export interface CloudflareCloudNativeProviderOptions {
-	/** Cloudflare account id; absence gates the provider closed. */
 	readonly accountId?: string | undefined;
 	/** Cloudflare API token; absence gates the provider closed. */
 	readonly apiToken?: string | undefined;
-	/** Transport. Defaults to the global fetch; injected in tests. */
 	readonly fetchImpl?: typeof fetch | undefined;
 }
 
@@ -82,15 +69,14 @@ export interface CloudflareCloudNativeProviderOptions {
 function parseTokenVerifyPayload(payload: JsonValue): string {
 	const remediation =
 		`Re-check the token at ${CLOUDFLARE_TOKEN_VERIFY_URL} (dash.cloudflare.com → ` +
-		"My Profile → API Tokens) and supply an active token via " +
-		`${CLOUDFLARE_API_TOKEN_ENV}.`;
+		"My Profile → API Tokens) and keep an active token in the owner's store as " +
+		`owner://${CLOUDFLARE_API_TOKEN_ENV}.`;
 	if (!isJsonObject(payload) || payload === null) {
 		throw new CloudflareCloudNativeError(
 			"cloudflare token verify returned a malformed payload (not an object)",
 			remediation,
 		);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const record = payload as JsonObject;
 	if (record.success !== true) {
 		throw new CloudflareCloudNativeError(
@@ -105,7 +91,6 @@ function parseTokenVerifyPayload(payload: JsonValue): string {
 			remediation,
 		);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const status = (result as JsonObject).status;
 	if (!isJsonString(status)) {
 		throw new CloudflareCloudNativeError(
@@ -128,7 +113,6 @@ function endpointBindleKey(resourceName: string): string {
 		.replace(/[^A-Z0-9]+/g, "_")}`;
 }
 
-/** Parse-don't-validate the bound endpoint: must be an http(s) URL. */
 function parseEndpoint(resourceName: string, key: string, value: string): URL {
 	let url: URL;
 	try {
@@ -151,17 +135,42 @@ function parseEndpoint(resourceName: string, key: string, value: string): URL {
 function proxyHandler(endpoint: URL, fetchImpl: typeof fetch): FetchHandler {
 	return async (request: Request): Promise<Response> => {
 		const incoming = new URL(request.url);
-		// The remote endpoint is the origin; the incoming path + query carry over.
-		const target = new URL(incoming.pathname + incoming.search, endpoint);
+		const target = new URL(endpoint);
+		target.pathname = incoming.pathname;
+		target.search = incoming.search;
+		target.hash = "";
 		const init: RequestInit = {
 			method: request.method,
 			headers: request.headers,
+			redirect: "manual",
 		};
 		if (request.method !== "GET" && request.method !== "HEAD") {
 			init.body = await request.arrayBuffer();
 		}
 		const upstream = await fetchImpl(target, init);
-		// Relay status + headers + body verbatim — the proxy adds nothing.
+		const location = upstream.headers.get("location");
+		if (
+			upstream.status >= 300 &&
+			upstream.status < 400 &&
+			upstream.status !== 304 &&
+			location !== null
+		) {
+			let bound = false;
+			try {
+				bound = new URL(location, target).origin === target.origin;
+			} catch {
+				bound = false;
+			}
+			if (!bound) {
+				await upstream.body?.cancel().catch(() => undefined);
+				return new Response(
+					"Cloudflare remote endpoint redirected outside its configured origin",
+					{
+						status: 502,
+					},
+				);
+			}
+		}
 		return new Response(upstream.body, {
 			status: upstream.status,
 			statusText: upstream.statusText,
@@ -226,7 +235,7 @@ export function createCloudflareCloudNativeProvider(
 			if (!response.ok) {
 				throw new CloudflareCloudNativeError(
 					`cloudflare token verify failed (HTTP ${response.status})`,
-					`Check that ${CLOUDFLARE_API_TOKEN_ENV} is a valid API token with ` +
+					`Check that owner://${CLOUDFLARE_API_TOKEN_ENV} is a valid API token with ` +
 						"Workers permissions (dash.cloudflare.com → My Profile → API Tokens).",
 				);
 			}

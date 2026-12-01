@@ -1,20 +1,31 @@
-/**
- * Test files that change process-wide state: environment variables, a global
- * such as `fetch`, the working directory, or a vitest mock or spy. They keep
- * vitest's per-file module isolation. Every other hobo test file shares its
- * worker's module graph, so the CLI is composed once per worker instead of
- * once per file (about 105 s of import time across the suite).
- *
- * `test/isolated-test-files.test.ts` fails when a file starts changing that
- * state without being listed here, or stays listed after it stops.
- */
 export const ISOLATED_TEST_FILES = [
 	"test/auth-md-https.test.ts",
-	"test/bare-metal-mesh.test.ts",
+	"test/bare-metal-router.test.ts",
 	"test/bare-metal-yard.test.ts",
+	"test/cd-listener.test.ts",
+	"test/ci-relay-delivery.test.ts",
+	"test/ci-relay-deploy.test.ts",
+	"test/ci-relay-prebuilt.test.ts",
+	"test/ci-relay-source.test.ts",
+	"test/ci-up-relay.test.ts",
 	"test/cloudflare-deploy.test.ts",
+	"test/doctor-command.test.ts",
+	"test/drift-command.test.ts",
+	"test/evals/ceremony-explorer.eval.test.ts",
+	"test/evals/mcp-store-choice.eval.test.ts",
+	"test/import-command.test.ts",
+	"test/journal-guard-preflight.test.ts",
+	"test/mcp-owner-detached.test.ts",
+	"test/mcp-owner-portability.test.ts",
+	"test/mcp-owner-session.test.ts",
+	"test/mcp-serve-store-choice.test.ts",
+	"test/owner-write-guard-portability.test.ts",
+	"test/owner-write-guard.test.ts",
+	"test/pinned-git-source.test.ts",
 	"test/serve-control-command.test.ts",
 	"test/vercel-deploy.test.ts",
+	"test/vercel-git-deploy.test.ts",
+	"test/vercel-project.test.ts",
 	"test/verify-command.test.ts",
 ];
 

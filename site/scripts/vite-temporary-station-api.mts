@@ -30,11 +30,6 @@ import {
 	type NetlifyAnonymousTransport,
 } from "../../packages/providers/provider-netlify/src/temporary-station.ts";
 import {
-	createVercelDropCliTransport,
-	provisionTemporaryEnvironmentStation as provisionVercelDropStation,
-	type VercelDropTransport,
-} from "../../packages/providers/provider-vercel/src/temporary-station.ts";
-import {
 	provisionSameOriginAnonStation,
 	serveAnonHostFile,
 	shipOpenSaasSameOrigin,
@@ -57,42 +52,6 @@ const PROVIDER_TEMP_IDS = new Set([
 	"netlify",
 ] as const);
 
-function vercelDropTransport(): VercelDropTransport {
-	if (process.env.HOBO_VERCEL_DROP_MOCK === "1") {
-		return {
-			async deployDrop({ projectName, stationId }) {
-				const slug =
-					projectName.replace(/[^a-z0-9-]/giu, "").slice(0, 48) ||
-					stationId.replace(/[^a-z0-9-]/giu, "").slice(-24) ||
-					"anon";
-				return {
-					projectName: slug,
-					deploymentId: `dpl_mock_${slug}`,
-					stationUrl: `https://${slug}.vercel.app`,
-					claimUrl: `https://vercel.com/${slug}`,
-				};
-			},
-		};
-	}
-	return createVercelDropCliTransport();
-}
-
-function stripPermanentVercelEnv(): void {
-	for (const key of ["VERCEL_TOKEN", "VERCEL_OIDC_TOKEN", "NOW_TOKEN"] as const) {
-		if (process.env[key]) delete process.env[key];
-	}
-}
-
-function stripPermanentNetlifyEnv(): void {
-	for (const key of [
-		"NETLIFY_AUTH_TOKEN",
-		"NETLIFY_ACCESS_TOKEN",
-		"NETLIFY_TOKEN",
-	] as const) {
-		if (process.env[key]) delete process.env[key];
-	}
-}
-
 function netlifyTempTransport(): NetlifyAnonymousTransport {
 	if (process.env.HOBO_NETLIFY_TEMP_MOCK === "1") {
 		return {
@@ -102,7 +61,7 @@ function netlifyTempTransport(): NetlifyAnonymousTransport {
 				return {
 					deployId: slug,
 					stationUrl: `https://${slug}.netlify.app`,
-					claimUrl: `https://app.netlify.com/access/claim/${slug}`,
+					claimUrl: `https://app.netlify.com/drop/${slug}#drop_token=mock`,
 				};
 			},
 		};
@@ -160,7 +119,6 @@ async function provisionProviderTemp(
 		case "webernetes":
 			return provisionLocalSameOriginTemp(providerId, stationId, origin);
 		case "netlify": {
-			stripPermanentNetlifyEnv();
 			return provisionNetlifyTemp({
 				stationId,
 				transport: netlifyTempTransport(),
@@ -187,11 +145,6 @@ function lakebedTempTransport(): LakebedAnonymousTransport {
 	return createLakebedAnonymousCliTransport();
 }
 
-function stripPermanentLakebedEnv(): void {
-	for (const key of ["LAKEBED_TOKEN", "LAKEBED_TOKEN_API"] as const) {
-		if (process.env[key]) delete process.env[key];
-	}
-}
 
 function json(
 	res: Connect.ServerResponse,
@@ -216,23 +169,12 @@ async function readJsonBody(req: Connect.IncomingMessage): Promise<JsonValue> {
 		chunks.push(buffer);
 	}
 	if (chunks.length === 0) return {};
-	try {
-		return parseJsonTree(Buffer.concat(chunks).toString("utf8"));
-	} catch {
-		return {};
-	}
+	let body:JsonValue;
+ try{body=parseJsonTree(Buffer.concat(chunks).toString("utf8"));}catch{throw new Error("Invalid JSON request body");}
+ if(isJsonObject(body)&&Object.keys(body).some(key=>/^(?:api[_-]?token|token|credentials?|credentialRef|api[_-]?key|password|secret|(?:CLOUDFLARE|CF|VERCEL|NOW|NETLIFY|LAKEBED)_(?:API_)?(?:TOKEN|KEY|AUTH_TOKEN))$/iu.test(key)))throw new Error("Permanent credential fields are forbidden on anonymous temporary APIs");
+ return body;
 }
 
-function stripPermanentCloudflareEnv(): void {
-	for (const key of [
-		"CLOUDFLARE_API_TOKEN",
-		"CLOUDFLARE_API_KEY",
-		"CF_API_TOKEN",
-		"CLOUDFLARE_ACCOUNT_ID",
-	] as const) {
-		if (process.env[key]) delete process.env[key];
-	}
-}
 
 function matchCfTemp(
 	pathname: string,
@@ -252,17 +194,6 @@ function matchLakebedTemp(
 ): "health" | "station" | null {
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
 	for (const base of ["/api/lakebed-temp", "/HoBo/api/lakebed-temp"]) {
-		if (cleaned === base) return "health";
-		if (cleaned === `${base}/station`) return "station";
-	}
-	return null;
-}
-
-function matchVercelTemp(
-	pathname: string,
-): "health" | "station" | null {
-	const cleaned = pathname.replace(/\/+$/u, "") || "/";
-	for (const base of ["/api/vercel-temp", "/HoBo/api/vercel-temp"]) {
 		if (cleaned === base) return "health";
 		if (cleaned === `${base}/station`) return "station";
 	}
@@ -434,16 +365,15 @@ async function runOpenSaasCfTemp(root: string): Promise<{
 	};
 }
 
-function temporaryStationMiddleware(): Connect.NextHandleFunction {
+function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 	return async (req, res, next) => {
 		const url = new URL(req.url ?? "/", "http://127.0.0.1");
 		const anon = matchAnon(url.pathname);
 		const cf = matchCfTemp(url.pathname);
 		const lakebed = matchLakebedTemp(url.pathname);
-		const vercelTemp = matchVercelTemp(url.pathname);
 		const providerTemp = matchProviderTemp(url.pathname);
 
-		if (!anon && !cf && !lakebed && !vercelTemp && !providerTemp) {
+		if (!anon && !cf && !lakebed && !providerTemp) {
 			next();
 			return;
 		}
@@ -567,7 +497,6 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 		}
 
 		if (cf === "opensaas" && req.method === "POST") {
-			stripPermanentCloudflareEnv();
 			const body = await readJsonBody(req);
 			const rootValue = isJsonObject(body) ? body.root : undefined;
 			const root =
@@ -632,7 +561,6 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 		}
 
 		if (cf === "swaghaus" && req.method === "POST") {
-			stripPermanentCloudflareEnv();
 			const body = await readJsonBody(req);
 			const rootValue = isJsonObject(body) ? body.root : undefined;
 			const root =
@@ -733,7 +661,6 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 		}
 
 		if (cf === "station" && req.method === "POST") {
-			stripPermanentCloudflareEnv();
 			// SAFETY: assertion required at this I/O boundary.
 			const body = await readJsonBody(req);
 			const requestedStationId = jsonStringField(body, "stationId");
@@ -780,7 +707,6 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 		}
 
 		if (lakebed === "station" && req.method === "POST") {
-			stripPermanentLakebedEnv();
 			// SAFETY: assertion required at this I/O boundary.
 			const body = await readJsonBody(req);
 			const requestedStationId = jsonStringField(body, "stationId");
@@ -809,55 +735,6 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 					error: error instanceof Error ? error.message : String(error),
 					remediation:
 						"Lakebed anonymous deploy failed. Install lakebed CLI or set HOBO_LAKEBED_TEMP_MOCK=1 for replay. Never use LAKEBED_TOKEN on Examples path.",
-				});
-			}
-			return;
-		}
-
-		if (vercelTemp === "health" && (req.method === "GET" || req.method === "HEAD")) {
-			json(res, 200, {
-				ok: true,
-				apiVersion: TEMP_API_VERSION,
-				provider: "vercel",
-				drop: "https://vercel.com/drop",
-				docs: "https://vercel.com/docs/drop",
-				anonymous: true,
-				temporary: true,
-				mock: process.env.HOBO_VERCEL_DROP_MOCK === "1",
-			});
-			return;
-		}
-
-		if (vercelTemp === "station" && req.method === "POST") {
-			stripPermanentVercelEnv();
-			// SAFETY: assertion required at this I/O boundary.
-			const body = await readJsonBody(req);
-			const requestedStationId = jsonStringField(body, "stationId");
-			const stationId =
-				requestedStationId && requestedStationId.length > 0
-					? requestedStationId.slice(0, 128)
-					: `station:vercel:${crypto.randomUUID()}`;
-			try {
-				const provisioned = await provisionVercelDropStation({
-					stationId,
-					transport: vercelDropTransport(),
-				});
-				json(res, 200, {
-					ok: true,
-					stationId: provisioned.stationId,
-					stationUrl: provisioned.stationUrl,
-					claimUrl: provisioned.claimUrl,
-					expiresAt: provisioned.expiresAt,
-					anonymous: true,
-					temporary: true,
-					providerId: "vercel",
-				});
-			} catch (error) {
-				json(res, 502, {
-					ok: false,
-					error: error instanceof Error ? error.message : String(error),
-					remediation:
-						"Vercel Drop failed. Set HOBO_VERCEL_DROP_MOCK=1 for replay, or `vercel login` (session) / https://vercel.com/drop. Never VERCEL_TOKEN on Examples path.",
 				});
 			}
 			return;
@@ -939,6 +816,15 @@ function temporaryStationMiddleware(): Connect.NextHandleFunction {
 
 		json(res, 404, { ok: false, error: "not-found" });
 	};
+}
+
+export function temporaryStationMiddleware():Connect.NextHandleFunction {
+ const handle=temporaryStationRequestHandler();
+ return (req,res,next)=>{
+  void Promise.resolve().then(()=>handle(req,res,next)).catch(()=>{
+   if(!res.headersSent)json(res,400,{ok:false,error:"invalid-temporary-request"});else res.destroy();
+  });
+ };
 }
 
 export function temporaryStationApiPlugin(): Plugin {

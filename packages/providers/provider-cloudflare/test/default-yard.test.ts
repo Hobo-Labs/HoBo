@@ -29,6 +29,7 @@ describe("the default Cloudflare Yard is a catalog of what CAN be allocated", ()
 			"data",
 			"kv",
 			"queue",
+			"schedule",
 			"service",
 			"web",
 		]);
@@ -40,6 +41,20 @@ describe("the default Cloudflare Yard is a catalog of what CAN be allocated", ()
 			CLOUDFLARE_PAGES_PRODUCT_ID,
 			CLOUDFLARE_WORKERS_PRODUCT_ID,
 		]);
+	});
+
+	it("explicitly exposes only the default HTTP Worker offering", () => {
+		const yard = cloudflareYard();
+		expect(
+			yard.offerings.web?.find(
+				(binding) => binding.productId === CLOUDFLARE_WORKERS_PRODUCT_ID,
+			)?.properties.workersDev,
+		).toBe(true);
+		expect(
+			yard.offerings.service?.find(
+				(binding) => binding.productId === CLOUDFLARE_WORKERS_PRODUCT_ID,
+			)?.properties.workersDev,
+		).toBeUndefined();
 	});
 
 	it("keeps every web option on the web capability profile", () => {

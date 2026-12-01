@@ -41,10 +41,10 @@ function profile(seed: ProfileSeed): CapabilityProfileDescriptor {
 		displayName: seed.displayName,
 		description: seed.description,
 		refines: seed.refines ?? [],
-		...(seed.requires !== undefined ? { requires: seed.requires } : {}),
+		...(seed.requires !== undefined ? { requires: seed.requires } : undefined),
 		...(seed.conflictsWith !== undefined
 			? { conflictsWith: seed.conflictsWith }
-			: {}),
+			: undefined),
 		requirementSchemaRef: `hobo.capability-requirement/${slug}`,
 		conformanceSuiteRef: `conformance.${seed.id}`,
 		features: seed.features ?? [],
@@ -52,7 +52,7 @@ function profile(seed: ProfileSeed): CapabilityProfileDescriptor {
 		maturity: seed.maturity ?? "stable",
 		sourceRefs: seed.sourceRefs ?? [
 			hoboSource(
-				"docs/design/adr/07-portability-extensibility.md",
+				"packages/manifest-capability/README.md",
 				"HoBo-owned semantics; no external product defines this profile",
 			),
 		],
@@ -64,8 +64,14 @@ const bool = (key: string, description: string) =>
 const integer = (key: string, description: string) =>
 	({ key, description, valueKind: "integer" }) as const;
 
-/** web */
 const WEB: readonly CapabilityProfileDescriptor[] = [
+	profile({
+		id: "web.project/v1",
+		primitive: "web",
+		displayName: "Provider web project",
+		description:
+			"An account-scoped provider project that owns web deployment configuration; it does not itself serve an artifact.",
+	}),
 	profile({
 		id: "web.static/v1",
 		primitive: "web",
@@ -101,7 +107,6 @@ const WEB: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** api */
 const API: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "api.http/v1",
@@ -126,7 +131,6 @@ const API: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** service */
 const SERVICE: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "service.worker/v1",
@@ -152,6 +156,14 @@ const SERVICE: readonly CapabilityProfileDescriptor[] = [
 		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
 	}),
 	profile({
+		id: "schedule.cron/v1",
+		primitive: "service",
+		displayName: "Cron schedule",
+		description:
+			"A five-field cron cadence that runs its target at least once per tick: a Cron Trigger on a Worker, or a scheduled message on a queue.",
+		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
+	}),
+	profile({
 		id: "service.queue-consumer/v1",
 		primitive: "service",
 		displayName: "Queue consumer",
@@ -163,7 +175,6 @@ const SERVICE: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** data */
 const DATA: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "data.relational/v1",
@@ -264,6 +275,36 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		features: [bool("secondaryIndexes", "Supports secondary indexes.")],
 	}),
 	profile({
+		id: "data.mongodb/v1",
+		primitive: "data",
+		displayName: "MongoDB",
+		description:
+			"The MongoDB wire protocol and document model: BSON documents addressed by `_id`, the CRUD and aggregation command surface, and — on a replica set — multi-document transactions and change streams. The engine-level node `@hobo/data-mongodb` implements (ADR-0177). A document store that merely looks similar does not satisfy it.",
+		refines: ["data.document/v1"],
+		features: [
+			bool(
+				"changeStreams",
+				"Change streams are available (requires a replica set or sharded cluster).",
+			),
+			bool(
+				"multiDocumentTransactions",
+				"Multi-document ACID transactions are available.",
+			),
+		],
+		guarantees: [
+			bool(
+				"mongodbWireProtocol",
+				"Speaks the MongoDB wire protocol to unmodified drivers.",
+			),
+		],
+		sourceRefs: [
+			{
+				url: "https://www.mongodb.com/docs/manual/changeStreams/",
+				checkedAt: CHECKED,
+			},
+		],
+	}),
+	profile({
 		id: "data.graph/v1",
 		primitive: "data",
 		displayName: "Graph store",
@@ -319,7 +360,6 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** kv */
 const KV: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "kv.key-value/v1",
@@ -385,7 +425,7 @@ const KV: readonly CapabilityProfileDescriptor[] = [
 		],
 		sourceRefs: [
 			hoboSource(
-				"docs/design/adr/03-data-plane-sqlite-default.md",
+				"packages/storage-sqlite/README.md",
 				"Actor-local journal mirrors ADR-0135 stream-head CAS; not a global EventStore",
 			),
 		],
@@ -441,7 +481,6 @@ const KV: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** bucket */
 const BUCKET: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "bucket.object/v1",
@@ -485,7 +524,6 @@ const BUCKET: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** queue */
 const QUEUE: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "queue.at-least-once/v1",
@@ -520,7 +558,6 @@ const QUEUE: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** topic */
 const TOPIC: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "topic.pubsub/v1",
@@ -588,7 +625,6 @@ const SECRET_REF: readonly CapabilityProfileDescriptor[] = [
 	}),
 ];
 
-/** webhook + realtime */
 const WEBHOOK: readonly CapabilityProfileDescriptor[] = [
 	profile({
 		id: "webhook.inbound-http/v1",

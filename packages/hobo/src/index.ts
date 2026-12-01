@@ -1,4 +1,28 @@
 export {
+	type HostingCredentialScopeAttestation,
+	HostingCredentialScopeAttestationSchema,
+	type HostingCredentialScopeBinding,
+	HostingCredentialScopeBindingSchema,
+	type HostingCredentialScopeChallenge,
+	HostingCredentialScopeChallengeSchema,
+	type HostingCredentialScopeClaims,
+	HostingCredentialScopeClaimsSchema,
+	type HostingCredentialScopeRequest,
+	HostingCredentialScopeRequestSchema,
+} from "./_generated/hosting_credential_scope_pb.js";
+export {
+	type HostingFinancialEvidenceAttestation,
+	HostingFinancialEvidenceAttestationSchema,
+	type HostingFinancialEvidenceClaims,
+	HostingFinancialEvidenceClaimsSchema,
+	type HostingFinancialLiabilityEvidence,
+	HostingFinancialLiabilityEvidenceSchema,
+	type HostingFinancialLifecycleEvidence,
+	HostingFinancialLifecycleEvidenceSchema,
+	type HostingFinancialResourceBinding,
+	HostingFinancialResourceBindingSchema,
+} from "./_generated/hosting_financial_evidence_pb.js";
+export {
 	type AccessCommandDeps,
 	createAccessCommand,
 } from "./access-command.js";
@@ -10,6 +34,25 @@ export {
 	registerInstallable,
 } from "./add-command.js";
 export {
+	buildAlchemyAuthDoctorSection,
+	DEFAULT_HOBO_AUTH_OWNER_CREDENTIAL_LOCATOR,
+	DEFAULT_HOBO_AUTH_SESSION_COOKIE_LOCATOR,
+	DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
+	type HoboAlchemyAuthDoctorSection,
+	HoboAlchemyAuthError,
+	type HoboAlchemyResumeOptions,
+	type HoboAlchemyResumeResult,
+	type HoboAlchemyRevokeOptions,
+	type HoboAlchemyRevokeResult,
+	type HoboAlchemySessionCustody,
+	type HoboAlchemySetupOptions,
+	type HoboAlchemySetupResult,
+	type HoboOwnerSecretResolver,
+	resumeHoboAlchemySession,
+	revokeHoboAlchemySession,
+	runHoboAlchemySetup,
+} from "./alchemy-auth-bootstrap.js";
+export {
 	type AttestCommandDeps,
 	createAttestCommand,
 } from "./attest-command.js";
@@ -20,12 +63,12 @@ export {
 	collectBindleEnvInjections,
 	HOBO_BINDLE_ENV_HEADER,
 	HOBO_ENV_HEADER_PREFIX,
-	INTERNAL_MESH_HOST,
-	installInternalMesh,
-	internalMeshBase,
-	internalMeshHost,
+	INTERNAL_ROUTER_HOST,
+	installInternalRouter,
+	internalRouterBase,
+	internalRouterHost,
 	isExternalComponent,
-	isInternalMeshHostname,
+	isInternalRouterHostname,
 	listServableEntrypoints,
 	listServableEntrypointsWithReplay,
 	type NamedEndpointInfo,
@@ -115,6 +158,34 @@ export {
 	createCanDeployCommand,
 } from "./can-deploy-command.js";
 export {
+	DELIVERY_MODULE_EXPORTS,
+	type DeliveryModule,
+	loadDeliveryFile,
+	parseDeliveryModule,
+} from "./cd-delivery-module.js";
+export {
+	CD_DEPLOY_ACTIONS,
+	CD_DEPLOY_SUBCOMMANDS,
+	type CdDeployHost,
+	cdDeployUsage,
+	runCdDeploySubcommand,
+} from "./cd-deploy.js";
+export { type CdFormat, cdWire, parseCdFormat } from "./cd-render.js";
+// The CD runtime loads @hobo/cd/compose lazily (deploy-command.openDefaultCdHost).
+export type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
+export type { CdServer } from "./cd-serve.js";
+export { type OpenedCdStore, openCdStore } from "./cd-store.js";
+export {
+	campIdOf,
+	mergeTopologyReaders,
+	staticTopologyReader,
+	yardTopology,
+} from "./cd-topology.js";
+export {
+	type CiRelayDeployInput,
+	runCiRelayDeploy,
+} from "./ci-relay-deploy.js";
+export {
 	type ClaimCommandDeps,
 	createClaimCommand,
 	createClaimCommandWithMock,
@@ -151,19 +222,15 @@ export {
 	createCloudflareDeployProvider,
 } from "./cloudflare-deploy-provider.js";
 export {
-	type CodeCommandDeps,
-	featurePortFromStore,
-	resolveCodeFeatures,
-} from "./code-command.js";
-export { describeCodeHarnessHealth } from "./code-health.js";
-export {
 	bootstrapDefaultProviders,
 	createDefaultCollectionTarget,
 	createDefaultDevRuntime,
 	createDefaultYardRuntime,
+	createProductionYardRuntime,
 	type DefaultDevRuntimeOptions,
 	type DefaultYardRuntimeOptions,
 	type EstateResourceState,
+	type ProductionYardRuntimeOptions,
 	readPulumiEstate,
 	type SelectIacProviderDeps,
 	selectIacProvider,
@@ -179,8 +246,10 @@ export {
 	type PresentedCredential,
 } from "./credential-presenter.js";
 export {
+	type CdHostOpener,
 	createDeployCommand,
 	type DeployCommandDeps,
+	openDefaultCdHost,
 } from "./deploy-command.js";
 export {
 	type DeployBackend,
@@ -218,11 +287,15 @@ export {
 } from "./generate-command.js";
 export {
 	HOBO_PROFILE_SCHEMA,
+	type HoboAlchemyAuthProfile,
+	type HoboAlchemyStorageKind,
+	type HoboAlchemyVaultProvider,
 	type HoboProfile,
 	type HoboProfileDefaultStation,
 	loadHoboProfile,
 	saveHoboProfile,
 	setDefaultStation,
+	upsertAlchemyAuthProfile,
 	upsertLoginProfile,
 } from "./hobo-profile.js";
 export {
@@ -232,6 +305,33 @@ export {
 	servePrivateOnHost,
 	toRuntimeHostKind,
 } from "./host-registry.js";
+export { createHostingBudgetAuthorityBridge } from "./hosting-budget-authority.js";
+export {
+	createDurableHostingCredentialScopeReplayStore,
+	createHostingCredentialScopeIssuer,
+	createHostingCredentialScopeVerifier,
+	createVerifiedHostingCredentialLease,
+	type HostingCredentialScopeIdentity,
+	type HostingCredentialScopeReplayStore,
+	type HostingCredentialScopeRequestInput,
+	hashHostingCredentialMaterial,
+} from "./hosting-credential-scope.js";
+export {
+	createProductionHostingExecution,
+	type ProductionHostingExecutionOptions,
+} from "./hosting-execution.js";
+export {
+	createHostingFinancialEvidenceReader,
+	type HostingFinancialEvidenceSource,
+	type HostingFinancialResourceScope,
+	hostingFinancialEvidenceSigningPayload,
+} from "./hosting-financial-evidence.js";
+export { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
+export {
+	createDurableHostingMutationScope,
+	type HostingMutationScope,
+} from "./hosting-mutation-scope.js";
+export { createDurableHostingResourceRepository } from "./hosting-resource-store.js";
 export {
 	createIdentityCommand,
 	type IdentityCommandDeps,
@@ -367,6 +467,16 @@ export {
 	registerPluginExtensions,
 } from "./plugin-loader.js";
 export {
+	CATALOG_REGISTERED,
+	catalogRegisteredFact,
+	readStoredCatalog,
+	storedCatalogs,
+} from "./pricing-catalog-store.js";
+export {
+	createProductionHostingProviderCatalog,
+	type HostingProviderCatalogEntry,
+} from "./provider-hosting-catalog.js";
+export {
 	createPulumiBackedIacProvider,
 	type PulumiAutomationAdapter,
 	type PulumiBackedIacProviderOptions,
@@ -398,6 +508,15 @@ export {
 	createReplayCommand,
 	type ReplayCommandDeps,
 } from "./replay-command.js";
+export {
+	createResolverHostingTransitionProvider,
+	type HostingDesiredInput,
+	type HostingOperatingLiabilityInput,
+	type HostingOperatingLiabilityReader,
+	type HostingResourceLifecycleReader,
+	type ProductionResolverBinding,
+	type ResolverHostingProviderOptions,
+} from "./resolver-hosting-provider.js";
 export {
 	createFetchHttpTransport,
 	createResolverBackedIacProvider,
@@ -435,18 +554,40 @@ export {
 } from "./trails-command.js";
 export {
 	type CreateDeploymentInput,
+	type CreateGitDeploymentInput,
 	createVercelClient,
+	isProjectNotFound,
+	type SetProjectEnvInput,
+	VercelApiError,
 	type VercelClient,
 	type VercelClientOptions,
 	type VercelDeploymentFile,
 	type VercelDeploymentResult,
+	VercelEnvRefusal,
+	type VercelEnvTarget,
 	type VercelFetch,
 	type VercelFetchResponse,
+	type VercelGitSource,
+	type VercelPlannedRequest,
+	type VercelProjectEnvResult,
+	type VercelProjectResult,
+	VercelTransportError,
+	vercelEnvCreateRequest,
+	vercelEnvListRequest,
+	vercelGitDeploymentRequest,
 } from "./vercel-client.js";
 export {
 	createVercelDeployProvider,
+	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
+	type VercelGitArtifact,
+	type VercelGitRequestPlan,
 } from "./vercel-deploy-provider.js";
+export {
+	isRefusedEnvKey,
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "./vercel-env-policy.js";
 export {
 	createVerifyCommand,
 	type VerifyCommandDeps,

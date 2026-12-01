@@ -9,6 +9,7 @@ import {
 	type YardBinding,
 	type YardBindingInput,
 } from "./binding.js";
+import { YardBoundaryError, yardBoundaryViolations } from "./boundaries.js";
 import {
 	assertNoCredentials,
 	canonicalizeLabels,
@@ -32,7 +33,6 @@ export interface Yard {
 	readonly contract: typeof TOPOLOGY_CONTRACT_VERSION;
 	readonly name: string;
 	readonly providerId: string;
-	/** Optional registered Yard-runtime family id. */
 	readonly runtimeId?: string;
 	readonly regions: readonly string[];
 	readonly require: readonly string[];
@@ -45,16 +45,11 @@ export interface Yard {
 	/** Provider-native refs only (no credentials). */
 	readonly properties: Readonly<Record<string, JsonValue>>;
 	readonly resolverDefaults: PrimitiveResolverConfig;
-	/** Canonical set of capability-profile → provider-offering rows (ADR-0157). */
 	readonly bindings: readonly YardBinding[];
 	readonly camps: readonly Camp[];
 }
 
 export interface YardConfig {
-	/**
-	 * Provider id or factory result `{ id: string }` / string.
-	 * Required: Yard is the only direct provider selection point.
-	 */
 	readonly provider: string | { readonly id: string };
 	readonly runtimeId?: string;
 	readonly regions?: readonly string[];
@@ -67,9 +62,7 @@ export interface YardConfig {
 	readonly labels?: Readonly<Record<string, string>>;
 	readonly properties?: Readonly<Record<string, JsonValue>>;
 	readonly resolverDefaults?: Partial<PrimitiveResolverConfig>;
-	/** Capability binding rows; order is not preserved — they parse into a set. */
 	readonly bindings?: readonly YardBindingInput[];
-	/** Zero or more declared Camp shapes (may be empty). */
 	readonly camps?: readonly Camp[];
 }
 
@@ -86,14 +79,6 @@ export function yard(name: string, config: YardConfig): Yard {
 	for (const entry of campsInput) {
 		if (entry?.kind !== "camp") {
 			throw new TypeError("yard camps must be Camp objects");
-		}
-		if (
-			entry.derivedProviderId !== undefined &&
-			entry.derivedProviderId !== providerId
-		) {
-			throw new Error(
-				`Yard ${name} cannot attach camp with provider ${entry.derivedProviderId} (yard provider is ${providerId})`,
-			);
 		}
 	}
 
@@ -114,6 +99,8 @@ export function yard(name: string, config: YardConfig): Yard {
 	const bindings = parseYardBindings(config.bindings, {
 		pinnedSlots: resolverDefaults.pins.map((pin) => pin.slot),
 	});
+	const violations = yardBoundaryViolations(name, providerId, bindings);
+	if (violations.length > 0) throw new YardBoundaryError(violations);
 
 	return deepFreeze({
 		kind: "yard" as const,
@@ -184,6 +171,7 @@ export function yardToContract(yardObject: Yard): {
  */
 export interface CampContract {
 	readonly id?: string;
+	readonly logicalId?: string;
 	readonly env?: string;
 	readonly envType?: string;
 	readonly require: readonly string[];
@@ -198,6 +186,7 @@ function campToContract(campObject: Camp): CampContract {
 		: campObject.id;
 	return deepFreeze({
 		id: localId,
+		...(campObject.logicalId ? { logicalId: campObject.logicalId } : undefined),
 		env: campObject.env,
 		envType: campObject.envType,
 		require: campObject.require,

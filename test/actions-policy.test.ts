@@ -10,12 +10,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { onTestFinished, test } from "vitest";
+import { lintActionsRepository } from "../scripts/lint-actions.ts";
 
-const policy = fileURLToPath(
-	new URL("../scripts/lint-actions.ts", import.meta.url),
-);
 const template = await readFile(
 	new URL(
 		"../packages/ci-gh-actions/templates/hobo-ci-smoke.yml",
@@ -43,11 +40,21 @@ async function fixture(
 	}
 	return root;
 }
-function lint(root: string) {
-	return spawnSync(process.execPath, ["--experimental-strip-types", policy], {
-		cwd: root,
-		encoding: "utf8",
-	});
+async function lint(root: string) {
+	const previous = process.env.HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY;
+	process.env.HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY = "1";
+	try {
+		const result = await lintActionsRepository(root);
+		return {
+			status: result.exitCode,
+			stdout: result.stdout,
+			stderr: result.stderr,
+		};
+	} finally {
+		if (previous === undefined)
+			delete process.env.HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY;
+		else process.env.HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY = previous;
+	}
 }
 
 test("trunk gates run the CI fabric contract while the standalone guard is PR-only", async () => {
@@ -65,7 +72,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		return lines.slice(start, end === -1 ? lines.length : end).join("\n");
 	};
 
-	for (const job of ["main-gate", "pr-gate"]) {
+	for (const job of ["main-gate", "pr_gate_validation"]) {
 		const text = jobText(job);
 		assert.match(
 			text,
@@ -79,17 +86,130 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		);
 	}
 	assert.match(
-		jobText("pr-gate"),
+		jobText("pr_gate_validation"),
 		/- name: CI runner image contract \(manifest\)\n[ \t]+if: github\.event_name == 'merge_group'/u,
 	);
 	assert.match(
-		jobText("pr-gate"),
+		jobText("pr_gate_validation"),
 		/- name: Assert CI fabric contract\n[ \t]+if: github\.event_name == 'merge_group'/u,
 	);
-	assert.match(
-		jobText("ci-guard"),
-		/^ {4}if: github\.event_name == 'pull_request'$/mu,
+	// Pull requests only, and skipped there only for a signed local run the
+	// route job verified as covering this job by id.
+	assert.ok(
+		jobText("ci-guard")
+			.split("\n")
+			.includes(
+				"    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"ci-guard\"')) }}",
+			),
 	);
+});
+
+function fabricJobBlock(workflow: string, job: string): string {
+	const lines = workflow.split("\n");
+	const start = lines.indexOf(`  ${job}:`);
+	assert.notEqual(start, -1, `missing job ${job}`);
+	const rest = lines.slice(start + 1);
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
+	return lines
+		.slice(start, end < 0 ? lines.length : start + 1 + end)
+		.join("\n");
+}
+
+function hostedPlaywrightPreflightWithInputs(withBlock: string): boolean {
+	return (
+		/browser:\s*"true"/u.test(withBlock) &&
+		/save-playwright-cache:\s*\$\{\{\s*matrix\.shard == 0 && 'true' \|\| 'false' \}\}/u.test(
+			withBlock,
+		)
+	);
+}
+
+function assertFabricShardHostedPlaywrightPreflight(
+	workflow: string,
+	job: string,
+): void {
+	const block = fabricJobBlock(workflow, job);
+	const match = block.match(
+		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n((?: {10}[^\n]+\n)+)/u,
+	);
+	assert.ok(
+		match?.[1] && hostedPlaywrightPreflightWithInputs(match[1]),
+		`${job} must run ci-runner-preflight with browser: "true" and shard-0 save wiring`,
+	);
+}
+
+test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
+	const workflow = await readFile(
+		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+		"utf8",
+	);
+	const preflight = await readFile(
+		new URL(
+			"../.github/actions/ci-runner-preflight/action.yml",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	assert.doesNotMatch(workflow, /Decide Playwright install/u);
+	assert.doesNotMatch(workflow, /job-needs-playwright-browser\.mts/u);
+	for (const job of ["workspace_tests", "main_workspace_tests"])
+		assertFabricShardHostedPlaywrightPreflight(workflow, job);
+	assert.match(
+		preflight,
+		/Save Playwright headless shell \(hosted\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
+	);
+	assert.match(preflight, /Restore Playwright headless shell \(hosted\)/);
+	assert.match(
+		preflight,
+		/actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
+	);
+	assert.match(
+		preflight,
+		/actions\/cache\/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
+	);
+	assert.match(
+		preflight,
+		/playwright-chromium-headless-shell-\$\{\{ hashFiles\('pnpm-lock.yaml', 'scripts\/lib\/ci-runner-contract\.mts', 'scripts\/lib\/playwright-headless-shell-install\.mts', 'scripts\/lib\/playwright-headless-shell-archive\.mts', 'scripts\/ci\/install-hosted-playwright-browser\.mts'\) \}\}/,
+	);
+	assert.doesNotMatch(
+		preflight,
+		/restore-keys:[\s\S]*playwright-chromium-headless-shell-\$\{\{ runner\.arch \}\}-/u,
+	);
+	assert.match(
+		preflight,
+		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
+	);
+	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
+	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
+});
+
+test("Fabric shard Playwright preflight guard rejects missing browser or preflight step", async () => {
+	const workflow = await readFile(
+		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+		"utf8",
+	);
+	for (const job of ["workspace_tests", "main_workspace_tests"]) {
+		const block = fabricJobBlock(workflow, job);
+		const browserOff = workflow.replace(
+			block,
+			block.replace('browser: "true"', 'browser: "false"'),
+		);
+		assert.throws(
+			() => assertFabricShardHostedPlaywrightPreflight(browserOff, job),
+			/ci-runner-preflight with browser: "true"/u,
+		);
+		const stepRemoved = workflow.replace(
+			block,
+			block.replace(
+				/ {6}- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"\n {10}save-playwright-cache: \$\{\{ matrix\.shard == 0 && 'true' \|\| 'false' \}\}\n/,
+				"",
+			),
+		);
+		assert.throws(
+			() => assertFabricShardHostedPlaywrightPreflight(stepRemoved, job),
+			/ci-runner-preflight/u,
+		);
+	}
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -134,29 +254,41 @@ test("only the reviewed manual HoBo acceptance recipe is enabled", async () => {
 		template,
 		"the installable smoke template matches HoBo's actual acceptance job",
 	);
-	const result = lint(await fixture({ [enabled]: actual }));
+	const result = await lint(await fixture({ [enabled]: actual }));
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /1 enabled workflow/);
 });
+const pullRequestTrigger = `  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+`;
+const routeWithDraftGate = `  route:
+    if: \${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: route
+        uses: ./.github/actions/route-runner
+`;
 test("authoritative CI workflows are an allowed enabled set", async () => {
 	const minimalHoboCi = `name: HoBo CI Fabric
 on:
   push:
     branches: [main]
-  pull_request:
-jobs:
-  pr-gate:
-    if: github.event_name == 'pull_request'
+${pullRequestTrigger}jobs:
+${routeWithDraftGate}  pr-lane:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: hobo
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
 `;
-	const result = lint(
+	const result = await lint(
 		await fixture({
 			[enabled]: template,
 			"hobo-ci.yml": minimalHoboCi,
@@ -166,10 +298,31 @@ jobs:
 	assert.match(result.stdout, /2 enabled workflow/);
 });
 const trunkRunsOn =
-	"${{ vars.HOBO_CI_TRUNK_RUNNER != 'false' && contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}";
+	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
+const depsImageRunsOn =
+	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
+const routedRunsOn =
+	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+/** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
+const shardRunsOn =
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+const mergeShardRunsOn =
+	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
+const releasePagesRunsOn =
+	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}";
 
 test("repo-local composite actions require a prior pinned actions/checkout step", async () => {
 	const disabledBad = `name: x
+on:
+  workflow_dispatch:
+jobs:
+  job:
+    if: \${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/ci-runner-preflight
+`;
+	const hoboCheckoutOnly = `name: x
 on:
   workflow_dispatch:
 jobs:
@@ -187,21 +340,30 @@ jobs:
     if: \${{ false }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: .github/actions
-      - uses: ./.github/actions/hobo-checkout
+      - uses: ./.github/actions/ci-runner-preflight
 `;
-	const badResult = lint(
+	const badResult = await lint(
 		await fixture({}, { "local-action-guard.yml": disabledBad }),
 	);
 	assert.equal(badResult.status, 1);
 	assert.match(
 		badResult.stderr,
-		/repo-local action \.\/\.github\/actions\/hobo-checkout must follow a pinned actions\/checkout step/,
+		/repo-local action \.\/\.github\/actions\/ci-runner-preflight must follow a pinned actions\/checkout step/,
 	);
 	assert.equal(
-		lint(await fixture({}, { "local-action-guard.yml": disabledGood })).status,
+		(
+			await lint(
+				await fixture({}, { "local-action-guard.yml": hoboCheckoutOnly }),
+			)
+		).status,
+		0,
+	);
+	assert.equal(
+		(await lint(await fixture({}, { "local-action-guard.yml": disabledGood })))
+			.status,
 		0,
 	);
 });
@@ -215,16 +377,18 @@ jobs:
   pr-gate:
     runs-on: ${runsOn}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683${inputs}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1${inputs}
 `;
 	assert.equal(
-		lint(
-			await fixture({
-				"hobo-ci.yml": workflow(
-					"\n        with:\n          clean: false",
-					trunkRunsOn,
-				),
-			}),
+		(
+			await lint(
+				await fixture({
+					"hobo-ci.yml": workflow(
+						"\n        with:\n          clean: false",
+						trunkRunsOn,
+					),
+				}),
+			)
 		).status,
 		0,
 	);
@@ -233,7 +397,9 @@ jobs:
 		"\n        with:\n          clean: true",
 		"\n        with:\n          repository: Hobo-Labs/HoBo",
 	]) {
-		const result = lint(await fixture({ "hobo-ci.yml": workflow(inputs) }));
+		const result = await lint(
+			await fixture({ "hobo-ci.yml": workflow(inputs) }),
+		);
 		assert.equal(result.status, 1);
 		assert.match(result.stderr, /must set clean: false/);
 	}
@@ -242,10 +408,12 @@ jobs:
 		"\n        with:\n          repository: Hobo-Labs/ts-autocode",
 	])
 		assert.equal(
-			lint(
-				await fixture({
-					"hobo-ci.yml": workflow(inputs, trunkRunsOn),
-				}),
+			(
+				await lint(
+					await fixture({
+						"hobo-ci.yml": workflow(inputs, trunkRunsOn),
+					}),
+				)
 			).status,
 			0,
 		);
@@ -256,35 +424,37 @@ test("authoritative CI jobs choose between hobo and the trunk label only", async
 on:
   push:
     branches: [main]
-  pull_request:
-jobs:
-  pr-gate:
-    if: github.event_name == 'pull_request'
+${pullRequestTrigger}jobs:
+${routeWithDraftGate}  pr-lane:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: hobo
     steps:
       - run: true
   main-gate:
+    if: github.event_name != 'pull_request'
     runs-on: ${runsOn}
     steps:
       - run: true
 `;
-	const accepted = lint(await fixture({ "hobo-ci.yml": hoboCi(trunkRunsOn) }));
+	const accepted = await lint(
+		await fixture({ "hobo-ci.yml": hoboCi(trunkRunsOn) }),
+	);
 	assert.equal(accepted.status, 0, accepted.stderr);
 	const trunkOnPr = hoboCi(trunkRunsOn).replace(
 		"runs-on: hobo",
 		`runs-on: ${trunkRunsOn}`,
 	);
-	const rejectedTrunkOnPr = lint(
+	const rejectedTrunkOnPr = await lint(
 		await fixture({ "release-hobo.yml": trunkOnPr }),
 	);
 	assert.equal(rejectedTrunkOnPr.status, 1);
 	assert.match(rejectedTrunkOnPr.stderr, /PR-only jobs must use plain hobo/);
 	for (const runsOn of [
-		"${{ vars.HOBO_CI_TRUNK_RUNNER }}",
+		"${{ needs.route.outputs.runner }}",
 		trunkRunsOn.replace("'hobo-trunk'", "'ubuntu-latest'"),
 		"ubuntu-latest",
 	]) {
-		const result = lint(await fixture({ "hobo-ci.yml": hoboCi(runsOn) }));
+		const result = await lint(await fixture({ "hobo-ci.yml": hoboCi(runsOn) }));
 		assert.equal(result.status, 1, runsOn);
 		assert.match(result.stderr, /runs-on must be hobo or the trunk label/);
 	}
@@ -306,7 +476,7 @@ jobs:
 		"workflow_dispatch",
 		"workflow_run",
 	]) {
-		const shared = lint(
+		const shared = await lint(
 			await fixture({ "pricing-ci.yml": workflow(event, "hobo") }),
 		);
 		assert.equal(shared.status, 1, event);
@@ -314,30 +484,102 @@ jobs:
 			shared.stderr,
 			/trunk-label-routing: push\/merge_group\/workflow_dispatch-capable jobs must use the trunk label expression/,
 		);
-		const trunk = lint(
+		const trunk = await lint(
 			await fixture({ "pricing-ci.yml": workflow(event, trunkRunsOn) }),
 		);
 		assert.equal(trunk.status, 0, trunk.stderr);
 	}
 });
 
+test("deps-image routing confines the unpromoted PR build to its approved runners", async () => {
+	const workflow = (runsOn: string, command: string) => `name: Routing
+on:
+${pullRequestTrigger}jobs:
+${routeWithDraftGate}  ci-deps-image:
+    needs: route
+    if: \${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
+    runs-on: ${runsOn}
+    steps:
+      - name: Build
+        run: ${command}
+`;
+	const build =
+		"bash packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+	// The fallback may validate a candidate, but never promotes it.
+	const boxed = await lint(
+		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, build) }),
+	);
+	assert.equal(boxed.status, 0, boxed.stderr);
+	const unguarded = await lint(
+		await fixture({
+			"hobo-ci.yml": workflow(depsImageRunsOn, build).replace(
+				"needs.route.result == 'success' && ",
+				"",
+			),
+		}),
+	);
+	assert.equal(unguarded.status, 1);
+	for (const runsOn of [trunkRunsOn, "hobo"]) {
+		const shared = await lint(
+			await fixture({ "hobo-ci.yml": workflow(runsOn, build) }),
+		);
+		assert.equal(shared.status, 1, runsOn);
+		assert.match(
+			shared.stderr,
+			/box-label-routing: a job that runs deps\/build-deps\.sh must use the deps-image runner expression/,
+		);
+	}
+	// This expression is for that build alone, and the box label is never bare.
+	const borrowed = await lint(
+		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, "true") }),
+	);
+	assert.equal(borrowed.status, 1);
+	assert.match(borrowed.stderr, /runs-on must be hobo or the trunk label/);
+	const bare = await lint(
+		await fixture({ "hobo-ci.yml": workflow("hobo-box", build) }),
+	);
+	assert.equal(bare.status, 1);
+	// The box label comes from the route job's answer, so the job must need it.
+	const unrouted = await lint(
+		await fixture({
+			"hobo-ci.yml": workflow(depsImageRunsOn, build).replace(
+				"    needs: route\n",
+				"",
+			),
+		}),
+	);
+	assert.equal(unrouted.status, 1);
+	assert.match(unrouted.stderr, /must need the route job/);
+	// A comment naming the script does not make a job a deps image build.
+	const commented = await lint(
+		await fixture({
+			"hobo-ci.yml": workflow("hobo", "true").replace(
+				"    steps:",
+				"    # see packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
+			),
+		}),
+	);
+	assert.equal(commented.status, 0, commented.stderr);
+});
 test("trunk-label-routing requires plain hobo on PR-only jobs, including folded conditions", async () => {
 	const workflow = (runsOn: string) => `name: Routing
 on:
-  pull_request:
-  workflow_dispatch:
+${pullRequestTrigger}  workflow_dispatch:
 jobs:
-  build:
+  hello-bindle-fixture-quarantine:
     if: >-
       github.event_name == 'pull_request' &&
-      contains(github.event.pull_request.labels.*.name, 'hobo/e2e')
+      (github.event.pull_request.draft == false) &&
+      contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')
     runs-on: ${runsOn}
     steps:
       - run: true
 `;
-	const shared = lint(await fixture({ "examples-e2e.yml": workflow("hobo") }));
+	const shared = await lint(
+		await fixture({ "examples-e2e.yml": workflow("hobo") }),
+	);
 	assert.equal(shared.status, 0, shared.stderr);
-	const trunk = lint(
+	const trunk = await lint(
 		await fixture({ "examples-e2e.yml": workflow(trunkRunsOn) }),
 	);
 	assert.equal(trunk.status, 1);
@@ -345,7 +587,7 @@ jobs:
 		trunk.stderr,
 		/trunk-label-routing: PR-only jobs must use plain hobo/,
 	);
-	const prOnlyWorkflow = lint(
+	const prOnlyWorkflow = await lint(
 		await fixture({
 			"examples-e2e.yml": workflow(trunkRunsOn).replace(
 				"  workflow_dispatch:\n",
@@ -364,7 +606,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 		"examples-e2e.yml",
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
-		"release-code.yml",
+		"release-hobo-pr.yml",
 		"pricing-ci.yml",
 		"release-pricing.yml",
 	]) {
@@ -379,7 +621,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			.map((line, index) => ({ line, index }))
 			.filter(
 				({ line, index }) =>
-					index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line),
+					index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 			)
 			.map(({ index }) => index);
 		assert.ok(starts.length > 0, file);
@@ -387,13 +629,140 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			const block = lines
 				.slice(start, starts[position + 1] ?? lines.length)
 				.join("\n");
-			const runsOn = block.match(/^    runs-on: (.*)$/m)?.[1];
+			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
+			if (
+				((file === "hobo-ci.yml" || file === "release-hobo.yml") &&
+					lines[start] === "  release-hobo-integration:") ||
+				(file === "release-hobo-pr.yml" &&
+					lines[start] === "  release-integration:")
+			) {
+				assert.equal(runsOn, "ubuntu-24.04", `${file}:${lines[start]}`);
+				continue;
+			}
+			// release-hobo-cli builds the CLI release-npm runs with its OIDC token.
+			if (
+				file === "release-hobo.yml" &&
+				((lines[start] ?? "").startsWith("  release-npm:") ||
+					(lines[start] ?? "").startsWith("  release-hobo-cli:"))
+			) {
+				assert.equal(
+					runsOn,
+					"ubuntu-24.04",
+					`${file}:${lines[start]} must use GitHub-hosted runners for npm OIDC`,
+				);
+				continue;
+			}
 			const condition =
-				block.match(/^    if:([^\n]*(?:\n      [^\n]*)*)/m)?.[1] ?? "";
+				block.match(/^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m)?.[1] ?? "";
+			if (
+				file === "release-pricing.yml" &&
+				lines[start] === "  pricing-release-publish:"
+			) {
+				assert.equal(runsOn, "ubuntu-24.04");
+				assert.match(
+					condition,
+					/needs\.pricing-release-pack\.result == 'success'/,
+				);
+				assert.match(
+					condition,
+					/startsWith\(github\.ref, 'refs\/tags\/pricing-v'\)/,
+				);
+				assert.match(block, /id-token: write/);
+				continue;
+			}
+			if ((lines[start] ?? "") === "  route:") {
+				assert.equal(runsOn, "ubuntu-24.04", `${file}: route`);
+				assert.match(
+					block,
+					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
+				);
+				continue;
+			}
+			// A required gate runs no action on GitHub-hosted too. `always()` is for
+			// PR gates that still summarize upstream jobs; `!cancelled()` is for
+			// release train gates that must drop when the run is cancelled.
+			if (runsOn === "ubuntu-24.04") {
+				assert.match(
+					condition,
+					/always\(\)|!cancelled\(\)/,
+					`${file}:${lines[start]}`,
+				);
+				assert.doesNotMatch(block, /uses:/, `${file}:${lines[start]}`);
+				continue;
+			}
+			// A routed job asks for the label the route job chose, which is the
+			// trunk label for trunk events when the fleet is taking jobs.
+			if (
+				runsOn === routedRunsOn ||
+				(file === "hobo-ci.yml" &&
+					(lines[start] === "  scripts-tests:" ||
+						lines[start] === "  pr_gate_plan:") &&
+					runsOn ===
+						"${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
+			) {
+				assert.match(
+					block,
+					/^ {4}needs: (route|\[route[,\]])/m,
+					`${file}:${lines[start]} must need route`,
+				);
+				continue;
+			}
+			if (
+				file === "release-hobo.yml" &&
+				lines[start] === "  release-pages-browser-wit-smoke:"
+			) {
+				assert.equal(
+					runsOn,
+					"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}",
+					`${file}:${lines[start]}`,
+				);
+				continue;
+			}
+			// The main gate's shards and finish job follow the plan job's second
+			// ask, then the run's route, so they need both.
+			if (runsOn === shardRunsOn) {
+				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
+				assert.match(
+					lines[start] ?? "",
+					/^ {2}(main_workspace_tests|main_gate_finish):$/,
+				);
+				assert.match(block, /^ {4}needs: \[route, [^\n]*main-gate-plan/m);
+				continue;
+			}
+			if (runsOn === mergeShardRunsOn) {
+				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
+				assert.equal(lines[start], "  workspace_tests:");
+				assert.match(block, /^ {4}needs: \[route, [^\n]*pr_gate_plan/m);
+				continue;
+			}
+			if (runsOn === releasePagesRunsOn) {
+				assert.equal(file, "release-hobo.yml", `${file}:${lines[start]}`);
+				assert.match(
+					lines[start] ?? "",
+					/^ {2}release-pages(-stable)?:$/,
+					`${file}:${lines[start]}`,
+				);
+				assert.match(block, /^ {4}needs: \[route,/m);
+				continue;
+			}
+			// The deps-image route chooses the box or a hosted Docker context.
+			if (file === "hobo-ci.yml")
+				assert.match(
+					lines[start] ?? "",
+					/^ {2}ci-deps-image:$/,
+					`${file}:${lines[start]} is not routed`,
+				);
+			if ((lines[start] ?? "") === "  ci-deps-image:") {
+				assert.equal(runsOn, depsImageRunsOn, `${file}: ci-deps-image`);
+				continue;
+			}
+			const quarantineCondition =
+				">- github.event_name == 'pull_request' && (github.event.pull_request.draft == false) && contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')";
 			const prOnly =
-				/github\.event_name == 'pull_request'/.test(condition) &&
-				!condition.includes("||");
+				(/github\.event_name == 'pull_request'/.test(condition) &&
+					!condition.includes("||")) ||
+				condition.replaceAll(/\s+/g, " ").trim() === quarantineCondition;
 			assert.equal(
 				runsOn,
 				prOnly ? "hobo" : trunkRunsOn,
@@ -403,11 +772,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 	}
 });
 test("a checkout without enabled workflows still passes", async () => {
-	assert.equal(lint(await fixture()).status, 0);
+	assert.equal((await lint(await fixture())).status, 0);
 });
 test("every other recognized workflow filename remains forbidden", async () => {
 	for (const name of ["ci.yml", "hobo-ci-acceptance.yaml", "CI.YML"]) {
-		const result = lint(
+		const result = await lint(
 			await fixture({ [enabled]: template, [name]: template }),
 		);
 		assert.equal(result.status, 1);
@@ -445,7 +814,7 @@ for (const [name, original, changed] of [
 	["unbounded timeout", "    timeout-minutes: 10\n", ""],
 	[
 		"floating action",
-		"actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 		"actions/checkout@v4",
 	],
 	[
@@ -456,7 +825,7 @@ for (const [name, original, changed] of [
 ] as const) {
 	test(`the approved filename cannot enable ${name}`, async () => {
 		assert.ok(template.includes(original));
-		const result = lint(
+		const result = await lint(
 			await fixture({ [enabled]: template.replace(original, changed) }),
 		);
 		assert.equal(result.status, 1);
@@ -471,12 +840,12 @@ test("the preserved CI job-disable policy remains enforced", async () => {
 		path,
 		"jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
 	);
-	assert.equal(lint(root).status, 1);
+	assert.equal((await lint(root)).status, 1);
 	await writeFile(
 		path,
 		"jobs:\n  build:\n    if: ${{ false }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
 	);
-	assert.equal(lint(root).status, 0);
+	assert.equal((await lint(root)).status, 0);
 });
 
 test("the optional JIT smoke verifies runner identity without the full workflow steps", () => {
@@ -489,7 +858,7 @@ test("the optional JIT smoke verifies runner identity without the full workflow 
 		4,
 	);
 	const match = template.match(
-		/      - name: Verify HoBo JIT runner\n[\s\S]+?        run: \|\n([\s\S]+?)      - uses: actions\/checkout@/,
+		/ {6}- name: Verify HoBo JIT runner\n[\s\S]+? {8}run: \|\n([\s\S]+?) {6}- uses: actions\/checkout@/,
 	);
 	assert.ok(match?.[1]);
 	const script = match[1]
@@ -549,7 +918,7 @@ async function smokeFixture() {
 	assert.equal(revision.status, 0, revision.stderr);
 	const sha = revision.stdout.trim();
 	const match = template.match(
-		/          node --input-type=module <<'NODE'\n([\s\S]+?)          NODE/,
+		/ {10}node --input-type=module <<'NODE'\n([\s\S]+?) {10}NODE/,
 	);
 	assert.ok(
 		match,

@@ -79,7 +79,7 @@ const VALID_PROOF_MODES = new Set<ProofMode>([
 const REQUIRED_DEPENDENCIES = [
   "docs/design/developer-experience.md#plan-07",
   "docs/design/release-notes-upgrade-guide.md",
-  "docs/design/compatibility-matrix.md",
+  "https://linear.app/quickdeploy-ai/document/supported-browser-device-and-platform-matrix-archived-75c4c61aed00",
   "docs/design/launch-messaging-claims.md",
   "docs/design/support-sla-channels.md",
   "docs/design/launch-support-escalation.md",
@@ -204,7 +204,7 @@ export const DOCS_PORTAL_SCOPE: DocsPortalScope = {
       reason: "Defines release-note, upgrade, compatibility, known-limitation, rollback, migration, and support-contact inputs the portal must route without rewriting final copy.",
     },
     {
-      source: "docs/design/compatibility-matrix.md",
+      source: "https://linear.app/quickdeploy-ai/document/supported-browser-device-and-platform-matrix-archived-75c4c61aed00",
       reason: "Defines browser, device, platform, CLI bootstrap, unsupported environment, and limitation evidence that customer-facing docs may publish.",
     },
     {
@@ -281,14 +281,14 @@ export const DOCS_PORTAL_SCOPE: DocsPortalScope = {
       customerVisible: true,
       ownerRoute: "Tutorials & Walkthroughs",
       customerMessage: "Getting-started docs may claim a guided path only when the source tutorial or proof fixture is linked.",
-      proofSource: "docs/design/docs-portal.md#audience-paths-and-content-areas",
+      proofSource: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#audience-paths-and-content-areas",
     },
     {
       id: "supported-platforms",
       customerVisible: true,
       ownerRoute: "Compatibility Matrix",
       customerMessage: "Supported browser, device, platform, and CLI bootstrap statements must cite compatibility evidence.",
-      proofSource: "docs/design/compatibility-matrix.md#evidence-source-map",
+      proofSource: "https://linear.app/quickdeploy-ai/document/supported-browser-device-and-platform-matrix-archived-75c4c61aed00#evidence-source-map",
     },
     {
       id: "known-limitations",
@@ -310,21 +310,21 @@ export const DOCS_PORTAL_SCOPE: DocsPortalScope = {
       kind: "content-inventory-fixture",
       owner: "docs maintainer",
       proofMode: "reference-fixture",
-      source: "docs/design/docs-portal.md#content-inventory-requirements",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#content-inventory-requirements",
       proves: "Launch-critical page classes name source record, owner, freshness signal, proof mode, and customer-visible state.",
     },
     {
       kind: "audience-path-map",
       owner: "app developer",
       proofMode: "design-record",
-      source: "docs/design/docs-portal.md#audience-paths-and-content-areas",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#audience-paths-and-content-areas",
       proves: "Each primary persona has an explicit first path through portal content before IA or UI work begins.",
     },
     {
       kind: "navigation-taxonomy",
       owner: "docs maintainer",
       proofMode: "design-record",
-      source: "docs/design/docs-portal.md#navigation-and-search-contract",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#navigation-and-search-contract",
       proves: "Navigation categories and search metadata are accepted without implementing a search service.",
     },
     {
@@ -338,7 +338,7 @@ export const DOCS_PORTAL_SCOPE: DocsPortalScope = {
       kind: "search-index-contract",
       owner: "docs maintainer",
       proofMode: "contract-test",
-      source: "docs/design/docs-portal.md#navigation-and-search-contract",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#navigation-and-search-contract",
       proves: "Searchable records name title, audience, source, freshness, and proof mode without building search infrastructure.",
     },
     {
@@ -352,7 +352,7 @@ export const DOCS_PORTAL_SCOPE: DocsPortalScope = {
       kind: "scope-boundary-register",
       owner: "release owner",
       proofMode: "release-gate",
-      source: "docs/design/docs-portal.md#scope-out-and-non-goals",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce#scope-out-and-non-goals",
       proves: "Portal UI, CMS, search, analytics, support automation, security intake, hosting, and follow-up scope remain blocked until M0 acceptance.",
     },
   ],

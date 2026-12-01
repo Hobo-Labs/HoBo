@@ -4,7 +4,7 @@ Executable M0 proof for HOBO-443, defining Resource Garbage Collection scope and
 later design or implementation work fans out.
 
 The authoritative design record is
-[`docs/design/resource-garbage-collection.md`](../../../../../docs/design/resource-garbage-collection.md).
+[`docs/design/resource-garbage-collection.md`](https://linear.app/quickdeploy-ai/document/resource-garbage-collection-scope-and-acceptance-archived-62969e85b633).
 
 ## Focused Gate
 
@@ -36,12 +36,3 @@ npm.cmd --prefix src\draft\exp-proofs\resource-garbage-collection-scope-acceptan
 This proof deliberately does not build provider adapters, live sweepers, destructive cleanup
 runtime, drift detection, rollback compensation, legal retention policy, billing, ticketing, or
 customer notification implementation.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Resource Garbage Collection Scope Acceptance.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

@@ -1,12 +1,9 @@
-/**
- * can-trail Gatekeeper dimension — compatible with can-deploy / can-migrate shapes.
- * Offline-capable dry-run evidence.
- */
+import { requiredCustodyRoles } from "@hobo/data-core";
 import type { TrailDefinition } from "./definition.js";
 import { orderTrailSteps } from "./definition.js";
+import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
 import { composeTrailWithRecipes, getPlatformRecipe } from "./recipes.js";
 
-// public-contract: can-trail dry-run schema version.
 export const CAN_TRAIL_SCHEMA_VERSION = "hobo.can-trail/v1" as const;
 
 export type CanTrailReason = Readonly<{
@@ -46,21 +43,131 @@ export type CanTrailResult = Readonly<{
 
 export type CanTrailInput = Readonly<{
 	trail: TrailDefinition;
-	/** Policy allows Trail run (default true). */
 	policyAllows?: boolean;
-	/** Dual oracle fixtures ready for continuous steps. */
 	dualOracleReady?: boolean;
-	/** Junction / overlay healthy when trail requires cross-cloud. */
 	junctionHealthy?: boolean;
-	/** Conflicting active trail run for same tenant+target. */
 	conflictingTrail?: boolean;
-	/** Residency obligation conflict. */
 	residencyConflict?: boolean;
+	policyVerdict?: CanTrailPolicyVerdict;
 }>;
 
-/**
- * Dry-run can-trail. Pure continuous identity trails report bindleConfigRequired:false.
- */
+export type CanTrailPolicyVerdict = Readonly<{
+	ok: boolean;
+	findings: readonly Readonly<{
+		code: string;
+		point: string;
+		detail: string;
+	}>[];
+	custodyDigest: string;
+	roles?: readonly string[];
+}>;
+
+const RESIDENCY_FINDING_CODES: readonly string[] = Object.freeze([
+	"CUSTODY_RESIDENCY_CONFLICT",
+	"CUSTODY_REGION_UNMAPPED",
+]);
+
+const CUSTODY_DIGEST = /^sha256:[0-9a-f]{64}$/u;
+
+type VerdictDenials = Readonly<{
+	policy: readonly string[];
+	residency: readonly string[];
+	roles: readonly string[];
+}>;
+
+const NO_DENIALS: VerdictDenials = Object.freeze({
+	policy: Object.freeze([]),
+	residency: Object.freeze([]),
+	roles: Object.freeze([]),
+});
+
+function malformedVerdict(defect: string): VerdictDenials {
+	return {
+		policy: [`policy verdict is malformed: ${defect}`],
+		residency: [],
+		roles: [],
+	};
+}
+
+function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+	return Array.isArray(value);
+}
+
+function isNonEmptyString(value: JsonValue): value is string {
+	return isJsonString(value) && value.length > 0;
+}
+
+function verdictDenials(verdict: JsonValue): VerdictDenials {
+	if (!isJsonObject(verdict)) {
+		return malformedVerdict("it must be a record");
+	}
+	const { ok, findings, custodyDigest, roles } = verdict;
+	if (ok !== true && ok !== false) {
+		return malformedVerdict("ok must be a boolean");
+	}
+	if (!isJsonArray(findings)) {
+		return malformedVerdict("findings must be a list");
+	}
+	if (!isJsonString(custodyDigest) || !CUSTODY_DIGEST.test(custodyDigest)) {
+		return malformedVerdict(
+			"custodyDigest must be the sha256 digest of the custody path",
+		);
+	}
+	const named = roles === undefined ? [] : roles;
+	if (!isJsonArray(named) || !named.every(isNonEmptyString)) {
+		return malformedVerdict("roles must be a list of custody role names");
+	}
+	const policy: string[] = [];
+	const residency: string[] = [];
+	for (const [index, finding] of findings.entries()) {
+		if (!isJsonObject(finding)) {
+			return malformedVerdict(`finding ${index} must be a record`);
+		}
+		const { code, point, detail } = finding;
+		if (
+			!isNonEmptyString(code) ||
+			!isNonEmptyString(point) ||
+			!isJsonString(detail)
+		) {
+			return malformedVerdict(
+				`finding ${index} must carry a code, a custody point, and a detail`,
+			);
+		}
+		if (RESIDENCY_FINDING_CODES.includes(code)) {
+			residency.push(detail);
+		} else {
+			policy.push(detail);
+		}
+	}
+	if (!ok && findings.length === 0) {
+		policy.push("policy verdict over the custody path is negative");
+	}
+	return { policy, residency, roles: named };
+}
+
+function uncoveredByVerdict(
+	trail: TrailDefinition,
+	roles: readonly string[],
+): readonly string[] {
+	const patterns = [
+		...new Set(
+			trail.steps.flatMap((step) =>
+				step.data?.pattern === undefined ? [] : [step.data.pattern],
+			),
+		),
+	];
+	return patterns.flatMap((pattern) => {
+		const missing = requiredCustodyRoles({ pattern }).filter(
+			(role) => !roles.includes(role),
+		);
+		return missing.length === 0
+			? []
+			: [
+					`the custody path does not cover ${pattern}: no custody point for ${missing.join(", ")}`,
+				];
+	});
+}
+
 export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 	const reasons: CanTrailReason[] = [];
 	let composed: TrailDefinition;
@@ -74,7 +181,6 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 		return blocked(input.trail, reasons, [], false, false);
 	}
 
-	// Validate recipes exist.
 	for (const id of composed.recipeList ?? []) {
 		if (!getPlatformRecipe(id)) {
 			reasons.push({
@@ -101,7 +207,6 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 		(s) => s.junction?.required === true || s.kind === "junction-rebind",
 	);
 	const progressive = composed.steps.some((s) => s.progressive === true);
-	// Pure identity continuous: never require Bindle config.
 	const bindleConfigRequired = identityContinuous
 		? composed.steps.every(
 				(s) =>
@@ -125,10 +230,35 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 					s.kind === "custom",
 			);
 
+	const verdictSupplied = input.policyVerdict !== undefined;
+	const fromVerdict =
+		input.policyVerdict !== undefined
+			? verdictDenials(input.policyVerdict)
+			: NO_DENIALS;
+	const policyDenials = [
+		...fromVerdict.policy,
+		...(verdictSupplied ? uncoveredByVerdict(composed, fromVerdict.roles) : []),
+	];
 	if (input.policyAllows === false) {
+		policyDenials.unshift("policy pack denies this trail");
+	}
+	const residencyConflicts = [...fromVerdict.residency];
+	if (input.residencyConflict === true) {
+		residencyConflicts.unshift(
+			"residency obligation conflicts with trail targets",
+		);
+	}
+	const residencyReason: CanTrailReason = {
+		code: "residency-conflict",
+		message: residencyConflicts.join("; "),
+	};
+	if (verdictSupplied && residencyConflicts.length > 0) {
+		reasons.push(residencyReason);
+	}
+	if (policyDenials.length > 0) {
 		reasons.push({
 			code: "policy-denied",
-			message: "policy pack denies this trail",
+			message: policyDenials.join("; "),
 		});
 	}
 	if (input.conflictingTrail === true) {
@@ -137,11 +267,8 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 			message: "another trail is active for this tenant/target",
 		});
 	}
-	if (input.residencyConflict === true) {
-		reasons.push({
-			code: "residency-conflict",
-			message: "residency obligation conflicts with trail targets",
-		});
+	if (!verdictSupplied && residencyConflicts.length > 0) {
+		reasons.push(residencyReason);
 	}
 	if (
 		(identityContinuous ||
@@ -160,7 +287,6 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 		});
 	}
 	if (identityContinuous && !bindleConfigRequired) {
-		// Informational evidence — not a failure.
 		reasons.push({
 			code: "identity-hands-off-ok",
 			message: "continuous identity trail requires zero Bindle/Trail authoring",

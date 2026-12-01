@@ -101,15 +101,12 @@ npm.cmd --prefix src/draft/epic-proofs/reliability-observability-cost-finops tes
 
 OpenInference trajectory-capture and reliability-SLA changes are absorbed without changing telemetry, status, or rollback behavior.
 
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Reliability Observability Cost Finops.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The run-inspector, spend-circuit-breaker, shared-cost, showback, SLO, and structured-log technical proof refreshes are absorbed without changing reliability, observability, or FinOps evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `alertmanager-routing-contract`, `budget-quota-policy-contract`, `choreography-saga-engine-contract`, `connectivity-cost-feedback-contract`, `cost-degradation-saga-contract`, `cost-signal-contract`, `credit-ledger-view-contract`, `deployment-strategy-saga-templates-contract`, `failure-taxonomy-safe-fix-classifier`, `golden-suite-chaos-verification-contract`, `metering-view-projection-contract`, `metrics-catalog-pipeline-contract`, `observability-cost-guard-contract`, `openinference-trajectory-capture-contract`, `otel-traces-pipeline-contract`, `reliability-sla-rollup-contract`, `run-inspector-projection-contract`, `runaway-spend-circuit-breaker-contract`, `s6-05-observability-drift-loop-contract`, `shared-cost-attribution-contract`, `showback-attribution-contract`, `slo-as-code-contract`, `slo-gaming-guard-contract`, `slo-gated-rollback-analysis-contract`, `slo-promotion-gate-contract`, `structured-log-pipeline-contract`, `telemetry-envelope-contract`, `trace-context-propagation-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`runaway-spend-circuit-breaker-contract`, `s6-05-observability-drift-loop-contract`, `saga-credit-reconciliation-spike` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.

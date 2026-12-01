@@ -85,6 +85,28 @@ pnpm --filter @hobo/provider-digitalocean test
 
 ## Convergence, and what it costs
 
+Persisted `ref.physicalId` pins every observation and deletion to the exact provider
+resource. A renamed resource cannot be replaced by a new resource under its former name;
+a missing pinned resource requires a separately authorized replacement. Name discovery
+must finish its bounded listing before asserting either absence or uniqueness.
+
+Resolver outputs expose `ready` and `operationConfirmed`. Missing, provisioning and
+drifting state remain unconfirmed. A mutation acknowledgement does not confirm the
+operation; the durable host observes again, and retirement requires a fresh absent read.
+App Platform keeps readiness false while another deployment is in progress.
+
+Hosting `artifactDigest` and `ownershipRef` are canonical SHA-256 references. Droplet
+creation writes them as native tags; App Platform writes general runtime environment
+markers and reads them only from the active deployment's spec. Outputs never copy the
+requested marker into evidence. Native tags identify a resource; an independent
+application probe must still prove the served artifact and health. Explicit `userData`
+can supply non-sensitive bootstrap code for a Droplet; it must not contain credentials.
+
+Published rates carry `pricingStatus: "estimate"`; a static free-tier declaration is
+not a tenant balance or a verified zero bill. Production admission uses fresh, bounded
+quotes and the shared authority. `test/hosting-lifecycle.test.ts` and the actual
+`#CostFact` CUE corpus exercise identity, asynchronous state, markers and price evidence.
+
 DigitalOcean's v2 collections are keyed by a server-assigned id, not by the
 name the caller chose, so "does my resource already exist" is a *listing*
 question. Every `reconcile()` pages the collection — under a bounded page
@@ -122,7 +144,7 @@ registry fact; Matching folds the registry materialized view and records
 `match.Decided`; the single-writer ResourceActor dispatches realization; and
 `normalizeDigitalOceanYardSignal` folds native App Platform and VPC signals into
 `yard.*` events. Read stores rebuild from the log, so no snapshot here is
-load-bearing. See [`ADR.md`](./ADR.md) for the full command/event walk.
+load-bearing.
 
 ## API surface reached
 
@@ -142,3 +164,15 @@ load-bearing. See [`ADR.md`](./ADR.md) for the full command/event walk.
 | `digitalocean.functions/v1` | `GET /v2/functions/namespaces/{id}` for the host and credential, then `GET|PUT|DELETE /api/v1/namespaces/{ns}/actions/{name}` on `faas-*.doserverless.co` |
 
 `DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS` is empty.
+
+## Host forms for self-hosted data stores
+
+`DIGITALOCEAN_HOST_FORMS` (`src/host-forms.ts`) states, for compute products this
+package already declares, whether each could host a self-managed, stateful,
+TCP-served data store such as PostgreSQL: a long-running VM or container, a
+persistent volume, inbound TCP, and enough control to run backups. Every facet
+is cited to the vendor's documentation with the date it was read. It adds no
+product and does not change the published Capability Manifest; it is read by
+`assessSelfHostedDataStore` in `@hobo/core`. Cited documentation only — nothing
+has been deployed onto these products from this repository. See
+[`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).

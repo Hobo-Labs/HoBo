@@ -15,13 +15,14 @@
  * AWS differs from the single-origin providers in one way that matters: its
  * endpoints are *regional*, so there is no one host to allowlist. The policy
  * is therefore built per region and lists the exact regional host of each
- * service a resolver in this package addresses — six hosts, no wildcards. A
+ * service a resolver in this package addresses — seven hosts, no wildcards. A
  * region that does not parse is refused rather than interpolated, because
  * `s3.{whatever}.amazonaws.com` is a request to a host nobody reviewed.
  *
  * The path allowlist is `/` and only `/`, which looks permissive and is not:
- * five of the six services accept exactly one path (`/`, with the operation in
- * a header or a form body), and S3 addresses a single bucket segment. There is
+ * five services accept exactly one path (`/`, with the operation in
+ * a header or a form body), S3 addresses a bucket and Lambda uses its versioned
+ * function paths. There is
  * no narrower prefix that admits `/{bucket}` without also admitting every
  * sibling path, so the honest constraint here is the host list plus the
  * scheme, and this comment says so rather than implying a path check is doing
@@ -51,9 +52,9 @@ import {
  * The AWS services this package's resolvers address. Each one contributes
  * exactly one regional host to the allowlist.
  */
-// public-contract: the closed set of AWS service endpoints the resolvers may address, and the host allowlist is derived from it.
 export const AWS_RESOLVER_SERVICES = Object.freeze([
 	"dynamodb",
+	"lambda",
 	"s3",
 	"secretsmanager",
 	"sns",
@@ -67,7 +68,6 @@ export type AwsResolverService = (typeof AWS_RESOLVER_SERVICES)[number];
  * The commercial-partition endpoint suffix. GovCloud regions (`us-gov-*`) also
  * terminate here; China regions do not, which is why they are refused above.
  */
-// public-contract: the endpoint suffix every allowlisted AWS host ends with.
 export const AWS_ENDPOINT_SUFFIX = "amazonaws.com";
 
 /**
@@ -81,7 +81,6 @@ const REGION_PATTERN = /^[a-z]{2}(?:-[a-z]+){1,2}-\d$/u;
  * The only path prefix. See the module note: this admits every path on these
  * hosts, and the host list is what constrains reach.
  */
-// public-contract: the path allowlist for the AWS transport guard; see the module note on why it is the root.
 export const AWS_ALLOWED_PATH_PREFIXES = Object.freeze(["/"] as const);
 
 /**

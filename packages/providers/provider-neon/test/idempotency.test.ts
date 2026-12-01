@@ -17,6 +17,24 @@ import {
 const KEY = "hobo:resource:demo-db:0001";
 
 describe("create idempotency and adoption", () => {
+	it("claims a create intent atomically across concurrent clients sharing the store", async () => {
+		const store = createInMemoryIdempotencyStore();
+		const transport = createStubTransport([
+			{ status: 200, body: fixture("create-database.unclaimed.json") },
+		]);
+		const clients = [0, 1].map(() =>
+			createNeonClient({ transport, store, clock: fixedClock(FIXTURE_NOW_MS) }),
+		);
+		const results = await Promise.allSettled(
+			clients.map((client) =>
+				client.createDatabase({ ref: "hobo-test", idempotencyKey: KEY }),
+			),
+		);
+		expect(
+			results.filter((result) => result.status === "fulfilled"),
+		).toHaveLength(1);
+		expect(transport.posts).toHaveLength(1);
+	});
 	it("creates once and records the resulting database id", async () => {
 		const transport = createStubTransport([
 			{ status: 200, body: fixture("create-database.unclaimed.json") },
@@ -82,7 +100,6 @@ describe("create idempotency and adoption", () => {
 		).rejects.toMatchObject({ code: "PROVIDER_OPERATION_AMBIGUOUS" });
 		expect((await store.get(KEY))?.state).toBe("in-flight");
 
-		// Second attempt: the key is unresolved, so the client must not POST.
 		const retryTransport = createStubTransport([]);
 		const retry = createNeonClient({
 			transport: retryTransport,
@@ -93,13 +110,11 @@ describe("create idempotency and adoption", () => {
 		try {
 			await retry.createDatabase({ ref: "hobo-test", idempotencyKey: KEY });
 		} catch (error) {
-			// SAFETY: value was established by the surrounding parse or typed constructor.
 			code = (error as NeonProviderError).code;
 		}
 		expect(code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
 		expect(retryTransport.posts).toHaveLength(0);
 
-		// Once the operator supplies the id the attempt produced, adoption works.
 		await store.put({
 			key: KEY,
 			state: "created",

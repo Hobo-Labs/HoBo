@@ -81,15 +81,8 @@ No live external service, network call, credential, customer data, or production
 
 Projection-consistency, change-feed, reactor, and reads-your-writes changes are absorbed without changing replay, materialization, or read-consistency behavior.
 
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Data Plane Event Sourcing Cqrs Reactivity.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The `search-extension-packages-contract` and `snapshot-replay-divergence-contract` refreshes are absorbed without changing event-sourcing or replay evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `client-optimistic-update-contract`, `cqrs-command-aggregate-contract`, `cross-camp-bounded-staleness-contract`, `default-read-surface-contract`, `deterministic-replay-engine`, `document-projection-sink-contract`, `domain-event-body-contract`, `event-body-upcaster-gate`, `full-text-search-contract`, `graphql-facade-generation-poc`, `graphql-facade-runtime-contract`, `hobo-projection-port-contract`, `materialization-subscription-contract`, `native-log-projection-contract`, `paginated-query-contract`, `paradigm-idiom-packages-contract`, `projection-consistency-reactivity-contract`, `projection-rebuild-contract`, `projection-sink-change-feed-conformance-contract`, `raw-driver-escape-hatch-contract`, `reactor-coalescing-fanout-contract`, `reactor-skeleton-contract`, `reads-your-writes-contract`, `relational-projection-sink-contract`, `replay-live-equivalence-poc`, `repo-view-escape-hatches-contract`, `search-extension-packages-contract`, `snapshot-compaction-contract`, `snapshot-replay-divergence-contract` are absorbed without changing this rollup's evidence.

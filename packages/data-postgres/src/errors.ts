@@ -1,18 +1,20 @@
-/**
- * Stable error codes for the provider-neutral PostgreSQL surface.
- *
- * This package never talks to a provider, so the codes here are the ones a
- * *caller* can act on: a malformed authoring input, an argv the package refuses
- * to build, or a conformance suite that was asked to prove something it has no
- * executor for. Provider transport codes live in the provider packages.
- */
-
 export const POSTGRES_DATA_ERROR_CODES = [
 	"INVALID_POSTGRES_REQUIREMENT",
 	"UNSAFE_COMMAND_ARGUMENT",
 	"MIGRATION_FAILED",
 	"CONFORMANCE_SUITE_INVALID",
 	"CONFORMANCE_EXECUTOR_MISSING",
+	"ENGINE_OPTIONS_INVALID",
+	"ENGINE_EXECUTOR_CONTRACT",
+	"CAPTURE_POSITION_INVALID",
+	"CAPTURE_SUBSCRIPTION_LOST",
+	"CAPTURE_STREAM_UNDECODABLE",
+	"CAPTURE_SLOT_UNPROVEN",
+	"NATIVE_SUBSCRIBE_FAILED",
+	"NATIVE_STOP_FAILED",
+	"NATIVE_PAUSE_FAILED",
+	"FLEET_CONFIGURATION_INVALID",
+	"FLEET_RECORD_INVALID",
 ] as const;
 
 export type PostgresDataErrorCode = (typeof POSTGRES_DATA_ERROR_CODES)[number];

@@ -1,12 +1,12 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/2fc1ecef783c3e11a256dc3fdc28a8c91653dc950a86dcfdb065be9d477d4074",
+	"offerId": "offer/487daee74b316e0d5cc07bff6555b6e91d1fab1175bd2268faf42229da3e5d85",
 	"recipeId": "recipe.convex.selfhosted-strong-claim/v1",
 	"deploymentRef": "junction/recipe-convex-selfhosted-strong-claim-v1",
 	"topologyDigest": "sha256:97f04a3349955ed5302b57f14a680d3525512c84e138008e414133d0596fac80",
-	"resolutionDigest": "sha256:d0b8e694b1b1df6e312127848fe1f2a68eea2c4a16e6dcf08bf1ebca81c05b60",
+	"resolutionDigest": "sha256:be45f036034ad034c529f7e862f59a8a9ffb83e1c0e2034831779abbd7b3a10c",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
-	"profileRegistryDigest": "sha256:34d2dba5a7e4f8808307e26150b4291a62b76181c9964e911500de50e7ddced1",
+	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
 		{
 			"placementId": "backend",
@@ -81,7 +81,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:6edabedf71133b7ebefd07e2614df3d2877297c65d42bccddf52ff61fdeb9578",
-		"signature": "sig:6edabedf71133b7e"
+		"payloadDigest": "sha256:4be61ef29009d03b62844c94150c60a9103883747ab0e1e28eb70af584af46d7",
+		"signature": "sig:4be61ef29009d03b"
 	}
 }

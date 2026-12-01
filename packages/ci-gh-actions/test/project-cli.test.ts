@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -13,6 +13,7 @@ import {
 	ciEnvironmentSecretsSha256,
 	parseCiProjectConfig,
 } from "../src/project-config.js";
+import { commonBudget } from "./fixtures/common-budget.js";
 
 function policy(accountId: string, limitMicros: number) {
 	return {
@@ -66,6 +67,49 @@ async function policyPin(
 const servers: Server[] = [];
 const directories: string[] = [];
 const execute = promisify(execFile);
+
+it("inspects the tighter common and legacy budget without contacting a relay", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-common-inspect-"));
+	directories.push(directory);
+	const path = join(directory, "ci.json");
+	await writeFile(
+		path,
+		JSON.stringify({
+			defaultEnvironment: "test",
+			environments: {
+				test: {
+					relayOrigin: "https://trusted.example.test",
+					policy: {
+						...policy("account", 10000),
+						budgetPolicy: {
+							...commonBudget(),
+							tenantId: "account",
+							limitMicros: 1000,
+						},
+					},
+				},
+			},
+		}),
+	);
+	let output = "";
+	const fetch = vi.fn(async () => {
+		throw new Error("inspection must not contact a relay");
+	});
+	await runCiProjectCli(
+		["inspect", "--config", path, "--environment", "test"],
+		{
+			write: (value) => {
+				output += value;
+			},
+			fetch,
+		},
+	);
+	expect(JSON.parse(output)).toMatchObject({
+		accountId: "account",
+		budgetMicros: 1000,
+	});
+	expect(fetch).not.toHaveBeenCalled();
+});
 
 it("checks reviewed environment requirements against explicitly approved mounted secrets without printing values", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-secrets-cli-"));
@@ -202,8 +246,6 @@ it("reads a repository file and applies the selected local or hosted account wit
 		},
 	};
 	await writeFile(join(directory, "ci.json"), JSON.stringify(config));
-	await writeFile(join(directory, "local-token"), "local-test-token\n");
-	await writeFile(join(directory, "hosted-token"), "hosted-test-token\n");
 	const output: string[] = [];
 	await runCiProjectCli(["inspect", "--config", "ci.json"], {
 		cwd: directory,
@@ -232,10 +274,12 @@ it("reads a repository file and applies the selected local or hosted account wit
 			"local-account",
 			"--trusted-policy-sha256",
 			await policyPin("local-account", 100000),
-			"--token-file",
-			"local-token",
 		],
-		{ env: { INIT_CWD: directory }, write: (text) => output.push(text) },
+		{
+			env: { INIT_CWD: directory },
+			accountToken: async () => "local-test-token",
+			write: (text) => output.push(text),
+		},
 	);
 	expect(requests).toEqual([
 		{
@@ -282,18 +326,61 @@ it("reads a repository file and applies the selected local or hosted account wit
 			"hosted-account",
 			"--trusted-policy-sha256",
 			await policyPin("hosted-account", 300000),
-			"--token-file",
-			"hosted-token",
 		],
 		{
 			cwd: directory,
 			env: {},
+			accountToken: async () => "hosted-test-token",
 			fetch: hostedFetch,
 			write: (text) => output.push(text),
 		},
 	);
 	expect(hostedFetch).toHaveBeenCalledTimes(2);
 	expect(output.join("")).not.toContain("test-token");
+});
+
+it("refuses apply without the owner store's account credential, before any request", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-project-owner-"));
+	directories.push(directory);
+	await writeFile(
+		join(directory, "ci.json"),
+		JSON.stringify({
+			defaultEnvironment: "integration",
+			environments: {
+				integration: {
+					relayOrigin: "https://integration.example.test",
+					policy: policy("hosted-account", 300000),
+				},
+			},
+		}),
+	);
+	const send = vi.fn();
+	await expect(
+		runCiProjectCli(
+			[
+				"apply",
+				"--config",
+				"ci.json",
+				"--environment",
+				"integration",
+				"--trusted-origin",
+				"https://integration.example.test",
+				"--trusted-account",
+				"hosted-account",
+				"--trusted-policy-sha256",
+				await policyPin("hosted-account", 300000),
+			],
+			{ cwd: directory, env: {}, fetch: send },
+		),
+	).rejects.toThrow(/account credentials unavailable/);
+	await expect(
+		runCiProjectCli(["apply", "--token-file", "account-token"], {
+			cwd: directory,
+			env: {},
+			fetch: send,
+		}),
+	).rejects.toThrow();
+	expect(send).not.toHaveBeenCalled();
 });
 
 it("rejects untrusted or implicit write targets before accessing credentials or network", async () => {
@@ -329,8 +416,6 @@ it("rejects untrusted or implicit write targets before accessing credentials or 
 				"hosted-account",
 				"--trusted-policy-sha256",
 				await policyPin("hosted-account", 300000),
-				"--token-file",
-				"missing",
 			],
 			{ cwd: directory, env: {}, fetch: send },
 		),
@@ -347,8 +432,6 @@ it("rejects untrusted or implicit write targets before accessing credentials or 
 				"hosted-account",
 				"--trusted-policy-sha256",
 				await policyPin("hosted-account", 300000),
-				"--token-file",
-				"missing",
 			],
 			{ cwd: directory, env: {}, fetch: send },
 		),
@@ -367,8 +450,6 @@ it("rejects untrusted or implicit write targets before accessing credentials or 
 				"hosted-account",
 				"--trusted-policy-sha256",
 				await policyPin("hosted-account", 100000),
-				"--token-file",
-				"missing",
 			],
 			{ cwd: directory, env: {}, fetch: send },
 		),
@@ -412,7 +493,8 @@ it("refuses to apply when the authenticated relay resolves to a different accoun
 			],
 			{
 				cwd: directory,
-				env: { HOBO_CI_ACCOUNT_TOKEN: "fixture-token" },
+				env: {},
+				accountToken: async () => "fixture-token",
 				fetch: send,
 			},
 		),
@@ -502,8 +584,6 @@ it("loads organization profiles and uses an entire repository override without t
 				"organization-account",
 				"--trusted-policy-sha256",
 				await policyPin("repo-account", 300000),
-				"--token-file",
-				"missing",
 			],
 			{ cwd: directory, env: {}, fetch: send },
 		),
@@ -511,9 +591,32 @@ it("loads organization profiles and uses an entire repository override without t
 	expect(send).not.toHaveBeenCalled();
 });
 
-it("uses the invoking repository directory when launched by the documented pnpm script", async () => {
-	const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-	const directory = await mkdtemp(join(repoRoot, ".hobo-ci-project-smoke-"));
+it("the documented pnpm script runs the built CLI", async () => {
+	// pnpm runs a package script in the package directory and passes the
+	// directory it was invoked from as INIT_CWD; that hand-off is pnpm's. What
+	// is this package's: the script names the built CLI, and the CLI reads the
+	// project from INIT_CWD (the in-process case above pins how).
+	const manifest = z
+		.object({ scripts: z.object({ project: z.string() }) })
+		.parse(
+			JSON.parse(
+				await readFile(new URL("../package.json", import.meta.url), "utf8"),
+			),
+		);
+	expect(manifest.scripts.project).toBe("node dist/project-cli.js");
+});
+
+// One cold node start of the built CLI: about 0.33 CPU-seconds, 0.25 s on an
+// idle 4-core box, but 9 s at a load of 44 there. The child's own bound is what
+// ends a hung CLI, so the case's budget covers it instead of vitest's 10 s
+// default cutting the case off first.
+const builtCliMs = 30_000;
+
+it("the built CLI reads the project from the directory pnpm was invoked in", {
+	timeout: builtCliMs + 5_000,
+}, async ({ signal }) => {
+	const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-project-smoke-"));
 	directories.push(directory);
 	await mkdir(join(directory, ".hobo"));
 	await writeFile(
@@ -529,20 +632,18 @@ it("uses the invoking repository directory when launched by the documented pnpm 
 			},
 		}),
 	);
+	// As `pnpm --filter @hobo/ci-gh-actions project` starts it: in the package
+	// directory, with the invoking directory in INIT_CWD.
 	const result = await execute(
-		"pnpm",
-		[
-			"--filter",
-			"@hobo/ci-gh-actions",
-			"project",
-			"inspect",
-			"--environment",
-			"local",
-		],
+		process.execPath,
+		["dist/project-cli.js", "inspect", "--environment", "local"],
 		{
-			cwd: directory,
-			env: process.env,
-			timeout: 30000,
+			cwd: packageRoot,
+			env: { PATH: process.env.PATH ?? "", INIT_CWD: directory },
+			timeout: builtCliMs,
+			// A case cancelled anyway stops its child rather than leaving it
+			// running in the shared worker.
+			signal,
 		},
 	);
 	const line = result.stdout.trim().split("\n").at(-1);

@@ -17,13 +17,6 @@
  * instead of something an operator has to reconcile by hand. `delete()` treats
  * "already gone" as success for the same reason.
  *
- * Credentials are locators, never material. A resolver is constructed with an
- * injected `resolveCredential(ref)`; `ResolveRequest.credentialRef` must look
- * like a reference (`env://CLOUDFLARE_API_TOKEN`, `secret://…`) and a value that
- * looks like the token itself is refused, because a raw token in a request
- * record is a token in the event log. A credential that cannot be resolved is
- * a typed refusal with remediation, never a silent skip.
- *
  * Nothing here reaches for a global `fetch`, and nothing reads a clock or a
  * random source: request bodies are a pure function of the request.
  *
@@ -44,9 +37,11 @@
  *     diagnostic and left for a human, not silently "fixed".
  */
 
+import { createHash } from "node:crypto";
 import {
 	createResolverRegistry,
 	type HttpTransport,
+	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
@@ -57,6 +52,11 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
+import {
+	createProviderRedactor,
+	LONG_TOKEN_RUN_PROFILE,
+	type ProviderRedactionProfile,
+} from "@hobo/provider-redaction";
 
 import { CLOUDFLARE_PROVIDER_TARGET } from "./hello-bindle.js";
 import {
@@ -69,12 +69,14 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "./json.js";
-import { d1, kv, pages, queues, r2, workers } from "./slots.js";
+import { cronTriggers, d1, kv, pages, queues, r2, workers } from "./slots.js";
 import {
 	CLOUDFLARE_MAX_RESPONSE_BYTES,
 	CLOUDFLARE_MAX_TIMEOUT_MS,
 	cloudflareApiUrl,
+	guardedCloudflareTransport,
 } from "./transport.js";
+import { parseCloudflareWorkerSource } from "./worker-content.js";
 
 /**
  * Product ids are read off the slot factories rather than retyped, so the
@@ -97,10 +99,15 @@ export const CLOUDFLARE_KV_PRODUCT_ID = productIdOf(kv(), "kv");
 export const CLOUDFLARE_QUEUES_PRODUCT_ID = productIdOf(queues(), "queues");
 export const CLOUDFLARE_WORKERS_PRODUCT_ID = productIdOf(workers(), "workers");
 export const CLOUDFLARE_PAGES_PRODUCT_ID = productIdOf(pages(), "pages");
+export const CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID = productIdOf(
+	cronTriggers(),
+	"cronTriggers",
+);
 
 /** Every product this module resolves, id-sorted for a deterministic registry. */
 export const CLOUDFLARE_RESOLVED_PRODUCT_IDS = Object.freeze(
 	[
+		CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID,
 		CLOUDFLARE_D1_PRODUCT_ID,
 		CLOUDFLARE_KV_PRODUCT_ID,
 		CLOUDFLARE_PAGES_PRODUCT_ID,
@@ -136,8 +143,18 @@ const CREDENTIAL_REF_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^\s@]+$/u;
  */
 const RAW_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{16,}$/u;
 
-/** Anything long and token-shaped is scrubbed out of provider error text. */
-const TOKEN_PATTERN = /[A-Za-z0-9_-]{20,}/gu;
+/**
+ * Anything long and token-shaped is scrubbed out of provider error text, on top
+ * of the shared shapes (`@hobo/provider-redaction`): a private key, a
+ * bearer token, a JWT, connection strings, URL credentials, and secret-named
+ * keys short enough to slip under the length rule. The length rule is searched
+ * last, so it cannot split a JWT or a key the shared shapes redact whole.
+ */
+/** The provider's own patterns, on top of the shared ones. */
+export const CLOUDFLARE_REDACTION_PROFILE: ProviderRedactionProfile =
+	LONG_TOKEN_RUN_PROFILE;
+
+const redactTokenText = createProviderRedactor(CLOUDFLARE_REDACTION_PROFILE);
 
 /** A listing that will not terminate is refused rather than half-read. */
 const MAX_LIST_PAGES = 25;
@@ -155,8 +172,7 @@ const DEFAULT_WORKER_MAIN_MODULE = "worker.js";
  * carried an account id or a token fragment before.
  */
 export function redactCloudflareText(text: string, limit = 400): string {
-	const scrubbed = text.replace(TOKEN_PATTERN, "[redacted]");
-	return scrubbed.length > limit ? `${scrubbed.slice(0, limit)}…` : scrubbed;
+	return redactTokenText(text, limit);
 }
 
 /** The `{ success, errors, result }` envelope every v4 endpoint returns. */
@@ -473,7 +489,7 @@ async function resolveToken(
 	if (ref.trim().length === 0) {
 		throw new ResolverError(
 			"RESOLVER_CREDENTIAL_MISSING",
-			'cloudflare resolver: credentialRef is empty. Supply a locator such as "env://CLOUDFLARE_API_TOKEN" or "secret://camp/cloudflare-api-token" and register it with the host credential resolver; the resolver never accepts inline credential material',
+			'cloudflare resolver: credentialRef is empty. Supply a locator such as "owner://CLOUDFLARE_API_TOKEN" or "secret://camp/cloudflare-api-token" and register it with the host credential resolver; the resolver never accepts inline credential material',
 		);
 	}
 	const trimmed = ref.trim();
@@ -486,7 +502,7 @@ async function resolveToken(
 	if (!CREDENTIAL_REF_PATTERN.test(trimmed)) {
 		throw new ResolverError(
 			"RESOLVER_CREDENTIAL_NOT_A_REF",
-			`cloudflare resolver: credentialRef ${JSON.stringify(redactCloudflareText(trimmed, 60))} is not a locator. Expected "<scheme>://<path>", for example "env://CLOUDFLARE_API_TOKEN"`,
+			`cloudflare resolver: credentialRef ${JSON.stringify(redactCloudflareText(trimmed, 60))} is not a locator. Expected "<scheme>://<path>", for example "owner://CLOUDFLARE_API_TOKEN"`,
 		);
 	}
 	let material: string;
@@ -547,6 +563,7 @@ function createResolver(
 		request: ResolveRequest,
 		transport: HttpTransport,
 	): Promise<CloudflareResolverContext> {
+		request = parseResolveRequest(parseJsonObject(JSON.stringify(request)));
 		if (request.ref.productId !== spec.productId) {
 			throw new ResolverError(
 				"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -556,7 +573,7 @@ function createResolver(
 		const token = await resolveToken(request, options.resolveCredential);
 		return {
 			request,
-			transport,
+			transport: guardedCloudflareTransport(transport),
 			token,
 			accountId,
 			name: resourceName(request, spec.productId),
@@ -1128,6 +1145,131 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 };
 
 // ---------------------------------------------------------------------------
+// Cron Triggers — /client/v4/accounts/{account_id}/workers/scripts/{script}/schedules
+// ---------------------------------------------------------------------------
+//
+// A Cron Trigger belongs to the Worker it runs: the plan names that Worker
+// (`desired.target`, the schedule's one dependency) and the cadence
+// (`desired.cron`, the Bindle's cadence trait). The schedules endpoint replaces
+// a script's whole list. Without a provider-enforced conditional update and
+// evidence of ownership, writing that list can erase another actor's changes.
+// Observation remains available; mutations refuse until they can be fenced.
+
+const CRON_FIELDS = /^\S+(\s+\S+){4}$/u;
+
+/** The Worker a Cron Trigger runs and its five-field cron. */
+interface CronTarget {
+	readonly script: string;
+	readonly cron: string;
+}
+
+function cronTarget(context: CloudflareResolverContext): CronTarget {
+	const script = optionalString(context.desired, "target");
+	const cron = optionalString(context.desired, "cron");
+	if (script === undefined || script.trim().length === 0)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`${CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID}: schedule ${context.name} names no Worker to run (desired.target); a Cron Trigger runs a Worker's scheduled handler, so it needs one`,
+		);
+	if (
+		script === "." ||
+		script === ".." ||
+		/[\\/]/u.test(script) ||
+		[...script].some(
+			(char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
+		)
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`${CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID}: invalid Worker name in schedule target`,
+		);
+	if (cron === undefined || !CRON_FIELDS.test(cron.trim()))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`${CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID}: schedule ${context.name} has no five-field cron (desired.cron); declare it with the cadence trait`,
+		);
+	return { script, cron: cron.trim() };
+}
+
+function schedulesPath(context: CloudflareResolverContext, script: string) {
+	return `/accounts/${encodeURIComponent(context.accountId)}/workers/scripts/${encodeURIComponent(script)}/schedules`;
+}
+
+async function readSchedules(
+	context: CloudflareResolverContext,
+	script: string,
+): Promise<readonly string[] | undefined> {
+	const label = `cron triggers read ${script}`;
+	const response = await send(context.transport, context.token, {
+		method: "GET",
+		path: schedulesPath(context, script),
+	});
+	if (isNotFound(response)) return undefined;
+	const result = resultObject(parseEnvelope(response, label), label);
+	const schedules = result.schedules;
+	if (!Array.isArray(schedules))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`${label}: the answer has no schedules list`,
+		);
+	return schedules.map((entry) => {
+		const cron = isJsonObject(entry)
+			? optionalString(entry, "cron")
+			: undefined;
+		if (cron === undefined)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				`${label}: the answer contains an invalid schedule`,
+			);
+		return cron;
+	});
+}
+
+function refuseScheduleMutation(): never {
+	throw new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		"Cloudflare schedule mutations replace the Worker's entire trigger list. They are refused until concurrent changes can be fenced and trigger ownership verified.",
+	);
+}
+
+const CRON_TRIGGERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
+	async read(context) {
+		const { script, cron } = cronTarget(context);
+		const current = await readSchedules(context, script);
+		if (current === undefined || !current.includes(cron)) return undefined;
+		return outcome(
+			settledAction(context),
+			`${script}:${cron}`,
+			{ script, cron },
+			[],
+		);
+	},
+	async reconcile(context) {
+		const { script, cron } = cronTarget(context);
+		const current = await readSchedules(context, script);
+		if (current === undefined)
+			throw new ResolverError(
+				"RESOLVER_PROVIDER_REJECTED",
+				`${CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID}: the Worker ${script} that schedule ${context.name} runs does not exist yet; deploy it first (the schedule depends on it)`,
+			);
+		if (current.includes(cron))
+			return outcome(
+				settledAction(context),
+				`${script}:${cron}`,
+				{ script, cron },
+				[],
+			);
+		return refuseScheduleMutation();
+	},
+	async remove(context) {
+		const { script, cron } = cronTarget(context);
+		const current = await readSchedules(context, script);
+		if (current === undefined || !current.includes(cron)) return;
+		refuseScheduleMutation();
+	},
+};
+
+// ---------------------------------------------------------------------------
 // Worker scripts — /client/v4/accounts/{account_id}/workers/scripts/{name}
 // ---------------------------------------------------------------------------
 
@@ -1179,7 +1321,9 @@ function workerUploadBody(context: CloudflareResolverContext): string {
 			? { compatibility_flags: [...compatibilityFlags] }
 			: undefined),
 		...(isJsonArray(bindings) ? { bindings } : undefined),
-		...(smartPlacement === true ? { placement: { mode: "smart" } } : undefined),
+		...(smartPlacement === undefined
+			? undefined
+			: { placement: { mode: smartPlacement ? "smart" : "off" } }),
 	});
 	if (
 		script.includes(WORKER_MULTIPART_BOUNDARY) ||
@@ -1237,53 +1381,313 @@ async function uploadWorker(
 	);
 }
 
+function assertWorkerRequest(context: CloudflareResolverContext): void {
+	if (
+		context.knownPhysicalId !== undefined &&
+		context.knownPhysicalId !== context.name
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker name differs from its pinned physical identity",
+		);
+	if (!/^[a-z0-9][a-z0-9_-]{0,62}$/u.test(context.name))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker requires a plain provider script name",
+		);
+	if (
+		Buffer.byteLength(JSON.stringify(context.desired), "utf8") >
+		CLOUDFLARE_MAX_RESPONSE_BYTES - 16_384
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker artifact exceeds its bounded native readback limit",
+		);
+	const allowed = new Set([
+		"name",
+		"script",
+		"mainModule",
+		"compatibilityDate",
+		"compatibilityFlags",
+		"bindings",
+		"smartPlacement",
+		"workersDev",
+	]);
+	for (const key of Object.keys(context.desired))
+		if (!allowed.has(key))
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Cloudflare Worker has an unsupported desired property",
+			);
+	for (const key of ["workersDev", "smartPlacement"])
+		if (
+			context.desired[key] !== undefined &&
+			!isJsonBoolean(context.desired[key])
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Cloudflare Worker boolean property has an invalid type",
+			);
+	for (const key of ["script", "mainModule", "compatibilityDate"])
+		if (
+			context.desired[key] !== undefined &&
+			optionalString(context.desired, key) === undefined
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Cloudflare Worker source/settings require nonempty strings",
+			);
+	const module =
+		optionalString(context.desired, "mainModule") ?? DEFAULT_WORKER_MAIN_MODULE;
+	if (
+		!/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/u.test(module) ||
+		module.split("/").some((part) => part === "." || part === "..")
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker main module must be a safe artifact path",
+		);
+	if (
+		context.desired.compatibilityFlags !== undefined &&
+		(!isJsonArray(context.desired.compatibilityFlags) ||
+			!context.desired.compatibilityFlags.every(isJsonString))
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker compatibility flags require a string array",
+		);
+	if (
+		context.desired.bindings !== undefined &&
+		!isJsonArray(context.desired.bindings)
+	)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"Cloudflare Worker bindings require an array",
+		);
+}
+function workerSettingsMatch(
+	context: CloudflareResolverContext,
+	settings: JsonObject,
+): boolean {
+	const date = optionalString(context.desired, "compatibilityDate");
+	if (date !== undefined && settings.compatibility_date !== date) return false;
+	const flags = optionalStringArray(context.desired, "compatibilityFlags");
+	if (
+		flags !== undefined &&
+		JSON.stringify([...flags].sort()) !==
+			JSON.stringify(
+				[
+					...(optionalStringArray(settings, "compatibility_flags") ?? []),
+				].sort(),
+			)
+	)
+		return false;
+	const placement = optionalBoolean(context.desired, "smartPlacement");
+	if (
+		placement !== undefined &&
+		(!isJsonObject(settings.placement) ||
+			settings.placement.mode !== (placement ? "smart" : "off"))
+	)
+		return false;
+	const expected = context.desired.bindings;
+	if (isJsonArray(expected)) {
+		const actual = settings.bindings;
+		if (!isJsonArray(actual) || actual.length !== expected.length) return false;
+		for (const binding of expected) {
+			if (!isJsonObject(binding) || !isJsonString(binding.name)) return false;
+			const matches = actual.filter(
+				(value) => isJsonObject(value) && value.name === binding.name,
+			);
+			if (matches.length !== 1 || !isJsonObject(matches[0])) return false;
+			const observed = matches[0];
+			for (const key of Object.keys(binding))
+				if (JSON.stringify(observed[key]) !== JSON.stringify(binding[key]))
+					return false;
+		}
+	}
+	return true;
+}
+async function observeWorker(
+	context: CloudflareResolverContext,
+	settings?: JsonObject,
+): Promise<JsonObject | undefined> {
+	const observed = settings ?? (await readWorkerSettings(context));
+	if (observed === undefined) return undefined;
+	const content = await send(context.transport, context.token, {
+		method: "GET",
+		path: workerPath(context),
+	});
+	if (isNotFound(content))
+		return {
+			...workerOutputs(context.name, observed),
+			ready: false,
+			operationConfirmed: false,
+			lifecycleStatus: "pending",
+		};
+	if (content.status !== 200)
+		throw new ResolverError(
+			"RESOLVER_PROVIDER_REJECTED",
+			`Cloudflare Worker content read returned HTTP ${content.status}`,
+		);
+	const source = parseCloudflareWorkerSource(
+		content.body,
+		content.headers["content-type"] ?? "",
+		optionalString(context.desired, "mainModule") ?? DEFAULT_WORKER_MAIN_MODULE,
+	);
+	const native = resultObject(
+		parseEnvelope(
+			await send(context.transport, context.token, {
+				method: "GET",
+				path: workerPath(context, "/subdomain"),
+			}),
+			"workers native subdomain",
+		),
+		"workers native subdomain",
+	);
+	if (!isJsonBoolean(native.enabled))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"Cloudflare Worker did not report its native subdomain state",
+		);
+	const requested = optionalBoolean(context.desired, "workersDev"),
+		ready =
+			workerSettingsMatch(context, observed) &&
+			(requested === undefined || requested === native.enabled);
+	const outputs: JsonObject = {
+		...workerOutputs(context.name, observed),
+		artifactDigest: `sha256:${createHash("sha256").update(source).digest("hex")}`,
+		workersDev: native.enabled,
+		ready,
+		operationConfirmed: true,
+		lifecycleStatus: ready ? "ready" : "failed",
+	};
+	if (native.enabled) {
+		const account = resultObject(
+			parseEnvelope(
+				await send(context.transport, context.token, {
+					method: "GET",
+					path: `/accounts/${encodeURIComponent(context.accountId)}/workers/subdomain`,
+				}),
+				"workers account subdomain",
+			),
+			"workers account subdomain",
+		);
+		const label = optionalString(account, "subdomain");
+		if (
+			label === undefined ||
+			!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(label) ||
+			!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(context.name)
+		)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"Cloudflare Worker returned an invalid native serving subdomain",
+			);
+		return {
+			...outputs,
+			servingEndpoint: `https://${context.name}.${label}.workers.dev`,
+		};
+	}
+	return outputs;
+}
+async function convergeWorkerSubdomain(
+	context: CloudflareResolverContext,
+	observed: JsonObject,
+): Promise<boolean> {
+	const requested = optionalBoolean(context.desired, "workersDev");
+	if (requested === undefined || observed.workersDev === requested)
+		return false;
+	const response = resultObject(
+		parseEnvelope(
+			await send(context.transport, context.token, {
+				method: "POST",
+				path: workerPath(context, "/subdomain"),
+				json: { enabled: requested },
+			}),
+			"workers subdomain activation",
+		),
+		"workers subdomain activation",
+	);
+	if (response.enabled !== requested)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"Cloudflare did not confirm the requested Worker exposure state",
+		);
+	return true;
+}
 const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	async read(context) {
-		const observed = await readWorkerSettings(context);
-		if (observed === undefined) return undefined;
+		assertWorkerRequest(context);
+		const observed = await observeWorker(context);
+		return observed === undefined
+			? undefined
+			: outcome(settledAction(context), context.name, observed, []);
+	},
+	async reconcile(context) {
+		assertWorkerRequest(context);
+		const settings = await readWorkerSettings(context);
+		if (settings === undefined) {
+			if (context.knownPhysicalId !== undefined)
+				throw new ResolverError(
+					"RESOLVER_PRODUCT_UNSUPPORTED",
+					"pinned Cloudflare Worker is absent; a fresh allocation requires a new approved identity",
+				);
+			await uploadWorker(context);
+			let observed = await observeWorker(context);
+			if (!observed)
+				throw new ResolverError(
+					"RESOLVER_OUTPUT_UNPARSEABLE",
+					"Cloudflare Worker acknowledgment has no independent readback; retain its liability",
+				);
+			if (await convergeWorkerSubdomain(context, observed))
+				observed = await observeWorker(context);
+			if (!observed)
+				throw new ResolverError(
+					"RESOLVER_OUTPUT_UNPARSEABLE",
+					"Cloudflare Worker vanished after its mutation acknowledgment",
+				);
+			return outcome("create", context.name, observed, []);
+		}
+		let observed = await observeWorker(context, settings);
+		if (!observed)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"Cloudflare Worker observation is incomplete",
+			);
+		let changed = false;
+		const script = optionalString(context.desired, "script");
+		if (
+			script !== undefined &&
+			(observed.artifactDigest !==
+				`sha256:${createHash("sha256").update(script).digest("hex")}` ||
+				!workerSettingsMatch(context, settings))
+		) {
+			await uploadWorker(context);
+			changed = true;
+			observed = await observeWorker(context);
+			if (!observed)
+				throw new ResolverError(
+					"RESOLVER_OUTPUT_UNPARSEABLE",
+					"Cloudflare Worker update has no independent readback",
+				);
+		}
+		if (await convergeWorkerSubdomain(context, observed)) {
+			changed = true;
+			observed = await observeWorker(context);
+		}
+		if (!observed)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"Cloudflare Worker mutation has no independent readback",
+			);
 		return outcome(
-			settledAction(context),
+			changed ? "update" : settledAction(context),
 			context.name,
-			workerOutputs(context.name, observed),
+			observed,
 			[],
 		);
 	},
-	async reconcile(context) {
-		const observed = await readWorkerSettings(context);
-		if (observed === undefined) {
-			const created = await uploadWorker(context);
-			return outcome(
-				"create",
-				context.name,
-				workerOutputs(context.name, created),
-				[],
-			);
-		}
-		if (optionalString(context.desired, "script") === undefined) {
-			return outcome(
-				settledAction(context),
-				context.name,
-				workerOutputs(context.name, observed),
-				[
-					"no desired.script supplied, so the deployed Worker source was left untouched",
-				],
-			);
-		}
-		// The settings endpoint does not return script content, so there is
-		// nothing to diff against: the upload is re-sent. It is idempotent —
-		// one script, with the requested source — but it is an update, not a
-		// noop, and it is reported as one.
-		const updated = await uploadWorker(context);
-		return outcome(
-			"update",
-			context.name,
-			workerOutputs(context.name, updated),
-			[
-				"Worker source re-uploaded: the Cloudflare settings endpoint returns no script content to diff against",
-			],
-		);
-	},
 	async remove(context) {
+		assertWorkerRequest(context);
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
 			path: workerPath(context),
@@ -1417,6 +1821,7 @@ export function cloudflareResolvers(
 	options: CloudflareResolverOptions,
 ): readonly ResourceResolver[] {
 	const specs: readonly CloudflareResolverSpec[] = [
+		{ productId: CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID, ...CRON_TRIGGERS_SPEC },
 		{ productId: CLOUDFLARE_D1_PRODUCT_ID, ...D1_SPEC },
 		{ productId: CLOUDFLARE_KV_PRODUCT_ID, ...KV_SPEC },
 		{ productId: CLOUDFLARE_PAGES_PRODUCT_ID, ...PAGES_SPEC },

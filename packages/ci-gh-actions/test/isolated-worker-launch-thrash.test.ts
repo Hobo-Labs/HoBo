@@ -27,7 +27,18 @@ afterEach(() => {
 		rmSync(root, { recursive: true, force: true });
 });
 
-async function launchFixture() {
+async function launchFixture(extras?: {
+	gitMirror?: {
+		pathFor(repository: string): string | undefined;
+		ensure?(
+			repository: string,
+			sha: string,
+		): Promise<{ status: "hit" | "miss"; reason?: string; mirror?: string }>;
+	};
+	headShaFor?: (lease: {
+		originalRunId: number;
+	}) => Promise<string | undefined>;
+}) {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-launch-thrash-"));
 	roots.push(root);
 	const store = new SqliteCiStore(join(root, "worker.sqlite"));
@@ -119,6 +130,8 @@ async function launchFixture() {
 	const log = vi.fn();
 	const github = githubFixture();
 	const clock = { now: NOW };
+	const gitMirror = extras?.gitMirror;
+	const headShaFor = extras?.headShaFor;
 	const controller = createIsolatedContainerController({
 		store,
 		github,
@@ -131,6 +144,8 @@ async function launchFixture() {
 		scheduleRetiredSweep,
 		now: () => clock.now,
 		log,
+		gitMirror,
+		headShaFor,
 	});
 	return {
 		clock,
@@ -150,6 +165,13 @@ async function launchFixture() {
 function githubFixture(): GithubTransport {
 	return {
 		request: async (_installationId, path) => {
+			if (path.includes("/actions/runs?status=in_progress&"))
+				return Response.json({ workflow_runs: [] });
+			if (
+				path.includes("/actions/runs/") &&
+				path.includes("/jobs?filter=latest&")
+			)
+				return Response.json({ jobs: [] });
 			if (path === "/repos/Org/Repo/actions/jobs/100")
 				return Response.json({
 					id: 100,
@@ -190,6 +212,32 @@ function githubFixture(): GithubTransport {
 }
 
 describe("isolated worker launch failure handling", () => {
+	it("fetches the run head into the box mirror before docker create", async () => {
+		const ensure = vi.fn(async () => ({
+			status: "hit" as const,
+			mirror: "/var/lib/hobo-ci/git/Org/Repo.git",
+		}));
+		const f = await launchFixture({
+			gitMirror: {
+				pathFor: () => "/var/lib/hobo-ci/git/Org/Repo.git",
+				ensure,
+			},
+			headShaFor: async () => "a".repeat(40),
+		});
+
+		await f.controller.host.launch(f.lease.id);
+
+		expect(ensure).toHaveBeenCalledWith("Org/Repo", "a".repeat(40));
+		expect(f.log).toHaveBeenCalledWith(
+			"hobo_ci_git_mirror",
+			expect.objectContaining({
+				status: "hit",
+				repository: "Org/Repo",
+				mirror: "/var/lib/hobo-ci/git/Org/Repo.git",
+			}),
+		);
+	});
+
 	it("logs the failed launch stage and job identity", async () => {
 		const f = await launchFixture();
 
@@ -265,8 +313,11 @@ describe("isolated worker launch failure handling", () => {
 		await launching;
 	});
 
-	it("parks a job after three containerless launch cycles for ten minutes", async () => {
+	it("parks a job after three definitive pre-effect launch failures for ten minutes", async () => {
 		const f = await launchFixture();
+		vi.mocked(f.workFs.prepareJobDirectory).mockRejectedValue(
+			new Error("work directory unavailable"),
+		);
 		const relay = new HostedRelay({
 			config: f.configuration,
 			store: f.store,
@@ -283,7 +334,7 @@ describe("isolated worker launch failure handling", () => {
 
 		for (let attempt = 0; attempt < 3; attempt++) await relay.dispatchPending();
 
-		expect(f.docker.create).toHaveBeenCalledTimes(3);
+		expect(f.docker.create).not.toHaveBeenCalled();
 		expect(f.docker.start).not.toHaveBeenCalled();
 		expect(f.workFs.prepareJobDirectory).toHaveBeenCalledTimes(3);
 		expect(f.workFs.retireJobDirectory).toHaveBeenCalledTimes(3);
@@ -292,8 +343,8 @@ describe("isolated worker launch failure handling", () => {
 		expect(f.log).toHaveBeenCalledWith(
 			"hobo_ci_launch_parked",
 			expect.objectContaining({
-				stage: "create",
-				message: "docker create failed",
+				stage: "prepare",
+				message: "work directory unavailable",
 				jobId: 100,
 				attempt: 3,
 				failureCount: 3,
@@ -306,12 +357,12 @@ describe("isolated worker launch failure handling", () => {
 
 		await f.store.queue(f.job, f.clock.now, 1);
 		await relay.dispatchPending();
-		expect(f.docker.create).toHaveBeenCalledTimes(3);
+		expect(f.docker.create).not.toHaveBeenCalled();
 		expect(await f.store.activeLeases()).toEqual([]);
 
 		f.clock.now = new Date(Date.parse(NOW) + 10 * 60_000).toISOString();
 		await relay.dispatchPending();
-		expect(f.docker.create).toHaveBeenCalledTimes(4);
+		expect(f.workFs.prepareJobDirectory).toHaveBeenCalledTimes(4);
 	});
 
 	it("lets a matching idle runner take a swapped runner's original job", async () => {

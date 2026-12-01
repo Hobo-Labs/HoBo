@@ -10,10 +10,6 @@ import {
 	createDefaultYardRuntime,
 } from "../src/index.js";
 
-// HOBO-711: the AWS provider is `hobo add`-able through the M0 catalog, and
-// once installed+approved the Planner matches ports the base (cloudflare)
-// provider does not advertise — database resolves to @hobo/provider-aws.
-
 let openStores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
 	for (const store of openStores) store.close();
@@ -29,15 +25,6 @@ const LEDGER_BINDLE = {
 	schema: "hobo.manifest/v1",
 	componentHost: { kind: "wasmtime", version: "1.0.0" },
 	resources: {
-		service: {
-			type: "component.v1",
-			image: "oci://registry.example.com/shop@sha256:abc123",
-			runtime: "wasm",
-			exports: ["wasi:http/incoming-handler"],
-			bind: ["ledger"],
-		},
-		// `hobo:database` lowers to the bare `database` port — advertised by the
-		// AWS equivalence table (RDS PostgreSQL), not by the cloudflare base set.
 		ledger: { type: "data.v1", port: "hobo:database" },
 	},
 };
@@ -45,7 +32,6 @@ const LEDGER_BINDLE = {
 describe("hobo add aws (composed catalog entry)", () => {
 	it("installs+approves aws, then plan matches database to @hobo/provider-aws", async () => {
 		const runtime = createDefaultYardRuntime();
-		// SAFETY: assertion required at this I/O or test boundary.
 		openStores.push(runtime.store as RuntimeLocalEventStore);
 		const cli = createComposedHoboCli({ yardRuntime: runtime });
 
@@ -56,7 +42,6 @@ describe("hobo add aws (composed catalog entry)", () => {
 		);
 
 		try {
-			// Unsatisfiable before install: the base provider set has no database.
 			const before = envelope(
 				(await cli.run(["plan", "--json"], { cwd: dir })).stdout,
 			);
@@ -73,13 +58,12 @@ describe("hobo add aws (composed catalog entry)", () => {
 			const plan = envelope(
 				(await cli.run(["plan", "--json"], { cwd: dir })).stdout,
 			);
-			expect(plan.ok).toBe(true);
+			expect(plan.ok, JSON.stringify(plan)).toBe(true);
 			const ledger = plan.data.resources.find(
 				(r: { name: string }) => r.name === "ledger",
 			);
 			expect(ledger.provider).toBe("@hobo/provider-aws");
 
-			// The registry read view agrees: installed + approved, six ports.
 			const registry = envelope(
 				(await cli.run(["registry", "--json"], { cwd: dir })).stdout,
 			);

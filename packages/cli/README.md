@@ -11,9 +11,6 @@ command factories). Prefer `@hobo/hobo` for end-user CLI use.
 
 **Dual-bin / install story:** the composed product bin is `@hobo/hobo`. Treat
 this package as the shell/factories dependency, not as a second product CLI.
-Ship and publish policy: [ADR-0140](../../docs/design/adr/07-portability-extensibility.md#adr-0140),
-[`docs/design/launch-ship-targets.md`](../../docs/design/launch-ship-targets.md),
-[`docs/plans/0012-ship-remediation-plan.md`](../../docs/plans/0012-ship-remediation-plan.md).
 
 Promotes:
 
@@ -23,6 +20,8 @@ Promotes:
 `hobo new -t todo|api|agent|fullstack` is a compatibility adapter. File bodies
 come from `@hobo/patterns` `starter.cli.*` catalog trees (ADR-0153). Aliases
 stay the public contract; do not fork starter text back into this package.
+Scaffold validation checks the generated runtime and template-specific store
+exports as well as the project files.
 - `src/draft/technical-proofs/hobo-build-cli-contract/` (`hobo build` orchestration, HOBO-613 / S1-23)
 - `src/draft/epic-proofs/cli-mcp-developer-experience/` (CLI↔MCP parity boundary)
 
@@ -47,12 +46,51 @@ Canonical verbs: **43**, defined in `src/shell/verbs.ts` — including lifecycle
 
 Global flags: `--json`, `--camp <camp>`, `--cwd <path>`, `--verbose`, `-q`, `--help`.
 
+The composed `hobo doctor --offline --json` command reports the selected local
+backend and actionable setup guidance without contacting cloud providers. Use
+`hobo --help` to discover the doctor command and other canonical verbs.
+
+Yard desired-state delivery retains resources omitted from a declaration by
+default; use `--mode complete` to remove them through the deployment gate.
+Broker placement and budgeted hosting refuse an explicit `--mode` until their
+execution paths can honor it. `hobo up
+--what-if` and `hobo down --what-if` report changes without applying them and
+require the current CD Set to have a converged observation. `--dry-run` and
+`--preview` are aliases for `--what-if` on these two commands. Revision selectors
+and rollback cannot be combined with `--what-if`; rollback restores the prior
+Set exactly and cannot be combined with `--mode`.
+An uncertain provider apply returns `needs-human` immediately and does not
+route the resource to another provider while reconciliation is required.
+
+Budgeted hosting plans require a trusted Yard binding before reading budget
+evidence and reject target selectors that the hosting authority cannot verify.
+`up --what-if` uses the same session selection as `up`, including an anonymous
+session when `--anonymous` or `--temporary` is selected.
+
+If a provider call may have changed infrastructure, `up` reports
+`needs-human` and stops retries or routing to another provider until the
+uncertain effect is reconciled. Any existing budget hold remains reserved.
+`waiting` means the bounded convergence passes have not completed.
+
+Subcommand flags: `deploy`, `incident` and `serve` subcommands declare their
+own flags in `src/shell/subcommands.ts` (`DEPLOY_SUBCOMMANDS`,
+`INCIDENT_SUBCOMMANDS`, `SERVE_SUBCOMMANDS`). Each is a typed value or switch;
+the shell resolves the subcommand from the positional words (two words, then
+one, then the verb's default) and accepts exactly the flags it declares,
+parsed into `flags.subcommandOptions`. Any other flag is refused with the usual
+`Unknown option` usage error; `deploy` and `incident` accept no other shell
+flag beside the global ones. These verbs run without a Bindle in the working
+directory. `@hobo/hobo`'s `test/cd-cli-parity.test.ts` keeps the deploy table
+equal to its CD subcommands, and `test/cd-md-examples.test.ts` runs every
+`packages/hobo/CD.md` example against the built binary.
+
 `hobo ci` shows setup help. `hobo ci enable` (alias `connect`) connects a GitHub
 repository; `list`/`ls`, `inspect`, `logs`, `grep`, and `rerun` operate on its
-GitHub Actions runs using the authenticated GitHub CLI (`gh`). `status` inspects
+GitHub Actions runs through the GitHub REST API with installation tokens of
+HoBo's GitHub App, minted from the owner's store session. `status` inspects
 the relay connection. A sole Git remote is selected automatically; pass
 `--remote <name>` to select among several. After connection, use `runs-on: hobo`
-in an Actions workflow and push a commit.
+in an Actions workflow and push a commit. `hobo ci --help` also lists `hobo ci deploy` and its options: the composed product's verb for deploying the hosted relay to Vercel from a git ref (preview by default, `--dry-run` sends nothing); this package only owns its help text and passes its options through to the `ci` command untouched.
 
 CI works in ordinary Git repositories without a Bindle. The shell handles output,
 cwd and help flags;
@@ -65,7 +103,11 @@ ships from `@hobo/hobo` (`hobo-mcp`).
 
 ## Usage
 
-Library consumers import from `@hobo/cli`. For a local shell binary without the
+Library consumers import from `@hobo/cli`. A caller that only needs the verb
+catalogue and the argv parser imports `@hobo/cli/argv` (`CANONICAL_VERBS`,
+`parseArgv`), which loads neither the commands nor the compiler.
+
+For a local shell binary without the
 composition root, run the built entry with Node (factories may return stubs
 until runtimes are injected):
 
@@ -179,8 +221,9 @@ The generated `api-tree.ts`, `hooks.ts`, `steps.ts`, `workflows.ts` and
 represent the same parsed model. The generated runtime accepts the application's
 existing core EventStore, writes version-checked resource facts, rebuilds
 projections, maintains snapshots, and delivers real subscriptions. Its workflow
-adapter uses the existing runtime workflow engine and resumes committed steps
-after reopening the durable store.
+adapter uses the existing runtime workflow engine, claims a fresh run before
+execution, and resumes committed steps after reopening the durable store.
+Retrying a terminal run returns its recorded result without executing it again.
 
 ```ts
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -207,6 +250,13 @@ and outputs; `registerWorkflow` accepts an implementation or an ordered step
 pipeline. Missing implementations throw before producing a successful result.
 
 ### Verification and contracts
+
+The CLI and HOBO Vitest configurations load the installed TypeScript compiler
+through Node. Native compilation, packaged-app execution and existing test
+deadlines remain enforced without transforming the compiler's internals in Vite.
+Compiler/process acceptance runs one isolated test file at a time to fit bounded
+runners; concurrent-writer and provider race checks still run inside their owning
+tests.
 
 The tests execute the product paths, not only emitted string comparisons:
 

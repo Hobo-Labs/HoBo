@@ -3,10 +3,17 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { createRealComponentize } from "@hobo/componentize";
+import { recordedAppInputsMatch } from "../cloud/typescript-app-loader.js";
 import type { CodegenFixtureOptions } from "../codegen/fixture.js";
 import { recoverGeneratedTree, writeGeneratedTree } from "../codegen/tree.js";
 import { CodegenArtifactSchema } from "../codegen/types.js";
-import { isJsonString, type JsonObject, type JsonValue } from "../json.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+	parseJsonValue,
+} from "../json.js";
 import {
 	assertGeneratedFresh,
 	writeCodegenFixtureProject,
@@ -43,7 +50,6 @@ import {
 	hasGeneratedTypeScriptApp,
 } from "./typescript-app-build.js";
 
-// public-contract: the documented on-disk location of the build manifest.
 export const BUILD_MANIFEST_PATH = ".hobo/build/build-manifest.json";
 const BUILD_ARTIFACT_DIR = ".hobo/build/artifacts";
 
@@ -70,11 +76,8 @@ const DEFAULT_SERVICES: readonly ServiceDeclaration[] = Object.freeze([
 
 export type RunBuildOptions = BuildRequest & {
 	readonly componentize?: ComponentizeFn;
-	/** Defaults to true. Only explicit library fixtures may select the contract artifact lane. */
 	readonly requireRealComponentize?: boolean;
 	readonly containerBuild?: ContainerBuildFn;
-	// public-contract: test seam for the HOBO_COMPONENTIZE_REAL toolchain probe;
-	// defaults to @hobo/componentize createRealComponentize.
 	readonly realComponentizeFactory?: typeof createRealComponentize;
 };
 
@@ -99,13 +102,20 @@ export async function runBuild(request: RunBuildOptions): Promise<BuildResult> {
 		},
 	];
 
+	if (await declaresNoServices(projectRoot)) throw noServices();
+	const runtimeInvalid = new BuildError(
+		"HOBO_BUILD_RUNTIME_INVALID",
+		`Plain TypeScript app packaging targets Node; explicit ${targetRuntime} requires declared services with that runtime`,
+		{ runtime: targetRuntime },
+	);
+	if (
+		nodeApp &&
+		targetRuntime !== "auto" &&
+		(await recordedAppInputsMatch(projectRoot))
+	)
+		throw runtimeInvalid;
 	await assertGeneratedFreshWrapper(projectRoot);
-	if (nodeApp && targetRuntime !== "auto")
-		throw new BuildError(
-			"HOBO_BUILD_RUNTIME_INVALID",
-			`Plain TypeScript app packaging targets Node; explicit ${targetRuntime} requires declared services with that runtime`,
-			{ runtime: targetRuntime },
-		);
+	if (nodeApp && targetRuntime !== "auto") throw runtimeInvalid;
 	const services = nodeApp ? [] : await discoverServices(projectRoot);
 	const componentize = services.some(
 		(service) => !fallbackReasonFor(service, targetRuntime),
@@ -186,7 +196,6 @@ export async function writeBuildFixtureProject(
 
 	const services = options.services ?? DEFAULT_SERVICES;
 	const bindlePath = join(projectRoot, "hobo.bindle.json");
-	// SAFETY: `const bindle = JSON.parse(await readFile(bindlePath, "utf8")) as {` is required at this I/O or test boundary.
 	const bindle = JSON.parse(await readFile(bindlePath, "utf8")) as {
 		services?: JsonValue[];
 	};
@@ -202,9 +211,6 @@ export async function writeBuildFixtureProject(
 	}
 }
 
-// public-contract: HOBO_COMPONENTIZE_REAL=1 selects the real componentize
-// lane. When the toolchain is unavailable the build fails closed — it never
-// silently falls back to the synthetic floor once the real lane was requested.
 async function selectComponentize(
 	factory: typeof createRealComponentize = createRealComponentize,
 	requireReal = true,
@@ -255,14 +261,33 @@ async function discoverServices(
 		.map((service) => parseServiceDeclaration(service))
 		.sort((left, right) => left.name.localeCompare(right.name));
 
-	if (services.length === 0) {
-		throw new BuildError(
-			"HOBO_BUILD_NO_SERVICES",
-			"hobo.bindle.json must declare at least one service",
-		);
-	}
+	if (services.length === 0) throw noServices();
 
 	return services;
+}
+
+function noServices(): BuildError {
+	return new BuildError(
+		"HOBO_BUILD_NO_SERVICES",
+		"hobo.bindle.json must declare at least one service",
+	);
+}
+
+async function declaresNoServices(projectRoot: string): Promise<boolean> {
+	let bindle: JsonValue;
+	try {
+		bindle = parseJsonValue(
+			await readFile(join(projectRoot, "hobo.bindle.json"), "utf8"),
+		);
+	} catch {
+		return false;
+	}
+	return (
+		isJsonObject(bindle) &&
+		Object.hasOwn(bindle, "services") &&
+		Array.isArray(bindle.services) &&
+		bindle.services.length === 0
+	);
 }
 
 async function buildService(input: {
@@ -488,7 +513,6 @@ async function readJson(
 	path: string,
 ): Promise<JsonObject> {
 	try {
-		// SAFETY: `return JSON.parse(` is required at this I/O or test boundary.
 		return JSON.parse(
 			await readFile(join(projectRoot, path), "utf8"),
 		) as JsonObject;

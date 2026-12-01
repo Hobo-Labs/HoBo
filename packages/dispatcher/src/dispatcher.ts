@@ -1,24 +1,29 @@
-// ADR-0071 Dispatcher: credit/budget-aware deterministic selection across
-// registered providers for placement, dispatch, and traffic. Promoted from
-// src/draft/technical-proofs/dispatcher-maximize-credits-contract (decision
-// ranking, hysteresis, reservation CAS) and
-// dispatcher-reservation-hardening-contract (reserve/confirm/release/expire
-// invariants). Decisions are pure functions of (registry, CreditLedgerView@seq,
-// request): identical inputs replay to identical dispatch.Decided facts.
-
 import { createHash } from "node:crypto";
 import { isJsonObject, isJsonString } from "./json.js";
+import {
+	addAvailable,
+	addUpper,
+	availableCredits,
+	costForUnits,
+	exposureWithinBudget,
+	moneySumExceeds,
+	remainingMoney,
+	subtractAvailable,
+	subtractUpper,
+} from "./money.js";
+import { compareCodeUnits } from "./order.js";
 
-// public-contract: consumers pin the dispatcher wire schema by this id.
 export const DISPATCHER_SCHEMA_VERSION = "hobo.dispatcher/v1";
 
 export const DISPATCH_EVENTS = Object.freeze({
 	DispatchDecided: "dispatch.Decided",
 	MatchDecided: "match.Decided",
 	ReservationReserved: "dispatch.ReservationReserved",
+	ReservationStarted: "dispatch.ReservationStarted",
 	ReservationConfirmed: "dispatch.ReservationConfirmed",
 	ReservationReleased: "dispatch.ReservationReleased",
 	ReservationExpired: "dispatch.ReservationExpired",
+	LedgerTimeAdvanced: "dispatch.LedgerTimeAdvanced",
 } as const);
 
 export type DispatchCategory = "runner" | "build-machine" | "traffic-backend";
@@ -58,6 +63,7 @@ export interface CreditAccount {
 	budgetCap?: number;
 	spendToDate?: number;
 	reservedUnits?: number;
+	reservedCost?: number;
 	credits?: CreditGrant[];
 }
 
@@ -78,18 +84,30 @@ export interface DispatchReservation {
 	units: number;
 	expectedSeq: number;
 	committedSeq: number;
-	status: "pending" | "confirmed" | "released" | "expired";
+	status: "pending" | "running" | "confirmed" | "released" | "expired";
 	expiresAt?: string | null;
 	confirmedSeq?: number;
 	releasedSeq?: number;
 	releaseReason?: string;
 	providerUsageSeq?: number;
+	startedSeq?: number;
 	consumption?: ReservedConsumption;
+	reservedCost?: number;
+	actualCost?: number;
+	commandHash?: string;
+	unitCost?: number;
+	switchingCost?: number;
+	dispatchRequestHash?: string;
+	decisionInputJson?: string;
+	estimatedCost?: number;
+	usageEvidenceRef?: string;
 }
 
 interface ReservedConsumption {
 	freeHeadroom: number;
 	credits: { creditId: string; units: number }[];
+	rateUnits?: number;
+	concurrencySlots?: number;
 }
 
 export interface DispatchProviderInput {
@@ -107,6 +125,8 @@ export interface HysteresisInput {
 	minimumSavings: number;
 	dwellWindow: string;
 	observedAt: string;
+	savingsSince?: string;
+	challengerProviderId?: string;
 }
 
 export interface DispatchFact<T = unknown> {
@@ -132,8 +152,6 @@ export interface DispatchDecidedData {
 	}[];
 }
 
-// Parse-don't-validate boundary: raw provider declarations become a frozen
-// registry of derived candidate records before any ranking runs.
 export function createDispatcherRegistry(
 	providers: DispatchProviderInput[] = [],
 ) {
@@ -143,7 +161,12 @@ export function createDispatcherRegistry(
 
 	const records = providers.map(parseDispatchProvider);
 	const byCategory = new Map<string, typeof records>();
+	const providerKeys = new Set<string>();
 	for (const record of records) {
+		const key = canonicalJson([record.category, record.providerId]);
+		if (providerKeys.has(key))
+			throw new TypeError("duplicate dispatcher provider in category");
+		providerKeys.add(key);
 		if (!record.registered) continue;
 		const bucket = byCategory.get(record.category) ?? [];
 		bucket.push(record);
@@ -159,7 +182,20 @@ export function createDispatcherRegistry(
 
 export type DispatcherRegistry = ReturnType<typeof createDispatcherRegistry>;
 
+type ReplayOrdering = "code-unit-v1" | "legacy-locale";
+const compareLocale = (left: string, right: string): number =>
+	left.localeCompare(right);
 export function decideDispatch(request) {
+	return decideDispatchWithOrdering(request, "code-unit-v1");
+}
+function decideDispatchWithOrdering(request, orderingVersion: ReplayOrdering) {
+	const compare =
+		orderingVersion === "legacy-locale" ? compareLocale : compareCodeUnits;
+	let comparedDistinctStrings = false;
+	const compareStrings = (left: string, right: string): number => {
+		if (left !== right) comparedDistinctStrings = true;
+		return compare(left, right);
+	};
 	assertObject(request, "request");
 	const category = requireCategory(request.category);
 	const objective = requireObjective(request.objective ?? "maximize-credits");
@@ -168,6 +204,11 @@ export function decideDispatch(request) {
 	const registry = parseRegistry(request.registry);
 	const candidates = registry.byCategory.get(category) ?? [];
 	const ledgerView = parseCreditLedgerView(request.ledgerView);
+	const estimatedCost = nonNegativeNumber(
+		request.estimatedCost,
+		"request.estimatedCost",
+		0,
+	);
 	const hysteresisInput = parseHysteresis(request.hysteresis);
 	const incumbentProviderId =
 		request.incumbentProviderId ?? hysteresisInput?.incumbentProviderId;
@@ -187,10 +228,25 @@ export function decideDispatch(request) {
 		candidates,
 		ledgerView,
 		units,
+		compareStrings,
+		minimumReservationCost: estimatedCost,
 		incumbentProviderId,
 	});
-	const hysteresis = applyHysteresis(ranked, hysteresisInput);
-	const finalRanked = hysteresis.ranked;
+	const eligible = ranked.filter((candidate) => candidate.eligible);
+	if (eligible.length === 0) {
+		return {
+			...failedDecision({
+				objective,
+				reason: "no eligible candidates within budget and capacity",
+			}),
+			ranking: publicDispatchRanking(ranked),
+		};
+	}
+	const hysteresis = applyHysteresis(eligible, hysteresisInput);
+	const finalRanked = [
+		...hysteresis.ranked,
+		...ranked.filter((candidate) => !candidate.eligible),
+	];
 	const winner = finalRanked[0];
 	const dispatchEvent: DispatchFact<DispatchDecidedData> = {
 		type: DISPATCH_EVENTS.DispatchDecided,
@@ -222,16 +278,33 @@ export function decideDispatch(request) {
 		hysteresis: hysteresis.public,
 		dispatchEvent,
 		replayInput: {
+			orderingVersion: comparedDistinctStrings ? orderingVersion : undefined,
 			category,
 			dispatchId,
 			objective,
 			units,
+			estimatedCost:
+				request.estimatedCost === undefined ? undefined : estimatedCost,
 			incumbentProviderId,
 			hysteresis: hysteresisInput,
 			reservationId,
-			ledgerView: clone(ledgerView),
+			ledgerView: replayLedgerView(ledgerView),
 			candidates: registry.records.map((record) => clone(record.source)),
 		},
+	};
+}
+
+function replayLedgerView(ledgerView: CreditLedgerView): CreditLedgerView {
+	if (
+		!ledgerView.reservations?.some(
+			(reservation) => reservation.decisionInputJson !== undefined,
+		)
+	)
+		return clone(ledgerView);
+	return {
+		...clone(ledgerView),
+		reservations: [],
+		balanceHash: ledgerBalanceHash(ledgerView),
 	};
 }
 
@@ -258,11 +331,24 @@ export function createReservationLedger(initialLedgerView) {
 		);
 		if (account) {
 			restoreReservedFreeHeadroom(account, reservation.consumption);
-			account.reservedUnits = roundQuantity(
-				Math.max(0, (account.reservedUnits ?? 0) - reservation.units),
+			account.reservedCost = subtractUpper(
+				account.reservedCost ?? 0,
+				reservation.reservedCost ?? 0,
+			);
+			if (account.rateHeadroom !== undefined)
+				account.rateHeadroom = addAvailable(
+					account.rateHeadroom,
+					reservation.consumption?.rateUnits ?? 0,
+				);
+			if (account.concurrencyHeadroom !== undefined)
+				account.concurrencyHeadroom +=
+					reservation.consumption?.concurrencySlots ?? 0;
+			account.reservedUnits = subtractUpper(
+				account.reservedUnits ?? 0,
+				reservation.units,
 			);
 		}
-		const committedSeq = next.seq + 1;
+		const committedSeq = advanceLedgerSequence(next.seq);
 		reservation.status =
 			eventType === DISPATCH_EVENTS.ReservationExpired ? "expired" : "released";
 		reservation.releaseReason = reason;
@@ -310,6 +396,97 @@ export function createReservationLedger(initialLedgerView) {
 				"request.expectedSeq",
 			);
 			const expiresAt = optionalInstant(request.expiresAt, "request.expiresAt");
+			const accountAtRead = findLedgerAccount(current, providerId, dimension);
+			if (
+				accountAtRead?.budgetCap !== undefined &&
+				accountAtRead.listUnitCost === undefined &&
+				request.unitCost === undefined &&
+				request.estimatedCost === undefined
+			)
+				return {
+					ok: false as const,
+					status: "ineligible",
+					reason: "hard-budget-price-missing",
+					reservationId,
+					ledgerView: clone(current),
+				};
+			const unitCost = nonNegativeNumber(
+				request.unitCost ?? accountAtRead?.listUnitCost,
+				"request.unitCost",
+				0,
+			);
+			const switchingCost = nonNegativeNumber(
+				request.switchingCost,
+				"request.switchingCost",
+				0,
+			);
+			const estimatedCost = nonNegativeNumber(
+				request.estimatedCost,
+				"request.estimatedCost",
+				0,
+			);
+			const commandHash = stableHash({
+				providerId,
+				dimension,
+				units,
+				unitCost,
+				switchingCost,
+				estimatedCost,
+				expiresAt,
+			});
+			const existing = findReservation(current, reservationId);
+			if (existing) {
+				if (existing.commandHash !== commandHash)
+					return {
+						ok: false as const,
+						status: "reservation-id-conflict",
+						reservationId,
+						ledgerView: clone(current),
+					};
+				if (existing.status !== "pending")
+					return {
+						ok: false as const,
+						status: "reservation-terminal",
+						reservationId,
+						reservation: clone(existing),
+						ledgerView: clone(current),
+					};
+				if (
+					existing.expiresAt &&
+					current.asOf &&
+					Date.parse(existing.expiresAt) <= Date.parse(current.asOf)
+				)
+					return {
+						ok: false as const,
+						status: "reservation-expired",
+						reservationId,
+						ledgerView: clone(current),
+					};
+				return {
+					ok: true as const,
+					status: "reserved",
+					replayed: true,
+					reservationId,
+					providerId,
+					dimension,
+					units,
+					expectedSeq: existing.expectedSeq,
+					committedSeq: existing.committedSeq,
+					reservation: clone(existing),
+					ledgerView: clone(current),
+				};
+			}
+			if (
+				expiresAt &&
+				current.asOf &&
+				Date.parse(expiresAt) <= Date.parse(current.asOf)
+			)
+				return {
+					ok: false as const,
+					status: "reservation-expired",
+					reservationId,
+					ledgerView: clone(current),
+				};
 
 			if (expectedSeq !== current.seq) {
 				return {
@@ -326,14 +503,109 @@ export function createReservationLedger(initialLedgerView) {
 
 			const next = clone(current);
 			const account = findLedgerAccount(next, providerId, dimension);
+			const priced = rankCreditCandidate({
+				candidate: {
+					providerId,
+					dimension,
+					listUnitCost: unitCost,
+					switchingCost,
+				},
+				ledgerView: current,
+				units,
+				incumbentProviderId: undefined,
+				chargeSwitching: true,
+				unitCostOverride: unitCost,
+			});
+			if (!priced.eligible)
+				return {
+					ok: false as const,
+					status: "ineligible",
+					reason: priced.rejectionReason,
+					reservationId,
+					providerId,
+					dimension,
+					ledgerView: clone(current),
+				};
+			const reservedCost = Math.max(priced.totalCost, estimatedCost);
+			if (!Number.isFinite(reservedCost))
+				return {
+					ok: false as const,
+					status: "ineligible",
+					reason: "reservation-overflow",
+					reservationId,
+					providerId,
+					dimension,
+					ledgerView: clone(current),
+				};
+			const totalHeld = account
+				? addUpper(account.reservedCost ?? 0, reservedCost)
+				: 0;
+			const totalUnits = account
+				? addUpper(account.reservedUnits ?? 0, units)
+				: 0;
+			if (
+				account &&
+				(!Number.isFinite(totalHeld) || !Number.isFinite(totalUnits))
+			)
+				return {
+					ok: false as const,
+					status: "ineligible",
+					reason: "reservation-overflow",
+					reservationId,
+					providerId,
+					dimension,
+					ledgerView: clone(current),
+				};
+			if (
+				account &&
+				account.budgetCap !== undefined &&
+				reservedCost > 0 &&
+				(!optionalNonNegativeNumber(account.budgetCap) ||
+					!optionalNonNegativeNumber(account.spendToDate ?? 0) ||
+					!optionalNonNegativeNumber(account.reservedCost ?? 0) ||
+					!exposureWithinBudget(
+						units,
+						priced.freeUnits,
+						unitCost,
+						switchingCost,
+						estimatedCost,
+						account.budgetCap,
+						account.spendToDate ?? 0,
+						account.reservedCost ?? 0,
+					) ||
+					moneySumExceeds(
+						[account.spendToDate ?? 0, account.reservedCost ?? 0],
+						account.budgetCap,
+					))
+			)
+				return {
+					ok: false as const,
+					status: "ineligible",
+					reason: "budget-cap-exceeded",
+					reservationId,
+					providerId,
+					dimension,
+					ledgerView: clone(current),
+				};
 			let consumption: ReservedConsumption = { freeHeadroom: 0, credits: [] };
 			if (account) {
-				consumption = consumeReservedFreeHeadroom(account, units);
-				account.reservedUnits = roundQuantity(
-					(account.reservedUnits ?? 0) + units,
+				consumption = consumeReservedFreeHeadroom(
+					account,
+					priced.freeUnits,
+					current.asOf,
 				);
+				if (account.rateHeadroom !== undefined) {
+					account.rateHeadroom = subtractAvailable(account.rateHeadroom, units);
+					consumption.rateUnits = units;
+				}
+				if (account.concurrencyHeadroom !== undefined) {
+					account.concurrencyHeadroom -= 1;
+					consumption.concurrencySlots = 1;
+				}
+				account.reservedCost = totalHeld;
+				account.reservedUnits = totalUnits;
 			}
-			const committedSeq = next.seq + 1;
+			const committedSeq = advanceLedgerSequence(next.seq);
 			const reservation: DispatchReservation = {
 				reservationId,
 				providerId,
@@ -344,7 +616,22 @@ export function createReservationLedger(initialLedgerView) {
 				status: "pending",
 				expiresAt,
 				consumption,
+				reservedCost,
+				estimatedCost,
+				unitCost,
+				switchingCost,
+				commandHash,
 			};
+			if (request.dispatchRequestHash !== undefined)
+				reservation.dispatchRequestHash = requireString(
+					request.dispatchRequestHash,
+					"request.dispatchRequestHash",
+				);
+			if (request.decisionInputJson !== undefined)
+				reservation.decisionInputJson = requireString(
+					request.decisionInputJson,
+					"request.decisionInputJson",
+				);
 			next.seq = committedSeq;
 			next.reservations = [
 				...(Array.isArray(next.reservations) ? next.reservations : []),
@@ -370,6 +657,70 @@ export function createReservationLedger(initialLedgerView) {
 				ledgerView: clone(current),
 			};
 		},
+		start(request) {
+			assertObject(request, "request");
+			const reservationId = requireString(
+				request.reservationId,
+				"request.reservationId",
+			);
+			const reservation = findReservation(current, reservationId);
+			if (
+				!reservation ||
+				(reservation.status !== "pending" && reservation.status !== "running")
+			)
+				return {
+					ok: false as const,
+					status: "not-startable",
+					reservationId,
+					ledgerView: clone(current),
+				};
+			if (
+				request.committedSeq !== undefined &&
+				request.committedSeq !== reservation.committedSeq
+			)
+				return {
+					ok: false as const,
+					status: "reservation-fence-mismatch",
+					reservationId,
+					ledgerView: clone(current),
+				};
+			if (reservation.status === "running")
+				return {
+					ok: true as const,
+					status: "running",
+					replayed: true,
+					reservation: clone(reservation),
+					ledgerView: clone(current),
+				};
+			if (
+				reservation.expiresAt &&
+				current.asOf &&
+				Date.parse(reservation.expiresAt) <= Date.parse(current.asOf)
+			)
+				return {
+					ok: false as const,
+					status: "reservation-expired",
+					reservationId,
+					ledgerView: clone(current),
+				};
+			const next = clone(current);
+			const started = findReservation(next, reservationId);
+			started.status = "running";
+			started.startedSeq = advanceLedgerSequence(next.seq);
+			next.seq = started.startedSeq;
+			current = next;
+			eventLog.push(
+				reservationFact(DISPATCH_EVENTS.ReservationStarted, started, {
+					ledgerSeq: current.seq,
+				}),
+			);
+			return {
+				ok: true as const,
+				status: "running",
+				reservation: clone(started),
+				ledgerView: clone(current),
+			};
+		},
 		confirm(request) {
 			assertObject(request, "request");
 			const reservationId = requireString(
@@ -378,7 +729,10 @@ export function createReservationLedger(initialLedgerView) {
 			);
 			const next = clone(current);
 			const reservation = findReservation(next, reservationId);
-			if (reservation?.status !== "pending") {
+			if (
+				!reservation ||
+				(reservation.status !== "pending" && reservation.status !== "running")
+			) {
 				return {
 					ok: false as const,
 					status: "not-confirmable",
@@ -386,9 +740,72 @@ export function createReservationLedger(initialLedgerView) {
 					ledgerView: clone(current),
 				};
 			}
+			if (
+				reservation.status === "running" &&
+				(request.usageFinalized !== true ||
+					request.actualCost === undefined ||
+					!isJsonString(request.usageEvidenceRef) ||
+					request.usageEvidenceRef.length === 0)
+			)
+				return {
+					ok: false as const,
+					status: "usage-not-final",
+					reservationId,
+					ledgerView: clone(current),
+				};
+			if (
+				reservation.status === "pending" &&
+				reservation.expiresAt &&
+				current.asOf &&
+				Date.parse(reservation.expiresAt) <= Date.parse(current.asOf)
+			)
+				return {
+					ok: false as const,
+					status: "reservation-expired",
+					reservationId,
+					ledgerView: clone(current),
+				};
 
-			const committedSeq = next.seq + 1;
+			const committedSeq = advanceLedgerSequence(next.seq);
+			const actualCost = nonNegativeNumber(
+				request.actualCost,
+				"request.actualCost",
+				reservation.reservedCost ?? 0,
+			);
+			const account = findLedgerAccount(
+				next,
+				reservation.providerId,
+				reservation.dimension,
+			);
+			if (account) {
+				const totalSpent = addUpper(account.spendToDate ?? 0, actualCost);
+				if (!Number.isFinite(totalSpent))
+					return {
+						ok: false as const,
+						status: "settlement-overflow",
+						reservationId,
+						ledgerView: clone(current),
+					};
+				account.reservedCost = subtractUpper(
+					account.reservedCost ?? 0,
+					reservation.reservedCost ?? 0,
+				);
+				account.spendToDate = totalSpent;
+				account.reservedUnits = subtractUpper(
+					account.reservedUnits ?? 0,
+					reservation.units,
+				);
+				if (account.concurrencyHeadroom !== undefined)
+					account.concurrencyHeadroom +=
+						reservation.consumption?.concurrencySlots ?? 0;
+			}
 			reservation.status = "confirmed";
+			reservation.actualCost = actualCost;
+			if (request.usageEvidenceRef !== undefined)
+				reservation.usageEvidenceRef = requireString(
+					request.usageEvidenceRef,
+					"request.usageEvidenceRef",
+				);
 			reservation.confirmedSeq = committedSeq;
 			if (request.providerUsageSeq !== undefined) {
 				reservation.providerUsageSeq = requireNonNegativeInteger(
@@ -411,6 +828,13 @@ export function createReservationLedger(initialLedgerView) {
 				reservationId,
 				committedSeq,
 				reservation: clone(reservation),
+				budgetExceeded:
+					account?.budgetCap !== undefined &&
+					optionalNonNegativeNumber(account.budgetCap) &&
+					moneySumExceeds(
+						[account.spendToDate ?? 0, account.reservedCost ?? 0],
+						account.budgetCap,
+					),
 				ledgerView: clone(current),
 			};
 		},
@@ -433,6 +857,10 @@ export function createReservationLedger(initialLedgerView) {
 		expire(request) {
 			assertObject(request, "request");
 			const now = requireInstant(request.now, "request.now");
+			if (current.asOf && Date.parse(now) < Date.parse(current.asOf))
+				throw new TypeError("request.now must not precede ledger.asOf");
+			const advancesTime =
+				!current.asOf || Date.parse(now) > Date.parse(current.asOf);
 			const expiredIds = (current.reservations ?? [])
 				.filter((reservation) => reservation.status === "pending")
 				.filter(
@@ -441,6 +869,21 @@ export function createReservationLedger(initialLedgerView) {
 						Date.parse(reservation.expiresAt) <= Date.parse(now),
 				)
 				.map((reservation) => reservation.reservationId);
+			advanceLedgerSequence(
+				current.seq,
+				expiredIds.length + (advancesTime ? 1 : 0),
+			);
+			if (advancesTime) {
+				current = {
+					...current,
+					asOf: now,
+					seq: advanceLedgerSequence(current.seq),
+				};
+				eventLog.push({
+					type: DISPATCH_EVENTS.LedgerTimeAdvanced,
+					data: { asOf: now, ledgerSeq: current.seq },
+				});
+			}
 			const releases = expiredIds.map((reservationId) =>
 				releaseReservation({
 					reservationId,
@@ -478,6 +921,88 @@ export function decideAndReserveDispatch(request) {
 		"request.maxAttempts",
 	);
 	const registry = parseRegistry(request.registry);
+	const requestHash = stableHash({
+		category: requireCategory(request.category),
+		dispatchId: requireString(request.dispatchId, "request.dispatchId"),
+		objective: requireObjective(request.objective ?? "maximize-credits"),
+		units: requirePositiveNumber(request.units ?? 1, "request.units"),
+		estimatedCost: nonNegativeNumber(
+			request.estimatedCost,
+			"request.estimatedCost",
+			0,
+		),
+		incumbentProviderId: request.incumbentProviderId,
+		hysteresis: parseHysteresis(request.hysteresis),
+		reservationExpiresAt: optionalInstant(
+			request.reservationExpiresAt,
+			"request.reservationExpiresAt",
+		),
+		providers: registry.records.map((record) => record.source),
+	});
+	const existingSnapshot = reservationLedger.snapshot();
+	if (
+		(existingSnapshot.reservations ?? []).some(
+			(reservation) =>
+				reservation.status !== "released" &&
+				reservation.status !== "expired" &&
+				reservation.decisionInputJson !== undefined &&
+				!reservationMatchesReplay(reservation),
+		)
+	)
+		return failedDecision({
+			objective: request.objective ?? "maximize-credits",
+			reason: "ledger-reconciliation-required",
+		});
+	const existing = findReservation(
+		existingSnapshot,
+		request.reservationId ?? `reserve-${request.dispatchId}`,
+	);
+	if (existing) {
+		if (
+			existing.dispatchRequestHash !== requestHash ||
+			!existing.decisionInputJson
+		)
+			return failedDecision({
+				objective: request.objective ?? "maximize-credits",
+				reason: "reservation-id-conflict",
+			});
+		if (
+			existing.status !== "pending" ||
+			(existing.expiresAt &&
+				existingSnapshot.asOf &&
+				Date.parse(existing.expiresAt) <= Date.parse(existingSnapshot.asOf))
+		)
+			return failedDecision({
+				objective: request.objective ?? "maximize-credits",
+				reason: "reservation-terminal-or-expired",
+			});
+		const decision = replayDispatchDecision(
+			JSON.parse(existing.decisionInputJson),
+		);
+		if (
+			!decision.ok ||
+			!optionalNonNegativeNumber(existing.reservedCost) ||
+			existing.reservedCost <
+				nonNegativeNumber(request.estimatedCost, "request.estimatedCost", 0)
+		)
+			return failedDecision({
+				objective: request.objective ?? "maximize-credits",
+				reason: "reservation-replay-scope-or-cost-conflict",
+			});
+		return {
+			...decision,
+			reservation: {
+				ok: true,
+				status: "reserved",
+				replayed: true,
+				reservationId: existing.reservationId,
+				committedSeq: existing.committedSeq,
+				reservation: existing,
+				ledgerView: existingSnapshot,
+			},
+			attempts: [],
+		};
+	}
 	let ledgerView = request.ledgerView
 		? parseCreditLedgerView(request.ledgerView)
 		: reservationLedger.snapshot();
@@ -503,12 +1028,32 @@ export function decideAndReserveDispatch(request) {
 			};
 		}
 
-		const selectedRecord = registry.records.find(
-			(record) => record.providerId === decision.selectedProvider,
+		const selectedCategory = decision.dispatchEvent.data.category;
+		const selectedRecord = registry.byCategory
+			.get(selectedCategory)
+			?.find(
+				(record) =>
+					record.category === selectedCategory &&
+					record.providerId === decision.selectedProvider &&
+					record.registered,
+			);
+		if (!selectedRecord)
+			return {
+				...failedDecision({
+					objective: decision.objective,
+					reason: "selected provider missing from dispatch category",
+				}),
+				attempts,
+			};
+		const selectedCost = decision.ranking.find(
+			(candidate) => candidate.providerId === decision.selectedProvider,
 		);
-		const dimension =
-			selectedRecord?.dimension ??
-			CATEGORY_DIMENSIONS[decision.dispatchEvent.data.category];
+		const dimension = selectedRecord.dimension;
+		const accountPrice = findLedgerAccount(
+			ledgerView,
+			decision.selectedProvider,
+			dimension,
+		)?.listUnitCost;
 		const reservation = reservationLedger.reserve({
 			providerId: decision.selectedProvider,
 			dimension,
@@ -516,6 +1061,13 @@ export function decideAndReserveDispatch(request) {
 			expectedSeq: ledgerView.seq,
 			reservationId: decision.dispatchEvent.data.ledgerInput.reservationId,
 			expiresAt: request.reservationExpiresAt,
+			unitCost: optionalNonNegativeNumber(accountPrice)
+				? accountPrice
+				: selectedRecord.listUnitCost,
+			switchingCost: selectedCost?.switchingCost ?? 0,
+			estimatedCost: request.estimatedCost,
+			dispatchRequestHash: requestHash,
+			decisionInputJson: JSON.stringify(decision.replayInput),
 		});
 		attempts.push({
 			attempt,
@@ -532,6 +1084,15 @@ export function decideAndReserveDispatch(request) {
 				attempts,
 			};
 		}
+		if (reservation.status !== "cas-conflict")
+			return {
+				...failedDecision({
+					objective: decision.objective,
+					reason: `reservation refused: ${reservation.status}`,
+				}),
+				reservation,
+				attempts,
+			};
 
 		ledgerView = reservation.ledgerView;
 	}
@@ -548,10 +1109,47 @@ export function decideAndReserveDispatch(request) {
 
 export function replayDispatchDecision(replayInput) {
 	assertObject(replayInput, "replayInput");
-	return decideDispatch({
-		...clone(replayInput),
-		registry: createDispatcherRegistry(replayInput.candidates ?? []),
-	});
+	const orderingVersion =
+		replayInput.orderingVersion === undefined
+			? "legacy-locale"
+			: replayInput.orderingVersion;
+	if (orderingVersion !== "code-unit-v1" && orderingVersion !== "legacy-locale")
+		throw new TypeError("unknown replay ordering version");
+	return decideDispatchWithOrdering(
+		{
+			...clone(replayInput),
+			registry: createDispatcherRegistry(replayInput.candidates ?? []),
+		},
+		orderingVersion,
+	);
+}
+
+function reservationMatchesReplay(reservation: DispatchReservation): boolean {
+	try {
+		const decision = replayDispatchDecision(
+			JSON.parse(reservation.decisionInputJson ?? ""),
+		);
+		if (!decision.ok) return false;
+		const selected = decision.ranking.find(
+			(candidate) => candidate.providerId === decision.selectedProvider,
+		);
+		const estimate = reservation.estimatedCost ?? 0;
+		return (
+			selected !== undefined &&
+			decision.selectedProvider === reservation.providerId &&
+			selected.dimension === reservation.dimension &&
+			decision.replayInput.units === reservation.units &&
+			decision.dispatchEvent.data.ledgerInput.reservationId ===
+				reservation.reservationId &&
+			decision.dispatchEvent.data.ledgerInput.seq === reservation.expectedSeq &&
+			optionalNonNegativeNumber(reservation.reservedCost) &&
+			optionalNonNegativeNumber(estimate) &&
+			reservation.reservedCost >= selected.totalCost &&
+			reservation.reservedCost >= estimate
+		);
+	} catch {
+		return false;
+	}
 }
 
 export function decidePlacement(request) {
@@ -600,7 +1198,16 @@ export function decidePlacement(request) {
 		units,
 		incumbentProviderId: request.incumbentProviderId,
 	});
-	const winner = ranked[0];
+	const winner = ranked.find((candidate) => candidate.eligible);
+	if (!winner)
+		return {
+			...failedDecision({
+				objective,
+				reason: "no eligible placement candidates within budget and capacity",
+				rejectedCandidates,
+			}),
+			ranking: publicPlacementRanking(ranked),
+		};
 	const tiedDefinitionIds = ranked
 		.filter((candidate) => compareDecisionVector(candidate, winner) === 0)
 		.map((candidate) => candidate.definitionId);
@@ -641,6 +1248,8 @@ function rankCreditCandidates({
 	candidates,
 	ledgerView,
 	units,
+	compareStrings = compareCodeUnits,
+	minimumReservationCost = 0,
 	incumbentProviderId,
 }) {
 	return candidates
@@ -649,10 +1258,12 @@ function rankCreditCandidates({
 				candidate,
 				ledgerView,
 				units,
+				minimumReservationCost,
+				compareStrings,
 				incumbentProviderId,
 			}),
 		)
-		.sort(compareRankedCandidates)
+		.sort((left, right) => compareRankedCandidates(left, right, compareStrings))
 		.map((candidate, index) => ({
 			...candidate,
 			rank: index + 1,
@@ -703,7 +1314,14 @@ function applyHysteresis(ranked, hysteresis: HysteresisInput | null) {
 	}
 
 	const savings = roundCost(incumbent.totalCost - rawWinner.totalCost);
-	if (savings >= hysteresis.minimumSavings) {
+	const durationMs = dwellDurationMs(hysteresis.dwellWindow);
+	const sustained =
+		durationMs === 0 ||
+		(hysteresis.challengerProviderId === rawWinner.providerId &&
+			hysteresis.savingsSince !== undefined &&
+			Date.parse(hysteresis.observedAt) - Date.parse(hysteresis.savingsSince) >=
+				durationMs);
+	if (savings >= hysteresis.minimumSavings && sustained) {
 		return {
 			ranked,
 			public: {
@@ -758,7 +1376,10 @@ function applyHysteresis(ranked, hysteresis: HysteresisInput | null) {
 			rawWinner: rawWinner.providerId,
 			incumbentProviderId: incumbent.providerId,
 			savings,
-			reason: "savings-below-threshold",
+			reason:
+				savings < hysteresis.minimumSavings
+					? "savings-below-threshold"
+					: "dwell-not-satisfied",
 		},
 	};
 }
@@ -768,14 +1389,18 @@ function rankCreditCandidate({
 	ledgerView,
 	units,
 	incumbentProviderId,
+	chargeSwitching = false,
+	unitCostOverride = undefined,
+	minimumReservationCost = 0,
+	compareStrings = compareCodeUnits,
 }) {
 	const account = findLedgerAccount(
 		ledgerView,
 		candidate.providerId,
 		candidate.dimension,
 	);
-	const credit = creditFactsFor(account, candidate);
-	const listUnitCost = credit.listUnitCost;
+	const credit = creditFactsFor(account, candidate, ledgerView.asOf);
+	const listUnitCost = unitCostOverride ?? credit.listUnitCost;
 	const freeUnits = credit.valid
 		? Math.min(
 				units,
@@ -784,18 +1409,55 @@ function rankCreditCandidate({
 				credit.concurrencyHeadroom > 0 ? LARGE_SCORE : 0,
 			)
 		: 0;
-	const paidUnits = Math.max(0, units - freeUnits);
+	const paidUnits = subtractUpper(units, freeUnits);
 	const switchingCost =
-		incumbentProviderId && candidate.providerId !== incumbentProviderId
+		chargeSwitching ||
+		(incumbentProviderId && candidate.providerId !== incumbentProviderId)
 			? nonNegativeNumber(candidate.switchingCost, "candidate.switchingCost", 0)
 			: 0;
-	const baseCost = roundCost(paidUnits * listUnitCost);
-	const totalCost = roundCost(baseCost + switchingCost);
-	const budgetExceeded = totalCost > credit.budgetHeadroom;
+	const baseCost = costForUnits(units, freeUnits, listUnitCost, 0);
+	const totalCost = costForUnits(units, freeUnits, listUnitCost, switchingCost);
+	const budgetExceeded =
+		account?.budgetCap !== undefined &&
+		optionalNonNegativeNumber(account.budgetCap) &&
+		optionalNonNegativeNumber(account.spendToDate ?? 0) &&
+		optionalNonNegativeNumber(account.reservedCost ?? 0)
+			? !exposureWithinBudget(
+					units,
+					freeUnits,
+					listUnitCost,
+					switchingCost,
+					minimumReservationCost,
+					account.budgetCap,
+					account.spendToDate ?? 0,
+					account.reservedCost ?? 0,
+				)
+			: Math.max(totalCost, minimumReservationCost) > credit.budgetHeadroom;
+	const hardBudgetInvalid =
+		account?.budgetCap !== undefined &&
+		(!credit.valid || !optionalNonNegativeNumber(account.reservedCost ?? 0));
+	const capacityExceeded =
+		account !== null &&
+		((account.rateHeadroom !== undefined &&
+			(!optionalNonNegativeNumber(account.rateHeadroom) ||
+				units > account.rateHeadroom)) ||
+			(account.concurrencyHeadroom !== undefined &&
+				(!Number.isInteger(account.concurrencyHeadroom) ||
+					account.concurrencyHeadroom < 1)));
+	const eligible = !budgetExceeded && !hardBudgetInvalid && !capacityExceeded;
+	const rejectionReason = hardBudgetInvalid
+		? "invalid-hard-budget-facts"
+		: budgetExceeded
+			? "budget-cap-exceeded"
+			: capacityExceeded
+				? "capacity-exceeded"
+				: undefined;
 	const effectiveMarginalCost = roundCost(totalCost / units);
 	const freeButNotDepletable =
 		credit.valid && credit.freeHeadroom > 0 && freeUnits === 0;
-	const nextCreditExpiresAt = credit.valid ? nextCreditExpiry(account) : null;
+	const nextCreditExpiresAt = credit.valid
+		? nextCreditExpiry(account, ledgerView.asOf, compareStrings)
+		: null;
 	const concurrencyScore = Number.isFinite(credit.concurrencyHeadroom)
 		? credit.concurrencyHeadroom
 		: LARGE_SCORE;
@@ -810,6 +1472,7 @@ function rankCreditCandidate({
 		paidUnits,
 		switchingCost,
 		freeButNotDepletable,
+		budgetExceeded,
 	});
 
 	return {
@@ -818,25 +1481,27 @@ function rankCreditCandidate({
 		baseCost,
 		listUnitCost,
 		effectiveMarginalCost,
-		freeUnits: roundQuantity(freeUnits),
-		paidUnits: roundQuantity(paidUnits),
+		freeUnits,
+		paidUnits,
 		switchingCost,
 		budgetExceeded,
+		eligible,
+		rejectionReason,
 		creditFacts: credit.status,
 		nextCreditExpiresAt,
 		objectiveScore: effectiveMarginalCost,
 		rationale,
 		decisionVector: [
-			budgetExceeded ? 1 : 0,
-			effectiveMarginalCost,
+			eligible ? 0 : 1,
+			totalCost,
 			expiryScore,
 			-concurrencyScore,
 			listUnitCost,
 			switchingCost,
 		],
 		rankVector: [
-			budgetExceeded ? 1 : 0,
-			effectiveMarginalCost,
+			eligible ? 0 : 1,
+			totalCost,
 			expiryScore,
 			-concurrencyScore,
 			listUnitCost,
@@ -847,10 +1512,13 @@ function rankCreditCandidate({
 	};
 }
 
-function creditFactsFor(account: CreditAccount | null, candidate) {
+function creditFactsFor(
+	account: CreditAccount | null,
+	candidate,
+	asOf?: string,
+) {
 	if (!account) {
 		return {
-			// SAFETY: assertion required at this I/O or test boundary.
 			status: "missing" as CreditFacts,
 			valid: false,
 			listUnitCost: nonNegativeNumber(
@@ -872,7 +1540,7 @@ function creditFactsFor(account: CreditAccount | null, candidate) {
 				"candidate.listUnitCost",
 				LARGE_SCORE,
 			);
-	const freeHeadroom = freeHeadroomFor(account);
+	const freeHeadroom = freeHeadroomFor(account, asOf);
 	const rateHeadroom =
 		account.rateHeadroom === undefined ? LARGE_SCORE : account.rateHeadroom;
 	const concurrencyHeadroom =
@@ -890,7 +1558,6 @@ function creditFactsFor(account: CreditAccount | null, candidate) {
 
 	if (!valid) {
 		return {
-			// SAFETY: assertion required at this I/O or test boundary.
 			status: "invalid" as CreditFacts,
 			valid: false,
 			listUnitCost: nonNegativeNumber(
@@ -906,7 +1573,6 @@ function creditFactsFor(account: CreditAccount | null, candidate) {
 	}
 
 	return {
-		// SAFETY: assertion required at this I/O or test boundary.
 		status: (freeHeadroom > 0 ? "present" : "present-empty") as CreditFacts,
 		valid: true,
 		listUnitCost,
@@ -917,27 +1583,57 @@ function creditFactsFor(account: CreditAccount | null, candidate) {
 	};
 }
 
-function freeHeadroomFor(account: CreditAccount) {
-	if (account.freeHeadroom !== undefined) return account.freeHeadroom;
-	if (!Array.isArray(account.credits)) return 0;
-	return account.credits.reduce((total, credit) => {
+function freeHeadroomFor(account: CreditAccount, asOf?: string) {
+	if (
+		account.freeHeadroom !== undefined &&
+		!optionalNonNegativeNumber(account.freeHeadroom)
+	)
+		return Number.NaN;
+	if (!Array.isArray(account.credits) || account.credits.length === 0)
+		return account.freeHeadroom ?? 0;
+	const allGrants: number[] = [];
+	const liveGrants: number[] = [];
+	for (const credit of account.credits) {
 		if (!optionalNonNegativeNumber(credit?.freeHeadroom)) return Number.NaN;
-		return total + credit.freeHeadroom;
-	}, 0);
+		allGrants.push(credit.freeHeadroom);
+		if (grantIsLive(credit, asOf)) liveGrants.push(credit.freeHeadroom);
+	}
+	return availableCredits(account.freeHeadroom, allGrants, liveGrants);
 }
 
-function nextCreditExpiry(account: CreditAccount | null) {
+function grantIsLive(credit: CreditGrant, asOf?: string): boolean {
+	const expiry = grantExpiry(credit);
+	return (
+		expiry === undefined ||
+		(asOf !== undefined &&
+			!Number.isNaN(Date.parse(expiry)) &&
+			Date.parse(expiry) > Date.parse(asOf))
+	);
+}
+
+function grantExpiry(credit: CreditGrant): string | undefined {
+	return [credit.expiresAt, credit.windowEnd]
+		.filter((value) => value !== undefined)
+		.sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+}
+
+function nextCreditExpiry(
+	account: CreditAccount | null,
+	asOf: string | undefined,
+	compareStrings: (left: string, right: string) => number,
+) {
 	const expiries = (account?.credits ?? [])
 		.filter(
 			(credit) =>
 				optionalNonNegativeNumber(credit?.freeHeadroom) &&
-				credit.freeHeadroom > 0,
+				credit.freeHeadroom > 0 &&
+				grantIsLive(credit, asOf),
 		)
-		.map((credit) => credit.expiresAt ?? credit.windowEnd)
+		.map(grantExpiry)
 		.filter((value) => isJsonString(value) && !Number.isNaN(Date.parse(value)))
 		.sort(
 			(left, right) =>
-				Date.parse(left) - Date.parse(right) || left.localeCompare(right),
+				Date.parse(left) - Date.parse(right) || compareStrings(left, right),
 		);
 	return expiries[0] ?? null;
 }
@@ -956,10 +1652,16 @@ function budgetHeadroomFor(account: CreditAccount) {
 	) {
 		return Number.NaN;
 	}
-	return Math.max(0, budgetCap - spendToDate);
+	const reservedCost = account.reservedCost ?? 0;
+	if (!optionalNonNegativeNumber(reservedCost)) return Number.NaN;
+	return remainingMoney(budgetCap, spendToDate, reservedCost);
 }
 
-function compareRankedCandidates(left, right) {
+function compareRankedCandidates(
+	left,
+	right,
+	compareStrings: (left: string, right: string) => number,
+) {
 	for (
 		let index = 0;
 		index < Math.max(left.rankVector.length, right.rankVector.length);
@@ -968,7 +1670,8 @@ function compareRankedCandidates(left, right) {
 		const leftValue = left.rankVector[index];
 		const rightValue = right.rankVector[index];
 		if (isJsonString(leftValue) || isJsonString(rightValue)) {
-			const comparison = String(leftValue ?? "").localeCompare(
+			const comparison = compareStrings(
+				String(leftValue ?? ""),
 				String(rightValue ?? ""),
 			);
 			if (comparison !== 0) return comparison;
@@ -1006,6 +1709,9 @@ function publicDispatchRanking(ranked) {
 		paidUnits: candidate.paidUnits,
 		switchingCost: candidate.switchingCost,
 		budgetExceeded: candidate.budgetExceeded,
+		...(!candidate.eligible
+			? { eligible: false, rejectionReason: candidate.rejectionReason }
+			: undefined),
 		creditFacts: candidate.creditFacts,
 		nextCreditExpiresAt: candidate.nextCreditExpiresAt,
 		rationale: candidate.rationale,
@@ -1031,23 +1737,20 @@ function rationaleFor({
 	paidUnits,
 	switchingCost,
 	freeButNotDepletable,
+	budgetExceeded,
 }) {
 	const parts = [
 		"objective=maximize-credits",
 		`ledgerSeq=${ledgerView.seq}`,
 		`credit-facts=${credit.status}`,
-		`freeUnits=${roundQuantity(freeUnits)}`,
-		`paidUnits=${roundQuantity(paidUnits)}`,
+		`freeUnits=${freeUnits}`,
+		`paidUnits=${paidUnits}`,
 		`switchingCost=${switchingCost}`,
 	];
 	if (freeButNotDepletable) {
 		parts.push("free-tier-not-depletable");
 	}
-	if (
-		credit.budgetHeadroom < LARGE_SCORE &&
-		paidUnits > 0 &&
-		paidUnits * credit.listUnitCost + switchingCost > credit.budgetHeadroom
-	) {
+	if (credit.budgetHeadroom < LARGE_SCORE && paidUnits > 0 && budgetExceeded) {
 		parts.push("budget-cap-exceeded");
 	}
 	return parts.join("; ");
@@ -1151,8 +1854,6 @@ function parseRegistry(registry) {
 	return registry;
 }
 
-// Parse-don't-validate boundary: an untrusted CreditLedgerView snapshot is
-// parsed once here; every ranking/reservation path receives the derived view.
 export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 	if (!ledgerView || !isJsonObject(ledgerView) || Array.isArray(ledgerView)) {
 		throw new TypeError("ledgerView must be a CreditLedgerView snapshot");
@@ -1160,19 +1861,174 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 	if (ledgerView.view !== "CreditLedgerView") {
 		throw new TypeError("ledgerView.view must be CreditLedgerView");
 	}
-	if (!Number.isInteger(ledgerView.seq) || ledgerView.seq < 0) {
-		throw new TypeError("ledgerView.seq must be a non-negative integer");
-	}
+	requireNonNegativeInteger(ledgerView.seq, "ledgerView.seq");
 	if (!Array.isArray(ledgerView.accounts)) {
 		throw new TypeError("ledgerView.accounts must be an array");
 	}
+	if (ledgerView.asOf !== undefined)
+		requireInstant(ledgerView.asOf, "ledgerView.asOf");
+	const accountKeys = new Set<string>();
+	for (const account of ledgerView.accounts) {
+		assertObject(account, "ledgerView.account");
+		const key = canonicalJson([
+			requireString(account.providerId, "account.providerId"),
+			requireString(account.dimension, "account.dimension"),
+		]);
+		if (accountKeys.has(key)) throw new TypeError("duplicate ledger account");
+		accountKeys.add(key);
+		const grantIds = new Set<string>();
+		for (const grant of account.credits ?? []) {
+			assertObject(grant, "account.credit");
+			const id = requireString(grant.creditId, "credit.creditId");
+			if (grantIds.has(id)) throw new TypeError("duplicate credit grant id");
+			grantIds.add(id);
+			if (grant.expiresAt !== undefined)
+				requireInstant(grant.expiresAt, "credit.expiresAt");
+			if (grant.windowEnd !== undefined)
+				requireInstant(grant.windowEnd, "credit.windowEnd");
+		}
+	}
+	const reservationIds = new Set<string>();
+	for (const reservation of ledgerView.reservations ?? []) {
+		assertObject(reservation, "ledgerView.reservation");
+		const id = requireString(
+			reservation.reservationId,
+			"reservation.reservationId",
+		);
+		if (reservationIds.has(id)) throw new TypeError("duplicate reservation id");
+		reservationIds.add(id);
+		requireString(reservation.providerId, "reservation.providerId");
+		requireString(reservation.dimension, "reservation.dimension");
+		requirePositiveNumber(reservation.units, "reservation.units");
+		requireNonNegativeInteger(
+			reservation.expectedSeq,
+			"reservation.expectedSeq",
+		);
+		requireNonNegativeInteger(
+			reservation.committedSeq,
+			"reservation.committedSeq",
+		);
+		for (const key of [
+			"startedSeq",
+			"confirmedSeq",
+			"releasedSeq",
+			"providerUsageSeq",
+		]) {
+			if (reservation[key] !== undefined)
+				requireNonNegativeInteger(reservation[key], `reservation.${key}`);
+		}
+		if (
+			!["pending", "running", "confirmed", "released", "expired"].includes(
+				reservation.status,
+			)
+		)
+			throw new TypeError("invalid reservation status");
+		if (reservation.consumption !== undefined)
+			validateReservationConsumption(
+				reservation.consumption,
+				reservation.units,
+			);
+		if (reservation.reservedCost !== undefined)
+			nonNegativeNumber(
+				reservation.reservedCost,
+				"reservation.reservedCost",
+				0,
+			);
+	}
+	for (const account of ledgerView.accounts) {
+		const holds = (ledgerView.reservations ?? []).filter(
+			(reservation) =>
+				reservation.providerId === account.providerId &&
+				reservation.dimension === account.dimension &&
+				(reservation.status === "pending" || reservation.status === "running"),
+		);
+		if (
+			account.budgetCap !== undefined &&
+			holds.some((hold) => hold.reservedCost === undefined)
+		)
+			throw new TypeError(
+				"hard budget requires priced outstanding reservations",
+			);
+		if (
+			holds.length > 0 &&
+			optionalNonNegativeNumber(account.reservedCost ?? 0) &&
+			moneySumExceeds(
+				holds.map((hold) => hold.reservedCost ?? 0),
+				account.reservedCost ?? 0,
+			)
+		)
+			throw new TypeError(
+				"account reservedCost omits outstanding reservation exposure",
+			);
+	}
 	return clone(ledgerView);
+}
+
+function validateReservationConsumption(consumption, units: number): void {
+	assertObject(consumption, "reservation.consumption");
+	for (const key of ["freeHeadroom", "rateUnits"]) {
+		const amount = consumption[key];
+		if (
+			amount !== undefined &&
+			(!optionalNonNegativeNumber(amount) || amount > units)
+		)
+			throw new TypeError(
+				`reservation.consumption.${key} exceeds reserved units or is invalid`,
+			);
+	}
+	if (
+		consumption.concurrencySlots !== undefined &&
+		(!Number.isInteger(consumption.concurrencySlots) ||
+			consumption.concurrencySlots < 0 ||
+			consumption.concurrencySlots > 1)
+	)
+		throw new TypeError(
+			"reservation.consumption.concurrencySlots must be zero or one",
+		);
+	if (consumption.credits === undefined) return;
+	if (!Array.isArray(consumption.credits))
+		throw new TypeError("reservation.consumption.credits must be an array");
+	const creditIds = new Set<string>();
+	let remaining = units;
+	for (const credit of consumption.credits) {
+		assertObject(credit, "reservation.consumption.credit");
+		const creditId = requireString(
+			credit.creditId,
+			"reservation.consumption.creditId",
+		);
+		if (creditIds.has(creditId))
+			throw new TypeError("duplicate reservation.consumption credit");
+		creditIds.add(creditId);
+		const used = requirePositiveNumber(
+			credit.units,
+			"reservation.consumption.credit units",
+		);
+		if (used > remaining)
+			throw new TypeError(
+				"reservation.consumption credits exceed reserved units",
+			);
+		remaining = subtractUpper(remaining, used);
+	}
 }
 
 function parseHysteresis(hysteresis): HysteresisInput | null {
 	if (hysteresis === undefined || hysteresis === null) return null;
 	assertObject(hysteresis, "request.hysteresis");
-	return {
+	dwellDurationMs(hysteresis.dwellWindow);
+	const observedAt = requireInstant(
+		hysteresis.observedAt,
+		"request.hysteresis.observedAt",
+	);
+	const savingsSince =
+		hysteresis.savingsSince === undefined
+			? undefined
+			: requireInstant(
+					hysteresis.savingsSince,
+					"request.hysteresis.savingsSince",
+				);
+	if (savingsSince && Date.parse(savingsSince) > Date.parse(observedAt))
+		throw new TypeError("savingsSince must not follow observedAt");
+	const parsed: HysteresisInput = {
 		incumbentProviderId: requireString(
 			hysteresis.incumbentProviderId,
 			"request.hysteresis.incumbentProviderId",
@@ -1186,11 +2042,32 @@ function parseHysteresis(hysteresis): HysteresisInput | null {
 			hysteresis.dwellWindow,
 			"request.hysteresis.dwellWindow",
 		),
-		observedAt: requireString(
-			hysteresis.observedAt,
-			"request.hysteresis.observedAt",
-		),
+		observedAt,
 	};
+	if (savingsSince) parsed.savingsSince = savingsSince;
+	if (hysteresis.challengerProviderId !== undefined)
+		parsed.challengerProviderId = requireString(
+			hysteresis.challengerProviderId,
+			"request.hysteresis.challengerProviderId",
+		);
+	return parsed;
+}
+
+function dwellDurationMs(value: string): number {
+	const match =
+		/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(
+			requireString(value, "request.hysteresis.dwellWindow"),
+		);
+	if (!match?.slice(1).some((part) => part !== undefined))
+		throw new TypeError("dwellWindow must be an ISO-8601 duration");
+	const duration =
+		((Number(match[1] ?? 0) * 24 + Number(match[2] ?? 0)) * 3600 +
+			Number(match[3] ?? 0) * 60 +
+			Number(match[4] ?? 0)) *
+		1000;
+	if (!Number.isFinite(duration))
+		throw new TypeError("dwellWindow must be a finite duration");
+	return duration;
 }
 
 function findReservation(ledgerView: CreditLedgerView, reservationId: string) {
@@ -1213,46 +2090,48 @@ function reservationFact(
 	return {
 		type,
 		data: {
-			reservationId: reservation.reservationId,
-			providerId: reservation.providerId,
-			dimension: reservation.dimension,
-			units: reservation.units,
-			status: reservation.status,
+			...clone(reservation),
 			ledgerSeq: overrides.ledgerSeq,
-			expectedSeq: reservation.expectedSeq,
-			committedSeq: reservation.committedSeq,
 			reason: overrides.reason,
 			providerUsageSeq: overrides.providerUsageSeq,
 		},
 	};
 }
 
-function consumeReservedFreeHeadroom(account: CreditAccount, units: number) {
+function consumeReservedFreeHeadroom(
+	account: CreditAccount,
+	units: number,
+	asOf?: string,
+) {
 	let remaining = units;
 	const consumption: ReservedConsumption = {
 		freeHeadroom: 0,
 		credits: [],
 	};
 	if (optionalNonNegativeNumber(account.freeHeadroom)) {
-		const consumed = Math.min(account.freeHeadroom, remaining);
-		account.freeHeadroom = roundQuantity(account.freeHeadroom - consumed);
-		consumption.freeHeadroom = roundQuantity(
-			consumption.freeHeadroom + consumed,
-		);
-		remaining = roundQuantity(remaining - consumed);
+		consumption.freeHeadroom = units;
+		account.freeHeadroom = subtractAvailable(account.freeHeadroom, units);
 	}
 	if (!Array.isArray(account.credits) || remaining <= 0) return consumption;
-	for (const credit of account.credits) {
+	const ordered = [...account.credits]
+		.filter((credit) => grantIsLive(credit, asOf))
+		.sort(
+			(left, right) =>
+				Date.parse(grantExpiry(left) ?? "9999-12-31") -
+					Date.parse(grantExpiry(right) ?? "9999-12-31") ||
+				compareCodeUnits(left.creditId, right.creditId),
+		);
+	for (const credit of ordered) {
 		if (!optionalNonNegativeNumber(credit?.freeHeadroom)) continue;
 		const consumed = Math.min(credit.freeHeadroom, remaining);
-		credit.freeHeadroom = roundQuantity(credit.freeHeadroom - consumed);
+		credit.freeHeadroom = subtractAvailable(credit.freeHeadroom, consumed);
 		if (consumed > 0) {
 			consumption.credits.push({
 				creditId: credit.creditId,
-				units: roundQuantity(consumed),
+				units: consumed,
 			});
 		}
-		remaining = roundQuantity(remaining - consumed);
+		remaining = subtractUpper(remaining, consumed);
 		if (remaining <= 0) return consumption;
 	}
 	return consumption;
@@ -1264,8 +2143,9 @@ function restoreReservedFreeHeadroom(
 ) {
 	if (!consumption || !isJsonObject(consumption)) return;
 	if (optionalNonNegativeNumber(account.freeHeadroom)) {
-		account.freeHeadroom = roundQuantity(
-			account.freeHeadroom + (consumption.freeHeadroom ?? 0),
+		account.freeHeadroom = addAvailable(
+			account.freeHeadroom,
+			consumption.freeHeadroom ?? 0,
 		);
 	}
 	if (!Array.isArray(account.credits) || !Array.isArray(consumption.credits))
@@ -1275,8 +2155,9 @@ function restoreReservedFreeHeadroom(
 			(candidate) => candidate?.creditId === restoredCredit.creditId,
 		);
 		if (credit && optionalNonNegativeNumber(credit.freeHeadroom)) {
-			credit.freeHeadroom = roundQuantity(
-				credit.freeHeadroom + restoredCredit.units,
+			credit.freeHeadroom = addAvailable(
+				credit.freeHeadroom,
+				restoredCredit.units,
 			);
 		}
 	}
@@ -1376,10 +2257,23 @@ function requirePositiveInteger(value, fieldName: string): number {
 }
 
 function requireNonNegativeInteger(value, fieldName: string): number {
-	if (!Number.isInteger(value) || value < 0) {
+	if (!Number.isInteger(value) || value < 0)
 		throw new TypeError(`${fieldName} must be a non-negative integer`);
-	}
+	if (!Number.isSafeInteger(value))
+		throw new TypeError(`${fieldName} must be a safe integer`);
 	return value;
+}
+
+function advanceLedgerSequence(seq: number, steps = 1): number {
+	if (
+		!Number.isSafeInteger(seq) ||
+		seq < 0 ||
+		!Number.isSafeInteger(steps) ||
+		steps < 0 ||
+		steps > Number.MAX_SAFE_INTEGER - seq
+	)
+		throw new RangeError("ledger sequence exhausted");
+	return seq + steps;
 }
 
 function nonNegativeNumber(value, fieldName: string, fallback: number): number {
@@ -1402,10 +2296,6 @@ function assertObject(value, fieldName: string) {
 
 function roundCost(value: number): number {
 	return Number(value.toFixed(12));
-}
-
-function roundQuantity(value: number): number {
-	return Number(value.toFixed(9));
 }
 
 function clone<T>(value: T): T {

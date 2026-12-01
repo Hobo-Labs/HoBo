@@ -1,13 +1,19 @@
 name: HoBo Turbo cache
 description: >-
-  Vercel Turbo remote cache when configured. On the box worker the local cache
+  Turbo remote cache when configured: Vercel's, or the fleet's own cache server
+  when committed `turboCache.api` in .hobo/ci.json names one
+  (packages/ci-gh-actions/deploy/turbo-cache), which every box, ARC pod and
+  GitHub-hosted runner then shares. With `turboCache.auth: oidc` a job with
+  `id-token: write` signs in with a GitHub OIDC token for that address instead
+  of the turbo-token input. The address is read from the checkout
+  here, never passed in as a repository variable. On the box worker the local cache
   is a host directory every same-repository job shares (inside the bind-mounted
-  pnpm store, HOBO_CI_PNPM_STORE_MOUNTED=1), so main replays what a pull request
-  already ran on the same tree. A pull request from another repository (a fork)
+  pnpm store, HOBO_CI_PNPM_STORE_MOUNTED=1), and on an ARC pod it is the node's
+  shared store named by HOBO_CI_PNPM_STORE_DIR, so main replays what a pull
+  request already ran on the same tree. A pull request from another repository (a fork)
   never uses it. Elsewhere a free actions/cache fallback: `restore`
-  (default) at job start; `save` as an `if: always()` step at job end, because
-  the combined actions/cache only saves when the job succeeds and the Main full
-  gate rarely did, so main never seeded a cache. Run
+  (default) at job start; `save` as an `if: always()` step at job end. Opt-in
+  merge-group jobs also restore and save independent caches within one run. Run
   scripts/ci/turbo-cache-prune.mts before `save` and skip it on `save=false`.
 inputs:
   mode:
@@ -26,6 +32,22 @@ inputs:
     description: Turbo --cache remote mode (remote:rw or remote:ro)
     required: false
     default: remote:rw
+  preferred-job:
+    description: Restore this run's completed prerequisite job cache before older fallbacks
+    required: false
+    default: ""
+  shared-run:
+    description: Share independent job caches within this run and attempt
+    required: false
+    default: "false"
+  main-build:
+    description: First restore the newest whole-workspace build cache a push to main saved (cache-name main-build)
+    required: false
+    default: "false"
+  cache-name:
+    description: Name the saved cache under instead of the job id
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -35,6 +57,7 @@ runs:
       env:
         INPUT_TOKEN: ${{ inputs.turbo-token }}
         INPUT_TEAM: ${{ inputs.turbo-team }}
+        INPUT_SHARED_RUN: ${{ inputs.shared-run }}
         REMOTE_MODE: ${{ inputs.remote-mode }}
         # Same repository by name, not `head.repo.fork`: a deleted fork's head
         # repo is null, and null.fork reads as "not a fork".
@@ -44,37 +67,114 @@ runs:
         # Read the process env here: an `if: env.X` expression only sees
         # workflow-level and GITHUB_ENV values, never the variables the box
         # worker sets on the job container.
+        store=""
         if [ "${HOBO_CI_PNPM_STORE_MOUNTED:-}" = "1" ] && [ -n "${npm_config_store_dir:-}" ]; then
+          store="${npm_config_store_dir}"
+        elif [ -n "${HOBO_CI_PNPM_STORE_DIR:-}" ] && [ -d "${HOBO_CI_PNPM_STORE_DIR}" ] && [ -w "${HOBO_CI_PNPM_STORE_DIR}" ]; then
+          store="${HOBO_CI_PNPM_STORE_DIR}"
+        fi
+        if [ -n "${store}" ]; then
           if [ "${SAME_REPO}" = "true" ]; then
             # Entries are content-addressed and turbo stores only successful tasks;
             # a truncated archive (two jobs writing one hash) reads as a miss.
-            shared="${npm_config_store_dir}/hobo-turbo-cache"
+            shared="${store}/hobo-turbo-cache"
             mkdir -p "${shared}"
             {
               echo "TURBO_CACHE_DIR=${shared}"
               echo "HOBO_TURBO_CACHE_SHARED=1"
+              echo "TURBO_CACHE=local:rw"
             } >> "$GITHUB_ENV"
             echo "Turbo local cache: shared host directory ${shared}"
           else
             echo "Turbo local cache: per-ref actions/cache (pull request from another repository)"
           fi
         fi
-        if [ -n "${INPUT_TOKEN}" ] && [ -n "${INPUT_TEAM}" ]; then
+        committed_turbo_cache() {
+          if [ -f .hobo/ci.json ] && command -v node >/dev/null 2>&1; then
+            node -e 'const fs = require("node:fs"); let value = ""; try { const field = JSON.parse(fs.readFileSync(".hobo/ci.json", "utf8"))?.turboCache?.[process.argv[1]]; if (typeof field === "string") value = field; } catch {} process.stdout.write(value);' "$1"
+          fi
+        }
+        api="$(committed_turbo_cache api)"
+        auth="$(committed_turbo_cache auth)"
+        token="${INPUT_TOKEN}"
+        team="${INPUT_TEAM}"
+        if [ "${auth}" = "oidc" ]; then
+          token=""
+          team=""
+          if [ -n "${api}" ] && [ "${SAME_REPO}" = "true" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY_OWNER:-}" ]; then
+            if [[ "${api}" =~ ^https://[A-Za-z0-9._:/-]+$ ]]; then
+              token="$(node -e 'const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL); url.searchParams.set("audience", process.argv[1]); fetch(url, { headers: { authorization: "bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }, signal: AbortSignal.timeout(10000) }).then((response) => (response.ok ? response.json() : {})).then((body) => process.stdout.write(typeof body?.value === "string" ? body.value : "")).catch(() => {});' "${api}" || true)"
+              if ! [[ "${token}" =~ ^[A-Za-z0-9._-]+$ ]]; then token=""; fi
+            fi
+            if [ -n "${token}" ]; then
+              echo "::add-mask::${token}"
+              team="${GITHUB_REPOSITORY_OWNER}"
+            else
+              echo "Turbo remote cache: no GitHub OIDC token for this job"
+            fi
+          fi
+        fi
+        if [ -n "${token}" ] && [ -n "${team}" ]; then
+          # A cache server's address is a URL and nothing else: it is written to
+          # GITHUB_ENV, where a stray newline would set another variable.
+          if [ -n "${api}" ] && ! [[ "${api}" =~ ^https://[A-Za-z0-9._:/-]+$ ]]; then
+            echo "::error::turboCache.api in .hobo/ci.json must be an https URL: the token is sent to it" >&2
+            exit 1
+          fi
           {
-            echo "TURBO_TOKEN=${INPUT_TOKEN}"
-            echo "TURBO_TEAM=${INPUT_TEAM}"
+            echo "TURBO_TOKEN=${token}"
+            echo "TURBO_TEAM=${team}"
+            if [ -n "${api}" ]; then echo "TURBO_API=${api}"; fi
             echo "TURBO_CACHE=local:rw,${REMOTE_MODE}"
           } >> "$GITHUB_ENV"
-          echo "Turbo remote cache enabled (${REMOTE_MODE})"
+          if [ "${auth}" = "oidc" ]; then
+            echo "Turbo remote cache enabled (${REMOTE_MODE}, self-hosted, GitHub OIDC)"
+          elif [ -n "${api}" ]; then
+            echo "Turbo remote cache enabled (${REMOTE_MODE}, self-hosted)"
+          else
+            echo "Turbo remote cache enabled (${REMOTE_MODE})"
+          fi
         else
           echo "Turbo remote cache not configured"
+        fi
+        if [ "${INPUT_SHARED_RUN}" = "true" ]; then
+          echo "HOBO_TURBO_CACHE_RUN_SHARED=1" >> "$GITHUB_ENV"
         fi
     # Entries are content-addressed, so any job's cache is valid for any other:
     # prefer this job's own last save, then the newest save of any job. PR
     # saves are scoped to the PR ref; only push-to-main saves reach every PR.
+    - name: Restore main build Turbo cache
+      if: inputs.mode == 'restore' && inputs.main-build == 'true' && env.HOBO_TURBO_CACHE_SHARED != '1'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-main-build-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-main-build-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-
+          turbo-${{ runner.os }}-main-build-
+    - name: Restore same-run prerequisite Turbo cache
+      id: shared-prerequisite
+      if: inputs.mode == 'restore' && inputs.shared-run == 'true' && inputs.preferred-job != '' && env.HOBO_TURBO_CACHE_SHARED != '1'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ inputs.preferred-job }}-
+        restore-keys: |
+          turbo-${{ runner.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-
+    - name: Restore prerequisite Turbo cache
+      id: prerequisite
+      if: inputs.mode == 'restore' && inputs.shared-run != 'true' && inputs.preferred-job != '' && env.HOBO_TURBO_CACHE_SHARED != '1'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ inputs.preferred-job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ inputs.preferred-job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}-
+          turbo-${{ runner.os }}-${{ inputs.preferred-job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-
+          turbo-${{ runner.os }}-${{ inputs.preferred-job }}-
     - name: Restore Turbo local cache fallback
-      if: inputs.mode == 'restore' && env.TURBO_TOKEN == '' && env.HOBO_TURBO_CACHE_SHARED != '1'
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      if: inputs.mode == 'restore' && env.HOBO_TURBO_CACHE_SHARED != '1' && steps.shared-prerequisite.outputs.cache-hit != 'true' && steps.prerequisite.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .turbo/cache
         key: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}
@@ -86,9 +186,15 @@ runs:
     # so the save step needs always() or it skips exactly when the job failed.
     # The caller runs scripts/ci/turbo-cache-prune.mts first and skips this
     # whole action when it reports nothing new to save.
-    - name: Save Turbo local cache fallback
-      if: always() && inputs.mode == 'save' && env.TURBO_TOKEN == '' && env.HOBO_TURBO_CACHE_SHARED != '1'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+    - name: Save same-run Turbo cache
+      if: always() && inputs.mode == 'save' && inputs.shared-run == 'true' && env.TURBO_TOKEN == '' && env.HOBO_TURBO_CACHE_SHARED != '1'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}-${{ github.run_attempt }}
+        key: turbo-${{ runner.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.job }}-${{ strategy.job-index }}
+    - name: Save Turbo local cache fallback
+      if: always() && inputs.mode == 'save' && inputs.shared-run != 'true' && env.TURBO_TOKEN == '' && env.HOBO_TURBO_CACHE_SHARED != '1'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ inputs.cache-name || github.job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-${{ github.sha }}-${{ github.run_attempt }}

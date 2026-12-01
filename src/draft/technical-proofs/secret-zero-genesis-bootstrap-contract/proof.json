@@ -7,11 +7,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/02-identity-security.md",
-      "docs/design/ai-native-agent-auth.md",
-      "docs/design/security-networking.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

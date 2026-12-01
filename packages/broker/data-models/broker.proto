@@ -29,21 +29,38 @@ message BillingPolicy {
   uint32 quota_limit = 3;
   double budget_usd = 4;
   double spend_cap_usd = 5;
+  bool budget_unlimited = 6;
+  bool spend_cap_unlimited = 7;
 }
 
-// Delivery (GitOps) plane configuration; engine "argo" renders Argo CD
-// Application documents, "in-proc" hands the receipt to the local executor.
+// A @hobo/cd-gitops publisher the delivery plane routes through.
+message DeliveryPublisher {
+  // Publisher target: argo-cd | flux.
+  string target = 1;
+  // GitOps repository the publisher commits to, when the policy names one.
+  string repository = 2;
+}
+
+// Delivery plane configuration (ADR-0182 D14). Neutral: every receipt is
+// delivered through @hobo/cd by a reconciler mode; the broker names no GitOps
+// engine, cluster or namespace.
 message DeliveryPolicy {
-  string engine = 1;
+  // Deprecated: argo | in-proc. Read only when reconciler_mode is empty, and
+  // then only to map it (argo -> publisher argo-cd, in-proc -> conductor).
+  string engine = 1 [deprecated = true];
   // auto | manual
   string sync_mode = 2;
   bool prune = 3;
-  string gitops_repo = 4;
-  string destination_namespace = 5;
+  // Deprecated: mapped to publisher.repository for a legacy argo engine.
+  string gitops_repo = 4 [deprecated = true];
+  // Deprecated: never read.
+  string destination_namespace = 5 [deprecated = true];
+  // conductor | agent | publisher
+  string reconciler_mode = 6;
+  // Required exactly when reconciler_mode is publisher.
+  DeliveryPublisher publisher = 7;
 }
 
-// One connector registration in the broker's connector registry
-// (github-app | pulumi | azure | vercel | cloudflare | custom).
 message ConnectorConfig {
   string id = 1;
   string kind = 2;
@@ -86,7 +103,7 @@ message BrokerRequest {
   string request_id = 2;
   TopologyScope scope = 3;
   repeated ResourceRequirement requirements = 4;
-  double spend_estimate_usd = 5;
+  optional double spend_estimate_usd = 5;
   // Anonymous/claimable resolution inputs (ADR-0151). Absent on a request
   // from an authenticated owner deploying into an owned Yard.
   GuestResolutionInput guest = 6;
@@ -134,6 +151,9 @@ message ResolutionReceipt {
   string rail_hash = 9;
   // Anonymous/claimable evidence (ADR-0151). Absent for an owned deployment.
   GuestResolutionEvidence guest = 10;
+  optional string quote_hash = 11;
+  optional string pricing_binding_digest = 12;
+  optional double authorized_usd = 13;
 }
 
 // The claim-relevant facts a receipt must pin so a deployment's ownership

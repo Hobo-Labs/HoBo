@@ -16,10 +16,6 @@ export type StationIsolation = Readonly<{
 	residency: string;
 	airgap: boolean;
 	trustDomain: string;
-	/**
-	 * Environment isolation class (ADR-0133). Station tagged to exactly one class.
-	 * Reachable only under that class's isolation + chaining rules.
-	 */
 	isolationClass?:
 		| "local-dev"
 		| "preview"
@@ -29,16 +25,30 @@ export type StationIsolation = Readonly<{
 		| "ephemeral";
 }>;
 
+export type RailReconcilerMode = "conductor" | "agent" | "publisher";
+
+export type RailDeliveryPolicy = Readonly<{
+	reconcilerMode: RailReconcilerMode;
+	publisher?: string;
+	syncMode: "auto" | "manual";
+	prune: boolean;
+}>;
+
+export type RailDeliveryValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly RailDeliveryValue[]
+	| RailDeliveryObject;
+export type RailDeliveryObject = Readonly<{ [key: string]: RailDeliveryValue }>;
+
 export type RailPolicyEngine = Readonly<{
 	kind: "ts" | "opa" | "cedar";
 	config?: Readonly<Record<string, string>>;
 	endpoint?: string;
 }>;
 
-/**
- * Station-owned Rail: named, versioned, content-addressed policy profile.
- * Not Guardrail (effect language); Rail is the profile.
- */
 export type Rail = Readonly<{
 	schemaVersion: typeof RAIL_SCHEMA_VERSION;
 	id: string;
@@ -63,17 +73,14 @@ export type Rail = Readonly<{
 		budgetUsd: number;
 		spendCapUsd: number;
 	}>;
-	deliveryPolicy: Readonly<{
-		engine: "argo" | "in-proc";
-		syncMode: "auto" | "manual";
-		prune: boolean;
-	}>;
+	deliveryPolicy: RailDeliveryPolicy;
 	requiredConnectorKinds: readonly string[];
 	catalogSnapshotPin?: string;
 	approvedProviders: readonly string[];
 	obligationDefaults: readonly string[];
 	guardrailEnvelope: Readonly<Record<string, string>>;
 	metadata: Readonly<Record<string, string>>;
+	delivery?: RailDeliveryObject;
 	publishedAt: string;
 }>;
 
@@ -85,13 +92,7 @@ export type Station = Readonly<{
 	name: string;
 	isolation: StationIsolation;
 	status: StationStatus;
-	/** Optional rail refs declared on the Station Bindle; ownership stays on Station. */
 	railRefs: readonly string[];
-	/**
-	 * Capabilities this Station declaration expects its occupying host to
-	 * offer (ADR-0155). Matching against host evidence produces a
-	 * StationCapabilityManifest; declared-but-unobserved is missing (fail-closed).
-	 */
 	capabilities: readonly StationCapability[];
 	metadata: Readonly<Record<string, string>>;
 }>;
@@ -102,7 +103,6 @@ export type StationConfig = Readonly<{
 		residency?: string;
 		airgap?: boolean;
 		trustDomain?: string;
-		/** ADR-0133 isolation class the declaration commits to (passed through verbatim). */
 		isolationClass?: StationIsolation["isolationClass"];
 	};
 	rails?: readonly string[];

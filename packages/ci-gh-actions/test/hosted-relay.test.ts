@@ -1,6 +1,12 @@
 import { clone, create } from "@bufbuild/protobuf";
-import { ConfigurationSchema, LeaseSchema, OfferSchema } from "@hobo/ci";
-import { afterEach, expect, it } from "vitest";
+import {
+	CiEventSchema,
+	ConfigurationSchema,
+	type Lease,
+	LeaseSchema,
+	OfferSchema,
+} from "@hobo/ci";
+import { afterEach, expect, it, vi } from "vitest";
 import { HostedRelay, type HostedRelayStore } from "../src/hosted-relay.js";
 import {
 	createHostedRelayRuntime,
@@ -85,6 +91,10 @@ function setup() {
 		async abortIsolatedAndRequeue(id, job, at) {
 			h.store.abortIsolatedAndRequeue(id, job, at);
 		},
+		async withdrawQueuedJob(job, at, expectedRevision) {
+			revision(expectedRevision);
+			return h.store.withdrawQueuedJob(job, at);
+		},
 		async settleObserved(id, host, minutes, at, unmet, complete, observed) {
 			const current = h.store.get(id);
 			if (
@@ -127,11 +137,68 @@ async function reserve(h: ReturnType<typeof setup>) {
 	return lease;
 }
 
-it("requeues a paid reservation when a partial free host becomes available", async () => {
+/** Runtime recovery consumes an already-admitted provider record. It cannot
+ * convert a live lease to a different provider through the financial authority. */
+function sandboxRecoveryStore(
+	h: ReturnType<typeof setup>,
+	original: Lease,
+	state: string,
+	event: string,
+): HostedInboxStore {
+	const lease = clone(LeaseSchema, original);
+	lease.provider = "vercel";
+	lease.sandboxName = `hobo-${lease.id}`;
+	lease.state = state;
+	const events = [
+		create(CiEventSchema, { type: event, leaseId: lease.id, at: NOW }),
+	];
+	return {
+		...h.asyncStore,
+		async get(id) {
+			return id === lease.id ? clone(LeaseSchema, lease) : undefined;
+		},
+		async all() {
+			return [clone(LeaseSchema, lease)];
+		},
+		async activeLeases() {
+			return [clone(LeaseSchema, lease)];
+		},
+		async transition(id, expected, update, type, at) {
+			if (id !== lease.id || !expected.includes(lease.state)) return undefined;
+			update(lease);
+			events.push(create(CiEventSchema, { type, leaseId: id, at }));
+			return clone(LeaseSchema, lease);
+		},
+		async ready() {
+			return true;
+		},
+		async latestLeaseIntents(ids) {
+			return events.filter((item) => ids.includes(item.leaseId));
+		},
+		async claimWebhook() {
+			return undefined;
+		},
+		async acceptWebhook() {
+			return { duplicate: false };
+		},
+		async acceptIgnoredWebhook() {
+			return { duplicate: false };
+		},
+		async ackWebhook() {
+			return true;
+		},
+		async failWebhook() {
+			return "retry";
+		},
+	};
+}
+
+it("requeues a paid reservation for a partial free host under maximize-credits", async () => {
 	const h = setup();
 	const account = h.configuration.accounts[0];
 	const paid = account?.offers[0];
 	if (!account || !paid) throw new Error("missing offer");
+	account.routingStrategy = "maximize-credits";
 	paid.freeMinutes = 0;
 	paid.priceMicrosPerMinute = 1;
 	paid.observedAt = "2026-10-26T11:00:00Z";
@@ -277,6 +344,7 @@ it("reads active leases immediately before storage admission", async () => {
 			return true;
 		},
 		release() {},
+		bindGrant() {},
 		reap: async () => undefined,
 		maintain: async () => undefined,
 	};
@@ -303,6 +371,23 @@ it("cancels and requeues a bridge reservation after isolation becomes required",
 	expect(h.store.get(lease.id)?.state).toBe("cancelled");
 	expect(h.store.pendingJobs()).toMatchObject([{ isolatedRequired: true }]);
 	expect(h.api.dispatches).toBe(0);
+});
+
+it("releases inode grants when a reserved lease is cancelled", async () => {
+	const h = setup();
+	const release = vi.fn();
+	h.relay.options.storageAdmission = {
+		admit: async () => true,
+		release,
+		bindGrant: vi.fn(),
+		reap: async () => undefined,
+		maintain: async () => undefined,
+	};
+	const lease = await reserve(h);
+	h.api.jobStatus = "completed";
+	await h.relay.dispatchPending();
+	expect(release).toHaveBeenCalledWith(lease.id);
+	expect(release).toHaveBeenCalledWith(String(lease.jobId));
 });
 
 it("does not claim an already dispatched bridge after isolation becomes required", async () => {
@@ -418,41 +503,7 @@ it.each([
 ] as const)("force-stops %s sandbox leases through a recovery-only host", async (state) => {
 	const h = setup();
 	const lease = await reserve(h);
-	h.store.transition(
-		lease.id,
-		["reserved"],
-		(entry) => {
-			entry.provider = "vercel";
-			entry.sandboxName = `hobo-${lease.id}`;
-			entry.state = state;
-		},
-		"ci.SandboxCreated",
-		NOW,
-	);
-	const store: HostedInboxStore = {
-		...h.asyncStore,
-		async ready() {
-			return true;
-		},
-		async latestLeaseIntents(ids) {
-			return h.store.events().filter((event) => ids.includes(event.leaseId));
-		},
-		async claimWebhook() {
-			return undefined;
-		},
-		async acceptWebhook() {
-			return { duplicate: false };
-		},
-		async acceptIgnoredWebhook() {
-			return { duplicate: false };
-		},
-		async ackWebhook() {
-			return true;
-		},
-		async failWebhook() {
-			return "retry";
-		},
-	};
+	const store = sandboxRecoveryStore(h, lease, state, "ci.SandboxCreated");
 	const calls: Array<{ id: string; forceStop?: boolean }> = [];
 	const runtime = createHostedRelayRuntime({
 		store,
@@ -538,41 +589,7 @@ it.each([
 ])("recovers abandoned sandbox %s only after the function deadline", async (state, event) => {
 	const h = setup();
 	const lease = await reserve(h);
-	h.store.transition(
-		lease.id,
-		["reserved"],
-		(entry) => {
-			entry.provider = "vercel";
-			entry.sandboxName = `hobo-${lease.id}`;
-			entry.state = state;
-		},
-		event,
-		NOW,
-	);
-	const store: HostedInboxStore = {
-		...h.asyncStore,
-		async ready() {
-			return true;
-		},
-		async latestLeaseIntents(ids) {
-			return h.store.events().filter((item) => ids.includes(item.leaseId));
-		},
-		async claimWebhook() {
-			return undefined;
-		},
-		async acceptWebhook() {
-			return { duplicate: false };
-		},
-		async acceptIgnoredWebhook() {
-			return { duplicate: false };
-		},
-		async ackWebhook() {
-			return true;
-		},
-		async failWebhook() {
-			return "retry";
-		},
-	};
+	const store = sandboxRecoveryStore(h, lease, state, event);
 	let now = new Date(Date.parse(NOW) + 800_000).toISOString();
 	const reconciliations: Array<{ id: string; forceStop?: boolean }> = [];
 	const runtime = createHostedRelayRuntime({
@@ -590,11 +607,11 @@ it.each([
 		},
 	});
 	await runtime.tick();
-	expect(h.store.get(lease.id)?.state).toBe(state);
+	expect((await store.get(lease.id))?.state).toBe(state);
 	expect(reconciliations.some((item) => item.forceStop)).toBe(false);
 	now = new Date(Date.parse(NOW) + 1_021_000).toISOString();
 	await runtime.tick();
-	expect(h.store.get(lease.id)?.state).toBe("uncertain");
+	expect((await store.get(lease.id))?.state).toBe("uncertain");
 	expect(reconciliations.at(-1)).toEqual({ id: lease.id, forceStop: true });
 });
 it("attributes delayed job completion to the job's own attempt after a rerun starts", async () => {
@@ -748,6 +765,7 @@ it("runs a durable async reservation through provider dispatch, JIT and settleme
 	});
 	h.api.host.status = "completed";
 	h.api.jobStatus = "completed";
+	h.clock.now = h.api.host.updated_at;
 	await h.relay.reconcile(lease.id, 22);
 	expect(h.store.get(lease.id)).toMatchObject({
 		state: "completed",
@@ -792,6 +810,7 @@ it("never settles when a concurrent JIT claim starts during host verification", 
 	const lease = await reserve(h);
 	await h.relay.dispatchPending();
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	const request = h.api.request.bind(h.api);
 	h.api.request = async (installation, path, method, body) => {
 		const result = await request(installation, path, method, body);
@@ -1096,9 +1115,7 @@ it("never acknowledges an inbox delivery if policy verification fails", async ()
 		control: async () => undefined,
 		now: () => NOW,
 	});
-	await expect(runtime.tick()).rejects.toThrow(
-		/one or more inbox deliveries failed/,
-	);
+	await runtime.tick();
 	expect(acked).toBe(false);
 	expect(released).toBe(true);
 	expect(h.store.all()).toEqual([]);
@@ -1327,11 +1344,51 @@ it("backs off a failed delivery and still processes subsequent accounts", async 
 		control: async () => undefined,
 		now: () => NOW,
 	});
-	await expect(runtime.tick()).rejects.toThrow(
-		"one or more inbox deliveries failed",
-	);
+	await runtime.tick();
 	expect(failed).toEqual(["poison"]);
 	expect(acknowledged).toEqual(["valid"]);
+});
+
+it("does not claim inbox deliveries when maxDeliveries is zero", async () => {
+	const h = setup();
+	let claims = 0;
+	const store: HostedInboxStore = {
+		...h.asyncStore,
+		async acceptIgnoredWebhook() {
+			return { duplicate: false };
+		},
+		async ready() {
+			return true;
+		},
+		async latestLeaseIntents() {
+			return [];
+		},
+		async acceptWebhook() {
+			return { duplicate: false };
+		},
+		async claimWebhook() {
+			claims += 1;
+			return undefined;
+		},
+		async ackWebhook() {
+			throw new Error("unexpected ack");
+		},
+		async failWebhook() {
+			throw new Error("unexpected fail");
+		},
+	};
+	const runtime = createHostedRelayRuntime({
+		store,
+		github: h.api,
+		identity: h.relay.options.identity,
+		webhookSecret: SECRET,
+		control: async () => undefined,
+		now: () => NOW,
+	});
+	const startedAt = Date.now();
+	await runtime.tick({ maxDeliveries: 0 });
+	expect(claims).toBe(0);
+	expect(Date.now() - startedAt).toBeLessThan(2_000);
 });
 
 function withPullRequestRun(h: ReturnType<typeof setup>, jobCalls: number[]) {

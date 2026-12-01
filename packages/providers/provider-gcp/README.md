@@ -191,3 +191,49 @@ here, and only for them.
 - Whether a matching Resource Definition is registered for these `gcp.*` product
   ids is still checked at resolution time (`YARD_BINDING_PRODUCT_UNKNOWN`), not
   here.
+
+### Budgeted Cloud Run execution
+
+Budgeted execution supplies complete `ownershipRef` and `artifactDigest` sha256 refs.
+The resolver writes native `hobo.dev/owner` / `hobo.dev/artifact` annotations and
+publishes the observed native artifact annotation as `outputs.artifactMarker`.
+`outputs.artifactDigest` is the independently read container image's immutable OCI
+digest. An annotation does not verify content.
+Foreign project/location/resource/operation IDs, missing ownership and another
+artifact's target are refused. A new artifact uses a new immutable target name; source
+retirement cannot delete a name now carrying another artifact.
+
+`outputs.ready` requires matching positive observed/current generations, a successful
+terminal condition, completed reconciliation, exactly one approved container with the
+declared image, and actual CPU, memory, replica/concurrency bounds and ingress.
+Budgeted services declare those bounds
+explicitly. Quantity comparisons recognize equivalent CPU/memory representations.
+A completed operation with a missing post-read remains unconfirmed. Capacity drift
+cannot become ready merely because the artifact annotation matches. Updates use an
+observed `etag`; retirement verifies an independent absent read after terminal deletion.
+
+`test/hosting-lifecycle.test.ts` covers these observations and negative controls.
+Static list-price signals are tagged `estimate`; placeholder zero is `unknown`.
+Current bounded quotes and authoritative account usage are supplied independently of
+those hints. These modeled-API tests do not replace isolated live-project acceptance.
+
+## Host forms for self-hosted data stores
+
+`GCP_HOST_FORMS` (`src/host-forms.ts`) states, for compute products this
+package already declares, whether each could host a self-managed, stateful,
+TCP-served data store such as PostgreSQL: a long-running VM or container, a
+persistent volume, inbound TCP, and enough control to run backups. Every facet
+is cited to the vendor's documentation with the date it was read. It adds no
+product and does not change the published Capability Manifest; it is read by
+`assessSelfHostedDataStore` in `@hobo/core`. Cited documentation only — nothing
+has been deployed onto these products from this repository. See
+[`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
+
+### Virtual machine and block storage (catalog only)
+
+`computeEngineInstance()` (`gcp.compute-engine-instance/v1`, slot `service`, `service.worker/v1`) and `persistentDisk()`
+(`gcp.persistent-disk/v1`, slot `bucket`, `bucket.filesystem/v1`) are in the default Yard so
+the VM-plus-block-storage form can be declared and assessed. They are catalog
+only: both ids are in `GCP_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
+nothing here provisions either. `GCP_HOST_FORMS` cites the vendor's
+documentation for the VM and for the attached volume.

@@ -1,12 +1,12 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/d79049146eb45bd66e0535c1abe0461537f072a9455f359651de3d8416669626",
+	"offerId": "offer/a5c4f06c533951931e4b7b0a447624df7123b1bbb5bd7ac2043020d525f75fc5",
 	"recipeId": "recipe.netlify.claimable-generated-report/v1",
 	"deploymentRef": "junction/recipe-netlify-claimable-generated-report-v1",
 	"topologyDigest": "sha256:7388540bc67d2d122fb5f8820bfe8a12d8e148564d163aa71b0b496b30212fd2",
-	"resolutionDigest": "sha256:29d93ea92c8a3f60d4803c8f095b8360bf537f67edd6875b444bb16ad4eabd0a",
+	"resolutionDigest": "sha256:90f28092716bc226760d36b445d5a7028e5f9fe6a6c67db7f4bcc35a6a226ef8",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
-	"profileRegistryDigest": "sha256:34d2dba5a7e4f8808307e26150b4291a62b76181c9964e911500de50e7ddced1",
+	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
 		{
 			"placementId": "report",
@@ -81,7 +81,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:ae036a85e69c0823c350805962333a2e5eb58bab3aa71ebcaed32c207dc7abed",
-		"signature": "sig:ae036a85e69c0823"
+		"payloadDigest": "sha256:c48015b360a71574a393e9ab0c27804faf339688fe49845fff7a5345ff956e43",
+		"signature": "sig:c48015b360a71574"
 	}
 }

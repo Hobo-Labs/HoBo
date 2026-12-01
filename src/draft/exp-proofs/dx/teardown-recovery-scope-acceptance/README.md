@@ -4,7 +4,7 @@ Executable M0 proof for HOBO-444, defining Teardown & Recovery scope and accepta
 design or implementation work fans out.
 
 The authoritative design record is
-[`docs/design/teardown-recovery.md`](../../../../docs/design/teardown-recovery.md).
+[teardown and recovery scope](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/teardown-recovery.md).
 
 ## Focused Gate
 
@@ -37,12 +37,3 @@ npm.cmd --prefix src\draft\exp-proofs\teardown-recovery-scope-acceptance test
 This proof deliberately does not build provider adapters, live deletes, production teardown
 runners, restore services, backup/restore execution, upgrade rollback runners, support queues, SLA
 automation, customer notifications, refunds, invoices, chargebacks, or customer-data recovery.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Teardown & Recovery Scope Acceptance.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ARCHITECTURE.md` - parse-don't-validate and event-architecture evidence.

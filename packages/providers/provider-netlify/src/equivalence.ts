@@ -3,16 +3,12 @@ export const EQUIVALENCE_CLASSES = Object.freeze({
 		port: "compute",
 		resourceClass: "netlify:site",
 		providerService: "Netlify Site",
-		features: ["http", "edge", "managed"],
+		features: ["http", "static", "edge", "managed"],
 	},
 } as const);
 
 export type InitialCapabilityPort = keyof typeof EQUIVALENCE_CLASSES;
 
-// `Object.freeze`, not `as const` alone. `as const` is a compile-time claim
-// and leaves the array mutable at runtime; this table is read on every realize,
-// so a mutated entry would silently change what every later deploy provisions.
-// The package's own test asserts `Object.isFrozen` for exactly that reason.
 export const INITIAL_CAPABILITY_PORTS = Object.freeze([
 	"web/service",
 ] as const satisfies readonly InitialCapabilityPort[]);

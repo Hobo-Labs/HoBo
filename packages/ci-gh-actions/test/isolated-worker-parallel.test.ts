@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { LeaseSchema } from "@hobo/ci";
-import type { PostgresCiStore } from "@hobo/ci/postgres";
+import type { SqliteCiStore } from "@hobo/ci/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import type { HostedRelayStore } from "../src/hosted-relay.js";
@@ -80,11 +80,14 @@ function controller(
 	container: Readonly<{
 		volumes?: readonly Readonly<{ source: string; target: string }>[];
 		containerEnv?: Readonly<Record<string, string>>;
+		gitMirror?: {
+			pathFor(repository: string): string | undefined;
+		};
 	}> = {},
 ) {
 	const transition = vi.fn(async () => undefined);
 	const stub: Pick<
-		PostgresCiStore & HostedRelayStore,
+		SqliteCiStore & HostedRelayStore,
 		"get" | "activeLeases" | "abortIsolatedAndRequeue"
 	> = {
 		get: async (id: string) => active.find((entry) => entry.id === id),
@@ -96,8 +99,7 @@ function controller(
 		policySnapshot: async () => ({ state: undefined, policies: [] }),
 	};
 	// SAFETY: launch() up to authorization only calls get(), activeLeases(), policySnapshot() and abortIsolatedAndRequeue(); transition() must stay uncalled.
-	const store = Object.assign(stub, extra) as PostgresCiStore &
-		HostedRelayStore;
+	const store = Object.assign(stub, extra) as SqliteCiStore & HostedRelayStore;
 	// SAFETY: no GitHub call happens on the paths under test.
 	const github = {} as GithubTransport;
 	return {
@@ -183,6 +185,23 @@ describe("isolated worker parallel slots", () => {
 		await ctl.discardWarm();
 	});
 
+	it("mounts an existing box git mirror read-only and names it for checkout", async () => {
+		const mirror = mkdtempSync(join(tmpdir(), "hobo-git-mirror-mount-"));
+		const docker = fakeDocker();
+		const { ctl } = controller(docker, [], 2, {
+			gitMirror: { pathFor: () => mirror },
+		});
+		await ctl.prewarm("Hobo-Labs/HoBo");
+		expect(docker.create).toHaveBeenCalledWith(
+			expect.objectContaining({
+				volumes: [{ source: mirror, target: mirror, readonly: true }],
+				env: expect.objectContaining({ HOBO_CI_GIT_MIRROR: mirror }),
+			}),
+		);
+		await ctl.discardWarm();
+		rmSync(mirror, { recursive: true, force: true });
+	});
+
 	it("exports the container memory limit to the runner environment", async () => {
 		const docker = fakeDocker();
 		const { ctl } = controller(docker, [], 2);
@@ -246,7 +265,7 @@ describe("cli docker driver parallel helpers", () => {
 			),
 		).resolves.toEqual({ exitCode: 0 });
 		expect(readFileSync(log, "utf8").trim()).toBe(
-			"run --rm --network none --user 1000:1000 hobo-ci-deps:local sh -c test -w /opt/actions-runner/_hobo_work",
+			"run --rm --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit=4096 --read-only --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --mount=type=volume,target=/opt/actions-runner --mount=type=volume,target=/home/runner --network none --user 1000:1000 hobo-ci-deps:local sh -c test -w /opt/actions-runner/_hobo_work",
 		);
 	});
 
@@ -254,7 +273,7 @@ describe("cli docker driver parallel helpers", () => {
 		const { bin, log } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0", PATH: process.env.PATH },
+			env: { PATH: process.env.PATH },
 		});
 		await driver.create({
 			name: "hobo-x",
@@ -278,7 +297,7 @@ describe("cli docker driver parallel helpers", () => {
 		const { bin, log } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0", PATH: process.env.PATH },
+			env: { PATH: process.env.PATH },
 		});
 		await driver.create({
 			name: "hobo-x",
@@ -296,7 +315,7 @@ describe("cli docker driver parallel helpers", () => {
 		const { bin, log } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0", PATH: process.env.PATH },
+			env: { PATH: process.env.PATH },
 		});
 		await driver.create({
 			name: "hobo-x",
@@ -315,7 +334,7 @@ describe("cli docker driver parallel helpers", () => {
 		const { bin, log } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0", PATH: process.env.PATH },
+			env: { PATH: process.env.PATH },
 		});
 		await driver.create({
 			name: "hobo-trunk",
@@ -348,7 +367,7 @@ describe("cli docker driver parallel helpers", () => {
 			const logEvent = vi.fn();
 			const driver = createCliDockerDriver({
 				binary: bin,
-				env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0", PATH: process.env.PATH },
+				env: { PATH: process.env.PATH },
 				log: logEvent,
 			});
 			const spec = {
@@ -391,7 +410,7 @@ describe("cli docker driver parallel helpers", () => {
 		const { bin } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0" },
+			env: {},
 		});
 		await expect(
 			driver.create({
@@ -405,11 +424,36 @@ describe("cli docker driver parallel helpers", () => {
 		).rejects.toThrow(/invalid container/u);
 	});
 
+	it("appends :ro only from the typed readonly flag", async () => {
+		const { bin, log } = fakeBinary();
+		const driver = createCliDockerDriver({
+			binary: bin,
+			env: {},
+		});
+		await driver.create({
+			name: "hobo-x",
+			image: "img",
+			timeoutMs: 1,
+			env: {},
+			command: [],
+			volumes: [
+				{
+					source: "/var/lib/hobo-ci/git/Hobo-Labs/HoBo.git",
+					target: "/var/lib/hobo-ci/git/Hobo-Labs/HoBo.git",
+					readonly: true,
+				},
+			],
+		});
+		expect(readFileSync(log, "utf8")).toContain(
+			"-v /var/lib/hobo-ci/git/Hobo-Labs/HoBo.git:/var/lib/hobo-ci/git/Hobo-Labs/HoBo.git:ro",
+		);
+	});
+
 	it("refuses volume specs that could smuggle extra mount options", async () => {
 		const { bin } = fakeBinary();
 		const driver = createCliDockerDriver({
 			binary: bin,
-			env: { HOBO_CI_MOUNT_DOCKER_SOCKET: "0" },
+			env: {},
 		});
 		await expect(
 			driver.create({

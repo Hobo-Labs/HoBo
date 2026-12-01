@@ -28,13 +28,3 @@ repair -> certify -> persist loop.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\cross-layer-generated-stack-propagation-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Cross Layer Generated Stack Propagation Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

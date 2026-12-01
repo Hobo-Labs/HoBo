@@ -16,8 +16,7 @@ runs-on: ${{ vars.HOBO_RUNNER_LINUX_SMALL || 'ubuntu-latest' }}
 and rebalancing is nothing more than patching that repository variable. The
 dispatcher picks the target provider by **(a) reported usage against each
 provider's budget envelope, then (b) declared billable cost — optimizing free
-credits before realtime billing starts** (the `maximize-credits` objective,
-[ADR-0071](../../docs/design/adr/01-architecture-core.md#adr-0071)).
+credits before realtime billing starts** (the `maximize-credits` objective).
 
 The implementation is repurposed from QuickDeployAI's
 `monorepo/apps/ci-routing-control-plane` (reactive variable-patching router,
@@ -93,14 +92,13 @@ pnpm --filter @hobo/example-ci-runner-balancing rebalance -- \
 # tests
 pnpm --filter @hobo/example-ci-runner-balancing test
 
-# live plan against a repository (read-only; needs GITHUB_TOKEN)
-HOBO_RB_REPO=owner/repo GITHUB_TOKEN=... \
-  pnpm --filter @hobo/example-ci-runner-balancing rebalance
-
-# live apply (patches repo variables; needs a PAT with Variables write)
-HOBO_RB_REPO=owner/repo VARS_ADMIN_TOKEN=... \
-  pnpm --filter @hobo/example-ci-runner-balancing rebalance -- --mode apply
+# live plan against a repository (read-only; reads GITHUB_TOKEN from its environment)
+HOBO_RB_REPO=owner/repo pnpm --filter @hobo/example-ci-runner-balancing rebalance
 ```
+
+Live `--mode apply` patches repository variables with `VARS_ADMIN_TOKEN` from
+its environment. Agents never store either token or write repository variables
+([AGENTS.md](../../AGENTS.md#repository-rules-for-every-agent)).
 
 Operator levers (all optional):
 
@@ -116,9 +114,10 @@ Operator levers (all optional):
 | `HOBO_RB_ALLOW_PUBLIC` / `--allow-public` | Permit `host-runner` to register against a **public** repository (refused by default). |
 | `HOBO_RB_ENABLE_<PROVIDER>` (repo variable) | Capability guard: makes that provider's rung eligible. |
 
-Third-party rungs are **guarded off until you enable them**: set the repo
-variable `HOBO_RB_ENABLE_BLACKSMITH=1` (etc.) only after installing that
-provider's GitHub App or registering its runner pool. The `self-hosted` rung
+Third-party rungs are **guarded off** until the repo variable
+`HOBO_RB_ENABLE_BLACKSMITH=1` (etc.) is present, which only makes sense after
+that provider's GitHub App is installed or its runner pool registered. Agents
+never write repository variables. The `self-hosted` rung
 is guarded by `HOBO_RB_ENABLE_SELF_HOSTED`. All third-party prices and free
 tiers in `src/registry.ts` are `COST_TRUST_DECLARED_UNVERIFIED` snapshots of
 public pricing pages — override them with your negotiated rates.
@@ -191,18 +190,6 @@ and exits non-zero on any gate failure. The resilience ladder is therefore:
 3. **Local gate** on any requesting machine — the CI *work* runs and is
    published as evidence even when GitHub cannot schedule anything.
 
-## Dogfooding in this repository
-
-HoBo routes its own CI through this example: every non-matrix Linux job in
-[`.github/workflows/`](../../.github/workflows/) consumes
-`vars.HOBO_RUNNER_LINUX_SMALL` with an `ubuntu-latest` fallback, and
-[`rebalance-runners.yml`](../../.github/workflows/rebalance-runners.yml) runs
-the CLI on a daily schedule (plan always; apply when `VARS_ADMIN_TOKEN` is
-configured). The rebalance controller itself stays pinned to `ubuntu-latest`
-so it can never be stranded by the variable it manages. See
-[`docs/design/ci-runner-balancing-example.md`](../../docs/design/ci-runner-balancing-example.md)
-for the full dogfood record and rollout posture.
-
 ## How this maps to HoBo's architecture
 
 Records live protobuf-first in `data-models/runner_balancing.proto` with CUE
@@ -230,7 +217,7 @@ variable-write service boundaries are pinned by the executable PACTs in
 ## Scope boundary
 
 This is a reference example, not a hosted service with an SLA
-([example-apps](../../docs/design/example-apps.md) proof modes: contract
+([example-apps](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9) proof modes: contract
 tests + reference fixtures + a simulated live lane). It does not implement
 billing (HoBo charges no money, ADR-0064), provider SDK integrations beyond
 declared usage, reservation-CAS double-spend protection

@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import {
 	clone,
 	create,
+	fromBinary,
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { compareFinancialTime, validFinancialTime } from "@hobo/broker";
 import {
 	AccountSchema,
 	AccountStateSchema,
@@ -15,7 +17,11 @@ import {
 	type ConfigurationState,
 	ConnectionSchema,
 	type ControlRecord,
+	ciBudgetPolicyJson,
+	ciBudgetSignalUpdate,
 	DesiredCiPolicySchema,
+	effectiveCiAccount,
+	isJobEvent,
 	LeaseSchema,
 	OfferSchema,
 	parseCiPolicy,
@@ -26,11 +32,31 @@ import {
 	SandboxPricingSchema,
 	SnapshotSchema,
 } from "@hobo/ci";
+import {
+	FLEET_VIEW_CONTEXT,
+	type FleetClient,
+	type FleetFailure,
+	type FleetId,
+	type FleetVerdict,
+	type FleetView,
+	FleetViewSchema,
+	MEMBER_RECORD_CONTEXT,
+	type MemberList,
+	MemberListSchema,
+	type MemberRecord,
+	MemberRecordSchema,
+} from "@hobo/fleet";
 import { z } from "zod";
-import type {
-	ControlAuthenticator,
-	ControlPrincipal,
-} from "./control-plane.js";
+import {
+	accountLease,
+	ControlError,
+	configurationState,
+	type QuarantinedDelivery,
+	quarantinedDeliveries,
+	reconcileAccountLease,
+	retryQuarantinedDelivery,
+} from "./account-operations.js";
+import type { ControlAuthenticator, ControlPrincipal } from "./control-auth.js";
 import type { HostedRelay, HostedRelayStore } from "./hosted-relay.js";
 import {
 	IsolatedOnboardingError,
@@ -49,7 +75,8 @@ import {
 	prepareOnboarding,
 } from "./onboarding.js";
 
-interface HostedControlStore extends HostedRelayStore {
+/** What the account control plane needs from a store beyond the relay's own port. */
+export interface HostedControlStore extends HostedRelayStore {
 	reattestRate(
 		input: {
 			accountId: string;
@@ -86,29 +113,12 @@ interface HostedControlStore extends HostedRelayStore {
 	quarantinedWebhooks(
 		accountId: string,
 		expectedRevision: number,
-	): Promise<
-		Array<{
-			deliveryId: string;
-			event: string;
-			installationId: number;
-			repositoryId: number;
-			receivedAt: string;
-			attempts: number;
-		}>
-	>;
+	): Promise<QuarantinedDelivery[]>;
 	retryQuarantinedWebhook(
 		accountId: string,
 		expectedRevision: number,
 		deliveryId: string,
 	): Promise<boolean>;
-}
-class ControlError extends Error {
-	constructor(
-		readonly status: number,
-		message: string,
-	) {
-		super(message);
-	}
 }
 function response(status: number, value: string, revision?: number): Response {
 	const headers = new Headers({
@@ -157,14 +167,14 @@ function requireFreshObservation(
 			throw new ControlError(409, "financial observation timestamp required");
 		return;
 	}
-	const incomingTime = Date.parse(incomingAt);
-	const previousTime = previousAt ? Date.parse(previousAt) : undefined;
 	if (
-		!Number.isFinite(incomingTime) ||
-		incomingTime > Date.parse(now) ||
-		(previousTime !== undefined &&
-			(incomingTime < previousTime ||
-				(incomingTime === previousTime && !unchanged)))
+		!validFinancialTime(incomingAt) ||
+		!validFinancialTime(now) ||
+		(previousAt !== "" && !validFinancialTime(previousAt)) ||
+		compareFinancialTime(incomingAt, now) > 0 ||
+		(previousAt !== "" &&
+			(compareFinancialTime(incomingAt, previousAt) < 0 ||
+				(compareFinancialTime(incomingAt, previousAt) === 0 && !unchanged)))
 	)
 		throw new ControlError(409, "stale or conflicting financial observation");
 }
@@ -183,6 +193,107 @@ function policyState(state: ConfigurationState, accountId: string): string {
 	return toJsonString(AccountStateSchema, result);
 }
 
+export const RELAY_FLEET_MEMBERS_PATH = "/v1/fleet/members";
+
+export type RelayFleetReads = Pick<
+	FleetClient,
+	"listMembers" | "fleetView" | "fleetVerdict"
+>;
+
+export type RelayFleet = Readonly<{
+	reads: RelayFleetReads;
+	fleetId: FleetId;
+}>;
+
+export function relayFleetReads(client: FleetClient): RelayFleetReads {
+	return {
+		listMembers: (request) => client.listMembers(request),
+		fleetView: (request) => client.fleetView(request),
+		fleetVerdict: (request) => client.fleetVerdict(request),
+	};
+}
+
+export const RELAY_READS_NO_FLEET = "this relay reads no fleet";
+
+function authorityRefusal(error: FleetFailure): ControlError {
+	const status =
+		error.code === "fleet-unknown" || error.code === "member-unknown"
+			? 404
+			: error.code === "unavailable"
+				? 503
+				: 502;
+	return new ControlError(
+		status,
+		`the fleet authority refused the read (${error.code})`,
+	);
+}
+
+function configured(fleet: RelayFleet | undefined): RelayFleet {
+	if (!fleet) throw new ControlError(503, RELAY_READS_NO_FLEET);
+	return fleet;
+}
+
+export async function relayFleetMemberList(
+	fleet: RelayFleet | undefined,
+): Promise<MemberList> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.listMembers({ fleet: fleetId });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	return answer.value;
+}
+
+export function relayMemberRecords(list: MemberList): MemberRecord[] {
+	return list.members
+		.filter((envelope) => envelope.context === MEMBER_RECORD_CONTEXT)
+		.map((envelope) => fromBinary(MemberRecordSchema, envelope.payload));
+}
+
+export async function relayFleetView(
+	fleet: RelayFleet | undefined,
+): Promise<FleetView> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.fleetView({ fleetId });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	if (answer.value.context !== FLEET_VIEW_CONTEXT)
+		throw new ControlError(502, "the fleet authority answered another record");
+	return fromBinary(FleetViewSchema, answer.value.payload);
+}
+
+export async function relayFleetVerdict(
+	fleet: RelayFleet | undefined,
+	label: string,
+): Promise<FleetVerdict> {
+	const { reads, fleetId } = configured(fleet);
+	const answer = await reads.fleetVerdict({ fleetId, label });
+	if (!answer.ok) throw authorityRefusal(answer.error);
+	return answer.value;
+}
+
+/**
+ * The control routes that write configuration, or keep records a relay with
+ * a read-only config source has no place for (ADR-0179 §8): policy and
+ * provider writes, budget signals and usage observations, the inbox
+ * quarantine, and repository setup with its operation records. On such a
+ * relay each answers 410 (`readOnlyConfig`).
+ */
+export function isConfigWriteRoute(method: string, path: string): boolean {
+	if (path.startsWith("/v2/accounts/self/inbox/")) return true;
+	if (path.startsWith("/v1/accounts/self/repositories/")) return true;
+	if (method === "PUT")
+		return (
+			path === "/v1/accounts/self/policy" ||
+			path === "/v2/accounts/self/policy" ||
+			path === "/v2/accounts/self/providers"
+		);
+	if (method === "POST")
+		return (
+			path === "/v2/accounts/self/signals" ||
+			path === "/v2/accounts/self/observations" ||
+			path === "/v2/accounts/self/rate-observations"
+		);
+	return false;
+}
+
 /** Account-scoped async control plane for a durable hosted relay. */
 export function createHostedControlPlane(options: {
 	relay: HostedRelay;
@@ -191,19 +302,29 @@ export function createHostedControlPlane(options: {
 	authenticate: ControlAuthenticator;
 	publicOrigin: string;
 	assets: { workflow: string; bootstrap: string };
+	/**
+	 * Let an account replace its whole policy, offers included, through
+	 * `PUT /v1/accounts/self/policy`. For a relay whose operator owns the
+	 * provider inventory. Off, that route answers 410 and an account can only
+	 * change its v2 desired policy.
+	 */
+	fullAccountUpdates?: boolean;
 	runtimeDiagnostic?: () => {
 		sandboxEnabled: boolean;
 		allowedDomains: readonly string[];
 		deploymentId: string | null;
 	};
+	fleet?: RelayFleet | undefined;
+	/**
+	 * The relay reads its configuration from a config service and never
+	 * writes it (the hosted relay, ADR-0179): every `isConfigWriteRoute`
+	 * answers 410 naming where configuration is written instead. Read
+	 * routes are unchanged.
+	 */
+	readOnlyConfig?: Readonly<{ configService: string }> | undefined;
 }) {
 	const { store, relay } = options;
-	async function state(): Promise<ConfigurationState> {
-		const result = await store.configuration();
-		if (!result?.configuration)
-			throw new ControlError(503, "configuration unavailable");
-		return result;
-	}
+	const state = (): Promise<ConfigurationState> => configurationState(store);
 	async function scope(
 		principal: ControlPrincipal,
 		repositoryId: number,
@@ -244,12 +365,23 @@ export function createHostedControlPlane(options: {
 		return fromJsonString(OnboardingOperationSchema, saved.bodyJson);
 	}
 	return async (request: Request): Promise<Response | undefined> => {
-		const path = new URL(request.url).pathname;
+		const url = new URL(request.url);
+		const path = url.pathname;
 		if (
 			!path.startsWith("/v1/accounts/self/") &&
-			!path.startsWith("/v2/accounts/self/")
+			!path.startsWith("/v2/accounts/self/") &&
+			path !== RELAY_FLEET_MEMBERS_PATH
 		)
 			return undefined;
+		if (options.readOnlyConfig && isConfigWriteRoute(request.method, path))
+			return response(
+				410,
+				JSON.stringify({
+					error:
+						"configuration is read-only on this relay: write it with `hobo ci`, which updates the config service",
+					configService: options.readOnlyConfig.configService,
+				}),
+			);
 		try {
 			const principal = await options.authenticate(
 				request.headers.get("authorization") ?? undefined,
@@ -273,6 +405,18 @@ export function createHostedControlPlane(options: {
 								: "policy:write";
 			if (!principal.scopes.includes(required))
 				throw new ControlError(403, "account scope required");
+			// account credential that may read (`policy:read`) may see it. The
+			if (path === RELAY_FLEET_MEMBERS_PATH) {
+				if (request.method !== "GET")
+					throw new ControlError(405, "method not allowed");
+				return response(
+					200,
+					toJsonString(
+						MemberListSchema,
+						await relayFleetMemberList(options.fleet),
+					),
+				);
+			}
 			if (path === "/v2/accounts/self/runtime" && request.method === "GET") {
 				if (!options.runtimeDiagnostic)
 					throw new ControlError(404, "runtime diagnostic unavailable");
@@ -307,14 +451,57 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/v1/accounts/self/policy" && request.method === "PUT")
-				throw new ControlError(
-					410,
-					"use v2 desired policy; full account updates are disabled",
+			if (path === "/v1/accounts/self/policy" && request.method === "PUT") {
+				if (!options.fullAccountUpdates)
+					throw new ControlError(
+						410,
+						"use v2 desired policy; full account updates are disabled",
+					);
+				const expected = revision(request);
+				const account = fromJsonString(AccountSchema, await readBody(request));
+				if (account.id !== principal.accountId)
+					throw new ControlError(
+						403,
+						"account policy belongs to another account",
+					);
+				const latest = (await state()).configuration;
+				if (
+					(await store.controlRecord(`ci-policy:${principal.accountId}`)) ||
+					latest?.accounts.find((entry) => entry.id === principal.accountId)
+						?.budgetPolicy
+				)
+					throw new ControlError(410, "use v2 desired policy for this account");
+				const next = create(ConfigurationSchema, {
+					accounts: [
+						...(latest?.accounts ?? []).filter(
+							(entry) => entry.id !== principal.accountId,
+						),
+						account,
+					],
+					connections: latest?.connections ?? [],
+				});
+				try {
+					parseConfiguration(toJsonString(ConfigurationSchema, next));
+				} catch {
+					throw new ControlError(400, "invalid account policy");
+				}
+				const saved = await store.configure(next, expected, relay.now());
+				return response(
+					200,
+					policyState(saved, principal.accountId),
+					saved.revision,
 				);
+			}
 			if (path === "/v2/accounts/self/policy" && request.method === "PUT") {
 				const expected = revision(request);
-				const desired = parseCiPolicy(await readBody(request));
+				const input = await readBody(request);
+				let desired: ReturnType<typeof parseCiPolicy>;
+				try {
+					desired = parseCiPolicy(input);
+				} catch {
+					// A policy the parser refuses is the caller's to fix, not to retry.
+					throw new ControlError(400, "invalid desired CI policy");
+				}
 				if (desired.accountId !== principal.accountId)
 					throw new ControlError(
 						403,
@@ -351,9 +538,22 @@ export function createHostedControlPlane(options: {
 							409,
 							"provider binding requires trusted provisioning",
 						);
+					if (offer.backend === "sandbox" && !relay.options.isolatedHost)
+						throw new ControlError(
+							409,
+							"sandbox providers are unavailable on this relay",
+						);
 				}
 				if (!desired.budget) throw new ControlError(400, "budget required");
-				account.budgetMicros = desired.budget.limitMicros;
+				if (account.budgetPolicy && !desired.budgetPolicy)
+					throw new ControlError(400, "common budget policy cannot be removed");
+				const effective = effectiveCiAccount(
+					{ ...account, budgetMicros: desired.budget.limitMicros },
+					desired,
+				);
+				account.budgetMicros = effective.budgetMicros;
+				account.budgetPolicy = desired.budgetPolicy;
+				account.routingStrategy = effective.routingStrategy;
 				parseConfiguration(toJsonString(ConfigurationSchema, config));
 				const saved = await store.configureWithRecord(
 					config,
@@ -449,29 +649,20 @@ export function createHostedControlPlane(options: {
 						"desired policy is required before budget signals",
 					);
 				const policy = parseCiPolicy(record.bodyJson);
-				const data = signal.data;
-				const crossed = signal.type === "budget.ThresholdCrossed";
 				if (
-					!data ||
-					data.tenantId !== policy.tenantId ||
-					(!crossed && signal.type !== "budget.Recovered") ||
-					!Number.isFinite(data.budgetUsd) ||
-					data.budgetUsd <= 0 ||
-					!Number.isFinite(data.thresholdFraction) ||
-					data.thresholdFraction <= 0 ||
-					data.thresholdFraction > 1 ||
-					!Number.isFinite(data.thresholdUsd) ||
-					data.thresholdUsd !==
-						Number((data.thresholdFraction * data.budgetUsd).toFixed(9)) ||
-					!Number.isFinite(data.netSpentUsd) ||
-					data.netSpentUsd >= data.thresholdUsd !== crossed ||
-					data.cycle < 1 ||
-					data.signalKey !==
-						`budget:${policy.tenantId}:${data.thresholdFraction}:${crossed ? "crossed" : "recovered"}:${data.cycle}`
+					ciBudgetPolicyJson(account.budgetPolicy) !==
+					ciBudgetPolicyJson(policy.budgetPolicy)
 				)
+					throw new ControlError(409, "desired and active budget scope differ");
+				let update: ReturnType<typeof ciBudgetSignalUpdate>;
+				try {
+					update = ciBudgetSignalUpdate(signal, policy);
+				} catch {
 					throw new ControlError(400, "invalid or foreign budget signal");
-				const key = `broker:${policy.tenantId}:${data.thresholdFraction}`;
-				if (data.cycle <= (account.routingSignalCycles[key] ?? 0)) {
+				}
+				if (
+					update.watermark <= (account.routingSignalCycles[update.key] ?? 0)
+				) {
 					const latest = await state();
 					if (latest.revision !== expected)
 						throw new ControlError(409, "configuration revision conflict");
@@ -481,8 +672,8 @@ export function createHostedControlPlane(options: {
 						latest.revision,
 					);
 				}
-				account.routingSignalCycles[key] = data.cycle;
-				account.routingSignalCrossed[key] = crossed;
+				account.routingSignalCycles[update.key] = update.watermark;
+				account.routingSignalCrossed[update.key] = update.crossed;
 				const saved = await store.configure(
 					current.configuration,
 					expected,
@@ -549,6 +740,9 @@ export function createHostedControlPlane(options: {
 					);
 				if (
 					incoming.budgetMicros !== account.budgetMicros ||
+					incoming.routingStrategy !== account.routingStrategy ||
+					ciBudgetPolicyJson(incoming.budgetPolicy) !==
+						ciBudgetPolicyJson(account.budgetPolicy) ||
 					incoming.maxRuntimeMinutes !== account.maxRuntimeMinutes ||
 					incoming.startupMinutes !== account.startupMinutes ||
 					JSON.stringify(
@@ -632,7 +826,10 @@ export function createHostedControlPlane(options: {
 						offer.freeMinutes === observation.freeMinutes &&
 							offer.priceMicrosPerMinute === observation.priceMicrosPerMinute &&
 							offer.spentMicros === observation.spentMicros &&
-							offer.validUntil === observation.validUntil &&
+							validFinancialTime(offer.validUntil) &&
+							validFinancialTime(observation.validUntil) &&
+							compareFinancialTime(offer.validUntil, observation.validUntil) ===
+								0 &&
 							offer.sourceUrl === observation.sourceUrl &&
 							(offer.sandboxPricing
 								? toJsonString(SandboxPricingSchema, offer.sandboxPricing)
@@ -677,12 +874,11 @@ export function createHostedControlPlane(options: {
 				path === "/v2/accounts/self/inbox/quarantined" &&
 				request.method === "GET"
 			) {
-				const current = await state();
-				const deliveries = await store.quarantinedWebhooks(
+				const { revision: current, deliveries } = await quarantinedDeliveries(
+					store,
 					principal.accountId,
-					current.revision,
 				);
-				return response(200, JSON.stringify({ deliveries }), current.revision);
+				return response(200, JSON.stringify({ deliveries }), current);
 			}
 			const retry =
 				/^\/v2\/accounts\/self\/inbox\/([A-Za-z0-9-]{1,100})\/retry$/.exec(
@@ -692,21 +888,27 @@ export function createHostedControlPlane(options: {
 				if ((await readBody(request)).trim())
 					throw new ControlError(400, "retry request must have an empty body");
 				const expected = revision(request);
-				const done = await store.retryQuarantinedWebhook(
+				await retryQuarantinedDelivery(
+					store,
 					principal.accountId,
 					expected,
 					retry[1],
 				);
-				if (!done)
-					throw new ControlError(404, "quarantined delivery not found");
 				return response(200, JSON.stringify({ status: "queued" }), expected);
 			}
 			if (path === "/v1/accounts/self/leases" && request.method === "GET") {
 				const leases = (await store.all())
 					.filter((entry) => entry.accountId === principal.accountId)
 					.slice(-100);
+				// The account's lease and record events, as this route has always
+				// returned them. A job's own events (queued, completed, expired)
+				// now name their account too; they are served by the relay's MCP
+				// server and must not crowd the lease events out of this window.
 				const events = (await store.events())
-					.filter((entry) => entry.accountId === principal.accountId)
+					.filter(
+						(entry) =>
+							entry.accountId === principal.accountId && !isJobEvent(entry),
+					)
 					.slice(-100);
 				return response(
 					200,
@@ -950,7 +1152,7 @@ export function createHostedControlPlane(options: {
 				if ((await readBody(request)).trim())
 					throw new ControlError(
 						400,
-						"setup actions use the stored reviewed plan",
+						"setup actions use the stored reviewed plan, not request JSON",
 					);
 				if (!op.plan) throw new Error("setup plan missing");
 				const plan = parseOnboardingPlan(
@@ -1108,9 +1310,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (lease?.[1]) {
-				const found = await store.get(lease[1]);
-				if (!found || found.accountId !== principal.accountId)
-					throw new ControlError(404, "lease not found");
+				const found = await accountLease(store, principal.accountId, lease[1]);
 				if (request.method === "GET" && !lease[2])
 					return response(200, toJsonString(LeaseSchema, found));
 				if (request.method === "POST" && lease[2] === "reconcile") {
@@ -1118,12 +1318,18 @@ export function createHostedControlPlane(options: {
 						ReconcileRequestSchema,
 						await readBody(request),
 					);
-					if (!Number.isSafeInteger(input.hostRunId) || input.hostRunId < 1)
-						throw new ControlError(400, "positive host run id required");
-					await relay.reconcile(found.id, input.hostRunId);
 					return response(
 						200,
-						toJsonString(LeaseSchema, (await store.get(found.id)) ?? found),
+						toJsonString(
+							LeaseSchema,
+							await reconcileAccountLease(
+								relay,
+								store,
+								principal.accountId,
+								found.id,
+								input.hostRunId,
+							),
+						),
 					);
 				}
 				throw new ControlError(405, "method not allowed");
@@ -1141,7 +1347,7 @@ export function createHostedControlPlane(options: {
 				);
 			if (
 				error instanceof Error &&
-				/revision conflict|active lease prevents|snapshot cannot move backwards|routing signal watermark|routing signal state/i.test(
+				/revision conflict|active lease prevents|snapshot cannot move backwards|routing signal watermark|routing signal state|spending watermark|budget period|budget policy revision|retired budget/i.test(
 					error.message,
 				)
 			)

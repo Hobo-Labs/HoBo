@@ -3,64 +3,28 @@
 // Planner resolves them to a content-addressed DeploymentPlan DAG, and the
 // DeploymentView projection reconstructs deployment state from the log.
 
-// Continuous Delivery plane (workload-attested apply + Harness progressive + A2H).
+// Resolved Deployment Set and secret-free projections: the CD inputs that
+// @hobo/cd consumes. The former fixture-only CD plane moved into
+// @hobo/cd reconcilers and realizers.
 export {
-	type A2HHandoffPackage,
-	type ApplyStepResult,
-	ATTESTED_APPLY_SCHEMA,
-	type AttestedApplyResult,
-	type AttestedApplyWorkerOptions,
-	type AttestedPrincipal,
-	assertSecretFree,
-	CD_APPLY_EVENTS,
-	CD_PLANE_SCHEMA,
-	type CdApplyEvent,
-	type ContinuousDeliveryPlane,
-	type ContinuousDeliveryResult,
-	createAttestedApplyWorker,
-	createBuiltinProgressiveAnalysis,
-	createContinuousDeliveryPlane,
-	createContractAssertedApplyAttestation,
-	createContractAssertedCdFixtures,
-	createDefaultSafetyEnvelope,
-	createOfflineIacProvider,
-	createResidualProgressiveAnalysis,
 	createResolvedDeploymentSet,
-	createSecretFreeDiff,
-	createSecretFreeStatus,
-	decideFailurePath,
-	type FailureDisposition,
-	type FailureSignal,
 	type GatekeeperApproval,
-	INCIDENT_CD_SCHEMA,
-	INCIDENT_EVENTS,
-	type IncidentEvent,
-	type LaneGrant,
-	type LocalCdFixtures,
 	listResources,
 	type MatchSelection,
-	PROGRESSIVE_ANALYSIS_SCHEMA,
-	PROGRESSIVE_CD_SCHEMA,
-	type ProgressiveAnalysisPort,
-	type ProgressiveAnalysisResult,
-	type ProgressiveAnalysisVerdict,
-	type ProgressiveCdResult,
-	type ProposedDelta,
 	providerForResource,
 	RESOLVED_SET_SCHEMA,
 	type ResolvedDeploymentSet,
-	type RollbackResult,
-	runProgressiveComposition,
-	type SafetyEnvelope,
+} from "./cd/resolved-set.js";
+export {
+	assertSecretFree,
+	createSecretFreeDiff,
+	createSecretFreeStatus,
 	SECRET_FREE_SCHEMA,
 	type SecretFreeDiff,
 	type SecretFreeStatus,
 	type SecretRef,
-	type SelfHealAgentRegistration,
-	type SustainedEvidenceWindow,
-	selectProgressiveAnalysis,
 	toSecretFreeOutputs,
-} from "./cd/index.js";
+} from "./cd/secret-free.js";
 export {
 	capabilityCatalogHashFromCommercialRefs,
 	commercialProductRefsHash,
@@ -137,25 +101,80 @@ export {
 	type GatewayDeps,
 	UnauthorizedCommandError,
 } from "./gateway/gateway.js";
+export type {
+	HostingReservationIdentity,
+	SharedHostingBudgetAuthority,
+} from "./hosting-transition/budget-authority.js";
+export {
+	hostingTransitionContracts,
+	validateHostingAdapterContract,
+} from "./hosting-transition/contracts.js";
+export {
+	createHostingTransitionCoordinator,
+	type HostingOperationRequest,
+	type HostingTransitionCoordinatorOptions,
+	type HostingTransitionProvider,
+	hostingAdapterContractDigest,
+} from "./hosting-transition/coordinator.js";
+export {
+	createHostingTransitionPlan,
+	foldHostingTransition,
+	type HostingDestinationLiability,
+	HostingDestinationLiabilitySchema,
+	HostingTransitionAction,
+	type HostingTransitionObservation,
+	HostingTransitionObservationSchema,
+	type HostingTransitionOperation,
+	HostingTransitionPhase,
+	type HostingTransitionPlan,
+	type HostingTransitionPlanInput,
+	HostingTransitionPlanSchema,
+	type HostingTransitionState,
+	hostingTransitionStream,
+} from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
 	type CompensationContext,
 	type CompensationDeps,
 	type CompensationResult,
+	changedSinceLastDeployed,
+	classifyResource,
+	currentEpochStart,
+	DEPLOYMENT_MODES,
+	type DeploymentChangeSet,
+	type DeploymentMode,
+	type DesiredSpecHash,
+	desiredSpecHash,
 	destroyResource,
 	foldResourceActor,
 	iacProgramFor,
+	isConverged,
 	type OrchestratorContext,
 	type OrchestratorDeps,
 	type OrchestratorResult,
 	type OrchestratorStatus,
+	orphansToPrune,
+	parseDeploymentMode,
+	planDeploymentChanges,
+	planDeploymentChangesFromRecorded,
 	RESOURCE_ACTOR_STATES,
 	type ReconcileContext,
 	type ReconcileOutcome,
+	type ReconciliationFinancialEvidence,
+	type ReconciliationOutcome,
+	type RecordedResource,
 	type ResourceActorDeps,
 	type ResourceActorSnapshot,
 	type ResourceActorState,
+	type ResourceChange,
+	type ResourceChangeAction,
+	type ResourceReconciliationClaim,
+	type ResourceReconciliationDeps,
+	ResourceReconciliationError,
+	type ResourceReconciliationVerification,
 	reconcileResource,
+	recordedResources,
+	resolveResourceReconciliation,
 	resourceActorKey,
 	runCompensation,
 	runOrchestrator,
@@ -183,6 +202,23 @@ export {
 	type ResourceIntent,
 	type ResourcePlan,
 } from "./plan-types.js";
+export {
+	canonicalHostingEvidence,
+	createHostingPlanningPass,
+	type HostingBudgetSnapshot,
+	type HostingChargeComponent,
+	type HostingEntitlement,
+	type HostingEntitlementClaim,
+	type HostingPlanCommitment,
+	HostingPlanningError,
+	type HostingPlanningInput,
+	type HostingPriceQuote,
+	type HostingProviderCharge,
+	type HostingResourceCommitment,
+	type HostingUsageBound,
+	hostingBudgetHeadroom,
+	manifestHostingPolicy,
+} from "./planner/hosting-budget.js";
 export {
 	type DecidedPlacement,
 	emptyPlacementContext,
@@ -321,5 +357,4 @@ export {
 } from "./registry/resource-definition-vnext.js";
 export { collectStream, currentFenceToken } from "./store/index.js";
 
-// public-contract: package id consumers assert against.
 export const HOBO_CLOUD_PACKAGE = "@hobo/cloud";

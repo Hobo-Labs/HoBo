@@ -27,7 +27,6 @@ function pricingV1Contract(
 	});
 }
 
-/** Append-only v1 wire shapes for the `pricing.*` commercial-terms event family. */
 export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 	Object.freeze([
 		pricingV1Contract(
@@ -161,6 +160,23 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				occurredAt: SAMPLE_AT,
 				reconciliationId: "recon-1",
 				quoteHash: SAMPLE_HASH,
+			},
+		),
+		pricingV1Contract(
+			"pricing.CatalogRegistered",
+			[
+				stringField("eventId", 1),
+				stringField("occurredAt", 2),
+				stringField("providerId", 3),
+				stringField("catalogHash", 4),
+				stringField("catalogJson", 5),
+			],
+			{
+				eventId: "evt-pricing-catalog-1",
+				occurredAt: SAMPLE_AT,
+				providerId: "provider-example",
+				catalogHash: SAMPLE_HASH,
+				catalogJson: '{"schema":"hobo.pricing.catalog/v1"}',
 			},
 		),
 	]);

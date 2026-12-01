@@ -5,8 +5,8 @@ Atomic copyable patterns live in [`packages/patterns`](../packages/patterns/READ
 `examples/*` are HoBo's reference example apps: runnable, production-grade
 packages that make the product story inspectable without becoming a hidden
 implementation lane (scope and proof modes:
-[`docs/design/example-apps.md`](../docs/design/example-apps.md)). Examples are
-tests — they double as CI fixtures ([`architecture.md`](../docs/design/architecture.md#plan-10))
+[example apps scope](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9)). Examples are
+tests — they double as CI fixtures
 — and every example is a production package under the architecture guard:
 protobuf + CUE in `data-models/`, generated runtime types in
 `src/_generated/`, executable PACTs in `contracts/`, parse-don't-validate
@@ -43,7 +43,7 @@ The static site never provisions a remote provider directly. The
 ships with the Pages deploy; `scripts/deploy-site.mts` refuses to publish
 without it, and `examples:verify-dist` drives the built artifact end-to-end
 before every publish). Webernetes/Lakebed stations provision through the
-optional local bridge (`?bridge=`); Cloudflare, Netlify, and Vercel report a
+optional local bridge (`?bridge=`); Cloudflare and Netlify report a
 precise executor/bridge requirement until a trusted bootstrap path exists —
 per-target failures skip with remediation and never abort the pool. No token,
 claim URL, or account-level credential belongs in app metadata, generated

@@ -38,8 +38,13 @@ if ! command -v mise >/dev/null 2>&1 || [[ "$(mise --version | awk '{print $1}')
   echo "pinned mise ${mise_version} required on the host (no runtime curl install in release path)" >&2
   exit 1
 fi
+# Resolve tools from this checkout alone. A job container carries the pins of
+# whichever commit last built the image in /etc/mise/config.toml; a tool pinned
+# there and absent from this checkout's mise.lock fails every --locked call below.
+export MISE_IGNORED_CONFIG_PATHS="/etc/mise/config.toml${MISE_IGNORED_CONFIG_PATHS:+:${MISE_IGNORED_CONFIG_PATHS}}"
 mise trust ./mise.toml
 mise install --locked
+mise exec -- python --version
 mise exec -- shellcheck --version
 
 node --no-warnings scripts/ci-runner-image-version.mts >/tmp/hobo-ci-runner-version.$$
@@ -81,8 +86,11 @@ fi
 repository="${GITHUB_REPOSITORY:-Hobo-Labs/HoBo}"
 repository="${repository,,}"
 published="ghcr.io/${repository}/hobo-ci-worker:${version}"
+base_cache="ghcr.io/${repository}/${base_image}:buildcache"
+ghcr_ready=0
 if [[ -n "${GHCR_TOKEN:-}" ]]; then
   if printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR:-github-actions}" --password-stdin; then
+    ghcr_ready=1
     if docker pull "${published}"; then
       docker tag "${published}" "${candidate}"
       if promote_candidate; then
@@ -108,9 +116,27 @@ case "$(uname -m)" in
   *) echo "unsupported host architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 echo "Building base image (native ${target_arch}), tag ${base_image}:local"
+export TARGETARCH="${target_arch}"
+if [[ "${HOBO_CI_SKIP_PLAYWRIGHT_STAGING:-}" != "1" ]]; then
+  node --no-warnings scripts/ci/prepare-playwright-runner-cache.mts || {
+    echo "playwright archive staging failed; set HOBO_CI_SKIP_PLAYWRIGHT_STAGING=1 only when cache is pre-staged" >&2
+    exit 1
+  }
+fi
+mkdir -p "${runner_ctx}/base/playwright-cache"
 # The legacy builder (Debian's docker.io CLI) does not set TARGETARCH.
-docker build --build-arg "TARGETARCH=${target_arch}" \
+cache_args=()
+if [[ "${ghcr_ready}" = 1 ]]; then
+  cache_args=(--cache-from "${base_cache}")
+fi
+docker build --build-arg "TARGETARCH=${target_arch}" --build-arg BUILDKIT_INLINE_CACHE=1 \
+  ${cache_args[@]+"${cache_args[@]}"} \
   -f "${base_dockerfile}" -t "${base_image}:local" "${runner_ctx}"
+if [[ "${ghcr_ready}" = 1 && "${GITHUB_EVENT_NAME:-}" = push && "${GITHUB_REF:-}" = refs/heads/main ]]; then
+  docker tag "${base_image}:local" "${base_cache}"
+  docker push "${base_cache}" || echo "base layer cache push failed; the next build starts without it" >&2
+  docker image rm --no-prune "${base_cache}" >/dev/null 2>&1 || true
+fi
 
 start_registry() {
   # Any free loopback port: a fixed 5000 collides with whatever else the host runs there.

@@ -1,19 +1,14 @@
-/**
- * `hobo feature` — OpenFeature-native flag observe / local set / eval.
- * Subcommands: list | eval | set | kill | status
- */
-
 import type { CommandModule } from "@hobo/cli";
 import {
 	createContractAssertedHarnessFixtures,
 	createHarness,
 	enrichEvaluationContext,
-	type FeatureFlagStore,
+	type FeatureFlagPort,
 } from "@hobo/identity";
 import { isJsonString, type JsonObject } from "./json.js";
 
 export interface FeatureCommandDeps {
-	readonly store?: FeatureFlagStore;
+	readonly store?: FeatureFlagPort;
 	readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -32,7 +27,6 @@ export function createFeatureCommand(
 ): CommandModule {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
-			// SAFETY: assertion required at this I/O or test boundary.
 			const f = flags as JsonObject;
 			const fixtures = createContractAssertedHarnessFixtures({
 				tenant:
@@ -42,10 +36,8 @@ export function createFeatureCommand(
 			});
 			const store = deps.store ?? fixtures.store;
 			const harness = createHarness({ store });
-			// SAFETY: assertion required at this I/O or test boundary.
 			const sub = (args[0] ?? "list") as string;
 
-			// SAFETY: assertion required at this I/O or test boundary.
 			if (!(SUBS as readonly string[]).includes(sub)) {
 				return {
 					ok: false,
@@ -142,7 +134,6 @@ export function createFeatureCommand(
 					},
 					environment: (isJsonString(f.env) && f.env) || "local-dev",
 				});
-				// Evaluate against the active store (injected or fixture), never a stale client.
 				const detail = store.evaluateBoolean(key, ctx, false);
 				emitProgress(
 					`eval ${key}=${detail.value} variant=${detail.variant} reason=${detail.reason}`,

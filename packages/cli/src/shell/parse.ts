@@ -1,6 +1,14 @@
 import path from "node:path";
 
 import { UsageError } from "./errors.js";
+import {
+	acceptedOptions,
+	resolveSubcommand,
+	type SubcommandOptions,
+	type SubcommandOptionValue,
+	VERB_SUBCOMMANDS,
+	type VerbSubcommandTable,
+} from "./subcommands.js";
 import { verbNames } from "./verbs.js";
 
 export interface CliFlags {
@@ -28,101 +36,91 @@ export interface CliFlags {
 	readonly request: string | null;
 	readonly init: boolean;
 	readonly once: boolean;
-	/** `hobo dev --serve`: force the long-lived server without a TTY. */
 	readonly serve: boolean;
 	readonly port: string | null;
 	readonly home: string | null;
 	readonly host: string | null;
-	/** Target broker URI for `up` / `claim` (alias of --broker-uri). */
 	readonly broker: string | null;
-	/** Alias of --broker. */
 	readonly brokerUri: string | null;
-	/** Anonymous / temporary remote deploy (aliases of each other). */
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
-	/** Claim token for remote `hobo claim --broker --token`. */
 	readonly token: string | null;
-	/** `hobo serve control --demo`: drive the world read model from the simulator. */
 	readonly demo: boolean;
-	/** Deterministic simulator seed for `--demo` (ADR-0147 demo mode). */
 	readonly demoSeed: string | null;
-	/** Target region for residency-aware preflight (`hobo verify --region`). */
 	readonly region: string | null;
+	readonly budgetId?: string | null;
+	readonly whatIf?: boolean;
+	readonly mode?: string | null;
+	readonly relay?: string | null;
+	readonly subcommandOptions?: SubcommandOptions;
 }
+
+type MutableParserFlags = {
+	-readonly [Key in keyof Omit<CliFlags, "subcommandOptions">]-?: CliFlags[Key];
+};
 
 export interface CliRequest {
 	readonly verb: string | null;
 	readonly args: readonly string[];
 	readonly cwd: string;
 	readonly help: boolean;
-	readonly flags: CliFlags;
+	readonly flags: CliFlags & { readonly subcommandOptions: SubcommandOptions };
 }
 
 export interface ParseArgvOptions {
 	readonly cwd?: string;
 }
 
+const RAW_ARG_VERBS: ReadonlySet<string> = new Set(["ci", "cd"]);
+
 export function parseArgv(
 	argv: readonly string[],
 	options: ParseArgvOptions = {},
 ): CliRequest {
-	const flags = {
+	const flags: MutableParserFlags = {
 		json: false,
-		// SAFETY: `camp: null as string | null,` is required at this I/O or test boundary.
-		camp: null as string | null,
+		camp: null,
 		cwd: path.resolve(options.cwd ?? process.cwd()),
 		verbose: false,
 		quiet: false,
 		help: false,
-		// SAFETY: `to: null as string | null,` is required at this I/O or test boundary.
-		to: null as string | null,
+		to: null,
 		rollback: false,
 		seed: false,
-		// SAFETY: `restore: null as string | null,` is required at this I/O or test boundary.
-		restore: null as string | null,
-		// SAFETY: `strategy: null as string | null,` is required at this I/O or test boundary.
-		strategy: null as string | null,
-		// SAFETY: `target: null as string | null,` is required at this I/O or test boundary.
-		target: null as string | null,
+		restore: null,
+		strategy: null,
+		target: null,
 		check: false,
 		last: false,
 		offline: false,
-		// SAFETY: `template: null as string | null,` is required at this I/O or test boundary.
-		template: null as string | null,
+		template: null,
 		force: false,
 		hold: false,
-		// SAFETY: `runtime: null as string | null,` is required at this I/O or test boundary.
-		runtime: null as string | null,
-		// SAFETY: `config: null as string | null,` is required at this I/O or test boundary.
-		config: null as string | null,
-		// SAFETY: `policies: null as string | null,` is required at this I/O or test boundary.
-		policies: null as string | null,
-		// SAFETY: `request: null as string | null,` is required at this I/O or test boundary.
-		request: null as string | null,
+		runtime: null,
+		config: null,
+		policies: null,
+		request: null,
 		init: false,
 		once: false,
 		serve: false,
-		// SAFETY: `port: null as string | null,` is required at this I/O or test boundary.
-		port: null as string | null,
-		// SAFETY: `home: null as string | null,` is required at this I/O or test boundary.
-		home: null as string | null,
-		// SAFETY: `host: null as string | null,` is required at this I/O or test boundary.
-		host: null as string | null,
-		// SAFETY: `broker: null as string | null,` is required at this I/O or test boundary.
-		broker: null as string | null,
-		// SAFETY: `brokerUri: null as string | null,` is required at this I/O or test boundary.
-		brokerUri: null as string | null,
+		port: null,
+		home: null,
+		host: null,
+		broker: null,
+		brokerUri: null,
 		anonymous: false,
 		temporary: false,
-		// SAFETY: `token: null as string | null,` is required at this I/O or test boundary.
-		token: null as string | null,
+		token: null,
 		demo: false,
-		// SAFETY: `demoSeed: null as string | null,` is required at this I/O or test boundary.
-		demoSeed: null as string | null,
-		// SAFETY: `region: null as string | null,` is required at this I/O or test boundary.
-		region: null as string | null,
+		demoSeed: null,
+		region: null,
+		budgetId: null,
+		whatIf: false,
+		mode: null,
+		relay: null,
 	};
 	const args: string[] = [];
+	const subcommandOptions = new Map<string, SubcommandOptionValue>();
 	let verb: string | null = null;
 
 	for (let index = 0; index < argv.length; index += 1) {
@@ -132,20 +130,20 @@ export function parseArgv(
 		}
 
 		if (token === "--") {
-			if (verb === "ci") args.push("--");
+			if (RAW_ARG_VERBS.has(verb ?? "")) args.push("--");
 			args.push(...argv.slice(index + 1));
 			break;
 		}
 
 		if (token.startsWith("-")) {
-			if (verb === "ci" && token.startsWith("--cwd=")) {
+			if (RAW_ARG_VERBS.has(verb ?? "") && token.startsWith("--cwd=")) {
 				const value = token.slice("--cwd=".length);
 				if (!value) throw new UsageError("--cwd requires a directory.");
 				flags.cwd = path.resolve(value);
 				continue;
 			}
 			if (
-				verb === "ci" &&
+				RAW_ARG_VERBS.has(verb ?? "") &&
 				(token === "--format" ||
 					token === "-F" ||
 					token.startsWith("--format="))
@@ -160,14 +158,28 @@ export function parseArgv(
 				if (!token.startsWith("--format=")) index += 1;
 				continue;
 			}
-			// CI owns its strict subcommand parser. Keep its options intact while
-			// the shell continues to own output, working directory, and help.
+
 			if (
-				verb === "ci" &&
+				RAW_ARG_VERBS.has(verb ?? "") &&
 				!["--json", "--cwd", "--verbose", "-q", "--help", "-h"].includes(token)
 			) {
 				args.push(token);
 				continue;
+			}
+			const verbTable = verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
+			if (verbTable) {
+				const taken = takeSubcommandOption(
+					argv,
+					index,
+					verbTable,
+					subcommandOptions,
+				);
+				if (taken !== undefined) {
+					index = taken;
+					continue;
+				}
+				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(token))
+					throw unknownOption(token, verb);
 			}
 			index = parseOption(argv, index, flags, verb);
 			continue;
@@ -187,57 +199,92 @@ export function parseArgv(
 			["Pass either `--to <revision>` or `--rollback`, not both."],
 		);
 	}
+	if (verb === "up" && flags.rollback && flags.mode) {
+		throw new UsageError(
+			"--mode cannot be combined with --rollback; rollback restores the previous Set exactly.",
+		);
+	}
+	if (verb === "up" && flags.whatIf && (flags.to || flags.rollback)) {
+		throw new UsageError(
+			"--what-if cannot preview a selected revision or rollback yet.",
+		);
+	}
+
+	const verbTable = verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
+	if (verbTable) refuseUndeclared(verbTable, verb, args, subcommandOptions);
 
 	return {
 		verb,
 		args,
 		cwd: flags.cwd,
 		help: flags.help,
-		flags,
+		flags: {
+			...flags,
+			subcommandOptions: Object.freeze(Object.fromEntries(subcommandOptions)),
+		},
 	};
+}
+
+const STRICT_GLOBAL_FLAGS: ReadonlySet<string> = new Set([
+	"--json",
+	"--cwd",
+	"--verbose",
+	"-q",
+	"--help",
+	"-h",
+]);
+
+function takeSubcommandOption(
+	argv: readonly string[],
+	index: number,
+	verbTable: VerbSubcommandTable,
+	into: Map<string, SubcommandOptionValue>,
+): number | undefined {
+	const token = argv[index];
+	if (token === undefined || !token.startsWith("--")) return undefined;
+	const equals = token.indexOf("=");
+	const name = token.slice(2, equals === -1 ? undefined : equals);
+	const kind = verbTable.options.get(name);
+	if (kind === undefined) return undefined;
+	if (kind === "switch") {
+		if (equals !== -1)
+			throw new UsageError(`Option "--${name}" takes no value.`, [
+				`Pass --${name} on its own.`,
+			]);
+		into.set(name, true);
+		return index;
+	}
+	if (equals === -1) {
+		into.set(name, takeValue(argv, index, token));
+		return index + 1;
+	}
+	const inline = token.slice(equals + 1);
+	if (inline === "")
+		throw new UsageError(`Option "--${name}" requires a value.`, [
+			`Provide a value immediately after --${name}.`,
+		]);
+	into.set(name, inline);
+	return index;
+}
+
+function refuseUndeclared(
+	verbTable: VerbSubcommandTable,
+	verb: string | null,
+	args: readonly string[],
+	options: ReadonlyMap<string, SubcommandOptionValue>,
+): void {
+	const subcommand = resolveSubcommand(verbTable, args);
+
+	if (subcommand === undefined) return;
+	const accepted = acceptedOptions(verbTable, subcommand);
+	for (const name of options.keys())
+		if (!accepted.has(name)) throw unknownOption(`--${name}`, verb, subcommand);
 }
 
 function parseOption(
 	argv: readonly string[],
 	index: number,
-	flags: {
-		json: boolean;
-		camp: string | null;
-		cwd: string;
-		verbose: boolean;
-		quiet: boolean;
-		help: boolean;
-		to: string | null;
-		rollback: boolean;
-		seed: boolean;
-		restore: string | null;
-		strategy: string | null;
-		target: string | null;
-		check: boolean;
-		last: boolean;
-		offline: boolean;
-		template: string | null;
-		force: boolean;
-		hold: boolean;
-		runtime: string | null;
-		config: string | null;
-		policies: string | null;
-		request: string | null;
-		init: boolean;
-		once: boolean;
-		serve: boolean;
-		port: string | null;
-		home: string | null;
-		host: string | null;
-		broker: string | null;
-		brokerUri: string | null;
-		anonymous: boolean;
-		temporary: boolean;
-		token: string | null;
-		demo: boolean;
-		demoSeed: string | null;
-		region: string | null;
-	},
+	flags: MutableParserFlags,
 	verb: string | null,
 ): number {
 	const token = argv[index];
@@ -305,10 +352,13 @@ function parseOption(
 		case "--config":
 		case "--policies":
 		case "--request":
-			// Broker-scoped value flags (cli-spec.md `broker` row).
 			if (verb === "broker") {
-				// SAFETY: `const key = token.slice(2) as "config" | "policies" | "request";` is required at this I/O or test boundary.
-				const key = token.slice(2) as "config" | "policies" | "request";
+				const key =
+					token === "--config"
+						? "config"
+						: token === "--policies"
+							? "policies"
+							: "request";
 				flags[key] = takeValue(argv, index, token);
 				return index + 1;
 			}
@@ -332,15 +382,12 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--serve":
-			// `hobo dev --serve`: long-lived dev server for non-TTY callers.
 			if (verb === "dev") {
 				flags.serve = true;
 				return index;
 			}
 			throw unknownOption(token, verb);
 		case "--demo":
-			// `hobo serve control --demo` (ADR-0147): seeded world simulator,
-			// always rendered with the SIMULATED badge.
 			if (verb === "serve") {
 				flags.demo = true;
 				return index;
@@ -353,8 +400,32 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--region":
-			if (verb === "verify" || verb === "up") {
+			if (verb === "verify" || verb === "up" || verb === "plan") {
 				flags.region = takeValue(argv, index, token);
+				return index + 1;
+			}
+			throw unknownOption(token, verb);
+		case "--budget":
+		case "--budget-id":
+			if (verb === "up" || verb === "plan" || verb === "down") {
+				flags.budgetId = takeValue(argv, index, token);
+				return index + 1;
+			}
+			throw unknownOption(token, verb);
+		case "--what-if":
+		case "--dry-run":
+		case "--preview":
+			if (verb === "up" || verb === "down") {
+				flags.whatIf = true;
+				return index;
+			}
+			throw unknownOption(token, verb);
+		case "--mode":
+			if (verb === "up" || verb === "plan") {
+				const mode = takeValue(argv, index, token);
+				if (mode !== "incremental" && mode !== "complete")
+					throw new UsageError('--mode must be "incremental" or "complete".');
+				flags.mode = mode;
 				return index + 1;
 			}
 			throw unknownOption(token, verb);
@@ -365,8 +436,6 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--home":
-			// Yard/dev install root; also `up`/`claim`/`login` for HOBO_HOME
-			// profile and `serve` for the control-plane store it projects from.
 			if (
 				verb === "yard" ||
 				verb === "dev" ||
@@ -387,8 +456,13 @@ function parseOption(
 			throw unknownOption(token, verb);
 		case "--broker":
 			if (verb === "up" || verb === "claim" || verb === "login") {
-				// Canonical flag; --broker-uri is an accepted alias.
 				flags.broker = takeValue(argv, index, token);
+				return index + 1;
+			}
+			throw unknownOption(token, verb);
+		case "--relay":
+			if (verb === "login") {
+				flags.relay = takeValue(argv, index, token);
 				return index + 1;
 			}
 			throw unknownOption(token, verb);
@@ -405,7 +479,6 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--temporary":
-			// Alias of --anonymous (Cloudflare wrangler deploy --temporary style).
 			if (verb === "up") {
 				flags.temporary = true;
 				return index;
@@ -436,11 +509,17 @@ function takeValue(
 	return value;
 }
 
-function unknownOption(token: string, verb: string | null): UsageError {
+function unknownOption(
+	token: string,
+	verb: string | null,
+	subcommand?: string,
+): UsageError {
 	const helpTarget = verb ? `hobo ${verb} --help` : "hobo --help";
-	return new UsageError(`Unknown option "${token}". Run "${helpTarget}".`, [
-		`Run \`${helpTarget}\` to see supported flags.`,
-	]);
+	const scope = verb && subcommand ? ` for "hobo ${verb} ${subcommand}"` : "";
+	return new UsageError(
+		`Unknown option "${token}"${scope}. Run "${helpTarget}".`,
+		[`Run \`${helpTarget}\` to see supported flags.`],
+	);
 }
 
 export function unknownVerbMessage(input: string): string {
@@ -462,8 +541,7 @@ function nearestVerb(input: string): string | null {
 			best = { candidate, distance };
 		}
 	}
-	// Short verbs are cheap to fat-finger into another valid word: only suggest
-	// on distance ≤1 for inputs up to 4 chars, ≤2 for longer ones.
+
 	return best && best.distance <= (input.length <= 4 ? 1 : 2)
 		? best.candidate
 		: null;

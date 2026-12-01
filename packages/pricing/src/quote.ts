@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	type Money,
 	MoneySchema,
@@ -7,8 +7,11 @@ import {
 	type QuoteAmounts,
 	QuoteAmountsSchema,
 	type QuoteScenario,
+	type QuoteVector,
 	QuoteVectorSchema,
 } from "./_generated/pricing_pb.js";
+import { hasBaselineCharges } from "./agreement-status.js";
+import { validateBillingPeriods } from "./billing-period.js";
 import { catalogHashOf } from "./catalog.js";
 import {
 	addDecimal,
@@ -19,17 +22,47 @@ import {
 	subtractDecimal,
 } from "./decimal.js";
 import {
+	isBoundedPricingInput,
+	isSupportedPricingRealm,
 	type JsonValue,
 	parseQuoteScenario,
 	quoteVectorToJson,
 	stableHash,
 } from "./json.js";
 import { type RatedSnapshot, rateSnapshot } from "./rating.js";
-import { PricingFault, stateHashOf, validateScenarioState } from "./state.js";
+import {
+	PricingFault,
+	stateHashOf,
+	validateFinancialBalances,
+	validateFinancialIdentities,
+	validateFinancialSourceIds,
+	validateFinancialSourceValues,
+	validateGrantScopes,
+	validateScenarioState,
+} from "./state.js";
+import { validateScenarioTimes } from "./time-order.js";
 import type { PricingRejectionCode, QuoteResult } from "./types.js";
 
-const RATING_ALGORITHM_VERSION = "pricing-rating/v1";
 const EMPTY_CAPABILITY_HASH = `sha256:${"0".repeat(64)}`;
+// public-contract: rating algorithm id stamped on every quote and checked by broker pricing authorities.
+export const RATING_ALGORITHM_VERSION = "pricing-rating/v1";
+
+export function quoteHashOf(quote: QuoteVector): string {
+	const unhashed = clone(QuoteVectorSchema, quote);
+	unhashed.quoteHash = "";
+	return stableHash(quoteVectorToJson(unhashed));
+}
+
+function unsupportedRealm(): PricingRejected {
+	return {
+		$typeName: "hobo.pricing.v1.PricingRejected",
+		schema: "hobo.pricing.rejected/v1",
+		code: "PRICING_REALM_UNSUPPORTED",
+		message: "pricing requires an unchanged standard Object.prototype",
+		unpriced: [],
+		rejectedCandidates: [],
+	};
+}
 
 function rejection(
 	code: PricingRejectionCode,
@@ -116,6 +149,36 @@ function migrationAndTerminationTotal(
 	return create(MoneySchema, { decimal: decimalText(total), currency });
 }
 
+function validateAgreementAvailability(scenario: QuoteScenario): void {
+	const referenced = new Set(
+		[...scenario.baseline, ...scenario.candidate].map(
+			(workload) => workload.agreementRef,
+		),
+	);
+	for (const agreement of scenario.state?.agreements ?? []) {
+		const used = referenced.has(agreement.id);
+		if (hasBaselineCharges(agreement.status)) continue;
+		if (agreement.status === "trialing") {
+			if (used) continue;
+			throw new PricingFault(
+				"PRICING_AGREEMENT_UNAVAILABLE",
+				`trial agreement ${agreement.id} needs an explicit workload to determine its liability`,
+			);
+		}
+		if (agreement.status === "suspended" || agreement.status === "cancelled") {
+			if (!used) continue;
+			throw new PricingFault(
+				"PRICING_AGREEMENT_UNAVAILABLE",
+				`agreement ${agreement.id} is not available for pricing`,
+			);
+		}
+		throw new PricingFault(
+			"PRICING_AGREEMENT_UNAVAILABLE",
+			`agreement ${agreement.id} has an unrecognized status`,
+		);
+	}
+}
+
 function validateQuoteOptions(scenario: QuoteScenario): void {
 	const options = scenario.options;
 	if (
@@ -157,9 +220,56 @@ function validateQuoteOptions(scenario: QuoteScenario): void {
 }
 
 export function quoteScenario(scenario: QuoteScenario): QuoteResult {
+	if (!isSupportedPricingRealm()) return unsupportedRealm();
+	if (!isBoundedPricingInput(scenario))
+		return rejection(
+			"INVALID_PRICING_INPUT",
+			"request is not bounded pricing data",
+		);
 	try {
+		validateScenarioTimes(scenario);
 		validateScenarioState(scenario);
+		validateFinancialIdentities(scenario.state);
+		if (scenario.state !== undefined) {
+			validateFinancialBalances(scenario.state);
+			validateGrantScopes(scenario.state);
+			validateFinancialSourceIds(scenario.state);
+			validateFinancialSourceValues(scenario.state);
+		}
+		validateBillingPeriods(scenario);
+		validateAgreementAvailability(scenario);
 		validateQuoteOptions(scenario);
+		if (scenario.action === "destroy") {
+			if (scenario.destroyCancelsAgreement === undefined)
+				throw new PricingFault(
+					"INCOMPLETE_FINANCIAL_STATE",
+					"destroy must explicitly declare whether an agreement is canceled",
+				);
+			if (
+				scenario.destroyCancelsAgreement ||
+				scenario.sourceProviderAgreementIds.length > 0 ||
+				scenario.candidate.some((candidate) => candidate.direction !== "add")
+			)
+				throw new PricingFault(
+					"PRICING_MODEL_UNSUPPORTED",
+					"destroy cancellation and removed-workload costs are not fully modeled",
+				);
+		} else if (scenario.destroyCancelsAgreement !== undefined)
+			throw new PricingFault(
+				"INVALID_PRICING_INPUT",
+				"destroy cancellation terms require a destroy scenario",
+			);
+		if (
+			scenario.action === "rebalance" ||
+			scenario.action === "migrate" ||
+			scenario.action === "cancel" ||
+			scenario.sourceProviderAgreementIds.length > 0 ||
+			scenario.candidate.some((candidate) => candidate.direction === "remove")
+		)
+			throw new PricingFault(
+				"PRICING_MODEL_UNSUPPORTED",
+				"source-side changes and their costs are not fully modeled",
+			);
 		const catalog = scenario.catalog;
 		const state = scenario.state;
 		const options = scenario.options;
@@ -213,6 +323,15 @@ export function quoteScenario(scenario: QuoteScenario): QuoteResult {
 				candidate.currency,
 			),
 		});
+		const informationalPartial = state.completeness === "partial";
+		const assumptions = [
+			"allocatedEffective is advisory and is not a dispatcher v1 input",
+			"external provider quotes are evidence only; no live provider call was made",
+		];
+		if (informationalPartial)
+			assumptions.push(
+				"financial state is partial; quote is informational only",
+			);
 		const initial = create(QuoteVectorSchema, {
 			schema: "hobo.pricing.quote/v1",
 			ratingAlgorithmVersion: RATING_ALGORITHM_VERSION,
@@ -243,16 +362,23 @@ export function quoteScenario(scenario: QuoteScenario): QuoteResult {
 			consumption: [...candidate.consumption],
 			remainingHeadroom: [...candidate.remainingHeadroom],
 			projectedWaste: [...candidate.projectedWaste],
-			assumptions: [
-				"allocatedEffective is advisory and is not a dispatcher v1 input",
-				"external provider quotes are evidence only; no live provider call was made",
-			],
+			assumptions,
 			unpriced: [],
-			eligibility: { eligible: true, rejectedCandidates: [] },
+			eligibility: {
+				eligible: !informationalPartial,
+				rejectedCandidates: informationalPartial
+					? scenario.candidate.map((candidate) => ({
+							candidateRef: candidate.agreementRef,
+							code: "INCOMPLETE_FINANCIAL_STATE",
+							reason:
+								"partial financial state cannot authorize automatic selection",
+						}))
+					: [],
+			},
 		});
 		return create(QuoteVectorSchema, {
 			...initial,
-			quoteHash: stableHash(quoteVectorToJson(initial)),
+			quoteHash: quoteHashOf(initial),
 		});
 	} catch (error) {
 		if (error instanceof PricingFault) {
@@ -273,6 +399,7 @@ export function quoteScenario(scenario: QuoteScenario): QuoteResult {
 export const QuoteEngine = Object.freeze({ quote: quoteScenario });
 
 export function quoteScenarioJson(value: JsonValue | undefined): QuoteResult {
+	if (!isSupportedPricingRealm()) return unsupportedRealm();
 	const scenario = value === undefined ? undefined : parseQuoteScenario(value);
 	if (scenario === undefined) {
 		return rejection(

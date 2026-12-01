@@ -35,12 +35,6 @@ shell lands.
 pnpm exec turbo run test --filter ./src/draft/technical-proofs/s2-04-planner-deployment-plan-dag-poc
 ```
 
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE guard evidence
-- `architecture/pacts/` — boundary PACT stub
-- `ADR.md` — parse-don't-validate + event vocabulary
-
 ## Maintenance
 
 Docs considered: this README is the maintenance note for the HOBO-619 draft POC.

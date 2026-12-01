@@ -29,10 +29,6 @@ export interface CloudNativeRuntimeHostOptions {
 	readonly defaultProvider?: CloudNativeProviderId;
 }
 
-/**
- * Mock provider for setup/parity tests — runs private components in-process
- * via supplied handlers (same mesh contract as local host).
- */
 export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 	return {
 		id: "mock",
@@ -55,7 +51,6 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 				}
 				handlers.set(component.resourceName, component.handler);
 			}
-			// Apply bindle env for in-process handlers.
 			const previous: Record<string, string | undefined> = {};
 			for (const [key, value] of Object.entries(ctx.bindleEnv ?? {})) {
 				previous[key] = process.env[key];
@@ -102,26 +97,22 @@ function stubProvider(id: CloudNativeProviderId): CloudNativeHostProvider {
 	};
 }
 
-export function defaultCloudNativeProviders(): CloudNativeHostProvider[] {
+export function defaultCloudNativeProviders(
+	cloudflare: Readonly<{ accountId?: string; apiToken?: string }> = {},
+): CloudNativeHostProvider[] {
 	return [
 		createMockCloudNativeProvider(),
 		stubProvider("aws"),
 		stubProvider("gcp"),
 		stubProvider("azure"),
 		stubProvider("vercel"),
-		// REAL provider (credential-gated): options are read presence-only from
-		// the environment; values are never logged.
 		createCloudflareCloudNativeProvider({
-			accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
-			apiToken: process.env.CLOUDFLARE_API_TOKEN,
+			accountId: cloudflare.accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID,
+			apiToken: cloudflare.apiToken,
 		}),
 	];
 }
 
-/**
- * Multi-cloud Camp host registry. Default provider is `mock` for setup tests;
- * real aws/gcp/azure/vercel/cloudflare implementations land later.
- */
 export function createCloudNativeRuntimeHost(
 	options: CloudNativeRuntimeHostOptions = {},
 ): HoboRuntimeHost {

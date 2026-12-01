@@ -16,20 +16,22 @@ import {
 	CONNECTOR_KINDS,
 	type ConnectorKind,
 	type DeliveryPolicy,
+	type DeliveryPublisher,
+	type DeliveryRouteLabel,
+	LEGACY_ARGO_PUBLISHER,
+	LEGACY_DELIVERY_ENGINES,
+	type NeutralDeliveryPolicy,
 	PLACEMENT_OBJECTIVES,
 	type PlacementObjective,
 	type PlacementPolicy,
 	type PolicyHash,
+	RECONCILER_MODES,
+	type ReconcilerModeName,
 	type ResourceRequirement,
 	SCOPE_KINDS,
 	type ScopeKind,
 	type TopologyScope,
 } from "./types.js";
-
-// Parse, don't validate: untrusted policy/request documents cross exactly one
-// parser boundary here and come out as refined domain types (types.ts). Every
-// constraint mirrors data-models/broker.cue so a value that violates the CUE
-// invariants never exists past this module.
 
 export class BrokerParseError extends Error {
 	readonly code: string;
@@ -45,7 +47,6 @@ function asRecord(input: JsonValue | undefined, code: string): JsonObject {
 	if (input === null || !isJsonObject(input) || Array.isArray(input)) {
 		throw new BrokerParseError(code, `${code}: expected an object`);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	return input as JsonObject;
 }
 
@@ -82,7 +83,7 @@ function nonNegativeNumber(
 	field: string,
 ): number {
 	if (value === undefined) return fallback;
-	if (!isJsonNumber(value) || Number.isNaN(value) || value < 0) {
+	if (!isJsonNumber(value) || !Number.isFinite(value) || value < 0) {
 		throw new BrokerParseError(code, `${code}: ${field} must be a number >= 0`);
 	}
 	return value;
@@ -98,7 +99,6 @@ export function parsePlacementPolicy(
 		"invalid-placement-policy",
 		"scopeKind",
 	);
-	// SAFETY: assertion required at this I/O or test boundary.
 	if (!SCOPE_KINDS.includes(scopeKind as ScopeKind)) {
 		throw new BrokerParseError(
 			"invalid-scope-kind",
@@ -110,7 +110,6 @@ export function parsePlacementPolicy(
 		"invalid-placement-policy",
 		"objective",
 	);
-	// SAFETY: assertion required at this I/O or test boundary.
 	if (!PLACEMENT_OBJECTIVES.includes(objective as PlacementObjective)) {
 		throw new BrokerParseError(
 			"invalid-objective",
@@ -120,7 +119,6 @@ export function parsePlacementPolicy(
 	const pinnedProviderId = optionalString(
 		raw.pinnedProviderId ?? raw.pinned_provider_id,
 	);
-	// Dependent constraint (broker.cue): pinned objective names its provider.
 	if (objective === "pinned" && pinnedProviderId === undefined) {
 		throw new BrokerParseError(
 			"pinned-provider-required",
@@ -129,9 +127,7 @@ export function parsePlacementPolicy(
 	}
 	return {
 		id,
-		// SAFETY: assertion required at this I/O or test boundary.
 		scopeKind: scopeKind as ScopeKind,
-		// SAFETY: assertion required at this I/O or test boundary.
 		objective: objective as PlacementObjective,
 		...(pinnedProviderId !== undefined ? { pinnedProviderId } : undefined),
 		allowedProviders: stringList(raw.allowedProviders ?? raw.allowed_providers),
@@ -159,7 +155,6 @@ export function parseBillingPolicy(
 		"invalid-billing-policy",
 		"quotaLimit",
 	);
-	// Cross-field invariant (broker.cue): consumed quota never exceeds limit.
 	if (quotaUsed > quotaLimit) {
 		throw new BrokerParseError(
 			"quota-overflow",
@@ -182,21 +177,44 @@ export function parseBillingPolicy(
 			"invalid-billing-policy",
 			"spendCapUsd",
 		),
+		budgetUnlimited:
+			raw.budgetUnlimited === true || raw.budget_unlimited === true,
+		spendCapUnlimited:
+			raw.spendCapUnlimited === true || raw.spend_cap_unlimited === true,
+	};
+}
+
+export function deliveryRouteLabel(
+	mode: ReconcilerModeName,
+	publisher: DeliveryPublisher | undefined,
+): DeliveryRouteLabel {
+	if (mode === "publisher") return `publisher:${publisher?.target ?? ""}`;
+	return mode === "agent" ? "agent" : "in-proc";
+}
+
+function parseDeliveryPublisher(
+	value: JsonValue | undefined,
+): DeliveryPublisher | undefined {
+	if (value === undefined || value === null) return undefined;
+	const raw = asRecord(value, "invalid-delivery-policy");
+	const target = optionalString(raw.target);
+	if (target === undefined) {
+		throw new BrokerParseError(
+			"publisher-required",
+			"publisher-required: publisher.target must name a cd-gitops publisher (argo-cd | flux)",
+		);
+	}
+	const repository = optionalString(raw.repository);
+	return {
+		target,
+		...(repository !== undefined ? { repository } : undefined),
 	};
 }
 
 export function parseDeliveryPolicy(
 	input: JsonValue | undefined,
-): DeliveryPolicy {
+): NeutralDeliveryPolicy {
 	const raw = asRecord(input, "invalid-delivery-policy");
-	const engine = requireString(raw.engine, "invalid-delivery-policy", "engine");
-	if (engine !== "argo" && engine !== "in-proc") {
-		throw new BrokerParseError(
-			"invalid-delivery-engine",
-			`invalid-delivery-engine: ${engine} is not argo|in-proc`,
-		);
-	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const syncMode = (raw.syncMode ?? raw.sync_mode ?? "manual") as string;
 	if (syncMode !== "auto" && syncMode !== "manual") {
 		throw new BrokerParseError(
@@ -204,29 +222,75 @@ export function parseDeliveryPolicy(
 			`invalid-sync-mode: ${syncMode} is not auto|manual`,
 		);
 	}
-	const gitopsRepo = optionalString(raw.gitopsRepo ?? raw.gitops_repo);
-	const destinationNamespace = optionalString(
-		raw.destinationNamespace ?? raw.destination_namespace,
-	);
-	// Dependent constraint (broker.cue): argo needs a repo and a namespace.
-	if (
-		engine === "argo" &&
-		(gitopsRepo === undefined || destinationNamespace === undefined)
-	) {
-		throw new BrokerParseError(
-			"argo-destination-required",
-			"argo-destination-required: engine 'argo' requires gitopsRepo and destinationNamespace",
+	const prune = raw.prune === true;
+	const modeRaw = raw.reconcilerMode ?? raw.reconciler_mode;
+	let reconcilerMode: ReconcilerModeName;
+	let publisher: DeliveryPublisher | undefined;
+	if (modeRaw !== undefined) {
+		const mode = RECONCILER_MODES.find((m) => m === modeRaw);
+		if (mode === undefined) {
+			throw new BrokerParseError(
+				"invalid-reconciler-mode",
+				`invalid-reconciler-mode: ${String(modeRaw)} is not ${RECONCILER_MODES.join("|")}`,
+			);
+		}
+		reconcilerMode = mode;
+		publisher = parseDeliveryPublisher(raw.publisher);
+		if (mode === "publisher" && publisher === undefined) {
+			throw new BrokerParseError(
+				"publisher-required",
+				"publisher-required: reconcilerMode publisher needs publisher.target (argo-cd | flux)",
+			);
+		}
+		if (mode !== "publisher" && publisher !== undefined) {
+			throw new BrokerParseError(
+				"publisher-mode-mismatch",
+				`publisher-mode-mismatch: a publisher is only valid with reconcilerMode publisher, not ${mode}`,
+			);
+		}
+	} else {
+		const engine = requireString(
+			raw.engine ?? "in-proc",
+			"invalid-delivery-policy",
+			"engine",
 		);
+		if (engine === "argo") {
+			const repository = optionalString(raw.gitopsRepo ?? raw.gitops_repo);
+			reconcilerMode = "publisher";
+			publisher = {
+				target: LEGACY_ARGO_PUBLISHER,
+				...(repository !== undefined ? { repository } : undefined),
+			};
+		} else if (engine === "in-proc") {
+			reconcilerMode = "conductor";
+		} else {
+			throw new BrokerParseError(
+				"invalid-delivery-engine",
+				`invalid-delivery-engine: ${engine} is not ${LEGACY_DELIVERY_ENGINES.join("|")} (deprecated; use reconcilerMode)`,
+			);
+		}
 	}
 	return {
-		engine,
+		reconcilerMode,
+		...(publisher !== undefined ? { publisher } : undefined),
 		syncMode,
-		prune: raw.prune === true,
-		...(gitopsRepo !== undefined ? { gitopsRepo } : undefined),
-		...(destinationNamespace !== undefined
-			? { destinationNamespace }
-			: undefined),
+		prune,
+		engine: deliveryRouteLabel(reconcilerMode, publisher),
 	};
+}
+
+export function normalizeDeliveryPolicy(
+	policy: DeliveryPolicy,
+): NeutralDeliveryPolicy {
+	if ("reconcilerMode" in policy) return policy;
+	return parseDeliveryPolicy({
+		engine: policy.engine,
+		syncMode: policy.syncMode,
+		prune: policy.prune,
+		...(policy.gitopsRepo !== undefined
+			? { gitopsRepo: policy.gitopsRepo }
+			: undefined),
+	});
 }
 
 export function parseBrokerPolicySet(
@@ -252,7 +316,6 @@ export function parseBrokerPolicySet(
 		raw.requiredConnectorKinds ?? raw.required_connector_kinds,
 	);
 	for (const kind of requiredRaw) {
-		// SAFETY: assertion required at this I/O or test boundary.
 		if (!CONNECTOR_KINDS.includes(kind as ConnectorKind)) {
 			throw new BrokerParseError(
 				"invalid-connector-kind",
@@ -260,12 +323,6 @@ export function parseBrokerPolicySet(
 			);
 		}
 	}
-	// Required, and refused by name. This used to read `raw.billing ?? {}`,
-	// which looked like a default but threw every time it was taken — `{}` has
-	// no quota, and quota is required — so the operator saw "quota must be a
-	// non-empty string" for a billing block they never wrote. There is no honest
-	// default here: a quota is the name of a policy someone chose, and inventing
-	// one would be inventing policy. The refusal now names the missing block.
 	if (raw.billing === undefined) {
 		throw new BrokerParseError(
 			"invalid-policy-set",
@@ -281,8 +338,9 @@ export function parseBrokerPolicySet(
 		),
 		placementPolicies,
 		billing: parseBillingPolicy(raw.billing),
-		delivery: parseDeliveryPolicy(raw.delivery ?? { engine: "in-proc" }),
-		// SAFETY: assertion required at this I/O or test boundary.
+		delivery: parseDeliveryPolicy(
+			raw.delivery ?? { reconcilerMode: "conductor" },
+		),
 		requiredConnectorKinds: requiredRaw as ConnectorKind[],
 	};
 }
@@ -328,6 +386,12 @@ export function parseBrokerRequest(
 	input: JsonValue | undefined,
 ): BrokerRequest {
 	const raw = asRecord(input, "invalid-request");
+	if (raw.guest !== undefined) {
+		throw new BrokerParseError(
+			"guest-resolution-unavailable",
+			"guest-resolution-unavailable: broker admission does not yet bind guest consent and claim evidence",
+		);
+	}
 	const schemaVersion = requireString(
 		raw.schemaVersion ?? raw.schema_version,
 		"invalid-request",
@@ -346,15 +410,41 @@ export function parseBrokerRequest(
 			"empty-requirements: a broker request must place at least one resource",
 		);
 	}
-	// Required, and refused by name. `raw.scope ?? {}` read as a default but
-	// threw every time it was taken — `{}` has no bindleId, and a request must
-	// name the bindle it places into. The refusal now says that, instead of
-	// surfacing as a field error about a scope block nobody wrote.
 	if (raw.scope === undefined) {
 		throw new BrokerParseError(
 			"invalid-request",
 			"invalid-request: scope is required — a request names the bindle it places into",
 		);
+	}
+	const camelEstimate = raw.spendEstimateUsd;
+	const snakeEstimate = raw.spend_estimate_usd;
+	if (
+		camelEstimate !== undefined &&
+		snakeEstimate !== undefined &&
+		camelEstimate !== snakeEstimate
+	) {
+		throw new BrokerParseError(
+			"invalid-request",
+			"invalid-request: conflicting spendEstimateUsd spellings",
+		);
+	}
+	const estimate = camelEstimate !== undefined ? camelEstimate : snakeEstimate;
+	if (estimate === undefined) {
+		throw new BrokerParseError(
+			"invalid-request",
+			"invalid-request: spendEstimateUsd is required, including for free work",
+		);
+	}
+	const requirements = requirementsRaw.map(parseResourceRequirement);
+	const resourceIds = new Set<string>();
+	for (const requirement of requirements) {
+		if (resourceIds.has(requirement.resourceId)) {
+			throw new BrokerParseError(
+				"duplicate-resource-id",
+				`duplicate-resource-id: ${requirement.resourceId} occurs more than once`,
+			);
+		}
+		resourceIds.add(requirement.resourceId);
 	}
 	return {
 		schemaVersion: BROKER_SCHEMA_VERSION,
@@ -364,9 +454,9 @@ export function parseBrokerRequest(
 			"requestId",
 		),
 		scope: parseTopologyScope(raw.scope),
-		requirements: requirementsRaw.map(parseResourceRequirement),
+		requirements,
 		spendEstimateUsd: nonNegativeNumber(
-			raw.spendEstimateUsd ?? raw.spend_estimate_usd,
+			estimate,
 			0,
 			"invalid-request",
 			"spendEstimateUsd",
@@ -374,15 +464,12 @@ export function parseBrokerRequest(
 	};
 }
 
-// Content-address the policy state so every receipt/rejection pins the exact
-// policies that produced it (same discipline as the registry catalogHash).
 export function policyHashOf(policies: BrokerPolicySet): PolicyHash {
 	const canonical = JSON.stringify(
 		cloneAsJson(policies),
 		Object.keys(flatten(cloneAsJson(policies))).sort(),
 	);
 	const digest = createHash("sha256").update(canonical).digest("hex");
-	// SAFETY: assertion required at this I/O or test boundary.
 	return `sha256:${digest}` as PolicyHash;
 }
 
@@ -391,7 +478,6 @@ function flatten(
 	out: Record<string, true> = {},
 ): Record<string, true> {
 	if (value === null || !isJsonObject(value)) return out;
-	// SAFETY: assertion required at this I/O or test boundary.
 	for (const [key, entry] of Object.entries(value as JsonObject)) {
 		out[key] = true;
 		flatten(entry, out);
@@ -399,10 +485,6 @@ function flatten(
 	return out;
 }
 
-// Scope-kind specificity: bindle overrides camp overrides yard overrides
-// junction for choice-shaped fields, while restrictive fields (denied
-// providers, explicit-camp lockdown) ACCUMULATE outward-in — a junction
-// broker admin's lockdown cannot be overridden by a narrower policy.
 const SPECIFICITY = {
 	junction: 0,
 	yard: 1,
@@ -428,11 +510,9 @@ export function effectivePlacementPolicy(
 		.sort((a, b) => SPECIFICITY[a.scopeKind] - SPECIFICITY[b.scopeKind]);
 	if (applicable.length === 0) return undefined;
 
-	// SAFETY: assertion required at this I/O or test boundary.
 	let merged: PlacementPolicy = applicable[0] as PlacementPolicy;
 	for (const layer of applicable.slice(1)) {
 		merged = {
-			// The narrower layer wins choice-shaped fields...
 			id: layer.id,
 			scopeKind: layer.scopeKind,
 			objective: layer.objective,
@@ -449,7 +529,6 @@ export function effectivePlacementPolicy(
 				layer.allowedRegions.length > 0
 					? layer.allowedRegions
 					: merged.allowedRegions,
-			// ...restrictions accumulate and can never be relaxed inward.
 			deniedProviders: [
 				...new Set([...merged.deniedProviders, ...layer.deniedProviders]),
 			],

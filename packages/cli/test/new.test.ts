@@ -18,6 +18,7 @@ import {
 	VALID_TEMPLATES,
 	validateScaffoldProject,
 } from "../src/index.js";
+import { parseProjectName, parseTemplateId } from "../src/types/scaffold.js";
 
 const expectedCreatedFiles = [
 	".gitignore",
@@ -47,11 +48,7 @@ async function assertFile(root: string, relativePath: string) {
 }
 
 describe("hobo new scaffold", () => {
-	// Runs the scaffolded project's own tests/typecheck as subprocesses;
-	// cold CI runners exceed the 10s default.
-	it("scaffolds an api project through the CLI shell and stays offline", {
-		timeout: 120_000,
-	}, async () => {
+	it("scaffolds an api project through the CLI shell and stays offline", async () => {
 		await withScratch(async (cwd) => {
 			const result = await runHobo(["new", "snapshop", "-t", "api", "--json"], {
 				cwd,
@@ -61,7 +58,7 @@ describe("hobo new scaffold", () => {
 			expect(result.stderr).toBe("");
 
 			// SAFETY: `const envelope = JSON.parse(result.stdout) as {` is required at this I/O or test boundary.
-			const envelope = JSON.parse(result.stdout) as {
+			const envelope: {
 				ok: boolean;
 				verb: string;
 				data: {
@@ -71,7 +68,7 @@ describe("hobo new scaffold", () => {
 					nextSteps: string[];
 					createdFiles: string[];
 				};
-			};
+			} = JSON.parse(result.stdout);
 			expect(envelope.ok).toBe(true);
 			expect(envelope.verb).toBe("new");
 			expect(envelope.data.name).toBe("snapshop");
@@ -93,12 +90,58 @@ describe("hobo new scaffold", () => {
 
 			const report = await validateScaffoldProject(projectDir);
 			expect(report.ok).toBe(true);
+		});
+	});
+
+	it("rejects generated bindings that do not implement the required exports", async () => {
+		await withScratch(async (cwd) => {
+			const { projectDir } = await scaffoldHoboProject({
+				cwd,
+				name: parseProjectName("missing-bindings"),
+				template: parseTemplateId("api"),
+			});
+			await writeFile(
+				path.join(projectDir, "src/_generated/index.ts"),
+				'const example = "export function createHobo() {}";\nexport function createTestRuntime() {}\nexport declare function createApiStore(): void;\n',
+			);
+			const report = await validateScaffoldProject(projectDir);
+			expect(report.ok).toBe(false);
+			if (!("violations" in report))
+				throw new Error("expected contract violations");
+			expect(report.violations).toEqual(
+				expect.arrayContaining([
+					"generated bindings must export createHobo",
+					"generated bindings must export createApiStore",
+				]),
+			);
+		});
+	});
+
+	it("accepts runnable generated bindings exported as arrow functions", async () => {
+		await withScratch(async (cwd) => {
+			const { projectDir } = await scaffoldHoboProject({
+				cwd,
+				name: parseProjectName("arrow-bindings"),
+				template: parseTemplateId("api"),
+			});
+			const generatedPath = path.join(projectDir, "src/_generated/index.ts");
+			const generated = await readFile(generatedPath, "utf8");
+			const original =
+				'export function createApiStore(): Store {\n\treturn createMemoryStore("api");\n}';
+			expect(generated).toContain(original);
+			await writeFile(
+				generatedPath,
+				generated.replace(
+					original,
+					'export const createApiStore = (): Store => createMemoryStore("api");',
+				),
+			);
+			expect((await validateScaffoldProject(projectDir)).ok).toBe(true);
 			assertGeneratedProjectRuns(projectDir);
 			assertGeneratedProjectTypechecks(projectDir);
 		});
 	});
 
-	// Spawns tsc + node --test for all four templates; slow on cold CI runners.
 	it(
 		"creates all four templates as runnable SDK project stubs",
 		{ timeout: 120_000 },
@@ -110,7 +153,7 @@ describe("hobo new scaffold", () => {
 					const { projectDir, createdFiles } = await scaffoldHoboProject({
 						cwd,
 						// SAFETY: `name: `sample-${template}` as never,` is required at this I/O or test boundary.
-						name: `sample-${template}` as never,
+						name: parseProjectName(`sample-${template}`),
 						template,
 					});
 
@@ -178,11 +221,11 @@ describe("hobo new scaffold", () => {
 			expect(result.stderr).toBe("");
 
 			// SAFETY: `const envelope = JSON.parse(result.stdout) as {` is required at this I/O or test boundary.
-			const envelope = JSON.parse(result.stdout) as {
+			const envelope: {
 				ok: boolean;
 				code: string;
 				remediation: string[];
-			};
+			} = JSON.parse(result.stdout);
 			expect(envelope.ok).toBe(false);
 			expect(envelope.code).toMatch(/^HOBO_/);
 			expect(envelope.remediation.length).toBeGreaterThanOrEqual(1);
@@ -246,24 +289,15 @@ describe("hobo new scaffold", () => {
 			);
 
 			// SAFETY: `const envelope = JSON.parse(result.stdout) as {` is required at this I/O or test boundary.
-			const envelope = JSON.parse(result.stdout) as {
+			const envelope: {
 				data: { createdFiles: string[] };
-			};
+			} = JSON.parse(result.stdout);
 			expect(envelope.data.createdFiles).toEqual(expectedCreatedFiles);
 			await assertFile(projectDir, "package.json");
 		});
 	});
 });
 
-/**
- * What the subprocess actually said.
- *
- * `expect(result.status).toBe(0)` alone reports "expected 1 to be +0" and
- * throws away the compiler diagnostics or the failing test output that explain
- * it — which turns a scaffold regression into a guessing game. The scaffold is
- * generated, so the failure is never visible in a diff either; the subprocess
- * output is the only evidence there is.
- */
 function subprocessReport(
 	label: string,
 	result: { readonly stdout?: string; readonly stderr?: string },
@@ -310,24 +344,6 @@ function assertGeneratedProjectTypechecks(projectDir: string) {
 	);
 }
 
-/**
- * Where `tsc` actually is, asked of Node rather than guessed from the cwd.
- *
- * This used to be `path.resolve(process.cwd(), "..", "..", "node_modules", …)`,
- * which encodes two assumptions that are both wrong often enough to matter: that
- * the process cwd is this package's directory (it is when `pnpm --filter` runs
- * the suite, and is not when vitest is pointed here with `--root` from the
- * workspace root), and that `typescript` is hoisted to exactly two levels up
- * (pnpm's layout is not a promise). When either slipped, the spawn failed with
- * `MODULE_NOT_FOUND` for a path like `/home/node_modules/typescript/bin/tsc`
- * and the assertion reported it as `expected 1 to be +0` — a scaffold
- * regression indistinguishable from a broken test path.
- *
- * Resolving `typescript/package.json` and walking to its `bin/tsc` uses the
- * same algorithm the runtime uses, so it is correct from any cwd and any
- * hoisting depth. `package.json` is the entry to ask for because it is exported
- * by convention even when a package restricts its `exports` map.
- */
 function typescriptCliPath() {
 	const require = createRequire(import.meta.url);
 	return path.join(

@@ -1,6 +1,3 @@
-// CUE constraints for every protobuf type in migration.proto, so the
-// architecture guard can confirm the live-migration shapes are bounded at
-// parse time.
 
 package trails
 
@@ -34,6 +31,9 @@ package trails
 	contract: [...string & !=""]
 	verify_after_backfill: string & !=""
 	verify_after_contract?: string
+	probe_expand?:   string & !=""
+	probe_backfill?: string & !=""
+	probe_contract?: string & !=""
 }
 
 #CompatGateEvidenceRecord: {
@@ -60,6 +60,15 @@ package trails
 	statements:   uint32
 	changes?:     uint32
 	applied_at:   string & !=""
+	recovered?:   bool
+}
+
+#MigrationPhaseIntendedEventData: {
+	migrationId: string & !=""
+	phase:       "expand" | "backfill" | "contract"
+	statements:  uint32
+	intendedAt:  string & !=""
+	retry?:      bool
 }
 
 #MigrationVerifiedEventData: {
@@ -100,4 +109,47 @@ package trails
 	imported_head_seq: uint32
 	stream_count:      uint32
 	imported_at:       string & !=""
+}
+
+
+#MigrationHeldEventData: {
+	migrationId: string & !=""
+	phase:  "plan" | "gate" | "prepare" | "seed" | "converge" | "verify" | "shift-reads" | "soak"
+	reason: string & !=""
+	heldAt: string & !=""
+	failedPhase?: "expand" | "backfill" | "contract"
+}
+
+#MigrationResumedEventData: {
+	migrationId: string & !=""
+	phase:       string & !=""
+	resumedAt:   string & !=""
+}
+
+#MigrationCompletedEventData: {
+	migrationId: string & !=""
+	pattern:     "in-place-evolve" | "rebuild-and-swap" | "offline-copy" | "snapshot-and-tail" | "log-pivot" | "stream-handoff"
+	completedAt: string & !=""
+}
+
+#DataDualEvidenceRecord: {
+	sourceCount:  int & >=0
+	sourceDigest: =~"^[0-9a-f]{64}$"
+	targetCount:  int & >=0
+	targetDigest: =~"^[0-9a-f]{64}$"
+	fidelity:     "live"
+}
+
+#CanTrailPolicyFindingRecord: {
+	code:   string & !=""
+	point:  string & !=""
+	detail: string
+}
+
+#CanTrailPolicyVerdictRecord: {
+	ok:            bool
+	findings:      [...#CanTrailPolicyFindingRecord]
+	custodyDigest: =~"^sha256:[0-9a-f]{64}$"
+	ok: len(findings) == 0
+	roles?: [...string & !=""]
 }

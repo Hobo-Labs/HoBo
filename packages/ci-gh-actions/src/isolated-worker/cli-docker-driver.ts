@@ -2,8 +2,14 @@ import { execFile, spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+	type ContainerHardening,
+	hardenedContainerFlags,
+} from "./container-flags.js";
+import type { DepsImageDockerPort } from "./deps-image.js";
 import type {
 	ContainerResourceWeights,
+	DockerContainer,
 	DockerDriver,
 	IsolatedContainerSpec,
 } from "./docker-driver.js";
@@ -11,6 +17,8 @@ import type { WorkerImage } from "./image-gc.js";
 import type { WorkerStorageDockerDriver } from "./storage-admission.js";
 
 const exec = promisify(execFile);
+/** An image reference as `docker pull` takes it: no option shape, no whitespace. */
+const IMAGE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$/u;
 const dockerImage = z.object({
 	ID: z.string().min(1),
 	Repository: z.string(),
@@ -36,17 +44,17 @@ const dockerContainer = z.object({
 		"exited",
 		"dead",
 	]),
+	CreatedAt: z.string().optional(),
+	Labels: z.string().optional(),
 });
 
-/** `docker create` flags for the host engine socket (gid matches socket group inside container). */
 export function dockerSocketMountCreateArgs(
-	env: NodeJS.ProcessEnv,
-	stat: (path: string) => { gid: number } = (path) => statSync(path),
+	allowed: boolean,
+	gid: () => number = () => statSync("/var/run/docker.sock").gid,
 ): string[] {
-	if (env.HOBO_CI_MOUNT_DOCKER_SOCKET === "0") return [];
+	if (!allowed) return [];
 	const socketPath = "/var/run/docker.sock";
-	const gid = stat(socketPath).gid;
-	return ["-v", `${socketPath}:${socketPath}`, "--group-add", String(gid)];
+	return ["-v", `${socketPath}:${socketPath}`, "--group-add", String(gid())];
 }
 
 export function builderPruneArgs(keepStorage: string): string[] {
@@ -95,17 +103,64 @@ function blkioWeightUnsupported(message: string): boolean {
 	);
 }
 
+function parseDockerPsJson(stdout: string): DockerContainer[] {
+	return (stdout.trim() ? stdout.trim().split("\n") : []).map((line) => {
+		const parsed = dockerContainer.parse(JSON.parse(line));
+		const labels: Record<string, string> = {};
+		for (const entry of (parsed.Labels ?? "").split(",")) {
+			const eq = entry.indexOf("=");
+			if (eq <= 0) continue;
+			labels[entry.slice(0, eq)] = entry.slice(eq + 1);
+		}
+		const timeoutRaw = labels["hobo.ci/timeout-ms"];
+		const timeoutMs =
+			timeoutRaw !== undefined && /^\d+$/u.test(timeoutRaw)
+				? Number(timeoutRaw)
+				: undefined;
+		const createdAtMs = parsed.CreatedAt
+			? Date.parse(parsed.CreatedAt.replace(/ UTC$/u, " Z"))
+			: Number.NaN;
+		const name = parsed.Names.replace(/^\//u, "");
+		const containerId = parsed.ID;
+		const state = parsed.State;
+		if (
+			timeoutMs !== undefined &&
+			Number.isFinite(createdAtMs) &&
+			Object.keys(labels).length > 0
+		)
+			return { name, containerId, state, createdAtMs, timeoutMs, labels };
+		if (timeoutMs !== undefined && Number.isFinite(createdAtMs))
+			return { name, containerId, state, createdAtMs, timeoutMs };
+		if (Number.isFinite(createdAtMs) && Object.keys(labels).length > 0)
+			return { name, containerId, state, createdAtMs, labels };
+		if (timeoutMs !== undefined && Object.keys(labels).length > 0)
+			return { name, containerId, state, timeoutMs, labels };
+		if (Number.isFinite(createdAtMs))
+			return { name, containerId, state, createdAtMs };
+		if (timeoutMs !== undefined) return { name, containerId, state, timeoutMs };
+		if (Object.keys(labels).length > 0)
+			return { name, containerId, state, labels };
+		return { name, containerId, state };
+	});
+}
+
 /** Operator-owned Docker engine on a free VM; not invoked from Vercel serverless. */
 export function createCliDockerDriver(options: {
 	env?: NodeJS.ProcessEnv;
 	binary?: string;
+	hardening?: ContainerHardening;
+	hostDocker?: () => boolean;
+	socketGid?: () => number;
 	log?: (
 		event: "hobo_ci_blkio_weight_unsupported",
 		fields: Readonly<Record<string, string | number | boolean>>,
 	) => void;
-}): DockerDriver & WorkerStorageDockerDriver {
+}): DockerDriver &
+	WorkerStorageDockerDriver &
+	Pick<DepsImageDockerPort, "pull"> {
 	const docker = options.binary ?? "docker";
 	const env = options.env ?? process.env;
+	const hardened = hardenedContainerFlags(options.hardening ?? {});
 	let blkioWeightSupported = true;
 	let blkioFailureLogged = false;
 	const withBlkioFallback = async <T>(
@@ -242,6 +297,16 @@ export function createCliDockerDriver(options: {
 				throw error;
 			}
 		},
+		/** `docker pull <ref>`: a runner-host controller image, pinned by the caller. */
+		async pull(image) {
+			if (!IMAGE_REFERENCE.test(image))
+				throw new Error("invalid image reference");
+			await exec(docker, ["pull", image], {
+				env,
+				timeout: 45 * 60_000,
+				maxBuffer: 1024 * 1024,
+			});
+		},
 		async inspectImage(image) {
 			const { stdout } = await exec(docker, ["image", "inspect", image], {
 				env,
@@ -266,6 +331,7 @@ export function createCliDockerDriver(options: {
 					[
 						"run",
 						"--rm",
+						...hardened,
 						"--network",
 						"none",
 						"--user",
@@ -304,14 +370,47 @@ export function createCliDockerDriver(options: {
 				],
 				{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
 			);
-			return (stdout.trim() ? stdout.trim().split("\n") : []).map((line) => {
-				const parsed = dockerContainer.parse(JSON.parse(line));
-				return {
-					name: parsed.Names.replace(/^\//u, ""),
-					containerId: parsed.ID,
-					state: parsed.State,
-				};
-			});
+			return parseDockerPsJson(stdout);
+		},
+		async listWorkerContainers() {
+			const merged = new Map<string, DockerContainer>();
+			const { stdout: labeled } = await exec(
+				docker,
+				[
+					"ps",
+					"-a",
+					"--no-trunc",
+					"--filter",
+					"label=hobo.ci/isolated=1",
+					"--format",
+					"json",
+				],
+				{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+			);
+			for (const container of parseDockerPsJson(labeled))
+				merged.set(container.containerId, container);
+			try {
+				const { stdout } = await exec(
+					docker,
+					[
+						"ps",
+						"-a",
+						"--no-trunc",
+						"--filter",
+						"name=hobo-",
+						"--format",
+						"json",
+					],
+					{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+				);
+				for (const container of parseDockerPsJson(stdout)) {
+					if (container.name.startsWith("hobo-"))
+						merged.set(container.containerId, container);
+				}
+			} catch {
+				/* legacy worker containers may lack the isolated label */
+			}
+			return [...merged.values()];
 		},
 		async create(spec: IsolatedContainerSpec) {
 			return withBlkioFallback(spec, async (includeBlkio) => {
@@ -329,6 +428,7 @@ export function createCliDockerDriver(options: {
 					"hobo.ci/isolated=1",
 					"--label",
 					`hobo.ci/timeout-ms=${spec.timeoutMs}`,
+					...hardened,
 				];
 				if (spec.runAsUser) args.push("--user", spec.runAsUser);
 				if (spec.memoryMb !== undefined) {
@@ -342,14 +442,22 @@ export function createCliDockerDriver(options: {
 					);
 				}
 				args.push(...containerResourceArgs(spec, includeBlkio));
-				args.push(...dockerSocketMountCreateArgs(env));
+				args.push(
+					...dockerSocketMountCreateArgs(
+						options.hostDocker?.() === true,
+						options.socketGid,
+					),
+				);
 				for (const volume of spec.volumes ?? []) {
 					if (
 						!/^[A-Za-z0-9][A-Za-z0-9_.-]*$|^\/[^:,]+$/.test(volume.source) ||
 						!/^\/[^:,]+$/.test(volume.target)
 					)
 						throw new Error("invalid volume mount");
-					args.push("-v", `${volume.source}:${volume.target}`);
+					args.push(
+						"-v",
+						`${volume.source}:${volume.target}${volume.readonly ? ":ro" : ""}`,
+					);
 				}
 				for (const [key, value] of Object.entries(spec.env))
 					args.push("-e", `${key}=${value}`);
@@ -494,6 +602,28 @@ export function createCliDockerDriver(options: {
 			if (!match?.[1] || !match[2])
 				throw new Error("invalid container exit state");
 			return { exitCode: Number(match[1]), oomKilled: match[2] === "true" };
+		},
+		async readContainerFile(_name, containerId, path, maxBytes = 4096) {
+			if (!/^\/[A-Za-z0-9_./-]+$/.test(path)) throw new Error("invalid path");
+			try {
+				const { stdout } = await exec(
+					docker,
+					["exec", containerId, "cat", path],
+					{
+						env,
+						timeout: 30_000,
+						maxBuffer: maxBytes + 256,
+					},
+				);
+				return stdout.slice(0, maxBytes);
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					Object.getOwnPropertyDescriptor(error, "code")?.value === 1
+				)
+					return undefined;
+				throw error;
+			}
 		},
 		async exists(_name, containerId, path) {
 			if (!/^\/[A-Za-z0-9_./-]+$/.test(path)) throw new Error("invalid path");

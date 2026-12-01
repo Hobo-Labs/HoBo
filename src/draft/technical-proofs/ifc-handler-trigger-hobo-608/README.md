@@ -26,6 +26,3 @@ pnpm --prefix src/draft/technical-proofs/ifc-handler-trigger-hobo-608 test
 ## Architecture evidence
 
 - `data-models/trigger_edge.{proto,cue}` — TriggerEdge protobuf + CUE constraints.
-- `architecture/pacts/bindles_collector_triggers.pact.json` — bindles→collector boundary.
-- `architecture/pacts/dispatcher_ports.pact.json` — dispatcher→runtime-local ports boundary.
-- `ADR.md` — parse-don't-validate and CQRS event emission.

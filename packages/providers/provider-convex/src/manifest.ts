@@ -23,7 +23,6 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-// public-contract: the provider id every published document carries.
 export const CONVEX_PROVIDER_ID = "@hobo/provider-convex";
 
 export const DEFAULT_REGIONS = ["us"];
@@ -139,6 +138,7 @@ export function publishCapabilityManifest(
 				sku: fact.sku,
 				unit: fact.unit,
 				marginalPrice: fact.marginalPrice,
+				pricingStatus: "estimate",
 				freeTier: {
 					unit: fact.unit,
 					included: fact.included,

@@ -42,13 +42,3 @@ This proof is not the production package; HOBO-585 promotes its harness semantic
 npm.cmd --prefix src\draft\technical-proofs\conformance-port-suite-contract test
 npm.cmd test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Conformance Port Suite Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

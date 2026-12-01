@@ -1,64 +1,12 @@
-/**
- * Unit tests: feature quality, discovery preference, rubberduck-check.
- */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	checkGherkinQuality,
-	checkRubberduckDoc,
-	gherkinTemplate,
-} from "../lib/feature-quality.mts";
-import { pickPrimaryCommand, type DiscoveryReport } from "../lib/code-discovery.mts";
+import { checkGherkinQuality } from "../lib/feature-quality.mts";
+import { discoverCode, pickPrimaryCommand, type DiscoveryReport } from "../lib/code-discovery.mts";
 import { buildExperienceCatalog } from "../lib/experience-catalog.mts";
 import type { SurfaceMap } from "../lib/surface-map.mts";
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
-describe("feature-quality rubberduck", () => {
-	it("rejects empty EXPERIENCE.md", () => {
-		const r = checkRubberduckDoc("# hi\n");
-		assert.equal(r.ok, false);
-		assert.ok(r.problems.some((p) => /Rubber-duck/i.test(p)));
-	});
-
-	it("accepts filled EXPERIENCE with checked boxes and accept", () => {
-		const md = `# EXPERIENCE: x
-
-entryCommand: \`hobo-code help\`
-
-## Rubber-duck (explain to a new teammate)
-
-1. Who — developer finishing help discoverability in two minutes.
-2. Path — \`hobo-code help\` from clean shell.
-3. First see — verb list and First run section.
-4. Wrong product — control-plane \`hobo\` alone.
-5. Happy — run help, see verbs.
-6. Failure — unknown verb gives remediation.
-7. Evidence — cli capture of help stdout.
-8. Out of scope — full Pi multi-turn chat.
-
-## Adversarial critique (must check all)
-
-- [x] Did not skip default entry because a secondary verb is easier to automate
-- [x] Not testing a monorepo script instead of the product binary
-- [x] No When-step is only “exercise the surface” without a real command
-- [x] Scores cannot be invented without reading stdout/TUI
-- [x] Persona vocabulary/asserts considered for shared paths
-- [x] Security: secrets, destructive promote, network—fail-closed
-- [x] Cognitive load: journey stays within persona thresholds
-- [x] Confusion twin: stock UI / wrong binary / wrong verb—covered
-- [x] If this feature were the only one we ship, the persona would not still be lost
-
-## Verdict
-
-- accept
-- primaryCommand: \`hobo-code help\`
-`;
-		const r = checkRubberduckDoc(md);
-		assert.equal(r.ok, true, r.problems.join("; "));
-	});
-});
 
 describe("gherkin quality", () => {
 	it("flags template-only When", () => {
@@ -80,48 +28,41 @@ Feature: x
 		assert.equal(r.templateOnly, true);
 	});
 
-	it("accepts concrete When run backticks", () => {
+	it("accepts concrete commands and observable outcomes", () => {
 		const dir = mkdtempSync(path.join(tmpdir(), "oxp-gq2-"));
-		const body = gherkinTemplate({
-			kind: "help-discoverability",
-			featureId: "hobo-code-help",
-			title: "help",
-			personaId: "developer",
-			personaName: "developer",
-			iface: "cli",
-			experiences: ["dx"],
-			bin: "hobo-code",
-			entryCommand: "hobo-code help",
-		});
-		writeFileSync(path.join(dir, "hobo-code-help-developer.feature"), body);
-		const r = checkGherkinQuality(dir);
-		assert.equal(r.ok, true, r.problems.join("; "));
-	});
-
-	it("keeps persona-specific role context in generated scenarios", () => {
-		const base = {
-			kind: "help-discoverability" as const,
-			featureId: "help",
-			title: "help",
-			personaId: "p",
-			personaName: "p",
-			iface: "cli",
-			experiences: ["dx"],
-			bin: "hobo-code",
-			entryCommand: "hobo-code help",
-		};
-		const developer = gherkinTemplate({ ...base, personaRole: "application-developer" });
-		const operator = gherkinTemplate({ ...base, personaRole: "agent-operator" });
-		assert.notEqual(developer, operator);
-		assert.match(developer, /persona-role:application-developer/);
-		assert.match(operator, /persona-role:agent-operator/);
+		const body = [
+			"@optimizexp @dx @persona:developer @interface:cli",
+			"Feature: Help",
+			"  Scenario: Show help",
+			"    When I run `hobo --help`",
+			'    Then stdout contains "Usage"',
+			"  Scenario: Reject an unknown command",
+			"    When I run `hobo missing`",
+			"    Then exit code is 2",
+		].join("\n");
+		writeFileSync(path.join(dir, "hobo-help-developer.feature"), body);
+		const result = checkGherkinQuality(dir);
+		assert.equal(result.ok, true, result.problems.join("; "));
 	});
 });
 
 describe("pickPrimaryCommand preference", () => {
-	it("prefers hobo-code shell over agent:check script", () => {
+	it("discovers the real experience inventory", () => {
+		const root = mkdtempSync(path.join(tmpdir(), "oxp-inventory-"));
+		try {
+			mkdirSync(path.join(root, "scripts"));
+			writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: { "draft:experiences": "node scripts/list-experience-proofs.mts" } }));
+			writeFileSync(path.join(root, "scripts/list-experience-proofs.mts"), "export {};\n");
+			const report = discoverCode({ root, featureId: "inventory", featureDir: root, seed: "Find experience proofs by audience" });
+			assert.equal(pickPrimaryCommand(report)?.command, "pnpm run draft:experiences");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("prefers the hobo shell over agent:check script", () => {
 		const report: DiscoveryReport = {
-			featureId: "hobo-code-agent",
+			featureId: "hobo-yard",
 			seed: "agent inventory for coding agent",
 			scannedAt: new Date().toISOString(),
 			packageScripts: ["agent:check", "eval:agent:mock"],
@@ -138,8 +79,8 @@ describe("pickPrimaryCommand preference", () => {
 				},
 				{
 					kind: "shell-command",
-					id: "shell:hobo-code agent",
-					command: "hobo-code agent",
+					id: "shell:hobo yard",
+					command: "hobo yard",
 					confidence: "high",
 					reason: "product CLI",
 					implementsSteps: [],
@@ -148,7 +89,7 @@ describe("pickPrimaryCommand preference", () => {
 		};
 		const p = pickPrimaryCommand(report);
 		assert.ok(p);
-		assert.match(p!.command ?? "", /hobo-code agent/);
+		assert.match(p!.command ?? "", /hobo yard/);
 	});
 });
 
@@ -156,18 +97,18 @@ describe("experience catalog", () => {
 	it("includes cold-start and help P0 for interactive product", () => {
 		const map: SurfaceMap = {
 			schemaVersion: 1,
-			projectId: "code",
+			projectId: "hobo",
 			scannedAt: new Date().toISOString(),
-			productName: "hobo-code",
-			packageDir: "packages/code",
-			binaries: [{ name: "hobo-code", binPath: "/tmp/hobo-code.js" }],
+			productName: "hobo",
+			packageDir: "packages/hobo",
+			binaries: [{ name: "hobo", binPath: "/tmp/hobo.js" }],
 			defaultEntry: {
-				command: "hobo-code",
+				command: "hobo",
 				interactive: true,
 				driver: "tui",
 				notes: "test",
 			},
-			nonInteractiveHelp: { command: "hobo-code help", driver: "cli" },
+			nonInteractiveHelp: { command: "hobo --help", driver: "cli" },
 			commands: [
 				{ id: "help", argv: ["help"], kind: "discoverability" },
 				{ id: "agent", argv: ["agent"], kind: "verb" },
@@ -179,7 +120,7 @@ describe("experience catalog", () => {
 			probes: [],
 		};
 		const cat = buildExperienceCatalog({
-			project: { id: "code", path: "packages/code", kind: "package", label: "code" },
+			project: { id: "hobo", path: "packages/hobo", kind: "package", label: "hobo" },
 			personaIds: ["developer"],
 			surfaceMap: map,
 		});

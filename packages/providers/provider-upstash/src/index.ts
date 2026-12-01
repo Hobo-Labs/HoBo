@@ -5,6 +5,31 @@ export {
 	UPSTASH_BINDING_PROFILE,
 } from "./binding.js";
 export {
+	createUpstashBlobCredentials,
+	UpstashBlobCredentialError,
+	type UpstashBlobCredentialOptions,
+	upstashBlobFailureDomains,
+} from "./blob-credentials.js";
+export {
+	assertUpstashBlobImmutableJournalWiring,
+	createUpstashBlobImmutableJournalReplica,
+	UpstashBlobImmutableJournalError,
+	type UpstashBlobImmutableJournalIdentity,
+	type UpstashBlobImmutableJournalOptions,
+	type UpstashBlobJournalCharge,
+	type UpstashBlobJournalMintCharge,
+	upstashBlobImmutableJournalIdentity,
+} from "./blob-immutable-journal.js";
+export {
+	assertUpstashBlobJournalTransport,
+	createUpstashBlobJournalTransport,
+	type UpstashBlobJournalTransportScope,
+} from "./blob-journal-transport.js";
+export {
+	estimateUpstashBlobLiability,
+	type UpstashMeteredRates,
+} from "./blob-pricing.js";
+export {
 	type CreateDatabaseInput,
 	type CreateDatabaseOutcome,
 	createInMemoryIdempotencyStore,
@@ -85,6 +110,14 @@ export {
 	type UpstashTemporaryRedisDriver,
 } from "./driver.js";
 export {
+	createUpstashEphemeralState,
+	resolveUpstashRestEnv,
+	UPSTASH_REST_ENV_PAIRS,
+	type UpstashEphemeralStateOptions,
+	type UpstashRestEnv,
+	type UpstashRestEnvPair,
+} from "./ephemeral-state.js";
+export {
 	isProviderError,
 	PROVIDER_ERROR_CODES,
 	type ProviderErrorCode,
@@ -97,12 +130,14 @@ export {
 export {
 	assertNoCredentialMaterial,
 	type CredentialScanHit,
+	type PublicSerializationOptions,
 	scanForCredentialMaterial,
 	toProviderFacts,
 	toProvisionReceipt,
 	type UpstashProviderFact,
 	type UpstashProvisionReceipt,
 } from "./receipt.js";
+export { createUpstashTemporaryRedisResolver } from "./resolver.js";
 export {
 	createUpstashRestExecutor,
 	parseRestReply,
@@ -122,6 +157,7 @@ export {
 	type StartRedisMetrics,
 	type StartRedisSummary,
 	UPSTASH_START_REDIS_CONTRACT,
+	UPSTASH_START_REDIS_NATIVE_CONTRACT,
 } from "./start-redis.js";
 export {
 	assertAllowedEndpoint,

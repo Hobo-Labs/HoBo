@@ -84,15 +84,8 @@ This is a reference architecture package, not product implementation. It does no
 
 Region-objective ranking changes are absorbed without changing deterministic placement or budget-selection behavior.
 
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Control Plane Planner Matching Orchestrator.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The `self-host-bootstrap-saga-contract` technical proof refresh is absorbed without changing deterministic planner or orchestration evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `adopt-in-place-contract`, `author-time-capability-feedback-contract`, `camp-mapping-sugar-compiler`, `capability-negotiation-contract`, `control-plane-event-schema-contract`, `delta-set-apply-reconcile-contract`, `deployment-plan-ir-contract`, `deployment-view-saga-graph-contract`, `dispatcher-maximize-credits-contract`, `drift-detection-loop-contract`, `driver-dispatch-routing-contract`, `matching-engine-skeleton-contract`, `matching-specificity-vectors`, `planner-dag-skeleton-contract`, `provider-port-contract`, `region-objective-ranking-contract`, `resource-definition-driver-contract`, `resourceactor-reconcile-loop-contract`, `self-host-bootstrap-ordering-spike`, `self-host-bootstrap-saga-contract` are absorbed without changing this rollup's evidence.

@@ -28,4 +28,3 @@ npm --prefix src/draft/technical-proofs/componentize-artifact-trust-contract tes
 
 - `data-models/` — protobuf records and CUE constraints for artifact trust shapes.
 - `contracts/pacts/artifact-trust-boundary.pact.json` — PACT for the publish→verify boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

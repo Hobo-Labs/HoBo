@@ -11,9 +11,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/ai-native-agent-auth.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

@@ -23,7 +23,6 @@ export {
 	type NeonClient,
 	type NeonClientOptions,
 } from "./client.js";
-
 export {
 	deriveDirectConnectionUri,
 	isPooledHost,
@@ -81,6 +80,21 @@ export {
 	redactProviderText,
 } from "./errors.js";
 export {
+	createNeonManagedPostgresCandidate,
+	createNeonManagedPostgresResolver,
+	NEON_MANAGED_LOGICAL_NAMESPACE,
+	NEON_MANAGED_POSTGRES_PRODUCT_ID,
+	type NeonManagedAuthorization,
+	type NeonManagedPostgresOptions,
+	type NeonManagedProjectIdentity,
+	type NeonManagedProjectRepository,
+	type NeonManagedQuota,
+	type NeonManagedSession,
+	neonManagedPostgres,
+	observeNeonManagedPreflight,
+	probeNeonManagedSession,
+} from "./managed-postgres.js";
+export {
 	assertArgvSafe,
 	buildLogicalCopyPlan,
 	buildPgDumpArgv,
@@ -108,10 +122,13 @@ export {
 	NEON_MIGRATION_PROFILE_REFS,
 	type NeonProviderFact,
 	type NeonProvisionReceipt,
+	type PublicSerializationOptions,
 	scanForCredentialMaterial,
 	toProviderFacts,
 	toProvisionReceipt,
 } from "./receipt.js";
+export { createNeonClaimableResolver } from "./resolver.js";
+export { confirmsNeonSqlProbe } from "./sql-probe.js";
 export {
 	assertAllowedEndpoint,
 	createFetchTransport,

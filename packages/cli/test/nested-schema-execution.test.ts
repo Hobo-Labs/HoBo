@@ -1,5 +1,6 @@
+import { resetTrainables } from "@hobo/runtime";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	exampleSchemaValue,
 	parseFieldSchema,
@@ -8,6 +9,10 @@ import {
 	serializedSchema,
 } from "../src/codegen/schema.js";
 import type { JsonValue } from "../src/json.js";
+
+afterEach(() => {
+	resetTrainables();
+});
 
 type Validator = {
 	parseValue(
@@ -26,7 +31,6 @@ async function emittedValidator(): Promise<Validator> {
 		reportDiagnostics: true,
 	});
 	expect(result.diagnostics).toEqual([]);
-	// SAFETY: the imported module is the compiler output of our executable validator source.
 	return (await import(
 		`data:text/javascript;base64,${Buffer.from(result.outputText).toString("base64")}`
 	)) as Validator;

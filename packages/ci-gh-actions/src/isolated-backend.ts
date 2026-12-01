@@ -1,13 +1,11 @@
-import type { Lease, Offer } from "@hobo/ci";
+import { isIsolatedProvider, type Lease, type Offer } from "@hobo/ci";
 
-/** Vercel Sandbox JIT isolation (metered). */
 export function isSandboxOffer(
 	offer: Pick<Offer, "provider" | "backend">,
 ): boolean {
 	return offer.provider === "vercel" && offer.backend === "sandbox";
 }
 
-/** Operator-owned ephemeral container JIT isolation (budget-free). */
 export function isIsolatedContainerOffer(
 	offer: Pick<Offer, "provider" | "backend">,
 ): boolean {
@@ -23,12 +21,17 @@ export function isIsolatedHostOffer(
 	return isSandboxOffer(offer) || isIsolatedContainerOffer(offer);
 }
 
-export function isIsolatedHostLease(lease: Pick<Lease, "provider">): boolean {
-	return (
-		lease.provider === "vercel" ||
-		lease.provider === "kubernetes" ||
-		lease.provider === "hobo-box-worker"
-	);
+export function isIsolatedHostLease(
+	lease: Pick<Lease, "provider"> & {
+		backend?: string;
+		runsOn?: string;
+	},
+): boolean {
+	if (lease.provider === "vercel" || lease.provider === "hobo-box-worker")
+		return true;
+	if (lease.provider !== "kubernetes" || lease.backend === undefined)
+		return false;
+	return isIsolatedProvider(lease.provider, lease.backend, lease.runsOn ?? "");
 }
 
 export function isolatedJobRequiresHost(

@@ -14,7 +14,7 @@ import {
 	serveMcpStdio,
 } from "../src/mcp-stdio.js";
 
-// docs/plans/0006 item 3-3 verification: the runnable MCP surface serves a
+// Verification: the runnable MCP surface serves a
 // tool list with exact parity against CANONICAL_VERBS and dispatches calls
 // through the same composed command registry as the `hobo` binary.
 
@@ -47,9 +47,11 @@ describe("hobo-mcp stdio surface (3-3)", () => {
 		const result = response?.result as {
 			serverInfo: { name: string };
 			capabilities: { tools: object };
+			instructions?: string;
 		};
 		expect(result.serverInfo.name).toBe("hobo-mcp");
 		expect(result.capabilities.tools).toBeDefined();
+		expect(result.instructions).toBeUndefined();
 	});
 
 	it("tools/list has exact parity with CANONICAL_VERBS", async () => {

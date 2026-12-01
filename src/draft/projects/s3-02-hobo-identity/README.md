@@ -31,7 +31,6 @@ pnpm run test:file src/draft/projects/s3-02-hobo-identity/test/acceptance.test.t
 
 - `data-models/` — protobuf + CUE constraints for attestation binding, SVID records, identity events
 - `contracts/identity-boundary.pact.json` — Gateway ↔ Identity boundary pact
-- `ADR.md` — parse-don't-validate and identity event evidence
 
 ## Promotion path
 

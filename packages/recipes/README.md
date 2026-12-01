@@ -89,6 +89,9 @@ consent — a new offer must be accepted.
 Each id has a golden resolved-topology fixture and a golden offer fixture under
 `test/golden/`, checked by `test/golden.test.ts` (regenerate with
 `HOBO_UPDATE_GOLDEN=1`).
+The standard registry includes `web.project/v1` for account-scoped provider
+projects; it is distinct from a hosted web artifact and changes each signed
+offer's registry and resolution digests.
 
 | Recipe | Shape |
 |---|---|
@@ -136,7 +139,7 @@ control plane acts on.
 A `DeploymentOffer` and its `DeploymentOfferAcceptance` are what turn a human
 consent into a deploy **command**. The Conductor carries the accepted offer and
 consent digests into `BrokerRequest.guest`, and the signed `ResolutionReceipt`
-pins them back ([ADR-0151](../../docs/design/adr/07-portability-extensibility.md#adr-0151)).
+pins them back.
 From there the claim coordinator **actor** in `@hobo/claims` takes over: it
 accepts commands like `BeginClaimItem` and `VerifyOwnership` and emits the
 `claim.*` **events** (`ClaimItemStarted`, `OwnershipVerified`,

@@ -9,9 +9,7 @@ import {
 } from "./types.js";
 
 export interface RuntimeArtifactOptions {
-	/** Extra self-contained parser source defining parseGeneratedResource(name, value). */
 	readonly validationSource?: string;
-	/** Serialized FieldSchema objects keyed by resource name. */
 	readonly schemas?: JsonObject;
 }
 
@@ -26,7 +24,6 @@ function specifier(from: string, to: string): string {
 	return relative.startsWith(".") ? relative : `./${relative}`;
 }
 
-/** Execute the same application model through the existing EventStore/workflow engines. */
 export function renderRuntimeArtifacts(
 	model: SourceModel,
 	layout: CodegenLayout,
@@ -303,8 +300,14 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
       const parsedInput = jsonValue(input);
       const journal = await workflowStore.readStream("run/" + workflowRunId);
       const started = journal.find(event => event.type === "run.Started");
-      if (started && canonicalJson(jsonValue(objectValue(started.data).args)) !== canonicalJson(parsedInput)) throw new Error("Workflow runId is already bound to different input");
-      const result = await workflowEngine.resume(definition, workflowRunId, parsedInput);
+      if (started) {
+        const startedData = objectValue(started.data);
+        const journaledInput: GeneratedJson = Object.hasOwn(startedData, "args") ? jsonValue(startedData.args) : null;
+        if (canonicalJson(journaledInput) !== canonicalJson(parsedInput)) throw new Error("Workflow runId is already bound to different input");
+      }
+      const result = started
+        ? await workflowEngine.resume(definition, workflowRunId, parsedInput)
+        : await workflowEngine.start(definition, parsedInput, { runId: workflowRunId });
       if (result.status !== "completed") throw new Error(result.error?.message ?? "Workflow execution failed");
       return { runId, result: result.result, status: result.status };
     },

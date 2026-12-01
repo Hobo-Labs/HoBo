@@ -55,6 +55,104 @@ export {
 	runPostgresConformance,
 } from "./conformance.js";
 export {
+	CAPTURE_SESSION_SETTINGS,
+	isUndecodableSlotError,
+	mutationsOf,
+	SLOT_HORIZON,
+	SLOT_PROBE,
+	SLOT_SETTLED,
+} from "./engine/capture.js";
+export {
+	createPostgresEngine,
+	POSTGRES_IMPEDANCE_CODES,
+	POSTGRES_SCHEMA_FIXTURE,
+	POSTGRES_SCHEMA_FIXTURE_TABLE,
+	type PostgresEngine,
+	type PostgresEngineOptions,
+	type PostgresImpedanceCode,
+	postgresEngineDeclaration,
+} from "./engine/engine.js";
+export {
+	createPgExecutor,
+	type PgCellLike,
+	type PgClientLike,
+	type PgPoolLike,
+	type PgQueryableLike,
+	type PgQueryResultLike,
+	type PgRowLike,
+	type PostgresExecutor,
+	type PostgresParameter,
+	type PostgresQueryResult,
+	type PostgresRow,
+	sqlStateOf,
+} from "./engine/executor.js";
+export {
+	captureObjectNames,
+	captureObjectPrefixes,
+	NATIVE_TRANSFER_KEY_PREFIX,
+	nativeSubscriptionName,
+	nativeSubscriptionPrefix,
+	nativeTransferKey,
+	OPEN_FIELDS_COLUMN,
+	type PostgresCaptureObjects,
+	parseNamespace,
+	TENANT_COLUMN,
+} from "./engine/identifiers.js";
+export { formatLsn, parseLsn } from "./engine/lsn.js";
+export {
+	createSubscriptionStatement,
+	NATIVE_LOGGING_STATE,
+	NATIVE_MARK,
+	NATIVE_MARK_PREFIX,
+	NATIVE_REACHED,
+	NATIVE_REFUSALS,
+	NATIVE_SOURCE_SETTING,
+	NATIVE_SUBSCRIPTION_STATE,
+	NATIVE_SUBSCRIPTION_WORKERS,
+	type NativeRefusal,
+	nativeLoggingIsQuiet,
+	type PostgresNativeTicket,
+	PRESENT_NATIVE_SOURCE,
+	parsePostgresNativeTicket,
+	QUIET_NATIVE_LOGGING,
+} from "./engine/native.js";
+export {
+	decodePgOutputMessage,
+	decodePgOutputTransactions,
+	type PgOutputCell,
+	type PgOutputColumn,
+	type PgOutputDecodeResult,
+	type PgOutputMessage,
+	type PgOutputOldImage,
+	type PgOutputRelation,
+	type PgOutputRowChange,
+	type PgOutputTransaction,
+	type PgOutputTuple,
+} from "./engine/pgoutput.js";
+export { SCHEMA_SNAPSHOT_REFUSALS } from "./engine/schema-port.js";
+export {
+	bootstrapStatements,
+	type DatasetStatements,
+	datasetStatements,
+	FENCE_TOKEN_SETTING,
+	FENCE_TRIGGER,
+	FENCED_WRITE_SQLSTATE,
+	guardStatements,
+	TRUNCATE_REFUSED_SQLSTATE,
+	TRUNCATE_TRIGGER,
+} from "./engine/statements.js";
+export {
+	canonicalFromNative,
+	datasetTableDdl,
+	encodeParameter,
+	type NativeCell,
+	type NativeTextSource,
+	nativeTextToCanonical,
+	POSTGRES_ENGINE_ID,
+	POSTGRES_NATIVE_TYPES,
+	POSTGRES_TYPE_MAPPING,
+} from "./engine/types.js";
+export {
 	isPostgresDataError,
 	POSTGRES_DATA_ERROR_CODES,
 	PostgresDataError,
@@ -62,6 +160,82 @@ export {
 	type PostgresDataErrorDetail,
 	type PostgresDataErrorOptions,
 } from "./errors.js";
+export {
+	type AssignmentColumns,
+	readAssignmentRows,
+	sqlAssignmentRegister,
+	sqlAssignmentReplica,
+} from "./fleet/assignment.js";
+export { ensureFleetControlTables } from "./fleet/control.js";
+export {
+	createPostgresImmutableJournalReplica,
+	type ImmutableJournalCharge,
+	PostgresImmutableJournalError,
+	type PostgresImmutableJournalOptions,
+} from "./fleet/immutable-journal.js";
+export {
+	FLEET_LOCK_CLASS as POSTGRES_FLEET_LOCK_CLASS,
+	type FleetLayout as PostgresFleetLayout,
+	type FleetLayoutInput as PostgresFleetLayoutInput,
+	isReplicatedTable,
+	parseFleetLayout,
+} from "./fleet/layout.js";
+export {
+	FLEET_TRANSITION_STEPS as POSTGRES_FLEET_TRANSITION_STEPS,
+	type FleetEvent as PostgresFleetEvent,
+	type FleetReconcileOptions as PostgresFleetReconcileOptions,
+	type FleetReconcileReport as PostgresFleetReconcileReport,
+	type FleetReplicationResult as PostgresFleetReplicationResult,
+	type FleetSchemaRole as PostgresFleetSchemaRole,
+	type FleetTransition as PostgresFleetTransition,
+	type FleetTransitionStep as PostgresFleetTransitionStep,
+	reconcileFleet,
+} from "./fleet/reconcile.js";
+export {
+	copySnapshot,
+	DEFAULT_REPLICATION_LIMITS,
+	type PostgresFleetWatermark,
+	REPLICATION_REFUSALS,
+	type ReplicatedTable,
+	type ReplicationLimits,
+	type ReplicationOutcome,
+	type ReplicationRefusal,
+	ReplicationRefused,
+	type ReplicationRequest,
+	readDataDigests,
+	readSequencePositions,
+	readWatermark,
+	replicateSnapshot,
+	type SequencePosition,
+	type SnapshotCopy,
+	type SnapshotCopyRequest,
+	standbyLagMs,
+} from "./fleet/replication.js";
+export {
+	classifyFleetFailure,
+	inTransaction,
+	type PostgresBackend,
+	parseFleetIdentifier,
+	quoteIdentifier,
+	type SqlExecutor,
+	type SqlParameter,
+	type SqlResult,
+	type SqlRow,
+	type SqlSession,
+	sqlState,
+} from "./fleet/sql.js";
+export {
+	addUsage,
+	type BillingPeriod,
+	billingPeriod,
+	createUsageMeter,
+	FLEET_USAGE_UNITS as POSTGRES_FLEET_USAGE_UNITS,
+	type FleetUsageUnit as PostgresFleetUsageUnit,
+	measureStorageBytes,
+	type PostgresFleetUsage,
+	readUsage,
+	type UsageMeter,
+} from "./fleet/usage.js";
 export {
 	assertArgvSafe,
 	buildLibpqEnvironment,

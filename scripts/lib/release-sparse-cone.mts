@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
@@ -115,6 +116,14 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 	]);
 }
 
+export const HOBO_RELEASE_PAGES_MATERIALIZE_PATHS = [
+	"examples/browser-runtime/wit",
+] as const;
+
+export function hoboReleasePagesMaterializePaths(): readonly string[] {
+	return Object.freeze([...HOBO_RELEASE_PAGES_MATERIALIZE_PATHS]);
+}
+
 /** gh-pages release job (no root vitest). */
 export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
@@ -126,36 +135,11 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"release",
 		"external",
 		"examples",
+		"src",
+		"media",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		...RELEASE_ROOT_FILES,
-	]);
-}
-
-const CODE_RELEASE_DIR_CONES = [
-	".agents",
-	".claude",
-	".github",
-	"scripts",
-	"packages",
-	"external",
-	"release",
-	"deploy/release-images",
-] as const;
-
-/** HoBo Code release jobs with sparse checkout. */
-export function hoboCodeReleaseSparseCones(
-	repoRoot: string,
-): readonly string[] {
-	return Object.freeze([
-		...new Set([
-			...CODE_RELEASE_DIR_CONES,
-			...releaseOciInputSparseCones(),
-			...PINS_SPARSE_CONES,
-			...MISE_LOCK_SPARSE_CONES,
-			...rootVitestSparseCones(repoRoot),
-			...RELEASE_ROOT_FILES,
-		]),
 	]);
 }
 
@@ -184,18 +168,14 @@ export const TS_AUTOCODE_PNPM_PREPARE_REQUIRED = [
 	"external/ts-autocode/packages/rewrite/package.json",
 ] as const;
 
-/** Vitest files run by HoBo / HoBo Code release contract jobs (static manifest checks). */
+/** Vitest files run by HoBo release contract jobs (static manifest checks). */
 export const RELEASE_CONTRACT_VITEST_FILES = [
 	"scripts/test/release-oci-affected.test.ts",
+	"scripts/test/release-oci-attest-contract.test.ts",
 	"scripts/test/release-oci-image-contract.test.ts",
 	"scripts/test/release-version.test.ts",
 	"scripts/test/release-sparse-cone.test.ts",
 	"scripts/test/stage-release-oci-app.test.ts",
-] as const;
-
-export const CODE_RELEASE_CONTRACT_VITEST_FILES = [
-	"scripts/test/code-test-build-artifact.test.ts",
-	...RELEASE_CONTRACT_VITEST_FILES,
 ] as const;
 
 /** Repo-relative paths those tests read via join(root, …) or loadReleaseOciManifest. */
@@ -224,24 +204,19 @@ export function filePathsRequiredByReleaseOciContractTests(
 	return Object.freeze([...paths].sort());
 }
 
-export function filePathsRequiredByCodeReleaseContractTests(
-	repoRoot: string,
-): readonly string[] {
-	const paths = new Set(filePathsRequiredByReleaseOciContractTests(repoRoot));
-	for (const rel of CODE_RELEASE_CONTRACT_VITEST_FILES) {
-		if (rel === "scripts/test/release-sparse-cone.test.ts") continue;
-		const src = readFileSync(join(repoRoot, rel), "utf8");
-		for (const match of src.matchAll(
-			/join\(\s*root\s*,\s*["'`]([^"'`]+)["'`]/g,
-		)) {
-			paths.add(match[1]!.replace(/\\/g, "/"));
-		}
-	}
-	return Object.freeze([...paths].sort());
-}
-
 export function formatSparseCheckoutBlock(cones: readonly string[]): string {
 	return `${cones.join("\n")}\n`;
+}
+
+export function sparsePathLooksLikeNestedFile(
+	repoRelativePath: string,
+): boolean {
+	const normalized = repoRelativePath.trim().replace(/^\.\//, "");
+	if (!normalized.includes("/")) {
+		return false;
+	}
+	const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+	return base.includes(".");
 }
 
 /** Git cone mode treats each pattern as a directory; root manifests are checked out separately. */
@@ -258,7 +233,10 @@ export function splitSparseCheckoutPaths(
 	for (const path of all) {
 		const normalized = path.trim();
 		if (!normalized) continue;
-		if (rootFileSet.has(normalized)) {
+		if (
+			rootFileSet.has(normalized) ||
+			sparsePathLooksLikeNestedFile(normalized)
+		) {
 			rootFiles.push(normalized);
 			continue;
 		}
@@ -281,16 +259,6 @@ export function requiredPathsForHoboReleaseContract(
 	]);
 }
 
-export function requiredPathsForHoboCodeReleaseContract(
-	repoRoot: string,
-): readonly string[] {
-	return Object.freeze([
-		...rootVitestSetupFiles(repoRoot),
-		...PINS_FETCH_REQUIRED_FILES,
-		...filePathsRequiredByCodeReleaseContractTests(repoRoot),
-	]);
-}
-
 export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
@@ -298,10 +266,16 @@ export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
 	]);
 }
 
-export function requiredPathsForHoboReleasePages(): readonly string[] {
+export function requiredPathsForHoboReleasePages(
+	repoRoot: string,
+): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
+		...depsContextPaths(repoRoot),
 		"site/package.json",
+		"site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
+		"examples/browser-runtime/wit/station.wit",
+		"packages/runtimes/runtime-wasm/package.json",
 	]);
 }

@@ -12,6 +12,7 @@ export {
 	INITIAL_CAPABILITY_PORTS,
 	type InitialCapabilityPort,
 } from "./equivalence.js";
+export { AWS_HOST_FORMS } from "./host-forms.js";
 export {
 	AWS_IAC_PROVIDER,
 	assertLocalIacProgram,
@@ -51,6 +52,7 @@ export {
 } from "./realize.js";
 export {
 	AWS_DYNAMODB_PRODUCT_ID,
+	AWS_LAMBDA_PRODUCT_ID,
 	AWS_RESOLVED_PRODUCT_IDS,
 	AWS_S3_PRODUCT_ID,
 	AWS_SECRETS_MANAGER_PRODUCT_ID,
@@ -88,7 +90,9 @@ export {
 	type DynamodbOptions,
 	dynamodb,
 	dynamodbDocument,
+	type EbsVolumeOptions,
 	ECS_LAUNCH_TYPES,
+	type Ec2InstanceOptions,
 	type EcsLaunchType,
 	type EcsServiceOptions,
 	type EcsTaskOptions,
@@ -99,6 +103,8 @@ export {
 	ELASTICACHE_ENGINES,
 	type ElasticacheEngine,
 	type ElasticacheRedisOptions,
+	ebsVolume,
+	ec2Instance,
 	ecs,
 	eks,
 	elasticacheRedis,

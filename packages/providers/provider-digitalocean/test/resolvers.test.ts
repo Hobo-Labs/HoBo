@@ -60,7 +60,7 @@ const pact = JSON.parse(
 	),
 );
 
-const CREDENTIAL_REF = "env://DIGITALOCEAN_TOKEN";
+const CREDENTIAL_REF = "owner://DIGITALOCEAN_TOKEN";
 /** A token-shaped PAT. Never expected anywhere but one header. */
 const TOKEN = "dop_v1_fakepersonalaccesstoken0123456789abcdef";
 // SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
@@ -238,6 +238,13 @@ function databaseApi(
 				databases: clusters,
 				meta: { total: clusters.length },
 			});
+		}
+		if (call.method === "GET" && call.path.startsWith(`${DATABASES}/`)) {
+			const id = decodeURIComponent(call.path.slice(DATABASES.length + 1));
+			const found = clusters.find((cluster) => cluster.id === id);
+			return found === undefined
+				? json(404, { id: "not_found" })
+				: json(200, { database: found });
 		}
 		if (call.method === "POST" && call.path === DATABASES) {
 			const sent = bodyOf(call);
@@ -1623,7 +1630,7 @@ describe("a bounded listing refuses rather than concluding 'absent'", () => {
 				maxListPages: 2,
 			}).reconcile(request(POSTGRES_REQUEST), fake.transport),
 		);
-		expect(message).toContain("refuses rather than concluding");
+		expect(message).toContain("refuses to adopt or create");
 		expect(fake.countOf("POST", DATABASES)).toBe(0);
 		expect(fake.countOf("GET", DATABASES)).toBe(2);
 	});

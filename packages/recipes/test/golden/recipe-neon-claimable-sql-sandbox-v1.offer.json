@@ -1,12 +1,12 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/13852ffcd94e12fac4bc0899657aac850f48e52afc86c4170b3e810dc7f5d8c4",
+	"offerId": "offer/b49719d325bc013fd43659670bf4a6fbe6765b1061463608e5b3fe65840a41f2",
 	"recipeId": "recipe.neon.claimable-sql-sandbox/v1",
 	"deploymentRef": "junction/recipe-neon-claimable-sql-sandbox-v1",
 	"topologyDigest": "sha256:fd40788bcc973418fcfb33c4383396b5089a96b9305973e2d9f0ee8ad909e04c",
-	"resolutionDigest": "sha256:2d4e3fc4ad5678eea3f11d0b813c60c3fa07b00a5c6d286f6d3a06cde8ff3e93",
+	"resolutionDigest": "sha256:2bdf99e2693e4b4a734d715e75ccdfd2ce3dd657a2670ac34fad7d5fadc335aa",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
-	"profileRegistryDigest": "sha256:34d2dba5a7e4f8808307e26150b4291a62b76181c9964e911500de50e7ddced1",
+	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
 		{
 			"placementId": "sandbox",
@@ -82,7 +82,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:3c854f578283f727802cabbefccfa117e4293b784e9d021ddeb77b04909b35c5",
-		"signature": "sig:3c854f578283f727"
+		"payloadDigest": "sha256:33427ced3e577070b27b1afe6b3316507083f583ee14fee29c2d9b2c1958675c",
+		"signature": "sig:33427ced3e577070"
 	}
 }

@@ -58,7 +58,6 @@ describe("@hobo/patterns", () => {
 			"starter.cli.api",
 			"starter.cli.agent",
 			"starter.cli.fullstack",
-			"starter.code.openui-astryx-bindle",
 			"bindle.web-api",
 			"bindle.web-only",
 			"http.api.hello",
@@ -269,6 +268,16 @@ describe("@hobo/patterns", () => {
 		expect(files.get(".gitignore")).toContain(
 			".hobo-codegen.lock\n.hobo-codegen.lock-*\n.hobo-codegen-*\n",
 		);
+	});
+
+	it.each([
+		"todo",
+		"api",
+		"agent",
+		"fullstack",
+	] as const)("renders the %s starter without explanatory seed comments", (template) => {
+		const files = renderCliStarterFiles({ name: "shop", template });
+		expect(files.get("src/_generated/index.ts")).not.toMatch(/^\s*\/\//u);
 	});
 
 	it("explains a match", () => {

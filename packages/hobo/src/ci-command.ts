@@ -5,7 +5,9 @@ import { mkdir, open, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, promisify } from "node:util";
+import type { JsonValue } from "@bufbuild/protobuf";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
+import type { CredentialResolver } from "@hobo/cd";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
 import {
 	CiRelayClientError,
@@ -15,16 +17,74 @@ import {
 	type CommandModule,
 	type CommandResult,
 	verbHelpText,
+	type YardRuntime,
 } from "@hobo/cli";
+import type { HttpTransport, TrustedVault } from "@hobo/core";
+import type { Outcome } from "@hobo/fleet";
+import {
+	type AppHandOffMode,
+	egressFetch,
+	egressFrom,
+	type OwnerChannel,
+	parseAppHandOffMode,
+	REDIRECT_RECEIVER_SETTING,
+	type RedirectReceiver,
+	redirectReceiverFrom,
+	withoutSecretEnv,
+} from "@hobo/hobo-ci";
+import type { KubernetesTlsMaterial } from "@hobo/provider-kubernetes";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
+import type { AgentVaultRouter } from "./agent-vault-broker.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import { runCiAppCreate, runCiAppDeposit } from "./ci-app-create.js";
+import { type CiCommand, findCiCommand } from "./ci-commands.js";
 import { runCiConnect } from "./ci-connect.js";
+import { runCiFleet } from "./ci-fleet.js";
+import {
+	defaultKubernetesTransport,
+	loadFleetClusters,
+	runCiFleetCaches,
+} from "./ci-fleet-caches.js";
+import { runGithubCeremony } from "./ci-github-connect.js";
+import { importGithubKey, storedGithubKey } from "./ci-github-keys.js";
+import { runCiInit } from "./ci-init.js";
+import { runCiInsights } from "./ci-insights.js";
+import { CI_DEPLOY_ADOPT_OPTIONS, runCiRelayAdopt } from "./ci-relay-adopt.js";
+import {
+	CI_DEPLOY_ONLY_OPTIONS,
+	CI_DEPLOY_OPTIONS,
+	runCiRelayDeploy,
+} from "./ci-relay-deploy.js";
+import type { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
+import {
+	CI_DEPLOY_MANAGED_OPTIONS,
+	runCiRelayManaged,
+} from "./ci-relay-managed.js";
+import type { VercelCliRunner } from "./ci-relay-provision.js";
+import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
+import {
+	CI_SECRET_STORE_OPTIONS,
+	type OwnerInfisicalSession,
+	ownerSecretStoreBindingStore,
+	runCiSecretStore,
+	SECRET_STORE_ONLY_OPTIONS,
+	type SecretStoreBindingStore,
+} from "./ci-secret-store.js";
 import { type CiServeOptions, runCiServe } from "./ci-serve.js";
+import { fleetViews } from "./fleet-command.js";
+import { createFleetRuntime } from "./fleet-runtime.js";
+import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
+import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
+import { createFetchHttpTransport } from "./resolver-iac-provider.js";
+import type { VercelFetch } from "./vercel-client.js";
+import type { VercelBuildRunner } from "./vercel-prebuilt.js";
 
 const execute = promisify(execFile);
 type CiLink = ReturnType<typeof create<typeof CiRepositoryLinkSchema>>;
 type CiOptions = Record<string, string | boolean | string[] | undefined>;
+type CiGit = (args: readonly string[], cwd: string) => Promise<string>;
 
 import { ciRepositoryFromRemote, validRepository } from "./ci-repository.js";
 
@@ -36,8 +96,94 @@ class CiLinkSaveError extends Error {}
 
 export const CI_HELP = verbHelpText("ci", { implemented: true });
 
+// public-contract: the owner-store entry hobo ci reads its CI account credential from.
+export const CI_ACCOUNT_TOKEN_REF = "owner://HOBO_CI_ACCOUNT_TOKEN";
+
+async function ciAccountToken(
+	credentials: CredentialResolver | undefined,
+): Promise<string | undefined> {
+	const material = await credentials
+		?.resolve(CI_ACCOUNT_TOKEN_REF, "hobo-ci-account")
+		.catch(() => undefined);
+	const token = material?.token;
+	return token === "" ? undefined : token;
+}
+
+function ciAccountCredentialUnavailable(): CommandResult {
+	return {
+		ok: false,
+		status: "authentication-required",
+		code: "HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE",
+		message: `hobo ci needs the relay account credential ${CI_ACCOUNT_TOKEN_REF} from the owner's store session, and none resolved. Run HoBo MCP's choose_secret_store for this project directory, then ask again. Human hobo login sessions are separate from CI account credentials.`,
+		remediation: [
+			"Call the HoBo MCP tool choose_secret_store for this project directory.",
+			`Have the owner keep the relay account credential in that store under ${CI_ACCOUNT_TOKEN_REF.slice("owner://".length)}.`,
+		],
+	};
+}
+
+async function promptOnTerminal(question: string): Promise<string> {
+	const terminal = createInterface({
+		input: process.stdin,
+		output: process.stderr,
+	});
+	try {
+		return await terminal.question(question);
+	} finally {
+		terminal.close();
+	}
+}
+
 function usage(message: string): CommandResult {
 	return { ok: false, status: "usage", code: "HOBO_CLI_USAGE", message };
+}
+
+export type CiFleetStatus = () => Promise<
+	Outcome<readonly NamedFleetView[]> | undefined
+>;
+
+function defaultFleetStatus(env: NodeJS.ProcessEnv): CiFleetStatus {
+	return async () => {
+		if (!env.HOBO_FLEET_AUTHORITY_URL) return undefined;
+		const client = await createFleetRuntime({
+			env,
+			progress: () => undefined,
+		}).client({ kind: "person" });
+		return client.ok ? fleetViews(client.value, undefined) : client;
+	};
+}
+
+async function fleetSection(
+	status: CiFleetStatus,
+): Promise<Readonly<{ message: string; data: JsonValue }> | undefined> {
+	const views = await status().catch(() => undefined);
+	if (views === undefined) return undefined;
+	if (!views.ok)
+		return {
+			message: `Fleet status unavailable: ${views.error.message}`,
+			data: { error: views.error.code },
+		};
+	return {
+		message: renderFleetStatus(views.value),
+		data: views.value.map((entry) => ({
+			fleet: entry.fleet,
+			members: entry.view?.members.length ?? 0,
+			freeSlots: entry.view?.capacity?.freeSlots ?? 0,
+			totalSlots: entry.view?.capacity?.totalSlots ?? 0,
+		})),
+	};
+}
+
+async function offlineStatus(
+	status: CiFleetStatus,
+	why: string,
+): Promise<CommandResult | undefined> {
+	const fleet = await fleetSection(status);
+	if (!fleet) return undefined;
+	return {
+		message: `${why}\n${fleet.message}`,
+		data: { source: "fleet", fleet: fleet.data },
+	};
 }
 
 function trustedOrigin(value: string): string {
@@ -165,7 +311,7 @@ async function saveLink(
 	}
 }
 
-function parseCiArgs(args: readonly string[]) {
+export function parseCiArgs(args: readonly string[]) {
 	return parseArgs({
 		args: [...args],
 		allowPositionals: true,
@@ -176,9 +322,11 @@ function parseCiArgs(args: readonly string[]) {
 			environment: { type: "string" },
 			repo: { type: "string" },
 			remote: { type: "string" },
-			"token-file": { type: "string" },
 			home: { type: "string" },
 			"installation-id": { type: "string" },
+			"app-id": { type: "string" },
+			"key-file": { type: "string" },
+			"webhook-secret-file": { type: "string" },
 			yes: { type: "boolean", short: "y" },
 			"non-interactive": { type: "boolean" },
 			"accept-all-matching-jobs": { type: "boolean" },
@@ -204,6 +352,7 @@ function parseCiArgs(args: readonly string[]) {
 			admission: { type: "string" },
 			"allow-insecure": { type: "boolean" },
 			"with-worker": { type: "boolean" },
+			"no-agent": { type: "boolean" },
 			"print-config": { type: "boolean" },
 			origin: { type: "string" },
 			"base-url": { type: "string" },
@@ -216,8 +365,56 @@ function parseCiArgs(args: readonly string[]) {
 			org: { type: "string" },
 			"runs-on": { type: "string", multiple: true },
 			id: { type: "string" },
+			identity: { type: "string" },
 			"dry-run": { type: "boolean" },
 			launch: { type: "boolean" },
+			ref: { type: "string" },
+			sha: { type: "string" },
+			project: { type: "string" },
+			target: { type: "string" },
+			team: { type: "string" },
+			set: { type: "string", multiple: true },
+			"root-directory": { type: "string" },
+			build: { type: "string" },
+			"create-project": { type: "boolean" },
+			provision: { type: "boolean" },
+			adopt: { type: "boolean" },
+			managed: { type: "boolean" },
+			deadline: { type: "string" },
+			budget: { type: "string" },
+			"owner-id": { type: "string" },
+			name: { type: "string" },
+			"auth-md": { type: "string", multiple: true },
+			"fleet-host": { type: "string" },
+			"owner-email": { type: "string" },
+			"vercel-team-slug": { type: "string" },
+			"vercel-project-id": { type: "string" },
+			"allow-designed": { type: "boolean" },
+			"deploy-project-id": { type: "string" },
+			"relay-identity-id": { type: "string" },
+			"deploy-identity-id": { type: "string" },
+			"deploy-credential-identity-id": { type: "string" },
+			fleet: { type: "string" },
+			machine: { type: "string" },
+			github: { type: "string" },
+			blacksmith: { type: "string" },
+			depot: { type: "string" },
+			namespace: { type: "string" },
+			warpbuild: { type: "string" },
+			ubicloud: { type: "string" },
+			boat: { type: "string" },
+			public: { type: "boolean" },
+			fork: { type: "boolean" },
+			event: { type: "string" },
+			facts: { type: "string" },
+			plan: { type: "boolean" },
+			apply: { type: "string", multiple: true },
+			"fleet-label": { type: "string" },
+			"include-secret-jobs": { type: "boolean" },
+			"site-url": { type: "string" },
+			"via-workflow": { type: "boolean" },
+			"hand-off": { type: "boolean" },
+			receiver: { type: "string" },
 		},
 	});
 }
@@ -243,6 +440,7 @@ function ciServeOptions(values: CiOptions): CiServeOptions {
 		options.admission = String(values.admission);
 	if (values["allow-insecure"] === true) options.allowInsecure = true;
 	if (values["with-worker"] === true) options.withWorker = true;
+	if (values["no-agent"] === true) options.noAgent = true;
 	if (values["print-config"] === true) options.printConfig = true;
 	if (values.repo !== undefined) options.repo = String(values.repo);
 	if (values.remote !== undefined) options.remote = String(values.remote);
@@ -255,19 +453,159 @@ function ciServeOptions(values: CiOptions): CiServeOptions {
 	return options;
 }
 
+async function localRepository(
+	deps: { env?: NodeJS.ProcessEnv; git?: CiGit },
+	cwd: string,
+	values: CiOptions,
+): Promise<{ root: string; repository: string | undefined }> {
+	const git: CiGit =
+		deps.git ??
+		(async (gitArgs, directory) => {
+			const result = await execute("git", [...gitArgs], {
+				cwd: directory,
+				timeout: 10000,
+				maxBuffer: 65536,
+				env: deps.env ?? process.env,
+			});
+			return result.stdout.trim();
+		});
+	let root = cwd;
+	try {
+		root = await git(["rev-parse", "--show-toplevel"], cwd);
+	} catch {}
+	if (values.repo !== undefined && validRepository(String(values.repo)))
+		return { root, repository: String(values.repo) };
+	try {
+		return {
+			root,
+			repository: ciRepositoryFromRemote(
+				await git(["remote", "get-url", "origin"], root),
+			),
+		};
+	} catch {
+		return { root, repository: undefined };
+	}
+}
+
+function bindingStoreFor(
+	ownerEntries: ((cwd: string) => OwnerStoreEntries) | undefined,
+	cwd: string,
+): { bindingStore?: SecretStoreBindingStore } {
+	return ownerEntries === undefined
+		? {}
+		: { bindingStore: ownerSecretStoreBindingStore(ownerEntries(cwd)) };
+}
+
+export const BUILT_IN_CI_COMMANDS = [
+	"enable",
+	"connect",
+	"status",
+	"list",
+	"ls",
+	"inspect",
+	"logs",
+	"grep",
+	"rerun",
+	"serve",
+	"github",
+	"deploy",
+	"app",
+	"secret-store",
+	"route",
+	"init",
+	"signals",
+	"diagnose",
+	"fleet",
+] as const;
+
 export function createCiCommand(
 	deps: {
 		env?: NodeJS.ProcessEnv;
 		fetch?: typeof fetch;
+		credentialFetch?: typeof fetch;
 		interactive?: boolean;
 		prompt?: (question: string) => Promise<string>;
 		git?: (args: readonly string[], cwd: string) => Promise<string>;
+		openBrowser?: (url: string) => void;
+		sleep?: (ms: number) => Promise<void>;
+		now?: () => number;
+		/** The Vercel transport of `hobo ci deploy`; the global fetch when absent. */
+		vercelFetch?: VercelFetch;
+		deployCredentials?: TrustedVault;
+		ownerSession?: TrustedVault;
+		ownerFor?: (
+			cwd: string,
+		) => Pick<OwnerChannel, "vault" | "storeSettings"> | undefined;
+		ownerSettings?: Parameters<
+			typeof loadOwnerDeployCredentials
+		>[0]["ownerSettings"];
+		readDeployCredential?: typeof readRelayDeployToken;
+		/** The Vercel CLI `hobo ci deploy --provision` runs; spawned when absent. */
+		vercelCli?: VercelCliRunner;
+		vercelBuild?: VercelBuildRunner;
+		checkoutHead?: (repoRoot: string) => Promise<string>;
+		/** HOBO_HOME for `hobo ci deploy`'s CD journal; the default home when absent. */
+		hoboHome?: string;
+		/** The transport `hobo ci deploy --adopt` reads GitHub's Deployments API with. */
+		githubHttp?: HttpTransport;
+		/** The transport `hobo ci deploy --wait`'s verification probes use. */
+		probeHttp?: HttpTransport;
+		/** The Yard runtime `hobo ci secret-store provision` records its claim in. */
+		runtime?: YardRuntime;
+		ownerCredentials?: (cwd: string) => CredentialResolver;
+		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
+		ownerEntries?: (cwd: string) => OwnerStoreEntries;
+		ownerInfisicalSessionFor?: (
+			cwd: string,
+		) => (() => Promise<OwnerInfisicalSession>) | undefined;
+		hostingerHttp?: HttpTransport;
+		commands?: readonly CiCommand[];
+		kubernetesHttp?: (tls: KubernetesTlsMaterial) => HttpTransport;
+		fleetStatus?: CiFleetStatus;
 	} = {},
 ): CommandModule {
 	return {
 		implemented: true,
-		async run({ args, flags, emitProgress }) {
+		async run({ args, flags, context, emitProgress }) {
 			if (args.length === 0) return { message: CI_HELP };
+			if (args[0] === "fleet") {
+				const [, verb, ...rest] = args;
+				if (verb === "caches") {
+					const local = await localRepository(deps, flags.cwd, {});
+					return runCiFleetCaches({
+						args: rest,
+						repository: local.repository,
+						clusters: () => loadFleetClusters(local.root),
+						credentials: deps.ownerCredentials?.(flags.cwd),
+						transport: deps.kubernetesHttp ?? defaultKubernetesTransport,
+					});
+				}
+				const option = args.find((arg) => arg.startsWith("-"));
+				if (option !== undefined)
+					return usage(`${option} does not apply to hobo ci fleet.`);
+				return runCiFleet({
+					positionals: args.slice(1),
+					credentials: deps.ownerCredentials?.(flags.cwd),
+					agentVault: deps.fleetAgentVault?.(flags.cwd),
+					transport:
+						deps.hostingerHttp ?? createFetchHttpTransport(globalThis.fetch),
+				});
+			}
+			const first = args[0] ?? "";
+			const tabled = BUILT_IN_CI_COMMANDS.some((name) => name === first)
+				? undefined
+				: findCiCommand(first, deps.commands);
+			if (tabled)
+				return tabled.run({
+					args: args.slice(1),
+					flags,
+					emitProgress,
+					env: deps.env ?? process.env,
+					fetch: deps.fetch ?? fetch,
+					now: deps.now ?? Date.now,
+					credentials: deps.ownerCredentials?.(flags.cwd),
+					localRepository: (repo) => localRepository(deps, flags.cwd, { repo }),
+				});
 			let parsed: ReturnType<typeof parseCiArgs>;
 			try {
 				parsed = parseCiArgs(args);
@@ -276,30 +614,397 @@ export function createCiCommand(
 					"Invalid CI arguments. Run hobo ci --help for commands and options.",
 				);
 			}
-			const { values, positionals } = parsed;
+			const { values } = parsed;
+			if (values.repo !== undefined && !validRepository(String(values.repo)))
+				return usage("--repo <owner/name> must be a GitHub owner/name.");
+			const githubConnect =
+				parsed.positionals[0] === "connect" &&
+				parsed.positionals[1] === "github";
+			if (githubConnect && parsed.positionals.length !== 2)
+				return usage(
+					"hobo ci connect github takes no additional positional arguments.",
+				);
+			const positionals = githubConnect
+				? ["connect", ...parsed.positionals.slice(2)]
+				: parsed.positionals;
 			const command = positionals[0] ?? "";
-			if (
-				![
-					"enable",
-					"connect",
-					"status",
-					"list",
-					"ls",
-					"inspect",
-					"logs",
-					"grep",
-					"rerun",
-					"serve",
-				].includes(command)
-			)
+			if (!BUILT_IN_CI_COMMANDS.some((name) => name === command))
 				return usage("Unknown CI command. Run hobo ci --help.");
+			if (command === "init") {
+				const local = await localRepository(deps, flags.cwd, values);
+				return runCiInit({
+					cwd: local.root,
+					args: positionals.slice(1),
+					options: values,
+				});
+			}
+			if (command === "signals" || command === "diagnose") {
+				const local = await localRepository(deps, flags.cwd, values);
+				if (local.repository === undefined)
+					return usage(
+						"Run from a GitHub repository or pass --repo owner/name.",
+					);
+				return runCiInsights({
+					command,
+					repository: local.repository,
+					args: positionals.slice(1),
+					options: values,
+					credentials: deps.ownerCredentials?.(flags.cwd),
+					fetch: deps.fetch ?? fetch,
+				});
+			}
+			if (command === "route") {
+				if (positionals.length !== 1)
+					return usage("hobo ci route takes no positional arguments.");
+				const local = await localRepository(deps, flags.cwd, values);
+				return runCiRoute({
+					cwd: local.root,
+					repository: local.repository,
+					options: values,
+				});
+			}
+			if (command === "deploy") {
+				const owner = deps.ownerFor?.(context.cwd);
+				const ownerSession = owner?.vault ?? deps.ownerSession;
+				const ownerSettings = owner?.storeSettings ?? deps.ownerSettings;
+				if (positionals.length !== 1)
+					return usage("hobo ci deploy takes no positional arguments.");
+				if (values.managed === true) {
+					const allowed = new Set<string>(CI_DEPLOY_MANAGED_OPTIONS);
+					const unsupported = Object.entries(values).find(
+						([key, value]) => value !== undefined && !allowed.has(key),
+					);
+					if (unsupported)
+						return usage(
+							`--${unsupported[0]} does not apply to hobo ci deploy --managed.`,
+						);
+					return runCiRelayManaged({
+						cwd: flags.cwd,
+						values,
+						env: deps.env ?? process.env,
+						...bindingStoreFor(deps.ownerEntries, flags.cwd),
+						...(deps.deployCredentials !== undefined
+							? { credentials: deps.deployCredentials }
+							: undefined),
+						...(ownerSession !== undefined ? { ownerSession } : undefined),
+						...(ownerSettings !== undefined ? { ownerSettings } : undefined),
+						...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
+						...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
+						...(deps.now !== undefined ? { now: deps.now } : undefined),
+						...(deps.hoboHome !== undefined
+							? { home: deps.hoboHome }
+							: undefined),
+						emitProgress,
+					});
+				}
+				if (values.adopt === true) {
+					const adoptable = new Set<string>(CI_DEPLOY_ADOPT_OPTIONS);
+					const other = Object.entries(values).find(
+						([key, value]) => value !== undefined && !adoptable.has(key),
+					);
+					if (other)
+						return usage(
+							`--${other[0]} does not apply to hobo ci deploy --adopt: it observes the deployment Vercel's Git integration made and configures none.`,
+						);
+					return runCiRelayAdopt({
+						cwd: flags.cwd,
+						values,
+						env: deps.env ?? process.env,
+						...(deps.githubHttp !== undefined
+							? { github: deps.githubHttp }
+							: undefined),
+						...(deps.probeHttp !== undefined
+							? { probe: deps.probeHttp }
+							: undefined),
+						...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
+						...(deps.now !== undefined ? { now: deps.now } : undefined),
+						...(deps.hoboHome !== undefined
+							? { home: deps.hoboHome }
+							: undefined),
+						emitProgress,
+					});
+				}
+				const allowed = new Set<string>(CI_DEPLOY_OPTIONS);
+				const unsupported = Object.entries(values).find(
+					([key, value]) => value !== undefined && !allowed.has(key),
+				);
+				if (unsupported)
+					return usage(`--${unsupported[0]} does not apply to hobo ci deploy.`);
+				return runCiRelayDeploy({
+					cwd: flags.cwd,
+					values,
+					env: deps.env ?? process.env,
+					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
+					...(deps.deployCredentials !== undefined
+						? { credentials: deps.deployCredentials }
+						: undefined),
+					...(deps.readDeployCredential !== undefined
+						? { readDeployCredential: deps.readDeployCredential }
+						: undefined),
+					...(deps.ownerCredentials !== undefined
+						? { ownerCredentials: deps.ownerCredentials(flags.cwd) }
+						: undefined),
+					...(deps.vercelFetch !== undefined
+						? { fetch: deps.vercelFetch }
+						: undefined),
+					...(deps.vercelCli !== undefined
+						? { runVercelCli: deps.vercelCli }
+						: undefined),
+					...(deps.vercelBuild !== undefined
+						? { runVercelBuild: deps.vercelBuild }
+						: undefined),
+					...(deps.checkoutHead !== undefined
+						? { checkoutHead: deps.checkoutHead }
+						: undefined),
+					...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
+					...(deps.now !== undefined ? { now: deps.now } : undefined),
+					...(deps.hoboHome !== undefined
+						? { home: deps.hoboHome }
+						: undefined),
+					...(deps.probeHttp !== undefined
+						? { probe: deps.probeHttp }
+						: undefined),
+					emitProgress,
+				});
+			}
+			if (command === "secret-store") {
+				if (positionals.length !== 2)
+					return usage(
+						"Use hobo ci secret-store plan, provision, connect or verify.",
+					);
+				const allowed = new Set<string>(CI_SECRET_STORE_OPTIONS);
+				const unsupported = Object.entries(values).find(
+					([key, value]) => value !== undefined && !allowed.has(key),
+				);
+				if (unsupported)
+					return usage(
+						`--${unsupported[0]} does not apply to hobo ci secret-store.`,
+					);
+				const ownerCredentials = deps.ownerCredentials?.(flags.cwd);
+				const ownerInfisicalSession = deps.ownerInfisicalSessionFor?.(
+					flags.cwd,
+				);
+				return runCiSecretStore({
+					subcommand: positionals[1] ?? "",
+					cwd: flags.cwd,
+					values,
+					env: deps.env ?? process.env,
+					...(ownerCredentials !== undefined
+						? { credentials: ownerCredentials }
+						: undefined),
+					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(ownerInfisicalSession !== undefined
+						? { ownerInfisicalSession }
+						: undefined),
+					...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
+					...(deps.credentialFetch !== undefined
+						? { credentialFetch: deps.credentialFetch }
+						: undefined),
+					...(deps.runtime !== undefined
+						? { runtime: deps.runtime }
+						: undefined),
+					interactive:
+						(deps.interactive ??
+							Boolean(process.stdin.isTTY && process.stderr.isTTY)) &&
+						!flags.json,
+					prompt: deps.prompt ?? promptOnTerminal,
+					...(deps.now !== undefined ? { now: deps.now } : undefined),
+				});
+			}
+			for (const key of SECRET_STORE_ONLY_OPTIONS) {
+				if (values[key] !== undefined)
+					return usage(`--${key} only applies to hobo ci secret-store.`);
+			}
+			{
+				const misplaced = CI_DEPLOY_ONLY_OPTIONS.find(
+					(key) => values[key] !== undefined,
+				);
+				if (misplaced)
+					return usage(`--${misplaced} only applies to hobo ci deploy.`);
+			}
+			if (command === "app") {
+				if (
+					positionals.length !== 2 ||
+					(positionals[1] !== "create" && positionals[1] !== "deposit")
+				)
+					return usage("Use hobo ci app create (or deposit, in the workflow).");
+				if (positionals[1] === "deposit")
+					return runCiAppDeposit({
+						cwd: flags.cwd,
+						...bindingStoreFor(deps.ownerEntries, flags.cwd),
+						relay:
+							values.relay === undefined ? undefined : String(values.relay),
+						ownerId:
+							values["owner-id"] === undefined
+								? undefined
+								: String(values["owner-id"]),
+						env: deps.env ?? process.env,
+						emitProgress,
+						...((deps.credentialFetch ?? deps.fetch) !== undefined
+							? { fetch: deps.credentialFetch ?? deps.fetch }
+							: undefined),
+						sleep: deps.sleep,
+					});
+				const allowed = new Set([
+					"relay",
+					"owner-id",
+					"name",
+					"yes",
+					"non-interactive",
+					"via-workflow",
+					"hand-off",
+					"receiver",
+				]);
+				const unsupported = Object.entries(values).find(
+					([key, value]) => value !== undefined && !allowed.has(key),
+				);
+				if (unsupported)
+					return usage(
+						`--${unsupported[0]} does not apply to hobo ci app create.`,
+					);
+				const interactive =
+					(deps.interactive ??
+						Boolean(process.stdin.isTTY && process.stderr.isTTY)) &&
+					!flags.json &&
+					!values["non-interactive"];
+				// The owner's outbound-only tunnel: --receiver, else the
+				// non-secret HOBO_REDIRECT_RECEIVER; none means the hand-off.
+				// Both, and the hand-off mode, are parsed here, at the boundary.
+				let receiver: RedirectReceiver | undefined;
+				let handOffMode: AppHandOffMode;
+				try {
+					handOffMode = parseAppHandOffMode(
+						"HOBO_APP_HANDOFF",
+						(deps.env ?? process.env).HOBO_APP_HANDOFF,
+					);
+					receiver = redirectReceiverFrom({
+						...withoutSecretEnv(deps.env ?? process.env),
+						...(values.receiver !== undefined
+							? { [REDIRECT_RECEIVER_SETTING]: String(values.receiver) }
+							: undefined),
+					});
+				} catch (error) {
+					return usage(
+						error instanceof Error ? error.message : "Unknown receiver.",
+					);
+				}
+				if (
+					(values["hand-off"] === true || receiver !== undefined) &&
+					(flags.json || flags.quiet)
+				)
+					return usage(
+						"The App hand-off needs progress output. Omit --json and -q, then retry.",
+					);
+				return runCiAppCreate({
+					relay: values.relay === undefined ? undefined : String(values.relay),
+					ownerId:
+						values["owner-id"] === undefined
+							? undefined
+							: String(values["owner-id"]),
+					name: values.name === undefined ? undefined : String(values.name),
+					replace: values.yes === true,
+					viaWorkflow: values["via-workflow"] === true,
+					handOff: values["hand-off"] === true,
+					handOffMode,
+					receiver,
+					// Every request of this run goes through the proxy the
+					// environment requires, read once up front.
+					tunnelProbe:
+						deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
+					interactive,
+					env: deps.env ?? process.env,
+					emitProgress,
+					fetch: deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
+					openBrowser: deps.openBrowser,
+					prompt: deps.prompt ?? promptOnTerminal,
+					sleep: deps.sleep,
+				});
+			}
+			for (const key of ["owner-id", "name"] as const) {
+				if (values[key] !== undefined)
+					return usage(`--${key} only applies to hobo ci app create.`);
+			}
+			if (command === "github") {
+				if (
+					positionals.length !== 2 ||
+					!["import-key", "key-status"].includes(positionals[1] ?? "")
+				)
+					return usage(
+						"Use hobo ci github import-key or hobo ci github key-status.",
+					);
+				const allowed =
+					positionals[1] === "import-key"
+						? new Set(["home", "app-id", "key-file", "webhook-secret-file"])
+						: new Set(["home"]);
+				const unsupported = Object.entries(values).find(
+					([key, value]) => value !== undefined && !allowed.has(key),
+				);
+				if (unsupported)
+					return usage(
+						`--${unsupported[0]} does not apply to hobo ci github ${positionals[1]}.`,
+					);
+				const env = deps.env ?? process.env;
+				const home = resolve(flags.cwd, values.home ?? defaultHoboHome(env));
+				try {
+					if (positionals[1] === "key-status") {
+						const stored = await storedGithubKey(home);
+						return stored
+							? {
+									message: `Self-hosted GitHub App ${stored.appId} has a stored key. Restart hobo ci serve after changing keys.`,
+									data: { appId: stored.appId, configured: true },
+								}
+							: {
+									message:
+										"No self-hosted GitHub App key is stored in this HoBo home.",
+									data: { configured: false },
+								};
+					}
+					if (
+						!values["app-id"] ||
+						!values["key-file"] ||
+						!values["webhook-secret-file"]
+					)
+						return usage(
+							"Import requires --app-id, --key-file, and --webhook-secret-file; supply file paths, never secret values.",
+						);
+					await importGithubKey({
+						home,
+						appId: String(values["app-id"]),
+						keyFile: resolve(flags.cwd, String(values["key-file"])),
+						webhookSecretFile: resolve(
+							flags.cwd,
+							String(values["webhook-secret-file"]),
+						),
+						fetch: deps.fetch,
+					});
+					return {
+						message:
+							"GitHub App key verified and saved for the self-hosted relay. Restart hobo ci serve; retain the previous GitHub key until all relay and worker processes have restarted.",
+					};
+				} catch {
+					return {
+						ok: false,
+						code: "HOBO_CI_GITHUB_KEY_ERROR",
+						message:
+							"Could not verify or store the GitHub App key. Check the App ID, credential files, GitHub access, and that HoBo home is private and outside the repository.",
+					};
+				}
+			}
+			for (const key of [
+				"app-id",
+				"key-file",
+				"webhook-secret-file",
+			] as const) {
+				if (values[key] !== undefined)
+					return usage(`--${key} only applies to hobo ci github import-key.`);
+			}
 			if (command === "serve") {
 				if (positionals.length !== 1)
 					return usage("hobo ci serve takes no positional arguments.");
 				const env = deps.env ?? process.env;
-				const gitEnv = { ...env };
-				delete gitEnv.HOBO_CI_ACCOUNT_TOKEN;
-				delete gitEnv.HOBO_CI_ACCOUNT_TOKEN_FILE;
 				const git =
 					deps.git ??
 					(async (gitArgs: readonly string[], cwd: string) => {
@@ -307,7 +1012,7 @@ export function createCiCommand(
 							cwd,
 							timeout: 10000,
 							maxBuffer: 65536,
-							env: gitEnv,
+							env,
 						});
 						return result.stdout.trim();
 					});
@@ -341,7 +1046,7 @@ export function createCiCommand(
 			if (command === "connect" && positionals.length >= 2) {
 				if (positionals.length !== 2)
 					return usage(
-						"hobo ci connect takes one provider: blacksmith, depot, jog or boat.",
+						"hobo ci connect takes one provider: github, blacksmith, depot, jog or boat.",
 					);
 				const allowed = new Set([...integrationKeys, "config"]);
 				const ignored = Object.entries(values).find(
@@ -390,7 +1095,6 @@ export function createCiCommand(
 				"relay",
 				"repo",
 				"remote",
-				"token-file",
 				"home",
 				"yes",
 				"non-interactive",
@@ -408,7 +1112,7 @@ export function createCiCommand(
 					"installation-id",
 					"accept-all-matching-jobs",
 				];
-				if (command !== "status") setupOnly.push("relay", "token-file");
+				if (command !== "status") setupOnly.push("relay");
 				const ignored = Object.entries(values).find(
 					([key, value]) => setupOnly.includes(key) && value !== undefined,
 				);
@@ -430,14 +1134,16 @@ export function createCiCommand(
 					"--installation-id must be a positive, safe integer GitHub App installation ID.",
 				);
 			const env = deps.env ?? process.env;
-			const gitEnv = { ...env };
-			delete gitEnv.HOBO_CI_ACCOUNT_TOKEN;
-			delete gitEnv.HOBO_CI_ACCOUNT_TOKEN_FILE;
+			const fleetStatus = deps.fleetStatus ?? defaultFleetStatus(env);
 			const interactive =
 				(deps.interactive ??
 					Boolean(process.stdin.isTTY && process.stderr.isTTY)) &&
 				!flags.json &&
 				!values["non-interactive"];
+			if (githubConnect && (!interactive || flags.quiet))
+				return usage(
+					"GitHub setup requires an interactive terminal and visible progress. Run hobo ci connect github without --json, --quiet or --non-interactive.",
+				);
 			const ask =
 				deps.prompt ??
 				(async (question: string) => {
@@ -458,7 +1164,7 @@ export function createCiCommand(
 						cwd,
 						timeout: 10000,
 						maxBuffer: 65536,
-						env: gitEnv,
+						env,
 					});
 					return result.stdout.trim();
 				});
@@ -538,6 +1244,8 @@ export function createCiCommand(
 						args: positionals.slice(1),
 						options: runOptions,
 						env,
+						credentials: deps.ownerCredentials?.(flags.cwd),
+						fetch: deps.fetch ?? fetch,
 						emitProgress,
 					});
 				const link =
@@ -572,31 +1280,29 @@ export function createCiCommand(
 				if (!relay && interactive && setup)
 					relay = (await ask("HoBo CI relay HTTPS origin: ")).trim();
 				if (!relay)
-					return usage(
-						"Select your CI relay with --relay, HOBO_CI_RELAY_URL, or .hobo/ci.json (see hobo ci --help).",
+					return (
+						(command === "status"
+							? await offlineStatus(fleetStatus, "No CI relay is selected.")
+							: undefined) ??
+						usage(
+							"Select your CI relay with --relay, HOBO_CI_RELAY_URL, or .hobo/ci.json (see hobo ci --help).",
+						)
 					);
 				const origin = allowInsecureLoopback
 					? relayOriginFromProject(relay, true)
 					: trustedOrigin(relay);
-				const tokenFile =
-					values["token-file"] ?? env.HOBO_CI_ACCOUNT_TOKEN_FILE;
-				if (tokenFile && env.HOBO_CI_ACCOUNT_TOKEN)
-					return usage(
-						"Choose one CI credential source: a token file or HOBO_CI_ACCOUNT_TOKEN.",
+				const credential = await ciAccountToken(
+					deps.ownerCredentials?.(flags.cwd),
+				);
+				if (credential === undefined)
+					return (
+						(command === "status"
+							? await offlineStatus(
+									fleetStatus,
+									"No CI account credential resolved from the owner's store session, so the relay was not asked.",
+								)
+							: undefined) ?? ciAccountCredentialUnavailable()
 					);
-				if (!tokenFile && !env.HOBO_CI_ACCOUNT_TOKEN)
-					return {
-						ok: false,
-						status: "authentication-required",
-						code: "HOBO_CI_AUTH_REQUIRED",
-						message:
-							"Set HOBO_CI_ACCOUNT_TOKEN or HOBO_CI_ACCOUNT_TOKEN_FILE to your relay account credential. Human hobo login sessions are separate from CI account credentials.",
-					};
-				// Pin authority for the invocation. A mounted token file may rotate
-				// between policy read and write; it must not silently select another account.
-				const credential = tokenFile
-					? (await boundedText(resolve(flags.cwd, tokenFile), 1024)).trimEnd()
-					: (env.HOBO_CI_ACCOUNT_TOKEN ?? "");
 				const clientOptions: Parameters<typeof createCiRelayClient>[0] = {
 					origin,
 					allowInsecureLoopback,
@@ -604,7 +1310,38 @@ export function createCiCommand(
 				};
 				if (deps.fetch) clientOptions.fetch = deps.fetch;
 				const client = createCiRelayClient(clientOptions);
-				const state = await client.getPolicy();
+				if (githubConnect) {
+					const result = await runGithubCeremony({
+						origin,
+						credential,
+						client,
+						prompt: ask,
+						emitProgress,
+						fetch: deps.fetch,
+						openBrowser: deps.openBrowser,
+						sleep: deps.sleep,
+						now: deps.now,
+					});
+					if (!result.ok) return result;
+				}
+				let state: Awaited<ReturnType<typeof client.getPolicy>>;
+				try {
+					state = await client.getPolicy();
+				} catch (error) {
+					// The relay could not be reached at all (status 0): offline,
+					// `status` still says what this machine knows of itself.
+					const offline =
+						command === "status" &&
+						error instanceof CiRelayClientError &&
+						error.status === 0
+							? await offlineStatus(
+									fleetStatus,
+									"The CI relay could not be reached.",
+								)
+							: undefined;
+					if (offline) return offline;
+					throw error;
+				}
 				if (
 					!state.account?.id ||
 					!/^[A-Za-z0-9_-]{1,80}$/.test(state.account.id)
@@ -627,23 +1364,29 @@ export function createCiCommand(
 					(connection) =>
 						connection.repository.toLowerCase() === repository.toLowerCase(),
 				);
-				if (command === "status")
-					return {
-						message: existing
-							? `CI connected for ${repository} at ${origin}.`
-							: `CI is not connected for ${repository}. Run hobo ci enable.`,
-						data: {
-							repository,
-							relayOrigin: origin,
-							accountId: state.account.id,
-							connected: Boolean(existing),
-							revision: state.revision,
-							isolated: existing?.isolatedOnly ?? false,
-							installationId: existing?.installationId,
-							environment: selectedEnvironment,
-							jobAdmission,
-						},
+				if (command === "status") {
+					const fleet = await fleetSection(fleetStatus);
+					const connection = existing
+						? `CI connected for ${repository} at ${origin}.`
+						: `CI is not connected for ${repository}. Run hobo ci enable.`;
+					const status = {
+						repository,
+						relayOrigin: origin,
+						accountId: state.account.id,
+						connected: Boolean(existing),
+						revision: state.revision,
+						isolated: existing?.isolatedOnly ?? false,
+						installationId: existing?.installationId,
+						environment: selectedEnvironment,
+						jobAdmission,
 					};
+					return fleet
+						? {
+								message: `${connection}\n${fleet.message}`,
+								data: { ...status, fleet: fleet.data },
+							}
+						: { message: connection, data: status };
+				}
 				if (existing) {
 					if (
 						!existing.isolatedOnly ||

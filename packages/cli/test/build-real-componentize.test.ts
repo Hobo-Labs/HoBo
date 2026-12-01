@@ -67,8 +67,11 @@ const fakeReal: RealComponentize = {
 	},
 };
 
+const runnerComponentizeReal = process.env.HOBO_COMPONENTIZE_REAL;
 afterEach(() => {
-	delete process.env.HOBO_COMPONENTIZE_REAL;
+	if (runnerComponentizeReal === undefined)
+		delete process.env.HOBO_COMPONENTIZE_REAL;
+	else process.env.HOBO_COMPONENTIZE_REAL = runnerComponentizeReal;
 });
 
 describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
@@ -87,7 +90,6 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 			await expect(failure).rejects.toMatchObject({
 				code: "HOBO_BUILD_COMPONENTIZE_TOOLCHAIN",
 			});
-			// Fail-closed: no manifest, no silent synthetic fallback.
 			await expect(
 				access(join(projectRoot, BUILD_MANIFEST_PATH)),
 			).rejects.toMatchObject({ code: "ENOENT" });
@@ -116,6 +118,7 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 	});
 
 	it("permits the contract floor only for explicitly selected library fixtures", async () => {
+		delete process.env.HOBO_COMPONENTIZE_REAL;
 		await withSeededProject(async (projectRoot) => {
 			const result = await runBuild({
 				requireRealComponentize: false,

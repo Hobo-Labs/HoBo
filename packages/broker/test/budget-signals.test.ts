@@ -81,6 +81,86 @@ test("facts for other tenants are not folded into a scoped policy", () => {
 	assert.equal(signals.length, 0);
 });
 
+test("versioned budget identity separates budgets, periods and cap revisions with explicit reset facts", () => {
+	const identity = {
+		tenantId: "tenant-a",
+		budgetId: "hosting",
+		periodId: "2026-10",
+		policyRevision: "r1",
+	};
+	const scopedPolicy = { budgetUsd: 100, identity };
+	const facts = [
+		{
+			type: METER_USAGE_RECORDED_EVENT,
+			data: {
+				tenantId: "tenant-a",
+				budgetId: "hosting",
+				periodId: "2026-10",
+				costUsd: 75,
+			},
+		},
+	];
+	const first = foldBudgetSignals(facts, scopedPolicy);
+	assert.equal(first.signals[0]?.type, BUDGET_EVENTS.StateReset);
+	assert.equal(first.state.netSpentUsd, 75);
+	assert.equal(
+		foldBudgetSignals([...facts, ...first.signals], scopedPolicy).signals
+			.length,
+		0,
+	);
+	const revised = foldBudgetSignals([...facts, ...first.signals], {
+		budgetUsd: 50,
+		identity: { ...identity, policyRevision: "r2" },
+	});
+	assert.deepEqual(
+		revised.signals.map((signal) => signal.type),
+		[BUDGET_EVENTS.StateReset, BUDGET_EVENTS.ThresholdCrossed],
+	);
+	assert.notEqual(
+		revised.signals[0]?.data.signalKey,
+		first.signals[0]?.data.signalKey,
+	);
+	assert.throws(
+		() =>
+			foldBudgetSignals([...facts, ...first.signals], {
+				budgetUsd: 50,
+				identity,
+			}),
+		/without a policy revision/,
+	);
+	const nextPeriod = foldBudgetSignals([...facts, ...first.signals], {
+		budgetUsd: 100,
+		identity: { ...identity, periodId: "2026-11" },
+	});
+	assert.equal(nextPeriod.state.netSpentUsd, 0);
+	assert.equal(nextPeriod.signals[0]?.type, BUDGET_EVENTS.StateReset);
+	const anotherBudget = foldBudgetSignals(facts, {
+		budgetUsd: 100,
+		identity: { ...identity, budgetId: "storage" },
+	});
+	assert.equal(anotherBudget.state.netSpentUsd, 0);
+	assert.notEqual(
+		anotherBudget.signals[0]?.data.signalKey,
+		first.signals[0]?.data.signalKey,
+	);
+});
+
+test("zero is an explicitly exhausted versioned budget and duplicate thresholds are invalid", () => {
+	const identity = {
+		tenantId: "tenant-a",
+		budgetId: "hosting",
+		periodId: "2026-10",
+		policyRevision: "r1",
+	};
+	const zero = foldBudgetSignals([], { budgetUsd: 0, identity });
+	assert.equal(zero.state.crossed["1"], true);
+	assert.equal(zero.signals[0]?.data.crossed, true);
+	assert.throws(
+		() => foldBudgetSignals([], { budgetUsd: 100, thresholds: [1, 1] }),
+		/thresholds/,
+	);
+});
+
 test("milestone: replaying the journal twice emits each threshold signal exactly once and matches golden state", async () => {
 	const journal = new SqliteJournal(createMemoryNodeSqliteDriver(), {
 		clock: { now: () => "2026-08-03T00:00:00.000Z" },
@@ -98,10 +178,8 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 	);
 
 	async function runPipelineOnce() {
-		const events: { type: string; data?: unknown }[] = [];
-		for await (const positioned of journal.readAll()) {
-			events.push({ type: positioned.event.type, data: positioned.event.data });
-		}
+		const events: { type: string; data?: unknown; meta?: unknown }[] = [];
+		for await (const event of journal.read(stream)) events.push(event);
 		const fold = foldBudgetSignals(events, POLICY);
 		const inputs = budgetSignalEventInputs(fold.signals);
 		let appended = 0;
@@ -117,8 +195,6 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 		return { fold, appended };
 	}
 
-	// usage 50 -> 95 (cross 0.8) -> credit to 75 (recover 0.8) -> 105
-	// (re-cross 0.8, cross 1.0): four distinct signal identities.
 	const first = await runPipelineOnce();
 	assert.deepEqual(
 		first.fold.signals.map((signal) => [
@@ -135,13 +211,10 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 	);
 	assert.equal(first.appended, 4);
 
-	// Second replay of the same journal: recorded signals are seen, nothing
-	// new is emitted or appended.
 	const second = await runPipelineOnce();
 	assert.equal(second.fold.signals.length, 0);
 	assert.equal(second.appended, 0);
 
-	// Golden materialized budget state after replay.
 	assert.deepEqual(second.fold.state, {
 		tenantId: "tenant-a",
 		budgetUsd: 100,
@@ -152,8 +225,6 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 		crossed: { "0.8": true, "1": true },
 	});
 
-	// Even a blind re-append of the first fold's signals is journal-deduped
-	// via meta.idempotencyKey.
 	const revision = journal.getStreamHead(stream)?.revision ?? 0;
 	const blind = await journal.append(
 		stream,

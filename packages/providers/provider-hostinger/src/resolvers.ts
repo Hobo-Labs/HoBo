@@ -69,6 +69,11 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
+import {
+	createProviderRedactor,
+	LONG_TOKEN_RUN_PROFILE,
+	type ProviderRedactionProfile,
+} from "@hobo/provider-redaction";
 
 import {
 	isJsonArray,
@@ -182,8 +187,18 @@ const CREDENTIAL_REF_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^\s@]+$/u;
  */
 const RAW_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{32,}$/u;
 
-/** Anything long and token-shaped is scrubbed out of provider error text. */
-const TOKEN_PATTERN = /[A-Za-z0-9_-]{20,}/gu;
+/**
+ * Anything long and token-shaped is scrubbed out of provider error text, on top
+ * of the shared shapes (`@hobo/provider-redaction`): a private key, a
+ * bearer token, a JWT, connection strings, URL credentials, and secret-named
+ * keys short enough to slip under the length rule. The length rule is searched
+ * last, so it cannot split a JWT or a key the shared shapes redact whole.
+ */
+/** The provider's own patterns, on top of the shared ones. */
+export const HOSTINGER_REDACTION_PROFILE: ProviderRedactionProfile =
+	LONG_TOKEN_RUN_PROFILE;
+
+const redactTokenText = createProviderRedactor(HOSTINGER_REDACTION_PROFILE);
 
 /**
  * Property names that carry a secret rather than a reference to one. A request
@@ -203,8 +218,7 @@ const INLINE_SECRET_KEYS = Object.freeze([
  * carried hostnames and token fragments before.
  */
 export function redactHostingerText(text: string, limit = 400): string {
-	const scrubbed = text.replace(TOKEN_PATTERN, "[redacted]");
-	return scrubbed.length > limit ? `${scrubbed.slice(0, limit)}…` : scrubbed;
+	return redactTokenText(text, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +395,26 @@ function expectList(
 			`${label}: Hostinger returned neither an array nor a {data: [...]} envelope, so the collection cannot be searched and a mutation would risk acting on the wrong resource`,
 		);
 	}
+	if (items.some((item) => !isJsonObject(item)))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`${label}: an incomplete collection record cannot establish absence`,
+		);
+	if (isJsonObject(parsed)) {
+		const links = nestedRecord(parsed, "links"),
+			meta = nestedRecord(parsed, "meta");
+		const next = optionalString(links, "next"),
+			current = optionalInteger(meta, "current_page"),
+			last = optionalInteger(meta, "last_page");
+		if (
+			next !== undefined ||
+			(current !== undefined && last !== undefined && current < last)
+		)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				`${label}: a partial listing cannot establish absence or uniqueness; use the pinned physical identity`,
+			);
+	}
 	return items.filter(isJsonObject);
 }
 
@@ -469,7 +503,7 @@ async function resolveToken(
 	if (ref.trim().length === 0) {
 		throw new ResolverError(
 			"RESOLVER_CREDENTIAL_MISSING",
-			'hostinger resolver: credentialRef is empty. Supply a locator such as "env://HOSTINGER_API_TOKEN" or "secret://camp/hostinger-token" and register it with the host credential resolver; the resolver never accepts inline credential material',
+			'hostinger resolver: credentialRef is empty. Supply a locator such as "owner://HOSTINGER_API_TOKEN" or "secret://camp/hostinger-token" and register it with the host credential resolver; the resolver never accepts inline credential material',
 		);
 	}
 	const trimmed = ref.trim();
@@ -482,7 +516,7 @@ async function resolveToken(
 	if (!CREDENTIAL_REF_PATTERN.test(trimmed)) {
 		throw new ResolverError(
 			"RESOLVER_CREDENTIAL_NOT_A_REF",
-			`hostinger resolver: credentialRef ${JSON.stringify(redactHostingerText(trimmed, 60))} is not a locator. Expected "<scheme>://<path>", for example "env://HOSTINGER_API_TOKEN"`,
+			`hostinger resolver: credentialRef ${JSON.stringify(redactHostingerText(trimmed, 60))} is not a locator. Expected "<scheme>://<path>", for example "owner://HOSTINGER_API_TOKEN"`,
 		);
 	}
 	let material: string;
@@ -550,6 +584,8 @@ function vpsOutputs(record: JsonObject): JsonObject {
 		"name",
 	);
 	return {
+		ready: state === "running",
+		operationConfirmed: state === "running",
 		...(hostname !== undefined ? { hostname } : undefined),
 		...(state !== undefined ? { state } : undefined),
 		...(ipv4 !== undefined ? { ipv4 } : undefined),
@@ -590,6 +626,8 @@ function vpsDiagnostics(
 async function findVpsByHostname(
 	context: HostingerResolverContext,
 ): Promise<JsonObject | undefined> {
+	if (context.knownPhysicalId !== undefined)
+		return readVpsById(context, context.knownPhysicalId);
 	const label = `hostinger list virtual machines for ${context.name}`;
 	const machines = expectList(
 		await send(context, { method: "GET", path: VIRTUAL_MACHINES }),
@@ -620,7 +658,13 @@ async function readVpsById(
 	if (isNotFound(response)) return undefined;
 	const record = expectRecord(response, label);
 	// Hostinger wraps some single-resource reads in `{data: {...}}`.
-	return isJsonObject(record.data) ? record.data : record;
+	const resource = isJsonObject(record.data) ? record.data : record;
+	if (identityOf(resource, label) !== id)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`${label}: physical identity differs from the pinned resource`,
+		);
+	return resource;
 }
 
 /**
@@ -785,6 +829,7 @@ function zoneOutputs(
 	records: readonly JsonObject[],
 ): JsonObject {
 	return {
+		ready: true,
 		domain: context.name,
 		recordCount: records.length,
 		recordTypes: [
@@ -930,6 +975,7 @@ function websiteOutputs(observed: JsonObject): JsonObject {
 	const root = optionalString(observed, "root_directory");
 	const orderId = optionalInteger(observed, "order_id");
 	return {
+		ready: observed.is_enabled === true,
 		domain: optionalString(observed, "domain") ?? "",
 		url: `https://${optionalString(observed, "domain") ?? ""}`,
 		...(username === undefined ? undefined : { hostingAccount: username }),
@@ -1118,6 +1164,7 @@ function databaseOutputs(observed: JsonObject): JsonObject {
 	const user = optionalString(observed, "user");
 	const domain = optionalString(observed, "domain");
 	return {
+		ready: host !== undefined,
 		databaseName: optionalString(observed, "name") ?? "",
 		...(user === undefined ? undefined : { databaseUser: user }),
 		...(host === undefined ? undefined : { host }),
@@ -1285,6 +1332,24 @@ function createResolver(
 			);
 		}
 		const token = await resolveToken(request, options.resolveCredential);
+		const physicalId = knownPhysicalId(request);
+		if (
+			physicalId !== undefined &&
+			spec.productId !== HOSTINGER_VPS_PRODUCT_ID
+		) {
+			const desired = parseJsonObject(JSON.stringify(request.desired));
+			const address =
+				spec.productId === HOSTINGER_WEB_HOSTING_PRODUCT_ID ||
+				spec.productId === HOSTINGER_STATIC_SITE_PRODUCT_ID
+					? (optionalString(desired, "domain") ??
+						resourceName(request, spec.productId))
+					: resourceName(request, spec.productId);
+			if (address !== physicalId)
+				throw new ResolverError(
+					"RESOLVER_PRODUCT_UNSUPPORTED",
+					"the pinned physical resource identity differs from the requested address",
+				);
+		}
 		return {
 			request,
 			transport,
@@ -1303,15 +1368,68 @@ function createResolver(
 		providerId: HOSTINGER_PROVIDER_TARGET,
 		productId: spec.productId,
 		async reconcile(request, transport) {
-			return spec.reconcile(await contextFor(request, transport));
+			const context = await contextFor(request, transport);
+			if (context.knownPhysicalId !== undefined) {
+				const observed = await spec.read(context);
+				assertPinnedIdentity(context, observed);
+				if (!observed)
+					throw new ResolverError(
+						"RESOLVER_PROVIDER_REJECTED",
+						"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
+					);
+			}
+			const result = await spec.reconcile(context);
+			assertPinnedIdentity(context, result);
+			return lifecycleOutcome(
+				result,
+				result.action === "noop" || result.action === "adopt",
+			);
 		},
 		async read(request, transport) {
-			return spec.read(await contextFor(request, transport));
+			const context = await contextFor(request, transport);
+			const result = await spec.read(context);
+			assertPinnedIdentity(context, result);
+			return result === undefined ? undefined : lifecycleOutcome(result, true);
 		},
 		async delete(request, transport) {
-			await spec.remove(await contextFor(request, transport));
+			const context = await contextFor(request, transport);
+			if (context.knownPhysicalId !== undefined) {
+				const observed = await spec.read(context);
+				assertPinnedIdentity(context, observed);
+				if (!observed) return;
+			}
+			await spec.remove(context);
 		},
 	};
+}
+
+function assertPinnedIdentity(
+	context: HostingerResolverContext,
+	result: ResolveOutcome | undefined,
+): void {
+	if (
+		result &&
+		context.knownPhysicalId !== undefined &&
+		result.physicalId !== context.knownPhysicalId
+	)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider observation differs from the pinned physical resource identity",
+		);
+}
+
+function lifecycleOutcome(
+	result: ResolveOutcome,
+	observed: boolean,
+): ResolveOutcome {
+	const ready =
+		result.outputs.ready === true && result.diagnostics.length === 0;
+	return outcome(
+		result.action,
+		result.physicalId,
+		{ ...result.outputs, ready, operationConfirmed: observed && ready },
+		result.diagnostics,
+	);
 }
 
 /**

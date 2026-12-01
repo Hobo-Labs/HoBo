@@ -1,6 +1,3 @@
-// CUE constraints for every protobuf type in traffic_cutover.proto, so the
-// architecture guard can confirm the cutover saga data shapes are bounded at
-// parse time. Promoted from the domain-cutover-saga-contract draft proof.
 
 package stations
 
@@ -17,8 +14,10 @@ package stations
 
 #CutoverPreconditionRecord: {
 	validation:         #CutoverValidation
-	ttl:                #CutoverTtlPrecondition
+	ttl?:               #CutoverTtlPrecondition
+	mechanism?: "weighted" | "dns"
 	incumbent_plan_id?: string
+	incumbent_plan_json?: string
 }
 
 #CutoverReason: {

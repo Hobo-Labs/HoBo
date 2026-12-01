@@ -32,6 +32,7 @@ const TOPOLOGY: RoutingTopology = {
 	service: "checkout",
 	tenantId,
 	stationId: "station:prod",
+	costRouting: "stateless",
 	backends: [
 		{
 			id: "backend:vercel",
@@ -67,6 +68,14 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 	const port = createSimpleTrafficRouting();
 	const facts: { type: string }[] = [];
 	const loop = createRoutingControlLoop({
+		ledgerView: () => ({
+			view: "CreditLedgerView" as const,
+			seq: 0,
+			accounts: [],
+		}),
+		persistState: async () => {},
+		beforeApply: async () => {},
+		healthGate: () => true,
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
@@ -103,8 +112,6 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 
 test("milestone: two rapid signals produce exactly one swap — the second is held by cooldown, and applies after it expires", async () => {
 	const port = createSimpleTrafficRouting();
-	// Ledger list-unit-costs override the static cost model, so flipping the
-	// ledger makes the loop want to swap back immediately.
 	let accounts = [
 		accountFor("backend:vercel", 0.05),
 		accountFor("backend:lakebed", 0.01),
@@ -112,6 +119,9 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		persistState: async () => {},
+		beforeApply: async () => {},
+		healthGate: () => true,
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
@@ -131,8 +141,6 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	assert.equal(first.action, "reapplied");
 	assert.equal(loop.incumbent(), "backend:lakebed");
 
-	// Prices flip 5 seconds later: the loop wants vercel back, but cooldown
-	// holds it — exactly one applied swap so far.
 	accounts = [
 		accountFor("backend:vercel", 0.01),
 		accountFor("backend:lakebed", 0.05),
@@ -144,7 +152,6 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	assert.equal(loop.incumbent(), "backend:lakebed");
 	assert.equal(loop.revision(), 1);
 
-	// After the cooldown window the same pressure applies cleanly.
 	nowIso = "2026-08-03T00:02:00.000Z";
 	const third = await loop.handleSignal(budgetSignal(3));
 	assert.equal(third.action, "reapplied");
@@ -155,6 +162,14 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 test("milestone: an unhealthy-backend observation refuses the replan with availability-unsatisfied", async () => {
 	const port = createSimpleTrafficRouting();
 	const loop = createRoutingControlLoop({
+		ledgerView: () => ({
+			view: "CreditLedgerView" as const,
+			seq: 0,
+			accounts: [],
+		}),
+		persistState: async () => {},
+		beforeApply: async () => {},
+		healthGate: () => true,
 		topology: TOPOLOGY,
 		availability: parseMinAvailabilitySpec({ minHealthyBackends: 2 }),
 		policyDecision: policyDecision(),
@@ -195,6 +210,14 @@ test("policy deny fails the loop closed before any apply", async () => {
 		},
 	};
 	const loop = createRoutingControlLoop({
+		ledgerView: () => ({
+			view: "CreditLedgerView" as const,
+			seq: 0,
+			accounts: [],
+		}),
+		persistState: async () => {},
+		beforeApply: async () => {},
+		healthGate: () => true,
 		topology: TOPOLOGY,
 		policyDecision: policyDecision("deny"),
 		costModel: COST_MODEL,
@@ -220,6 +243,9 @@ test("flip limit holds a swap even after cooldown has expired", async () => {
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		persistState: async () => {},
+		beforeApply: async () => {},
+		healthGate: () => true,
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
