@@ -182,6 +182,7 @@ export type SeenJob = Readonly<{
 	labels: readonly string[];
 	createdAtMs: number;
 	startedAtMs?: number;
+	finished?: true;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -276,6 +277,16 @@ export function labelLoad(
  * limit are already waiting. The last is what a wait alone misses: a queue that was just
  * emptied and refilled is full long before its oldest job is old.
  */
+export function runningJobs(jobs: readonly SeenJob[], label: string): number {
+	return jobs.filter(
+		(job) =>
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label &&
+			job.startedAtMs !== undefined &&
+			job.finished !== true,
+	).length;
+}
+
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
 	return (
 		load.oldestWaitSeconds >= limits.maxWaitSeconds ||
@@ -572,7 +583,11 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		const startedAtMs = Date.parse(asText(job.started_at) ?? "");
 		// A job that was skipped or cancelled before it ran never had a runner.
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
-		return [{ runId, labels, createdAtMs, startedAtMs }];
+		return [
+			asText(job.status) === "completed"
+				? { runId, labels, createdAtMs, startedAtMs, finished: true }
+				: { runId, labels, createdAtMs, startedAtMs },
+		];
 	});
 }
 
@@ -1269,14 +1284,32 @@ export async function selfHostedLadder(input: {
 			labelLoad(jobs ?? [], label, nowMs, RECENT_PICKUP_SECONDS),
 			ladderLimits,
 		);
-	const freeOnDemandSlots = (candidate: ExternalCandidate) => {
-		const slots = candidate.onDemandRunners;
-		if (!input.admitOnDemand || slots === undefined || jobs === undefined)
-			return 0;
-		const load = labelLoad(jobs, candidate.label, nowMs);
+	const freeOnDemandSlots = (slots: number, label: string) => {
+		if (jobs === undefined) return 0;
+		const load = labelLoad(jobs, label, nowMs);
+		const held = load.queued + runningJobs(jobs, label);
 		return refusingJobs(load, { ...input.limits, maxQueued: slots })
 			? 0
-			: slots - load.queued;
+			: Math.max(0, slots - held);
+	};
+	const externalIdle = (
+		candidate: ExternalCandidate,
+		onPage: number,
+	): Pick<ExternalCapacity, "idleRunners" | "onDemand"> => {
+		const slots = candidate.onDemandRunners;
+		const taking = takingLabel(candidate.label);
+		if (slots === undefined)
+			return {
+				idleRunners: onPage > 0 ? onPage : Number(taking),
+				onDemand: false,
+			};
+		const free = freeOnDemandSlots(slots, candidate.label);
+		if (onPage > 0)
+			return { idleRunners: Math.min(onPage, free), onDemand: false };
+		return {
+			idleRunners: taking || input.admitOnDemand === true ? free : 0,
+			onDemand: true,
+		};
 	};
 	if (input.fleetLabel) {
 		const fleet = input.fleetLabel;
@@ -1304,10 +1337,7 @@ export async function selfHostedLadder(input: {
 		const onPage = idleRunnerCount(
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
-		const verifiedIdle =
-			onPage > 0 ? onPage : takingLabel(candidate.label) ? 1 : 0;
-		const onDemand = verifiedIdle === 0;
-		const idleRunners = onDemand ? freeOnDemandSlots(candidate) : verifiedIdle;
+		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
 		if (idleRunners === 0) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
@@ -1344,7 +1374,7 @@ export async function selfHostedLadder(input: {
 	return {
 		tier: best.candidate.tier,
 		runner: best.candidate.label,
-		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.idleRunners} ${best.onDemand ? "on-demand runner slot(s) free with no job waiting past the limit" : "idle runner(s)"} and ${credit}`,
+		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.onDemand ? `${best.idleRunners} of ${best.candidate.onDemandRunners} on-demand runner slot(s) not held by a waiting or running job` : `${best.idleRunners} idle runner(s)`} and ${credit}`,
 		refusedBy: input.fleetLabel ? "queue" : "none",
 	};
 }

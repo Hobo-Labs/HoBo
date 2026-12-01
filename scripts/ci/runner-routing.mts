@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 // public-contract: the git ref the box relay writes the routing slip to.
@@ -8,6 +9,11 @@ export const ROUTING_SLIP_VERSION = 1;
 export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
 /** Both GET calls together; past this the queue decides. */
 export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
+export const ROUTING_SLIP_READ_ATTEMPTS = 3;
+export const ROUTING_SLIP_RETRY_BASE_MS = 250;
+const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([
+	429, 500, 502, 503, 504,
+]);
 export const RUNNER_ROUTING_PATH = ".hobo/ci.json";
 
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
@@ -604,6 +610,14 @@ export type RoutingSlipRead =
 	| Readonly<{ kind: "found"; sha: string; text: string }>
 	| Readonly<{ kind: "none"; why: string }>;
 
+function retryDelayMs(response: Response, attempt: number): number {
+	const header = response.headers.get("retry-after")?.trim() ?? "";
+	const seconds = /^\d+$/u.test(header) ? Number(header) : undefined;
+	return seconds === undefined
+		? ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1)
+		: seconds * 1000;
+}
+
 /** The GitHub REST headers a token-bearing read or write sends. */
 export function githubHeaders(token: string): Headers {
 	const headers = new Headers({
@@ -641,13 +655,43 @@ export async function readRoutingSlip(input: {
 	ref?: string;
 }): Promise<RoutingSlipRead> {
 	const get = input.fetch ?? fetch;
-	const signal = AbortSignal.timeout(
-		input.timeoutMs ?? ROUTING_SLIP_READ_TIMEOUT_MS,
-	);
+	const timeoutMs = input.timeoutMs ?? ROUTING_SLIP_READ_TIMEOUT_MS;
+	const deadlineMs = performance.now() + timeoutMs;
+	const signal = AbortSignal.timeout(timeoutMs);
 	const base = `${input.apiUrl.replace(/\/$/u, "")}/repos/${input.repository}/git`;
 	const ref = (input.ref ?? ROUTING_SLIP_REF).replace(/^refs\//u, "");
-	const read = async (path: string): Promise<Response> =>
-		get(`${base}${path}`, { headers: githubHeaders(input.token), signal });
+	const read = async (path: string): Promise<Response> => {
+		for (let attempt = 1; ; attempt += 1) {
+			let answer: Response | Error;
+			try {
+				answer = await get(`${base}${path}`, {
+					headers: githubHeaders(input.token),
+					signal,
+				});
+			} catch (error) {
+				answer =
+					error instanceof Error ? error : new Error("the request failed");
+			}
+			const transient =
+				answer instanceof Response
+					? TRANSIENT_STATUSES.has(answer.status)
+					: !signal.aborted;
+			const waitMs =
+				answer instanceof Response
+					? retryDelayMs(answer, attempt)
+					: ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1);
+			if (
+				!transient ||
+				attempt >= ROUTING_SLIP_READ_ATTEMPTS ||
+				performance.now() + waitMs >= deadlineMs
+			) {
+				if (answer instanceof Response) return answer;
+				throw answer;
+			}
+			if (answer instanceof Response) await answer.body?.cancel();
+			await delay(waitMs, undefined, { signal });
+		}
+	};
 	const unreadable = (status: number): RoutingSlipRead => ({
 		kind: "none",
 		why: `the routing slip could not be read (HTTP ${status})`,
@@ -670,7 +714,8 @@ export async function readRoutingSlip(input: {
 		return {
 			kind: "none",
 			why:
-				error instanceof Error && error.name === "TimeoutError"
+				signal.aborted ||
+				(error instanceof Error && error.name === "TimeoutError")
 					? "the routing slip was not read in time"
 					: "the routing slip could not be read",
 		};

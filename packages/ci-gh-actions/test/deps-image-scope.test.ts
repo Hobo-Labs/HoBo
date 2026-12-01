@@ -156,7 +156,7 @@ describe("CI deps image push scope", () => {
 				"ci-deps-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name }}",
 			"cancel-in-progress": true,
 		});
-		expect(job["timeout-minutes"]).toBe(20);
+		expect(job["timeout-minutes"]).toBe(40);
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
