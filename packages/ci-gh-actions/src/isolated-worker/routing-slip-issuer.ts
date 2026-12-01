@@ -149,7 +149,31 @@ export function createRoutingSlipBudget(
 
 export type RoutingSlipWriteResult =
 	| Readonly<{ ok: true; commitSha: string; treeSha: string }>
-	| Readonly<{ ok: false; status: number; step: string }>;
+	| Readonly<{
+			ok: false;
+			status: number;
+			step: string;
+			retryAfterMs: number | undefined;
+			rateLimited: boolean;
+	  }>;
+
+function refusalOf(response: Response, step: string): RoutingSlipWriteResult {
+	const retryAfter = response.headers.get("retry-after")?.trim() ?? "";
+	const retryAfterMs = /^\d+$/u.test(retryAfter)
+		? Number(retryAfter) * 1_000
+		: undefined;
+	const rateLimited =
+		response.status === 429 ||
+		retryAfterMs !== undefined ||
+		response.headers.get("x-ratelimit-remaining")?.trim() === "0";
+	return {
+		ok: false,
+		status: response.status,
+		step,
+		retryAfterMs,
+		rateLimited,
+	};
+}
 
 const CreatedObject = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/u) });
 
@@ -266,7 +290,7 @@ export async function writeRoutingSlipCommit(
 			],
 		});
 		treeSha = tree.status === 201 ? await shaOf(tree) : undefined;
-		if (!treeSha) return { ok: false, status: tree.status, step: "tree" };
+		if (!treeSha) return refusalOf(tree, "tree");
 	}
 	const commit = await send(`${git}/commits`, "POST", {
 		message: target.message,
@@ -274,7 +298,7 @@ export async function writeRoutingSlipCommit(
 		parents: [],
 	});
 	const commitSha = commit.status === 201 ? await shaOf(commit) : undefined;
-	if (!commitSha) return { ok: false, status: commit.status, step: "commit" };
+	if (!commitSha) return refusalOf(commit, "commit");
 	const short = ROUTING_SLIP_REF.replace(/^refs\//u, "");
 	const moved = await send(`${git}/refs/${short}`, "PATCH", {
 		sha: commitSha,
@@ -282,13 +306,13 @@ export async function writeRoutingSlipCommit(
 	});
 	if (moved.status === 200) return { ok: true, commitSha, treeSha };
 	if (moved.status !== 422 && moved.status !== 404)
-		return { ok: false, status: moved.status, step: "ref" };
+		return refusalOf(moved, "ref");
 	const created = await send(`${git}/refs`, "POST", {
 		ref: ROUTING_SLIP_REF,
 		sha: commitSha,
 	});
 	if (created.status === 201) return { ok: true, commitSha, treeSha };
-	return { ok: false, status: created.status, step: "ref" };
+	return refusalOf(created, "ref");
 }
 
 export type RoutingSlipIssuerEvent =
@@ -373,7 +397,13 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 	const written = new Map<string, { key: string; atMs: number }>();
 	const trees = new Map<string, string>();
 	const deferredLogged = new Set<string>();
-	let refusedUntilMs = 0;
+	const installationRefusedUntilMs = new Map<number, number>();
+	const repositoryRefusedUntilMs = new Map<string, number>();
+	const refusedUntilMs = (target: RoutingSlipTarget) =>
+		Math.max(
+			installationRefusedUntilMs.get(target.installationId) ?? 0,
+			repositoryRefusedUntilMs.get(target.repository) ?? 0,
+		);
 	let leading: boolean | undefined;
 	let firstLead = true;
 	let inFlight: Promise<void> | undefined;
@@ -385,10 +415,13 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 	const passDeadlineMs =
 		options.passDeadlineMs ?? ROUTING_SLIP_PASS_DEADLINE_MS;
 
-	const refusedBackoffEnd = (nowMs: number) =>
+	const refusedBackoffEnd = (
+		nowMs: number,
+		slips: readonly Readonly<{ atMs: number }>[],
+	) =>
 		Math.min(
 			nowMs + backoffMs,
-			...[...written.values()]
+			...slips
 				.map((slip) => slip.atMs + ROUTING_SLIP_LIFETIME_MS - passDeadlineMs)
 				.filter((retryAtMs) => retryAtMs > nowMs),
 		);
@@ -423,7 +456,6 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		const last = written.get(target.repository);
 		const changed = last?.key !== key;
 		if (!changed && last && nowMs - last.atMs < heartbeatMs) return;
-		if (nowMs < refusedUntilMs) return;
 		if (!budget.allows(nowMs)) {
 			if (!deferredLogged.has(target.repository)) {
 				deferredLogged.add(target.repository);
@@ -470,12 +502,24 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 			return;
 		}
 		if (result.status === 403 || result.status === 429) {
-			refusedUntilMs = refusedBackoffEnd(nowMs);
+			const installationWide = result.rateLimited;
+			const ownSlip = written.get(target.repository);
+			const retryAtMs = Math.max(
+				refusedBackoffEnd(
+					nowMs,
+					installationWide ? [...written.values()] : ownSlip ? [ownSlip] : [],
+				),
+				nowMs + (result.retryAfterMs ?? 0),
+			);
+			if (installationWide)
+				installationRefusedUntilMs.set(target.installationId, retryAtMs);
+			else repositoryRefusedUntilMs.set(target.repository, retryAtMs);
 			log("hobo_ci_slip_write_refused", {
 				repository: target.repository,
 				status: result.status,
 				step: result.step,
-				backoffMs,
+				scope: installationWide ? "installation" : "repository",
+				retryAt: new Date(retryAtMs).toISOString(),
 			});
 			return;
 		}
@@ -513,7 +557,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		}
 		const targets = await within(pass, "targets", () => options.targets());
 		for (const target of targets) {
-			if (now() < refusedUntilMs) return;
+			if (now() < refusedUntilMs(target)) continue;
 			await issue(pass, target, now());
 		}
 	}

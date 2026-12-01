@@ -2276,7 +2276,14 @@ Given("a repository with one workflow", async () => {
 	gitInTempRepository(dir, ["config", "user.email", "test@example.com"]);
 	gitInTempRepository(dir, ["config", "user.name", "Test"]);
 	gitInTempRepository(dir, ["add", "."]);
-	gitInTempRepository(dir, ["commit", "-q", "-m", "init"]);
+	gitInTempRepository(dir, [
+		"-c",
+		"commit.gpgsign=false",
+		"commit",
+		"-q",
+		"-m",
+		"init",
+	]);
 	ext.initBeforeHead = gitInTempRepository(dir, ["rev-parse", "HEAD"]).trim();
 });
 
