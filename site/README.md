@@ -19,14 +19,11 @@ dev` / preview: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
 → same-origin `/api/anon/host/*`. Replay mocks:
-`HOBO_LAKEBED_TEMP_MOCK=1 HOBO_VERCEL_DROP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
+`HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
 if Deploy returns HTML. Static GitHub Pages has no temp brokers.
-Vercel is unavailable for real anonymous temporary deployment: the SDK has no
-documented anonymous API and never falls back to an authenticated CLI login.
-`/api/vercel-temp` reports availability false and refuses real provisioning;
-`HOBO_VERCEL_DROP_MOCK=1` is an explicit offline fixture lane. Its browser-safe
-provider capability constant drives the Examples target pack. Provider requests
+Vercel is not an Examples yard: it has no anonymous temporary deployment API,
+and the Examples never fall back to an authenticated CLI login. Provider requests
 keep permanent credentials out of each child or API call without deleting the
 server process environment, so concurrent account-backed work is unaffected.
 Railway is not an OOB yard. Matching-honest native ports live in

@@ -30,11 +30,6 @@ import {
 	type NetlifyAnonymousTransport,
 } from "../../packages/providers/provider-netlify/src/temporary-station.ts";
 import {
-	createVercelDropCliTransport,
-	provisionTemporaryEnvironmentStation as provisionVercelDropStation,
-	type VercelDropTransport,
-} from "../../packages/providers/provider-vercel/src/temporary-station.ts";
-import {
 	provisionSameOriginAnonStation,
 	serveAnonHostFile,
 	shipOpenSaasSameOrigin,
@@ -56,29 +51,6 @@ const PROVIDER_TEMP_IDS = new Set([
 	"webernetes",
 	"netlify",
 ] as const);
-
-function vercelDropTransport(): VercelDropTransport {
-	if (process.env.HOBO_VERCEL_DROP_MOCK === "1") {
-		return {
-			async deployDrop({ projectName, stationId }) {
-				const slug =
-					projectName.replace(/[^a-z0-9-]/giu, "").slice(0, 48) ||
-					stationId.replace(/[^a-z0-9-]/giu, "").slice(-24) ||
-					"anon";
-				return {
-					projectName,
-					deploymentId: `dpl_mock_${slug}`,
-					stationUrl: `https://${slug}.vercel.app`,
-					claimUrl: `https://vercel.com/claim-deployment?code=mock-${slug}`,
- anonymous:true,expirySource:"provider-reported",expiresAt:new Date(Date.now()+60000).toISOString(),
-				};
-			},
-		};
-	}
-	return createVercelDropCliTransport();
-}
-
-
 
 function netlifyTempTransport(): NetlifyAnonymousTransport {
 	if (process.env.HOBO_NETLIFY_TEMP_MOCK === "1") {
@@ -222,17 +194,6 @@ function matchLakebedTemp(
 ): "health" | "station" | null {
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
 	for (const base of ["/api/lakebed-temp", "/HoBo/api/lakebed-temp"]) {
-		if (cleaned === base) return "health";
-		if (cleaned === `${base}/station`) return "station";
-	}
-	return null;
-}
-
-function matchVercelTemp(
-	pathname: string,
-): "health" | "station" | null {
-	const cleaned = pathname.replace(/\/+$/u, "") || "/";
-	for (const base of ["/api/vercel-temp", "/HoBo/api/vercel-temp"]) {
 		if (cleaned === base) return "health";
 		if (cleaned === `${base}/station`) return "station";
 	}
@@ -410,10 +371,9 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 		const anon = matchAnon(url.pathname);
 		const cf = matchCfTemp(url.pathname);
 		const lakebed = matchLakebedTemp(url.pathname);
-		const vercelTemp = matchVercelTemp(url.pathname);
 		const providerTemp = matchProviderTemp(url.pathname);
 
-		if (!anon && !cf && !lakebed && !vercelTemp && !providerTemp) {
+		if (!anon && !cf && !lakebed && !providerTemp) {
 			next();
 			return;
 		}
@@ -775,56 +735,6 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 					error: error instanceof Error ? error.message : String(error),
 					remediation:
 						"Lakebed anonymous deploy failed. Install lakebed CLI or set HOBO_LAKEBED_TEMP_MOCK=1 for replay. Never use LAKEBED_TOKEN on Examples path.",
-				});
-			}
-			return;
-		}
-
-		if (vercelTemp === "health" && (req.method === "GET" || req.method === "HEAD")) {
-			json(res, 200, {
-				ok: true,
-				apiVersion: TEMP_API_VERSION,
-				provider: "vercel",
-				drop: "https://vercel.com/drop",
-				docs: "https://vercel.com/docs/drop",
-				anonymous: process.env.HOBO_VERCEL_DROP_MOCK === "1",
- available:process.env.HOBO_VERCEL_DROP_MOCK === "1",
-				temporary: process.env.HOBO_VERCEL_DROP_MOCK === "1",
-				mock: process.env.HOBO_VERCEL_DROP_MOCK === "1",
-			});
-			return;
-		}
-
-		if (vercelTemp === "station" && req.method === "POST") {
- if(process.env.HOBO_VERCEL_DROP_MOCK!=="1"){json(res,501,{ok:false,error:"anonymous-api-unavailable",remediation:"Vercel has no configured anonymous temporary API. Choose an available anonymous provider; authenticated Vercel deployment requires a scoped account."});return;}
-			// SAFETY: assertion required at this I/O boundary.
-			const body = await readJsonBody(req);
-			const requestedStationId = jsonStringField(body, "stationId");
-			const stationId =
-				requestedStationId && requestedStationId.length > 0
-					? requestedStationId.slice(0, 128)
-					: `station:vercel:${crypto.randomUUID()}`;
-			try {
-				const provisioned = await provisionVercelDropStation({
-					stationId,
-					transport: vercelDropTransport(),
-				});
-				json(res, 200, {
-					ok: true,
-					stationId: provisioned.stationId,
-					stationUrl: provisioned.stationUrl,
-					claimUrl: provisioned.claimUrl,
-					expiresAt: provisioned.expiresAt,
-					anonymous: true,
-					temporary: true,
-					providerId: "vercel",
-				});
-			} catch (error) {
-				json(res, 502, {
-					ok: false,
-					error: error instanceof Error ? error.message : String(error),
-					remediation:
-						"Vercel anonymous API is unavailable. HOBO_VERCEL_DROP_MOCK=1 enables an explicit offline replay only; choose an available anonymous provider for a real deployment.",
 				});
 			}
 			return;
