@@ -19,7 +19,9 @@ contract languages — Prisma, CUE, Protobuf, WIT, SQL, and TOML — lexed by
 dialect-aware lexer keeps triple-quoted strings and raw-string hash delimiters
 out of the comment set. The languages and source templates listed in
 [`AGENTS.md`](../AGENTS.md) — Astro included — complete the coverage list.
-Commit checks read staged content, CI checks the PR diff, and the worktree
+Tool directives such as `oxlint-disable-next-line <rule>` are allowed, but an
+ESLint or Oxlint disable or enable directive that carries a `-- <reason>`
+explanation is refused like any other explanatory comment. Commit checks read staged content, CI checks the PR diff, and the worktree
 check also finds ignored agent planning artifacts; it does not inspect other
 languages or unchanged content. For renamed files, it compares against the
 original path so existing comments remain allowed while newly added comments
