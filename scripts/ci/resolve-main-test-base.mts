@@ -62,7 +62,10 @@ export async function fetchLastGreenMainSha(
 			workflow_runs?: WorkflowRunRow[];
 		};
 		for (const run of body.workflow_runs ?? []) {
+			if (!run || typeof run !== "object") continue;
 			if (run.conclusion !== "success") continue;
+			if (typeof run.path !== "string") continue;
+			if (typeof run.head_sha !== "string") continue;
 			if (!run.path.endsWith(`/${options.workflowBasename}`)) continue;
 			const sha = run.head_sha.trim();
 			if (!/^[0-9a-f]{40}$/iu.test(sha)) continue;
