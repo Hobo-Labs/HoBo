@@ -49,7 +49,6 @@ function open(path = ":memory:") {
 				throw new Error("injected write failure");
 			}
 		}
-		// SAFETY: the journal supplies only SQLite-compatible values to this test fixture.
 		return sql.prepare(query).all(...(values as SQLInputValue[]));
 	};
 	const transaction = async <T>(
@@ -80,7 +79,6 @@ function open(path = ":memory:") {
 			release();
 		}
 	};
-	// SAFETY: the journal uses only the database methods.
 	const db = { execute, transaction } as DurableTopicSqlDatabase;
 	return {
 		sql,

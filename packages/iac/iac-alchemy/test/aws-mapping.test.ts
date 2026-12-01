@@ -60,7 +60,6 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		expect(() => mapBindleToAlchemy(definition, mappers, requirements)).toThrow(
 			"PRIMITIVE_UNSUPPORTED",
 		);
-		// SAFETY: resource declaration registers the Alchemy constructor without running an AWS provider.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
 				Effect.provideService(StackContext, {
@@ -118,7 +117,6 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		expect(() => mapBindleToAlchemy(definition, mappers, requirements)).toThrow(
 			"PRIMITIVE_UNSUPPORTED",
 		);
-		// SAFETY: resource declaration only registers constructors; no AWS provider runs at this point.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
 				Effect.provideService(StackContext, {
@@ -421,7 +419,6 @@ describe("explicit versioned AWS secret choice", () => {
 			status: "partial",
 			supportedOperations: ["put", "access"],
 		});
-		// SAFETY: this registers Alchemy resource declarations without running a provider.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
 				Effect.provideService(StackContext, {
@@ -468,7 +465,6 @@ describe("explicit DynamoDB durable queue choice", () => {
 		expect(support[0]?.limitations).toContain(
 			"Supplied pricing must cover queue storage and requests; individual queue calls do not perform budget admission.",
 		);
-		// SAFETY: mapping registers resource constructors without running a provider.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
 				Effect.provideService(StackContext, {
@@ -507,7 +503,6 @@ describe("explicit DynamoDB durable queue choice", () => {
 		const mappers = awsDynamoDurableQueueMappers(
 			awsS3BindleMappers(awsDynamoKvBindleMappers()),
 		);
-		// SAFETY: mapping only registers constructors and does not call a cloud provider.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
 				Effect.provideService(StackContext, {

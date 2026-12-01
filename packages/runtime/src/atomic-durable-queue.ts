@@ -165,7 +165,7 @@ const ReclamationSet = Set;
 const reclamationAdd = Set.prototype.add;
 const reclamationHas = Set.prototype.has;
 const reclamationArray = Array.isArray;
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: the identity is obtained only from a private factory registry. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function inspectAtomicDurableQueue(
 	value: unknown,
 ): AtomicQueueIdentity | undefined {
@@ -458,7 +458,7 @@ export function createAtomicDurableQueue(
 				: result;
 		},
 		reclaimCompleted: () => checkpoint(true),
-		/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: the cursor is copied and checked before the store read. */
+		/* oxlint-disable anti-slop/no-runtime-typeof */
 		async inspectExhausted(options) {
 			try {
 				let afterSequence = 0;
@@ -609,7 +609,6 @@ export function createAtomicDurableQueue(
 		confirmExhaustedExport(input) {
 			return begin(() => {
 				const request = parseQueueExportConfirmation(input, limits);
-				// SAFETY: export confirmations return message receipts or noncommitted outcomes.
 				return run({ kind: "confirmExport", input: request }) as ReturnType<
 					AtomicDurableQueue["confirmExhaustedExport"]
 				>;
@@ -618,7 +617,6 @@ export function createAtomicDurableQueue(
 		redriveExhausted(input) {
 			return begin(() => {
 				const request = parseQueueRedrive(input, limits);
-				// SAFETY: redrive transitions return message receipts or noncommitted outcomes.
 				return run({ kind: "redrive", input: request }) as ReturnType<
 					AtomicDurableQueue["redriveExhausted"]
 				>;
@@ -630,7 +628,6 @@ export function createAtomicDurableQueue(
 		enqueue(input) {
 			return begin(() => {
 				const request = parseQueueEnqueue(input, limits, "port");
-				// SAFETY: enqueue transitions return only enqueue receipts or noncommitted outcomes.
 				return run({ kind: "enqueue", input: request }) as ReturnType<
 					DurableQueue["enqueue"]
 				>;
@@ -639,7 +636,6 @@ export function createAtomicDurableQueue(
 		dequeue(input) {
 			return begin(() => {
 				const request = parseQueueDequeue(input, limits, "port");
-				// SAFETY: dequeue transitions return only delivery arrays or noncommitted outcomes.
 				return run({ kind: "dequeue", input: request }) as ReturnType<
 					DurableQueue["dequeue"]
 				>;
@@ -648,7 +644,6 @@ export function createAtomicDurableQueue(
 		complete(input) {
 			return begin(() => {
 				const request = parseQueueSettlement(input, limits, false, "port");
-				// SAFETY: completion transitions return only settlement receipts or noncommitted outcomes.
 				return run({ kind: "complete", input: request }) as ReturnType<
 					DurableQueue["complete"]
 				>;
@@ -657,7 +652,6 @@ export function createAtomicDurableQueue(
 		release(input) {
 			return begin(() => {
 				const request = parseQueueSettlement(input, limits, false, "port");
-				// SAFETY: release transitions return only settlement receipts or noncommitted outcomes.
 				return run({ kind: "release", input: request }) as ReturnType<
 					DurableQueue["release"]
 				>;
@@ -666,7 +660,6 @@ export function createAtomicDurableQueue(
 		extendLease(input) {
 			return begin(() => {
 				const request = parseQueueSettlement(input, limits, true, "port");
-				// SAFETY: extension transitions return only a delivery or noncommitted outcomes.
 				return run({ kind: "extendLease", input: request }) as ReturnType<
 					DurableQueue["extendLease"]
 				>;

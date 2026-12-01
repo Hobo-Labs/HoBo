@@ -1,8 +1,6 @@
 import { types } from "node:util";
 
-// public-contract: stable identifier for the asynchronous durable queue port.
 export const DURABLE_QUEUE_CONTRACT = "hobo.durable-queue/v1";
-// public-contract: canonical queue component interface identifier.
 export const DURABLE_QUEUE_WIT_INTERFACE = "hobo:queue/queue@0.1.0";
 
 export const DURABLE_QUEUE_MAX_LIMITS = Object.freeze({
@@ -152,7 +150,7 @@ const limitNames = freeze([
 	"retainedReceipts",
 ] as const);
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: provider-declared limits and operation IDs cross an untrusted runtime boundary. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function durableQueueOperation(
 	expiresAtMs: number,
 	nonce: string,
@@ -238,7 +236,6 @@ export function parseDurableQueueLimits(value: unknown): DurableQueueLimits {
 	}
 	if ((result.attributeCount === 0) !== (result.attributeBytes === 0))
 		throw new TypeError("invalid durable queue limits");
-	// SAFETY: the loop checked and copied every required own numeric limit.
 	return freeze(result) as DurableQueueLimits;
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */

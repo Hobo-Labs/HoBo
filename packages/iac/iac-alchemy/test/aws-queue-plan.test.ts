@@ -124,7 +124,6 @@ it("requires explicit pricing coverage for the mapped durable queue table", asyn
 		expect(plan.resources.map((resource) => resource.resourceId)).toEqual([
 			"jobs",
 		]);
-		// SAFETY: assessment does not call the authority or admission callbacks.
 		const authority = {} as IacFinancialServicesOptions["authority"];
 		const base = {
 			authority,

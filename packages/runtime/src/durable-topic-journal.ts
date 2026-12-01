@@ -9,7 +9,7 @@ import {
 } from "@hobo/core";
 import { synchronousResult } from "./synchronous-result.js";
 
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- SAFETY: SQLite rows are heterogeneous external data validated by the journal before use. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
 export interface DurableTopicSqlExecutor {
 	execute<Row extends Record<string, unknown> = Record<string, unknown>>(
 		query: string,

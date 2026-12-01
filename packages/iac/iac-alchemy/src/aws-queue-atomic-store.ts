@@ -41,7 +41,7 @@ const storeIdentities = new WeakMap<object, AwsKvGrant>();
 const identityGet = WeakMap.prototype.get;
 const identitySet = WeakMap.prototype.set;
 const identityProxy = types.isProxy;
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: only the factory registers a validated grant. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function inspectAwsQueueAtomicStore(
 	value: unknown,
 ): AwsKvGrant | undefined {
@@ -68,7 +68,7 @@ export type AwsQueueAtomicWrite =
 	| { readonly status: "committed" }
 	| { readonly status: "unknown" };
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: a scoped host grant and bounded queue state cross the AWS boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function createAwsQueueAtomicStore(
 	options: Parameters<typeof createAwsDynamoKvStore>[0],
 ): AwsQueueAtomicStore {

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply -- SAFETY: the Bindle graph crosses the provider boundary and is checked before it is copied. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
 import {
@@ -332,9 +332,7 @@ export function captureAwsHttpGraph<Requirements>(
 	const capturedBindle: BindleForAlchemy<AwsHttpEntrypoint, undefined> = freeze(
 		{
 			name: bindleName,
-			// SAFETY: snapshotData recursively copies and freezes the checked resource data.
 			resources: resources as Readonly<Record<string, PrimitiveDeclaration>>,
-			// SAFETY: each frozen edge was checked above for valid from and to names.
 			edges: edges as readonly { readonly from: string; readonly to: string }[],
 			requirements: undefined,
 			entrypoint: (requested: string) =>

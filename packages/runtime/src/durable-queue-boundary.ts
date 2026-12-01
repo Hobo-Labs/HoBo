@@ -31,7 +31,7 @@ const invalidUnicode = /[\p{Cs}\p{Cc}]/u;
 const nativeBigInt = BigInt;
 const nativeNumber = Number;
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unsafe-dictionary-type -- SAFETY: component input is copied and checked before entering a provider. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unsafe-dictionary-type */
 function invalid(): never {
 	throw new TypeError("durable_queue.invalid_boundary_value");
 }

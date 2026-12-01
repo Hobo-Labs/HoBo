@@ -235,7 +235,6 @@ describe("durable queue async component host", () => {
 		const original = Promise.race;
 		let attempt: ReturnType<typeof host.enqueue>;
 		try {
-			// SAFETY: the original intrinsic is restored before awaiting the result.
 			Promise.race = () =>
 				Promise.resolve({
 					tag: "committed",
@@ -281,7 +280,7 @@ describe("durable queue async component host", () => {
 
 	it("uses captured promise observation and returns non-thenable variants", async () => {
 		const host = createDurableQueueWitHost(provider(committed), options);
-		/* oxlint-disable unicorn/no-thenable -- SAFETY: the original intrinsic is restored before awaiting. */
+		/* oxlint-disable unicorn/no-thenable */
 		const originalThen = Promise.prototype.then;
 		let attempt: ReturnType<typeof host.enqueue>;
 		try {

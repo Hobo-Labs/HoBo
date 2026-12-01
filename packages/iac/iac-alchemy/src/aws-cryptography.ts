@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: grants and byte requests cross an untrusted application boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { Credentials } from "@distilled.cloud/aws/Credentials";
 import * as KMS from "@distilled.cloud/aws/kms";
@@ -84,7 +84,6 @@ function snapshotGrant(input: AwsKmsGrant): AwsKmsGrant {
 		ownKeys(input).length !== fields.length + 1
 	)
 		throw new TypeError("aws_kms.invalid_grant");
-	// SAFETY: all grant properties are installed as own data properties before freezing.
 	const result = create(null) as AwsKmsGrant;
 	for (let index = 0; index < fields.length; index++) {
 		const key = fields[index];

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof -- SAFETY: the test constructs raw JSON requests and checks SQLite result data. */
+/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,6 @@ it("replays a committed topic mutation after reopening a provider-neutral SQLite
 	let authorized = true;
 	let revokeAfterCommit = false;
 	const execute = async (query: string, ...values: unknown[]) => {
-		// SAFETY: the journal supplies only SQLite-compatible values to this fixture.
 		return sql.prepare(query).all(...(values as SQLInputValue[]));
 	};
 	const transaction = async <T>(
@@ -29,7 +28,6 @@ it("replays a committed topic mutation after reopening a provider-neutral SQLite
 	) => {
 		sql.exec("BEGIN IMMEDIATE");
 		try {
-			// SAFETY: this transaction fixture exposes the required execute method.
 			const result = await run({ execute } as DurableTopicSqlExecutor);
 			sql.exec("COMMIT");
 			if (revokeAfterCommit) {
@@ -48,7 +46,6 @@ it("replays a committed topic mutation after reopening a provider-neutral SQLite
 			throw error;
 		}
 	};
-	// SAFETY: this fixture implements both methods used by the journal.
 	const database = { execute, transaction } as DurableTopicSqlDatabase;
 	const apply = (
 		id: string,

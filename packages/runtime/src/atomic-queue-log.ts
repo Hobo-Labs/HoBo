@@ -69,7 +69,7 @@ export function encodedLimits(limits: DurableQueueLimits): unknown[] {
 	return vector(result);
 }
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: this codec accepts bounded durable state from the storage boundary. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 function invalid(): never {
 	throw new TypeError("atomic_queue.invalid_log");
 }

@@ -146,7 +146,6 @@ it("requires pricing coverage for the mapped schedule and queue", async () => {
 				workload("agreement-a", [usage("minute", "4", "minute")]),
 			],
 		});
-		// SAFETY: assessment does not call the authority or admission callbacks.
 		const authority = {} as IacFinancialServicesOptions["authority"];
 		const base = {
 			authority,

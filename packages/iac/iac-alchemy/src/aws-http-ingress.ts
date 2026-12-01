@@ -169,7 +169,6 @@ export function createAwsIngressHandler(
 			!observeOrdinaryPromise(
 				work,
 				(value) => {
-					// SAFETY: work only returns the source response or an internally constructed response.
 					completion.resolve(value as Response);
 				},
 				() => completion.resolve(error(503)),
@@ -199,7 +198,6 @@ export function createAwsIngressHandler(
 				!observeOrdinaryPromise(
 					pending,
 					(value) => {
-						// SAFETY: execute returns only the source response or an internal response.
 						resolve(value as Response);
 					},
 					() => resolve(error(503)),

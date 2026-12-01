@@ -1,6 +1,5 @@
 import { types } from "node:util";
 
-// public-contract: stable identifier for the asynchronous cryptography port.
 export const CRYPTOGRAPHY_CONTRACT = "hobo.cryptography/v1";
 export const CRYPTOGRAPHY_MAX_INPUT_BYTES = 65_536;
 
@@ -44,7 +43,7 @@ const getBuffer = descriptor(typedArrayPrototype, "buffer")?.get;
 const getByteLength = descriptor(typedArrayPrototype, "byteLength")?.get;
 const attemptPattern = /^[A-Za-z0-9_-]{16,64}$/u;
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: requests and byte views cross an untrusted provider boundary. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function parseCryptographyRequest(value: unknown): CryptographyRequest {
 	if (
 		typeof value !== "object" ||
@@ -84,7 +83,6 @@ export function parseCryptographyRequest(value: unknown): CryptographyRequest {
 	} catch {
 		throw new TypeError("cryptography.invalid_request");
 	}
-	// SAFETY: both own data properties are installed before the request is frozen.
 	const result = create(null) as { attemptId: string; data: Uint8Array };
 	const idField: PropertyDescriptor = create(null);
 	idField.value = attempt.value;

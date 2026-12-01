@@ -134,7 +134,6 @@ describe("AWS SNS notification submissions", () => {
 	});
 	it("rejects an asynchronous verifier before dispatch", async () => {
 		let calls = 0;
-		// SAFETY: the test exercises an invalid asynchronous verifier at the host boundary.
 		const publisher = fixture(
 			async () => {
 				calls++;

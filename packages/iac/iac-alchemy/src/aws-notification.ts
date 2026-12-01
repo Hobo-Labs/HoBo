@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: grants and notification requests cross an untrusted application boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { Credentials } from "@distilled.cloud/aws/Credentials";
 import * as Retry from "@distilled.cloud/aws/Retry";
@@ -73,7 +73,6 @@ function snapshotGrant(input: AwsNotificationGrant): AwsNotificationGrant {
 		ownKeys(input).length !== fields.length
 	)
 		throw new TypeError("aws_notification.invalid_grant");
-	// SAFETY: every grant field is defined as an own data property before use.
 	const result = create(null) as AwsNotificationGrant;
 	for (let index = 0; index < fields.length; index++) {
 		const key = fields[index];

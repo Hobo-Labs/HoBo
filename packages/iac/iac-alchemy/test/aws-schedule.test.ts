@@ -49,7 +49,6 @@ describe("static AWS queue schedules", () => {
 		const mappers = awsStaticScheduleMappers(awsBindleMappers(), {
 			tick: { roleArn, input: '{"kind":"repair"}' },
 		});
-		// SAFETY: this test only registers resources in an isolated Alchemy stack.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(app, mappers, requirements).pipe(
 				Effect.provideService(StackContext, stack),

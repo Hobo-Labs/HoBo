@@ -142,7 +142,7 @@ export function rewriteSdkSpecifiers(
 	return { text: result + text.slice(previous), edits };
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: source-map JSON is checked at its file boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 export function rewriteSdkSourceMap(
 	mapText: string,
 	edits: readonly Edit[],

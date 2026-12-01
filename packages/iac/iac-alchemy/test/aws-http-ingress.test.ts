@@ -11,7 +11,6 @@ function post(
 	body: ReadableStream<Uint8Array>,
 	headers?: HeadersInit,
 ): Request {
-	// SAFETY: Node's Fetch implementation requires duplex for streamed request bodies.
 	return new Request("https://app.test/", {
 		method: "POST",
 		body,
@@ -93,7 +92,6 @@ describe("AWS HTTP ingress", () => {
 		const ingress = createAwsIngressHandler(
 			{
 				fetch: () => {
-					// SAFETY: the original intrinsic is restored immediately after starting the request.
 					Promise.race = () => new Promise(() => {});
 					return new Promise(() => {});
 				},
@@ -149,7 +147,6 @@ describe("AWS HTTP ingress", () => {
 		const ingress = createAwsIngressHandler(
 			{
 				fetch: () => {
-					// SAFETY: the original intrinsic is restored before this test awaits.
 					Reflect.set(Promise.prototype, "then", () => {
 						intercepted++;
 						return new Promise(() => {});

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: the source joins host-supplied authorities to bounded application data. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { NotificationPort } from "@hobo/core/notification";

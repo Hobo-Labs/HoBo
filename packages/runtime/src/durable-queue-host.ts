@@ -33,14 +33,12 @@ function variant<Tag extends string, Value>(
 	tag: Tag,
 	value: Value,
 ): { tag: Tag; val: Value } {
-	// SAFETY: the two own data fields are defined before the value is returned.
 	const result = nativeCreate(null) as { tag: Tag; val: Value };
 	nativeDefine(result, "tag", { value: tag, enumerable: true });
 	nativeDefine(result, "val", { value, enumerable: true });
 	return nativeFreeze(result);
 }
 function unavailable(): { tag: "unavailable" } {
-	// SAFETY: the own discriminant is defined before the value is returned.
 	const result = nativeCreate(null) as { tag: "unavailable" };
 	nativeDefine(result, "tag", { value: "unavailable", enumerable: true });
 	return nativeFreeze(result);
@@ -70,7 +68,7 @@ export interface DurableQueueHostOptions {
 	readonly now: () => number;
 }
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: the host must bound and validate untrusted component and provider values. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
 export function createDurableQueueWitHost(
 	port: DurableQueue,
 	options: DurableQueueHostOptions,

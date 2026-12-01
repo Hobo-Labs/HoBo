@@ -79,7 +79,6 @@ describe("AWS static schedules in the official emulator", () => {
 					type: Queue.Type,
 				}),
 			);
-			// SAFETY: the fixture supplies the AWS services needed by each emulator operation.
 			const run = <T>(effect: Effect.Effect<T, unknown, never>) =>
 				Effect.runPromise(Effect.provide(effect, layer));
 			let queueUrl: string | undefined;
@@ -88,7 +87,6 @@ describe("AWS static schedules in the official emulator", () => {
 			let policyCreated = false;
 			try {
 				const role = await run(
-					// SAFETY: the test layer provides IAM credentials and an emulator HTTP transport.
 					IAM.createRole({
 						RoleName: name,
 						AssumeRolePolicyDocument: JSON.stringify({
@@ -113,7 +111,6 @@ describe("AWS static schedules in the official emulator", () => {
 					};
 				});
 				const body = '{"kind":"repair 🔧"}';
-				// SAFETY: the test registers resources without deploying them in this step.
 				const mapped = await Effect.runPromise(
 					mapBindleToAlchemy(
 						app,
@@ -134,7 +131,6 @@ describe("AWS static schedules in the official emulator", () => {
 					schedule.Type !== Schedule.Type
 				)
 					throw new Error("mapped resources are missing");
-				// SAFETY: this layer provides the selected queue provider's services.
 				const queueOutput = await run(
 					Effect.gen(function* () {
 						const provider = yield* Provider.Provider<Queue>(Queue.Type);
@@ -156,7 +152,6 @@ describe("AWS static schedules in the official emulator", () => {
 				);
 				queueUrl = queueOutput.queueUrl;
 				await run(
-					// SAFETY: the test layer provides IAM credentials and an emulator HTTP transport.
 					IAM.putRolePolicy({
 						RoleName: name,
 						PolicyName: "send",
@@ -173,7 +168,6 @@ describe("AWS static schedules in the official emulator", () => {
 					}) as Effect.Effect<unknown, unknown, never>,
 				);
 				policyCreated = true;
-				// SAFETY: the mapped queue output is the only upstream dependency of the schedule.
 				const props = await run(
 					evaluate(schedule.Props, {
 						[queue.FQN]: queueOutput,
@@ -184,7 +178,6 @@ describe("AWS static schedules in the official emulator", () => {
 					RoleArn: role.Role.Arn,
 					Input: body,
 				});
-				// SAFETY: this layer provides the selected schedule provider's services.
 				const output = await run(
 					Effect.gen(function* () {
 						const provider = yield* Provider.Provider<Schedule>(Schedule.Type);
@@ -209,7 +202,6 @@ describe("AWS static schedules in the official emulator", () => {
 				for (let attempt = 0; attempt < 18 && !delivered; attempt++) {
 					const started = Date.now();
 					const received = await run(
-						// SAFETY: the test layer provides SQS credentials and an emulator HTTP transport.
 						SQS.receiveMessage({
 							QueueUrl: queueUrl,
 							WaitTimeSeconds: 5,
@@ -233,7 +225,6 @@ describe("AWS static schedules in the official emulator", () => {
 			} finally {
 				if (scheduleName)
 					await run(
-						// SAFETY: the test layer provides Scheduler credentials and an emulator HTTP transport.
 						Scheduler.deleteSchedule({ Name: scheduleName }) as Effect.Effect<
 							unknown,
 							unknown,
@@ -242,7 +233,6 @@ describe("AWS static schedules in the official emulator", () => {
 					);
 				if (policyCreated)
 					await run(
-						// SAFETY: the test layer provides IAM credentials and an emulator HTTP transport.
 						IAM.deleteRolePolicy({
 							RoleName: name,
 							PolicyName: "send",
@@ -250,7 +240,6 @@ describe("AWS static schedules in the official emulator", () => {
 					);
 				if (roleCreated)
 					await run(
-						// SAFETY: the test layer provides IAM credentials and an emulator HTTP transport.
 						IAM.deleteRole({ RoleName: name }) as Effect.Effect<
 							unknown,
 							unknown,
@@ -259,7 +248,6 @@ describe("AWS static schedules in the official emulator", () => {
 					);
 				if (queueUrl)
 					await run(
-						// SAFETY: the test layer provides SQS credentials and an emulator HTTP transport.
 						SQS.deleteQueue({ QueueUrl: queueUrl }) as Effect.Effect<
 							unknown,
 							unknown,

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- SAFETY: deployment authority is host-supplied and validated at the provider boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { types } from "node:util";
@@ -261,7 +261,6 @@ export function awsHttpBindleMappers<Requirements>(
 							"BINDLE_GRAPH_UNSUPPORTED",
 							"AWS dependency type or identity does not match",
 						);
-					// SAFETY: the Alchemy mapper created this dependency with the checked resource type and FQN.
 					env[binding.environment] =
 						binding.kind === "kv" || binding.kind === "queue"
 							? (dependency as Table).tableArn

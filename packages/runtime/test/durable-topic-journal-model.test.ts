@@ -32,7 +32,6 @@ it("matches bounded receipt, effect and expiry interleavings in SQLite", async (
 				fail = false;
 				throw new Error("injected failure");
 			}
-			// SAFETY: the journal supplies only SQLite-compatible values to this test fixture.
 			return sql.prepare(query).all(...(args as SQLInputValue[]));
 		};
 		const transaction = async <T>(

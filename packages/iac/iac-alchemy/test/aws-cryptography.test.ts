@@ -109,7 +109,6 @@ describe("AWS KMS cryptography", () => {
 	});
 	it("rejects asynchronous authorization before dispatch", async () => {
 		let calls = 0;
-		// SAFETY: this invalid verifier exercises the untrusted host boundary.
 		const verify = (() => Promise.resolve(true)) as never;
 		const port = fixture(async () => {
 			calls++;

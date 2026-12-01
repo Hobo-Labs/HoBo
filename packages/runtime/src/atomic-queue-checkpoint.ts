@@ -37,7 +37,7 @@ const SetType = Set;
 const setHas = Set.prototype.has;
 const setAdd = Set.prototype.add;
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-known-value-widening -- SAFETY: checkpoints are bounded untrusted storage data. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-known-value-widening */
 function invalid(): never {
 	throw new TypeError("atomic_queue.invalid_checkpoint");
 }

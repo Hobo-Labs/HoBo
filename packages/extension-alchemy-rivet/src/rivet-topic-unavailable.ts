@@ -20,7 +20,6 @@ freeze(topicFallback);
 
 export function rivetTopicUnavailable(reason: string): Response {
 	try {
-		// SAFETY: the captured native constructor returns an ordinary Response.
 		const response = apply(responseJson, NativeResponse, [
 			{ status: "topic-unavailable", reason },
 			{ status: 503 },

@@ -156,7 +156,6 @@ async function mappedDurableQueue() {
 		jobs: b.queue().allow("enqueue", "dequeue"),
 	}));
 	const selected = withAwsDynamoDurableQueue(original, { jobs: true });
-	// SAFETY: this registers Alchemy constructors and runs no cloud provider.
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(selected, awsDynamoDurableQueueMappers(), {
 			assessRequirements: () => ({ status: "supported" }),
@@ -180,7 +179,6 @@ async function mappedCrypto() {
 	const definition = bindle("shop", (b) => ({
 		key: b.crypto().allow("encrypt", "decrypt"),
 	}));
-	// SAFETY: the fixture supplies the Alchemy stack context for resource construction.
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(
 			withAwsKmsCryptography(definition, { key: true }),
@@ -459,7 +457,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const definition = bindle("shop", (b) => ({
 				socket: b.websocket().with(sessionReplay({ enabled: false })),
 			}));
-			// SAFETY: this only registers constructors in an isolated test stack.
 			const mapped = await Effect.runPromise(
 				mapBindleToAlchemy(definition, awsBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
@@ -476,9 +473,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const resource = mapped.primary.socket;
 			if (!resource || resource.Type !== Api.Type)
 				throw Error("WebSocket API mapping missing");
-			// SAFETY: the resource type check and fixture provide the Alchemy lifecycle dependencies.
 			const api = resource as Api;
-			// SAFETY: this supplies all services used by the API provider.
 			const result = await Effect.runPromise(
 				Effect.gen(function* () {
 					const provider = yield* Provider.Provider<Api>(Api.Type);
@@ -520,7 +515,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				}),
 			);
 			const definition = bindle("shop", (b) => ({ identity: b.auth() }));
-			// SAFETY: this only registers constructors in an isolated test stack.
 			const mapped = await Effect.runPromise(
 				mapBindleToAlchemy(definition, awsBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
@@ -537,9 +531,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const resource = mapped.primary.identity;
 			if (!resource || resource.Type !== UserPool.Type)
 				throw Error("user pool mapping missing");
-			// SAFETY: the resource type check and fixture provide the Alchemy lifecycle dependencies.
 			const pool = resource as UserPool;
-			// SAFETY: this supplies all services used by the user pool provider.
 			const result = await Effect.runPromise(
 				Effect.gen(function* () {
 					const provider = yield* Provider.Provider<UserPool>(UserPool.Type);
@@ -590,7 +582,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const selected = withAwsVersionedSecret(definition, {
 				credentials: true,
 			});
-			// SAFETY: resource declaration only registers constructors; no AWS provider runs here.
 			const mapped = await Effect.runPromise(
 				mapBindleToAlchemy(selected, awsVersionedSecretBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
@@ -607,7 +598,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const secret = mapped.primary.credentials;
 			if (!secret || secret.Type !== Secret.Type)
 				throw new Error("secret mapping missing");
-			// SAFETY: the fixture supplies the provider lifecycle's AWS, resource and stack services.
 			const output = await Effect.runPromise(
 				Effect.gen(function* () {
 					const provider = yield* Provider.Provider<Secret>(Secret.Type);
@@ -703,7 +693,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					code: "AWS_SECRET_DENIED",
 				});
 			} finally {
-				// SAFETY: this deletes only the ephemeral secret created inside the local emulator.
 				await Effect.runPromise(
 					SecretsManager.deleteSecret({
 						SecretId: output.secretArn,
@@ -830,7 +819,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				FetchHttpClient.layer,
 			);
 			const { key } = await mappedCrypto();
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const first = await Effect.runPromise(
 				Effect.gen(function* () {
 					const provider = yield* Provider.Provider<Key>(Key.Type);
@@ -853,7 +841,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(first.keyArn).toContain(":kms:us-east-1:123456789012:key/");
 			expect(first.keyUsage).toBe("ENCRYPT_DECRYPT");
 			expect(first.keySpec).toBe("SYMMETRIC_DEFAULT");
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const second = await Effect.runPromise(
 				Effect.gen(function* () {
 					const provider = yield* Provider.Provider<Key>(Key.Type);
@@ -943,7 +930,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const appResponse = await source.fetch(new Request("https://app.test"));
 			expect(appResponse.status).toBe(200);
 			expect(await appResponse.json()).toEqual({ data: Array.from(plaintext) });
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const encrypted = await Effect.runPromise(
 				KMS.encrypt({ KeyId: first.keyArn, Plaintext: plaintext }).pipe(
 					AwsRetry.none,
@@ -951,7 +937,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				) as Effect.Effect<KMS.EncryptResponse, unknown, never>,
 			);
 			if (!encrypted.CiphertextBlob) throw Error("ciphertext missing");
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const decrypted = await Effect.runPromise(
 				KMS.decrypt({
 					KeyId: first.keyArn,
@@ -1006,7 +991,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			);
 			expect(notification.topicArn).not.toBe(first.topicArn);
 			const queueName = `notification-${randomUUID()}`;
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const target = await Effect.runPromise(
 				SQS.createQueue({
 					QueueName: queueName,
@@ -1033,7 +1017,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				>,
 			);
 			if (!target.QueueUrl) throw Error("subscriber queue URL unavailable");
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const subscription = await Effect.runPromise(
 				SNS.subscribe({
 					TopicArn: notification.topicArn,
@@ -1091,7 +1074,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				await app.fetch(new Request("https://app.test"))
 			).json();
 			expect(sent.status).toBe("accepted");
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			const received = await Effect.runPromise(
 				SQS.receiveMessage({
 					QueueUrl: target.QueueUrl,
@@ -1109,13 +1091,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 						message.Body && JSON.parse(message.Body).Message === body,
 				),
 			).toBe(true);
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			await Effect.runPromise(
 				SNS.unsubscribe({ SubscriptionArn: subscription.SubscriptionArn }).pipe(
 					Effect.provide(layer),
 				) as Effect.Effect<unknown, unknown, never>,
 			);
-			// SAFETY: the test layer supplies the emulator transport and credentials.
 			await Effect.runPromise(
 				SQS.deleteQueue({ QueueUrl: target.QueueUrl }).pipe(
 					Effect.provide(layer),
@@ -1657,7 +1637,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				sqsLayer,
 			);
 			const exportedBody = `dead-letter:${randomUUID()}:${inspected.messages[0].messageId}`;
-			// SAFETY: the test layer supplies the SQS credentials and emulator transport.
 			const sent = await Effect.runPromise(
 				SQS.sendMessage({
 					QueueUrl: target.queueUrl,
@@ -1669,7 +1648,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				>,
 			);
 			if (!sent.MessageId) throw Error("destination receipt unavailable");
-			// SAFETY: the test layer supplies the SQS credentials and emulator transport.
 			const received = await Effect.runPromise(
 				SQS.receiveMessage({
 					QueueUrl: target.queueUrl,

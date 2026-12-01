@@ -33,7 +33,7 @@ export interface AwsStaticScheduleOptions {
 	readonly input: string;
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: caller-owned data is validated using captured intrinsics before registration. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 function isForbiddenControlUnit(unit: number): boolean {
 	return unit < 0x20 && unit !== 0x09 && unit !== 0x0a && unit !== 0x0d;
 }
@@ -293,7 +293,6 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 						"PRIMITIVE_UNSUPPORTED",
 						"schedule target must be an AWS SQS queue",
 					);
-				// SAFETY: the resource type check above establishes the Alchemy SQS resource shape.
 				const target = queue as Queue;
 				return Effect.gen(function* () {
 					const primary = yield* Schedule(input.declaration.name, {
@@ -316,7 +315,6 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 		configurable: true,
 		writable: true,
 	});
-	// SAFETY: every base field was copied as own data and schedule is the checked mapper above.
 	return freeze(merged) as typeof base & { readonly schedule: typeof schedule };
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */

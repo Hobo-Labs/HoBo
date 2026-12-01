@@ -332,14 +332,12 @@ function fixture(
 					const topic = mapped.primary.objects;
 					if (!topic || topic.Type !== Topic.Type)
 						throw new Error("mapped SNS topic missing");
-					// SAFETY: the mapped resource type was checked above.
 					return { topicArn: (topic as Topic).topicArn };
 				}
 				if (resource !== "crypto") return {};
 				const key = mapped.primary.objects;
 				if (!key || key.Type !== Key.Type)
 					throw new Error("mapped KMS key missing");
-				// SAFETY: the mapped resource type was checked above.
 				const mappedKey = key as Key;
 				return { keyId: mappedKey.keyId, keyArn: mappedKey.keyArn };
 			}),

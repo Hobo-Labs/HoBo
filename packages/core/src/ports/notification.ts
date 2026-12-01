@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 
-// public-contract: stable identifier for the asynchronous notification port.
 export const NOTIFICATION_CONTRACT = "hobo.notification/v1";
 export const NOTIFICATION_MAX_BODY_BYTES = 65_536;
 export const NOTIFICATION_MAX_SUBJECT_BYTES = 100;
@@ -45,7 +44,7 @@ const objectPrototype = Object.prototype;
 const attemptPattern = /^[A-Za-z0-9_-]{16,64}$/u;
 const subjectPattern = /^[\x20-\x7e]{1,100}$/u;
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: notification requests cross an untrusted provider boundary. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 export function parseNotificationRequest(value: unknown): NotificationRequest {
 	if (
 		typeof value !== "object" ||
@@ -92,7 +91,6 @@ export function parseNotificationRequest(value: unknown): NotificationRequest {
 	} catch {
 		throw new TypeError("notification.invalid_request");
 	}
-	// SAFETY: own data fields are installed before returning this frozen request.
 	const result = create(null) as {
 		attemptId: string;
 		body: string;

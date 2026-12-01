@@ -608,7 +608,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 				if (!entry) return unavailable();
 				const claim = entry.claim;
 				if (claim.kind === "queue") {
-					// SAFETY: the factory queue and its exact AWS store grant were checked above.
 					const store = entry.store as DurableQueue;
 					apply(mapSet, scoped, [
 						entry.name,
@@ -620,7 +619,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 						},
 					]);
 				} else if (claim.kind === "notify") {
-					// SAFETY: the publisher brand and its exact topic grant were checked above.
 					const store = entry.store as NotificationPort;
 					apply(mapSet, scoped, [
 						entry.name,
@@ -630,7 +628,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 						},
 					]);
 				} else if (claim.kind === "crypto") {
-					// SAFETY: the port brand and its exact key grant were checked above.
 					const store = entry.store as CryptographyPort;
 					apply(mapSet, scoped, [
 						entry.name,
@@ -732,7 +729,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 						},
 					]);
 				} else {
-					// SAFETY: the store's secret brand and matching claim were checked at construction.
 					const store = entry.store as AwsSecretStore;
 					const before = () => {
 						if (!live(claim))
@@ -842,7 +838,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 					return item.store as AwsS3Store;
 				},
 				queue(name: string) {
-					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
 						| {
 								kind:
@@ -863,11 +858,9 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "queue")
 						throw new Error("queue binding is unavailable");
-					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as DurableQueue;
 				},
 				notify(name: string) {
-					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
 						| {
 								kind:
@@ -888,11 +881,9 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "notify")
 						throw new Error("notification binding is unavailable");
-					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as NotificationPort;
 				},
 				crypto(name: string) {
-					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
 						| {
 								kind:
@@ -913,11 +904,9 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "crypto")
 						throw new Error("cryptography binding is unavailable");
-					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as CryptographyPort;
 				},
 				secret(name: string) {
-					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
 						| {
 								kind:
@@ -938,7 +927,6 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "secret")
 						throw new Error("secret binding is unavailable");
-					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as AwsSecretStore;
 				},
 			});

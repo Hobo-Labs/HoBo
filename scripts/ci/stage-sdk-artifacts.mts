@@ -101,7 +101,6 @@ export function prepareSdkPackageManifest(
 ) {
 	let prepared: Omit<WorkspaceManifest, "name"> & { name?: string } = manifest;
 	if (manifest.name === "@hobo/runtime") {
-		// SAFETY: package preparation runs after dependencies are installed.
 		const { prepareRuntimeGroundingManifest } =
 			require("./vendor-runtime-grounding.mts") as typeof import("./vendor-runtime-grounding.mts");
 		prepared = prepareRuntimeGroundingManifest(
@@ -114,7 +113,6 @@ export function prepareSdkPackageManifest(
 			),
 		);
 	} else if (manifest.name === "@hobo/cli") {
-		// SAFETY: package preparation runs after dependencies are installed.
 		const { prepareCliSdkManifest } =
 			require("./bundle-cli-sdk.mts") as typeof import("./bundle-cli-sdk.mts");
 		prepared = prepareCliSdkManifest(manifest, root);
@@ -210,7 +208,6 @@ function stageOnePackage(
 		bundleSqliteSdk(pkgStaging, pkgDir, root);
 	}
 	if (workspaceName === "@hobo/runtime") {
-		// SAFETY: package staging runs after dependencies are installed.
 		const { vendorRuntimeGrounding } =
 			require("./vendor-runtime-grounding.mts") as typeof import("./vendor-runtime-grounding.mts");
 		vendorRuntimeGrounding({
@@ -219,7 +216,6 @@ function stageOnePackage(
 			licenseFile: join(root, "external/ts-autocode/LICENSE"),
 		});
 	}
-	// SAFETY: staging runs after dependency installation; checkout bootstrap imports do not load the transformer.
 	const { rewriteStagedSdkDirectory } =
 		require("./rewrite-sdk-specifiers.mts") as typeof import("./rewrite-sdk-specifiers.mts");
 	const scope = loadNpmScopeMap();

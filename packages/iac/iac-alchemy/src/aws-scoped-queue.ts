@@ -16,9 +16,8 @@ const define = Object.defineProperty;
 const freeze = Object.freeze;
 const NativePromise = Promise;
 
-/* oxlint-disable anti-slop/no-reflect-apply -- SAFETY: queue outcomes cross a scoped application boundary. */
+/* oxlint-disable anti-slop/no-reflect-apply */
 function unknown<T>(op: DurableQueueOperation): DurableQueueOutcome<T> {
-	// SAFETY: both own fields are defined before the non-thenable variant is returned.
 	const result = create(null) as {
 		status: "unknown";
 		operation: DurableQueueOperation;
@@ -28,7 +27,6 @@ function unknown<T>(op: DurableQueueOperation): DurableQueueOutcome<T> {
 	return freeze(result);
 }
 function unavailable(): { status: "unavailable" } {
-	// SAFETY: the discriminant is defined before the non-thenable variant is returned.
 	const result = create(null) as { status: "unavailable" };
 	define(result, "status", { value: "unavailable", enumerable: true });
 	return freeze(result);

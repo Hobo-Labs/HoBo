@@ -92,7 +92,6 @@ describe("S3 bounded object runtime", () => {
 		const original = Promise.race;
 		let write: Promise<void>;
 		try {
-			// SAFETY: restore the intrinsic immediately after starting this request.
 			Promise.race = () => Promise.resolve({});
 			write = f.store.write(object);
 		} finally {

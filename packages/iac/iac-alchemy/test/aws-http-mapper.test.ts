@@ -110,7 +110,6 @@ function fixture() {
 		bindings: {},
 		actions: {},
 	};
-	// SAFETY: this fixture supplies the Alchemy services required to construct the mapped resources.
 	const run = () =>
 		Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
@@ -178,7 +177,6 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			unsupportedOperations: ["render", "drive"],
 			resourceTypes: ["AWS.Lambda.WebFunction"],
 		});
-		// SAFETY: the fixture supplies all Alchemy services required by this mapper.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(definition, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
@@ -254,7 +252,6 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			},
 			awsDynamoDurableQueueMappers(),
 		);
-		// SAFETY: the fixture supplies all Alchemy services required by these mapper constructors.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
@@ -319,7 +316,6 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			},
 			awsKmsCryptographyMappers(),
 		);
-		// SAFETY: the fixture supplies all Alchemy services required by these mapper constructors.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
@@ -384,7 +380,6 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			},
 			awsSnsNotificationMappers(),
 		);
-		// SAFETY: the fixture supplies all Alchemy services required by these mapper constructors.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
@@ -494,7 +489,6 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			},
 			awsVersionedSecretBindleMappers(),
 		);
-		// SAFETY: the fixture supplies the Alchemy services needed to construct the mapped resources.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),

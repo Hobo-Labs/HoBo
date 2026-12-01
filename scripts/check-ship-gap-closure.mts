@@ -166,12 +166,10 @@ for (const rel of mustPrivate) {
 
 const componentizeManifest = "packages/componentize/package.json";
 if (existsSync(path.join(repoRoot, componentizeManifest))) {
-	// SAFETY: assertion to `JSON.parse(read(componentizeManifest)) as { private?: boolean; name?: string }` is required at this boundary.
 	const pkg = JSON.parse(read(componentizeManifest)) as {
 		private?: boolean;
 		name?: string;
 	};
-	// SAFETY: assertion to `JSON.parse(read("release/npm-scope-map.json")) as { packages?: Record<string, string> }` is required at this boundary.
 	const scopeMap = JSON.parse(read("release/npm-scope-map.json")) as {
 		packages?: Record<string, string>;
 	};

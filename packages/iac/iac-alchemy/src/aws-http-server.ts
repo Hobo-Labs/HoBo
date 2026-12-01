@@ -75,7 +75,7 @@ export async function startAwsHttpServer(
 			active.listen(port, hostname);
 		});
 		const boundAddress = active.address();
-		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SAFETY: Node represents TCP and Unix listener addresses as distinct union variants.
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof
 		if (!boundAddress || typeof boundAddress === "string")
 			throw new Error("AWS HTTP listener has no TCP address");
 		const addressInfo = Object.freeze({

@@ -44,11 +44,9 @@ describe("check-ship-gap-closure", () => {
 	});
 
 	it("accepts a public @hobo/componentize published with the CLI SDK", () => {
-		// SAFETY: assertion to `JSON.parse( readFileSync(join(root, "packages/componentize/package.json"), "utf8"), ) as { private?: boolean; name: string }` is required at this boundary.
 		const componentize = JSON.parse(
 			readFileSync(join(root, "packages/componentize/package.json"), "utf8"),
 		) as { private?: boolean; name: string };
-		// SAFETY: assertion to `JSON.parse( readFileSync(join(root, "release/npm-scope-map.json"), "utf8"), ) as { packages: Record<string, string> }` is required at this boundary.
 		const scopeMap = JSON.parse(
 			readFileSync(join(root, "release/npm-scope-map.json"), "utf8"),
 		) as { packages: Record<string, string> };
