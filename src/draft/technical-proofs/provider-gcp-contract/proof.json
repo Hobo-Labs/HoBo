@@ -11,10 +11,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/07-portability-extensibility.md",
-      "docs/design/control-plane.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

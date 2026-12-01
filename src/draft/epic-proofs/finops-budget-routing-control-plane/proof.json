@@ -8,9 +8,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/finops-budget-routing-control-plane.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

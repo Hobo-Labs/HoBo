@@ -1,8 +1,7 @@
 # HoBo Fleet deployment assets
 
 Everything needed to run a HoBo fleet's server side in either profile of
-HoBo Fleet ([design index](../../docs/design/index.md),
-deployment, availability and operations): NATS server templates, Compose files, Kubernetes manifests, the
+HoBo Fleet: NATS server templates, Compose files, Kubernetes manifests, the
 peer-to-peer relay, the provisioning job, and the systemd, launchd and Windows
 definitions that run `hobo fleet run` on a device. `test/assets.test.ts`
 holds every file here to the properties below.

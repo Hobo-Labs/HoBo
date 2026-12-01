@@ -6,16 +6,15 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/03-data-plane.md",
-      "docs/design/authoring-resources-wiring.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",
     "notebook": "notebook.ipynb",
     "bench": "bench",
-    "diagrams": ["README.md"]
+    "diagrams": [
+      "README.md"
+    ]
   },
   "waivers": []
 }

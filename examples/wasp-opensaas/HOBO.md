@@ -58,7 +58,7 @@ with **no Authorization** — 72h TTL, claim later). Zero project API keys.
 
 Per-host 429 writes a **6h cooldown** under `$TMPDIR/hobo-anon-host-cooldown/`
 (plus legacy `$TMPDIR/hobo-openpouch-cooldown.json`) so Examples never hammer free
-anon quota. Competitor matrix: [`docs/competitors/anon-container-hosts.md`](../../docs/competitors/anon-container-hosts.md).
+anon quota.
 CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp process.
 
 Local yards still use the Postgres OCI image via compose/bridge.

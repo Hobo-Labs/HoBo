@@ -32,14 +32,11 @@ const ROOT = join(import.meta.dirname, "..", "..");
 function catalog(): ParityCatalog {
 	return parseCatalog(
 		JSON.stringify({
-			relayRunnerCommit: "43b7c4c",
-			sitePrefix: "apps/site/src/content/docs/docs/",
 			cases: [
 				{
 					id: "R02",
 					area: "Routing",
-					claim: "First that fits",
-					source: "docs/architecture/pick-runner.md",
+					capability: "First that fits",
 					bar: "Same",
 					tiers: ["t1"],
 					packages: [],
@@ -48,8 +45,7 @@ function catalog(): ParityCatalog {
 				{
 					id: "R04",
 					area: "Routing",
-					claim: "Fails with the reason",
-					source: "site/concepts/routing.md",
+					capability: "Fails with the reason",
 					bar: "Annotation",
 					tiers: ["t2", "t3"],
 					packages: ["11", "12"],
@@ -59,8 +55,7 @@ function catalog(): ParityCatalog {
 					id: "R16",
 					area: "Routing",
 					better: true,
-					claim: "n/a",
-					source: "",
+					capability: "n/a",
 					bar: "A second node answers",
 					tiers: ["t2"],
 					packages: ["12"],
@@ -69,8 +64,7 @@ function catalog(): ParityCatalog {
 				{
 					id: "S08",
 					area: "Surfaces",
-					claim: "Roles",
-					source: "site/dashboard/workspaces.md",
+					capability: "Roles",
 					bar: "Scoped tokens",
 					tiers: [],
 					packages: [],
@@ -127,14 +121,11 @@ describe("parity catalog", () => {
 	it("rejects a case with an unknown state or tier", () => {
 		const bad = (today: string, tier: string) =>
 			JSON.stringify({
-				relayRunnerCommit: "43b7c4c",
-				sitePrefix: "x/",
 				cases: [
 					{
 						id: "R02",
 						area: "Routing",
-						claim: "c",
-						source: "",
+						capability: "c",
 						bar: "b",
 						tiers: [tier],
 						packages: [],
@@ -371,17 +362,15 @@ describe("renderScorecard", () => {
 		assert.equal(page, renderScorecard(catalog(), rows));
 		assert.match(
 			page,
-			/^---\ntype: CI Reference\n[\s\S]*?\n---\n\n# HoBo CI parity scorecard\n/,
+			/^---\ntype: CI Reference\n[\s\S]*?\n---\n\n# HoBo CI capability scorecard\n/,
 		);
 		assert.match(page, /Do not edit/);
 		assert.match(page, /\| pass \| 1 \|/);
 		assert.match(page, /\| met-differently \| 1 \|/);
 		assert.match(page, /\| Total \| 4 \|/);
 		assert.match(page, /R16 \*\*B\*\*/);
-		assert.match(
-			page,
-			/\[site\/concepts\/routing\.md\]\(https:\/\/github\.com\/relayrunner\/relayrunner\/blob\/43b7c4c\/apps\/site\/src\/content\/docs\/docs\/concepts\/routing\.md\)/,
-		);
+		assert.match(page, /\| R04 \| Fails with the reason \| Annotation \|/);
+		assert.doesNotMatch(page, /RelayRunner|relayrunner/i);
 		assert.match(page, /## Routing/);
 		assert.match(page, /## Surfaces/);
 		assert.ok(page.endsWith("\n") && !page.endsWith("\n\n"));

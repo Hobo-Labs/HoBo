@@ -247,8 +247,7 @@ function runArtifactTrustSlice(componentDigest) {
 }
 
 async function runHardeningSlice() {
-  const traceability = await readFile(join(draftRoot, "..", "..", "docs", "design", "traceability.md"), "utf8");
-  const packageNamespaces = await readFile(join(draftRoot, "..", "..", "docs", "design", "package-namespaces.md"), "utf8");
+  const packageNamespaces = await readFile(join(draftRoot, "..", "..", "docs", "reference", "package-namespaces.md"), "utf8");
   return {
     namespace: {
       secretRefPackage: packageNamespaces.includes("`secretRef`") ? "@hobo/bindles" : "unknown",
@@ -256,10 +255,6 @@ async function runHardeningSlice() {
         ok: packageNamespaces.includes("`@hobo/bindles`") && packageNamespaces.includes("does not re-export topology"),
         errors: [],
       },
-    },
-    traceability: {
-      plan10: lineContaining(traceability, "| PLAN-10 |"),
-      adr0005: lineContaining(traceability, "| ADR-0005 |"),
     },
   };
 }
@@ -331,10 +326,6 @@ function bdd(id, persona, scenario) {
       "    Then the contract, simulation, and fail-closed behavior are observable",
     ].join("\n"),
   };
-}
-
-function lineContaining(text, needle) {
-  return text.split(/\r?\n/).find((line) => line.includes(needle)) ?? "";
 }
 
 function providerManifest() {

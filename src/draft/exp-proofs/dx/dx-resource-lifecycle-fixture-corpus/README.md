@@ -62,10 +62,3 @@ The tests prove:
 - SDK, CLI, API, docs, and visual consumers can share the corpus without
   reauthoring domain facts;
 - scope-out creep fails closed.
-
-## Architecture Evidence
-
-- `architecture/` - protobuf data shapes and CUE constraints for the corpus.
-- `architecture/pacts/` - Pact interaction for the package boundary.
-- `ADR.md` - parse-don't-validate derived type, experience decision, and event
-  architecture evidence.

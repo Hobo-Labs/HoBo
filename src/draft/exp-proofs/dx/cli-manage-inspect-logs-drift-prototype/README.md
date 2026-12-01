@@ -51,16 +51,3 @@ support tooling, customer data, and dashboard-first run inspector mockups.
 ```powershell
 pnpm.cmd --dir src\draft\exp-proofs\cli-manage-inspect-logs-drift-prototype test
 ```
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for transcript
-  scenes, fixture sources, redaction, CLI commands, MCP calls, and machine
-  results.
-- `architecture/pacts/` - Pact-style CLI/MCP parity boundary fixture for the
-  parsed transcript prototype.
-- `ADR.md` - parse-don't-validate and event-architecture evidence for this
-  independent draft POC.

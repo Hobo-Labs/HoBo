@@ -12,12 +12,7 @@
     "expProofs": [
       "src/draft/exp-proofs/ux/full-dashboard-projection-views-contract"
     ],
-    "designDocs": [
-      "docs/archive/requirements/requirements.md",
-      "docs/archive/roadmap.md",
-      "docs/design/adr/07-portability-extensibility.md",
-      "docs/design/proofs/hobo-665-stage-6-acceptance-gate/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

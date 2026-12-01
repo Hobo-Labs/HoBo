@@ -79,16 +79,6 @@ OpenInference trajectory-capture changes are absorbed without changing the deter
 
 No live external service, network call, credential, customer data, or production token is required.
 
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Generation Pipeline Training Ai Safety.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The `slsa-provenance-certification-contract` technical proof refresh is absorbed without changing generation, training, or safety evidence.

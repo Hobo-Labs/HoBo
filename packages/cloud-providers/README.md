@@ -40,11 +40,11 @@ refusals with `@hobo/yards` error codes.
 
 ## A Yard is a catalog, not an inventory
 
-Rows say what a provider *is able to* allocate ([ADR-0157](../../docs/design/adr/07-portability-extensibility.md#adr-0157)
+Rows say what a provider *is able to* allocate (ADR-0157
 decision 1). Several entries per capability is the normal case — Azure's `web`
 lists Static Web Apps, App Service, Container Apps and AKS — and declaring one
 allocates nothing. Selection among them happens at resolution time under
-[ADR-0151](../../docs/design/adr/07-portability-extensibility.md#adr-0151)'s
+ADR-0151's
 hard gates and lexicographic ranking, never here.
 
 ## Parity: how far each namespace is proven
@@ -321,8 +321,7 @@ two unrelated jobs, which is a worse surface, not a better one.
 
 - `station(…)` returns the `StationManifest` that `defineStation` returns — the
   registration record a composition root hands to `station()` in
-  `@hobo/stations`. A Station registers Yards; it never parents them
-  ([ADR-0131](../../docs/design/adr/07-portability-extensibility.md)).
+  `@hobo/stations`. A Station registers Yards; it never parents them.
 - The Yard builder has exactly `defineYard`'s expressive range. `require`,
   `prefer`, `isolation`, `network`, `properties`, `runtimeId` and
   `resolverDefaults` are Yard fields `defineYard` does not accept either;

@@ -68,23 +68,3 @@ Protobuf data shapes live in [`architecture/`](./architecture). CUE constraints
 bound every protobuf type. The Pact contract under
 [`architecture/pacts/`](./architecture/pacts) records the consumer/provider
 expectation between downstream manifest lowering and this resource-handle proof.
-
-Parse, don't validate: untrusted dependency inputs cross one parser boundary in
-`parseDependency` and become parsed derived domain types (`ResourceHandleImpl`
-or a rejected dependency error) before relationships are recorded. Core
-relationship emission accepts parsed handles, not broad raw DTOs.
-
-Event architecture:
-
-- Command: `CollectClosureBuilderResourceHandles`.
-- Events: `closureBuilder.ResourceHandlesCollected` and
-  `closureBuilder.ResourceIdentityProjected`.
-- Actor: the SDK contract actor owns one Bindle builder closure collection.
-- Event store: accepted resource handle and relationship facts append to the
-  design-contract event store.
-- Materialized view / projection: manifest-lowering consumers read the resource
-  and relationship projection from the collected handle facts.
-- Snapshot: the current package test fixtures and Pact contract are the review
-  snapshot.
-- Read store: downstream HOBO-534 through HOBO-538 work reads the snapshot
-  instead of reinterpreting raw issue text.

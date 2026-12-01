@@ -33,14 +33,6 @@ the repo-standard boundary evidence:
 - Protobuf: `proto/dx_sdk_resilience_scope.proto` defines the scope record,
   child issue, adversarial rule, and phase data shapes.
 - CUE: `cue/dx_sdk_resilience_scope.cue` constrains every protobuf type.
-- Parse, don't validate: callers should parse raw issue text and project facts
-  into parsed domain types (`Phase`, `ChildIssue`, `AdversarialRule`) before
-  any helper or conformance claim can use them.
-- Event architecture: the conceptual actor is the scope registrar. It accepts
-  `RegisterScopeContract` and `RejectScopeCreep` commands, writes
-  `scope.Accepted` and `scope.Rejected` events to an event-store fixture, derives
-  a materialized view/projection for the child issue matrix, emits snapshots for
-  stable PR evidence, and exposes the projection through a read store.
 
 ## Verification
 

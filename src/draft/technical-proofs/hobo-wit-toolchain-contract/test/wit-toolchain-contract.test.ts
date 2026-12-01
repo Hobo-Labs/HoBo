@@ -45,7 +45,6 @@ test("toolchain lock pins the canonical generator and vendored WIT dependencies"
 
   assert.equal(result.canonicalGenerator, "@bytecodealliance/jco@1.24.3");
   assert.equal(result.deps, 3);
-  assert.ok(lock.compatFloor.policy.endsWith("07-portability-extensibility.md#adr-0024"));
 
   await assert.rejects(
     () =>

@@ -9,8 +9,6 @@ fi
 # Grok subscription auth lives in Hobo-Labs/dotfiles; optional local helper when seed is linked.
 if command -v hobo-grok-auth >/dev/null 2>&1; then
 	hobo-grok-auth || printf '%s\n' "grok subscription auth skipped"
-elif [ -x contrib/hobo-dotfiles-seed/scripts/grok-auth.sh ]; then
-	bash contrib/hobo-dotfiles-seed/scripts/grok-auth.sh || true
 fi
 
 command -v grok >/dev/null 2>&1 && grok --version || printf '%s\n' "grok: not on PATH"

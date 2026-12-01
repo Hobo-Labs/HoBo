@@ -8,7 +8,6 @@ on:
       - mise.lock
       - scripts/bootstrap-dev.sh
       - scripts/lib/mise-path.sh
-      - contrib/hobo-dotfiles-seed/**
       - .devcontainer/**
       - .cursor/Dockerfile
       - .cursor/install.sh

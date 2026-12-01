@@ -7,7 +7,7 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository (seed bundle under [`contrib/hobo-dotfiles-seed/`](../../contrib/hobo-dotfiles-seed/) until the org repo is published). Cloud agents and devcontainers call [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh), which installs mise, applies dotfiles, and runs `mise install`.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh), which installs mise, applies dotfiles, and runs `mise install`.
 
 ## Why mise
 
@@ -17,7 +17,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 
 | Section | HoBo usage |
 | --- | --- |
-| `[tools]` | `node@24`, `pnpm@10.33.4` (matches `package.json#packageManager`), `cue@0.14.0` (schema lane), `shellcheck@0.10.0` (shell lint via `mise exec`), `turbo@2.11.10` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.56.0` (release OCI CycloneDX SBOM generation for artifact attestations), `python@3.12` (state-machine verification's pinned Z3 interpreter), `nats-server@2.15.3` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in [`release/mise.toml`](../release/mise.toml) only (not the CI runner image). |
+| `[tools]` | `node@24`, `pnpm@10.33.4` (matches `package.json#packageManager`), `cue@0.14.0` (schema lane), `shellcheck@0.10.0` (shell lint via `mise exec`), `turbo@2.11.10` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.56.0` (release OCI CycloneDX SBOM generation for artifact attestations), `python@3.12` (state-machine verification's pinned Z3 interpreter), `nats-server@2.15.3` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in `release/mise.toml` only (not the CI runner image). |
 | `[env]` | Optional project env vars (keep secrets out; use `mise env` + `.env` locally). |
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
@@ -90,8 +90,6 @@ Use the SHA-pinned action (update the pin when bumping):
 ```
 
 Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions/setup-node`, `actions/setup-python`, `corepack enable`, and `cue-lang/setup-cue` when those tools are in `mise.toml`. State-machine verification resolves its pinned `python3` with `mise which python`; `ci-runner-preflight` fails closed if the lock or version drifts.
-
-HoBo’s full fabric workflow (`.github/workflows-disabled/hobo-ci.yml` and the restored `hobo` runner variant) follows this pattern. Runner availability may be blocked independently (see PR #1631).
 
 ## Devcontainer
 

@@ -19,9 +19,7 @@ Artifacts are valid enough for `WebAssembly.validate`, digest parity, and
 boundary/Pact tests. They are **not** guest modules produced by compiling
 TypeScript through the pinned jco/`componentize-js` toolchain. Toolchain version
 pins in `PINNED_TOOLCHAIN` document intended real-pipeline targets; the real
-pipeline remains deferred (see ship remediation residual **H-E3b**
-and known limitation rows in
-[`docs/design/known-limitations-register.md`](../../docs/design/known-limitations-register.md)).
+pipeline remains deferred (ship remediation residual **H-E3b**).
 
 Do not market `@hobo/componentize` output as a portable production WASM membrane
 until a real componentize path lands.
@@ -55,8 +53,6 @@ owned by the consuming packages (`@hobo/cli`, `@hobo/stage-gate`, `@hobo/hobo`),
 ## Pre-release
 
 `@hobo/componentize` is monorepo-internal at `0.0.1` and **not published to npm**
-as a supported external toolchain. Ship-target context:
-[`docs/design/launch-ship-targets.md`](../../docs/design/launch-ship-targets.md),
-[ADR-0139](../../docs/design/adr/07-portability-extensibility.md#adr-0139).
+as a supported external toolchain.
 
 The published SDK package is `@hobo-labs/componentize`.

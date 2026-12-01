@@ -107,7 +107,6 @@ test("forge CLI exits non-zero when material sanitization refuses injection fixt
 });
 
 test("architecture artifacts pin protobuf, CUE, Pact, and ADR boundaries", () => {
-  const adr = readFileSync(new URL("../ADR.md", import.meta.url), "utf8");
   const proto = readFileSync(
     new URL("../architecture/s5_03_forge_ingestion_contract.proto", import.meta.url),
     "utf8"
@@ -131,11 +130,4 @@ test("architecture artifacts pin protobuf, CUE, Pact, and ADR boundaries", () =>
   assert.equal(pact.consumer.name, "S503ForgeIngestionContractConsumer");
   assert.equal(pact.provider.name, "S503ForgeIngestionContractBoundary");
   assert.equal(pact.interactions[0].response.body.status, "compiled");
-  assert.match(adr, /parse, don't validate/i);
-  assert.match(adr, /Command/i);
-  assert.match(adr, /Event/i);
-  assert.match(adr, /Actor/i);
-  assert.match(adr, /event store/i);
-  assert.match(adr, /projection/i);
-  assert.match(adr, /read store/i);
 });

@@ -7,26 +7,12 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/02-identity-security.md",
-      "docs/design/adr/07-portability-extensibility.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",
     "notebook": "notebook.ipynb",
     "diagrams": []
   },
-  "waivers": [
-    {
-      "requirement": "bench",
-      "reason": "Phase 1 renders a small fixed office; no performance-critical path exists yet to benchmark.",
-      "adr": "ADR.md"
-    },
-    {
-      "requirement": "features",
-      "reason": "Phase 1 behavior is covered by vitest unit and HTTP smoke tests; cucumber features land with the interaction phase.",
-      "adr": "ADR.md"
-    }
-  ]
+  "waivers": []
 }

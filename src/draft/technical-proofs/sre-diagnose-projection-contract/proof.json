@@ -11,9 +11,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/operators-sre.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

@@ -253,7 +253,7 @@ With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
 poller the box worker runs; there is no second poller.
 
-Under [ADR-0179](../../docs/design/adr/hosted-relay-stateless.md#adr-0179) the Vercel host keeps no durable state: its store is a cache store over `kv.redis-compatible/v1` (TTL, compare-and-set, increment), intake a Vercel Queue keyed by the delivery id, and lease steps delayed queue messages; config and secrets are read-only from a config service ([design](../../docs/design/hosted-relay-stateless.md)). `PostgresCiStore` and the box worker's Postgres option were removed in its phase 7.
+Under ADR-0179 the Vercel host keeps no durable state: its store is a cache store over `kv.redis-compatible/v1` (TTL, compare-and-set, increment), intake a Vercel Queue keyed by the delivery id, and lease steps delayed queue messages; config and secrets are read-only from a config service. `PostgresCiStore` and the box worker's Postgres option were removed in its phase 7.
 
 The Node service adds two things of its own to the shared handler: a cached
 readiness probe that also gates admission (`admitWhenReady`: while the probe
@@ -1187,6 +1187,34 @@ start: `ALWAYS_RETIRED_VARIABLES` in `variable-retirement.ts` adds it to every
 retirement pass, so a repository that still holds the variable loses it
 without anyone listing it again.
 
+### Routing list
+
+These names chose where work ran before routing was committed in
+`.hobo/ci.json`; nothing may read them again, and
+`scripts/test/routing-name-guard.test.ts` fails on any read. Exhaustively:
+`HOBO_CI_ROUTE`, `HOBO_CI_ROUTE_MAX_WAIT_SECONDS`,
+`HOBO_CI_ROUTE_MAX_QUEUED`, `HOBO_CI_TRUNK_RUNNER`, `HOBO_CI_LOCAL_RUNNER`
+(the repository variable; not `scripts/local-runner.ts`'s switch),
+`HOBO_CI_INCLUDE_OWN_RUN`, `HOBO_CI_ATTESTED`, `HOBO_CI_FLEET_ROUTES`,
+`HOBO_CI_FLEET_VERDICT_*`, `HOBO_CI_FLEET_REPORTER_ID`,
+`HOBO_CI_FLEET_EXTERNAL_POOLS_JSON`, `HOBO_CI_FLEET_REPORTERS_JSON`,
+`HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB`, `HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS`,
+`HOBO_CI_WORKER_SLOTS`, `HOBO_CI_WORKER_TRUNK_SLOTS`,
+`HOBO_CI_WORKER_TRUNK_LEND`, `HOBO_CI_WORKER_PR_CAP_WITH_TRUNK`,
+`HOBO_CI_WORKER_MERGE_GROUP_LEASES`, `HOBO_CI_JOB_ADMISSION`,
+`MAIN_WORKSPACE_PARALLEL_CAP`, `HOBO_CI_BOX_RUNNER` (now
+`runnerRouting.boxRunner` and `runnerRouting.labels.box`),
+`HOBO_CI_MAIN_REUSE_MERGE_QUEUE` (now `runnerRouting.mainGate.reuseMergeQueue`),
+and the pool label and providers carried by `HOBO_CI_CONFIG`/`HOBO_CI_CONFIG_JSON`
+(the daemon takes labels and providers from `.hobo/ci.json` instead; those two
+keep only what is not routing).
+
+Not routing: `HOBO_CI_RELAY_URL` names a relay and is written as a literal by
+onboarding; `HOBO_CI_MERGE_QUEUE_BRANCH` names a branch, not a runner. The
+shared Turborepo cache's address (formerly the repository variable
+`HOBO_CI_TURBO_API`) is committed as `turboCache.api` in `.hobo/ci.json`, which
+`.github/actions/turbo-cache` reads from the checkout inside its step.
+
 ## Tracing
 
 The box worker exports OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` or
@@ -1520,13 +1548,11 @@ GitHub relay, runner authorization and account routing remain in this package.
 ## Relay cache store
 
 `@hobo/ci-gh-actions/relay-cache` is the hosted relay's store without a
-database ([ADR-0179](../../docs/design/adr/hosted-relay-stateless.md#adr-0179),
-[design](../../docs/design/hosted-relay-stateless.md)), phase 4a: everything
+database, phase 4a: everything
 the hosted relay needs from its store (`HostedRelayStore`, `HostedInboxStore`,
 the read paths of `HostedControlStore`, `IsolatedWorkerStore`, the MCP
 `RelayMcpStore`, and `@hobo/ci-vercel`'s sandbox lease and proxy-quota paths),
-kept as short-lived state behind `EphemeralStatePort` from `@hobo/core`
-([Relay ephemeral state](../../docs/design/relay-ephemeral-state.md)). Since
+kept as short-lived state behind `EphemeralStatePort` from `@hobo/core`. Since
 phase 4b it is the hosted relay's store: `@hobo/ci-vercel`'s stateless
 composition builds it ([The stateless relay](../ci-vercel/README.md#the-stateless-relay)).
 `PostgresCiStore`, which it replaced, was removed in phase 7.
@@ -2143,7 +2169,7 @@ See [`src/relay-checks/RELAY-CHECKS.md`](src/relay-checks/RELAY-CHECKS.md).
 `createRelayWiring` (`src/relay-wiring.ts`) connects three earlier pieces to
 the relay's Node host (`startRelayFromEnvironment`), each behind its own flag
 and each off unless its variable is exactly `1` (ADR-0183,
-[runner order](../../docs/design/adr/runner-order.md)):
+[runner order](../../docs/ci/runner-order.md)):
 
 | Flag | What it turns on |
 | --- | --- |

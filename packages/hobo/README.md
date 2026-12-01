@@ -663,7 +663,7 @@ Requests to https://api.vercel.com:
      always: one deployment, built by Vercel from the commit
 ```
 
-**Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, [ADR-0170](../../docs/design/adr/02-identity-security.md#adr-0170)).**
+**Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
 [`@hobo/adapter-opensesame`](../adapters/adapter-opensesame/README.md)), reading
@@ -709,9 +709,104 @@ Related execution paths:
   diff IDs verified. All output files and the manifest are replaced together
   after successful generation. Toolchain failures preserve the previous build.
 
-**Pre-release:** `@hobo/hobo` is **not published to npm** as a stable install story yet. Prefer the monorepo workspace binary until publish hygiene and CI-proven release land. Ship targets: [`docs/design/launch-ship-targets.md`](../../docs/design/launch-ship-targets.md), [ADR-0140](../../docs/design/adr/07-portability-extensibility.md#adr-0140).
+**Pre-release:** `@hobo/hobo` is **not published to npm** as a stable install story yet. Prefer the monorepo workspace binary until publish hygiene and CI-proven release land.
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for layering and runtime assembly.
+## Layering and runtime assembly
+
+`@hobo/hobo` sits in the apps layer and composes the packages below it:
+
+```
+@hobo/hobo (apps, L3)
+  ├─ @hobo/cli        (L3)  command factories + createHoboCli
+  ├─ @hobo/cloud      (L3)  gateway, orchestrator, executor, registry
+  ├─ @hobo/bindles    (L3)  collection target types
+  ├─ @hobo/data       (L3)  in-memory actor host
+  ├─ @hobo/runtime-local        (adapter, L2)  event store, component host, streamer
+  ├─ @hobo/provider-cloudflare  (adapter, L2)  capability provider
+  └─ @hobo/core       (core, L0)  shared ports/types
+```
+
+`@hobo/cli` imports no infrastructure adapter; it accepts injected runtimes, and
+this package supplies the concrete ones. `@hobo/hobo` and `@hobo/core` do not
+depend on Hono or any other HTTP framework; framework adapters are shared
+packages under `packages/adapters/*` (`pnpm add @hobo/adapter-hono`), and
+examples only consume them.
+
+`createDefaultYardRuntime()` assembles the cloud `YardRuntime` from existing
+constructors:
+
+- **Event store**: `@hobo/runtime-local`'s file-backed event store with a manual
+  clock. All deploy verbs share one store, so `up` then `down` fold the same log.
+- **Actor host**: `@hobo/data`'s in-memory host; each resource is an actor whose
+  state is folded from its event stream.
+- **Executor and IaC**: `@hobo/cloud`'s in-process executor over
+  `selectIacProvider` (`src/compose.ts`). `createPulumiBackedIacProvider`
+  resolves each resource's `ResourcePlan` from the durable `deployment.Planned`
+  fact, lowers it with `provider.realize()` to a `hobo.iac-program/v1` program,
+  and applies it through `@hobo/iac-pulumi`.
+- **Credential broker and registry**: `@hobo/cloud`'s in-process broker plus a
+  provider registry built from `@hobo/provider-cloudflare`.
+
+`createDefaultDevRuntime()` and `createDefaultCollectionTarget()` assemble
+`hobo dev` (runtime-local component host and Streamer, offline) and
+`hobo collect`.
+
+A deploy command goes through the gateway, which records past-tense events in the
+shared event store. Resource actors reconcile desired and observed state through
+the executor; the `DeploymentView` projection is rebuilt from those events, with
+snapshot folding, and answers the CLI's queries. `hobo down` replays the same log
+to tear resources down in reverse dependency order. Boundary payloads are parsed
+by the `@hobo/cli` yard client and the `@hobo/cloud` gateway; local launch,
+receipt and lifecycle records are Protobuf/CUE models parsed through generated
+messages.
+
+### Runtime hosts
+
+Host runtimes are separate packages under `packages/runtimes/*`. The composition
+root dispatches through `serveProjectOnHost` / `getRuntimeHost`; `isolated-wasm`
+is an alias of `wasm`.
+
+| Surface | What HoBo runs | Package |
+|---------|----------------|---------|
+| local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/adapters/*` |
+| wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
+| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| cloud-native host | multi-cloud registry (mock plus aws/gcp/azure/vercel/cloudflare stubs) | `@hobo/runtime-cloud-native` |
+| mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
+
+Bindle dependencies declare the runtime they need:
+
+| Factory | Runtime required | Discovery |
+|---------|------------------|-----------|
+| `b.external({ connectionString, endpoints })` | none | links and public `services__*` endpoints only; no `ConnectionStrings__*` |
+| `b.container({ image })` | oci | mesh + Kubernetes Deployment |
+| `b.wasmComponent({ source })` | wasm | Wasmtime sandbox |
+| `.withReference(...)` | none | alias of `dependsOn` |
+
+The broker refuses placement with `required-runtime-unavailable` when a required
+runtime is not installed:
+
+```bash
+hobo add runtime-wasm
+hobo add runtime-oci
+hobo yard ensure
+```
+
+### Broker targeting
+
+`createBrokerAwareUpCommand` picks the broker in this order:
+
+1. `--broker` / `--broker-uri`
+2. `HOBO_BROKER` / `HOBO_BROKER_URI`
+3. the default saved in `HOBO_HOME/profile.json` by `hobo login --broker`
+4. the local embedded broker and Yard event-sourced lane
+
+Remote brokers are discovered first through `.well-known/hobo-broker`. Anonymous
+and `--temporary` deploys require `supportsAnonymous`. A claim rebinds ownership
+locally (event store) or remotely (`--broker` + `--token`) without
+re-provisioning. Human and agent principals stay distinct: the credential
+presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
+before sending it.
 
 Validate integration changes with `pnpm --filter @hobo/hobo run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/cli` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
@@ -776,7 +871,7 @@ because nothing was probed.
 |---|---|---|
 | `process` | seed rows (`real` / `simulated`) | reuses `seedLocalhostYard()`, whose labels are already audited (Node HTTP server `real`, in-memory queue `simulated`) |
 | `wsl2` | seed rows (`real` / `simulated`) | detected from *inside* the guest, so hosting is the same in-process Node executor as `yard:local` |
-| `wasm` | `simulated` | `runtime-local` does not execute real `.wasm` bytes today ([`docs/design/yard-bindings.md`](../../docs/design/yard-bindings.md)); a `wasmtime` binary on the box does not change what HoBo executes |
+| `wasm` | `simulated` | `runtime-local` does not execute real `.wasm` bytes today; a `wasmtime` binary on the box does not change what HoBo executes |
 | `oci` | `camp-only` | `@hobo/runtime-oci` schedules through kubectl against a cluster; there is no path that places a workload into the local daemon |
 | `lxc`, `nspawn`, `firecracker` | `camp-only` | the substrate is genuinely on the box, but HoBo has no local placement path — satisfying the profile needs a Camp |
 

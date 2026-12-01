@@ -107,13 +107,7 @@ test("coding-agent checklist is vocabulary-complete for downstream HOBO-533 thro
 });
 
 test("v1 public Bindle docs do not keep legacy explicit-resource examples", () => {
-  const publicDocs = [
-    "docs/design/closure-builder-public-api.md",
-    "docs/design/sdk-contracts.md",
-    "docs/design/sdk-api.md",
-    "docs/design/worked-example.md",
-    "docs/design/developer-experience.md",
-  ];
+  const publicDocs = ["docs/reference/sdk-contracts.md"];
 
   for (const docPath of publicDocs) {
     const content = readFileSync(resolve(repoRoot, docPath), "utf8");

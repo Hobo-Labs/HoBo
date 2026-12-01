@@ -33,12 +33,3 @@ pnpm --prefix src/draft/technical-proofs/durable-agent-primitive-contract run ex
 The checks prove tools-as-steps, `ctx.identity`, `ctx.token` event emission,
 `replayEqualsLive`, out-of-SVID-scope token denial, and replay divergence
 detection.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.
