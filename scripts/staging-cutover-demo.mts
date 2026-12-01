@@ -10,12 +10,6 @@
  *   --provider=vercel      Vercel Rolling Release canary (credential-gated)
  *   --provider=cloudflare  Cloudflare LB pools (credential-gated)
  *
- * The run drives an external uptime probe (default 1 req/s) against the
- * public URL for the whole swap window, injects `budget.ThresholdCrossed`,
- * ramps 10 → 50 → 100 with a health gate between steps, and requires 100%
- * probe success. Evidence (event trace + probe log + verdict) is archived as
- * JSON for docs/design/live-provider-matrix.md.
- *
  * Credential gates (fail closed, exit 2 — nothing is stubbed or simulated):
  *   vercel:      VERCEL_TOKEN, VERCEL_PROJECT, VERCEL_DEPLOYMENT_A/B,
  *                HOBO_STAGING_PROBE_URL

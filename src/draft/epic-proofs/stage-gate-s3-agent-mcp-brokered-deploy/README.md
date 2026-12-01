@@ -59,3 +59,7 @@ pnpm --prefix src/draft/epic-proofs/stage-gate-s3-agent-mcp-brokered-deploy run 
 ## Cascade reconciliation (83d9b5c92)
 
 The `token-broker-skeleton-contract` technical proof refresh is absorbed without changing staged brokered-deploy evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`hobo-auth-json-contract`, `token-broker-skeleton-contract` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.

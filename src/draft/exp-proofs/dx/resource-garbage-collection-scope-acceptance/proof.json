@@ -8,9 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "https://linear.app/quickdeploy-ai/document/resource-garbage-collection-scope-and-acceptance-archived-62969e85b633"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

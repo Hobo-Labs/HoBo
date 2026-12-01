@@ -77,3 +77,7 @@ Feature: Foundations, Build and Conformance Harness
 The `slsa-provenance-certification-contract` technical proof refresh is absorbed without changing build provenance or conformance evidence.
 
 The `SAFETY:` type-assertion notes restored from main in `component-host-conformance-suite`, `hobo-componentize-contract`, `hobo-core-contract`, `hobo-wit-toolchain-contract`, `signed-artifact-publish-install-contract`, `slsa-provenance-certification-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`hobo-wit-toolchain-contract` drops references to design documents that were removed from the repository; this rollup's evidence is unchanged.

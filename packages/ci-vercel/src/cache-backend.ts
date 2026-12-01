@@ -1,8 +1,4 @@
 /**
- * The hosted relay's cache backends: every one the deployment binds, opened
- * and metered in the units each one bills (ADR-0179;
- * [Relay ephemeral state](../../../docs/design/relay-ephemeral-state.md)).
- *
  * Only variable names are read here and logged; a value (a URL that carries a
  * password, a REST or database token) goes straight to its client and nowhere
  * else, not even into an error message.

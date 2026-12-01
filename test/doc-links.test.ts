@@ -71,6 +71,21 @@ test("doc link checker rejects broken relative links and anchors", async () => {
 	});
 });
 
+test("doc link checker reports a malformed percent escape as one broken link", async () => {
+	await withDocsFixture(async (root) => {
+		const problems = await problemsFor(root, [
+			"# Source",
+			"",
+			"[bad](./100%.md)",
+		]);
+
+		assert.deepEqual(
+			problems.map((problem) => [problem.code, problem.target]),
+			[["broken-link", "./100%.md"]],
+		);
+	});
+});
+
 test("doc link checker accepts headings, explicit ids, angle links and external links", async () => {
 	await withDocsFixture(async (root) => {
 		const problems = await problemsFor(root, [

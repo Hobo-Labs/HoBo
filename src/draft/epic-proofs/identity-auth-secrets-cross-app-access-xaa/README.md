@@ -92,3 +92,7 @@ No live external service, network call, credential, customer data, or production
 The secretless-config, static-key, SVID, token-broker, token-replay, and workload-attestation technical proof refreshes are absorbed without changing identity or secretless resolution behavior.
 
 The `SAFETY:` type-assertion notes restored from main in `connector-runtime-broker-contract`, `hobo-principal-ref-contract`, `static-key-escape-hatch-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`hobo-auth-json-contract`, `static-key-escape-hatch-contract` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.

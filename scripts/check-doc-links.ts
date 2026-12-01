@@ -42,6 +42,14 @@ export async function runDocLinkCheck(
 	return problems.length === 0 ? 0 : 1;
 }
 
+function decodeLinkTarget(target: string): string {
+	try {
+		return decodeURI(target);
+	} catch {
+		return target;
+	}
+}
+
 function checkRelativeLinks(root: string, file: string, content: string) {
 	const problems: DocLinkProblem[] = [];
 	const ownAnchors = extractAnchors(content);
@@ -51,7 +59,9 @@ function checkRelativeLinks(root: string, file: string, content: string) {
 	)) {
 		const raw = match[0];
 		const line = lineNumberAt(content, match.index);
-		const [linkPath = "", fragment] = decodeURI(match[1] ?? "").split("#");
+		const [linkPath = "", fragment] = decodeLinkTarget(match[1] ?? "").split(
+			"#",
+		);
 
 		if (linkPath === "") {
 			if (fragment !== undefined && !ownAnchors.has(fragment.toLowerCase())) {

@@ -65,3 +65,7 @@ The `SAFETY:` type-assertion notes restored from main in `camp-mapping-sugar-com
 | `src/draft/technical-proofs/provider-options-pattern-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
 | `src/draft/technical-proofs/resource-definition-driver-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
 | `src/draft/technical-proofs/topology-objects-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+
+## Cascade reconciliation (deleted design-doc references)
+
+`capability-negotiation-contract` drops references to design documents that were removed from the repository; this rollup's evidence is unchanged.
