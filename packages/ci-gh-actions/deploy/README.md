@@ -81,6 +81,14 @@ Keep certificate verification enabled. Runtime proxy deployments must separately
 mount their CA read-only and set `NODE_EXTRA_CA_CERTS` to that file. Node uses
 `--use-env-proxy` so the configured proxy environment is honored.
 
+The build stages keep rebuilds small. `turbo prune --docker` reduces the context to
+the relay's workspace closure. Dependencies install from its manifests and pruned
+lockfile before any source is copied. BuildKit cache mounts keep the pnpm store and
+the turbo cache between builds. `Dockerfile.dockerignore` keeps docs, Markdown,
+tests and this `deploy/` directory out of the context, so editing them reuses
+every layer. A source edit rebuilds from the turbo step, and a manifest edit
+reinstalls from the cached store.
+
 Store these non-secret selectors in a private deployment environment file, using
 absolute host paths. The secret file contents stay out of this file:
 
