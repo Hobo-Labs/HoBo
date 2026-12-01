@@ -40,3 +40,27 @@
 | `src/draft/technical-proofs/sdk-codegen-surface-contract` | final validated leaf hardening | SDK codegen evidence unchanged. |
 | `src/draft/technical-proofs/topology-objects-contract` | final validated leaf hardening | Topology-object evidence unchanged. |
 | `src/draft/technical-proofs/usage-inferred-permissions-contract` | final validated leaf hardening | Usage-permission evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/technical-proofs/bind-reference-wiring-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/bindles-api-freeze-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/collection-coverage-gate-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/connector-authoring-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/container-fallback-wiring-parity-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/data-paradigm-authoring-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-bindles-resource-catalog` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-code-dsl-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-manifest-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-runtime-ts-primitives` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/idiom-layer-lowering-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/ifc-handler-trigger-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/local-dev-test-authoring-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/paradigm-idiom-packages-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-options-pattern-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/resource-collection-engine-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sdk-codegen-surface-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/topology-objects-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/usage-inferred-permissions-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |

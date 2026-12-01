@@ -13,8 +13,12 @@ writeFileSync(
 	argo.files[0]?.content ?? "",
 );
 writeFileSync(
-	join(out, "hobo-set.configmap.json.golden"),
+	join(out, "hobo-set.configmap.argocd.golden"),
 	argo.files[1]?.content ?? "",
+);
+writeFileSync(
+	join(out, "hobo-set.configmap.flux.golden"),
+	flux.files[1]?.content ?? "",
 );
 writeFileSync(
 	join(out, "flux.kustomization.json.golden"),

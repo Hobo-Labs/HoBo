@@ -28,7 +28,6 @@ import type {
 } from "../ports.js";
 import { feedRefusal } from "./errors.js";
 
-// public-contract: schema id of reconcile status event bodies (shared with WP7's in-process transport).
 export const RECONCILE_STATUS_SCHEMA = "hobo.cd.reconcile-status/v1" as const;
 
 const MAX_ATTEMPTS = 3;
@@ -58,7 +57,6 @@ export function statusEventsFor(
 	observation: ReconcileObservationRecord,
 	idempotencyPrefix: string,
 ): readonly EventInput[] {
-	// SAFETY: toJson of a message is always a JSON object.
 	const body = toJson(
 		ReconcileObservationRecordSchema,
 		observation,
@@ -247,7 +245,6 @@ export function createFeedJournal(
 			filter: { streamId: stream },
 		}))
 			last = position;
-		// SAFETY: positions come from the journal.
 		return last as EventPosition;
 	}
 

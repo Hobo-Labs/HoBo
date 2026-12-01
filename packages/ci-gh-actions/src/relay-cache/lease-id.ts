@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-// public-contract: lease ids are derived under this namespace; rediscovery depends on it.
 export const RELAY_LEASE_NAMESPACE = "05b8d12d-78ba-5187-b4d2-f53efe23deb0";
 
 export const RELAY_MAX_GENERATION = 64;
@@ -44,7 +43,6 @@ function generationOf(value: number): number {
 }
 
 export function relayJobKey(job: RelayJobIdentity): RelayJobKey {
-	// SAFETY: the brand is applied only after every part is range-checked.
 	return `${positive(job.repositoryId, "repository id")}:${positive(job.jobId, "job id")}:${positive(job.runAttempt, "run attempt")}` as RelayJobKey;
 }
 
@@ -66,7 +64,6 @@ export function relayLeaseId(
 ): RelayLeaseId {
 	const key = relayJobKey(job);
 	const g = generationOf(generation);
-	// SAFETY: a UUIDv5 under the fixed namespace is the lease id's whole shape.
 	return uuidV5(
 		RELAY_LEASE_NAMESPACE,
 		g > 0 ? `${key}:g${g}` : key,

@@ -22,6 +22,12 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The gate holds every package test to turbo's own task graph: a test may load
+another workspace package only when turbo builds that package first, through a
+`workspace:` dependency of the package or a `<package>#build` entry in the
+task's `dependsOn` in `turbo.json`. A reach it cannot model is reported rather
+than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
+repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
 
@@ -51,6 +57,31 @@ GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 (ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+
+## Turbo cache prune
+
+`turbo-cache-prune.mts [repoRoot]` runs before the Turbo cache save and uses
+Node builtins only, so it also runs after a failed `pnpm install`. It prunes
+`TURBO_CACHE_DIR` when set, else `.turbo/cache`. Every entry a `.turbo/runs`
+summary from the job names is kept and stamped as used; any other entry is kept
+while it was used within `HOBO_TURBO_CACHE_KEEP_DAYS` (default 7) and deleted
+after. With `HOBO_TURBO_CACHE_RUN_SHARED=1` and no `remote:` tier in
+`TURBO_CACHE`, only entries this job's cache misses wrote are kept. It writes
+`save=false` to `GITHUB_OUTPUT` when no cache miss left an entry, and always on a
+shared host cache (`HOBO_TURBO_CACHE_SHARED=1`). With no run summaries it
+deletes nothing and saves nothing; with an unreadable summary it deletes
+nothing and saves. A read-only cache (`TURBO_CACHE=local:r`) is left alone, and
+an entry another job's prune removed mid-listing is skipped.
+
+## Main test base
+
+`resolve-main-test-base.mts` picks the base the Main full gate tests affected
+workspace packages from on a `main` push: the newest successful `hobo-ci.yml`
+push run on `main` whose commit is an ancestor of the pushed commit (from at
+most 30 of that workflow's own runs, read within 15 seconds), else the push's
+`before` commit, else the pushed commit's parent. A slow, refused or unreadable
+answer counts as no green run, never an error. A scheduled run gets no base and
+runs repo-wide.
 
 ## Merge queue reaper
 

@@ -11,7 +11,6 @@ export type ServiceFailureSpec = Readonly<{
 	remediation: string;
 }>;
 
-// public-contract: refusal codes of `@hobo/cd/service` with HTTP status and remediation.
 export const SERVICE_FAILURES = Object.freeze({
 	"route-unknown": {
 		status: 404,
@@ -101,8 +100,7 @@ export function serviceRefusal(
 export function statusOf(refusal: Refusal): number {
 	const code = refusal.reasons[0]?.code ?? "";
 	return Object.hasOwn(SERVICE_FAILURES, code)
-		? // SAFETY: Object.hasOwn proved the code is a SERVICE_FAILURES key.
-			SERVICE_FAILURES[code as ServiceFailureCode].status
+		? SERVICE_FAILURES[code as ServiceFailureCode].status
 		: 400;
 }
 

@@ -27,7 +27,6 @@ const USAGE = [
 	"hobo incident open --camp <camp> --signal slo-burn|apply-failed|verification-failed [--reason <text>]",
 ] as const;
 
-// public-contract: promotion states an incident reports.
 export const INCIDENT_STATES = Object.freeze([
 	PromotionState.FAILED,
 	PromotionState.ROLLED_BACK,
@@ -37,7 +36,6 @@ export const INCIDENT_STATES = Object.freeze([
 function camps(flags: JsonObject): readonly CampId[] {
 	const v = flags.camp;
 	const raw = isJsonString(v) ? v : "";
-	// SAFETY: opaque Camp ids; the CD modules refuse unknown ones.
 	return raw
 		.split(",")
 		.map((s) => s.trim())

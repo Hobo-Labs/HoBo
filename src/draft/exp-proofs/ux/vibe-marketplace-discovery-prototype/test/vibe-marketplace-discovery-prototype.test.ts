@@ -26,7 +26,7 @@ describe("vibe marketplace discovery prototype", () => {
     );
     assert.equal(
       proof.proofNote,
-      "docs/design/proofs/vibe-marketplace-discovery-prototype/README.md",
+      "https://linear.app/quickdeploy-ai/document/hobo-562-vibe-marketplace-discovery-prototype-proof-archived-abac9a541f32",
     );
     assert.deepEqual(
       proof.sourceIssues.map((source) => source.issue),
@@ -175,7 +175,6 @@ describe("vibe marketplace discovery prototype", () => {
   });
 
   it("keeps Pact and CUE architecture artifacts aligned with the parser", () => {
-    // SAFETY: `const pact = JSON.parse(` is required at this I/O or test boundary.
     const pact = JSON.parse(
       readFileSync(
         new URL(

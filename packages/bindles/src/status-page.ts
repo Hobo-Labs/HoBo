@@ -1,7 +1,6 @@
 import { isJsonString, type JsonObject } from "./json.js";
 import type { ProviderAnnotation } from "./types.js";
 
-// public-contract: platform annotation option for status-page configuration.
 export const STATUS_PAGE_OPTION = "status-page" as const;
 
 export type StatusPageBindleConfig = Readonly<{
@@ -47,7 +46,6 @@ export function readStatusPageConfig(
 ): StatusPageBindleConfig | null {
 	for (const annotation of annotations) {
 		if (!isStatusPageAnnotation(annotation)) continue;
-		// SAFETY: assertion required at this I/O or test boundary.
 		const config = annotation.config as JsonObject;
 		return Object.freeze({
 			enabled: config.enabled !== false,

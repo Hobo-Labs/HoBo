@@ -57,7 +57,6 @@ function rankByObjective(
 
 function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
 	if (intent.region) return intent.region;
-	// advertised region (single-provider plans share a region set).
 	const regions = [...def.regions].sort();
 	return regions[0] ?? "";
 }
@@ -290,7 +289,6 @@ export function matchResource(
 			},
 		};
 	}
-	// SAFETY: `const winner = ranked[0] as ResourceDefinition;` is required at this I/O or test boundary.
 	const winner = ranked[0] as ResourceDefinition;
 	const region =
 		criteria !== undefined

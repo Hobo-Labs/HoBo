@@ -14,7 +14,7 @@ import { stubResult } from "../cloud/stub.js";
 import type { JsonObject } from "../json.js";
 import type { CommandModule } from "../shell/registry.js";
 
-export const COLLECT_GOLDEN_FILE = "hobo.manifest.json"; // public-contract: golden manifest file name collect writes into the project
+export const COLLECT_GOLDEN_FILE = "hobo.manifest.json";
 
 export interface CollectCommandDeps {
 	readonly target?: CollectionTarget;
@@ -39,7 +39,6 @@ export function createCollectCommand(
 				`hobo collect: running resource collection on ${target.bindleId}`,
 			);
 			const result = collectBindleManifest(target);
-			// SAFETY: `const manifestValue = JSON.parse(` is required at this I/O or test boundary.
 			const manifestValue = JSON.parse(
 				serializeManifest(result.manifest),
 			) as JsonObject;

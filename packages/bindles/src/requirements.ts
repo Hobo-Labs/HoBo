@@ -8,11 +8,9 @@ import {
 
 import type { BindleDefinition, ProviderAnnotation } from "./types.js";
 
-// public-contract: callers branch on this stable provider-selection error code.
 export const BINDLE_PROVIDER_SELECTION_FORBIDDEN =
 	"bindle-provider-selection-forbidden" as const;
 
-// public-contract: tooling presents this remediation for the stable error code.
 export const BINDLE_PROVIDER_SELECTION_REMEDIATION =
 	"Provider selection belongs on a Yard. Declare or request a provider-specific Yard and attach this Bindle deployment to it." as const;
 
@@ -39,11 +37,8 @@ export type BindleRequirementsHash = `sha256:${string}`;
 
 export function emptyBindleRequirements(): BindleRequirements {
 	return Object.freeze({
-		// SAFETY: assertion required at this I/O or test boundary.
 		require: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		prefer: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		runtimes: Object.freeze([] as string[]),
 		labels: Object.freeze({}),
 	});

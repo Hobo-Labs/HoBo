@@ -21,7 +21,6 @@ import type { JsonObject } from "../../src/json.js";
 import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
-// SAFETY: assertion required at this I/O or test boundary.
 const pact = JSON.parse(
 	readFileSync(
 		join(packageRoot, "../pacts/broker_yard_placement.pact.json"),

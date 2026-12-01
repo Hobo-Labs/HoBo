@@ -27,7 +27,6 @@ export type ParsedDelta = DeltaRecord & {
 	readonly [parsedDelta]: "cd.ParsedDelta";
 };
 
-// public-contract: Delta intents (DeltaRecord.intent), mirrors DeltaIntent in ports.ts.
 export const DELTA_INTENTS: readonly DeltaIntent[] = Object.freeze([
 	"promote",
 	"rollback",
@@ -106,7 +105,6 @@ export function checkSet(
 		fail(code, "resolved_set_bytes must be positive", subject);
 	if (Number.isNaN(Date.parse(set.createdAt)))
 		fail(code, "created_at must be an RFC 3339 timestamp", subject);
-	// SAFETY: every #SetRecord constraint was checked above.
 	return Object.freeze(set) as ParsedSet;
 }
 
@@ -155,7 +153,6 @@ export function checkDelta(
 			fail(code, `resource ${change.resource} changes twice`, subject);
 		seen.add(change.resource);
 	}
-	// SAFETY: every #DeltaRecord constraint was checked above.
 	return Object.freeze(delta) as ParsedDelta;
 }
 
@@ -204,7 +201,6 @@ export function parseObservation<T>(data: T): ReconcileObservationRecord {
 	);
 }
 
-// public-contract: schema id of the reconcile status envelope; equal to
 export const STATUS_ENVELOPE_SCHEMA = "hobo.cd.reconcile-status/v1" as const;
 
 export function parseStatusBody<T>(

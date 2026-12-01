@@ -50,12 +50,10 @@ function hex(seed: string, length: number): string {
 	return createHash("sha256").update(seed).digest("hex").slice(0, length);
 }
 
-// public-contract: deterministic trace id of a promotion.
 export function promotionTraceId(promotionId: string): string {
 	return hex(`hobo.cd.trace:${promotionId}`, 32);
 }
 
-// public-contract: deterministic span id of a promotion (root) or a Camp task.
 export function promotionSpanId(promotionId: string, campId?: string): string {
 	return hex(
 		campId === undefined
@@ -83,7 +81,6 @@ function statusFor(result: CicdResult | undefined): OtelSpan["status"] {
 
 function parse(event: EventEnvelope) {
 	try {
-		// SAFETY: event-store bodies are JSON; fromJson parses or throws.
 		const data = event.data as JsonValue;
 		return fromJson(PromotionRecordSchema, data, { ignoreUnknownFields: true });
 	} catch {
@@ -101,7 +98,6 @@ function placement(
 	campId: string,
 	into: Map<string, string>,
 ): void {
-	// SAFETY: the Camp id comes from a recorded PromotionRecord target.
 	const ref = locate?.(campId as CampId);
 	if (ref?.stationId) into.set(HOBO_ATTR.stationId, ref.stationId);
 	if (ref?.yardId) into.set(HOBO_ATTR.yardId, ref.yardId);

@@ -97,7 +97,6 @@ function wrapDatabaseSync(
 				run(...params: SqliteValue[]): SqliteRunResult {
 					const normalized = normalizeParams(params);
 					const raw = stmt.run(...normalized);
-					// SAFETY: node:sqlite run() returns changes + lastInsertRowid.
 					const result: SqliteNativeRunResult = raw;
 					const changes = isJsonBigInt(result.changes)
 						? Number(result.changes)
@@ -111,14 +110,12 @@ function wrapDatabaseSync(
 					const normalized = normalizeParams(params);
 					const row = stmt.get(...normalized);
 					if (row === undefined) return undefined;
-					// SAFETY: sqlite row objects are column maps of SqliteValue.
 					const mapped: SqliteRow = row;
 					return mapped;
 				},
 				all(...params: SqliteValue[]) {
 					const normalized = normalizeParams(params);
 					const rows = stmt.all(...normalized);
-					// SAFETY: sqlite row objects are column maps of SqliteValue.
 					const mapped: SqliteRow[] = rows;
 					return mapped;
 				},
@@ -135,7 +132,6 @@ function wrapDatabaseSync(
 		},
 		pragma(name: string, value?: string | number) {
 			if (value === undefined) {
-				// SAFETY: assertion required at this I/O or test boundary.
 				const row = db.prepare(`PRAGMA ${name}`).get();
 				if (!row) return null;
 				const v = Object.values(row)[0];

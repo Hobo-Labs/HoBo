@@ -15,7 +15,6 @@ import {
 import { CD_EVENTS } from "../events.js";
 import type { DoraMetrics } from "../ports.js";
 
-// public-contract: milliseconds per day used by deployment frequency.
 export const DAY_MS = 86_400_000 as const;
 
 export type DoraDeployment = Readonly<{
@@ -119,7 +118,6 @@ export function computeReconcileLag(
 
 function parse<D extends DescMessage>(schema: D, event: EventEnvelope) {
 	try {
-		// SAFETY: event-store bodies are JSON; fromJson parses or throws.
 		const data = event.data as JsonValue;
 		return fromJson(schema, data, { ignoreUnknownFields: true });
 	} catch {

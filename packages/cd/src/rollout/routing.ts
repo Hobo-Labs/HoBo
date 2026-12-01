@@ -6,7 +6,6 @@ import {
 } from "@hobo/core";
 import type { CampId, RolloutId } from "../ports.js";
 
-// public-contract: cohort backend ids of a stage RoutingPlan.
 export const STAGE_BACKENDS = Object.freeze({
 	stable: "stable",
 	candidate: "candidate",
@@ -17,7 +16,6 @@ export function stagePlanId(
 	campId: CampId,
 	percent: number,
 ): RoutingPlanId {
-	// SAFETY: a RoutingPlanId is any non-empty token; parseRoutingPlan re-checks it below.
 	return `${rolloutId}:${campId}:p${percent}` as RoutingPlanId;
 }
 

@@ -7,7 +7,6 @@ import {
 } from "@hobo/pricing";
 import { isJsonObject, isJsonString } from "./json.js";
 
-// public-contract: the fact type pinned by PRICING_EVENT_CONTRACTS in @hobo/events.
 export const CATALOG_REGISTERED = "pricing.CatalogRegistered";
 
 export type CatalogRegisteredBody = {
@@ -67,7 +66,6 @@ function latestFacts(
 ): ReadonlyMap<string, CatalogRegisteredBody> {
 	const latest = new Map<string, CatalogRegisteredBody>();
 	for (const event of events) {
-		// SAFETY: the event store persists JSON; isRegistered refines the body.
 		const data = event.data as JsonValue;
 		if (event.type === CATALOG_REGISTERED && isRegistered(data)) {
 			latest.set(data.providerId, data);
@@ -105,7 +103,6 @@ export function readStoredCatalog(
 	}
 	let catalog: PricingCatalog;
 	try {
-		// SAFETY: JSON.parse yields JSON; fromJson refines it or throws.
 		catalog = fromJson(
 			PricingCatalogSchema,
 			JSON.parse(body.catalogJson) as JsonValue,

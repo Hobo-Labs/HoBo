@@ -9,7 +9,6 @@ import {
 } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
 
-// public-contract: schema version of the messaging conformance suite definition.
 export const MESSAGING_CONFORMANCE_CONTRACT = "hobo.messaging-conformance/v1";
 
 export type MessagingAssertionName =
@@ -37,7 +36,6 @@ export async function runMessagingConformance(
 		throw new TypeError("createMessaging must be a function");
 	}
 
-	// SAFETY: assertion to `{} as Record<MessagingAssertionName, "pass" | "fail">` is required at this boundary.
 	const assertions = {} as Record<
 		MessagingAssertionName,
 		"pass" | "fail" | "unsupported"
@@ -83,7 +81,6 @@ async function provesPublishConsumeAck(
 	const topic = parseTopicName("conf-orders");
 	await bus.ensureTopic({
 		name: topic,
-		// SAFETY: assertion to `"conf" as TenantId` is required at this boundary.
 		tenantId: "conf" as TenantId,
 		delivery: "at-least-once",
 	});
@@ -115,11 +112,9 @@ async function provesDeadLetterMaxAttempts(
 	const topic = parseTopicName("conf-dlq");
 	const deadLetterTopic = parseTopicName("conf-dead");
 	const subscription = {
-		// SAFETY: assertion to `"s" as never` is required at this boundary.
 		name: "s" as never,
 		topic,
 		consumerGroup: parseConsumerGroupId("dlq"),
-		// SAFETY: assertion to `"conf" as TenantId` is required at this boundary.
 		tenantId: "conf" as TenantId,
 		delivery: "at-least-once" as const,
 		maxDeliveryAttempts: 2,

@@ -95,9 +95,7 @@ function findBodyMismatch(expected: JsonValue, actual: JsonValue, path = "$"): s
     return `body field ${path} is missing`;
   }
 
-  // SAFETY: assertion to `const expectedRecord = expected as JsonObject;` is required at this boundary.
   const expectedRecord = expected as JsonObject;
-  // SAFETY: assertion to `const actualRecord = actual as JsonObject;` is required at this boundary.
   const actualRecord = actual as JsonObject;
 
   for (const key of Object.keys(expectedRecord)) {

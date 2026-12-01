@@ -27,7 +27,6 @@ export function matchYard(
 		readonly economicCosts?: ReadonlyMap<string, number>;
 	},
 ): YardMatchDecision {
-	// SAFETY: assertion required at this I/O or test boundary.
 	const layoutHash = contentHashOf(request.requestedLayout) as ContentHash;
 	if (hasUnverifiedYardCamps(request.requestedLayout))
 		return decision(request, layoutHash, inventory, [], options, {
@@ -293,7 +292,6 @@ function compareCandidates(
 		"hardCapabilities",
 	];
 	for (const key of keys) {
-		// SAFETY: assertion required at this I/O or test boundary.
 		if (sa[key] !== sb[key]) return Number(sb[key]) - Number(sa[key]);
 	}
 	if (objective === "min-cost") {
