@@ -281,6 +281,17 @@ describe("the routing decision", () => {
 		assert.match(routed.reason, /limits are 120 s and 4 waiting/);
 	});
 
+	it("sends no run to a fleet whose probe has waited 50 minutes, nor for the hour after a runner took it (#2027)", () => {
+		const stalled = labelLoad(
+			[taken("hobo", 5, 600), waiting("hobo", 50 * 60, 2)],
+			"hobo",
+			NOW,
+		);
+		assert.equal(decide({ fleet: stalled }).tier, "github");
+		const lateTaken = labelLoad([taken("hobo", 50 * 60, 120)], "hobo", NOW);
+		assert.equal(decide({ fleet: lateTaken }).tier, "github");
+	});
+
 	it("says so when the reason is a slow recent pickup", () => {
 		const routed = decide({
 			fleet: { ...up, slowestRecentPickupSeconds: 1500 },
