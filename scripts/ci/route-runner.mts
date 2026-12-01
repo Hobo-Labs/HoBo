@@ -183,6 +183,7 @@ export type SeenJob = Readonly<{
 	createdAtMs: number;
 	startedAtMs?: number;
 	finished?: true;
+	abandonedAtMs?: number;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -250,7 +251,9 @@ export function labelLoad(
 		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
 	);
 	const waits = asking
-		.filter((job) => job.startedAtMs === undefined)
+		.filter(
+			(job) => job.startedAtMs === undefined && job.abandonedAtMs === undefined,
+		)
 		.map((job) => seconds(job.createdAtMs, nowMs))
 		.filter((wait) => wait < STALE_WAIT_SECONDS);
 	const pickedUpWithin = (window: number) =>
@@ -285,6 +288,22 @@ export function runningJobs(jobs: readonly SeenJob[], label: string): number {
 			job.startedAtMs !== undefined &&
 			job.finished !== true,
 	).length;
+}
+
+export function abandonedWaiting(
+	jobs: readonly SeenJob[],
+	label: string,
+	nowMs: number,
+	maxWaitSeconds: number,
+): boolean {
+	return jobs.some(
+		(job) =>
+			job.abandonedAtMs !== undefined &&
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label &&
+			seconds(job.abandonedAtMs, nowMs) <= SLOW_PICKUP_MEMORY_SECONDS &&
+			seconds(job.createdAtMs, job.abandonedAtMs) >= maxWaitSeconds,
+	);
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -581,7 +600,14 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		if (asText(job.status) === "queued")
 			return [{ runId, labels, createdAtMs }];
 		const startedAtMs = Date.parse(asText(job.started_at) ?? "");
-		// A job that was skipped or cancelled before it ran never had a runner.
+		const completedAtMs = Date.parse(asText(job.completed_at) ?? "");
+		if (
+			!asText(job.runner_name) &&
+			asText(job.status) === "completed" &&
+			asText(job.conclusion) === "cancelled" &&
+			!Number.isNaN(completedAtMs)
+		)
+			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
 		return [
 			asText(job.status) === "completed"
@@ -1443,6 +1469,8 @@ export async function selfHostedLadder(input: {
 		);
 	const freeOnDemandSlots = (slots: number, label: string) => {
 		if (jobs === undefined) return 0;
+		if (abandonedWaiting(jobs, label, nowMs, input.limits.maxWaitSeconds))
+			return 0;
 		const load = labelLoad(jobs, label, nowMs);
 		const held = load.queued + runningJobs(jobs, label);
 		return refusingJobs(load, { ...input.limits, maxQueued: slots })
