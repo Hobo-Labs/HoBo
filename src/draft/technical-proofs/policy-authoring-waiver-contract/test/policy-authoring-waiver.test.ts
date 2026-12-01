@@ -52,7 +52,7 @@ const target = Object.freeze({
   phase: "author",
 });
 
-test("typed declarations compile a TypeScript policy authoring consumer", () => {
+test("typed declarations compile a TypeScript policy authoring consumer", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.types.json"],

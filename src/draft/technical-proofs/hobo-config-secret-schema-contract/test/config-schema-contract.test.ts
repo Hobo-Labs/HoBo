@@ -77,7 +77,7 @@ test("ctx.config accessors are generated only for declared keys", async () => {
   assert.equal(await ctx.config.STRIPE(), "STRIPE:resolved");
 });
 
-test("type declarations prove declared keys callable and undeclared keys rejected", () => {
+test("type declarations prove declared keys callable and undeclared keys rejected", { timeout: 60_000 }, () => {
   const args = [
     "--ignoreConfig",
     "--noEmit",
