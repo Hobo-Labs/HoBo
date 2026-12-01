@@ -136,7 +136,7 @@ describe("source policy", () => {
 		);
 	});
 
-	it("accepts type assertion safety annotations while rejecting deferred markers", () => {
+	it("rejects explanatory type assertion annotations and deferred markers", () => {
 		const text = [
 			"// SAFETY: the value was checked at the boundary",
 			"const value = input as string;",
@@ -149,7 +149,7 @@ describe("source policy", () => {
 			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
 				(item) => item.line,
 			),
-			[3, 5],
+			[1, 3, 5],
 		);
 	});
 
@@ -822,6 +822,21 @@ f: /* TODO: remove block */`;
 		git(repo, "add", "docs/design/index.md");
 		const removed = guard(repo, "--staged");
 		assert.equal(removed.status, 0, removed.stderr);
+		write(
+			repo,
+			"docs/design/index.md",
+			"# Index\n- [a](https://linear.app/hobo/document/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		const relocated = guard(repo, "--staged");
+		assert.equal(relocated.status, 0, relocated.stderr);
+		write(
+			repo,
+			"docs/design/index.md",
+			"# Index\n- [a](https://example.com/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		assert.equal(guard(repo, "--staged").status, 1);
 		write(
 			repo,
 			"docs/design/index.md",

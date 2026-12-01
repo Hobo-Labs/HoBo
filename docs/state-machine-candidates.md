@@ -332,8 +332,8 @@ This snapshot predates later changes and its line references may have moved. See
 
 | Candidate file | Signals | First examples |
 |---|---:|---|
-| `packages/control-yard/src/entity-state.ts` | 2 | [branch L183](../packages/control-yard/src/entity-state.ts#L183) |
-| `packages/control-yard/src/yard-engine.ts` | 2 | [write L118](../packages/control-yard/src/yard-engine.ts#L118), [branch L118](../packages/control-yard/src/yard-engine.ts#L118) |
+| `packages/control-yard/src/entity-state.ts` | 2 | [branch L183](https://github.com/Hobo-Labs/HoBo/blob/e7e90647b3606039b8d82da3670047b51f1e7c8f/packages/control-yard/src/entity-state.ts#L183) |
+| `packages/control-yard/src/yard-engine.ts` | 2 | [write L118](https://github.com/Hobo-Labs/HoBo/blob/e7e90647b3606039b8d82da3670047b51f1e7c8f/packages/control-yard/src/yard-engine.ts#L118), [branch L118](https://github.com/Hobo-Labs/HoBo/blob/e7e90647b3606039b8d82da3670047b51f1e7c8f/packages/control-yard/src/yard-engine.ts#L118) |
 
 ## core (7 candidate files)
 
