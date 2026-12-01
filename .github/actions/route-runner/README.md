@@ -10,7 +10,10 @@ because this step is running there.
 1. **The routing slip** ([ADR-0181](../../../docs/design/adr/routing-slips.md)). The
    box relay writes it to `refs/hobo/routing-slip`. The script reads it with
    the job's own token and `contents: read`: `GET /git/ref`, then
-   `GET /git/commits`, three seconds in all. A slip that has not expired,
+   `GET /git/commits`, three seconds in all. A call GitHub answers with
+   429 or a 5xx, or drops, is tried again up to three times inside those
+   three seconds, after GitHub's `Retry-After` when it fits, else after
+   250 ms and then 500 ms; any other answer is final. A slip that has not expired,
    names this repository and names only labels in
    `runnerRouting.labels` decides the run's class (`pr`, `fork` or `trunk`).
 2. **The queue rule**, when there is no usable slip. It reads GitHub's queue
