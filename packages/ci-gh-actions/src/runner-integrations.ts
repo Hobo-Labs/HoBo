@@ -250,6 +250,23 @@ export const RunnerIntegrationsSchema = z
 	})
 	.meta({ id: "RunnerIntegrations" });
 
+export function disabledRunnerIntegrations(
+	integrations: readonly RunnerIntegration[],
+): string[] {
+	return integrations
+		.filter((integration) => integration.enabled !== true)
+		.map((integration) => integration.id);
+}
+
+export function undeclaredRunnerProviders(
+	integrations: readonly RunnerIntegration[],
+): RunnerIntegrationProvider[] {
+	return RUNNER_INTEGRATION_PROVIDERS.filter(
+		(provider) =>
+			!integrations.some((integration) => integration.provider === provider),
+	);
+}
+
 /**
  * Reject raw credentials anywhere in a config document before parsing, without
  * echoing them. Returns JSON-pointer-ish paths of offending values.

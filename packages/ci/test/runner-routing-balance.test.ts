@@ -667,3 +667,90 @@ describe("runner provider budget policy", () => {
 		).toBe(true);
 	});
 });
+
+describe("prepaid-only runner spending", () => {
+	const prepaidOnly = (
+		members: readonly RunnerProviderState[],
+		overrides: Partial<RunnerBalanceInput> = {},
+	) => balance(members, { spending: "prepaid-only", ...overrides });
+	const refusal = (result: ReturnType<typeof balance>, id: string) =>
+		result.refusals.find((entry) => entry.memberId === id)?.code;
+	const covered = { creditMicros: 1_000_000, observedAt: NOW };
+
+	it("admits a metered provider only while verified prepaid credit covers the job", () => {
+		const boat = (prepaid?: RunnerProviderState["prepaid"]) => {
+			const state = member("boat", { publicRepositoriesEnabled: true });
+			return prepaid === undefined ? state : { ...state, prepaid };
+		};
+		expect(prepaidOnly([boat(covered)]).selected?.memberId).toBe("boat");
+		expect(refusal(prepaidOnly([boat()]), "boat")).toBe("fleet.postpaid");
+		expect(
+			refusal(
+				prepaidOnly([boat({ creditMicros: 1, observedAt: NOW })]),
+				"boat",
+			),
+		).toBe("fleet.postpaid");
+		expect(
+			refusal(
+				prepaidOnly([
+					boat({ creditMicros: 1_000_000, observedAt: "2026-11-09T00:00:00Z" }),
+				]),
+				"boat",
+			),
+		).toBe("fleet.prepaid-unverified");
+		expect(balance([boat()]).selected?.memberId).toBe("boat");
+	});
+
+	it("spends included minutes only when the remaining allowance has been read", () => {
+		const blacksmith = (allowanceRemainingMinutes?: string) =>
+			member("blacksmith-4vcpu", {
+				commercial:
+					allowanceRemainingMinutes === undefined
+						? { subscribed: true }
+						: { subscribed: true, allowanceRemainingMinutes },
+			});
+		expect(prepaidOnly([blacksmith("500")]).selected?.memberId).toBe(
+			"blacksmith-4vcpu",
+		);
+		expect(refusal(prepaidOnly([blacksmith()]), "blacksmith-4vcpu")).toBe(
+			"fleet.prepaid-unverified",
+		);
+		expect(refusal(prepaidOnly([blacksmith("0")]), "blacksmith-4vcpu")).toBe(
+			"fleet.postpaid",
+		);
+	});
+
+	it("keeps zero-marginal capacity and free public GitHub-hosted minutes eligible", () => {
+		expect(
+			prepaidOnly([
+				member("hobo-box", { concurrency: 2 }),
+				member("github-hosted-public"),
+			]).ranking.map((choice) => choice.memberId),
+		).toEqual(["hobo-box", "github-hosted-public"]);
+	});
+
+	it("spreads equally priced work to the least loaded eligible provider", () => {
+		const daytona = (
+			id: "daytona-vm-4vcpu" | "daytona-container-4vcpu",
+			activeJobs: number,
+		) => member(id, { activeJobs, prepaid: covered });
+		expect(
+			prepaidOnly([
+				daytona("daytona-vm-4vcpu", 10),
+				daytona("daytona-container-4vcpu", 2),
+			]).selected?.memberId,
+		).toBe("daytona-container-4vcpu");
+		expect(
+			prepaidOnly([
+				daytona("daytona-vm-4vcpu", 2),
+				daytona("daytona-container-4vcpu", 10),
+			]).selected?.memberId,
+		).toBe("daytona-vm-4vcpu");
+		expect(
+			balance([
+				daytona("daytona-vm-4vcpu", 10),
+				daytona("daytona-container-4vcpu", 2),
+			]).selected?.memberId,
+		).toBe("daytona-vm-4vcpu");
+	});
+});

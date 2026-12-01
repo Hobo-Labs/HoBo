@@ -185,6 +185,19 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	...SIGNED_LOCAL_RUN_TESTS,
 ]);
 
+export const RUNNER_SPEND_TESTS = [
+	"scripts/test/runner-integrations-enabled.test.ts",
+	"scripts/test/pr-batch-route.test.ts",
+	"scripts/test/route-runner.test.ts",
+];
+
+const RUNNER_SPEND_GUARDED = new Set([
+	".hobo/ci.json",
+	"scripts/ci/route-runner.mts",
+	"scripts/ci/runner-routing.mts",
+	...RUNNER_SPEND_TESTS,
+]);
+
 /** Whether a changed file is one the signed-local-run guards protect. */
 function guardsSignedLocalRuns(file: string): boolean {
 	return (
@@ -428,6 +441,67 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"anti-slop Oxlint rules enforced on changed TS/JS files (warnings denied); pre-existing backlog stays out of scope",
+		});
+	}
+
+	const domainModelChanged = touchedAny([
+		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/src\/domain\//u,
+		/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\/test\/.*-domain\.test\.ts$/u,
+		/^scripts\/check-domain-boundaries\.mts$/u,
+	]);
+	if (domainModelChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:domain-boundaries"],
+			reason:
+				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, Domain.verify, and Story BDD coverage",
+		});
+	}
+
+	const effectAlchemyChanged =
+		files.some(
+			(file) =>
+				PACKAGE_TYPESCRIPT.test(file) &&
+				/^packages\/(?:backend-routing|broker|cd|ci|ci-gh-actions|dispatcher|stations)\//u.test(
+					file,
+				),
+		) ||
+		touchedAny([
+			/^scripts\/check-effect-tsgo\.mts$/u,
+			/^tsconfig\.base\.json$/u,
+			/^tsconfig\.json$/u,
+		]);
+	if (effectAlchemyChanged) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"run",
+				"typecheck:effect",
+				"--",
+				staged ? "--staged" : `--base=${options.base}`,
+			],
+			reason:
+				"Effect/Alchemy workspace paths changed; run @effect/tsgo on impacted packages",
+		});
+	}
+
+	const relayChecksChanged = touchedAny([
+		/^packages\/ci-gh-actions\/src\/relay-checks\//u,
+		/^packages\/ci-gh-actions\/test\/relay-checks\.test\.ts$/u,
+	]);
+	if (relayChecksChanged) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"--filter",
+				"@hobo/ci-gh-actions",
+				"exec",
+				"vitest",
+				"run",
+				"test/relay-checks.test.ts",
+			],
+			reason:
+				"GH relay lint/check tooling changed; run the relay-checks unit lane",
 		});
 	}
 
@@ -769,6 +843,15 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"blobless main-gate betterleaks must write an exit file and bound the wait (finding 75)",
+		});
+	}
+
+	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+		checks.push({
+			command: "node",
+			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
+			reason:
+				"every committed runner provider integration stays enabled, and routing spends only prepaid capacity in capacity order",
 		});
 	}
 

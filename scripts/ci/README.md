@@ -60,8 +60,9 @@ deletes its `gh-readonly-queue/...` branch but leaves that entry's
 take each `hobo-trunk` runner that frees up oldest first, and the live
 entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
 `.github/workflows/merge-queue-reaper.yml` every five minutes and after
-each `HoBo CI Fabric` run completes (GitHub starts scheduled runs late or
-skips them under load), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
+each merge-group `HoBo CI Fabric` run completes (GitHub starts scheduled
+runs late or skips them under load; a pull request run's completion skips
+the job without taking a runner), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
 `merge_group` run on a queue branch that no longer exists and is at least two
 minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
@@ -99,6 +100,11 @@ locators authorize through the workflow job `GITHUB_TOKEN` only when
 resolver scope is `release-probe` or `cd-realize:<logicalCampId>` (for example
 `cd-realize:hobo-release/pages-candidate`, matching pipeline promotion ids;
 `releaseWorkflowGithubAppScopeAllowed`).
+Pages verification probes use a separate transport from the GitHub provider.
+The probe authenticates through the `release-probe` scope and reports healthy
+only for a built Pages revision matching the current `gh-pages` head. The
+provider receives GitHub's actual build status, so queued and failed builds
+are observed instead of being mistaken for missing builds and requested again.
 Blocked release verdicts and `::error::` lines use
 `releaseFreightLogFragment` from `@hobo/cd/reconcile` (`@hobo/provider-redaction`
 detectors, fail closed) before aggregation or logging.
@@ -258,6 +264,9 @@ renderer restores their intended names. [`bundle-cli-sdk.test.ts`](../test/bundl
 checks these guards and the packed asset inventory on Node 22. SDK staging invokes
 the declaration and JavaScript helpers before packing. These helpers do not change
 the protobuf, CUE, or PACT checks.
+
+The OCI image entry point reads the SDK artifact manifest without loading the
+SDK bundler, so a clean runner can install its dependencies before bundling.
 
 The CLI declaration helper copies the workspace dependency closure into an isolated
 TypeScript project. It preserves public SDK alias imports, rejects undeclared external

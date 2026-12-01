@@ -87,6 +87,8 @@ Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet
 | `fleet.agreement.new-denied` | Placing the job would open a new paid plan | No: open the plan, or allow it |
 | `fleet.payer-budget` | The job would exceed the operator's ceiling for that provider account | No: raise the ceiling or wait for the period |
 | `fleet.account-budget` | The job would exceed the account's ceiling | No: raise the ceiling or wait for the period |
+| `fleet.postpaid` | The job would be billed after the fact: neither included minutes nor prepaid credit cover it | Yes, when included minutes renew or prepaid credit is added |
+| `fleet.prepaid-unverified` | The provider's remaining included minutes or prepaid credit is unknown or stale | Yes, once a current balance is read |
 
 <!-- generated:ci-fleet-codes:end -->
 

@@ -625,6 +625,20 @@ describe("the PR batch spill to agent37", () => {
 	});
 });
 
+const COMMITTED_INTEGRATIONS = [
+	{
+		id: "integration:blacksmith:blacksmith-2vcpu-ubuntu-2404",
+		runsOn: "blacksmith-2vcpu-ubuntu-2404",
+		observable: true,
+	},
+	{
+		id: "integration:depot:depot-ubuntu-24.04",
+		runsOn: "depot-ubuntu-24.04",
+		observable: true,
+	},
+	{ id: "integration:jog:jog", runsOn: "jog", observable: true },
+];
+
 describe("the signoff inventory over the agent37 provider", () => {
 	it("reads the committed policy and inventories the enabled provider and its pool", () => {
 		assert.deepEqual(readRunnerOverflowPolicy(committedText), [
@@ -639,6 +653,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 
@@ -664,6 +679,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 		provider.enabled = true;
 		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
@@ -678,6 +694,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 

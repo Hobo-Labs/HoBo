@@ -31,6 +31,7 @@ Commit **both** `mise.toml` and `mise.lock`. CI and agents run `mise install` (n
 - **Reproducibility** — same bytes on Linux/macOS/Windows CI and devcontainers.
 - **Reviewability** — version bumps show up as lockfile diffs alongside `mise.toml`.
 - **Flaky networks** — installing mise itself (`scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight) retries the whole install up to `MISE_INSTALL_ATTEMPTS` times (default 4) with doubling back-off from `MISE_INSTALL_RETRY_DELAY` seconds (default 2). The mise installer downloads the release and its checksum without retries of its own, so one reset connection used to fail a CI job.
+- **Flaky lockfile probes** — `mise install` sends a HEAD request to each lockfile URL before downloading, and GitHub release hosts sometimes answer it with a non-2xx status while the download itself succeeds (failing `cue` or `nats-server`). `mise_install_tools_with_retry` in `scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight, retries the tool install up to `MISE_TOOLS_INSTALL_ATTEMPTS` times (default 3) with doubling back-off from `MISE_TOOLS_INSTALL_RETRY_DELAY` seconds (default 5); tools that already installed are kept.
 - **Offline / airgap** — after one online `mise install`, tools live under `~/.local/share/mise` (or `MISE_DATA_DIR`). With no network, mise uses the cache; pre-seed the cache or vendor tarballs for fully offline lanes. Lockfile URLs are still required for cold installs.
 - **Regenerate** — after editing `[tools]`, run `mise lock` and commit.
 
@@ -109,6 +110,9 @@ pnpm run install:check
 Documented in [AGENTS.md](../../AGENTS.md) and [CLAUDE.md](../../CLAUDE.md). No sudo required; mise installs to `~/.local/bin` by default. Set `MISE_INSTALL_PATH` to an absolute executable path to install or find mise elsewhere. Bootstrap prefers that exact executable, even if its filename differs from `mise`, and adds its parent directory to `PATH`.
 
 The bootstrap and retry tests use local installer fixtures and a temporary home.
+They start each `bash` with `--noprofile --norc` and an explicit environment.
+Node gives a child a socket for standard input, so bash otherwise reads the
+system `bash.bashrc` and adds the host's `PATH` entries.
 The [development bootstrap verification skill](../../.agents/skills/verify-dev-bootstrap/SKILL.md)
 models executable selection and bounded installer retries. A failed installer
 can leave a file at its destination; inspect or remove it before retrying.

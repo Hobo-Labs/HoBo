@@ -199,7 +199,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   PR affected package lanes and both scripts-test jobs set it. A merge-queue-reused push still runs
   this job. The release workflow's `release-pages-browser-wit-smoke` job runs on the `agent37` label in
   the merge queue, as the scripts tests do: on a cold `hobo-trunk` pod it held the runner about 20 minutes
-  against about 2 on an Agent37 box, and the merge queue's route jobs waited behind it. It uses the same
+  against about 2 on an Agent37 box, and the merge queue's route jobs waited behind it. When the run's
+  route answers `github` (no fleet or Agent37 capacity was verified), the job follows it onto
+  `ubuntu-24.04` instead: the required release gate needs this job, and a label with no runner online
+  held every merge group until the queue's 16-minute check timeout evicted it. It uses the same
   `ci-deps-recovery` composite, with the job token passed as the `token` input so the GHCR
   pull is authenticated. A miss does not fail that job: the step is `continue-on-error` and
   the filtered Pages install still runs under the 45-minute limit. `dependent-tests.mts --run` first runs the plan's `build` tasks in their own turbo call at
