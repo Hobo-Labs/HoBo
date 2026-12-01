@@ -1809,7 +1809,7 @@ Both are runner routing's real output for the catalog in [Runner routing](/HoBo/
 
 ## How a workflow learns the route
 
-The box relay writes its decision where the **Route runners** job reads it with its own token: a **routing slip**, the message of a commit at the git ref `refs/hobo/routing-slip` ([ADR-0181](https://github.com/Hobo-Labs/HoBo/blob/main/docs/design/adr/routing-slips.md#adr-0181)). No environment variable and no repository variable carries routing: the settings are committed in `.hobo/ci.json` under `runnerRouting` (the labels, the queue limits, the box's slot split, the hold times, the external pools and the self-update interval), and a repository test fails on any read of a routing name from the environment or from `vars.`.
+The box relay writes its decision where the **Route runners** job reads it with its own token: a **routing slip**, the message of a commit at the git ref `refs/hobo/routing-slip`. No environment variable and no repository variable carries routing: the settings are committed in `.hobo/ci.json` under `runnerRouting` (the labels, the queue limits, the box's slot split, the hold times, the external pools and the self-update interval), and a repository test fails on any read of a routing name from the environment or from `vars.`.
 
 Each slip holds one route per class: a `runner` (one of `runnerRouting.labels`), a `tier` (`fleet`, `local` or `github`) and a reason code (`fleet-open`, `fleet-busy`, `no-node`, `no-capacity`, `stalled` or `pinned`), never a figure. A busy box is `fleet-busy`: still the fleet.
 
@@ -5460,7 +5460,7 @@ Dispatcher re-enters Matching when price/policy/reliability signals change. Same
 
 # Event families
 
-Event names use **`family.PastTenseFact`** shape. The design suite keeps a **canonical inventory**; new families must be cataloged before inventing backticked names in design or site prose.
+Event names use **`family.PastTenseFact`** shape. Use a family the owning package already emits before inventing backticked names in site prose.
 
 ## Envelope (conceptual)
 
@@ -6211,7 +6211,7 @@ MCP tool parity via canonical verbs. Player surfaces are read-oriented; mutation
 | **Fleet (CI)** | Every runner provider one account has connected, ranked per job by cost |
 | **Route table (CI)** | Published map of job class → runner label, so a job can ask for a label provider before it is queued |
 
-Longer design glossary lives in the repo design suite; this page is the **site-facing** subset for humans and agents reading Pages.
+The full glossary lives in the repo at `docs/reference/glossary.md`; this page is the **site-facing** subset for humans and agents reading Pages.
 
 ---
 
