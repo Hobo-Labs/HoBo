@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { asObject, asText, parseJson } from "./runner-routing.mts";
 
 export function commitExists(rev: string): boolean {
 	return (
@@ -58,16 +59,15 @@ export async function fetchLastGreenMainSha(
 			},
 		});
 		if (!response.ok) return undefined;
-		const body = (await response.json()) as {
-			workflow_runs?: WorkflowRunRow[];
-		};
-		for (const run of body.workflow_runs ?? []) {
-			if (!run || typeof run !== "object") continue;
-			if (run.conclusion !== "success") continue;
-			if (typeof run.path !== "string") continue;
-			if (typeof run.head_sha !== "string") continue;
-			if (!run.path.endsWith(`/${options.workflowBasename}`)) continue;
-			const sha = run.head_sha.trim();
+		const runs = asObject(parseJson(await response.text()))?.workflow_runs;
+		for (const value of Array.isArray(runs) ? runs : []) {
+			const run = asObject(value);
+			if (asText(run?.conclusion) !== "success") continue;
+			const path = asText(run?.path);
+			const headSha = asText(run?.head_sha);
+			if (path === undefined || headSha === undefined) continue;
+			if (!path.endsWith(`/${options.workflowBasename}`)) continue;
+			const sha = headSha.trim();
 			if (!/^[0-9a-f]{40}$/iu.test(sha)) continue;
 			if (sha === options.head) continue;
 			if (!commitExists(sha)) continue;
