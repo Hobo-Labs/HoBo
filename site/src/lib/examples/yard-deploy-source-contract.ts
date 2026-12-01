@@ -26,10 +26,6 @@ const PROVIDER_IMPORTS = {
 		packageName: "@hobo/provider-netlify",
 		exportName: "netlify",
 	},
-	vercel: {
-		packageName: "@hobo/provider-vercel",
-		exportName: "vercel",
-	},
 	lakebed: {
 		packageName: "@hobo/provider-lakebed",
 		exportName: "lakebed",

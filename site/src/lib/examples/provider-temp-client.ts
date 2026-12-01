@@ -36,7 +36,7 @@ export type ProviderTempId = (typeof PROVIDER_TEMP_IDS)[number];
 export const PROVIDER_TEMP_API_VERSION = "hobo-temp-v2" as const;
 
 export const PROVIDER_TEMP_API_MISSING =
-	"Temporary station API returned HTML/non-JSON. Stale or static site has no /api/provider-temp. Restart: HOBO_NETLIFY_TEMP_MOCK=1 HOBO_LAKEBED_TEMP_MOCK=1 HOBO_VERCEL_DROP_MOCK=1 pnpm --filter hobo-site run dev (kill old :4321). GitHub Pages cannot provision remote yards.";
+	"Temporary station API returned HTML/non-JSON. Stale or static site has no /api/provider-temp. Restart: HOBO_NETLIFY_TEMP_MOCK=1 HOBO_LAKEBED_TEMP_MOCK=1 pnpm --filter hobo-site run dev (kill old :4321). GitHub Pages cannot provision remote yards.";
 
 export function isProviderTempId(id: string): id is ProviderTempId {
 	for (const candidate of PROVIDER_TEMP_IDS) {
