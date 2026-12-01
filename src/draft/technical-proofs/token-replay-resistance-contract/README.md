@@ -28,13 +28,3 @@ branch-local regression harness over those contracts.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\token-replay-resistance-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Token Replay Resistance Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

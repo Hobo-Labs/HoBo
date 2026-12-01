@@ -33,13 +33,3 @@ S1-12 (HOBO-601) promotes this spike to production at `@hobo/runtime/replay`. Dr
 npm.cmd --prefix src\draft\technical-proofs\replay-live-equivalence-poc test
 npm.cmd test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Replay Live Equivalence Poc.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

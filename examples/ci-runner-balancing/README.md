@@ -16,8 +16,7 @@ runs-on: ${{ vars.HOBO_RUNNER_LINUX_SMALL || 'ubuntu-latest' }}
 and rebalancing is nothing more than patching that repository variable. The
 dispatcher picks the target provider by **(a) reported usage against each
 provider's budget envelope, then (b) declared billable cost — optimizing free
-credits before realtime billing starts** (the `maximize-credits` objective,
-[ADR-0071](../../docs/design/adr/01-architecture-core.md#adr-0071)).
+credits before realtime billing starts** (the `maximize-credits` objective).
 
 The implementation is repurposed from QuickDeployAI's
 `monorepo/apps/ci-routing-control-plane` (reactive variable-patching router,
@@ -190,18 +189,6 @@ and exits non-zero on any gate failure. The resilience ladder is therefore:
    (`host-runner`) — CI jobs still run under GitHub's orchestration.
 3. **Local gate** on any requesting machine — the CI *work* runs and is
    published as evidence even when GitHub cannot schedule anything.
-
-## Dogfooding in this repository
-
-HoBo routes its own CI through this example: every non-matrix Linux job in
-[`.github/workflows/`](../../.github/workflows/) consumes
-`vars.HOBO_RUNNER_LINUX_SMALL` with an `ubuntu-latest` fallback, and
-[`rebalance-runners.yml`](../../.github/workflows/rebalance-runners.yml) runs
-the CLI on a daily schedule (plan always; apply when `VARS_ADMIN_TOKEN` is
-configured). The rebalance controller itself stays pinned to `ubuntu-latest`
-so it can never be stranded by the variable it manages. See
-[CI runner balancing dogfood record](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/ci-runner-balancing-example.md)
-for the full dogfood record and rollout posture.
 
 ## How this maps to HoBo's architecture
 

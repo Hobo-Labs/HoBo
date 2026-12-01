@@ -40,11 +40,6 @@ pnpm exec turbo run test --filter ./src/draft/epic-proofs/mapping-styles-planner
 
 Independent POC promoting resolution fixtures from `control-plane-planner-matching-orchestrator`. Does not implement production `packages/camps` or `packages/yards`; those land in the production slice after S4-02/S4-03.
 
-## Architecture evidence
-
-- `architecture/` — protobuf + CUE + Pact boundary fixtures
-- `architecture.md` — parse-don't-validate and event outcomes
-
 ## Upstream proofs
 
 | Proof | Role |
@@ -70,3 +65,7 @@ The `SAFETY:` type-assertion notes restored from main in `camp-mapping-sugar-com
 | `src/draft/technical-proofs/provider-options-pattern-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
 | `src/draft/technical-proofs/resource-definition-driver-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
 | `src/draft/technical-proofs/topology-objects-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+
+## Cascade reconciliation (deleted design-doc references)
+
+`capability-negotiation-contract` drops references to design documents that were removed from the repository; this rollup's evidence is unchanged.

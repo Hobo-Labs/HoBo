@@ -25,13 +25,3 @@ and `Phase` are exported as precise unions (e.g. `Effect = typeof EFFECTS[number
 and evidence hashes are typed as `` `sha256:${string}` `` so mismatches fail at
 compile time. Run the suite with `pnpm --filter @hobo-draft/policy-ir-contract test`
 (Vitest, preceded by `npm run typecheck`).
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Policy Ir Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

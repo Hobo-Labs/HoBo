@@ -29,13 +29,3 @@ The tests prove:
 - follow-up M1-M4 issue creation is blocked until M0 acceptance;
 - excluded payout provider, settlement, tax, UI, KYC/KYB, and revenue-share work
   is rejected by the scope validator.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Marketplace
-  Payout Hooks Scope Contract.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ADR.md` - parse-don't-validate and event-architecture evidence.

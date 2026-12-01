@@ -13,9 +13,7 @@
       "src/draft/epic-proofs/generation-pipeline-training-ai-safety"
     ],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/generated-stack.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

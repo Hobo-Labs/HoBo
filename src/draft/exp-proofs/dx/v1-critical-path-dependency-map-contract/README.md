@@ -24,14 +24,6 @@ pnpm.cmd --prefix src\draft\exp-proofs\v1-critical-path-dependency-map-contract 
 - Protobuf + CUE: `architecture/v1_critical_path_dependency_map_contract.proto` and
   `architecture/v1_critical_path_dependency_map_contract.cue` define the dependency map shapes and
   constraints.
-- Parse, don't validate: downstream release code must parse these records into derived domain types
-  for dependency domain, blocker type, upstream project, downstream gate, owner, and known limitation
-  disposition before any workflow consumes them.
-- Event architecture: the command `CriticalPathDependencyMapCommand` is submitted by the release
-  owner actor, accepted as `CriticalPathDependencyMapAccepted` or denied as
-  `CriticalPathDependencyMapDenied` events, appended to the release event store, projected into
-  release-readiness and launch-dashboard materialized views, captured as launch snapshots, and
-  exposed through read stores for release, support, security, legal, and operations review.
 
 ## Acceptance Mapping
 

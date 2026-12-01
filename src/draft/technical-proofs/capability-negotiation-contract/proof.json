@@ -11,11 +11,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/01-architecture-core.md",
-      "docs/design/control-plane.md",
-      "docs/design/platform-engineering.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

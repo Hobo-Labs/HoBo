@@ -40,12 +40,9 @@ infrastructure inside the adapter.
 
 ## HONEST SCOPE
 
-- **No `better-auth` npm dependency** in this package or lockfile slice. Runtime
-  wiring lands in a later stack PR.
-- **No database provisioning, migration apply, or HTTP serving** yet. Relational
-  schema planning and bundle gating only; SQL execution and runtime wiring land
-  in follow-up PRs per
-  [`docs/maintenance/alchemy-auth-secrets-onboarding-audit.md`](../../../docs/maintenance/alchemy-auth-secrets-onboarding-audit.md).
+- **No `better-auth` npm dependency** in this package or lockfile slice.
+- **No database provisioning, migration apply, or HTTP serving.** Relational
+  schema planning and bundle gating only.
 
 ## Parse, don't validate
 

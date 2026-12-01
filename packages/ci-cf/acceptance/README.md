@@ -43,9 +43,6 @@ The suite retains protobuf JSON receipts, exported artifacts, the native journal
 local R2 state and runtime logs in its printed evidence directory. Set
 `HOBO_CI_ACCEPTANCE_ROOT` to a new empty directory to select that location. An
 acceptance assertion failure stops managed child processes before returning.
-[The recorded native run](last-run.md) contains Workflow identities, outcomes,
-exit statuses and the binary digest. The repository stores this small report;
-large logs/artifacts remain in the local evidence directory.
 
 Unit/contract coverage independently tests source preparation with dirty pinned
 Git submodules, LFS refusal, prepared-input mutation, output/resource bounds,

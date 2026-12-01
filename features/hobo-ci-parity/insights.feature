@@ -1,4 +1,4 @@
-Feature: Insight parity with RelayRunner
+Feature: HoBo CI insights
   What happened to each job, what it cost and how to make CI faster. One
   scenario per gauntlet case; the case catalog is cases.json beside this
   file. A scenario tagged @pending waits for the work package that builds

@@ -29,13 +29,3 @@ the HOBO-138 gateway health seam.
 npm.cmd --prefix src\draft\technical-proofs\yard-domain-validation-contract test
 npm.cmd test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Yard Domain Validation Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

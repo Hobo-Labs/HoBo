@@ -1,9 +1,9 @@
-# HoBo CI parity gauntlet
+# HoBo CI capability suite
 
-The gauntlet turns each thing RelayRunner says it does into one case with a
-pass condition, and checks each case at the strongest tier that fits it. The
-decision record is ADR-0183 ([runner order](../../docs/ci/runner-order.md));
-the result is the generated [parity scorecard](../../docs/ci/parity-scorecard.md).
+The suite turns each HoBo CI capability into one case with a pass condition,
+and checks each case at the strongest tier that fits it. The routing rules are
+in [runner order](../../docs/ci/runner-order.md); the result is the generated
+[capability scorecard](../../docs/ci/parity-scorecard.md).
 The catalog holds 57 cases, and
 [`scripts/test/parity-scorecard.test.ts`](../../scripts/test/parity-scorecard.test.ts)
 fails when that count changes without the test.
@@ -18,7 +18,7 @@ fails when that count changes without the test.
 
 | File | Holds |
 | --- | --- |
-| [`cases.json`](cases.json) | The catalog: every case's id, area, RelayRunner's claim and the file it was read from (at the commit named there), HoBo's bar, tiers, owning work packages, the state it had before its scenario ran, and, once one exists, the production run that proves its T3 part (`t3Run`) |
+| [`cases.json`](cases.json) | The catalog: every case's id, area, capability, HoBo's bar, tiers, owning work packages, the state it had before its scenario ran, and, once one exists, the production run that proves its T3 part (`t3Run`) |
 | `*.feature` | One scenario per case, one file per area |
 | [`steps/driver.ts`](steps/driver.ts) | `ParityDriver`, the one interface routing steps drive a relay through, and `FakeParityDriver` over the in-memory ports of `@hobo/ci/runner-order/testing` and the real `answerRelayJob` |
 | [`steps/parity.steps.ts`](steps/parity.steps.ts) | The step definitions |

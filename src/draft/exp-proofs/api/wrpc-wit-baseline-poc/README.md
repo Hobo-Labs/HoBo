@@ -39,13 +39,3 @@ because the certificate chain terminates in the proxy's own root; point
 toolchain, so an unverified chain hands that binary to whoever is on the path.
 Under `turbo`, `envMode: "strict"` means the variable also has to be listed in
 `globalPassThroughEnv` (it is; see AGENTS.md).
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Wrpc Wit Baseline Poc.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

@@ -3,10 +3,14 @@
 SDK releases stage this package as `@hobo-labs/pricing`.
 
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
-commercial terms only; customer billing, payments, tax, and invoices are out of
-scope. The normative design is
-[`docs/design/provider-pricing-commercial-terms.md`](../../docs/design/provider-pricing-commercial-terms.md)
-and ADR-0176 records the package boundary.
+commercial terms only.
+
+## Scope
+
+- In scope: offline provider-price rating for routing. External provider quotes
+  are persisted evidence. No live provider calls in a decision or replay.
+- Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
+- Not modeled: HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
 ## Pricing availability and developer-supplied models
 

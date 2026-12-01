@@ -1,7 +1,7 @@
 # @hobo/data-mongodb
 
 The MongoDB engine for HoBo's engine-neutral data contract
-([ADR-0177](../../docs/design/adr/03-data-plane.md#adr-0177),
+(ADR-0177,
 [design note](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md)): the
 `data.mongodb/v1` profile and the `@hobo/data-core` SPI — datasets, records,
 snapshot, change capture, apply, verify, write fence, retire — over an
@@ -362,7 +362,7 @@ and `snapshot` are paged keyset scans outside a transaction.
 ## Honest limits
 
 The closed impedance list in the declaration (`MONGO_IMPEDANCE_CODES`,
-[ADR-0144](../../docs/design/adr/07-portability-extensibility.md#adr-0144)):
+ADR-0144):
 
 | Code | Limit |
 |---|---|
@@ -490,8 +490,7 @@ which of its outputs are events and which are not.
   calls these ports. The fence token is its fencing token: after cutover the
   old authority refuses every command that does not present it.
 - **Event store** — the `MigrationJournal` the host supplies, in production
-  HoBo's durable SQLite-backed **event store**
-  ([ADR-0135](../../docs/design/adr/03-data-plane-sqlite-default.md)). MongoDB is
+  HoBo's durable SQLite-backed **event store**. MongoDB is
   never the event store, and the oplog is not one either: it is MongoDB's own
   log, read through change streams as a capture source and for nothing else.
 - **Projections / materialized views** — a dataset fed by `apply` is a

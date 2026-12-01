@@ -59,7 +59,7 @@ typed refusal; a ClusterProfile becomes an `ImportedCamp` in
 `src/cluster-profile/parse.ts` or a skip reason. Hub responses are read only
 through the JSON guards in `src/json.ts`.
 
-## Decisions taken where the plan was silent (conservative)
+## Behavior notes
 
 - **One plan resource is one Kubernetes object.** A resource without a
   Kubernetes form (`realizationParameters.manifest`, or a known `productId`

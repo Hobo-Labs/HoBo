@@ -59,13 +59,3 @@ executable vectors for HOBO-287.
 npm.cmd --prefix src\draft\technical-proofs\svid-partition-grace-spike test
 npm.cmd test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Svid Partition Grace Spike.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

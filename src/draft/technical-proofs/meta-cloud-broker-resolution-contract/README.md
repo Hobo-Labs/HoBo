@@ -30,15 +30,6 @@ emits either a signed Resolution Receipt or a structured Resolution Rejection.
 - Implicit provider defaults are refused unless an approved broker mapping names them.
 - Yard-local matching fallback is never invoked from broker resolution.
 
-## Architecture Evidence
-
-- `ADR.md` records the parse boundary, command/event/actor/projection vocabulary, and
-  scope boundaries.
-- `architecture/meta_cloud_broker_resolution.proto` pins the protobuf data contract.
-- `architecture/meta_cloud_broker_resolution.cue` pins CUE constraints for the protobuf types.
-- `architecture/pacts/meta_cloud_broker_resolution.pact.json` records consumer/provider expectations
-  for receipt and rejection outcomes.
-
 ## Verification
 
 ```powershell

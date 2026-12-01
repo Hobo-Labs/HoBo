@@ -46,13 +46,3 @@ npm.cmd --prefix src\draft\technical-proofs\bindles-api-freeze-contract test
 
 The test runs through `tsx` because it intentionally imports the neighboring
 `hobo-bindles-resource-catalog` TypeScript source after the draft taxonomy move.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Bindles Api Freeze Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

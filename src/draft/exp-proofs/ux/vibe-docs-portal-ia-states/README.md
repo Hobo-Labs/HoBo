@@ -41,10 +41,6 @@ npm.cmd --prefix src\draft\exp-proofs\vibe-docs-portal-ia-states test
 
 ## Architecture Evidence
 
-- `architecture/` - protobuf data shapes and CUE constraints for the IA state
-  record.
-- `architecture/pacts/` - Pact-style package boundary fixture.
 - `pnpm-lock.yaml` - workspace importer evidence for frozen-lockfile
   validation of this isolated proof package and adjacent current-main vibe
   proof packages preserved during rebases.
-- `ADR.md` - parse-don't-validate and event/projection architecture note.

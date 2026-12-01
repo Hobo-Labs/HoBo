@@ -4639,8 +4639,6 @@ importers:
 
   src/draft/exp-proofs/ax/cli-mcp-parity-resource-lifecycle-contracts: {}
 
-  src/draft/exp-proofs/ax/rem-030-crew-mcp-autonomy-limitation: {}
-
   src/draft/exp-proofs/ax/role-journey-cli-mcp-transcripts: {}
 
   src/draft/exp-proofs/cx/ai-generation-launch-posture-contract: {}
@@ -4747,8 +4745,6 @@ importers:
 
   src/draft/exp-proofs/cx/workspace-activation-telemetry-contract: {}
 
-  src/draft/exp-proofs/dx/adr-0064-ui-generation-citation-contract: {}
-
   src/draft/exp-proofs/dx/app-dev-journey-contract: {}
 
   src/draft/exp-proofs/dx/artifact-store-scope-contract: {}
@@ -4781,8 +4777,6 @@ importers:
       '@hobo/convex':
         specifier: workspace:*
         version: link:../../../../../packages/convex
-
-  src/draft/exp-proofs/dx/dapr-parity-anchor-audit: {}
 
   src/draft/exp-proofs/dx/data-flywheel-privacy-spike: {}
 
@@ -4827,8 +4821,6 @@ importers:
   src/draft/exp-proofs/dx/gitops-ci-journey-contract: {}
 
   src/draft/exp-proofs/dx/inline-budget-authoring: {}
-
-  src/draft/exp-proofs/dx/intent-alignment-iter2: {}
 
   src/draft/exp-proofs/dx/launch-demo-golden-path-contract: {}
 
@@ -4994,8 +4986,6 @@ importers:
 
   src/draft/technical-proofs/artifact-repo-port-contract: {}
 
-  src/draft/technical-proofs/aspire-hosting-testing-tracker-contract: {}
-
   src/draft/technical-proofs/auth-flag-readset-contract: {}
 
   src/draft/technical-proofs/auth-port-rbac-resolution-contract: {}
@@ -5067,8 +5057,6 @@ importers:
   src/draft/technical-proofs/closure-builder-resource-handles-contract: {}
 
   src/draft/technical-proofs/closure-builder-tooling-contract: {}
-
-  src/draft/technical-proofs/closure-builder-v1-finalization-contract: {}
 
   src/draft/technical-proofs/collection-coverage-gate-contract: {}
 
@@ -5310,10 +5298,6 @@ importers:
 
   src/draft/technical-proofs/hobo-612-dev-local-loop-poc: {}
 
-  src/draft/technical-proofs/hobo-700-runtime-code-mutation-pattern-adr-contract: {}
-
-  src/draft/technical-proofs/hobo-703-aspire-waitfor-parity-audit: {}
-
   src/draft/technical-proofs/hobo-add-install-verification-contract: {}
 
   src/draft/technical-proofs/hobo-async-building-block-ports:
@@ -5500,8 +5484,6 @@ importers:
 
   src/draft/technical-proofs/internal-service-discovery-contract: {}
 
-  src/draft/technical-proofs/issue-worker-guardrail-mapping-contract: {}
-
   src/draft/technical-proofs/junction-connectivity-inference-spike: {}
 
   src/draft/technical-proofs/junction-connectivity-plan-contract: {}
@@ -5640,8 +5622,6 @@ importers:
 
   src/draft/technical-proofs/partial-realize-rollback-contract: {}
 
-  src/draft/technical-proofs/patterns-standards-cross-links: {}
-
   src/draft/technical-proofs/persona-operating-profile-contract: {}
 
   src/draft/technical-proofs/planner-dag-skeleton-contract: {}
@@ -5667,8 +5647,6 @@ importers:
   src/draft/technical-proofs/portability-report-contract: {}
 
   src/draft/technical-proofs/portability-swap-equivalent-contract: {}
-
-  src/draft/technical-proofs/post-core-cross-cutting-delta-pattern: {}
 
   src/draft/technical-proofs/preview-ephemeral-environments-contract: {}
 
@@ -5747,8 +5725,6 @@ importers:
   src/draft/technical-proofs/release-artifact-provenance-retention-contract: {}
 
   src/draft/technical-proofs/reliability-sla-rollup-contract: {}
-
-  src/draft/technical-proofs/rem-038-stage6-notify-separation: {}
 
   src/draft/technical-proofs/remediation-safety-gate-contract: {}
 
@@ -17089,9 +17065,6 @@ packages:
 
   pgsql-ast-parser@12.0.2:
     resolution: {integrity: sha512-1WWa96Sw6h4uv9GLw98EzH/+xoBTC8j2TwV/AMW3E+Ir/fHOu/jLLbj6kPiz3y2bGISTKNYvKWwHoqvQ5FLuAw==}
-
-  phaser@3.87.0:
-    resolution: {integrity: sha512-AyI1b3T5fp05gzf6WUmu2FNqaZL+Y7w88yBRLf7YZXF9bncUSHpnDrupnTGoPqy/RKHRLBcay7zWeqQ2wiMWcw==}
 
   piccolore@0.1.3:
     resolution: {integrity: sha512-o8bTeDWjE086iwKrROaDf31K0qC/BENdm15/uH9usSC/uZjJOKb2YGiVHfLY4GhwsERiPI1jmwI2XrA7ACOxVw==}
@@ -31973,10 +31946,6 @@ snapshots:
     dependencies:
       moo: 0.5.3
       nearley: 2.20.1
-
-  phaser@3.87.0:
-    dependencies:
-      eventemitter3: 5.0.4
 
   piccolore@0.1.3: {}
 

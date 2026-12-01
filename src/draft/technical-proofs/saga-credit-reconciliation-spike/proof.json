@@ -7,11 +7,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/01-architecture-core.md",
-      "docs/design/adr/02-identity-security.md",
-      "docs/design/reliability-observability-cost.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

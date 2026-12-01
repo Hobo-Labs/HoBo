@@ -26,13 +26,3 @@ building sessions, client auth hooks, policy authorization, or a hosted IdP.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\hobo-auth-federate-verify-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Auth Federate Verify Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

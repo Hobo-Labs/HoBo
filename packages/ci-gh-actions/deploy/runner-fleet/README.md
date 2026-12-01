@@ -3,8 +3,7 @@
 HoBo's self-hosted GitHub Actions runner hosts (the box worker, enrolled fleet
 devices and developer devices serving `hobo`, `hobo-trunk` and `hobo-local-host`) are Camps
 that `@hobo/cd` manages, the same way any Bindle's Camps are
-([continuous delivery](../../../../docs/design/continuous-delivery.md),
-[`hobo deploy`](../../../hobo/CD.md)). Job routing does not change: which label
+([`hobo deploy`](../../../hobo/CD.md)). Job routing does not change: which label
 a job asks for and which host takes it are still decided by the route job and
 the relay ([runner queue](../../../ci/RUNNER-QUEUE.md)). CD decides which
 runner image and controller version each host runs, and moves the fleet to a

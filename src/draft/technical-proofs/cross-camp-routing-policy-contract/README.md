@@ -31,13 +31,3 @@ npm.cmd --prefix src\draft\technical-proofs\cross-camp-routing-policy-contract t
 The checks cover weighted record emission and target validation, sustained
 failover, validation-gate refusal, transient health blip hysteresis, latency
 selection, and geo fallback.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Cross Camp Routing Policy Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

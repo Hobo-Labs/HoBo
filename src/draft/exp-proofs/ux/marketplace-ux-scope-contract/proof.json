@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/marketplace-ux.md",
-      "https://linear.app/quickdeploy-ai/document/hobo-421-marketplace-ux-proof-archived-2febd428c9fa"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

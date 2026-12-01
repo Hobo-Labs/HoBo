@@ -6,7 +6,7 @@ description: "Canonical event-family prefixes: contract, policy, gatekeeper, res
 
 # Event families
 
-Event names use **`family.PastTenseFact`** shape. The design suite keeps a **canonical inventory**; new families must be cataloged before inventing backticked names in design or site prose.
+Event names use **`family.PastTenseFact`** shape. Use a family the owning package already emits before inventing backticked names in site prose.
 
 ## Envelope (conceptual)
 

@@ -1,7 +1,6 @@
 # `@hobo/stations`
 
-**Station** is the hard control-plane isolation boundary a Conductor occupies
-([ADR-0131](../../docs/design/adr/01-architecture-core.md#adr-0131)). App topology
+**Station** is the hard control-plane isolation boundary a Conductor occupies. App topology
 stays **Bindle ⊂ Camp ⊂ Yard ⊂ Junction** — Station does **not** contain Yards.
 
 This package owns Station aggregates, Rails (content-addressed profiles), local
@@ -52,7 +51,7 @@ occupants (`hobo.station-capability/v1`; closed kind vocabulary; provenance
 declared set against host observations **fail-closed** (declared-but-unobserved
 is missing) and produces a `hobo.station-capability-manifest/v1`, persisted
 beside the Station data (`stationCapabilitiesPath` →
-`HOBO_HOME/stations/<id>/capabilities.json`). See `docs/design/stations.md`.
+`HOBO_HOME/stations/<id>/capabilities.json`).
 
 ```ts
 import { matchStationCapabilities, stationCapability } from "@hobo/stations";
@@ -172,7 +171,7 @@ Station context, a mismatched/denied policy decision, or a confirmed minimum-
 availability violation returns a typed denial. Known-unhealthy backends are
 excluded; unknown health/location signals produce a degraded best-effort plan
 with explicit notes. Synthesis does not call clouds or take ownership of Junction overlay configuration. See
-[ADR-0143](../../docs/design/adr/07-portability-extensibility.md#adr-0143).
+ADR-0143.
 
 ## CI budget routing
 
@@ -278,7 +277,7 @@ pnpm --filter @hobo/stations build
 
 - `@hobo/broker` — pure Conductor (receipts pin `stationId` + `railHash`)
 - `@hobo/connectivity` — overlay / PAM / policy foundations
-- Design: ADR-0131, package map in `docs/design/package-namespaces.md`
+- Design: ADR-0131, package map in `docs/reference/package-namespaces.md`
 
 ## Budget-driven routing transitions
 

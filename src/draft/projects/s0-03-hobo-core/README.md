@@ -33,7 +33,6 @@ The `core-contract-boundary.contract.test.ts` file uses `node:test` (not Vitest)
 
 - `data-models/` — protobuf + CUE constraints for envelope, manifest, port descriptor
 - `contracts/core-contract-boundary.pact.json` — CoreContractBoundary consumer/provider pact
-- `ADR.md` — parse-don't-validate and event-envelope command/event evidence
 
 ## Promotion path
 
