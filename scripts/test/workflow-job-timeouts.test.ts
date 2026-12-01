@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"hobo-ci.yml:pr_gate_validation",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"release-hobo.yml:release-contract",
 		{
 			minutes: 40,
