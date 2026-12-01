@@ -21,7 +21,6 @@ export type ParsedScoreSnapshot = ScoreSnapshotRecord & {
 };
 
 export const SCORE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/u;
-// public-contract: score-snapshot stream-name prefix within the placement stream family.
 export const SCORE_STREAM_PREFIX = "score-";
 export const SPREAD_KEYS = [
 	"yard",
@@ -244,7 +243,6 @@ export function parsePlacement(
 		);
 	}
 	if (reasons.length > 0) return { ok: false, reasons };
-	// SAFETY: every field was checked above; the brand records that.
 	return {
 		ok: true,
 		value: create(PlacementRecordSchema, placement) as ParsedPlacement,
@@ -316,7 +314,6 @@ export function parseScoreSnapshot(
 		);
 	}
 	if (reasons.length > 0) return { ok: false, reasons };
-	// SAFETY: every field was checked above; the brand records that.
 	return {
 		ok: true,
 		value: create(ScoreSnapshotRecordSchema, snapshot) as ParsedScoreSnapshot,

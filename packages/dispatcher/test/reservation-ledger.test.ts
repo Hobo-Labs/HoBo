@@ -128,7 +128,6 @@ describe("reserve", () => {
 	it("consumes free headroom from the account", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 30 });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		const after = ledger.snapshot().accounts[0] as { freeHeadroom: number };
 		expect(after.freeHeadroom).toBe(70);
 	});
@@ -141,7 +140,6 @@ describe("reserve", () => {
 			units: 5,
 			expectedSeq: ledger.snapshot().seq,
 		});
-		// SAFETY: the parsed account exposes the reservation accounting field.
 		expect(
 			(ledger.snapshot().accounts[0] as { reservedUnits: number })
 				.reservedUnits,
@@ -165,7 +163,6 @@ describe("reserve", () => {
 		expect(result.reservation?.consumption?.credits).toEqual([
 			{ creditId: "c1", units: 5 },
 		]);
-		// SAFETY: the parsed account's credits are CreditGrant records.
 		const after = ledger.snapshot().accounts[0] as {
 			freeHeadroom: number;
 			credits: Array<{ freeHeadroom: number }>;
@@ -305,7 +302,6 @@ describe("confirm", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 30 });
 		ledger.confirm({ reservationId: "r-1" });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
 		).toBe(70);
@@ -372,12 +368,10 @@ describe("release", () => {
 			ledgerView([account({ freeHeadroom: 5 })]),
 		);
 		reserveOn(ledger, { units: 20 });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
 		).toBe(0);
 		ledger.release({ reservationId: "r-1" });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
 		).toBe(5);
@@ -397,7 +391,6 @@ describe("release", () => {
 		);
 		reserveOn(ledger, { units: 15 });
 		ledger.release({ reservationId: "r-1" });
-		// SAFETY: the parsed account's credits are CreditGrant records.
 		const credits = (
 			ledger.snapshot().accounts[0] as {
 				credits: Array<{ freeHeadroom: number }>;
@@ -411,7 +404,6 @@ describe("release", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 10 });
 		ledger.release({ reservationId: "r-1" });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { reservedUnits: number })
 				.reservedUnits,
@@ -427,7 +419,6 @@ describe("release", () => {
 		const second = ledger.release({ reservationId: "r-1" });
 		expect(second.ok).toBe(false);
 		expect(second.status).toBe("not-releasable");
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
 		).toBe(100);
@@ -495,7 +486,6 @@ describe("expire", () => {
 		});
 		const result = ledger.expire({ now: "2026-06-27T00:00:02.000Z" });
 		expect(result.released).toBe(1);
-		// SAFETY: snapshot() returns reservations with the tested lifecycle fields.
 		const reservations = ledger.snapshot().reservations as Array<{
 			reservationId: string;
 			status: string;
@@ -533,7 +523,6 @@ describe("expire", () => {
 		);
 		reserveOn(ledger, { units: 25, expiresAt: "2026-06-27T00:00:01.000Z" });
 		ledger.expire({ now: "2026-06-27T00:00:01.000Z" });
-		// SAFETY: the parsed account is the ledger's CreditAccount shape.
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
 		).toBe(100);
@@ -586,7 +575,6 @@ describe("snapshot and events", () => {
 	it("hand back clones a caller cannot use to mutate the ledger", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger);
-		// SAFETY: snapshot() returns the parsed CreditLedgerView shape.
 		const snapshot = ledger.snapshot() as { seq: number };
 		snapshot.seq = 0;
 		expect(ledger.snapshot().seq).toBe(92);

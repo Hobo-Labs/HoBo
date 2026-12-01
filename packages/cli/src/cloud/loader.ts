@@ -60,7 +60,6 @@ export async function loadBindleDefinition(
 		};
 		let module: BindleModule;
 		try {
-			// SAFETY: ESM namespace from a local bindle source file.
 			module = (
 				options.importModule
 					? await options.importModule(absolute)
@@ -103,7 +102,6 @@ function isBindleDefinition<T>(value: T): value is T & BindleDefinition {
 	if (value === null || !isJsonObject(value)) {
 		return false;
 	}
-	// SAFETY: `const candidate = value as {` is required at this I/O or test boundary.
 	const candidate = value as {
 		name?: JsonValue;
 		resources?: JsonValue;
@@ -178,7 +176,6 @@ export function targetFromBindleDefinition(
 					continue;
 				}
 				const paradigm = paradigmFor(record.kind);
-				// A schedule's cadence travels to the planner on the manifest.
 				const cron = readCadence(record.annotations);
 				const options = {
 					paradigm,

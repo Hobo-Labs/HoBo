@@ -18,7 +18,6 @@ export const DEFAULT_CI_MATRIX = Object.freeze({
 	toolchain: PINNED_TOOLCHAIN,
 });
 
-// public-contract: media type for wasm component artifacts across synthetic and real lanes.
 export const COMPONENT_MEDIA_TYPE = "application/vnd.wasm.component.v1+wasm";
 const CONTRACT_SCHEMA = "hobo.componentize/v1";
 const WIT_WORLD = "hobo:examples/hello-bindle@0.1.0/service";
@@ -39,7 +38,6 @@ export interface WasmComponentArtifact {
 	metadata: string;
 }
 
-// public-contract: shape of the OCI descriptor emitted beside component bytes.
 export type WasmOciDescriptor = ReturnType<typeof buildOciDescriptor>;
 
 export interface ComponentizeResult {
@@ -168,10 +166,8 @@ export async function runWasmtimeSmoke(
 
 function assertPinnedToolchain(toolchain: typeof PINNED_TOOLCHAIN) {
 	for (const [name, expected] of Object.entries(PINNED_TOOLCHAIN)) {
-		// SAFETY: `if (toolchain[name as keyof typeof PINNED_TOOLCHAIN] !== expected) {` is required at this I/O or test boundary.
 		if (toolchain[name as keyof typeof PINNED_TOOLCHAIN] !== expected) {
 			throw new Error(
-				// SAFETY: ``componentize.toolchain_skew: ${name} expected ${expected} got ${toolchain[name ` is required at this I/O or test boundary.
 				`componentize.toolchain_skew: ${name} expected ${expected} got ${toolchain[name as keyof typeof PINNED_TOOLCHAIN]}`,
 			);
 		}
@@ -236,7 +232,6 @@ function parseHealthBody(source: string) {
 	return match[1];
 }
 
-// public-contract: OCI descriptor builder shared by the synthetic floor and the
 export function buildOciDescriptor(component: WasmComponentArtifact) {
 	return {
 		artifactType: COMPONENT_MEDIA_TYPE,
@@ -298,7 +293,6 @@ function readContractMetadata(bytes: Uint8Array) {
 				.toString("utf8");
 			offset += nameLength.value;
 			if (name === CUSTOM_SECTION_NAME) {
-				// SAFETY: `return JSON.parse(` is required at this I/O or test boundary.
 				return JSON.parse(
 					buffer.subarray(offset, sectionEnd).toString("utf8"),
 				) as {

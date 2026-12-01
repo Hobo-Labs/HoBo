@@ -27,14 +27,10 @@ export const MAX_REPLICAS = 100;
 
 export const MAX_SURGE = 1;
 
-// public-contract: dispatcher resource class for Kubernetes placements.
 export const PROVIDER_RESOURCE_CLASS = "kubernetes:deployment";
 
-// public-contract: ownership label applied to managed resources.
 export const MANAGED_BY_LABEL = "app.kubernetes.io/managed-by";
-// public-contract: name label applied to managed resources.
 export const NAME_LABEL = "app.kubernetes.io/name";
-// public-contract: ownership label value used for cleanup fencing.
 export const MANAGED_BY_VALUE = "hobo";
 
 export type ResourceQuantity = {
@@ -178,7 +174,6 @@ function parseQuantityBlock<T>(
 	if (!isJsonObject(raw) || raw === null || Array.isArray(raw)) {
 		throw rejected(`${field} must be an object with cpu and memory`);
 	}
-	// SAFETY: assertion to `as JsonObject; r` is required at this boundary.
 	const record = raw as JsonObject;
 	return {
 		cpuMillicores:
@@ -198,7 +193,6 @@ function parseLabels<T>(raw: T): StringBag {
 		throw rejected("labels must be a string map");
 	}
 	const labels: StringBag = {};
-	// SAFETY: assertion to `as JsonObject)) {` is required at this boundary.
 	for (const [key, value] of Object.entries(raw as JsonObject)) {
 		if (!LABEL_KEY.test(key)) {
 			throw rejected(
@@ -222,7 +216,6 @@ export function parseWorkloadPlacement<T>(input: T): WorkloadPlacement {
 	if (!isJsonObject(input) || input === null || Array.isArray(input)) {
 		throw rejected("a placement must be an object");
 	}
-	// SAFETY: assertion to `t as JsonObject; ` is required at this boundary.
 	const record = input as JsonObject;
 
 	const workloadName = requireLabel(record.name, "name");

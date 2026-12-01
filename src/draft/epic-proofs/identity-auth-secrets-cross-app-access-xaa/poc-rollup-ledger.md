@@ -99,3 +99,11 @@ nothing that validated before stops validating.
 | `src/draft/technical-proofs/token-broker-skeleton-contract` | final validated leaf hardening | Broker skeleton evidence unchanged. |
 | `src/draft/technical-proofs/token-replay-resistance-contract` | final validated leaf hardening | Replay-resistance evidence unchanged. |
 | `src/draft/technical-proofs/workload-attestation-intake-contract` | final validated leaf hardening | Workload-attestation evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/technical-proofs/connector-runtime-broker-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-principal-ref-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/static-key-escape-hatch-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |

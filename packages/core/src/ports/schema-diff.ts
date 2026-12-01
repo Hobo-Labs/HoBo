@@ -10,13 +10,11 @@ import {
 } from "../json.js";
 import { deepFreeze } from "../parse-utils.js";
 
-// public-contract: the schema id a canonical schema IR is published under.
 export const SCHEMA_IR_CONTRACT = "hobo.schema-ir/v1";
-// public-contract: the schema id a phased migration plan is published under.
 export const MIGRATION_PLAN_CONTRACT = "hobo.migration-plan/v1";
 
-export const CANONICAL_SCHEMA_DIFF_ENGINE_ID = "hobo-canonical"; // public-contract: differ identity stamped into every plan it produces
-export const CANONICAL_SCHEMA_DIFF_ENGINE_VERSION = "1.0.0"; // public-contract: participates in every plan digest
+export const CANONICAL_SCHEMA_DIFF_ENGINE_ID = "hobo-canonical";
+export const CANONICAL_SCHEMA_DIFF_ENGINE_VERSION = "1.0.0";
 
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_$]*$/u;
 const MAX_IDENTIFIER_LENGTH = 63;
@@ -150,7 +148,6 @@ export function parseSchemaIr(value: JsonValue | undefined): SchemaIr {
 		return table;
 	});
 	tables.sort((left, right) => compare(left.name, right.name));
-	// SAFETY: assertion required at this I/O or test boundary.
 	return deepFreeze({
 		contract: SCHEMA_IR_CONTRACT,
 		dialect: "postgres",
@@ -377,7 +374,6 @@ function normalizeType(raw: string) {
 	const match = collapsed.match(/^([^(]+?)\s*\(([^)]*)\)$/u);
 	const rawBase = (match?.[1] ?? collapsed).trim();
 	const base =
-		// SAFETY: assertion required at this I/O or test boundary.
 		(TYPE_ALIASES as Readonly<Record<string, string | undefined>>)[rawBase] ??
 		rawBase;
 	const parameters =
@@ -443,7 +439,6 @@ function freezePlan(
 	const digest = `sha256:${createHash("sha256")
 		.update(canonicalJson(cloneAsJson({ steps, engineId, engineVersion })))
 		.digest("hex")}`;
-	// SAFETY: assertion required at this I/O or test boundary.
 	return deepFreeze({
 		contract: MIGRATION_PLAN_CONTRACT,
 		steps,
@@ -458,7 +453,6 @@ function canonicalJson(value: JsonValue | undefined): string {
 		return `[${value.map((entry) => canonicalJson(entry)).join(",")}]`;
 	}
 	if (value !== null && isJsonObject(value)) {
-		// SAFETY: assertion required at this I/O or test boundary.
 		const entries = Object.entries(value as JsonObject)
 			.filter(([, entry]) => entry !== undefined)
 			.sort(([left], [right]) => compare(left, right));
@@ -665,7 +659,6 @@ function expectRecord(value: JsonValue | undefined, path: string): JsonObject {
 	if (!isJsonObject(value) || value === null || Array.isArray(value)) {
 		throw new SchemaIrParseError(path, "object", value);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	return value as JsonObject;
 }
 

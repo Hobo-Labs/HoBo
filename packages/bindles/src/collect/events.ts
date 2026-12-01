@@ -8,7 +8,6 @@ import {
 
 import type { ManifestHash } from "../manifest/index.js";
 
-// public-contract: stable exported contract literal
 export const COLLECTION_EVENT_SOURCE = "hobo.collector" as const;
 
 export type CollectionEventType =
@@ -92,10 +91,8 @@ function sortKeys(value: JsonValue): JsonValue {
 		return value;
 	}
 	return Object.fromEntries(
-		// SAFETY: assertion required at this I/O or test boundary.
 		Object.keys(value as JsonObject)
 			.sort()
-			// SAFETY: assertion required at this I/O or test boundary.
 			.map((key) => [key, sortKeys((value as JsonObject)[key] ?? null)]),
 	);
 }

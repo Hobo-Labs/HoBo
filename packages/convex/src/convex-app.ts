@@ -4,7 +4,6 @@ import { isJsonString, type JsonValue } from "./json.js";
 
 export const CONVEX_WEBAPP_METADATA = Symbol.for("hobo.webapp.convex");
 export const WEBAPP_META = Symbol.for("hobo.webapp.meta");
-// public-contract: Bindle provider annotations use this stable option name.
 export const WEBAPP_OPTION = "webapp" as const;
 
 export type ConvexWebAppMeta = {
@@ -15,7 +14,6 @@ export type ConvexWebAppMeta = {
 const convexWebAppMetadata = new WeakMap<object, ConvexWebAppMeta>();
 
 const METADATA_SYMBOL =
-	// SAFETY: `(Symbol as { metadata?: symbol }).metadata ?? Symbol.for("Symbol.metadata");` is required at this I/O or test boundary.
 	(Symbol as { metadata?: symbol }).metadata ?? Symbol.for("Symbol.metadata");
 
 export function convexApp(root: string): new () => object {

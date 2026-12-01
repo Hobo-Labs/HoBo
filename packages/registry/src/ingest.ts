@@ -6,10 +6,8 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-// public-contract: schema id every ingestable bundle manifest must carry.
 export const BUNDLE_MANIFEST_SCHEMA = "hobo.registry.bundle-manifest/v1";
 
-// public-contract: fact type appended when a bundle manifest ingests.
 export const REGISTRY_BUNDLE_IMPORTED = "registry.BundleImported";
 
 export type IngestErrorCode =
@@ -105,7 +103,6 @@ function parseCapabilities(
 			});
 			continue;
 		}
-		// SAFETY: `const record = entry as JsonObject;` is required at this I/O or test boundary.
 		const record = entry as JsonObject;
 		if (!nonEmptyString(record.port)) {
 			errors.push({
@@ -136,7 +133,6 @@ export function ingestBundleManifest(raw: JsonValue): IngestResult {
 			],
 		};
 	}
-	// SAFETY: `const record = raw as JsonObject;` is required at this I/O or test boundary.
 	const record = raw as JsonObject;
 	const errors: IngestError[] = [];
 
@@ -173,11 +169,8 @@ export function ingestBundleManifest(raw: JsonValue): IngestResult {
 
 	const manifest: BundleManifest = {
 		schema: BUNDLE_MANIFEST_SCHEMA,
-		// SAFETY: `name: record.name as string,` is required at this I/O or test boundary.
 		name: record.name as string,
-		// SAFETY: `version: record.version as string,` is required at this I/O or test boundary.
 		version: record.version as string,
-		// SAFETY: `provider: record.provider as string,` is required at this I/O or test boundary.
 		provider: record.provider as string,
 		capabilities,
 		description: isJsonString(record.description) ? record.description : "",

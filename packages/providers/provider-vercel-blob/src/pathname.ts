@@ -1,6 +1,5 @@
 import type { EphemeralKey } from "@hobo/core";
 
-// public-contract: pathname prefix every relay instance must share to see one cache.
 export const DEFAULT_VERCEL_BLOB_NAMESPACE = "hobo-ephemeral";
 
 const NAMESPACE = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/u;
@@ -16,7 +15,6 @@ export function parseVercelBlobNamespace(value: string): VercelBlobNamespace {
 			`a Blob namespace is 1..${NAMESPACE_MAX} characters of lower-case letters, digits, '-' and '_', in '/'-separated segments`,
 		);
 	}
-	// SAFETY: the brand is applied only after the pattern check above.
 	return value as VercelBlobNamespace;
 }
 

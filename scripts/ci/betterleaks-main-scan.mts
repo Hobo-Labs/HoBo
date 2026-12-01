@@ -148,6 +148,8 @@ export function betterleaksArgs(plan: BetterleaksScanPlan): readonly string[] {
 		: [...BETTERLEAKS_GIT_ARGS];
 }
 
+export const SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
+
 export function gitFetchBlobArgs(): readonly string[] {
 	return ["fetch", "--refetch", "--no-filter"];
 }
@@ -184,7 +186,7 @@ export function prefetchRangeBlobs(
 			cwd,
 			env,
 			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024,
+			maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
 			timeout: remaining(),
 		},
 	);
@@ -247,7 +249,7 @@ export function prefetchRangeBlobs(
 			env,
 			encoding: "utf8",
 			input: `${ids.join("\n")}\n`,
-			maxBuffer: 64 * 1024 * 1024,
+			maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
 			timeout: remaining(),
 		},
 	);
@@ -262,7 +264,7 @@ export function prefetchRangeBlobs(
 						env: { ...env, GIT_NO_LAZY_FETCH: "1" },
 						encoding: "utf8",
 						input: `${ids.join("\n")}\n`,
-						maxBuffer: 64 * 1024 * 1024,
+						maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
 						timeout: remaining(),
 					},
 				);

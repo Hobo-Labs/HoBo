@@ -217,6 +217,30 @@ describe("ci-runner mise tool sync", () => {
 		]);
 	});
 
+	it("retries a locked install that fails on the lockfile URL probe", () => {
+		const installs: string[][] = [];
+		const result = syncMissingMiseTools(root, {
+			run: (cmd, args) => {
+				if (cmd === "mise" && args.includes("ls")) {
+					return { ok: true, out: "nats-server 2.15.3 (missing)\n" };
+				}
+				if (cmd === "mise" && args.includes("install")) {
+					installs.push(args);
+					return installs.length < 2
+						? { ok: false, out: "", failure: "lockfile entry locks url" }
+						: { ok: true, out: "" };
+				}
+				if (cmd === "sh") return { ok: true, out: "/usr/bin/fake" };
+				return { ok: true, out: "" };
+			},
+			env: { PATH: "/usr/bin" },
+			appendFile: () => {},
+		});
+		expect(result.ok).toBe(true);
+		expect(result.installed).toEqual(["nats-server"]);
+		expect(installs).toHaveLength(2);
+	});
+
 	it("install failures do not duplicate command text from spawnCommand failures", () => {
 		const installCommand = `mise --cd ${root} install --locked cue`;
 		const failure = `${installCommand}: exited 1; stderr tail: checksum mismatch`;

@@ -1,36 +1,25 @@
-/**
- * Layout-as-data for the yard world.
- *
- * The spatial arrangement of a station's floor — grid size, camp room rects +
- * colors, character desks, junction corridor paths — is a serializable
- * `WorldLayout`, stored on `WorldState.layouts[stationId]`. The simulator and
- * the OTLP auto-materialization derive a default layout from topology; the
- * hosting service may replace it wholesale (e.g. an editor PUT); `validateLayout`
- * checks an untrusted replacement (rooms non-overlapping, desks inside their
- * room, corridors walkable). Persistence lives in the node-only
- * `layout-store.ts` entry — this module is pure.
- */
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
 import type { TilePoint, TileRect, WorldState } from "./model.js";
 
 export interface LayoutRoom {
 	rect: TileRect;
-	/** Accent color (room border + name tag). */
 	color: string;
 }
 
 export interface WorldLayout {
 	version: 1;
-	/** Tile grid extents for the station's floor. */
 	grid: { w: number; h: number };
-	/** campId → room. */
 	rooms: Record<string, LayoutRoom>;
-	/** characterId → desk tile. */
 	desks: Record<string, TilePoint>;
-	/** junctionId → corridor path (contiguous, walkable tiles). */
 	corridors: Record<string, TilePoint[]>;
 }
 
-/** Room accent palette, assigned per-yard so a floor reads as one zone. */
 const ROOM_PALETTE = [
 	"#7c4dff",
 	"#00acc1",
@@ -54,7 +43,6 @@ export function insideRect(p: TilePoint, r: TileRect): boolean {
 	return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 }
 
-/** Camp ids that belong to a station (camps hang off yards, yards off stations). */
 export function stationCampIds(state: WorldState, stationId: string): string[] {
 	const yardIds = new Set(
 		Object.values(state.yards)
@@ -72,11 +60,6 @@ function stationJunctionIds(state: WorldState, campIds: Set<string>): string[] {
 		.map((j) => j.id);
 }
 
-/**
- * Derive the default layout for a station from current topology: rooms from
- * camp rects, desks from characters, corridors from junctions, grid sized to
- * content plus a margin. Deterministic — same topology, same layout.
- */
 export function deriveLayout(
 	state: WorldState,
 	stationId: string,
@@ -118,11 +101,6 @@ export function deriveLayout(
 	};
 }
 
-/**
- * Keep a station's layout in sync as OTLP auto-materialization adds topology:
- * derive when absent, otherwise fill in entries for new camps/characters/
- * junctions (existing edits are preserved).
- */
 export function syncLayout(state: WorldState, stationId: string): WorldLayout {
 	const existing = state.layouts[stationId];
 	if (existing === undefined) {
@@ -159,10 +137,6 @@ export function syncLayout(state: WorldState, stationId: string): WorldLayout {
 	return existing;
 }
 
-/**
- * Apply a validated layout to the live state: camp rects, character desks
- * (positions snap to the new desk), junction corridors. Mutates `state`.
- */
 export function applyLayout(
 	state: WorldState,
 	stationId: string,
@@ -187,31 +161,57 @@ export function applyLayout(
 	state.layouts[stationId] = structuredClone(layout);
 }
 
-function isInt(n: unknown): n is number {
-	return typeof n === "number" && Number.isInteger(n);
+function integerOf(value: JsonValue | undefined): number | undefined {
+	return isJsonNumber(value) && Number.isInteger(value) ? value : undefined;
 }
 
-function isPoint(p: unknown): p is TilePoint {
-	return (
-		typeof p === "object" &&
-		p !== null &&
-		isInt((p as TilePoint).x) &&
-		isInt((p as TilePoint).y)
-	);
+function parsePoint(value: JsonValue | undefined): TilePoint | undefined {
+	if (!isJsonObject(value)) return undefined;
+	const x = integerOf(value.x);
+	const y = integerOf(value.y);
+	return x === undefined || y === undefined ? undefined : { x, y };
 }
 
-function isRect(r: unknown): r is TileRect {
-	return (
-		typeof r === "object" &&
-		r !== null &&
-		isInt((r as TileRect).x) &&
-		isInt((r as TileRect).y) &&
-		isInt((r as TileRect).w) &&
-		isInt((r as TileRect).h)
-	);
+function parseRect(value: JsonValue | undefined): TileRect | undefined {
+	if (!isJsonObject(value)) return undefined;
+	const x = integerOf(value.x);
+	const y = integerOf(value.y);
+	const w = integerOf(value.w);
+	const h = integerOf(value.h);
+	return x === undefined ||
+		y === undefined ||
+		w === undefined ||
+		h === undefined
+		? undefined
+		: { x, y, w, h };
 }
 
-/** Consecutive tiles are 4-connected. */
+function parseGrid(
+	value: JsonValue | undefined,
+): { w: number; h: number } | undefined {
+	if (!isJsonObject(value)) return undefined;
+	const w = integerOf(value.w);
+	const h = integerOf(value.h);
+	if (w === undefined || h === undefined) return undefined;
+	if (w < 8 || h < 8 || w > MAX_GRID || h > MAX_GRID) return undefined;
+	return { w, h };
+}
+
+function parseCorridor(value: JsonValue | undefined): TilePoint[] | undefined {
+	if (!Array.isArray(value) || value.length === 0) return undefined;
+	const tiles: TilePoint[] = [];
+	for (const entry of value) {
+		const tile = parsePoint(entry);
+		if (tile === undefined) return undefined;
+		tiles.push(tile);
+	}
+	return tiles;
+}
+
+function keyedEntries(value: JsonValue | undefined): JsonObject | undefined {
+	return isJsonObject(value) ? value : undefined;
+}
+
 export function isContiguous(path: TilePoint[]): boolean {
 	for (let i = 1; i < path.length; i += 1) {
 		const a = path[i - 1];
@@ -227,50 +227,42 @@ export interface LayoutValidation {
 	reasons: string[];
 }
 
-/**
- * Structural + semantic validation of an untrusted layout payload against the
- * live topology of one station. Every rule violation is reported (no early
- * exit) so the editor can show all problems at once.
- */
-export function validateLayout(
-	raw: unknown,
+export function validateLayout<T>(
+	raw: T,
 	state: WorldState,
 	stationId: string,
 ): LayoutValidation {
 	const reasons: string[] = [];
-	if (typeof raw !== "object" || raw === null) {
+	if (!isJsonObject(raw)) {
 		return { layout: undefined, reasons: ["layout must be a JSON object"] };
 	}
-	const candidate = raw as Partial<WorldLayout>;
+	const candidate: JsonObject = raw;
 	if (candidate.version !== 1) reasons.push("version must be 1");
-	const grid = candidate.grid;
-	if (
-		typeof grid !== "object" ||
-		grid === null ||
-		!isInt(grid.w) ||
-		!isInt(grid.h) ||
-		grid.w < 8 ||
-		grid.h < 8 ||
-		grid.w > MAX_GRID ||
-		grid.h > MAX_GRID
-	) {
+	const grid = parseGrid(candidate.grid);
+	if (grid === undefined) {
 		reasons.push(`grid must be integer w/h within 8..${MAX_GRID}`);
 	}
-	if (typeof candidate.rooms !== "object" || candidate.rooms === null) {
+	const rawRooms = keyedEntries(candidate.rooms);
+	if (rawRooms === undefined) {
 		reasons.push("rooms must be an object keyed by campId");
 	}
-	if (typeof candidate.desks !== "object" || candidate.desks === null) {
+	const rawDesks = keyedEntries(candidate.desks);
+	if (rawDesks === undefined) {
 		reasons.push("desks must be an object keyed by characterId");
 	}
-	if (typeof candidate.corridors !== "object" || candidate.corridors === null) {
+	const rawCorridors = keyedEntries(candidate.corridors);
+	if (rawCorridors === undefined) {
 		reasons.push("corridors must be an object keyed by junctionId");
 	}
-	if (reasons.length > 0 || grid === undefined || grid === null) {
+	if (
+		reasons.length > 0 ||
+		grid === undefined ||
+		rawRooms === undefined ||
+		rawDesks === undefined ||
+		rawCorridors === undefined
+	) {
 		return { layout: undefined, reasons };
 	}
-	const rooms = candidate.rooms as Record<string, LayoutRoom>;
-	const desks = candidate.desks as Record<string, TilePoint>;
-	const corridors = candidate.corridors as Record<string, TilePoint[]>;
 
 	const campIds = stationCampIds(state, stationId);
 	const campSet = new Set(campIds);
@@ -279,74 +271,72 @@ export function validateLayout(
 	);
 	const junctionIds = new Set(stationJunctionIds(state, campSet));
 
-	// Rooms: complete, well-formed, inside grid, pairwise non-overlapping.
 	for (const campId of campIds) {
-		if (rooms[campId] === undefined)
+		if (rawRooms[campId] === undefined)
 			reasons.push(`missing room for camp ${campId}`);
 	}
-	for (const [campId, room] of Object.entries(rooms)) {
+	const rooms: Record<string, LayoutRoom> = {};
+	const roomRects = new Map<string, TileRect>();
+	for (const [campId, room] of Object.entries(rawRooms)) {
 		if (!campSet.has(campId)) {
 			reasons.push(`room for unknown camp ${campId}`);
 			continue;
 		}
-		if (!isRect(room?.rect)) {
+		const rect = isJsonObject(room) ? parseRect(room.rect) : undefined;
+		if (rect === undefined) {
 			reasons.push(`room ${campId}: rect must be integer x/y/w/h`);
 			continue;
 		}
-		if (room.rect.w < MIN_ROOM_W || room.rect.h < MIN_ROOM_H) {
+		roomRects.set(campId, rect);
+		if (rect.w < MIN_ROOM_W || rect.h < MIN_ROOM_H) {
 			reasons.push(`room ${campId}: smaller than ${MIN_ROOM_W}x${MIN_ROOM_H}`);
 		}
 		if (
-			room.rect.x < 0 ||
-			room.rect.y < 0 ||
-			room.rect.x + room.rect.w > grid.w ||
-			room.rect.y + room.rect.h > grid.h
+			rect.x < 0 ||
+			rect.y < 0 ||
+			rect.x + rect.w > grid.w ||
+			rect.y + rect.h > grid.h
 		) {
 			reasons.push(`room ${campId}: outside the grid`);
 		}
-		if (typeof room.color !== "string" || room.color.length === 0) {
+		const color = isJsonObject(room) ? room.color : undefined;
+		if (!isJsonString(color) || color.length === 0) {
 			reasons.push(`room ${campId}: color must be a non-empty string`);
+			continue;
 		}
+		rooms[campId] = { rect, color };
 	}
-	const roomEntries = Object.entries(rooms).filter(
-		([id, room]) => campSet.has(id) && isRect(room?.rect),
-	);
+	const roomEntries = [...roomRects.entries()];
 	for (let i = 0; i < roomEntries.length; i += 1) {
 		for (let j = i + 1; j < roomEntries.length; j += 1) {
 			const a = roomEntries[i];
 			const b = roomEntries[j];
-			if (
-				a !== undefined &&
-				b !== undefined &&
-				rectsOverlap(a[1].rect, b[1].rect)
-			) {
+			if (a !== undefined && b !== undefined && rectsOverlap(a[1], b[1])) {
 				reasons.push(`rooms overlap: ${a[0]} and ${b[0]}`);
 			}
 		}
 	}
 
-	// Desks: complete, well-formed, inside their character's camp room, unique.
 	for (const ch of characters) {
-		if (desks[ch.id] === undefined)
+		if (rawDesks[ch.id] === undefined)
 			reasons.push(`missing desk for character ${ch.id}`);
 	}
+	const desks: Record<string, TilePoint> = {};
 	const seenDesks = new Map<string, string>();
-	for (const [charId, desk] of Object.entries(desks)) {
+	for (const [charId, rawDesk] of Object.entries(rawDesks)) {
 		const ch = state.characters[charId];
 		if (ch === undefined || ch.stationId !== stationId) {
 			reasons.push(`desk for unknown character ${charId}`);
 			continue;
 		}
-		if (!isPoint(desk)) {
+		const desk = parsePoint(rawDesk);
+		if (desk === undefined) {
 			reasons.push(`desk ${charId}: must be integer x/y`);
 			continue;
 		}
-		const room = rooms[ch.campId];
-		if (
-			room !== undefined &&
-			isRect(room.rect) &&
-			!insideRect(desk, room.rect)
-		) {
+		desks[charId] = desk;
+		const roomRect = roomRects.get(ch.campId);
+		if (roomRect !== undefined && !insideRect(desk, roomRect)) {
 			reasons.push(`desk ${charId}: outside room ${ch.campId}`);
 		}
 		const key = `${desk.x},${desk.y}`;
@@ -356,27 +346,24 @@ export function validateLayout(
 		seenDesks.set(key, charId);
 	}
 
-	// Corridors: complete, non-empty, in-grid, contiguous, and walkable (no
-	// tile inside any room of the station).
 	for (const jnId of junctionIds) {
-		if (corridors[jnId] === undefined)
+		if (rawCorridors[jnId] === undefined)
 			reasons.push(`missing corridor for junction ${jnId}`);
 	}
-	for (const [jnId, corridor] of Object.entries(corridors)) {
+	const corridors: Record<string, TilePoint[]> = {};
+	for (const [jnId, rawCorridor] of Object.entries(rawCorridors)) {
 		if (!junctionIds.has(jnId)) {
 			reasons.push(`corridor for unknown junction ${jnId}`);
 			continue;
 		}
-		if (
-			!Array.isArray(corridor) ||
-			corridor.length === 0 ||
-			!corridor.every(isPoint)
-		) {
+		const corridor = parseCorridor(rawCorridor);
+		if (corridor === undefined) {
 			reasons.push(
 				`corridor ${jnId}: must be a non-empty array of integer tiles`,
 			);
 			continue;
 		}
+		corridors[jnId] = corridor;
 		if (!isContiguous(corridor)) {
 			reasons.push(`corridor ${jnId}: tiles are not contiguous`);
 		}
@@ -389,9 +376,7 @@ export function validateLayout(
 			}
 		}
 		for (const tile of corridor) {
-			const blocking = roomEntries.find(([, room]) =>
-				insideRect(tile, room.rect),
-			);
+			const blocking = roomEntries.find(([, rect]) => insideRect(tile, rect));
 			if (blocking !== undefined) {
 				reasons.push(
 					`corridor ${jnId}: tile ${tile.x},${tile.y} inside room ${blocking[0]}`,
@@ -405,20 +390,15 @@ export function validateLayout(
 	return {
 		layout: {
 			version: 1,
-			grid: { w: grid.w, h: grid.h },
-			rooms: structuredClone(rooms),
-			desks: structuredClone(desks),
-			corridors: structuredClone(corridors),
+			grid,
+			rooms,
+			desks,
+			corridors,
 		},
 		reasons: [],
 	};
 }
 
-/**
- * Breadth-first path between two tiles through free tiles (in-grid, not inside
- * a blocked rect). Used by the editor to reroute junction corridors. Returns
- * the path including both endpoints, or undefined when unreachable.
- */
 export function findPath(
 	grid: { w: number; h: number },
 	blocked: TileRect[],

@@ -15,13 +15,13 @@ export interface EventEnvelope {
 
 export type SeqVector = Record<string, number>;
 
-// domain-view: parse-don't-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export interface SeqVectorEntry {
 	readonly streamId: string;
 	readonly seq: number;
 }
 
-// domain-view: parse-don't-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export interface ReplayReport {
 	readonly runId: string;
 	readonly seqVector: readonly SeqVectorEntry[];

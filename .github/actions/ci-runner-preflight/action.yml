@@ -122,13 +122,26 @@ runs:
         fi
     - shell: bash
       if: inputs.install-toolchain == 'true'
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
         export MISE_EXPERIMENTAL=1
         if command -v mise >/dev/null 2>&1; then
           mise trust ./mise.toml
           mapfile -t tools < <(node --no-warnings scripts/ci-runner-preflight.mts --print-job-tools)
-          mise install --locked "${tools[@]}"
+          attempt=1
+          delay=5
+          until mise install --locked "${tools[@]}"; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::mise install --locked failed after ${attempt} attempts"
+              exit 1
+            fi
+            echo "::warning::mise install --locked attempt ${attempt} failed; retrying in ${delay}s"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
         fi
     - shell: bash
       run: |

@@ -25,7 +25,6 @@ import {
 	TrustedPublisherRecordSchema,
 } from "@hobo/cd";
 
-// public-contract: the delivery module's export names and their record schemas.
 export const DELIVERY_MODULE_EXPORTS = Object.freeze({
 	sources: FreightSourceRecordSchema,
 	pipelines: PipelineRecordSchema,
@@ -35,7 +34,6 @@ export const DELIVERY_MODULE_EXPORTS = Object.freeze({
 	publishers: TrustedPublisherRecordSchema,
 } as const);
 
-// public-contract: the delivery module's topology export names.
 export const DELIVERY_MODULE_TOPOLOGY_EXPORTS = Object.freeze([
 	"yards",
 	"camps",
@@ -77,7 +75,6 @@ function parseRecords<D extends DescMessage>(
 	return value.map((item, index) => {
 		if (isMessage(item, schema)) return item;
 		try {
-			// SAFETY: fromJson parses and rejects anything that is not the schema's JSON form.
 			return fromJson(schema, item as ProtoJson);
 		} catch (error) {
 			throw new TypeError(
@@ -92,8 +89,7 @@ export function parseDeliveryModule(
 ): DeliveryModuleOutcome {
 	const root =
 		typeof exports.default === "object" && exports.default !== null
-			? // SAFETY: a default export object carries the same named members.
-				(exports.default as Record<string, unknown>)
+			? (exports.default as Record<string, unknown>)
 			: exports;
 	const known = new Set<string>([
 		...Object.keys(DELIVERY_MODULE_EXPORTS),
@@ -159,10 +155,8 @@ export const defaultModuleImporter: ModuleImporter = async (path) => {
 	const url = pathToFileURL(path).href;
 	if (/\.(c|m)?ts$/.test(path)) {
 		const { tsImport } = await import("tsx/esm/api");
-		// SAFETY: a module namespace object.
 		return (await tsImport(url, import.meta.url)) as Record<string, unknown>;
 	}
-	// SAFETY: a module namespace object.
 	return (await import(url)) as Record<string, unknown>;
 };
 
@@ -186,7 +180,6 @@ export async function loadDeliveryFile(
 					message: `${file} must hold a JSON object`,
 					remediation: INVALID_REMEDIATION,
 				};
-			// SAFETY: checked to be a non-array object above.
 			exports = parsed as Record<string, unknown>;
 		} else {
 			exports = await (options.importModule ?? defaultModuleImporter)(path);
