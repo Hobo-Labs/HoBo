@@ -58,7 +58,10 @@ with idle capacity:
    `administration: read`, which the route job's token lacks, so on-demand
    slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
    waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
-   hour, an unreadable job queue, or every slot held gets no batch. Verified
+   hour, an unreadable job queue, or every slot held gets no batch. A job on the
+   pool's label that waited at least `maxWaitSeconds` and was then cancelled
+   without any runner taking it counts the same way for an hour, so cancelling
+   jobs a pool never started does not hand the next batch back to it. Verified
    idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
