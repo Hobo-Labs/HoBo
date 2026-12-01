@@ -401,6 +401,83 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		}
 	});
 
+	const refusingApi = (refused: (repository: string) => boolean) => {
+		const api = gitApi();
+		const accepted = new Map<string, Json>();
+		let refusedStatus = 403;
+		const transport: GithubTransport = {
+			async request(installationId, path, method = "GET", body) {
+				const repository = path.split("/").slice(2, 4).join("/");
+				if (method === "POST" && refused(repository))
+					return new Response(null, { status: refusedStatus });
+				const response = await api.transport.request(
+					installationId,
+					path,
+					method,
+					body,
+				);
+				if (path.endsWith("/git/commits") && body !== undefined)
+					accepted.set(repository, z.json().parse(JSON.parse(body)));
+				return response;
+			},
+		};
+		return {
+			...api,
+			transport,
+			refuseWith: (status: number) => {
+				refusedStatus = status;
+			},
+			current: (repository: string) =>
+				messageOf({ body: accepted.get(repository) ?? null }),
+		};
+	};
+	const unexpired = (message: string, repository: string, nowMs: number) =>
+		judgeRoutingSlip(message, {
+			repository,
+			nowMs: nowMs + 9_999,
+			labels: LABELS,
+		});
+
+	it("a refused heartbeat retries before the current slip expires, so the route job always finds one", async () => {
+		for (const status of [403, 429]) {
+			let refuse = false;
+			const api = refusingApi(() => refuse);
+			api.refuseWith(status);
+			const slips = issuer(api);
+			await slips.tick();
+			for (let second = 10; second <= 1_800; second += 10) {
+				api.clock.now = NOW + second * 1_000;
+				refuse = second === 180;
+				await slips.tick();
+				expect(
+					unexpired(api.current(REPOSITORY), REPOSITORY, api.clock.now),
+				).toMatchObject({ ok: true });
+			}
+		}
+	});
+
+	it("a refusal for one repository does not let another repository's slip expire", async () => {
+		const OTHER = "Hobo-Labs/Other";
+		let refuseFor: string | undefined;
+		const api = refusingApi((repository) => repository === refuseFor);
+		const slips = issuer(api, {
+			targets: async () => [
+				{ repository: REPOSITORY, installationId: 7 },
+				{ repository: OTHER, installationId: 7 },
+			],
+		});
+		await slips.tick();
+		for (let second = 10; second <= 1_800; second += 10) {
+			api.clock.now = NOW + second * 1_000;
+			refuseFor = second === 180 ? REPOSITORY : undefined;
+			await slips.tick();
+			for (const repository of [REPOSITORY, OTHER])
+				expect(
+					unexpired(api.current(repository), repository, api.clock.now),
+				).toMatchObject({ ok: true });
+		}
+	});
+
 	it("runs the first-lead step once, and only on the leader", async () => {
 		const api = gitApi();
 		let leads = false;

@@ -3,6 +3,7 @@ import type { GithubTransport } from "../github.js";
 import {
 	ROUTING_SLIP_CLASSES,
 	ROUTING_SLIP_HEARTBEAT_MS,
+	ROUTING_SLIP_LIFETIME_MS,
 	ROUTING_SLIP_REF,
 	type RoutingSlipClassName,
 	type RoutingSlipRoute,
@@ -384,6 +385,14 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 	const passDeadlineMs =
 		options.passDeadlineMs ?? ROUTING_SLIP_PASS_DEADLINE_MS;
 
+	const refusedBackoffEnd = (nowMs: number) =>
+		Math.min(
+			nowMs + backoffMs,
+			...[...written.values()]
+				.map((slip) => slip.atMs + ROUTING_SLIP_LIFETIME_MS - passDeadlineMs)
+				.filter((retryAtMs) => retryAtMs > nowMs),
+		);
+
 	async function within<T>(
 		pass: number,
 		next: RoutingSlipPassStep,
@@ -461,7 +470,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 			return;
 		}
 		if (result.status === 403 || result.status === 429) {
-			refusedUntilMs = nowMs + backoffMs;
+			refusedUntilMs = refusedBackoffEnd(nowMs);
 			log("hobo_ci_slip_write_refused", {
 				repository: target.repository,
 				status: result.status,
