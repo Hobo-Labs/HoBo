@@ -1,4 +1,4 @@
-import { AssignmentRejectionCode } from "../_generated/fleet_v2_pb.js";
+import { AssignmentRejectionCode } from "../_generated/fleet_pb.js";
 import { rejectFleet } from "./state-machine.js";
 
 export function nextCapacitySequence(sequence: number): number {

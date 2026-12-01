@@ -33,7 +33,7 @@ import {
 	type StrictFleetStore,
 	transitionCiDemand,
 	transitionRunnerSlot,
-} from "../src/fleet-v2/index.js";
+} from "../src/fleet/index.js";
 
 const NOW = "2026-11-03T00:00:00Z";
 const POLICY_HASH = "a".repeat(64);
@@ -217,7 +217,7 @@ function observation(sequence: number) {
 }
 
 function storeContract(name: string, open: () => Promise<StoreHandle>): void {
-	describe(`${name} strict fleet v2 contract`, () => {
+	describe(`${name} strict fleet contract`, () => {
 		let handle: StoreHandle | undefined;
 		beforeEach(async () => {
 			await handle?.close();
@@ -678,7 +678,7 @@ function storeContract(name: string, open: () => Promise<StoreHandle>): void {
 
 let sqliteRoot = "";
 beforeAll(() => {
-	sqliteRoot = mkdtempSync(join(tmpdir(), "hobo-fleet-v2-contract-"));
+	sqliteRoot = mkdtempSync(join(tmpdir(), "hobo-fleet-contract-"));
 });
 afterAll(() => {
 	rmSync(sqliteRoot, { recursive: true, force: true });
@@ -691,7 +691,7 @@ storeContract("SQLite", async () => {
 	return { store, close: async () => store.close() };
 });
 
-describe("strict fleet v2 state machine", () => {
+describe("strict fleet state machine", () => {
 	it("never returns post-start or uncertain states to runnable states", () => {
 		expect(() => transitionCiDemand("satisfied", "eligible")).toThrow(
 			AssignmentRejection,
@@ -714,7 +714,7 @@ const postgresEnabled =
 	process.env.HOBO_FLEET_ENROLLMENT_CI === "1";
 
 describe.runIf(postgresEnabled)(
-	"PostgreSQL strict fleet v2 contract (Testcontainers)",
+	"PostgreSQL strict fleet contract (Testcontainers)",
 	() => {
 		beforeAll(async () => {
 			let connectionString = externalPostgres;

@@ -11,7 +11,7 @@ import type {
 	RunnerSlot,
 	WorkerDelivery,
 	WorkerObservation,
-} from "../_generated/fleet_v2_pb.js";
+} from "../_generated/fleet_pb.js";
 import type {
 	ParsedCapacityGroup,
 	ParsedCiDemand,

@@ -1,4 +1,4 @@
-export * from "../_generated/fleet_v2_pb.js";
+export * from "../_generated/fleet_pb.js";
 export * from "./parse.js";
 export { PostgresStrictFleetStore } from "./postgres-strict-store.js";
 export { SqliteStrictFleetStore } from "./sqlite-strict-store.js";

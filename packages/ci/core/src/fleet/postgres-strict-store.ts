@@ -34,7 +34,7 @@ import {
 	type WorkerDelivery,
 	WorkerDeliverySchema,
 	WorkerObservationSchema,
-} from "../_generated/fleet_v2_pb.js";
+} from "../_generated/fleet_pb.js";
 import {
 	executionAccountId,
 	executionKeyId,
@@ -114,50 +114,50 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		try {
 			await client.query("BEGIN");
 			await client.query(
-				"SELECT pg_advisory_xact_lock(hashtext('hobo-ci-fleet-v2-schema'))",
+				"SELECT pg_advisory_xact_lock(hashtext('hobo-ci-fleet-schema'))",
 			);
 			await client.query(
-				"CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_partitions(id text PRIMARY KEY)",
+				"CREATE TABLE IF NOT EXISTS hobo_ci_fleet_partitions(id text PRIMARY KEY)",
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_incarnations(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_incarnations(
 				 partition_id text NOT NULL,id text NOT NULL,current boolean NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,id))`,
 			);
 			await client.query(
-				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_v2_one_incarnation
-				 ON hobo_ci_fleet_v2_incarnations(partition_id) WHERE current`,
+				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_one_incarnation
+				 ON hobo_ci_fleet_incarnations(partition_id) WHERE current`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_profiles(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_profiles(
 				 partition_id text NOT NULL,id text NOT NULL,body text NOT NULL,PRIMARY KEY(partition_id,id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_offers(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_offers(
 				 partition_id text NOT NULL,offer_id text NOT NULL,account_id text NOT NULL,
 				 observation_hash text NOT NULL,policy_revision integer NOT NULL,state text NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,offer_id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_demands(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_demands(
 				 partition_id text NOT NULL,key text NOT NULL,account_id text NOT NULL,state text NOT NULL,
 				 policy_revision integer NOT NULL,required_profile_id text NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,key))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_demand_deliveries(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_demand_deliveries(
 				 partition_id text NOT NULL,delivery_id text NOT NULL,demand_key text NOT NULL,
 				 PRIMARY KEY(partition_id,delivery_id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_capacity_groups(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_capacity_groups(
 				 partition_id text NOT NULL,id text NOT NULL,account_id text NOT NULL,
 				 approved_units integer NOT NULL,reserved_units integer NOT NULL,seq integer NOT NULL,
 				 state text NOT NULL,body text NOT NULL,PRIMARY KEY(partition_id,id),
 				 CHECK(reserved_units>=0 AND reserved_units<=approved_units))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_runner_slots(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_runner_slots(
 				 partition_id text NOT NULL,id text NOT NULL,account_id text NOT NULL,offer_id text NOT NULL,
 				 profile_id text NOT NULL,runner_name text NOT NULL,state text NOT NULL,capacity_group_id text NOT NULL,
 				 capacity_cost_units integer NOT NULL,offer_observation_hash text NOT NULL,binding_secret_hash text NOT NULL,
@@ -165,69 +165,69 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				 UNIQUE(partition_id,account_id,runner_name))`,
 			);
 			await client.query(
-				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_v2_one_open_slot_per_demand
-				 ON hobo_ci_fleet_v2_runner_slots(partition_id,demand_key)
+				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_one_open_slot_per_demand
+				 ON hobo_ci_fleet_runner_slots(partition_id,demand_key)
 				 WHERE state IN ('reserved','provisioning','registered','bound')`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_execution_claims(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_execution_claims(
 				 partition_id text NOT NULL,id text NOT NULL,key text NOT NULL,runner_slot_id text NOT NULL,
 				 state text NOT NULL,start_authorized_at text NOT NULL,body text NOT NULL,PRIMARY KEY(partition_id,id),
 				 UNIQUE(partition_id,key),UNIQUE(partition_id,runner_slot_id))`,
 			);
 			await client.query(
-				`CREATE OR REPLACE FUNCTION hobo_ci_fleet_v2_immutable_start_time() RETURNS trigger LANGUAGE plpgsql AS $$
+				`CREATE OR REPLACE FUNCTION hobo_ci_fleet_immutable_start_time() RETURNS trigger LANGUAGE plpgsql AS $$
 				 BEGIN IF OLD.start_authorized_at<>NEW.start_authorized_at THEN RAISE EXCEPTION 'start authorization time is immutable'; END IF; RETURN NEW; END; $$`,
 			);
 			await client.query(
-				`DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='hobo_ci_fleet_v2_start_time_immutable') THEN
-				 CREATE TRIGGER hobo_ci_fleet_v2_start_time_immutable BEFORE UPDATE OF start_authorized_at
-				 ON hobo_ci_fleet_v2_execution_claims FOR EACH ROW EXECUTE FUNCTION hobo_ci_fleet_v2_immutable_start_time(); END IF; END; $$`,
+				`DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='hobo_ci_fleet_start_time_immutable') THEN
+				 CREATE TRIGGER hobo_ci_fleet_start_time_immutable BEFORE UPDATE OF start_authorized_at
+				 ON hobo_ci_fleet_execution_claims FOR EACH ROW EXECUTE FUNCTION hobo_ci_fleet_immutable_start_time(); END IF; END; $$`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_effects(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_effects(
 				 partition_id text NOT NULL,id text NOT NULL,subject_type text NOT NULL,subject_id text NOT NULL,
 				 kind text NOT NULL,sequence integer NOT NULL,state text NOT NULL,idempotency_key text NOT NULL,
 				 provider_scope text NOT NULL,next_fence integer NOT NULL,body text NOT NULL,PRIMARY KEY(partition_id,id),
 				 UNIQUE(partition_id,subject_type,subject_id,kind,sequence),UNIQUE(partition_id,provider_scope,idempotency_key))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_outbox(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_outbox(
 				 partition_id text NOT NULL,id text NOT NULL,effect_id text NOT NULL,state text NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,id),UNIQUE(partition_id,effect_id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_deliveries(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_deliveries(
 				 partition_id text NOT NULL,id text NOT NULL,effect_id text NOT NULL,worker_id text NOT NULL,
 				 owner_epoch integer NOT NULL,fence integer NOT NULL,expires_at text NOT NULL,state text NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,id),UNIQUE(partition_id,effect_id,fence))`,
 			);
 			await client.query(
-				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_v2_one_active_delivery
-				 ON hobo_ci_fleet_v2_deliveries(partition_id,effect_id) WHERE state='claimed'`,
+				`CREATE UNIQUE INDEX IF NOT EXISTS hobo_ci_fleet_one_active_delivery
+				 ON hobo_ci_fleet_deliveries(partition_id,effect_id) WHERE state='claimed'`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_observations(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_observations(
 				 partition_id text NOT NULL,worker_id text NOT NULL,sequence integer NOT NULL,body text NOT NULL,
 				 PRIMARY KEY(partition_id,worker_id,sequence))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_observation_watermarks(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_observation_watermarks(
 				 partition_id text NOT NULL,worker_id text NOT NULL,account_id text NOT NULL,sequence integer NOT NULL,
 				 PRIMARY KEY(partition_id,worker_id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_capacity_releases(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_capacity_releases(
 				 partition_id text NOT NULL,claim_id text NOT NULL,capacity_group_id text NOT NULL,
 				 units integer NOT NULL,released_at text NOT NULL,PRIMARY KEY(partition_id,claim_id))`,
 			);
 			await client.query(
-				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_v2_events(
+				`CREATE TABLE IF NOT EXISTS hobo_ci_fleet_events(
 				 seq bigserial PRIMARY KEY,partition_id text NOT NULL,id text NOT NULL,body text NOT NULL,
 				 UNIQUE(partition_id,id))`,
 			);
 			await client.query(
-				"INSERT INTO hobo_ci_fleet_v2_partitions(id) VALUES($1) ON CONFLICT DO NOTHING",
+				"INSERT INTO hobo_ci_fleet_partitions(id) VALUES($1) ON CONFLICT DO NOTHING",
 				[this.partition],
 			);
 			await client.query("COMMIT");
@@ -246,7 +246,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		try {
 			await client.query("BEGIN");
 			const locked = await client.query(
-				"SELECT id FROM hobo_ci_fleet_v2_partitions WHERE id=$1 FOR UPDATE",
+				"SELECT id FROM hobo_ci_fleet_partitions WHERE id=$1 FOR UPDATE",
 				[this.partition],
 			);
 			if (locked.rowCount !== 1) throw new Error("fleet partition missing");
@@ -281,7 +281,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		accountId: string,
 		subjectType: string,
 		subjectId: string,
-		executionKey?: import("../_generated/fleet_v2_pb.js").ExecutionKey,
+		executionKey?: import("../_generated/fleet_pb.js").ExecutionKey,
 		incarnationId?: string,
 	): Promise<void> {
 		const id = randomUUID();
@@ -296,7 +296,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			...(incarnationId ? { incarnationId } : {}),
 		});
 		await client.query(
-			"INSERT INTO hobo_ci_fleet_v2_events(partition_id,id,body) VALUES($1,$2,$3)",
+			"INSERT INTO hobo_ci_fleet_events(partition_id,id,body) VALUES($1,$2,$3)",
 			[this.partition, id, toJsonString(AssignmentEventSchema, event)],
 		);
 	}
@@ -307,7 +307,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		lock = false,
 	): Promise<CiDemand | undefined> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_demands WHERE partition_id=$1 AND key=$2${lock ? " FOR UPDATE" : ""}`,
+			`SELECT body FROM hobo_ci_fleet_demands WHERE partition_id=$1 AND key=$2${lock ? " FOR UPDATE" : ""}`,
 			[this.partition, key],
 		);
 		return result.rows[0]
@@ -321,7 +321,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		lock = false,
 	): Promise<RunnerSlot | undefined> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_runner_slots WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
+			`SELECT body FROM hobo_ci_fleet_runner_slots WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -335,7 +335,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		lock = false,
 	): Promise<ExecutionClaim | undefined> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_execution_claims WHERE partition_id=$1 AND key=$2${lock ? " FOR UPDATE" : ""}`,
+			`SELECT body FROM hobo_ci_fleet_execution_claims WHERE partition_id=$1 AND key=$2${lock ? " FOR UPDATE" : ""}`,
 			[this.partition, key],
 		);
 		return result.rows[0]
@@ -349,7 +349,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		lock = false,
 	): Promise<ExecutionClaim | undefined> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_execution_claims WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
+			`SELECT body FROM hobo_ci_fleet_execution_claims WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -362,7 +362,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		id: string,
 	): Promise<CapacityGroup | undefined> {
 		const result = await client.query(
-			"SELECT body FROM hobo_ci_fleet_v2_capacity_groups WHERE partition_id=$1 AND id=$2",
+			"SELECT body FROM hobo_ci_fleet_capacity_groups WHERE partition_id=$1 AND id=$2",
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -376,7 +376,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		lock = false,
 	): Promise<Effect | undefined> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_effects WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
+			`SELECT body FROM hobo_ci_fleet_effects WHERE partition_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -389,7 +389,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		id: string,
 	): Promise<OfferAdmission | undefined> {
 		const result = await client.query(
-			"SELECT body FROM hobo_ci_fleet_v2_offers WHERE partition_id=$1 AND offer_id=$2",
+			"SELECT body FROM hobo_ci_fleet_offers WHERE partition_id=$1 AND offer_id=$2",
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -402,7 +402,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		id: string,
 	): Promise<ExecutionProfile | undefined> {
 		const result = await client.query(
-			"SELECT body FROM hobo_ci_fleet_v2_profiles WHERE partition_id=$1 AND id=$2",
+			"SELECT body FROM hobo_ci_fleet_profiles WHERE partition_id=$1 AND id=$2",
 			[this.partition, id],
 		);
 		return result.rows[0]
@@ -415,7 +415,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		effectId: string,
 	): Promise<Outbox | undefined> {
 		const result = await client.query(
-			"SELECT body FROM hobo_ci_fleet_v2_outbox WHERE partition_id=$1 AND effect_id=$2",
+			"SELECT body FROM hobo_ci_fleet_outbox WHERE partition_id=$1 AND effect_id=$2",
 			[this.partition, effectId],
 		);
 		return result.rows[0]
@@ -427,7 +427,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		client: PoolClient,
 	): Promise<ControllerIncarnation | undefined> {
 		const result = await client.query(
-			"SELECT body FROM hobo_ci_fleet_v2_incarnations WHERE partition_id=$1 AND current",
+			"SELECT body FROM hobo_ci_fleet_incarnations WHERE partition_id=$1 AND current",
 			[this.partition],
 		);
 		return result.rows[0]
@@ -440,7 +440,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		demand: CiDemand,
 	): Promise<void> {
 		await client.query(
-			"UPDATE hobo_ci_fleet_v2_demands SET state=$3,body=$4 WHERE partition_id=$1 AND key=$2",
+			"UPDATE hobo_ci_fleet_demands SET state=$3,body=$4 WHERE partition_id=$1 AND key=$2",
 			[
 				this.partition,
 				executionKeyId(demand.key),
@@ -452,7 +452,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 
 	private async saveSlot(client: PoolClient, slot: RunnerSlot): Promise<void> {
 		await client.query(
-			"UPDATE hobo_ci_fleet_v2_runner_slots SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
+			"UPDATE hobo_ci_fleet_runner_slots SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
 			[
 				this.partition,
 				slot.id,
@@ -467,7 +467,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		claim: ExecutionClaim,
 	): Promise<void> {
 		await client.query(
-			"UPDATE hobo_ci_fleet_v2_execution_claims SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
+			"UPDATE hobo_ci_fleet_execution_claims SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
 			[
 				this.partition,
 				claim.id,
@@ -482,7 +482,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		group: CapacityGroup,
 	): Promise<void> {
 		await client.query(
-			`UPDATE hobo_ci_fleet_v2_capacity_groups SET approved_units=$3,reserved_units=$4,seq=$5,state=$6,body=$7
+			`UPDATE hobo_ci_fleet_capacity_groups SET approved_units=$3,reserved_units=$4,seq=$5,state=$6,body=$7
 			 WHERE partition_id=$1 AND id=$2`,
 			[
 				this.partition,
@@ -498,7 +498,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 
 	private async saveEffect(client: PoolClient, effect: Effect): Promise<void> {
 		await client.query(
-			"UPDATE hobo_ci_fleet_v2_effects SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
+			"UPDATE hobo_ci_fleet_effects SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
 			[
 				this.partition,
 				effect.id,
@@ -510,7 +510,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 
 	private async saveOutbox(client: PoolClient, outbox: Outbox): Promise<void> {
 		await client.query(
-			"UPDATE hobo_ci_fleet_v2_outbox SET state=$3,body=$4 WHERE partition_id=$1 AND effect_id=$2",
+			"UPDATE hobo_ci_fleet_outbox SET state=$3,body=$4 WHERE partition_id=$1 AND effect_id=$2",
 			[
 				this.partition,
 				outbox.effectId,
@@ -523,11 +523,11 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	createIncarnation(incarnation: ParsedControllerIncarnation): Promise<void> {
 		return this.tx(async (client) => {
 			await client.query(
-				"UPDATE hobo_ci_fleet_v2_incarnations SET current=false WHERE partition_id=$1 AND current",
+				"UPDATE hobo_ci_fleet_incarnations SET current=false WHERE partition_id=$1 AND current",
 				[this.partition],
 			);
 			await client.query(
-				"INSERT INTO hobo_ci_fleet_v2_incarnations(partition_id,id,current,body) VALUES($1,$2,true,$3)",
+				"INSERT INTO hobo_ci_fleet_incarnations(partition_id,id,current,body) VALUES($1,$2,true,$3)",
 				[
 					this.partition,
 					incarnation.id,
@@ -564,7 +564,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					"execution profile definitions are immutable",
 				);
 			await client.query(
-				"INSERT INTO hobo_ci_fleet_v2_profiles(partition_id,id,body) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+				"INSERT INTO hobo_ci_fleet_profiles(partition_id,id,body) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
 				[
 					this.partition,
 					profile.id,
@@ -577,7 +577,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	putOfferAdmission(offer: ParsedOfferAdmission): Promise<void> {
 		return this.tx(async (client) => {
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_offers(partition_id,offer_id,account_id,observation_hash,policy_revision,state,body)
+				`INSERT INTO hobo_ci_fleet_offers(partition_id,offer_id,account_id,observation_hash,policy_revision,state,body)
 				 VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(partition_id,offer_id) DO UPDATE SET
 				 observation_hash=EXCLUDED.observation_hash,policy_revision=EXCLUDED.policy_revision,state=EXCLUDED.state,body=EXCLUDED.body`,
 				[
@@ -603,7 +603,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 						"new capacity sequence must be zero",
 					);
 				await client.query(
-					`INSERT INTO hobo_ci_fleet_v2_capacity_groups(partition_id,id,account_id,approved_units,reserved_units,seq,state,body)
+					`INSERT INTO hobo_ci_fleet_capacity_groups(partition_id,id,account_id,approved_units,reserved_units,seq,state,body)
 					 VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 					[
 						this.partition,
@@ -634,7 +634,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const updated = clone(CapacityGroupSchema, group);
 			updated.seq += 1;
 			const changed = await client.query(
-				`UPDATE hobo_ci_fleet_v2_capacity_groups SET approved_units=$3,seq=seq+1,state=$4,body=$5
+				`UPDATE hobo_ci_fleet_capacity_groups SET approved_units=$3,seq=seq+1,state=$4,body=$5
 				 WHERE partition_id=$1 AND id=$2 AND seq=$6 AND reserved_units=$7`,
 				[
 					this.partition,
@@ -671,7 +671,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const key = executionKeyId(demand.key);
 			for (const deliveryId of demand.sourceDeliveryIds) {
 				const result = await client.query(
-					"SELECT demand_key FROM hobo_ci_fleet_v2_demand_deliveries WHERE partition_id=$1 AND delivery_id=$2",
+					"SELECT demand_key FROM hobo_ci_fleet_demand_deliveries WHERE partition_id=$1 AND delivery_id=$2",
 					[this.partition, deliveryId],
 				);
 				if (
@@ -686,7 +686,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const existing = await this.demandInside(client, key, true);
 			if (!existing) {
 				await client.query(
-					`INSERT INTO hobo_ci_fleet_v2_demands(partition_id,key,account_id,state,policy_revision,required_profile_id,body)
+					`INSERT INTO hobo_ci_fleet_demands(partition_id,key,account_id,state,policy_revision,required_profile_id,body)
 					 VALUES($1,$2,$3,$4,$5,$6,$7)`,
 					[
 						this.partition,
@@ -700,7 +700,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				);
 				for (const deliveryId of demand.sourceDeliveryIds)
 					await client.query(
-						"INSERT INTO hobo_ci_fleet_v2_demand_deliveries(partition_id,delivery_id,demand_key) VALUES($1,$2,$3)",
+						"INSERT INTO hobo_ci_fleet_demand_deliveries(partition_id,delivery_id,demand_key) VALUES($1,$2,$3)",
 						[this.partition, deliveryId, key],
 					);
 				await this.event(
@@ -737,7 +737,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			}
 			for (const deliveryId of demand.sourceDeliveryIds)
 				await client.query(
-					"INSERT INTO hobo_ci_fleet_v2_demand_deliveries(partition_id,delivery_id,demand_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+					"INSERT INTO hobo_ci_fleet_demand_deliveries(partition_id,delivery_id,demand_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
 					[this.partition, deliveryId, key],
 				);
 			await this.saveDemand(client, updated);
@@ -852,7 +852,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					"capacity group account does not match demand account",
 				);
 			const openSlot = await client.query(
-				`SELECT id FROM hobo_ci_fleet_v2_runner_slots
+				`SELECT id FROM hobo_ci_fleet_runner_slots
 				 WHERE partition_id=$1 AND demand_key=$2 AND state IN ('reserved','provisioning','registered','bound') FOR UPDATE`,
 				[this.partition, key],
 			);
@@ -862,7 +862,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					"demand already has an open capacity reservation",
 				);
 			const reserved = await client.query(
-				`UPDATE hobo_ci_fleet_v2_capacity_groups SET reserved_units=reserved_units+$3,seq=seq+1
+				`UPDATE hobo_ci_fleet_capacity_groups SET reserved_units=reserved_units+$3,seq=seq+1
 				 WHERE partition_id=$1 AND id=$2 AND seq=$4 AND state='active' AND reserved_units+$3<=approved_units`,
 				[
 					this.partition,
@@ -897,7 +897,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			outbox.createdAt = at;
 			outbox.availableAt = at;
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_runner_slots(partition_id,id,account_id,offer_id,profile_id,runner_name,state,
+				`INSERT INTO hobo_ci_fleet_runner_slots(partition_id,id,account_id,offer_id,profile_id,runner_name,state,
 				 capacity_group_id,capacity_cost_units,offer_observation_hash,binding_secret_hash,incarnation_id,demand_key,body)
 				 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 				[
@@ -918,7 +918,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				],
 			);
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_effects(partition_id,id,subject_type,subject_id,kind,sequence,state,
+				`INSERT INTO hobo_ci_fleet_effects(partition_id,id,subject_type,subject_id,kind,sequence,state,
 				 idempotency_key,provider_scope,next_fence,body) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$10)`,
 				[
 					this.partition,
@@ -934,7 +934,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				],
 			);
 			await client.query(
-				"INSERT INTO hobo_ci_fleet_v2_outbox(partition_id,id,effect_id,state,body) VALUES($1,$2,$3,$4,$5)",
+				"INSERT INTO hobo_ci_fleet_outbox(partition_id,id,effect_id,state,body) VALUES($1,$2,$3,$4,$5)",
 				[
 					this.partition,
 					outbox.id,
@@ -999,12 +999,12 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				["reserved", "provisioning", "registered"].includes(expected)
 			) {
 				const claim = await client.query(
-					"SELECT key FROM hobo_ci_fleet_v2_execution_claims WHERE partition_id=$1 AND runner_slot_id=$2",
+					"SELECT key FROM hobo_ci_fleet_execution_claims WHERE partition_id=$1 AND runner_slot_id=$2",
 					[this.partition, slot.id],
 				);
 				if ((claim.rowCount ?? 0) === 0) {
 					const changed = await client.query(
-						`UPDATE hobo_ci_fleet_v2_capacity_groups SET reserved_units=reserved_units-$3,seq=seq+1
+						`UPDATE hobo_ci_fleet_capacity_groups SET reserved_units=reserved_units-$3,seq=seq+1
 						 WHERE partition_id=$1 AND id=$2 AND reserved_units>=$3`,
 						[this.partition, slot.capacityGroupId, slot.capacityCostUnits],
 					);
@@ -1083,7 +1083,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			await this.assertEffectIncarnationCurrent(client, effect);
 			const now = await this.now(client);
 			const activeResult = await client.query(
-				"SELECT body FROM hobo_ci_fleet_v2_deliveries WHERE partition_id=$1 AND effect_id=$2 AND state='claimed' FOR UPDATE",
+				"SELECT body FROM hobo_ci_fleet_deliveries WHERE partition_id=$1 AND effect_id=$2 AND state='claimed' FOR UPDATE",
 				[this.partition, effect.id],
 			);
 			if (activeResult.rows[0]) {
@@ -1104,7 +1104,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				}
 				active.state = "expired";
 				await client.query(
-					"UPDATE hobo_ci_fleet_v2_deliveries SET state='expired',body=$3 WHERE partition_id=$1 AND id=$2 AND state='claimed'",
+					"UPDATE hobo_ci_fleet_deliveries SET state='expired',body=$3 WHERE partition_id=$1 AND id=$2 AND state='claimed'",
 					[
 						this.partition,
 						active.id,
@@ -1123,7 +1123,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					"effect is not planned",
 				);
 			const fenceResult = await client.query<{ next_fence: number }>(
-				"SELECT next_fence FROM hobo_ci_fleet_v2_effects WHERE partition_id=$1 AND id=$2",
+				"SELECT next_fence FROM hobo_ci_fleet_effects WHERE partition_id=$1 AND id=$2",
 				[this.partition, effect.id],
 			);
 			const fence =
@@ -1139,7 +1139,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				state: "claimed",
 			});
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_deliveries(partition_id,id,effect_id,worker_id,owner_epoch,fence,expires_at,state,body)
+				`INSERT INTO hobo_ci_fleet_deliveries(partition_id,id,effect_id,worker_id,owner_epoch,fence,expires_at,state,body)
 				 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 				[
 					this.partition,
@@ -1154,7 +1154,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				],
 			);
 			await client.query(
-				"UPDATE hobo_ci_fleet_v2_effects SET next_fence=$3 WHERE partition_id=$1 AND id=$2",
+				"UPDATE hobo_ci_fleet_effects SET next_fence=$3 WHERE partition_id=$1 AND id=$2",
 				[this.partition, effect.id, fence],
 			);
 			const outbox = await this.outboxInside(client, effect.id);
@@ -1182,7 +1182,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		input: EffectFenceInput,
 	): Promise<WorkerDelivery> {
 		const result = await client.query(
-			`SELECT body FROM hobo_ci_fleet_v2_deliveries WHERE partition_id=$1 AND effect_id=$2 AND worker_id=$3
+			`SELECT body FROM hobo_ci_fleet_deliveries WHERE partition_id=$1 AND effect_id=$2 AND worker_id=$3
 			 AND owner_epoch=$4 AND fence=$5 AND state='claimed' FOR UPDATE`,
 			[
 				this.partition,
@@ -1214,7 +1214,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const delivery = await this.fenceInside(client, input);
 			delivery.expiresAt = await this.expiry(client, input.leaseMs);
 			const changed = await client.query(
-				`UPDATE hobo_ci_fleet_v2_deliveries SET expires_at=$6,body=$7 WHERE partition_id=$1 AND id=$2
+				`UPDATE hobo_ci_fleet_deliveries SET expires_at=$6,body=$7 WHERE partition_id=$1 AND id=$2
 				 AND effect_id=$3 AND worker_id=$4 AND owner_epoch=$5 AND fence=$8 AND state='claimed'`,
 				[
 					this.partition,
@@ -1290,7 +1290,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				input.outcome === "pre-mutation-refusal" ? "superseded" : "acked";
 			await this.saveEffect(client, effect);
 			await client.query(
-				"UPDATE hobo_ci_fleet_v2_deliveries SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
+				"UPDATE hobo_ci_fleet_deliveries SET state=$3,body=$4 WHERE partition_id=$1 AND id=$2",
 				[
 					this.partition,
 					delivery.id,
@@ -1442,7 +1442,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					"runner slot is not registered",
 				);
 			const slotClaim = await client.query(
-				"SELECT key FROM hobo_ci_fleet_v2_execution_claims WHERE partition_id=$1 AND runner_slot_id=$2",
+				"SELECT key FROM hobo_ci_fleet_execution_claims WHERE partition_id=$1 AND runner_slot_id=$2",
 				[this.partition, slot.id],
 			);
 			if (slotClaim.rowCount)
@@ -1464,7 +1464,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				incarnationId: slot.incarnationId,
 			});
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_execution_claims(partition_id,id,key,runner_slot_id,state,start_authorized_at,body)
+				`INSERT INTO hobo_ci_fleet_execution_claims(partition_id,id,key,runner_slot_id,state,start_authorized_at,body)
 				 VALUES($1,$2,$3,$4,$5,$6,$7)`,
 				[
 					this.partition,
@@ -1509,7 +1509,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const slot = await this.slotInside(client, input.slotId, true);
 			if (slot?.state !== "bound") return false;
 			const removed = await client.query(
-				"DELETE FROM hobo_ci_fleet_v2_execution_claims WHERE partition_id=$1 AND id=$2 AND state='start-authorized'",
+				"DELETE FROM hobo_ci_fleet_execution_claims WHERE partition_id=$1 AND id=$2 AND state='start-authorized'",
 				[this.partition, input.claimId],
 			);
 			if (removed.rowCount !== 1) return false;
@@ -1522,7 +1522,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				await this.saveDemand(client, restored);
 			}
 			const events = await client.query(
-				"SELECT id, body FROM hobo_ci_fleet_v2_events WHERE partition_id=$1",
+				"SELECT id, body FROM hobo_ci_fleet_events WHERE partition_id=$1",
 				[this.partition],
 			);
 			for (const row of events.rows) {
@@ -1536,7 +1536,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					event.subjectId === claim.id
 				)
 					await client.query(
-						"DELETE FROM hobo_ci_fleet_v2_events WHERE partition_id=$1 AND id=$2",
+						"DELETE FROM hobo_ci_fleet_events WHERE partition_id=$1 AND id=$2",
 						[this.partition, parsed.id],
 					);
 			}
@@ -1626,7 +1626,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			let capacityReleased = false;
 			if (input.teardownConfirmed) {
 				const inserted = await client.query(
-					`INSERT INTO hobo_ci_fleet_v2_capacity_releases(partition_id,claim_id,capacity_group_id,units,released_at)
+					`INSERT INTO hobo_ci_fleet_capacity_releases(partition_id,claim_id,capacity_group_id,units,released_at)
 					 VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
 					[
 						this.partition,
@@ -1638,7 +1638,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				);
 				if (inserted.rowCount === 1) {
 					const changed = await client.query(
-						`UPDATE hobo_ci_fleet_v2_capacity_groups SET reserved_units=reserved_units-$3,seq=seq+1
+						`UPDATE hobo_ci_fleet_capacity_groups SET reserved_units=reserved_units-$3,seq=seq+1
 						 WHERE partition_id=$1 AND id=$2 AND reserved_units>=$3`,
 						[this.partition, slot.capacityGroupId, slot.capacityCostUnits],
 					);
@@ -1683,7 +1683,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	observe(observation: ParsedObservation): Promise<void> {
 		return this.tx(async (client) => {
 			const result = await client.query(
-				"SELECT account_id,sequence FROM hobo_ci_fleet_v2_observation_watermarks WHERE partition_id=$1 AND worker_id=$2 FOR UPDATE",
+				"SELECT account_id,sequence FROM hobo_ci_fleet_observation_watermarks WHERE partition_id=$1 AND worker_id=$2 FOR UPDATE",
 				[this.partition, observation.workerId],
 			);
 			if (result.rows[0]) {
@@ -1700,7 +1700,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					);
 			}
 			await client.query(
-				"INSERT INTO hobo_ci_fleet_v2_observations(partition_id,worker_id,sequence,body) VALUES($1,$2,$3,$4)",
+				"INSERT INTO hobo_ci_fleet_observations(partition_id,worker_id,sequence,body) VALUES($1,$2,$3,$4)",
 				[
 					this.partition,
 					observation.workerId,
@@ -1709,7 +1709,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				],
 			);
 			await client.query(
-				`INSERT INTO hobo_ci_fleet_v2_observation_watermarks(partition_id,worker_id,account_id,sequence) VALUES($1,$2,$3,$4)
+				`INSERT INTO hobo_ci_fleet_observation_watermarks(partition_id,worker_id,account_id,sequence) VALUES($1,$2,$3,$4)
 				 ON CONFLICT(partition_id,worker_id) DO UPDATE SET sequence=EXCLUDED.sequence`,
 				[
 					this.partition,
@@ -1760,7 +1760,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	deliveries(effectId: string): Promise<WorkerDelivery[]> {
 		return this.tx(async (client) => {
 			const result = await client.query(
-				"SELECT body FROM hobo_ci_fleet_v2_deliveries WHERE partition_id=$1 AND effect_id=$2 ORDER BY fence",
+				"SELECT body FROM hobo_ci_fleet_deliveries WHERE partition_id=$1 AND effect_id=$2 ORDER BY fence",
 				[this.partition, effectId],
 			);
 			return result.rows.map((row) =>
@@ -1772,7 +1772,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	observationSequence(workerId: string): Promise<number> {
 		return this.tx(async (client) => {
 			const result = await client.query(
-				"SELECT sequence FROM hobo_ci_fleet_v2_observation_watermarks WHERE partition_id=$1 AND worker_id=$2",
+				"SELECT sequence FROM hobo_ci_fleet_observation_watermarks WHERE partition_id=$1 AND worker_id=$2",
 				[this.partition, workerId],
 			);
 			return result.rows[0]
@@ -1784,7 +1784,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	events(): Promise<AssignmentEvent[]> {
 		return this.tx(async (client) => {
 			const result = await client.query(
-				"SELECT body FROM hobo_ci_fleet_v2_events WHERE partition_id=$1 ORDER BY seq",
+				"SELECT body FROM hobo_ci_fleet_events WHERE partition_id=$1 ORDER BY seq",
 				[this.partition],
 			);
 			return result.rows.map((row) =>

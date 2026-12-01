@@ -1,4 +1,4 @@
-import { AssignmentRejectionCode } from "../_generated/fleet_v2_pb.js";
+import { AssignmentRejectionCode } from "../_generated/fleet_pb.js";
 
 export class AssignmentRejection extends Error {
 	readonly code: AssignmentRejectionCode;

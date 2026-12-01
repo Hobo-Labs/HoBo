@@ -34,7 +34,7 @@ import {
 	type WorkerDelivery,
 	WorkerDeliverySchema,
 	WorkerObservationSchema,
-} from "../_generated/fleet_v2_pb.js";
+} from "../_generated/fleet_pb.js";
 import {
 	executionAccountId,
 	executionKeyId,
@@ -99,71 +99,71 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			PRAGMA foreign_keys = ON;
 			PRAGMA journal_mode = WAL;
 			PRAGMA busy_timeout = 5000;
-			CREATE TABLE IF NOT EXISTS fleet_v2_incarnations (
+			CREATE TABLE IF NOT EXISTS fleet_incarnations (
 				id TEXT PRIMARY KEY, current INTEGER NOT NULL, body TEXT NOT NULL);
-			CREATE UNIQUE INDEX IF NOT EXISTS fleet_v2_one_incarnation
-				ON fleet_v2_incarnations(current) WHERE current = 1;
-			CREATE TABLE IF NOT EXISTS fleet_v2_profiles (
+			CREATE UNIQUE INDEX IF NOT EXISTS fleet_one_incarnation
+				ON fleet_incarnations(current) WHERE current = 1;
+			CREATE TABLE IF NOT EXISTS fleet_profiles (
 				id TEXT PRIMARY KEY, body TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_offers (
+			CREATE TABLE IF NOT EXISTS fleet_offers (
 				offer_id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
 				observation_hash TEXT NOT NULL, policy_revision INTEGER NOT NULL,
 				state TEXT NOT NULL, body TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_demands (
+			CREATE TABLE IF NOT EXISTS fleet_demands (
 				key TEXT PRIMARY KEY, account_id TEXT NOT NULL, state TEXT NOT NULL,
 				policy_revision INTEGER NOT NULL, required_profile_id TEXT NOT NULL,
 				body TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_demand_deliveries (
+			CREATE TABLE IF NOT EXISTS fleet_demand_deliveries (
 				delivery_id TEXT PRIMARY KEY, demand_key TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_capacity_groups (
+			CREATE TABLE IF NOT EXISTS fleet_capacity_groups (
 				id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
 				approved_units INTEGER NOT NULL, reserved_units INTEGER NOT NULL,
 				seq INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL,
 				CHECK(reserved_units >= 0 AND reserved_units <= approved_units));
-			CREATE TABLE IF NOT EXISTS fleet_v2_runner_slots (
+			CREATE TABLE IF NOT EXISTS fleet_runner_slots (
 				id TEXT PRIMARY KEY, account_id TEXT NOT NULL, offer_id TEXT NOT NULL,
 				profile_id TEXT NOT NULL, runner_name TEXT NOT NULL, state TEXT NOT NULL,
 				capacity_group_id TEXT NOT NULL, capacity_cost_units INTEGER NOT NULL,
 				offer_observation_hash TEXT NOT NULL, binding_secret_hash TEXT NOT NULL,
 				incarnation_id TEXT NOT NULL, demand_key TEXT, body TEXT NOT NULL,
 				UNIQUE(account_id, runner_name));
-			CREATE UNIQUE INDEX IF NOT EXISTS fleet_v2_one_open_slot_per_demand
-				ON fleet_v2_runner_slots(demand_key)
+			CREATE UNIQUE INDEX IF NOT EXISTS fleet_one_open_slot_per_demand
+				ON fleet_runner_slots(demand_key)
 				WHERE state IN ('reserved','provisioning','registered','bound');
-			CREATE TABLE IF NOT EXISTS fleet_v2_execution_claims (
+			CREATE TABLE IF NOT EXISTS fleet_execution_claims (
 				id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE,
 				runner_slot_id TEXT NOT NULL UNIQUE, state TEXT NOT NULL,
 				start_authorized_at TEXT NOT NULL, body TEXT NOT NULL);
-			CREATE TRIGGER IF NOT EXISTS fleet_v2_start_time_immutable
-				BEFORE UPDATE OF start_authorized_at ON fleet_v2_execution_claims
+			CREATE TRIGGER IF NOT EXISTS fleet_start_time_immutable
+				BEFORE UPDATE OF start_authorized_at ON fleet_execution_claims
 				WHEN OLD.start_authorized_at <> NEW.start_authorized_at
 				BEGIN SELECT RAISE(ABORT, 'start authorization time is immutable'); END;
-			CREATE TABLE IF NOT EXISTS fleet_v2_effects (
+			CREATE TABLE IF NOT EXISTS fleet_effects (
 				id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL,
 				kind TEXT NOT NULL, sequence INTEGER NOT NULL, state TEXT NOT NULL,
 				idempotency_key TEXT NOT NULL, provider_scope TEXT NOT NULL,
 				next_fence INTEGER NOT NULL, body TEXT NOT NULL,
 				UNIQUE(subject_type, subject_id, kind, sequence),
 				UNIQUE(provider_scope, idempotency_key));
-			CREATE TABLE IF NOT EXISTS fleet_v2_outbox (
+			CREATE TABLE IF NOT EXISTS fleet_outbox (
 				id TEXT PRIMARY KEY, effect_id TEXT NOT NULL UNIQUE,
 				state TEXT NOT NULL, body TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_deliveries (
+			CREATE TABLE IF NOT EXISTS fleet_deliveries (
 				id TEXT PRIMARY KEY, effect_id TEXT NOT NULL, worker_id TEXT NOT NULL,
 				owner_epoch INTEGER NOT NULL, fence INTEGER NOT NULL,
 				expires_at TEXT NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL,
 				UNIQUE(effect_id, fence));
-			CREATE UNIQUE INDEX IF NOT EXISTS fleet_v2_one_active_delivery
-				ON fleet_v2_deliveries(effect_id) WHERE state = 'claimed';
-			CREATE TABLE IF NOT EXISTS fleet_v2_observations (
+			CREATE UNIQUE INDEX IF NOT EXISTS fleet_one_active_delivery
+				ON fleet_deliveries(effect_id) WHERE state = 'claimed';
+			CREATE TABLE IF NOT EXISTS fleet_observations (
 				worker_id TEXT NOT NULL, sequence INTEGER NOT NULL, body TEXT NOT NULL,
 				PRIMARY KEY(worker_id, sequence));
-			CREATE TABLE IF NOT EXISTS fleet_v2_observation_watermarks (
+			CREATE TABLE IF NOT EXISTS fleet_observation_watermarks (
 				worker_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, sequence INTEGER NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_capacity_releases (
+			CREATE TABLE IF NOT EXISTS fleet_capacity_releases (
 				claim_id TEXT PRIMARY KEY, capacity_group_id TEXT NOT NULL,
 				units INTEGER NOT NULL, released_at TEXT NOT NULL);
-			CREATE TABLE IF NOT EXISTS fleet_v2_events (
+			CREATE TABLE IF NOT EXISTS fleet_events (
 				seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
 				body TEXT NOT NULL);
 		`);
@@ -217,7 +217,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		accountId: string,
 		subjectType: string,
 		subjectId: string,
-		executionKey?: import("../_generated/fleet_v2_pb.js").ExecutionKey,
+		executionKey?: import("../_generated/fleet_pb.js").ExecutionKey,
 		incarnationId?: string,
 	): void {
 		const id = randomUUID();
@@ -232,62 +232,62 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			...(incarnationId ? { incarnationId } : {}),
 		});
 		this.db
-			.prepare("INSERT INTO fleet_v2_events(id,body) VALUES(?,?)")
+			.prepare("INSERT INTO fleet_events(id,body) VALUES(?,?)")
 			.run(id, toJsonString(AssignmentEventSchema, event));
 	}
 
 	private demandInside(key: string): CiDemand | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_demands WHERE key=?")
+			.prepare("SELECT body FROM fleet_demands WHERE key=?")
 			.get(key);
 		return row ? fromJsonString(CiDemandSchema, body(row)) : undefined;
 	}
 
 	private slotInside(id: string): RunnerSlot | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_runner_slots WHERE id=?")
+			.prepare("SELECT body FROM fleet_runner_slots WHERE id=?")
 			.get(id);
 		return row ? fromJsonString(RunnerSlotSchema, body(row)) : undefined;
 	}
 
 	private claimInside(key: string): ExecutionClaim | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_execution_claims WHERE key=?")
+			.prepare("SELECT body FROM fleet_execution_claims WHERE key=?")
 			.get(key);
 		return row ? fromJsonString(ExecutionClaimSchema, body(row)) : undefined;
 	}
 
 	private claimByIdInside(id: string): ExecutionClaim | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_execution_claims WHERE id=?")
+			.prepare("SELECT body FROM fleet_execution_claims WHERE id=?")
 			.get(id);
 		return row ? fromJsonString(ExecutionClaimSchema, body(row)) : undefined;
 	}
 
 	private capacityInside(id: string): CapacityGroup | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_capacity_groups WHERE id=?")
+			.prepare("SELECT body FROM fleet_capacity_groups WHERE id=?")
 			.get(id);
 		return row ? fromJsonString(CapacityGroupSchema, body(row)) : undefined;
 	}
 
 	private effectInside(id: string): Effect | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_effects WHERE id=?")
+			.prepare("SELECT body FROM fleet_effects WHERE id=?")
 			.get(id);
 		return row ? fromJsonString(EffectSchema, body(row)) : undefined;
 	}
 
 	private offerInside(id: string): OfferAdmission | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_offers WHERE offer_id=?")
+			.prepare("SELECT body FROM fleet_offers WHERE offer_id=?")
 			.get(id);
 		return row ? fromJsonString(OfferAdmissionSchema, body(row)) : undefined;
 	}
 
 	private profileInside(id: string): ExecutionProfile | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_profiles WHERE id=?")
+			.prepare("SELECT body FROM fleet_profiles WHERE id=?")
 			.get(id);
 		return row ? fromJsonString(ExecutionProfileSchema, body(row)) : undefined;
 	}
@@ -295,26 +295,26 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	private saveDemand(demand: CiDemand): void {
 		const key = executionKeyId(demand.key);
 		this.db
-			.prepare("UPDATE fleet_v2_demands SET state=?,body=? WHERE key=?")
+			.prepare("UPDATE fleet_demands SET state=?,body=? WHERE key=?")
 			.run(demand.state, toJsonString(CiDemandSchema, demand), key);
 	}
 
 	private saveSlot(slot: RunnerSlot): void {
 		this.db
-			.prepare("UPDATE fleet_v2_runner_slots SET state=?,body=? WHERE id=?")
+			.prepare("UPDATE fleet_runner_slots SET state=?,body=? WHERE id=?")
 			.run(slot.state, toJsonString(RunnerSlotSchema, slot), slot.id);
 	}
 
 	private saveClaim(claim: ExecutionClaim): void {
 		this.db
-			.prepare("UPDATE fleet_v2_execution_claims SET state=?,body=? WHERE id=?")
+			.prepare("UPDATE fleet_execution_claims SET state=?,body=? WHERE id=?")
 			.run(claim.state, toJsonString(ExecutionClaimSchema, claim), claim.id);
 	}
 
 	private saveCapacity(group: CapacityGroup): void {
 		this.db
 			.prepare(
-				"UPDATE fleet_v2_capacity_groups SET approved_units=?,reserved_units=?,seq=?,state=?,body=? WHERE id=?",
+				"UPDATE fleet_capacity_groups SET approved_units=?,reserved_units=?,seq=?,state=?,body=? WHERE id=?",
 			)
 			.run(
 				group.approvedUnits,
@@ -328,31 +328,29 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 
 	private saveEffect(effect: Effect): void {
 		this.db
-			.prepare("UPDATE fleet_v2_effects SET state=?,body=? WHERE id=?")
+			.prepare("UPDATE fleet_effects SET state=?,body=? WHERE id=?")
 			.run(effect.state, toJsonString(EffectSchema, effect), effect.id);
 	}
 
 	private saveOutbox(outbox: Outbox): void {
 		this.db
-			.prepare("UPDATE fleet_v2_outbox SET state=?,body=? WHERE effect_id=?")
+			.prepare("UPDATE fleet_outbox SET state=?,body=? WHERE effect_id=?")
 			.run(outbox.state, toJsonString(OutboxSchema, outbox), outbox.effectId);
 	}
 
 	private outboxInside(effectId: string): Outbox | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_outbox WHERE effect_id=?")
+			.prepare("SELECT body FROM fleet_outbox WHERE effect_id=?")
 			.get(effectId);
 		return row ? fromJsonString(OutboxSchema, body(row)) : undefined;
 	}
 
 	createIncarnation(incarnation: ParsedControllerIncarnation): Promise<void> {
 		return this.tx(() => {
-			this.db.exec(
-				"UPDATE fleet_v2_incarnations SET current=0 WHERE current=1",
-			);
+			this.db.exec("UPDATE fleet_incarnations SET current=0 WHERE current=1");
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_incarnations(id,current,body) VALUES(?,1,?)",
+					"INSERT INTO fleet_incarnations(id,current,body) VALUES(?,1,?)",
 				)
 				.run(
 					incarnation.id,
@@ -373,7 +371,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	currentIncarnation(): Promise<ControllerIncarnation | undefined> {
 		return this.read(() => {
 			const row = this.db
-				.prepare("SELECT body FROM fleet_v2_incarnations WHERE current=1")
+				.prepare("SELECT body FROM fleet_incarnations WHERE current=1")
 				.get();
 			return row
 				? fromJsonString(ControllerIncarnationSchema, body(row))
@@ -395,7 +393,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_profiles(id,body) VALUES(?,?) ON CONFLICT(id) DO NOTHING",
+					"INSERT INTO fleet_profiles(id,body) VALUES(?,?) ON CONFLICT(id) DO NOTHING",
 				)
 				.run(profile.id, toJsonString(ExecutionProfileSchema, profile));
 		});
@@ -407,7 +405,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.tx(() => {
 			this.db
 				.prepare(
-					`INSERT INTO fleet_v2_offers(offer_id,account_id,observation_hash,policy_revision,state,body)
+					`INSERT INTO fleet_offers(offer_id,account_id,observation_hash,policy_revision,state,body)
 					 VALUES(?,?,?,?,?,?) ON CONFLICT(offer_id) DO UPDATE SET
 					 observation_hash=excluded.observation_hash,policy_revision=excluded.policy_revision,
 					 state=excluded.state,body=excluded.body`,
@@ -436,7 +434,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					);
 				this.db
 					.prepare(
-						"INSERT INTO fleet_v2_capacity_groups(id,account_id,approved_units,reserved_units,seq,state,body) VALUES(?,?,?,?,?,?,?)",
+						"INSERT INTO fleet_capacity_groups(id,account_id,approved_units,reserved_units,seq,state,body) VALUES(?,?,?,?,?,?,?)",
 					)
 					.run(
 						group.id,
@@ -466,7 +464,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			updated.seq += 1;
 			const changed = this.db
 				.prepare(
-					"UPDATE fleet_v2_capacity_groups SET approved_units=?,seq=seq+1,state=?,body=? WHERE id=? AND seq=? AND reserved_units=?",
+					"UPDATE fleet_capacity_groups SET approved_units=?,seq=seq+1,state=?,body=? WHERE id=? AND seq=? AND reserved_units=?",
 				)
 				.run(
 					updated.approvedUnits,
@@ -501,7 +499,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			for (const deliveryId of demand.sourceDeliveryIds) {
 				const row = this.db
 					.prepare(
-						"SELECT demand_key FROM fleet_v2_demand_deliveries WHERE delivery_id=?",
+						"SELECT demand_key FROM fleet_demand_deliveries WHERE delivery_id=?",
 					)
 					.get(deliveryId);
 				if (row && z.string().parse(row.demand_key) !== key)
@@ -514,7 +512,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			if (!existing) {
 				this.db
 					.prepare(
-						"INSERT INTO fleet_v2_demands(key,account_id,state,policy_revision,required_profile_id,body) VALUES(?,?,?,?,?,?)",
+						"INSERT INTO fleet_demands(key,account_id,state,policy_revision,required_profile_id,body) VALUES(?,?,?,?,?,?)",
 					)
 					.run(
 						key,
@@ -527,7 +525,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				for (const deliveryId of demand.sourceDeliveryIds)
 					this.db
 						.prepare(
-							"INSERT INTO fleet_v2_demand_deliveries(delivery_id,demand_key) VALUES(?,?)",
+							"INSERT INTO fleet_demand_deliveries(delivery_id,demand_key) VALUES(?,?)",
 						)
 						.run(deliveryId, key);
 				this.event(
@@ -564,7 +562,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			for (const deliveryId of demand.sourceDeliveryIds)
 				this.db
 					.prepare(
-						"INSERT INTO fleet_v2_demand_deliveries(delivery_id,demand_key) VALUES(?,?) ON CONFLICT(delivery_id) DO NOTHING",
+						"INSERT INTO fleet_demand_deliveries(delivery_id,demand_key) VALUES(?,?) ON CONFLICT(delivery_id) DO NOTHING",
 					)
 					.run(deliveryId, key);
 			this.saveDemand(updated);
@@ -676,7 +674,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			const openSlot = this.db
 				.prepare(
-					`SELECT id FROM fleet_v2_runner_slots
+					`SELECT id FROM fleet_runner_slots
 					 WHERE demand_key=? AND state IN ('reserved','provisioning','registered','bound')`,
 				)
 				.get(key);
@@ -687,7 +685,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			const reserved = this.db
 				.prepare(
-					`UPDATE fleet_v2_capacity_groups SET reserved_units=reserved_units+?,seq=seq+1
+					`UPDATE fleet_capacity_groups SET reserved_units=reserved_units+?,seq=seq+1
 					 WHERE id=? AND seq=? AND state='active' AND reserved_units+?<=approved_units`,
 				)
 				.run(
@@ -723,7 +721,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			outbox.availableAt = at;
 			this.db
 				.prepare(
-					`INSERT INTO fleet_v2_runner_slots(id,account_id,offer_id,profile_id,runner_name,state,
+					`INSERT INTO fleet_runner_slots(id,account_id,offer_id,profile_id,runner_name,state,
 					 capacity_group_id,capacity_cost_units,offer_observation_hash,binding_secret_hash,incarnation_id,demand_key,body)
 					 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 				)
@@ -744,7 +742,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			this.db
 				.prepare(
-					`INSERT INTO fleet_v2_effects(id,subject_type,subject_id,kind,sequence,state,
+					`INSERT INTO fleet_effects(id,subject_type,subject_id,kind,sequence,state,
 					 idempotency_key,provider_scope,next_fence,body) VALUES(?,?,?,?,?,?,?,?,0,?)`,
 				)
 				.run(
@@ -760,7 +758,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_outbox(id,effect_id,state,body) VALUES(?,?,?,?)",
+					"INSERT INTO fleet_outbox(id,effect_id,state,body) VALUES(?,?,?,?)",
 				)
 				.run(
 					outbox.id,
@@ -803,7 +801,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 
 	private currentIncarnationSync(): ControllerIncarnation | undefined {
 		const row = this.db
-			.prepare("SELECT body FROM fleet_v2_incarnations WHERE current=1")
+			.prepare("SELECT body FROM fleet_incarnations WHERE current=1")
 			.get();
 		return row
 			? fromJsonString(ControllerIncarnationSchema, body(row))
@@ -835,13 +833,13 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			) {
 				const claim = this.db
 					.prepare(
-						"SELECT key FROM fleet_v2_execution_claims WHERE runner_slot_id=?",
+						"SELECT key FROM fleet_execution_claims WHERE runner_slot_id=?",
 					)
 					.get(slot.id);
 				if (!claim) {
 					const changed = this.db
 						.prepare(
-							"UPDATE fleet_v2_capacity_groups SET reserved_units=reserved_units-?,seq=seq+1 WHERE id=? AND reserved_units>=?",
+							"UPDATE fleet_capacity_groups SET reserved_units=reserved_units-?,seq=seq+1 WHERE id=? AND reserved_units>=?",
 						)
 						.run(
 							slot.capacityCostUnits,
@@ -912,7 +910,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			const now = this.now();
 			const activeRow = this.db
 				.prepare(
-					"SELECT body FROM fleet_v2_deliveries WHERE effect_id=? AND state='claimed'",
+					"SELECT body FROM fleet_deliveries WHERE effect_id=? AND state='claimed'",
 				)
 				.get(effect.id);
 			if (activeRow) {
@@ -931,7 +929,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				active.state = "expired";
 				this.db
 					.prepare(
-						"UPDATE fleet_v2_deliveries SET state='expired',body=? WHERE id=? AND state='claimed'",
+						"UPDATE fleet_deliveries SET state='expired',body=? WHERE id=? AND state='claimed'",
 					)
 					.run(toJsonString(WorkerDeliverySchema, active), active.id);
 				if (effect.state !== "planned")
@@ -949,7 +947,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.object({ next_fence: z.number().int().nonnegative() })
 				.parse(
 					this.db
-						.prepare("SELECT next_fence FROM fleet_v2_effects WHERE id=?")
+						.prepare("SELECT next_fence FROM fleet_effects WHERE id=?")
 						.get(effect.id),
 				);
 			const fence = fenceRow.next_fence + 1;
@@ -965,7 +963,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			});
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_deliveries(id,effect_id,worker_id,owner_epoch,fence,expires_at,state,body) VALUES(?,?,?,?,?,?,?,?)",
+					"INSERT INTO fleet_deliveries(id,effect_id,worker_id,owner_epoch,fence,expires_at,state,body) VALUES(?,?,?,?,?,?,?,?)",
 				)
 				.run(
 					delivery.id,
@@ -978,7 +976,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					toJsonString(WorkerDeliverySchema, delivery),
 				);
 			this.db
-				.prepare("UPDATE fleet_v2_effects SET next_fence=? WHERE id=?")
+				.prepare("UPDATE fleet_effects SET next_fence=? WHERE id=?")
 				.run(fence, effect.id);
 			const outbox = this.outboxInside(effect.id);
 			if (outbox) {
@@ -1002,7 +1000,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	private fenceInside(input: EffectFenceInput): WorkerDelivery {
 		const row = this.db
 			.prepare(
-				`SELECT id,expires_at FROM fleet_v2_deliveries
+				`SELECT id,expires_at FROM fleet_deliveries
 				 WHERE effect_id=? AND worker_id=? AND owner_epoch=? AND fence=? AND state='claimed'`,
 			)
 			.get(input.effectId, input.workerId, input.ownerEpoch, input.fence);
@@ -1018,7 +1016,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				"delivery lease expired",
 			);
 		const full = this.db
-			.prepare("SELECT body FROM fleet_v2_deliveries WHERE id=?")
+			.prepare("SELECT body FROM fleet_deliveries WHERE id=?")
 			.get(fence.id);
 		return fromJsonString(WorkerDeliverySchema, body(full));
 	}
@@ -1032,7 +1030,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			delivery.expiresAt = this.expiry(input.leaseMs);
 			const changed = this.db
 				.prepare(
-					`UPDATE fleet_v2_deliveries SET expires_at=?,body=?
+					`UPDATE fleet_deliveries SET expires_at=?,body=?
 					 WHERE id=? AND effect_id=? AND worker_id=? AND owner_epoch=? AND fence=? AND state='claimed'`,
 				)
 				.run(
@@ -1112,7 +1110,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				input.outcome === "pre-mutation-refusal" ? "superseded" : "acked";
 			this.saveEffect(effect);
 			this.db
-				.prepare("UPDATE fleet_v2_deliveries SET state=?,body=? WHERE id=?")
+				.prepare("UPDATE fleet_deliveries SET state=?,body=? WHERE id=?")
 				.run(
 					delivery.state,
 					toJsonString(WorkerDeliverySchema, delivery),
@@ -1261,7 +1259,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			const slotClaim = this.db
 				.prepare(
-					"SELECT key FROM fleet_v2_execution_claims WHERE runner_slot_id=?",
+					"SELECT key FROM fleet_execution_claims WHERE runner_slot_id=?",
 				)
 				.get(slot.id);
 			if (slotClaim)
@@ -1284,7 +1282,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			});
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_execution_claims(id,key,runner_slot_id,state,start_authorized_at,body) VALUES(?,?,?,?,?,?)",
+					"INSERT INTO fleet_execution_claims(id,key,runner_slot_id,state,start_authorized_at,body) VALUES(?,?,?,?,?,?)",
 				)
 				.run(
 					claim.id,
@@ -1330,7 +1328,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			if (slot?.state !== "bound") return false;
 			const removed = this.db
 				.prepare(
-					"DELETE FROM fleet_v2_execution_claims WHERE id=? AND state='start-authorized'",
+					"DELETE FROM fleet_execution_claims WHERE id=? AND state='start-authorized'",
 				)
 				.run(input.claimId).changes;
 			if (removed !== 1) return false;
@@ -1342,9 +1340,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				restored.state = "eligible";
 				this.saveDemand(restored);
 			}
-			const rows = this.db
-				.prepare("SELECT id, body FROM fleet_v2_events")
-				.all();
+			const rows = this.db.prepare("SELECT id, body FROM fleet_events").all();
 			for (const row of rows) {
 				const parsed = z
 					.object({ id: z.string(), body: z.string() })
@@ -1355,9 +1351,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED &&
 					event.subjectId === claim.id
 				)
-					this.db
-						.prepare("DELETE FROM fleet_v2_events WHERE id=?")
-						.run(parsed.id);
+					this.db.prepare("DELETE FROM fleet_events WHERE id=?").run(parsed.id);
 			}
 			return true;
 		});
@@ -1445,7 +1439,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			if (input.teardownConfirmed) {
 				const inserted = this.db
 					.prepare(
-						"INSERT INTO fleet_v2_capacity_releases(claim_id,capacity_group_id,units,released_at) VALUES(?,?,?,?) ON CONFLICT(claim_id) DO NOTHING",
+						"INSERT INTO fleet_capacity_releases(claim_id,capacity_group_id,units,released_at) VALUES(?,?,?,?) ON CONFLICT(claim_id) DO NOTHING",
 					)
 					.run(
 						claim.id,
@@ -1456,7 +1450,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				if (inserted === 1) {
 					const changed = this.db
 						.prepare(
-							"UPDATE fleet_v2_capacity_groups SET reserved_units=reserved_units-?,seq=seq+1 WHERE id=? AND reserved_units>=?",
+							"UPDATE fleet_capacity_groups SET reserved_units=reserved_units-?,seq=seq+1 WHERE id=? AND reserved_units>=?",
 						)
 						.run(
 							slot.capacityCostUnits,
@@ -1501,7 +1495,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.tx(() => {
 			const row = this.db
 				.prepare(
-					"SELECT account_id,sequence FROM fleet_v2_observation_watermarks WHERE worker_id=?",
+					"SELECT account_id,sequence FROM fleet_observation_watermarks WHERE worker_id=?",
 				)
 				.get(observation.workerId);
 			if (row) {
@@ -1519,7 +1513,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			}
 			this.db
 				.prepare(
-					"INSERT INTO fleet_v2_observations(worker_id,sequence,body) VALUES(?,?,?)",
+					"INSERT INTO fleet_observations(worker_id,sequence,body) VALUES(?,?,?)",
 				)
 				.run(
 					observation.workerId,
@@ -1528,7 +1522,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 			this.db
 				.prepare(
-					`INSERT INTO fleet_v2_observation_watermarks(worker_id,account_id,sequence) VALUES(?,?,?)
+					`INSERT INTO fleet_observation_watermarks(worker_id,account_id,sequence) VALUES(?,?,?)
 					 ON CONFLICT(worker_id) DO UPDATE SET sequence=excluded.sequence`,
 				)
 				.run(observation.workerId, observation.accountId, observation.sequence);
@@ -1578,7 +1572,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.read(() =>
 			this.db
 				.prepare(
-					"SELECT body FROM fleet_v2_deliveries WHERE effect_id=? ORDER BY fence",
+					"SELECT body FROM fleet_deliveries WHERE effect_id=? ORDER BY fence",
 				)
 				.all(effectId)
 				.map((row) => fromJsonString(WorkerDeliverySchema, body(row))),
@@ -1589,7 +1583,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.read(() => {
 			const row = this.db
 				.prepare(
-					"SELECT sequence FROM fleet_v2_observation_watermarks WHERE worker_id=?",
+					"SELECT sequence FROM fleet_observation_watermarks WHERE worker_id=?",
 				)
 				.get(workerId);
 			return row ? z.number().int().parse(row.sequence) : 0;
@@ -1599,7 +1593,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	events(): Promise<AssignmentEvent[]> {
 		return this.read(() =>
 			this.db
-				.prepare("SELECT body FROM fleet_v2_events ORDER BY seq")
+				.prepare("SELECT body FROM fleet_events ORDER BY seq")
 				.all()
 				.map((row) => fromJsonString(AssignmentEventSchema, body(row))),
 		);

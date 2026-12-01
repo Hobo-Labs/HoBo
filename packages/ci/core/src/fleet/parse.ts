@@ -31,7 +31,7 @@ import {
 	WorkerDeliverySchema,
 	type WorkerObservation,
 	WorkerObservationSchema,
-} from "../_generated/fleet_v2_pb.js";
+} from "../_generated/fleet_pb.js";
 import {
 	AssignmentRejection,
 	CAPACITY_GROUP_STATES,

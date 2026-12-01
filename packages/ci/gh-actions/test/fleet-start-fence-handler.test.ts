@@ -18,7 +18,7 @@ import {
 	parseOutbox,
 	parseRunnerSlot,
 	SqliteStrictFleetStore,
-} from "@hobo/ci/fleet-v2";
+} from "@hobo/ci/fleet";
 import {
 	afterAll,
 	afterEach,
@@ -31,7 +31,7 @@ import {
 import {
 	createStartFenceHandler,
 	type StartFencePolicy,
-} from "../src/fleet-v2/start-fence-handler.js";
+} from "../src/fleet/start-fence-handler.js";
 import { type GithubTransport, githubApiUrl } from "../src/github.js";
 import { createRelayHandler } from "../src/http-handler.js";
 

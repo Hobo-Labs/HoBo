@@ -150,5 +150,5 @@ package ci
  rejectionCode?: #AssignmentRejectionCode
 }
 
-#FleetV2Record: #GitHubJobKey | #DaggerPipelineKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #WorkerObservation | #OfferAdmission | #AssignmentEvent
-#FleetV2: *#FleetV2Record | #Ci
+#FleetRecord: #GitHubJobKey | #DaggerPipelineKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #WorkerObservation | #OfferAdmission | #AssignmentEvent
+#Fleet: *#FleetRecord | #Ci
