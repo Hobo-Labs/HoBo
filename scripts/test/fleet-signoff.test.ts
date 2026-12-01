@@ -28,6 +28,20 @@ import {
 	type SlipReading,
 } from "../ci/route-runner.mts";
 
+const COMMITTED_INTEGRATIONS = [
+	{
+		id: "integration:blacksmith:blacksmith-2vcpu-ubuntu-2404",
+		runsOn: "blacksmith-2vcpu-ubuntu-2404",
+		observable: true,
+	},
+	{
+		id: "integration:depot:depot-ubuntu-24.04",
+		runsOn: "depot-ubuntu-24.04",
+		observable: true,
+	},
+	{ id: "integration:jog:jog", runsOn: "jog", observable: true },
+];
+
 const now = Date.parse("2026-11-16T18:00:00Z");
 const settings = { ...routeSettings(undefined), localRunner: true };
 const noSlip: SlipReading = { ok: false, why: "no routing slip" };
@@ -593,21 +607,15 @@ describe("local signoff in the fleet decision", () => {
 				observable: false,
 			},
 		];
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), agent37);
+		const integrations = COMMITTED_INTEGRATIONS;
+		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+			...agent37,
+			...integrations,
+		]);
 		const arc = source.environments.ci.policy.providers.find(
 			(entry: { id: string }) => entry.id === "hostinger-arc",
 		);
 		arc.enabled = true;
-		source.integrations = [
-			{
-				id: "blacksmith",
-				provider: "blacksmith",
-				enabled: true,
-				organization: "Hobo-Labs",
-				runsOn: ["blacksmith-2vcpu-ubuntu-2404"],
-				auth: { method: "github-app" },
-			},
-		];
 		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
 			{
 				id: "ci:hostinger-arc",
@@ -615,23 +623,18 @@ describe("local signoff in the fleet decision", () => {
 				observable: true,
 			},
 			...agent37,
-			{
-				id: "integration:blacksmith:blacksmith-2vcpu-ubuntu-2404",
-				runsOn: "blacksmith-2vcpu-ubuntu-2404",
-				observable: true,
-			},
+			...integrations,
 		]);
 		delete arc.enabled;
 		source.integrations[0].enabled = false;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), agent37);
+		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+			...agent37,
+			...integrations.slice(1),
+		]);
 		delete source.integrations[0].enabled;
 		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
 			...agent37,
-			{
-				id: "integration:blacksmith:blacksmith-2vcpu-ubuntu-2404",
-				runsOn: "blacksmith-2vcpu-ubuntu-2404",
-				observable: true,
-			},
+			...integrations,
 		]);
 	});
 
@@ -699,6 +702,7 @@ describe("local signoff in the fleet decision", () => {
 		assert.deepEqual(read(), [
 			{ id: "ci:hostinger-arc", runsOn: "hobo-arc", observable: true },
 			...agent37,
+			...COMMITTED_INTEGRATIONS,
 		]);
 		for (const malformed of [
 			{ ...scaleSet, garbage: true },
@@ -727,6 +731,7 @@ describe("local signoff in the fleet decision", () => {
 		assert.deepEqual(read(), [
 			{ id: "ci:hostinger-arc", runsOn: "hobo-arc", observable: false },
 			...agent37,
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 
@@ -759,6 +764,7 @@ describe("local signoff in the fleet decision", () => {
 				backend: "github",
 			},
 			...agent37,
+			...COMMITTED_INTEGRATIONS,
 		]);
 		assert.ok(overflow);
 		assert.deepEqual(
@@ -783,6 +789,7 @@ describe("local signoff in the fleet decision", () => {
 				backend: "github",
 			},
 			...agent37,
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 
@@ -811,6 +818,7 @@ describe("local signoff in the fleet decision", () => {
 		assert.deepEqual(overflow, [
 			{ id: "ci:hostinger-arc", runsOn: "ubuntu-24.04", observable: true },
 			...agent37,
+			...COMMITTED_INTEGRATIONS,
 		]);
 		assert.deepEqual(
 			await plan(queue([waiting("hobo"), waiting("hobo-local-host")]), {
@@ -1294,16 +1302,7 @@ describe("local signoff in the fleet decision", () => {
 			makePolicyBranch("opaque-policy", JSON.stringify(opaquePolicy));
 			const inventoryPolicy = JSON.parse(originalPolicy);
 			inventoryPolicy.environments.ci.policy.providers[3].enabled = true;
-			inventoryPolicy.integrations = [
-				{
-					id: "blacksmith",
-					provider: "blacksmith",
-					enabled: true,
-					organization: "Hobo-Labs",
-					runsOn: ["blacksmith-2vcpu-ubuntu-2404"],
-					auth: { method: "github-app" },
-				},
-			];
+			inventoryPolicy.integrations[0].enabled = true;
 			inventoryPolicy.runnerRouting.externalPools = [
 				{ labels: ["pool.ubuntu-1"], runnerNamePrefix: "pool-", maxRunners: 1 },
 			];
@@ -1701,6 +1700,14 @@ exec /usr/bin/git "$@"
 					runner_name: null,
 					started_at: null,
 				},
+				...COMMITTED_INTEGRATIONS.map(({ runsOn }) => ({
+					run_id: 123,
+					status: "queued",
+					labels: [runsOn],
+					created_at: at(500),
+					runner_name: null,
+					started_at: null,
+				})),
 			);
 			writeFileSync(jobs, JSON.stringify(queued));
 			assert.deepEqual(
@@ -1844,6 +1851,7 @@ exec /usr/bin/git "$@"
 			const agent37Assertions = [
 				"ci:agent37-runners",
 				"external-pool:0:hobo-agent37",
+				...COMMITTED_INTEGRATIONS.map(({ id }) => id),
 			];
 			const silent = (
 				runnerUnavailable: string[],
@@ -1926,6 +1934,9 @@ exec /usr/bin/git "$@"
 				"--github-unavailable",
 				"--runner-unavailable=fleet",
 				"--provider-unavailable=external-pool:0:hobo-agent37",
+				...COMMITTED_INTEGRATIONS.map(
+					({ id }) => `--provider-unavailable=${id}`,
+				),
 				...Array.from(
 					{ length: 100 },
 					(_, index) => `--provider-unavailable=ci:provider-${index}`,

@@ -1093,6 +1093,27 @@ test("a main-gate betterleaks hang-contract edit selects its regression test", (
 	}
 });
 
+const isRunnerSpendGuard = (check: {
+	command: string;
+	args: readonly string[];
+}) =>
+	check.command === "node" &&
+	check.args.includes("scripts/test/runner-integrations-enabled.test.ts");
+
+test("a routing policy or router edit selects the enabled-integration and prepaid-spend guard", () => {
+	for (const file of [
+		".hobo/ci.json",
+		"scripts/ci/route-runner.mts",
+		"scripts/ci/runner-routing.mts",
+		"scripts/test/runner-integrations-enabled.test.ts",
+	]) {
+		assert.ok(plan([file]).checks.some(isRunnerSpendGuard), file);
+	}
+	assert.ok(
+		!plan(["packages/core/src/index.ts"]).checks.some(isRunnerSpendGuard),
+	);
+});
+
 test("unrelated changes do not select the betterleaks hang-contract test", () => {
 	assert.ok(
 		!plan(["packages/core/src/index.ts"]).checks.some(
@@ -1333,6 +1354,39 @@ test("a change to anything that guards signed local runs runs those guards", () 
 			{ tests: false, nodeTest: false, actionsLint: false },
 			file,
 		);
+});
+
+const isEffectTypecheck = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "typecheck:effect";
+
+const isDomainBoundaries = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:domain-boundaries";
+
+test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () => {
+	for (const file of [
+		"packages/backend-routing/src/domain/Routing.model.ts",
+		"packages/backend-routing/test/backend-routing-domain.test.ts",
+		"tsconfig.base.json",
+		"tsconfig.json",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isEffectTypecheck),
+			`typecheck:effect for ${file}`,
+		);
+	}
+	for (const file of [
+		"packages/backend-routing/src/domain/Routing.model.ts",
+		"packages/backend-routing/test/backend-routing-domain.test.ts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isDomainBoundaries),
+			`lint:domain-boundaries for ${file}`,
+		);
+	}
 });
 
 test("UI discovery manifest changes select the visual-token gate", () => {

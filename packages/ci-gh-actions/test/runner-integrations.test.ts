@@ -5,10 +5,12 @@ import { parseCiRunnerIntegrations } from "../src/project-config.js";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import {
 	buildRunnerIntegration,
+	disabledRunnerIntegrations,
 	looksLikeSecret,
 	RUNNER_PROVIDER_PROFILES,
 	RunnerIntegrationSchema,
 	redactSecrets,
+	undeclaredRunnerProviders,
 } from "../src/runner-integrations.js";
 
 // Runtime-only synthetic credentials; never persisted.
@@ -89,32 +91,33 @@ describe("runner integrations", () => {
 		}
 	});
 
-	it("accepts the repository config without disabled integrations and rejects secret values", () => {
+	it("the repository config declares integrations and still parses", () => {
 		const json = readFileSync(
 			new URL("../../../.hobo/ci.json", import.meta.url),
 			"utf8",
 		);
-		expect(parseCiRunnerIntegrations(json)).toEqual([]);
-		expect(CiProjectDocumentSchema.safeParse(JSON.parse(json)).success).toBe(
-			true,
-		);
-		const withIntegrations = {
-			...JSON.parse(json),
-			integrations: [
-				buildRunnerIntegration("blacksmith", { organization: "Hobo-Labs" }),
-				buildRunnerIntegration("depot", { organization: "Hobo-Labs" }),
-				buildRunnerIntegration("jog", { organization: "Hobo-Labs" }),
-				buildRunnerIntegration("boat", { organization: "Hobo-Labs" }),
-			],
-		};
 		expect(
-			parseCiRunnerIntegrations(JSON.stringify(withIntegrations))
+			parseCiRunnerIntegrations(json)
 				.map((i) => i.provider)
 				.sort(),
 		).toEqual(["blacksmith", "boat", "depot", "jog"]);
-		withIntegrations.integrations[0].organization = token("ghp_");
-		expect(() =>
-			parseCiRunnerIntegrations(JSON.stringify(withIntegrations)),
-		).toThrow(/^invalid CI runner integrations/);
+		expect(CiProjectDocumentSchema.safeParse(JSON.parse(json)).success).toBe(
+			true,
+		);
+		const committed = parseCiRunnerIntegrations(json);
+		expect(disabledRunnerIntegrations(committed)).toEqual([]);
+		expect(undeclaredRunnerProviders(committed)).toEqual([]);
+		const disabled = JSON.parse(json);
+		disabled.integrations[1].enabled = false;
+		expect(
+			disabledRunnerIntegrations(
+				parseCiRunnerIntegrations(JSON.stringify(disabled)),
+			),
+		).toEqual(["depot"]);
+		const withSecret = JSON.parse(json);
+		withSecret.integrations[0].organization = token("ghp_");
+		expect(() => parseCiRunnerIntegrations(JSON.stringify(withSecret))).toThrow(
+			/^invalid CI runner integrations/,
+		);
 	});
 });

@@ -11,17 +11,18 @@ on:
     types: [checks_requested]
   schedule:
     - cron: "17 3 * * *"
-  # A dispatch's `route` pins that run's route: fleet, local or github. `auto` follows
-  # the routing slip and runnerRouting.pin in .hobo/ci.json. It reaches the route
-  # script as an argument (.github/actions/route-runner).
   workflow_dispatch:
     inputs:
       route:
-        description: "Route for this run: auto follows the routing slip; fleet, local or github pins it"
+        description: "Route for this run: auto follows the routing slip; fleet, local, github or boat pins it"
         type: choice
-        options: [auto, fleet, local, github]
+        options: [auto, fleet, local, github, boat]
         required: false
         default: auto
+      boat_queue_probe:
+        description: "Also validate the merge queue planner and script shards on Boat"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,6 +66,7 @@ jobs:
     outputs:
       runner: ${{ steps.route.outputs.runner }}
       tier: ${{ steps.route.outputs.tier }}
+      merge-group-aux-runner: ${{ steps.merge-group-boat.outputs.runner }}
       box_runner: ${{ steps.route.outputs.box_runner }}
       # The main gate's shards: the run's class (the trunk class on trunk events).
       shard_runner: ${{ steps.route.outputs.shard_runner }}
@@ -148,6 +150,16 @@ jobs:
         with:
           token: ${{ github.token }}
           route: ${{ inputs.route || 'auto' }}
+          attest: ${{ inputs.boat_queue_probe && 'false' || 'true' }}
+      - id: merge-group-boat
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        uses: ./.ci-trusted/.github/actions/route-runner
+        with:
+          token: ${{ github.token }}
+          route: boat
+          attest: "false"
+          include-own-run: "true"
       - name: Record the tree this run tests
         id: tested
         if: github.event_name == 'pull_request'
@@ -193,6 +205,8 @@ jobs:
     # A push whose per-commit file lists contain no image input also skips, satisfying needs at
     # once so Main full gate does not wait for a no-op. Missing file lists and forced pushes build.
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.event_name != 'merge_group' && (
       github.event_name != 'push' ||
       github.event.commits[0] == null ||
@@ -215,6 +229,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       # No submodules: the diff only needs the gitlink, not ts-autocode's tree. Depth 2 gives
       # HEAD~1 for the image-input diff; the full-history secret scan lives in main-gate.
@@ -240,6 +256,10 @@ jobs:
           else
             echo "needed=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - name: Materialize runner image (host cache or GHCR)
         id: materialize
         if: steps.rebuild.outputs.needed == 'true'
@@ -428,6 +448,7 @@ jobs:
     name: Agent plugin provenance
     needs: route
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
       !cancelled() && needs.route.result == 'success' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'schedule' ||
@@ -468,8 +489,8 @@ jobs:
     # validation and every shard.
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
-    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
+    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -482,6 +503,7 @@ jobs:
       shards: ${{ steps.shard-plan.outputs.shards }}
       state_machines: ${{ steps.state-machine-scope.outputs.needed }}
     env:
+      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       PROVEN_BASE: ${{ needs.route.outputs.proven-base }}
       PROVEN_TREE: ${{ needs.route.outputs.proven-tree }}
@@ -490,9 +512,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
           submodules: recursive
           clean: false
           fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: env.HOBO_CI_BOAT_DISPATCH == 'true'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check the sibling pins (gitlink against checkout, offline)
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
@@ -536,7 +563,7 @@ jobs:
             > "$RUNNER_TEMP/impact-plan.json"
       # main-gate's main-base step mirrors this step.
       - name: Resolve the merge group base and gate scope
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' || inputs.boat_queue_probe
         id: merge-group-base
         run: |
           set -euo pipefail
@@ -544,6 +571,9 @@ jobs:
           # scripts/ci/affected-lanes.mts --main-gate decides. Root scripts and
           # //# tasks stay scoped; globalDependencies and other shared inputs widen.
           base="$GITHUB_EVENT_MERGE_GROUP_BASE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            base="$(git rev-parse --verify HEAD^1)"
+          fi
           if [ -n "$base" ] && ! git cat-file -e "${base}^{commit}" 2>/dev/null; then base=""; fi
           tree=""
           if [ -n "$base" ] && [ -n "${PROVEN_BASE:-}" ]; then
@@ -997,20 +1027,23 @@ jobs:
   scripts-tests:
     name: Scripts tests
     needs: [route, ci-runner-image]
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     # Each test file is assigned to exactly one shard. Splitting the lane keeps
     # its watchdog useful even on a busy, smaller self-hosted runner.
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
-    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
+    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
           submodules: recursive
           clean: false
           # Depth 2 holds a PR merge commit and its first parent (the base tip).
@@ -1019,6 +1052,10 @@ jobs:
         run: git checkout --quiet --detach HEAD
       # The pinned toolchain from mise.toml (Node 24), on the fleet or a GitHub-hosted
       # machine. Under Node 22 pnpm prints an engine warning into turbo's JSON.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: env.HOBO_CI_BOAT_DISPATCH == 'true'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
       - name: Decide whether the change reaches scripts, tests or workflows
         id: scope
@@ -1359,7 +1396,8 @@ jobs:
     # (`reroute`), so they follow what the fleet can take now, not a minute ago.
     needs: [route, ci-runner-image]
     if: >-
-      !cancelled() && (
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      !cancelled() && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
@@ -1380,6 +1418,8 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       # The shards' and the finish job's runner: the second ask's answer, else the run's route.
       shard_runner: ${{ steps.reroute.outputs.shard_runner || needs.route.outputs.shard_runner }}
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1563,6 +1603,7 @@ jobs:
     needs: [route, ci-runner-image, agent-plugin-provenance]
     if: >-
       !cancelled() && needs.agent-plugin-provenance.result == 'success' &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.ref == 'refs/heads/main' &&
       needs.route.outputs.merge-queue-green != 'true' && (
       github.event_name == 'push' || github.event_name == 'schedule' ||
@@ -1584,6 +1625,7 @@ jobs:
       group: ${{ github.workflow }}-main-gate
       cancel-in-progress: false
     env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       S0_SPARSE_PATHS: |
         .agents
@@ -1663,6 +1705,10 @@ jobs:
           fetch-tags: false
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - name: Checkout (sparse S0, full history)
         uses: $/.github/actions/hobo-checkout
         with:
@@ -1809,6 +1855,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - name: Resolve repo-local actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1819,6 +1867,10 @@ jobs:
           filter: blob:none
           fetch-tags: false
           clean: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/hobo-repo-checkout
         with:
           ref: ${{ github.sha }}
@@ -1996,7 +2048,7 @@ jobs:
     # where a fleet runner took 30 s to 2 min to arrive for twelve seconds of work
     # (finding 154). The secret scan it ran is now a step of Main workspace plan.
     needs: [route, main-gate, main-gate-plan, main_workspace_tests]
-    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && !(inputs.route == 'boat' && inputs.boat_queue_probe) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -2004,6 +2056,7 @@ jobs:
       - name: Require main gate and workspace shards
         env:
           MAIN_RESULT: ${{ needs.main-gate.result }}
+          BOAT_BRANCH_DISPATCH: ${{ inputs.route == 'boat' && github.ref != 'refs/heads/main' }}
           PLAN_RESULT: ${{ needs.main-gate-plan.result }}
           PLAN_SHARDS: ${{ needs.main-gate-plan.outputs.shards }}
           WORKSPACE_RESULT: ${{ needs.main_workspace_tests.result }}
@@ -2011,7 +2064,9 @@ jobs:
           MERGE_QUEUE_GREEN: ${{ needs.route.outputs.merge-queue-green }}
         run: |
           set -euo pipefail
-          if [ "$MAIN_RESULT" = "skipped" ] && [ "${MERGE_QUEUE_GREEN:-}" = "true" ]; then
+          if [ "$MAIN_RESULT" = "skipped" ] && [ "$BOAT_BRANCH_DISPATCH" = "true" ]; then
+            echo "Main full gate runs on main. Verifying the Boat branch plan and shards."
+          elif [ "$MAIN_RESULT" = "skipped" ] && [ "${MERGE_QUEUE_GREEN:-}" = "true" ]; then
             echo "Main full gate skipped: the merge queue passed this tree"
           elif [ "$MAIN_RESULT" != "success" ]; then
             echo "Main full gate did not succeed: $MAIN_RESULT" >&2
@@ -2252,11 +2307,16 @@ jobs:
     # The name is also a key in the worker's memory classes (`heavy`).
     name: Live data engines (PostgreSQL 16, MongoDB 8)
     needs: route
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

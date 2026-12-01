@@ -6,13 +6,22 @@ import {
 	OwnerSelectionChangedError,
 	StoreOperationUncertainError,
 } from "@hobo/hobo-ci";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import {
 	CHOOSE_SECRET_STORE_TOOL,
 	SUBMIT_STORE_CHOICE_TOOL,
 } from "../src/mcp-store-choice.js";
+
+beforeEach(() => {
+	const state = mkdtempSync(join(tmpdir(), "hobo-owner-state-"));
+	vi.stubEnv("XDG_STATE_HOME", state);
+	return () => {
+		vi.unstubAllEnvs();
+		rmSync(state, { recursive: true, force: true });
+	};
+});
 
 describe("MCP serve store picker locator", () => {
 	it("marks an adopted saved choice on the session locator", async () => {

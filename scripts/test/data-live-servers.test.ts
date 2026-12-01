@@ -616,11 +616,11 @@ describe("the workflow job and the script agree", () => {
 		assert.match(job, /"\$GITHUB_EVENT_NAME" != "pull_request"/u);
 	});
 
-	it("runs on pull requests and manual dispatch only, never on a schedule", () => {
-		const condition = /^    if: (.+)$/mu.exec(job)?.[1] ?? "";
+	it("runs on pull requests and full manual dispatches", () => {
+		const condition = /^    if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
 		assert.equal(
-			condition,
-			"github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'",
+			condition?.trim().replace(/\s+/gu, " "),
+			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
 		);
 	});
 
