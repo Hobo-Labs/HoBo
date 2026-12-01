@@ -7,8 +7,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
   && rm -rf /var/lib/apt/lists/* \
   && curl -sSL https://get.wasp-lang.dev/installer.sh | sh
 ENV PATH="/root/.local/bin:${PATH}"
-COPY package.json package-lock.json* ./
-RUN --mount=type=cache,id=wasp-opensaas-npm,target=/root/.npm npm install
 COPY . .
 RUN --mount=type=cache,id=wasp-opensaas-npm,target=/root/.npm wasp build
 
