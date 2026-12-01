@@ -30,8 +30,14 @@ export const RELAY_INPUTS_FILE = "relay-inputs.json";
 
 export const ROUTE_JOB = "Route runners";
 export const PLAN_JOB = "Main workspace plan";
+export const FLEET_PROBE_JOBS: ReadonlySet<string> = new Set([
+	"hobo picks a job up",
+	"hobo-trunk picks a job up",
+	"hobo-local-host picks a job up",
+]);
 export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	"Main full gate",
+	...FLEET_PROBE_JOBS,
 ]);
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
