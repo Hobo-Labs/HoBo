@@ -95,7 +95,6 @@ export type PipelineControllerDeps = CdBase & {
 	readonly placementContext?: PlacementContextResolver | undefined;
 };
 
-// public-contract: the idempotency key of an auto-promotion request.
 export function pipelineKey(
 	pipeline: string,
 	node: string,
@@ -511,7 +510,6 @@ export function createPipelineController(
 				subjectOf(freight.manifest.subject) !== subject
 			)
 				continue;
-			// SAFETY: ids in FreightRecord are recorded `sha256:` Freight ids (FreightLedger).
 			const id = freight.freightId as FreightId;
 			const promoted = new Map(promotedAt.get(freight.freightId) ?? []);
 			out.push({
@@ -569,7 +567,6 @@ export function createPipelineController(
 	): Promise<boolean> {
 		if (!deps.windows) return true;
 		for (const target of targets) {
-			// SAFETY: targets are Camp ids from the applied pipeline or a placement decision.
 			const campId = target as CampId;
 			const topology = await deps.topology.camp(campId);
 			const evaluation = await deps.windows.evaluate({
@@ -634,9 +631,7 @@ export function createPipelineController(
 			);
 		}
 		const promote: PromoteRequest = {
-			// SAFETY: freightId comes from a FreightRecord the ledger returned.
 			freightId: freightId as FreightId,
-			// SAFETY: targets are Camp ids from the applied pipeline or a placement decision.
 			targets: targets.map((target) => target as CampId),
 			idempotencyKey: key,
 			requestMode,
@@ -737,7 +732,6 @@ export function createPipelineController(
 			{
 				pipeline: pipeline.name,
 				node: node.name,
-				// SAFETY: freightId comes from a FreightRecord the ledger returned.
 				freightId: freightId as FreightId,
 				decision: decision.value,
 				fanout: fanoutWithDefaults(node),
@@ -814,7 +808,11 @@ export function createPipelineController(
 				pipeline: pipeline.name,
 				node: node.name,
 			});
-			stable = qualified.stableFreightId;
+			const qualifiedStable = qualified.stableFreightId;
+			stable =
+				qualifiedStable && (!allowed || allowed.has(qualifiedStable))
+					? qualifiedStable
+					: undefined;
 			const decision = qualified.decision;
 			domain = decision
 				? decision.groups.length > 0
@@ -839,8 +837,7 @@ export function createPipelineController(
 					.map((q) => q.campId) ?? [],
 			);
 		}
-		if (!stable || (allowed && !allowed.has(stable))) return;
-		// SAFETY: stable is a Freight id the ledger or fan-out controller recorded.
+		if (!stable) return;
 		if (!(await deps.freight.isUsable(stable as FreightId))) return;
 		const fanouts = isPlaced(node)
 			? await deps.fanout.list({ pipeline: pipeline.name, node: node.name })
@@ -861,7 +858,6 @@ export function createPipelineController(
 		);
 		for (const campId of [...new Set(domain)].sort()) {
 			if (settled.has(campId) || busy.has(campId)) continue;
-			// SAFETY: campId comes from the applied pipeline or a recorded placement decision.
 			const history = await deps.promotions.list({ campId: campId as CampId });
 			if (history.some((promotion) => !TERMINAL.has(promotion.state))) continue;
 			if (
