@@ -1,0 +1,22 @@
+{
+  "layer": "exp",
+  "slug": "publisher-portal-scope-contract",
+  "experienceType": "ux",
+  "title": "Publisher Portal Scope Contract",
+  "linear": "HOBO-422",
+  "references": {
+    "technicalProofs": [],
+    "epicProofs": [],
+    "expProofs": [],
+    "designDocs": [
+      "https://linear.app/quickdeploy-ai/document/hobo-422-publisher-portal-m0-scope-proof-archived-4d8f357ce4ab",
+      "https://linear.app/quickdeploy-ai/document/publisher-portal-scope-and-acceptance-archived-a198804cd060"
+    ]
+  },
+  "artifacts": {
+    "examples": "examples",
+    "notebook": "notebook.ipynb",
+    "diagrams": []
+  },
+  "waivers": []
+}

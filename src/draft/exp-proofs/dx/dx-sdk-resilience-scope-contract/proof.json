@@ -1,0 +1,23 @@
+{
+  "layer": "exp",
+  "slug": "dx-sdk-resilience-scope-contract",
+  "experienceType": "dx",
+  "title": "DX SDK Resilience Scope Contract",
+  "linear": "HOBO-514",
+  "references": {
+    "technicalProofs": [],
+    "epicProofs": [],
+    "expProofs": [],
+    "designDocs": [
+      "https://linear.app/quickdeploy-ai/document/dx-sdk-resilience-semantics-archived-112e69714185",
+      "https://linear.app/quickdeploy-ai/document/hobo-514-dx-sdk-resilience-scope-proof-archived-340bcae93e40",
+      "docs/design/sdk-contracts.md"
+    ]
+  },
+  "artifacts": {
+    "examples": "examples",
+    "notebook": "notebook.ipynb",
+    "diagrams": []
+  },
+  "waivers": []
+}

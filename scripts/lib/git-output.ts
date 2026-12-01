@@ -1,0 +1,1 @@
+export const GIT_OUTPUT_MAX_BUFFER = 64 * 1024 * 1024;

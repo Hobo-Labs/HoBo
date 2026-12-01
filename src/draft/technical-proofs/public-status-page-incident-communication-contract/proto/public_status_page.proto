@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package hobo.status.incident.v1;
+
+enum IncidentState {
+  INCIDENT_STATE_UNSPECIFIED = 0;
+  INCIDENT_STATE_INVESTIGATING = 1;
+  INCIDENT_STATE_IDENTIFIED = 2;
+  INCIDENT_STATE_MONITORING = 3;
+  INCIDENT_STATE_RESOLVED = 4;
+}
+
+message StatusPageComponent {
+  string id = 1;
+  string label = 2;
+  string owner_lane = 3;
+  string evidence = 4;
+}
+
+message IncidentOpened {
+  string incident_id = 1;
+  repeated string affected_components = 2;
+  IncidentState current_status = 3;
+  string next_update_condition = 4;
+}
+
+message IncidentUpdated {
+  string incident_id = 1;
+  IncidentState current_status = 2;
+  string known_workaround = 3;
+  string next_update_condition = 4;
+}
+
+message IncidentResolved {
+  string incident_id = 1;
+  string resolution_summary = 2;
+  string followup_owner = 3;
+}
+
+message MaintenanceScheduled {
+  string incident_id = 1;
+  string window_start = 2;
+  string window_end = 3;
+  repeated string affected_components = 4;
+  string expected_impact = 5;
+}

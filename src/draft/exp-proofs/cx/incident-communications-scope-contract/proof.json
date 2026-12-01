@@ -1,0 +1,22 @@
+{
+  "layer": "exp",
+  "slug": "incident-communications-scope-contract",
+  "experienceType": "cx",
+  "title": "Incident Communications Scope Contract",
+  "linear": "HOBO-450",
+  "references": {
+    "technicalProofs": [],
+    "epicProofs": [],
+    "expProofs": [],
+    "designDocs": [
+      "docs/design/incident-communications.md",
+      "https://linear.app/quickdeploy-ai/document/hobo-450-incident-communications-proof-archived-6152d0f48825"
+    ]
+  },
+  "artifacts": {
+    "examples": "examples",
+    "notebook": "notebook.ipynb",
+    "diagrams": []
+  },
+  "waivers": []
+}
