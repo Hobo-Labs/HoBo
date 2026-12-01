@@ -1,5 +1,7 @@
 package data_models
 
+import "list"
+
 #ScopeKind: "bindle" | "camp" | "yard" | "junction"
 
 #PlacementObjective: "min-cost" | "pinned"
@@ -56,13 +58,16 @@ package data_models
 	destination_namespace?: string
 }
 
-#ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "custom"
+#ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "agent37" | "custom"
 
 #ConnectorConfig: {
 	id:           string & !=""
 	kind:         #ConnectorKind
 	display_name: string & !=""
 	settings: {[string]: string}
+	if kind == "agent37" {
+		settings: workspaceId: string & !=""
+	}
 	// A reference into the token broker / secret store, never a raw secret.
 	credential_ref?: string
 	enabled:         bool | *true
@@ -96,6 +101,7 @@ package data_models
 	request_id:     string & !=""
 	scope:          #TopologyScope
 	requirements: [...#ResourceRequirement] & [_, ...]
+	_unique_resource_ids: true & list.UniqueItems([for requirement in requirements {requirement.resource_id}])
 	spend_estimate_usd: number & >=0
 	guest?:             #GuestResolutionInput
 }
@@ -204,7 +210,10 @@ package data_models
 	placements: [...#PlacementDecision] & [_, ...]
 	station_id?: string
 	rail_hash?:  string
-	guest?:      #GuestResolutionEvidence
+	guest?:                  #GuestResolutionEvidence
+	quote_hash?:             string & =~"^sha256:"
+	pricing_binding_digest?: string & =~"^sha256:"
+	authorized_usd?:         number & >=0
 }
 
 #RejectionPlane: "policy" | "contracts" | "billing" | "placement" | "connectors" | "residency"

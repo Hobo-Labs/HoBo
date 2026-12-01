@@ -19,6 +19,7 @@ import {
 	REFERENCE_WASI_ROUND_TRIP,
 } from "./reference.js";
 
+// public-contract: stable exported contract literal
 export const COMPONENT_HOST_CONFORMANCE_SCHEMA =
 	"@hobo/conformance/component-host/v1";
 
@@ -33,7 +34,7 @@ export type ComponentHostManifest = ReturnType<
 
 export type ComponentHostAdapter = FixtureComponentHost;
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 export type ComponentHostConformanceReport = {
 	readonly schema: typeof COMPONENT_HOST_CONFORMANCE_SCHEMA;
 	readonly status: "pass" | "fail";
@@ -43,7 +44,7 @@ export type ComponentHostConformanceReport = {
 	readonly nonCoveredDivergences: readonly string[];
 };
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 type HostReport = {
 	readonly kind: string;
 	readonly version: string;
@@ -63,7 +64,7 @@ type CrossHostAssertions = {
 	readonly resourceLimitSemantics: "pass" | "fail";
 };
 
-// domain-view: parse-dont-validate parsed/derived type (branded ids, generics, or richer domain fields); its generated *_pb.ts is the wire form (technical-standards.md, IMPL-011).
+// domain-view:
 type ConformanceFailure = {
 	readonly checkId: string;
 	readonly message: string;
@@ -575,7 +576,6 @@ function clone<T>(value: T): T {
 		return structuredClone(value);
 	}
 	const cloned = parseJsonValue(JSON.stringify(value));
-	// SAFETY: JSON round-trip preserves T at this clone fallback.
 	return cloned as T;
 }
 

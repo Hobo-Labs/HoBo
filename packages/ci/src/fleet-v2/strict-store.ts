@@ -1,16 +1,16 @@
 import type {
+	AssignmentEvent,
 	CapacityGroup,
 	CiDemand,
 	ControllerIncarnation,
 	Effect,
 	ExecutionClaim,
 	ExecutionProfile,
-	FleetEvent,
-	Observation,
 	OfferAdmission,
 	Outbox,
 	RunnerSlot,
 	WorkerDelivery,
+	WorkerObservation,
 } from "../_generated/fleet_v2_pb.js";
 import type {
 	ParsedCapacityGroup,
@@ -50,6 +50,12 @@ export interface EffectFenceInput {
 	fence: number;
 }
 
+export interface ReleaseUnacceptedStartInput {
+	claimId: string;
+	slotId: string;
+	key: ParsedExecutionKey;
+}
+
 export interface CompleteExecutionInput {
 	claimId: string;
 	state: Exclude<ExecutionClaimState, "start-authorized" | "running">;
@@ -87,6 +93,7 @@ export interface StrictFleetStore {
 	bindStart(
 		input: ParsedStartBindingInput,
 	): Promise<{ claim: ExecutionClaim; idempotent: boolean }>;
+	releaseUnacceptedStart(input: ReleaseUnacceptedStartInput): Promise<boolean>;
 	completeExecution(input: CompleteExecutionInput): Promise<{
 		claim: ExecutionClaim;
 		settled: boolean;
@@ -102,7 +109,7 @@ export interface StrictFleetStore {
 	outbox(effectId: string): Promise<Outbox | undefined>;
 	deliveries(effectId: string): Promise<WorkerDelivery[]>;
 	observationSequence(workerId: string): Promise<number>;
-	events(): Promise<FleetEvent[]>;
+	events(): Promise<AssignmentEvent[]>;
 }
 
-export type { ExecutionProfile, Observation, OfferAdmission };
+export type { ExecutionProfile, OfferAdmission, WorkerObservation };

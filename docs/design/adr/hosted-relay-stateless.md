@@ -19,7 +19,7 @@ pulls deferred) and 7 (the PostgreSQL path removed); not yet deployed
 as the relay's store, the relay database fleet and store selection, the Drizzle
 relay schema and migrations, the Neon-hosted runtime-config broker, and the
 plan to move the relay's database to self-hosted Postgres (increment 7 of
-[CI Relay Mesh](../ci-relay-mesh.md#increments)).
+[CI Relay Mesh](https://linear.app/quickdeploy-ai/document/ci-relay-mesh-design-archived-a4670b6c0c10#increments)).
 **Amends:** [`packages/ci/ADR.md`](../../../packages/ci/ADR.md) and
 [`packages/ci-gh-actions/ADR.md`](../../../packages/ci-gh-actions/ADR.md) (the
 hosted host's store, the control API's configuration writes, and the Station
@@ -161,16 +161,6 @@ unverified and is tested before the floor relies on it. One more owner action:
 create an Aiven free Valkey service and store its connection URL in the config
 service (an optional cache-fleet member, not a prerequisite). Details, sources, the cost table at measured volume and the phases
 (2b, 4b–4e, 5): [Options routed by budget](../hosted-relay-stateless.md#options-routed-by-budget).
-
-*Phase 4c, implemented.* The engine-neutral parts moved to
-[`@hobo/backend-fleet`](../../../packages/backend-fleet/README.md), which
-`@hobo/data-postgres` re-exports. The assignment log is kept in one key of
-every cache backend (`ephemeralAssignmentReplica`), the active backend is
-read from it by majority, a move is sealed for longer than twice the minute
-an instance caches that answer before the target is activated, and the
-repair tick routes by budget (`routeFleetByBudget`: switch at 90% projected,
-back only below 80%). With no majority the relay refuses admissions
-retryably. Details: [Exactly one cache at a time](../hosted-relay-stateless.md#exactly-one-cache-at-a-time).
 
 *Phase 5, implemented.* The repair scanners (missed deliveries, queued jobs)
 run on the cache with a lock per scanner and App, cursors and minute
@@ -361,8 +351,6 @@ narrows the previous amendment in four ways.
 ### The deploy target does not change
 
 The relay deploys to the owner's Vercel project `hobo-ci`
-(`prj_J5YGgyIQm09MKI0uqyi0hl9cYrBO`, team `tyler-r-kendricks-projects`,
-`team_BRBUnG6uGhSsVV3EG5GFV3FM`), placed by the Yard `hobo-ci-relay`
 (`packages/ci-vercel/deploy/yard.ts`), **through Vercel's Git integration**:
 a push to `main` builds and promotes it, as every production deployment of
 `hobo-ci` so far has been (its latest, `dpl_9WSb8PKdF666xLVczNBabrjcoTEp`,

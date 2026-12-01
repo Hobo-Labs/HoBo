@@ -48,7 +48,10 @@ variables; loader hooks and arbitrary application variables are excluded.
 Other CI paths still read credentials from the environment. The store is found through
 a locator in the owner's HoBo settings
 (`~/.config/hobo/projects/<project>/secret-store.json`, never the repository:
-which store, its ids, no credential). You sign in on the setup page: an Infisical access token from your
+which store, its ids, no credential). `hobo ci up` and `hobo cd up` read the
+locator of the directory they were invoked from (`--cwd`, or the HoBo MCP tool's
+`cwd`), the one `choose_secret_store` saves the choice for, not the directory
+the HoBo MCP server process runs in. You sign in on the setup page: an Infisical access token from your
 own `infisical login`, the 1Password desktop app (`OP_ACCOUNT`, unlocked with
 your biometrics), or a Bitwarden Secrets Manager machine account token on the
 US or EU cloud. The sign-in's vault buffer is cleared when setup ends, including
@@ -59,10 +62,60 @@ locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
-even if another credential is available. Selecting the egress proxy sends its
-placeholder rather than a token retained from another sign-in choice.
+even if another credential is available. Owner-selection currency is checked
+again after reading the locator. A selection change immediately after a store
+mutation marks that write uncertain instead of hiding its committed outcome.
+A failed write is marked uncertain only when the provider may have taken it
+(Infisical's `write-uncertain`, or an SDK failure that cannot be placed); an
+answer that proves the write was refused or never sent (a read-only OAuth
+sign-in, a refused name, a 4xx from Infisical) is not, so it does not block
+the next run. Through the HoBo MCP server an uncertain write holds that
+project's store writes and refuses `hobo ci up` and `hobo cd up` with
+`HOBO_<FAMILY>_STORE_OPERATION_UNCERTAIN` (reconcile it before trying again),
+on that run and on later ones; a later store choice does not clear it.
+`HOBO_<FAMILY>_OWNER_CHOICE_CHANGED` is reported only when the owner changed
+the selected store while the operation was running.
+A handed-off run on a remote box
+shows no page: when the store's only missing piece is its sign-in token (an
+Infisical access token or a 1Password Connect token), or Bitwarden needs your
+personal API key, the run refuses with a `HOBO_OWNER_CAPTURE` line and takes
+the value from HoBo's own secret capture (the HoBo MCP App's form), holding it
+in memory only. Nothing is stored in the agent's session or environment.
+When HoBo provisions its own Infisical access, it checks the project the
+locator names and uses it only if it is a Secrets Management project. Otherwise
+it uses the organization's only Secrets Management project, or the one named
+`hobo`, or creates `hobo`. When several projects have none named `hobo`, an
+owner channel that shows forms (the HoBo MCP server) asks the owner to pick one
+by name; without that form, or when the owner declines or two projects share a
+name, the run refuses with `HOBO_<FAMILY>_INFISICAL_PROJECT_AMBIGUOUS`, naming
+them. The environment is
+`INFISICAL_ENVIRONMENT` (default `prod`) when the project has it, else the
+first of `production`, `prod`, `staging` and `dev`, else a `prod` environment
+HoBo creates. The resolved project and environment are written back to the
+locator; refusals carry names, never project or identity ids.
 The intended relay connection reads credentials with its own workload identity
 (OIDC); it still needs an end-to-end observation with the configured store.
+For a remote owner hand-off, an existing 1Password service account can be
+connected through the private owner form. Its credential stays in the scoped
+owner session and is used by the in-process SDK; the remote path does not run
+the 1Password CLI with owner information in its arguments. Provisioning and
+every reuse authenticate the token and verify that its only accessible vault is
+the configured vault. HoBo also bounds reuse to 24 hours after provisioning;
+missing, expired, or later-dated reuse leases are refused before the SDK client
+opens. When the run requires an egress proxy or extra CA bundle, validation
+refuses before SDK authentication rather than attempting a direct connection it
+cannot route through those controls. Transport failures refuse rather than
+falling back to an unvalidated token. A configured desktop account does not bypass these checks when a
+service-account token is held; the Connect path uses its own bearer token.
+Local owner-terminal setup continues to use the owner's CLI session.
+Private
+owner-channel failures return an explicit refusal without exposing channel
+errors.
+A silent run (`--json` or `-q`) that reaches the owner through the private
+approval form is held to the same rule for Bitwarden: the organization is
+chosen in that form, and a refusal names neither the organizations nor a
+self-hosted server address.
+
 When updating an existing 1Password item, HoBo preserves its other metadata and
 refuses the update if the item changed since it was read. Displayed 1Password
 references point to the item's `password` field.
@@ -110,7 +163,10 @@ including streams, are fully buffered before the child starts; bodies over
 32 MiB are refused. URL, header, certificate and encoded-packet limits can also
 refuse a request before the child starts.
 It isolates request diagnostics from the parent process; it is not connected to
-a verified production owner session. Requests require HTTPS, and automatic
+a verified production owner session. Each request gets a fresh run id and
+secret, which the parent writes once to the child's descriptor 3 pipe, never to
+its environment or arguments. The child refuses a request packet that does not
+carry that run, and the parent refuses a response bound to another run. Requests require HTTPS, and automatic
 redirects stay within the original origin so credential headers do not cross
 origins. A caller can inspect a redirect with `redirect: "manual"`. For local
 synthetic tests only, `allowInsecureLoopback` permits HTTP to the literal

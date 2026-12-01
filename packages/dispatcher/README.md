@@ -1,5 +1,7 @@
 # @hobo/dispatcher
 
+SDK releases stage this package as `@hobo-labs/dispatcher`.
+
 The Dispatcher (ADR-0071): deterministic, credit/budget-aware selection across
 registered providers for placement (`match.Decided`), dispatch
 (`dispatch.Decided`), and traffic (`traffic-backend` category — consumed by the
@@ -23,6 +25,18 @@ stations routing control loop).
 - **`decideDispatchV2`** (schema `hobo.dispatcher/v2`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/pricing` quotes; v1
   `decideDispatch` continues to use credit ranking.
+- **`@hobo/dispatcher/domain` (`DispatchRouting`)** provides the EffectTS +
+  `@alchemy.run/domain` routing engine (`DispatchAccount` aggregate,
+  `DispatchAccountView`, `DispatchRoutingApi`, and `selectDispatchCandidate`)
+  with nominal category-scoped account IDs (`RunnerAccountId`,
+  `BuildMachineAccountId`, `TrafficBackendAccountId`), exact integer
+  micro-dollars (`NonNegativeMicros`), bounded `ActiveReservationHold` schemas,
+  discriminated tagged-union reservation states (`Pending`, `Running`,
+  `Confirmed`, `Released`, `Expired`) that omit releasable holds from terminal
+  states, and locale-independent UTF-16 code-unit tie-breaking. Static
+  enforcement eliminates five redundant TLA+/Z3 proof suites while keeping
+  `Domain.verify(DispatchRouting)`, executable `Story.make` BDD specs, and the
+  core `BudgetRouting` ceiling/overrun verification.
 
 ## Dispatcher v2
 
@@ -176,20 +190,82 @@ the remaining comparable candidates. JavaScript must enumerate object keys
 before counting them, which can allocate before these limits apply. The host
 must impose independent process memory and time limits for untrusted input.
 
-`executeRankedIacTargets` accepts that ranking and an execution callback for
-each ranked target. It passes the same request ID and that target's inventory,
-model and quote hashes to every callback, and tries
-the next target only after an explicit denial with no reservation. A replay,
-lost response, malformed receipt or uncertain reservation stops the route.
-The result lists every attempt and its budget disclosure. A contradictory
-denial stops routing. If a matching admission proves a reservation is held but
-the provider cannot return usable outputs, the result remains uncertain and
-reports that hold; it also reports a completed execution when the provider can
-establish one. Callbacks must use
-the request ID with the same durable budget authority so a retry cannot claim
-another target under a different reservation. They must pass the expected
-hashes into admission and check the resulting receipt before any provider
-effect; checking only after the callback returns is too late.
+`executeRankedIacTargets` accepts a tenant, shared route authority, ranking,
+and an execution callback for each ranked target. It supplies a one-use permit
+and the target's inventory, model and quote hashes to each callback. The
+adapter consumes that permit before admission and verifies the active attempt
+again before a provider effect. The next target is tried only after an explicit
+no-effect denial without a reservation is durably recorded. Denial errors must
+explicitly state `requiresReconciliation: false` and
+`executionOutcome: "not-started"`; an omitted or conflicting marker is
+uncertain. A replay, lost
+response, malformed receipt or uncertain reservation stops the route.
+The result lists each attempted target and its budget disclosure. A held
+reservation remains visible when provider outputs are unusable. All callbacks
+for one logical request must use the same route authority, even when they use
+different financial authorities. The host must also establish any shared
+provider-account or entitlement ownership required by its budget authorities.
+
+Priced and explicit unpriced execution snapshot caller data before the route
+claim. Denial evidence must
+be own data fields; accessors, proxies, and inherited or uninspectable
+reservation fields keep the result uncertain and stop fallback. A safely
+identified held reservation remains visible if outputs are uninspectable.
+
+Route callback values and direct-route plans must be plain bounded data, with
+at most 100,000 visited nodes, 4,000,000 UTF-16 code units, 4,096 array
+elements, and 1,048,576 code units in a single string. JavaScript resolves a
+callback's promise before the dispatcher can inspect its value, so a thenable
+or proxy can run code during promise assimilation. The host must treat callback
+execution as a trust boundary and provide its own isolation and time limits.
+Authorities and callbacks, including a method callback's original receiver,
+are host-owned capabilities. The host must keep their methods, backend identity,
+credentials and receiver state stable and exclusively fenced throughout a
+route; snapshotting data does not freeze those capabilities or their closures.
+Proxied callback and direct-route inventory hasher functions are rejected
+before a route is claimed.
+
+`runIacRoute` requires a host-issued operation identity and authorization. The
+identity is a SHA-256 digest of the tenant, deployment, resource, action, and a
+durable operation generation assigned by the orchestrator. All retries and
+targets for that generation share the same identity; new intent receives a new
+generation. The host independently authenticates the proof and binds it to the
+actual program and generation. A caller cannot authorize itself by selecting a
+new request or operation ID. The SQLite authority requires a trusted
+`verifyOperation` callback; it pins one current request to each authenticated
+operation and accepts a successor only after verified recovery grants it.
+
+`runIacRoute` records a single durable claim for the tenant and logical request
+before any target, admission policy, or provider is called. It records each
+selected target and inventory before execution, and records a definitive
+no-effect denial before another target can be tried. An existing running or
+uncertain claim stops the route; a finished claim cannot execute again. Use a
+new request ID only after an operator has reconciled any uncertain prior work.
+`inspect` exposes the bounded target/inventory history without claim secrets.
+The attempt permit is a capability: protect it as a credential and verify it
+with the same authority before admitting and starting a provider effect.
+The adapter must atomically consume each permit once before admission; an
+unknown consume acknowledgement cannot be retried. Before upgrading a host from
+an older route authority, stop and fence older executors: legacy permits are
+marked consumed on migration, but an older executable cannot enforce that rule.
+
+The host must authenticate the tenant, restrict access to authority mutation,
+and route *every* entry point for one request through the same durable CAS
+ledger. An independent ledger or an older database restore cannot enforce this
+invariant. `@hobo/dispatcher/sqlite` supplies a persistent, transactionally
+serialized implementation for processes sharing one local SQLite file. It
+rejects SQLite's in-memory URI modes because they cannot retain route claims.
+SQLite
+files on separate machines are independent ledgers; distributed deployments
+must provide a shared transactional implementation of `IacRouteAuthority`.
+Existing route rows created before operation identities must be individually
+bound by an authenticated claim for their original request; new routes for that
+tenant fail closed until every legacy row is bound. Malformed identity inputs
+and inconsistent lineage or active-attempt records fail closed. Transaction
+inputs are copied from own data properties before owner or scope checks, so
+accessors cannot redirect a checked write. Provider and billing
+authorities remain responsible for their own effects and financial holds. Reconciliation requires independent evidence that the old
+source cannot act again before authorizing a new request.
 
 `CreditAccount.reservedCost` holds pending monetary exposure in the account's
 declared currency, using the existing `budgetCap`/`listUnitCost` number units.
@@ -200,7 +276,33 @@ all-in total; it cannot lower the modelled exposure. A caller must supply the
 appropriate account and authoritative quote, including the unit price when it differs from the account list price: missing accounts retain the
 legacy unconstrained selection behavior and do not establish a budget guarantee.
 The combined selection-and-reservation helper uses the account price for both
-steps when present, falling back to the registry price.
+steps when present, falling back to the registry price. It selects the provider
+registration for the requested category, including that registration's dimension.
+When an all-in `estimatedCost` is supplied, selection excludes each provider
+whose budget cannot cover that estimate as well as its calculated cost. New
+decision replay inputs retain the estimate; older inputs without it keep their
+original selection behavior.
+
+New dispatcher tie-breaks use ECMAScript string code-unit order rather than the
+host locale, including equal-expiry credit consumption and v2 provider order.
+When a v1 decision compares distinct strings, its replay input records the
+ordering version. Unversioned historical inputs use the former local collation
+for compatibility and need the original locale to reproduce a tied result. A
+legacy reservation that replays to a different provider is quarantined by the
+history check and needs reconciliation. New pricing quotes also use stable
+ordering; explicitly replayed `pricing-rating/v1` quotes retain their original
+locale-sensitive behavior.
+
+An older helper could reserve a different category when a provider had multiple
+registrations, leaving the intended account without its hold or settlement. The
+helper now checks recorded replay inputs for pending, running, and confirmed
+reservations and returns `ledger-reconciliation-required` when it detects an
+inconsistent category, cost, or binding. It replays those records on each call,
+so the check adds work proportional to retained history. Before admitting work
+after upgrade, reconcile affected holds and provider usage against trusted
+records; the helper cannot reconstruct missing history or authenticate a
+plausible snapshot. Direct ledger calls and records without replay inputs do not
+receive this check, so quarantine them at the admission authority until reviewed.
 
 Pending reservations debit free allowance and rate headroom, occupy one
 concurrency slot, and hold paid exposure. `release` restores those quantities
@@ -227,6 +329,20 @@ Reservation IDs are unique. Identical pending reserve retries return the
 original commitment without another debit; changed payloads fail. Terminal or
 expired IDs cannot authorize new work. The dispatch-and-reserve helper persists
 its replay input in the reservation, so a retry retains the original winner.
+Imported reservations are checked before use: free and rate consumption cannot
+exceed the reservation's units, a reservation can hold at most one concurrency
+slot, and credit entries must be unique and fit the reserved units under the
+ledger's conservative rounding. These checks reject impossible restoration
+amounts; callers must still trust or reconstruct the history proving that the
+recorded quantities were actually deducted.
+
+Ledger sequence values must be nonnegative safe integers. A mutation that would
+exceed `Number.MAX_SAFE_INTEGER` throws before changing the ledger; expiry
+checks space for its time advance and every release before changing either.
+Existing idempotent replays and no-op expiry remain available. Exhaustion also
+stops settlement, so operators must migrate and reconcile the ledger to a wider
+sequence format before continuing; resetting the counter would invalidate its
+fencing guarantee.
 
 `freeHeadroom`, when present, is the aggregate cap; `credits` are its grant
 breakdown, not additional copies of the allowance. Without an aggregate the
@@ -244,7 +360,7 @@ See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for evidence and
 
 The [budget-policy routing skill](../../.agents/skills/verify-budget-policy-routing/SKILL.md) describes generated reservation histories, the bounded TLA+ model, and an exact-arithmetic proof of an abstract budget invariant. The legacy number contract is interpreted as decimal values; liabilities round upward and available balances downward when conversion back to numbers requires it. This protects the budget conservatively but can leave tiny residual holds or reject an edge-case request that is exactly affordable in decimal arithmetic. Provider overruns are recorded, and callers remain responsible for authoritative quotes and fencing.
 
-Run `bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It includes the hard-budget and overflow regression suites and checks weakened models for counterexamples. The skill also documents a separate scratch-mutation command for the overflow and estimate guards. The abstract proof does not establish that the TypeScript implementation refines it or model numeric overflow.
+Run `bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `test/dispatch-routing-domain.test.ts` (`Domain.verify(DispatchRouting)`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/dispatcher/domain` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
 
 ### Recovering a blocked IaC route
 

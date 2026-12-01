@@ -14,16 +14,44 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { gitEnvironment } from "../ci/local-attest.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
-import { isNodeTestFile } from "../lib/unit-test-selection.ts";
+import {
+	isNodeTestFile,
+	isNodeTestSource,
+} from "../lib/unit-test-selection.ts";
 import { selectRelevantChecks } from "../relevant-check-policy.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();
-/** `node --test` loads a file written for node:test; Vitest loads the rest. */
 const runnerFor = (file: string) =>
 	isNodeTestFile(join(root, file)) ? "node --test" : "vitest";
 
 describe("script test runners", () => {
+	it("classifies runtime imports without treating fixture strings or type imports as tests", () => {
+		for (const source of [
+			'import { test } from "node:test";',
+			'import "node:test";',
+			'const test = require("node:test");',
+			"const test = require(`node:test`);",
+			'const test = await import("node:test");',
+			'import test = require("node:test");',
+			'export { test } from "node:test";',
+		])
+			assert.equal(isNodeTestSource(source), true, source);
+		for (const source of [
+			"const fixture = 'import { test } from \"node:test\";';",
+			'// import { test } from "node:test";',
+			'const fixture = `from "node:test"`;',
+			'const pattern = /from "node:test"/;',
+			'import type { TestContext } from "node:test";',
+			'import type TestContext = require("node:test");',
+			'import { type TestContext } from "node:test";',
+			'export type { TestContext } from "node:test";',
+			'export { type TestContext } from "node:test";',
+			'import { test } from "vitest";',
+		])
+			assert.equal(isNodeTestSource(source), false, source);
+	});
+
 	it("runs and reports a node-only scripts shard without requiring Vitest", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-node-only-shard-"));
 		try {
@@ -144,15 +172,12 @@ test("fixture ${index}", async () => {
 		assert.ok(scriptTests.length > 0);
 		for (const file of scriptTests) {
 			if (runnerFor(file) === "node --test") continue;
-			// What is not a node:test file has to be one Vitest can run.
 			assert.match(
 				readFileSync(join(root, file), "utf8"),
 				/from "vitest"/u,
 				`${file} imports neither node:test nor vitest`,
 			);
 		}
-		// One command for the directory. A bare `node --test scripts/test/*`
-		// cannot load a Vitest-style file and fails once for each of them.
 		const scripts: { scripts: Record<string, string> } = JSON.parse(
 			readFileSync(join(root, "package.json"), "utf8"),
 		);
@@ -166,10 +191,6 @@ test("fixture ${index}", async () => {
 	});
 
 	it("runs each scripts test a workflow names under the runner test:scripts gives it", () => {
-		// Workflows name single files (`node --import tsx --test <file>`,
-		// `pnpm exec vitest run <files>`). Within a step, a scripts test that
-		// follows one of those two commands is run by it; one that follows
-		// neither is a path filter.
 		const invocations: string[] = [];
 		for (const workflow of globSync(".github/workflows/*.yml", { cwd: root })) {
 			const lines = readFileSync(join(root, workflow), "utf8").split("\n");
@@ -193,7 +214,6 @@ test("fixture ${index}", async () => {
 				}
 			}
 		}
-		// Both forms are in use; finding neither means the scan broke.
 		assert.ok(
 			invocations.some((entry) =>
 				entry.startsWith(".github/workflows/hobo-ci.yml"),
@@ -204,6 +224,37 @@ test("fixture ${index}", async () => {
 				entry.startsWith(".github/workflows/release-hobo.yml"),
 			),
 		);
+	});
+
+	it("selects agent-plugin:check when the portable plugin surface changes", () => {
+		const { checks } = selectRelevantChecks({
+			files: ["plugins/hobo/skills/hobo-deploy/SKILL.md"],
+			base: "origin/main",
+		});
+		assert.ok(
+			checks.some(
+				(check) =>
+					check.args[0] === "run" && check.args[1] === "agent-plugin:check",
+			),
+		);
+	});
+
+	it("rebuilds the agent-plugin bundle before checking it", () => {
+		const { checks } = selectRelevantChecks({
+			files: ["packages/hobo/src/bin/hobo-mcp.ts"],
+			base: "origin/main",
+		});
+		const bundleTest = checks.findIndex((check) =>
+			check.args.includes("test/agent-plugin-bundle.test.ts"),
+		);
+		const pluginCheck = checks.findIndex(
+			(check) =>
+				check.args[0] === "run" && check.args[1] === "agent-plugin:check",
+		);
+		assert.notEqual(bundleTest, -1);
+		assert.notEqual(pluginCheck, -1);
+		assert.ok(bundleTest < pluginCheck);
+		assert.equal(checks[pluginCheck]?.serial, true);
 	});
 
 	it("runs each scripts test the relevant-check policy selects under that runner too", () => {
@@ -239,5 +290,27 @@ test("fixture ${index}", async () => {
 			}
 		}
 		assert.ok(selected > 0);
+	});
+
+	it("runs a staged release-integration test under the config that includes it", () => {
+		const { checks } = selectRelevantChecks({
+			files: [
+				"packages/hobo/test/evals/ceremony-explorer.eval.test.ts",
+				"packages/hobo/test/json.test.ts",
+			],
+			base: "origin/main",
+			staged: true,
+			workspacePackageExists: () => true,
+			releaseIntegrationTestFiles: () => [
+				"test/evals/ceremony-explorer.eval.test.ts",
+			],
+		});
+		const direct = checks
+			.filter((check) => check.args.includes("vitest"))
+			.map((check) => check.args.join(" "));
+		assert.deepEqual(direct, [
+			"--filter @hobo/hobo exec vitest run test/json.test.ts",
+			"--filter @hobo/hobo exec vitest run --config vitest.release-integration.config.ts test/evals/ceremony-explorer.eval.test.ts",
+		]);
 	});
 });

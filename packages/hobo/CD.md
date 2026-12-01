@@ -1,9 +1,9 @@
 # HoBo CD from the `hobo` binary
 
 `hobo deploy`, `hobo incident status` and `hobo serve cd --port 8791` all run
-against one composition of `@hobo/cd` (`composeContinuousDelivery`). There is no second delivery lane and no fixture path except
-`--simulate`, which is labelled in every result (`data.simulated: true`, reason
-code `simulated` on every observation). None of them needs a Bindle in the
+against one composition of `@hobo/cd` (`composeContinuousDelivery`). The
+`--simulate` path labels its command results and observations (`data.simulated:
+true`, reason code `simulated`). None of them needs a Bindle in the
 working directory: they act on the Station's journal and its declared topology.
 
 ## Composition
@@ -20,7 +20,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/ci-gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
-| Credential locators | `env://NAME` resolved for one use, never stored | any `CredentialResolver` |
+| Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused | any `CredentialResolver` |
 
 Ports the host did not configure fail closed: RUNBOOK and SUITE hooks refuse,
 a Camp without Station cutover routing offers no traffic capability (a required
@@ -54,7 +54,7 @@ comma-separated list, the environment's first):
   (provider Yards `hobo-release-npm`, `hobo-release-oci`, `hobo-release-pages`;
   each Camp's physical id is `<yard>/<family>-<channel>` while `logicalId`
   keeps `hobo-release/<family>-<channel>` for pipelines and journal, see
-  [release channels](../../docs/design/release-channels.md#hobo-releases-through-hobo-cd)).
+  [release channels](#hobo-releases-through-hobo-cd)).
   [`test/release-provider-yards.test.ts`](../../test/release-provider-yards.test.ts)
   asserts each provider stays in its own Yard while logical Camp IDs stay stable.
 - a module or JSON file that exports `rails`: Station Rail declarations
@@ -78,10 +78,12 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 
 | Provider | Camp labels | Freight |
 |---|---|---|
-| all | `hobo.cd/credential-ref`: the one locator the resolver may use (`env://NAME`); nothing else is resolved for the Camp. Optional `hobo.cd/realize-mode`: `converge` (default) or `observe` (resolver `read` only, never a write) | |
+| all | `hobo.cd/credential-ref`: the one locator the resolver may use (`owner://NAME`, or `github-app://<owner>/<repo>` for GitHub); nothing else is resolved for the Camp. Optional `hobo.cd/realize-mode`: `converge` (default) or `observe` (resolver `read` only, never a write) | |
 | npm | `hobo.cd/npm.registry` (`npmjs`, `github-packages`, `https://` origin), `hobo.cd/npm.auth` (`token`, `oidc-trusted-publishing`, or `anonymous` for an observe-only Camp that resolves no credential), `hobo.cd/npm.provenance: required`, optional `hobo.cd/npm.dist-tag` | `PACKAGE` artifacts named `<package>@<version>`, optional `<name>.sigstore` bundle, label `hobo.cd/npm.dist-tag` |
 | oci-registry | `hobo.cd/oci.registry` (host), `hobo.cd/oci.auth-realm`, `hobo.cd/oci.username` (non-secret), optional `hobo.cd/oci.tags` | `OCI_IMAGE` artifacts with a `<host>/<repo>@<digest>` coordinate on that host (already there, or every blob in the artifact store: the realizer pushes them on a byte transport), label `hobo.cd/oci.tags`, optional `hobo.cd/oci.mount-from` (a repository on that host to cross-mount blobs from) |
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
+
+GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/ci/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
@@ -115,9 +117,9 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 
 | Group | Subcommands |
 |---|---|
-| Freight | `freight record`, `freight list`, `freight show`, `freight yank`, `freight approve` |
+| Freight | `freight record`, `freight list`, `freight show`, `freight timeline`, `freight yank`, `freight approve` |
 | Sources | `source define`, `source list`, `source poll` |
-| Pipelines | `pipeline apply`, `pipeline show`, `pipeline list` |
+| Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
 | Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
@@ -125,6 +127,15 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
+
+After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
+origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
+GitHub confirmation and resolves `github-app://<owner>/<repo>` and
+`owner://HOBO_CI_ACCOUNT_TOKEN` through it for that process only; `--relay` is
+taken off the arguments before the subcommand parses them. Long-lived provider
+entries (a Vercel or Hostinger token) are not handed out by the relay, so the
+steps that read them still need the owner's store session
+([CI.md](CI.md#reconnect-after-a-restart-hobo-login---relay)).
 
 Promotions and rollbacks derive a deterministic idempotency key from their
 inputs (override with `--idempotency-key`), so the same request twice is one
@@ -143,6 +154,7 @@ hobo deploy
 hobo deploy freight record --file freight-manifest.json
 hobo deploy freight list --bindle hobo-ci-relay --limit 20
 hobo deploy freight show hobo-ci-relay@1
+hobo deploy freight timeline hobo-ci-relay@1
 hobo deploy freight yank hobo-ci-relay@1 --reason cve-2026-0001
 hobo deploy freight approve hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --reason hotfix --ttl-ms 3600000
 hobo deploy source define --file packages/ci-vercel/deploy/delivery.ts
@@ -151,6 +163,7 @@ hobo deploy source poll hobo-ci-relay
 hobo deploy pipeline apply --file packages/ci-vercel/deploy/delivery.ts --yard packages/ci-vercel/deploy/yard.ts
 hobo deploy pipeline apply --file packages/ci-gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy pipeline show hobo-ci-relay
+hobo deploy pipeline graph hobo-ci-relay
 hobo deploy pipeline list
 hobo deploy window define --file change-window.json
 hobo deploy window list
@@ -299,6 +312,169 @@ process-local latch; any function instance sees the same record. With
 lease for the pass, with a lease TTL strictly greater than the pass
 deadline so the lease never expires mid-pass.
 
+The CLI listener binds to loopback only and permits unauthenticated operator
+reads; other local processes can read deployment records and event streams.
+A hosted Node service can use
+`openCdRuntime` from `@hobo/hobo/cd-runtime` and `startCdServer` from
+`@hobo/hobo/cd-serve`, with the same public HTTPS origin, a TLS certificate
+and key, and an operator authorizer that validates each caller's identity.
+The TLS and SVID signing keys must be distinct.
+Operator reads require that authorizer; the delivery feed verifies agent
+enrollment and proof of possession, and is unavailable while the service is
+unready. Public readiness exposes only its status. A simulated public runtime
+stays unready and never dispatches the agent feed; authenticated operator
+readiness reports the simulation. Loopback readiness labels simulated mode.
+Public runtime startup can use `openSigningKey(origin)` to reopen the elected
+private issuer, for example by calling `openCdIssuer` with the supplied origin
+and private candidate and journal authorities. Each call must return a fresh
+handle; the runtime owns it and closes it on shutdown or failed startup. A
+failed injected authority refuses startup without falling back to another key.
+If the handle later reports that it is unavailable, public readiness and the
+agent feed stay unavailable until it recovers.
+A host may call `prepareCdIssuer` during owner setup to elect a key; the
+built-in ceremony does not yet connect these authorities.
+Without an injected authority, public startup reads the pre-provisioned CD SVID
+RSA signing key from the owner's store through `readSecret`; it refuses to
+start if that key is missing or invalid. All replicas must read the same key.
+Replacing it invalidates outstanding SVIDs, so coordinate rotation and agent
+reactivation across the service. The key is never generated independently by a
+replica.
+This listener requires a continuously running process; the CD lifecycle command
+does not yet provide a production executor for it.
+
+## HoBo Releases Through HoBo CD
+
+HoBo's own release train (`.github/workflows/release-hobo.yml`) maps the
+release-candidate and GA classes onto `@hobo/cd` Camps, records every
+artifact as Freight with provenance, and lets the Camps' realizers publish
+([`hobo deploy`](#hobo-deploy)).
+
+The topology is delivery-as-code:
+[`release/hobo-release.delivery.ts`](../../release/hobo-release.delivery.ts)
+declares the Yard `hobo-release` with a candidate and a stable Camp per
+artifact family and one pipeline per family (`hobo-release-<family>`,
+`candidate` -> `stable`, all at once, one HTTP probe per node). Any CD command
+reads it with `--yard release/hobo-release.delivery.ts`; `hobo deploy pipeline
+apply --file release/hobo-release.delivery.ts` applies the pipelines.
+
+| Family | Camps | Provider (realizer) | Target and credential | What the realizer does |
+|---|---|---|---|---|
+| `oci` | `hobo-release/oci-candidate`, `oci-stable` | `@hobo/provider-oci-registry` | `ghcr.io`, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: pushes the image from the HoBo artifact store (config and layers uploaded, or mounted from the toolchain image's repository; the manifest PUT by digest with its exact bytes; then the release tag) and observes digest and tag; stable: re-observes |
+| `pages` | `hobo-release/pages-candidate`, `pages-stable` | `@hobo/provider-github` | this repository's `gh-pages` branch, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: uploads missing blobs, creates the tree (id computed before upload) and one commit `deploy: <sha>` on the observed head, moved by compare-and-swap; stable: re-observes the tree and its Pages build |
+| `npm` | `hobo-release/npm-candidate`, `npm-stable` | `@hobo/provider-npm` | `registry.npmjs.org`, npm trusted publishing through GitHub Actions OIDC (`github-actions://npm-oidc`), provenance required; stable reads anonymously (`none://npm-public-read`) | candidate: publishes each version with its Sigstore provenance bundle attached and the release dist-tag, and observes both; stable: re-observes without a credential |
+
+Candidate Camps converge; stable Camps declare `hobo.cd/realize-mode:
+observe`, so their realizer only calls the resolver's `read` (pull-only token
+scope) and never writes. The stable passes run in the tag and GitHub Release
+jobs, whose `GITHUB_TOKEN` has `contents: write` and no `packages`
+permission: they never ask GHCR for push scope, and a target that drifted
+after candidate blocks stable instead of being repaired there.
+
+The steps are the `hobo deploy` subcommands, run through the `hobo` package's
+own CD composition (`openCdRuntime` with the release topology, as `--yard`
+loads it). That package is built once per run, by the `release-hobo-cli` job
+(`turbo run build --filter=@hobo/hobo...`, `contents: read`, no release
+secret, no Turbo cache another run wrote), and only for a run that publishes
+or promotes (the main train releases, Pages is stale, a release tag, or a
+dispatch that pushes images). It runs on the GitHub-hosted `ubuntu-24.04`
+runner, like the npm job: the npm job runs this CLI while it holds the OIDC
+token whose provenance names a GitHub-hosted builder, so no self-hosted runner
+produces code that runs inside the signing job. It packs the `dist/` of every
+package in turbo's build closure with a manifest naming the commit it was
+built from (`scripts/ci/release-freight-cli.mts pack`), and its `digest`
+output is that archive's sha256. Every release job that runs `hobo deploy`
+(GHCR publish, npm publish, Pages, the tag and GitHub Release jobs) needs
+`release-hobo-cli` to succeed and restores the archive only when its sha256 is
+that digest and its revision is the commit the job checked out; anything else
+fails the job. Building the closure in each of them had run every one past the
+20-minute job limit. The npm job still builds and packs the tarballs it signs
+itself; only the CLI it promotes them with comes from the artifact. The
+pull request's offline realize proof is its own `release-realize` job, which
+restores the Turbo cache, builds `@hobo/hobo` and runs the realize test; the
+release PR gate requires it, so a cache miss on that build never runs the
+release contract's image builds past their limit.
+
+1. `freight record`: the manifest names each artifact by sha256 digest, the
+   release commit, the run id and the workflow as builder, and a declaration
+   (a Bindle with one resource on the family's product) under its canonical
+   hash. Tarballs, their Sigstore bundles and the Pages tree go into the HoBo
+   artifact store first. A built GHCR image is exported as an OCI image layout
+   (`docker save`, `exportReleaseOciLayout`); every blob goes into the store
+   and the root digest is recorded at its GHCR coordinate (`ecosystem:
+   store`). A release tag already on GHCR for this build is reused and
+   verified at the registry instead. A refusal stops the job.
+2. `pipeline apply --file release/hobo-release.delivery.ts`.
+3. `promote <freight> --camp hobo-release/<family>-candidate --pipeline
+   hobo-release-<family> --node candidate`, then in the tag jobs (or the Pages
+   job) the same into `<family>-stable` with `--source-camp`. Each promotion
+   is driven the way `hobo serve cd` ticks it (promotions, one conductor pass
+   of the Camp, rollouts, verification) until it is PROMOTED or the realizer
+   reports BLOCKED. The journal (`HOBO_RELEASE_CD_HOME`) travels between jobs
+   as the `hobo-release-freight-<family>` artifact, so `@hobo/cd` enforces the
+   candidate -> stable lineage itself.
+
+The verdict is `qualified` (PROMOTED: the realizer converged by its own
+observation and the node's probe passed) or `blocked`. Every realizer
+refusal blocks, including `npm-provenance-bundle-missing` (a tarball whose
+Sigstore bundle the Freight does not carry), `npm-oidc-scoped-unsupported`,
+a generic `RESOLVER_PRODUCT_UNSUPPORTED` and `catalog-binding-invalid` (a
+missing or invalid Camp label, or a package artifact not named
+`<package>@<version>`), and so does not finishing. There is no fallback
+publisher: no `npm publish`, no `docker push`.
+
+How each family publishes:
+
+- **npm.** `scripts/ci/publish-npm-sdk.mts` signs each staged tarball's
+  provenance keyless in the `release-npm` job (`@hobo/cd/provenance`
+  `signNpmProvenance`: npm's GitHub Actions in-toto statement with the
+  tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
+  identity, a Rekor entry). The bundle is recorded next to its tarball as
+  `<package>@<version>.sigstore`; the realizer binds it to the tarball's
+  sha512 and attaches it to the publish, and npmjs verifies it. Auth is the
+  hobodev token: npm's OIDC exchange routes only for the `%2f`-escaped scope,
+  which the transport guard refuses, so a scoped name cannot use trusted
+  publishing through the realizer. The bundle is not a Freight
+  `ProvenanceRef`: a pushed manifest's provenance is unverified by design,
+  and the trust gate refuses unverified provenance.
+- **OCI.** `scripts/ci/push-release-ghcr-images.mts` builds the image,
+  exports it as an OCI layout and records it; the realizer runs on a byte
+  transport (`ociLatin1Transport`: binary bodies bypass the UTF-8 host
+  transport) and pushes config and layers (monolithic up to 32 MiB, `CATALOG_OCI_CHUNK_BYTES`, chunked
+  past it), the manifest by digest with its exact bytes, then the tag. A
+  cross-repository mount from the toolchain image's repository is tried
+  first; a mount GHCR or the token declines is uploaded. The digest recorded
+  as Freight is the digest GHCR serves: the registry recomputes it from the
+  bytes the realizer PUT, and the realizer refuses anything it does not
+  observe there.
+
+Remaining gaps and limits:
+
+- **Not yet run live.** Both publishers are proven offline against the
+  providers' recorded registry worlds (`scripts/test/release-freight-realize.test.ts`);
+  the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
+  hobodev `NPM_TOKEN`. The export refuses a Docker daemon older than 25
+  (`dockerOciSaveSupport`: older `docker save` writes no OCI layout). On a
+  runner without the containerd image store, `docker save` writes
+  uncompressed layers, so the pushed image is larger and its layers are not
+  mountable from the toolchain repository; the export warns, and the image
+  is still correct by digest.
+- **Pages history.** The Pages realizer commits on the observed head instead
+  of force-pushing an orphan commit, so `gh-pages` keeps one commit per
+  deploy. Blobs are shared by content, so each commit adds only the files
+  that changed (hashed `_astro/` bundles, regenerated pages), but the branch
+  and a full clone of it grow without bound. Nothing prunes it yet; resetting
+  the branch to a single orphan commit is a manual operation (the next deploy
+  commits on whatever head it observes).
+- **Pages upload rate.** Each new blob is one `POST /git/blobs`, which counts
+  against GitHub's secondary limit on content creation (80 per minute, 500 per
+  hour). The catalog realizer looks each blob up first (`GET`, outside that
+  limit) and remembers the blobs GitHub acknowledged across passes, so a
+  repeat pass or a re-run uploads only what GitHub does not hold yet. A deploy
+  that changes more than about 75 files at once (a full rebuild of the about
+  290-file site) can still hit the limit: that pass blocks with the
+  provider's rate-limit refusal and fails the release, and re-running the job
+  continues from the blobs already uploaded.
+
 ## Runbook
 
 - **`Unknown option` (`HOBO_CLI_USAGE`)**: the flag is not one the subcommand
@@ -310,6 +486,9 @@ deadline so the lease never expires mid-pass.
   `--simulate` for a labelled dry run. `/readyz` lists the refusal.
 - **`compose-store-multinode`**: more than one replica on SQLite. Set
   `HOBO_CD_POSTGRES_URL`.
+- **`compose-artifacts-invalid`**: multiple replicas require a shared
+  S3-compatible artifact store; configure its endpoint, bucket, region, and
+  credential reference.
 - **`cd-store-unavailable`**: the journal could not be opened. For SQLite check
   that `$HOBO_HOME` is writable; for Postgres check reachability and version.
 - **`cd-kube-fleet-invalid`**: fix the `HOBO_CD_KUBE_FLEET` file (exactly one of

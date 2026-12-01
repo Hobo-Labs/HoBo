@@ -1,4 +1,7 @@
-import { continuityFleetPlan, continuityShortfalls } from "@hobo/backend-fleet";
+import {
+	continuityFleetPlan,
+	continuityShortfalls,
+} from "@hobo/backend-routing";
 import { continuityPolicies, continuityViolations } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +20,6 @@ describe("HoBo CD continuity", () => {
 		const plan = continuityFleetPlan(cdJournalContinuity());
 		expect(plan.copy).toBe("snapshot");
 		expect(plan.fleet.rpoMs).toBe(5 * 60_000);
-		// CD's tick runs every minute, inside the 150 s copy cadence.
 		expect(
 			continuityShortfalls(plan, {
 				standbys: 2,

@@ -1,4 +1,3 @@
-// WP6 Accept bullets and §10 rows for the promotion saga.
 import { describe, expect, it } from "vitest";
 import {
 	ChangeKind,
@@ -59,6 +58,51 @@ describe("promotion saga (WP6)", () => {
 		if (!reused.ok)
 			expect(reused.reasons[0]?.code).toBe(PROMOTION_REASON.idempotencyReused);
 	});
+	it("advances a driver-only promotion only through its owning tick", async () => {
+		const h = harness();
+		h.freight.add("f1");
+		h.freight.add("f2");
+		const request = (freightId: string, key: string) => ({
+			freightId: fid(freightId),
+			targets: [camp("dev-1")],
+			idempotencyKey: key,
+			driverOnly: true,
+		});
+		const first = await h.service.promote(request("f1", "first"), h.ctx());
+		const second = await h.service.promote(request("f2", "second"), h.ctx());
+		expect(first.ok && second.ok).toBe(true);
+		if (!first.ok || !second.ok) return;
+		expect(first.value.state).not.toBe(PromotionState.PROMOTED);
+		expect(second.value.state).not.toBe(PromotionState.PROMOTED);
+		const ordinary = await h.service.promote(
+			{ ...request("f2", "second"), driverOnly: false },
+			h.ctx(),
+		);
+		expect(ordinary.ok).toBe(false);
+		if (!ordinary.ok)
+			expect(ordinary.reasons[0]?.code).toBe(
+				PROMOTION_REASON.idempotencyReused,
+			);
+		const other = h.restart();
+		await other.tick(h.ctx());
+		expect(await other.get(second.value.promotionId)).toEqual(second.value);
+		await other.tick(h.ctx(), {
+			promotionId: second.value.promotionId,
+			allowDriverOnly: false,
+		});
+		expect(await other.get(second.value.promotionId)).toEqual(second.value);
+		await other.tick(h.ctx(), {
+			promotionId: second.value.promotionId,
+			allowDriverOnly: true,
+		});
+		expect((await other.get(second.value.promotionId))?.state).toBe(
+			PromotionState.PROMOTED,
+		);
+		expect((await other.get(first.value.promotionId))?.state).not.toBe(
+			PromotionState.PROMOTED,
+		);
+	});
+
 	it("I1 across two providers: the same Freight reaches both Camps unrebuilt and the infrastructure diff is shown", async () => {
 		const h = harness();
 		withPipeline(h);
@@ -85,14 +129,12 @@ describe("promotion saga (WP6)", () => {
 		const b = await h.desired.current(camp("prod-2"));
 		expect(a?.freightId).toBe("f1");
 		expect(b?.freightId).toBe("f1");
-		// Same Freight, same declaration (plan objective carries it here), different providers.
 		if (!a || !b) throw new Error("expected both Camps to hold a Set");
 		const ra = await h.desired.resolved(a);
 		const rb = await h.desired.resolved(b);
 		expect(ra.plan.objective).toBe(rb.plan.objective);
 		expect(ra.matches.map((m) => m.providerId)).toEqual(["alpha", "alpha"]);
 		expect(rb.matches.map((m) => m.providerId)).toEqual(["beta", "beta"]);
-		// prod-1 matches staging-1 exactly (no infra diff); prod-2 differs in provider.
 		const deltas = [...h.desired.deltas.values()].map((d) => d.delta);
 		const d1 = deltas.find((d) => d.campId === "prod-1");
 		const d2 = deltas.find((d) => d.campId === "prod-2");
@@ -123,7 +165,6 @@ describe("promotion saga (WP6)", () => {
 		const delta = [...h.desired.deltas.values()][0]?.delta;
 		const after = resolvedFor("dev-1", "alpha", "f2");
 		expect(delta?.baseSetId).toBe(base.setId);
-		// Only `web` carries the Freight's image; `db` is unchanged and absent from the diff.
 		expect(
 			delta?.changes.map((c) => ({
 				resource: c.resource,
@@ -184,6 +225,29 @@ describe("promotion saga (WP6)", () => {
 			expect(reused.reasons[0]?.code).toBe(PROMOTION_REASON.idempotencyReused);
 	});
 
+	it("persists request mode and rejects reusing a key with a different mode", async () => {
+		const h = harness();
+		h.freight.add("f1");
+		const input = {
+			freightId: fid("f1"),
+			targets: [camp("dev-1")],
+			idempotencyKey: "mode-key",
+			requestMode: "automatic" as const,
+		};
+		expect((await h.service.promote(input, h.ctx())).ok).toBe(true);
+		expect(
+			h.store.events(CD_EVENTS.EnvPromoteRequested)[0]?.meta
+				?.promotionRequestMode,
+		).toBe("automatic");
+		expect((await h.restart().promote(input, h.ctx())).ok).toBe(true);
+		const reused = await h
+			.restart()
+			.promote({ ...input, requestMode: "manual" }, h.ctx());
+		expect(reused.ok).toBe(false);
+		if (!reused.ok)
+			expect(reused.reasons[0]?.code).toBe(PROMOTION_REASON.idempotencyReused);
+	});
+
 	it("unqualified Freight is refused at prod (§10: lineage)", async () => {
 		const h = harness();
 		withPipeline(h);
@@ -204,14 +268,12 @@ describe("promotion saga (WP6)", () => {
 			expect(result.reasons[0]?.remediation).toMatch(/hotfix approval/);
 		}
 		expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(0);
-		// Promoting without naming the pipeline does not bypass lineage.
 		const bypass = await h.service.promote(
 			{ freightId: fid("f1"), targets: [camp("prod-1")], idempotencyKey: "k2" },
 			h.ctx(),
 		);
 		expect(bypass.ok).toBe(false);
 		if (!bypass.ok) expect(bypass.reasons[0]?.code).toBe(LINEAGE_UNSATISFIED);
-		// An unexpired hotfix approval for the target covers it.
 		h.freight.approveFor("f1", "prod-1", h.clock.now() + HOUR);
 		const hotfix = await h.service.promote(
 			{
@@ -371,7 +433,6 @@ describe("promotion saga (WP6)", () => {
 			]),
 		);
 		expect(h.store.events("saga.Compensated")).toHaveLength(1);
-		// The rollback Deltas went through the same gate (I7).
 		expect(h.gate.calls.filter((c) => c.intent === "rollback")).toHaveLength(2);
 	});
 
@@ -411,7 +472,6 @@ describe("promotion saga (WP6)", () => {
 		expect(proposed.value.state).toBe(PromotionState.AWAITING_APPROVAL);
 		expect(h.desired.applied).toHaveLength(0);
 		expect([...h.desired.deltas.values()][0]?.delta.proposal).toBe(true);
-		// The agent cannot approve its own proposal.
 		const self = await h.service.approve(
 			pid(proposed.value.promotionId),
 			h.ctx(AGENT),
@@ -512,7 +572,6 @@ describe("promotion saga (WP6)", () => {
 			if (bypass.ok) throw new Error("expected lineage refusal");
 			expect(bypass.reasons[0]?.code).toBe(LINEAGE_UNSATISFIED);
 			expect(bypass.reasons[0]?.message).toMatch(/prod-eu-1 \(fleet\/prod\)/);
-			// A Camp outside every node stays ungoverned.
 			const free = await h.service.promote(
 				{
 					freightId: fid("f1"),

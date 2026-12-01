@@ -6,11 +6,18 @@ package hobo.cd.v1;
 
 // ── Shared ──────────────────────────────────────────────────────────────────
 
+message ReasonStructuredDetail {
+  string credential_ref = 1;
+  string requested_scope = 2;
+  string detail_kind = 3;
+}
+
 message ReasonRecord {
   string code = 1;
   string message = 2;
   string remediation = 3;
   string subject = 4;
+  ReasonStructuredDetail structured = 5;
 }
 
 message SelectorRecord {
@@ -656,6 +663,12 @@ message HookRecord {
   string ref = 3;
 }
 
+message FreightOriginSlotRecord {
+  string name = 1;
+  repeated string from_sources = 2;
+  AutoPromotion auto_promotion = 3;
+}
+
 message PipelineNodeRecord {
   string name = 1;
   repeated string camp_ids = 2;
@@ -679,6 +692,7 @@ message PipelineNodeRecord {
   FailoverPolicyRecord failover = 19;
   // RAIL pipelines only (D24).
   PolicyMode policy_mode = 20;
+  repeated FreightOriginSlotRecord origin_slots = 21;
 }
 
 message PipelineRecord {

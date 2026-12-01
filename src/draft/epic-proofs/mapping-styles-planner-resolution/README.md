@@ -57,3 +57,16 @@ Independent POC promoting resolution fixtures from `control-plane-planner-matchi
 ## Cascade reconciliation (83d9b5c92)
 
 The `topology-objects-contract` technical proof refresh is absorbed without changing mapping-style resolution evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `camp-mapping-sugar-compiler`, `capability-negotiation-contract`, `control-plane-event-schema-contract`, `provider-options-pattern-contract`, `resource-definition-driver-contract`, `topology-objects-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/technical-proofs/camp-mapping-sugar-compiler` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/capability-negotiation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/control-plane-event-schema-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/provider-options-pattern-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/resource-definition-driver-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/topology-objects-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |

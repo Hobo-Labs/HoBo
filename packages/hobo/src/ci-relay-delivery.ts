@@ -4,18 +4,14 @@
 // `hobo ci deploy` is a thin front over this module: the relay build is
 // recorded as Freight, promoted through the relay's pipeline (preview, then
 // production, which takes only Freight preview qualified) and the CD gate,
-// and realized by a conductor reconciler whose realizer is the Vercel git
-// deployment of the commit the Freight pins. Verification is the pipeline
-// node's HTTP probes of `/healthz` and `/readyz`, failing closed on no data;
-// PASS is the only qualification.
+
 //
 // What the Freight holds: the relay Bindle (`hobo-ci-relay`), the canonical
 // declaration stored under its own hash, and a source pin (repository, ref,
 // commit) stored in the CD artifact store, so two commits are two Freight and
 // production deploys exactly the commit preview qualified. Provenance: the CI
 // run that recorded it (`GITHUB_RUN_ID`, `GITHUB_WORKFLOW_REF`) when present;
-// no signed attestation is recorded (Vercel builds from git, so there is no
-// built artifact to attest yet).
+
 //
 // The records it applies are delivery-as-code beside the relay's Yard
 // (`packages/ci-vercel/deploy/delivery.ts`); `hobo deploy pipeline apply
@@ -24,7 +20,7 @@
 // Matching: no provider package resolves the relay's queues, schedule, cache
 // or config service yet (yard.ts says so). The planner registry here is the
 // relay Yard's own declared catalog: a provider `yard:<name>` advertising the
-// ports the Yard's binding rows cover, realized only by the relay's git
+
 // deployment (`vercel.json` declares the queues and the schedule; the
 // Marketplace attaches the cache). A Yard on any other provider is refused
 // before this module runs.
@@ -42,6 +38,7 @@
 // (`canonicalManifestHash`, the digest the Freight names) and the relay's
 // Yard-declared registry.
 
+import { randomUUID } from "node:crypto";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
 	canonicalManifestHash,
@@ -57,7 +54,9 @@ import {
 	FreightManifestRecordSchema,
 	FreightOrigin,
 	type FreightRecord,
-	type PromotionId,
+	HookKind,
+	HookPoint,
+	HookRecordSchema,
 	type PromotionRecord,
 	PromotionRecordSchema,
 	PromotionState,
@@ -82,7 +81,14 @@ import {
 	defaultCdFactories,
 	HOBO_CI_COMPONENTS,
 	parseCdComposeConfig,
+	unconfiguredSuites,
 } from "@hobo/cd/compose";
+import {
+	createHookRunner,
+	createPromotionService,
+	promotionIdFor,
+} from "@hobo/cd/promotion";
+import { createInProcessTransport } from "@hobo/cd/reconcile";
 import {
 	createRegistryFromProviders,
 	type RegistrableProvider,
@@ -107,23 +113,19 @@ import {
 	parseJsonObject,
 } from "./json.js";
 
-// public-contract: the relay's delivery-as-code file, relative to its project.
 export const RELAY_DELIVERY_FILE = "deploy/delivery.ts";
 
-// public-contract: the artifact names of the relay's Freight.
 export const RELAY_FREIGHT_ARTIFACTS = Object.freeze({
 	declaration: "declaration",
 	source: "relay/source",
 } as const);
 
-// public-contract: media type of the relay's source pin artifact.
 export const RELAY_SOURCE_MEDIA_TYPE =
 	"application/vnd.hobo.relay-source+json" as const;
 
 const DECLARATION_MEDIA_TYPE = "application/vnd.hobo.bindle+json";
 const FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1";
 
-// public-contract: typed refusals of the relay's delivery, beside CD's own
 // reason codes (which travel in `reasons`).
 export const RELAY_DELIVERY_REFUSAL = Object.freeze({
 	unavailable: "HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE",
@@ -175,7 +177,6 @@ export type RelayRealizationFailure = Readonly<{
 
 /** The Vercel side of the realizer, supplied by `ci-relay-deploy.ts`. */
 export interface RelayRealization {
-	/** Create the git deployment of the pinned commit; the provider's outputs. */
 	deploy(
 		source: RelaySourcePin,
 		context: Readonly<{ freightId: string }>,
@@ -213,7 +214,6 @@ export type RelayDeliveryInput = Readonly<{
 	records?: DeliveryModule;
 	now?: () => number;
 	sleep?: (ms: number) => Promise<void>;
-	/** How long to drive the promotion before reporting it incomplete. */
 	limitMs?: number;
 	/** How often to drive it. */
 	intervalMs?: number;
@@ -225,6 +225,12 @@ export type RelayDeliveryInput = Readonly<{
 	 * deployment; the promotion stays in flight in the journal.
 	 */
 	wait?: boolean;
+	finalizePromotion?: (
+		delivery: Readonly<{
+			report: RelayDeliveryReport;
+			handover: Readonly<Record<string, string>>;
+		}>,
+	) => Promise<RelayRealizationFailure | undefined>;
 	emitProgress?: (message: string) => void;
 }>;
 
@@ -259,6 +265,7 @@ export type RelayDeliveryOutcome =
 const DEFAULT_LIMIT_MS = 20 * 60_000;
 const DEFAULT_INTERVAL_MS = 10_000;
 const DEFAULT_FEED_WAIT_MS = 5_000;
+const RELAY_FINALIZATION_SUITE = "relay:finalize-promotion";
 
 const DISCARDING_TELEMETRY: TelemetrySink = Object.freeze({
 	spans: async () => {},
@@ -293,11 +300,6 @@ function describeReasons(reasons: readonly ReasonRecord[]): string {
 		.join("; ");
 }
 
-/**
- * The relay Yard's declared catalog as a planner provider: the ports its
- * binding rows cover, in its regions, and nothing else. Realized only by the
- * relay's git deployment.
- */
 export function relayYardRegistryProvider(
 	yard: Yard,
 	joinedSecretProjection = false,
@@ -377,7 +379,7 @@ export function relayYardRegistryProvider(
 						productIds,
 						realizedBy: joinedSecretProjection
 							? "declared joined Yard secret projection"
-							: "relay git deployment",
+							: "relay source deployment",
 					})),
 				},
 				cost: { facts: [] },
@@ -492,10 +494,6 @@ type Realized =
 	  }>
 	| Readonly<{ kind: "failed"; failure: RelayRealizationFailure }>;
 
-/**
- * The conductor realizer: the Vercel git deployment of the commit the desired
- * Set's Freight pins. Converged only once Vercel reports the deployment READY.
- */
 export function relayRealizer(
 	input: Readonly<{
 		realization: RelayRealization;
@@ -568,6 +566,10 @@ export function relayRealizer(
 				return observation({
 					...base,
 					status: ReconcileStatus.BLOCKED,
+					handover: {
+						...done.outputs,
+						readRefusalStatus: String(error.status),
+					},
 					reasons: [
 						reason(
 							RELAY_DELIVERY_REFUSAL.verificationFailed,
@@ -794,10 +796,120 @@ async function deliverWith(
 		...joined.map((yard) => relayYardRegistryProvider(yard, true)),
 	]);
 	let realizer: ReturnType<typeof relayRealizer> | undefined;
-	const suites = input.suites;
+	const finalizePromotion = input.finalizePromotion;
+	let finalizedSetId: string | undefined;
+	let finalizationFailure: RelayRealizationFailure | undefined;
+	let suiteFallback: VerifyPort = unconfiguredSuites();
+	const handoverFor = async (set: SetRecord | undefined, camp: CampId) => {
+		if (!set) return {};
+		const observed = await cd.desired.status(camp);
+		if (observed?.setId === set.setId) return observed.handover;
+		return realizer?.deployed(set.setId) ?? {};
+	};
+	const suites: VerifyPort = {
+		async run(request, ctx) {
+			if (request.suite !== RELAY_FINALIZATION_SUITE)
+				return (input.suites ?? suiteFallback).run(request, ctx);
+			if (finalizePromotion === undefined)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							RELAY_DELIVERY_REFUSAL.unavailable,
+							"The relay finalization suite has no finalizer configured",
+							"Run staged production through hobo ci deploy with its finalizer.",
+						),
+					],
+				};
+			if (request.campId !== campId || request.freightId !== freight.freightId)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							RELAY_DELIVERY_REFUSAL.unavailable,
+							"The relay finalization suite ran for another promotion",
+							"Run the finalizer for the Freight and Camp being delivered.",
+						),
+					],
+				};
+			const set = await cd.desired.current(request.campId);
+			if (set?.freightId !== request.freightId)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							RELAY_DELIVERY_REFUSAL.promotionRefused,
+							`Camp ${request.campId}'s desired Set ${set?.setId ?? "(none)"} carries Freight ${set?.freightId ?? "(none)"}, not ${request.freightId}: the finalizer never runs for another promotion's candidate`,
+							"Re-run hobo ci deploy for the Freight being delivered; its own promotion drives the finalizer.",
+						),
+					],
+				};
+			const failure = await finalizePromotion({
+				report: report(promotion, set),
+				handover: await handoverFor(set, request.campId),
+			});
+			if (failure === undefined) {
+				finalizedSetId = set.setId;
+				finalizationFailure = undefined;
+				return { ok: true, value: { finalized: true } };
+			}
+			finalizedSetId = undefined;
+			finalizationFailure = failure;
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						failure.code,
+						failure.message,
+						"Inspect the finalization failure before retrying delivery.",
+					),
+				],
+			};
+		},
+	};
 	const cd = composeContinuousDelivery({
 		base: { store, tenant: config.tenant, now },
-		factories: defaultCdFactories,
+		factories: {
+			...defaultCdFactories,
+			createPromotionService(deps) {
+				const runner = createHookRunner(deps);
+				return createPromotionService({
+					...deps,
+					hooks: {
+						async run(request, ctx) {
+							if (request.point !== HookPoint.AFTER_QUALIFIED)
+								return runner.run(request, ctx);
+							const hooks = request.hooks.filter(
+								(hook) => hook.ref !== RELAY_FINALIZATION_SUITE,
+							);
+							if (
+								finalizePromotion === undefined ||
+								request.subject.pipeline !== pipeline ||
+								request.subject.node !== node ||
+								request.subject.promotionId !== promotionId ||
+								request.subject.campId !== campId ||
+								request.subject.freightId !== freight.freightId
+							)
+								return runner.run({ ...request, hooks }, ctx);
+							return runner.run(
+								{
+									...request,
+									hooks: [
+										...hooks,
+										create(HookRecordSchema, {
+											kind: HookKind.SUITE,
+											point: HookPoint.AFTER_QUALIFIED,
+											ref: RELAY_FINALIZATION_SUITE,
+										}),
+									],
+								},
+								ctx,
+							);
+						},
+					},
+				});
+			},
+		},
 		adapters: {
 			...defaultCdAdapters({
 				store,
@@ -842,7 +954,9 @@ async function deliverWith(
 					subject: async () => ({ classifications: [], residency: [] }),
 				},
 			}),
-			...(suites !== undefined ? { suites: () => suites } : undefined),
+			...(input.suites !== undefined || finalizePromotion !== undefined
+				? { suites: () => suites }
+				: undefined),
 		},
 		http,
 		credentials,
@@ -872,6 +986,7 @@ async function deliverWith(
 			? { telemetryEndpoint: config.telemetryEndpoint }
 			: { telemetry: DISCARDING_TELEMETRY }),
 	});
+	suiteFallback = unconfiguredSuites({ telemetry: cd.sink });
 	const ctx: CdContext = {
 		tenant: config.tenant,
 		principal: cdPrincipal(input.env),
@@ -896,6 +1011,28 @@ async function deliverWith(
 			};
 		records = loaded.value;
 	}
+	records = {
+		...records,
+		pipelines: records.pipelines.map((pipelineRecord) => ({
+			...pipelineRecord,
+			nodes: pipelineRecord.nodes.map((pipelineNode) => ({
+				...pipelineNode,
+				hooks: pipelineNode.hooks.filter(
+					(hook) => hook.ref !== RELAY_FINALIZATION_SUITE,
+				),
+			})),
+		})),
+	};
+	const finalizationTargets = records.pipelines
+		.filter((pipelineRecord) => pipelineRecord.name === pipeline)
+		.flatMap((pipelineRecord) => pipelineRecord.nodes)
+		.filter((pipelineNode) => pipelineNode.name === node).length;
+	if (finalizePromotion !== undefined && finalizationTargets !== 1)
+		return {
+			ok: false,
+			code: RELAY_DELIVERY_REFUSAL.recordsInvalid,
+			message: `The relay finalizer needs exactly one ${pipeline}/${node} pipeline node; found ${finalizationTargets}.`,
+		};
 	const refusedRecords = await applyRecords(cd, records, ctx);
 	if (refusedRecords.length > 0)
 		return {
@@ -961,12 +1098,14 @@ async function deliverWith(
 	}
 
 	const idempotencyKey = `relay:${freight.freightId}:${campId}`;
+	const promotionId = promotionIdFor(config.tenant, idempotencyKey);
 	const requested = await cd.promotions.promote(
 		{
 			// SAFETY: the ledger's own id.
 			freightId: freight.freightId as FreightId,
 			targets: [campId],
 			idempotencyKey,
+			driverOnly: finalizePromotion !== undefined,
 			pipeline,
 			node,
 			...(node === "production" ? { sourceCampId: previewCampId } : undefined),
@@ -980,15 +1119,24 @@ async function deliverWith(
 			message: `CD refused to promote ${freight.alias} to ${campId}: ${describeReasons(requested.reasons)}`,
 			report: { ...report(), reasons: reasonsOf(requested.reasons) },
 		};
-	// SAFETY: the promotion service's own id.
-	const promotionId = requested.value.promotionId as PromotionId;
 	emit(`promotion ${promotionId} of ${freight.alias} to ${campId}`);
 
+	const holderId = `hobo-ci-deploy:${process.pid}:${randomUUID()}`;
 	const conductor = conductorFor(cd, {
 		campIds: [campId],
-		holderId: `hobo-ci-deploy:${process.pid}`,
+		holderId,
+		transport: createInProcessTransport({
+			store,
+			tenant: config.tenant,
+			now,
+			desired: cd.desired,
+			posture: cd.posture,
+			topology,
+			feedTimeoutMs: input.feedWaitMs ?? DEFAULT_FEED_WAIT_MS,
+		}),
 	});
-	const limitMs = input.limitMs ?? DEFAULT_LIMIT_MS;
+	const limitMs =
+		input.limitMs === undefined ? DEFAULT_LIMIT_MS : Math.max(0, input.limitMs);
 	const intervalMs = input.intervalMs ?? DEFAULT_INTERVAL_MS;
 	const until = now() + limitMs;
 	// A clock that does not move still ends: at most one pass per interval of the limit.
@@ -996,29 +1144,117 @@ async function deliverWith(
 	let promotion: PromotionRecord | undefined = requested.value;
 	let last: ReconcileObservationRecord | undefined;
 	let lastState: PromotionState | undefined;
+	const realizationRefusal = (
+		current: PromotionRecord | undefined,
+		set: SetRecord,
+	): RelayDeliveryOutcome | undefined => {
+		const failure = realizer?.failure(set.setId);
+		if (failure === undefined) return undefined;
+		const delivery = report(current, set);
+		return {
+			ok: false,
+			code: failure.code,
+			message: failure.message,
+			realization: failure,
+			report:
+				finalizationFailure !== undefined ||
+				failure.code === RELAY_DELIVERY_REFUSAL.promotionRefused
+					? { ...delivery, state: "FAILED" }
+					: delivery,
+		};
+	};
+	const terminalOutcome = async (
+		terminal: PromotionRecord,
+		set: SetRecord | undefined,
+		handover: Readonly<Record<string, string>>,
+	): Promise<RelayDeliveryOutcome> => {
+		if (finalizationFailure !== undefined)
+			return {
+				ok: false,
+				code: finalizationFailure.code,
+				message: finalizationFailure.message,
+				realization: finalizationFailure,
+				report: { ...report(terminal, set), state: "FAILED" },
+				handover,
+			};
+		if (terminal.state === PromotionState.PROMOTED) {
+			if (
+				finalizePromotion !== undefined &&
+				(set === undefined || finalizedSetId !== set.setId)
+			) {
+				if (set === undefined)
+					return {
+						ok: false,
+						code: RELAY_DELIVERY_REFUSAL.promotionRefused,
+						message: `The promotion of ${freight.alias} to ${campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.`,
+						report: report(terminal, set),
+						handover,
+					};
+				if (set.freightId !== freight.freightId)
+					return {
+						ok: false,
+						code: RELAY_DELIVERY_REFUSAL.promotionRefused,
+						message: `The promotion of ${freight.alias} to ${campId} ended ${PromotionState[terminal.state]}, but the Camp's desired Set ${set.setId} carries Freight ${set.freightId}, not ${freight.freightId}: the finalizer never runs for another promotion's candidate.`,
+						report: report(terminal, set),
+						handover,
+					};
+				const failure = await finalizePromotion({
+					report: report(terminal, set),
+					handover,
+				});
+				if (failure !== undefined)
+					return {
+						ok: false,
+						code: failure.code,
+						message: failure.message,
+						realization: failure,
+						report: report(terminal, set),
+						handover,
+					};
+				finalizedSetId = set.setId;
+			}
+			return { ok: true, report: report(terminal, set), handover };
+		}
+		const verificationFailed = terminal.reasons.some((entry) =>
+			entry.code.toLowerCase().includes("verification"),
+		);
+		return {
+			ok: false,
+			code: verificationFailed
+				? RELAY_DELIVERY_REFUSAL.verificationFailed
+				: RELAY_DELIVERY_REFUSAL.promotionRefused,
+			message: `The promotion of ${freight.alias} to ${campId} ended ${PromotionState[terminal.state]}: ${describeReasons(terminal.reasons)}`,
+			report: report(terminal, set),
+			handover,
+		};
+	};
 	for (;;) {
-		// The same steps `hobo serve cd` ticks, for this one promotion.
-		await cd.promotions.tick(ctx);
+		if (finalizePromotion === undefined) await cd.promotions.tick(ctx);
+		else
+			await cd.promotions.tick(ctx, {
+				promotionId,
+				allowDriverOnly: true,
+			});
+		promotion = await cd.promotions.get(promotionId);
+		if (promotion && TERMINAL.has(promotion.state)) {
+			const set = await cd.desired.current(campId);
+			const refusal =
+				set === undefined ? undefined : realizationRefusal(promotion, set);
+			if (refusal !== undefined) return refusal;
+			return terminalOutcome(promotion, set, await handoverFor(set, campId));
+		}
 		const set = await cd.desired.current(campId);
 		if (set) {
-			// A bounded pass: the in-process feed long-polls for a change that
-			// may never come (a Delta opened but not applied), so each pass
-			// waits at most `feedWaitMs` for it.
-			last = await conductor.reconcileOnce(campId, {
-				...ctx,
-				signal: AbortSignal.timeout(input.feedWaitMs ?? DEFAULT_FEED_WAIT_MS),
-			});
-			const failure = realizer?.failure(set.setId);
-			if (failure)
-				return {
-					ok: false,
-					code: failure.code,
-					message: failure.message,
-					realization: failure,
-					report: report(promotion, set),
-				};
+			last = await conductor.reconcileOnce(campId, ctx);
+			const refusal = realizationRefusal(promotion, set);
+			if (refusal !== undefined) return refusal;
 			const outputs = realizer?.deployed(set.setId);
-			if (input.wait === false && outputs) {
+			if (
+				input.wait === false &&
+				outputs &&
+				(finalizePromotion === undefined ||
+					(finalizationFailure === undefined && finalizedSetId === set.setId))
+			) {
 				const current = await cd.promotions.get(promotionId);
 				return {
 					ok: true,
@@ -1042,32 +1278,29 @@ async function deliverWith(
 			!(promotion && TERMINAL.has(promotion.state))
 		) {
 			const blocked = last.reasons[0];
+			const readyState = handover.readyState;
+			const readinessMessage =
+				blocked?.code === "HOBO_CI_DEPLOY_NOT_READY" &&
+				readyState !== undefined &&
+				VERCEL_GIT_BLOCKED_STATES.has(readyState)
+					? `The deployment ended ${readyState}, not READY.`
+					: blocked?.code === RELAY_DELIVERY_REFUSAL.verificationFailed &&
+							handover.readRefusalStatus !== undefined
+						? `Reading deployment ${handover.deploymentId ?? "the deployment"} failed (HTTP ${handover.readRefusalStatus}).`
+						: undefined;
 			return {
 				ok: false,
 				code: blocked?.code ?? RELAY_DELIVERY_REFUSAL.incomplete,
 				message:
+					readinessMessage ??
 					blocked?.message ??
 					`The conductor reported Set ${set.setId} blocked at ${campId}`,
 				report: report(promotion, set),
 				handover,
 			};
 		}
-		if (promotion && TERMINAL.has(promotion.state)) {
-			if (promotion.state === PromotionState.PROMOTED)
-				return { ok: true, report: report(promotion, set), handover };
-			const verificationFailed = promotion.reasons.some((entry) =>
-				entry.code.includes("verification"),
-			);
-			return {
-				ok: false,
-				code: verificationFailed
-					? RELAY_DELIVERY_REFUSAL.verificationFailed
-					: RELAY_DELIVERY_REFUSAL.promotionRefused,
-				message: `The promotion of ${freight.alias} to ${campId} ended ${PromotionState[promotion.state]}: ${describeReasons(promotion.reasons)}`,
-				report: report(promotion, set),
-				handover,
-			};
-		}
+		if (promotion && TERMINAL.has(promotion.state))
+			return terminalOutcome(promotion, set, handover);
 		if (promotion && HELD.has(promotion.state))
 			return {
 				ok: false,
@@ -1081,7 +1314,7 @@ async function deliverWith(
 			return {
 				ok: false,
 				code: RELAY_DELIVERY_REFUSAL.incomplete,
-				message: `The promotion of ${freight.alias} to ${campId} had not finished (${promotion ? PromotionState[promotion.state] : "unknown"}) when the wait ran out; run hobo ci deploy again (it is idempotent).`,
+				message: `The promotion of ${freight.alias} to ${campId} had not finished (${promotion ? PromotionState[promotion.state] : "unknown"}) when the wait ran out. Inspect the journal and provider operation before another deployment.`,
 				report: report(promotion, set),
 				handover,
 			};

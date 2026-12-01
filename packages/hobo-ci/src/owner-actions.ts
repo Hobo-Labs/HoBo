@@ -15,7 +15,6 @@ export type OwnerAction =
 			readonly url: URL;
 			readonly capture: string;
 	  }
-	| { readonly kind: "credential"; readonly host: string }
 	/** HoBo MCP App secret forms, one per value the waiting run named. */
 	| { readonly kind: "capture"; readonly names: readonly string[] }
 	| { readonly kind: "device"; readonly line: string }
@@ -23,11 +22,13 @@ export type OwnerAction =
 	/** The agent runs the ceremony through the HoBo MCP server instead. */
 	| { readonly kind: "use-mcp" }
 	/** Nothing for the owner to do: the agent runs again (a transient refusal). */
-	| { readonly kind: "run-again" };
+	| { readonly kind: "run-again" }
+	| { readonly kind: "wait-for-owner" };
 
 export type OwnerStep =
 	| { readonly kind: "ready" }
 	| { readonly kind: "act"; readonly action: OwnerAction }
+	| { readonly kind: "blocked"; readonly reason: string }
 	| {
 			readonly kind: "dead-end";
 			readonly reason: string;
@@ -35,7 +36,6 @@ export type OwnerStep =
 	  };
 
 const SIGN_IN = /HOBO_OWNER_SIGN_IN url=(\S+) capture=(\S+)/u;
-const CREDENTIAL = /^HOBO_OWNER_CREDENTIAL host=(\S+)/u;
 const CAPTURE = /^HOBO_OWNER_CAPTURE name=(\S+) guide=(\S+)/u;
 const STORE_CHOICE = /^HOBO_C[ID]_STORE_CHOICE$|HOBO_OWNER_STORE_CHOICE/u;
 const DEVICE = /^HOBO_OWNER_DEVICE\b/u;
@@ -63,6 +63,42 @@ export function readOwnerTurn(
 			reason:
 				"The run told a remote owner to do something only possible at the box.",
 			lines: infeasible,
+		};
+	if (lines.includes("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"))
+		return {
+			kind: "blocked",
+			reason:
+				"A verified atomic claim store or an existing CD journal fleet is required.",
+		};
+	if (lines.includes("HOBO_CD_JOURNAL_SETTINGS_INVALID"))
+		return {
+			kind: "blocked",
+			reason:
+				"Restore the journal fleet and witness settings in your secret store before retrying setup.",
+		};
+	if (lines.includes("HOBO_CD_JOURNAL_NOT_PROVISIONED"))
+		return {
+			kind: "blocked",
+			reason:
+				"Reconcile any incomplete journal database creation before retrying setup.",
+		};
+	if (
+		lines.some((line) =>
+			[
+				"HOBO_UP_INCOMPLETE",
+				"HOBO_UP_FAILED",
+				"HOBO_MCP_OWNER_FORM_UNAVAILABLE",
+				"HOBO_MCP_OWNER_APPROVAL_UNAVAILABLE",
+				"HOBO_MCP_SETUP_NOT_COMPLETED",
+				"HOBO_MCP_SETUP_FAILED",
+				"HOBO_MCP_SETUP_RESULT",
+				"MCP_SCOPE_DENIED",
+			].includes(line),
+		)
+	)
+		return {
+			kind: "blocked",
+			reason: "HoBo setup cannot proceed in this session.",
 		};
 	if (ready) return { kind: "ready" };
 	const captures: string[] = [];
@@ -95,12 +131,6 @@ export function readOwnerTurn(
 				action: { kind: "sign-in", url, capture: signIn[2] ?? "" },
 			};
 		}
-		const credential = CREDENTIAL.exec(line);
-		if (credential !== null)
-			return {
-				kind: "act",
-				action: { kind: "credential", host: credential[1] ?? "" },
-			};
 		if (STORE_CHOICE.test(line))
 			return { kind: "act", action: { kind: "store-choice" } };
 		if (DEVICE.test(line))
@@ -110,6 +140,14 @@ export function readOwnerTurn(
 	}
 	if (lines.some((line) => /through the HoBo MCP server/u.test(line)))
 		return { kind: "act", action: { kind: "use-mcp" } };
+	if (
+		lines.some(
+			(line) =>
+				line ===
+				"The owner declined Vercel approval. Retry only if they request it.",
+		)
+	)
+		return { kind: "act", action: { kind: "wait-for-owner" } };
 	// A form the owner declined or closed: the agent asks again.
 	if (
 		lines.some((line) => /\b(Ask again with|call) capture_secret\b/u.test(line))

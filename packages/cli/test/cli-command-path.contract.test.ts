@@ -14,7 +14,6 @@ const pactPath = join(
 
 describe("CLI command registry pact", () => {
 	it("lists canonical verbs required by the cli-mcp boundary", () => {
-		// SAFETY: `const pact = JSON.parse(readFileSync(pactPath, "utf8")) as {` is required at this I/O or test boundary.
 		const pact = JSON.parse(readFileSync(pactPath, "utf8")) as {
 			consumer: { name: string };
 			provider: { name: string };
@@ -32,7 +31,7 @@ describe("CLI command registry pact", () => {
 		for (const command of required) {
 			expect(verbs).toContain(command);
 		}
-		expect(CANONICAL_VERBS.length).toBe(44);
+		expect(CANONICAL_VERBS.length).toBe(45);
 		expect(pact.interactions[0]?.response.body.parity).toBe("ok");
 		expect(pact.interactions[1]?.response.body.sideEffectEvents).toEqual([]);
 	});

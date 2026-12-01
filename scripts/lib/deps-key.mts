@@ -16,7 +16,7 @@ export const DEPS_LAYOUT_RECIPE_PATHS = [
 export const DEPS_LAYOUT = {
 	version: 2,
 	recipeSha256:
-		"472421f1c1fa0e11b75b62ab5e3ef35f7d07306f9fc885d2947f04106d6fcada",
+		"7bc3d68a5961d4323269d30764b7f5b4fdd5c411f59800c8a47f664792bce497",
 } as const;
 
 export type DepsKeyInputs = Readonly<{

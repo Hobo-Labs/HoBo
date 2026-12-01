@@ -1,4 +1,3 @@
-// public-contract: package diagnostics expose this canonical package identifier.
 export const HOBO_CONFORMANCE_PACKAGE = "@hobo/conformance";
 
 export * from "./boundaries.js";
@@ -24,6 +23,14 @@ export {
 	REPLAY_CORPUS_SEED,
 } from "./corpus/replay.js";
 export * from "./diff.js";
+export {
+	DURABLE_MESSAGING_CONFORMANCE,
+	DURABLE_MESSAGING_CONFORMANCE_CASES,
+	type DurableMessagingConformanceCase,
+	type DurableMessagingConformanceHarness,
+	type DurableMessagingConformanceReport,
+	runDurableMessagingConformance,
+} from "./durable-messaging-conformance.js";
 export * from "./golden-ir.js";
 export type {
 	LiveAdapterFactory,
@@ -134,7 +141,6 @@ export {
 } from "./streamer.js";
 export * from "./suite.js";
 export * from "./suites/anonymous/index.js";
-// @hobo/cd port, fleet, matrix, chaos and load suites.
 export * from "./suites/cd-index.js";
 export type {
 	ComponentHostAdapter,
@@ -161,7 +167,6 @@ export {
 	CAMP_EVENTSTORE_RUNTIME_PORT_CONTRACT_VERSION,
 	runEventStoreConformance,
 } from "./suites/eventstore.js";
-export { MESSAGING_CONFORMANCE_SUITE } from "./suites/messaging.js";
 export type {
 	ProduceRealizationResult,
 	RealizationResultAssertion,

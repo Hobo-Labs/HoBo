@@ -45,3 +45,7 @@ it("permits the relay asset with its own source, but not unrelated generated fil
 		0,
 	);
 });
+
+it("refuses the relay asset alone when its generator cannot confirm it", () => {
+	assert.notEqual(runGuard([relayOutput]), 0);
+});

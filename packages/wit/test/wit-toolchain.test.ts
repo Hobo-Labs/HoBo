@@ -128,6 +128,100 @@ describe("toolchain lock verification", () => {
 });
 
 describe("forward/reverse surface parity", () => {
+	it("imports the native async topic interface in the SDK world", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const wit = await readFile(WIT_PATH, "utf8");
+		expect(wit).toContain("import hobo:durable-messaging/messaging@0.1.0;");
+		const sdkTypes = await readFile(
+			join(
+				PACKAGE_ROOT,
+				"src/generated/sdk/interfaces/hobo-durable-messaging-messaging.d.ts",
+			),
+			"utf8",
+		);
+		for (const method of ["limits", "publish", "consume", "ack", "nack"]) {
+			expect(sdkTypes).toMatch(
+				new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+			);
+		}
+	});
+
+	it("generates async durable messaging operations and keeps unknown and expired distinct", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const path = join(
+			PACKAGE_ROOT,
+			"src/generated/durable-messaging-guest/interfaces/hobo-durable-messaging-messaging.d.ts",
+		);
+		const types = await readFile(path, "utf8");
+		for (const method of [
+			"ensureTopic",
+			"ensureSubscription",
+			"publish",
+			"consume",
+			"ack",
+			"nack",
+			"compact",
+			"events",
+		]) {
+			expect(types).toMatch(
+				new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+			);
+		}
+		expect(types).toContain("MessageOutcomeUnknown");
+		expect(types).toContain("MessageOutcomeExpired");
+		expect(types).toContain("topics: number");
+		expect(types).toContain("tag: 'lease-expired'");
+		expect(types).toContain("originalSequence: bigint");
+		expect(types).toContain("nextAfterSequence: bigint");
+		expect(types).toContain("tag: 'gap'");
+	});
+
+	it("generates asynchronous queue operations with explicit durable outcomes", async () => {
+		const { readFile } = await import("node:fs/promises");
+		for (const world of ["sdk", "queue-guest", "queue-provider"]) {
+			const types = await readFile(
+				join(
+					PACKAGE_ROOT,
+					"src/generated",
+					world,
+					"interfaces/hobo-queue-queue.d.ts",
+				),
+				"utf8",
+			);
+			for (const method of [
+				"limits",
+				"enqueue",
+				"dequeue",
+				"complete",
+				"extendLease",
+				"release",
+			]) {
+				expect(types).toMatch(
+					new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+				);
+			}
+			for (const outcome of ["Enqueue", "Dequeue", "Settlement", "Extension"]) {
+				for (const state of ["Committed", "Rejected", "Unknown", "Expired"]) {
+					expect(types).toContain(`interface ${outcome}Outcome${state}`);
+				}
+			}
+			expect(types).toContain("interface LimitsOutcomeUnavailable");
+			expect(types).toContain("operationWindowMs: bigint");
+			expect(types).toMatch(
+				/interface EnqueueRequest \{\s+operation: Operation,/u,
+			);
+			expect(types).toMatch(
+				/interface DequeueRequest \{\s+operation: Operation,/u,
+			);
+			expect(types).toMatch(
+				/interface SettlementRequest \{\s+operation: Operation,/u,
+			);
+			expect(types).toMatch(
+				/interface ExtendLeaseRequest \{\s+operation: Operation,/u,
+			);
+		}
+	});
+
 	it("matches golden component imports against hobo:sdk world", async () => {
 		const { readFile } = await import("node:fs/promises");
 		const wit = await readFile(WIT_PATH, "utf8");
@@ -142,11 +236,12 @@ describe("forward/reverse surface parity", () => {
 				"hobo:runtime/command@0.1.0",
 				"hobo:runtime/subscribe@0.1.0",
 				"hobo:queue/queue@0.1.0",
+				"hobo:durable-messaging/messaging@0.1.0",
 				"hobo:scheduler/scheduler@0.1.0",
 				"hobo:blob-events/blob-events@0.1.0",
 				"hobo:evidence/evidence@0.1.0",
 			],
-			exports: [] as string[],
+			exports: [],
 		};
 		const manifest = buildComponentManifest(declared, artifact);
 		const report = compareForwardReverse(declared, manifest);

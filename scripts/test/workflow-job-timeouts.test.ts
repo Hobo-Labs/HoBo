@@ -8,8 +8,95 @@ const { describe, it } = await testRunner();
 const root = join(import.meta.dirname, "..", "..");
 const workflowDir = join(root, ".github", "workflows");
 
-/** Only main-gate may branch above 20 minutes for the weekly schedule sweep. */
 const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
+
+type LongJob = Readonly<{ minutes: number; why: string }>;
+const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
+	[
+		"ci-deps-publish.yml:publish",
+		{
+			minutes: 40,
+			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
+		},
+	],
+	[
+		"release-hobo.yml:release-contract",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"release-hobo.yml:release-realize",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"release-hobo.yml:release-oci-build-tag",
+		{
+			minutes: 30,
+			why: "Each image leg pulls the published deps layer before it builds; on fleet runners that pull ran past the 7-minute default budget and the 20-minute job, so the leg gets a 15-minute pull budget and the cold CLI job's 30 minutes",
+		},
+	],
+	[
+		"release-hobo.yml:release-oci-build-cli",
+		{
+			minutes: 30,
+			why: "The cold CLI image includes a prerequisite build, live verification and artifact handoff; it exhausted 20 minutes just after its contract passed, while other image legs retain the standard limit",
+		},
+	],
+	[
+		"release-hobo.yml:release-pages",
+		{
+			minutes: 30,
+			why: "Pages setup precedes a separately bounded 19-minute promotion step, so the whole job needs setup and cleanup time outside that budget",
+		},
+	],
+	[
+		"release-hobo.yml:release-pages-browser-wit-smoke",
+		{
+			minutes: 45,
+			why: "The Pages release proof requires a frozen cold install and forced browser-WIT componentization; measured cache restoration and installation can exhaust the standard budget before the proof begins",
+		},
+	],
+	[
+		"fleet-integration.yml:fleet-verify",
+		{
+			minutes: 60,
+			why: "HoBo Fleet: one job provisions nats-server, the pinned iroh relay and the gVisor sandbox runtime (D58) on the self-hosted runner, then runs every fleet:verify outcome against them; the outcomes share that provisioning and only run on fleet/** pushes and on demand",
+		},
+	],
+	[
+		"fleet-integration.yml:fleet-integration-tests",
+		{
+			minutes: 45,
+			why: "HoBo Fleet: the same sandbox, NATS and relay provisioning as fleet-verify, then every fleet *.integration.test.ts; splitting it would provision the sandbox runtime once per shard",
+		},
+	],
+	[
+		"fleet-enrollment.yml:strict-store",
+		{
+			minutes: 40,
+			why: "HoBo Fleet: Postgres store conformance via Testcontainers and the start-fence suite share one job; the 40-minute limit leaves time for those database tests after a slow dependency install",
+		},
+	],
+	[
+		"pricing-ci.yml:aws-emulator",
+		{
+			minutes: 40,
+			why: "Alchemy AWS simulator: a self-hosted runner without a shared pnpm store spends most of a 20-minute cap downloading the workspace, then the job is cancelled during the simulator build before test:aws-emulator runs. Warm runners still finish in a few minutes; 40 covers one cold install plus that build and the emulator lane",
+		},
+	],
+	[
+		"pricing-ci.yml:pricing-models",
+		{
+			minutes: 60,
+			why: "The bounded IaC model suite runs many individually bounded model and mutation checks; two runs exhausted 20 minutes while still progressing on busy runners",
+		},
+	],
+]);
 
 function jobBlocks(text: string): { id: string; block: string }[] {
 	const lines = text.replaceAll("\r\n", "\n").split("\n");
@@ -55,6 +142,16 @@ function assertJobTimeout(
 ): void {
 	const label = `${file} job ${jobId}`;
 	assert.ok(raw !== undefined, `${label} missing timeout-minutes`);
+	const long = LONG_JOB_TIMEOUTS.get(`${file}:${jobId}`);
+	if (long !== undefined) {
+		assert.ok(long.why.length > 0, `${label} long timeout has no reason`);
+		assert.match(raw, /^\d+$/u, `${label} long timeout must be a number`);
+		assert.ok(
+			Number(raw) <= long.minutes,
+			`${label} timeout-minutes=${raw} exceeds its documented ${long.minutes}`,
+		);
+		return;
+	}
 	if (/^\d+$/.test(raw)) {
 		const minutes = Number(raw);
 		assert.ok(
@@ -83,14 +180,112 @@ describe("GitHub Actions job timeouts", () => {
 	);
 	assert.ok(files.length > 0, "expected workflow files");
 
+	it("leaves bounded headroom for cold release image verification", () => {
+		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
+		const jobs = jobBlocks(release);
+		const job = jobs.find(({ id }) => id === "release-oci-build-cli");
+		assert.ok(job, "missing dedicated CLI image build job");
+		const timeout = jobTimeoutLine(job.block);
+		assert.equal(timeout, "30", "the cold CLI job needs extra time");
+		const mcp = jobs.find((entry) => entry.id === "release-oci-build-mcp");
+		assert.ok(mcp, "missing release-oci-build-mcp");
+		assert.equal(
+			jobTimeoutLine(mcp.block),
+			"20",
+			"the MCP job keeps 20 minutes",
+		);
+		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
+		assert.ok(tag, "missing release-oci-build-tag");
+		assert.equal(
+			jobTimeoutLine(tag.block),
+			"30",
+			"image legs pull the deps layer first",
+		);
+		assert.match(tag.block, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS: "900000"/u);
+		assert.doesNotThrow(() =>
+			assertJobTimeout("release-hobo.yml", job.id, timeout),
+		);
+		assert.doesNotThrow(() =>
+			assertJobTimeout("release-hobo.yml", job.id, "30"),
+		);
+		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+		assert.throws(() =>
+			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "31"),
+		);
+	});
+
+	it("leaves setup time outside the bounded Pages promotion step", () => {
+		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
+		const job = jobBlocks(release).find(({ id }) => id === "release-pages");
+		assert.ok(job, "missing Pages publication job");
+		const step = job.block.match(/\n {8}timeout-minutes: (\d+)\n/u);
+		assert.ok(step, "missing Pages promotion step timeout");
+		assert.ok(
+			Number(jobTimeoutLine(job.block)) >= Number(step[1]) + 5,
+			"Pages setup must not consume the promotion budget",
+		);
+		assert.doesNotThrow(() =>
+			assertJobTimeout("release-hobo.yml", job.id, "30"),
+		);
+		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+	});
+
+	it("keeps the Pages release proof bounded to its documented budget", () => {
+		assert.doesNotThrow(() =>
+			assertJobTimeout(
+				"release-hobo.yml",
+				"release-pages-browser-wit-smoke",
+				"45",
+			),
+		);
+		assert.throws(
+			() =>
+				assertJobTimeout(
+					"release-hobo.yml",
+					"release-pages-browser-wit-smoke",
+					"46",
+				),
+			/exceeds its documented 45/,
+		);
+	});
+
+	it("bounds the pricing model suite and preserves the default limit", () => {
+		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-models");
+		assert.ok(job, "missing pricing model job");
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.doesNotThrow(() => assertJobTimeout("pricing-ci.yml", job.id, "60"));
+		assert.throws(() => assertJobTimeout("pricing-ci.yml", job.id, "61"));
+		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
+	});
+
 	for (const file of files) {
-		it(`${file} gives every job an explicit timeout-minutes ≤20 (schedule exception on main-gate only)`, () => {
+		it(`${file} gives every job that runs steps an explicit timeout-minutes ≤20 (schedule exception on main-gate only, documented long jobs excepted)`, () => {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const jobs = jobBlocks(text);
 			assert.ok(jobs.length > 0, `${file} has no jobs`);
 			for (const { id, block } of jobs) {
+				if (/^ {4}uses: /mu.test(block)) {
+					assert.equal(
+						jobTimeoutLine(block),
+						undefined,
+						`${file} job ${id} calls a reusable workflow, which accepts no timeout-minutes`,
+					);
+					continue;
+				}
 				assertJobTimeout(file, id, jobTimeoutLine(block));
 			}
 		});
 	}
+
+	it("lists only long jobs that still exist", () => {
+		for (const key of LONG_JOB_TIMEOUTS.keys()) {
+			const [file = "", jobId = ""] = key.split(":");
+			const text = readFileSync(join(workflowDir, file), "utf8");
+			assert.ok(
+				jobBlocks(text).some(({ id }) => id === jobId),
+				`${key} is not a job any more`,
+			);
+		}
+	});
 });

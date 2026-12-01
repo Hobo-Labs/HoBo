@@ -9,7 +9,11 @@ import {
 	startConnectPage,
 } from "@hobo/connect-ui";
 import { createTrustedVault } from "@hobo/core";
-import type { OpenedSecretStore, SecretStoreOpening } from "@hobo/hobo-ci";
+import {
+	type OpenedSecretStore,
+	OwnerStoreOperationUncertainError,
+	type SecretStoreOpening,
+} from "@hobo/hobo-ci";
 import { createMemorySecretsPort } from "@hobo/identity";
 import { describe, expect, it } from "vitest";
 
@@ -312,11 +316,8 @@ describe("prepareVercelConnection", () => {
 				{
 					env: {},
 					fetch: async () => new Response(null, { status: 401 }),
-					// The owner chose the egress proxy: the run would wait for it.
 					locator: memorySettings({
 						HOBO_SECRET_STORE: "infisical",
-						INFISICAL_PROJECT_ID: "proj",
-						INFISICAL_SIGN_IN: "egress-proxy",
 					}),
 					startPage: () => {
 						throw new Error("the silent page must not be started");
@@ -608,6 +609,41 @@ describe("prepareVercelConnection", () => {
 
 	it("reports that an atomic claim store is required without asking for a retry", async () => {
 		const { store } = await memoryStore();
+		let dispatched = false;
+		await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
+		await store.port.put("HOBO_CD_VERCEL_TEAM_ID", "team_test");
+		await store.port.put("HOBO_CD_VERCEL_INSTALLATION_ID", "icfg_test");
+		const result = await prepareVercelConnection(prepareInput(), {
+			env: {},
+			locator: memorySettings(LOCATOR),
+			vault: signedInVault(),
+			openStore: opened(store),
+			journalProvisioners: [
+				{
+					plan: "neon-claimable",
+					requiredOwnerStoreCapability: "atomic-create",
+					async create() {
+						dispatched = true;
+						throw new Error("private store details");
+					},
+				},
+			],
+		});
+		expect(result).toMatchObject({
+			kind: "refused",
+			result: {
+				code: "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE",
+				remediation: [
+					"An existing complete journal fleet or a durable, owner-scoped atomic claim store is required.",
+				],
+			},
+		});
+		expect(dispatched).toBe(false);
+		expect(JSON.stringify(result)).not.toContain("private store details");
+	});
+
+	it("treats a provider error with a forged claim-refusal name as uncertain", async () => {
+		const { store } = await memoryStore();
 		await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
 		await store.port.put("HOBO_CD_VERCEL_TEAM_ID", "team_test");
 		await store.port.put("HOBO_CD_VERCEL_INSTALLATION_ID", "icfg_test");
@@ -629,14 +665,80 @@ describe("prepareVercelConnection", () => {
 		});
 		expect(result).toMatchObject({
 			kind: "refused",
+			result: { code: "HOBO_CD_STORE_OPERATION_UNCERTAIN" },
+		});
+		expect(JSON.stringify(result)).not.toContain("private store details");
+	});
+
+	it("reports a started journal operation as uncertain rather than a changed owner choice", async () => {
+		const { store } = await memoryStore();
+		await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
+		await store.port.put("HOBO_CD_VERCEL_TEAM_ID", "team_test");
+		await store.port.put("HOBO_CD_VERCEL_INSTALLATION_ID", "icfg_test");
+		let uncertain = false;
+		const locator = {
+			...memorySettings(LOCATOR),
+			assertCurrent: () => {
+				if (uncertain) throw new OwnerStoreOperationUncertainError();
+			},
+		};
+		const result = await prepareVercelConnection(prepareInput(), {
+			env: {},
+			locator,
+			vault: signedInVault(),
+			openStore: opened(store),
+			journalProvisioners: [
+				{
+					plan: "neon-claimable",
+					async create() {
+						uncertain = true;
+						throw new Error("synthetic provider failure");
+					},
+				},
+			],
+		});
+		expect(result).toMatchObject({
+			kind: "refused",
+			result: { code: "HOBO_CD_STORE_OPERATION_UNCERTAIN" },
+		});
+		expect(JSON.stringify(result)).not.toContain("synthetic provider failure");
+	});
+
+	it("asks for the saved journal settings to be restored when the roster is incomplete", async () => {
+		const { store } = await memoryStore();
+		await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
+		await store.port.put("HOBO_CD_VERCEL_TEAM_ID", "team_test");
+		await store.port.put("HOBO_CD_VERCEL_INSTALLATION_ID", "icfg_test");
+		await store.port.put(
+			"HOBO_CD_SETTINGS",
+			JSON.stringify({ HOBO_CD_POSTGRES_FLEET: "" }),
+		);
+		let creates = 0;
+		const result = await prepareVercelConnection(prepareInput(), {
+			env: {},
+			locator: memorySettings(LOCATOR),
+			vault: signedInVault(),
+			openStore: opened(store),
+			journalProvisioners: [
+				{
+					plan: "neon-claimable",
+					async create() {
+						creates += 1;
+						throw new Error("unexpected create");
+					},
+				},
+			],
+		});
+		expect(result).toMatchObject({
+			kind: "refused",
 			result: {
-				code: "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE",
+				code: "HOBO_CD_JOURNAL_SETTINGS_INVALID",
 				remediation: [
-					"An existing complete journal fleet or a durable, owner-scoped atomic claim store is required.",
+					"Restore the journal fleet and witness settings in your secret store, then run hobo cd up again.",
 				],
 			},
 		});
-		expect(JSON.stringify(result)).not.toContain("private store details");
+		expect(creates).toBe(0);
 	});
 
 	it("refuses a successful installation read without material", async () => {
@@ -1030,7 +1132,7 @@ describe("prepareVercelConnection", () => {
 		expect(JSON.stringify(outcome)).toMatch(/would sign in to infisical/);
 	});
 
-	it("without a person at a browser, refuses and points at workload OIDC", async () => {
+	it("without a person at a browser, refuses and points at the owner's store session, never a coordinate variable", async () => {
 		const { store } = await memoryStore();
 		const outcome = await prepareVercelConnection(prepareInput(), {
 			env: {},
@@ -1042,7 +1144,8 @@ describe("prepareVercelConnection", () => {
 			kind: "refused",
 			result: { code: "HOBO_CD_CONNECTION_NEEDS_OWNER" },
 		});
-		expect(JSON.stringify(outcome)).toContain("INFISICAL_IDENTITY_ID");
+		expect(JSON.stringify(outcome)).toContain("choose_secret_store");
+		expect(JSON.stringify(outcome)).not.toContain("INFISICAL_IDENTITY_ID");
 		expect(JSON.stringify(outcome)).not.toContain("HOBO_OWNER_PAGE");
 	});
 
@@ -1052,6 +1155,7 @@ describe("prepareVercelConnection", () => {
 		const port = await freePort();
 		const seen: string[] = [];
 		let browsing: Promise<unknown> = Promise.resolve();
+		const trusted: string[] = [];
 		const outcome = await prepareVercelConnection(prepareInput(), {
 			env: {
 				HOBO_CD_VERCEL_REDIRECT_URI: `http://127.0.0.1:${port}/vercel/callback`,
@@ -1067,10 +1171,14 @@ describe("prepareVercelConnection", () => {
 				admin: () => ({
 					createProject: async () => ({ projectId: "unused" }),
 					createFolder: async () => ({ folderId: "unused" }),
+					findProjectIdentity: async () => undefined,
+					oidcAuthAttached: async () => false,
 					createProjectIdentity: async () => ({
 						identityId: "00000000-0000-4000-8000-000000000001",
 					}),
-					attachOidcAuth: async () => {},
+					attachOidcAuth: async (_id, trust) => {
+						trusted.push(trust.subject);
+					},
 					updateOidcAuth: async () => {},
 					deleteIdentity: async () => {},
 					probeToken: async () => "valid",
@@ -1119,6 +1227,9 @@ describe("prepareVercelConnection", () => {
 				{ id: "cd-identity", outcome: "created" },
 			],
 		});
+		expect(trusted).toEqual([
+			"owner:acme:project:hobo-cd:environment:production",
+		]);
 		if (outcome.kind === "ready")
 			expect(outcome.credentials?.reveal("VERCEL_TOKEN")).toBe(TOKEN);
 		// The client secret went to the store and was used for the exchange.

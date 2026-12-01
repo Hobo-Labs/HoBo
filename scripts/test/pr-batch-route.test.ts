@@ -14,6 +14,15 @@ const routing = (pin: string) =>
 		...config,
 		runnerRouting: { ...config.runnerRouting, pin },
 	});
+const routingWithTrunkLend = (trunkLend: 0 | 1) =>
+	JSON.stringify({
+		...config,
+		runnerRouting: {
+			...config.runnerRouting,
+			pin: "auto",
+			box: { ...config.runnerRouting.box, trunkLend },
+		},
+	});
 const env = {
 	GITHUB_WORKSPACE: root,
 	GITHUB_EVENT_NAME: "pull_request",
@@ -75,6 +84,43 @@ const saturatedHostedJobs: JsonValue[] = [10, 20, 30].map((wait) => ({
 	labels: ["ubuntu-24.04"],
 	created_at: new Date(Date.now() - wait * 1000).toISOString(),
 }));
+const fleetRunnerQueueFetch = (runners: JsonValue): typeof fetch => {
+	return async (url) => {
+		const path = String(url);
+		if (path === "https://api.github.com/repos/Hobo-Labs/HoBo")
+			return Response.json(publicRepo);
+		if (path.includes("/actions/runners")) return Response.json(runners);
+		if (path.includes("/actions/variables/"))
+			return Response.json({ message: "Not Found" });
+		if (path.includes("/actions/runs/") && path.includes("/jobs"))
+			return Response.json({ jobs: saturatedHostedJobs });
+		if (path.includes("/actions/runs"))
+			return Response.json({
+				workflow_runs: [
+					{
+						id: 40,
+						path: ".github/workflows/hobo-ci.yml",
+						status: "in_progress",
+						created_at: new Date().toISOString(),
+						updated_at: new Date().toISOString(),
+					},
+				],
+			});
+		throw new Error(`unexpected read ${path}`);
+	};
+};
+const runnerPage = (
+	label: string,
+	online: number,
+	busy: number,
+): JsonValue => ({
+	runners: Array.from({ length: online }, (_, index) => ({
+		name: `${label}-${index + 1}`,
+		status: "online",
+		busy: index < busy,
+		labels: [{ name: label }],
+	})),
+});
 const sameRepositoryPayload: JsonValue = {
 	pull_request: {
 		base: { repo: { full_name: "Hobo-Labs/HoBo" } },
@@ -96,7 +142,16 @@ describe("PR batch routing", () => {
 			GITHUB_WORKFLOW_REF:
 				"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
 		};
-		for (const args of [[], ["--include-own-run", "true"]]) {
+		for (const [args, reason] of [
+			[
+				[],
+				/no healthy hobo-trunk capacity and no idle hobo or prepaid external capacity/u,
+			],
+			[
+				["--include-own-run", "true"],
+				/merge-group batch.*no verified fleet capacity/u,
+			],
+		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
 				fetch: readPublic,
@@ -105,11 +160,61 @@ describe("PR batch routing", () => {
 				[decision.tier, decision.runner],
 				["github", "ubuntu-24.04"],
 			);
-			assert.match(
-				decision.reason,
-				/merge-group batch.*no verified fleet capacity/u,
-			);
+			assert.match(decision.reason, reason);
 		}
+	});
+
+	it("routes a merge-group release batch to an idle hobo runner before GitHub-hosted", async () => {
+		const decision = await main(
+			[],
+			{
+				...env,
+				GITHUB_EVENT_NAME: "merge_group",
+				GITHUB_WORKFLOW_REF:
+					"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
+			},
+			{
+				routingConfig: routing("auto"),
+				eventPayload: {},
+				fetch: fleetRunnerQueueFetch(runnerPage("hobo", 3, 1)),
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["fleet", "hobo", "none"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
+		);
+	});
+
+	it("routes a merge-group release batch to an idle prepaid-wallet pool when hobo is busy", async () => {
+		const decision = await main(
+			[],
+			{
+				...env,
+				GITHUB_EVENT_NAME: "merge_group",
+				GITHUB_WORKFLOW_REF:
+					"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
+			},
+			{
+				routingConfig: routing("auto"),
+				eventPayload: {},
+				fetch: fleetRunnerQueueFetch({
+					runners: [
+						...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
+						...(runnerPage("hobo-agent37", 2, 0) as { runners: JsonValue[] })
+							.runners,
+					],
+				}),
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["agent37", "hobo-agent37"],
+		);
+		assert.match(decision.reason, /prepaid wallet/u);
 	});
 
 	it("refuses the merge-group release fallback when public compute cannot be verified", async () => {
@@ -133,19 +238,29 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("requires a Broker claim for an explicit merge-group fleet pin", async () => {
+	it("requires a Broker claim for an explicit merge-group release fleet pin", async () => {
 		const merge = { ...env, GITHUB_EVENT_NAME: "merge_group" };
+		const release = {
+			...merge,
+			GITHUB_WORKFLOW_REF:
+				"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/gh-readonly-queue/main/pr-1",
+		};
 		const fetchUnexpected = async () => {
 			throw new Error("unexpected read");
 		};
 		await assert.rejects(
-			main([], merge, {
+			main([], release, {
 				routingConfig: routing("fleet"),
 				fetch: fetchUnexpected,
 			}),
 			/requires a verified capacity and Broker claim/u,
 		);
-		const decision = await main([], merge, {
+		const fabric = await main([], merge, {
+			routingConfig: routing("fleet"),
+			fetch: fetchUnexpected,
+		});
+		assert.deepEqual([fabric.tier, fabric.runner], ["fleet", "hobo-trunk"]);
+		const decision = await main([], release, {
 			routingConfig: routing("fleet"),
 			fetch: fetchUnexpected,
 			verifyPrBatchCapacity: async (scope) => {
@@ -232,22 +347,81 @@ describe("PR batch routing", () => {
 		assert.match(decision.reason, /stays on ubuntu-24\.04/u);
 	});
 
-	it("diverts a saturated same-repository PR batch to hobo-trunk when trunk is taking jobs", async () => {
-		const trunkPickup = {
-			run_id: 40,
-			status: "completed",
-			labels: ["hobo-trunk"],
-			runner_name: "runner-1",
-			created_at: new Date(Date.now() - 65_000).toISOString(),
-			started_at: new Date(Date.now() - 60_000).toISOString(),
-		};
+	const trunkPickup = () => ({
+		run_id: 40,
+		status: "completed",
+		labels: ["hobo-trunk"],
+		runner_name: "runner-1",
+		created_at: new Date(Date.now() - 65_000).toISOString(),
+		started_at: new Date(Date.now() - 60_000).toISOString(),
+	});
+
+	it("diverts a saturated same-repository PR batch to hobo-trunk when trunkLend lends it and trunk is taking jobs", async () => {
 		const decision = await main([], env, {
-			routingConfig: routing("auto"),
+			routingConfig: routingWithTrunkLend(1),
 			eventPayload: sameRepositoryPayload,
-			fetch: hostedQueueFetch([...saturatedHostedJobs, trunkPickup]),
+			fetch: hostedQueueFetch([...saturatedHostedJobs, trunkPickup()]),
 		});
 		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo-trunk"]);
 		assert.match(decision.reason, /no idle capacity/u);
+	});
+
+	it("keeps a saturated same-repository PR batch off hobo-trunk when trunkLend is 0", async () => {
+		const asked: string[] = [];
+		const decision = await main([], env, {
+			routingConfig: routingWithTrunkLend(0),
+			eventPayload: sameRepositoryPayload,
+			fetch: hostedQueueFetch([...saturatedHostedJobs, trunkPickup()], asked),
+		});
+		assert.notEqual(decision.runner, "hobo-trunk");
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["github", "ubuntu-24.04", "queue"],
+		);
+		assert.match(decision.reason, /no idle capacity/u);
+		assert.ok(
+			asked.some((path) => path.includes("/actions/runners?")),
+			asked.join("\n"),
+		);
+	});
+
+	it("diverts a saturated PR batch with trunkLend 0 to hobo when the runner page shows an idle hobo runner", async () => {
+		const decision = await main([], env, {
+			routingConfig: routingWithTrunkLend(0),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(runnerPage("hobo", 4, 3)),
+		});
+		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
+		assert.notEqual(decision.runner, "hobo-trunk");
+		assert.match(
+			decision.reason,
+			/GitHub-hosted runners have no idle capacity/u,
+		);
+		assert.match(decision.reason, /the same-repository PR batch diverts/u);
+	});
+
+	it("keeps a saturated PR batch with trunkLend 0 hosted when only hobo-trunk is idle on the runner page", async () => {
+		const decision = await main([], env, {
+			routingConfig: routingWithTrunkLend(0),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(runnerPage("hobo-trunk", 4, 0)),
+		});
+		assert.notEqual(decision.runner, "hobo-trunk");
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["github", "ubuntu-24.04", "queue"],
+		);
+		assert.match(decision.reason, /batch stays on ubuntu-24\.04/u);
+	});
+
+	it("keeps the committed policy's PR batches off hobo-trunk", async () => {
+		assert.equal(config.runnerRouting.box.trunkLend, 0);
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: hostedQueueFetch([...saturatedHostedJobs, trunkPickup()]),
+		});
+		assert.notEqual(decision.runner, "hobo-trunk");
 	});
 
 	it("fails closed when PR-batch hosted queue probe has no token", async () => {
@@ -337,6 +511,59 @@ describe("PR batch routing", () => {
 		assert.ok(
 			!asked.some((path) => path.includes("/actions/runs")),
 			asked.join("\n"),
+		);
+	});
+
+	it("never gives a fork PR batch a fleet or external label, even with idle prepaid capacity", async () => {
+		const idleEverywhere: JsonValue = {
+			runners: ["hobo", "hobo-trunk", "hobo-agent37", "boat"].flatMap(
+				(label) =>
+					(runnerPage(label, 2, 0) as { runners: JsonValue[] }).runners,
+			),
+		};
+		const decision = await main([], env, {
+			routingConfig: routingWithTrunkLend(1),
+			eventPayload: forkPayload,
+			fetch: fleetRunnerQueueFetch(idleEverywhere),
+			observePrepaid: async () => ({
+				minutesRemaining: 1_000,
+				observedAtMs: Date.now(),
+			}),
+		});
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+	});
+
+	it("diverts a saturated same-repository PR batch to idle prepaid external capacity when hobo is busy", async () => {
+		const page: JsonValue = {
+			runners: [
+				...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
+				...(runnerPage("boat", 3, 0) as { runners: JsonValue[] }).runners,
+			],
+		};
+		const asked: string[] = [];
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(page),
+			observePrepaid: async (candidate) => {
+				asked.push(candidate.provider);
+				return { minutesRemaining: 120, observedAtMs: Date.now() };
+			},
+		});
+		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
+		assert.deepEqual(asked, ["boat"]);
+		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
+		const unverified = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: fleetRunnerQueueFetch(page),
+		});
+		assert.deepEqual(
+			[unverified.tier, unverified.runner],
+			["github", "ubuntu-24.04"],
 		);
 	});
 
@@ -541,7 +768,8 @@ describe("PR batch routing", () => {
 			"scripts-tests",
 		]) {
 			const body =
-				workflow.split(`  ${job}:`)[1]?.split(/\n  [A-Za-z0-9_-]+:/u)[0] ?? "";
+				workflow.split(`  ${job}:`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ??
+				"";
 			assert.match(body, /needs\.route\.result == 'success'/u, job);
 		}
 	});
@@ -553,7 +781,7 @@ describe("PR batch routing", () => {
 				"utf8",
 			);
 			const route =
-				source.split("\n  route:")[1]?.split(/\n  [A-Za-z0-9_-]+:/u)[0] ?? "";
+				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
 			assert.ok(
 				route.includes(`            .github/workflows/${name}\n`),
 				name,

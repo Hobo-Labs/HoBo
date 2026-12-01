@@ -43,6 +43,12 @@ blob IDs for every change in every commit, fetches missing blobs through Git's p
 and fails if any are unavailable. This includes deleted and intermediate files rather than
 only the two endpoint trees. Prefetch and scan share the existing 90-second range budget.
 
+On 2026-11-30, PR #3359 (an 88-layer stack landed as one PR, 575 commits) failed with
+"could not enumerate secret scan range changes": the `git log -m --raw` enumeration produced
+about 95 MB, past the 64 MB `spawnSync` buffer, so the scan stopped with ENOBUFS before
+scanning anything. The git calls in `betterleaks-main-scan.mts` now share
+`SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES` (1 GiB).
+
 On 2026-11-20, schedule [run 44729652197](https://github.com/Hobo-Labs/HoBo/actions/runs/44729652197)
 at `5c4962905` failed the same prefetch: the baseline file #2045 added let schedule and
 workflow_dispatch runs plan a `baseline..HEAD` range scan, and the baseline sat far enough

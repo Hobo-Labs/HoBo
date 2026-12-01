@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Gives a GitHub-hosted machine the toolchain the hobo runner image bakes in,
 # so a job routed there (scripts/ci/route-runner.mts) runs the same steps.
-# A no-op anywhere else: the fleet's image and a local box already carry it.
 #
 # Before the working tree holds the toolchain's own files (a sparse checkout
 # that has not fetched them yet) only Node is put on PATH, which is all the
 # checkout needs.
 set -euo pipefail
 
-if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
+if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && [ "${HOBO_CI_BOAT_DISPATCH:-}" != "true" ]; then
 	exit 0
 fi
 
@@ -20,72 +19,47 @@ mise_version_file=packages/ci-gh-actions/deploy/ci-runner/mise-version.txt
 if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_file}" ]; then
 	export MISE_EXPERIMENTAL=1
 	export PATH="${HOME}/.local/bin:${PATH}"
-	if ! command -v mise >/dev/null 2>&1; then
-		MISE_VERSION="v$(tr -d '[:space:]' <"${mise_version_file}")"
-		export MISE_VERSION
-		# shellcheck source=scripts/lib/mise-path.sh
-		source scripts/lib/mise-path.sh
+	source scripts/lib/mise-path.sh
+	if [[ -n "${MISE_INSTALL_PATH:-}" && "$MISE_INSTALL_PATH" != /* ]]; then
+		echo "mise: install path must be absolute" >&2
+		exit 1
+	fi
+	if [[ -n "${MISE_INSTALL_PATH:-}" && -f "$MISE_INSTALL_PATH" && -x "$MISE_INSTALL_PATH" ]]; then
+		mise_ensure_on_path
+	elif [[ -n "${MISE_INSTALL_PATH:-}" ]] || ! command -v mise >/dev/null 2>&1; then
+		mise_version="$(tr -d '[:space:]' <"${mise_version_file}")"
+		if [[ ! "$mise_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+			echo "::error::invalid pinned mise version" >&2
+			exit 1
+		fi
+		installer_name="mise-v${mise_version}-install.sh"
+		pin_file="$(dirname "${BASH_SOURCE[0]}")/mise-installer.sha256"
+		if ! checksum="$(awk -v name="$installer_name" '$2 == name && $1 ~ /^[0-9a-f]+$/ && length($1) == 64 { value=$1; count++ } END { if (count != 1) exit 1; print value }' "$pin_file")"; then
+			echo "::error::no unique checksum for ${installer_name}" >&2
+			exit 1
+		fi
+		installer_dir="$(mktemp -d /tmp/hobo-mise-installer.XXXXXXXX)"
+		trap 'rm -rf "${installer_dir}"' EXIT
+		curl -fsSL --retry 3 --retry-all-errors -o "${installer_dir}/${installer_name}" "https://mise.jdx.dev/v${mise_version}/install.sh"
+		if ! (cd "$installer_dir" && printf '%s  %s\n' "$checksum" "$installer_name" | sha256sum --check --status); then
+			echo "::error::mise installer checksum mismatch" >&2
+			exit 1
+		fi
+		MISE_VERSION="v${mise_version}"
+		MISE_INSTALL_URL="file://${installer_dir}/${installer_name}"
+		export MISE_VERSION MISE_INSTALL_URL
 		mise_ensure_on_path
 	fi
-	mise trust ./mise.toml
-	mise install
-	echo "${HOME}/.local/bin" >>"${GITHUB_PATH}"
-	mise bin-paths >>"${GITHUB_PATH}"
-	echo "hosted toolchain: $(mise --version), tools from mise.lock"
-	# The headless shell the image bakes in, at the same path and from the same
-	# pins (the image's Dockerfile is their one source). Only jobs that run
-	# browser tests ask for it: it is a download the others do not need.
-	if [ "${HOBO_CI_HOSTED_BROWSER:-}" = "true" ]; then
-		dockerfile=packages/ci-gh-actions/deploy/ci-runner/base/Dockerfile
-		pin() { sed -n "s/^ARG $1=//p" "${dockerfile}"; }
-		revision="$(pin PLAYWRIGHT_CHROMIUM_REVISION)"
-		case "$(uname -m)" in
-		aarch64 | arm64)
-			url="https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/${revision}/chromium-headless-shell-linux-arm64.zip"
-			digest="$(pin PLAYWRIGHT_HEADLESS_SHELL_SHA256_ARM64)"
-			;;
-		*)
-			url="https://cdn.playwright.dev/builds/cft/$(pin PLAYWRIGHT_CHROMIUM_VERSION)/linux64/chrome-headless-shell-linux64.zip"
-			digest="$(pin PLAYWRIGHT_HEADLESS_SHELL_SHA256_X64)"
-			;;
-		esac
-		browsers=/opt/pw-browsers
-		cache="${HOBO_CI_PLAYWRIGHT_CACHE:-${HOME}/.cache/hobo-ci/playwright}"
-		mkdir -p "${cache}"
-		cache_name="chromium-headless-shell-$(uname -m)-${digest}.zip"
-		archive="${cache}/${cache_name}"
-		dir="${browsers}/chromium_headless_shell-${revision}"
-		if [ ! -f "${dir}/INSTALLATION_COMPLETE" ]; then
-			if [ ! -f "${archive}" ] || ! echo "${digest}  ${archive}" | sha256sum -c -; then
-				tmp="${archive}.partial"
-				attempt=1
-				max_attempts="${HOBO_CI_PLAYWRIGHT_DOWNLOAD_ATTEMPTS:-4}"
-				while [ "${attempt}" -le "${max_attempts}" ]; do
-					if curl -fsSL \
-						--connect-timeout "${HOBO_CI_PLAYWRIGHT_CONNECT_TIMEOUT:-15}" \
-						--max-time "${HOBO_CI_PLAYWRIGHT_PER_ATTEMPT_MAX:-90}" \
-						"${url}" -o "${tmp}" \
-						&& echo "${digest}  ${tmp}" | sha256sum -c -; then
-						mv -f "${tmp}" "${archive}"
-						break
-					fi
-					rm -f "${tmp}"
-					if [ "${attempt}" -ge "${max_attempts}" ]; then
-						echo "::error::playwright headless-shell download failed after ${max_attempts} attempts" >&2
-						exit 1
-					fi
-					sleep "$(( attempt * 2 < 30 ? attempt * 2 : 30 ))"
-					attempt=$(( attempt + 1 ))
-				done
-			fi
-			sudo mkdir -p "${dir}"
-			sudo chown -R "$(id -u):$(id -g)" "${browsers}"
-			unzip -q "${archive}" -d "${dir}"
-			touch "${dir}/INSTALLATION_COMPLETE" "${dir}/DEPENDENCIES_VALIDATED"
-		fi
-		echo "PLAYWRIGHT_BROWSERS_PATH=${browsers}" >>"${GITHUB_ENV}"
-		echo "hosted toolchain: headless shell ${revision} at ${dir}"
+	hobo_mise trust ./mise.toml
+	mise_install_tools_with_retry
+	if [[ -n "${MISE_INSTALL_PATH:-}" ]]; then
+		mise_bin_dir="${MISE_INSTALL_PATH%/*}"
+		echo "${mise_bin_dir:-/}" >>"${GITHUB_PATH}"
+	else
+		echo "${HOME}/.local/bin" >>"${GITHUB_PATH}"
 	fi
+	hobo_mise bin-paths >>"${GITHUB_PATH}"
+	echo "hosted toolchain: $(hobo_mise --version), tools from mise.lock"
 	exit 0
 fi
 
@@ -99,5 +73,5 @@ for candidate in "$(command -v node || true)" \
 		exit 0
 	fi
 done
-echo "::error::no Node 22.18 or later on this GitHub-hosted machine" >&2
+echo "::error::no Node 22.18 or later on this hosted runner" >&2
 exit 1

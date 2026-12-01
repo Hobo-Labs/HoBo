@@ -12,7 +12,7 @@ Source issue: HOBO-482.
 Executable proof lives in
 [`src/draft/exp-proofs/ux/v1-readiness-dashboard-contract`](../../src/draft/exp-proofs/ux/v1-readiness-dashboard-contract/README.md).
 Branch evidence is summarized in
-[`proofs/hobo-482-v1-readiness-dashboard`](./proofs/hobo-482-v1-readiness-dashboard/README.md).
+[`proofs/hobo-482-v1-readiness-dashboard`](https://linear.app/quickdeploy-ai/document/hobo-482-v1-readiness-dashboard-proof-archived-bbd20c74e458).
 
 ## M0 Acceptance Record
 
@@ -55,7 +55,7 @@ legal/privacy, documentation, and operations projects.
 - [V1 cutline proof](../../src/draft/technical-proofs/v1-cutline-contract/README.md) defines launch scope
   boundaries.
 - [Launch Blocker Taxonomy](./launch-blocker-taxonomy.md) defines blocker and accepted-risk classes.
-- [Pre-Launch Outcome Contract](./pre-launch-outcome-contract.md#surface-mapping) maps launch
+- [Pre-Launch Outcome Contract](https://linear.app/quickdeploy-ai/document/pre-launch-outcome-contract-and-value-baseline-archived-fd0978d0f203#surface-mapping) maps launch
   go/no-go consumers.
-- [Workspace Onboarding UX](./workspace-onboarding-ux.md#owning-initiative-dependencies) already routes
+- [Workspace Onboarding UX](https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35#owning-initiative-dependencies) already routes
   onboarding gaps to the readiness dashboard and cutline project.

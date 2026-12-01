@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse as parseAstro } from "@astrojs/compiler/sync";
+import type { Node as AstroNode } from "@astrojs/compiler/types";
 import ts from "typescript";
 import { frontmatterType } from "./check-no-committed-plans.mts";
 import { type CommentDialect, lexComments } from "./source-comment-lexer.mts";
@@ -61,10 +63,21 @@ const AST_GREP = join(
 	process.platform === "win32" ? "ast-grep.exe" : "ast-grep",
 );
 const GENERATED_OR_VENDOR =
-	/^(?:external\/|tools\/oxlint\/anti-slop\/)|(?:^|\/)(?:_generated|dist|node_modules)\//u;
+	/^(?:external\/|tools\/oxlint\/anti-slop\/|packages\/(?:hobo|runtimes\/runtime-wasm)\/wit\/wasi-http\/|packages\/wit\/src\/generated\/.*\.d\.ts$)|(?:^|\/)(?:_generated|_generated-assets|dist|node_modules|vendor)\/|(?:^|\/)wit\/deps\//u;
 const DIRECTIVE =
-	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|yaml-language-server:|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:|public-contract:))/iu;
+	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment|generated)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|yamllint|yaml-language-server|actionlint|zizmor|renovate)\b|(?:pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:))/iu;
+const VITE_DIRECTIVE = /^\/\*\s*@vite-ignore\s*\*\/$/u;
 const DEFERRED = /\b(?:TODO|FIXME|HACK|XXX|TBD)\b/iu;
+const TYPESCRIPT_MARKER =
+	/^(?:\/\/|\/\*+)\s*@ts-(?:check|nocheck|ignore|expect-error)\b/iu;
+const BARE_TYPESCRIPT_MARKER =
+	/^(?:\/\/|\/\*+)\s*@ts-(?:check|nocheck|ignore|expect-error)\s*(?:\*\/)?\s*$/iu;
+const ARCHITECTURE_MARKER =
+	/^(?:\/\/|\/\*+)\s*(?:domain-view|parallel-type-allowed):/iu;
+const BARE_ARCHITECTURE_MARKER =
+	/^(?:\/\/|\/\*+)\s*(?:domain-view|parallel-type-allowed):\s*(?:\*\/)?\s*$/iu;
+const LINT_EXPLANATION =
+	/^(?:\/\/|\/\*+)\s*(?:eslint|oxlint)-(?:disable|enable)(?:-next-line|-line)?\b[^\r\n]*?\s--\s*\S/iu;
 
 function git(args: string[]): string {
 	return execFileSync("git", ["--literal-pathspecs", ...args], {
@@ -124,6 +137,74 @@ function names(args: string[], filter: string): string[] {
 		.filter(Boolean);
 }
 
+function addedLineCounts(args: string[]): Map<string, number> {
+	const entries = git([...args, "--no-renames", "--numstat", "-z", "--"]).split(
+		"\0",
+	);
+	const counts = new Map<string, number>();
+	for (const entry of entries) {
+		const firstTab = entry.indexOf("\t");
+		const secondTab = entry.indexOf("\t", firstTab + 1);
+		if (firstTab < 0 || secondTab < 0) continue;
+		const added = entry.slice(0, firstTab);
+		if (/^\d+$/u.test(added))
+			counts.set(entry.slice(secondTab + 1), Number(added));
+	}
+	return counts;
+}
+
+function relocationRelink(before: string, after: string): boolean {
+	const links = /\]\(([^)]+)\)/gu;
+	const previous = [...before.matchAll(links)].map((match) => match[1]);
+	const next = [...after.matchAll(links)].map((match) => match[1]);
+	if (
+		previous.length !== next.length ||
+		before.replace(links, "]()") !== after.replace(links, "]()")
+	)
+		return false;
+	let changed = false;
+	for (let index = 0; index < previous.length; index++) {
+		const target = next[index];
+		if (previous[index] === target) continue;
+		if (
+			!target ||
+			(!/^https:\/\/(?:linear\.app\/|github\.com\/Hobo-Labs\/HoBo\/blob\/[\da-f]{40}\/)/u.test(
+				target,
+			) &&
+				!/^(?:\.{1,2}\/)+(?:[^/#?]+\/)*[^/#?]+\.mdx?(?:#[^ ]*)?$/u.test(target))
+		)
+			return false;
+		changed = true;
+	}
+	return changed;
+}
+
+function removalOrRelocationRelink(args: string[], file: string): boolean {
+	const patch = git([
+		...args,
+		"--no-color",
+		"--no-ext-diff",
+		"--unified=0",
+		"--",
+		file,
+	]);
+	const removed: string[] = [];
+	const added: string[] = [];
+	for (const line of patch.split("\n")) {
+		if (line.startsWith("--- ") || line.startsWith("+++ ")) continue;
+		if (line.startsWith("-")) removed.push(line.slice(1));
+		if (line.startsWith("+")) added.push(line.slice(1));
+	}
+	for (const line of added) {
+		const index = removed.findIndex((previous) =>
+			relocationRelink(previous, line),
+		);
+		if (index < 0) return false;
+		removed.splice(index, 1);
+	}
+	return true;
+}
+
 function renameSources(args: string[]): Map<string, string> {
 	const entries = git([
 		...args,
@@ -144,11 +225,30 @@ function renameSources(args: string[]): Map<string, string> {
 }
 
 function untrackedFiles(mode: Mode): string[] {
-	return mode.kind === "worktree"
-		? git(["ls-files", "--others", "--exclude-standard", "-z"])
-				.split("\0")
-				.filter(Boolean)
-		: [];
+	if (mode.kind !== "worktree") return [];
+	const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]);
+	const ignoredAgentArtifacts = execFileSync(
+		"git",
+		[
+			"ls-files",
+			"--others",
+			"--ignored",
+			"--exclude-standard",
+			"-z",
+			"--",
+			":(glob)**/.sdlc/**",
+			":(glob)**/.impeccable/**",
+			":(glob)**/.optimizexp/**",
+		],
+		{
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
+	return `${untracked}${ignoredAgentArtifacts}`
+		.split("\0")
+		.filter((file) => file !== "" && !file.endsWith("/"));
 }
 
 function contents(mode: Mode, file: string): string {
@@ -173,8 +273,14 @@ export function addedLineNumbers(patch: string): Set<number> {
 	return added;
 }
 
+function sourcePath(file: string): string {
+	return /\.tpl$/iu.test(file) ? file.slice(0, -4) : file;
+}
+
 export function commentsIn(file: string, text: string): Comment[] {
-	const kind = /\.[jt]sx$/iu.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+	const kind = /\.[jt]sx$/iu.test(sourcePath(file))
+		? ts.ScriptKind.TSX
+		: ts.ScriptKind.TS;
 	const source = ts.createSourceFile(
 		file,
 		text,
@@ -184,6 +290,12 @@ export function commentsIn(file: string, text: string): Comment[] {
 	);
 	const found = new Map<number, Comment>();
 	function visit(node: ts.Node): void {
+		if (ts.isJSDoc(node)) {
+			const start = node.getStart(source);
+			const end = node.getEnd();
+			found.set(start, { start, end, text: text.slice(start, end) });
+			return;
+		}
 		const children = node.getChildren(source);
 		if (children.length > 0) {
 			for (const child of children) visit(child);
@@ -210,8 +322,60 @@ export function commentsIn(file: string, text: string): Comment[] {
 	return [...found.values()].sort((left, right) => left.start - right.start);
 }
 
+function trainingRanges(file: string, text: string): Array<[number, number]> {
+	if (!CODE_EXTENSIONS.has(extname(sourcePath(file)).toLowerCase())) return [];
+	const kind = /\.[jt]sx$/iu.test(sourcePath(file))
+		? ts.ScriptKind.TSX
+		: ts.ScriptKind.TS;
+	const source = ts.createSourceFile(
+		file,
+		text,
+		ts.ScriptTarget.Latest,
+		true,
+		kind,
+	);
+	const ranges: Array<[number, number]> = [];
+	function visit(node: ts.Node): void {
+		if (
+			(ts.isFunctionDeclaration(node) ||
+				ts.isFunctionExpression(node) ||
+				ts.isArrowFunction(node) ||
+				ts.isMethodDeclaration(node)) &&
+			node.body &&
+			ts.isBlock(node.body)
+		) {
+			const body = node.body;
+			const first = body.statements[0];
+			const directive =
+				first &&
+				ts.isExpressionStatement(first) &&
+				ts.isStringLiteral(first.expression) &&
+				first.expression.text === "use training"
+					? first
+					: undefined;
+			const decorated =
+				ts.isMethodDeclaration(node) &&
+				ts.getDecorators(node)?.some((decorator) => {
+					const expression = ts.isCallExpression(decorator.expression)
+						? decorator.expression.expression
+						: decorator.expression;
+					return ts.isIdentifier(expression) && expression.text === "trainable";
+				});
+			if (directive || decorated)
+				ranges.push([
+					directive?.end ?? body.getStart(source) + 1,
+					body.end - 1,
+				]);
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(source);
+	return ranges;
+}
+
 function commentLocations(file: string, text: string): CommentLocation[] {
-	const extension = extname(file).toLowerCase();
+	const extension = extname(sourcePath(file)).toLowerCase();
+	if (extension === ".astro") return astroComments(file, text);
 	const lexicalLanguage = LEXER_LANGUAGES.get(extension);
 	if (lexicalLanguage) {
 		const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
@@ -234,11 +398,19 @@ function commentLocations(file: string, text: string): CommentLocation[] {
 			: undefined);
 	if (!language) {
 		const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
-		return commentsIn(file, text).map((comment) => ({
-			text: comment.text,
-			first: source.getLineAndCharacterOfPosition(comment.start).line + 1,
-			last: source.getLineAndCharacterOfPosition(comment.end - 1).line + 1,
-		}));
+		const training = trainingRanges(file, text);
+		return commentsIn(file, text)
+			.filter(
+				(comment) =>
+					!training.some(
+						([start, end]) => start <= comment.start && comment.end <= end,
+					),
+			)
+			.map((comment) => ({
+				text: comment.text,
+				first: source.getLineAndCharacterOfPosition(comment.start).line + 1,
+				last: source.getLineAndCharacterOfPosition(comment.end - 1).line + 1,
+			}));
 	}
 	const kinds =
 		language === "kotlin"
@@ -275,6 +447,78 @@ function commentLocations(file: string, text: string): CommentLocation[] {
 	});
 }
 
+function astroComments(file: string, text: string): CommentLocation[] {
+	const result = parseAstro(text, { position: true });
+	const error = result.diagnostics.find(
+		(diagnostic) => diagnostic.severity === 1,
+	);
+	if (error) throw new Error(`cannot parse ${file}: ${error.text}`);
+	const found: CommentLocation[] = [];
+	const bytes = Buffer.from(text);
+
+	function inspect(fragment: string, language: ".ts" | ".css", first: number) {
+		for (const comment of commentLocations(`fragment${language}`, fragment)) {
+			found.push({
+				...comment,
+				first: first + comment.first - 1,
+				last: first + comment.last - 1,
+			});
+		}
+	}
+
+	function visit(node: AstroNode, context?: "expression" | "script" | "style") {
+		const line = node.position?.start.line;
+		if (node.type === "comment" && line !== undefined) {
+			found.push({
+				text: `<!--${node.value}-->`,
+				first: line,
+				last: line + node.value.split("\n").length - 1,
+			});
+		} else if (node.type === "frontmatter" && line !== undefined) {
+			inspect(node.value, ".ts", line);
+		} else if (node.type === "text" && context && line !== undefined) {
+			inspect(node.value, context === "style" ? ".css" : ".ts", line);
+		}
+
+		if ("attributes" in node) {
+			for (const attribute of node.attributes) {
+				const value =
+					attribute.kind === "expression"
+						? attribute.value
+						: attribute.kind === "spread" || attribute.kind === "shorthand"
+							? attribute.name
+							: attribute.kind === "template-literal"
+								? attribute.raw
+								: undefined;
+				if (!value) continue;
+				const start = attribute.position?.start;
+				if (!start) throw new Error(`cannot locate an attribute in ${file}`);
+				const offset = bytes.subarray(0, start.offset).toString("utf8").length;
+				const valueStart = text.indexOf(value, offset);
+				if (valueStart < 0)
+					throw new Error(`cannot locate an attribute in ${file}`);
+				const first = text.slice(0, valueStart).split("\n").length;
+				inspect(value, ".ts", first);
+			}
+		}
+
+		if ("children" in node) {
+			const next =
+				node.type === "expression"
+					? "expression"
+					: node.type === "element" && node.name === "script"
+						? "script"
+						: node.type === "element" && node.name === "style"
+							? "style"
+							: undefined;
+			for (const child of node.children) visit(child, next);
+		}
+	}
+
+	visit(result.ast);
+	return found;
+}
+
 export function commentViolations(
 	file: string,
 	text: string,
@@ -291,24 +535,31 @@ export function commentViolations(
 		};
 		if (!intersects(added) || !parentAdditions.every(intersects)) return [];
 		if (first === 1 && comment.text.startsWith("#!")) return [];
-		if (!DEFERRED.test(comment.text) && DIRECTIVE.test(comment.text)) return [];
+		if (
+			!DEFERRED.test(comment.text) &&
+			!LINT_EXPLANATION.test(comment.text) &&
+			(!TYPESCRIPT_MARKER.test(comment.text) ||
+				BARE_TYPESCRIPT_MARKER.test(comment.text)) &&
+			(!ARCHITECTURE_MARKER.test(comment.text) ||
+				BARE_ARCHITECTURE_MARKER.test(comment.text)) &&
+			(DIRECTIVE.test(comment.text) || VITE_DIRECTIVE.test(comment.text))
+		)
+			return [];
 		return [
 			{
 				file,
 				line: first,
 				message: DEFERRED.test(comment.text)
-					? "finish deferred work instead of adding a marker"
+					? "resolve the work or track it in Linear instead of adding a marker"
 					: "make the code self-documenting instead of adding a comment",
 			},
 		];
 	});
 }
 
-function addsLines(args: readonly string[], file: string): boolean {
-	return (
-		addedLineNumbers(
-			git([...args, "--no-color", "--no-ext-diff", "--unified=0", "--", file]),
-		).size > 0
+function isExperiencePlanningArtifact(file: string): boolean {
+	return /(?:^|\/)\.optimizexp\/(?:backlog\/|(?:INIT\.md|init-report\.json|experience-catalog\.json)$|personas\/[^/]+\.md$|features\/[^/]+\/(?:EXPERIENCE|SEED|README)\.md$|runs\/[^/]+\/(?:INCOMPLETE\.md|backlog\.json)$)/iu.test(
+		file,
 	);
 }
 
@@ -316,20 +567,37 @@ export function documentViolation(
 	file: string,
 	text: string,
 ): string | undefined {
-	if (/(?:^|\/)\.impeccable\/(?:design\.json|surfaces\/)/iu.test(file))
+	const sourceFile = sourcePath(file);
+	if (
+		isExperiencePlanningArtifact(sourceFile) ||
+		/(?:^|\/)\.impeccable\/(?:design\.json|surfaces\/|.*\.mdx?$)/iu.test(
+			sourceFile,
+		) ||
+		/(?:^|\/)\.sdlc\/.*\.mdx?$/iu.test(sourceFile)
+	)
 		return "planning and design documents are not allowed";
-	if (!/\.mdx?$/iu.test(file)) return undefined;
-	if (/(?:^|\/)(?:design|designs|plans|roadmaps)\//iu.test(file))
+	if (!/\.mdx?$/iu.test(sourceFile)) return undefined;
+	if (
+		/(?:^|\/)(?:design|designs|plans|roadmaps|architecture|architectures|adr|adrs|rfc|rfcs|proposals)\//iu.test(
+			sourceFile,
+		)
+	)
 		return "planning and design documents are not allowed";
 	if (
 		/(?:^|\/)(?:design|roadmap|(?:implementation[-_])?plan)\.mdx?$/iu.test(
-			file,
+			sourceFile,
 		) ||
-		/(?:^|\/)[^/]+[-_](?:design|roadmap|plan)\.mdx?$/iu.test(file)
+		/(?:^|\/)[^/]+[-_](?:design|roadmap|plan|architecture|adr|rfc|proposal)\.mdx?$/iu.test(
+			sourceFile,
+		) ||
+		/(?:^|\/)(?:architecture|adr|rfc|proposal)(?:[-_][^/]*)?\.mdx?$/iu.test(
+			sourceFile,
+		)
 	)
 		return "planning and design documents are not allowed";
 	const type = frontmatterType(text);
-	return type && /\b(?:plan|design|roadmap)\b/iu.test(type)
+	return type &&
+		/\b(?:plan|design|roadmap|architecture|rfc|proposal)\b/iu.test(type)
 		? `document type "${type}" is not allowed`
 		: undefined;
 }
@@ -337,6 +605,9 @@ export function documentViolation(
 export function checkSourcePolicy(mode: Mode): Violation[] {
 	const args = diffArgs(mode);
 	const untracked = untrackedFiles(mode);
+	const untrackedSet = new Set(untracked);
+	const modified = new Set(names(args, "M"));
+	const addedCounts = addedLineCounts(args);
 	const renamed = renameSources(args);
 	const parents = mergeParentDiffs(mode).map((parentArgs) => ({
 		args: parentArgs,
@@ -347,29 +618,37 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 	const violations: Violation[] = [];
 	for (const file of files) {
 		if (GENERATED_OR_VENDOR.test(file)) continue;
+		const sourceFile = sourcePath(file);
+		const deletionOnly = !untrackedSet.has(file) && addedCounts.get(file) === 0;
 		if (
-			(/\.mdx?$/iu.test(file) &&
-				parents.every((parent) => parent.files.has(file)) &&
-				(untracked.includes(file) || addsLines(args, file))) ||
-			/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(file)
+			((isExperiencePlanningArtifact(sourceFile) ||
+				/\.mdx?$/iu.test(sourceFile)) &&
+				!(
+					modified.has(file) &&
+					(deletionOnly || removalOrRelocationRelink(args, file))
+				) &&
+				parents.every((parent) => parent.files.has(file))) ||
+			/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(sourceFile)
 		) {
 			const reason = documentViolation(file, contents(mode, file));
 			if (reason) violations.push({ file, line: 1, message: reason });
 		}
-		const extension = extname(file).toLowerCase();
+		const extension = extname(sourceFile).toLowerCase();
 		if (
 			extension &&
 			!file.startsWith(".githooks/") &&
+			extension !== ".astro" &&
 			!CODE_EXTENSIONS.has(extension) &&
 			!LEXER_LANGUAGES.has(extension) &&
 			!OTHER_LANGUAGES.has(extension)
 		)
 			continue;
+		if (deletionOnly) continue;
 		const text = contents(mode, file);
 		if (!extension && !file.startsWith(".githooks/") && !text.startsWith("#!"))
 			continue;
 		const source = renamed.get(file);
-		const added = untracked.includes(file)
+		const added = untrackedSet.has(file)
 			? new Set(text.split(/\r?\n/u).map((_, index) => index + 1))
 			: addedLineNumbers(
 					git([

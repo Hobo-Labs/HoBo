@@ -5,6 +5,24 @@ export {
 	UnknownMemberPlanError,
 } from "./fleet-plans.js";
 export {
+	type CdIssuerBootstrapInput,
+	type CdIssuerKms,
+	type CdIssuerSigningKey,
+	type CdIssuerWinner,
+	createIssuerCandidatesFromSecrets,
+	createIssuerJournalFromEventStore,
+	createIssuerKms,
+	createRandomIssuerCandidatesFromSecrets,
+	type IssuerEventStore,
+	type IssuerJournalEvent,
+	type IssuerSecretStore,
+	openCdIssuer,
+	type PrivateIssuerCandidates,
+	type PrivateIssuerJournal,
+	prepareCdIssuer,
+	type RandomIssuerSecretStore,
+} from "./issuer-bootstrap.js";
+export {
 	JOURNAL_FLEET_SETTING,
 	JOURNAL_WITNESS_SETTING,
 	type JournalFleetLayout,
@@ -61,10 +79,13 @@ export {
 	vercelDeviceToken,
 } from "./vercel-device.js";
 export {
-	CD_DEPLOY_SETTINGS,
+	CD_DEPLOY_ENVIRONMENT,
+	CD_STORE_COORDINATES_HANDOFF,
 	CD_WORKLOAD_IDENTITY_ENTRY,
 	type CdDeployEnvironment,
 	type CdWorkloadDeps,
+	cdStoreCoordinatesText,
 	ensureCdWorkloadIdentity,
+	VercelSignInRejectedError,
 	vercelProjectTrust,
 } from "./workload-identity.js";

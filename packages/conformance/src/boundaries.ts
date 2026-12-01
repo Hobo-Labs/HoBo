@@ -87,7 +87,8 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/bindings",
 	"packages/claims",
 	"packages/trust",
-	"packages/backend-fleet",
+	"packages/fleet",
+	"packages/backend-routing",
 	"packages/data-postgres",
 	"packages/kv-redis-compatible",
 	"packages/r2-object",
@@ -135,6 +136,7 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/manifest-request",
 	"packages/manifest-declaration",
 	"packages/manifest-plan",
+	"packages/auth-adapter-contract",
 	// The cross-manifest round-trip proof. Known but deliberately NOT a
 	// contract: it is a verification package that reads all four manifests and
 	// the packages they were decomposed out of, so it sits at layer 3 and
@@ -153,6 +155,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/ci-gh-actions",
 	// The optional relay agent composes the relay; nothing depends on it.
 	"packages/ci-agent",
+	"packages/ci-dashboard",
 	"packages/ci-ado",
 	"packages/ci-dagger",
 	"packages/ci-cf",
@@ -174,6 +177,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	// enforces its edges.
 	"packages/cd",
 	"packages/cd-gitops",
+	"packages/cd-argocd",
 	"packages/cd-kube-fleet",
 	"packages/resolver-components",
 	// The secret store a deploy chooses and hands over by claim (ADR-0179
@@ -196,13 +200,15 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/capability-profiles",
 	"packages/claims",
 	"packages/convex",
-	"packages/backend-fleet",
+	"packages/backend-routing",
 	"packages/data-postgres",
 	"packages/kv-redis-compatible",
 	"packages/r2-object",
 	"packages/packs/pack-framework",
+	"packages/packs/pack-better-auth",
 	"packages/packs/pack-postgres-oci",
 	"packages/packs/pack-valkey-oci",
+	"packages/adapters/adapter-better-auth",
 	"packages/recipes",
 	"packages/status-page",
 	"packages/trust",
@@ -233,7 +239,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/training-pipeline",
 	"packages/ci-guard",
 	"packages/control-api",
-	"packages/control-yard",
 	"packages/management",
 	"packages/replay",
 	"packages/schema-tools",
@@ -289,6 +294,11 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/data-core",
 	"packages/data-sqlite",
 	"packages/data-mongodb",
+	"packages/fleet",
+	"packages/fleet-nats",
+	"packages/fleet-p2p",
+	"packages/fleet-agent",
+	"packages/fleet-authority",
 ]);
 
 // Directories whose packages are adapters. One list, because two rules read
@@ -447,6 +457,8 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/providers/provider-convex->packages/sdk",
 	"packages/providers/provider-agentv->packages/training-pipeline",
 	"packages/providers/provider-ax->packages/runtime",
+	"packages/iac/iac-alchemy->packages/runtime",
+	"packages/runtimes/runtime-rivet->packages/runtime",
 	// The runner tier (#891/#892) composes @hobo/runner-github's shared
 	// execution-host vocabulary (SKU catalog, host registry, dispatch
 	// tracking) rather than reaching it through a core port; runner-github is
@@ -493,6 +505,9 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// pinned beside the others in boundaries.test.ts.
 	"packages/adapters/adapter-1password->packages/identity",
 	"packages/adapters/adapter-bitwarden->packages/identity",
+	"packages/packs/pack-better-auth->packages/identity",
+	"packages/iac/iac-alchemy->packages/packs/pack-better-auth",
+	"packages/iac/iac-alchemy->packages/identity",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the
@@ -674,6 +689,10 @@ export function classifyPackage(path: string): PackageClassification {
 
 	if (ADAPTER_TIER_PREFIXES.some((prefix) => path.startsWith(prefix))) {
 		return { kind: "adapter", layer: 2 };
+	}
+
+	if (/^packages\/extension-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(path)) {
+		return { kind: "package", layer: 3 };
 	}
 
 	if (KNOWN_PACKAGE_PATHS.has(path)) {

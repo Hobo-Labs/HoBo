@@ -23,6 +23,7 @@ import {
 } from "../src/vercel-deploy-provider.js";
 import {
 	isRefusedEnvKey,
+	refusedEnvKeyReason,
 	refusedEnvValueReason,
 } from "../src/vercel-env-policy.js";
 
@@ -181,6 +182,15 @@ describe("the Vercel git-deploy pact (pact-backed transport, no network)", () =>
 				"create a production deployment from a GitHub ref pinned to a commit",
 			),
 		]);
+		expect(Object.keys(at(vercel.calls, 0).body ?? {})).toEqual([
+			"name",
+			"project",
+			"gitSource",
+			"target",
+		]);
+		expect(at(vercel.calls, 0).body).toMatchObject({
+			target: "production",
+		});
 		expect(vercel.fidelityViolations()).toEqual([]);
 		expect(outputs).toMatchObject({
 			deploymentId: "dpl_production",
@@ -448,6 +458,54 @@ describe("createVercelClient.createDeployment from a git reference (scripted tra
 });
 
 describe("createVercelDeployProvider with a git artifact (scripted transport, no network)", () => {
+	it("assigns the project's domains on production unless staging opts out", async () => {
+		const source = `{"type":"github","org":"example","repo":"hobo","ref":"main","sha":"${SHA}"}`;
+		const assigned = `{"name":"hobo-ci","project":"hobo-ci","gitSource":${source},"target":"production"}`;
+		const staged = `{"name":"hobo-ci","project":"hobo-ci","gitSource":${source},"target":"production","autoAssignCustomDomains":false}`;
+		for (const stageProduction of [undefined, false] as const) {
+			const { fetch, sent } = scripted({ [POST_DEPLOY]: [DEPLOYED] });
+			await gitProvider(fetch, {
+				gitArtifact: { ...GIT, sha: SHA },
+				target: "production",
+				...(stageProduction !== undefined ? { stageProduction } : undefined),
+			}).apply(programFor(`dep-assigned-${String(stageProduction)}`));
+			expect(first(sent).init.body).toBe(assigned);
+		}
+		const held = scripted({ [POST_DEPLOY]: [DEPLOYED] });
+		await gitProvider(held.fetch, {
+			gitArtifact: { ...GIT, sha: SHA },
+			target: "production",
+			stageProduction: true,
+		}).apply(programFor("dep-staged"));
+		expect(first(held.sent).init.body).toBe(staged);
+		const preview = scripted({ [POST_DEPLOY]: [DEPLOYED] });
+		await gitProvider(preview.fetch, { stageProduction: true }).apply(
+			programFor("dep-preview-staged"),
+		);
+		expect(first(preview.sent).init.body).toBe(
+			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"}}',
+		);
+		const planned = planVercelGitDeployment({
+			projectName: "hobo-ci",
+			gitArtifact: { ...GIT, sha: SHA },
+			target: "production",
+			stageProduction: true,
+		});
+		expect(planned.requests.at(-1)?.body).toEqual({
+			name: "hobo-ci",
+			project: "hobo-ci",
+			gitSource: {
+				type: "github",
+				org: "example",
+				repo: "hobo",
+				ref: "main",
+				sha: SHA,
+			},
+			target: "production",
+			autoAssignCustomDomains: false,
+		});
+	});
+
 	it("refuses a target that is neither preview nor production, at construction", () => {
 		const { fetch } = scripted({});
 		for (const target of ["staging", "Production", ""]) {
@@ -615,8 +673,6 @@ describe("createVercelClient.setProjectEnv (scripted transport, no network)", ()
 	it.each([
 		"HOBO_CI_PUBLIC_URL",
 		"HOBO_CI_SANDBOX_ENABLED",
-		"HOBO_CI_SANDBOX_TEAM_ID",
-		"HOBO_CI_SANDBOX_PROJECT_ID",
 		"HOBO_CI_SANDBOX_ISSUER",
 		"HOBO_CI_SANDBOX_DOMAINS_JSON",
 		"HOBO_CI_SANDBOX_PLAN",
@@ -624,14 +680,30 @@ describe("createVercelClient.setProjectEnv (scripted transport, no network)", ()
 		"HOBO_CI_GITHUB_APP_ID",
 		"HOBO_CI_GITHUB_APP_CLIENT_ID",
 		"HOBO_CI_CONFIG_SERVICE",
-		// The config service's coordinates: where to sign in, not with what.
+	])("takes the relay's non-secret setting %s", (key) => {
+		expect(isRefusedEnvKey(key)).toBe(false);
+	});
+
+	it.each([
 		"INFISICAL_SITE_URL",
 		"INFISICAL_IDENTITY_ID",
 		"INFISICAL_PROJECT_ID",
 		"INFISICAL_ENVIRONMENT",
 		"INFISICAL_SECRET_PATH",
-	])("takes the relay's non-secret setting %s", (key) => {
-		expect(isRefusedEnvKey(key)).toBe(false);
+		"HOBO_CI_SANDBOX_TEAM_ID",
+		"HOBO_CI_SANDBOX_PROJECT_ID",
+		"VERCEL_TEAM_ID",
+		"VERCEL_ORG_ID",
+		"HOBO_CD_WORKLOAD_IDENTITY_ID",
+		"HOBO_CI_DEPLOY_OIDC_SUBJECT",
+		"HOBO_CI_SECRET_STORE_BINDING",
+	])("refuses the store coordinate %s: coordinates are never Vercel variables", async (key) => {
+		const { fetch, sent } = scripted({});
+		expect(refusedEnvKeyReason(key)).toMatch(/coordinate/u);
+		await expect(
+			set(fetch, { ...SETTING, [key]: "plain-looking-value" }),
+		).rejects.toThrow(VercelEnvRefusal);
+		expect(sent).toEqual([]);
 	});
 
 	it.each([

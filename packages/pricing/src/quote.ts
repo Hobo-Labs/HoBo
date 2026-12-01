@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	type Money,
 	MoneySchema,
@@ -7,10 +7,11 @@ import {
 	type QuoteAmounts,
 	QuoteAmountsSchema,
 	type QuoteScenario,
+	type QuoteVector,
 	QuoteVectorSchema,
 } from "./_generated/pricing_pb.js";
-import { hasV2BaselineCharges } from "./agreement-status.js";
-import { validateV2BillingPeriods } from "./billing-period.js";
+import { hasBaselineCharges } from "./agreement-status.js";
+import { validateBillingPeriods } from "./billing-period.js";
 import { catalogHashOf } from "./catalog.js";
 import {
 	addDecimal,
@@ -28,29 +29,29 @@ import {
 	quoteVectorToJson,
 	stableHash,
 } from "./json.js";
-import {
-	codeUnitPricingOrder,
-	legacyPricingOrder,
-	type PricingOrder,
-} from "./ordering.js";
 import { type RatedSnapshot, rateSnapshot } from "./rating.js";
 import {
 	PricingFault,
 	stateHashOf,
+	validateFinancialBalances,
+	validateFinancialIdentities,
+	validateFinancialSourceIds,
+	validateFinancialSourceValues,
+	validateGrantScopes,
 	validateScenarioState,
-	validateV2FinancialBalances,
-	validateV2FinancialIdentities,
-	validateV2GrantScopes,
 } from "./state.js";
-import {
-	legacyPricingTimeOrder,
-	type PricingTimeOrder,
-	utcPricingTimeOrder,
-	validateV2ScenarioTimes,
-} from "./time-order.js";
+import { validateScenarioTimes } from "./time-order.js";
 import type { PricingRejectionCode, QuoteResult } from "./types.js";
 
 const EMPTY_CAPABILITY_HASH = `sha256:${"0".repeat(64)}`;
+// public-contract: rating algorithm id stamped on every quote and checked by broker pricing authorities.
+export const RATING_ALGORITHM_VERSION = "pricing-rating/v1";
+
+export function quoteHashOf(quote: QuoteVector): string {
+	const unhashed = clone(QuoteVectorSchema, quote);
+	unhashed.quoteHash = "";
+	return stableHash(quoteVectorToJson(unhashed));
+}
 
 function unsupportedRealm(): PricingRejected {
 	return {
@@ -148,7 +149,7 @@ function migrationAndTerminationTotal(
 	return create(MoneySchema, { decimal: decimalText(total), currency });
 }
 
-function validateV2AgreementAvailability(scenario: QuoteScenario): void {
+function validateAgreementAvailability(scenario: QuoteScenario): void {
 	const referenced = new Set(
 		[...scenario.baseline, ...scenario.candidate].map(
 			(workload) => workload.agreementRef,
@@ -156,7 +157,7 @@ function validateV2AgreementAvailability(scenario: QuoteScenario): void {
 	);
 	for (const agreement of scenario.state?.agreements ?? []) {
 		const used = referenced.has(agreement.id);
-		if (hasV2BaselineCharges(agreement.status)) continue;
+		if (hasBaselineCharges(agreement.status)) continue;
 		if (agreement.status === "trialing") {
 			if (used) continue;
 			throw new PricingFault(
@@ -219,29 +220,6 @@ function validateQuoteOptions(scenario: QuoteScenario): void {
 }
 
 export function quoteScenario(scenario: QuoteScenario): QuoteResult {
-	return quoteWithOrdering(
-		scenario,
-		legacyPricingOrder,
-		legacyPricingTimeOrder,
-		"pricing-rating/v1",
-	);
-}
-
-export function quoteScenarioV2(scenario: QuoteScenario): QuoteResult {
-	return quoteWithOrdering(
-		scenario,
-		codeUnitPricingOrder,
-		utcPricingTimeOrder,
-		"pricing-rating/v2",
-	);
-}
-
-function quoteWithOrdering(
-	scenario: QuoteScenario,
-	order: PricingOrder,
-	timeOrder: PricingTimeOrder,
-	ratingAlgorithmVersion: string,
-): QuoteResult {
 	if (!isSupportedPricingRealm()) return unsupportedRealm();
 	if (!isBoundedPricingInput(scenario))
 		return rejection(
@@ -249,19 +227,19 @@ function quoteWithOrdering(
 			"request is not bounded pricing data",
 		);
 	try {
-		if (timeOrder === utcPricingTimeOrder) validateV2ScenarioTimes(scenario);
-		validateScenarioState(scenario, timeOrder === utcPricingTimeOrder);
-		if (timeOrder === utcPricingTimeOrder) {
-			validateV2FinancialIdentities(scenario.state);
-			if (scenario.state !== undefined) {
-				validateV2FinancialBalances(scenario.state);
-				validateV2GrantScopes(scenario.state);
-			}
-			validateV2BillingPeriods(scenario);
-			validateV2AgreementAvailability(scenario);
+		validateScenarioTimes(scenario);
+		validateScenarioState(scenario);
+		validateFinancialIdentities(scenario.state);
+		if (scenario.state !== undefined) {
+			validateFinancialBalances(scenario.state);
+			validateGrantScopes(scenario.state);
+			validateFinancialSourceIds(scenario.state);
+			validateFinancialSourceValues(scenario.state);
 		}
+		validateBillingPeriods(scenario);
+		validateAgreementAvailability(scenario);
 		validateQuoteOptions(scenario);
-		if (timeOrder === utcPricingTimeOrder && scenario.action === "destroy") {
+		if (scenario.action === "destroy") {
 			if (scenario.destroyCancelsAgreement === undefined)
 				throw new PricingFault(
 					"INCOMPLETE_FINANCIAL_STATE",
@@ -276,23 +254,17 @@ function quoteWithOrdering(
 					"PRICING_MODEL_UNSUPPORTED",
 					"destroy cancellation and removed-workload costs are not fully modeled",
 				);
-		} else if (
-			timeOrder === utcPricingTimeOrder &&
-			scenario.destroyCancelsAgreement !== undefined
-		)
+		} else if (scenario.destroyCancelsAgreement !== undefined)
 			throw new PricingFault(
 				"INVALID_PRICING_INPUT",
 				"destroy cancellation terms require a destroy scenario",
 			);
 		if (
-			timeOrder === utcPricingTimeOrder &&
-			(scenario.action === "rebalance" ||
-				scenario.action === "migrate" ||
-				scenario.action === "cancel" ||
-				scenario.sourceProviderAgreementIds.length > 0 ||
-				scenario.candidate.some(
-					(candidate) => candidate.direction === "remove",
-				))
+			scenario.action === "rebalance" ||
+			scenario.action === "migrate" ||
+			scenario.action === "cancel" ||
+			scenario.sourceProviderAgreementIds.length > 0 ||
+			scenario.candidate.some((candidate) => candidate.direction === "remove")
 		)
 			throw new PricingFault(
 				"PRICING_MODEL_UNSUPPORTED",
@@ -319,18 +291,11 @@ function quoteWithOrdering(
 				"financial state content does not match its pinned hash",
 			);
 		}
-		const baseline = rateSnapshot(
-			scenario,
-			scenario.baseline,
-			order,
-			timeOrder,
-		);
-		const candidate = rateSnapshot(
-			scenario,
-			[...scenario.baseline, ...scenario.candidate],
-			order,
-			timeOrder,
-		);
+		const baseline = rateSnapshot(scenario, scenario.baseline);
+		const candidate = rateSnapshot(scenario, [
+			...scenario.baseline,
+			...scenario.candidate,
+		]);
 		if (
 			candidate.currency.length === 0 ||
 			candidate.currency !== baseline.currency
@@ -358,9 +323,18 @@ function quoteWithOrdering(
 				candidate.currency,
 			),
 		});
+		const informationalPartial = state.completeness === "partial";
+		const assumptions = [
+			"allocatedEffective is advisory and is not a dispatcher v1 input",
+			"external provider quotes are evidence only; no live provider call was made",
+		];
+		if (informationalPartial)
+			assumptions.push(
+				"financial state is partial; quote is informational only",
+			);
 		const initial = create(QuoteVectorSchema, {
 			schema: "hobo.pricing.quote/v1",
-			ratingAlgorithmVersion,
+			ratingAlgorithmVersion: RATING_ALGORITHM_VERSION,
 			pricingCatalogHash: scenario.pricingCatalogHash,
 			capabilityCatalogHash: EMPTY_CAPABILITY_HASH,
 			stateHash: state.stateHash,
@@ -388,16 +362,23 @@ function quoteWithOrdering(
 			consumption: [...candidate.consumption],
 			remainingHeadroom: [...candidate.remainingHeadroom],
 			projectedWaste: [...candidate.projectedWaste],
-			assumptions: [
-				"allocatedEffective is advisory and is not a dispatcher v1 input",
-				"external provider quotes are evidence only; no live provider call was made",
-			],
+			assumptions,
 			unpriced: [],
-			eligibility: { eligible: true, rejectedCandidates: [] },
+			eligibility: {
+				eligible: !informationalPartial,
+				rejectedCandidates: informationalPartial
+					? scenario.candidate.map((candidate) => ({
+							candidateRef: candidate.agreementRef,
+							code: "INCOMPLETE_FINANCIAL_STATE",
+							reason:
+								"partial financial state cannot authorize automatic selection",
+						}))
+					: [],
+			},
 		});
 		return create(QuoteVectorSchema, {
 			...initial,
-			quoteHash: stableHash(quoteVectorToJson(initial)),
+			quoteHash: quoteHashOf(initial),
 		});
 	} catch (error) {
 		if (error instanceof PricingFault) {

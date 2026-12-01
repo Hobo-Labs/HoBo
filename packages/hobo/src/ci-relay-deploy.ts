@@ -43,14 +43,16 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
+import { githubActionsJwtSource } from "@hobo/adapter-infisical";
 import {
 	assertNoBindleProviderSelection,
 	type BindleDefinition,
 } from "@hobo/bindles";
+import type { CredentialResolver } from "@hobo/cd";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd/compose";
 import {
 	BINDLE_SOURCE_CANDIDATES,
@@ -60,16 +62,16 @@ import {
 } from "@hobo/cli";
 import type { IacOutputs, IacProgram } from "@hobo/cloud";
 import {
+	capability,
 	createBoundedFetchTransport,
-	createTrustedVault,
 	type HttpTransport,
 	type TrustedVault,
 } from "@hobo/core";
 import {
+	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
 	type RepairSecretStoreBinding,
 	readSecretStoreBindingForRepair,
-	SECRET_STORE_BINDING_FILE,
 } from "@hobo/secret-store-claim";
 import type { Yard } from "@hobo/yards";
 import {
@@ -85,6 +87,10 @@ import {
 	relayCampId,
 } from "./ci-relay-delivery.js";
 import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
+import {
+	normalizeDeploymentUrl,
+	protectedPreviewProbe,
+} from "./ci-relay-preview-probe.js";
 import {
 	type AttachmentResult,
 	describeAttachments,
@@ -109,17 +115,26 @@ import {
 } from "./ci-relay-yard.js";
 import { validRepository } from "./ci-repository.js";
 import {
-	loadSecretStoreBinding,
+	parseOwnerStoreBinding,
+	readSecretStoreBindingText,
+	SECRET_STORE_SESSION_REQUIRED,
 	SecretStoreBindingRefusal,
-	secretStoreDeployInputs,
+	type SecretStoreBindingStore,
 } from "./ci-secret-store.js";
 import { defaultHoboHome } from "./hobo-home.js";
-import { isJsonNumber, isJsonObject, isJsonString } from "./json.js";
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	parseJsonObject,
+} from "./json.js";
 import {
 	createVercelClient,
 	VercelApiError,
 	VercelEnvRefusal,
 	type VercelFetch,
+	VercelProductionDeploymentMissingError,
+	VercelPromotionUnconfirmedError,
 	VercelTransportError,
 } from "./vercel-client.js";
 import {
@@ -132,13 +147,47 @@ import {
 	refusedEnvValueReason,
 } from "./vercel-env-policy.js";
 import {
+	checkoutHeadOf,
+	findStagedBuild,
 	promoteStagedBuild,
+	repositoryRoot,
 	servesProduction,
 	stageVercelBuild,
+	VERCEL_PREBUILT_META,
+	VERCEL_PREBUILT_REFUSAL,
 	type VercelBuildRunner,
 	vercelBuildEnvironment,
 	vercelBuildRunnerFrom,
 } from "./vercel-prebuilt.js";
+
+export const RELAY_DEPLOY_REFUSAL = Object.freeze({
+	budgetExhausted: "HOBO_CI_DEPLOY_BUDGET_EXHAUSTED",
+} as const);
+
+export function relayStoreCoordinates(
+	binding: Pick<
+		RepairSecretStoreBinding,
+		| "kind"
+		| "endpoint"
+		| "projectId"
+		| "environment"
+		| "secretPath"
+		| "relayIdentityId"
+	>,
+): string {
+	return `${JSON.stringify(
+		{
+			kind: binding.kind,
+			endpoint: binding.endpoint,
+			projectId: binding.projectId,
+			environment: binding.environment,
+			secretPath: binding.secretPath,
+			relayIdentityId: binding.relayIdentityId,
+		},
+		null,
+		"\t",
+	)}\n`;
+}
 
 // The options of `hobo ci deploy`, as `parseCiArgs` names them.
 export const CI_DEPLOY_OPTIONS = [
@@ -180,14 +229,13 @@ export interface CiRelayDeployInput {
 	readonly values: Readonly<
 		Record<string, string | boolean | string[] | undefined>
 	>;
-	// Non-secret settings only (`VERCEL_TEAM_ID`, verify origins) and a CI
-	// runner's own OIDC request variables. A `VERCEL_TOKEN` here is ignored:
-	// the token comes from the secret store, never the environment.
 	readonly env: NodeJS.ProcessEnv;
 	readonly credentials?: TrustedVault;
-	readonly readDeployCredential?: typeof readRelayDeployToken;
+	readonly ownerCredentials?: CredentialResolver;
+	readonly bindingStore?: SecretStoreBindingStore;
 	// The Vercel transport; injected in tests, the global `fetch` otherwise.
 	readonly fetch?: VercelFetch;
+	readonly credentialFetch?: typeof fetch;
 	// The Vercel CLI `--provision` runs; injected in tests. Otherwise the
 	// executable `HOBO_VERCEL_CLI` names, or `vercel` on the PATH.
 	readonly runVercelCli?: VercelCliRunner;
@@ -501,26 +549,8 @@ function prebuiltRequests(
 	];
 }
 
-function repositoryRoot(cwd: string): string | undefined {
-	let dir = path.resolve(cwd);
-	for (;;) {
-		if (existsSync(path.join(dir, ".git"))) return dir;
-		const parent = path.dirname(dir);
-		if (parent === dir) return undefined;
-		dir = parent;
-	}
-}
-
-function checkoutHeadOf(repoRoot: string): Promise<string> {
-	return new Promise((resolve) => {
-		execFile(
-			"git",
-			["rev-parse", "HEAD"],
-			{ cwd: repoRoot, timeout: 30_000, encoding: "utf8" },
-			(error, stdout) => resolve(error === null ? String(stdout).trim() : ""),
-		);
-	});
-}
+export const RELAY_PRODUCTION_NEEDS_PREBUILT =
+	"HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT";
 
 export async function runCiRelayDeploy(
 	input: CiRelayDeployInput,
@@ -542,13 +572,13 @@ export async function runCiRelayDeploy(
 			"hobo ci deploy needs --ref <branch|tag|sha>: the git ref to deploy.",
 		);
 	const deadlineFlag = text("deadline");
-	const deadlineAt =
+	const parsedDeadlineAt =
 		deadlineFlag === undefined
 			? undefined
 			: ISO_TIME.test(deadlineFlag)
 				? Date.parse(deadlineFlag)
 				: Number.NaN;
-	if (deadlineAt !== undefined && !Number.isFinite(deadlineAt))
+	if (parsedDeadlineAt !== undefined && !Number.isFinite(parsedDeadlineAt))
 		return usage(
 			`--deadline takes an ISO-8601 time with a zone (e.g. 2026-11-20T16:09:00Z), not ${JSON.stringify(deadlineFlag)}.`,
 		);
@@ -556,6 +586,31 @@ export async function runCiRelayDeploy(
 	if (target !== "preview" && target !== "production")
 		return usage(
 			"--target is preview (the default) or production; production is never implied.",
+		);
+	const booleanEnvironment = (name: string): boolean | null | undefined => {
+		const value = env[name];
+		if (value === "true") return true;
+		if (value === "false") return false;
+		return value === undefined ? undefined : null;
+	};
+	const stagedProductionSetting = booleanEnvironment(
+		"HOBO_CI_RELAY_STAGED_PRODUCTION",
+	);
+	const previewProbeOidcSetting = booleanEnvironment(
+		"HOBO_CI_RELAY_PREVIEW_PROBE_OIDC",
+	);
+	const stagedProduction =
+		target === "production" && stagedProductionSetting === true;
+	const protectedPreview =
+		target === "preview" && previewProbeOidcSetting === true;
+	if (stagedProduction && values.wait !== true)
+		return usage("A staged production deployment requires --wait.");
+	if (
+		stagedProduction &&
+		relayOrigin(env.HOBO_CI_RELAY_PUBLIC_URL) === undefined
+	)
+		return usage(
+			"A staged production deployment requires HOBO_CI_RELAY_PUBLIC_URL to name the public HTTPS origin.",
 		);
 	const build = text("build") ?? "git";
 	if (build !== "git" && build !== "prebuilt")
@@ -567,30 +622,45 @@ export async function runCiRelayDeploy(
 		return usage(
 			"hobo ci deploy --build prebuilt needs --sha <commit>: HoBo builds only the checkout of the commit the Freight pins.",
 		);
+	if (target === "production" && !prebuilt)
+		return refused(
+			RELAY_PRODUCTION_NEEDS_PREBUILT,
+			"hobo ci deploy --target production --build git is refused: a git build carries none of the relay's store coordinates, so production could never read its configuration and never qualifies. Deploy production with --build prebuilt --sha <commit> and the owner's store session (HoBo MCP's choose_secret_store): HoBo bundles the coordinates into the build it makes and removes them afterwards.",
+		);
 	const buildTarget: "preview" | "production" = prebuilt
 		? "production"
 		: target;
-	// The secret store chosen when the relay was first deployed
-	// (`hobo ci secret-store provision`): its committed coordinates fill the
-	// config-service binding's inputs and name the team, so no repository
-	// variable or Vercel secret holds them.
+	let storeBindingText: string | undefined;
+	try {
+		storeBindingText = await readSecretStoreBindingText(input.bindingStore);
+	} catch (error) {
+		if (!(error instanceof SecretStoreBindingRefusal)) throw error;
+		if (
+			values["dry-run"] !== true ||
+			error.code !== SECRET_STORE_SESSION_REQUIRED
+		)
+			return refused(error.code, error.message);
+		storeBindingText = undefined;
+	}
 	let storeBinding:
 		| ParsedSecretStoreBinding
 		| RepairSecretStoreBinding
 		| undefined;
 	try {
-		storeBinding = loadSecretStoreBinding(input.cwd);
+		storeBinding =
+			storeBindingText === undefined
+				? undefined
+				: parseOwnerStoreBinding(storeBindingText);
 	} catch (error) {
 		if (!(error instanceof SecretStoreBindingRefusal)) throw error;
 		if (
 			values["dry-run"] !== true ||
-			error.code !== "HOBO_CI_SECRET_STORE_BINDING_INVALID"
+			error.code !== "HOBO_CI_SECRET_STORE_BINDING_INVALID" ||
+			storeBindingText === undefined
 		)
 			return refused(error.code, error.message);
 		try {
-			storeBinding = readSecretStoreBindingForRepair(
-				readFileSync(path.join(input.cwd, SECRET_STORE_BINDING_FILE), "utf8"),
-			);
+			storeBinding = readSecretStoreBindingForRepair(storeBindingText);
 		} catch {
 			return refused(error.code, error.message);
 		}
@@ -689,15 +759,26 @@ export async function runCiRelayDeploy(
 				`Refused --set number ${position}: ${reason}. Nothing was sent.`,
 			);
 	}
-	if (storeBinding !== undefined)
-		for (const [name, value] of secretStoreDeployInputs(storeBinding))
-			if (placement.inputs.includes(name) && !settings.has(name))
-				settings.set(name, value);
 	const missing = placement.inputs.filter((name) => !settings.has(name));
 	if (missing.length > 0)
 		return usage(
-			`Camp ${placement.camp} needs ${missing.map((name) => `--set ${name}=<value>`).join(" ")}: its bindings ask the deploy for these, and the Yard holds no value for them. The config service's coordinates come from ${SECRET_STORE_BINDING_FILE}, which hobo ci secret-store provision writes when it chooses the store.`,
+			`Camp ${placement.camp} needs ${missing.map((name) => `--set ${name}=<value>`).join(" ")}: its bindings ask the deploy for these, and the Yard holds no value for them.`,
 		);
+	const bundlesStoreBinding = placement.bindings.some(
+		(binding) =>
+			binding.selected &&
+			binding.profile === capability.secretRef.runtimeProjection,
+	);
+	if (
+		bundlesStoreBinding &&
+		storeBinding === undefined &&
+		values["dry-run"] !== true
+	)
+		return refused(
+			"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
+			`Camp ${placement.camp} reads the relay's configuration from the owner's secret store, and that store holds no relay binding yet: connect it first (hobo ci secret-store connect through the owner hand-off).`,
+		);
+
 	// The Yard's settings and the command's, one map, sorted by name.
 	const configuration = new Map(
 		[...placement.settings, ...settings].sort(([a], [b]) =>
@@ -706,6 +787,10 @@ export async function runCiRelayDeploy(
 	);
 
 	const sha = text("sha");
+	if (stagedProduction && sha === undefined)
+		return usage(
+			"A staged production deployment requires --sha naming the commit preview already qualified.",
+		);
 	const createProject = values["create-project"] === true;
 	// The Yard's root directory is saved on a project this deploy creates; an
 	// existing project keeps its own unless the command names one.
@@ -723,6 +808,7 @@ export async function runCiRelayDeploy(
 		projectName: project,
 		target,
 		createMissingProject: createProject,
+		...(stagedProduction ? { stageProduction: true } : undefined),
 		configuration: Object.fromEntries(configuration),
 		gitArtifact: {
 			org,
@@ -825,6 +911,13 @@ export async function runCiRelayDeploy(
 			"hobo ci deploy --target production needs --sha <commit>: production takes exactly the commit preview verified, and a ref alone names no commit.",
 		);
 	const wait = values.wait === true;
+	if (
+		target === "production" &&
+		wait &&
+		env.HOBO_CI_RELAY_STAGED_PRODUCTION !== undefined &&
+		stagedProductionSetting === null
+	)
+		return usage("HOBO_CI_RELAY_STAGED_PRODUCTION accepts only true or false.");
 	const origin = RELAY_VERIFY_ORIGIN[target];
 	const originGiven = env[origin]?.trim() ?? "";
 	if (wait && !HTTPS_ORIGIN.test(originGiven)) {
@@ -842,47 +935,39 @@ export async function runCiRelayDeploy(
 		target === "preview" &&
 		wait &&
 		(prebuilt || !HTTPS_ORIGIN.test(originGiven));
+	if (
+		target === "preview" &&
+		wait &&
+		sha !== undefined &&
+		HTTPS_ORIGIN.test(originGiven) &&
+		!recordVerifiedPreview &&
+		previewProbeOidcSetting === null
+	)
+		return usage(
+			"HOBO_CI_RELAY_PREVIEW_PROBE_OIDC accepts only true or false.",
+		);
 
-	const vault = createTrustedVault();
-	let deployTokenRef: string | undefined;
-	let deployCredentialIdentityId: string | undefined;
-	let deployCredentialAudience: string | undefined;
-	if (storeBinding !== undefined && env.ACTIONS_ID_TOKEN_REQUEST_URL) {
-		try {
-			const credential = await (
-				input.readDeployCredential ?? readRelayDeployToken
-			)({
-				binding: storeBinding,
-				env: {
-					ACTIONS_ID_TOKEN_REQUEST_URL: env.ACTIONS_ID_TOKEN_REQUEST_URL,
-					ACTIONS_ID_TOKEN_REQUEST_TOKEN: env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
-				},
-			});
-			vault.put("VERCEL_TOKEN", credential.token);
-			deployTokenRef = credential.secretRef;
-			deployCredentialIdentityId = credential.identityId;
-			deployCredentialAudience = credential.audience;
-			input.emitProgress(
-				`deploy token read from ${credential.secretRef} as deploy credential identity ${credential.identityId}, audience ${credential.audience}`,
-			);
-		} catch (error) {
-			return refused(
-				"HOBO_CI_DEPLOY_AUTH_REQUIRED",
-				error instanceof Error
-					? error.message
-					: "Could not read the deploy token.",
-			);
-		}
-	}
-	const token = vault.reveal("VERCEL_TOKEN");
-	if (token === undefined || token === "")
+	const deployToken = await readRelayDeployToken({
+		...(input.ownerCredentials !== undefined
+			? { ownerCredentials: input.ownerCredentials }
+			: undefined),
+		...(input.credentials !== undefined
+			? { runVault: input.credentials }
+			: undefined),
+	});
+	if (!deployToken.ok)
 		return {
 			ok: false,
 			status: "authentication-required",
-			code: "HOBO_CI_DEPLOY_AUTH_REQUIRED",
-			message:
-				"The deploy token is read from the secret store, never the environment: run in GitHub Actions with id-token: write and the committed secret store binding, or deploy through hobo cd up, which signs in to the store. Pass --dry-run to see what would be sent.",
+			code: deployToken.code,
+			message: deployToken.message,
 		};
+	const token = deployToken.token;
+	input.emitProgress(
+		deployToken.source === "owner-store"
+			? "deploy token read from the owner's store session"
+			: "deploy token taken from this run's vault (read from the owner's store by hobo ci up)",
+	);
 	// Whatever a result says, it does not say the token: a Vercel answer is
 	// redacted where it is read, and this is the last line before the terminal.
 	const withoutToken = (value: string) => value.split(token).join("[redacted]");
@@ -893,6 +978,7 @@ export async function runCiRelayDeploy(
 	const client = createVercelClient({
 		token,
 		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),
 		...(teamId !== undefined && teamId !== "" ? { teamId } : undefined),
 	});
 	// The conductor's Vercel side: the git deployment of the commit the
@@ -903,6 +989,7 @@ export async function runCiRelayDeploy(
 		commit?: string;
 	}
 	const created: CreatedDeployment = {};
+	let deploymentUrl: string | undefined;
 	const retryableRead = (status: number) => status === 429 || status >= 500;
 	const readDeployment = async (deploymentId: string) => {
 		try {
@@ -940,7 +1027,7 @@ export async function runCiRelayDeploy(
 				code: "HOBO_CI_DEPLOY_SOURCE_UNPINNED",
 				message: `Freight ${freightId} pins no commit: a prebuilt delivery builds only a pinned commit.`,
 			};
-		if (target === "production") {
+		if (target === "production" && !stagedProduction) {
 			const promoted = await promoteStagedBuild({
 				client,
 				project,
@@ -967,6 +1054,35 @@ export async function runCiRelayDeploy(
 						: undefined),
 				},
 			};
+		}
+		if (target === "production" && stagedProduction) {
+			const read = await client.readProject(project);
+			prebuiltState.projectId = read.id;
+			const existing = await findStagedBuild(client, read.id, freightId);
+			if (existing !== undefined) {
+				const stagedSha = existing.meta[VERCEL_PREBUILT_META.sha];
+				if (stagedSha !== pinned.toLowerCase())
+					return {
+						ok: false,
+						code: VERCEL_PREBUILT_REFUSAL.notStaged,
+						message: `The build staged for Freight ${freightId} (${existing.id}) names commit ${stagedSha ?? "none"}, not ${pinned}: it is not promoted.`,
+					};
+				created.deploymentId = existing.id;
+				created.commit = pinned;
+				return {
+					ok: true,
+					outputs: {
+						deploymentId: existing.id,
+						url: existing.url,
+						target: "production",
+						build: "prebuilt",
+						staged: "true",
+						...(existing.readyState !== undefined
+							? { readyState: existing.readyState }
+							: undefined),
+					},
+				};
+			}
 		}
 		const repoRoot = repositoryRoot(input.cwd);
 		if (repoRoot === undefined)
@@ -1008,6 +1124,14 @@ export async function runCiRelayDeploy(
 			freightId,
 			sha: pinned,
 			emit: input.emitProgress,
+			...(bundlesStoreBinding && storeBinding !== undefined
+				? {
+						bundle: {
+							file: path.join(input.cwd, BUNDLED_SECRET_STORE_BINDING_FILE),
+							text: relayStoreCoordinates(storeBinding),
+						},
+					}
+				: undefined),
 		});
 		if (!staged.ok) return staged;
 		created.deploymentId = staged.deployment.id;
@@ -1068,6 +1192,11 @@ export async function runCiRelayDeploy(
 							code: realized.code,
 							message: withoutToken(realized.message),
 						};
+					if (isJsonString(realized.outputs.url))
+						deploymentUrl = normalizeDeploymentUrl(
+							realized.outputs.url,
+							project,
+						);
 					return {
 						ok: true,
 						outputs: Object.fromEntries(
@@ -1108,6 +1237,8 @@ export async function runCiRelayDeploy(
 					created.deploymentId = outputs.deploymentId;
 					if (pin.sha !== undefined) created.commit = pin.sha;
 				}
+				if (isJsonString(outputs.url))
+					deploymentUrl = normalizeDeploymentUrl(outputs.url, project);
 				return {
 					ok: true,
 					outputs: Object.fromEntries(
@@ -1129,7 +1260,7 @@ export async function runCiRelayDeploy(
 			}
 		},
 		async readyState(deploymentId) {
-			if (prebuilt && target === "production") {
+			if (prebuilt && target === "production" && !stagedProduction) {
 				let serving = false;
 				try {
 					serving = await servesProduction(
@@ -1153,31 +1284,81 @@ export async function runCiRelayDeploy(
 
 	const now = input.now ?? Date.now;
 	const startedAt = now();
+	const deadlineAt =
+		parsedDeadlineAt ??
+		(stagedProduction ? startedAt + WAIT_LIMIT_MS : undefined);
+	if (stagedProduction && deadlineAt !== undefined && now() >= deadlineAt)
+		return refused(
+			RELAY_DEPLOY_REFUSAL.budgetExhausted,
+			`The deploy deadline ${new Date(deadlineAt).toISOString()} passed before production was created.`,
+		);
 	const declaration = await compileProjectManifest(input.cwd);
 	if (declaration === null)
 		return usage(
 			`${definition.name} did not compile to a declaration, so there is nothing to record as Freight.`,
 		);
-	// Production is verified at HOBO_CI_RELAY_URL, the production domain: its
-	// /healthz must name the commit just deployed, so an origin still serving
-	// an older deployment fails verification instead of qualifying this one.
-	const productionOrigin =
-		target === "production" && wait && sha !== undefined
-			? relayOrigin(env.HOBO_CI_RELAY_URL)
+	const verifyOrigin =
+		wait && sha !== undefined ? relayOrigin(env[origin]) : undefined;
+	const baseProbe =
+		input.probe ?? createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
+	const previewProbe =
+		(protectedPreview || stagedProduction) && verifyOrigin !== undefined
+			? protectedPreviewProbe({
+					base: baseProbe,
+					placeholderOrigin: verifyOrigin,
+					project,
+					deploymentUrl: () => deploymentUrl,
+					...(stagedProduction
+						? { paths: ["/healthz", "/readyz"] as const }
+						: undefined),
+					jwt: async (audience) =>
+						githubActionsJwtSource({
+							env,
+							audience,
+							...(input.credentialFetch !== undefined
+								? { fetch: input.credentialFetch }
+								: undefined),
+						})(),
+				})
+			: baseProbe;
+	const commitVerified =
+		protectedPreview ||
+		(stagedProduction && verifyOrigin !== undefined) ||
+		(target === "production" && wait && sha !== undefined) ||
+		(target === "preview" &&
+			wait &&
+			sha !== undefined &&
+			HTTPS_ORIGIN.test(originGiven) &&
+			!recordVerifiedPreview &&
+			protectedPreview);
+	if (stagedProduction && sha !== undefined && verifyOrigin === undefined)
+		return refused(
+			"HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED",
+			`A staged production deploy pinned to --sha verifies exactly that commit's deployment; ${RELAY_VERIFY_ORIGIN.production} is not set to an https origin, so this deploy would verify none.`,
+		);
+	if (
+		verifyOrigin !== undefined &&
+		sha !== undefined &&
+		!commitVerified &&
+		!recordVerifiedPreview
+	)
+		return refused(
+			"HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED",
+			`A --wait deploy pinned to --sha verifies exactly that commit's deployment; this ${target} deploy would verify none. Pass --sha with GitHub OIDC verification (preview) or --target production with --sha.`,
+		);
+	const verifyProbe =
+		commitVerified && verifyOrigin !== undefined && sha !== undefined
+			? commitCheckingProbe(previewProbe, {
+					origin: verifyOrigin,
+					commit: sha.toLowerCase(),
+				})
 			: undefined;
 	const verify =
-		productionOrigin !== undefined && sha !== undefined
-			? {
-					origin: productionOrigin,
-					probe: commitCheckingProbe(
-						input.probe ??
-							createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-						{ origin: productionOrigin, commit: sha.toLowerCase() },
-					),
-				}
+		verifyProbe !== undefined && verifyOrigin !== undefined
+			? { origin: verifyOrigin, probe: verifyProbe }
 			: undefined;
 	let records: ReturnType<typeof recordVerifiedPreviewRecords> | undefined;
-	if (recordVerifiedPreview) {
+	if (recordVerifiedPreview && !commitVerified) {
 		const loaded = await loadDeliveryFile(RELAY_DELIVERY_FILE, {
 			cwd: input.cwd,
 		});
@@ -1239,12 +1420,274 @@ export async function runCiRelayDeploy(
 				: undefined),
 		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),
 		...(input.now !== undefined ? { now: input.now } : undefined),
+		...(stagedProduction
+			? {
+					finalizePromotion: async ({ handover }) => {
+						const safe = Object.fromEntries(
+							Object.entries({
+								...handover,
+								yard: placement.yard,
+								camp: placement.camp,
+							}).map(([key, value]) => [key, withoutToken(value)]),
+						);
+						const liveOrigin = relayOrigin(env.HOBO_CI_RELAY_PUBLIC_URL);
+						if (!safe.deploymentId || !liveOrigin || !sha)
+							return {
+								ok: false as const,
+								code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+								message:
+									"The staged production deployment was not qualified; production traffic was not changed.",
+							};
+						let currentProduction: string | undefined;
+						try {
+							currentProduction =
+								await client.getProductionDeploymentId(project);
+						} catch (error) {
+							if (error instanceof VercelProductionDeploymentMissingError)
+								return {
+									ok: false as const,
+									code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+									message:
+										"Production has no current deployment; staged production requires a distinct previous production deployment for rollback; production traffic was not changed.",
+								};
+							return realizationFailure(
+								error instanceof Error ? error : new Error("promotion failed"),
+								withoutToken,
+							);
+						}
+						const pauseBeforeRetry = async (attempt: number) => {
+							const remaining =
+								deadlineAt === undefined ? WAIT_LIMIT_MS : deadlineAt - now();
+							if (attempt < 23 && remaining > 0)
+								await (
+									input.sleep ??
+									((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+								)(Math.min(5_000, remaining));
+						};
+						const publicReady = async (commit?: string) => {
+							const live =
+								commit === undefined
+									? undefined
+									: commitCheckingProbe(baseProbe, {
+											origin: liveOrigin,
+											commit: commit.toLowerCase(),
+										});
+							try {
+								const request = (path: string) =>
+									(live?.transport ?? baseProbe)({
+										method: "GET",
+										url: `${liveOrigin}${path}`,
+										headers: {},
+										timeoutMs: 10_000,
+										maxResponseBytes: 65_536,
+									});
+								const health = await request("/healthz");
+								const ready = await request("/readyz");
+								if (deadlineAt !== undefined && now() >= deadlineAt)
+									return false;
+								const findings = live?.findings();
+								const servedCommit = parseJsonObject(health.body).commit;
+								return (
+									health.status === 200 &&
+									ready.status === 200 &&
+									commit !== undefined &&
+									findings !== undefined &&
+									isJsonString(servedCommit) &&
+									servedCommit.toLowerCase() === commit.toLowerCase() &&
+									findings.servedCommit === undefined &&
+									findings.healthStatus === undefined &&
+									findings.readyStatus === undefined &&
+									findings.readyzState === undefined &&
+									findings.notReady === undefined
+								);
+							} catch {
+								return false;
+							}
+						};
+						const alreadyPromoted = currentProduction === safe.deploymentId;
+						const recordedRollback = safe.promotedFrom;
+						const previousProduction = alreadyPromoted
+							? recordedRollback !== safe.deploymentId
+								? recordedRollback
+								: undefined
+							: currentProduction;
+						if (previousProduction === undefined) {
+							if (alreadyPromoted) {
+								let liveReady = false;
+								for (
+									let attempt = 0;
+									attempt < 24 &&
+									(deadlineAt === undefined || now() < deadlineAt);
+									attempt++
+								) {
+									liveReady = await publicReady(sha);
+									if (liveReady) break;
+									await pauseBeforeRetry(attempt);
+								}
+								if (liveReady) return undefined;
+								return {
+									ok: false as const,
+									code: "HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN",
+									message: `The staged deployment is already current production, but ${liveOrigin} is not healthy for the pinned commit and no previous production deployment was recorded; manual recovery is required.`,
+								};
+							}
+							return {
+								ok: false as const,
+								code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+								message:
+									"Production has no current deployment; staged production requires a distinct previous production deployment for rollback; production traffic was not changed.",
+							};
+						}
+						if (!alreadyPromoted) {
+							if (deadlineAt !== undefined && now() >= deadlineAt)
+								return {
+									ok: false as const,
+									code: RELAY_DEPLOY_REFUSAL.budgetExhausted,
+									message: `The deploy deadline ${new Date(deadlineAt).toISOString()} passed before production traffic was promoted.`,
+								};
+							let promotionError: Error | undefined;
+							try {
+								await client.promoteDeployment(project, safe.deploymentId);
+							} catch (error) {
+								if (error instanceof VercelPromotionUnconfirmedError)
+									return {
+										ok: false as const,
+										code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+										message: `Production traffic names ${error.observedProduction ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+									};
+								promotionError =
+									error instanceof Error
+										? error
+										: new Error("promotion failed");
+							}
+							let afterPromotion: string | undefined;
+							let promotionReadAmbiguous = false;
+							try {
+								afterPromotion =
+									await client.getProductionDeploymentId(project);
+							} catch (error) {
+								if (promotionError !== undefined) {
+									promotionReadAmbiguous = true;
+								} else if (error instanceof VercelPromotionUnconfirmedError)
+									return {
+										ok: false as const,
+										code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+										message: `Production traffic names no deployment, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+									};
+								else promotionReadAmbiguous = true;
+							}
+							if (
+								!promotionReadAmbiguous &&
+								afterPromotion !== safe.deploymentId
+							) {
+								if (promotionError !== undefined)
+									return realizationFailure(promotionError, withoutToken);
+								return {
+									ok: false as const,
+									code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
+									message: `Production traffic names ${afterPromotion ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+								};
+							}
+						}
+						let liveReady = false;
+						for (
+							let attempt = 0;
+							attempt < 24 && (deadlineAt === undefined || now() < deadlineAt);
+							attempt++
+						) {
+							liveReady = await publicReady(sha);
+							if (liveReady) break;
+							await pauseBeforeRetry(attempt);
+						}
+						if (liveReady) return undefined;
+						const rollbackFailedPromotion = async (): Promise<{
+							status: "completed" | "failed" | "superseded" | "unknown";
+							note: string;
+						}> => {
+							if (previousProduction === undefined)
+								return {
+									status: "unknown",
+									note: " No previous production deployment was recorded; inspect production and restore a known healthy deployment by hand.",
+								};
+							let current: string | undefined;
+							try {
+								current = await client.getProductionDeploymentId(project);
+							} catch (error) {
+								if (error instanceof VercelProductionDeploymentMissingError)
+									return {
+										status: "unknown",
+										note: ` Production has no current deployment; promote the previous deployment ${previousProduction} by hand.`,
+									};
+								return {
+									status: "unknown",
+									note: ` The current production deployment could not be established; promote the previous deployment ${previousProduction} by hand.`,
+								};
+							}
+							if (current !== safe.deploymentId)
+								return current === undefined
+									? {
+											status: "unknown",
+											note: ` Production has no current deployment; promote the previous deployment ${previousProduction} by hand.`,
+										}
+									: {
+											status: "superseded",
+											note: ` Production traffic was concurrently moved to ${current}; no rollback was sent.`,
+										};
+							let rollbackError: Error | undefined;
+							try {
+								await client.promoteDeployment(project, previousProduction);
+							} catch (error) {
+								rollbackError =
+									error instanceof Error ? error : new Error("rollback failed");
+							}
+							try {
+								current = await client.getProductionDeploymentId(project);
+							} catch {
+								return {
+									status: "unknown",
+									note: ` Automatic rollback to ${previousProduction} was attempted, but its outcome could not be established; inspect production before retrying.`,
+								};
+							}
+							if (current === previousProduction)
+								return {
+									status: "completed",
+									note: ` Production traffic was restored to the previous deployment ${previousProduction}.`,
+								};
+							if (current !== undefined && current !== safe.deploymentId)
+								return {
+									status: "superseded",
+									note: ` Production traffic was concurrently moved to ${current} during rollback.`,
+								};
+							return {
+								status: current === safe.deploymentId ? "failed" : "unknown",
+								note: ` Automatic rollback to ${previousProduction} did not restore production${
+									rollbackError === undefined
+										? ""
+										: `: ${withoutToken(rollbackError.message)}`
+								}; promote it by hand.`,
+							};
+						};
+						const recovery = await rollbackFailedPromotion();
+						return {
+							ok: false as const,
+							code: "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED",
+							message: `Vercel accepted the promotion, but ${liveOrigin} did not become healthy for the pinned commit before the deploy deadline.${recovery.note}`,
+							data: { rollback: recovery.status },
+						};
+					},
+				}
+			: undefined),
 		emitProgress: input.emitProgress,
 	});
 	const delivery = delivered.ok
 		? delivered.report
 		: (delivered.report ?? undefined);
 	const deliveryData = delivery !== undefined ? { delivery } : undefined;
+	const finalizerRollback = delivered.ok
+		? undefined
+		: delivered.realization?.code === "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED"
+			? delivered.realization.data?.rollback
+			: undefined;
 	if (
 		prebuilt &&
 		target === "production" &&
@@ -1269,40 +1712,124 @@ export async function runCiRelayDeploy(
 		target === "production" &&
 		!delivered.ok &&
 		prebuiltState.promotedFrom !== undefined &&
-		prebuiltState.promoted !== undefined
+		prebuiltState.promoted !== undefined &&
+		finalizerRollback === undefined &&
+		delivered.realization?.code !== "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED"
 	) {
 		const failedWith = delivered.realization?.code ?? delivered.code;
 		const restore = prebuiltState.promotedFrom;
+		const failedDeployment = prebuiltState.promoted;
+		let current: string | undefined;
+		let currentReadError: Error | undefined;
+		try {
+			current = await client.getProductionDeploymentId(
+				prebuiltState.projectId ?? project,
+			);
+		} catch (error) {
+			if (error instanceof VercelProductionDeploymentMissingError)
+				current = undefined;
+			else
+				currentReadError =
+					error instanceof Error
+						? error
+						: new Error(
+								"current production deployment could not be established",
+							);
+		}
+		if (currentReadError !== undefined)
+			return {
+				ok: false,
+				code: "HOBO_CI_DEPLOY_ROLLBACK_FAILED",
+				message: withoutToken(
+					`Production verification of ${failedDeployment} failed (${failedWith}), and the current production deployment could not be established (${currentReadError.message}); promote ${restore} by hand if production still serves ${failedDeployment}.`,
+				),
+				data: {
+					command: "ci deploy",
+					failedDeployment,
+					rollbackTarget: restore,
+					...deliveryData,
+				},
+			};
+		if (current !== failedDeployment)
+			return {
+				ok: false,
+				code: delivered.realization?.code ?? delivered.code,
+				message: withoutToken(
+					`${delivered.realization?.message ?? delivered.message} Production traffic names ${current ?? "no deployment"}, not ${failedDeployment}; no rollback was sent.`,
+				),
+				data: {
+					command: "ci deploy",
+					failedDeployment,
+					currentProduction: current,
+					...deliveryData,
+				},
+			};
 		try {
 			await client.rollbackProduction(
 				prebuiltState.projectId ?? project,
 				restore,
-				`hobo ci deploy: ${prebuiltState.promoted} failed production verification (${failedWith})`,
+				`hobo ci deploy: ${failedDeployment} failed production verification (${failedWith})`,
 			);
 		} catch (error) {
 			return {
 				ok: false,
 				code: "HOBO_CI_DEPLOY_ROLLBACK_FAILED",
 				message: withoutToken(
-					`Production verification of ${prebuiltState.promoted} failed (${failedWith}), and rolling production back to ${restore} failed too: ${error instanceof Error ? error.message : "unknown error"}. Roll back by hand: vercel rollback ${restore}.`,
+					`Production verification of ${failedDeployment} failed (${failedWith}), and rolling production back to ${restore} failed too: ${error instanceof Error ? error.message : "unknown error"}. Roll back by hand: vercel rollback ${restore}.`,
 				),
 				data: {
 					command: "ci deploy",
-					failedDeployment: prebuiltState.promoted,
+					failedDeployment,
 					rollbackTarget: restore,
 					...deliveryData,
 				},
 			};
 		}
+		let rolledBack: string | undefined;
+		try {
+			rolledBack = await client.getProductionDeploymentId(
+				prebuiltState.projectId ?? project,
+			);
+		} catch (error) {
+			if (!(error instanceof VercelProductionDeploymentMissingError))
+				return {
+					ok: false,
+					code: "HOBO_CI_DEPLOY_ROLLBACK_FAILED",
+					message: withoutToken(
+						`Production verification of ${failedDeployment} failed (${failedWith}); rollback to ${restore} was attempted, but its outcome could not be established. Inspect production before retrying.`,
+					),
+					data: {
+						command: "ci deploy",
+						failedDeployment,
+						rollbackTarget: restore,
+						...deliveryData,
+					},
+				};
+		}
+		if (rolledBack !== restore)
+			return {
+				ok: false,
+				code: "HOBO_CI_DEPLOY_ROLLBACK_FAILED",
+				message: withoutToken(
+					`Production verification of ${failedDeployment} failed (${failedWith}); rollback to ${restore} did not leave production serving ${restore} (production serves ${rolledBack ?? "no deployment"}). Promote ${restore} by hand if needed.`,
+				),
+				data: {
+					command: "ci deploy",
+					failedDeployment,
+					rollbackTarget: restore,
+					currentProduction: rolledBack,
+					...deliveryData,
+				},
+			};
 		return {
 			ok: false,
 			code: "HOBO_CI_DEPLOY_ROLLED_BACK",
 			message: withoutToken(
-				`Production verification of ${prebuiltState.promoted} failed (${failedWith}: ${delivered.realization?.message ?? delivered.message}); production was rolled back to ${restore}, the deployment it served before.`,
+				`Production verification of ${failedDeployment} failed (${failedWith}: ${delivered.realization?.message ?? delivered.message}); production was rolled back to ${restore}, the deployment it served before.`,
 			),
 			data: {
 				command: "ci deploy",
-				failedDeployment: prebuiltState.promoted,
+				failedDeployment,
 				rolledBackTo: restore,
 				...deliveryData,
 			},
@@ -1331,13 +1858,7 @@ export async function runCiRelayDeploy(
 				dryRun: false,
 				plan: planJson,
 				outputs: safe,
-				...(deployTokenRef !== undefined ? { deployTokenRef } : undefined),
-				...(deployCredentialIdentityId !== undefined
-					? { deployCredentialIdentityId }
-					: undefined),
-				...(deployCredentialAudience !== undefined
-					? { deployCredentialAudience }
-					: undefined),
+				deployTokenSource: deployToken.source,
 				...deliveryData,
 			},
 		};

@@ -1,6 +1,3 @@
-// ReconcilerTransport conformance (ADR-0182 D5, I4, I12). One fenced lease
-// per Camp, a cursor feed of desired state after the committed checkpoint,
-// and reports that a stale holder can never land.
 import type { EventPosition } from "@hobo/core";
 import {
 	type CdConformanceReport,
@@ -16,10 +13,8 @@ import type {
 	ReconcilerTransportLike,
 } from "./cd-shapes.js";
 
-// public-contract: versioned conformance suite id stamped on CD conformance reports.
 export const RECONCILER_TRANSPORT_SUITE = "hobo.cd.reconciler-transport/v1";
 
-// public-contract: assertion names of the ReconcilerTransport suite.
 export const RECONCILER_TRANSPORT_ASSERTIONS = Object.freeze([
 	"claimGrantsLease",
 	"oneWriterPerCamp",
@@ -38,11 +33,8 @@ export interface ReconcilerTransportWorld<
 	TObs,
 > {
 	transport: ReconcilerTransportLike<TLease, TObs>;
-	/** Advance the transport's injected clock. */
 	advance(ms: number): void;
-	/** Record desired Set number `n` for the Camp (one spec-stream change). */
 	publish(n: number): Promise<void>;
-	/** A valid observation for the lease. */
 	observation(lease: TLease): TObs;
 }
 
@@ -57,7 +49,6 @@ export interface ReconcilerTransportHarness<
 	create(): Promise<ReconcilerTransportWorld<TLease, TObs>>;
 }
 
-/** Read up to `count` changes, bounded by `waitMs` of idleness. */
 export async function takeChanges(
 	feed: (signal: AbortSignal) => AsyncIterable<DesiredStateChangeLike>,
 	count: number,

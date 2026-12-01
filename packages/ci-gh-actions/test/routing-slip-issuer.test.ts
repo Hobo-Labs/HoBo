@@ -45,7 +45,6 @@ function decide(overrides: Partial<RoutingSlipDecisionInput> = {}) {
 	});
 }
 
-/** A fake Git Data API: records every call, answers as GitHub does. */
 function gitApi(
 	options: { refExists?: boolean; status?: (method: string) => number } = {},
 ) {
@@ -97,7 +96,6 @@ describe("the routing slip decision (ADR-0181, decision 5)", () => {
 		});
 	});
 
-	// M6: busy and healthy is the fleet (R4).
 	it("a box busy with its own jobs is fleet-busy, never refused", () => {
 		const classes = decide({ full: both });
 		expect(classes.pr).toEqual({
@@ -196,7 +194,6 @@ describe("the stall watch", () => {
 		assignedAtMs,
 	});
 
-	// M6: assigned, and nothing started for ten minutes, is stalled.
 	it("names a label with work assigned and nothing started for the limit", () => {
 		const watch = createRoutingStallWatch({
 			stallMs: 600_000,
@@ -317,13 +314,11 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 			api.clock.now = NOW + second * 1_000;
 			await slips.tick();
 		}
-		// Ten minutes of the same answer: the first write and three heartbeats.
 		expect(api.commits().map((call) => (call.atMs - NOW) / 1_000)).toEqual([
 			0, 180, 360, 540,
 		]);
 	});
 
-	// M7: a decision that changes on every tick still stays within the caps.
 	it("never writes more than 20 slips a minute or 300 an hour", async () => {
 		const api = gitApi();
 		const slips = issuer(api, { decide: flipping() });
@@ -355,7 +350,7 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		expect(api.commits()).toHaveLength(1);
 	});
 
-	it("only the mesh leader writes", async () => {
+	it("only the slip leader writes", async () => {
 		const api = gitApi();
 		const nodes = ["box-a", "box-b", "box-c"];
 		const leader = (id: string) => async () => [...nodes].sort()[0] === id;
@@ -424,6 +419,88 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		expect(ran).toBe(1);
 	});
 
+	it("a pass stuck on the leader, the decision or a write times out and a later tick writes", async () => {
+		const never = <T>() => new Promise<T>(() => undefined);
+		const cases: {
+			step: string;
+			overrides: (api: ReturnType<typeof gitApi>) => {
+				leader?: () => Promise<boolean>;
+				decide?: () => Promise<RoutingSlipClasses>;
+				github?: GithubTransport;
+			};
+		}[] = [
+			{
+				step: "leader",
+				overrides: () => {
+					let calls = 0;
+					return {
+						leader: () => (++calls === 1 ? never() : Promise.resolve(true)),
+					};
+				},
+			},
+			{
+				step: "decide",
+				overrides: () => {
+					let calls = 0;
+					return {
+						decide: () => (++calls === 1 ? never() : Promise.resolve(decide())),
+					};
+				},
+			},
+			{
+				step: "write",
+				overrides: (api) => {
+					let calls = 0;
+					return {
+						github: {
+							request: (...args) =>
+								++calls === 1 ? never() : api.transport.request(...args),
+						},
+					};
+				},
+			},
+		];
+		for (const { step, overrides } of cases) {
+			const api = gitApi();
+			const events: { event: string; step?: unknown }[] = [];
+			const slips = issuer(api, {
+				...overrides(api),
+				passDeadlineMs: step === "write" ? 200 : 20,
+				requestTimeoutMs: 10_000,
+				log: (event, fields) => events.push({ event, step: fields.step }),
+			});
+			await slips.tick();
+			expect(
+				events.filter((entry) => entry.event === "hobo_ci_slip_tick_timeout"),
+			).toEqual([{ event: "hobo_ci_slip_tick_timeout", step }]);
+			expect(slips.state().lastOutcome).toBe(`timeout:${step}`);
+			expect(api.commits()).toHaveLength(0);
+			api.clock.now = NOW + 10_000;
+			await slips.tick();
+			expect(api.commits()).toHaveLength(1);
+			expect(slips.state()).toEqual({
+				leading: true,
+				lastWriteAtMs: NOW + 10_000,
+				lastOutcome: "written",
+			});
+		}
+	});
+
+	it("a GitHub request that never answers fails the write on its own timeout", async () => {
+		const api = gitApi();
+		const result = await writeRoutingSlipCommit(
+			{ request: () => new Promise<Response>(() => undefined) },
+			{
+				installationId: 7,
+				repository: REPOSITORY,
+				message: "{}",
+				requestTimeoutMs: 20,
+			},
+		);
+		expect(result).toEqual({ ok: false, status: 598, step: "tree" });
+		expect(api.calls).toHaveLength(0);
+	});
+
 	it("writes nothing while disabled or with no leader to be found", async () => {
 		const api = gitApi();
 		await issuer(api, { enabled: () => false }).tick();
@@ -454,10 +531,43 @@ describe("the budget", () => {
 describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 	const root = fileURLToPath(new URL("../../..", import.meta.url));
 
-	it("reads runnerRouting from the checkout, and it equals the code's defaults", () => {
+	it("reads runnerRouting from the checkout; it defaults but for the agent37 pool", () => {
 		const read = readBoxRoutingPolicy(root);
 		expect(read.source).toBe("committed");
-		expect(read.policy).toEqual(DEFAULT_RUNNER_ROUTING);
+		const { externalPools: committedPools, ...committed } = read.policy;
+		const { externalPools: fallbackPools, ...fallback } =
+			DEFAULT_RUNNER_ROUTING;
+		expect(committed).toEqual(fallback);
+		expect(fallbackPools).toEqual([]);
+		expect(committedPools).toEqual([
+			{
+				labels: ["hobo-agent37"],
+				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 8,
+			},
+		]);
+	});
+
+	it("enables an external pool only through the committed project policy", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-routing-"));
+		const hobo = join(dir, ".hobo");
+		mkdirSync(hobo);
+		const externalPools = [
+			{
+				labels: ["hobo-agent37"],
+				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 4,
+			},
+		];
+		writeFileSync(
+			join(hobo, "ci.json"),
+			JSON.stringify({
+				runnerRouting: { ...DEFAULT_RUNNER_ROUTING, externalPools },
+			}),
+		);
+		expect(readBoxRoutingPolicy(dir).policy.externalPools).toEqual(
+			externalPools,
+		);
 	});
 
 	it("a checkout without the block runs on the defaults; a bad block refuses to start", () => {
@@ -481,7 +591,7 @@ describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 				HOBO_CI_WORKER_SLOTS: "4",
 				HOBO_CI_FLEET_VERDICT_MODE: "report",
 				HOBO_CI_JOB_ADMISSION: "",
-				HOBO_CI_NATS_URL: "nats://mesh:4222",
+				HOBO_CI_RELAY_TRACE: "1",
 				MAIN_WORKSPACE_PARALLEL_CAP: "2",
 			}),
 		).toEqual([

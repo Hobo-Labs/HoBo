@@ -1,11 +1,6 @@
 ---
 name: gh-stack
-description: >
-  Manage stacked branches and pull requests with GitHub's official gh-stack CLI extension
-  (github/gh-stack). Use for stacked diffs, dependent PRs, branch chains, cascading rebases,
-  local stack sync. Prefer non-interactive flags only. In HoBo a stack lands as one unit: one PR
-  for the top layer, merged with a merge commit (never squash or rebase-merge). For the full SDLC
-  parent protocol (subagents, combined-diff review, closeout) also load the sdlc skill.
+description: "Manage stacked branches and pull requests with GitHub's official gh-stack CLI extension (github/gh-stack). Use for stacked diffs, dependent PRs, branch chains, cascading rebases, local stack sync. Prefer non-interactive flags only. In HoBo a stack lands as one unit: one PR for the top layer, merged with a merge commit (never squash or rebase-merge). For the full SDLC parent protocol (subagents, combined-diff review, closeout) also load the sdlc skill."
 metadata:
   author: github + hobo
   version: "0.1.0"
@@ -39,8 +34,8 @@ main (trunk)
 Bottom = closest to trunk. `up` moves away from trunk; `down` toward it.
 
 In HoBo, layers organize commits and checkins; the stack lands as **one unit**. Open one PR for
-the top layer against `main` (ready for review, not a draft), review its combined diff once,
-and land it with a merge commit. Lower layers are then merged automatically because their
+the top layer against `main`, review and validate its combined diff locally while it is a draft,
+then mark it ready for GitHub Actions and land it with a merge commit only after checks pass. Lower layers are then merged automatically because their
 commits are in `main`. Do not open a PR per layer.
 
 ## Non-interactive rules (never hang)
@@ -123,7 +118,6 @@ the merge-commit landing of the top PR.
 **Subagents** only commit incrementally on their assigned layer branch. See:
 
 - `.agents/skills/sdlc/SKILL.md`
-- `.agents/skills/sdlc/references/stacked-prs.md`
 
 Do not use interactive `gh stack modify` from agents; restructure via `unstack` + re-`init` with
 explicit branch lists when needed.

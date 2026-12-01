@@ -21,10 +21,11 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/adapter-infisical": "workspace:*",
-    "@hobo/backend-fleet": "workspace:*",
+    "@hobo/backend-routing": "workspace:*",
     "@hobo/ci": "workspace:*",
     "@hobo/ci-gh-actions": "workspace:*",
     "@hobo/core": "workspace:*",
+    "@hobo/fleet": "workspace:*",
     "@hobo/junctions": "workspace:*",
     "@hobo/kv-redis-compatible": "workspace:*",
     "@hobo/provider-turso": "workspace:*",
@@ -39,6 +40,7 @@
     "@hobo/bindles": "workspace:*",
     "@hobo/camps": "workspace:*",
     "@hobo/pricing": "workspace:*",
+    "@hobo/provider-agent37": "workspace:*",
     "@hobo/provider-manifest": "workspace:*",
     "@hobo/provider-vercel": "workspace:*",
     "@hobo/testing": "workspace:*",
@@ -52,6 +54,6 @@
     "ci:local": "node dist/turbo-ci-cli.js",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "lint": "biome check .",
-    "test": "node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run"
+    "test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run"
   }
 }

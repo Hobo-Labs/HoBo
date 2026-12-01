@@ -1,10 +1,8 @@
-import {
-	evaluateResidency,
-	parseDataClassification,
-	parseJurisdictionId,
-} from "@hobo/core";
+import { evaluateResidency } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
-import type { JsonObject } from "../json.js";
+import { isJsonObject, type JsonObject, type JsonValue } from "../json.js";
+import { hasUnverifiedYardCamps } from "./camp-constraints.js";
+import { parseYardResidencyTag } from "./residency.js";
 import {
 	type ContentHash,
 	contentHashOf,
@@ -18,10 +16,6 @@ import {
 	type YardSelectionMode,
 } from "./types.js";
 
-/**
- * Deterministic Yard matching: hard filters then lexicographic specificity,
- * then objective/stable-id tiebreak. Never uses registration order.
- */
 export function matchYard(
 	request: YardPlacementRequest,
 	inventory: YardInventorySnapshot,
@@ -30,13 +24,15 @@ export function matchYard(
 		readonly objective?: string;
 		readonly contributingPolicyIds?: readonly string[];
 		readonly bindleRuntimes?: readonly string[];
-		/** Whole-request normalized quotes after financial hard filters. Missing
-		 * entries are ineligible, never an assumed zero cost. */
 		readonly economicCosts?: ReadonlyMap<string, number>;
 	},
 ): YardMatchDecision {
-	// SAFETY: assertion required at this I/O or test boundary.
 	const layoutHash = contentHashOf(request.requestedLayout) as ContentHash;
+	if (hasUnverifiedYardCamps(request.requestedLayout))
+		return decision(request, layoutHash, inventory, [], options, {
+			outcome: "rejected",
+			rationale: "requested Camp layouts cannot yet be verified",
+		});
 	const candidates: YardCandidateDecision[] = inventory.yards
 		.map((yard) => {
 			const candidate = evaluateCandidate(yard, request, {
@@ -81,7 +77,6 @@ export function matchYard(
 				rationale: `exact yard ${hit.yardId}`,
 			});
 		}
-		// Exact missing: generation only when allowGenerationRequested and policy later allows.
 		if (request.allowGenerationRequested) {
 			return decision(request, layoutHash, inventory, candidates, options, {
 				outcome: "generation-required",
@@ -197,15 +192,16 @@ function evaluateCandidate(
 			!yard.layout.componentHosts.includes(runtime) &&
 			!yard.capabilities.includes(runtime)
 		) {
-			// Soft for empty local yards that accept any; hard if yard declares hosts.
 			if (yard.layout.componentHosts.length > 0) {
 				hardFailures.push(`bindle-runtime-missing:${runtime}`);
 			}
 		}
 	}
 	for (const [key, value] of Object.entries(layout.properties)) {
-		const actual = yard.layout.properties[key];
-		if (actual !== undefined && actual !== value) {
+		const actual = Object.hasOwn(yard.layout.properties, key)
+			? yard.layout.properties[key]
+			: undefined;
+		if (actual !== undefined && !jsonValuesEqual(actual, value)) {
 			hardFailures.push(`property-mismatch:${key}`);
 		}
 	}
@@ -255,14 +251,9 @@ function residencyFailure(
 	entry: string,
 	yard: YardInstanceRegistration,
 ): string | undefined {
-	if (yard.layout.residency.includes(entry)) return undefined;
-	const separator = entry.indexOf(":");
-	const jurisdictionRaw = separator === -1 ? entry : entry.slice(separator + 1);
 	try {
-		if (separator !== -1) {
-			parseDataClassification(entry.slice(0, separator));
-		}
-		const jurisdiction = parseJurisdictionId(jurisdictionRaw);
+		const jurisdiction = parseYardResidencyTag(entry);
+		if (yard.layout.residency.includes(entry)) return undefined;
 		if (yard.layout.regions.length === 0) {
 			return `residency-unattested:${entry}`;
 		}
@@ -292,7 +283,6 @@ function compareCandidates(
 	if (a.compatible !== b.compatible) return a.compatible ? -1 : 1;
 	const sa = a.specificity;
 	const sb = b.specificity;
-	// Lexicographic specificity (higher better).
 	const keys: (keyof YardMatchSpecificity)[] = [
 		"exactId",
 		"provider",
@@ -302,11 +292,8 @@ function compareCandidates(
 		"hardCapabilities",
 	];
 	for (const key of keys) {
-		// SAFETY: assertion required at this I/O or test boundary.
 		if (sa[key] !== sb[key]) return Number(sb[key]) - Number(sa[key]);
 	}
-	// Capacity is not a price. Only normalized full-request quote totals can
-	// implement min-cost; absent economics leaves a deterministic structural tie.
 	if (objective === "min-cost") {
 		const ca = Number(a.rankInputs.totalCostMicros ?? 0);
 		const cb = Number(b.rankInputs.totalCostMicros ?? 0);
@@ -321,7 +308,7 @@ function countExactLabels(
 ): number {
 	let n = 0;
 	for (const [k, v] of Object.entries(requested)) {
-		if (actual[k] === v) n += 1;
+		if (Object.hasOwn(actual, k) && actual[k] === v) n += 1;
 	}
 	return n;
 }
@@ -332,9 +319,30 @@ function countExactProperties(
 ): number {
 	let n = 0;
 	for (const [k, v] of Object.entries(requested)) {
-		if (actual[k] === v) n += 1;
+		if (Object.hasOwn(actual, k) && jsonValuesEqual(actual[k], v)) n += 1;
 	}
 	return n;
+}
+
+function jsonValuesEqual(
+	left: JsonValue | undefined,
+	right: JsonValue | undefined,
+): boolean {
+	if (left === right) return true;
+	if (Array.isArray(left) && Array.isArray(right))
+		return (
+			left.length === right.length &&
+			left.every((item, index) => jsonValuesEqual(item, right[index]))
+		);
+	if (!isJsonObject(left) || !isJsonObject(right)) return false;
+	const keys = Object.keys(left);
+	return (
+		keys.length === Object.keys(right).length &&
+		keys.every(
+			(key) =>
+				Object.hasOwn(right, key) && jsonValuesEqual(left[key], right[key]),
+		)
+	);
 }
 
 function decision(
@@ -368,12 +376,12 @@ function decision(
 	});
 }
 
-/** Shape compatibility is directional: requested ⊆ yard guarantees. */
 export function layoutSubsetCompatible(
 	requested: YardLayout,
 	actual: YardLayout,
 	capabilities: readonly string[],
 ): boolean {
+	if (hasUnverifiedYardCamps(requested)) return false;
 	if (requested.providerId && actual.providerId !== requested.providerId) {
 		return false;
 	}

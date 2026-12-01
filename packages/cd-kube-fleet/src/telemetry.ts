@@ -1,9 +1,5 @@
-// Metrics for @hobo/cd-kube-fleet, emitted through the frozen TelemetrySink.
-// A meter accumulates points during one pass and flushes once; a telemetry
-// failure never fails a pass (the sink is best-effort by contract).
 import type { OtelAttributes, OtelMetricPoint, TelemetrySink } from "@hobo/cd";
 
-// public-contract: metric names this package emits.
 export const KUBE_FLEET_METRICS = Object.freeze({
 	apiCalls: "hobo.cd.kube_fleet.api.calls",
 	passes: "hobo.cd.kube_fleet.realize.passes",
@@ -12,6 +8,7 @@ export const KUBE_FLEET_METRICS = Object.freeze({
 	profiles: "hobo.cd.kube_fleet.cluster_profiles",
 	skipped: "hobo.cd.kube_fleet.cluster_profiles.skipped",
 	relists: "hobo.cd.kube_fleet.watch.relists",
+	targetDeclareFailures: "hobo.cd.kube_fleet.target_declare.failures",
 } as const);
 
 export type Meter = Readonly<{
@@ -49,9 +46,7 @@ export function createMeter(
 			const batch = points.splice(0, points.length);
 			try {
 				await sink.metrics(batch);
-			} catch {
-				// Telemetry is best-effort: a sink failure never fails a pass.
-			}
+			} catch {}
 		},
 	});
 }

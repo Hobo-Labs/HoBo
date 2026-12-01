@@ -34,7 +34,7 @@ Now every lane delivers through `@hobo/cd`:
 |---|---|
 | `hobo up` / `down` | `LOCAL_BUILD` Freight promoted into the deployment Camp; an in-process conductor converges it. `down` is a teardown Delta. `UpResult`/`DownResult` are unchanged. |
 | `hobo deploy *` | The CD command surface (`packages/hobo/CD.md`). |
-| Broker `deliver` | A neutral `DeliveryPolicy` (`reconciler_mode`, optional `publisher`); the deprecated `argo` engine maps to a `@hobo/cd-gitops` publisher ([upgrade notes](./delivery-policy-upgrade.md)). |
+| Broker `deliver` | A neutral `DeliveryPolicy` (`reconciler_mode`, optional `publisher`); the deprecated `argo` engine maps to a `@hobo/cd-gitops` publisher ([upgrade notes](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/delivery-policy-upgrade.md)). |
 | Pipelines, MCP, agents | The same modules; MCP tools are derived from the CLI verbs. |
 
 ## Concepts
@@ -70,7 +70,7 @@ target Camp, and apply the result as a Delta.** Bytes are identical everywhere
 `infrastructure_diff`. Camp configuration lives in the declaration, so a
 config-only change is new Freight with the same artifacts.
 
-Freight is not a release channel. A [release channel](./release-channels.md)
+Freight is not a release channel. A [release channel](https://linear.app/quickdeploy-ai/document/release-channels-scope-and-acceptance-archived-fd8300aa47a2)
 names a moving stream of versions that users subscribe to; Freight is one
 version, and a pipeline decides where it may go.
 
@@ -116,7 +116,7 @@ mid-stage. Overrides are governed, expire, and are audited. Rollback is allowed
 by default.
 
 If the Freight's declaration changes data shape, promotion is sequenced with
-[Trails](./data-engines-continuous-migration.md): `expand`, then the hosting
+[Trails](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md): `expand`, then the hosting
 transition, then soak, then `contract`. Rollback past a completed `contract` is
 refused, and the refusal names the compensating `expand` (D11).
 
@@ -135,7 +135,7 @@ only thing that mutates a delivery target (I2).
 
 Camps are `MANAGED` (the default) or `OBSERVE_ONLY`, which reads, reports and
 evaluates posture but never applies. Drift is detected from observations and
-routed through the same Delta path ([drift-reconciliation.md](./drift-reconciliation.md));
+routed through the same Delta path ([drift-reconciliation.md](https://linear.app/quickdeploy-ai/document/drift-reconciliation-scope-and-acceptance-archived-a98b68b1b67c));
 fields owned by target-side controllers, such as autoscaler replica counts, are
 retained rather than treated as drift.
 
@@ -306,7 +306,7 @@ lane. Commands and runbooks: [`packages/hobo/CD.md`](../../packages/hobo/CD.md).
   agent enrolls with double opt-in and runs the runner-host realizer, which
   upgrades the controller (container or supervised process), checks it with
   the verify suite and restores the previous digest when verification fails.
-- **HoBo releases** ([release-channels.md](./release-channels.md#hobo-releases-through-hobo-cd)).
+- **HoBo releases** ([release-channels.md](../../packages/hobo/CD.md#hobo-releases-through-hobo-cd)).
   [`release/hobo-release.delivery.ts`](../../release/hobo-release.delivery.ts)
   declares npm, OCI and GitHub Pages Camps, candidate and stable. The release
   workflow builds the `hobo` CLI once and promotes candidate to stable with

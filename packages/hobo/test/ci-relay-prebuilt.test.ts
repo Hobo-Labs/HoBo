@@ -1,33 +1,35 @@
 import {
 	cpSync,
+	existsSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
-	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHoboCli } from "@hobo/cli";
 import type { HttpTransport } from "@hobo/core";
-import { createTrustedVault } from "@hobo/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createCiCommand } from "../src/ci-command.js";
-import {
-	RELAY_DEPLOY_READER_OIDC_AUDIENCE,
-	type readRelayDeployToken,
-} from "../src/ci-relay-deploy-credential.js";
+import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
+	type JsonValue,
 	parseJsonObject,
 } from "../src/json.js";
 import type { VercelFetch } from "../src/vercel-client.js";
 import type { VercelBuildRunner } from "../src/vercel-prebuilt.js";
+import {
+	keepInOwnerStore,
+	ownerStoreEntries,
+	syntheticRelayBinding,
+} from "./support/owner-store-stand-in.js";
 
 const RELAY_DIR = fileURLToPath(new URL("../../ci-vercel/", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -47,14 +49,6 @@ const PINNED = [
 	"--build",
 	"prebuilt",
 ];
-const INPUTS = [
-	"--set",
-	"INFISICAL_IDENTITY_ID=3f2b1c9e-8a7d-4e6f-9b0c-1d2e3f4a5b6c",
-	"--set",
-	"INFISICAL_PROJECT_ID=6512a1b0-c3d4-4e5f-8071-8293a4b5c6d7",
-	"--set",
-	"INFISICAL_SITE_URL=https://app.infisical.com",
-];
 const PRODUCTION_ORIGIN = "https://relay.example.test";
 
 const relayFixtureDir = mkdtempSync(
@@ -69,25 +63,9 @@ symlinkSync(
 	join(RELAY_DIR, "node_modules"),
 	join(relayFixtureDir, "node_modules"),
 );
-writeFileSync(
-	join(relayFixtureDir, "deploy", "secret-store.binding.json"),
-	`${JSON.stringify(
-		{
-			...parseJsonObject(
-				readFileSync(
-					join(RELAY_DIR, "deploy", "secret-store.binding.json"),
-					"utf8",
-				),
-			),
-			deployProjectId: "ci-deploy-project",
-			deployCredentialIdentityId: "ci-deploy-reader-identity",
-			deployOidcSubject:
-				"repo:Hobo-Labs@344805935/HoBo@1274791462:environment:hobo-ci-app-credentials",
-		},
-		null,
-		"\t",
-	)}\n`,
-);
+const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
+keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
+const BUNDLE = join(relayFixtureDir, "deploy", "secret-store.binding.json");
 
 beforeAll(() => {
 	vi.stubEnv("HOBO_CI_RELAY_URL", PRODUCTION_ORIGIN);
@@ -105,6 +83,7 @@ function freshHome(): string {
 afterAll(() => {
 	for (const home of homes) rmSync(home, { recursive: true, force: true });
 	rmSync(relayFixtureDir, { recursive: true, force: true });
+	rmSync(OWNER_STORE, { recursive: true, force: true });
 });
 
 function steppingClock() {
@@ -203,8 +182,13 @@ function prebuiltVercel(initial: { production?: string } = {}) {
 
 function fakeVercelBuild(vercel: ReturnType<typeof prebuiltVercel>) {
 	const runs: { args: readonly string[]; cwd: string }[] = [];
+	const bundled: (string | undefined)[] = [];
 	const run: VercelBuildRunner = async (args, options) => {
 		runs.push({ args, cwd: options.cwd });
+		if (args[0] === "build")
+			bundled.push(
+				existsSync(BUNDLE) ? readFileSync(BUNDLE, "utf8") : undefined,
+			);
 		if (args[0] === "deploy") {
 			const meta: Record<string, string> = {};
 			args.forEach((arg, index) => {
@@ -216,7 +200,7 @@ function fakeVercelBuild(vercel: ReturnType<typeof prebuiltVercel>) {
 			});
 			vercel.state.deployments.push({
 				uid: "dpl_staged",
-				url: "https://hobo-ci-staged.vercel.app",
+				url: "https://hobo-ci-7f8x2k3p9-hobo-labs.vercel.app",
 				readyState: "READY",
 				target: "production",
 				created: 1_794_600_000_000,
@@ -224,13 +208,13 @@ function fakeVercelBuild(vercel: ReturnType<typeof prebuiltVercel>) {
 			});
 			return {
 				code: 0,
-				stdout: "https://hobo-ci-staged.vercel.app\n",
+				stdout: "https://hobo-ci-7f8x2k3p9-hobo-labs.vercel.app\n",
 				stderr: "",
 			};
 		}
 		return { code: 0, stdout: "", stderr: "" };
 	};
-	return { run, runs };
+	return { run, runs, bundled };
 }
 
 function relayAt(commit: string, ready = true) {
@@ -248,6 +232,30 @@ function relayAt(commit: string, ready = true) {
 	return { http, probed };
 }
 
+function unconfiguredRelay(commit: string) {
+	const probed: string[] = [];
+	const json = (status: number, body: JsonValue) => ({
+		status,
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	const http: HttpTransport = async (request) => {
+		probed.push(request.url);
+		const { pathname } = new URL(request.url);
+		if (pathname === "/healthz") return json(200, { ok: true, commit });
+		if (pathname === "/readyz")
+			return json(503, {
+				ready: false,
+				started: false,
+				state: "not-configured",
+				missing: ["HOBO_CI_GITHUB_APP_ID", "HOBO_CI_GITHUB_APP_PRIVATE_KEY"],
+				invalid: ["HOBO_CI_CONFIG_JSON"],
+			});
+		return json(404, {});
+	};
+	return { http, probed };
+}
+
 async function deploy(
 	args: readonly string[],
 	options: {
@@ -259,29 +267,26 @@ async function deploy(
 		readonly probe?: HttpTransport;
 		readonly sleep?: (ms: number) => Promise<void>;
 		readonly now?: () => number;
+		readonly credentialFetch?: typeof fetch;
 	},
 ) {
-	const deployCredentials = createTrustedVault();
-	deployCredentials.put("VERCEL_TOKEN", TOKEN);
-	const readDeployCredential: typeof readRelayDeployToken = async () => ({
-		token: TOKEN,
-		secretRef: "infisical://ci-deploy-project/prod/VERCEL_TOKEN",
-		identityId: "ci-deploy-reader-identity",
-		audience: RELAY_DEPLOY_READER_OIDC_AUDIENCE,
-	});
 	const cli = createHoboCli({
 		commands: {
 			ci: createCiCommand({
-				env: {
-					...options.env,
-					ACTIONS_ID_TOKEN_REQUEST_URL:
-						"https://token.actions.example.test/token?api-version=2.0",
-					ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-request-token",
-				},
-				deployCredentials,
-				readDeployCredential,
+				env: options.env,
+				ownerCredentials: () => ({
+					async resolve(ref) {
+						if (ref !== RELAY_DEPLOY_TOKEN_REF)
+							throw new Error(`unexpected credential ${ref}`);
+						return { token: TOKEN };
+					},
+				}),
+				ownerEntries: () => ownerStoreEntries(OWNER_STORE),
 				vercelFetch: options.fetch,
 				vercelBuild: options.build,
+				...(options.credentialFetch !== undefined
+					? { credentialFetch: options.credentialFetch }
+					: undefined),
 				checkoutHead: async () => options.head ?? SHA,
 				hoboHome: options.hoboHome,
 				probeHttp: options.probe ?? relayAt(SHA).http,
@@ -324,7 +329,7 @@ async function stage(
 	clock: ReturnType<typeof steppingClock> = steppingClock(),
 ) {
 	const build = fakeVercelBuild(vercel);
-	const ran = await deploy([...PINNED, ...INPUTS, "--wait"], {
+	const ran = await deploy([...PINNED, "--wait"], {
 		fetch: vercel.fetch,
 		build: build.run,
 		env: ENV,
@@ -359,7 +364,11 @@ describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
 		expect(vercel.state.production).toBe("dpl_live");
 		expect(vercel.state.sent.some((s) => s.includes("/promote/"))).toBe(false);
 		expect(vercel.state.sent).not.toContain("POST /v13/deployments");
-		expect(vercel.state.sent).toContain(`GET /v10/projects/${PROJECT_ID}/env`);
+		expect(
+			vercel.state.sent.some((s) =>
+				s.includes(`/v10/projects/${PROJECT_ID}/env`),
+			),
+		).toBe(false);
 		expect(ran.data.outputs).toMatchObject({
 			deploymentId: "dpl_staged",
 			build: "prebuilt",
@@ -367,10 +376,31 @@ describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
 		});
 	});
 
+	it("bundles the relay's store coordinates from the owner's store into the build only, and removes them after staging", async () => {
+		const vercel = prebuiltVercel();
+		const { ran, build } = await stage(freshHome(), vercel);
+		expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
+		expect(build.bundled).toHaveLength(1);
+		const bundled = parseJsonObject(build.bundled[0] ?? "{}");
+		expect(Object.keys(bundled).sort()).toEqual([
+			"endpoint",
+			"environment",
+			"kind",
+			"projectId",
+			"relayIdentityId",
+			"secretPath",
+		]);
+		const owner = parseJsonObject(syntheticRelayBinding());
+		expect(bundled.projectId).toBe(owner.projectId);
+		expect(bundled.relayIdentityId).toBe(owner.relayIdentityId);
+		expect(existsSync(BUNDLE)).toBe(false);
+		expect(JSON.stringify(ran.envelope)).not.toContain(String(owner.projectId));
+	});
+
 	it("refuses to build a checkout at another commit, running no CLI and staging nothing", async () => {
 		const vercel = prebuiltVercel();
 		const build = fakeVercelBuild(vercel);
-		const ran = await deploy([...PINNED, ...INPUTS, "--wait"], {
+		const ran = await deploy([...PINNED, "--wait"], {
 			fetch: vercel.fetch,
 			build: build.run,
 			env: ENV,
@@ -441,17 +471,14 @@ describe("hobo ci deploy --build prebuilt: promote the staged build to productio
 
 		const build = fakeVercelBuild(vercel);
 		const relay = relayAt(SHA);
-		const ran = await deploy(
-			[...PINNED, ...INPUTS, "--target", "production", "--wait"],
-			{
-				fetch: vercel.fetch,
-				build: build.run,
-				env: PRODUCTION_ENV,
-				hoboHome: home,
-				probe: relay.http,
-				...clock,
-			},
-		);
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: build.run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			probe: relay.http,
+			...clock,
+		});
 		expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
 		expect(ran.data.delivery).toMatchObject({
 			node: "production",
@@ -476,17 +503,14 @@ describe("hobo ci deploy --build prebuilt: promote the staged build to productio
 		const vercel = prebuiltVercel();
 		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
 
-		const ran = await deploy(
-			[...PINNED, ...INPUTS, "--target", "production", "--wait"],
-			{
-				fetch: vercel.fetch,
-				build: fakeVercelBuild(vercel).run,
-				env: PRODUCTION_ENV,
-				hoboHome: home,
-				probe: relayAt(SHA, false).http,
-				...clock,
-			},
-		);
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel).run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			probe: relayAt(SHA, false).http,
+			...clock,
+		});
 		expect(ran.exitCode).toBe(1);
 		expect(ran.envelope).toMatchObject({
 			code: "HOBO_CI_DEPLOY_ROLLED_BACK",
@@ -504,6 +528,27 @@ describe("hobo ci deploy --build prebuilt: promote the staged build to productio
 	});
 });
 
+describe("hobo ci deploy --build prebuilt: a relay whose store lacks entries", () => {
+	it("rolls back when /readyz names missing or refused entries", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel).run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			probe: unconfiguredRelay(SHA).http,
+			...clock,
+		});
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({ code: "HOBO_CI_DEPLOY_ROLLED_BACK" });
+		expect(vercel.state.production).toBe("dpl_live");
+	});
+});
+
 describe("hobo ci deploy --build prebuilt --dry-run", () => {
 	function requestsOf(data: JsonObject): string[] {
 		const plan = data.plan;
@@ -518,10 +563,10 @@ describe("hobo ci deploy --build prebuilt --dry-run", () => {
 		);
 	}
 
-	it("plans staging with production's settings and never a git deployment", async () => {
+	it("plans staging with no store coordinate as a setting and never a git deployment", async () => {
 		const vercel = prebuiltVercel();
 		const build = fakeVercelBuild(vercel);
-		const ran = await deploy([...PINNED, ...INPUTS, "--dry-run"], {
+		const ran = await deploy([...PINNED, "--dry-run"], {
 			fetch: vercel.fetch,
 			build: build.run,
 			env: ENV,
@@ -530,9 +575,8 @@ describe("hobo ci deploy --build prebuilt --dry-run", () => {
 		expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
 		const requests = requestsOf(ran.data);
 		expect(requests.some((r) => r.includes("/v13/deployments"))).toBe(false);
-		expect(requests).toContain(
-			"GET /v10/projects/hobo-ci/env?teamId=team_hobo",
-		);
+		expect(requests.some((r) => r.includes("/env"))).toBe(false);
+		expect(JSON.stringify(ran.data.plan)).not.toContain("INFISICAL");
 		expect(requests.at(-1)).toMatch(/^GET \/v6\/deployments\?/);
 		expect(ran.data.plan).toMatchObject({ target: "preview" });
 		expect(vercel.state.sent).toEqual([]);
@@ -543,7 +587,7 @@ describe("hobo ci deploy --build prebuilt --dry-run", () => {
 		const vercel = prebuiltVercel();
 		const build = fakeVercelBuild(vercel);
 		const ran = await deploy(
-			[...PINNED, ...INPUTS, "--target", "production", "--dry-run"],
+			[...PINNED, "--target", "production", "--dry-run"],
 			{
 				fetch: vercel.fetch,
 				build: build.run,
@@ -565,7 +609,7 @@ describe("hobo ci deploy --build prebuilt: review guards", () => {
 	it("verifies staging by the deployment record even when a preview origin is set, probing nothing", async () => {
 		const vercel = prebuiltVercel();
 		const probed: string[] = [];
-		const ran = await deploy([...PINNED, ...INPUTS, "--wait"], {
+		const ran = await deploy([...PINNED, "--wait"], {
 			fetch: vercel.fetch,
 			build: fakeVercelBuild(vercel).run,
 			env: {
@@ -638,17 +682,14 @@ describe("hobo ci deploy --build prebuilt: review guards", () => {
 			}
 			return vercel.fetch(url, init);
 		};
-		const ran = await deploy(
-			[...PINNED, ...INPUTS, "--target", "production", "--wait"],
-			{
-				fetch: refusing,
-				build: fakeVercelBuild(vercel).run,
-				env: PRODUCTION_ENV,
-				hoboHome: home,
-				probe: relayAt(SHA).http,
-				...clock,
-			},
-		);
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: refusing,
+			build: fakeVercelBuild(vercel).run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			probe: relayAt(SHA).http,
+			...clock,
+		});
 		expect(ran.exitCode).toBe(1);
 		expect(JSON.stringify(ran.envelope)).toContain("HTTP 403");
 		expect(JSON.stringify(ran.envelope)).not.toContain("PROMOTING");
@@ -660,17 +701,14 @@ describe("hobo ci deploy --build prebuilt: review guards", () => {
 		const vercel = prebuiltVercel();
 		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
 		vercel.state.production = "dpl_staged";
-		const ran = await deploy(
-			[...PINNED, ...INPUTS, "--target", "production", "--wait"],
-			{
-				fetch: vercel.fetch,
-				build: fakeVercelBuild(vercel).run,
-				env: PRODUCTION_ENV,
-				hoboHome: home,
-				probe: relayAt(SHA, false).http,
-				...clock,
-			},
-		);
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel).run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			probe: relayAt(SHA, false).http,
+			...clock,
+		});
 		expect(ran.exitCode).toBe(1);
 		expect(ran.envelope).toMatchObject({
 			message: expect.stringContaining(
@@ -678,5 +716,292 @@ describe("hobo ci deploy --build prebuilt: review guards", () => {
 			),
 		});
 		expect(vercel.state.sent.some((s) => s.includes("/rollback/"))).toBe(false);
+	});
+});
+
+describe("hobo ci deploy --build prebuilt: staged production recovery", () => {
+	const STAGED_ENV = {
+		...PRODUCTION_ENV,
+		HOBO_CI_RELAY_STAGED_PRODUCTION: "true",
+		HOBO_CI_RELAY_PUBLIC_URL: PRODUCTION_ORIGIN,
+		HOBO_CI_RELAY_PREVIEW_PROBE_OIDC: "false",
+		ACTIONS_ID_TOKEN_REQUEST_URL:
+			"https://token.actions.example.test/token?api-version=2.0",
+		ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-request-token",
+	};
+	const credentialFetch: typeof fetch = async () =>
+		new Response(
+			JSON.stringify({
+				value: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln",
+			}),
+			{ status: 200, headers: { "content-type": "application/json" } },
+		);
+	const liveUnhealthy: HttpTransport = async (request) => {
+		const live = request.url.startsWith(PRODUCTION_ORIGIN);
+		return {
+			status: live ? 503 : 200,
+			headers: { "content-type": "application/json" },
+			body: request.url.endsWith("/healthz")
+				? JSON.stringify({ ok: !live, commit: SHA })
+				: JSON.stringify({ ready: !live }),
+		};
+	};
+
+	function withFault(
+		vercel: ReturnType<typeof prebuiltVercel>,
+		fault: "promote-error" | "promote-refused" | "read-missing" | "read-error",
+	): VercelFetch {
+		let promoted = false;
+		let faulted = false;
+		return async (url, init) => {
+			const path = new URL(url).pathname;
+			if (
+				init.method === "POST" &&
+				path === `/v10/projects/${PROJECT_ID}/promote/dpl_staged`
+			) {
+				promoted = true;
+				const answer =
+					fault === "promote-refused"
+						? undefined
+						: await vercel.fetch(url, init);
+				if (answer !== undefined && fault !== "promote-error") return answer;
+				vercel.state.sent.push(`${init.method} ${path}`);
+				return {
+					ok: false,
+					status: 500,
+					async text() {
+						return JSON.stringify({
+							error: { code: "internal", message: "promote failed" },
+						});
+					},
+					async json() {
+						return {};
+					},
+				};
+			}
+			if (
+				promoted &&
+				!faulted &&
+				(fault === "read-missing" || fault === "read-error") &&
+				init.method === "GET" &&
+				path === `/v9/projects/${PROJECT_ID}`
+			) {
+				faulted = true;
+				vercel.state.sent.push(`${init.method} ${path} (${fault})`);
+				const body =
+					fault === "read-missing"
+						? { id: PROJECT_ID, name: "hobo-ci", targets: {} }
+						: { error: { code: "internal", message: "read failed" } };
+				const status = fault === "read-missing" ? 200 : 500;
+				return {
+					ok: status === 200,
+					status,
+					async text() {
+						return JSON.stringify(body);
+					},
+					async json() {
+						return body;
+					},
+				};
+			}
+			return vercel.fetch(url, init);
+		};
+	}
+
+	async function production(
+		home: string,
+		clock: ReturnType<typeof steppingClock>,
+		vercel: ReturnType<typeof prebuiltVercel>,
+		options: { fetch?: VercelFetch; probe?: HttpTransport } = {},
+	) {
+		return deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: options.fetch ?? vercel.fetch,
+			build: fakeVercelBuild(vercel).run,
+			env: STAGED_ENV,
+			hoboHome: home,
+			probe: options.probe ?? relayAt(SHA).http,
+			credentialFetch,
+			...clock,
+		});
+	}
+
+	it("does not point production at the staged build until the finalizer promotes", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		let productionAtFirstPromote: string | undefined;
+		const watch: VercelFetch = async (url, init) => {
+			const path = new URL(url).pathname;
+			if (
+				init.method === "POST" &&
+				path === `/v10/projects/${PROJECT_ID}/promote/dpl_staged`
+			)
+				productionAtFirstPromote = vercel.state.production;
+			return vercel.fetch(url, init);
+		};
+		const ran = await production(home, clock, vercel, { fetch: watch });
+		expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
+		expect(productionAtFirstPromote).toBe("dpl_live");
+		expect(vercel.state.production).toBe("dpl_staged");
+	});
+
+	it("recovers when production already serves the staged build and the public relay is healthy", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		vercel.state.production = "dpl_staged";
+		const ran = await production(home, clock, vercel);
+		expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
+		expect(ran.envelope).toMatchObject({ ok: true, code: "HOBO_CI_DEPLOYED" });
+		expect(ran.data.delivery).toMatchObject({
+			node: "production",
+			state: "PROMOTED",
+		});
+		expect(vercel.state.sent.some((line) => line.includes("/promote/"))).toBe(
+			false,
+		);
+	});
+
+	it("fails and restores the previous production deployment when no GitHub OIDC token can reach the staged probe", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		const {
+			ACTIONS_ID_TOKEN_REQUEST_URL: _url,
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: _token,
+			...ownerSessionEnv
+		} = STAGED_ENV;
+		let credentialResponse = "";
+		const trackedCredentialFetch: typeof fetch = async (input, init) => {
+			const answer = await credentialFetch(input, init);
+			credentialResponse = await answer.clone().text();
+			return answer;
+		};
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel).run,
+			env: ownerSessionEnv,
+			hoboHome: home,
+			probe: relayAt(SHA).http,
+			credentialFetch: trackedCredentialFetch,
+			...clock,
+		});
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_RELAY_NOT_READY",
+		});
+		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_live");
+		expect(JSON.stringify(ran.envelope)).not.toContain(TOKEN);
+		expect(credentialResponse).not.toContain("synthetic-request-token");
+		expect(JSON.stringify(ran.envelope)).not.toMatch(
+			/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
+		);
+	});
+
+	it("fails with explicit manual recovery when the staged build is already live and the public relay is unhealthy", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		vercel.state.production = "dpl_staged";
+		const ran = await production(home, clock, vercel, { probe: liveUnhealthy });
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN",
+		});
+		expect(String(ran.envelope.message)).toContain(
+			"manual recovery is required",
+		);
+		expect(String(ran.envelope.message)).toContain(
+			"no previous production deployment was recorded",
+		);
+		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
+			false,
+		);
+	});
+
+	it.each([
+		["an unreadable promotion read-back", "read-error"],
+		["a promotion read-back naming no production deployment", "read-missing"],
+		["a promotion error after Vercel promoted", "promote-error"],
+	] as const)("treats %s as possibly promoted, verifies the public relay, and rolls back on failure", async (_name, fault) => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		const ran = await production(home, clock, vercel, {
+			fetch: withFault(vercel, fault),
+			probe: liveUnhealthy,
+		});
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED",
+		});
+		expect(ran.data).toMatchObject({ rollback: "completed" });
+		expect(vercel.state.sent).toContain(
+			`POST /v10/projects/${PROJECT_ID}/promote/dpl_staged`,
+		);
+		expect(vercel.state.sent).toContain(
+			`POST /v10/projects/${PROJECT_ID}/promote/dpl_live`,
+		);
+		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_live");
+		expect(JSON.stringify(ran.envelope)).not.toContain(TOKEN);
+	});
+
+	it("refuses without rolling back when Vercel refused the promotion and production still serves the earlier build", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		const ran = await production(home, clock, vercel, {
+			fetch: withFault(vercel, "promote-refused"),
+		});
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_VERCEL_REFUSED",
+		});
+		expect(vercel.state.production).toBe("dpl_live");
+		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
+			false,
+		);
+	});
+
+	it("leaves a concurrent production promotion untouched when the finalizer reports a superseded rollback", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		const supersedingProbe: HttpTransport = async (request) => {
+			const answer = await liveUnhealthy(request);
+			if (request.url.startsWith(PRODUCTION_ORIGIN))
+				vercel.state.production = "dpl_concurrent";
+			return answer;
+		};
+		const ran = await production(home, clock, vercel, {
+			probe: supersedingProbe,
+		});
+		expect(ran.exitCode).toBe(1);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED",
+		});
+		expect(ran.data).toMatchObject({ rollback: "superseded" });
+		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_concurrent");
 	});
 });

@@ -115,6 +115,7 @@ describe("the description of the covered jobs", () => {
 			"pr_gate_validation: Prune Turbo cache",
 			"workspace_tests: Prune Turbo cache",
 			"pr_affected: Prune Turbo cache",
+			"scripts-tests: Prune Turbo cache",
 			"pr-offpath: Prune Turbo cache",
 			"release-contract: Ensure worker toolchain image",
 			"release-contract: Build affected images + live OCI config contract",
@@ -123,25 +124,53 @@ describe("the description of the covered jobs", () => {
 		]);
 	});
 
-	it("builds current sources before running every scripts test shard locally", () => {
+	it("keeps PR plugin validation credential-free and non-publishing", () => {
+		const gate = plan.find((job) => job.id === "pr_gate_validation");
+		assert.ok(gate);
+		assert.deepEqual(
+			gate.steps
+				.filter((step) => step.env?.GH_TOKEN !== undefined)
+				.map((step) => step.name),
+			[],
+		);
+		const plugin = gate.steps.find(
+			(step) => step.name === "Validate agent plugin without publishing",
+		);
+		assert.equal(plugin?.local, "run");
+		assert.deepEqual(plugin?.env, {
+			GITHUB_HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
+		});
+		const document = workflowDocument(readFileSync(gate.workflow, "utf8"));
+		const jobs = asObject(document.jobs);
+		const job = asObject(jobs?.[gate.id]);
+		assert.deepEqual(asObject(job?.permissions), { contents: "read" });
+		assert.doesNotMatch(asText(job?.if) ?? "", /agent-plugin-provenance/u);
+		assert.doesNotMatch(
+			gate.steps.map((step) => step.run ?? "").join("\n"),
+			/GH_TOKEN=.*GITHUB_ENV/u,
+		);
+		const provenance = asObject(jobs?.["agent-plugin-provenance"]);
+		assert.match(asText(provenance?.if) ?? "", /refs\/heads\/main/u);
+		assert.deepEqual(asObject(provenance?.permissions), {
+			contents: "read",
+			"id-token": "write",
+			attestations: "write",
+		});
+	});
+
+	it("builds current sources in every scripts test shard, locally as in CI", () => {
 		const scripts = plan.find((job) => job.id === "scripts-tests");
 		assert.ok(scripts);
 		assert.equal(scripts.matrix, "${{ fromJSON('[0,1,2,3]') }}");
 		const build = scripts.steps.find(
-			(step) => step.name === "Build current sources for local attestation",
+			(step) => step.name === "Build the packages the scripts tests import",
 		);
 		assert.equal(build?.local, "run");
-		assert.equal(
-			build?.if,
-			"steps.scope.outputs.run == 'true' && env.GITHUB_ACTIONS != 'true'",
-		);
+		assert.equal(build?.if, "steps.scope.outputs.run == 'true'");
 		assert.match(build?.run ?? "", /scripts\/ci\/scripts-test-imports\.mts/u);
 		assert.match(build?.run ?? "", /turbo run build\b/u);
-		assert.equal(
-			scripts.steps.find(
-				(step) => step.name === "Download scripts-test build outputs",
-			)?.local,
-			"skip",
+		assert.ok(
+			!scripts.steps.some((step) => step.name?.includes("build outputs")),
 		);
 		assert.equal(
 			scripts.steps.find((step) => step.name === "Scripts tests")?.local,

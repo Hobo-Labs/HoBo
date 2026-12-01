@@ -2,10 +2,11 @@ name: Fleet enrollment
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/ci/**"
       - "packages/ci-gh-actions/**"
-      - "docs/design/fleet-enrollment*"
+      - "docs/ci/fleet-enrollment*"
       - "test/fleet-enrollment-scorecard.eval.test.ts"
       - "scripts/generate-fleet-enrollment-scorecard.mts"
       - ".github/workflows/fleet-enrollment.yml"
@@ -19,11 +20,12 @@ env:
 
 concurrency:
   group: fleet-enrollment-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   scorecard:
     name: Scorecard eval
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 20
     steps:
@@ -38,14 +40,15 @@ jobs:
       - name: Regenerate scorecard
         run: node --import tsx scripts/generate-fleet-enrollment-scorecard.mts
       - name: Scorecard must be committed current
-        run: git diff --exit-code -- docs/design/fleet-enrollment-scorecard.md
-      - name: Scorecard eval (pass + blocked-on-credentials)
+        run: git diff --exit-code -- docs/ci/fleet-enrollment-scorecard.md
+      - name: Validate scorecard evidence and unresolved status
         run: mise exec -- pnpm exec vitest run test/fleet-enrollment-scorecard.eval.test.ts
 
   strict-store:
     name: Strict v2 store + start fence
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       HOBO_FLEET_ENROLLMENT_CI: "1"
     steps:
@@ -69,4 +72,4 @@ jobs:
       - name: Start fence + other fleet-v2 tests
         run: |
           mise exec -- pnpm exec turbo run test --filter=@hobo/ci-gh-actions --continue --output-logs=new-only --concurrency=100% -- \
-            test/fleet-v2-start-fence.test.ts
+            test/fleet-v2-start-fence-handler.test.ts

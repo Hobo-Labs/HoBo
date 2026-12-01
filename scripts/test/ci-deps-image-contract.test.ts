@@ -8,6 +8,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -190,6 +191,84 @@ describe("CI deps image build contract", () => {
 		includes(build, "Using toolchain image");
 	});
 
+	it("uses the remote toolchain only when a local headroom helper exists", () => {
+		const start = build.indexOf(
+			'toolchain="$(node --no-warnings scripts/ci-runner-image-version.mts)"',
+		);
+		const end = build.indexOf('if [[ "$base" != ghcr.io/* ]]', start);
+		assert.ok(start >= 0 && end > start);
+		const bin = mkdtempSync(join(tmpdir(), "hobo-deps-remote-toolchain-"));
+		const calls = join(bin, "calls");
+		writeFileSync(join(bin, "timeout"), '#!/bin/sh\nshift\nexec "$@"\n', {
+			mode: 0o755,
+		});
+		writeFileSync(
+			join(bin, "docker"),
+			[
+				"#!/bin/sh",
+				'if [ "$1 $2 $3" = "image inspect hobo-ci-worker:local" ]; then [ "$LOCAL_HELPER" = yes ]; exit; fi',
+				"exit 1",
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		writeFileSync(
+			join(bin, "node"),
+			[
+				"#!/bin/sh",
+				'case "$*" in',
+				"  *ci-runner-image-version.mts*) echo v123456789abc ;;",
+				`  *--published-digest*) echo ghcr.io/hobo-labs/hobo/hobo-ci-worker@sha256:${"a".repeat(64)} ;;`,
+				`  *ensure-ci-worker-image.mts*) echo ensure >> "${calls}" ;;`,
+				"  *) exit 1 ;;",
+				"esac",
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		const run = (localHelper: string) =>
+			spawnSync(
+				"bash",
+				[
+					"-c",
+					[
+						"set -euo pipefail",
+						build.slice(start, end),
+						'printf "base=%s helper=%s\\n" "$base" "$headroom_sample_image"',
+					].join("\n"),
+				],
+				{
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${bin}:${process.env.PATH ?? ""}`,
+						GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+						GITHUB_TOKEN: "token-for-test",
+						LOCAL_HELPER: localHelper,
+					},
+				},
+			);
+		try {
+			const missing = run("no");
+			assert.equal(missing.status, 0, missing.stderr);
+			assert.match(
+				missing.stdout,
+				/base=hobo-ci-worker:v123456789abc helper=hobo-ci-worker:v123456789abc/u,
+			);
+			assert.equal(readFileSync(calls, "utf8").trim(), "ensure");
+			writeFileSync(calls, "");
+			const present = run("yes");
+			assert.equal(present.status, 0, present.stderr);
+			assert.match(
+				present.stdout,
+				/base=ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker@sha256:[a-f0-9]{64} helper=hobo-ci-worker:local/u,
+			);
+			assert.equal(readFileSync(calls, "utf8"), "");
+		} finally {
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
 	it("returns on a keyed or matching-local hit without building", () => {
 		const localKey = build.indexOf("local_key=");
 		const restore = build.indexOf('docker tag hobo-ci-deps:local "$candidate"');
@@ -206,10 +285,12 @@ describe("CI deps image build contract", () => {
 
 	it("imports the registry cache and exports it on publisher builds only with containerd", () => {
 		includes(build, "deps_uses_containerd_image_store()");
+		includes(build, "deps_build_supports_registry_cache()");
 		includes(build, "docker info --format '{{json .DriverStatus}}'");
 		includes(build, "*io.containerd.snapshotter*");
+		includes(build, "grep -q -- '--cache-to'");
 		const detection = build.indexOf(
-			"if deps_uses_containerd_image_store; then",
+			"if deps_uses_containerd_image_store && deps_build_supports_registry_cache; then",
 		);
 		const cacheImport = build.indexOf(
 			'cache_args=(--cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:buildcache")',
@@ -225,6 +306,10 @@ describe("CI deps image build contract", () => {
 			'if [[ "${HOBO_CI_DEPS_EXPORT_BUILDCACHE:-0}" == "1" ]]; then',
 		);
 		includes(build, '"${cache_args[@]}"');
+		includes(
+			build,
+			"deps registry cache import skipped: docker build lacks --cache-to",
+		);
 		includes(build, "deps registry cache import skipped: classic image store");
 	});
 
@@ -652,7 +737,11 @@ describe("CI deps workflow contract", () => {
 				!waitsFor(id).has("ci-deps-image"),
 				`${id} waits for the deps image`,
 			);
-		assert.deepEqual(job("main-gate").needs, ["route", "ci-runner-image"]);
+		assert.deepEqual(job("main-gate").needs, [
+			"route",
+			"ci-runner-image",
+			"agent-plugin-provenance",
+		]);
 		assert.ok(!job("main-gate").block.includes("ci-deps-image"));
 		includes(job("main-gate").block, "Check deps layer match");
 
@@ -784,14 +873,26 @@ describe("CI deps publisher contract", () => {
 		"packages/ci-gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 	);
 
-	it("runs only after a successful main fabric run or manually", () => {
+	it("runs after a finished main fabric run, green or failed, or manually", () => {
 		includes(workflow, 'workflows: ["HoBo CI Fabric"]');
 		includes(workflow, "types: [completed]");
 		includes(workflow, "branches: [main]");
 		includes(workflow, "workflow_dispatch:");
+		includes(workflow, "timeout-minutes: 40");
 		includes(workflow, "timeout-minutes: 20");
 		includes(workflow, "cancel-in-progress: true");
-		includes(workflow, "github.event.workflow_run.conclusion == 'success'");
+		includes(
+			workflow,
+			`contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)`,
+		);
+		assert.equal(
+			workflow.includes("github.event.workflow_run.conclusion == 'success'"),
+			false,
+		);
+		includes(
+			workflow,
+			"github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name",
+		);
 		includes(workflow, "github.event.workflow_run.head_sha");
 	});
 

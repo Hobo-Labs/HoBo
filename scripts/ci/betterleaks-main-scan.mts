@@ -25,6 +25,7 @@ export const FULL_FETCH_TIMEOUT_SECONDS = 300;
 export const FULL_SCAN_TIMEOUT_SECONDS = 600;
 export const RANGE_WAIT_SECONDS = 105;
 export const FULL_WAIT_SECONDS = 720;
+export const PULL_REQUEST_SCAN_TIMEOUT_SECONDS = 300;
 export const BETTERLEAKS_BASELINE_REL = "docs/ci/betterleaks-main-baseline.sha";
 
 export type BetterleaksScanPlan =
@@ -128,18 +129,26 @@ export function planMainBetterleaksScan(input: {
 	};
 }
 
-export function betterleaksArgs(plan: BetterleaksScanPlan): readonly string[] {
-	const args = [
-		"git",
-		"--config",
-		".betterleaks.toml",
-		"--redact",
-		"--exit-code",
-		"1",
-	];
-	if (plan.mode === "range") args.push("--log-opts", plan.logOpts);
-	return args;
+const BETTERLEAKS_GIT_ARGS: readonly string[] = [
+	"git",
+	"--config",
+	".betterleaks.toml",
+	"--redact",
+	"--exit-code",
+	"1",
+];
+
+export function rangeScanArgs(logOpts: string): readonly string[] {
+	return [...BETTERLEAKS_GIT_ARGS, "--log-opts", logOpts];
 }
+
+export function betterleaksArgs(plan: BetterleaksScanPlan): readonly string[] {
+	return plan.mode === "range"
+		? rangeScanArgs(plan.logOpts)
+		: [...BETTERLEAKS_GIT_ARGS];
+}
+
+export const SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
 export function gitFetchBlobArgs(): readonly string[] {
 	return ["fetch", "--refetch", "--no-filter"];
@@ -177,7 +186,7 @@ export function prefetchRangeBlobs(
 			cwd,
 			env,
 			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024,
+			maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
 			timeout: remaining(),
 		},
 	);
@@ -215,22 +224,55 @@ export function prefetchRangeBlobs(
 	}
 	if (blobs.size === 0) return 0;
 	const ids = [...blobs];
+	const remote =
+		spawnSync("git", ["config", "--get", "extensions.partialClone"], {
+			cwd,
+			env,
+			encoding: "utf8",
+			timeout: remaining(),
+		}).stdout?.trim() || "origin";
 	const fetched = spawnSync(
 		"git",
-		["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+		[
+			"-c",
+			"fetch.negotiationAlgorithm=noop",
+			"fetch",
+			"--no-tags",
+			"--no-write-fetch-head",
+			"--recurse-submodules=no",
+			"--filter=blob:none",
+			"--stdin",
+			remote,
+		],
 		{
 			cwd,
 			env,
 			encoding: "utf8",
 			input: `${ids.join("\n")}\n`,
-			maxBuffer: 64 * 1024 * 1024,
+			maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
 			timeout: remaining(),
 		},
 	);
-	const results = fetched.stdout?.trimEnd().split("\n") ?? [];
+	const checked =
+		fetched.error || fetched.status !== 0
+			? undefined
+			: spawnSync(
+					"git",
+					["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+					{
+						cwd,
+						env: { ...env, GIT_NO_LAZY_FETCH: "1" },
+						encoding: "utf8",
+						input: `${ids.join("\n")}\n`,
+						maxBuffer: SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES,
+						timeout: remaining(),
+					},
+				);
+	const results = checked?.stdout?.trimEnd().split("\n") ?? [];
 	if (
-		fetched.error ||
-		fetched.status !== 0 ||
+		checked === undefined ||
+		checked.error ||
+		checked.status !== 0 ||
 		results.length !== ids.length ||
 		results.some((line, i) => line !== `${ids[i]} blob`)
 	) {
@@ -471,17 +513,58 @@ function runWait(dir: string): void {
 	tick();
 }
 
+export type RangeScanIo = Readonly<{
+	prefetch: (logOpts: string, timeoutMs: number) => number;
+	scan: (args: readonly string[], timeoutMs: number) => Promise<number>;
+	log: (line: string) => void;
+	now: () => number;
+}>;
+
+export async function runPullRequestRangeScan(
+	logOpts: string,
+	io: RangeScanIo,
+	timeoutSeconds: number = PULL_REQUEST_SCAN_TIMEOUT_SECONDS,
+): Promise<number> {
+	const deadline = io.now() + timeoutSeconds * 1_000;
+	try {
+		const count = io.prefetch(logOpts, timeoutSeconds * 1_000);
+		io.log(`prefetched ${count} blobs in secret scan range ${logOpts}`);
+		const remaining = deadline - io.now();
+		if (remaining <= 0)
+			throw new Error("secret scan range timed out before scanning");
+		return await io.scan(rangeScanArgs(logOpts), remaining);
+	} catch (error) {
+		io.log(
+			`::error::secret scan of ${logOpts} failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+		return 1;
+	}
+}
+
 const invokedPath = process.argv[1];
 if (
 	invokedPath &&
 	import.meta.url === pathToFileURL(resolve(invokedPath)).href
 ) {
 	const command = process.argv[2];
+	if (command === "--range") {
+		process.exit(
+			await runPullRequestRangeScan(process.argv[3] ?? "", {
+				prefetch: prefetchRangeBlobs,
+				scan: (args, timeoutMs) =>
+					runTimed("betterleaks", args, timeoutMs, (chunk) =>
+						process.stdout.write(chunk),
+					),
+				log: (line) => console.log(line),
+				now: Date.now,
+			}),
+		);
+	}
 	const dirFlag = process.argv.indexOf("--dir");
 	const dir = dirFlag >= 0 ? process.argv[dirFlag + 1] : undefined;
 	if ((command !== "--background" && command !== "--wait") || !dir) {
 		console.error(
-			"betterleaks-main-scan: --background [--range-only]|--wait --dir <path>",
+			"betterleaks-main-scan: --range <base>..<head> | --background [--range-only]|--wait --dir <path>",
 		);
 		process.exit(1);
 	}

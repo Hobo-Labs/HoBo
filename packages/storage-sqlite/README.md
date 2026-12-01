@@ -12,6 +12,9 @@ migration logic.
 
 One SQLite database file (partition) is owned by one active storage owner at a
 time. Scale by partitions, not multi-writer WAL over shared network filesystems.
+`createNodeSqliteDriver` requires an actual persistent SQLite file and rejects
+memory databases and temporary paths, including SQLite memory URIs. Use
+`createMemoryNodeSqliteDriver` explicitly for ephemeral tests and views.
 
 ## Schema version
 
@@ -103,3 +106,16 @@ recognizes an instance created by this module. `quorumEventStoreIdentity` report
 its immutable construction metadata, and `assertQuorumEventStoreJournal` checks
 the attached journal by identity without exposing write authority. None of
 these verify the fleet's provider enrollment, funding or health.
+
+## Local-first `@alchemy.run/domain` host adapter
+
+`@hobo/storage-sqlite/domain-platform` exposes `createSqliteDomainPlatform` and
+`initSqliteDomainTables`, implementing `@alchemy.run/domain/Platform` on top of
+any `SqliteDriver`. Aggregates, ordered event logs, idempotent command receipts,
+materialized views, policy dedupe records, projection checkpoints, a
+transactional domain outbox, persisted aggregate schedules, and workflow
+timer/pending-run metadata persist in SQLite tables across full process
+restarts without requiring an external cloud database. Aggregate and view
+commits stage outbound deliveries in the same SQLite transaction as state
+writes and drop outbox rows only after inline delivery succeeds; SQLite
+refusals surface as `DomainPersistenceError`.

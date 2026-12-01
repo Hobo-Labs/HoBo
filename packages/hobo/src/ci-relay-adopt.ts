@@ -1,21 +1,6 @@
 // `hobo ci deploy --adopt` — the token-free relay mode: HoBo delivering its
 // own hosted CI relay as a publisher that observes, never deploys.
 //
-// The relay deploys through Vercel's Git integration: a push to `main` builds
-// and promotes it on Vercel, with no deploy token anywhere in CI (ADR-0179
-// amendment "Secretless first"). This verb adopts what that integration
-// created. Given the commit, it finds Vercel's production deployment of the
-// relay's project through GitHub's Deployments API, read with the job's own
-// GitHub token (the credentialRef `env://GITHUB_TOKEN`, resolved by the CD
-// CredentialResolver for each request and never recorded), and records it as
-// relay Freight: the commit, the deployment's id, URL and state when adopted.
-// It then promotes that Freight through `@hobo/cd`, preview then production,
-// in the shared CD journal `hobo deploy` reads. The conductor's realizer is
-// observe-only (`@hobo/provider-vercel`'s Git-integration adoption): it
-// converges only when the deployment is READY and is the deployment of the
-// Freight's commit, and it never creates, promotes, aliases or cancels a
-// deployment.
-//
 // Verification fails closed and never needs past Vercel Deployment
 // Protection (`ci-relay-verify.ts`): the per-deployment URL, which answers 401
 // under protection, is never probed. Production probes the relay's production
@@ -29,17 +14,6 @@
 // serves another commit, or `/readyz` says the relay is not configured, its
 // store refused it, or it is not ready. Nothing is rolled back on Vercel,
 // because this verb has no write to roll back with.
-//
-// Every wait is bounded by one total deadline (`--deadline <ISO time>`,
-// `--budget <minutes>`, else RELAY_ADOPT_BUDGET.defaultMs), split across the
-// three stages so the whole command fits the deploy job's timeout: the lookup
-// ends early enough to leave preview and production their reserves, preview
-// (which waits for Vercel's build to be READY) ends early enough to leave
-// production its reserve, and production ends at the deadline. A deployment
-// still not READY when preview's share runs out ends the command as
-// HOBO_CI_ADOPT_NOT_READY_IN_BUDGET; any other stage that runs out ends it as
-// HOBO_CI_ADOPT_BUDGET_EXHAUSTED. Neither changes anything on Vercel, and the
-// next push or a re-run of the same commit adopts the deployment.
 //
 // HONEST SCOPE: exercised against recorded-shape GitHub answers, fake probes
 // and a temporary journal; no live Vercel or GitHub lane runs here.
@@ -126,12 +100,7 @@ const COMMIT = /^[0-9a-f]{40}$/u;
 const INTERVAL_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 
-// public-contract: how `hobo ci deploy --adopt` spends its time. The relay
-// deploy workflow's job timeout (20 minutes) holds the whole command; the
-// reserves fit the adopted verification windows (ci-relay-verify.ts,
-// RELAY_ADOPT_VERIFICATION: 30 s windows that give up after 90 s), and the
-// ceiling stays inside preview's convergence deadline there, so a build that
-// outlasts its share ends as the budget's refusal, not as a failed rollout.
+// public-contract: the adoption stage budgets.
 export const RELAY_ADOPT_BUDGET = Object.freeze({
 	/** The total when neither --deadline nor --budget is given. */
 	defaultMs: 12 * 60_000,
@@ -271,7 +240,6 @@ function githubReader(
 		maxResponseBytes: 1024 * 1024,
 	});
 	return async (path: string): Promise<GitHubRead> => {
-		// No request outlives the command's deadline by more than a second.
 		const timeoutMs = Math.max(
 			1_000,
 			Math.min(REQUEST_TIMEOUT_MS, remainingMs()),
@@ -394,7 +362,7 @@ export async function runCiRelayAdopt(
 			ok: false,
 			status: "authentication-required",
 			code: RELAY_ADOPT_REFUSAL.authRequired,
-			message: `--adopt reads GitHub's Deployments API with the token ${RELAY_ADOPT_CREDENTIAL_REF} names (in a workflow, GITHUB_TOKEN: \${{ github.token }} with deployments: read). No Vercel token is read.`,
+			message: `--adopt reads GitHub's Deployments API with the workflow job's own per-job GITHUB_TOKEN (GITHUB_TOKEN: \${{ github.token }} with deployments: read), and the job gave none. No Vercel token is read.`,
 		};
 	}
 	const read = githubReader(

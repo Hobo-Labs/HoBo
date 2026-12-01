@@ -70,6 +70,40 @@ describe("wireContinuousDelivery", () => {
 		bindings.clear();
 	});
 
+	it("separates verification probe traffic from provider and health traffic", () => {
+		const providerHttp: CdComposeInput["http"] = async () => {
+			throw new Error("provider");
+		};
+		const probeHttp: CdComposeInput["http"] = async () => {
+			throw new Error("probe");
+		};
+		wireContinuousDelivery(
+			input(log, calls, { http: providerHttp, probeHttp }),
+		);
+		expect(argsOf(calls, "createHealthSources").http).toBe(providerHttp);
+		expect(argsOf(calls, "createVerificationEngine").http).toBe(probeHttp);
+	});
+
+	it("uses the host transport for probes when no separate transport is supplied", () => {
+		const providerHttp: CdComposeInput["http"] = async () => {
+			throw new Error("provider");
+		};
+		wireContinuousDelivery(input(log, calls, { http: providerHttp }));
+		expect(argsOf(calls, "createVerificationEngine").http).toBe(providerHttp);
+	});
+
+	it("keeps the verification transport for health sources when a probe transport is supplied", () => {
+		const verificationHttp: CdComposeInput["http"] = async () => {
+			throw new Error("verification");
+		};
+		const probeHttp: CdComposeInput["http"] = async () => {
+			throw new Error("probe");
+		};
+		wireContinuousDelivery(input(log, calls, { verificationHttp, probeHttp }));
+		expect(argsOf(calls, "createHealthSources").http).toBe(verificationHttp);
+		expect(argsOf(calls, "createVerificationEngine").http).toBe(probeHttp);
+	});
+
 	it("binds every module factory exactly once (service and agent transport are host-side)", () => {
 		wireContinuousDelivery(input(log, calls));
 		const hostSide = new Set<keyof CdFactories>([
@@ -86,6 +120,27 @@ describe("wireContinuousDelivery", () => {
 				`${factory}:${hostSide.has(factory) ? 0 : 1}`,
 			);
 		}
+	});
+
+	it("routes verification HTTP separately while retaining provider HTTP", () => {
+		const providerHttp: CdComposeInput["http"] = async () => ({
+			status: 200,
+			headers: {},
+			body: "provider",
+		});
+		const verificationHttp: CdComposeInput["http"] = async () => ({
+			status: 404,
+			headers: {},
+			body: "probe",
+		});
+		wireContinuousDelivery(
+			input(log, calls, { http: providerHttp, verificationHttp }),
+		);
+		expect(argsOf(calls, "createHealthSources").http).toBe(verificationHttp);
+		expect(argsOf(calls, "createVerificationEngine").http).toBe(
+			verificationHttp,
+		);
+		expect(argsOf(calls, "createArtifactVerifier").http).toBe(providerHttp);
 	});
 
 	it("exposes every ContinuousDelivery member on the facade", () => {
@@ -113,11 +168,13 @@ describe("wireContinuousDelivery", () => {
 			"failover",
 			"campPolicy",
 			"posture",
+			"engines",
 		] as const) {
 			expect(cd[key], key).toBeDefined();
 		}
 		expect(cd.deltas).toBe(cd.desired);
 		expect(cd.postureSeries).toBe(cd.posture);
+		expect(cd.engines.names()).toEqual([]);
 	});
 
 	it("closes the pipelines ⇄ promotions and fan-out → promotions cycles with forwarding references", async () => {
@@ -154,6 +211,25 @@ describe("wireContinuousDelivery", () => {
 		expect(argsOf(calls, "createCampInventory").rails).toBe(cd.rails);
 		const verifier = argsOf(calls, "createFreightLedger").artifacts;
 		expect(verifier).not.toBe(cd.artifacts);
+	});
+
+	it("binds agent proofs to the configured service origin", () => {
+		const fleet = {} as never;
+		const agentIssuer = { issuerUrl: "https://cd.example.test" } as never;
+		wireContinuousDelivery(
+			input(log, calls, {
+				publicOrigin: "https://cd.example.test",
+				fleet,
+				agentIssuer,
+			}),
+		);
+		expect(argsOf(calls, "createAgentEnrollment").publicOrigin).toBe(
+			"https://cd.example.test",
+		);
+		expect(argsOf(calls, "createAgentEnrollment").fleet).toBe(fleet);
+		expect(argsOf(calls, "createAgentEnrollment").agentIssuer).toBe(
+			agentIssuer,
+		);
 	});
 
 	it("binds the placed-Camps reader and the fan-out aggregate gate into the promotion service (D20, D21)", async () => {
@@ -262,6 +338,20 @@ describe("wireContinuousDelivery", () => {
 				false,
 			);
 			expect(argsOf(calls, "createCampReconciler").transport).toBe(transport);
+		});
+
+		it("passes a conductor's explicit transport without changing its identity", () => {
+			const cd = wireContinuousDelivery(input(log, calls));
+			const transport = recordingModule<ReconcilerTransport>("bounded", log);
+			conductorFor(cd, { campIds: [asCamp("c1")], holderId: "h1", transport });
+			expect(calls.some((c) => c.factory === "createInProcessTransport")).toBe(
+				false,
+			);
+			const r = argsOf(calls, "createCampReconciler");
+			expect(r.mode).toBe(ReconcilerMode.CONDUCTOR);
+			expect(r.reconcilerId).toBe("conductor:h1");
+			expect(r.campIds).toEqual(["c1"]);
+			expect(r.transport).toBe(transport);
 		});
 
 		it("refuses a mode with no realizer with a typed code, remediation and metric", async () => {

@@ -1,13 +1,3 @@
-/**
- * Static status-site writer. Rendering stays pure; this module is the only
- * place that touches the filesystem (the `visual.ts` split convention).
- *
- * Layout per page (cState/Upptime-style static hosting, statuspage-v2 API):
- *   <root>/<slug>/index.html
- *   <root>/<slug>/api/v2/summary.json
- *   <root>/<slug>/api/v2/status.json
- *   <root>/index.html                  (portfolio directory of all pages)
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
@@ -18,14 +8,12 @@ import { STATUS_PAGE_SCHEMA, type StatusPageModel } from "./types.js";
 
 export interface StatusSitePage {
 	readonly model: StatusPageModel;
-	/** Directory slug; defaults to `<scope.kind>-<scope.id>`. */
 	readonly slug?: string;
 }
 
 export interface WriteStatusSiteOptions {
 	readonly rootDir: string;
 	readonly pages: readonly StatusSitePage[];
-	/** Base URL recorded in the statuspage-v2 `page.url` field. */
 	readonly baseUrl?: string;
 }
 
@@ -76,7 +64,6 @@ function renderDirectoryHtml(
 				)}"><div class="row"><a class="name" href="./${escapeHtml(entry.slug)}/">${escapeHtml(entry.model.scope.label)}</a><span class="state">${escapeHtml(entry.model.overall.description)}</span></div></li>`,
 		)
 		.join("\n");
-	// The directory is a components-list page of links in the same chrome.
 	const generatedAt = entries
 		.map((entry) => entry.model.generatedAt)
 		.sort()
@@ -98,20 +85,22 @@ function renderDirectoryHtml(
 	);
 }
 
-/** Write every page (HTML + statuspage-v2 JSON) plus a portfolio index. */
 export function writeStatusSite(
 	options: WriteStatusSiteOptions,
 ): readonly WrittenStatusPage[] {
 	const slugs = new Set<string>();
-	const written: WrittenStatusPage[] = [];
-	const directory: { slug: string; model: StatusPageModel }[] = [];
-	mkdirSync(options.rootDir, { recursive: true });
-	for (const page of options.pages) {
+	const prepared = options.pages.map((page) => {
 		const slug = slugFor(page);
 		if (slugs.has(slug)) {
 			throw new TypeError(`duplicate status site slug "${slug}"`);
 		}
 		slugs.add(slug);
+		return { page, slug };
+	});
+	const written: WrittenStatusPage[] = [];
+	const directory: { slug: string; model: StatusPageModel }[] = [];
+	mkdirSync(options.rootDir, { recursive: true });
+	for (const { page, slug } of prepared) {
 		const pageDir = join(options.rootDir, slug);
 		const apiDir = join(pageDir, "api", "v2");
 		assertInside(options.rootDir, apiDir);

@@ -37,7 +37,7 @@ mirroring.
 Site parsers and scripts share `src/lib/json-inspect.ts` for JSON I/O boundaries
 so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
 named `JsonValue`/`JsonObject` types, tag checks instead of `typeof`, and
-`SAFETY:` comments on remaining type assertions.
+validated values at input boundaries.
 
 ## Working on the site
 
@@ -99,9 +99,8 @@ tests for UI changes; raw CSS output is not its own approval.
   If the repo is renamed, update `base` in `astro.config.ts` and these links together.
 - **Repository links are chrome-only.** The site header (GitHub icon, top right)
   and footer link to github.com/Tyler-R-Kendrick/HoBo — that is the ONLY sanctioned
-  repo linking. Page *content* stays standalone: never link to repo paths like
-  `docs/design/` from prose — restate what's needed instead. The canonical sources
-  in `docs/design/` inform the content but are not linked.
+  repo linking. Page *content* stays standalone and describes supported behavior
+  directly.
 - **Voice:** playful "homeward bound" theme — the guiding principle is continuous
   migration to the cheapest home that passes policy. Whimsy in the prose, precision in
   the tables and code.
@@ -320,7 +319,12 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
   release and publishes when the site is behind and a release path (`site/**` among
   them) changed in between. Because it asks what is *published* rather than what the
   triggering commit touched, a deploy that failed or was skipped is retried by the
-  next green run; it never publishes a commit older than the one already live. To
+  next green run; it never publishes a commit older than the one already live. The
+  decision lives in `scripts/lib/release-pages-stale.mts`: it publishes when there
+  is no `gh-pages` branch, when its commit names no source sha or one outside this
+  commit's history, and when GitHub's compare lists more than 300 changed files
+  (the endpoint's limit, so no path can be ruled out); a renamed file counts under
+  both its old and new path. To
   publish `main` without waiting for a push, run the **HoBo release** workflow from
   `main` with **`publish_pages`** ticked. See
   [finding 110](../docs/ci/findings/0110-a-failed-pages-deploy-was-never-retried.md)
@@ -353,7 +357,7 @@ interval (572 passes at two seconds, not a doubled 28-minute loop) — and logs
 step's 21-minute timeout), so an overrun exits with a
 `release-promotion-timeout` verdict instead of sitting silent until the step is
 cancelled.
-See [release channels](../docs/design/release-channels.md#hobo-releases-through-hobo-cd).
+See [release channels](../packages/hobo/CD.md#hobo-releases-through-hobo-cd).
 
 "Merged" is not "live": check the `gh-pages` commit message for the sha it was built
 from before saying a site change has shipped. **Agents must not** wait on, cancel, or
@@ -414,7 +418,13 @@ Notes:
 - **`pnpm --filter hobo-site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (catalog → pool → ship → live WIT invoke). `site:deploy` runs it before
-  every publish; `HOBO_SKIP_DIST_VERIFY=1` skips it.
+  every publish, then `landing:verify-dist`, which checks every landing-trail
+  stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
+- `site:deploy` first builds the site's workspace dependencies
+  (`turbo run build --filter hobo-site^...`), since the Examples catalog imports
+  them through their built `dist/`. It nests the media catalogue under `media/`
+  in the same published tree rather than merging the two Astro builds, so its
+  `/HoBo/media` base must match that path.
 - OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
   bridge: `pnpm --filter hobo-site run examples:bridge`, then open
   `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
@@ -431,3 +441,5 @@ default must pixel-match a pre-axis baseline build (pass
 renders differently from ink, so a dead boot script cannot pass trivially.
 Output: screenshot corpus + `findings.md` under `runs/design-audit/`
 (gitignored). Exit code = number of failed checks.
+
+Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including the media catalogue, shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.

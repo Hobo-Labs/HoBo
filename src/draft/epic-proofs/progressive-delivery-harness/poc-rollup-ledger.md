@@ -75,3 +75,28 @@ nothing that validated before stops validating.
 | `src/draft/technical-proofs/slo-gated-rollback-analysis-contract` | final validated leaf hardening | Rollback gate evidence unchanged. |
 | `src/draft/technical-proofs/slo-promotion-gate-contract` | final validated leaf hardening | Promotion gate evidence unchanged. |
 | `src/draft/technical-proofs/stuck-rollout-convergence-contract` | final validated leaf hardening | Rollout convergence evidence unchanged. |
+
+## Cascade absorptions (explanatory comment removal)
+
+| Referenced proof | Change | Effect on this rollup |
+|---|---|---|
+| `src/draft/exp-proofs/dx/devops-canary-rollout-journey-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/built-in-flag-store-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/cross-camp-flag-state-consistency-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/delivery-experiment-adapter-conformance-suite` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/delivery-orchestrator-skeleton-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/experiment-statistical-analysis-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/flag-debt-auto-cleanup-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/flag-event-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/flag-ruleset-sync-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-delivery-port` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-experiment-port` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/hobo-feature-flag-port` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/openexperiment-runtime-data-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/openfeature-provider-adapters-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/policy-gated-flag-flips-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/rollback-failure-compensation-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/sdk-flag-surface-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/slo-gated-rollback-analysis-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/slo-promotion-gate-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |
+| `src/draft/technical-proofs/stuck-rollout-convergence-contract` | explanatory comments removed | none; behavior, contracts and simulation unchanged |

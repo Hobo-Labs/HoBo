@@ -2,7 +2,8 @@
 
 For repository CI, run `hobo ci connect`; see [CI setup and command reference](CI.md)
 for Git remote detection, isolated runner consent, account credentials, run logs,
-retries, and the documented Vercel CLI parity.
+retries, staged relay production delivery from the owner's store session, and
+the documented Vercel CLI parity.
 
 **Product composition root** for the end-user `hobo` CLI (and `hobo-mcp`).
 This package is the composed product binary; **`@hobo/cli`** is the shell,
@@ -43,6 +44,42 @@ signal handler, so a host that embeds it keeps its own signal handling. SIGKILL 
 crash are out of reach.
 Canonical verb list: **42** verbs in `@hobo/cli` (`packages/cli/src/shell/verbs.ts`).
 
+### Owner store session over MCP
+
+`hobo-mcp`'s `choose_secret_store` connects the owner's secret store when an agent
+connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
+through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never through tool
+arguments, writes the choice to the owner's locator for the project `cwd`
+(`ownerLocator` in `@hobo/hobo-ci`), and signs in with `signInOwnerStore` over the MCP
+owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
+family. Its `credentials(cwd)` is the `@hobo/cd` `CredentialResolver` that `hobo deploy` passes to
+the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
+resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
+because the process environment never holds credentials. Hostinger's resolvers receive
+the owner's `HOSTINGER_API_TOKEN` only in their request header. Results, `doctor`'s
+`ownerStoreSession`, and refusals carry a status and the store's label only. A host
+without form elicitation or MCP Apps (a Claude Code cloud session, for one) gets
+`owner-page`: HoBo's own page (`mcp-owner-page.ts`), which the agent publishes as a
+claude.ai Artifact with the `db` capability. The page encrypts the owner's answer in
+their browser (ECDH P-256, HKDF-SHA256, AES-256-GCM) to a one-use key that only this
+server holds, saves the sealed text to `hobo-owner-page/<page>` in the artifact's
+database, and the agent passes that text unchanged to `submit_owner_page`. HoBo opens
+it once, within 30 minutes, records the store choice and hands the store's sign-in to
+the waiting run. The agent carries only ciphertext. `choose_secret_store` with
+`channel: "page"` returns the page even where the host declares form elicitation,
+for hosts that declare it but never show the form. The page takes the store choice and
+the store's sign-in (Infisical's copied session) only. A `sign-in-needed` result carries
+the refusal's `reason` with links and identifiers redacted (`publicReason`).
+
+`store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
+(`HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG`, `HOBO_CI_ACCOUNT_TOKEN`, in `mcp-owner-entries.ts`): one host form per missing entry,
+each value checked for shape and written with the selected family's session. Pass
+`family: "ci"` for the CI store; the default is `"cd"`. Values go to `entries(cwd).write`,
+never returned. It needs form elicitation and an established session. The server
+declares `tools.listChanged` and sends `notifications/tools/list_changed` after
+`notifications/initialized`, so a host that reconnects to a restarted server lists
+its current tools.
+
 ## CLI verification and remote deployment safety
 
 ### Budgeted cloud hosting
@@ -55,10 +92,8 @@ and shared credits are reserved together before deployment facts are published.
 Each charge stays with its source or destination billing account; credit scope
 and cost class remain part of the pinned plan. Hosting free-tier snapshots,
 claims and settlement evidence use the explicit `allowance` entitlement kind;
-older hosting snapshots and settlement evidence without a kind retain that same
-meaning, including snapshots supplied by custom durable authorities.
-Legacy v1 fenced settlement evidence stays kindless for signature verification;
-the bridge does not inject a kind into that signed payload.
+a snapshot row or settlement claim without a kind is refused.
+Fenced settlement evidence is signed with each claim's explicit kind.
 
 Execution adopts the gateway's existing reservation through an atomic claim.
 Another transition cannot spend the same authorization. A lost provider response
@@ -72,7 +107,7 @@ journal and two SQLite authority connections. It covers admission races, shared
 free allocation, tampering, restart, reservation adoption and final settlement.
 The wire contracts and CUE/PACT fixtures live with `@hobo/cloud` and
 `@hobo/broker`; these offline tests do not verify a live provider API. See the
-[hosting transition design](../../docs/design/hosting-budget-transitions.md).
+[hosting transition design](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md).
 
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives
@@ -118,6 +153,58 @@ A network broker is selected only through `--broker`/`--broker-uri`,
 That endpoint can be self-hosted; "remote" describes transport, not a mandatory
 hosted service. There is no automatic fallback to a hosted broker.
 
+When a caller supplies a Camp ID to embedded placement, HoBo captures it before
+startup and sends it to the broker as an exact Camp request. A successful result
+reports the broker receipt's fully qualified Camp ID; a foreign-Yard Camp is
+refused. A rejection reports the original request even if the caller later edits
+its options. A named Camp is not proof that it exists or meets its requirements.
+
+The bounded Camp handoff model hides 36 same-state transitions, including changes
+to the caller's original options. It trusts the broker's Camp check.
+
+```mermaid
+stateDiagram-v2
+  s0: Placement requested
+  s1: Camp request captured
+  s2: Camp request sent to broker
+  s3: Foreign Camp refused and identified
+  s4: Camp approved by broker
+  s5: Authorized Camp returned
+  [*] --> s0
+  s0 --> s1: capture the requested Camp
+  s1 --> s2: send the requested Camp to the broker
+  s2 --> s3: refuse and report the requested Camp
+  s2 --> s4: approve the selected Camp
+  s4 --> s5: return the approved Camp
+```
+
+The embedded zero-fee policy authorizes local-process work only. A Bindle that
+requires an OCI or Wasm execution host needs separate authorization, even when
+the caller requests a local provider. Declared runtimes and runtimes implied by
+resources are both checked for installation and rechecked through placement.
+Other nonlocal runtime declarations cannot use this local-process proof. This
+proof covers the HoBo service fee, not machine infrastructure or third-party
+charges; execution after placement still depends on the caller preserving the
+approved workload.
+
+The bounded authorization model projects to the following flow. It omits 64
+internal steps and does not cover execution after placement.
+
+```mermaid
+stateDiagram-v2
+  s0: Work awaits local-host authorization
+  s1: Local requirements approved
+  s2: Nonlocal runtime refused
+  s3: Changed requirements refused
+  s4: Local-process placement resolved
+  [*] --> s0
+  s0 --> s2: refuse nonlocal or changed requirements
+  s0 --> s3: refuse nonlocal or changed requirements
+  s0 --> s1: approve current local requirements
+  s1 --> s3: refuse changed requirements
+  s1 --> s4: return the approved placement
+```
+
 Explicit `--mode` is honored by Yard desired-state delivery. Remote broker
 placement and the embedded broker fallback reject that flag before placement,
 because those paths do not yet implement incremental or complete pruning.
@@ -144,6 +231,10 @@ does not imply a hosted HoBo broker or relay requirement.
 `test/command-inventory.test.ts` checks every canonical command is wired and
 offers offline help. Command-specific tests exercise successful operations and
 refusals; help alone does not establish deployment readiness.
+
+`test/agent-plugin-bundle.test.ts` imports `scripts/check-agent-plugin.ts`, so
+this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
+resolution when the agent-plugin scan helpers run from `@hobo/hobo` tests.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
@@ -226,6 +317,68 @@ opening a form, verify that its owner settings remain private; otherwise report
 the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
+
+An owner page passes its sign-in only to the selected project's store session,
+after the choice is recorded. It cannot fill another project's pending handoff.
+Changing the selection invalidates the old session and prevents an earlier
+sign-in from restoring it after the change.
+
+The MCP owner session records an opaque write-ahead marker under the owner's
+private state directory before changing a secret store. A lost response or a
+server crash before the write callback returns leaves the scope blocked;
+restarting HoBo or waiting does not establish whether the provider can still
+apply the request. The marker contains
+no store coordinates or credentials. Current owner-store adapters cannot prove
+that an interrupted request has reached a terminal state, so HoBo cannot yet
+clear such a marker automatically. A verified provider operation receipt tied
+to the original request is required for safe recovery.
+Changing the owner selection rotates an opaque local scope generation. Another
+server using the same scope discards its cached selection and credentials when
+it detects the change, and a stale write is refused before dispatch. A new
+server session asks for a fresh private choice instead of restoring an older
+saved store after a selection change. The project directory must exist and
+resolve to the same canonical path before and after a protected operation. A
+detected change to a project symlink invalidates the owner session and requires
+a fresh choice.
+The same scoped state records a monotonic revision for owner-store setting
+changes and protected secret writes. A release handle can detect a change even
+if the previous value is restored; the active setup session can continue its
+own writes.
+Read-only preparation takes a clear snapshot of the selection and revisions
+without holding a write marker. Before an effect starts, HoBo compares that
+snapshot and records the write in one transaction. A canceled or crashed
+reader cannot dispatch later after another scoped operation has started.
+All HoBo processes sharing this scope must use the same guard protocol. Stop
+older owner servers before upgrading; versions that do not maintain these
+revisions cannot participate in this protection.
+An owner-session proof revision detects changes by revision-aware writers, but
+does not establish that an unguarded writer is absent. Reusing owner approval
+requires an independently verified exclusive protocol authority; otherwise a
+protected operation needs fresh owner authorization.
+
+This guard coordinates only processes using the same persistent state directory
+and the same canonical project path and CI or CD family. Two checkouts or hosts
+can select the same store without sharing this guard; it is not a global store
+or production fence. Shared mutations need a shared atomic coordinator or
+provider-enforced idempotency.
+After a write callback returns successfully, the marker is removed. A crash
+before the caller records that success can still cause a completed operation to
+be retried; preventing that requires a durable operation key and receipt.
+That limitation includes one-time Infisical and Bitwarden bootstrap tokens:
+the current flow has no verified owner-only durable receipt for their values.
+The directory is under `XDG_STATE_HOME` or `~/.local/state`, independent of
+`HOBO_HOME`. The filesystem and platform must honor SQLite locking and
+durable file synchronization, directory synchronization for the entire state
+directory ancestry, and no-follow file opens.
+Network and virtual filesystems can violate these requirements even when a sync
+call succeeds; use a local filesystem whose SQLite locking and sync semantics
+are verified. The guard trusts the current user and the filesystem root owner.
+Windows runtimes without these primitives cannot perform protected writes or
+change the owner selection; read-only use of an existing selection remains
+available. When the durable state becomes available again, the owner session
+must be refreshed before a protected write.
+Removing or rolling back the state directory also removes this protection;
+do not delete a marker to force a retry.
 
 Vercel source preparation builds a file manifest from a pinned commit without
 contacting the provider or deploying. The [CD guide](./CD.md#delivery-as-code)
@@ -403,9 +556,9 @@ non-secret settings), and realizes it as one git-source Vercel deployment
 through the git-artifact mode above: the non-secret settings first, then each of
 the Bindle's resources applied through the provider the Yard names, which
 deploys once. Only Vercel Yards are realized (`HOBO_CI_DEPLOY_YARD_PROVIDER`
-otherwise). The workflow on `main` (`.github/workflows/relay-deploy.yml`)
-currently adopts and verifies a Git-sourced deployment; it does not run this
-deploy command.
+otherwise). No workflow runs this deploy command: it reads the Vercel token
+`owner://HOBO_CD_VERCEL_TOKEN` through the owner's store session, which no
+GitHub Actions job holds.
 
 Delivery planning also reads declared secret projections from Yards in the
 relay's own Junction, keeping each projection under its source Yard. A declared
@@ -417,11 +570,10 @@ verified; the changed cross-Yard path still needs that evidence.
 hobo ci deploy --cwd packages/ci-vercel --ref main \
   --team team_… --set HOBO_CI_PUBLIC_URL=https://… --dry-run
 
-# From an authorized GitHub Actions job with id-token: write and a committed
-# secret-store binding: production, with the cache attached first.
+# With the owner's store session (HoBo MCP's choose_secret_store): production,
+# built by HoBo with the store coordinates bundled in, the cache attached first.
 hobo ci deploy --cwd packages/ci-vercel --ref main \
-  --sha <40-hex commit> --team team_… --target production \
-  --set INFISICAL_IDENTITY_ID=… --set INFISICAL_PROJECT_ID=… --provision --wait
+  --sha <40-hex commit> --target production --build prebuilt --provision --wait
 ```
 
 | Option | Meaning |
@@ -440,8 +592,9 @@ hobo ci deploy --cwd packages/ci-vercel --ref main \
 | `--dry-run` | print the plan and send nothing |
 
 A real run reads the deploy token from the owner's secret store as the
-dedicated deploy reader. A GitHub Actions job with `id-token: write` reads it
-through the committed secret-store binding; a token preloaded in an embedding
+dedicated deploy reader, with the store coordinates from the owner store
+session (`HOBO_CI_SECRET_STORE_SESSION_REQUIRED` without one; none is
+committed); a token preloaded in an embedding
 caller's vault never bypasses that reader. A `VERCEL_TOKEN` supplied in the
 command's environment is ignored. When `--provision` runs the Vercel CLI, HoBo
 passes that child the token from the run's fresh vault. The target project must
@@ -466,8 +619,10 @@ What it deliberately does not do:
   the Marketplace rows the Camp chooses (the relay's Upstash cache). A storage
   integration's variables (`DATABASE_*`, `POSTGRES_*`, `REDIS_*`, `KV_*`,
   `UPSTASH_*`, `TURSO_*`, `LIBSQL_*`, `BLOB_*`, `VALKEY_*`) are written by the
-  integration, never set here, and so is any `INFISICAL_*` name other than the
-  config service's five coordinates (`CONFIG_SERVICE_COORDINATES`).
+  integration, never set here. No store coordinate is ever a Vercel variable:
+  every `INFISICAL_*` name, and any `*_PROJECT_ID`, `*_TEAM_ID`, `*_ORG_ID`,
+  `*_IDENTITY_ID`, OIDC, subject or binding name, is refused
+  (`src/vercel-env-policy.ts`).
 - **Override the Yard.** A `--set` naming a setting the chosen bindings already
   set is refused; the Yard is changed instead.
 - **Create the project, or reach production, unasked.**
@@ -779,3 +934,135 @@ either signal, and returned URLs; it does not directly assert listener counts
 or inject a close failure. The WASM guest execution test also checks tenant
 environment injection through the separately bundled guest entry, which host
 typechecking cannot cover.
+
+### Budget-required local fallback
+
+If the configured Yard cannot collect a manifest, `hobo up` and its preview
+refuse to fall back to the embedded local lane when a hosting budget is required.
+The fallback cannot reserve or enforce that budget. The command also checks
+runtime and flag requirements again while preparing local placement and before
+startup. The local fallback snapshots project inputs before loading the Bindle,
+binds their digest into placement, and refuses observed changes before startup.
+The persistent worker checks the same fingerprint before serving.
+
+The fingerprint covers the project files selected by
+`fingerprintLocalDeployment`; it excludes `node_modules`, local control state,
+temporary files and the configured HoBo home. Before placement, HoBo copies the
+selected bytes and their read/execute mode into a read-only, content-addressed
+execution tree and verifies that the copy has the approved digest. Placement
+and local execution load that tree, so a later working-tree edit and Node's
+module cache cannot substitute a different Bindle. Dependencies in
+`node_modules`, absolute or dynamic file
+reads, same-user tampering with `.hobo`, and the configured HoBo home remain
+outside the snapshot. Direct callers that supply a digest are responsible for
+its provenance.
+
+The bounded fallback model projects the following flow. It hides 22 internal
+steps and treats the Yard's own result as an external decision.
+
+```mermaid
+stateDiagram-v2
+  s0: Deployment is requested
+  s1: Local fallback considered
+  s2: Yard evaluates the request
+  s3: Budget requirement refuses the request
+  s4: Remote placement continues
+  s5: Local workload being prepared
+  s6: Yard supplies its own result
+  s7: Budgeted fallback considered
+  s8: Local preview being prepared
+  s9: Local workload starts
+  s10: Budget now required before local start
+  s11: Local preview is returned
+  s12: Budget now required before preview
+  [*] --> s0
+  s0 --> s1: consider local fallback
+  s0 --> s2: ask the Yard
+  s0 --> s3: require budget authority
+  s0 --> s4: use remote placement
+  s1 --> s5: prepare local work
+  s1 --> s7: a budget becomes required
+  s2 --> s1: the Yard has no usable manifest
+  s2 --> s6: use the Yard result
+  s2 --> s7: the Yard has no usable manifest
+  s1 --> s8: prepare the preview
+  s5 --> s9: start local work
+  s5 --> s10: a budget becomes required
+  s7 --> s3: require budget authority
+  s8 --> s11: return the preview
+  s8 --> s12: a budget becomes required
+  s10 --> s3: require budget authority
+  s12 --> s3: require budget authority
+```
+
+### Approved local execution copy
+
+The local execution-copy model includes both the in-process path and the
+persistent worker. TLC explores 48 states. The projection hides 27 steps that
+stay in one visible state and suppresses 15 repeated edit steps. A separate
+mutant that starts from the working tree reaches a counterexample after the
+final source check; the execution-copy path below keeps the launched digest
+equal to the digest placement approved.
+
+```mermaid
+stateDiagram-v2
+  s0: Local deployment is requested
+  s1: Changed or unavailable inputs are refused
+  s2: Project inputs are under review
+  s3: Approved execution copy is being created
+  s4: Placement is authorizing the copied work
+  s5: Placement approved the copied work
+  s6: Local startup is being prepared
+  s7: Startup inputs were checked
+  s8: Working files changed after the final check
+  s9: Approved copied work starts locally
+  s10: Worker is checking the execution copy
+  s11: Worker verified the execution copy
+  s12: Worker received a corrupted execution copy
+  [*] --> s0
+  s0 --> s1: refuse unavailable inputs
+  s0 --> s2: capture input digest
+  s2 --> s3: review the inputs
+  s3 --> s4: copy exact input bytes
+  s2 --> s1: refuse changed inputs
+  s4 --> s5: approve the copied work
+  s3 --> s1: refuse a changed copy source
+  s5 --> s6: prepare local startup
+  s5 --> s1: refuse changed inputs
+  s6 --> s7: check startup inputs
+  s7 --> s8: working files change
+  s7 --> s9: start from the execution copy
+  s7 --> s10: start from the execution copy
+  s6 --> s1: refuse changed inputs
+  s8 --> s9: start from the execution copy
+  s8 --> s10: start from the execution copy
+  s10 --> s11: verify the worker copy
+  s10 --> s12: execution copy is corrupted
+  s11 --> s9: start from the worker copy
+  s12 --> s10: execution copy is corrupted
+  s12 --> s1: refuse a corrupted execution copy
+```
+
+## Wiring: turning the built pieces on
+
+`hobo ci serve` turns on three relay pieces of ADR-0183 only when asked:
+relay mode follows the project's `.hobo/ci.json` `relayJobs.answer` (never
+the shell), automatic retry needs `HOBO_CI_AUTO_RETRY=1`, and the dashboard
+with its read API needs `HOBO_CI_DASHBOARD=1`. The pull-admission poller runs
+relay mode's rescue and sweep after each poll without waiting for them, and
+the serve supplies the `@hobo/ci-dashboard` route. See
+[CI.md](CI.md#host-a-local-relay) and the
+[relay wiring](../ci-gh-actions/README.md#wiring-turning-the-built-pieces-on).
+`test/ci-serve.test.ts` drives the serve and its poller with each flag on
+and off. Built, not proven: no serve has claimed a check job from GitHub yet.
+
+## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
+
+`@hobo/hobo` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/hobo` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
+
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity/domain` + `@hobo/identity/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.

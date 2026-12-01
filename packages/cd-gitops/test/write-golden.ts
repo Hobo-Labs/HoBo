@@ -1,5 +1,3 @@
-// Regenerate the rendered-document goldens after an intentional change:
-// `node --import tsx test/write-golden.ts` from packages/cd-gitops; review the diff.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,8 +13,12 @@ writeFileSync(
 	argo.files[0]?.content ?? "",
 );
 writeFileSync(
-	join(out, "hobo-set.configmap.json.golden"),
+	join(out, "hobo-set.configmap.argocd.golden"),
 	argo.files[1]?.content ?? "",
+);
+writeFileSync(
+	join(out, "hobo-set.configmap.flux.golden"),
+	flux.files[1]?.content ?? "",
 );
 writeFileSync(
 	join(out, "flux.kustomization.json.golden"),

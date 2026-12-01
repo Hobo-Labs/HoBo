@@ -15,36 +15,43 @@ import {
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	adoptStoreSignIn,
-	awaitHandOffStore,
+	ClaimStoreUnavailableError,
 	canReachOwner,
+	type Env,
 	ensureBitwardenSignIn,
 	familySettings,
-	hoboToolsDir,
 	InvalidSecretStoreError,
 	ignoredSecretEnvNotice,
 	KEPT_STORE_SIGN_INS,
 	lazyEgressFetch,
 	type OpenedSecretStore,
+	OwnerSelectionChangedError,
 	type OwnerStoreDeps,
+	OwnerStoreOperationUncertainError,
 	openInBrowser,
 	ownerLocator,
 	ownerStore,
-	provisionInfisicalAccess,
-	provisionOnePasswordAccess,
+	ownerStoreSessionEnvironment,
 	runPage,
+	StoreOperationUncertainError,
 	scopeRunVault,
 	showOwnerPage,
+	signInOwnerStore,
 	storeAnswers,
 	storeChoiceGuidance,
 	storeFailureReason,
 	storeIdOf,
 	storeSignInGuidance,
+	takeHandOffSignIn,
+	uncertainStoreOperationRefusal,
 	withoutSecretEnv,
 	withoutStoreSignIn,
+	withStoreWriteLock,
 	workloadOidcOf,
 } from "@hobo/hobo-ci";
 
 import {
+	JournalFleetSettingsError,
 	type JournalMemberProvisioner,
 	prepareJournalFleet,
 } from "./journal-fleet.js";
@@ -70,8 +77,10 @@ import {
 	vercelDeviceToken,
 } from "./vercel-device.js";
 import {
+	CD_DEPLOY_ENVIRONMENT,
 	type CdWorkloadDeps,
 	ensureCdWorkloadIdentity,
+	VercelSignInRejectedError,
 } from "./workload-identity.js";
 
 // `hobo cd up`'s prepare step: an interactive ceremony that sets up whatever
@@ -184,7 +193,13 @@ async function journalStep(
 	try {
 		return [await prepareJournalFleet({ store, provisioners, whatIf })];
 	} catch (error) {
-		if (error instanceof Error && error.name === "ClaimStoreUnavailableError")
+		if (error instanceof OwnerStoreOperationUncertainError)
+			return refused(
+				"HOBO_CD_STORE_OPERATION_UNCERTAIN",
+				"A store operation may have completed and needs reconciliation before retrying.",
+				["Reconcile the store operation before trying setup again."],
+			);
+		if (error instanceof ClaimStoreUnavailableError)
 			return refused(
 				"HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE",
 				"The selected store cannot safely guard new CD journal members.",
@@ -192,6 +207,10 @@ async function journalStep(
 					"An existing complete journal fleet or a durable, owner-scoped atomic claim store is required.",
 				],
 			);
+		if (error instanceof JournalFleetSettingsError)
+			return refused("HOBO_CD_JOURNAL_SETTINGS_INVALID", error.message, [
+				"Restore the journal fleet and witness settings in your secret store, then run hobo cd up again.",
+			]);
 		return refused(
 			"HOBO_CD_JOURNAL_NOT_PROVISIONED",
 			`The CD journal's fleet could not be provisioned: ${error instanceof Error ? error.message : String(error)}`,
@@ -201,6 +220,11 @@ async function journalStep(
 		);
 	}
 }
+
+const VERCEL_SIGN_IN_REJECTED = "HOBO_CD_VERCEL_SIGN_IN_REJECTED";
+
+const signInRejected = (outcome: PrepareOutcome) =>
+	outcome.kind === "refused" && outcome.result.code === VERCEL_SIGN_IN_REJECTED;
 
 async function ready(
 	store: OpenedSecretStore,
@@ -230,15 +254,19 @@ async function ready(
 			store,
 			vault,
 			project: CD_VERCEL_PROJECT,
-			environment: "preview",
+			environment: CD_DEPLOY_ENVIRONMENT,
 			...(deps.workload !== undefined ? { deps: deps.workload } : undefined),
 		});
 	} catch (error) {
+		if (error instanceof VercelSignInRejectedError)
+			return refused(VERCEL_SIGN_IN_REJECTED, error.message, [
+				"Run hobo cd up again: HoBo connects Vercel afresh.",
+			]);
 		return refused(
 			"HOBO_CD_WORKLOAD_IDENTITY_FAILED",
 			`The identity HoBo.CD on Vercel reads its journal with could not be made: ${error instanceof Error ? error.message : String(error)}`,
 			[
-				"Run hobo cd up again; if it persists, check that your Infisical sign-in may manage identities in the project.",
+				"Run hobo cd up again. If it persists, the message names the service that refused: the Vercel connection must reach the team and project, and the Infisical sign-in must manage identities in the project.",
 			],
 		);
 	}
@@ -267,15 +295,39 @@ export async function prepareVercelConnection(
 	try {
 		const outcome = await prepareVercelWithVault(input, {
 			...deps,
+			cwd: deps.cwd ?? input.cwd,
 			fetch: deps.fetch ?? lazyEgressFetch(deps.env ?? process.env),
 			vault,
 		});
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
+			throw new OwnerSelectionChangedError();
+		}
 		handedOff = outcome.kind === "ready" && outcome.credentials === vault;
 		return outcome;
+	} catch (error) {
+		if (error instanceof StoreOperationUncertainError) {
+			const uncertain = uncertainStoreOperationRefusal("cd");
+			return refused(uncertain.code, uncertain.message, uncertain.remediation);
+		}
+		if (!(error instanceof OwnerSelectionChangedError)) throw error;
+		return refused(
+			"HOBO_CD_OWNER_CHOICE_CHANGED",
+			"The owner changed the selected store while this operation was running.",
+			["Run hobo cd up again for the selected store."],
+		);
 	} finally {
 		// What signs this run in to the store stays for the next run, in the
 		// owner channel's memory only.
-		for (const name of KEPT_STORE_SIGN_INS) {
+		let current = true;
+		try {
+			ownerLocator(deps).assertCurrent?.();
+		} catch {
+			current = false;
+		}
+		for (const name of current ? KEPT_STORE_SIGN_INS : []) {
 			const value = vault.reveal(name);
 			if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
 		}
@@ -292,18 +344,21 @@ async function prepareVercelWithVault(
 	// The environment's own store sign-in (a Bitwarden Secrets Manager access
 	// token) moves into this run's vault and leaves the environment. It says
 	// Bitwarden is configured here; it is used only if the owner chose it.
-	const storeSignIn = adoptStoreSignIn(
-		deps.env === undefined ? process.env : { ...deps.env },
-		deps.vault,
-	);
+	const storeEnv = await ownerStoreSessionEnvironment(deps, env);
+	const storeSignIn =
+		storeEnv === env &&
+		adoptStoreSignIn(
+			deps.env === undefined ? process.env : { ...deps.env },
+			deps.vault,
+		);
 	const notice = ignoredSecretEnvNotice(
 		storeSignIn ? withoutStoreSignIn(env) : env,
 	);
 	if (notice !== undefined) input.run.emitProgress(notice);
-	const plainEnv = withoutSecretEnv(env);
-	if (env.HOBO_SECRET_STORE) {
+	const plainEnv = withoutSecretEnv(storeEnv);
+	if (storeEnv.HOBO_SECRET_STORE) {
 		try {
-			storeIdOf(env.HOBO_SECRET_STORE);
+			storeIdOf(storeEnv.HOBO_SECRET_STORE);
 		} catch (error) {
 			if (!(error instanceof InvalidSecretStoreError)) throw error;
 			return refused("HOBO_CD_SECRET_STORE_INVALID", error.message, [
@@ -311,14 +366,14 @@ async function prepareVercelWithVault(
 			]);
 		}
 		// The validated choice is a non-secret setting despite its name.
-		plainEnv.HOBO_SECRET_STORE = env.HOBO_SECRET_STORE;
+		plainEnv.HOBO_SECRET_STORE = storeEnv.HOBO_SECRET_STORE;
 	}
 	const vault = deps.vault;
 	const workloadOidc = deps.workloadOidc ?? workloadOidcOf(env);
-	const openOwner = () =>
+	const openOwner = (resolved?: Env) =>
 		ownerStore("cd", vault, {
 			...deps,
-			env: plainEnv,
+			env: { ...plainEnv, ...resolved },
 			// The setup page collected Bitwarden's API key: provision from it
 			// (one approved login request) before the store opens.
 			beforeOpen: async (id, values) => {
@@ -348,25 +403,21 @@ async function prepareVercelWithVault(
 		});
 	let owner: Awaited<ReturnType<typeof ownerStore>>;
 	try {
-		// A store sign-in an earlier run kept (the owner signed in once).
-		const kept = deps.ownerChannel?.vault;
-		const restored = KEPT_STORE_SIGN_INS.filter((name) => {
-			const value = kept?.reveal(name);
-			if (value === undefined || vault.has(name)) return false;
-			vault.put(name, value);
-			return true;
+		const signedIn = await signInOwnerStore({
+			family: "cd",
+			vault,
+			open: openOwner,
+			deps,
+			plainEnv,
+			workloadOidc,
+			whatIf: input.whatIf,
+			handOff: input.handOff === true,
+			silent: input.run.flags.json || input.run.flags.quiet,
+			emit: (line) => input.run.emitProgress(line),
 		});
-		owner = await openOwner();
-		// The store refused it (expired, revoked): forget it and go on as if
-		// it never was, so a stale token cannot wedge later runs.
-		if (owner.opened === undefined && restored.length > 0) {
-			for (const name of restored) {
-				vault.drop(name);
-				kept?.drop(name);
-			}
-			owner = await openOwner();
-		}
-		// The owner chooses their store; a handed-off run never assumes one.
+		if (signedIn.kind === "refused")
+			return refused(signedIn.code, signedIn.message, signedIn.remediation);
+		owner = signedIn.owner;
 		if (input.handOff === true && !input.whatIf && !owner.chosen)
 			return refused(
 				"HOBO_CD_STORE_CHOICE",
@@ -375,148 +426,27 @@ async function prepareVercelWithVault(
 					storeSignIn ? new Set(["bitwarden"] as const) : undefined,
 				),
 			);
-		// The owner chose Infisical: HoBo installs its CLI, uses the owner's
-		// session (or one browser sign-in) and creates its own identity and
-		// access through Infisical's API. Nothing is provisioned by hand.
-		if (
-			owner.id === "infisical" &&
-			// Only with the machine its caller hands it (the composed CLI).
-			deps.runCommand !== undefined &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined &&
-			!vault.has("INFISICAL_TOKEN") &&
-			workloadOidc === undefined &&
-			// A sign-in the owner chose explicitly (OAuth, the egress proxy) stands.
-			!plainEnv.INFISICAL_SIGN_IN &&
-			!(await ownerLocator(deps).read()).INFISICAL_SIGN_IN
-		) {
-			const locator = ownerLocator(deps);
-			const projectId =
-				plainEnv.INFISICAL_PROJECT_ID ??
-				(await locator.read()).INFISICAL_PROJECT_ID;
-			if (projectId !== undefined && projectId !== "") {
-				const access = await (deps.infisicalAccess ?? provisionInfisicalAccess)(
-					{
-						family: "cd",
-						projectId,
-						run: deps.runCommand,
-						which: deps.which ?? (async () => undefined),
-						toolsDir: hoboToolsDir(),
-						fetch: deps.fetch ?? fetch,
-						emit: (line) => input.run.emitProgress(line),
-						interactive: input.handOff !== true,
-						apiOrigin:
-							plainEnv.INFISICAL_SITE_URL ??
-							(await locator.read()).INFISICAL_SITE_URL ??
-							"https://app.infisical.com",
-						...(deps.ownerChannel !== undefined
-							? { owner: deps.ownerChannel }
-							: undefined),
-						...(owner.infisicalFolder !== undefined
-							? { folder: owner.infisicalFolder }
-							: undefined),
-					},
-				);
-				if (access.kind === "refused")
-					return refused(access.code, access.message, access.remediation);
-				if (access.token !== undefined)
-					vault.put("INFISICAL_TOKEN", access.token);
-				await locator.write({
-					...(await locator.read()),
-					INFISICAL_IDENTITY_ID: access.identityId,
-				});
-				owner = await openOwner();
-			}
-		}
-		// The owner chose 1Password: HoBo installs its CLI, uses the owner's
-		// session (or one sign-in their 1Password app approves) and creates its
-		// own vault-scoped service account. Nothing is provisioned by hand.
-		if (
-			owner.id === "1password" &&
-			// Only with the machine its caller hands it (the composed CLI).
-			deps.runCommand !== undefined &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined &&
-			!vault.has("OP_SERVICE_ACCOUNT_TOKEN") &&
-			// A sign-in the owner chose explicitly (desktop app, Connect) stands.
-			!plainEnv.OP_ACCOUNT &&
-			!plainEnv.OP_CONNECT_HOST
-		) {
-			const locator = ownerLocator(deps);
-			const saved = await locator.read();
-			const vaultId = plainEnv.OP_VAULT_ID ?? saved.OP_VAULT_ID;
-			if (
-				vaultId !== undefined &&
-				vaultId !== "" &&
-				!saved.OP_ACCOUNT &&
-				!saved.OP_CONNECT_HOST
-			) {
-				const access = await (
-					deps.onePasswordAccess ?? provisionOnePasswordAccess
-				)({
-					family: "cd",
-					vaultId,
-					run: deps.runCommand,
-					which: deps.which ?? (async () => undefined),
-					toolsDir: hoboToolsDir(),
-					emit: (line) => input.run.emitProgress(line),
-					interactive: input.handOff !== true,
-					...(deps.ownerChannel !== undefined
-						? { owner: deps.ownerChannel }
-						: undefined),
-					...((plainEnv.OP_SIGN_IN_ADDRESS ?? saved.OP_SIGN_IN_ADDRESS)
-						? {
-								signInAddress:
-									plainEnv.OP_SIGN_IN_ADDRESS ?? saved.OP_SIGN_IN_ADDRESS,
-							}
-						: undefined),
-				});
-				if (access.kind === "refused")
-					return refused(access.code, access.message, access.remediation);
-				vault.put("OP_SERVICE_ACCOUNT_TOKEN", access.token);
-				owner = await openOwner();
-			}
-		}
-		// The owner chose Bitwarden and gave no access token: with their
-		// personal API key the run creates its own, after one approval.
-		if (
-			owner.id === "bitwarden" &&
-			owner.chosen &&
-			!input.whatIf &&
-			owner.opened === undefined
-		) {
-			const refusal = await ensureBitwardenSignIn({
-				family: "cd",
-				vault,
-				env: plainEnv,
-				locator: ownerLocator(deps),
-				fetch: deps.fetch ?? fetch,
-				emit: (line) => input.run.emitProgress(line),
-				silent: input.run.flags.json || input.run.flags.quiet,
-				handOff: input.handOff === true,
-				...(deps.ownerChannel !== undefined
-					? { owner: deps.ownerChannel }
-					: undefined),
-				...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-				...(deps.handOffTimeoutMs !== undefined
-					? { timeoutMs: deps.handOffTimeoutMs }
-					: undefined),
-			});
-			if (refusal !== undefined)
-				return refused(refusal.code, refusal.message, refusal.remediation);
-			owner = await openOwner();
-		}
 		// The owner is needed only if the store does not answer yet: a silent
 		// run cannot ask, so it refuses before waiting.
 		const needsOwner =
 			input.handOff === true &&
 			!input.whatIf &&
 			!(await storeAnswers(owner, "cd"));
+		if (needsOwner && owner.handOffSignIn !== undefined) {
+			const taken = await takeHandOffSignIn({
+				family: "cd",
+				owner,
+				open: openOwner,
+				vault,
+				channel: deps.ownerChannel,
+			});
+			if (taken.kind === "refused")
+				return refused(taken.code, taken.message, taken.remediation);
+			owner = taken.owner;
+		}
 		// Through the HoBo MCP server (--json, an owner channel) no progress
 		// line reaches anyone: say why the store did not open, never wait.
-		if (
+		else if (
 			needsOwner &&
 			deps.ownerChannel !== undefined &&
 			(input.run.flags.json || input.run.flags.quiet)
@@ -528,26 +458,6 @@ async function prepareVercelWithVault(
 					"Run again: HoBo signs in to the store afresh.",
 				],
 			);
-		if (
-			needsOwner &&
-			owner.canAwaitEgressCredential &&
-			(input.run.flags.json || input.run.flags.quiet)
-		)
-			return refused(
-				"HOBO_CD_HANDOFF_SILENT",
-				"The owner hand-off needs progress output. Omit --json and -q, then retry.",
-				["Run hobo cd up --hand-off without --json or -q."],
-			);
-		if (needsOwner && owner.canAwaitEgressCredential)
-			owner = await awaitHandOffStore({
-				family: "cd",
-				open: openOwner,
-				emit: (line) => input.run.emitProgress(line),
-				...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-				...(deps.handOffTimeoutMs !== undefined
-					? { timeoutMs: deps.handOffTimeoutMs }
-					: undefined),
-			});
 		else if (needsOwner) owner = { ...owner, opened: undefined };
 	} catch (error) {
 		if (!(error instanceof InvalidSecretStoreError)) throw error;
@@ -592,9 +502,14 @@ async function prepareVercelWithVault(
 			};
 		}
 		const expected = connection;
-		return ready(owner.opened, "unchanged", vault, deps, (current) =>
-			sameVercelConnection(expected, current),
+		const reused = await ready(
+			owner.opened,
+			"unchanged",
+			vault,
+			deps,
+			(current) => sameVercelConnection(expected, current),
 		);
+		if (!signInRejected(reused) || input.handOff !== true) return reused;
 	}
 	if (input.whatIf)
 		return {
@@ -622,11 +537,6 @@ async function prepareVercelWithVault(
 			"The owner hand-off needs progress output. Omit --json and -q, then retry.",
 			["Run hobo cd up --hand-off without --json or -q."],
 		);
-	// Handed off, the owner may be anywhere: nothing is served here and
-	// nothing redirects back to this machine. Vercel is connected with the
-	// device grant (the owner approves on vercel.com); the store must already
-	// open without a page (a workload's OIDC, or a sign-in the agent's egress
-	// proxy injects: INFISICAL_SIGN_IN "egress-proxy" in the locator).
 	if (input.handOff === true) {
 		if (owner.opened === undefined)
 			return refused(
@@ -728,9 +638,12 @@ async function prepareVercelWithVault(
 				{ link: grant.link, code: grant.code },
 				async (signal) => {
 					try {
+						const selectionSignal = ownerLocator(deps).selectionSignal;
 						const { token } = await awaitVercelDeviceToken(grant, {
 							fetch: http,
-							signal,
+							signal: selectionSignal
+								? AbortSignal.any([signal, selectionSignal])
+								: signal,
 							clock: {
 								now: deps.now ?? SYSTEM_CLOCK.now,
 								sleep:
@@ -751,8 +664,10 @@ async function prepareVercelWithVault(
 						} satisfies Readonly<
 							Record<(typeof VERCEL_CONNECTION_KEYS)[number], string>
 						>;
-						for (const name of VERCEL_CONNECTION_KEYS)
-							await store.port.put(name, values[name]);
+						await withStoreWriteLock(store, async () => {
+							for (const name of VERCEL_CONNECTION_KEYS)
+								await store.port.put(name, values[name]);
+						});
 						return { state: "done" };
 					} catch (error) {
 						if (error instanceof VercelDeviceError)
@@ -836,8 +751,10 @@ async function prepareVercelWithVault(
 			} satisfies Readonly<
 				Record<(typeof VERCEL_CONNECTION_KEYS)[number], string>
 			>;
-			for (const key of VERCEL_CONNECTION_KEYS)
-				await store.port.put(key, values[key]);
+			await withStoreWriteLock(store, async () => {
+				for (const key of VERCEL_CONNECTION_KEYS)
+					await store.port.put(key, values[key]);
+			});
 			const expected: StoredVercelConnection = {
 				token,
 				teamId,
@@ -867,7 +784,7 @@ async function prepareVercelWithVault(
 			[
 				"Run hobo cd up once in a terminal; it asks for what is missing and keeps it in your secret store.",
 				"An agent can run hobo cd up --hand-off with a store that opens without a page; the owner approves Vercel using a device code.",
-				`For CI, preconfigure an Infisical machine identity with OIDC Auth (INFISICAL_IDENTITY_ID, a non-secret setting) so the run signs in with its own OIDC token.`,
+				"For CI, run with the owner's store session (HoBo MCP's choose_secret_store): the store's coordinates stay in the owner's secret store and are never set as environment variables.",
 			],
 		);
 

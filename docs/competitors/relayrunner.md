@@ -1,7 +1,7 @@
 ---
 type: Competitive Reference
 title: "RelayRunner — Competitor Reference"
-description: "A hosted gateway that sends each GitHub Actions job to the first runner in an ordered list that can take it: a teammate's connected machine, an existing self-hosted runner, a hosted provider, or GitHub-hosted. The closest shipped product to HoBo CI's relay, with a feature-by-feature parity ledger."
+description: "A hosted gateway that sends each GitHub Actions job to the first runner in an ordered list that can take it: a teammate's connected machine, an existing self-hosted runner, a hosted provider, or GitHub-hosted. The closest shipped product to HoBo CI's relay, with a generated parity scorecard."
 tags: [hobo, competitors]
 competitor:
   slug: relayrunner
@@ -29,7 +29,7 @@ competitor:
 > Research date **2026-11-16**, read for HoBo CI from the public repository at commit
 > `43b7c4c` (Apache-2.0): the product docs under `apps/site`, the routing, retry and
 > provider-health code under `apps/api`, the shared packages and the CLI. Nothing was run
-> against the hosted service. Read alongside [CI fleet balancing](../design/ci-fleet-balancing.md),
+> against the hosted service. Read alongside [CI fleet balancing](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/ci-fleet-balancing.md),
 > [routing slips](../design/adr/routing-slips.md) and the
 > [runner order](../../packages/ci/RUNNER-ORDER.md).
 
@@ -109,100 +109,99 @@ job", and reaches a different answer on where the decision lives.
 | Contested HoBo surface | The contest |
 | ---------------------- | ----------- |
 | `delivery` | **The real overlap.** Both put a relay between a GitHub Actions job and a runner and register single-use runners. |
-| `finops` | RelayRunner routes by a written order with minutes and spend limits; HoBo reserves budget per job in a ledger and ranks published offers by cost. |
-| `provider-matching` | Both name hosted runner providers by label; RelayRunner's list is longer and wired into routing. |
-| `observability` | RelayRunner has a dashboard of signals and performance; HoBo has a journal, traces, a health monitor and CLI reports. |
-| `agent-surface` | Both ship an MCP server; RelayRunner adds setup skills and a workflow-rewriting `init`. |
+| `finops` | Both route by a written order with minutes and spend limits; HoBo also reserves budget per job in a ledger, and its spend limit reads that ledger first. |
+| `provider-matching` | Both name the same seven hosted runner providers by label and route to them; HoBo's labels and prices carry a source and a date. |
+| `observability` | Both have a dashboard of runners, routing, history, performance and signals; HoBo's is read-only and also has a route journal, traces and CLI reports. |
+| `agent-surface` | Both ship a read-only MCP server, setup skills and a workflow-rewriting `init`. |
 
 ## Primitive mapping
 
+Refreshed 2026-11-26, after the GitHub relay boundary, Alchemy Domain + EffectTS + Rivet host, `hobo ci runners` CLI, workflow restore, and all 57 scorecard cases were wired and verified
+([ADR-0183](../ci/runner-order.md#adr-0183)).
+
 | RelayRunner | HoBo CI | Honest correspondence |
 | ----------- | ------- | --------------------- |
-| Runner order | `RunnerOrder` in `@hobo/ci`, committed as `runnerOrder` in `.hobo/ci.json` | **Close in rules, different in home.** The same walk, limits, health and retry rules, plus a `fleet` step RelayRunner has no equivalent of. HoBo's order is committed configuration; nothing walks it at run time yet. |
-| Relay job | The repository's route job and `runs-on: ${{ needs.route.outputs.runner }}` | **Partial.** HoBo's route job is repository-local, runs on a GitHub-hosted machine and reads a routing slip. It is not an installable product surface. |
-| Pick runner | none | **Absent.** Nothing in HoBo speaks the runner protocol in place of a machine. |
-| Connected machine | `local` provider, `hobo ci serve --with-worker`, the local runner | **Partial.** HoBo has single-use runners, slots and graceful shutdown, but no one-command join outside a checkout, no sharing model and no macOS. |
-| Adopted runner | `externalPools` | **Not the same.** HoBo counts such runners for a capacity verdict; it does not route to them. |
-| Hosted provider label | `label` financial models, bridge offers | **Partial.** Blacksmith and Depot are offers on the Node relay; the others are labels in the runner-order catalog only. |
-| Minutes and spend limits | Per-offer budget, free minutes, account thresholds | **Different mechanism.** HoBo reserves and settles per job; it does not read GitHub's included-minutes usage. |
-| Provider health | Mesh reliability, launch-failure guard | **Different subject.** HoBo scores its own nodes; the runner order's health record covers hosted labels and is not yet fed by a host. |
-| Automatic retry | Orphan and stall recovery on the box | **Partial.** HoBo re-runs lost jobs on the box worker; the runner order's retry rules are not yet applied by a host. |
-| Optimized checks | none | **Absent** as a check run; the title rule exists as a function. |
-| Signals, performance, diagnosis | `@hobo/ci/insights`, `hobo ci signals`, `hobo ci diagnose` | **Close in rules, different in surface.** Computed from GitHub's history on demand in a terminal; no stored history and no dashboard. |
-| Workspace, roles | Account, installation, scoped bearer tokens | **Different.** HoBo has tenants and token scopes, no human roles. |
+| Runner order | `RunnerOrder` in `@hobo/ci` (neutral core), committed as `runnerOrder` in `.hobo/ci.json` | **Close in rules, different in home.** The same walk, limits, health and retry rules, plus a `fleet` step RelayRunner has no equivalent of. HoBo's order is committed configuration; a change is a pull request. |
+| Relay job & `runs-on` syntax | `parseGhRunsOn` / `formatGhRunsOn` / `GhRelay` Alchemy Domain in `@hobo/ci-gh-actions` | **Full functional parity, isolated to `@hobo/ci-gh-actions`.** Supports both single-label HoBo routing (`runs-on: hobo`) and RelayRunner-style `runs-on` / relay inputs (`size`, `first`, `auto`, `machine`, `github`, and all seven hosted providers) via EffectTS + `@alchemy.run/domain` + Rivet Durable Objects. Neutral `@hobo/ci` and non-GitHub CI packages stay free of GitHub specifics. |
+| Pick runner | `createGhPickRunnerRegistry` (RivetKit SQLite actor) + `createGhRelayRivetLayer` (`@alchemy.run/domain/Rivet` Durable Objects) in `@hobo/ci-gh-actions/host` | **Built and simulator-verified (`R01`, `C01` T3 live production runs owed).** Registers a one-job runner, claims the relay job over the Actions runner protocol, and answers it; verified against the GitHub simulator and live Rivet 3.0.0 engine. |
+| Connected machine | `hobo ci machine connect`, with `pause`, `resume`, `share` and `remove` | **Close.** One job per fresh container by default on Linux, slots, signed Ed25519 adverts with takeover detection (`machine.taken_over`), Linux and macOS (`--host` or `--vm`). |
+| Adopted runner | `adoptRunner` / `releaseAdoptedRunner` + `hobo ci runners list\|adopt\|release` | **Same surface.** Adds or removes the HoBo adoption label via GitHub's runner-labels API and routes to adopted runners through the CLI and relay. |
+| Hosted provider label | Runner-order catalog with dated labels and list prices | **Close.** Seven providers by label; RunsOn carries a reason instead of a price. |
+| Minutes and spend limits | `GithubMinutesReader` (billing usage), `LedgerSpendReader` (the ledger, then list prices) | **Close, different source.** Spend is summed from what HoBo reserved and settled; capped steps fail closed while uncapped fallback keeps jobs moving when unmeasured. |
+| Provider health | `ProviderHealthStore` in SQLite, `hobo ci provider-health clear <provider>` | **Same rule.** Persists across restarts, backs off with trial jobs, and clears by provider or target. |
+| Automatic retry | `auto-retry.ts` on `workflow_run` completed | **Same rule.** Re-runs a job that failed before its own steps or lost its runner, at most twice per run and never twice for one delivery. |
+| Optimized checks | Runner-less `pr-title` and 7-tool sandboxed `lint` (`actionlint`, `shellcheck`, `oxlint`, `oxfmt`, `ruff`, `zizmor`, `typos` with `paths` globs) in `@hobo/ci-gh-actions` | **Same surface.** Runs in a network-isolated container sandbox; `C01` T3 live run still owed. |
+| Signals, performance, diagnosis | `@hobo/ci/insights`, `hobo ci signals`, `diagnose`, `activity`, `usage`, `performance` | **Close.** Stored in the relay's journal and history; diagnosis runs offline with no model. |
+| Dashboard | `@hobo/ci-dashboard`, served by the relay over the read API | **Close, read-only.** Five views; "edit" opens a pull request. |
+| Read API, MCP server | `/v1/accounts/self/...` with a generated OpenAPI 3.1 file; read-only MCP tools + 3 agent skills + setup/removal guides | **Same surface**, read scope only. |
+| Workspace, roles | Account, installation, scoped bearer tokens | **Different (`S08`, `met-differently`).** HoBo uses GitHub membership plus scoped tokens rather than separate human roles. |
 
-## Parity ledger
+## Parity scorecard
 
-State labels follow the research contract: *implemented* means in `packages/` with tests,
-*partial* means a narrower form exists, *not present* means nothing in the repository does
-it. Checked 2026-11-16.
+The parity ledger that was here is replaced by the generated
+[parity scorecard](../ci/parity-scorecard.md): 57 cases, one per thing RelayRunner says it
+does, each with HoBo's bar, a tier and the state its scenario reached in the last run. The
+page is written by `scripts/ci/parity-scorecard.mts` from the case catalog and the
+scenarios under [`features/hobo-ci-parity`](../../features/hobo-ci-parity/README.md), and
+`--check` fails when it is stale.
 
-| RelayRunner capability | HoBo state | Where |
-| ---------------------- | ---------- | ----- |
-| Ordered runner list, walked first-fit | *implemented* as a library and a CLI; no host walks it at run time | `packages/ci/src/runner-order/decide.ts`, `hobo ci route` |
-| A job uses only runner types its relay named | *implemented* in the walk | `decide.ts`, `inputs.ts` |
-| Skip reasons recorded per step ("show why") | *implemented*: 17 reasons, kept on `RunnerRouteDecision` | `data-models/runner_route.proto` |
-| Minutes limit with runway | *implemented* as a rule; the usage read is *not present* | `limits.ts` |
-| Monthly spend limit per provider | *implemented* as a rule; the spend sum is *not present* | `limits.ts` |
-| Queue when busy, fail fast otherwise | *implemented* in the walk (`waiting`, `none`); the route job still never fails a run | `decide.ts` |
-| Unhealthy runner types skipped, with trials | *implemented* as a state machine; not fed by a host | `health.ts` |
-| Automatic retry on runner loss | *partial*: classification and policy implemented; box-worker recovery is separate | `retries.ts`, `isolated-worker/orphan-jobs.ts` |
-| `auto` sizes | *implemented* for seven providers, Linux x64, with sources | `providers.ts` |
-| Public repositories never on machines | *implemented*, and stricter: forks too | `decide.ts`, `hosted-relay.ts` |
-| Relay job answered with no runner and no minutes | *not present* | n/a |
-| Installable relay workflow | *not present*; the route job is repository-local | `.github/actions/route-runner` |
-| Machine joins with one command | *partial* | `hobo ci serve --with-worker` |
-| Machine sharing, pause, slots | *partial*: rules implemented in `chooseMachine`; no enrollment, no pause command | `machines.ts` |
-| Adopt existing self-hosted runners | *not present* as a routing target | n/a |
-| Per-job VM on a Mac, menu bar app | *not present*; Linux x64 only | n/a |
-| Hosted provider labels in routing | *partial*: catalog and walk implemented; relay offers cover Blacksmith and Depot | `providers.ts`, `fleet/models.ts` |
-| Title check without a runner | *partial*: the rule is implemented, the check run is not | `insights/pr-title.ts` |
-| Lint in a sandbox | *not present* | n/a |
-| Repository configuration file | *implemented*: `.hobo/ci.json`, with a schema | `packages/ci-gh-actions/schema` |
-| Nine signals | *implemented* as reports and a CLI; no stored history | `insights/signals.ts`, `hobo ci signals` |
-| Per-runner and per-job times | *implemented* as reports; shown per runner in the CLI | `insights/job-times.ts` |
-| Failed-job diagnosis and re-run outlook | *implemented*, deterministic, no model | `insights/failure-diagnosis.ts`, `hobo ci diagnose` |
-| OpenTelemetry traces | *partial*: relay and worker spans, not one trace per run | `relay-trace.ts` |
-| Dashboard | *not present* | n/a |
-| `init` rewrites workflows | *implemented* for the fleet label (`runs-on: hobo`); it writes no relay job | `workflow-init.ts`, `hobo ci init` |
-| Read-only MCP server | *implemented* for leases, events and the mesh; no insight tools | `relay-mcp-server.ts` |
-| Agent skills for setup | *partial*: relay deploy only | `.claude/skills/hobo-deploy` |
-| Error catalog | *partial*: stable `HOBO_CI_*` codes, no single page | `packages/hobo/src/ci-*.ts` |
-| Human roles, email notifications | *not present* | n/a |
+On 2026-11-26 all 62 parity scenarios (445 steps) pass with zero `@pending` tags. The
+scorecard shows **54 `pass`**, **2 `built-not-proven`**, **0 `partial`**, **0 `not-built`**
+and **1 `met-differently`** (`S08`: no human roles; access is GitHub membership plus scoped
+tokens). Only the two T3 live production runs remain owed:
+
+### Owed production runs (T3)
+
+A T3 case needs a run in production. Neither of these was made from the build session,
+because each changes production state or needs a workflow on the default branch.
+
+| Case | Built | The run that would prove it |
+| ---- | ----- | --------------------------- |
+| R01 | Relay mode claims a check job in the simulator (`GhRelay` Alchemy Domain + Rivet host) | Turn `relayJobs.answer` on for this repository alone on the deployed relay, push a workflow whose check job asks for `hobo-relay`, and link the run: the check job completed, no billed minute, no runner |
+| C01 | The `pr-title` check step in relay mode | The same relay-mode setup, with a pull request whose title breaks the rule: the check job fails with the annotation and no runner ran it |
+
+I06 has its production run: `hobo ci diagnose` read
+[run 44044299552](https://github.com/Hobo-Labs/HoBo/actions/runs/44044299552) of this
+repository on 2026-11-17 and printed each failed job's step, the log lines it matched and
+the re-run outlook, with no model.
 
 ## Where RelayRunner is stronger
 
-- **The relay job costs nothing and cannot be starved.** Because the gateway itself is the
-  runner for the relay job, a routing decision needs no machine and no billed minute, and it
-  is not delayed when the fleet is busy. HoBo's route job occupies a GitHub-hosted runner.
+- **It runs in production.** Its relay job is answered by a live gateway today. HoBo's relay
+  mode, machines and checks pass all T1/T2 gauntlet scenarios against the GitHub simulator
+  and Rivet test engine; `R01` and `C01` stay `built-not-proven` until live production runs
+  are linked.
 - **Time to first routed job.** Install an App, run one command on a laptop, add a relay
-  job. HoBo's path has a relay to deploy, a secret store to bind and offers to publish.
-- **Machines as a product.** Enrollment, sharing, pause, token rotation, a takeover email
-  and a Mac VM mode are finished features; HoBo's laptop path is a developer workflow.
-- **A dashboard.** Runners, router, history, performance and signals are one place a person
-  can look. HoBo answers the same questions in a terminal.
-- **Breadth of hosted providers in routing.** Seven by label, with usage sync for three.
+  job. HoBo needs a relay to deploy and a secret store to bind.
+- **macOS menu bar app & email takeover alert.** RelayRunner ships a native macOS menu bar
+  app and sends a takeover email; HoBo emits the `machine.taken_over` event on the machine
+  registry and drives adoption/machines through the CLI.
 
 ## Where HoBo is stronger or intentionally different
 
-- **A fleet step** (*implemented*, `@hobo/ci-gh-actions`). HoBo starts one-job runners in
-  fresh containers or sandboxes it operates, so the top of an order can be isolated capacity
-  that takes public repositories and fork pull requests. RelayRunner's own container runner
-  is early access and its machines refuse public repositories outright.
-- **Budget is reserved, not estimated** (*implemented*, `@hobo/ci`). Every admission reserves
-  the job's maximum cost in a ledger and settles the measured cost; RelayRunner compares a
-  month's list-price spend to a limit.
-- **Admission knows the host** (*implemented*). Memory, disk, inodes, trunk priority, merge
-  queue position and job length decide what the box takes next. RelayRunner counts slots.
-- **Routing is committed configuration** (*implemented*, [ADR-0181](../design/adr/routing-slips.md#adr-0181)).
-  The order and the routing policy are reviewed like code; no dashboard edit changes where
-  production jobs run. RelayRunner's order is edited in the dashboard on purpose.
-- **No hosted dependency in the decision** (*implemented*). The route job decides from a
-  routing slip in the repository and GitHub's own queue, so a relay outage changes nothing.
-  RelayRunner's relay job stays queued when the gateway does not answer.
-- **Diagnosis without a model** (*implemented*, `@hobo/ci/insights`). The failure kinds and
-  the re-run outlook come from fixed, exported pattern tables; no log text leaves the
-  machine. RelayRunner's cause and outlook come from a hosted classifier.
+Each point with a case id is a **B** case at `pass` on the
+[scorecard](../ci/parity-scorecard.md); its state there is what may be claimed. The last two
+points are not scorecard cases.
+
+- **More than one answerer, and a rescue for a lost webhook** (R16 and R13, `pass` at T2).
+  Any mesh node may claim a check job, and the job poller claims one whose webhook never
+  arrived.
+- **Matrix job routing** (R14, `pass` at T2). Each leg of a matrix job is routed through
+  the `GhRelay` domain when HoBo CI answers it; RelayRunner routes one job per relay and
+  cannot route a matrix.
+- **Fresh container per machine job by default on Linux** (M07, `pass` at T2). Each job runs
+  in a freshly started container removed on exit, rather than on the host as the signed-in
+  user.
+- **A fleet step** (R06b, `pass`). The top of an order can be isolated capacity that takes
+  public repositories and fork pull requests. RelayRunner's machines refuse public
+  repositories outright.
+- **Routing is committed configuration** (S10, `pass`,
+  [ADR-0181](../design/adr/routing-slips.md#adr-0181)). The order is reviewed like code; the
+  dashboard's edit opens a pull request.
+- **Diagnosis without a model** (I06, `pass`, run against GitHub). The failure kinds and the
+  re-run outlook come from fixed, exported pattern tables; no log text leaves the machine.
+- **Budget is reserved, not estimated.** Every admission reserves the job's maximum cost in a
+  ledger and settles the measured cost; the spend limit reads that ledger first.
 - **Self-hosted** (*intentional*). The relay is a package and a container an operator runs.
 
 ## Adversarial critique
@@ -234,16 +233,18 @@ it. Checked 2026-11-16.
 
 ## Threats and lessons
 
-1. **The relay job is the product.** Everything else follows from being able to answer a
-   job without a runner. HoBo's order has no host that walks it until something does the
-   same, or until the route job is shipped as an installable workflow.
-2. **Onboarding is a feature.** One command on a laptop is the bar. HoBo's secretless,
-   self-hosted path is sound and long.
+1. **Production proof beats simulator proof.** HoBo's `GhRelay` Alchemy Domain, Rivet host,
+   RelayRunner-compatible `runs-on` parser, and all 62 T1/T2 gauntlet scenarios pass in the
+   simulator; closing the remaining two T3 cases (`R01`, `C01`) requires live production runs
+   on a deployed relay.
+2. **Onboarding is a feature.** One command on a laptop is the bar. `hobo ci machine
+   connect` and `hobo ci runners adopt` meet it in the CLI and simulator; the relay-mode
+   setup still requires deploying a relay and binding a secret store.
 3. **Reasons beat status.** "No runner available: the machine is paused" is what makes
-   fail-fast acceptable. HoBo records refusals; it has to put them where the job's author
-   reads them.
-4. **Reports need history.** Signals computed from a hundred recent runs are useful; a
-   stored journal makes them trends.
+   fail-fast acceptable. HoBo's walk and `GhRelay` domain fail with that sentence as an
+   annotation (R04, T1); live production verification closes the loop on `R01`/`C01`.
+4. **Parity is a scorecard, not a list.** A capability counts when its scenario passes at its
+   tier; the [scorecard](../ci/parity-scorecard.md) is regenerated, not edited.
 
 ## Sources
 

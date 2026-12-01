@@ -19,7 +19,6 @@ import {
 } from "@hobo/core";
 import { AGENT_FAILURES } from "./errors.js";
 
-// public-contract: hosts an agent never dials.
 export const METADATA_HOSTS: ReadonlySet<string> = new Set([
 	"169.254.169.254",
 	"[fd00:ec2::254]",
@@ -27,9 +26,7 @@ export const METADATA_HOSTS: ReadonlySet<string> = new Set([
 	"metadata.google.internal",
 ]);
 
-// public-contract: response cap of one feed response at the agent.
 export const AGENT_MAX_RESPONSE_BYTES = 16_777_216 as const;
-// public-contract: longest agent request (long-poll plus margin).
 export const AGENT_MAX_TIMEOUT_MS = 120_000 as const;
 
 export class AgentEgressError extends Error {
@@ -66,9 +63,7 @@ export function parseStationOrigin(baseUrl: string): StationOrigin {
 	try {
 		url = new URL(baseUrl);
 	} catch {
-		throw new AgentEgressError(
-			`station base URL ${JSON.stringify(baseUrl)} does not parse`,
-		);
+		throw new AgentEgressError("The Station base URL is invalid.");
 	}
 	if (url.protocol !== "https:")
 		throw new AgentEgressError("agent egress is HTTPS only");
@@ -88,9 +83,7 @@ export function parseStationOrigin(baseUrl: string): StationOrigin {
 		METADATA_HOSTS.has(url.hostname.toLowerCase()) ||
 		linkLocalOrUnspecified(url.hostname)
 	)
-		throw new AgentEgressError(
-			`${url.hostname} is a metadata or link-local endpoint`,
-		);
+		throw new AgentEgressError("The Station base URL is a forbidden endpoint.");
 	// SAFETY: every rule above held.
 	return Object.freeze({
 		origin: url.origin,

@@ -13,6 +13,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
+import type { JwtSvidIssuer } from "@hobo/identity";
 import {
 	ReconcilerMode,
 	type RetentionPolicyRecord,
@@ -29,6 +30,7 @@ import type {
 	ArtifactStoreConfig,
 	CampId,
 	CampInventory,
+	CampMembers,
 	CampPolicy,
 	CampReconciler,
 	CdAuthorizer,
@@ -39,6 +41,7 @@ import type {
 	CiEventReader,
 	ContinuousDelivery,
 	CredentialResolver,
+	DeliveryFleet,
 	DeltaLedger,
 	DeployGate,
 	DesiredStateReader,
@@ -70,6 +73,12 @@ import type {
 } from "../ports.js";
 import { placedCampsFrom } from "../promotion/placed.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
+import { emitMetrics } from "../telemetry/advisory.js";
+import {
+	type CdEngineRegistration,
+	type CdEngineRegistry,
+	createCdEngineRegistry,
+} from "./engines.js";
 import { ComposeError } from "./errors.js";
 import {
 	unconfiguredFanoutCost,
@@ -81,14 +90,12 @@ import {
 import { lateBound } from "./late.js";
 import { createRailDeliveryReader, type RailCatalog } from "./rails.js";
 
-// public-contract: metric names the composition root emits.
 export const COMPOSE_METRICS = Object.freeze({
 	modules: "hobo.cd.compose.modules",
 	reconcilers: "hobo.cd.compose.reconcilers",
 	failures: "hobo.cd.compose.failures",
 });
 
-/** Modules adapter builders may read. Reading one not yet built throws `compose-scope-unbuilt`. */
 export type CdComposeScope = Readonly<{
 	base: CdBase;
 	telemetry: TelemetrySink;
@@ -124,14 +131,12 @@ export type FanoutCostAuthority = Pick<
 	"quote" | "budget" | "entitlement"
 >;
 
-/** Host-owned adapters. Optional ones fall back to fail-closed adapters (fail-closed.ts). */
 export type CdComposeAdapters = Readonly<{
 	gate: Builder<DeployGate>;
 	resolver: Builder<SetResolver>;
 	approvals: Builder<ApprovalPort>;
 	rolloutEngine: Builder<RolloutEngine>;
 	drift: Builder<DriftPolicy>;
-	/** Realizer per reconciler mode; undefined refuses that mode (`compose-realizer-missing`). */
 	realizer: (
 		mode: ReconcilerMode,
 		scope: CdComposeScope,
@@ -144,11 +149,6 @@ export type CdComposeAdapters = Readonly<{
 	runbooks?: Builder<RunbookExecutor>;
 	suites?: Builder<VerifyPort>;
 	notify?: Builder<NotificationPort>;
-	/**
-	 * Pricing and Station budget for the fan-out aggregate gate (D20). Without
-	 * it every fan-out promotion is refused before any Camp starts
-	 * (`fanout-aggregate-quote-missing`): the aggregate never assumes zero cost.
-	 */
 	fanoutCost?: Builder<FanoutCostAuthority>;
 }>;
 
@@ -157,6 +157,8 @@ export type CdComposeInput = Readonly<{
 	factories: CdFactories;
 	adapters: CdComposeAdapters;
 	http: HttpTransport;
+	verificationHttp?: HttpTransport;
+	probeHttp?: HttpTransport;
 	credentials: CredentialResolver;
 	/** Webhook HMAC secrets for nudges; defaults to `credentials`. */
 	webhookSecrets?: CredentialResolver;
@@ -167,14 +169,17 @@ export type CdComposeInput = Readonly<{
 	policyPack: PolicyPack;
 	topology: TopologyReader;
 	railCatalog: RailCatalog;
-	/** CI bridge: HOBO_CI subscriptions read these (C15). */
+	publicOrigin?: string;
+	agentIssuer?: JwtSvidIssuer;
 	readCiEvents?: CiEventReader;
 	readCiArtifact?: CiArtifactReader;
 	readRailEvents?: RailEventReader;
-	/** Telemetry sink; defaults to the factory sink over `telemetryEndpoint`. */
 	telemetry?: TelemetrySink;
 	telemetryEndpoint?: string;
 	telemetryHeaders?: Readonly<Record<string, string>>;
+	members?: CampMembers;
+	fleet?: DeliveryFleet;
+	engines?: readonly CdEngineRegistration[];
 }>;
 
 export type ComposedContinuousDelivery = ContinuousDelivery &
@@ -185,6 +190,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		shadow: ShadowRecorder;
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
+		engines: CdEngineRegistry;
 	}>;
 
 const MODE_NAMES: ReadonlyMap<ReconcilerMode, string> = new Map([
@@ -218,6 +224,7 @@ function scopeOver(
 export function wireContinuousDelivery(
 	input: CdComposeInput,
 ): ComposedContinuousDelivery {
+	const engineRegistry = createCdEngineRegistry(input.engines ?? []);
 	const { base, factories: f, adapters: a } = input;
 	const built: Partial<Record<keyof CdComposeScope, unknown>> = {};
 	const scope = scopeOver(built);
@@ -249,7 +256,6 @@ export function wireContinuousDelivery(
 		f.createCdAuthorizer({ ...base, policyPack: input.policyPack }),
 	);
 
-	// Freight, ingestion, sources, artifacts (WP1–WP3).
 	const artifacts = put(
 		"artifacts",
 		f.createArtifactStore(input.artifactStore, base),
@@ -333,6 +339,7 @@ export function wireContinuousDelivery(
 			desired,
 			authorizer,
 			telemetry: sink,
+			members: input.members,
 		}),
 	);
 	const placement = put(
@@ -357,10 +364,9 @@ export function wireContinuousDelivery(
 		f.createShadowRecorder({ ...base, campPolicy, resolvePack: a.resolvePack }),
 	);
 
-	// Verification (WP9). Posture series feed INFORM-node verification (D24).
 	const suites = a.suites?.(scope) ?? unconfiguredSuites({ telemetry: sink });
 	const healthSources = f.createHealthSources({
-		http: input.http,
+		http: input.verificationHttp ?? input.http,
 		credentials: input.credentials,
 		posture,
 	});
@@ -370,11 +376,10 @@ export function wireContinuousDelivery(
 			...base,
 			sources: healthSources,
 			suites,
-			http: input.http,
+			http: input.probeHttp ?? input.verificationHttp ?? input.http,
 		}),
 	);
 
-	// The cycle: pipelines ⇄ promotions, fan-out → promotions.
 	const lateFanout = lateBound<FanoutController>("fanout");
 	const latePromotions = lateBound<PromotionService & PreviewEnvironments>(
 		"promotions",
@@ -422,10 +427,6 @@ export function wireContinuousDelivery(
 		}),
 	);
 	lateFanout.bind(fanout);
-	// Fan-out drives convergence through ordinary promotions (D21): a
-	// promotion reads a placed node's governed Camps from the recorded
-	// placement decision, and checks the fan-out aggregate (Rail
-	// max_fanout_camps, entitlement, Station budget) before any Camp starts.
 	const cost: FanoutCostAuthority =
 		a.fanoutCost?.(scope) ??
 		unconfiguredFanoutCost({ telemetry: sink, now: base.now });
@@ -478,12 +479,18 @@ export function wireContinuousDelivery(
 		telemetry: sink,
 	});
 
-	// Agents and the feed (WP11), telemetry read side (WP19).
 	const enrollment = f.createAgentEnrollment({
 		...base,
 		authorizer,
 		rails,
 		inventory,
+		fleet: input.fleet,
+		...(input.publicOrigin === undefined
+			? undefined
+			: { publicOrigin: input.publicOrigin }),
+		...(input.agentIssuer === undefined
+			? undefined
+			: { agentIssuer: input.agentIssuer }),
 	});
 	const feed = f.createDeliveryFeedHandler({
 		...base,
@@ -502,23 +509,19 @@ export function wireContinuousDelivery(
 	): CampReconciler {
 		const realizer = a.realizer(r.mode, scope);
 		if (realizer === undefined) {
-			sink
-				.metrics([
-					{
-						name: COMPOSE_METRICS.failures,
-						kind: "counter",
-						value: 1,
-						unit: "1",
-						atMs: base.now(),
-						attributes: {
-							"hobo.cd.compose.code": "compose-realizer-missing",
-							"hobo.cd.reconciler.mode": reconcilerModeName(r.mode),
-						},
+			emitMetrics(sink, [
+				{
+					name: COMPOSE_METRICS.failures,
+					kind: "counter",
+					value: 1,
+					unit: "1",
+					atMs: base.now(),
+					attributes: {
+						"hobo.cd.compose.code": "compose-realizer-missing",
+						"hobo.cd.reconciler.mode": reconcilerModeName(r.mode),
 					},
-				])
-				.catch(() => {
-					// Best-effort.
-				});
+				},
+			]);
 			throw new ComposeError(
 				"compose-realizer-missing",
 				`no realizer for ${reconcilerModeName(r.mode)} reconciler ${r.reconcilerId}`,
@@ -546,20 +549,16 @@ export function wireContinuousDelivery(
 		});
 	}
 
-	sink
-		.metrics([
-			{
-				name: COMPOSE_METRICS.modules,
-				kind: "gauge",
-				value: Object.keys(built).length,
-				unit: "1",
-				atMs: base.now(),
-				attributes: { "hobo.tenant": base.tenant },
-			},
-		])
-		.catch(() => {
-			// Best-effort.
-		});
+	emitMetrics(sink, [
+		{
+			name: COMPOSE_METRICS.modules,
+			kind: "gauge",
+			value: Object.keys(built).length,
+			unit: "1",
+			atMs: base.now(),
+			attributes: { "hobo.tenant": base.tenant },
+		},
+	]);
 
 	return Object.freeze({
 		freight,
@@ -591,26 +590,29 @@ export function wireContinuousDelivery(
 		shadow,
 		postureSeries: posture,
 		scope,
+		engines: engineRegistry,
 	});
 }
 
-/** One conductor reconciler per Camp list: the in-process path `hobo up` and `hobo serve cd` use. */
 export function conductorFor(
 	cd: ContinuousDelivery,
 	input: Readonly<{
 		campIds: readonly CampId[];
 		holderId: string;
 		reconcilerId?: ReconcilerId;
+		transport?: ReconcilerTransport;
 	}>,
 ): CampReconciler {
-	return cd.createReconciler({
+	const options = {
 		mode: ReconcilerMode.CONDUCTOR,
-		// SAFETY: a conductor's id is derived from its holder; it is never enrolled.
 		reconcilerId:
 			input.reconcilerId ?? (`conductor:${input.holderId}` as ReconcilerId),
 		campIds: input.campIds,
 		holderId: input.holderId,
-	});
+	};
+	return input.transport === undefined
+		? cd.createReconciler(options)
+		: cd.createReconciler({ ...options, transport: input.transport });
 }
 
 /** The default retention policy (D18): CD_DEFAULTS applied to every Bindle (empty bindle). */

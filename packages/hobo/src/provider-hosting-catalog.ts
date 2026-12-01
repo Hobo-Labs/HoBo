@@ -1395,9 +1395,7 @@ function externalRegistry(
 // declares is resolved through the host's CredentialResolver at call time,
 // and no other locator is ever resolved for that Camp.
 
-// public-contract: Camp labels (binding) and Freight labels (directives) the catalog resolver realizer reads.
 export const CATALOG_REALIZER_LABELS = Object.freeze({
-	/** Camp: the credential locator (`env://NAME`, ...) the resolver may use. */
 	credentialRef: "hobo.cd/credential-ref",
 	/** Camp: `npmjs`, `github-packages` or a Verdaccio `https://` origin. */
 	npmRegistry: "hobo.cd/npm.registry",
@@ -1438,7 +1436,6 @@ export const CATALOG_REALIZER_LABELS = Object.freeze({
 	realizeMode: "hobo.cd/realize-mode",
 } as const);
 
-// public-contract: the typed refusal codes of the catalog resolver realizer.
 export const CATALOG_REALIZER_REFUSAL_CODES = Object.freeze([
 	/** A Camp label or a Freight artifact does not bind a valid target: always blocks. */
 	"catalog-binding-invalid",
@@ -1466,12 +1463,13 @@ export class CatalogRealizerError extends Error {
 
 export type CatalogRealizeMode = "converge" | "observe";
 
-// public-contract: the largest image blob the OCI Camp moves from the artifact store.
+export const GHCR_BLOB_REDIRECT_HOSTS = Object.freeze([
+	"pkg-containers.githubusercontent.com",
+] as const);
+
 export const CATALOG_OCI_MAX_BLOB_BYTES = 2 * 1024 * 1024 * 1024;
-// public-contract: blobs past this size are uploaded in Content-Range chunks of it.
 export const CATALOG_OCI_CHUNK_BYTES = 32 * 1024 * 1024;
 
-// public-contract: the providers the catalog resolver realizer realizes, with their one product.
 export const CATALOG_REALIZED_PRODUCTS = Object.freeze({
 	npm: NPM_PACKAGE_VERSION_PRODUCT_ID,
 	"oci-registry": OCI_REGISTRY_IMAGE_PRODUCT_ID,
@@ -1667,14 +1665,6 @@ export function catalogCampBinding(
 								"npm-provenance-bundle-missing",
 								`Camp ${camp.campId} requires npm provenance, and Freight ${freight.freightId} carries no Sigstore bundle for ${artifact.name}. Remediation: record the package's Sigstore provenance bundle (${artifact.name}.sigstore) in the Freight; HoBo never publishes a provenance-required package without one`,
 							);
-						if (
-							auth === "oidc-trusted-publishing" &&
-							packageName.startsWith("@")
-						)
-							throw new CatalogRealizerError(
-								"npm-oidc-scoped-unsupported",
-								`Camp ${camp.campId} binds npm OIDC trusted publishing, which @hobo/provider-npm refuses for the scoped package ${packageName}. Remediation: bind token auth (${L.npmAuth}=token) for scoped packages`,
-							);
 						out.push(
 							request(`npm-${artifact.name}`, {
 								registry: base,
@@ -1699,6 +1689,9 @@ export function catalogCampBinding(
 			const endpoint = {
 				host,
 				...(realm ? { authRealms: [realm] } : undefined),
+				...(host === "ghcr.io"
+					? { blobRedirectHosts: [...GHCR_BLOB_REDIRECT_HOSTS] }
+					: undefined),
 			};
 			return Object.freeze({
 				providerId,

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, request } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 
 import type { PrepareOutcome } from "@hobo/cli";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { readOwnerTurn } from "../../src/owner-actions.js";
 import type { OwnerChannel } from "../../src/owner-channel.js";
 
@@ -43,7 +44,6 @@ export function ownerLines(
 /** What the simulated owner does for each action; absent means they cannot. */
 export interface RemoteOwnerHands {
 	readonly signIn?: (url: URL, capture: string) => Promise<void>;
-	readonly credential?: (host: string) => Promise<void>;
 	readonly capture?: (name: string) => Promise<void>;
 	/** The agent switches to the HoBo MCP server's tools (they bring the owner a channel). */
 	readonly useMcp?: () => Promise<void>;
@@ -54,6 +54,16 @@ export interface RemoteOwnerHands {
 
 export type RemoteOwnerResult =
 	| { readonly kind: "ready"; readonly runs: number; readonly trail: string[] }
+	| {
+			readonly kind: "waiting";
+			readonly runs: number;
+			readonly trail: string[];
+	  }
+	| {
+			readonly kind: "blocked";
+			readonly reason: string;
+			readonly trail: string[];
+	  }
 	| {
 			readonly kind: "dead-end";
 			readonly reason: string;
@@ -78,8 +88,11 @@ export async function driveRemoteOwner(options: {
 		const step = readOwnerTurn(turn.ready, turn.lines, options.publicOrigins);
 		if (step.kind === "ready") return { kind: "ready", runs, trail };
 		if (step.kind === "dead-end") return { ...step, trail };
+		if (step.kind === "blocked") return { ...step, trail };
 		const action = step.action;
 		trail.push(action.kind);
+		if (action.kind === "wait-for-owner")
+			return { kind: "waiting", runs, trail };
 		const hands = options.hands;
 		const done =
 			action.kind === "run-again"
@@ -92,13 +105,11 @@ export async function driveRemoteOwner(options: {
 							? await act(hands.capture, async (f) => {
 									for (const name of action.names) await f(name);
 								})
-							: action.kind === "credential"
-								? await act(hands.credential, (f) => f(action.host))
-								: action.kind === "store-choice"
-									? await act(hands.chooseStore, (f) => f())
-									: action.kind === "device"
-										? await act(hands.device, (f) => f(action.line))
-										: await act(hands.approveBitwarden, (f) => f(action.line));
+							: action.kind === "store-choice"
+								? await act(hands.chooseStore, (f) => f())
+								: action.kind === "device"
+									? await act(hands.device, (f) => f(action.line))
+									: await act(hands.approveBitwarden, (f) => f(action.line));
 		if (!done)
 			return {
 				kind: "dead-end",
@@ -138,6 +149,7 @@ export function heldOwnerChannel() {
 		restart(): void;
 		readonly opened: typeof opened;
 	} = {
+		privateCaptureAllowed: true,
 		opened,
 		openUrl: async (url, _message, capture) => {
 			opened.push({ url, capture });
@@ -241,4 +253,10 @@ export async function startForwardProxy(options: {
 				server.close(() => resolve());
 			}),
 	};
+}
+
+export function handedOverInfisicalToken(): TrustedVault {
+	const vault = createTrustedVault();
+	vault.put("INFISICAL_TOKEN", "fixture-handed-over-access-token");
+	return vault;
 }
