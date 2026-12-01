@@ -42,9 +42,24 @@ with idle capacity:
 3. The enabled external capacity in `.hobo/ci.json`
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
+   While GitHub-hosted is saturated, an on-demand pool in
+   `runnerRouting.externalPools` (Agent37 provisions one runner per queued job,
+   up to `maxRunners`) also counts as capacity without an idle registered
+   runner: its free slots are `maxRunners` minus the jobs waiting for or running
+   on its label, read from the Actions jobs API the route token can read. The
+   runner list needs `administration: read`, which the route job's token lacks,
+   so on-demand slots are what keep a saturated batch off `ubuntu-24.04`. A pool
+   with a job waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup
+   in the last hour, an unreadable job queue, or every slot waiting gets no
+   batch. Verified idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
+
+Any other run the queue rule sends away from the fleet (refusedBy `queue`)
+takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
+most idle runners, under the same prepaid rules. Its route notice keeps
+refusedBy `queue` and names the external tier and runner.
 
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:
@@ -79,13 +94,13 @@ up with the month's runs, or found a window with more than the 1,000 runs
 GitHub will list, is written with `observedAtMs: 0`, which reads as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
 has no included minutes) has no evidence and is refused.
 
-Integrations are on-demand: their capacity is `maxConcurrency` (default 2)
-minus the jobs still queued or running on the label, and a label with a job
-waiting past `maxWaitSeconds` takes none. One is used only after a runner has
-been seen on it: an idle registered runner, a pickup in the queue, or a pickup
-the ledger recorded within 26 hours. The same workflow sends one empty job to
-each ledger label that still has minutes left once a day (05:41 UTC, or `probe: true` on a dispatch) to
-keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
+Integrations are on-demand in the same way, under the same saturation rule:
+their slots are `maxConcurrency` (default 2) minus the jobs waiting for or
+running on the label. On top of that an integration is used only after a runner
+has been seen on it: a pickup in the queue or a pickup the ledger recorded
+within 26 hours. The same workflow sends one empty job to each ledger label
+that still has minutes left once a day (05:41 UTC, or `probe: true` on a
+dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
 provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
 `public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)
 needs the same verified balance.

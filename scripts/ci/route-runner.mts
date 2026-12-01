@@ -1127,8 +1127,14 @@ export function externalCandidates(
 		candidates.push({ id, provider, label, ...spend, ...elastic });
 	};
 	for (const [index, pool] of pools.entries())
-		if (pool.maxRunners >= 1 && pool.labels[0])
-			add(`external-pool:${index}`, "agent37", pool.labels[0]);
+		if (
+			Number.isSafeInteger(pool.maxRunners) &&
+			pool.maxRunners >= 1 &&
+			pool.labels[0]
+		)
+			add(`external-pool:${index}`, "agent37", pool.labels[0], {
+				concurrency: pool.maxRunners,
+			});
 	const integrations = asList(asObject(parseJson(config ?? ""))?.integrations);
 	for (const entry of integrations) {
 		const integration = asObject(entry);
@@ -1225,6 +1231,7 @@ export type ExternalCapacity = Readonly<{
 	candidate: ExternalCandidate;
 	idleRunners: number;
 	minutesRemaining: number | undefined;
+	onDemand?: boolean | undefined;
 }>;
 
 export function rankExternalCapacity(
@@ -1234,6 +1241,8 @@ export function rankExternalCapacity(
 		.map((entry, index) => ({ entry, index }))
 		.sort(
 			(left, right) =>
+				Number(left.entry.onDemand === true) -
+					Number(right.entry.onDemand === true) ||
 				right.entry.idleRunners - left.entry.idleRunners ||
 				(right.entry.minutesRemaining ?? 0) -
 					(left.entry.minutesRemaining ?? 0) ||
@@ -1378,6 +1387,7 @@ export async function selfHostedLadder(input: {
 	publicRepository: boolean;
 	observePrepaid?: PrepaidObserver | undefined;
 	runId?: string | undefined;
+	admitOnDemand?: boolean | undefined;
 }): Promise<RouteDecision | undefined> {
 	const nowMs = input.now();
 	const runnersPage = await input
@@ -1401,13 +1411,22 @@ export async function selfHostedLadder(input: {
 					exhaustLookups: true,
 					slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 				})
-					.then((view) => view.jobs)
-					.catch(() => []);
+					.then((view): readonly SeenJob[] | undefined => view.jobs)
+					.catch(() => undefined);
 	const takingLabel = (label: string) =>
 		takingJobs(
-			labelLoad(jobs, label, nowMs, RECENT_PICKUP_SECONDS),
+			labelLoad(jobs ?? [], label, nowMs, RECENT_PICKUP_SECONDS),
 			ladderLimits,
 		);
+	const freeOnDemandSlots = (candidate: ExternalCandidate) => {
+		const slots = candidate.concurrency;
+		if (!input.admitOnDemand || slots === undefined || jobs === undefined)
+			return 0;
+		const load = labelLoad(jobs, candidate.label, nowMs);
+		return refusingJobs(load, { ...input.limits, maxQueued: slots })
+			? 0
+			: onDemandSlots(jobs, candidate.label, slots);
+	};
 	if (input.fleetLabel) {
 		const fleet = input.fleetLabel;
 		const poolRunners = fleetPoolRunners(runnersPage, fleet);
@@ -1425,7 +1444,7 @@ export async function selfHostedLadder(input: {
 			return {
 				tier: "fleet",
 				runner: fleet,
-				reason: `${fleet} has idle capacity (${idleOnPage ? saturation.summary : describeLoad(fleet, labelLoad(jobs, fleet, nowMs, RECENT_PICKUP_SECONDS), RECENT_PICKUP_SECONDS)})`,
+				reason: `${fleet} has idle capacity (${idleOnPage ? saturation.summary : describeLoad(fleet, labelLoad(jobs ?? [], fleet, nowMs, RECENT_PICKUP_SECONDS), RECENT_PICKUP_SECONDS)})`,
 				refusedBy: "none",
 			};
 	}
@@ -1443,23 +1462,19 @@ export async function selfHostedLadder(input: {
 			)}`,
 		);
 	for (const candidate of input.candidates) {
-		const load = labelLoad(jobs, candidate.label, nowMs, RECENT_PICKUP_SECONDS);
+		const load = labelLoad(
+			jobs ?? [],
+			candidate.label,
+			nowMs,
+			RECENT_PICKUP_SECONDS,
+		);
 		const onPage = idleRunnerCount(
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
-		const idleRunners =
-			candidate.concurrency === undefined
-				? onPage > 0
-					? onPage
-					: takingLabel(candidate.label)
-						? 1
-						: 0
-				: refusingJobs(load, ladderLimits)
-					? 0
-					: Math.max(
-							onPage,
-							onDemandSlots(jobs, candidate.label, candidate.concurrency),
-						);
+		const verifiedIdle =
+			onPage > 0 ? onPage : takingLabel(candidate.label) ? 1 : 0;
+		const onDemand = verifiedIdle === 0;
+		const idleRunners = onDemand ? freeOnDemandSlots(candidate) : verifiedIdle;
 		if (idleRunners === 0) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
@@ -1471,8 +1486,8 @@ export async function selfHostedLadder(input: {
 			continue;
 		}
 		if (
-			candidate.concurrency !== undefined &&
-			onPage === 0 &&
+			onDemand &&
+			candidate.id.startsWith("integration:") &&
 			load.recentPickups === 0 &&
 			!(
 				verdict.lastPickupAtMs !== undefined &&
@@ -1487,6 +1502,7 @@ export async function selfHostedLadder(input: {
 			candidate,
 			idleRunners,
 			minutesRemaining: verdict.minutesRemaining,
+			onDemand,
 		});
 	}
 	const best = rankExternalCapacity(eligible)[0];
@@ -1498,7 +1514,7 @@ export async function selfHostedLadder(input: {
 	return {
 		tier: best.candidate.tier,
 		runner: best.candidate.label,
-		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.idleRunners} idle runner(s) and ${credit}`,
+		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.idleRunners} ${best.onDemand ? "on-demand runner slot(s) free with no job waiting past the limit" : "idle runner(s)"} and ${credit}`,
 		refusedBy: input.fleetLabel ? "queue" : "none",
 	};
 }
@@ -1633,6 +1649,7 @@ export async function divertSaturatedPrBatch(input: {
 				publicRepository: input.publicRepository ?? true,
 				observePrepaid: input.observePrepaid,
 				runId: input.runId,
+				admitOnDemand: true,
 			});
 			return external === undefined
 				? undefined
@@ -2619,6 +2636,7 @@ export async function main(
 				publicRepository: true,
 				observePrepaid: io.observePrepaid,
 				runId: env.GITHUB_RUN_ID,
+				admitOnDemand: !hostedIdle,
 			}).catch(() => undefined);
 			if (ladder)
 				return report(
@@ -2796,6 +2814,30 @@ export async function main(
 			reason: `${decision.reason}; no verified fleet capacity and Broker claim, so the merge-group batch remains on ${labels.github}`,
 			refusedBy: "queue",
 		};
+	if (
+		decision.tier === "github" &&
+		decision.refusedBy === "queue" &&
+		runClassName !== "fork"
+	) {
+		const external = await selfHostedLadder({
+			read,
+			repository,
+			ownRunId: Number(env.GITHUB_RUN_ID),
+			now,
+			fleetLabel: undefined,
+			candidates,
+			limits,
+			publicRepository: true,
+			observePrepaid: io.observePrepaid,
+			runId: env.GITHUB_RUN_ID,
+		}).catch(() => undefined);
+		if (external)
+			decision = {
+				...external,
+				reason: `${decision.reason}; ${external.reason}`,
+				refusedBy: "queue",
+			};
+	}
 	if (slip.ok)
 		return report(
 			{

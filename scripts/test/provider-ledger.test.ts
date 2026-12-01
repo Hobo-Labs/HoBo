@@ -426,6 +426,7 @@ describe("on-demand provider capacity", () => {
 			limits: { maxWaitSeconds: 120, maxQueued: 4 },
 			publicRepository: true,
 			observePrepaid: observe,
+			admitOnDemand: true,
 		});
 
 	it("routes to an on-demand provider with included minutes and a recent pickup", async () => {
