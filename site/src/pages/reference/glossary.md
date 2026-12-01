@@ -62,4 +62,4 @@ description: "Site-facing definitions for HoBo primitives, ports, contracts, eff
 | **Fleet (CI)** | Every runner provider one account has connected, ranked per job by cost |
 | **Route table (CI)** | Published map of job class → runner label, so a job can ask for a label provider before it is queued |
 
-Longer design glossary lives in the repo design suite; this page is the **site-facing** subset for humans and agents reading Pages.
+The full glossary lives in the repo at `docs/reference/glossary.md`; this page is the **site-facing** subset for humans and agents reading Pages.

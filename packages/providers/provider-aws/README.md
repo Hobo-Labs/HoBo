@@ -286,8 +286,7 @@ different suffix — is refused rather than interpolated into a hostname.
   read; an absent or `null` member is absent.
 - A Secrets Manager secret **scheduled for deletion** (DescribeSecret answers
   `DeletedDate`) still holds its name for its recovery window, and AWS refuses
-  CreateSecret, UpdateSecret and a second unforced DeleteSecret for it
-  ([ADR-0175](../../../docs/design/adr/07-portability-extensibility.md#adr-0175)).
+  CreateSecret, UpdateSecret and a second unforced DeleteSecret for it.
   - `read` reports it with action `delete`, `outputs.deletedDate`, and a
     diagnostic: "scheduled for deletion (DeletedDate <date>)", then what apply
     will do. The date is DescribeSecret's `DeletedDate` as AWS reports it, not

@@ -28,6 +28,16 @@ jobs:
     steps:
       - run: "true"
 
+  arc-fleet:
+    name: hobo-arc picks a job up
+    runs-on: hobo-arc
+    concurrency:
+      group: fleet-probe-hobo-arc
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
   local-box-enrolled:
     name: local box enrolled
     runs-on: ubuntu-24.04

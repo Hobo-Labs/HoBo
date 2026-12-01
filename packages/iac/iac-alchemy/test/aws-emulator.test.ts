@@ -1,15 +1,25 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
+import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
+import { Key, KeyProvider } from "@alchemy.run/aws/KMS";
 import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
+import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { Queue, QueueProvider } from "@alchemy.run/aws/SQS";
+import * as KMS from "@distilled.cloud/aws/kms";
+import * as AwsRetry from "@distilled.cloud/aws/Retry";
+import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
+import * as SNS from "@distilled.cloud/aws/sns";
+import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
 import { ResourceContext } from "alchemy/ResourceContext";
@@ -24,18 +34,44 @@ import { describe, expect, it } from "vitest";
 import { bindle } from "../../../bindles/src/bindle.js";
 import { sessionReplay } from "../../../bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../bindles/src/types.js";
+import { createDurableQueueWitHost } from "../../../runtime/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
+import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
+import {
+	awsKmsCryptographyMappers,
+	withAwsKmsCryptography,
+} from "../src/aws-cryptography-mapper.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,
 } from "../src/aws-http-runtime.js";
+import { startAwsHttpServer } from "../src/aws-http-server.js";
+import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import { createAwsNotificationPublisher } from "../src/aws-notification.js";
+import {
+	awsSnsNotificationMappers,
+	withAwsSnsNotification,
+} from "../src/aws-notification-mapper.js";
+import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
+import {
+	awsDynamoDurableQueueMappers,
+	withAwsDynamoDurableQueue,
+} from "../src/aws-queue-mapper.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
+import {
+	type AwsSecretStore,
+	createAwsSecretStore,
+} from "../src/aws-secret.js";
+import {
+	awsVersionedSecretBindleMappers,
+	withAwsVersionedSecret,
+} from "../src/aws-secret-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 
 const credentials = {
@@ -47,6 +83,8 @@ async function mappedResources(
 	nativeKv = false,
 	nativeS3 = false,
 	readOnly = false,
+	nativeNotify = false,
+	queueName = "jobs",
 ) {
 	const definition = bindle("shop", (b) => ({
 		objects: nativeS3
@@ -59,19 +97,28 @@ async function mappedResources(
 				? b.kv().allow("get")
 				: b.kv().allow("get", "set", "delete")
 			: b.kv(),
-		jobs: b.queue(),
+		[queueName]: b.queue(),
 		events: b.topic(),
+		alerts: nativeNotify ? b.notify().allow("send") : b.notify(),
 	}));
 	const kvSelected = nativeKv
 		? withAwsDynamoKv(definition, { sessions: true })
 		: definition;
-	const selected = nativeS3
+	const storageSelected = nativeS3
 		? withAwsS3(kvSelected, { objects: true })
 		: kvSelected;
+	const selected = nativeNotify
+		? withAwsSnsNotification(storageSelected, { alerts: true })
+		: storageSelected;
 	const baseMappers = nativeKv
 		? awsDynamoKvBindleMappers()
 		: awsBindleMappers();
-	const mappers = nativeS3 ? awsS3BindleMappers(baseMappers) : baseMappers;
+	const storageMappers = nativeS3
+		? awsS3BindleMappers(baseMappers)
+		: baseMappers;
+	const mappers = nativeNotify
+		? awsSnsNotificationMappers(storageMappers)
+		: storageMappers;
 	// SAFETY: resource declaration only registers constructors; no AWS provider runs at this point.
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(selected, mappers, {
@@ -89,21 +136,74 @@ async function mappedResources(
 	const bucket = mapped.primary.objects;
 	if (!bucket || bucket.Type !== Bucket.Type)
 		throw new Error("bucket mapping missing");
-	const queue = mapped.primary.jobs;
+	const queue = mapped.primary[queueName];
 	if (!queue || queue.Type !== Queue.Type)
 		throw new Error("queue mapping missing");
 	const topic = mapped.primary.events;
 	if (!topic || topic.Type !== Topic.Type)
 		throw new Error("topic mapping missing");
+	const alerts = mapped.primary.alerts;
+	if (!alerts || alerts.Type !== Topic.Type)
+		throw new Error("notification mapping missing");
 	const table = mapped.primary.sessions;
 	if (!table || table.Type !== Table.Type)
 		throw new Error("key-value table mapping missing");
-	return { bucket, queue, topic, table };
+	return { bucket, queue, topic, alerts, table };
+}
+
+async function mappedDurableQueue() {
+	const original = bindle("queue-app", (b) => ({
+		jobs: b.queue().allow("enqueue", "dequeue"),
+	}));
+	const selected = withAwsDynamoDurableQueue(original, { jobs: true });
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(selected, awsDynamoDurableQueueMappers(), {
+			assessRequirements: () => ({ status: "supported" }),
+		}).pipe(
+			Effect.provideService(StackContext, {
+				name: "shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+	);
+	const table = mapped.primary.jobs;
+	if (!table || table.Type !== Table.Type)
+		throw Error("queue table mapping missing");
+	return { table };
+}
+
+async function mappedCrypto() {
+	const definition = bindle("shop", (b) => ({
+		key: b.crypto().allow("encrypt", "decrypt"),
+	}));
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(
+			withAwsKmsCryptography(definition, { key: true }),
+			awsKmsCryptographyMappers(),
+			{
+				assessRequirements: () => ({ status: "supported" }),
+			},
+		).pipe(
+			Effect.provideService(StackContext, {
+				name: "shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+	);
+	const key = mapped.primary.key;
+	if (!key || key.Type !== Key.Type) throw Error("crypto key mapping missing");
+	return { key };
 }
 
 function environment(
 	endpoint: string,
-	kind: "bucket" | "queue" | "topic" | "kv" = "bucket",
+	kind: "bucket" | "queue" | "topic" | "kv" | "secret" = "bucket",
 ) {
 	return Layer.mergeAll(
 		Endpoint.of(endpoint),
@@ -136,7 +236,9 @@ function environment(
 						? "jobs"
 						: kind === "topic"
 							? "events"
-							: "sessions",
+							: kind === "secret"
+								? "credentials"
+								: "sessions",
 			fqn:
 				kind === "bucket"
 					? "objects"
@@ -144,7 +246,9 @@ function environment(
 						? "jobs"
 						: kind === "topic"
 							? "events"
-							: "sessions",
+							: kind === "secret"
+								? "credentials"
+								: "sessions",
 			instanceId: "12345678901234567890123456789012",
 			type:
 				kind === "bucket"
@@ -153,7 +257,9 @@ function environment(
 						? Queue.Type
 						: kind === "topic"
 							? Topic.Type
-							: Table.Type,
+							: kind === "secret"
+								? Secret.Type
+								: Table.Type,
 		}),
 	);
 }
@@ -330,6 +436,274 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	});
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
+	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"provisions the mapped WebSocket API in the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({
+				socket: b.websocket().with(sessionReplay({ enabled: false })),
+			}));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(definition, awsBindleMappers(), {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const resource = mapped.primary.socket;
+			if (!resource || resource.Type !== Api.Type)
+				throw Error("WebSocket API mapping missing");
+			const api = resource as Api;
+			const result = await Effect.runPromise(
+				Effect.gen(function* () {
+					const provider = yield* Provider.Provider<Api>(Api.Type);
+					return yield* provider.reconcile({
+						id: api.LogicalId,
+						fqn: api.FQN,
+						instanceId: randomUUID(),
+						session: noopSession,
+						bindings: [],
+						news: api.Props,
+						olds: undefined,
+						output: undefined,
+					});
+				}).pipe(
+					Effect.provide(ApiProvider()),
+					Effect.provide(layer),
+				) as Effect.Effect<Api["Attributes"], Provider.ProviderError, never>,
+			);
+			expect(result.apiId).toBeTruthy();
+			expect(result.protocolType).toBe("WEBSOCKET");
+		},
+		30_000,
+	);
+	official(
+		"provisions the mapped auth user pool in the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({ identity: b.auth() }));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(definition, awsBindleMappers(), {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const resource = mapped.primary.identity;
+			if (!resource || resource.Type !== UserPool.Type)
+				throw Error("user pool mapping missing");
+			const pool = resource as UserPool;
+			const result = await Effect.runPromise(
+				Effect.gen(function* () {
+					const provider = yield* Provider.Provider<UserPool>(UserPool.Type);
+					return yield* provider.reconcile({
+						id: pool.LogicalId,
+						fqn: pool.FQN,
+						instanceId: randomUUID(),
+						session: noopSession,
+						bindings: [],
+						news: pool.Props,
+						olds: undefined,
+						output: undefined,
+					});
+				}).pipe(
+					Effect.provide(UserPoolProvider()),
+					Effect.provide(layer),
+				) as Effect.Effect<
+					UserPool["Attributes"],
+					Provider.ProviderError,
+					never
+				>,
+			);
+			expect(result.userPoolId).toBeTruthy();
+		},
+		30_000,
+	);
+	official(
+		"reconciles the mapped Secrets Manager resource through the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "secret"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca, servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({
+				credentials: b.secret().allow("put", "access"),
+			}));
+			const selected = withAwsVersionedSecret(definition, {
+				credentials: true,
+			});
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(selected, awsVersionedSecretBindleMappers(), {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const secret = mapped.primary.credentials;
+			if (!secret || secret.Type !== Secret.Type)
+				throw new Error("secret mapping missing");
+			const output = await Effect.runPromise(
+				Effect.gen(function* () {
+					const provider = yield* Provider.Provider<Secret>(Secret.Type);
+					return yield* provider.reconcile({
+						id: secret.LogicalId,
+						fqn: secret.FQN,
+						instanceId: "12345678901234567890123456789012",
+						session: noopSession,
+						bindings: [],
+						news: secret.Props,
+						olds: undefined,
+						output: undefined,
+					});
+				}).pipe(
+					Effect.provide(SecretProvider()),
+					Effect.provide(layer),
+				) as Effect.Effect<Secret["Attributes"], Provider.ProviderError, never>,
+			);
+			expect(output.secretArn).toContain(
+				":secretsmanager:us-east-1:000000000000:secret:",
+			);
+			expect(output.versionId).toBeUndefined();
+			try {
+				let authorized = true;
+				const store = createAwsSecretStore({
+					grant: {
+						secretArn: output.secretArn,
+						resourceEpoch: `sha256:${"a".repeat(64)}`,
+						grantEpoch: `sha256:${"b".repeat(64)}`,
+						allow: ["put", "access"],
+					},
+					verify: () => authorized,
+					layer,
+				});
+				let retained: AwsSecretStore | undefined;
+				const application = bindle("shop", (b) => {
+					const credentials = b.secret().allow("put", "access");
+					return {
+						credentials,
+						web: b
+							.web((context?: BindleRuntimeContext) => async () => {
+								retained = awsHttpBindings(context).secret("credentials");
+								const current = await retained.access();
+								return Response.json({
+									version: current.versionId,
+									bytes: [...current.value],
+								});
+							})
+							.with(sessionReplay({ enabled: false }))
+							.dependsOn(credentials),
+					};
+				});
+				const selectedApplication = withAwsVersionedSecret(application, {
+					credentials: true,
+				});
+				const source = defineAwsHttpSource({
+					bindle: selectedApplication,
+					applicationName: "web",
+					environment: { HOBO_RESOURCE_0: output.secretArn },
+					resolveStores: () => ({ credentials: store }),
+					verifyBinding: () => authorized,
+				});
+				const first = randomUUID();
+				const second = randomUUID();
+				expect(await store.put(new Uint8Array([1, 2]), first)).toBe(first);
+				await new Promise((resolveDelay) => setTimeout(resolveDelay, 1_100));
+				expect(await store.put(new Uint8Array([3, 4]), second)).toBe(second);
+				expect(await store.access()).toEqual({
+					versionId: second,
+					value: new Uint8Array([3, 4]),
+				});
+				expect(await store.accessVersion(first)).toEqual(
+					new Uint8Array([1, 2]),
+				);
+				expect(new Set(await store.listVersions())).toEqual(
+					new Set([first, second]),
+				);
+				const response = await source.fetch(new Request("https://app.test/"));
+				expect(response.status).toBe(200);
+				expect(await response.json()).toEqual({
+					version: second,
+					bytes: [3, 4],
+				});
+				if (!retained) throw new Error("secret binding missing");
+				await expect(retained.access()).rejects.toMatchObject({
+					code: "AWS_SECRET_DENIED",
+				});
+				authorized = false;
+				expect(
+					(await source.fetch(new Request("https://app.test/"))).status,
+				).toBe(503);
+				await expect(store.access()).rejects.toMatchObject({
+					code: "AWS_SECRET_DENIED",
+				});
+			} finally {
+				await Effect.runPromise(
+					SecretsManager.deleteSecret({
+						SecretId: output.secretArn,
+						ForceDeleteWithoutRecovery: true,
+						region: "us-east-1",
+					}).pipe(Effect.provide(layer)) as Effect.Effect<unknown>,
+				);
+			}
+		},
+		30_000,
+	);
 	official(
 		"precreates the mapped S3 bucket through the official AWS Emulator",
 		async () => {
@@ -431,6 +805,155 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(second.queueName).toBe(first.queueName);
 		},
 	);
+	moto(
+		"reconciles the mapped KMS key through Moto",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_KMS_EMULATOR ?? "");
+			if (
+				endpoint.protocol !== "http:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("KMS emulator endpoint must be HTTP loopback");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin),
+				FetchHttpClient.layer,
+			);
+			const { key } = await mappedCrypto();
+			const first = await Effect.runPromise(
+				Effect.gen(function* () {
+					const provider = yield* Provider.Provider<Key>(Key.Type);
+					return yield* provider.reconcile({
+						id: key.LogicalId,
+						fqn: key.FQN,
+						instanceId: "12345678901234567890123456789012",
+						session: noopSession,
+						bindings: [],
+						news: key.Props,
+						olds: undefined,
+						output: undefined,
+					});
+				}).pipe(
+					Effect.provide(KeyProvider()),
+					AwsRetry.none,
+					Effect.provide(layer),
+				) as Effect.Effect<Key["Attributes"], Provider.ProviderError, never>,
+			);
+			expect(first.keyArn).toContain(":kms:us-east-1:123456789012:key/");
+			expect(first.keyUsage).toBe("ENCRYPT_DECRYPT");
+			expect(first.keySpec).toBe("SYMMETRIC_DEFAULT");
+			const second = await Effect.runPromise(
+				Effect.gen(function* () {
+					const provider = yield* Provider.Provider<Key>(Key.Type);
+					return yield* provider.reconcile({
+						id: key.LogicalId,
+						fqn: key.FQN,
+						instanceId: "12345678901234567890123456789012",
+						session: noopSession,
+						bindings: [],
+						news: key.Props,
+						olds: key.Props,
+						output: first,
+					});
+				}).pipe(
+					Effect.provide(KeyProvider()),
+					AwsRetry.none,
+					Effect.provide(layer),
+				) as Effect.Effect<Key["Attributes"], Provider.ProviderError, never>,
+			);
+			expect(second.keyId).toBe(first.keyId);
+			const plaintext = new TextEncoder().encode("mapped key test");
+			const cryptography = createAwsKmsCryptography({
+				grant: {
+					keyId: first.keyId,
+					accountId: "123456789012",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["encrypt", "decrypt"],
+				},
+				verify: () => true,
+				layer,
+			});
+			const encryptedByPort = await cryptography.encrypt({
+				attemptId: "encrypt_attempt_123",
+				data: plaintext,
+			});
+			expect(encryptedByPort.status).toBe("completed");
+			if (encryptedByPort.status !== "completed")
+				throw Error("encryption failed");
+			expect(
+				await cryptography.decrypt({
+					attemptId: "decrypt_attempt_123",
+					data: encryptedByPort.data,
+				}),
+			).toEqual({
+				status: "completed",
+				attemptId: "decrypt_attempt_123",
+				data: plaintext,
+			});
+			const application = bindle("shop", (b) => {
+				const key = b.crypto().allow("encrypt", "decrypt");
+				return {
+					key,
+					web: b
+						.web((context) => async () => {
+							const scoped = awsHttpBindings(context).crypto("key");
+							const encrypted = await scoped.encrypt({
+								attemptId: "http_encrypt_1234",
+								data: plaintext,
+							});
+							if (encrypted.status !== "completed")
+								return new Response(null, { status: 500 });
+							const decrypted = await scoped.decrypt({
+								attemptId: "http_decrypt_1234",
+								data: encrypted.data,
+							});
+							if (decrypted.status !== "completed")
+								return new Response(null, { status: 500 });
+							return Response.json({ data: Array.from(decrypted.data) });
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(key),
+				};
+			});
+			const source = defineAwsHttpSource({
+				bindle: withAwsKmsCryptography(application, { key: true }),
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: first.keyArn },
+				resolveStores: () => ({ key: cryptography }),
+				verifyBinding: (claim) =>
+					claim.kind === "crypto" &&
+					claim.resourceName === "key" &&
+					claim.grant.keyId === first.keyId,
+			});
+			const appResponse = await source.fetch(new Request("https://app.test"));
+			expect(appResponse.status).toBe(200);
+			expect(await appResponse.json()).toEqual({ data: Array.from(plaintext) });
+			const encrypted = await Effect.runPromise(
+				KMS.encrypt({ KeyId: first.keyArn, Plaintext: plaintext }).pipe(
+					AwsRetry.none,
+					Effect.provide(layer),
+				) as Effect.Effect<KMS.EncryptResponse, unknown, never>,
+			);
+			if (!encrypted.CiphertextBlob) throw Error("ciphertext missing");
+			const decrypted = await Effect.runPromise(
+				KMS.decrypt({
+					KeyId: first.keyArn,
+					CiphertextBlob: encrypted.CiphertextBlob,
+				}).pipe(AwsRetry.none, Effect.provide(layer)) as Effect.Effect<
+					KMS.DecryptResponse,
+					unknown,
+					never
+				>,
+			);
+			const result = Redacted.isRedacted(decrypted.Plaintext)
+				? Redacted.value(decrypted.Plaintext)
+				: decrypted.Plaintext;
+			expect(result).toEqual(plaintext);
+		},
+		30_000,
+	);
 	official(
 		"reconciles the mapped SNS topic through the official AWS Emulator",
 		async () => {
@@ -450,13 +973,134 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					connect: { ca, servername: "localhost" },
 				}),
 			);
-			const { topic } = await mappedResources();
+			const { topic, alerts } = await mappedResources(
+				false,
+				false,
+				false,
+				true,
+			);
 			const first = await reconcileTopic(topic, layer);
 			const second = await reconcileTopic(topic, layer);
+			const notification = await reconcileTopic(alerts, layer);
 			expect(first.topicArn).toBe(
 				`arn:aws:sns:us-east-1:000000000000:${first.topicName}`,
 			);
 			expect(second.topicArn).toBe(first.topicArn);
+			expect(notification.topicArn).toBe(
+				`arn:aws:sns:us-east-1:000000000000:${notification.topicName}`,
+			);
+			expect(notification.topicArn).not.toBe(first.topicArn);
+			const queueName = `notification-${randomUUID()}`;
+			const target = await Effect.runPromise(
+				SQS.createQueue({
+					QueueName: queueName,
+					Attributes: {
+						Policy: JSON.stringify({
+							Version: "2012-10-17",
+							Statement: [
+								{
+									Effect: "Allow",
+									Principal: { Service: "sns.amazonaws.com" },
+									Action: "sqs:SendMessage",
+									Resource: `arn:aws:sqs:us-east-1:000000000000:${queueName}`,
+									Condition: {
+										ArnEquals: { "aws:SourceArn": notification.topicArn },
+									},
+								},
+							],
+						}),
+					},
+				}).pipe(Effect.provide(layer)) as Effect.Effect<
+					{ QueueUrl?: string },
+					unknown,
+					never
+				>,
+			);
+			if (!target.QueueUrl) throw Error("subscriber queue URL unavailable");
+			const subscription = await Effect.runPromise(
+				SNS.subscribe({
+					TopicArn: notification.topicArn,
+					Protocol: "sqs",
+					Endpoint: `arn:aws:sqs:us-east-1:000000000000:${queueName}`,
+				}).pipe(Effect.provide(layer)) as Effect.Effect<
+					{ SubscriptionArn?: string },
+					unknown,
+					never
+				>,
+			);
+			if (!subscription.SubscriptionArn)
+				throw Error("subscriber ARN unavailable");
+			const epoch = `sha256:${"a".repeat(64)}`;
+			const publisher = createAwsNotificationPublisher({
+				grant: {
+					topicName: notification.topicName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: epoch,
+					grantEpoch: epoch,
+				},
+				verify: () => true,
+				layer,
+			});
+			const body = `notification 🌎 ${randomUUID()}`;
+			const definition = bindle("shop", (b) => {
+				const alerts = b.notify().allow("send");
+				return {
+					alerts,
+					web: b
+						.web(
+							(context) => async () =>
+								Response.json(
+									await awsHttpBindings(context)
+										.notify("alerts")
+										.send({ attemptId: "abcdefghijklmnop", body }),
+								),
+						)
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(alerts),
+				};
+			});
+			const app = defineAwsHttpSource({
+				bindle: withAwsSnsNotification(definition, { alerts: true }),
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: notification.topicArn },
+				resolveStores: () => ({ alerts: publisher }),
+				verifyBinding: (claim) =>
+					claim.kind === "notify" &&
+					claim.grant.topicName === notification.topicName,
+			});
+			const sent = await (
+				await app.fetch(new Request("https://app.test"))
+			).json();
+			expect(sent.status).toBe("accepted");
+			const received = await Effect.runPromise(
+				SQS.receiveMessage({
+					QueueUrl: target.QueueUrl,
+					WaitTimeSeconds: 5,
+					MaxNumberOfMessages: 10,
+				}).pipe(Effect.provide(layer)) as Effect.Effect<
+					{ Messages?: { Body?: string }[] },
+					unknown,
+					never
+				>,
+			);
+			expect(
+				received.Messages?.some(
+					(message) =>
+						message.Body && JSON.parse(message.Body).Message === body,
+				),
+			).toBe(true);
+			await Effect.runPromise(
+				SNS.unsubscribe({ SubscriptionArn: subscription.SubscriptionArn }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<unknown, unknown, never>,
+			);
+			await Effect.runPromise(
+				SQS.deleteQueue({ QueueUrl: target.QueueUrl }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<unknown, unknown, never>,
+			);
 		},
 	);
 	official(
@@ -510,9 +1154,536 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(await store.exists("user:1")).toBe(true);
 			await store.delete("user:1");
 			expect(await store.exists("user:1")).toBe(false);
+
+			const atomicOptions = {
+				grant: {
+					tableName: result.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set"] as const,
+				},
+				verify: () => authorized,
+				layer,
+			};
+			await store.delete("queue-state");
+			const atomic = createAwsQueueAtomicStore(atomicOptions);
+			expect(await atomic.load()).toEqual({ status: "missing" });
+			expect(await atomic.compareAndSwap(0, new Uint8Array([1]))).toEqual({
+				status: "committed",
+			});
+			expect(await atomic.compareAndSwap(0, new Uint8Array([9]))).toEqual({
+				status: "unknown",
+			});
+			const reopened = createAwsQueueAtomicStore(atomicOptions);
+			expect(await reopened.load()).toEqual({
+				status: "available",
+				revision: 1,
+				bytes: new Uint8Array([1]),
+			});
+			const results = await Promise.all([
+				atomic.compareAndSwap(1, new Uint8Array([2])),
+				reopened.compareAndSwap(1, new Uint8Array([3])),
+			]);
+			expect(
+				results.filter((value) => value.status === "committed"),
+			).toHaveLength(1);
+			expect(
+				results.filter((value) => value.status === "unknown"),
+			).toHaveLength(1);
+			const final = await reopened.load();
+			expect(final.status).toBe("available");
+			if (final.status !== "available")
+				throw new Error("atomic state unavailable");
+			expect(final.revision).toBe(2);
+			expect([2, 3]).toContain(final.bytes[0]);
+			authorized = false;
+			expect(await atomic.load()).toEqual({ status: "unavailable" });
+			expect(await atomic.compareAndSwap(2, new Uint8Array([4]))).toEqual({
+				status: "unknown",
+			});
+			authorized = true;
+			await store.delete("queue-state");
+			let clock = 1000;
+			let loseResponse = true;
+			const lossy = {
+				load: atomic.load,
+				async compareAndSwap(revision: number, bytes: Uint8Array) {
+					const written = await atomic.compareAndSwap(revision, bytes);
+					if (loseResponse && written.status === "committed") {
+						loseResponse = false;
+						return { status: "unknown" as const };
+					}
+					return written;
+				},
+			};
+			const bounds = {
+				nameBytes: 32,
+				payloadBytes: 64,
+				attributeCount: 2,
+				attributeBytes: 32,
+				batchSize: 2,
+				delayMs: 1000,
+				leaseMs: 100,
+				operationWindowMs: 10000,
+				deliveryAttempts: 2,
+				retainedMessages: 4,
+				retainedReceipts: 20,
+			};
+			const hostOptions = {
+				limits: bounds,
+				maxInFlight: 2,
+				timeoutMs: 5000,
+				now: () => clock,
+				authorize: () => true,
+			};
+			const firstQueue = createAtomicDurableQueue({
+				store: lossy,
+				limits: bounds,
+				now: () => clock,
+			});
+			const firstHost = createDurableQueueWitHost(firstQueue, hostOptions);
+			const operation = (n: number) => ({
+				id: `v1.10000.abcdefghijklmn${String(n).padStart(2, "0")}`,
+				expiresAtMs: 10000n,
+			});
+			const enqueue = {
+				operation: operation(1),
+				message: {
+					idempotencyKey: "job",
+					body: new Uint8Array([0, 255, 7]),
+					attributes: [{ key: "kind", value: "job" }],
+				},
+			};
+			expect(await firstHost.enqueue(enqueue)).toMatchObject({
+				tag: "unknown",
+			});
+			const reopenedQueue = createAtomicDurableQueue({
+				store: atomic,
+				limits: bounds,
+				now: () => clock,
+			});
+			const reopenedHost = createDurableQueueWitHost(
+				reopenedQueue,
+				hostOptions,
+			);
+			expect(await reopenedHost.enqueue(enqueue)).toEqual({
+				tag: "committed",
+				val: { messageId: "m1", idempotencyKey: "job" },
+			});
+			const delivery = await reopenedHost.dequeue({
+				operation: operation(2),
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			});
+			expect(delivery).toMatchObject({
+				tag: "committed",
+				val: [
+					{ messageId: "m1", leaseId: "l1", body: new Uint8Array([0, 255, 7]) },
+				],
+			});
+			clock = 1010;
+			expect(
+				await reopenedHost.dequeue({
+					operation: operation(3),
+					maxMessages: 1,
+					visibilityTimeoutMs: 10n,
+				}),
+			).toMatchObject({
+				tag: "committed",
+				val: [{ messageId: "m1", leaseId: "l2" }],
+			});
+			expect(
+				await reopenedHost.complete({
+					operation: operation(4),
+					messageId: "m1",
+					leaseId: "l1",
+				}),
+			).toEqual({ tag: "rejected", val: "lease-lost" });
+			expect(
+				await reopenedHost.complete({
+					operation: operation(5),
+					messageId: "m1",
+					leaseId: "l2",
+				}),
+			).toEqual({ tag: "committed", val: { messageId: "m1", leaseId: "l2" } });
 		},
 		30_000,
 	);
+	official(
+		"maps and routes a durable queue through an Alchemy table in the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table: mapped } = await mappedDurableQueue();
+			const table = await reconcileTable(mapped, layer);
+			expect(table.partitionKey).toBe("pk");
+			const grant = {
+				tableName: table.tableName,
+				accountId: "000000000000",
+				partition: "aws",
+				region: "us-east-1",
+				resourceEpoch: `sha256:${"a".repeat(64)}`,
+				grantEpoch: `sha256:${"b".repeat(64)}`,
+				allow: ["get", "set", "delete"] as const,
+			};
+			const options = { grant, verify: () => true, layer };
+			await createAwsDynamoKvStore(options).delete("queue-state");
+			const atomic = createAwsQueueAtomicStore(options);
+			const bounds = {
+				nameBytes: 32,
+				payloadBytes: 64,
+				attributeCount: 2,
+				attributeBytes: 32,
+				batchSize: 2,
+				delayMs: 1000,
+				leaseMs: 100,
+				operationWindowMs: 10000,
+				deliveryAttempts: 2,
+				retainedMessages: 4,
+				retainedReceipts: 20,
+			};
+			let clock = 1000;
+			const now = () => clock;
+			let loseResponse = true;
+			const lossy = {
+				load: atomic.load,
+				async compareAndSwap(revision: number, bytes: Uint8Array) {
+					const result = await atomic.compareAndSwap(revision, bytes);
+					if (loseResponse && result.status === "committed") {
+						loseResponse = false;
+						return { status: "unknown" as const };
+					}
+					return result;
+				},
+			};
+			const hostOptions = {
+				limits: bounds,
+				maxInFlight: 2,
+				timeoutMs: 5000,
+				now,
+				authorize: () => true,
+			};
+			const firstQueue = createAtomicDurableQueue({
+				store: lossy,
+				limits: bounds,
+				now,
+			});
+			const first = createDurableQueueWitHost(firstQueue, hostOptions);
+			const operation = (n: number) => ({
+				id: `v1.10000.abcdefghijklmn${String(n).padStart(2, "0")}`,
+				expiresAtMs: 10000n,
+			});
+			const request = {
+				operation: operation(1),
+				message: {
+					idempotencyKey: "job",
+					body: new Uint8Array([1, 2]),
+					attributes: [],
+				},
+			};
+			expect(await first.enqueue(request)).toMatchObject({ tag: "unknown" });
+			loseResponse = true;
+			expect(await firstQueue.compact()).toEqual({ status: "unknown" });
+			const reopenedQueue = createAtomicDurableQueue({
+				store: atomic,
+				limits: bounds,
+				now,
+			});
+			const reopened = createDurableQueueWitHost(reopenedQueue, hostOptions);
+			expect(await reopened.enqueue(request)).toEqual({
+				tag: "committed",
+				val: { messageId: "m1", idempotencyKey: "job" },
+			});
+			expect(
+				await reopened.dequeue({
+					operation: operation(2),
+					maxMessages: 1,
+					visibilityTimeoutMs: 10n,
+				}),
+			).toMatchObject({
+				tag: "committed",
+				val: [{ messageId: "m1", leaseId: "l1", body: new Uint8Array([1, 2]) }],
+			});
+			clock = 1005;
+			expect(await reopenedQueue.compact()).toEqual({
+				status: "compacted",
+				prunedReceipts: 0,
+			});
+			clock = 1010;
+			expect(
+				await reopened.dequeue({
+					operation: operation(3),
+					maxMessages: 1,
+					visibilityTimeoutMs: 10n,
+				}),
+			).toMatchObject({
+				tag: "committed",
+				val: [{ messageId: "m1", leaseId: "l2" }],
+			});
+			expect(
+				await reopened.complete({
+					operation: operation(4),
+					messageId: "m1",
+					leaseId: "l1",
+				}),
+			).toEqual({ tag: "rejected", val: "lease-lost" });
+			expect(
+				await reopened.complete({
+					operation: operation(5),
+					messageId: "m1",
+					leaseId: "l2",
+				}),
+			).toMatchObject({ tag: "committed" });
+
+			let retained:
+				| import("@hobo/runtime/atomic-durable-queue").DurableQueue
+				| undefined;
+			let authorized = true;
+			const appDefinition = bindle("queue-app", (b) => {
+				const jobs = b.queue().allow("enqueue");
+				return {
+					jobs,
+					web: b
+						.web((context) => async () => {
+							retained = awsHttpBindings(context).queue("jobs");
+							const result = await retained.enqueue({
+								operation: {
+									id: "v1.10000.abcdefghijklmn06",
+									expiresAtMs: 10000,
+								},
+								message: {
+									idempotencyKey: "app-job",
+									body: new Uint8Array([3]),
+									attributes: [],
+								},
+							});
+							return Response.json(result);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(jobs),
+				};
+			});
+			const selected = withAwsDynamoDurableQueue(appDefinition, { jobs: true });
+			const environmentValues = { HOBO_RESOURCE_0: String(table.tableArn) };
+			const source = defineAwsHttpSource({
+				bindle: selected,
+				applicationName: "web",
+				environment: environmentValues,
+				resolveStores: () => ({ jobs: reopenedQueue }),
+				verifyBinding: (claim) =>
+					authorized &&
+					claim.kind === "queue" &&
+					claim.grant.tableName === table.tableName,
+			});
+			const appResponse = await source.fetch(new Request("https://app.test"));
+			expect(appResponse.status).toBe(200);
+			expect(await appResponse.json()).toMatchObject({
+				status: "committed",
+				value: { idempotencyKey: "app-job" },
+			});
+			expect(retained).toBeDefined();
+			expect(retained).not.toHaveProperty("confirmExhaustedExport");
+			expect(retained).not.toHaveProperty("inspectExhausted");
+			expect(retained).not.toHaveProperty("redriveExhausted");
+			expect(retained).not.toHaveProperty("reclaimCompleted");
+			expect(
+				await retained?.enqueue({
+					operation: { id: "v1.10000.abcdefghijklmn07", expiresAtMs: 10000 },
+					message: {
+						idempotencyKey: "late",
+						body: new Uint8Array([4]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "unknown" });
+			environmentValues.HOBO_RESOURCE_0 = "wrong-table";
+			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
+				503,
+			);
+			environmentValues.HOBO_RESOURCE_0 = table.tableArn;
+			authorized = false;
+			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
+				503,
+			);
+			clock = 10000;
+			expect(await reopenedQueue.reclaimCompleted()).toMatchObject({
+				status: "reclaimed",
+				reclaimedMessages: 1,
+			});
+			const afterReclamation = createAtomicDurableQueue({
+				store: atomic,
+				limits: bounds,
+				now,
+			});
+			expect(
+				await afterReclamation.enqueue({
+					operation: { id: "v1.20000.abcdefghijklmn08", expiresAtMs: 20000 },
+					message: {
+						idempotencyKey: "job",
+						body: new Uint8Array([1, 2]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "committed", value: { messageId: "m3" } });
+			const appDelivery = {
+				operation: { id: "v1.20000.abcdefghijklmn09", expiresAtMs: 20000 },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10,
+			};
+			expect(await afterReclamation.dequeue(appDelivery)).toMatchObject({
+				status: "committed",
+				value: [{ messageId: "m2", deliveryAttempt: 1 }],
+			});
+			clock = 10010;
+			expect(
+				await afterReclamation.dequeue({
+					...appDelivery,
+					operation: { id: "v1.20000.abcdefghijklmn10", expiresAtMs: 20000 },
+				}),
+			).toMatchObject({
+				status: "committed",
+				value: [{ messageId: "m2", deliveryAttempt: 2 }],
+			});
+			clock = 20000;
+			const inspection = await afterReclamation.inspectExhausted();
+			expect(inspection).toMatchObject({
+				status: "available",
+				messages: [{ messageId: "m2", body: new Uint8Array([3]) }],
+			});
+			if (inspection.status !== "available")
+				throw Error("inspection unavailable");
+			expect(
+				await afterReclamation.inspectExhausted({
+					afterMessageId: "m1",
+					revision: inspection.revision,
+					observedAtMs: inspection.observedAtMs,
+				}),
+			).toMatchObject({
+				status: "available",
+				messages: [{ messageId: "m2" }],
+				nextPage: null,
+			});
+			const redrive = {
+				operation: { id: "v1.30000.abcdefghijklmn11", expiresAtMs: 30000 },
+				messageId: "m2",
+			};
+			expect(await afterReclamation.redriveExhausted(redrive)).toMatchObject({
+				status: "committed",
+				value: { messageId: "m2" },
+			});
+			const afterRedrive = createAtomicDurableQueue({
+				store: atomic,
+				limits: bounds,
+				now,
+			});
+			expect(await afterRedrive.redriveExhausted(redrive)).toMatchObject({
+				status: "committed",
+				value: { messageId: "m2" },
+			});
+			expect(
+				await afterRedrive.dequeue({
+					...appDelivery,
+					operation: { id: "v1.30000.abcdefghijklmn12", expiresAtMs: 30000 },
+				}),
+			).toMatchObject({
+				status: "committed",
+				value: [{ messageId: "m2", deliveryAttempt: 1 }],
+			});
+			clock = 20010;
+			expect(
+				await afterRedrive.dequeue({
+					...appDelivery,
+					operation: { id: "v1.30000.abcdefghijklmn13", expiresAtMs: 30000 },
+				}),
+			).toMatchObject({
+				status: "committed",
+				value: [{ messageId: "m2", deliveryAttempt: 2 }],
+			});
+			clock = 30000;
+			const inspected = await afterRedrive.inspectExhausted();
+			if (inspected.status !== "available" || !inspected.messages[0])
+				throw Error("missing exhausted message");
+			const sqsLayer = Layer.mergeAll(
+				environment(endpoint.origin, "queue"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const target = await precreateQueue(
+				(
+					await mappedResources(
+						false,
+						false,
+						false,
+						false,
+						`jobs${randomUUID().replaceAll("-", "")}`,
+					)
+				).queue,
+				sqsLayer,
+			);
+			const exportedBody = `dead-letter:${randomUUID()}:${inspected.messages[0].messageId}`;
+			const sent = await Effect.runPromise(
+				SQS.sendMessage({
+					QueueUrl: target.queueUrl,
+					MessageBody: exportedBody,
+				}).pipe(Effect.provide(sqsLayer)) as Effect.Effect<
+					{ MessageId?: string },
+					unknown,
+					never
+				>,
+			);
+			if (!sent.MessageId) throw Error("destination receipt unavailable");
+			const received = await Effect.runPromise(
+				SQS.receiveMessage({
+					QueueUrl: target.queueUrl,
+					MaxNumberOfMessages: 10,
+				}).pipe(Effect.provide(sqsLayer)) as Effect.Effect<
+					{ Messages?: { Body?: string }[] },
+					unknown,
+					never
+				>,
+			);
+			expect(
+				received.Messages?.some((message) => message.Body === exportedBody),
+			).toBe(true);
+			const confirmation = {
+				operation: { id: "v1.40000.abcdefghijklmn14", expiresAtMs: 40000 },
+				messageId: inspected.messages[0].messageId,
+				expectedRevision: inspected.revision,
+				exportReceipt: createHash("sha256")
+					.update(sent.MessageId)
+					.digest("hex")
+					.slice(0, 32),
+			};
+			expect(
+				await afterRedrive.confirmExhaustedExport(confirmation),
+			).toMatchObject({ status: "committed", value: { messageId: "m2" } });
+			expect(
+				await afterRedrive.confirmExhaustedExport(confirmation),
+			).toMatchObject({ status: "committed" });
+			expect(await afterRedrive.inspectExhausted()).toMatchObject({
+				status: "available",
+				messages: [],
+			});
+		},
+		30000,
+	);
+
 	official(
 		"binds a HoBo HTTP handler to the mapped DynamoDB and S3 resources",
 		async () => {
@@ -619,7 +1790,73 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const response = await app.fetch(new Request("https://app.test/"));
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual({ value: [1, 2], body: [4, 5] });
+			const source = defineAwsHttpSource({
+				bindle: selected,
+				applicationName: "web",
+				environment: {
+					HOBO_RESOURCE_0: bucket.bucketName,
+					HOBO_RESOURCE_1: table.tableArn,
+				},
+				resolveStores: () => ({ sessions: kv, objects: objectStore }),
+				verifyBinding: () => authorized,
+			});
+			const sourceResponse = await source.fetch(
+				new Request("https://app.test/"),
+			);
+			expect(sourceResponse.status).toBe(200);
+			expect(await sourceResponse.json()).toEqual({
+				value: [1, 2],
+				body: [4, 5],
+			});
+			const server = await startAwsHttpServer(source, "127.0.0.1:0");
+			try {
+				const httpResponse = await fetch(
+					`http://127.0.0.1:${server.address.port}/`,
+				);
+				expect(httpResponse.status).toBe(200);
+				expect(await httpResponse.json()).toEqual({
+					value: [1, 2],
+					body: [4, 5],
+				});
+			} finally {
+				await server.close();
+			}
+			const uiDefinition = bindle("shop", (b) => {
+				const sessions = b.kv().allow("get");
+				const objects = b.bucket().allow("read");
+				return {
+					sessions,
+					objects,
+					panel: b
+						.ui(handler)
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(sessions, objects),
+				};
+			});
+			const uiSelected = withAwsS3(
+				withAwsDynamoKv(uiDefinition, { sessions: true }),
+				{ objects: true },
+			);
+			const ui = defineAwsHttpSource({
+				bindle: uiSelected,
+				applicationName: "panel",
+				environment: {
+					HOBO_RESOURCE_0: bucket.bucketName,
+					HOBO_RESOURCE_1: table.tableArn,
+				},
+				resolveStores: () => ({ sessions: kv, objects: objectStore }),
+				verifyBinding: () => authorized,
+			});
+			const uiResponse = await ui.fetch(new Request("https://app.test/"));
+			expect(uiResponse.status).toBe(200);
+			expect(await uiResponse.json()).toEqual({ value: [1, 2], body: [4, 5] });
 			authorized = false;
+			expect((await ui.fetch(new Request("https://app.test/"))).status).toBe(
+				503,
+			);
+			expect(
+				(await source.fetch(new Request("https://app.test/"))).status,
+			).toBe(503);
 			expect((await app.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
 			);

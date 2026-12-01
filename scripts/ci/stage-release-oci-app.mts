@@ -6,7 +6,9 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -181,6 +183,36 @@ export function moveExtractedPackageDir(
 	}
 }
 
+export function deployedWorkspacePackageDirs(
+	appDir: string,
+	workspaceName: string,
+): readonly string[] {
+	const dirs = new Set<string>();
+	const direct = nodeModulesPathForPackageName(appDir, workspaceName);
+	if (existsSync(direct)) dirs.add(realpathSync(direct));
+	const virtualStore = join(appDir, "node_modules", ".pnpm");
+	if (!existsSync(virtualStore)) return [...dirs];
+	const entryPrefix = `${workspaceName.replace("/", "+")}@`;
+	for (const entry of readdirSync(virtualStore).sort()) {
+		if (!entry.startsWith(entryPrefix)) continue;
+		const candidate = join(
+			virtualStore,
+			entry,
+			"node_modules",
+			...workspaceName.split("/"),
+		);
+		if (existsSync(candidate)) dirs.add(realpathSync(candidate));
+	}
+	return [...dirs];
+}
+
+function linkPackageAlias(appDir: string, name: string, target: string): void {
+	const alias = nodeModulesPathForPackageName(appDir, name);
+	mkdirSync(dirname(alias), { recursive: true });
+	rmSync(alias, { recursive: true, force: true });
+	symlinkSync(relative(dirname(alias), target), alias, "dir");
+}
+
 export function sdkOverlayExtractRoot(appDir: string): string {
 	return mkdtempSync(join(appDir, ".sdk-overlay-"));
 }
@@ -207,19 +239,25 @@ export function installSdkTarballsIntoApp(
 			const raw: unknown = JSON.parse(
 				readFileSync(join(pkgDir, "package.json"), "utf8"),
 			);
-			// SAFETY: npm pack always includes `name` in package/package.json.
 			const manifest = raw as TarballManifest;
 			if (!manifest.name || manifest.name !== entry.public) {
 				throw new Error(
 					`SDK tarball name does not match artifact manifest: ${tarball}`,
 				);
 			}
-			const target = nodeModulesPathForPackageName(appDir, manifest.name);
-			moveExtractedPackageDir(pkgDir, target);
-			const alias = nodeModulesPathForPackageName(appDir, entry.workspace);
-			mkdirSync(dirname(alias), { recursive: true });
-			rmSync(alias, { recursive: true, force: true });
-			symlinkSync(relative(dirname(alias), target), alias, "dir");
+			const deployed = deployedWorkspacePackageDirs(appDir, entry.workspace);
+			const [primary, ...variants] =
+				deployed.length > 0
+					? deployed
+					: [nodeModulesPathForPackageName(appDir, manifest.name)];
+			if (!primary) throw new Error(`no SDK overlay target for ${tarball}`);
+			for (const variant of variants) {
+				rmSync(variant, { recursive: true, force: true });
+				cpSync(pkgDir, variant, { recursive: true });
+			}
+			moveExtractedPackageDir(pkgDir, primary);
+			if (deployed.length > 0) linkPackageAlias(appDir, manifest.name, primary);
+			linkPackageAlias(appDir, entry.workspace, primary);
 		}
 	} finally {
 		rmSync(extractRoot, { recursive: true, force: true });

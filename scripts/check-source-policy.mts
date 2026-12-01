@@ -65,9 +65,19 @@ const AST_GREP = join(
 const GENERATED_OR_VENDOR =
 	/^(?:external\/|tools\/oxlint\/anti-slop\/|packages\/(?:hobo|runtimes\/runtime-wasm)\/wit\/wasi-http\/|packages\/wit\/src\/generated\/.*\.d\.ts$)|(?:^|\/)(?:_generated|_generated-assets|dist|node_modules|vendor)\/|(?:^|\/)wit\/deps\//u;
 const DIRECTIVE =
-	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment|generated)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|yamllint|yaml-language-server|actionlint|zizmor|renovate)\b|(?:pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:|public-contract:|SAFETY\s*:))/iu;
+	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment|generated)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|yamllint|yaml-language-server|actionlint|zizmor|renovate)\b|(?:pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:))/iu;
 const VITE_DIRECTIVE = /^\/\*\s*@vite-ignore\s*\*\/$/u;
 const DEFERRED = /\b(?:TODO|FIXME|HACK|XXX|TBD)\b/iu;
+const TYPESCRIPT_MARKER =
+	/^(?:\/\/|\/\*+)\s*@ts-(?:check|nocheck|ignore|expect-error)\b/iu;
+const BARE_TYPESCRIPT_MARKER =
+	/^(?:\/\/|\/\*+)\s*@ts-(?:check|nocheck|ignore|expect-error)\s*(?:\*\/)?\s*$/iu;
+const ARCHITECTURE_MARKER =
+	/^(?:\/\/|\/\*+)\s*(?:domain-view|parallel-type-allowed):/iu;
+const BARE_ARCHITECTURE_MARKER =
+	/^(?:\/\/|\/\*+)\s*(?:domain-view|parallel-type-allowed):\s*(?:\*\/)?\s*$/iu;
+const LINT_EXPLANATION =
+	/^(?:\/\/|\/\*+)\s*(?:eslint|oxlint)-(?:disable|enable)(?:-next-line|-line)?\b[^\r\n]*?\s--\s*\S/iu;
 
 function git(args: string[]): string {
 	return execFileSync("git", ["--literal-pathspecs", ...args], {
@@ -158,9 +168,10 @@ function relocationRelink(before: string, after: string): boolean {
 		if (previous[index] === target) continue;
 		if (
 			!target ||
-			!/^https:\/\/(?:linear\.app\/|github\.com\/Hobo-Labs\/HoBo\/blob\/[\da-f]{40}\/)/u.test(
+			(!/^https:\/\/(?:linear\.app\/|github\.com\/Hobo-Labs\/HoBo\/blob\/[\da-f]{40}\/)/u.test(
 				target,
-			)
+			) &&
+				!/^(?:\.{1,2}\/)+(?:[^/#?]+\/)*[^/#?]+\.mdx?(?:#[^ ]*)?$/u.test(target))
 		)
 			return false;
 		changed = true;
@@ -526,6 +537,11 @@ export function commentViolations(
 		if (first === 1 && comment.text.startsWith("#!")) return [];
 		if (
 			!DEFERRED.test(comment.text) &&
+			!LINT_EXPLANATION.test(comment.text) &&
+			(!TYPESCRIPT_MARKER.test(comment.text) ||
+				BARE_TYPESCRIPT_MARKER.test(comment.text)) &&
+			(!ARCHITECTURE_MARKER.test(comment.text) ||
+				BARE_ARCHITECTURE_MARKER.test(comment.text)) &&
 			(DIRECTIVE.test(comment.text) || VITE_DIRECTIVE.test(comment.text))
 		)
 			return [];
@@ -561,17 +577,27 @@ export function documentViolation(
 	)
 		return "planning and design documents are not allowed";
 	if (!/\.mdx?$/iu.test(sourceFile)) return undefined;
-	if (/(?:^|\/)(?:design|designs|plans|roadmaps)\//iu.test(sourceFile))
+	if (
+		/(?:^|\/)(?:design|designs|plans|roadmaps|architecture|architectures|adr|adrs|rfc|rfcs|proposals)\//iu.test(
+			sourceFile,
+		)
+	)
 		return "planning and design documents are not allowed";
 	if (
 		/(?:^|\/)(?:design|roadmap|(?:implementation[-_])?plan)\.mdx?$/iu.test(
 			sourceFile,
 		) ||
-		/(?:^|\/)[^/]+[-_](?:design|roadmap|plan)\.mdx?$/iu.test(sourceFile)
+		/(?:^|\/)[^/]+[-_](?:design|roadmap|plan|architecture|adr|rfc|proposal)\.mdx?$/iu.test(
+			sourceFile,
+		) ||
+		/(?:^|\/)(?:architecture|adr|rfc|proposal)(?:[-_][^/]*)?\.mdx?$/iu.test(
+			sourceFile,
+		)
 	)
 		return "planning and design documents are not allowed";
 	const type = frontmatterType(text);
-	return type && /\b(?:plan|design|roadmap)\b/iu.test(type)
+	return type &&
+		/\b(?:plan|design|roadmap|architecture|rfc|proposal)\b/iu.test(type)
 		? `document type "${type}" is not allowed`
 		: undefined;
 }

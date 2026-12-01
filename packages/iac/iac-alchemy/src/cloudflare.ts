@@ -95,6 +95,7 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 		| "queue"
 		| "secret"
 		| "service"
+		| "ui"
 		| "web",
 		AlchemyPrimitiveMapper<CloudflareBindleEntrypoint, Requirements, Providers>
 	>
@@ -134,7 +135,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		notify:
 			"Email.Send is available for email, but the HoBo notification delivery port is not bound.",
 		guardrail: "No HoBo guardrail evaluation binding is implemented.",
-		ui: "No HoBo UI render and drive binding is implemented.",
+		ui: "HTTP Worker requires an exported bindle module and disabled session replay; UI render and drive operations are not implemented.",
 		experiment:
 			"No HoBo experiment assignment and analysis binding is implemented.",
 		rollout: "No HoBo rollout progression and rollback binding is implemented.",
@@ -145,27 +146,61 @@ export interface CloudflarePrimitiveSupport extends AlchemyPrimitiveSupport {
 	readonly reason: string;
 }
 
-export function describeCloudflarePrimitiveSupport(
+export function describeCloudflarePrimitiveSupport<Requirements>(
 	catalog: readonly {
 		readonly factory: string;
 		readonly allowVerbs: readonly string[];
 	}[],
+	mappers?: Readonly<
+		Record<
+			string,
+			AlchemyPrimitiveMapper<
+				CloudflareBindleEntrypoint,
+				Requirements,
+				Providers
+			>
+		>
+	>,
 ): CloudflarePrimitiveSupport[] {
 	const support = describeAlchemyPrimitiveSupport(
 		catalog,
-		cloudflareBindleMappers({ workerModules: {} }),
+		mappers ?? cloudflareBindleMappers<Requirements>({ workerModules: {} }),
 	);
 	const report: CloudflarePrimitiveSupport[] = [];
 	for (let index = 0; index < support.length; index++) {
 		const row = support[index];
 		if (row === undefined)
 			throw new AlchemyIacError("BINDLE_INVALID", "support row is unavailable");
-		const result = {
-			...row,
-			reason: reportHasOwn(CLOUD_FLARE_LIMITATIONS, row.kind)
-				? (CLOUD_FLARE_LIMITATIONS[row.kind] ?? "No mapping is implemented.")
-				: "No mapping is implemented for this primitive.",
-		};
+		let reason = reportHasOwn(CLOUD_FLARE_LIMITATIONS, row.kind)
+			? (CLOUD_FLARE_LIMITATIONS[row.kind] ?? "No mapping is implemented.")
+			: "No mapping is implemented for this primitive.";
+		if (mappers !== undefined && row.status !== "unsupported") {
+			reason = "";
+			for (let index = 0; index < row.unsupportedOperations.length; index++) {
+				const operation = row.unsupportedOperations[index];
+				if (operation === undefined)
+					throw new AlchemyIacError(
+						"BINDLE_INVALID",
+						"operation is unavailable",
+					);
+				if (reason.length > 0) reason += ", ";
+				reason += operation;
+			}
+			if (reason.length > 0) reason = `Unsupported operations: ${reason}.`;
+			for (let index = 0; index < row.limitations.length; index++) {
+				const limitation = row.limitations[index];
+				if (limitation === undefined)
+					throw new AlchemyIacError(
+						"BINDLE_INVALID",
+						"limitation is unavailable",
+					);
+				if (reason.length > 0) reason += " ";
+				reason += limitation;
+			}
+			if (reason.length === 0)
+				reason = "The supplied mapper declares all catalog operations.";
+		}
+		const result = { ...row, reason };
 		const field: PropertyDescriptor = reportCreate(null);
 		field.value = result;
 		field.enumerable = true;
@@ -599,5 +634,11 @@ export function cloudflareBindleMappers<Requirements>(
 		web,
 		api: http,
 		service: http,
+		ui: {
+			...http,
+			limitations: [
+				CLOUD_FLARE_LIMITATIONS.ui ?? "UI operations are unsupported.",
+			],
+		},
 	} satisfies CloudflareBindleMappers<Requirements>;
 }

@@ -128,8 +128,7 @@ and a SQLite journal written before the index existed. The relay's MCP server is
 
 `SqliteCiStore` (`@hobo/ci/sqlite`) is the durable lease store: one file, one
 writer, used by `hobo ci serve` and the box worker. The hosted relay keeps no
-durable state ([ADR-0179](../../docs/design/adr/hosted-relay-stateless.md#adr-0179));
-its store is the [cache store](../ci-gh-actions/README.md#relay-cache-store) in
+durable state; its store is the [cache store](../ci-gh-actions/README.md#relay-cache-store) in
 `@hobo/ci-gh-actions`. The PostgreSQL store (`PostgresCiStore`), its schema and
 migrations were removed in phase 7 of that design. The rules below hold for
 both stores.
@@ -262,7 +261,70 @@ journal for audit.
 Contracts are generated from `data-models/ci.proto`; CUE constraints and valid/invalid
 fixtures are exercised by schema-tools. `parseConfiguration` is the configuration
 boundary. Routing is pure over the account, persisted leases and injected time.
-The relay owns the `ci.*` command/event lifecycle and SQLite projection (see its ADR).
+The relay owns the `ci.*` command/event lifecycle and SQLite projection.
+
+## Allocation and lease semantics
+
+`@hobo/ci` removes offers that fail budget, freshness, capability/readiness or
+concurrency eligibility, then calls the existing Dispatcher. A ranking score
+never authorizes spend. Routing has no network effects: the durable actor commits
+`ci.LeaseReserved` and its outbox projection in one SQLite transaction before any
+external launch.
+
+- **Money** is a finite, nonnegative, safe-integer count of USD microdollars.
+- **Durations and free balances** are runner minutes; provider settlement rounds
+  up to a whole host minute.
+- **Execution class**: homogeneous Linux x64, with one account policy per
+  repository.
+- **Reservations** include startup time and are upper bounds, not an invoice
+  guarantee. Provider rate changes, external usage, discounts and platform fees
+  need entitlement feeds and invoice reconciliation before a billing claim holds.
+
+Protobuf records are authoritative for configuration, job commands, leases, events
+and snapshots, and generated TypeScript is used directly. The GitHub integration
+parses its GitHub JSON subset at the HTTP boundary and converts queued jobs to the
+generated `Job` command before routing. Configuration constructors parse protobuf
+JSON into domain types before the routing decision; callers do not mutate them
+afterwards. Portable pipeline constructors deep-freeze executable fields and
+return a branded parsed type, so a reservation digest cannot diverge from the
+commands later executed.
+
+Portable execution owns sequencing, fail-fast behavior, UTF-8 output bounds,
+artifact integrity and cancellation normalization. A backend session close must
+acknowledge that work stopped. Synchronous and asynchronous allocation failures
+are treated as equally uncertain, and promises that reject while aborting are
+drained. The Node pipeline scheduler filters capability/backend compatibility
+before ranking and reserves through the shared SQLite actor;
+`ci.PipelineStarted` and `ci.BackendRefused` complement the lease events. A lease
+stores a canonical input digest and its final result, which snapshot and
+read-store projections replay. Each side-effecting run gets a new logical
+execution identity, so Dagger caches are not reused across them; a replay keeps
+its original identity and never invokes another provider. Native pipeline IDs are
+distinct from repository-scoped GitHub job keys.
+
+Control-plane policy and setup operations use the generated `ConfigurationState`,
+`ControlRecord`, `AccountState`, `RepositorySetupRequest`, `ReconcileRequest` and
+credential-binding messages. The SQLite actor commits configuration CAS and audit
+events together, and rebuilding projects all three record families. Active
+leases fence identity changes. Usage snapshots are inclusive and count physical
+completion, not delayed reconciliation. Budget routing persists account
+signal-cycle and crossed-state maps in the same policy transaction, so a
+configuration change cannot discard or regress a cycle. Station owns the Broker
+subscription and maps the highest active threshold to eligible offers; financial
+accounting and the reservation ledger stay in CI.
+
+The hosted relay differs from `hobo ci serve` and box workers, which keep the
+SQLite actor and `SqliteCiStore`:
+
+- its in-flight job state lives in a Redis-protocol cache with TTL and
+  compare-and-set, rebuilt from GitHub and Vercel by deterministic lease names
+  when lost; it keeps no event journal, terminal tombstones or partition lock;
+- its configuration is read-only, held in a separate config service written by
+  `hobo ci`, and each lease keeps the configuration revision and identities it
+  was admitted under;
+- its budgets are declared caps checked against provider usage pulled on its tick
+  plus holds of in-flight leases; the Station budget-signal bridge does not reach
+  it, and Broker budget-policy accounts are unsupported there.
 
 Validation: `pnpm --filter @hobo/ci build`, `pnpm --filter @hobo/ci test`,
 `pnpm codegen --filter packages/ci`, and
@@ -547,9 +609,9 @@ const policy = defineCiPolicy({
 });
 ```
 
-Optional fleet overflow stays disabled in [`.hobo/ci.json`](../../.hobo/ci.json) unless committed policy turns it on. Enable `github-hosted` (`ubuntu-24.04`) or `hostinger-arc` (kubernetes scale set, `runsOn: hobo-arc`) only when a full hobo fleet should spill. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+Every provider in [`.hobo/ci.json`](../../.hobo/ci.json) is `enabled: true`, in every environment, and `scripts/test/runner-integrations-enabled.test.ts` fails when one is not or when an enabled direct runner label has no route-job candidate. When the hobo fleet is full, overflow spills to Hostinger ARC (`hostinger-arc`, kubernetes scale set `hobo-arc` in `arc-runners`, `runsOn: hobo-arc`), then GitHub-hosted (`github-hosted`, `ubuntu-24.04`). The route job reaches ARC through a second `runnerRouting.externalPools` entry (`hobo-arc`, prefix `hobo-arc-` for the scale set's runner names, `maxRunners` 4, the scale set's own `maxRunners`). A pool whose label is a policy provider's kubernetes scale set routes as provider `arc` with spend basis `prepaid-host`: the VPS is paid up front, so it needs no wallet observer and never draws metered credit. It gets the same fail-closed slot rules as Agent37: waiting and running jobs both hold a slot, a job that waited past `queue.maxWaitSeconds` refuses the pool, and a recent pickup never admits beyond the free slots. Eligible pools rank by free slots, so work spreads across Agent37 and ARC as each fills. The fleet probe's `hobo-arc picks a job up` job gives route jobs and fleet signoff ARC pickup or refusal evidence. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
 
-The `agent37-runners` provider is enabled with a matching `runnerRouting.externalPools` entry (`hobo-agent37`, prefix `hobo-a37-`, `maxRunners` 8, the provider pool's own `maxBoxes`). A PR batch whose verified fleet claim fails spills to that pool before public hosted compute only when both head and base repositories match the caller and a host-installed observer (`observeAgent37Pool`) reports free capacity. Fork, missing, or malformed pull-request evidence never reaches the observer and uses the verified public fallback instead. The route job's own token cannot read the pool, so an absent or failing observer leaves the batch on that fallback and first emits a structured `hobo-ci-agent37-refusal` warning with the pool label, run ID, run attempt and refusal reason, without provider error text. Provider and external-pool declarations are unobservable to generic signoff selection, so an Actions queue pickup alone cannot stand in for the trusted pool observer. The pure `agent37Capacity` helper turns a committed pool plus an observation into that spill target and refuses off, saturated or malformed ones. The merge-group batch and every trunk event stay off agent37: the merge batch keeps its public-compute path, and trunk runs use the queue rule, which weighs only fleet, local and hosted members.
+The `agent37-runners` provider is enabled with its own `runnerRouting.externalPools` entry (`hobo-agent37`, prefix `hobo-a37-`, `maxRunners` 8, the provider pool's own `maxBoxes`). A PR batch whose verified fleet claim fails spills to the Agent37 pool (the observer is asked about Agent37 pools only, never the ARC pool) before public hosted compute only when both head and base repositories match the caller and a host-installed observer (`observeAgent37Pool`) reports free capacity. Fork, missing, or malformed pull-request evidence never reaches the observer and uses the verified public fallback instead. The route job's own token cannot read the pool, so an absent or failing observer leaves the batch on that fallback and first emits a structured `hobo-ci-agent37-refusal` warning with the pool label, run ID, run attempt and refusal reason, without provider error text. Provider and external-pool declarations are unobservable to generic signoff selection, so an Actions queue pickup alone cannot stand in for the trusted pool observer. The pure `agent37Capacity` helper turns a committed pool plus an observation into that spill target and refuses off, saturated or malformed ones. The merge-group batch and every trunk event stay off agent37: the merge batch keeps its public-compute path, and trunk runs use the queue rule, which weighs only fleet, local and hosted members.
 
 Agent37 pools support `default`, `vm` and `performance` boxes; documented shapes are 2 vCPU/4 GB, 4/8, 4/16 and 4/32, plus 8/64 for VM and performance boxes. Disk is 1–1024 whole GB. Non-US regions require `vm` or `performance`. Templates require a positive numeric `@revision`, idle TTL is 60–3600 seconds, and concurrent memory above 32 GB requires `allowAboveFreeTier: true`. Network allowlists contain 1–100 unique lowercase DNS hostnames or leading-label wildcards; IP addresses, wildcard bases with fewer than three DNS labels, and registry-style wildcards such as `*.k12.ak.us` are rejected, while specific service wildcards such as `*.actions.githubusercontent.com` remain valid. Monthly USD-microdollar budgets and create-per-hour limits are required. Agent37 offers use the `gh-actions` backend and the injected `agent37-vm-4vcpu` financial model. Zod, CUE, protobuf round-trips and runtime parsers share valid/invalid fixtures for these rules. The declaration is configuration only: it does not provision boxes or capture credentials.
 

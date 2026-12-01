@@ -7,7 +7,7 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository (seed bundle under [`contrib/hobo-dotfiles-seed/`](../../contrib/hobo-dotfiles-seed/) until the org repo is published). Cloud agents and devcontainers call [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh), which installs mise, applies dotfiles, and runs `mise install`.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh), which installs mise, applies dotfiles, and runs `mise install`.
 
 ## Why mise
 
@@ -17,7 +17,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 
 | Section | HoBo usage |
 | --- | --- |
-| `[tools]` | `node@24`, `pnpm@10.33.4` (matches `package.json#packageManager`), `cue@0.14.0` (schema lane), `shellcheck@0.10.0` (shell lint via `mise exec`), `turbo@2.11.10` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.56.0` (release OCI CycloneDX SBOM generation for artifact attestations), `python@3.12` (state-machine verification's pinned Z3 interpreter), `nats-server@2.15.3` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in [`release/mise.toml`](../release/mise.toml) only (not the CI runner image). |
+| `[tools]` | `node@24`, `pnpm@10.33.4` (matches `package.json#packageManager`), `cue@0.14.0` (schema lane), `shellcheck@0.10.0` (shell lint via `mise exec`), `turbo@2.11.10` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.56.0` (release OCI CycloneDX SBOM generation for artifact attestations), `python@3.12` (state-machine verification's pinned Z3 interpreter), `nats-server@2.15.3` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in `release/mise.toml` only (not the CI runner image). |
 | `[env]` | Optional project env vars (keep secrets out; use `mise env` + `.env` locally). |
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
@@ -31,9 +31,10 @@ Commit **both** `mise.toml` and `mise.lock`. CI and agents run `mise install` (n
 - **Reproducibility** — same bytes on Linux/macOS/Windows CI and devcontainers.
 - **Reviewability** — version bumps show up as lockfile diffs alongside `mise.toml`.
 - **Flaky networks** — installing mise itself (`scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight) retries the whole install up to `MISE_INSTALL_ATTEMPTS` times (default 4) with doubling back-off from `MISE_INSTALL_RETRY_DELAY` seconds (default 2). The mise installer downloads the release and its checksum without retries of its own, so one reset connection used to fail a CI job.
-- **Flaky lockfile probes** — `mise install` sends a HEAD request to each lockfile URL before downloading, and GitHub release hosts sometimes answer it with a non-2xx status while the download itself succeeds (failing `cue` or `nats-server`). `mise_install_tools_with_retry` in `scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight, retries the tool install up to `MISE_TOOLS_INSTALL_ATTEMPTS` times (default 3) with doubling back-off from `MISE_TOOLS_INSTALL_RETRY_DELAY` seconds (default 5); tools that already installed are kept.
+- **Flaky lockfile probes** — `mise install` sends a HEAD request to each lockfile URL before downloading, and GitHub release hosts sometimes answer it with a non-2xx status while the download itself succeeds (failing `cue` or `nats-server`). `mise_install_tools_with_retry` in `scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight, retries the tool install up to `MISE_TOOLS_INSTALL_ATTEMPTS` times (default 3) with doubling back-off from `MISE_TOOLS_INSTALL_RETRY_DELAY` seconds (default 5); tools that already installed are kept. Fleet and Agent37 runners install missing tools through `syncMissingMiseTools` in `scripts/lib/ci-runner-contract.mts`, which retries `mise install --locked` up to `MISE_TOOL_INSTALL_ATTEMPTS` (3) times.
 - **Offline / airgap** — after one online `mise install`, tools live under `~/.local/share/mise` (or `MISE_DATA_DIR`). With no network, mise uses the cache; pre-seed the cache or vendor tarballs for fully offline lanes. Lockfile URLs are still required for cold installs.
 - **Regenerate** — after editing `[tools]`, run `mise lock` and commit.
+- **Self-hosted job tools** — the self-hosted job-tool step in `.github/actions/ci-runner-preflight/action.yml` also retries `mise install --locked` three times and authenticates release downloads with the job's own token, because an unauthenticated release download can return a body whose checksum does not match the lockfile.
 
 ## Backends (how tools resolve)
 
@@ -89,8 +90,6 @@ Use the SHA-pinned action (update the pin when bumping):
 ```
 
 Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions/setup-node`, `actions/setup-python`, `corepack enable`, and `cue-lang/setup-cue` when those tools are in `mise.toml`. State-machine verification resolves its pinned `python3` with `mise which python`; `ci-runner-preflight` fails closed if the lock or version drifts.
-
-HoBo’s full fabric workflow (`.github/workflows-disabled/hobo-ci.yml` and the restored `hobo` runner variant) follows this pattern. Runner availability may be blocked independently (see PR #1631).
 
 ## Devcontainer
 

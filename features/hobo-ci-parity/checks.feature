@@ -1,4 +1,4 @@
-Feature: Runner-less check parity with RelayRunner
+Feature: HoBo CI runner-less checks
   A relay job made only of HoBo check steps is completed by the relay with
   no runner. One scenario per gauntlet case; the case catalog is cases.json
   beside this file. A scenario tagged @pending waits for the work package

@@ -1,10 +1,16 @@
 # @hobo/pricing
 
+SDK releases stage this package as `@hobo-labs/pricing`.
+
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
-commercial terms only; customer billing, payments, tax, and invoices are out of
-scope. The normative design is
-[`docs/design/provider-pricing-commercial-terms.md`](../../docs/design/provider-pricing-commercial-terms.md)
-and ADR-0176 records the package boundary.
+commercial terms only.
+
+## Scope
+
+- In scope: offline provider-price rating for routing. External provider quotes
+  are persisted evidence. No live provider calls in a decision or replay.
+- Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
+- Not modeled: HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
 ## Pricing availability and developer-supplied models
 
@@ -454,6 +460,6 @@ integrations must consume commands, append events to an event store, and build
 materialized-view projections and snapshots in a read store outside this pure
 rating path.
 
-Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/pricing` at the exact semantic version in the tag. The workspace manifest remains private; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
+Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
 
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.

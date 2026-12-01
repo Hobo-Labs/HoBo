@@ -1,6 +1,3 @@
-// Typed parse failure shared by every SDK factory. Declarations follow parse,
-// don't validate: invalid authoring input never yields a declaration object —
-// the factory throws before anything is frozen or returned.
 export class SdkDeclarationError extends TypeError {
 	readonly declaration: string;
 	readonly path: string;
@@ -13,12 +10,22 @@ export class SdkDeclarationError extends TypeError {
 	}
 }
 
-export function requireNonEmptyString(
+const tagOf = Object.prototype.toString;
+
+function isString<T>(value: T): value is T & string {
+	return tagOf.call(value) === "[object String]";
+}
+
+function isObjectRecord<T>(value: T): value is T & object {
+	return Object(value) === value && !(value instanceof Function);
+}
+
+export function requireNonEmptyString<T>(
 	declaration: string,
 	path: string,
-	value: unknown,
-): string {
-	if (typeof value !== "string" || value.length === 0) {
+	value: T,
+): T & string {
+	if (!isString(value) || value.length === 0) {
 		throw new SdkDeclarationError(
 			declaration,
 			path,
@@ -28,28 +35,22 @@ export function requireNonEmptyString(
 	return value;
 }
 
-export function requireRecord(
+export function requireRecord<T>(
 	declaration: string,
 	path: string,
-	value: unknown,
-): Record<string, unknown> {
-	if (value === null || typeof value !== "object" || Array.isArray(value)) {
+	value: T,
+): T & object {
+	if (!isObjectRecord(value) || Array.isArray(value)) {
 		throw new SdkDeclarationError(declaration, path, "must be an object");
 	}
-	return value as Record<string, unknown>;
+	return value;
 }
 
-// Recursively freezes a declaration so the returned contract object is
-// immutable evidence of exactly what was authored.
 export function deepFreeze<T>(value: T): T {
-	if (value === null || typeof value !== "object") return value;
+	if (!isObjectRecord(value)) return value;
 	for (const key of Object.getOwnPropertyNames(value)) {
-		const child = (value as Record<string, unknown>)[key];
-		if (
-			child !== null &&
-			typeof child === "object" &&
-			!Object.isFrozen(child)
-		) {
+		const child = Object.getOwnPropertyDescriptor(value, key)?.value;
+		if (isObjectRecord(child) && !Object.isFrozen(child)) {
 			deepFreeze(child);
 		}
 	}

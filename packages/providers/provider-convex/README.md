@@ -26,8 +26,7 @@ credential-gated Management API client.
 - **Impedance boundaries** (`src/impedance.ts`): the hard vendor limits
   (1 s query/mutation, 1 MiB documents, 10 min actions, transaction caps),
   the `document` paradigm fact, and `convexImpedanceFindings()` producing
-  plan-time evidence for the PortabilityReport (ADR-0024). Narrative:
-  [docs/competitors/convex.md](../../../docs/competitors/convex.md#impedance-boundaries-for-the-provider-path).
+  plan-time evidence for the PortabilityReport (ADR-0024).
 - **Management API client** (`src/management-api.ts`): injected-`fetch`,
   presence-only credential gating, fails closed with remediation when no
   broker-minted key is present.
@@ -211,7 +210,7 @@ Realize/IR paths are deterministic and offline. The Management API lane is
 **credential-gated**: without `CONVEX_DEPLOY_KEY` (see
 `describeConvexTarget`) every live call throws `ConvexCredentialsError` —
 fail closed, never a stub. Registered in
-[docs/design/live-provider-matrix.md](../../../docs/design/live-provider-matrix.md).
+[docs/reference/live-provider-matrix.md](../../../docs/reference/live-provider-matrix.md).
 
 ## Hosting budget execution
 

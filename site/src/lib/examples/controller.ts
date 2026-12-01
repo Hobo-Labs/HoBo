@@ -29,7 +29,6 @@ import {
 	TARGET_CAPABILITY_PACKS,
 	type TargetCapabilityPack,
 } from "./target-capability-packs.js";
-import { provisionVercelStationViaBroker } from "./vercel-broker-client.js";
 import {
 	applyLocalBridgeUrlOverride,
 	createBridgeStationHost,
@@ -675,30 +674,6 @@ export async function bootExamplesConsole(): Promise<void> {
 						ui.terminal,
 						"system",
 						`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-					);
-				} else if (target.id === "vercel") {
-					const provisioned = await provisionVercelStationViaBroker({
-						stationId,
-						pageUrl: window.location.href,
-						basePath: base,
-					});
-					endpointUrl = provisioned.stationUrl;
-					claimUrl = provisioned.claimUrl;
-					expiresAt = provisioned.expiresAt;
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ Vercel Drop Environment Station ${stationId}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${endpointUrl}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ claimUrl ${claimUrl} (expires ${expiresAt}) · https://vercel.com/docs/drop`,
 					);
 				} else if (!pack.canHostNow) {
 					await writeTerminal(
@@ -1380,7 +1355,6 @@ function renderYardSelect(
 	type YardSelectElement = HTMLSelectElement & {
 		_yardState?: YardSelectState;
 	};
-	// SAFETY: the yard picker stores prior selection on the select element instance.
 	const selectState = select as YardSelectElement;
 	const picker =
 		select.closest<HTMLElement>("[data-yard-picker]") ??

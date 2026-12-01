@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/capability-review-approval.md",
-      "docs/design/proofs/hobo-423-capability-review-approval/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

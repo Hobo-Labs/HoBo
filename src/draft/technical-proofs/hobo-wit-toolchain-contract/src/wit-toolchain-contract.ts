@@ -134,9 +134,6 @@ export async function validateToolchainLock(lock, options = {}) {
   }
 
   for (const [name, version] of Object.entries(lock.compatFloor )) {
-    if (name === "policy" || name === "baselineDecision") {
-      continue;
-    }
     if (!isExactVersion(version)) {
       errors.push(`${name} must be pinned to exact semver`);
     }

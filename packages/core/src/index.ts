@@ -56,8 +56,6 @@ export {
 	parseExtensionPointId,
 } from "./extension-registry.js";
 export { ImmutableJournalError } from "./immutable-journal-error.js";
-// The JSON view `diagnosticJson` returns and every parse boundary accepts: a
-// package exporting those cannot keep the name of their type to itself.
 export type { JsonObject, JsonValue } from "./json.js";
 export type {
 	CapabilityManifestBundle,
@@ -405,6 +403,25 @@ export {
 	parseDurableMessagingOperation,
 } from "./ports/durable-messaging.js";
 export type {
+	DurableQueue,
+	DurableQueueDelivery,
+	DurableQueueEnqueueReceipt,
+	DurableQueueLimits,
+	DurableQueueMessage,
+	DurableQueueOperation,
+	DurableQueueOutcome,
+	DurableQueueRejectionCode,
+	DurableQueueSettlement,
+} from "./ports/durable-queue.js";
+export {
+	DURABLE_QUEUE_CONTRACT,
+	DURABLE_QUEUE_MAX_LIMITS,
+	DURABLE_QUEUE_WIT_INTERFACE,
+	durableQueueOperation,
+	parseDurableQueueLimits,
+	parseDurableQueueOperation,
+} from "./ports/durable-queue.js";
+export type {
 	EphemeralEntry,
 	EphemeralKey,
 	EphemeralLockLease,
@@ -603,6 +620,15 @@ export type {
 	UsageEventType,
 } from "./ports/metering.js";
 export { createMeteringBus, createUsageEvent } from "./ports/metering.js";
+export {
+	NOTIFICATION_CONTRACT,
+	NOTIFICATION_MAX_BODY_BYTES,
+	NOTIFICATION_MAX_SUBJECT_BYTES,
+	type NotificationOutcome,
+	type NotificationPort,
+	type NotificationRequest,
+	parseNotificationRequest,
+} from "./ports/notification.js";
 export type {
 	OfferingFidelity,
 	OfferingNegotiation,

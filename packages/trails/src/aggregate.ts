@@ -4,7 +4,6 @@ import type { TrailDefinition } from "./definition.js";
 import { createTrailEvent, TRAIL_EVENTS, type TrailEvent } from "./events.js";
 import type { JsonObject } from "./json.js";
 
-// public-contract: trail run state machine.
 export const TRAIL_RUN_STATES = Object.freeze([
 	"idle",
 	"planned",
@@ -73,7 +72,6 @@ export class TrailRunService {
 			target: input.target,
 			state: "planned",
 			percent: 0,
-			// SAFETY: the aggregate owns and mutates this private string list.
 			completedSteps: Object.freeze([] as string[]),
 			identityLinked: input.identityLinked === true,
 			junctionOk: true,

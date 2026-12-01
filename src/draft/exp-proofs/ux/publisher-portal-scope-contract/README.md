@@ -6,9 +6,9 @@ boundary shape, and guards against implementation creep into portal UI, review
 decisioning, live Registry storage, payouts, billing, or support tooling.
 
 The authoritative design record is
-[`docs/design/publisher-portal.md`](../../../../../docs/design/publisher-portal.md).
+[`docs/design/publisher-portal.md`](https://linear.app/quickdeploy-ai/document/publisher-portal-scope-and-acceptance-archived-a198804cd060).
 Branch evidence is summarized in
-[`docs/design/proofs/hobo-422-publisher-portal`](../../../../../docs/design/proofs/hobo-422-publisher-portal/README.md).
+[`docs/design/proofs/hobo-422-publisher-portal`](https://linear.app/quickdeploy-ai/document/hobo-422-publisher-portal-m0-scope-proof-archived-4d8f357ce4ab).
 
 ## Proof
 
@@ -30,13 +30,3 @@ The tests prove:
 - follow-up M1-M4 work is blocked until M0 acceptance;
 - excluded UI, approval-service, Registry, payout, billing, and support tooling
   work is rejected by the scope validator.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Publisher
-  Portal Scope Contract.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ADR.md` - parse-don't-validate and event-architecture evidence.

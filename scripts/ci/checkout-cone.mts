@@ -19,9 +19,7 @@ export const S0_DIRECTORY_CONES = [
 	".impeccable",
 	".mise",
 	".optimizexp",
-	".repo",
 	"ast-grep",
-	"contrib",
 	"deploy",
 	"docs",
 	"examples",
@@ -35,7 +33,6 @@ export const S0_DIRECTORY_CONES = [
 	"src",
 	"test",
 	"tools",
-	"workflows",
 ] as const;
 
 export const S0_ROOT_FILES = [
@@ -50,10 +47,7 @@ export const S0_ROOT_FILES = [
 	"CLAUDE.md",
 	"CODE_OF_CONDUCT.md",
 	"CONTRIBUTING.md",
-	"DX.md",
-	"GAPS.md",
 	"LICENSE",
-	"NOTES.md",
 	"PRODUCT.md",
 	"README.md",
 	"SECURITY.md",

@@ -8,9 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/proofs/vibe-marketplace-trust-copy-states/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

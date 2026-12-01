@@ -8,9 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/usage-metering.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

@@ -5,8 +5,10 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+	deployedWorkspacePackageDirs,
 	moveExtractedPackageDir,
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
@@ -530,10 +533,41 @@ describe("release OCI app staging", () => {
 			"@hobo/bindles",
 			"@hobo/contracts",
 			"@hobo/contract-harness",
+			"@hobo/wit",
+			"@hobo/pricing",
+			"@hobo/fleet",
+			"@hobo/backend-routing",
+			"@hobo/data-core",
+			"@hobo/provider-cedar",
+			"@hobo/provider-opa",
+			"@hobo/broker",
+			"@hobo/dispatcher",
+			"@hobo/storage-sqlite",
 			"@hobo/runtime",
 			"@hobo/runtime-local",
-			"@hobo/storage-sqlite",
-			"@hobo/wit",
+			"@hobo/runtime-rivet",
+			"@hobo/iac-alchemy",
+			"@hobo/alchemy-rivet",
+			"@hobo/bindings",
+			"@hobo/manifest-capability",
+			"@hobo/manifest-request",
+			"@hobo/capability-profiles",
+			"@hobo/provider-redaction",
+			"@hobo/claims",
+			"@hobo/data",
+			"@hobo/events",
+			"@hobo/identity",
+			"@hobo/manifest-declaration",
+			"@hobo/manifest-plan",
+			"@hobo/cloud",
+			"@hobo/registry",
+			"@hobo/ci",
+			"@hobo/connectivity",
+			"@hobo/stations",
+			"@hobo/trust",
+			"@hobo/cd",
+			"@hobo/componentize",
+			"@hobo/patterns",
 			"@hobo/cli",
 		]);
 	});
@@ -545,6 +579,34 @@ describe("release OCI app staging", () => {
 			const extractRoot = sdkOverlayExtractRoot(appDir);
 			expect(extractRoot.startsWith(appDir)).toBe(true);
 			expect(extractRoot).toContain(".sdk-overlay-");
+		} finally {
+			rmSync(appDir, { recursive: true, force: true });
+		}
+	});
+
+	it("finds every pnpm-deployed copy of a workspace package, direct copy first", () => {
+		const appDir = realpathSync(mkdtempSync(join(tmpdir(), "hobo-deployed-")));
+		try {
+			const store = join(appDir, "node_modules", ".pnpm");
+			const copy = (entry: string, name: string) => {
+				const dir = join(store, entry, "node_modules", ...name.split("/"));
+				mkdirSync(dir, { recursive: true });
+				return dir;
+			};
+			const peerVariant = copy("@hobo+identity@file+a_peer", "@hobo/identity");
+			const direct = copy("@hobo+identity@file+b", "@hobo/identity");
+			copy("@hobo+identity-extra@file+c", "@hobo/identity-extra");
+			mkdirSync(join(appDir, "node_modules", "@hobo"), { recursive: true });
+			symlinkSync(
+				relative(join(appDir, "node_modules", "@hobo"), direct),
+				join(appDir, "node_modules", "@hobo", "identity"),
+				"dir",
+			);
+			expect(deployedWorkspacePackageDirs(appDir, "@hobo/identity")).toEqual([
+				direct,
+				peerVariant,
+			]);
+			expect(deployedWorkspacePackageDirs(appDir, "@hobo/absent")).toEqual([]);
 		} finally {
 			rmSync(appDir, { recursive: true, force: true });
 		}

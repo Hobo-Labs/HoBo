@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/docs-portal.md",
-      "docs/design/proofs/hobo-434-docs-portal/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

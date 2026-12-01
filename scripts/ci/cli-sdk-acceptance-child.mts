@@ -44,7 +44,7 @@ type CoreApi = {
 	BudgetPolicyError: new (...args: string[]) => Error;
 };
 
-const core: CoreApi = await import(["@hobo", "core"].join("/"));
+const core: CoreApi = await import(["@hobo-labs", "core"].join("/"));
 const cli: CliApi = await import(["@hobo-labs", "cli"].join("/"));
 const argv: ArgvApi = await import(["@hobo-labs", "cli", "argv"].join("/"));
 
@@ -73,7 +73,9 @@ assert.throws(() => argv.parseArgv(["up", "--bad"]), cli.CliError);
 assert.throws(() => core.parseBudgetPolicy({}), core.BudgetPolicyError);
 
 const scratch = await mkdtemp(join(tmpdir(), "hobo-cli-acceptance-"));
-async function fileBytes(root: string): Promise<Map<string, string>> {
+async function scopeNormalizedFileBytes(
+	root: string,
+): Promise<Map<string, string>> {
 	const files = new Map<string, string>();
 	async function walk(dir: string): Promise<void> {
 		for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -82,7 +84,12 @@ async function fileBytes(root: string): Promise<Map<string, string>> {
 			else if (entry.isFile())
 				files.set(
 					relative(root, file),
-					(await readFile(file)).toString("base64"),
+					Buffer.from(
+						(await readFile(file))
+							.toString("latin1")
+							.replaceAll("@hobo/", "@hobo-labs/"),
+						"latin1",
+					).toString("base64"),
 				);
 			else throw new Error(`Unexpected generated file: ${file}`);
 		}
@@ -117,8 +124,8 @@ try {
 		assert.equal((await baseline.runHobo(args, { cwd: before })).exitCode, 0);
 		assert.equal((await cli.runHobo(args, { cwd: after })).exitCode, 0);
 		assert.deepEqual(
-			await fileBytes(join(after, "proof-app")),
-			await fileBytes(join(before, "proof-app")),
+			await scopeNormalizedFileBytes(join(after, "proof-app")),
+			await scopeNormalizedFileBytes(join(before, "proof-app")),
 		);
 	}
 	const before = join(scratch, "codegen-before");
@@ -140,7 +147,10 @@ try {
 			b.stdout.replaceAll(after, "<root>"),
 		);
 	}
-	assert.deepEqual(await fileBytes(before), await fileBytes(after));
+	assert.deepEqual(
+		await scopeNormalizedFileBytes(before),
+		await scopeNormalizedFileBytes(after),
+	);
 	const bad = 'export function* rankFeed() { "use training"; yield 1; }\n';
 	await writeFile(join(before, "src/rank.ts"), bad);
 	await writeFile(join(after, "src/rank.ts"), bad);

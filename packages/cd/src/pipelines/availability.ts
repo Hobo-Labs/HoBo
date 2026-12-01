@@ -11,7 +11,6 @@ import { CD_DEFAULTS } from "../events.js";
 import { effectiveAvailability, isPlaced, subjectOf } from "./graph.js";
 import { ORIGIN_SOURCES } from "./reasons.js";
 
-// public-contract: the `via` entry naming an approval (FreightAvailabilityRecord).
 export const VIA_APPROVAL = "approval" as const;
 
 export type PlacedView = Readonly<{
@@ -132,7 +131,10 @@ export function freightAvailability(
 
 	const paths: { via: string; at: number }[] = [];
 	const recordedAt = ms(freight.recordedAt) ?? input.nowMs;
-	for (const source of input.node.fromSources) {
+	const admittedSources = new Set(input.node.fromSources);
+	for (const slot of input.node.originSlots ?? [])
+		for (const source of slot.fromSources) admittedSources.add(source);
+	for (const source of admittedSources) {
 		const origin = ORIGIN_SOURCES.get(source);
 		const matches =
 			origin === undefined

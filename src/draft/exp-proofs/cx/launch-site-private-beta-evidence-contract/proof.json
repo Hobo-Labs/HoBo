@@ -8,9 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/proofs/hobo-465-launch-site-private-beta/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

@@ -1,4 +1,4 @@
-Feature: Hosted provider parity with RelayRunner
+Feature: HoBo CI hosted providers
   Hosted runner providers are named in the runner order by their own labels.
   One scenario per gauntlet case; the case catalog is cases.json beside
   this file. A scenario tagged @pending waits for the work package that

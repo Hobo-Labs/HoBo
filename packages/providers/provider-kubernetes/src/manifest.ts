@@ -18,10 +18,8 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-// public-contract: the provider id every published document carries.
 export const KUBERNETES_PROVIDER_ID = "@hobo/provider-kubernetes";
 
-// A cluster has no region list of its own: where its nodes run is a fact about
 export const DEFAULT_REGIONS = ["in-cluster"];
 
 export type PublishedManifestDocuments = {
@@ -64,7 +62,6 @@ export function publishCapabilityManifest(
 	const providerId = input.providerId ?? KUBERNETES_PROVIDER_ID;
 	const regions = input.regions ?? DEFAULT_REGIONS;
 	const ports = input.ports ?? Object.keys(EQUIVALENCE_CLASSES);
-	// SAFETY: equivalence-class keys are the InitialCapabilityPort set.
 	const declaredPorts = ports as InitialCapabilityPort[];
 	const capabilitiesDocument = {
 		schema: CAPABILITIES_SCHEMA,

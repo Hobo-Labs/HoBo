@@ -1,4 +1,3 @@
-// public-contract: schema version for EffectSpec declarations (ADR-0136).
 import {
 	cloneAsJson,
 	isJsonObject,
@@ -7,9 +6,7 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-// public-contract: stable exported contract literal
 export const EFFECT_SPEC_SCHEMA_VERSION = "hobo.effect-spec/v1";
-// public-contract: schema version for captured EffectManifest exports (ADR-0136).
 export const EFFECT_MANIFEST_SCHEMA_VERSION = "hobo.effect-manifest/v1";
 
 export const PURITY_LEVELS = Object.freeze([
@@ -89,9 +86,7 @@ export function conservativeDefaultEffects(): EffectSpec {
 	return Object.freeze({
 		schemaVersion: EFFECT_SPEC_SCHEMA_VERSION,
 		purity: "noRollback",
-		// SAFETY: assertion required at this I/O or test boundary.
 		capabilities: Object.freeze(["decides"] as CapabilityEffect[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		domains: Object.freeze(["network", "externalCall"] as DomainEffect[]),
 	});
 }
@@ -100,9 +95,7 @@ export function pureEffects(): EffectSpec {
 	return Object.freeze({
 		schemaVersion: EFFECT_SPEC_SCHEMA_VERSION,
 		purity: "pure",
-		// SAFETY: assertion required at this I/O or test boundary.
 		capabilities: Object.freeze([] as CapabilityEffect[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		domains: Object.freeze([] as DomainEffect[]),
 	});
 }
@@ -112,19 +105,16 @@ export function parseEffectSpec<T>(input: T): EffectSpec {
 		return conservativeDefaultEffects();
 	}
 	const source = expectObject(cloneAsJson(input), "$.effects");
-	// SAFETY: assertion required at this I/O or test boundary.
 	const purity = enumValue(
 		source.purity ?? "noRollback",
 		PURITY_SET,
 		"$.effects.purity",
 	) as PurityLevel;
-	// SAFETY: assertion required at this I/O or test boundary.
 	const capabilities = uniqueEnumArray(
 		source.capabilities ?? [],
 		CAP_SET,
 		"$.effects.capabilities",
 	) as CapabilityEffect[];
-	// SAFETY: assertion required at this I/O or test boundary.
 	const domains = uniqueEnumArray(
 		source.domains ?? [],
 		DOMAIN_SET,
@@ -203,14 +193,12 @@ export function effectUnion(a: EffectSpec, b: EffectSpec): EffectSpec {
 		schemaVersion: EFFECT_SPEC_SCHEMA_VERSION,
 		purity: purityJoin(a.purity, b.purity),
 		capabilities: Object.freeze(
-			// SAFETY: assertion required at this I/O or test boundary.
 			uniqueSorted([
 				...a.capabilities,
 				...b.capabilities,
 			]) as CapabilityEffect[],
 		),
 		domains: Object.freeze(
-			// SAFETY: assertion required at this I/O or test boundary.
 			uniqueSorted([...a.domains, ...b.domains]) as DomainEffect[],
 		),
 	});
@@ -300,9 +288,7 @@ export function serializeEffectManifest(manifest: EffectManifest): string {
 	return JSON.stringify(manifest, null, 2);
 }
 
-// public-contract: fact name emitted when a contract effect is declared (ADR-0136).
 export const EFFECT_DECLARED_EVENT = "contract.EffectDeclared";
-// public-contract: fact name emitted when a declared effect is invoked (ADR-0136).
 export const EFFECT_INVOKED_EVENT = "contract.EffectInvoked";
 
 export interface EffectCaptureFact {
@@ -404,7 +390,6 @@ function expectObject(input: JsonValue, path: string): JsonObject {
 			path,
 		);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	return input as JsonObject;
 }
 

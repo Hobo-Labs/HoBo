@@ -125,7 +125,7 @@ describe("source policy", () => {
 
 	it("allows required tool directives but rejects deferred markers, including inside directives", () => {
 		const text = [
-			"// @ts-expect-error required by the compiler test",
+			"// @ts-expect-error",
 			"const x = 1;",
 			"// eslint-disable-next-line no-alert -- TODO implement alternative",
 			"alert(x);",
@@ -136,7 +136,48 @@ describe("source policy", () => {
 		);
 	});
 
-	it("accepts type assertion safety annotations while rejecting deferred markers", () => {
+	it("allows bare TypeScript directives but rejects explanatory text", () => {
+		const text = [
+			"// @ts-expect-error",
+			"// @ts-expect-error this explains the error",
+			"// @ts-ignore",
+			"// @ts-ignore this explains the error",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("allows bare architecture markers but rejects explanatory text", () => {
+		const text = [
+			"// domain-view:",
+			"// domain-view: this explains the type",
+			"/* parallel-type-allowed: */",
+			"/* parallel-type-allowed: this explains the type */",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("rejects public-contract explanations on exported constants", () => {
+		const text = [
+			"// public-contract: the schema identifier",
+			'export const SCHEMA_ID = "hobo:schema/v1";',
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1])).map((item) => item.line),
+			[1],
+		);
+	});
+
+	it("rejects explanatory type assertion annotations and deferred markers", () => {
 		const text = [
 			"// SAFETY: the value was checked at the boundary",
 			"const value = input as string;",
@@ -144,6 +185,23 @@ describe("source policy", () => {
 			"const other = input as string;",
 			"// ordinary explanatory comment",
 			"const last = input;",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
+				(item) => item.line,
+			),
+			[1, 3, 5],
+		);
+	});
+
+	it("rejects explanations attached to lint directives", () => {
+		const text = [
+			"// oxlint-disable-next-line no-console",
+			"console.log(1);",
+			"// oxlint-disable-next-line no-console -- explanation",
+			"console.log(2);",
+			"/* eslint-disable no-console -- explanation */",
+			"console.log(3);",
 		].join("\n");
 		assert.deepEqual(
 			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
@@ -588,6 +646,17 @@ f: /* TODO: remove block */`;
 			["packages/example/DESIGN.md", "# New"],
 			["notes/implementation-plan.md", "# New"],
 			["notes/new.md", "---\ntype: Design\n---\n"],
+			["packages/example/ADR.md", "# Decision"],
+			["packages/example/ARCHITECTURE.md", "# Architecture"],
+			["notes/cache-architecture.md", "# Architecture"],
+			["docs/architecture/cache.md", "# Cache"],
+			["notes/new.md", "---\ntype: Architecture Evidence\n---\n"],
+			["docs/decisions/adr-001-cache.md", "# Decision"],
+			["notes/RFC.md", "# Request"],
+			["docs/rfcs/001-feature.md", "# Request"],
+			["notes/cache-adr.md", "# Decision"],
+			["notes/proposal-next.md", "# Proposal"],
+			["notes/decision.md", "---\ntype: Architecture Decision Record\n---\n"],
 			[".impeccable/design.json", "{}"],
 			[".impeccable/surfaces/example.json", "{}"],
 			["site/.impeccable/surfaces/example.md", "# Example"],
@@ -825,6 +894,21 @@ f: /* TODO: remove block */`;
 		write(
 			repo,
 			"docs/design/index.md",
+			"# Index\n- [a](https://linear.app/hobo/document/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		const relocated = guard(repo, "--staged");
+		assert.equal(relocated.status, 0, relocated.stderr);
+		write(
+			repo,
+			"docs/design/index.md",
+			"# Index\n- [a](https://example.com/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		assert.equal(guard(repo, "--staged").status, 1);
+		write(
+			repo,
+			"docs/design/index.md",
 			"# Index\n- [a](./a.md)\n- [c](./c.md)\n",
 		);
 		git(repo, "add", "docs/design/index.md");
@@ -1032,6 +1116,15 @@ f: /* TODO: remove block */`;
 		assert.equal(guard(repo, "--staged").status, 0);
 	});
 
+	it("rejects a staged architecture decision record", () => {
+		const repo = fixture();
+		write(repo, "packages/example/ADR.md", "# Decision\n");
+		git(repo, "add", "--all");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /packages\/example\/ADR\.md/u);
+	});
+
 	it("rejects a new empty design document", () => {
 		const repo = fixture();
 		write(repo, "docs/design/empty.md", "");
@@ -1039,7 +1132,7 @@ f: /* TODO: remove block */`;
 		assert.equal(guard(repo, "--staged").status, 1);
 	});
 
-	it("allows existing design links to move to Linear or immutable history without adding prose", () => {
+	it("allows existing design links to move without adding prose", () => {
 		const repo = fixture();
 		write(repo, "docs/design/existing.md", "# Existing\n[Scope](./old.md)\n");
 		git(repo, "add", "--all");
@@ -1065,6 +1158,13 @@ f: /* TODO: remove block */`;
 			repo,
 			"docs/design/existing.md",
 			"# Existing\n[Scope](https://github.com/Hobo-Labs/HoBo/blob/0123456789012345678901234567890123456789/old.md)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](../../packages/example/README.md#usage)\n",
 		);
 		git(repo, "add", "--all");
 		assert.equal(guard(repo, "--staged").status, 0);

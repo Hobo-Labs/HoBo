@@ -19,14 +19,11 @@ dev` / preview: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
 → same-origin `/api/anon/host/*`. Replay mocks:
-`HOBO_LAKEBED_TEMP_MOCK=1 HOBO_VERCEL_DROP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
+`HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
 if Deploy returns HTML. Static GitHub Pages has no temp brokers.
-Vercel is unavailable for real anonymous temporary deployment: the SDK has no
-documented anonymous API and never falls back to an authenticated CLI login.
-`/api/vercel-temp` reports availability false and refuses real provisioning;
-`HOBO_VERCEL_DROP_MOCK=1` is an explicit offline fixture lane. Its browser-safe
-provider capability constant drives the Examples target pack. Provider requests
+Vercel is not an Examples yard: it has no anonymous temporary deployment API,
+and the Examples never fall back to an authenticated CLI login. Provider requests
 keep permanent credentials out of each child or API call without deleting the
 server process environment, so concurrent account-backed work is unaffected.
 Railway is not an OOB yard. Matching-honest native ports live in
@@ -319,11 +316,14 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
   release and publishes when the site is behind and a release path (`site/**` among
   them) changed in between. Because it asks what is *published* rather than what the
   triggering commit touched, a deploy that failed or was skipped is retried by the
-  next green run; it never publishes a commit older than the one already live. To
+  next green run; it never publishes a commit older than the one already live. The
+  decision lives in `scripts/lib/release-pages-stale.mts`: it publishes when there
+  is no `gh-pages` branch, when its commit names no source sha or one outside this
+  commit's history, and when GitHub's compare lists more than 300 changed files
+  (the endpoint's limit, so no path can be ruled out); a renamed file counts under
+  both its old and new path. To
   publish `main` without waiting for a push, run the **HoBo release** workflow from
-  `main` with **`publish_pages`** ticked. See
-  [finding 110](../docs/ci/findings/0110-a-failed-pages-deploy-was-never-retried.md)
-  for why it works this way.
+  `main` with **`publish_pages`** ticked.
 - **`pnpm run site:deploy`**, by hand, below.
 
 Both paths deliver the site through HoBo CD: the exact tree is recorded as
@@ -352,7 +352,7 @@ interval (572 passes at two seconds, not a doubled 28-minute loop) — and logs
 step's 21-minute timeout), so an overrun exits with a
 `release-promotion-timeout` verdict instead of sitting silent until the step is
 cancelled.
-See [release channels](../docs/design/release-channels.md#hobo-releases-through-hobo-cd).
+See [release channels](../packages/hobo/CD.md#hobo-releases-through-hobo-cd).
 
 "Merged" is not "live": check the `gh-pages` commit message for the sha it was built
 from before saying a site change has shipped. **Agents must not** wait on, cancel, or
@@ -413,7 +413,13 @@ Notes:
 - **`pnpm --filter hobo-site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (catalog → pool → ship → live WIT invoke). `site:deploy` runs it before
-  every publish; `HOBO_SKIP_DIST_VERIFY=1` skips it.
+  every publish, then `landing:verify-dist`, which checks every landing-trail
+  stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
+- `site:deploy` first builds the site's workspace dependencies
+  (`turbo run build --filter hobo-site^...`), since the Examples catalog imports
+  them through their built `dist/`. It nests the media catalogue under `media/`
+  in the same published tree rather than merging the two Astro builds, so its
+  `/HoBo/media` base must match that path.
 - OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
   bridge: `pnpm --filter hobo-site run examples:bridge`, then open
   `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions

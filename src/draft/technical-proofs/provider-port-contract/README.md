@@ -19,13 +19,3 @@ This POC does not implement concrete provider packages, Pulumi/Terraform/OpenTof
 npm.cmd test
 npm.cmd --prefix src\draft\technical-proofs\provider-port-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Provider Port Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

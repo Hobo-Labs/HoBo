@@ -13,13 +13,3 @@ The tests prove refs-only manifest emission, plaintext leak detection, dev-only 
 > **Promotion note (S1-19 / HOBO-609):** integrated local-resolution draft POC at
 > `src/draft/technical-proofs/s1-19-ctx-config-local-resolution/`. Production target:
 > `packages/bindles/src/config/`.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Config Secret Schema Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

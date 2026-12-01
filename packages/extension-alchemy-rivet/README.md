@@ -1,5 +1,9 @@
 # @hobo/alchemy-rivet
 
+The SDK release stages this extension as `@hobo-labs/alchemy-rivet` and its
+runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
+external consumers use the corresponding public names after a release is published.
+
 This package composes the Alchemy IaC adapter with the Rivet runtime. It
 contains no independent actor implementation or persistent service.
 
@@ -204,6 +208,8 @@ const program = mapBindleToAlchemy(
 ```
 
 The host must persist each provisioning operation ID across process restarts and reuse it when an outcome is unknown. The current mapping supports one captured HTTP application and its named topics; other application dependencies and topic dependents are rejected. It provisions journals before starting the handler and reports an unavailable response if provisioning is not confirmed.
+Provisioning and scope failures return HTTP 503 even if application code changes
+built-in array prototypes. The topic binding tests exercise those failure responses.
 The mapper validates the complete graph and counts the shared
 `Rivet.DurableObject` once in the financial inventory. The host must attest the
 exact binding, source and exclusive pool before application startup.
@@ -213,11 +219,20 @@ captured topic bindings, so later changes to caller-owned graph data cannot
 change one independently of the other. The shared runtime uses its captured
 array mapping intrinsic while compiling the graph.
 
-The bounded `BindleTopicMapping` model assumes authoritative verifier claims,
-sequential provisioning and stable retry identities. It does not prove the
-TypeScript implementation or the external provider.
+The bounded `BindleTopicMapping` model checks a web or UI app and one UI
+operation alongside the captured topic graph. It assumes authoritative verifier
+claims, sequential provisioning and stable retry identities. It does not prove
+the TypeScript implementation or the external provider.
 
 The local Rivet engine test builds the selected pool source with Alchemy,
 starts the mapped application and durable topic actor, and exercises retries and
 tenant isolation. Its Alchemy provider is simulated; it does not verify hosted
 Rivet deployment, networking or billing.
+
+The topic actor source fence includes the shared runtime topic journal.
+
+The local Rivet engine test uses a fixed test-only token instead of reading
+user credentials.
+
+The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
+`render` and `drive` operations remain unsupported.

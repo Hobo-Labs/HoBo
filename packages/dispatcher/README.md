@@ -1,5 +1,7 @@
 # @hobo/dispatcher
 
+SDK releases stage this package as `@hobo-labs/dispatcher`.
+
 The Dispatcher (ADR-0071): deterministic, credit/budget-aware selection across
 registered providers for placement (`match.Decided`), dispatch
 (`dispatch.Decided`), and traffic (`traffic-backend` category — consumed by the
@@ -351,8 +353,7 @@ release never makes an expired grant eligible again. Expiry only releases a
 reservation: execution owners must stop or fence work before returning its
 remaining financial exposure to the pool.
 
-See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for evidence and
-[`contracts/`](./contracts) for the v1 and v2 PACT boundaries.
+See [`contracts/`](./contracts) for the v1 and v2 PACT boundaries.
 
 ## Budget verification
 

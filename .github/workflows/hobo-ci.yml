@@ -1640,9 +1640,7 @@ jobs:
         .impeccable
         .mise
         .optimizexp
-        .repo
         ast-grep
-        contrib
         deploy
         docs
         examples
@@ -1656,7 +1654,6 @@ jobs:
         src
         test
         tools
-        workflows
         mise.toml
         mise.lock
         package.json
@@ -1674,10 +1671,7 @@ jobs:
         CLAUDE.md
         CODE_OF_CONDUCT.md
         CONTRIBUTING.md
-        DX.md
-        GAPS.md
         LICENSE
-        NOTES.md
         PRODUCT.md
         README.md
         SECURITY.md

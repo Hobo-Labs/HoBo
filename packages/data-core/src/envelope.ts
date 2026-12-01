@@ -10,7 +10,6 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-// public-contract: the schema id a change envelope is published under.
 export const CHANGE_ENVELOPE_CONTRACT = "hobo.change-envelope/v1";
 
 export const CHANGE_OPS = ["upsert", "delete"] as const;
@@ -40,7 +39,6 @@ function invalid(message: string, field: string): never {
 }
 
 function isChangeOp(value: string): value is ChangeOp {
-	// SAFETY: membership test against the closed tuple of change operations.
 	return (CHANGE_OPS as readonly string[]).includes(value);
 }
 

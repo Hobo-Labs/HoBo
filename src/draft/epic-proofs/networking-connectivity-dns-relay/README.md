@@ -74,18 +74,12 @@ npm.cmd --prefix src\draft\epic-proofs\networking-connectivity-dns-relay run sim
 - Replace mock provider verifiers with real provider verification when Networking providers are promoted out of POC status.
 - Add scenario coverage for geo and latency routing when product acceptance requires those policies as primary vertical slices.
 
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Networking Connectivity Dns Relay.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The split-horizon, public-mTLS, and topology-override technical proof refreshes are absorbed without changing connectivity or DNS evidence.
 
 The `SAFETY:` type-assertion notes restored from main in `acme-dns01-cert-issuance-contract`, `connectivity-cost-feedback-contract`, `connectivity-policy-enforcement-contract`, `connectivity-tier-ir-contract`, `cost-routing-eligibility-contract`, `cross-camp-routing-policy-contract`, `dns-validation-gate-threat-model`, `dns-validation-rebinding-guard-contract`, `domain-cutover-saga-contract`, `domain-event-body-contract`, `domain-validation-gate-contract`, `gateway-realization-contract`, `hobo-dns-port-contract`, `internal-ca-private-acme-contract`, `internal-service-discovery-contract`, `junction-connectivity-inference-spike`, `junction-connectivity-plan-contract`, `junction-federated-domain-contract`, `per-app-tenant-routing-contract`, `split-horizon-partition-connectivity-contract`, `tier-four-overlay-mesh-contract`, `tier-one-private-network-contract`, `tier-three-private-interconnect-contract`, `tier-two-cross-region-network-contract`, `topology-override-conflict-contract`, `yard-topology-manifest-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`dns-validation-gate-threat-model`, `dns-validation-rebinding-guard-contract` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.

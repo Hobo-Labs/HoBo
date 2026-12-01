@@ -1,7 +1,6 @@
 import { CoreParseError } from "../errors.js";
 import type { JsonValue } from "../json.js";
 
-// public-contract: version tag a binding reports so a host can refuse a mismatch.
 export const EPHEMERAL_STATE_PORT_CONTRACT_VERSION =
 	"hobo.core.ephemeral-state/v1" as const;
 
@@ -53,7 +52,6 @@ export interface EphemeralStatePort {
 	expire(key: EphemeralKey, ttlMs: EphemeralTtlMs): Promise<boolean>;
 }
 
-// public-contract: per-operation command budget the relay meters against.
 export const EPHEMERAL_STATE_COMMAND_COST = Object.freeze({
 	get: 1,
 	getMany: 1,
@@ -97,7 +95,6 @@ export function parseEphemeralKey(value: string): EphemeralKey {
 			value.length > 64 ? `${value.slice(0, 61)}...` : value,
 		);
 	}
-	// SAFETY: the brand is applied only after the shape check above.
 	return value as EphemeralKey;
 }
 
@@ -113,7 +110,6 @@ export function parseEphemeralVersion(value: string): EphemeralVersion {
 			value.slice(0, EPHEMERAL_STATE_MAX_VERSION_LENGTH),
 		);
 	}
-	// SAFETY: the brand is applied only after the shape check above.
 	return value as EphemeralVersion;
 }
 
@@ -129,7 +125,6 @@ export function parseEphemeralTtlMs(value: number): EphemeralTtlMs {
 			Number.isFinite(value) ? value : String(value),
 		);
 	}
-	// SAFETY: the brand is applied only after the range check above.
 	return value as EphemeralTtlMs;
 }
 

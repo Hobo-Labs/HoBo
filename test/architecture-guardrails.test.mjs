@@ -14,6 +14,57 @@ async function write(root, file, content = "") {
 	await writeFile(path.join(root, file), content);
 }
 
+const rawInputWithEventStoreSource = [
+	"export function load(input: unknown) {",
+	"\treturn input;",
+	"}",
+	"export const demoEventStore: unknown[] = [];",
+	"",
+].join("\n");
+
+const architectureEvidenceSource = [
+	"export type DemoName = string & { readonly brand: unique symbol };",
+	"export type DemoEvent = { readonly name: DemoName };",
+	"export function parseDemoName(input: unknown): DemoName {",
+	'\tif (typeof input !== "string" || input.length === 0) throw new TypeError();',
+	"\treturn input as DemoName;",
+	"}",
+	"export const demoEventStore: DemoEvent[] = [];",
+	"export const demoProjection = (events: readonly DemoEvent[]) => events.length;",
+	"",
+].join("\n");
+
+const oldArchitectureProse = [
+	"# Demo Architecture",
+	"",
+	"Parse, don't validate: constructors return derived parsed types after protobuf and CUE constraints pass.",
+	"The CQRS actor consumes commands, emits events, and appends to the event store.",
+	"A materialized view exposes rx-style projection streams with cached snapshots.",
+	"Historical snapshots persist in the read store.",
+].join("\n");
+
+async function writeCompliantDraftModels(root) {
+	await write(
+		root,
+		"src/draft/technical-proofs/demo-contract/contracts/pacts/demo-boundary.pact.json",
+		JSON.stringify({
+			consumer: { name: "demo-consumer" },
+			provider: { name: "demo-provider" },
+			interactions: [],
+		}),
+	);
+	await write(
+		root,
+		"src/draft/technical-proofs/demo-contract/proto/demo.proto",
+		'syntax = "proto3";\nmessage Demo {}\n',
+	);
+	await write(
+		root,
+		"src/draft/technical-proofs/demo-contract/proto/demo.cue",
+		"Demo: {}\n",
+	);
+}
+
 async function withFixture(callback) {
 	const root = await mkdtemp(
 		path.join(tmpdir(), "hobo-architecture-guardrails-"),
@@ -30,13 +81,13 @@ test("architecture guard rejects implementation packages without contract and st
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.mjs",
-			"export const ok = true;\n",
+			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			rawInputWithEventStoreSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.mjs"],
+			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
 		});
 
 		assert.deepEqual(
@@ -80,15 +131,8 @@ test("architecture guard accepts packages with PACT, protobuf, CUE, parsed types
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/architecture.md",
-			[
-				"# Demo Architecture",
-				"",
-				"Parse, don't validate: constructors return derived parsed types after protobuf and CUE constraints pass.",
-				"The CQRS actor consumes commands, emits events, and appends to the event store.",
-				"A materialized view exposes rx-style projection streams with cached snapshots.",
-				"Historical snapshots persist in the read store.",
-			].join("\n"),
+			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
+			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
@@ -128,15 +172,8 @@ test("architecture guard requires CUE constraints for every protobuf type", asyn
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/architecture.md",
-			[
-				"# Demo Architecture",
-				"",
-				"Parse, don't validate: constructors return derived parsed types after protobuf and CUE constraints pass.",
-				"The CQRS actor consumes commands, emits events, and appends to the event store.",
-				"A materialized view exposes rx-style projection streams with cached snapshots.",
-				"Historical snapshots persist in the read store.",
-			].join("\n"),
+			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
+			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
@@ -149,6 +186,278 @@ test("architecture guard requires CUE constraints for every protobuf type", asyn
 			["missing-cue-constraints"],
 		);
 	});
+});
+
+test("architecture guard does not accept Markdown prose, comments, or string literals as evidence", async () => {
+	await withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(
+			root,
+			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			[
+				rawInputWithEventStoreSource,
+				'export const note = "parseDemo decodes into a projection";',
+				"/* parseDemo returns a branded type read by a projection snapshot */",
+				"",
+			].join("\n"),
+		);
+		await write(
+			root,
+			"src/draft/technical-proofs/demo-contract/architecture.md",
+			oldArchitectureProse,
+		);
+
+		const result = await checkArchitectureGuardrails({
+			root,
+			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+		});
+
+		assert.deepEqual(
+			result.problems.map((problem) => problem.code),
+			["missing-parse-derived-type", "missing-event-architecture"],
+		);
+	});
+});
+
+test("architecture guard only asks for parsers and read sides where code takes raw input or keeps an event store", async () => {
+	await withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(
+			root,
+			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"export const total = (values: readonly number[]) => values.length;\n",
+		);
+
+		const result = await checkArchitectureGuardrails({
+			root,
+			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+		});
+
+		assert.deepEqual(result.problems, []);
+	});
+});
+
+test("architecture guard skips baselined gaps and rejects baseline entries that now pass", async () => {
+	await withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(
+			root,
+			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"export const load = (input: unknown) => input;\n",
+		);
+		await write(
+			root,
+			"scripts/architecture-guardrails-baseline.json",
+			JSON.stringify({
+				"missing-parse-derived-type": [
+					"src/draft/technical-proofs/demo-contract",
+				],
+				"missing-event-architecture": [
+					"src/draft/technical-proofs/demo-contract",
+				],
+			}),
+		);
+
+		const result = await checkArchitectureGuardrails({
+			root,
+			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+		});
+
+		assert.deepEqual(
+			result.problems.map((problem) => [problem.code, problem.message]),
+			[
+				[
+					"stale-guardrail-baseline",
+					"missing-event-architecture now passes; remove src/draft/technical-proofs/demo-contract from scripts/architecture-guardrails-baseline.json.",
+				],
+			],
+		);
+	});
+});
+
+const demoSourcePath = "src/draft/technical-proofs/demo-contract/src/demo.ts";
+
+async function problemCodesFor(source, extraFiles = {}) {
+	return withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(root, demoSourcePath, source);
+		for (const [file, content] of Object.entries(extraFiles)) {
+			await write(root, file, content);
+		}
+		const result = await checkArchitectureGuardrails({
+			root,
+			files: [demoSourcePath],
+		});
+		return result.problems.map((problem) => problem.code);
+	});
+}
+
+const unparsedJson =
+	"export const load = (text: string) => JSON.parse(text) as Payload;";
+
+test.each([
+	["parseInt", "export const count = parseInt('1', 10);"],
+	[
+		"decodeURIComponent",
+		"export const path = (x: string) => decodeURIComponent(x);",
+	],
+	[
+		"TextDecoder",
+		"const decoder = new TextDecoder();\nexport const text = (bytes: Uint8Array) => decoder.decode(bytes);",
+	],
+	["Date.parse", "export const when = (x: string) => Date.parse(x);"],
+	[
+		"Number.parseFloat",
+		"export const amount = (x: string) => Number.parseFloat(x);",
+	],
+	["URL.parse", "export const url = (x: string) => URL.parse(x);"],
+	["zod parse", "export const demo = (x: string) => DemoSchema.parse(x);"],
+	[
+		"parsed variable",
+		"export const read = (x: string) => {\n\tconst parsed = JSON.parse(x);\n\treturn parsed as Payload;\n};",
+	],
+])("architecture guard rejects raw input whose only parser evidence is a %s call", async (_name, call) => {
+	assert.deepEqual(
+		await problemCodesFor(
+			["type Payload = { readonly id: string };", unparsedJson, call, ""].join(
+				"\n",
+			),
+		),
+		["missing-parse-derived-type"],
+	);
+});
+
+test.each([
+	[
+		"parse function",
+		"export function parseDemo(input: unknown): Payload {\n\treturn input as Payload;\n}",
+	],
+	[
+		"decode const",
+		"export const decodeDemo = (input: unknown): Payload => input as Payload;",
+	],
+	[
+		"static parse method",
+		"export class DemoCodec {\n\tstatic parse(input: unknown): Payload {\n\t\treturn input as Payload;\n\t}\n}",
+	],
+	[
+		"parse method",
+		"export const codec = {\n\tparseDemo(input: unknown): Payload {\n\t\treturn input as Payload;\n\t},\n};",
+	],
+	[
+		"branded type",
+		'export type DemoId = string & { readonly __brand: "DemoId" };',
+	],
+	["Brand type", 'export type DemoId = string & Brand<"DemoId">;'],
+	["zod inferred type", "export type DemoInput = z.infer<typeof DemoSchema>;"],
+	[
+		"Effect Schema type",
+		"export type DemoInput = Schema.Type<typeof DemoSchema>;",
+	],
+])("architecture guard accepts raw input parsed through a locally declared %s", async (_name, declaration) => {
+	assert.deepEqual(
+		await problemCodesFor(
+			[
+				"type Payload = { readonly id: string };",
+				unparsedJson,
+				declaration,
+				"",
+			].join("\n"),
+		),
+		[],
+	);
+});
+
+test("architecture guard scans code after a regex literal that contains a backtick", async () => {
+	assert.deepEqual(
+		await problemCodesFor(
+			[
+				"const backtick = /`/;",
+				"export const hasBacktick = (text: string) => backtick.test(text);",
+				unparsedJson,
+				'const done = `${hasBacktick("`")}`;',
+				"",
+			].join("\n"),
+		),
+		["missing-parse-derived-type"],
+	);
+});
+
+test("architecture guard does not accept event store words without declared event types and read sides", async () => {
+	assert.deepEqual(
+		await problemCodesFor(
+			[
+				"export const eventStore = { events: [] as string[] };",
+				"export const snapshot = 1;",
+				"",
+			].join("\n"),
+		),
+		["missing-event-architecture"],
+	);
+	assert.deepEqual(
+		await problemCodesFor(
+			[
+				"export type DemoEvent = { readonly id: string };",
+				"export const eventStore: DemoEvent[] = [];",
+				"export const snapshot = 1;",
+				"",
+			].join("\n"),
+		),
+		["missing-event-architecture"],
+	);
+	assert.deepEqual(
+		await problemCodesFor(
+			[
+				"export type DemoEvent = { readonly id: string };",
+				"export const eventStore: DemoEvent[] = [];",
+				"export const foldDemoEvents = (events: readonly DemoEvent[]) => events.length;",
+				"",
+			].join("\n"),
+		),
+		[],
+	);
+});
+
+const otherProof = "src/draft/technical-proofs/other-contract";
+
+test("architecture guard reports baseline roots that no longer exist on unrelated changes", async () => {
+	assert.deepEqual(
+		await problemCodesFor("export const ok = true;\n", {
+			"scripts/architecture-guardrails-baseline.json": JSON.stringify({
+				"missing-parse-derived-type": [otherProof],
+			}),
+			[`${otherProof}/README.md`]: "# Other\n",
+		}),
+		["missing-baseline-root"],
+	);
+});
+
+test("architecture guard reports stale baseline entries on unrelated changes", async () => {
+	assert.deepEqual(
+		await problemCodesFor("export const ok = true;\n", {
+			"scripts/architecture-guardrails-baseline.json": JSON.stringify({
+				"missing-parse-derived-type": [otherProof],
+				"missing-event-architecture": [otherProof],
+			}),
+			[`${otherProof}/src/other.ts`]:
+				"export const load = (input: unknown) => input;\n",
+		}),
+		["stale-guardrail-baseline"],
+	);
+});
+
+test.each([
+	["unreadable JSON", "{"],
+	["non-object", "[]"],
+	["unknown check code", JSON.stringify({ "missing-tests": [] })],
+	["non-string root", JSON.stringify({ "missing-parse-derived-type": [1] })],
+])("architecture guard fails closed on a baseline with %s", async (_name, baseline) => {
+	assert.deepEqual(
+		await problemCodesFor("export const ok = true;\n", {
+			"scripts/architecture-guardrails-baseline.json": baseline,
+		}),
+		["invalid-guardrail-baseline"],
+	);
 });
 
 test("architecture guard ignores docs-only draft package edits", async () => {
@@ -167,15 +476,6 @@ test("architecture guard ignores docs-only draft package edits", async () => {
 		assert.deepEqual(result.problems, []);
 	});
 });
-
-const architectureEvidence = [
-	"# Demo Architecture",
-	"",
-	"Parse, don't validate: constructors return derived parsed types after protobuf and CUE constraints pass.",
-	"The CQRS actor consumes commands, emits events, and appends to the event store.",
-	"A materialized view exposes rx-style projection streams with cached snapshots.",
-	"Historical snapshots persist in the read store.",
-].join("\n");
 
 test("implementationPackageRoots maps production package paths", () => {
 	assert.deepEqual(
@@ -256,7 +556,11 @@ test("architecture guard accepts compliant production packages", async () => {
 				interactions: [],
 			}),
 		);
-		await write(root, "packages/demo/ARCHITECTURE.md", architectureEvidence);
+		await write(
+			root,
+			"packages/demo/src/demo-store.ts",
+			architectureEvidenceSource,
+		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
@@ -295,8 +599,8 @@ test("architecture guard does not apply production-only checks to draft packages
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/architecture.md",
-			architectureEvidence,
+			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
+			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({

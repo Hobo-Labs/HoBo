@@ -12,7 +12,6 @@ import {
 	requiredArray,
 } from "./parse-utils.js";
 
-// public-contract: plugin manifest schema id.
 export const PLUGIN_MANIFEST_SCHEMA = "hobo.plugin/v1";
 
 export class PluginManifestParseError extends CoreParseError {
@@ -142,7 +141,6 @@ export function isPluginPackageJson(value: JsonValue | undefined): boolean {
 		isJsonObject(value) &&
 		value !== null &&
 		!Array.isArray(value) &&
-		// SAFETY: assertion required at this I/O or test boundary.
 		(value as JsonObject).hobo !== undefined
 	);
 }

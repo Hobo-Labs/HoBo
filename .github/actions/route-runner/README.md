@@ -7,10 +7,13 @@ because this step is running there.
 
 ## What decides
 
-1. **The routing slip** ([ADR-0181](../../../docs/design/adr/routing-slips.md)). The
+1. **The routing slip**. The
    box relay writes it to `refs/hobo/routing-slip`. The script reads it with
    the job's own token and `contents: read`: `GET /git/ref`, then
-   `GET /git/commits`, three seconds in all. A slip that has not expired,
+   `GET /git/commits`, three seconds in all. A call GitHub answers with
+   429 or a 5xx, or drops, is tried up to three times in all inside those
+   three seconds, after GitHub's `Retry-After` when it fits, else after
+   250 ms and then 500 ms; any other answer is final. A slip that has not expired,
    names this repository and names only labels in
    `runnerRouting.labels` decides the run's class (`pr`, `fork` or `trunk`).
 2. **The queue rule**, when there is no usable slip. It reads GitHub's queue
@@ -42,9 +45,37 @@ with idle capacity:
 3. The enabled external capacity in `.hobo/ci.json`
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
+   An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
+   runner per queued job, up to `maxRunners`; the Hostinger ARC scale set
+   `hobo-arc` scales the same way up to its `maxRunners` of 4) is always capped by its open
+   slots: `maxRunners` minus the jobs waiting for its label and the jobs
+   running on it, read from the Actions jobs API the route token can read. A
+   job whose status is not `completed` counts as running. A recent pickup does
+   not lift the cap: with no slot open the pool gets nothing. An open slot is
+   a coarse admission gate, not a reservation for the batch: one admission
+   sends every job of the batch that takes its runner from the route output to
+   the pool. While GitHub-hosted is saturated, an open slot counts as capacity
+   without an idle registered runner or a recent pickup. The runner list needs
+   `administration: read`, which the route job's token lacks, so on-demand
+   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
+   waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
+   hour, an unreadable job queue, or every slot held gets no batch. A job on the
+   pool's label that waited at least `maxWaitSeconds` and was then cancelled
+   without any runner taking it counts the same way for an hour, so cancelling
+   jobs a pool never started does not hand the next batch back to it. Verified
+   idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
+
+Any other run the queue rule sends away from the fleet (refusedBy `queue`)
+takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
+most idle runners, under the same prepaid rules. Each on-demand pool (Agent37,
+Hostinger ARC) qualifies there with a recent pickup and an open slot under the same cap. This
+rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
+the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
+paid-minute budget. Its route notice keeps refusedBy `queue` and names the
+external tier and runner.
 
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:
@@ -52,14 +83,50 @@ The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 | Provider | Paid by | Eligible when |
 |---|---|---|
 | `agent37` | prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
-| `jog` | prepaid credits | as above, on private repositories only |
-| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | a balance reader reports at least one prepaid or included minute left, read within three hours |
+| `arc` | prepaid Hostinger VPS (`prepaid-host`) | its pool has an open slot; no balance reader is asked, since nothing is billed per minute |
 
-The balance reader (`PrepaidObserver`) is installed by a trusted host. The
-standalone action has none, so metered providers are skipped with a
-`hobo-ci-prepaid-refusal` warning that names the provider and why
-(`unverified`, `exhausted`, `stale`, `observer-failed`, `public-repository`).
-A Boat dispatch (`route: boat`) needs the same verified balance.
+An `externalPools` entry whose first label is the `runsOn` of a kubernetes
+scale-set provider in any environment's policy routes as `arc`
+(`externalPoolProvider`); every other pool routes as `agent37`, and only
+Agent37 pools are offered to the PR batch's `observeAgent37Pool` observer.
+| `jog` | prepaid credits | as above, on private repositories only |
+| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
+
+The script's own entry point installs the provider ledger as its balance
+reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
+`scripts/ci/provider-ledger.mts` every hour with the workflow token: it sums
+this calendar month's (UTC) job minutes on each integration label that sets
+`includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
+to the commit message at `refs/hobo/provider-ledger`. No provider credential is
+read. Its actions are pinned in `.github/workflows/actions.lock` like every
+other workflow's. The route job reads that ref and allows a metered label only while
+`includedMinutesPerMonth` minus the counted minutes minus a reserve of
+`LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
+ledger is for this month and at most `LEDGER_MAX_AGE_MS` (75 minutes, one scan
+and a margin) old. `maxConcurrency` should be the provider plan's own limit on
+jobs at once, which bounds what can run between scans. The scan lists runs in
+one-hour windows from its cursor, counts each run once when it finishes (runs
+still in progress are counted up to now and kept as open run ids), and treats a
+label it has not counted as unknown, not unused. A run behind the cursor that
+is queued or running again (a re-run) is reopened and counted again when it
+finishes, which can only over-count. The ledger sees this repository only:
+included minutes are per provider account, so another repository using the
+same labels needs headroom left in `includedMinutesPerMonth`. A ledger that has not caught
+up with the month's runs, or found a window with more than the 1,000 runs
+GitHub will list, is written with `observedAtMs: 0`, which reads as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
+has no included minutes) has no evidence and is refused.
+
+Integrations are on-demand in the same way, under the same saturation rule:
+their slots are `maxConcurrency` (default 2) minus the jobs waiting for or
+running on the label, and one seen picking a job up counts as one verified idle
+runner, still capped by those slots. On top of that an integration is used only
+after a runner has been seen on it: a pickup in the queue or a pickup the ledger recorded
+within 26 hours. The same workflow sends one empty job to each ledger label
+that still has minutes left once a day (05:41 UTC, or `probe: true` on a
+dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
+provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
+`public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)
+needs the same verified balance.
 `scripts/test/runner-integrations-enabled.test.ts` keeps every committed
 integration enabled.
 

@@ -37,10 +37,11 @@ Canonical sample: `station.deploy.ts`.
 |---|---|---|
 | cloudflare | `@hobo/provider-cloudflare` | `/api/cf-temp` Temporary Accounts |
 | lakebed | `@hobo/provider-lakebed` | `/api/lakebed-temp` anonymous deploy |
-| vercel | `@hobo/provider-vercel` | `/api/vercel-temp` [Vercel Drop](https://vercel.com/docs/drop) |
 | browser-wasm / webernetes / netlify | matching `@hobo/provider-*` | `/api/provider-temp/:id` |
 
 Railway is **not** an Examples OOB yard (no anon/temp deploy API).
+Vercel is **not** an Examples yard (no anonymous deploy API; Vercel deploys
+require an account-backed token).
 
 Shared result shape: `hobo.temporary-environment-station/v1` (`@hobo/core`).
 

@@ -9,9 +9,8 @@ Run the package lint with `pnpm --filter @hobo/conformance lint`.
 
 ## Requirements Source
 
-- `docs/design/generated-stack.md#plan-09` — `@hobo/conformance` trust boundary
-- `docs/design/adr/01-architecture-core.md#adr-0072` — golden-IR equivalence + replay
-- `docs/design/adr/01-architecture-core.md#adr-0093` — SDK semantics annex lane
+- Golden-IR equivalence + replay (ADR-0072)
+- SDK semantics annex lane (ADR-0093)
 - `src/draft/technical-proofs/conformance-port-suite-contract/` — reference semantics (HOBO-5)
 
 ## Public API
@@ -336,9 +335,12 @@ the anonymous dimension (`data-models/anonymous_conformance.proto` +
 
 HoBo.CI sibling SDKs (`ci`, `ci-gh-actions`, `ci-dagger`, `ci-cf`) are registered
 as application-layer packages in the boundary classifier. They compose the existing
-Dispatcher without provider-layer exceptions; see `../ci/ADR.md`.
+Dispatcher without provider-layer exceptions.
 
 `@hobo/ci-ado` and the existing `@hobo/ci-vercel` transport are registered alongside
 the other CI application SDKs at layer 3;
 its dependency on the portable CI runtime is covered by the workspace boundary
 registry and the complete-package classification test.
+
+The bounded audit-retention scenario also supports providers with fewer topic
+slots than retained audit events by publishing and compacting on one topic.

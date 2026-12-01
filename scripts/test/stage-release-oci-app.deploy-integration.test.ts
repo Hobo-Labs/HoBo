@@ -52,7 +52,7 @@ describe("release OCI SDK deploy integration", () => {
 					[
 						"--input-type=module",
 						"-e",
-						"import('@hobo-labs/core').then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
+						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity/domain', '@hobo-labs/identity/host/sqlite', '@hobo/identity/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
 					],
 					{ cwd: appDir, encoding: "utf8" },
 				);

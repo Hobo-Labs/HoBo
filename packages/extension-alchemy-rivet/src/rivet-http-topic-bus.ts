@@ -46,6 +46,7 @@ import {
 	type RivetDurableTopicClientOptions,
 } from "@hobo/runtime-rivet";
 import * as Effect from "effect/Effect";
+import { rivetTopicUnavailable } from "./rivet-topic-unavailable.js";
 
 const isProxy = types.isProxy;
 const apply = Reflect.apply;
@@ -221,7 +222,6 @@ function clientOptions(input: unknown): RivetDurableTopicClientOptions {
 				raw.maxInFlight > 128))
 	)
 		return invalid("the bus client callbacks and bounds are invalid");
-	// SAFETY: the runtime validates the private metadata brand and each captured callback.
 	const result: RivetDurableTopicClientOptions = {
 		binding: scope,
 		metadataGrant:
@@ -303,7 +303,6 @@ function matchesApplication(
 		if (typeof input !== "object" || input === null || isProxy(input))
 			return false;
 		const data = fields(input, ["http", "bus", "client"]);
-		// SAFETY: the private map contains only application records created by this module.
 		const captured = apply(weakGet, applications, [input]) as ReturnType<
 			typeof applications.get
 		>;
@@ -336,7 +335,6 @@ export function createRivetHttpTopicBusApplication(
 		],
 		["authorizationTimeoutMs"],
 	);
-	// SAFETY: the bus brand check refuses unregistered objects before accessing actor fields.
 	if (
 		!name(data.actorName) ||
 		typeof data.bus !== "object" ||
@@ -353,7 +351,6 @@ export function createRivetHttpTopicBusApplication(
 		return invalid(
 			"a branded bus, client options and host authorities are required",
 		);
-	// SAFETY: the preceding guard accepted the private bus brand.
 	const bus = data.bus as RivetDurableTopicBusBinding;
 	const expected = clientOptions(data.clientOptions);
 	if (
@@ -405,7 +402,6 @@ export function createRivetHttpTopicBusApplication(
 			throw new TypeError(
 				"the application must return a synchronous HTTP handler",
 			);
-		// SAFETY: the host factory returned a synchronous non-proxy function.
 		return handler as (request: Request) => Response | Promise<Response>;
 	};
 	const permit = (
@@ -501,22 +497,14 @@ export function createRivetBindleTopicBusApplication(
 				const result = await prepare();
 				if (result.status !== "ready") {
 					const failure = result.provisioning;
-					return Response.json(
-						{
-							status: "topic-unavailable",
-							reason:
-								failure.status === "incomplete"
-									? failure.outcome.tag
-									: failure.status,
-						},
-						{ status: 503 },
+					return rivetTopicUnavailable(
+						failure.status === "incomplete"
+							? failure.outcome.tag
+							: failure.status,
 					);
 				}
 				if (!matchesApplication(bound))
-					return Response.json(
-						{ status: "topic-unavailable", reason: "scope-unverified" },
-						{ status: 503 },
-					);
+					return rivetTopicUnavailable("scope-unverified");
 				if (handler === undefined) {
 					const candidate: unknown = apply(application, undefined, [
 						result.application,
@@ -535,10 +523,7 @@ export function createRivetBindleTopicBusApplication(
 					) => Response | Promise<Response>;
 				}
 				if (!matchesApplication(bound))
-					return Response.json(
-						{ status: "topic-unavailable", reason: "scope-unverified" },
-						{ status: 503 },
-					);
+					return rivetTopicUnavailable("scope-unverified");
 				return handler(request);
 			};
 		},
@@ -723,7 +708,7 @@ type HttpMapper<Requirements> = AlchemyPrimitiveMapper<
 	) => void;
 };
 export type RivetHttpTopicBusMappers<Requirements> = Readonly<
-	Record<"api" | "web" | "service", HttpMapper<Requirements>>
+	Record<"api" | "web" | "service" | "ui", HttpMapper<Requirements>>
 >;
 
 export function createRivetHttpTopicBusMappers<Requirements>(
@@ -752,11 +737,9 @@ export function createRivetHttpTopicBusMappers<Requirements>(
 			"a verified application and pool are required",
 		);
 	const application = data.application;
-	// SAFETY: the source parser validates and snapshots this external value.
 	const source = bindRivetHttpSource(
 		data.source as RivetPoolSource<RivetHttpEntrypoint>["source"],
 	);
-	// SAFETY: the multi-pool mapper validates the host capability before use.
 	const pool = Object.freeze({
 		source,
 		poolDigest: data.poolDigest,
@@ -834,6 +817,7 @@ export function createRivetHttpTopicBusMappers<Requirements>(
 		api: describe(mappers.api),
 		web: describe(mappers.web),
 		service: describe(mappers.service),
+		ui: describe(mappers.ui),
 	});
 }
 
@@ -841,7 +825,7 @@ export function createRivetBindleTopicBusMappers<Requirements>(
 	input: RivetHttpTopicBusMapperOptions,
 ): Readonly<
 	Record<
-		"api" | "web" | "service" | "topic",
+		"api" | "web" | "service" | "ui" | "topic",
 		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 	>
 > {
@@ -932,12 +916,12 @@ export function createRivetBindleTopicBusMappers<Requirements>(
 		dependencyDeclarations: Object.freeze({}),
 	});
 	const appMapper = (
-		kind: "api" | "web" | "service",
+		kind: "api" | "web" | "service" | "ui",
 	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
 		Object.freeze<
 			AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 		>({
-			resourceTypes: Object.freeze(["Rivet.DurableObject"]),
+			resourceTypes: base[kind].resourceTypes,
 			operations: base[kind].operations,
 			annotations: base[kind].annotations,
 			bindsEntrypoint: true,
@@ -1019,6 +1003,7 @@ export function createRivetBindleTopicBusMappers<Requirements>(
 		api: appMapper("api"),
 		web: appMapper("web"),
 		service: appMapper("service"),
+		ui: appMapper("ui"),
 		topic,
 	});
 }

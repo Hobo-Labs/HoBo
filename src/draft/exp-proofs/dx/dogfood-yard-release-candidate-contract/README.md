@@ -17,14 +17,11 @@ This proof does not build or operate a hosted Yard runtime, provision cloud reso
 APIs, use live customer data, create support automation, or claim GA readiness. It records the M3
 release-candidate evidence gate that later GA handoff work must consume.
 
+The M1 dogfood-alpha cutline evidence cites the archived HOBO-454 cutline proof, which now lives
+in a Linear document.
+
 ## Verification
 
 ```powershell
 pnpm --dir src\draft\exp-proofs\dogfood-yard-release-candidate-contract test
 ```
-
-## Architecture Evidence
-
-- `architecture/` - protobuf data shapes and CUE constraints for the M3 evidence record.
-- `architecture/pacts/` - PACT contract for the evidence boundary.
-- `ARCHITECTURE.md` - parse-don't-validate and event-architecture evidence.

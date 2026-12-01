@@ -47,9 +47,3 @@ slice those packages consume after S4-05/S4-06 land.
 ```bash
 pnpm --prefix src/draft/technical-proofs/s4-08-portability-conformance-lane-contract test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/proofs/hobo-422-publisher-portal/README.md",
-      "docs/design/publisher-portal.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

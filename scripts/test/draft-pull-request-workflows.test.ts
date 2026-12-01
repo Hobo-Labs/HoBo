@@ -148,6 +148,8 @@ describe("draft pull request CI policy", () => {
 			/^\s+(?:pull_request|pull_request_target|workflow_run):/mu,
 		);
 		assert.match(text, /ref: \$\{\{ github\.sha \}\}/u);
+		const arc = jobBlockFromText(text, "arc-fleet").join("\n");
+		assert.match(arc, /runs-on: hobo-arc/u);
 		const local = jobBlockFromText(text, "local-box").join("\n");
 		assert.match(local, /needs: local-box-enrolled/u);
 	});

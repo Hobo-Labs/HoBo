@@ -1,5 +1,7 @@
 # @hobo/broker
 
+SDK releases stage this package as `@hobo-labs/broker`.
+
 The finite TLA+ models in `model/IacBudget.tla`,
 `../dispatcher/model/IacRouting.tla`, and `../cloud/model/IacTransitions.tla`
 check admission, fencing, recovery, transition ordering and disclosure
@@ -1586,8 +1588,7 @@ stateDiagram-v2
 The **HoBo Broker**: the policy-governed authority that actually brokers
 Bindle/Camp/Yard/Junction placements **across providers**, spins resources up
 and down, and hands accepted work to delivery — based on the configured
-policies the broker itself maintains. It is the runtime counterpart of the
-[Meta-cloud Broker design](../../docs/design/hobo-broker.md); the Meta-cloud
+policies the broker itself maintains. It implements the Meta-cloud
 Broker artifact vocabulary (Contract Manifest → Resolution Receipt /
 Resolution Rejection) is preserved here as the receipt/rejection wire shapes.
 

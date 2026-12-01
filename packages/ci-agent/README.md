@@ -313,7 +313,7 @@ Each merge commit says in its message that it was written by an agent and has
 not been reviewed, and carries `Hobo-Agent-Resolution` and `Hobo-Agent-Engine`
 trailers.
 
-## Design decisions
+## Merge queue behavior
 
 - **Entries already in GitHub's merge queue are never reordered.** Moving
   one rebuilds every merge group behind it.
@@ -340,9 +340,6 @@ trailers.
   summaries and annotations are bounded and come with the same GraphQL
   query. Full logs would need another permission, can hold secrets a job
   printed, and put far more untrusted text in front of a model.
-
-[PRIOR-ART.md](PRIOR-ART.md) sets these against what other merge queues and
-conflict resolvers do. [ADR.md](ADR.md) records the design decisions.
 
 ## Layout
 

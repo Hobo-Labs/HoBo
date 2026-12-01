@@ -14,15 +14,13 @@
 				"yard:webernetes",
 				"yard:cloudflare",
 				"yard:netlify",
-				"yard:vercel",
 				"yard:lakebed"
 			]
 		},
 		"allowedYardIds": [
 			"yard:webernetes",
 			"yard:lakebed",
-			"yard:cloudflare",
-			"yard:vercel"
+			"yard:cloudflare"
 		]
 	}
 }

@@ -12,6 +12,14 @@ const integrations: readonly {
 	enabled?: unknown;
 }[] = committed.integrations;
 const runnerProviders = ["blacksmith", "depot", "jog", "boat"];
+const policyProviders = Object.entries(
+	committed.environments as Record<
+		string,
+		{ policy: { providers: { id: string; enabled?: unknown }[] } }
+	>,
+).flatMap(([environment, { policy }]) =>
+	policy.providers.map((provider) => ({ environment, provider })),
+);
 
 describe("committed runner provider integrations", () => {
 	it("declares every runner provider the router can spend on", () => {
@@ -30,5 +38,25 @@ describe("committed runner provider integrations", () => {
 				.map((entry) => entry.id),
 			[],
 		);
+	});
+
+	it("keeps every policy provider in every environment enabled", () => {
+		assert.ok(policyProviders.length > 0);
+		assert.deepEqual(
+			policyProviders
+				.filter(({ provider }) => provider.enabled !== true)
+				.map(({ environment, provider }) => `${environment}:${provider.id}`),
+			[],
+		);
+	});
+
+	it("keeps every external pool able to take work", () => {
+		const pools: readonly { maxRunners: number; enabled?: boolean }[] =
+			committed.runnerRouting.externalPools;
+		assert.ok(pools.length > 0);
+		for (const pool of pools) {
+			assert.ok(pool.maxRunners >= 1, JSON.stringify(pool));
+			if ("enabled" in pool) assert.equal(pool.enabled, true);
+		}
 	});
 });

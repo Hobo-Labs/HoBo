@@ -7,7 +7,6 @@ import {
 	type JsonValue,
 } from "../json.js";
 
-// public-contract: the closed phase vocabulary hosts and manifests share.
 export const DEPLOYMENT_PHASES = Object.freeze([
 	"plan",
 	"init",
@@ -47,8 +46,8 @@ const CAPABILITY_PHASES: Readonly<
 	requestSpan: "handle",
 } as const);
 
-export const HOBO_PHASE_ENV = "HOBO_PHASE"; // public-contract: the env-var name hosts and guests agree on
-export const HOBO_DEV_ENV = "HOBO_DEV"; // public-contract: the env-var name hosts and guests agree on
+export const HOBO_PHASE_ENV = "HOBO_PHASE";
+export const HOBO_DEV_ENV = "HOBO_DEV";
 export const HOBO_DEV_VALUES = Object.freeze(["0", "1"] as const);
 
 export interface PhaseScope {
@@ -94,7 +93,6 @@ export function parseDeploymentPhase(
 ): DeploymentPhase {
 	if (
 		!isJsonString(value) ||
-		// SAFETY: assertion required at this I/O or test boundary.
 		!(DEPLOYMENT_PHASES as readonly string[]).includes(value)
 	) {
 		throw new PhaseParseError(
@@ -104,7 +102,6 @@ export function parseDeploymentPhase(
 			`phase: expected ${DEPLOYMENT_PHASES.join(" | ")}; a deployment phase is never defaulted because the wrong default silently admits request state into instance state`,
 		);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	return value as DeploymentPhase;
 }
 
@@ -112,7 +109,6 @@ export function parsePhaseScope(value: JsonValue | undefined): PhaseScope {
 	if (!isJsonObject(value) || value === null || Array.isArray(value)) {
 		throw new PhaseParseError("phaseScope", "object", value);
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const source = value as JsonObject;
 	for (const key of Object.keys(source)) {
 		if (key !== "phase" && key !== "dev") {
@@ -143,7 +139,6 @@ export function parsePhaseScopeFromEnv(
 	const rawDev = env[HOBO_DEV_ENV];
 	if (
 		rawDev !== undefined &&
-		// SAFETY: assertion required at this I/O or test boundary.
 		!(HOBO_DEV_VALUES as readonly string[]).includes(rawDev)
 	) {
 		throw new PhaseParseError(
@@ -162,11 +157,9 @@ export function parsePhaseScopeFromEnv(
 export function phaseForCapability(
 	capability: PhaseScopedCapability,
 ): DeploymentPhase {
-	const phase =
-		// SAFETY: assertion required at this I/O or test boundary.
-		(
-			CAPABILITY_PHASES as Readonly<Record<string, DeploymentPhase | undefined>>
-		)[capability];
+	const phase = (
+		CAPABILITY_PHASES as Readonly<Record<string, DeploymentPhase | undefined>>
+	)[capability];
 	if (phase === undefined) {
 		throw new PhaseParseError(
 			"capability",

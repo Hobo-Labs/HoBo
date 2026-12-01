@@ -166,7 +166,7 @@ or `@hobo/data-postgres`.
 
 The Bindle says what the relay is; [`deploy/yard.ts`](deploy/yard.ts) says where
 it runs and what may be bound to it there
-([ADR-0157](../../docs/design/adr/07-portability-extensibility.md#adr-0157): the
+(ADR-0157: the
 Yard is the binding authority). It is the one place the provider is named.
 
 - **Yard `hobo-ci-relay`**: provider `vercel`, region `iad1`, properties
@@ -789,7 +789,6 @@ timing or prove provider delivery guarantees.
 
 ### The cache fleet
 
-ADR-0179 phase 4c ([Options routed by budget](../../docs/design/hosted-relay-stateless.md#options-routed-by-budget)).
 `createCacheFleet` ([`src/cache-fleet.ts`](src/cache-fleet.ts)) puts every
 bound cache behind one `EphemeralStatePort`.
 
@@ -1243,7 +1242,9 @@ its identity, termination and usage are proven.
 The managed relay embeds the reviewed Actions host workflow and standalone
 bootstrap from `@hobo/ci-gh-actions`. Its build regenerates
 `src/_generated-assets/relay-assets.ts`; commit that snapshot whenever the shared host
-source changes. `test/relay-assets.test.ts` checks byte equality with the source.
+source changes. `test/relay-assets.test.ts` checks byte equality with the source,
+and the package `test` script runs `scripts/generate-assets.mts --check` to fail on
+a stale snapshot.
 The sandbox proxy bundle also lives in `src/_generated-assets/`: this directory
 keeps non-protobuf generators out of the protobuf-owned `src/_generated/` tree.
 The local persistent listener can wait without an age-based deadline; the
@@ -1292,7 +1293,7 @@ error or its cause is a database refusal, the line also carries its five-charact
 This relay no longer serves fleet verdicts. `GET`/`PUT /v1/fleet/verdicts/{owner}/{repo}` and
 `GET /v1/fleet/reporters/{owner}/{repo}` answer 404, nothing is kept on the cache for them, and the
 reporter enrollment, kill switch and daily allowance are gone
-([ADR-0181](../../docs/design/adr/routing-slips.md#adr-0181), which supersedes ADR-0180's hosted
+(ADR-0181, which supersedes ADR-0180's hosted
 transport). Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
 `@hobo/fleet/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
@@ -1302,6 +1303,4 @@ own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself i
 `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
 `HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` are retired keys: their `RelayRuntimeConfig` fields are
 reserved, and the loader drops them before it parses the configuration, so a config service that still
-holds one starts the relay as if it did not. The history of the channel, gates G1 to G7 included, stays
-in [finding 145](../../docs/ci/findings/0145-fleet-verdict-channel-operating-record.md) and
-[ADR-0180](../../docs/design/adr/fleet-verdict.md#adr-0180).
+holds one starts the relay as if it did not.

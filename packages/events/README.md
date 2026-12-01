@@ -6,8 +6,7 @@ pushes recomputed snapshots over the `Streamer` port with reads-your-writes via
 `seq`, and `defineSaga` for cross-aggregate choreography with compensation.
 
 Builds on [`@hobo/data`](../data) (aggregates/commands) and
-[`@hobo/core`](../core) (EventEnvelope, EventStore, Streamer ports). See
-[`ARCHITECTURE.md`](./ARCHITECTURE.md).
+[`@hobo/core`](../core) (EventEnvelope, EventStore, Streamer ports).
 
 ```ts
 import { createReactor, defineMaterialization, defineSaga } from "@hobo/events";

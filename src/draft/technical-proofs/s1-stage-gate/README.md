@@ -18,14 +18,6 @@ Three checks, fail-closed:
 3. **replay-equals-live** — `assertReplayEqualsLive` over the persisted log; mutated payload
    raises `ReplayLiveMismatchError`.
 
-## Promotion Target
-
-When S1-04..S1-24 merge, promote this wiring to:
-
-- `examples/hello-bindle/test/s1-stage-gate.*`
-- `.github/workflows/s1-stage-gate.yml` (production paths)
-- `@hobo/runtime-local` conformance script invocation
-
 ## Verification
 
 ```bash
@@ -35,9 +27,3 @@ pnpm --prefix src/draft/technical-proofs/s1-stage-gate run gate:s1:replay
 pnpm --prefix src/draft/technical-proofs/s1-stage-gate run gate:s1:conformance
 pnpm --prefix src/draft/technical-proofs/s1-stage-gate run gate:s1:record
 ```
-
-## Architecture Evidence
-
-- [`architecture/stage_gate_record.proto`](./architecture/stage_gate_record.proto)
-- [`architecture/stage_gate_record.cue`](./architecture/stage_gate_record.cue)
-- [`ADR.md`](./ADR.md)

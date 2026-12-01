@@ -1,31 +1,3 @@
-/**
- * Reading and repairing a rift registry after a crash.
- *
- * A rift root keeps two records of its workspaces: an append-only journal,
- * which is the authority, and `registry.json`, a snapshot kept for other
- * readers. `record()` writes them in two steps, so a crash between them is an
- * ordinary state rather than an exotic one — and the source comments here are
- * unusually explicit about the reasoning, because getting it wrong destroys
- * somebody's work in ways that look like ordinary behaviour.
- *
- * Three decisions carry all the weight, and each is a test group below:
- *
- * 1. **The journal wins, including when it projects to empty.** "Everything was
- *    removed" and "nothing was ever created" are both legitimate. A read that
- *    fell back to the snapshot would resurrect deliberately removed workspaces,
- *    and the append-only journal cannot tell a resurrection from a real
- *    creation afterwards.
- * 2. **Repair restores only on demonstrated truncation.** `eventCount` is the
- *    discriminator: a snapshot that saw *more* history than the journal now
- *    holds was truncated; one merely written before the last event is stale.
- *    Confusing them resurrects a removal.
- * 3. **A snapshot with no `eventCount` cannot be judged, so repair declines and
- *    says so.** Overwriting it would destroy the only surviving record of those
- *    workspaces, in the very command an operator ran to recover them.
- *
- * The tests build real roots in temp directories and corrupt them the way a
- * crash would, because the states that matter here are states of files on disk.
- */
 import {
 	existsSync,
 	mkdirSync,
@@ -70,7 +42,6 @@ function workspace(name: string, path: string): WorkspaceRecord {
 	};
 }
 
-/** Append a raw journal line, the way the runtime does. */
 function appendJournal(abs: string, event: WorkspaceEvent): void {
 	const dir = join(abs, RIFT_DIR);
 	mkdirSync(dir, { recursive: true });
@@ -96,7 +67,6 @@ function readSnapshotFile(abs: string): JsonObject {
 	);
 }
 
-/** A root with one workspace whose directory really exists on disk. */
 function rootWithWorkspace() {
 	const abs = initRoot(root()).root;
 	const path = join(abs, RIFT_DIR, "workspaces", "feature");
@@ -117,16 +87,11 @@ describe("initialising a root", () => {
 	});
 
 	it("reports not creating one that already existed", () => {
-		// The flag drives whether a caller prints "initialised" or "already a
-		// rift root". Reporting creation twice would suggest the second run
-		// reset something.
 		const abs = initRoot(root()).root;
 		expect(initRoot(abs).created).toBe(false);
 	});
 
 	it("does not re-record initialisation on a second call", () => {
-		// A second RootInitialized event is harmless to the projection but makes
-		// the journal lie about the root's history.
 		const abs = initRoot(root()).root;
 		initRoot(abs);
 		const registry = readRegistry(abs);
@@ -134,8 +99,6 @@ describe("initialising a root", () => {
 	});
 
 	it("resolves the root to an absolute path", () => {
-		// Records store paths. A relative one would resolve against whatever
-		// directory a later process happened to run from.
 		const abs = initRoot(root()).root;
 		expect(abs.startsWith("/")).toBe(true);
 	});
@@ -150,20 +113,12 @@ describe("the journal is the authority", () => {
 	});
 
 	it("ignores a snapshot that disagrees with the journal", () => {
-		// This is the exact window `record()` opens: the event is appended and the
-		// snapshot rewritten as two steps. An earlier version preferred the
-		// snapshot whenever it parsed, which made a real workspace invisible to
-		// list, exec and remove until somebody thought to run repair.
 		const { abs } = rootWithWorkspace();
 		writeSnapshot(abs, { root: abs, workspaces: [], eventCount: 99 });
 		expect(readRegistry(abs).workspaces).toHaveLength(1);
 	});
 
 	it("projects to empty when everything was removed", () => {
-		// "Everything was removed" and "nothing was ever created" are both
-		// legitimate. Falling back to the snapshot here would resurrect removed
-		// workspaces, which the append-only journal could never distinguish from
-		// real creations afterwards.
 		const { abs, ws } = rootWithWorkspace();
 		appendJournal(abs, {
 			type: "WorkspaceRemoved",
@@ -540,16 +495,11 @@ describe("repair", () => {
 	});
 
 	it("stamps the event count it folded from", () => {
-		// The count is the discriminator every later repair depends on. Omitting
-		// it makes the root permanently unjudgeable.
 		const { abs } = rootWithWorkspace();
 		expect(rebuildRegistry(abs).eventCount).toEqual(expect.any(Number));
 	});
 
 	it("restores from a snapshot that saw more history than the journal", () => {
-		// External truncation — the zero-length-file-after-power-loss shape, since
-		// appendFileSync never truncates on its own. The workspace still exists on
-		// disk, so leaving it out of the journal would orphan real work.
 		const abs = initRoot(root()).root;
 		const path = join(abs, RIFT_DIR, "workspaces", "survivor");
 		mkdirSync(path, { recursive: true });
@@ -562,8 +512,6 @@ describe("repair", () => {
 	});
 
 	it("does not restore a workspace whose directory is gone", () => {
-		// The directory is the evidence. Replaying a record for one that no longer
-		// exists would list a workspace nothing can open.
 		const abs = initRoot(root()).root;
 		const ws = workspace("vanished", join(abs, "nowhere"));
 		writeFileSync(join(abs, RIFT_DIR, "events.jsonl"), "");
@@ -572,10 +520,6 @@ describe("repair", () => {
 	});
 
 	it("does not restore from a snapshot that is merely stale", () => {
-		// The critical distinction. A snapshot written before the last event has
-		// an eventCount at or below the journal's length. Restoring from it would
-		// resurrect a workspace someone removed on purpose — written into an
-		// append-only journal where it could never be told from a real creation.
 		const { abs, ws } = rootWithWorkspace();
 		appendJournal(abs, {
 			type: "WorkspaceRemoved",
@@ -587,11 +531,6 @@ describe("repair", () => {
 	});
 
 	it("labels the restored snapshot with the journal's own count", () => {
-		// Under a partial truncation the snapshot's list and the journal's differ.
-		// Labelling the snapshot's list with the journal's length would poison the
-		// discriminator: a later genuine truncation would restore from a count
-		// that never described those workspaces, silently dropping the ones it
-		// omits.
 		const abs = initRoot(root()).root;
 		const kept = join(abs, RIFT_DIR, "workspaces", "kept");
 		mkdirSync(kept, { recursive: true });
@@ -609,8 +548,6 @@ describe("repair", () => {
 	});
 
 	it("declines to judge a snapshot that predates event counting", () => {
-		// It might be a truncation survivor, or might merely predate a removal.
-		// There is no way to tell, and guessing either way destroys something.
 		const abs = initRoot(root()).root;
 		const ws = workspace("ancient", join(abs, "ancient"));
 		writeFileSync(join(abs, RIFT_DIR, "events.jsonl"), "");
@@ -621,10 +558,6 @@ describe("repair", () => {
 	});
 
 	it("leaves the undecidable snapshot untouched", () => {
-		// It is the only surviving record of those workspaces' names, tiers and
-		// layer paths. Overwriting it with an empty list in the same call that
-		// says "go read this file" would leave the root strictly worse off for
-		// having run the recovery command.
 		const abs = initRoot(root()).root;
 		const ws = workspace("ancient", join(abs, "ancient"));
 		writeFileSync(join(abs, RIFT_DIR, "events.jsonl"), "");
@@ -635,8 +568,6 @@ describe("repair", () => {
 	});
 
 	it("tells the operator where to look and what to do", () => {
-		// Declining silently would leave somebody staring at workspaces that
-		// exist on disk and nowhere else.
 		const abs = initRoot(root()).root;
 		writeFileSync(join(abs, RIFT_DIR, "events.jsonl"), "");
 		writeSnapshot(abs, {
@@ -651,15 +582,12 @@ describe("repair", () => {
 	});
 
 	it("does not decline when the journal still projects something", () => {
-		// Nothing is at risk: the journal has the workspaces, so the snapshot's
-		// age does not matter.
 		const { abs, ws } = rootWithWorkspace();
 		writeSnapshot(abs, { root: abs, workspaces: [ws] });
 		expect(rebuildRegistry(abs).undecidable).toBeUndefined();
 	});
 
 	it("does not decline for an empty snapshot with no count", () => {
-		// There is nothing to lose, so writing a fresh one is safe.
 		const abs = initRoot(root()).root;
 		writeFileSync(join(abs, RIFT_DIR, "events.jsonl"), "");
 		writeSnapshot(abs, { root: abs, workspaces: [] });
@@ -684,7 +612,6 @@ describe("debris", () => {
 	}
 
 	it("lists only parked directories", () => {
-		// A live workspace listed as debris would be offered up for deletion.
 		const listed = listDebris(withDebris());
 		expect(listed).toHaveLength(1);
 		expect(listed[0]).toContain(".debris");
@@ -695,7 +622,6 @@ describe("debris", () => {
 	});
 
 	it("deletes what it listed and reports it", () => {
-		// Debris holds real work, so the operator needs to know what went.
 		const abs = withDebris();
 		const pruned = pruneDebris(abs);
 		expect(pruned).toHaveLength(1);
@@ -726,8 +652,6 @@ describe("choosing what to clone", () => {
 	];
 
 	it("skips regenerable bulk by default", () => {
-		// Cloning node_modules is the difference between an instant workspace and
-		// a coffee break, and it rebuilds itself anyway.
 		const entries = entriesToClone("/src", false, () => [...listing]);
 		expect(entries).toEqual(["src", "package.json"]);
 	});
@@ -739,8 +663,6 @@ describe("choosing what to clone", () => {
 	});
 
 	it("never clones the rift directory itself", () => {
-		// Copying it would give the workspace its own registry claiming to own the
-		// workspaces of the root it was cloned from.
 		expect(entriesToClone("/src", true, () => [...listing])).not.toContain(
 			RIFT_DIR,
 		);
@@ -755,8 +677,6 @@ describe("choosing what to clone", () => {
 	}
 
 	it("does not skip a name that merely contains a regenerable one", () => {
-		// `my-dist` is somebody's source directory. Matching on substring rather
-		// than equality would silently drop it from every workspace.
 		expect(
 			entriesToClone("/src", false, () => ["my-dist", "dist-notes"]),
 		).toEqual(["my-dist", "dist-notes"]);

@@ -1,4 +1,4 @@
-Feature: Security parity with RelayRunner
+Feature: HoBo CI security
   What the relay may see and do. One scenario per gauntlet case; the case
   catalog is cases.json beside this file. A scenario tagged @pending waits
   for the work package that builds it.

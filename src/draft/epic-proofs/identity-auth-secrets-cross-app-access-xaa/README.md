@@ -87,18 +87,12 @@ Outbound XAA token-exchange changes are absorbed without changing credential ord
 
 No live external service, network call, credential, customer data, or production token is required.
 
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Identity Auth Secrets Cross App Access Xaa.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The secretless-config, static-key, SVID, token-broker, token-replay, and workload-attestation technical proof refreshes are absorbed without changing identity or secretless resolution behavior.
 
 The `SAFETY:` type-assertion notes restored from main in `connector-runtime-broker-contract`, `hobo-principal-ref-contract`, `static-key-escape-hatch-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (deleted design-doc references)
+
+`hobo-auth-json-contract`, `static-key-escape-hatch-contract` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.

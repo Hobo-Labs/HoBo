@@ -9,9 +9,7 @@
       "src/draft/epic-proofs/operators-sre-crew"
     ],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/operators-sre.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

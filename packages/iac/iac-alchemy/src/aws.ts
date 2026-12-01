@@ -1,6 +1,10 @@
 import type { Providers } from "@alchemy.run/aws";
+import { Api } from "@alchemy.run/aws/ApiGatewayV2";
+import { UserPool } from "@alchemy.run/aws/Cognito";
 import { Table } from "@alchemy.run/aws/DynamoDB";
+import { Key } from "@alchemy.run/aws/KMS";
 import { Bucket } from "@alchemy.run/aws/S3";
+import { Secret } from "@alchemy.run/aws/SecretsManager";
 import { Topic } from "@alchemy.run/aws/SNS";
 import { Queue } from "@alchemy.run/aws/SQS";
 import * as Effect from "effect/Effect";
@@ -11,13 +15,16 @@ import {
 } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 
-export function describeAwsPrimitiveSupport(
+export function describeAwsPrimitiveSupport<Entrypoint, Requirements>(
 	catalog: readonly {
 		readonly factory: string;
 		readonly allowVerbs: readonly string[];
 	}[],
+	mappers: Readonly<
+		Record<string, AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers>>
+	> = awsBindleMappers<Entrypoint, Requirements>(),
 ) {
-	return describeAlchemyPrimitiveSupport(catalog, awsBindleMappers());
+	return describeAlchemyPrimitiveSupport(catalog, mappers);
 }
 
 export function awsBindleMappers<Entrypoint, Requirements>() {
@@ -95,5 +102,106 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 				return { primary, resources: [primary], boundDependencies: [] };
 			}),
 	};
-	return Object.freeze({ kv, bucket, queue, topic });
+	const secret: Mapper = {
+		resourceTypes: ["AWS.SecretsManager.Secret"],
+		operations: [],
+		annotations: [],
+		bindsEntrypoint: false,
+		limitations: [
+			"Secrets Manager infrastructure only; versioned secret operations, values and application bindings are not implemented.",
+		],
+		validate: noDependencies,
+		build: (input) =>
+			Effect.gen(function* () {
+				const primary = yield* Secret(input.declaration.name, {
+					recoveryWindowInDays: 30,
+				});
+				return { primary, resources: [primary], boundDependencies: [] };
+			}),
+	};
+	const auth: Mapper = {
+		resourceTypes: ["AWS.Cognito.UserPool"],
+		operations: [],
+		annotations: [],
+		bindsEntrypoint: false,
+		limitations: [
+			"Cognito user pool infrastructure only; token verification, sessions, client configuration and application bindings are not implemented.",
+		],
+		validate: noDependencies,
+		build: (input) =>
+			Effect.gen(function* () {
+				const primary = yield* UserPool(input.declaration.name, {});
+				return { primary, resources: [primary], boundDependencies: [] };
+			}),
+	};
+	const notify: Mapper = {
+		...topic,
+		limitations: [
+			"SNS topic infrastructure only; notification delivery, subscriptions, recipients and application bindings are not implemented.",
+		],
+	};
+	const crypto: Mapper = {
+		resourceTypes: ["AWS.KMS.Key"],
+		operations: [],
+		annotations: [],
+		bindsEntrypoint: false,
+		limitations: [
+			"KMS symmetric key infrastructure only; encryption, decryption, signing, verification and application bindings are not implemented.",
+			"The host must reconcile an unknown key creation before retrying, and control key policy and deletion.",
+		],
+		validate: noDependencies,
+		build: (input) =>
+			Effect.gen(function* () {
+				const primary = yield* Key(input.declaration.name, {
+					keyUsage: "ENCRYPT_DECRYPT",
+					keySpec: "SYMMETRIC_DEFAULT",
+				});
+				return { primary, resources: [primary], boundDependencies: [] };
+			}),
+	};
+	const websocket: Mapper = {
+		resourceTypes: ["AWS.ApiGatewayV2.Api"],
+		operations: [],
+		annotations: ["hobo:session-replay"],
+		bindsEntrypoint: false,
+		limitations: [
+			"WebSocket API infrastructure only; replay must be disabled. Routes, integrations, connections, messaging and application bindings are not implemented.",
+		],
+		validate: (input) => {
+			noDependencies(input);
+			const annotations = input.declaration.annotations;
+			const replay = annotations[0];
+			const config = replay && Object.getOwnPropertyDescriptors(replay.config);
+			if (
+				annotations.length !== 1 ||
+				replay?.provider !== "hobo" ||
+				replay.option !== "session-replay" ||
+				config?.enabled?.value !== false ||
+				config.defaultSupply?.value !== "kit-local-on" ||
+				Object.keys(config).length !== 2
+			)
+				throw new AlchemyIacError(
+					"PRIMITIVE_UNSUPPORTED",
+					"WebSocket infrastructure requires session replay to be disabled",
+				);
+		},
+		build: (input) =>
+			Effect.gen(function* () {
+				const primary = yield* Api(input.declaration.name, {
+					protocolType: "WEBSOCKET",
+				});
+				return { primary, resources: [primary], boundDependencies: [] };
+			}),
+	};
+	return Object.freeze({
+		kv,
+		bucket,
+		queue,
+		topic,
+		secret,
+		auth,
+		notify,
+		crypto,
+		websocket,
+	});
 }

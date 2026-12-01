@@ -13,6 +13,34 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"ci-deps-publish.yml:publish",
+		{
+			minutes: 40,
+			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
+		},
+	],
+	[
+		"release-hobo.yml:release-contract",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"release-hobo.yml:release-realize",
+		{
+			minutes: 40,
+			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"release-hobo.yml:release-oci-build-tag",
+		{
+			minutes: 30,
+			why: "Each image leg pulls the published deps layer before it builds; on fleet runners that pull ran past the 7-minute default budget and the 20-minute job, so the leg gets a 15-minute pull budget and the cold CLI job's 30 minutes",
+		},
+	],
+	[
 		"release-hobo.yml:release-oci-build-cli",
 		{
 			minutes: 30,
@@ -59,6 +87,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 40,
 			why: "Alchemy AWS simulator: a self-hosted runner without a shared pnpm store spends most of a 20-minute cap downloading the workspace, then the job is cancelled during the simulator build before test:aws-emulator runs. Warm runners still finish in a few minutes; 40 covers one cold install plus that build and the emulator lane",
+		},
+	],
+	[
+		"pricing-ci.yml:pricing-models",
+		{
+			minutes: 60,
+			why: "The bounded IaC model suite runs many individually bounded model and mutation checks; two runs exhausted 20 minutes while still progressing on busy runners",
 		},
 	],
 ]);
@@ -152,11 +187,21 @@ describe("GitHub Actions job timeouts", () => {
 		assert.ok(job, "missing dedicated CLI image build job");
 		const timeout = jobTimeoutLine(job.block);
 		assert.equal(timeout, "30", "the cold CLI job needs extra time");
-		for (const id of ["release-oci-build-tag", "release-oci-build-mcp"]) {
-			const other = jobs.find((entry) => entry.id === id);
-			assert.ok(other, `missing ${id}`);
-			assert.equal(jobTimeoutLine(other.block), "20", `${id} keeps 20 minutes`);
-		}
+		const mcp = jobs.find((entry) => entry.id === "release-oci-build-mcp");
+		assert.ok(mcp, "missing release-oci-build-mcp");
+		assert.equal(
+			jobTimeoutLine(mcp.block),
+			"20",
+			"the MCP job keeps 20 minutes",
+		);
+		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
+		assert.ok(tag, "missing release-oci-build-tag");
+		assert.equal(
+			jobTimeoutLine(tag.block),
+			"30",
+			"image legs pull the deps layer first",
+		);
+		assert.match(tag.block, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS: "900000"/u);
 		assert.doesNotThrow(() =>
 			assertJobTimeout("release-hobo.yml", job.id, timeout),
 		);
@@ -165,7 +210,7 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
 		assert.throws(() =>
-			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "30"),
+			assertJobTimeout("release-hobo.yml", "release-oci-build-tag", "31"),
 		);
 	});
 
@@ -202,6 +247,16 @@ describe("GitHub Actions job timeouts", () => {
 				),
 			/exceeds its documented 45/,
 		);
+	});
+
+	it("bounds the pricing model suite and preserves the default limit", () => {
+		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-models");
+		assert.ok(job, "missing pricing model job");
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.doesNotThrow(() => assertJobTimeout("pricing-ci.yml", job.id, "60"));
+		assert.throws(() => assertJobTimeout("pricing-ci.yml", job.id, "61"));
+		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
 	});
 
 	for (const file of files) {

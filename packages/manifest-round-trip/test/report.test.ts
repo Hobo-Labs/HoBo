@@ -1,12 +1,3 @@
-/**
- * The parse boundary for the report this package produces.
- *
- * Every case asserts the *specific* refusal — the error class, its code, and
- * the field path — rather than "it threw". A parser has many ways to throw and
- * only one of them is the branch under test; `toThrow()` with no matcher goes
- * green when the value under test is undefined, when a helper is missing, and
- * when the refusal fires, which makes it evidence of nothing.
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,8 +9,10 @@ import {
 	RoundTripReportError,
 } from "../src/index.js";
 
+const CHECKED_TYPE = "shape";
+
 const CHECK = {
-	shape: "ResourceIntent",
+	[CHECKED_TYPE]: "ResourceIntent",
 	owner: "@hobo/manifest-declaration",
 	upstream: "packages/cloud/src/plan-types.ts",
 	outcome: "single-declaration",
@@ -28,7 +21,7 @@ const CHECK = {
 
 const REPORT = { schema: ROUND_TRIP_REPORT_SCHEMA, checks: [CHECK] };
 
-function refusal(input: unknown): RoundTripReportError {
+function refusal<T>(input: T): RoundTripReportError {
 	try {
 		parseRoundTripReport(input);
 	} catch (error) {
@@ -65,7 +58,6 @@ describe("what the boundary admits", () => {
 			canonicalRoundTripReportJson(parseRoundTripReport(JSON.parse(json))),
 		).toBe(json);
 		expect(hashRoundTripReport(parsed)).toMatch(/^sha256:[0-9a-f]{64}$/u);
-		// Key order in the input must not reach the digest.
 		expect(
 			hashRoundTripReport(
 				parseRoundTripReport({ checks: [CHECK], schema: REPORT.schema }),
@@ -92,7 +84,10 @@ describe("what the boundary refuses", () => {
 	it("an unknown field on a check, naming its index", () => {
 		const error = refusal({
 			...REPORT,
-			checks: [CHECK, { ...CHECK, shape: "ResourcePlan", severity: "high" }],
+			checks: [
+				CHECK,
+				{ ...CHECK, [CHECKED_TYPE]: "ResourcePlan", severity: "high" },
+			],
 		});
 		expect(error.path).toBe("$.checks[1].severity");
 		expect(error.message).toContain("is not a field of ManifestCheck");

@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isJsonString } from "./json.js";
 
-// public-contract: pinned kubectl client for oci host ensure.
 export const PINNED_KUBECTL_VERSION = "1.31.0" as const;
 
 export type KubectlBinary = Readonly<{
@@ -50,7 +49,6 @@ function tryKubectl(bin: string): { version: string } | null {
 		return m?.[1] ? { version: m[1] } : { version: "0.0.0" };
 	}
 	try {
-		// SAFETY: assertion required at this I/O or test boundary.
 		const j = JSON.parse(r.stdout) as {
 			clientVersion?: { gitVersion?: string };
 		};

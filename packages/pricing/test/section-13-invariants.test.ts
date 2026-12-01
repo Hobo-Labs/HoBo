@@ -46,19 +46,13 @@ it("denies new provider agreements unless explicitly allowed", () => {
 	expect(isQuoteVector(quoteScenario(scenario))).toBe(true);
 });
 
-it("documents customer billing tax and invoices out of scope", () => {
-	const design = readFileSync(
-		join(
-			import.meta.dirname,
-			"../../../docs/design/provider-pricing-commercial-terms.md",
-		),
-		"utf8",
-	);
+const readme = readFileSync(join(import.meta.dirname, "../README.md"), "utf8");
 
-	expect(design).toContain(
+it("documents customer billing tax and invoices out of scope", () => {
+	expect(readme).toContain(
 		"Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.",
 	);
-	expect(design).toContain(
+	expect(readme).toContain(
 		"HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.",
 	);
 });
@@ -133,21 +127,10 @@ it("reconciliation events require provider id dedupe keys", () => {
 	).toBe(4);
 });
 
-it("phase 0 ADR scope and offline provider-price rating boundary", () => {
-	const adr = readFileSync(
-		join(import.meta.dirname, "../../../docs/design/adr/provider-pricing.md"),
-		"utf8",
+it("documents the offline provider-price rating boundary", () => {
+	expect(readme).toContain(
+		"External provider quotes\n  are persisted evidence",
 	);
-	const design = readFileSync(
-		join(
-			import.meta.dirname,
-			"../../../docs/design/provider-pricing-commercial-terms.md",
-		),
-		"utf8",
-	);
-
-	expect(adr).toContain("**Status:** Accepted");
-	expect(adr).toContain("External provider quotes are persisted evidence");
-	expect(design).toContain("offline provider-price rating for routing");
-	expect(design).toContain("No live provider calls in a decision or replay");
+	expect(readme).toContain("offline provider-price rating for routing");
+	expect(readme).toContain("No live provider calls in a decision or replay");
 });

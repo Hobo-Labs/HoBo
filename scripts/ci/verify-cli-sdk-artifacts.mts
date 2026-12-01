@@ -483,19 +483,13 @@ async function verifyArchiveBytes(
 	for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
 		const source = join(workspace, "packages/patterns", assetRoot);
 		for (const name of await filesUnder(source))
-			expected.push(
-				join(assetRoot, name).replace(/\/\.gitignore$/u, "/.gitignore.tpl"),
-			);
+			expected.push(join(assetRoot, name));
 	}
 	const actual = Object.keys(provenance.assets).sort();
 	if (JSON.stringify(expected.sort()) !== JSON.stringify(actual))
 		throw new Error("CLI archive asset list differs from the source");
 	for (const asset of actual) {
-		const source = join(
-			workspace,
-			"packages/patterns",
-			asset.replace(/\/\.gitignore\.tpl$/u, "/.gitignore"),
-		);
+		const source = join(workspace, "packages/patterns", asset);
 		const archived = await readFile(join(pkg, asset));
 		if (
 			!(await readFile(source)).equals(archived) ||
@@ -522,6 +516,9 @@ export async function verifyCliSdkArtifacts(
 	const index: RegistryIndex = new Map();
 	try {
 		let cliArchive: string | undefined;
+		let brokerArchive: string | undefined;
+		let pricingArchive: string | undefined;
+		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
 				throw new Error("Unsafe SDK artifact name");
@@ -539,10 +536,19 @@ export async function verifyCliSdkArtifacts(
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
 			if (pkg.workspace === "@hobo/cli") cliArchive = file;
+			if (pkg.workspace === "@hobo/pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/broker") {
+				brokerArchive = file;
+				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
+			}
 		}
 		if (!cliArchive) throw new Error("Staged SDK has no CLI archive");
 		await verifyArchiveBytes(cliArchive, workspace, temp);
 		assertCompleteSdkManifest(artifacts);
+		if (!brokerArchive) throw new Error("Staged SDK has no broker archive");
+		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
+		if (!protobufRange)
+			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
 		const cache = join(temp, "npm-cache");
 		const packs = join(temp, "packs");
@@ -586,6 +592,9 @@ export async function verifyCliSdkArtifacts(
 					"--no-fund",
 					...npm,
 					cliArchive,
+					brokerArchive,
+					pricingArchive,
+					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{
 					cwd: consumer,
@@ -622,6 +631,29 @@ export async function verifyCliSdkArtifacts(
 					timeout: 120_000,
 				},
 			);
+			await cp(
+				join(
+					dirname(fileURLToPath(import.meta.url)),
+					"financial-sdk-acceptance-child.mts",
+				),
+				join(consumer, "financial-acceptance.mts"),
+			);
+			await cp(
+				join(
+					dirname(fileURLToPath(import.meta.url)),
+					"fixtures/financial-sdk-scenario.json",
+				),
+				join(consumer, "financial-scenario.json"),
+			);
+			await exec(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					join(consumer, "financial-acceptance.mts"),
+				],
+				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+			);
 			await writeFile(
 				join(consumer, "identity.ts"),
 				[
@@ -631,7 +663,7 @@ export async function verifyCliSdkArtifacts(
 					"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
 					"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
 					"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",
-					'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo/core";',
+					'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo-labs/core";',
 					"declare const host: ComponentHostPort; declare const streamer: Streamer;",
 					"declare const component: ParsedComponentDescriptor; declare const providers: readonly ProviderDescriptor[];",
 					"declare const links: readonly LinkRequest[]; declare const probe: HttpRequest;",

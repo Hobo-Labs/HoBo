@@ -3,17 +3,25 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { DurableMessagingConformanceHarness } from "@hobo/conformance";
+import { migrateDurableTopicJournal } from "@hobo/runtime/durable-topic-journal";
 import type { RawAccess } from "rivetkit/db";
-import { migrateDurableReceiptJournal } from "../../src/durable-receipt-journal.js";
 import { createRivetDurableTopicBusActor } from "../../src/durable-topic-actor.js";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
 
-function sqlite(path = ":memory:") {
+function sqlite(
+	path: string,
+	onReceiptRead: () => void,
+	beforeCommit: () => Promise<void>,
+) {
 	const sql = new DatabaseSync(path);
 	let tail = Promise.resolve();
-	const execute = async (query: string, ...args: SQLInputValue[]) =>
-		sql.prepare(query).all(...args);
+	const execute = async (query: string, ...args: SQLInputValue[]) => {
+		const result = sql.prepare(query).all(...args);
+		if (query.startsWith("SELECT CASE WHEN length(CAST(fingerprint AS BLOB))"))
+			onReceiptRead();
+		return result;
+	};
 	const transaction = async <T>(
 		run: (tx: RawAccess) => Promise<T>,
 	): Promise<T> => {
@@ -27,6 +35,7 @@ function sqlite(path = ":memory:") {
 		try {
 			// SAFETY: this fixture exposes the transaction's execute operation only.
 			const result = await run({ execute } as RawAccess);
+			await beforeCommit();
 			sql.exec("COMMIT");
 			return result;
 		} catch (error) {
@@ -82,10 +91,34 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 	const actorName = "hoboTopic";
 	const semanticDigest = `sha256:${"b".repeat(64)}`;
 	let clock = options.clock ?? 1_000;
+	let receiptFault: "revocation" | "capacity" | "unavailable" | undefined;
+	let denyReceiptDisclosure = false;
+	const onReceiptRead = () => {
+		const fault = receiptFault;
+		receiptFault = undefined;
+		if (fault === "revocation") denyReceiptDisclosure = true;
+		else if (fault !== undefined) throw new Error(`receipt lookup ${fault}`);
+	};
 	let closed = false;
 	let barrier:
 		| { reached: () => void; wait: Promise<void>; release: () => void }
 		| undefined;
+	let failBeforeCommit = false;
+	let commitBarrier:
+		| { reached: () => void; wait: Promise<void>; release: () => void }
+		| undefined;
+	const beforeCommit = async () => {
+		const held = commitBarrier;
+		if (held !== undefined) {
+			commitBarrier = undefined;
+			held.reached();
+			await held.wait;
+		}
+		if (failBeforeCommit) {
+			failBeforeCommit = false;
+			throw new Error("injected failure before commit");
+		}
+	};
 	const outstanding: Array<() => void> = [];
 	const stores = new Map<string, Promise<ReturnType<typeof sqlite>>>();
 	const active = new Set<Promise<Response>>();
@@ -101,11 +134,16 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 				throw new Error("invalid test actor key");
 			return { tenant: actorKey[0], instance: "orders" };
 		},
-		authorize: (claim) =>
-			matches(
+		authorize: (claim) => {
+			if (denyReceiptDisclosure) {
+				denyReceiptDisclosure = false;
+				return false;
+			}
+			return matches(
 				claim.headers.get("x-hobo-proof"),
 				signFixtureClaim(claim, "request"),
-			),
+			);
+		},
 		authorizeInstanceScope: (claim) =>
 			matches(
 				claim.headers.get("x-hobo-instance-proof"),
@@ -140,14 +178,21 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 		advanceMs: async (delta) => {
 			clock += delta;
 		},
-		loseNextMutationResponse: unavailable,
+		async loseNextMutationResponse(point) {
+			if (point !== "before-commit" || failBeforeCommit) return unavailable();
+			failBeforeCommit = true;
+		},
 		loseNextMutationTransport: unavailable,
 		rejectNextDeadLetterWrite: unavailable,
-		blockNextReceiptLookup: unavailable,
+		async blockNextReceiptLookup(reason) {
+			if (receiptFault !== undefined || denyReceiptDisclosure)
+				return unavailable();
+			receiptFault = reason;
+		},
 		switchAuthority: unavailable,
 		holdConcurrentMutations: unavailable,
 		holdNextMutation: async (point) => {
-			if (point !== "before-dispatch" || barrier !== undefined)
+			if (barrier !== undefined || commitBarrier !== undefined)
 				return unavailable();
 			let reached = () => {};
 			const reachedPromise = new Promise<void>((resolve) => {
@@ -157,7 +202,8 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 			const wait = new Promise<void>((resolve) => {
 				release = resolve;
 			});
-			barrier = { reached, wait, release };
+			if (point === "before-commit") commitBarrier = { reached, wait, release };
+			else barrier = { reached, wait, release };
 			outstanding.push(release);
 			return { reached: reachedPromise, release: async () => release() };
 		},
@@ -175,9 +221,11 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 						options.directory === undefined
 							? ":memory:"
 							: join(options.directory, `${tenant}.sqlite`),
+						onReceiptRead,
+						beforeCommit,
 					);
 					try {
-						await migrateDurableReceiptJournal(created.db);
+						await migrateDurableTopicJournal(created.db);
 						return created;
 					} catch (error) {
 						created.sql.close();

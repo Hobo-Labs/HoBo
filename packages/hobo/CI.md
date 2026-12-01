@@ -160,7 +160,7 @@ separate package, `@hobo/ci-agent`, loaded only when a block is present; a
 `hobo` install without it refuses to serve such a project unless `--no-agent`
 is passed.
 
-Three relay pieces of [ADR-0183](../../docs/design/adr/runner-order.md) are
+Three relay pieces of [ADR-0183](../../docs/ci/runner-order.md) are
 off until turned on. **Relay mode** claims runner-less check jobs (it never
 routes; routing happens in HoBo CI, never in a workflow) only when the
 project's `.hobo/ci.json` says `"relayJobs": { "answer": true }`; a value in
@@ -728,8 +728,7 @@ evidence still owed.
 ## Choose the relay's secret store (`hobo ci secret-store`)
 
 The relay's config/secret store is not set up by hand and lives in no Vercel
-or GitHub secret or variable (ADR-0179 amendment
-[Secret store chosen at deploy, provisioned by claim](../../docs/design/adr/hosted-relay-stateless.md#amendment-secret-store-chosen-at-deploy-provisioned-by-claim)).
+or GitHub secret or variable.
 HoBo routes `secrets.config-service/v1` when the deployment runs, provisions
 the store, and hands it to the owner through a HoBo claim:
 
@@ -765,8 +764,7 @@ Agents drive this through the [`hobo-deploy`](../../.claude/skills/hobo-deploy/S
 ### Secretless first: connect, verify, deposit, capture
 
 For the hosted relay the requirement is a secrets manager the relay reads
-with workload identity
-([amendment](../../docs/design/adr/hosted-relay-stateless.md#amendment-secretless-first));
+with workload identity;
 today that is Infisical (OIDC Auth). 1Password and Bitwarden offers are
 listed with `runtimeAuth: "stored-token"` and never chosen for the relay's
 runtime store. The `hobo-deploy` skill walks the owner through the

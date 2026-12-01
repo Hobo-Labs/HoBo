@@ -59,6 +59,29 @@ function repo() {
 }
 
 describe("main train release scope", () => {
+	it("reads a file list since the last release larger than the default child output buffer", () => {
+		const { dir, git, commit } = repo();
+		commit("README.md");
+		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
+		const segment = "x".repeat(180);
+		for (let index = 0; index < 6000; index++) {
+			const file = join(dir, "bulk", segment, `${index}.txt`);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, `${index}\n`);
+		}
+		const head = commit("site/index.html");
+		const listed = spawnSync(
+			"git",
+			["diff", "--name-only", "-z", "v0.0.0-alpha.5", head],
+			{ cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+		);
+		expect(listed.stdout.length).toBeGreaterThan(1024 * 1024);
+		expect(releaseScopeSinceLastRelease(dir, head)).toMatchObject({
+			run: true,
+			from: "v0.0.0-alpha.5",
+		});
+	});
+
 	it("releases a change whose own CI run never finished, once a later commit goes green", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
@@ -183,6 +206,8 @@ describe("as the release workflow runs it", () => {
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
 			"scripts/ci/verify-cli-sdk-artifacts.mts",
 			"scripts/ci/cli-sdk-acceptance-child.mts",
+			"scripts/ci/financial-sdk-acceptance-child.mts",
+			"scripts/ci/fixtures/financial-sdk-scenario.json",
 			"scripts/ci/bundle-cli-sdk.mts",
 			"scripts/ci/bundle-cli-declarations.mts",
 			"scripts/ci/run-cli-sdk-bundle.mts",

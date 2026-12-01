@@ -15,11 +15,15 @@ import {
 	createRoutingSlipIssuer,
 	createRoutingStallWatch,
 	decideRoutingSlipClasses,
+	ROUTING_SLIP_PASS_DEADLINE_MS,
 	type RoutingSlipClasses,
 	type RoutingSlipDecisionInput,
 	writeRoutingSlipCommit,
 } from "../src/isolated-worker/routing-slip-issuer.js";
-import { judgeRoutingSlip } from "../src/routing-slip.js";
+import {
+	judgeRoutingSlip,
+	ROUTING_SLIP_LIFETIME_MS,
+} from "../src/routing-slip.js";
 import { runnerRoutingLabels } from "../src/runner-routing.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
@@ -268,7 +272,13 @@ describe("writing the slip", () => {
 				repository: REPOSITORY,
 				message: "{}",
 			}),
-		).toEqual({ ok: false, status: 403, step: "tree" });
+		).toEqual({
+			ok: false,
+			status: 403,
+			step: "tree",
+			retryAfterMs: undefined,
+			rateLimited: false,
+		});
 	});
 });
 
@@ -401,6 +411,199 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		}
 	});
 
+	const refusingApi = (refused: (repository: string) => boolean) => {
+		const api = gitApi();
+		const accepted = new Map<string, Json>();
+		let refusedStatus = 403;
+		let refusedHeaders: Record<string, string> = {};
+		const transport: GithubTransport = {
+			async request(installationId, path, method = "GET", body) {
+				const repository = path.split("/").slice(2, 4).join("/");
+				if (method === "POST" && refused(repository))
+					return new Response(null, {
+						status: refusedStatus,
+						headers: refusedHeaders,
+					});
+				const response = await api.transport.request(
+					installationId,
+					path,
+					method,
+					body,
+				);
+				if (path.endsWith("/git/commits") && body !== undefined)
+					accepted.set(repository, z.json().parse(JSON.parse(body)));
+				return response;
+			},
+		};
+		return {
+			...api,
+			transport,
+			refuseWith: (status: number, headers: Record<string, string> = {}) => {
+				refusedStatus = status;
+				refusedHeaders = headers;
+			},
+			current: (repository: string) =>
+				messageOf({ body: accepted.get(repository) ?? null }),
+		};
+	};
+	const unexpired = (message: string, repository: string, nowMs: number) =>
+		judgeRoutingSlip(message, {
+			repository,
+			nowMs: nowMs + 9_999,
+			labels: LABELS,
+		});
+
+	it("a refused heartbeat retries before the current slip expires, so the route job always finds one", async () => {
+		for (const status of [403, 429]) {
+			let refuse = false;
+			const api = refusingApi(() => refuse);
+			api.refuseWith(status);
+			const slips = issuer(api);
+			await slips.tick();
+			for (let second = 10; second <= 1_800; second += 10) {
+				api.clock.now = NOW + second * 1_000;
+				refuse = second === 180;
+				await slips.tick();
+				expect(
+					unexpired(api.current(REPOSITORY), REPOSITORY, api.clock.now),
+				).toMatchObject({ ok: true });
+			}
+		}
+	});
+
+	it("a refusal for one repository does not let another repository's slip expire", async () => {
+		const OTHER = "Hobo-Labs/Other";
+		let refuseFor: string | undefined;
+		const api = refusingApi((repository) => repository === refuseFor);
+		const slips = issuer(api, {
+			targets: async () => [
+				{ repository: REPOSITORY, installationId: 7 },
+				{ repository: OTHER, installationId: 7 },
+			],
+		});
+		await slips.tick();
+		for (let second = 10; second <= 1_800; second += 10) {
+			api.clock.now = NOW + second * 1_000;
+			refuseFor = second === 180 ? REPOSITORY : undefined;
+			await slips.tick();
+			for (const repository of [REPOSITORY, OTHER])
+				expect(
+					unexpired(api.current(repository), repository, api.clock.now),
+				).toMatchObject({ ok: true });
+		}
+	});
+
+	it("a repository GitHub refuses on every write backs off alone; the others stay current", async () => {
+		const OTHER = "Hobo-Labs/Other";
+		const tried: number[] = [];
+		const api = refusingApi((repository) => {
+			if (repository !== REPOSITORY) return false;
+			tried.push((api.clock.now - NOW) / 1_000);
+			return true;
+		});
+		const slips = issuer(api, {
+			targets: async () => [
+				{ repository: REPOSITORY, installationId: 7 },
+				{ repository: OTHER, installationId: 7 },
+			],
+		});
+		for (let second = 0; second <= 1_800; second += 10) {
+			api.clock.now = NOW + second * 1_000;
+			await slips.tick();
+			expect(unexpired(api.current(OTHER), OTHER, api.clock.now)).toMatchObject(
+				{ ok: true },
+			);
+		}
+		expect(tried).toEqual([0, 600, 1_200, 1_800]);
+	});
+
+	it("a rate-limited refusal backs off every repository of the installation", async () => {
+		for (const headers of [
+			{ "x-ratelimit-remaining": "0" },
+			{ "retry-after": "60" },
+		]) {
+			const OTHER = "Hobo-Labs/Other";
+			let refuse = true;
+			const api = refusingApi(
+				(repository) => refuse && repository === REPOSITORY,
+			);
+			api.refuseWith(403, headers);
+			const slips = issuer(api, {
+				targets: async () => [
+					{ repository: REPOSITORY, installationId: 7 },
+					{ repository: OTHER, installationId: 7 },
+				],
+			});
+			await slips.tick();
+			refuse = false;
+			api.clock.now = NOW + 10_000;
+			await slips.tick();
+			expect(api.commits()).toHaveLength(0);
+		}
+	});
+
+	it("never writes before GitHub's Retry-After, and logs when it will try again", async () => {
+		for (const status of [403, 429]) {
+			let refuse = true;
+			const api = refusingApi(() => refuse);
+			api.refuseWith(status, { "retry-after": "900" });
+			const events: Readonly<Record<string, string | number | boolean>>[] = [];
+			const slips = issuer(api, {
+				decide: flipping(),
+				log: (event, fields) => events.push({ event, ...fields }),
+			});
+			await slips.tick();
+			refuse = false;
+			for (let second = 10; second < 900; second += 10) {
+				api.clock.now = NOW + second * 1_000;
+				await slips.tick();
+			}
+			expect(api.commits()).toHaveLength(0);
+			api.clock.now = NOW + 900_000;
+			await slips.tick();
+			expect(api.commits()).toHaveLength(1);
+			expect(
+				events.filter((entry) => entry.event === "hobo_ci_slip_write_refused"),
+			).toEqual([
+				{
+					event: "hobo_ci_slip_write_refused",
+					repository: REPOSITORY,
+					status,
+					step: "tree",
+					scope: "installation",
+					retryAt: new Date(NOW + 900_000).toISOString(),
+				},
+			]);
+		}
+	});
+
+	it("logs the real retry time of a refusal, before the current slip expires", async () => {
+		let refuse = false;
+		const api = refusingApi(() => refuse);
+		const events: Readonly<Record<string, string | number | boolean>>[] = [];
+		const slips = issuer(api, {
+			log: (event, fields) => events.push({ event, ...fields }),
+		});
+		await slips.tick();
+		refuse = true;
+		api.clock.now = NOW + 180_000;
+		await slips.tick();
+		expect(
+			events.filter((entry) => entry.event === "hobo_ci_slip_write_refused"),
+		).toEqual([
+			{
+				event: "hobo_ci_slip_write_refused",
+				repository: REPOSITORY,
+				status: 403,
+				step: "commit",
+				scope: "repository",
+				retryAt: new Date(
+					NOW + ROUTING_SLIP_LIFETIME_MS - ROUTING_SLIP_PASS_DEADLINE_MS,
+				).toISOString(),
+			},
+		]);
+	});
+
 	it("runs the first-lead step once, and only on the leader", async () => {
 		const api = gitApi();
 		let leads = false;
@@ -497,7 +700,13 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 				requestTimeoutMs: 20,
 			},
 		);
-		expect(result).toEqual({ ok: false, status: 598, step: "tree" });
+		expect(result).toEqual({
+			ok: false,
+			status: 598,
+			step: "tree",
+			retryAfterMs: undefined,
+			rateLimited: false,
+		});
 		expect(api.calls).toHaveLength(0);
 	});
 
@@ -531,7 +740,7 @@ describe("the budget", () => {
 describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 	const root = fileURLToPath(new URL("../../..", import.meta.url));
 
-	it("reads runnerRouting from the checkout; it defaults but for the agent37 pool", () => {
+	it("reads runnerRouting from the checkout; it defaults but for the external pools", () => {
 		const read = readBoxRoutingPolicy(root);
 		expect(read.source).toBe("committed");
 		const { externalPools: committedPools, ...committed } = read.policy;
@@ -544,6 +753,11 @@ describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
 			},
 		]);
 	});

@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import {
 	pricingDistTag,
@@ -13,6 +14,42 @@ const source = {
 	private: true,
 	dependencies: { "@bufbuild/protobuf": "2.12.1" },
 };
+
+test("stage the repository Pricing manifest for PR and tag releases", () => {
+	const repositorySource = JSON.parse(
+		readFileSync(
+			new URL("../../packages/pricing/package.json", import.meta.url),
+			"utf8",
+		),
+	);
+	assert.equal(repositorySource.private, undefined);
+	assert.equal(repositorySource.publishConfig.access, "public");
+
+	const prPackage = stagePricingManifest(
+		repositorySource,
+		"refs/pull/42/merge",
+	);
+	assert.equal(prPackage.name, "@hobo-labs/pricing");
+	assert.equal(prPackage.version, repositorySource.version);
+	assert.equal(prPackage.private, undefined);
+
+	const tagged = stagePricingManifest(
+		repositorySource,
+		"refs/tags/pricing-v1.2.3",
+	);
+	verifyPricingManifest(tagged, "refs/tags/pricing-v1.2.3");
+	assert.equal(repositorySource.private, undefined);
+});
+
+test("require an explicitly private or public Pricing source package", () => {
+	for (const invalid of [
+		{ ...source, private: undefined },
+		{ ...source, private: false, publishConfig: { access: "public" } },
+		{ ...source, private: undefined, publishConfig: { access: "restricted" } },
+	]) {
+		assert.throws(() => stagePricingManifest(invalid, "refs/pull/42/merge"));
+	}
+});
 
 test("stage only the mapped Pricing package at the exact tag version", () => {
 	const staged = stagePricingManifest(source, "refs/tags/pricing-v1.2.3-rc.1");

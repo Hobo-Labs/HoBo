@@ -28,7 +28,6 @@ export function parseCoreContractSurface(body: JsonValue): CoreContractSurface {
 		throw new CoreContractSurfaceParseError("response body must be an object");
 	}
 
-	// SAFETY: assertion required at this I/O or test boundary.
 	const record = body as JsonObject;
 	if (record.schemaVersion !== "hobo.core/v1") {
 		throw new CoreContractSurfaceParseError(
@@ -41,7 +40,6 @@ export function parseCoreContractSurface(body: JsonValue): CoreContractSurface {
 		!isJsonObject(eventMappings) ||
 		eventMappings === null ||
 		Array.isArray(eventMappings) ||
-		// SAFETY: assertion required at this I/O or test boundary.
 		(eventMappings as JsonObject).cloudEventSpecversion !== "1.0"
 	) {
 		throw new CoreContractSurfaceParseError(
@@ -54,7 +52,6 @@ export function parseCoreContractSurface(body: JsonValue): CoreContractSurface {
 		!isJsonObject(publicSurface) ||
 		publicSurface === null ||
 		Array.isArray(publicSurface) ||
-		// SAFETY: assertion required at this I/O or test boundary.
 		(publicSurface as JsonObject).ok !== true
 	) {
 		throw new CoreContractSurfaceParseError("invalid publicSurface.ok");
@@ -106,13 +103,11 @@ export async function fetchUnsupportedSchemaError(
 		throw new Error("error response body must be an object");
 	}
 
-	// SAFETY: assertion required at this I/O or test boundary.
 	const error = (body as JsonObject).error;
 	if (!isJsonObject(error) || error === null || Array.isArray(error)) {
 		throw new Error("error envelope missing");
 	}
 
-	// SAFETY: assertion required at this I/O or test boundary.
 	const record = error as JsonObject;
 	if (!isJsonString(record.code) || !isJsonString(record.message)) {
 		throw new Error("error envelope must include code and message");

@@ -7,7 +7,6 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-// public-contract: bindle features schema version.
 export const BINDLE_FEATURES_SCHEMA = "hobo.bindle-features/v1" as const;
 
 export type FeatureState = "ENABLED" | "DISABLED";
@@ -237,7 +236,6 @@ function stableStringify(value: JsonValue): string {
 	if (Array.isArray(value)) {
 		return `[${value.map(stableStringify).join(",")}]`;
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const obj = value as JsonObject;
 	const keys = Object.keys(obj).sort();
 	return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k] ?? null)}`).join(",")}}`;

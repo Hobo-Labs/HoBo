@@ -35,7 +35,6 @@ function checkPersonas(): string[] {
 	const full = runHarness(generatePersona, ["--mode", "validate"]);
 	let report: PersonaReport;
 	try {
-		// SAFETY: assertion to `.parse(full.stdout) as PersonaReport; }` is required at this boundary.
 		report = JSON.parse(full.stdout) as PersonaReport;
 	} catch {
 		return [
@@ -104,7 +103,6 @@ function checkBus(): string[] {
 		problems?: string[];
 	};
 	try {
-		// SAFETY: assertion to `.parse(result.stdout) as typeof report; }` is required at this boundary.
 		report = JSON.parse(result.stdout) as typeof report;
 	} catch {
 		return [
@@ -135,7 +133,6 @@ function projectOptimizexpRoots(): string[] {
 
 function readJson<T>(file: string): T | null {
 	try {
-		// SAFETY: assertion to `.parse(readFileSync(file, "utf8")) as T; }` is required at this boundary.
 		return JSON.parse(readFileSync(file, "utf8")) as T;
 	} catch {
 		return null;
@@ -169,12 +166,6 @@ function checkProductBinding(): string[] {
 	return problems;
 }
 
-/**
- * Lane (e): experience-catalog persona coverage. Project-local personas at or
- * above the coverage priority (default ≤10, lower = more important) must own
- * at least one catalog row — 11 of 13 personas in one project previously
- * never reached the catalog, so their P0s could not fail assert-complete.
- */
 function checkCatalogCoverage(): string[] {
 	const problems: string[] = [];
 	let personasChecked = 0;

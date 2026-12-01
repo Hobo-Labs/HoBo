@@ -40,7 +40,7 @@ Both are runner routing's real output for the catalog in [Runner routing](/HoBo/
 
 ## How a workflow learns the route
 
-The box relay writes its decision where the **Route runners** job reads it with its own token: a **routing slip**, the message of a commit at the git ref `refs/hobo/routing-slip` ([ADR-0181](https://github.com/Hobo-Labs/HoBo/blob/main/docs/design/adr/routing-slips.md#adr-0181)). No environment variable and no repository variable carries routing: the settings are committed in `.hobo/ci.json` under `runnerRouting` (the labels, the queue limits, the box's slot split, the hold times, the external pools and the self-update interval), and a repository test fails on any read of a routing name from the environment or from `vars.`.
+The box relay writes its decision where the **Route runners** job reads it with its own token: a **routing slip**, the message of a commit at the git ref `refs/hobo/routing-slip`. No environment variable and no repository variable carries routing: the settings are committed in `.hobo/ci.json` under `runnerRouting` (the labels, the queue limits, the box's slot split, the hold times, the external pools and the self-update interval), and a repository test fails on any read of a routing name from the environment or from `vars.`.
 
 Each slip holds one route per class: a `runner` (one of `runnerRouting.labels`), a `tier` (`fleet`, `local` or `github`) and a reason code (`fleet-open`, `fleet-busy`, `no-node`, `no-capacity`, `stalled` or `pinned`), never a figure. A busy box is `fleet-busy`: still the fleet.
 

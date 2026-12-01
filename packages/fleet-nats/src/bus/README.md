@@ -36,7 +36,7 @@ nothing listens on. The
 `mise.toml` pins (`HOBO_FLEET_NATS_SERVER_BIN` or `nats-server` on `PATH`); they
 skip without it unless `CI` is set, and the lane's checks run them with it.
 
-## Decisions
+## Behavior notes
 
 - **Derived tenant keys.** The account key, the callout xkey, the static
   users' keys and the three scoped signing keys are derived (HKDF-SHA-256)

@@ -9,10 +9,8 @@ import {
 } from "./cd-kit.js";
 import type { TrafficShifterLike } from "./cd-shapes.js";
 
-// public-contract: versioned conformance suite id stamped on CD conformance reports.
 export const TRAFFIC_SHIFTER_SUITE = "hobo.cd.traffic-shifter/v1";
 
-// public-contract: assertion names of the TrafficShifter suite.
 export const TRAFFIC_SHIFTER_ASSERTIONS = Object.freeze([
 	"offeringsAreStable",
 	"shiftEchoesPlan",
@@ -121,7 +119,6 @@ export async function runTrafficShifterConformance<TCtx>(
 			},
 			unknownPlanHasNoStatus: async () => {
 				const shifter = await harness.create();
-				// SAFETY: a branded id the shifter never saw; the brand only marks provenance.
 				const unknown = "plan-never-applied" as RoutingPlanId;
 				const status = await shifter.status(harness.campId, unknown);
 				check(

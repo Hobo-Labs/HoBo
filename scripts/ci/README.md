@@ -22,6 +22,12 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci-vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The gate holds every package test to turbo's own task graph: a test may load
+another workspace package only when turbo builds that package first, through a
+`workspace:` dependency of the package or a `<package>#build` entry in the
+task's `dependsOn` in `turbo.json`. A reach it cannot model is reported rather
+than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
+repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
 
@@ -51,6 +57,31 @@ GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 (ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+
+## Turbo cache prune
+
+`turbo-cache-prune.mts [repoRoot]` runs before the Turbo cache save and uses
+Node builtins only, so it also runs after a failed `pnpm install`. It prunes
+`TURBO_CACHE_DIR` when set, else `.turbo/cache`. Every entry a `.turbo/runs`
+summary from the job names is kept and stamped as used; any other entry is kept
+while it was used within `HOBO_TURBO_CACHE_KEEP_DAYS` (default 7) and deleted
+after. With `HOBO_TURBO_CACHE_RUN_SHARED=1` and no `remote:` tier in
+`TURBO_CACHE`, only entries this job's cache misses wrote are kept. It writes
+`save=false` to `GITHUB_OUTPUT` when no cache miss left an entry, and always on a
+shared host cache (`HOBO_TURBO_CACHE_SHARED=1`). With no run summaries it
+deletes nothing and saves nothing; with an unreadable summary it deletes
+nothing and saves. A read-only cache (`TURBO_CACHE=local:r`) is left alone, and
+an entry another job's prune removed mid-listing is skipped.
+
+## Main test base
+
+`resolve-main-test-base.mts` picks the base the Main full gate tests affected
+workspace packages from on a `main` push: the newest successful `hobo-ci.yml`
+push run on `main` whose commit is an ancestor of the pushed commit (from at
+most 30 of that workflow's own runs, read within 15 seconds), else the push's
+`before` commit, else the pushed commit's parent. A slow, refused or unreadable
+answer counts as no green run, never an error. A scheduled run gets no base and
+runs repo-wide.
 
 ## Merge queue reaper
 
@@ -178,21 +209,27 @@ or packing. Runtime grounding and SQLite internal dependencies are transformed
 first and included with their licenses. Every remaining runtime, peer, and
 optional workspace dependency must belong to the SDK publish train; otherwise
 staging stops before producing a tarball.
+`@hobo/componentize` is in that train because the published CLI depends on it,
+so it is public; `pnpm run ship:gap-closure` accepts it while
+`release/npm-scope-map.json` gives it a published name.
 
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps
 the SDK allowlist order, and the clean-install acceptance verifier still runs
 before the artifacts are accepted.
 
-Published package manifests retain workspace import names as npm aliases for
-their public package names. OCI app staging installs matching workspace-name
-links so the same packed modules resolve in the deployed app.
+Published SDK package manifests use public package names, and staged SDK imports
+are rewritten to match. OCI app staging provides workspace-name links for app
+packages that still use workspace names.
+The clean-install acceptance compares scaffold and codegen files from the
+packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
+both sides, so the intended scope rewrite is not reported as drift.
 Its Turbo builds honor the runner's `HOBO_TURBO_CONCURRENCY` memory limit.
 The staging test checks the configured-store fallback with no package manager on `PATH`.
 
 
 The SQLite SDK includes backend-routing and Fleet implementation code and their
-license notices in its tarball. Shared journal errors come from `@hobo/core`,
+license notices in its tarball. Shared journal errors come from `@hobo-labs/core`,
 so a separately installed backend-routing package and the SQLite bundle use the
 same constructor when they resolve the same core version.
 
@@ -259,8 +296,9 @@ The [`bundle-cli-sdk.mts`](bundle-cli-sdk.mts) prepares the CLI library
 bundle with public SDK imports left external. It checks the pinned training source,
 workspace import graph, computed imports, asset paths, and bundled MIT licenses before
 recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
-`.gitignore` files are staged as `.gitignore.tpl` so npm retains them and the existing
-renderer restores their intended names. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
+`.gitignore` files are committed as `.gitignore.tpl`, so npm retains them and the
+renderer restores their intended names; the bundler refuses a starter that has a
+plain `.gitignore` or lacks its template. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
 checks these guards and the packed asset inventory on Node 22. SDK staging invokes
 the declaration and JavaScript helpers before packing. These helpers do not change
 the protobuf, CUE, or PACT checks.
@@ -280,7 +318,13 @@ any failure before packaging.
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
 every shipped CLI output, and a clean consumer installed from a loopback-only
-registry. Failure removes the manifest so a previous or incomplete run cannot
+registry. The consumer imports core by its published package name and checks
+missing-pricing denial, a supplied model with a held SQLite budget reservation,
+and denial when another reservation exceeds the budget using the staged broker
+and pricing packages. Its allow proof binds the quote digest, as live admission
+requires. It also checks the reported admission path and provider
+model coverage. Failure removes the
+manifest so a previous or incomplete run cannot
 be published. The offline acceptance disables third-party lifecycle scripts
 while repacking test dependencies; it does not replace verification of a
 normal lifecycle-enabled npm installation.
@@ -289,6 +333,15 @@ The OCI image input key includes SDK bundling helpers for the SDK image. The CLI
 image key also depends on the SDK image key because CLI staging installs its npm
 artifacts; the MCP image depends on the CLI image. This prevents an unchanged image
 key from hiding a changed SDK artifact while leaving unrelated image keys independent.
+
+SDK artifact staging rewrites mapped `@hobo/*` module specifiers in staged
+JavaScript, declarations and `runtimeModule` defaults to their public npm
+names, and adjusts source-map columns. Ambiguous `require` bindings and
+unsupported source-map references fail staging. Unmapped workspace dependencies
+still require independent publication or bundling.
+Staged manifests declare the public dependencies used by rewritten imports without
+installing duplicate workspace aliases, preserving shared module identity. The CLI bundle verifies
+its recorded output hashes before rewriting and records the new hashes afterward.
 
 ## Composite action lint
 

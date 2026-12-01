@@ -42,6 +42,87 @@ const COMMITTED_INTEGRATIONS = [
 	{ id: "integration:jog:jog", runsOn: "jog", observable: true },
 ];
 
+type InventoryMember = Readonly<{
+	id: string;
+	runsOn: string;
+	observable: boolean;
+	backend?: string;
+}>;
+
+const COMMITTED_POLICY_MEMBERS: readonly InventoryMember[] = [
+	{
+		id: "local:local-github",
+		runsOn: "hobo-local-host",
+		observable: true,
+		backend: "local",
+	},
+	{ id: "ci:vercel-sandbox", runsOn: "sandbox", observable: false },
+	{
+		id: "ci:oracle-free-isolated",
+		runsOn: "hobo-isolated-worker",
+		observable: false,
+	},
+	{
+		id: "ci:github-hosted",
+		runsOn: "ubuntu-24.04",
+		observable: true,
+		backend: "github",
+	},
+	{ id: "ci:hostinger-arc", runsOn: "hobo-arc", observable: true },
+	{
+		id: "ci:agent37-runners",
+		runsOn: "hobo-agent37",
+		observable: false,
+		backend: "agent37",
+	},
+	{ id: "production:vercel-sandbox", runsOn: "sandbox", observable: false },
+	{
+		id: "external-pool:0:hobo-agent37",
+		runsOn: "hobo-agent37",
+		observable: false,
+	},
+];
+
+const COMMITTED_INVENTORY: readonly InventoryMember[] = [
+	...COMMITTED_POLICY_MEMBERS,
+	...COMMITTED_INTEGRATIONS,
+];
+
+const withoutRelayProviders = () => {
+	const policy = JSON.parse(
+		readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
+	);
+	for (const [environment, index] of [
+		["local", 0],
+		["ci", 0],
+		["ci", 1],
+		["ci", 2],
+		["production", 0],
+	] as const)
+		policy.environments[environment].policy.providers[index].enabled = false;
+	return policy;
+};
+
+const OPAQUE_ARC_POOL: InventoryMember = {
+	id: "external-pool:1:hobo-arc",
+	runsOn: "hobo-arc",
+	observable: false,
+};
+
+const inventoryWith = (
+	changes: Readonly<Record<string, InventoryMember | undefined>>,
+	extra: readonly InventoryMember[] = [],
+): InventoryMember[] => {
+	const members = COMMITTED_INVENTORY.flatMap((member) =>
+		member.id in changes ? (changes[member.id] ?? []) : [member],
+	);
+	const pool = members.findIndex(
+		(member) => member.id === "external-pool:0:hobo-agent37",
+	);
+	members.splice(pool + 1, 0, ...extra);
+	return members;
+};
+
 const now = Date.parse("2026-11-16T18:00:00Z");
 const settings = { ...routeSettings(undefined), localRunner: true };
 const noSlip: SlipReading = { ok: false, why: "no routing slip" };
@@ -594,48 +675,34 @@ describe("local signoff in the fleet decision", () => {
 		const source = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		const agent37 = [
-			{
-				id: "ci:agent37-runners",
-				runsOn: "hobo-agent37",
-				observable: false,
-				backend: "agent37",
-			},
-			{
-				id: "external-pool:0:hobo-agent37",
-				runsOn: "hobo-agent37",
-				observable: false,
-			},
-		];
-		const integrations = COMMITTED_INTEGRATIONS;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
-			...agent37,
-			...integrations,
-		]);
+		assert.deepEqual(
+			readRunnerOverflowPolicy(JSON.stringify(source)),
+			COMMITTED_INVENTORY,
+		);
 		const arc = source.environments.ci.policy.providers.find(
 			(entry: { id: string }) => entry.id === "hostinger-arc",
 		);
+		for (const off of [false, undefined]) {
+			if (off === undefined) delete arc.enabled;
+			else arc.enabled = off;
+			assert.deepEqual(
+				readRunnerOverflowPolicy(JSON.stringify(source)),
+				inventoryWith({ "ci:hostinger-arc": undefined }, [OPAQUE_ARC_POOL]),
+			);
+		}
 		arc.enabled = true;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
-			{
-				id: "ci:hostinger-arc",
-				runsOn: "hobo-arc",
-				observable: true,
-			},
-			...agent37,
-			...integrations,
-		]);
-		delete arc.enabled;
 		source.integrations[0].enabled = false;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
-			...agent37,
-			...integrations.slice(1),
-		]);
+		assert.deepEqual(
+			readRunnerOverflowPolicy(JSON.stringify(source)),
+			inventoryWith({
+				"integration:blacksmith:blacksmith-2vcpu-ubuntu-2404": undefined,
+			}),
+		);
 		delete source.integrations[0].enabled;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
-			...agent37,
-			...integrations,
-		]);
+		assert.deepEqual(
+			readRunnerOverflowPolicy(JSON.stringify(source)),
+			COMMITTED_INVENTORY,
+		);
 	});
 
 	it("refuses opaque references, templates, and malformed or missing inventory", () => {
@@ -678,32 +745,58 @@ describe("local signoff in the fleet decision", () => {
 		assert.equal(readRunnerOverflowPolicy(undefined), undefined);
 	});
 
+	it("signs off over the committed inventory with every provider enabled", async () => {
+		const overflow = readRunnerOverflowPolicy(
+			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
+		);
+		assert.deepEqual(overflow, COMMITTED_INVENTORY);
+		assert.ok(overflow);
+		assert.deepEqual(await plan(queue([picked("hobo")]), { overflow }), {
+			kind: "runner",
+			tier: "fleet",
+			runner: "hobo",
+		});
+		assert.deepEqual(
+			await plan(queue([waiting("hobo"), picked("hobo-arc")]), { overflow }),
+			{ kind: "runner", tier: "overflow", runner: "hobo-arc" },
+		);
+		assert.deepEqual(
+			await plan(queue([waiting("hobo"), picked("ubuntu-24.04")]), {
+				overflow,
+			}),
+			{ kind: "runner", tier: "github", runner: "ubuntu-24.04" },
+		);
+		const down = [
+			"hobo",
+			"hobo-arc",
+			"hobo-local-host",
+			"ubuntu-24.04",
+			...COMMITTED_INTEGRATIONS.map(({ runsOn }) => runsOn),
+		].map(waiting);
+		assert.deepEqual(await plan(queue(down), { overflow }), {
+			kind: "wait",
+			reason: "availability-unknown",
+		});
+		assert.deepEqual(
+			await plan(queue(down), {
+				overflow,
+				providerUnavailable: overflow
+					.filter((member) => !member.observable)
+					.map((member) => member.id),
+			}),
+			{ kind: "local-signoff" },
+		);
+	});
+
 	it("validates Kubernetes scale-set and engine inventory fields", () => {
 		const source = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		const agent37 = [
-			{
-				id: "ci:agent37-runners",
-				runsOn: "hobo-agent37",
-				observable: false,
-				backend: "agent37",
-			},
-			{
-				id: "external-pool:0:hobo-agent37",
-				runsOn: "hobo-agent37",
-				observable: false,
-			},
-		];
 		const arc = source.environments.ci.policy.providers[3];
 		arc.enabled = true;
 		const scaleSet = arc.scaleSet;
 		const read = () => readRunnerOverflowPolicy(JSON.stringify(source));
-		assert.deepEqual(read(), [
-			{ id: "ci:hostinger-arc", runsOn: "hobo-arc", observable: true },
-			...agent37,
-			...COMMITTED_INTEGRATIONS,
-		]);
+		assert.deepEqual(read(), COMMITTED_INVENTORY);
 		for (const malformed of [
 			{ ...scaleSet, garbage: true },
 			{ ...scaleSet, name: 42 },
@@ -716,7 +809,10 @@ describe("local signoff in the fleet decision", () => {
 		}
 		arc.scaleSet = { ...scaleSet };
 		delete arc.scaleSet.minRunners;
-		assert.equal(read()?.[0]?.observable, true);
+		assert.equal(
+			read()?.find((entry) => entry.id === "ci:hostinger-arc")?.observable,
+			true,
+		);
 		delete arc.scaleSet;
 		for (const malformed of [
 			{ name: 42 },
@@ -728,44 +824,40 @@ describe("local signoff in the fleet decision", () => {
 			assert.equal(read(), undefined);
 		}
 		arc.engine = { name: "dagger-engine" };
-		assert.deepEqual(read(), [
-			{ id: "ci:hostinger-arc", runsOn: "hobo-arc", observable: false },
-			...agent37,
-			...COMMITTED_INTEGRATIONS,
-		]);
+		assert.deepEqual(
+			read(),
+			inventoryWith(
+				{
+					"ci:hostinger-arc": {
+						id: "ci:hostinger-arc",
+						runsOn: "hobo-arc",
+						observable: false,
+					},
+				},
+				[OPAQUE_ARC_POOL],
+			),
+		);
 	});
 
 	it("keeps configured hosted providers behind an available local runner", async () => {
 		const source = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		const agent37 = [
-			{
-				id: "ci:agent37-runners",
-				runsOn: "hobo-agent37",
-				observable: false,
-				backend: "agent37",
-			},
-			{
-				id: "external-pool:0:hobo-agent37",
-				runsOn: "hobo-agent37",
-				observable: false,
-			},
-		];
 		const hosted = source.environments.ci.policy.providers[2];
 		hosted.enabled = true;
 		hosted.runsOn = "ubuntu-22.04";
 		const overflow = readRunnerOverflowPolicy(JSON.stringify(source));
-		assert.deepEqual(overflow, [
-			{
-				id: "ci:github-hosted",
-				runsOn: "ubuntu-22.04",
-				observable: true,
-				backend: "github",
-			},
-			...agent37,
-			...COMMITTED_INTEGRATIONS,
-		]);
+		assert.deepEqual(
+			overflow,
+			inventoryWith({
+				"ci:github-hosted": {
+					id: "ci:github-hosted",
+					runsOn: "ubuntu-22.04",
+					observable: true,
+					backend: "github",
+				},
+			}),
+		);
 		assert.ok(overflow);
 		assert.deepEqual(
 			await plan(
@@ -781,45 +873,31 @@ describe("local signoff in the fleet decision", () => {
 		);
 		hosted.runsOn = "ubuntu-24.04";
 		const equalLabel = readRunnerOverflowPolicy(JSON.stringify(source));
-		assert.deepEqual(equalLabel, [
-			{
-				id: "ci:github-hosted",
-				runsOn: "ubuntu-24.04",
-				observable: true,
-				backend: "github",
-			},
-			...agent37,
-			...COMMITTED_INTEGRATIONS,
-		]);
+		assert.deepEqual(equalLabel, COMMITTED_INVENTORY);
 	});
 
 	it("keeps distinct providers even when their label matches a standard tier", async () => {
 		const source = JSON.parse(
 			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
 		);
-		const agent37 = [
-			{
-				id: "ci:agent37-runners",
-				runsOn: "hobo-agent37",
-				observable: false,
-				backend: "agent37",
-			},
-			{
-				id: "external-pool:0:hobo-agent37",
-				runsOn: "hobo-agent37",
-				observable: false,
-			},
-		];
 		const arc = source.environments.ci.policy.providers[3];
 		arc.enabled = true;
 		arc.runsOn = "ubuntu-24.04";
 		const overflow = readRunnerOverflowPolicy(JSON.stringify(source));
 		assert.ok(overflow);
-		assert.deepEqual(overflow, [
-			{ id: "ci:hostinger-arc", runsOn: "ubuntu-24.04", observable: true },
-			...agent37,
-			...COMMITTED_INTEGRATIONS,
-		]);
+		assert.deepEqual(
+			overflow,
+			inventoryWith(
+				{
+					"ci:hostinger-arc": {
+						id: "ci:hostinger-arc",
+						runsOn: "ubuntu-24.04",
+						observable: true,
+					},
+				},
+				[OPAQUE_ARC_POOL],
+			),
+		);
 		assert.deepEqual(
 			await plan(queue([waiting("hobo"), waiting("hobo-local-host")]), {
 				overflow,
@@ -1234,7 +1312,7 @@ describe("local signoff in the fleet decision", () => {
 			writeFileSync(join(repo, ".gitignore"), ".hobo/attestations-out/\n");
 			writeFileSync(
 				join(repo, ".hobo/ci.json"),
-				readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
+				JSON.stringify(withoutRelayProviders()),
 			);
 			const writeWorkflow = (run: string) => {
 				const step = { name: "Fixture check", run };
@@ -1849,6 +1927,7 @@ exec /usr/bin/git "$@"
 			// A silent queue needs independently observed outages for both enabled tiers.
 			writeFileSync(jobs, JSON.stringify({ jobs: [] }));
 			const agent37Assertions = [
+				"ci:hostinger-arc",
 				"ci:agent37-runners",
 				"external-pool:0:hobo-agent37",
 				...COMMITTED_INTEGRATIONS.map(({ id }) => id),
@@ -1895,11 +1974,12 @@ exec /usr/bin/git "$@"
 						.trim(),
 				},
 			);
-			assert.deepEqual(await silent(["local"], true, "origin/main"), {
+			assert.deepEqual(await silent(["local"], true, "origin/opaque-policy"), {
 				kind: "invalid-runner-assertion",
 				runner: "local",
 			});
 			const disabledTier = command({}, [
+				"--base=origin/opaque-policy",
 				"--github-unavailable",
 				"--runner-unavailable=local",
 			]);
@@ -1934,6 +2014,7 @@ exec /usr/bin/git "$@"
 				"--github-unavailable",
 				"--runner-unavailable=fleet",
 				"--provider-unavailable=external-pool:0:hobo-agent37",
+				"--provider-unavailable=external-pool:1:hobo-arc",
 				...COMMITTED_INTEGRATIONS.map(
 					({ id }) => `--provider-unavailable=${id}`,
 				),
