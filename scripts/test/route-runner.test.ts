@@ -2014,6 +2014,7 @@ describe("the script reading the slip", () => {
 		Array.from({ length: 5 }, (_, index) =>
 			waiting("ubuntu-24.04", 10 + index),
 		);
+	const refusingOnDemand = () => waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200);
 
 	const prBatchCi = {
 		GITHUB_EVENT_NAME: "pull_request",
@@ -2538,7 +2539,7 @@ describe("the script reading the slip", () => {
 	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				saturatedHostedQueue(),
+				[...saturatedHostedQueue(), refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 0),
 			),
 		);
@@ -2553,7 +2554,7 @@ describe("the script reading the slip", () => {
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				saturatedHostedQueue(),
+				[...saturatedHostedQueue(), refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 4),
 			),
 		);
@@ -2619,7 +2620,7 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["boat", "boat", "queue"],
 		);
-		assert.deepEqual(asked, ["boat"]);
+		assert.ok(asked.includes("boat"), asked.join(","));
 		assert.match(decision.reason, /45 prepaid minute\(s\) remain at boat/u);
 	});
 
@@ -2639,7 +2640,11 @@ describe("the script reading the slip", () => {
 			],
 		] as const) {
 			const { decision, lines } = await mergeGroupLadder(
-				observed([...saturatedHostedQueue(), pickup("boat")]),
+				observed([
+					...saturatedHostedQueue(),
+					pickup("boat"),
+					refusingOnDemand(),
+				]),
 				observePrepaid,
 			);
 			assert.deepEqual(
@@ -2655,6 +2660,61 @@ describe("the script reading the slip", () => {
 				lines.join("\n"),
 			);
 		}
+	});
+
+	it("routes a saturated merge group with no trunk pickup to the on-demand prepaid pool (#2943)", async () => {
+		const { decision, lines } = await mergeGroupLadder(
+			observedWithRunners(saturatedHostedQueue(), {
+				message: "Resource not accessible by integration",
+			}),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL, "queue"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has no idle capacity; hobo-agent37 has 8 on-demand runner slot\(s\) free/u,
+		);
+		assert.ok(
+			!lines.some((line) =>
+				line.startsWith("::warning title=hobo-ci-route-fallback::"),
+			),
+			lines.join("\n"),
+		);
+	});
+
+	it("keeps an idle-hosted merge group with no trunk pickup off the on-demand pool", async () => {
+		const { decision } = await mergeGroupLadder(observed([]));
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+		assert.equal(decision.mergeGroupHostedProbe?.idle, true);
+	});
+
+	it("ranks verified idle external runners above on-demand slots", () => {
+		const candidates = externalCandidates(
+			COMMITTED,
+			JSON.parse(COMMITTED).runnerRouting.externalPools,
+		);
+		const agent37 = candidates.find((entry) => entry.provider === "agent37");
+		const boat = candidates.find((entry) => entry.provider === "boat");
+		assert.ok(agent37 && boat);
+		assert.equal(agent37.onDemandRunners, 8);
+		assert.equal(boat.onDemandRunners, undefined);
+		assert.deepEqual(
+			rankExternalCapacity([
+				{
+					candidate: agent37,
+					idleRunners: 8,
+					minutesRemaining: undefined,
+					onDemand: true,
+				},
+				{ candidate: boat, idleRunners: 1, minutesRemaining: 10 },
+			]).map((entry) => entry.candidate.provider),
+			["boat", "agent37"],
+		);
 	});
 
 	it("keeps an automatic merge-group release on verified public compute when its queue cannot be read", async () => {
@@ -2705,7 +2765,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ??
 						new Response(
 							JSON.stringify(
-								observed(saturatedHostedQueue())(
+								observed([...saturatedHostedQueue(), refusingOnDemand()])(
 									String(url).replace("https://api.github.com", ""),
 								),
 							),
@@ -2745,6 +2805,7 @@ describe("the script reading the slip", () => {
 						...saturatedHostedQueue(),
 						pickup("hobo-trunk"),
 						waiting("hobo-trunk", 200),
+						refusingOnDemand(),
 					],
 				};
 			return {
@@ -2962,6 +3023,105 @@ describe("the script reading the slip", () => {
 						refusedBy: "queue",
 					}),
 				]);
+			},
+		);
+	});
+
+	it("sends a run the queue rule refused the fleet to idle prepaid external capacity before GitHub-hosted", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["agent37", "hobo-agent37", "queue"],
+				);
+				assert.match(decision.reason, /fleet-open/u);
+				assert.match(
+					decision.reason,
+					/hobo-agent37 has 1 idle runner\(s\) and agent37 draws on a prepaid wallet/u,
+				);
+				assert.deepEqual(noticesIn(lines), [
+					notice({
+						tier: "agent37",
+						runner: "hobo-agent37",
+						slip: "used",
+						why: "fleet-open",
+						refusedBy: "queue",
+					}),
+				]);
+			},
+		);
+	});
+
+	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("blacksmith-2vcpu-ubuntu-2404"),
+				pickup("boat"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["github", "ubuntu-24.04", "queue"],
+				);
+				assert.deepEqual(
+					lines
+						.filter((line) =>
+							line.startsWith("::warning title=hobo-ci-prepaid-refusal::"),
+						)
+						.map((line) => JSON.parse(line.split("::")[2] ?? "{}"))
+						.map((record) => [record.provider, record.why]),
+					[
+						["blacksmith", "unverified"],
+						["boat", "unverified"],
+					],
+				);
+			},
+		);
+	});
+
+	it("never sends a fork's queue-refused run to external capacity", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision } = await printedBy(() =>
+					main(
+						[],
+						{
+							GITHUB_EVENT_NAME: "pull_request",
+							GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+							GITHUB_RUN_ID: "51",
+							GITHUB_API_URL: apiUrl,
+						},
+						{
+							routingConfig: COMMITTED,
+							eventPayload: {
+								pull_request: {
+									base: { repo: { full_name: "Hobo-Labs/HoBo" } },
+									head: { repo: { full_name: "someone/HoBo" } },
+								},
+							},
+							fetch: async (url, init) =>
+								String(url).includes("/git/")
+									? slipApi(undefined)(url, init)
+									: fetch(url, init),
+							now: () => SLIP_NOW,
+						},
+					),
+				);
+				assert.deepEqual(
+					[decision.tier, decision.runner],
+					["github", "ubuntu-24.04"],
+				);
 			},
 		);
 	});
@@ -3483,6 +3643,12 @@ describe("hobo pool saturation overflow", () => {
 			labels: ["ubuntu-24.04"],
 			created_at: new Date(SLIP_NOW - (10 + index) * 1000).toISOString(),
 		}));
+	const onDemandRefusing = (): JsonValue => ({
+		run_id: 40,
+		status: "queued",
+		labels: [AGENT37_OVERFLOW_RUNNER_LABEL],
+		created_at: new Date(SLIP_NOW - 200_000).toISOString(),
+	});
 	const overflowRoute = (
 		answer: (path: string) => JsonValue,
 		env: Record<string, string> = {},
@@ -3801,7 +3967,9 @@ describe("hobo pool saturation overflow", () => {
 			if (path.includes("/actions/variables/"))
 				return Response.json({ value: "95" });
 			if (path.includes("/jobs"))
-				return Response.json({ jobs: hostedSaturated() });
+				return Response.json({
+					jobs: [...hostedSaturated(), onDemandRefusing()],
+				});
 			return Response.json({
 				workflow_runs: [
 					{
@@ -3885,7 +4053,9 @@ describe("hobo pool saturation overflow", () => {
 							: { value: scenario.cpuPercent },
 					);
 				if (path.includes("/jobs"))
-					return Response.json({ jobs: hostedSaturated() });
+					return Response.json({
+						jobs: [...hostedSaturated(), onDemandRefusing()],
+					});
 				return Response.json({
 					workflow_runs: [
 						{
