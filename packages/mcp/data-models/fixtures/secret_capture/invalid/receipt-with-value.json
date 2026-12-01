@@ -1,7 +1,0 @@
-{
-	"ticketId": "cap_AAAAAAAAAAAAAAAAAAAAAA",
-	"name": "HOBO_CI_WEBHOOK_SECRET",
-	"stored": true,
-	"status": "stored",
-	"value": "synthetic-should-never-be-here"
-}
