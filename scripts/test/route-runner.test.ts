@@ -57,6 +57,7 @@ import {
 	parseNodeCpuPercent,
 	parseRouteArgs,
 	parseRouteMode,
+	poolHealth,
 	prepaidVerdict,
 	probeRunIds,
 	type QueueView,
@@ -77,6 +78,8 @@ import {
 	slowestFinishedRunIds,
 	TRUNK_EVENTS,
 	takingJobs,
+	trafficSample,
+	UNPROVEN_POOL_TRAFFIC_SHARE,
 	unfinishedRunIds,
 	workflowFile,
 } from "../ci/route-runner.mts";
@@ -934,9 +937,17 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(paths.length, 2);
+		assert.equal(paths.length, 4);
 		assert.equal(paths[0], "/repos/acme/app/actions/runs?per_page=100");
-		assert.match(paths[1] ?? "", /\/actions\/runs\/10\/jobs/);
+		assert.equal(
+			paths[1],
+			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?per_page=3",
+		);
+		assert.equal(
+			paths[2],
+			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?status=queued&per_page=3",
+		);
+		assert.match(paths[3] ?? "", /\/actions\/runs\/10\/jobs/);
 		assert.equal(labelLoad(jobs, "hobo", NOW).oldestWaitSeconds, 4000);
 	});
 
@@ -2712,9 +2723,12 @@ describe("the script reading the slip", () => {
 
 	it("routes a saturated merge group with no trunk pickup to the on-demand prepaid pool (#2943)", async () => {
 		const { decision, lines } = await mergeGroupLadder(
-			observedWithRunners(saturatedHostedQueue(), {
-				message: "Resource not accessible by integration",
-			}),
+			observedWithRunners(
+				[...saturatedHostedQueue(), pickup(AGENT37_OVERFLOW_RUNNER_LABEL)],
+				{
+					message: "Resource not accessible by integration",
+				},
+			),
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
@@ -3162,6 +3176,8 @@ describe("the script reading the slip", () => {
 				await mergeGroupLadder(
 					observed([
 						...saturatedHostedQueue(),
+						pickup("hobo-agent37"),
+						pickup("hobo-arc"),
 						...Array.from({ length: busyAgent37 }, () =>
 							running("hobo-agent37"),
 						),
@@ -4599,7 +4615,7 @@ describe("a second ask within a run", () => {
 		const asked: string[] = [];
 		await reading(true, asked);
 		assert.equal(
-			asked[1],
+			asked[3],
 			`/repos/Hobo-Labs/HoBo/actions/runs/${RUN}/jobs?filter=latest&per_page=100`,
 		);
 		const left: string[] = [];
@@ -5224,5 +5240,88 @@ describe("prepaid-only external capacity", () => {
 			]).map((entry) => entry.candidate.provider),
 			["boat", "depot"],
 		);
+	});
+});
+
+describe("pool health from CI telemetry", () => {
+	const label = "hobo-arc";
+	const abandoned = (waited: number, ago: number): SeenJob => ({
+		runId: 2,
+		labels: [label],
+		createdAtMs: NOW - (ago + waited) * 1000,
+		abandonedAtMs: NOW - ago * 1000,
+	});
+	const health = (jobs: readonly SeenJob[]) =>
+		poolHealth(jobs, label, NOW, DEFAULT_MAX_WAIT_SECONDS);
+
+	it("gives a pool no runner has been seen on only a trial share of traffic", () => {
+		assert.deepEqual(
+			[health([]).state, health([]).trafficShare],
+			["unproven", UNPROVEN_POOL_TRAFFIC_SHARE],
+		);
+	});
+
+	it("gives a pool that picks jobs up on time all of its traffic", () => {
+		const jobs = [taken(label, 5, 60), taken(label, 10, 600)];
+		assert.deepEqual(
+			[health(jobs).state, health(jobs).trafficShare],
+			["healthy", 1],
+		);
+	});
+
+	it("cuts a spotty pool's share to the fraction of jobs it picked up on time", () => {
+		const jobs = [
+			taken(label, 5, 60),
+			taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, 300),
+			taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, 900),
+			abandoned(DEFAULT_MAX_WAIT_SECONDS + 600, 1800),
+		];
+		assert.deepEqual(
+			[health(jobs).state, health(jobs).trafficShare],
+			["degraded", 0.25],
+		);
+	});
+
+	it("takes all traffic off a pool with a job, such as its probe, waiting past the limit", () => {
+		const jobs = [taken(label, 5, 60), waiting(label, 3 * 60 * 60)];
+		assert.deepEqual(
+			[
+				health(jobs).state,
+				health(jobs).trafficShare,
+				health(jobs).stuckWaiting,
+			],
+			["down", 0, 1],
+		);
+	});
+
+	it("keeps a pool down after it abandoned a job until a runner picks one up on time again", () => {
+		const down = [
+			taken(label, 5, 1200),
+			abandoned(DEFAULT_MAX_WAIT_SECONDS + 60, 300),
+		];
+		assert.equal(health(down).state, "down");
+		const recovered = [...down, taken(label, 5, 60)];
+		assert.deepEqual(
+			[health(recovered).state, health(recovered).trafficShare],
+			["degraded", 2 / 3],
+		);
+	});
+
+	it("forgets evidence older than the slow-pickup memory", () => {
+		const old = SLOW_PICKUP_MEMORY_SECONDS + 60;
+		assert.equal(
+			health([taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, old)]).state,
+			"unproven",
+		);
+	});
+
+	it("samples each run's admission deterministically and close to uniformly", () => {
+		assert.equal(trafficSample("123", label), trafficSample("123", label));
+		const samples = Array.from({ length: 2000 }, (_, run) =>
+			trafficSample(String(46_700_000_000 + run), label),
+		);
+		assert.ok(samples.every((sample) => sample >= 0 && sample < 1));
+		const share = samples.filter((sample) => sample < 0.25).length / 2000;
+		assert.ok(share > 0.2 && share < 0.3, String(share));
 	});
 });
