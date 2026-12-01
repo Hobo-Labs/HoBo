@@ -60,6 +60,7 @@ const PROBE_RUNS_ON = new Set([
 	"hobo",
 	"hobo-trunk",
 	"hobo-arc",
+	"hobo-agent37",
 	"hobo-local-host",
 ]);
 /**

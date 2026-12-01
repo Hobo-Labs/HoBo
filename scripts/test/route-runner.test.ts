@@ -937,13 +937,17 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(paths.length, 3);
+		assert.equal(paths.length, 4);
 		assert.equal(paths[0], "/repos/acme/app/actions/runs?per_page=100");
 		assert.equal(
 			paths[1],
 			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?per_page=3",
 		);
-		assert.match(paths[2] ?? "", /\/actions\/runs\/10\/jobs/);
+		assert.equal(
+			paths[2],
+			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?status=queued&per_page=3",
+		);
+		assert.match(paths[3] ?? "", /\/actions\/runs\/10\/jobs/);
 		assert.equal(labelLoad(jobs, "hobo", NOW).oldestWaitSeconds, 4000);
 	});
 
@@ -4611,7 +4615,7 @@ describe("a second ask within a run", () => {
 		const asked: string[] = [];
 		await reading(true, asked);
 		assert.equal(
-			asked[2],
+			asked[3],
 			`/repos/Hobo-Labs/HoBo/actions/runs/${RUN}/jobs?filter=latest&per_page=100`,
 		);
 		const left: string[] = [];

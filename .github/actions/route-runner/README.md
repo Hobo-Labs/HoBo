@@ -77,8 +77,12 @@ with idle capacity:
    Ranking weighs free slots by the share, so work spreads toward the
    healthiest capacity. A non-healthy pool prints a `hobo-ci-pool-health`
    notice with its counts and whether this run was admitted. The fleet probe's
-   own runs are read from the probe workflow's run list, so a probe job stuck
-   on a down label stays in view after it falls off the newest hundred runs.
+   own runs are read from the probe workflow's run list, newest and still
+   queued, so a probe job stuck on a down label stays in view after it falls
+   off the newest hundred runs. Every external pool has a probe job
+   (`<label> picks a job up`); `scripts/test/routing-replay.test.ts` fails
+   when one does not. `scripts/ci/routing-replay.mts` measures these rules
+   against recorded Actions history (see `scripts/ci/README.md`).
    Verified idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 

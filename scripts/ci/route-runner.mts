@@ -751,10 +751,12 @@ export async function observeQueue(input: {
 		input.read(
 			`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
 		);
+	const probeWorkflowRuns = `/repos/${input.repository}/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}/runs`;
 	const probeWorkflowRunsPage = await input
-		.read(
-			`/repos/${input.repository}/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}/runs?per_page=${MAX_PROBE_LOOKUPS}`,
-		)
+		.read(`${probeWorkflowRuns}?per_page=${MAX_PROBE_LOOKUPS}`)
+		.catch(() => null);
+	const waitingProbeRunsPage = await input
+		.read(`${probeWorkflowRuns}?status=queued&per_page=${MAX_PROBE_LOOKUPS}`)
 		.catch(() => null);
 	const probeRuns = [
 		...new Set([
@@ -764,6 +766,8 @@ export async function observeQueue(input: {
 	]
 		.sort((left, right) => right - left)
 		.slice(0, MAX_PROBE_LOOKUPS);
+	for (const runId of probeRunIds(waitingProbeRunsPage))
+		if (!probeRuns.includes(runId)) probeRuns.push(runId);
 	const seen: SeenJob[] = [];
 	for (const runId of [
 		...(input.includeOwnRun ? [input.ownRunId] : []),
@@ -796,6 +800,7 @@ export async function observeQueue(input: {
 		probeUnderway: [
 			...listedRuns(runsPage),
 			...listedRuns(probeWorkflowRunsPage),
+			...listedRuns(waitingProbeRunsPage),
 		].some((run) => run.probe && !run.finished),
 	};
 }
