@@ -10,9 +10,15 @@ import {
 	main,
 	type RouteDecision,
 } from "../ci/route-runner.mts";
+import { readRunnerRouting } from "../ci/runner-routing.mts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const config = JSON.parse(readFileSync(join(root, ".hobo/ci.json"), "utf8"));
+const rawConfig = readFileSync(join(root, ".hobo/ci.json"), "utf8");
+const config = JSON.parse(rawConfig);
+const committedRouting = readRunnerRouting(rawConfig);
+if (!committedRouting)
+	throw new Error("the committed .hobo/ci.json has no readable runnerRouting");
+const { maxWaitSeconds } = committedRouting.queue;
 const routing = (pin: string) =>
 	JSON.stringify({
 		...config,
@@ -102,16 +108,12 @@ const runningAgent37 = (): JsonValue => ({
 	created_at: new Date(Date.now() - 35_000).toISOString(),
 	started_at: new Date(Date.now() - 30_000).toISOString(),
 });
-const refusingAgent37 = agent37Job(
-	config.runnerRouting.queue.maxWaitSeconds + 30,
-);
+const refusingAgent37 = agent37Job(maxWaitSeconds + 30);
 const refusingArc: JsonValue = {
 	run_id: 40,
 	status: "queued",
 	labels: ["hobo-arc"],
-	created_at: new Date(
-		Date.now() - (config.runnerRouting.queue.maxWaitSeconds + 30) * 1000,
-	).toISOString(),
+	created_at: new Date(Date.now() - (maxWaitSeconds + 30) * 1000).toISOString(),
 };
 const refusingOnDemand = [refusingAgent37, refusingArc];
 const abandonedAgent37: JsonValue = {
@@ -121,7 +123,7 @@ const abandonedAgent37: JsonValue = {
 	labels: ["hobo-agent37"],
 	runner_name: null,
 	created_at: new Date(
-		Date.now() - (config.runnerRouting.queue.maxWaitSeconds + 600) * 1000,
+		Date.now() - (maxWaitSeconds + 600) * 1000,
 	).toISOString(),
 	completed_at: new Date(Date.now() - 60_000).toISOString(),
 };
@@ -481,7 +483,7 @@ describe("PR batch routing", () => {
 	});
 
 	it("keeps the committed policy's PR batches off hobo-trunk", async () => {
-		assert.equal(config.runnerRouting.box.trunkLend, 0);
+		assert.equal(committedRouting.box.trunkLend, 0);
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
 			eventPayload: sameRepositoryPayload,
