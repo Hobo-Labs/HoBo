@@ -408,6 +408,8 @@ export type MiseToolSyncResult = {
 	readonly detail: string;
 };
 
+export const MISE_TOOL_INSTALL_ATTEMPTS = 3;
+
 export function syncMissingMiseTools(
 	root: string,
 	options: {
@@ -474,7 +476,14 @@ export function syncMissingMiseTools(
 	if (missing.length > 0) {
 		const installArgs = ["--cd", root, "install", "--locked", ...missing];
 		installCommand = commandLine("mise", installArgs);
-		const install = run("mise", installArgs);
+		let install = run("mise", installArgs);
+		for (
+			let attempt = 1;
+			!install.ok && attempt < MISE_TOOL_INSTALL_ATTEMPTS;
+			attempt++
+		) {
+			install = run("mise", installArgs);
+		}
 		if (!install.ok) {
 			return finish(
 				false,

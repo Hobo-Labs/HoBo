@@ -57,8 +57,11 @@ describe("package surface", () => {
 		) as { name: string; dependencies: Record<string, string> };
 		expect(manifest.name).toBe(HOBO_PROVIDER_GITHUB_PACKAGE);
 		expect(Object.keys(manifest.dependencies).sort()).toEqual([
+			"@alchemy.run/github",
 			"@bufbuild/protobuf",
 			"@hobo/core",
+			"alchemy",
+			"effect",
 		]);
 	});
 });

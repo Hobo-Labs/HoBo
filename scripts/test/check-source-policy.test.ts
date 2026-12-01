@@ -125,7 +125,7 @@ describe("source policy", () => {
 
 	it("allows required tool directives but rejects deferred markers, including inside directives", () => {
 		const text = [
-			"// @ts-expect-error required by the compiler test",
+			"// @ts-expect-error",
 			"const x = 1;",
 			"// eslint-disable-next-line no-alert -- TODO implement alternative",
 			"alert(x);",
@@ -133,6 +133,47 @@ describe("source policy", () => {
 		assert.deepEqual(
 			commentViolations("x.ts", text, new Set([1, 3])).map((item) => item.line),
 			[3],
+		);
+	});
+
+	it("allows bare TypeScript directives but rejects explanatory text", () => {
+		const text = [
+			"// @ts-expect-error",
+			"// @ts-expect-error this explains the error",
+			"// @ts-ignore",
+			"// @ts-ignore this explains the error",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("allows bare architecture markers but rejects explanatory text", () => {
+		const text = [
+			"// domain-view:",
+			"// domain-view: this explains the type",
+			"/* parallel-type-allowed: */",
+			"/* parallel-type-allowed: this explains the type */",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("rejects public-contract explanations on exported constants", () => {
+		const text = [
+			"// public-contract: the schema identifier",
+			'export const SCHEMA_ID = "hobo:schema/v1";',
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1])).map((item) => item.line),
+			[1],
 		);
 	});
 
@@ -605,6 +646,17 @@ f: /* TODO: remove block */`;
 			["packages/example/DESIGN.md", "# New"],
 			["notes/implementation-plan.md", "# New"],
 			["notes/new.md", "---\ntype: Design\n---\n"],
+			["packages/example/ADR.md", "# Decision"],
+			["packages/example/ARCHITECTURE.md", "# Architecture"],
+			["notes/cache-architecture.md", "# Architecture"],
+			["docs/architecture/cache.md", "# Cache"],
+			["notes/new.md", "---\ntype: Architecture Evidence\n---\n"],
+			["docs/decisions/adr-001-cache.md", "# Decision"],
+			["notes/RFC.md", "# Request"],
+			["docs/rfcs/001-feature.md", "# Request"],
+			["notes/cache-adr.md", "# Decision"],
+			["notes/proposal-next.md", "# Proposal"],
+			["notes/decision.md", "---\ntype: Architecture Decision Record\n---\n"],
 			[".impeccable/design.json", "{}"],
 			[".impeccable/surfaces/example.json", "{}"],
 			["site/.impeccable/surfaces/example.md", "# Example"],
@@ -667,6 +719,18 @@ f: /* TODO: remove block */`;
 		assert.equal(result.status, 1, result.stderr);
 		for (const artifact of artifacts)
 			assert.ok(result.stderr.includes(artifact), artifact);
+	});
+
+	it("skips a nested agent checkout instead of reading it as a file", () => {
+		const repo = fixture();
+		write(repo, ".gitignore", ".claude/worktrees/\n**/.sdlc/\n");
+		const nested = join(repo, ".claude/worktrees/agent-example");
+		mkdirSync(nested, { recursive: true });
+		git(nested, "init", "--quiet");
+		write(nested, ".sdlc/example/state.md", "# State\n");
+		const result = guard(repo, "--worktree");
+		assert.doesNotMatch(result.stderr, /EISDIR|unable to inspect changes/u);
+		assert.equal(result.status, 0, result.stderr);
 	});
 
 	it("preserves experience evidence while rejecting synthetic planning files", () => {
@@ -1052,6 +1116,15 @@ f: /* TODO: remove block */`;
 		assert.equal(guard(repo, "--staged").status, 0);
 	});
 
+	it("rejects a staged architecture decision record", () => {
+		const repo = fixture();
+		write(repo, "packages/example/ADR.md", "# Decision\n");
+		git(repo, "add", "--all");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /packages\/example\/ADR\.md/u);
+	});
+
 	it("rejects a new empty design document", () => {
 		const repo = fixture();
 		write(repo, "docs/design/empty.md", "");
@@ -1059,7 +1132,7 @@ f: /* TODO: remove block */`;
 		assert.equal(guard(repo, "--staged").status, 1);
 	});
 
-	it("allows existing design links to move to Linear or immutable history without adding prose", () => {
+	it("allows existing design links to move without adding prose", () => {
 		const repo = fixture();
 		write(repo, "docs/design/existing.md", "# Existing\n[Scope](./old.md)\n");
 		git(repo, "add", "--all");
@@ -1085,6 +1158,13 @@ f: /* TODO: remove block */`;
 			repo,
 			"docs/design/existing.md",
 			"# Existing\n[Scope](https://github.com/Hobo-Labs/HoBo/blob/0123456789012345678901234567890123456789/old.md)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](../../packages/example/README.md#usage)\n",
 		);
 		git(repo, "add", "--all");
 		assert.equal(guard(repo, "--staged").status, 0);

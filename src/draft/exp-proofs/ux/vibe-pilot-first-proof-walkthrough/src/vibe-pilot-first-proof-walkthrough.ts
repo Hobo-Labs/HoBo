@@ -32,7 +32,7 @@ type PilotFirstProofMode = (typeof REQUIRED_PILOT_FIRST_PROOF_PROOF_MODES)[numbe
 type ConsumedStoryboard = {
   readonly sourceIssue: "HOBO-549";
   readonly packagePath: "src/draft/exp-proofs/ux/vibe-first-customer-pilot-storyboard";
-  readonly proofPath: "docs/design/proofs/vibe-first-customer-pilot-storyboard/README.md";
+  readonly proofPath: "https://linear.app/quickdeploy-ai/document/hobo-549-vibe-first-customer-pilot-storyboard-proof-archived-c50c314c3edb";
   readonly stages: readonly PilotStage[];
 };
 
@@ -79,7 +79,7 @@ type VibePilotFirstProofWalkthrough = {
   readonly issue: "HOBO-563";
   readonly phase: "M2";
   readonly packagePath: "src/draft/exp-proofs/ux/vibe-pilot-first-proof-walkthrough";
-  readonly proofPath: "docs/design/proofs/vibe-pilot-first-proof-walkthrough/README.md";
+  readonly proofPath: "https://linear.app/quickdeploy-ai/document/hobo-563-vibe-pilot-first-proof-walkthrough-proof-archived-1e8feb2e1840";
   readonly designRefs: readonly string[];
   readonly consumedStoryboard: ConsumedStoryboard;
   readonly steps: readonly WalkthroughStep[];
@@ -100,19 +100,19 @@ export const VIBE_PILOT_FIRST_PROOF_WALKTHROUGH: VibePilotFirstProofWalkthrough 
   issue: "HOBO-563",
   phase: "M2",
   packagePath: "src/draft/exp-proofs/ux/vibe-pilot-first-proof-walkthrough",
-  proofPath: "docs/design/proofs/vibe-pilot-first-proof-walkthrough/README.md",
+  proofPath: "https://linear.app/quickdeploy-ai/document/hobo-563-vibe-pilot-first-proof-walkthrough-proof-archived-1e8feb2e1840",
   designRefs: [
     "https://linear.app/quickdeploy-ai/document/customer-onboarding-scope-script-and-success-criteria-archived-955b752fbbd3",
     "https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35",
     "docs/design/support-workflow.md",
     "docs/design/beta-pilot-feedback.md",
     "docs/design/launch-blocker-taxonomy.md",
-    "docs/design/proofs/vibe-first-customer-pilot-storyboard/README.md",
+    "https://linear.app/quickdeploy-ai/document/hobo-549-vibe-first-customer-pilot-storyboard-proof-archived-c50c314c3edb",
   ],
   consumedStoryboard: {
     sourceIssue: "HOBO-549",
     packagePath: "src/draft/exp-proofs/ux/vibe-first-customer-pilot-storyboard",
-    proofPath: "docs/design/proofs/vibe-first-customer-pilot-storyboard/README.md",
+    proofPath: "https://linear.app/quickdeploy-ai/document/hobo-549-vibe-first-customer-pilot-storyboard-proof-archived-c50c314c3edb",
     stages: REQUIRED_PILOT_STORYBOARD_STAGES,
   },
   steps: [
@@ -260,7 +260,7 @@ export const VIBE_PILOT_FIRST_PROOF_WALKTHROUGH: VibePilotFirstProofWalkthrough 
   supportHandoffEvidence: {
     severity: "SEV3 pilot workflow blocked",
     redactionState: "customer-safe redacted evidence only",
-    evidenceLink: "docs/design/proofs/vibe-pilot-first-proof-walkthrough/README.md",
+    evidenceLink: "https://linear.app/quickdeploy-ai/document/hobo-563-vibe-pilot-first-proof-walkthrough-proof-archived-1e8feb2e1840",
     nextUpdateCondition: "support updates customer when owner route accepts evidence or blocker status changes",
   },
   accessibilityNotes: [
@@ -331,7 +331,7 @@ export function validateVibePilotFirstProofWalkthrough(
   if (walkthrough.packagePath !== "src/draft/exp-proofs/ux/vibe-pilot-first-proof-walkthrough") {
     errors.push({ code: "wrong-package-path", message: "target package path drifted" });
   }
-  if (walkthrough.proofPath !== "docs/design/proofs/vibe-pilot-first-proof-walkthrough/README.md") {
+  if (walkthrough.proofPath !== "https://linear.app/quickdeploy-ai/document/hobo-563-vibe-pilot-first-proof-walkthrough-proof-archived-1e8feb2e1840") {
     errors.push({ code: "wrong-proof-path", message: "target proof path drifted" });
   }
 
@@ -361,7 +361,7 @@ function validateConsumedStoryboard(
   if (consumed.packagePath !== "src/draft/exp-proofs/ux/vibe-first-customer-pilot-storyboard") {
     errors.push({ code: "wrong-consumed-package", message: "HOBO-549 package path drifted" });
   }
-  if (consumed.proofPath !== "docs/design/proofs/vibe-first-customer-pilot-storyboard/README.md") {
+  if (consumed.proofPath !== "https://linear.app/quickdeploy-ai/document/hobo-549-vibe-first-customer-pilot-storyboard-proof-archived-c50c314c3edb") {
     errors.push({ code: "wrong-consumed-proof", message: "HOBO-549 proof path drifted" });
   }
   if (!arraysEqual(consumed.stages, REQUIRED_PILOT_STORYBOARD_STAGES)) {

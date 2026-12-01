@@ -1,4 +1,3 @@
-//   proto<->CUE type coverage, parallel-proto-type) inspect real artifacts
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -110,7 +109,7 @@ const REQUIRED_CHECKS = [
 	{
 		code: "parallel-proto-type",
 		message: (evidence) =>
-			`Import generated types from src/_generated/**_pb.ts instead of hand-declaring proto-shaped types (technical-standards.md); annotate deliberate exceptions with // parallel-type-allowed: <why>. Offenders: ${evidence.parallelTypeDeclarations.join(", ")}`,
+			`Import generated types from src/_generated/**_pb.ts instead of hand-declaring proto-shaped types (AGENTS.md); annotate deliberate exceptions with // parallel-type-allowed:. Offenders: ${evidence.parallelTypeDeclarations.join(", ")}`,
 		passes: (evidence) => evidence.parallelTypeDeclarations.length === 0,
 	},
 ];
@@ -315,22 +314,8 @@ async function collectEvidence(root, packageRoot) {
 	};
 }
 
-//   // domain-view: <why>          — a deliberately richer parse-don't-validate
-//   // parallel-type-allowed: <why> — temporary debt awaiting migration.
 const PARALLEL_TYPE_MARKERS = ["domain-view:", "parallel-type-allowed:"];
 
-/**
- * True when the marker sits on the declaration line or anywhere in the comment
- * block immediately above it.
- *
- * This read exactly one preceding line, so a marker written as the *first* line
- * of a multi-line block — the natural place, since the reason usually needs a
- * sentence — was silently ignored and the guard reported an unannotated type
- * that was in fact annotated. `check-technical-standards.ts` had the identical
- * bug for `// public-contract:`; both are fixed, and they should stay
- * symmetric, because an author who learns the rule from one gate will apply it
- * at the other.
- */
 function hasMarkerAbove(lines, index, marker) {
 	if ((lines[index] ?? "").includes(marker)) return true;
 	for (let above = index - 1; above >= 0; above -= 1) {

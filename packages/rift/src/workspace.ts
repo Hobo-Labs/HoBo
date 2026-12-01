@@ -32,7 +32,6 @@ import {
 } from "./json.js";
 import { parseWorkspaceName, type WorkspaceName } from "./names.js";
 
-// public-contract: marker identifying a registered rift root.
 export const RIFT_DIR = ".hobo-rift";
 
 export const REGENERABLE = [
@@ -47,7 +46,7 @@ export const REGENERABLE = [
 	".cache",
 ] as const;
 
-// domain-view: wire form is hobo.rift.v1.WorkspaceRecord; src/wire.ts converts.
+// domain-view:
 export interface WorkspaceRecord {
 	readonly name: string;
 	readonly path: string;
@@ -58,7 +57,7 @@ export interface WorkspaceRecord {
 	readonly createdAt: string;
 }
 
-// domain-view: wire form is hobo.rift.v1.Registry; src/wire.ts converts.
+// domain-view:
 export interface Registry {
 	readonly root: string;
 	readonly workspaces: readonly WorkspaceRecord[];

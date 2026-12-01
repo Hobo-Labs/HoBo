@@ -1,5 +1,7 @@
 export {
 	balanceRunnerProviders,
+	PREPAID_BALANCE_MAX_AGE_MS,
+	type PrepaidBalance,
 	RUNNER_REFUSAL_CODES,
 	type RunnerBalance,
 	type RunnerBalanceInput,
@@ -8,6 +10,7 @@ export {
 	type RunnerProviderState,
 	type RunnerRefusal,
 	type RunnerRefusalCode,
+	type RunnerSpending,
 } from "./balance.js";
 export {
 	type PublicRepositorySupport,

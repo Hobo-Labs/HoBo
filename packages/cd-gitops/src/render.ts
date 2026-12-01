@@ -19,10 +19,8 @@ import type { PublisherConfig } from "./config.js";
 import { GitopsError } from "./errors.js";
 import { cloneAsJson, isJsonObject } from "./json.js";
 
-// public-contract: largest resolved set a ConfigMap may carry (bytes).
 export const MAX_SET_DOCUMENT_BYTES = 921_600;
 
-/** The resolved deployment set a publish carries (from the frozen PublisherPort). */
 export type ResolvedSet = Parameters<PublisherPort["publish"]>[0]["resolved"];
 
 export type RenderedFile = Readonly<{ path: string; content: string }>;
@@ -35,7 +33,6 @@ export type EngineDocumentRef = Readonly<{
 }>;
 
 export type RenderedPublication = Readonly<{
-	/** Sorted by path. */
 	files: readonly RenderedFile[];
 	engineDocument: EngineDocumentRef;
 }>;
@@ -53,12 +50,10 @@ function sortKeys(value: JsonValue): JsonValue {
 	return value;
 }
 
-/** Byte-stable JSON document: sorted keys, two-space indent, final newline. */
 export function stableDocument(value: JsonValue): string {
 	return `${JSON.stringify(sortKeys(value), null, 2)}\n`;
 }
 
-/** Compact canonical JSON (sorted keys) for hashing and embedding. */
 export function canonicalJson(value: JsonValue): string {
 	return JSON.stringify(sortKeys(value));
 }
@@ -67,7 +62,6 @@ export function sha256Digest(text: string): `sha256:${string}` {
 	return `sha256:${createHash("sha256").update(text).digest("hex")}`;
 }
 
-/** A Kubernetes DNS-1123 name from free text; hashed when it must be cut. */
 export function k8sName(prefix: string, raw: string): string {
 	const slug = raw
 		.toLowerCase()
@@ -83,15 +77,26 @@ function campDirectory(config: PublisherConfig, campId: string): string {
 	return `${config.repository.pathPrefix}/${k8sName("camp", campId)}`;
 }
 
+export type RenderPublicationOptions = Readonly<{
+	syncWave?: number;
+}>;
+
 export function renderPublication(
 	config: PublisherConfig,
 	set: SetRecord,
 	resolved: ResolvedSet | null,
+	options?: RenderPublicationOptions,
 ): RenderedPublication {
 	if (set.campId === "" || set.setId === "") {
 		throw new GitopsError(
 			"gitops-config-invalid",
 			"a Set needs set_id and camp_id to publish",
+		);
+	}
+	if (options?.syncWave !== undefined && !Number.isInteger(options.syncWave)) {
+		throw new GitopsError(
+			"gitops-config-invalid",
+			"syncWave must be a finite integer",
 		);
 	}
 	const dir = campDirectory(config, set.campId);
@@ -114,12 +119,26 @@ export function renderPublication(
 		"app.kubernetes.io/managed-by": "hobo",
 		"hobo.dev/camp": k8sName("camp", set.campId).slice(0, 63),
 	};
-	const annotations = {
+	const baseAnnotations = {
 		"hobo.dev/camp-id": set.campId,
 		"hobo.dev/set-id": set.setId,
 		"hobo.dev/freight-id": set.freightId,
 		"hobo.dev/content-hash": set.contentHash,
 	};
+	const annotations =
+		config.engine === GitopsEngine.ARGO_CD && options?.syncWave !== undefined
+			? {
+					...baseAnnotations,
+					"argocd.argoproj.io/sync-wave": String(options.syncWave),
+				}
+			: baseAnnotations;
+	const configMapAnnotations =
+		config.engine === GitopsEngine.ARGO_CD
+			? {
+					...annotations,
+					"argocd.argoproj.io/sync-wave": String(options?.syncWave ?? 0),
+				}
+			: annotations;
 	const configMap = {
 		apiVersion: "v1",
 		kind: "ConfigMap",
@@ -127,7 +146,7 @@ export function renderPublication(
 			name: k8sName("hobo-set", set.campId),
 			namespace: destination,
 			labels,
-			annotations,
+			annotations: configMapAnnotations,
 		},
 		data: { "resolved.json": resolvedBody, "set.json": setBody },
 	};

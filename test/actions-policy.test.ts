@@ -138,7 +138,7 @@ function assertFabricShardHostedPlaywrightPreflight(
 	);
 }
 
-test("Fabric workspace shards always install pinned Chromium on hosted runners", async () => {
+test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -174,6 +174,10 @@ test("Fabric workspace shards always install pinned Chromium on hosted runners",
 	assert.doesNotMatch(
 		preflight,
 		/restore-keys:[\s\S]*playwright-chromium-headless-shell-\$\{\{ runner\.arch \}\}-/u,
+	);
+	assert.match(
+		preflight,
+		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
 	);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
@@ -695,7 +699,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 					(lines[start] === "  scripts-tests:" ||
 						lines[start] === "  pr_gate_plan:") &&
 					runsOn ===
-						"${{ github.event_name == 'merge_group' && 'ubuntu-24.04' || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
+						"${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}")
 			) {
 				assert.match(
 					block,
@@ -710,7 +714,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			) {
 				assert.equal(
 					runsOn,
-					"${{ github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo') }}",
+					"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}",
 					`${file}:${lines[start]}`,
 				);
 				continue;

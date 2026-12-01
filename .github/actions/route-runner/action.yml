@@ -5,9 +5,18 @@ description: >-
   is. When the queue cannot be read, or the script cannot run,
   GitHub-hosted is chosen and a warning says why. Auto-routed pull-request
   batches require verified public standard-runner pricing or a verified fleet
-  batch claim. Automatic release merge-group batches use a verified public
-  standard runner unless explicitly pinned. If routing fails, these batches stop
-  before queuing jobs. Pinned to the fleet, it stays there.
+  batch claim. Automatic merge-group batches of hobo-ci.yml and
+  release-hobo.yml route capacity first: hobo-trunk with positive pickup
+  evidence, then an idle hobo runner, then the enabled external pool or
+  integration with the most idle runners that is paid from prepaid credit, and
+  a verified public standard runner last. A saturated same-repository PR batch
+  follows the same order below hobo-trunk. Metered providers (Boat, Blacksmith,
+  Depot) are used only while an installed balance reader reports prepaid or
+  included minutes left; otherwise a hobo-ci-prepaid-refusal warning says why
+  and the next rung is tried. If routing fails, these batches stop before
+  queuing jobs. Pinned to the fleet, it stays there.
+  A Boat dispatch fails if its configured runner label cannot be resolved or
+  its prepaid balance cannot be verified.
   What the fleet can take is not passed in: the script reads the routing slip
   the box relay writes to refs/hobo/routing-slip (ADR-0181) and the routing
   policy committed in .hobo/ci.json (runnerRouting), so the workflow must check
@@ -35,7 +44,7 @@ inputs:
     description: A token that can read this repository's Actions runs and jobs.
     required: true
   route:
-    description: auto (default) follows runnerRouting.pin; fleet, local or github pins this run.
+    description: auto (default) follows runnerRouting.pin; fleet, local, github or boat pins this run.
     required: false
     default: "auto"
   attest:
@@ -54,7 +63,7 @@ outputs:
     description: The runs-on label for this run's jobs.
     value: ${{ steps.route.outputs.runner }}
   tier:
-    description: fleet, local or github.
+    description: fleet, local, github, agent37, boat or external.
     value: ${{ steps.route.outputs.tier }}
   shard_runner:
     description: The runs-on label for the main gate's shards (the run's class).
@@ -209,7 +218,7 @@ runs:
         set -uo pipefail
         # What this run chose, as arguments. Each expression can only yield one of a fixed set
         # of literals, so nothing a caller passes reaches the shell as code.
-        route='${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'auto' }}'
+        route='${{ contains(fromJSON('["auto","fleet","local","github","boat"]'), inputs.route) && inputs.route || 'auto' }}'
         include_own_run='${{ inputs.include-own-run == 'true' && 'true' || 'false' }}'
         attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'
         if { [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; } && [ "${route}" = "auto" ] && [ -z "${GITHUB_WORKFLOW_REF:-}" ]; then
@@ -226,7 +235,10 @@ runs:
         # so the first route stands.
         # The titled warning is what a monitor counts (hobo-ci-route-fallback).
         without_a_decision() {
-          if [ "${include_own_run}" = "true" ]; then
+          if [ "${route}" = "boat" ]; then
+            echo "::error::Boat was requested but runner routing failed ($1)"
+            return 1
+          elif [ "${include_own_run}" = "true" ]; then
             echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); keeping the run's route"
           elif [ "${route}" = "fleet" ] && { [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; }; then
             echo "::error title=hobo-ci-route-fallback::Batch fleet routing was not verified ($1); no batch was queued"

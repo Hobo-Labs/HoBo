@@ -20,7 +20,7 @@ for (const arg of process.argv.slice(2)) {
 Enforces HoBo's compile-time-first technical standards on changed files:
 - TypeScript toolchain is declared in package metadata.
 - New JavaScript-family implementation files are rejected in favor of .ts.
-- Canonical agent/design docs keep the Protobuf, CUE, parse-don't-validate,
+- Common agent rules keep the Protobuf, CUE, parse-don't-validate,
   and PACT guidance present.
 - Repository-wide data-model catalogs stay forbidden; CUE-backed data models
   live beside the package/project that owns the type.`);
@@ -194,88 +194,14 @@ requireText(
 	"AGENTS.md: missing parse-don't-validate guidance",
 );
 requireText("AGENTS.md", /PACT/, "AGENTS.md: missing PACT agent guidance");
-requireText(
-	"docs/design/technical-standards.md",
-	/Protobuf/,
-	"technical standards: missing Protobuf guidance",
-);
-requireText(
-	"docs/design/technical-standards.md",
-	/CUE/,
-	"technical standards: missing CUE guidance",
-);
-requireText(
-	"docs/design/technical-standards.md",
-	/Parse, don't validate/,
-	"technical standards: missing parse-don't-validate guidance",
-);
-requireText(
-	"docs/design/technical-standards.md",
-	/PACT/,
-	"technical standards: missing PACT guidance",
-);
-
 const newJavaScriptFiles = changedFiles()
 	.filter(isJavaScriptImplementationFile)
 	.sort();
 if (newJavaScriptFiles.length > 0) {
 	fail(
 		[
-			"New JavaScript-family implementation files detected; use TypeScript (.ts) for new code or document an ADR exception:",
+			"New JavaScript-family implementation files detected; use TypeScript (.ts) for new code or track an exception in Linear:",
 			...newJavaScriptFiles.map((file) => `- ${file}`),
-		].join("\n"),
-	);
-}
-
-function hasMarkerAbove(
-	lines: readonly string[],
-	index: number,
-	marker: string,
-): boolean {
-	if ((lines[index] ?? "").includes(marker)) return true;
-	for (let above = index - 1; above >= 0; above -= 1) {
-		const text = (lines[above] ?? "").trim();
-		const isComment =
-			text.startsWith("//") ||
-			text.startsWith("*") ||
-			text.startsWith("/*") ||
-			text.endsWith("*/");
-		if (!isComment) return false;
-		if (text.includes(marker)) return true;
-	}
-	return false;
-}
-
-// carry a // public-contract: <why> marker on or above the declaration.
-const literalConstOffenders: string[] = [];
-for (const file of changedFiles(["A", "M"])) {
-	if (
-		!/^packages\/.+\/src\//.test(file) ||
-		/(^|\/)_generated[\w-]*(\/|$)/.test(file) ||
-		!file.endsWith(".ts") ||
-		!existsSync(file)
-	) {
-		continue;
-	}
-	const lines = readFileSync(file, "utf8").split(/\r?\n/);
-	for (const [index, line] of lines.entries()) {
-		const match = line.match(
-			/^export const [A-Za-z_$][\w$]*(?:\s*:\s*[^=]+)?\s*=\s*(["'`]|$)/,
-		);
-		if (!match) continue;
-		const opensLiteral = match[1]
-			? true
-			: /^\s*["'`]/.test(lines[index + 1] ?? "");
-		if (!opensLiteral) continue;
-		if (hasMarkerAbove(lines, index, "public-contract:")) continue;
-		literalConstOffenders.push(`${file}:${index + 1}`);
-	}
-}
-if (literalConstOffenders.length > 0) {
-	fail(
-		[
-			"Exported string-literal constants need a // public-contract: <why> marker (or belong in generated code / module-private scope):",
-			...literalConstOffenders.map((entry) => `- ${entry}`),
 		].join("\n"),
 	);
 }

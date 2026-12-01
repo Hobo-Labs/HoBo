@@ -9,7 +9,9 @@ over conflicting repository workflow guidance.
   code, TODOs, FIXMEs, or other deferred-work markers. Refactor names, types,
   and functions to make intent clear. Retain only required license notices and
   directives consumed by compilers or tools, such as `/* @vite-ignore */` for
-  dynamic imports. Preserve comments used as input
+  dynamic imports. Required `domain-view:` and `parallel-type-allowed:` markers
+  and TypeScript directives must contain no explanatory text. Preserve comments
+  used as input
   by comment-driven training and its executable fixtures. Independent
   submodules follow their own rules unless their work is explicitly requested.
 - Treat TODOs and other deferred markers as flags. Resolve a small in-scope
@@ -36,8 +38,9 @@ over conflicting repository workflow guidance.
   an existing mechanism and use it. List the hard constraints against the goal
   and report any contradiction before building. The `hobo-setup` skill covers
   owner interaction and the `sdlc` skill covers landing pull requests.
-- Do not create or retain planning documents, roadmaps, or design documents.
-  Record genuinely outstanding work in Linear, then remove the artifacts. Keep
+- Do not create or retain planning documents, roadmaps, design documents,
+  architecture decision records, RFCs, or proposals. Record genuinely
+  outstanding work in Linear, then remove the artifacts. Keep
   user and operator documentation about behavior that actually exists.
 - These rules apply even when a plugin or skill requests a plan or design
   artifact. Work directly from the request and report concrete blockers.
@@ -71,6 +74,24 @@ over conflicting repository workflow guidance.
   exception is rejected.
 - HoBo manages deployment of its CI relay. Its Vercel project is intentionally
   not Git-linked; do not reconnect it or treat the missing link as a defect.
+- Always run only tests related to your changes — never full unrelated suites.
+  Use file-scoped, package-scoped, or impact-scoped commands (`pnpm --filter <pkg> exec vitest run <file>`,
+  `pnpm --filter <pkg> test`, `pnpm exec turbo run test --filter=./packages/<pkg>`,
+  `pnpm run test:changed`, `pnpm run test:affected`, `node --import tsx --test scripts/test/<file>.test.ts`,
+  or `pnpm run agent:check -- --staged`). Never run `pnpm test`, `pnpm run test:unit`,
+  `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, `pnpm run validate:final`,
+  unfiltered `turbo run test`, or unfiltered root `vitest run` unless the user explicitly
+  requests a full-repo sweep (pass `HOBO_ALLOW_BROAD_TESTS=1` only when explicitly authorized).
+- When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
+  language service (`tsconfig.base.json` enables `@effect/language-service`; run
+  impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),
+  consult version-matched `node_modules/effect/AGENTS.md`, fetch
+  `https://alchemy.run/llms.txt` first to locate Alchemy guide/concept pages
+  instead of guessing URLs (fetch `https://alchemy.run/llms-full.txt` only when
+  a specific per-resource API reference is needed), and use Alchemy Domain BDD
+  (`@alchemy.run/domain/Story` `Story.make` + `Domain.verify` +
+  `pnpm run lint:domain-boundaries`) for stateful domain models — not just
+  machine IaC.
 
 Agent edit hooks run the common source policy for Claude Code, Codex, Cursor,
 and Copilot. Standalone documentation comments follow the same rule. Run
@@ -82,8 +103,9 @@ each harness (`scripts/agent-secret-policy.mts`) refuses commands that store
 Actions secrets or variables, Vercel environment variables, `.env` writes,
 edits to secret files, and credential-storing tools such as
 `request_credential` before they run. The same hook refuses stopping HoBo's MCP
-server or owner page driver, which holds the owner's open form, and a fourth
-unlanded pull request from one session's branches
+server or owner page driver, which holds the owner's open form, refuses a fourth
+unlanded pull request from one session's branches, and refuses unfiltered
+full-repo test sweeps unless `HOBO_ALLOW_BROAD_TESTS=1` is explicitly set
 (`scripts/agent-session-policy.mts`; see `docs/agent-tooling.md`). `secrets:guard` also runs in the
 pre-commit hook and in `agent:check`, so CI checks each pull request's diff
 against its base; it rejects added Actions secret and variable references
@@ -100,13 +122,15 @@ Kotlin, Ruby, Lua, and Swift, including source templates; the same rule applies 
 
 # Agent tooling for this repo
 
-This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/agent-tooling.md`](docs/agent-tooling.md) table plus repo-local `repo`, `draft`, `sdlc`, and `optimizexp` skills. Full reference + risks: [`docs/agent-tooling.md`](docs/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
+This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/agent-tooling.md`](docs/agent-tooling.md) table plus repo-local `repo`, `draft`, `sdlc`, `alchemy-domain`, and `optimizexp` skills. Full reference + risks: [`docs/agent-tooling.md`](docs/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
 
 | Tool | Type | What it does | Invoke |
 |---|---|---|---|
 | **sdlc** (repo-local) | skill | Coordinates implementation and review across harnesses under the repository rules above. | `sdlc`, `/sdlc --finish` |
+| **alchemy-domain** (repo-local) | skill | Guides EffectTS (`@effect/tsgo`), Alchemy v2 (`alchemy.run/llms.txt`), and `@alchemy.run/domain/Story` BDD modeling and verification. | automatic for Effect/Alchemy IaC or Domain BDD work |
 | **hobo-setup** (repo-local) | skill | Guides HoBo MCP connection and private owner store setup independently of deployment. | automatic for HoBo MCP or owner-store setup |
 | **gh-stack** (repo-local) | skill + CLI ext | Non-interactive rules for official `github/gh-stack` (`gh extension install github/gh-stack`). | `gh stack init\|add\|submit\|sync\|merge` |
+| **@effect/tsgo** | CLI + TS plugin | Effect Language Service for TypeScript-Go (`tsconfig.base.json` plugin + impact-scoped `pnpm run typecheck:effect`). Local, no keys. | `pnpm run typecheck:effect -- --staged` |
 | **superpowers** (`obra/Superpowers`) | plugin (skills library) | A development **methodology**: TDD, systematic debugging, and code-review workflows. Planning and design artifact workflows are prohibited by the repository rules above. No keys. | `requesting-code-review`, `systematic-debugging` |
 | **impeccable** (`pbakaus/impeccable`) | skill (visual work) | Reviews and improves implemented visual surfaces using the source styles and components. The checked-in harness copies follow the repository policy and do not generate planning or design documents. | automatic on visual surfaces; `impeccable critique` / `audit` / `polish` |
 | **Higgsfield MCP** (`mcp.higgsfield.ai`) | MCP (hosted, official) | Image/video generation across 30+ models. Account **OAuth**, no API key stored in-repo; project-scoped so it needs human approval before use. Sends prompts to Higgsfield. | `mcp__higgsfield__*` |
@@ -239,7 +263,7 @@ Avoid shared/global files unless the task explicitly requires them:
 
 Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
 
-The generated-files pre-commit guard (`scripts/no-hand-edited-generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/wit` codegen + `wit-lock.json`). Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/wit run wit:gen`) rather than editing outputs.
+The generated-files pre-commit guard (`scripts/no-hand-edited-generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/wit` codegen + `wit-lock.json`). A regenerated `@hobo/ci-vercel` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/wit run wit:gen`) rather than editing outputs.
 
 ## Generated-art rules (Spriterrific, Higgsfield, any image/video model)
 
@@ -322,7 +346,7 @@ These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot
 - Require PACT-style consumer-driven contract tests for every integration boundary: SDK/runtime, runtime/provider, CLI/API, event/projection, generated plugin/host, and external service edges.
 - When changing code, automation, package metadata, CI, hooks, or agent tooling, update docs/proof notes to identify the TypeScript, Protobuf, CUE, and PACT gates that protect the change, or document the tracked gap.
 
-Canonical detail lives in [`docs/design/technical-standards.md`](docs/design/technical-standards.md).
+Canonical detail lives in [the implementation architecture rules](#hobo-implementation-architecture-rules).
 
 ## Visual quality
 
@@ -451,7 +475,7 @@ Invoke TypeScript repo scripts through `tsx`:
 node --import tsx scripts/no-hand-edited-generated-files.mts
 ```
 
-Do not add `.mjs` repo scripts. If a non-TypeScript JavaScript-family implementation file is unavoidable because of a tooling limitation, document the exception in an ADR before adding it. Sanctioned exceptions: committed platform entry files under `packages/hobo/fixtures/deploy/<provider>/` that the target platform ingests verbatim (ADR-0126).
+Do not add `.mjs` repo scripts. If a non-TypeScript JavaScript-family implementation file is unavoidable because of a tooling limitation, record the exception in Linear before adding it. Sanctioned exceptions: committed platform entry files under `packages/hobo/fixtures/deploy/<provider>/` that the target platform ingests verbatim (ADR-0126).
 
 Before finalizing changes that add, rename, or modify implementation files, scripts, generated-file guards, package config, TypeScript config, Turbo config, or CI config, run:
 
@@ -464,6 +488,8 @@ If this check fails, fix the violation rather than bypassing it.
 ## HoBo implementation architecture rules
 
 All HoBo implementation work, including `src/draft/<kind>/<slug>` proof packages, must preserve these architectural contracts:
+
+- Keep internal thresholds and defaults private. Generate schema identifiers and enums from their contracts; give exported constants that are themselves contracts descriptive names.
 
 - **Bindle + abstract ports is the path of least resistance for app authoring.** Declare resources with the provider-neutral bindle kinds (`data`, `bucket`, `queue`, `api`, …) and let Matching select providers; `assertNoBindleProviderSelection` rejects provider pins on Bindles by construction — provider-specific `.with(...)` options belong at Camp/Yard scope and are scored as lock-in by the PortabilityReport (ADR-0024). Before claiming a thin SaaS adapter (Convex-class) covers a capability, check its impedance boundaries (typed limits exported by the provider package + the competitor doc's "Impedance boundaries" section) — never over-claim fidelity (ADR-0144).
 

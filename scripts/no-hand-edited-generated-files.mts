@@ -73,22 +73,33 @@ if (protobufOutputs) {
 		`Generated protobuf outputs staged without a source change, and codegen reports ${status || "an unreadable result"}.`,
 	);
 }
-const proxyBundle =
-	"packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts";
-if (generated.every((file) => file === proxyBundle)) {
+const checkedGenerators = [
+	{
+		output: relayAsset,
+		script: "scripts/generate-assets.mts",
+		name: "Relay assets",
+	},
+	{
+		output: "packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
+		script: "scripts/generate-proxy-bundle.mts",
+		name: "Sandbox proxy bundle",
+	},
+];
+for (const { output, script, name } of checkedGenerators) {
+	if (!generated.every((file) => file === output)) continue;
 	const check = spawnSync(
 		process.execPath,
-		["--import", "tsx", "scripts/generate-proxy-bundle.mts", "--check"],
+		["--import", "tsx", script, "--check"],
 		{ cwd: "packages/ci-vercel", encoding: "utf8" },
 	);
 	if (check.status === 0) {
 		console.error(
-			"Sandbox proxy bundle staged without a generator change; the generator reports it matches its sources. Allowing.",
+			`${name} staged without a generator change; the generator reports it matches its sources. Allowing.`,
 		);
 		process.exit(0);
 	}
 	console.error(
-		"Sandbox proxy bundle staged without a generator change, and the generator reports drift.",
+		`${name} staged without a generator change, and the generator reports drift.`,
 	);
 }
 console.error(

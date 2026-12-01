@@ -19,7 +19,7 @@ export type Until =
 	| Readonly<{ kind: "instant"; ms: number }>
 	| Readonly<{ kind: "date"; date: CivilDate }>;
 
-// domain-view: parse-don't-validate derived type for the RRULE string field of ChangeWindowRecord (cd.proto); the string is the wire form.
+// domain-view:
 export type RecurrenceRule = Readonly<{
 	freq: Frequency;
 	interval: number;
@@ -38,7 +38,6 @@ export type Series = Readonly<{
 	timeZone: string;
 }>;
 
-// public-contract: bounds of the accepted subset.
 export const RRULE_LIMITS = Object.freeze({
 	maxCount: 10_000,
 	maxInterval: 1_000,
@@ -46,6 +45,13 @@ export const RRULE_LIMITS = Object.freeze({
 } as const);
 
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+
+function weekdayIndex(code: string): number | undefined {
+	for (let index = 0; index < WEEKDAYS.length; index += 1) {
+		if (WEEKDAYS[index] === code) return index;
+	}
+	return undefined;
+}
 const FREQUENCIES: readonly Frequency[] = [
 	"DAILY",
 	"WEEKLY",
@@ -99,9 +105,8 @@ function weekdayList(value: string): readonly WeekdaySpec[] | undefined {
 			return undefined;
 		const code = match[2];
 		if (code === undefined) return undefined;
-		// SAFETY: the BYDAY capture only allows MO|TU|WE|TH|FR|SA|SU from WEEKDAYS.
-		const weekday = WEEKDAYS.indexOf(code as (typeof WEEKDAYS)[number]);
-		if (weekday < 0) return undefined;
+		const weekday = weekdayIndex(code);
+		if (weekday === undefined) return undefined;
 		out.push({ weekday, ordinal });
 	}
 	return out;

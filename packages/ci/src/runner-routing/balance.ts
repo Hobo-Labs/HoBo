@@ -37,7 +37,17 @@ export type RunnerProviderState = Readonly<{
 	payerBudgetMicros?: number;
 	/** Labels its runners register with besides the model's `runsOn`. */
 	servesLabels?: readonly string[];
+	prepaid?: PrepaidBalance;
 }>;
+
+export type PrepaidBalance = Readonly<{
+	creditMicros: number;
+	observedAt: string;
+}>;
+
+export type RunnerSpending = "budgeted" | "prepaid-only";
+
+export const PREPAID_BALANCE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 export type RunnerDemand = Readonly<{
 	/** Stable dispatch identity, for example `owner/repo:run:job:attempt`. */
@@ -87,6 +97,7 @@ export type RunnerBalanceInput = Readonly<{
 	/** Opening a new provider account to place this job is permitted. */
 	allowNewProviderAgreements: boolean;
 	phase?: "plan" | "admit";
+	spending?: RunnerSpending;
 }>;
 
 export type RunnerChoice = Readonly<{
@@ -102,7 +113,6 @@ export type RunnerChoice = Readonly<{
 	quoteHash: string;
 }>;
 
-// public-contract: stable refusal codes callers and the docs site rely on.
 export const RUNNER_REFUSAL_CODES = {
 	"fleet.disabled": {
 		meaning: "The provider is not enabled in policy",
@@ -164,6 +174,16 @@ export const RUNNER_REFUSAL_CODES = {
 	"fleet.account-budget": {
 		meaning: "The job would exceed the account's ceiling",
 		retry: "No: raise the ceiling or wait for the period",
+	},
+	"fleet.postpaid": {
+		meaning:
+			"The job would be billed after the fact: neither included minutes nor prepaid credit cover it",
+		retry: "Yes, when included minutes renew or prepaid credit is added",
+	},
+	"fleet.prepaid-unverified": {
+		meaning:
+			"The provider's remaining included minutes or prepaid credit is unknown or stale",
+		retry: "Yes, once a current balance is read",
 	},
 } as const;
 
@@ -294,6 +314,38 @@ function ineligible(
 	return undefined;
 }
 
+function prepaidRefusal(
+	member: RunnerProviderState,
+	micros: number,
+	nowMs: number,
+): RunnerRefusalCode | undefined {
+	if (
+		member.model.monthlyFreeMinutes !== undefined &&
+		member.commercial.allowanceRemainingMinutes === undefined
+	)
+		return "fleet.prepaid-unverified";
+	if (micros === 0) return undefined;
+	const { prepaid } = member;
+	if (prepaid === undefined) return "fleet.postpaid";
+	const observedAtMs = Date.parse(prepaid.observedAt);
+	if (
+		!Number.isFinite(observedAtMs) ||
+		observedAtMs > nowMs ||
+		nowMs - observedAtMs > PREPAID_BALANCE_MAX_AGE_MS ||
+		!Number.isSafeInteger(prepaid.creditMicros) ||
+		prepaid.creditMicros < 0
+	)
+		return "fleet.prepaid-unverified";
+	return prepaid.creditMicros >= micros ? undefined : "fleet.postpaid";
+}
+
+function loadOf(member: RunnerProviderState): number {
+	const ceiling = ceilingOf(member);
+	return ceiling === undefined || ceiling === 0
+		? member.activeJobs
+		: member.activeJobs / ceiling;
+}
+
 function policyContext(
 	member: RunnerProviderState,
 	input: RunnerBalanceInput,
@@ -367,6 +419,9 @@ export function balanceRunnerProviders(
 			),
 		);
 	const authoredOrder = new Map(ids.map((id, index) => [id, index]));
+	const loadById = new Map(
+		input.members.map((member) => [member.model.id, loadOf(member)]),
+	);
 	const ranking: RunnerChoice[] = [];
 
 	for (const role of ROLE_ORDER) {
@@ -404,6 +459,18 @@ export function balanceRunnerProviders(
 					memberId: member.model.id,
 					code: "pricing.INVALID_AMOUNT",
 					reason: "quote is not a nonnegative bounded amount",
+				});
+				continue;
+			}
+			const spendRefusal =
+				input.spending === "prepaid-only"
+					? prepaidRefusal(member, micros, Date.parse(input.now))
+					: undefined;
+			if (spendRefusal !== undefined) {
+				refusals.push({
+					memberId: member.model.id,
+					code: spendRefusal,
+					reason: RUNNER_REFUSAL_CODES[spendRefusal].meaning,
 				});
 				continue;
 			}
@@ -468,6 +535,11 @@ export function balanceRunnerProviders(
 				return left.usesAllowance ? -1 : 1;
 			if (left.incrementalBilledMicros !== right.incrementalBilledMicros)
 				return left.incrementalBilledMicros - right.incrementalBilledMicros;
+			if (input.spending === "prepaid-only") {
+				const leftLoad = loadById.get(left.memberId) ?? 0;
+				const rightLoad = loadById.get(right.memberId) ?? 0;
+				if (leftLoad !== rightLoad) return leftLoad - rightLoad;
+			}
 			return (
 				(authoredOrder.get(left.memberId) ?? 0) -
 				(authoredOrder.get(right.memberId) ?? 0)

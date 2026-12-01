@@ -27,6 +27,7 @@ Trunk workspace shards used a bare `actions/checkout` with `clean: false` after 
 - Preparation clears stale index flags even if an earlier attempt already removed the sparse configuration.
 - Index paths are handled as NUL-delimited bytes, preserving whitespace and skip flags even when assume-unchanged is set.
 - Sparse detection uses Git's boolean parsing, so equivalent settings such as `yes` are handled the same as `true`.
+- `scripts/test/repo-checkout.test.ts` runs each of these cases once against one shared fixture repository, and every case clones into its own directory under it.
 
 ## Measure
 

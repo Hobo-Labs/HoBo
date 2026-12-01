@@ -87,8 +87,21 @@ Two rules that keep the licence surface clean:
 - **New dependencies must pass `pnpm run licenses:check`**, which enforces the
   permissive allowlist in `scripts/check-licenses.ts`. If a dependency's licence is
   not listed, raise it in the PR rather than editing the allowlist silently.
+  The check also requires `"license": "MIT"` in every workspace manifest, and a
+  LICENSE file beside every package that is not `"private": true`, listed in its
+  `files` when it has one, so the published tarball carries it. A dual-licensed dependency passes when any term is
+  allowed. Only dependencies reachable from a publishable package fail the check;
+  development-only ones are reported without failing it. Without
+  `node_modules/.pnpm` the dependency half reports SKIPPED rather than passing.
 
 ## Pull request expectations
+
+Review changes and run suitable local checks while a pull request is a draft;
+do not run GitHub Actions validation on drafts. Mark it ready for review to
+start GitHub Actions. If an applicable check fails, return the pull request to
+draft and fix the same branch before marking it ready again. Queue it only after
+its required checks and applicable release jobs pass; pending, skipped, failed,
+and cancelled jobs are not passes.
 
 Every PR should include:
 

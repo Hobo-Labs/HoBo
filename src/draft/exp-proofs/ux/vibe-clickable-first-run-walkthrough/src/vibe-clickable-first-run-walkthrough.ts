@@ -46,14 +46,14 @@ type WorkspaceProjectState = (typeof WORKSPACE_PROJECT_STATES)[number];
 type ConsumedActivationRail = {
   readonly sourceIssue: "HOBO-540";
   readonly packagePath: "src/draft/exp-proofs/ux/vibe-first-run-activation-rail";
-  readonly proofPath: "docs/design/proofs/vibe-first-run-activation-rail/README.md";
+  readonly proofPath: "https://linear.app/quickdeploy-ai/document/hobo-540-vibe-first-run-activation-rail-proof-archived-bc191bfcb3e6";
   readonly stages: readonly ActivationRailStage[];
 };
 
 type ConsumedWorkspaceProjectStates = {
   readonly sourceIssue: "HOBO-541";
   readonly packagePath: "src/draft/exp-proofs/ux/vibe-workspace-project-states";
-  readonly proofPath: "docs/design/proofs/vibe-workspace-project-states/README.md";
+  readonly proofPath: "https://linear.app/quickdeploy-ai/document/hobo-541-vibe-workspace-project-states-proof-archived-07098524afc2";
   readonly states: readonly WorkspaceProjectState[];
 };
 
@@ -108,7 +108,7 @@ export type VibeClickableFirstRunWalkthrough = {
   readonly issue: "HOBO-559";
   readonly phase: "M2";
   readonly packagePath: "src/draft/exp-proofs/ux/vibe-clickable-first-run-walkthrough";
-  readonly proofPath: "docs/design/proofs/vibe-clickable-first-run-walkthrough/README.md";
+  readonly proofPath: "https://linear.app/quickdeploy-ai/document/hobo-559-vibe-clickable-first-run-walkthrough-proof-archived-8d94c3fef237";
   readonly designRefs: readonly string[];
   readonly consumedActivationRail: ConsumedActivationRail;
   readonly consumedWorkspaceProjectStates: ConsumedWorkspaceProjectStates;
@@ -130,25 +130,25 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
   issue: "HOBO-559",
   phase: "M2",
   packagePath: "src/draft/exp-proofs/ux/vibe-clickable-first-run-walkthrough",
-  proofPath: "docs/design/proofs/vibe-clickable-first-run-walkthrough/README.md",
+  proofPath: "https://linear.app/quickdeploy-ai/document/hobo-559-vibe-clickable-first-run-walkthrough-proof-archived-8d94c3fef237",
   designRefs: [
     "https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35",
     "https://linear.app/quickdeploy-ai/document/v1-outcome-activation-rail-archived-abae252bf9cc",
     "docs/design/walkthrough.md",
-    "docs/design/proofs/vibe-first-run-activation-rail/README.md",
-    "docs/design/proofs/vibe-workspace-project-states/README.md",
+    "https://linear.app/quickdeploy-ai/document/hobo-540-vibe-first-run-activation-rail-proof-archived-bc191bfcb3e6",
+    "https://linear.app/quickdeploy-ai/document/hobo-541-vibe-workspace-project-states-proof-archived-07098524afc2",
     "docs/design/proofs/resource-lifecycle-quickstart-examples/README.md",
   ],
   consumedActivationRail: {
     sourceIssue: "HOBO-540",
     packagePath: "src/draft/exp-proofs/ux/vibe-first-run-activation-rail",
-    proofPath: "docs/design/proofs/vibe-first-run-activation-rail/README.md",
+    proofPath: "https://linear.app/quickdeploy-ai/document/hobo-540-vibe-first-run-activation-rail-proof-archived-bc191bfcb3e6",
     stages: ACTIVATION_RAIL_STAGES,
   },
   consumedWorkspaceProjectStates: {
     sourceIssue: "HOBO-541",
     packagePath: "src/draft/exp-proofs/ux/vibe-workspace-project-states",
-    proofPath: "docs/design/proofs/vibe-workspace-project-states/README.md",
+    proofPath: "https://linear.app/quickdeploy-ai/document/hobo-541-vibe-workspace-project-states-proof-archived-07098524afc2",
     states: WORKSPACE_PROJECT_STATES,
   },
   steps: [
@@ -165,7 +165,7 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
         quickstartFixtureId: "rlq-define-object-graph-v1",
       },
       proofMode: "live",
-      docsHandoff: "docs/design/proofs/vibe-docs-portal-ia-states/README.md#getting-started",
+      docsHandoff: "https://linear.app/quickdeploy-ai/document/hobo-551-vibe-docs-portal-ia-states-proof-archived-a08c53c65533#getting-started",
       supportHandoff: "support receives invite context only when access prerequisite blocks entry",
       accessibilityNote: "Workspace entry exposes keyboard focus order and text status, not color-only invite state.",
     },
@@ -182,7 +182,7 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
         quickstartFixtureId: "rlq-collect-manifest-ir-v1",
       },
       proofMode: "simulated",
-      docsHandoff: "docs/design/proofs/vibe-role-tutorial-outlines/README.md#app-developer",
+      docsHandoff: "https://linear.app/quickdeploy-ai/document/hobo-552-tutorial-outlines-proof-record-archived-ef2471c44aa1#app-developer",
       supportHandoff: "support routes missing project prerequisite to workspace onboarding owner",
       accessibilityNote: "Project setup labels owner, blocker, and next action as headings.",
     },
@@ -199,7 +199,7 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
         quickstartFixtureId: "rlq-plan-safe-preview-v1",
       },
       proofMode: "simulated",
-      docsHandoff: "docs/design/proofs/vibe-plan-review-states/README.md#blocked",
+      docsHandoff: "https://linear.app/quickdeploy-ai/document/hobo-542-vibe-plan-review-states-proof-archived-22175c3b581c#blocked",
       supportHandoff: "support handoff includes plan id, blocker owner, and customer-safe refusal wording",
       accessibilityNote: "Plan preview announces blocked versus safe states in plain language.",
     },
@@ -270,14 +270,14 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
       surface: "docs-portal",
       trigger: "user needs getting-started or architecture context during workspace entry",
       owner: "docs portal owner",
-      evidenceAnchor: "docs/design/proofs/vibe-docs-portal-ia-states/README.md",
+      evidenceAnchor: "https://linear.app/quickdeploy-ai/document/hobo-551-vibe-docs-portal-ia-states-proof-archived-a08c53c65533",
       customerSafeMessage: "Docs link references fixture evidence; no live tenant data is exposed.",
     },
     {
       surface: "tutorials",
       trigger: "project setup or first proof needs role tutorial guidance",
       owner: "tutorial owner",
-      evidenceAnchor: "docs/design/proofs/vibe-role-tutorial-outlines/README.md",
+      evidenceAnchor: "https://linear.app/quickdeploy-ai/document/hobo-552-tutorial-outlines-proof-record-archived-ef2471c44aa1",
       customerSafeMessage: "Tutorial path stays simulated and cites accepted quickstart fixture ids.",
     },
     {
@@ -298,7 +298,7 @@ export const VIBE_CLICKABLE_FIRST_RUN_WALKTHROUGH: VibeClickableFirstRunWalkthro
   supportHandoffEvidence: {
     severity: "SEV3 first-run workflow blocked",
     redactionState: "customer-safe redacted snapshop fixture evidence only",
-    evidenceLink: "docs/design/proofs/vibe-clickable-first-run-walkthrough/README.md",
+    evidenceLink: "https://linear.app/quickdeploy-ai/document/hobo-559-vibe-clickable-first-run-walkthrough-proof-archived-8d94c3fef237",
     nextUpdateCondition:
       "support updates customer when owner route accepts evidence or blocker status changes",
   },
@@ -368,7 +368,7 @@ export function validateVibeClickableFirstRunWalkthrough(
   if (walkthrough.packagePath !== "src/draft/exp-proofs/ux/vibe-clickable-first-run-walkthrough") {
     errors.push({ code: "wrong-package-path", message: "target package path drifted" });
   }
-  if (walkthrough.proofPath !== "docs/design/proofs/vibe-clickable-first-run-walkthrough/README.md") {
+  if (walkthrough.proofPath !== "https://linear.app/quickdeploy-ai/document/hobo-559-vibe-clickable-first-run-walkthrough-proof-archived-8d94c3fef237") {
     errors.push({ code: "wrong-proof-path", message: "target proof path drifted" });
   }
 
@@ -399,7 +399,7 @@ function validateConsumedActivationRail(
   if (consumed.packagePath !== "src/draft/exp-proofs/ux/vibe-first-run-activation-rail") {
     errors.push({ code: "wrong-consumed-rail-package", message: "HOBO-540 package path drifted" });
   }
-  if (consumed.proofPath !== "docs/design/proofs/vibe-first-run-activation-rail/README.md") {
+  if (consumed.proofPath !== "https://linear.app/quickdeploy-ai/document/hobo-540-vibe-first-run-activation-rail-proof-archived-bc191bfcb3e6") {
     errors.push({ code: "wrong-consumed-rail-proof", message: "HOBO-540 proof path drifted" });
   }
   if (!arraysEqual(consumed.stages, ACTIVATION_RAIL_STAGES)) {
@@ -423,7 +423,7 @@ function validateConsumedWorkspaceProjectStates(
   if (consumed.packagePath !== "src/draft/exp-proofs/ux/vibe-workspace-project-states") {
     errors.push({ code: "wrong-consumed-state-package", message: "HOBO-541 package path drifted" });
   }
-  if (consumed.proofPath !== "docs/design/proofs/vibe-workspace-project-states/README.md") {
+  if (consumed.proofPath !== "https://linear.app/quickdeploy-ai/document/hobo-541-vibe-workspace-project-states-proof-archived-07098524afc2") {
     errors.push({ code: "wrong-consumed-state-proof", message: "HOBO-541 proof path drifted" });
   }
   if (!arraysEqual(consumed.states, WORKSPACE_PROJECT_STATES)) {
@@ -532,7 +532,8 @@ function validateHandoffRoutes(routes: readonly HandoffRoute[], errors: Validati
         errors.push({ code: "missing-handoff-field", message: `${route.surface}.${field} must not be empty` });
       }
     }
-    if (!route.evidenceAnchor.startsWith("docs/design/proofs/")) {
+    if (!route.evidenceAnchor.startsWith("docs/design/proofs/") &&
+        !route.evidenceAnchor.startsWith("https://linear.app/quickdeploy-ai/document/")) {
       errors.push({
         code: "invalid-handoff-anchor",
         message: `${route.surface} evidence anchor must point to a proof note`,
