@@ -89,7 +89,36 @@ describe("committed .hobo/ci.json routing", () => {
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
 			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
+			},
 		]);
+	});
+
+	it("enables GitHub-hosted and the Hostinger ARC scale set behind its external pool", () => {
+		const providers = config.environments.ci?.policy.providers ?? [];
+		expect(providers.every((entry) => entry.enabled)).toBe(true);
+		expect(
+			providers.find((entry) => entry.id === "github-hosted"),
+		).toMatchObject({ kind: "github", runsOn: "ubuntu-24.04", enabled: true });
+		expect(
+			providers.find((entry) => entry.id === "hostinger-arc"),
+		).toMatchObject({
+			kind: "kubernetes",
+			runsOn: "hobo-arc",
+			enabled: true,
+			capacity: {
+				case: "scaleSet",
+				value: { name: "hobo-arc", maxRunners: 4 },
+			},
+		});
+		expect(
+			document.runnerRouting?.externalPools.find((pool) =>
+				pool.labels.includes("hobo-arc"),
+			)?.maxRunners,
+		).toBe(4);
 	});
 
 	it("routes tag pushes to production on the same relay", () => {

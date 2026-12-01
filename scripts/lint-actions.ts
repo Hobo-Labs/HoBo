@@ -56,7 +56,12 @@ const activeCiFiles = new Set([
  * route job can tell which labels have a runner behind them.
  */
 const probeFile = "fleet-probe.yml";
-const PROBE_RUNS_ON = new Set(["hobo", "hobo-trunk", "hobo-local-host"]);
+const PROBE_RUNS_ON = new Set([
+	"hobo",
+	"hobo-trunk",
+	"hobo-arc",
+	"hobo-local-host",
+]);
 /**
  * The CI health monitor (docs/ci/health-monitor.md): one GitHub-hosted job,
  * `ci-health`, that runs the monitor and nothing on the fleet it watches.
@@ -89,9 +94,6 @@ const allowedEnabled = new Set([
 	...activeCiFiles,
 ]);
 
-export const PROBE_READY_IF =
-	"(github.event_name == 'pull_request_target' && github.event.pull_request.draft == false) || (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request') || github.event_name == 'workflow_dispatch'";
-
 /**
  * The probe's one GitHub-hosted job: it reads whether a local box is enrolled
  * (`runnerRouting.localRunner` in `.hobo/ci.json`) with the route job's own
@@ -99,7 +101,6 @@ export const PROBE_READY_IF =
  */
 const PROBE_GATE_JOB = `  local-box-enrolled:
     name: local box enrolled
-    if: ${PROBE_READY_IF}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -109,7 +110,7 @@ const PROBE_GATE_JOB = `  local-box-enrolled:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: \${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}
+          ref: \${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -121,36 +122,18 @@ const PROBE_GATE_JOB = `  local-box-enrolled:
           node-version: "24"
       - id: policy
         run: echo "enrolled=$(node --no-warnings scripts/ci/runner-routing.mts .hobo/ci.json --get localRunner)" >> "$GITHUB_OUTPUT"`;
-/** The local box's probe runs only when the gate job read `true`. */
 const PROBE_LOCAL_GATE = [
 	"    needs: local-box-enrolled",
 	"    if: needs.local-box-enrolled.outputs.enrolled == 'true'",
 ];
 
-/**
- * The probe asks for each label by name, which no other workflow may, so a
- * probe job may do nothing else: no action, no checkout, no repository code.
- * Its one other job is the pinned gate that reads whether a local box is
- * enrolled.
- */
 function lintProbeWorkflow(errors: string[], text: string): void {
 	const lines = text.split("\n");
 	const jobsIndex = lines.indexOf("jobs:");
-	const eventControlled = /^  (?:workflow_run|pull_request_target):/m.test(
-		text,
-	);
-	if (eventControlled) {
-		const expected = `  workflow_run:
-    workflows: ["HoBo CI Fabric"]
-    types: [requested]
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]`;
-		if (!text.includes(expected))
-			errors.push(
-				`${probeFile}: probe triggers must cover ready PRs and non-PR CI runs`,
-			);
-	}
+	if (/^  (?:workflow_run|pull_request_target|pull_request):/m.test(text))
+		errors.push(
+			`${probeFile}: probe must run on a schedule or workflow_dispatch, never per pull request or workflow run`,
+		);
 	const starts = lines.flatMap((line, index) =>
 		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
 	);
@@ -162,14 +145,6 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 		while (block.length > 0 && block.at(-1)?.trim() === "") block.pop();
 		while (block.length > 0 && block.at(-1)?.trim().startsWith("#"))
 			block.pop();
-		if (
-			eventControlled &&
-			lines[start] !== "  local-box:" &&
-			!block.includes(`    if: ${PROBE_READY_IF}`)
-		)
-			errors.push(
-				`${probeFile}:${start + 1}: probe jobs must skip draft PR events`,
-			);
 		if (lines[start] === "  local-box-enrolled:") {
 			if (block.join("\n") !== PROBE_GATE_JOB)
 				errors.push(
@@ -725,8 +700,7 @@ function isHostedReleaseIntegrationJob(
 	return (
 		runsOn === "ubuntu-24.04" &&
 		((file === "release-hobo-pr.yml" && jobId === "release-integration") ||
-			((file === "release-hobo.yml" || file === "hobo-ci.yml") &&
-				jobId === "release-hobo-integration"))
+			(file === "release-hobo.yml" && jobId === "release-hobo-integration"))
 	);
 }
 

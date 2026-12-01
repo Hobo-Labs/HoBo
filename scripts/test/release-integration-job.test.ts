@@ -121,7 +121,6 @@ const laneBuildDependencies = (
 const integrationJobs = [
 	["new workflow", pr, "release-integration"],
 	["release train", train, "release-hobo-integration"],
-	["Fabric shim", fabric, "release-hobo-integration"],
 ] as const;
 
 function git(cwd: string, ...args: string[]): string {
@@ -272,7 +271,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}";
 		const remote =
 			"remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}";
-		for (const workflow of [pr, train, fabric]) {
+		for (const workflow of [pr, train]) {
 			assert.ok(workflow.text.includes(token));
 			assert.ok(workflow.text.includes(remote));
 			assert.doesNotMatch(
@@ -286,10 +285,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 		}
 	});
 
-	it("keeps the Fabric shim pull-request-only and outside the required Fabric gate", () => {
-		const entry = job(fabric, "release-hobo-integration");
-		assert.match(entry.if, /github\.event_name == 'pull_request'/u);
-		assert.doesNotMatch(entry.if, /github\.event_name == 'merge_group'/u);
+	it("does not duplicate release-hobo-integration inside Fabric once release-hobo-pr.yml owns PRs", () => {
+		assert.throws(() => job(fabric, "release-hobo-integration"));
 		assert.ok(
 			!job(fabric, "pr-gate").needs.includes("release-hobo-integration"),
 		);

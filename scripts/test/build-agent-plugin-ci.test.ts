@@ -240,7 +240,7 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 		expect(source).not.toContain("fetch(");
 	});
 
-	it("hashes run identity into every test task", () => {
+	it("keeps run identity out of globalPassThroughEnv and generic package test hashes", () => {
 		const turbo = z
 			.object({
 				globalPassThroughEnv: z.array(z.string()),
@@ -253,7 +253,7 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 			);
 		for (const name of ["GITHUB_RUN_ATTEMPT", "GITHUB_RUN_ID"]) {
 			expect(turbo.globalPassThroughEnv).not.toContain(name);
-			expect(turbo.tasks.test.env ?? []).toContain(name);
+			expect(turbo.tasks.test.env ?? []).not.toContain(name);
 		}
 	});
 });

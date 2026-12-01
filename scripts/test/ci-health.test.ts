@@ -243,6 +243,7 @@ describe("ci-health signals from recorded pages", () => {
 		assert.deepEqual(selfHosted, [
 			"hobo picks a job up",
 			"hobo-trunk picks a job up",
+			"hobo-arc picks a job up",
 			"hobo-local-host picks a job up",
 		]);
 		for (const name of selfHosted)

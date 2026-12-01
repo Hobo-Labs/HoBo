@@ -53,13 +53,13 @@ describe("resolveWorkerSlotConfig", () => {
 		);
 	});
 
-	it.each([0, 1.5, 9])("rejects invalid merge-group cap %s", (value) => {
+	it.each([0, 1.5, 65])("rejects invalid merge-group cap %s", (value) => {
 		expect(() => resolveWorkerSlotConfig({ mergeGroupLeases: value })).toThrow(
 			"invalid runnerRouting.box.mergeGroupLeases",
 		);
 	});
 
-	it.each([-1, 1.5, 9])("rejects invalid PR cap with trunk %s", (value) => {
+	it.each([-1, 1.5, 65])("rejects invalid PR cap with trunk %s", (value) => {
 		expect(() => resolveWorkerSlotConfig({ prCapWithTrunk: value })).toThrow(
 			"invalid runnerRouting.box.prCapWithTrunk",
 		);

@@ -96,7 +96,7 @@
               "maxItems": 50,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema150"
+                "$ref": "#/$defs/__schema143"
               }
             }
           },
@@ -1256,32 +1256,19 @@
           "$ref": "#/$defs/__schema122"
         },
         "externalPools": {
-          "$ref": "#/$defs/__schema131"
+          "$ref": "#/$defs/__schema124"
         },
         "retiredVariables": {
-          "$ref": "#/$defs/__schema133"
+          "$ref": "#/$defs/__schema126"
         },
         "selfUpdate": {
-          "$ref": "#/$defs/__schema135"
+          "$ref": "#/$defs/__schema128"
         }
       },
-      "required": [
-        "pin",
-        "queue",
-        "labels",
-        "localRunner",
-        "boxRunner",
-        "mainWorkspaceParallelCap",
-        "mainGate",
-        "verdict",
-        "box",
-        "externalPools",
-        "retiredVariables",
-        "selfUpdate"
-      ],
       "additionalProperties": false
     },
     "__schema112": {
+      "default": "auto",
       "type": "string",
       "enum": [
         "auto",
@@ -1291,51 +1278,58 @@
       ]
     },
     "__schema113": {
+      "default": {
+        "maxWaitSeconds": 120,
+        "maxQueued": 32
+      },
       "type": "object",
       "properties": {
         "maxWaitSeconds": {
+          "default": 120,
           "type": "integer",
           "minimum": 1,
           "maximum": 3600
         },
         "maxQueued": {
+          "default": 32,
           "type": "integer",
           "minimum": 1,
-          "maximum": 100
+          "maximum": 1000
         }
       },
-      "required": [
-        "maxWaitSeconds",
-        "maxQueued"
-      ],
       "additionalProperties": false
     },
     "__schema114": {
+      "default": {
+        "fleet": "hobo",
+        "trunk": "hobo-trunk",
+        "local": "hobo-local-host",
+        "github": "ubuntu-24.04",
+        "box": "hobo-box"
+      },
       "type": "object",
       "properties": {
         "fleet": {
+          "default": "hobo",
           "$ref": "#/$defs/__schema115"
         },
         "trunk": {
+          "default": "hobo-trunk",
           "$ref": "#/$defs/__schema115"
         },
         "local": {
+          "default": "hobo-local-host",
           "$ref": "#/$defs/__schema115"
         },
         "github": {
+          "default": "ubuntu-24.04",
           "$ref": "#/$defs/__schema115"
         },
         "box": {
+          "default": "hobo-box",
           "$ref": "#/$defs/__schema115"
         }
       },
-      "required": [
-        "fleet",
-        "trunk",
-        "local",
-        "github",
-        "box"
-      ],
       "additionalProperties": false
     },
     "__schema115": {
@@ -1343,26 +1337,30 @@
       "pattern": "^[a-z0-9][a-z0-9_.-]{0,79}$"
     },
     "__schema116": {
+      "default": false,
       "type": "boolean"
     },
     "__schema117": {
+      "default": false,
       "type": "boolean"
     },
     "__schema118": {
+      "default": 8,
       "type": "integer",
       "minimum": 1,
-      "maximum": 8
+      "maximum": 32
     },
     "__schema119": {
+      "default": {
+        "reuseMergeQueue": true
+      },
       "type": "object",
       "properties": {
         "reuseMergeQueue": {
+          "default": true,
           "type": "boolean"
         }
       },
-      "required": [
-        "reuseMergeQueue"
-      ],
       "additionalProperties": false
     },
     "__schema120": {
@@ -1372,143 +1370,122 @@
       "type": "object",
       "properties": {
         "reusePrFabric": {
+          "default": true,
           "type": "boolean"
         }
       },
-      "required": [
-        "reusePrFabric"
-      ],
       "additionalProperties": false
     },
     "__schema121": {
+      "default": {
+        "minFreeRunners": 1,
+        "enterMs": 60000,
+        "exitMs": 30000,
+        "stallMs": 600000
+      },
       "type": "object",
       "properties": {
         "minFreeRunners": {
+          "default": 1,
           "type": "integer",
           "minimum": 1,
           "maximum": 9999
         },
         "enterMs": {
+          "default": 60000,
           "type": "integer",
           "minimum": 10000,
           "maximum": 3600000
         },
         "exitMs": {
+          "default": 30000,
           "type": "integer",
           "minimum": 10000,
           "maximum": 3600000
         },
         "stallMs": {
+          "default": 600000,
           "type": "integer",
           "minimum": 60000,
           "maximum": 3600000
         }
       },
-      "required": [
-        "minFreeRunners",
-        "enterMs",
-        "exitMs",
-        "stallMs"
-      ],
       "additionalProperties": false
     },
     "__schema122": {
+      "$ref": "#/$defs/__schema123"
+    },
+    "__schema123": {
       "type": "object",
       "properties": {
         "slots": {
-          "$ref": "#/$defs/__schema123"
+          "default": 2,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
         },
         "trunkSlots": {
-          "$ref": "#/$defs/__schema124"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
         },
         "trunkLend": {
-          "$ref": "#/$defs/__schema125"
+          "default": 0,
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "const": 1
+            }
+          ]
         },
         "prCapWithTrunk": {
-          "$ref": "#/$defs/__schema126"
+          "default": 1,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
         },
         "mergeGroupLeases": {
-          "$ref": "#/$defs/__schema127"
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
         },
         "capacityVolatilityMb": {
-          "$ref": "#/$defs/__schema128"
+          "default": 1024,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
         },
         "trunkHeadroomFleetDeferMs": {
-          "$ref": "#/$defs/__schema129"
+          "default": 45000,
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000
         },
         "jobAdmission": {
-          "$ref": "#/$defs/__schema130"
+          "default": "pull",
+          "type": "string",
+          "enum": [
+            "pull",
+            "push"
+          ]
         }
       },
-      "required": [
-        "slots",
-        "trunkSlots",
-        "trunkLend",
-        "prCapWithTrunk",
-        "mergeGroupLeases",
-        "capacityVolatilityMb",
-        "trunkHeadroomFleetDeferMs",
-        "jobAdmission"
-      ],
       "additionalProperties": false
     },
-    "__schema123": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 8
-    },
     "__schema124": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 7
-    },
-    "__schema125": {
-      "anyOf": [
-        {
-          "type": "number",
-          "const": 0
-        },
-        {
-          "type": "number",
-          "const": 1
-        }
-      ]
-    },
-    "__schema126": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 8
-    },
-    "__schema127": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 8
-    },
-    "__schema128": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 1048576
-    },
-    "__schema129": {
-      "type": "integer",
-      "minimum": 1000,
-      "maximum": 3600000
-    },
-    "__schema130": {
-      "type": "string",
-      "enum": [
-        "pull",
-        "push"
-      ]
-    },
-    "__schema131": {
+      "default": [],
       "maxItems": 32,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema132"
+        "$ref": "#/$defs/__schema125"
       }
     },
-    "__schema132": {
+    "__schema125": {
       "type": "object",
       "properties": {
         "labels": {
@@ -1537,49 +1514,62 @@
       ],
       "additionalProperties": false
     },
-    "__schema133": {
+    "__schema126": {
+      "default": [
+        "HOBO_CI_FLEET_ROUTES",
+        "HOBO_CI_FLEET_CAPACITY",
+        "HOBO_CI_ROUTE",
+        "HOBO_CI_LOCAL_RUNNER",
+        "HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
+        "HOBO_CI_ROUTE_MAX_QUEUED",
+        "HOBO_CI_TRUNK_RUNNER",
+        "HOBO_CI_BOX_RUNNER",
+        "HOBO_CI_MAIN_REUSE_MERGE_QUEUE"
+      ],
       "maxItems": 32,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema134"
+        "$ref": "#/$defs/__schema127"
       }
     },
-    "__schema134": {
+    "__schema127": {
       "type": "string",
       "pattern": "^HOBO_CI_[A-Z0-9_]{1,60}$"
     },
-    "__schema135": {
+    "__schema128": {
+      "default": {
+        "enabled": true,
+        "intervalHours": 3
+      },
       "type": "object",
       "properties": {
         "enabled": {
+          "default": true,
           "type": "boolean"
         },
         "intervalHours": {
+          "default": 3,
           "type": "integer",
           "minimum": 1,
           "maximum": 168
         }
       },
-      "required": [
-        "enabled",
-        "intervalHours"
-      ],
       "additionalProperties": false
     },
     "RunnerOrder": {
       "type": "object",
       "properties": {
         "steps": {
-          "$ref": "#/$defs/__schema136"
+          "$ref": "#/$defs/__schema129"
         },
         "skipUnhealthy": {
-          "$ref": "#/$defs/__schema138"
+          "$ref": "#/$defs/__schema131"
         },
         "retry": {
-          "$ref": "#/$defs/__schema139"
+          "$ref": "#/$defs/__schema132"
         },
         "autoSizeVcpus": {
-          "$ref": "#/$defs/__schema140"
+          "$ref": "#/$defs/__schema133"
         }
       },
       "required": [
@@ -1587,15 +1577,15 @@
       ],
       "additionalProperties": false
     },
-    "__schema136": {
+    "__schema129": {
       "minItems": 1,
       "maxItems": 16,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema137"
+        "$ref": "#/$defs/__schema130"
       }
     },
-    "__schema137": {
+    "__schema130": {
       "type": "object",
       "properties": {
         "key": {
@@ -1629,10 +1619,10 @@
       ],
       "additionalProperties": false
     },
-    "__schema138": {
+    "__schema131": {
       "type": "boolean"
     },
-    "__schema139": {
+    "__schema132": {
       "type": "object",
       "properties": {
         "enabled": {
@@ -1665,7 +1655,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema140": {
+    "__schema133": {
       "anyOf": [
         {
           "type": "number",
@@ -1693,22 +1683,22 @@
       "type": "object",
       "properties": {
         "authorityUrl": {
-          "$ref": "#/$defs/__schema141"
+          "$ref": "#/$defs/__schema134"
         },
         "fleet": {
-          "$ref": "#/$defs/__schema142"
+          "$ref": "#/$defs/__schema135"
         },
         "tenant": {
-          "$ref": "#/$defs/__schema143"
+          "$ref": "#/$defs/__schema136"
         },
         "region": {
-          "$ref": "#/$defs/__schema144"
+          "$ref": "#/$defs/__schema137"
         },
         "memberName": {
-          "$ref": "#/$defs/__schema145"
+          "$ref": "#/$defs/__schema138"
         },
         "sandbox": {
-          "$ref": "#/$defs/__schema146"
+          "$ref": "#/$defs/__schema139"
         }
       },
       "required": [
@@ -1719,35 +1709,35 @@
       ],
       "additionalProperties": false
     },
-    "__schema141": {
+    "__schema134": {
       "type": "string",
       "maxLength": 2048,
       "pattern": "^https:\\/\\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\\/[A-Za-z0-9._~/-]*)?$"
     },
-    "__schema142": {
+    "__schema135": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
     },
-    "__schema143": {
+    "__schema136": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
     },
-    "__schema144": {
+    "__schema137": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
     },
-    "__schema145": {
+    "__schema138": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
     },
-    "__schema146": {
+    "__schema139": {
       "type": "object",
       "properties": {
         "runtime": {
-          "$ref": "#/$defs/__schema147"
+          "$ref": "#/$defs/__schema140"
         },
         "cache": {
-          "$ref": "#/$defs/__schema147"
+          "$ref": "#/$defs/__schema140"
         },
         "download": {
           "type": "boolean"
@@ -1755,7 +1745,7 @@
       },
       "additionalProperties": false
     },
-    "__schema147": {
+    "__schema140": {
       "type": "string",
       "minLength": 2,
       "maxLength": 1024,
@@ -1765,10 +1755,10 @@
       "type": "object",
       "properties": {
         "api": {
-          "$ref": "#/$defs/__schema148"
+          "$ref": "#/$defs/__schema141"
         },
         "auth": {
-          "$ref": "#/$defs/__schema149"
+          "$ref": "#/$defs/__schema142"
         }
       },
       "required": [
@@ -1776,7 +1766,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema148": {
+    "__schema141": {
       "anyOf": [
         {
           "type": "string",
@@ -1789,14 +1779,14 @@
         }
       ]
     },
-    "__schema149": {
+    "__schema142": {
       "type": "string",
       "enum": [
         "token",
         "oidc"
       ]
     },
-    "__schema150": {
+    "__schema143": {
       "type": "string",
       "pattern": "^[A-Za-z]{1,30}$"
     }

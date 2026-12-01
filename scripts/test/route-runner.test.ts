@@ -29,6 +29,7 @@ import {
 	DEFAULT_TRUNK_LEND,
 	type ExternalCandidate,
 	externalCandidates,
+	externalPoolProvider,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -248,7 +249,10 @@ describe("whether a backend is taking jobs", () => {
 	// jobs, the oldest 283 s old against a 300 s limit, and the next run joined it.
 	it("is not once many jobs are waiting, however young the oldest is", () => {
 		assert.equal(
-			takingJobs({ ...up, queued: 11, oldestWaitSeconds: 30 }, limits),
+			takingJobs(
+				{ ...up, queued: DEFAULT_MAX_QUEUED + 7, oldestWaitSeconds: 30 },
+				limits,
+			),
 			false,
 		);
 		assert.equal(
@@ -278,7 +282,12 @@ describe("the routing decision", () => {
 		assert.equal(routed.runner, "ubuntu-24.04");
 		assert.match(routed.reason, /38 waiting, the oldest for 3600 s/);
 		assert.match(routed.reason, /no local box is enrolled/);
-		assert.match(routed.reason, /limits are 120 s and 4 waiting/);
+		assert.match(
+			routed.reason,
+			new RegExp(
+				`limits are ${DEFAULT_MAX_WAIT_SECONDS} s and ${DEFAULT_MAX_QUEUED} waiting`,
+			),
+		);
 	});
 
 	it("sends no run to a fleet whose probe has waited 50 minutes, nor for the hour after a runner took it (#2027)", () => {
@@ -976,12 +985,20 @@ describe("reading GitHub's queue", () => {
 				status: "queued",
 			})),
 		};
+		const jobsPerRun = Math.ceil(DEFAULT_MAX_QUEUED / 4);
 		let jobLists = 0;
 		const { jobs } = await observeQueue({
 			read: async (path) => {
 				if (!path.includes("/jobs")) return many;
 				jobLists += 1;
-				return jobsPage(100, 20);
+				return {
+					jobs: Array.from({ length: jobsPerRun }, () => ({
+						run_id: 100,
+						status: "queued",
+						labels: ["hobo"],
+						created_at: at(20),
+					})),
+				};
 			},
 			repository: "acme/app",
 			ownRunId: 1,
@@ -989,8 +1006,13 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(jobLists, DEFAULT_MAX_QUEUED);
-		assert.equal(labelLoad(jobs, "hobo", NOW).queued, DEFAULT_MAX_QUEUED);
+		const expectedRuns = Math.ceil(DEFAULT_MAX_QUEUED / jobsPerRun);
+		assert.equal(jobLists, expectedRuns);
+		assert.ok(jobLists < MAX_RUN_LOOKUPS);
+		assert.equal(
+			labelLoad(jobs, "hobo", NOW).queued,
+			expectedRuns * jobsPerRun,
+		);
 	});
 
 	it("reads a bounded number of runs when the label is quiet", async () => {
@@ -1474,6 +1496,11 @@ describe("the committed routing policy the route job reads", () => {
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
 			},
 		]);
 		assert.equal(defaults.localRunner, DEFAULT_LOCAL_RUNNER);
@@ -2027,10 +2054,13 @@ describe("the script reading the slip", () => {
 	});
 
 	const saturatedHostedQueue = () =>
-		Array.from({ length: 5 }, (_, index) =>
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) =>
 			waiting("ubuntu-24.04", 10 + index),
 		);
-	const refusingOnDemand = () => waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200);
+	const refusingOnDemand = () => [
+		waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200),
+		waiting("hobo-arc", 200),
+	];
 
 	const prBatchCi = {
 		GITHUB_EVENT_NAME: "pull_request",
@@ -2149,7 +2179,9 @@ describe("the script reading the slip", () => {
 
 	it("admits a young full merge-group trunk queue without relaxing PR routing", async () => {
 		const youngTrunkQueue = [
-			...Array.from({ length: 5 }, () => waiting("hobo-trunk", 0)),
+			...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+				waiting("hobo-trunk", 0),
+			),
 			recentPickup("hobo-trunk"),
 		];
 		const { decision } = await mergeGroupRoute(observed(youngTrunkQueue));
@@ -2157,7 +2189,7 @@ describe("the script reading the slip", () => {
 		const prDecision = await chooseRunner({
 			observe: async () => ({
 				jobs: [
-					...Array.from({ length: 5 }, () => ({
+					...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () => ({
 						runId: 40,
 						labels: ["hobo"],
 						createdAtMs: NOW,
@@ -2555,7 +2587,7 @@ describe("the script reading the slip", () => {
 	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				[...saturatedHostedQueue(), refusingOnDemand()],
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 0),
 			),
 		);
@@ -2570,7 +2602,7 @@ describe("the script reading the slip", () => {
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				[...saturatedHostedQueue(), refusingOnDemand()],
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 4),
 			),
 		);
@@ -2659,7 +2691,7 @@ describe("the script reading the slip", () => {
 				observed([
 					...saturatedHostedQueue(),
 					pickup("boat"),
-					refusingOnDemand(),
+					...refusingOnDemand(),
 				]),
 				observePrepaid,
 			);
@@ -2781,7 +2813,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ??
 						new Response(
 							JSON.stringify(
-								observed([...saturatedHostedQueue(), refusingOnDemand()])(
+								observed([...saturatedHostedQueue(), ...refusingOnDemand()])(
 									String(url).replace("https://api.github.com", ""),
 								),
 							),
@@ -2821,7 +2853,7 @@ describe("the script reading the slip", () => {
 						...saturatedHostedQueue(),
 						pickup("hobo-trunk"),
 						waiting("hobo-trunk", 200),
-						refusingOnDemand(),
+						...refusingOnDemand(),
 					],
 				};
 			return {
@@ -3102,6 +3134,7 @@ describe("the script reading the slip", () => {
 				pickup("hobo-agent37"),
 				...Array.from({ length: 5 }, () => running("hobo-agent37")),
 				waiting("hobo-agent37", 20),
+				waiting("hobo-arc", 200),
 			]),
 		);
 		assert.deepEqual(
@@ -3117,9 +3150,52 @@ describe("the script reading the slip", () => {
 				...saturatedHostedQueue(),
 				pickup("hobo-agent37"),
 				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				...Array.from({ length: 4 }, () => running("hobo-arc")),
 			]),
 		);
 		assert.deepEqual([full.tier, full.runner], ["github", "ubuntu-24.04"]);
+	});
+
+	it("spreads a saturated merge group across the on-demand pools by free slots", async () => {
+		const route = async (busyAgent37: number, busyArc: number) =>
+			(
+				await mergeGroupLadder(
+					observed([
+						...saturatedHostedQueue(),
+						...Array.from({ length: busyAgent37 }, () =>
+							running("hobo-agent37"),
+						),
+						...Array.from({ length: busyArc }, () => running("hobo-arc")),
+					]),
+				)
+			).decision;
+		const agent37First = await route(0, 0);
+		assert.deepEqual(
+			[agent37First.tier, agent37First.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcNext = await route(5, 0);
+		assert.deepEqual([arcNext.tier, arcNext.runner], ["external", "hobo-arc"]);
+		assert.match(
+			arcNext.reason,
+			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
+		);
+		const arcFull = await route(5, 4);
+		assert.deepEqual(
+			[arcFull.tier, arcFull.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcRefusing = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				waiting("hobo-arc", 200),
+			]),
+		);
+		assert.deepEqual(
+			[arcRefusing.decision.tier, arcRefusing.decision.runner],
+			["github", "ubuntu-24.04"],
+		);
 	});
 
 	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {
@@ -3211,7 +3287,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo-trunk"),
-				...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo-trunk", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP, {
@@ -3247,7 +3325,9 @@ describe("the script reading the slip", () => {
 				return {
 					jobs: [
 						pickup("hobo-trunk"),
-						...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+						...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+							waiting("hobo-trunk", 10),
+						),
 					],
 				};
 			if (path.includes("/runs/42/jobs"))
@@ -3286,7 +3366,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo"),
-				...Array.from({ length: 5 }, () => waiting("hobo", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP);
@@ -3405,8 +3487,9 @@ describe("the script reading the slip", () => {
 
 	it("takes nothing about routing from the environment", async () => {
 		await withGithub(fleetUpPages, async (apiUrl) => {
-			const retired: readonly string[] =
-				JSON.parse(COMMITTED).runnerRouting.retiredVariables;
+			const parsed = readRunnerRouting(COMMITTED);
+			assert.ok(parsed);
+			const retired: readonly string[] = parsed.retiredVariables;
 			assert.ok(retired.length > 0);
 			const { decision } = await route(apiUrl, undefined, {
 				...Object.fromEntries(retired.map((name) => [name, "github"])),
@@ -3702,18 +3785,19 @@ describe("hobo pool saturation overflow", () => {
 				})
 			: undefined;
 	const hostedSaturated = (): JsonValue[] =>
-		Array.from({ length: 5 }, (_, index) => ({
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) => ({
 			run_id: 40,
 			status: "queued",
 			labels: ["ubuntu-24.04"],
 			created_at: new Date(SLIP_NOW - (10 + index) * 1000).toISOString(),
 		}));
-	const onDemandRefusing = (): JsonValue => ({
-		run_id: 40,
-		status: "queued",
-		labels: [AGENT37_OVERFLOW_RUNNER_LABEL],
-		created_at: new Date(SLIP_NOW - 200_000).toISOString(),
-	});
+	const onDemandRefusing = (): JsonValue[] =>
+		[AGENT37_OVERFLOW_RUNNER_LABEL, "hobo-arc"].map((label) => ({
+			run_id: 40,
+			status: "queued",
+			labels: [label],
+			created_at: new Date(SLIP_NOW - 200_000).toISOString(),
+		}));
 	const overflowRoute = (
 		answer: (path: string) => JsonValue,
 		env: Record<string, string> = {},
@@ -4033,7 +4117,7 @@ describe("hobo pool saturation overflow", () => {
 				return Response.json({ value: "95" });
 			if (path.includes("/jobs"))
 				return Response.json({
-					jobs: [...hostedSaturated(), onDemandRefusing()],
+					jobs: [...hostedSaturated(), ...onDemandRefusing()],
 				});
 			return Response.json({
 				workflow_runs: [
@@ -4119,7 +4203,7 @@ describe("hobo pool saturation overflow", () => {
 					);
 				if (path.includes("/jobs"))
 					return Response.json({
-						jobs: [...hostedSaturated(), onDemandRefusing()],
+						jobs: [...hostedSaturated(), ...onDemandRefusing()],
 					});
 				return Response.json({
 					workflow_runs: [
@@ -4323,7 +4407,7 @@ describe("replaying the recorded production cases with no slip (M5)", () => {
 			);
 			assert.match(
 				decision.reason,
-				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 4 waiting; no routing slip decided \(no routing slip\)$/,
+				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 32 waiting; no routing slip decided \(no routing slip\)$/,
 			);
 		});
 	});
@@ -5018,6 +5102,7 @@ describe("prepaid-only external capacity", () => {
 			),
 			[
 				["agent37", "hobo-agent37", "prepaid-wallet"],
+				["arc", "hobo-arc", "prepaid-host"],
 				["blacksmith", "blacksmith-2vcpu-ubuntu-2404", "metered"],
 				["depot", "depot-ubuntu-24.04", "metered"],
 				["jog", "jog", "prepaid-wallet"],
@@ -5029,6 +5114,29 @@ describe("prepaid-only external capacity", () => {
 			!externalCandidates(JSON.stringify(parsed), []).some(
 				(entry) => entry.provider === "blacksmith",
 			),
+		);
+	});
+
+	it("gives the Hostinger ARC pool its own self-hosted prepaid identity", async () => {
+		const parsed = JSON.parse(config);
+		const [agent37Pool, arcPool] = parsed.runnerRouting.externalPools;
+		assert.equal(externalPoolProvider(config, agent37Pool), "agent37");
+		assert.equal(externalPoolProvider(config, arcPool), "arc");
+		const arc = candidate("arc", "hobo-arc");
+		assert.deepEqual(
+			[arc.tier, arc.basis, arc.concurrency],
+			["external", "prepaid-host", 4],
+		);
+		const now = () => 1_000_000_000;
+		assert.deepEqual(
+			await prepaidVerdict(arc, {
+				observe: async () => {
+					throw new Error("no wallet behind a prepaid host");
+				},
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: undefined },
 		);
 	});
 

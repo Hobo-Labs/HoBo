@@ -494,7 +494,14 @@ export function readRunnerOverflowPolicy(
 	for (const [index, pool] of routing.externalPools.entries()) {
 		if (pool.maxRunners === 0) continue;
 		for (const runsOn of pool.labels)
-			add(`external-pool:${index}:${runsOn}`, runsOn, false);
+			if (
+				!extras.some(
+					(entry) =>
+						entry.observable &&
+						entry.runsOn.toLowerCase() === runsOn.toLowerCase(),
+				)
+			)
+				add(`external-pool:${index}:${runsOn}`, runsOn, false);
 	}
 	if (root.integrations !== undefined) {
 		if (!Array.isArray(root.integrations) || root.integrations.length > 16)
