@@ -10,20 +10,6 @@ export type JsonValue =
 	| readonly JsonValue[]
 	| Readonly<{ readonly [key: string]: JsonValue }>;
 
-/**
- * @deprecated Legacy provider selection used only by compatibility parsers.
- * Provider ownership lives on Yard; camps no longer author provider IDs.
- */
-// Deliberately richer than the wire form: retained so legacy camp files stay
-// parseable; generated topology_camp_pb.ts ProviderSelection is the wire type.
-// domain-view: legacy compatibility-parser view; permanent by design.
-export interface ProviderSelection {
-	readonly kind: "provider-selection";
-	readonly providerId: string;
-	readonly selector: string;
-	readonly options: Readonly<Record<string, unknown>>;
-}
-
 export interface ResolverPin {
 	readonly slot: string;
 	readonly resolverId: string;
@@ -116,17 +102,6 @@ export interface CampConfig {
 	readonly resolverConfig?: Partial<PrimitiveResolverConfig>;
 	readonly resourceMappings?: readonly ResourceMappingRule[];
 	readonly runtimeRequirements?: readonly string[];
-	/**
-	 * @deprecated Camps no longer own Bindles. Rejected at parse with migration error.
-	 */
-	readonly bindle?: unknown;
-	readonly defaultProvider?: ProviderSelection;
-	/** @deprecated */
-	readonly tiers?: Readonly<Record<string, ProviderSelection>>;
-	/** @deprecated */
-	readonly bindings?: Readonly<Record<string, ProviderSelection>>;
-	/** @deprecated runtime backends are Camp substrate requirements, not owned providers */
-	readonly runtime?: unknown;
 }
 
 export interface CampShape {

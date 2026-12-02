@@ -19,10 +19,3 @@ message CampTopology {
   string logical_id = 10;
 }
 
-// Legacy wire form retained for migration tooling only.
-message ProviderSelection {
-  string kind = 1;
-  string provider_id = 2;
-  string selector = 3;
-  option deprecated = true;
-}

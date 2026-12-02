@@ -25,7 +25,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	if (config.logicalId !== undefined && !validLogicalId(config.logicalId))
 		throw new TypeError("camp logicalId must be a non-empty stable identity");
 
-	if (config.bindle !== undefined) {
+	if ("bindle" in config) {
 		throw Object.assign(
 			new Error(
 				"Camp must not own a Bindle. Attach the Bindle via a deployment request to a Yard/Camp.",
@@ -39,9 +39,9 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	}
 
 	if (
-		config.defaultProvider !== undefined ||
-		config.tiers !== undefined ||
-		config.bindings !== undefined
+		"defaultProvider" in config ||
+		"tiers" in config ||
+		"bindings" in config
 	) {
 		throw Object.assign(
 			new Error(
@@ -91,11 +91,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		Array.isArray(config.resourceMappings) ? config.resourceMappings : [],
 	);
 	const runtimeRequirements = canonicalizeStringList(
-		Array.isArray(config.runtimeRequirements)
-			? config.runtimeRequirements
-			: config.runtime
-				? [runtimeRequirementFromDescriptor(config.runtime)]
-				: [],
+		Array.isArray(config.runtimeRequirements) ? config.runtimeRequirements : [],
 	);
 
 	const result: Camp = {
@@ -335,14 +331,6 @@ function mergeResolverConfig(
 	});
 }
 
-function runtimeRequirementFromDescriptor(runtime: unknown): string {
-	if (typeof runtime === "string") return runtime;
-	if (isPlainObject(runtime) && typeof runtime.id === "string") {
-		return runtime.id;
-	}
-	return "runtime";
-}
-
 function toJsonValue(value: unknown): JsonValue {
 	if (
 		value === null ||
@@ -468,5 +456,3 @@ function deepFreeze<T>(value: T): T {
 	}
 	return Object.freeze(value);
 }
-
-export { providerSelection } from "./provider-selection.js";

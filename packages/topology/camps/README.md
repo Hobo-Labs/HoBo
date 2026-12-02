@@ -1,7 +1,6 @@
 # @hobo/camps
 
-Production home of `camp()`, `providerSelection()`, resolution-precedence
-descriptors (`resolutionPrecedenceFor`), and offline `resolveLocalBindings` for
+Production home of `camp()` and offline `resolveLocalBindings` for
 local Camp development. A Camp is **provider-neutral until attached to a Yard**;
 the **Yard owns provider selection**, and the Camp **infers** provider from that
 Yard (or from Yard placement policy). Camps do not own Bindles and do not select
@@ -25,19 +24,13 @@ const west = yard("west", { provider: "gcp", camps: [production] });
 Declare only the current placement in a CD topology. A live move additionally
 uses a Trail to transfer state and cut over; changing the declaration alone
 does not transfer data or retire the former provider's resources.
-Pre-upgrade serialized placements can be restored in their existing Yard. To
-move one, reconstruct it from its original provider-neutral Camp declaration;
-its serialized resolver configuration may contain source Yard overrides.
 
-**API residual:** `defaultProvider` / `tiers` / `bindings` on `camp()` are
-**rejected at parse** (`Camp must not select a cloud provider`).
-`providerSelection(...)` is a descriptor helper for within-provider mapping /
-tests — not a Yard substitute.
+`defaultProvider` / `tiers` / `bindings` on `camp()` are **rejected at parse**
+(`Camp must not select a cloud provider`).
 
 ## Honest scope
 
-Implemented: parsing/normalizing camp configs into frozen `Camp` and
-`ProviderSelection` values, precedence tables (`ResolutionPrecedenceRecord`),
+Implemented: parsing/normalizing camp configs into frozen `Camp` values,
 canonical manifest hashing (`canonicalManifestHash`, sorted-key sha256), and
 `resolveLocalBindings`, which substitutes lazy `${resource.property}` tokens in
 a `WiringManifest`'s env through a caller-supplied `BindingResolverPort` — and
@@ -55,9 +48,8 @@ pnpm --filter @hobo/camps run test
 
 ## Parse, don't validate
 
-Untrusted provider-mapping input crosses the `providerSelection(...)` and
-`camp(...)` parser boundaries and becomes deep-frozen derived types
-(`ProviderSelection`, `Camp`, `ResolutionPrecedenceRecord`); ids and env names
+Untrusted provider-mapping input crosses the `camp(...)` parser boundary and
+becomes deep-frozen `Camp` values; ids and env names
 are normalized once at construction, resolution failures throw
 `BindingResolutionError`, and downstream functions accept parsed `Camp` values,
 never raw DTOs — parse, don't validate. Wire forms live in
