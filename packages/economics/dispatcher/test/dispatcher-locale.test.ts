@@ -23,7 +23,7 @@ function evaluate(locale: string, serializedReplay?: string, reverse = false) {
 	return JSON.parse(child.stdout);
 }
 
-it("keeps new dispatch, replay, v2 ordering and credit consumption stable across locales", () => {
+it("keeps new dispatch, replay, quoted ordering and credit consumption stable across locales", () => {
 	const english = evaluate("en_US.UTF-8");
 	const swedish = evaluate("sv_SE.UTF-8", undefined, true);
 	const crossLocaleReplay = evaluate(
@@ -39,8 +39,8 @@ it("keeps new dispatch, replay, v2 ordering and credit consumption stable across
 	expect(english.orderingVersion).toBe("code-unit-v1");
 	expect(swedish.orderingVersion).toBe("code-unit-v1");
 	expect(english.event.data.selectedProvider).toBe("z");
-	expect(swedish.v2Selected).toBe("z");
-	expect(english.v2Order).toEqual(swedish.v2Order);
+	expect(swedish.quotedSelected).toBe("z");
+	expect(english.quotedOrder).toEqual(swedish.quotedOrder);
 	expect(english.rejectedOrder).toEqual(["z", "ä"]);
 	expect(swedish.rejectedOrder).toEqual(english.rejectedOrder);
 	expect(english.consumed).toEqual(["z"]);

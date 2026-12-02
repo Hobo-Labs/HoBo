@@ -5,10 +5,10 @@ import {
 	stableHash,
 } from "../src/dispatcher.js";
 
-const V1_BASELINE_HASH =
-	"sha256:303b4e1d7563d16efbbf25de1737aa10a494a27a0ec4691df5ef5d8919b373c9";
+const BASELINE_HASH =
+	"sha256:ab78fd17a3e0700b932f9c3272f327594c0a9cbd7935db0057a7ee823bbf4bd9";
 
-describe("dispatcher v1 compatibility", () => {
+describe("dispatcher golden decision", () => {
 	it("keeps the complete fixed-fixture decision byte-identical", () => {
 		const decision = decideDispatch({
 			registry: createDispatcherRegistry([
@@ -27,11 +27,11 @@ describe("dispatcher v1 compatibility", () => {
 				},
 			]),
 			category: "runner",
-			dispatchId: "v1-golden",
+			dispatchId: "golden",
 			objective: "maximize-credits",
 			units: 5,
 			incumbentProviderId: "github",
-			reservationId: "reservation-v1-golden",
+			reservationId: "reservation-golden",
 			ledgerView: {
 				view: "CreditLedgerView",
 				seq: 91,
@@ -73,7 +73,7 @@ describe("dispatcher v1 compatibility", () => {
 			},
 		});
 
-		expect(stableHash(decision)).toBe(V1_BASELINE_HASH);
+		expect(stableHash(decision)).toBe(BASELINE_HASH);
 	});
 
 	it("retains legacy reservations in replay inputs when they contain no nested decisions", () => {

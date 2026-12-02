@@ -28,19 +28,19 @@ export {
 } from "./dispatcher.js";
 export type {
 	DispatchBudgetDisclosure,
-	DispatchCandidateV2,
-	DispatchCategoryV2,
+	QuotedDispatchCandidate,
+	QuotedDispatchCategory,
 	DispatchCostQuote,
-	DispatchDecisionV2,
-	DispatchRankingV2,
-	DispatchRejectionV2,
-	DispatchRequestV2,
-} from "./dispatcher-v2.js";
+	QuotedDispatchDecision,
+	QuotedDispatchRanking,
+	QuotedDispatchRejection,
+	QuotedDispatchRequest,
+} from "./quoted-dispatch.js";
 export {
-	DISPATCHER_V2_OBJECTIVE,
-	DISPATCHER_V2_SCHEMA_VERSION,
-	decideDispatchV2,
-} from "./dispatcher-v2.js";
+	QUOTED_DISPATCH_OBJECTIVE,
+	QUOTED_DISPATCH_SCHEMA_VERSION,
+	decideQuotedDispatch,
+} from "./quoted-dispatch.js";
 export * from "./iac-route.js";
 export * from "./iac-route-recovery.js";
 export * from "./iac-target-routing.js";

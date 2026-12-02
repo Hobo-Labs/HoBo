@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { decideDispatchV2 } from "../src/dispatcher-v2.js";
-import { zeroCostCommitmentDispatchScenario } from "./dispatcher-v2-fixtures.js";
+import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
+import { zeroCostCommitmentDispatchScenario } from "./quoted-dispatch-fixtures.js";
 
-describe("dispatcher v2 tie-break (§10.11 / §7.4)", () => {
+describe("quoted dispatcher tie-break (§10.11 / §7.4)", () => {
 	it("10.11 prefers sooner projected waste expiry among zero incremental ties", () => {
-		const decision = decideDispatchV2({
+		const decision = decideQuotedDispatch({
 			dispatchId: "dispatch-tie",
 			category: "runner",
 			candidates: [

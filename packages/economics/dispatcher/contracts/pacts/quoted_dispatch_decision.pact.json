@@ -3,14 +3,14 @@
 		"name": "PricingRoutingControlLoopConsumer"
 	},
 	"provider": {
-		"name": "DispatcherDecisionBoundaryV2"
+		"name": "QuotedDispatchDecisionBoundary"
 	},
 	"interactions": [
 		{
-			"description": "dispatcher v2 selects the minimum incremental billed quote",
+			"description": "quoted dispatcher selects the minimum incremental billed quote",
 			"request": {
 				"method": "POST",
-				"path": "/dispatcher/v2/decide",
+				"path": "/dispatcher/quoted/decide",
 				"body": {
 					"category": "runner",
 					"objective": "min-incremental-billed"
@@ -20,7 +20,7 @@
 				"status": 200,
 				"body": {
 					"ok": true,
-					"schema": "hobo.dispatcher/v2",
+					"schema": "hobo.dispatcher.quoted/v1",
 					"objective": "min-incremental-billed",
 					"budget": { "evaluation": "not-evaluated", "reservation": "not-created" },
 					"selectedProvider": "cheap",
@@ -29,10 +29,10 @@
 			}
 		},
 		{
-			"description": "dispatcher v2 rejects stale quote evidence without a decision fact",
+			"description": "quoted dispatcher rejects stale quote evidence without a decision fact",
 			"request": {
 				"method": "POST",
-				"path": "/dispatcher/v2/decide",
+				"path": "/dispatcher/quoted/decide",
 				"body": {
 					"category": "runner",
 					"objective": "min-incremental-billed"
@@ -42,7 +42,7 @@
 				"status": 200,
 				"body": {
 					"ok": false,
-					"schema": "hobo.dispatcher/v2",
+					"schema": "hobo.dispatcher.quoted/v1",
 					"reason": "no completely priced dispatch candidates",
 					"budget": { "evaluation": "not-evaluated", "reservation": "not-created" },
 					"rejectedCandidates": [
@@ -55,14 +55,14 @@
 			"description": "unavailable pricing is excluded and supplied-model provenance accompanies the decision",
 			"request": {
 				"method": "POST",
-				"path": "/dispatcher/v2/decide",
+				"path": "/dispatcher/quoted/decide",
 				"body": { "category": "runner", "objective": "min-incremental-billed" }
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"ok": true,
-					"schema": "hobo.dispatcher/v2",
+					"schema": "hobo.dispatcher.quoted/v1",
 					"budget": { "evaluation": "not-evaluated", "reservation": "not-created" },
 					"selectedProvider": "priced",
 					"ranking": [{ "providerId": "priced", "pricingModel": { "source": "developer-supplied", "modelId": "my-contract", "revision": "2" } }],

@@ -13,10 +13,10 @@ import {
 import { compareCodeUnits } from "./order.js";
 import { hasDispatchEligibility } from "./quote-admission.js";
 
-export const DISPATCHER_V2_SCHEMA_VERSION = "hobo.dispatcher/v2";
-export const DISPATCHER_V2_OBJECTIVE = "min-incremental-billed" as const;
+export const QUOTED_DISPATCH_SCHEMA_VERSION = "hobo.dispatcher.quoted/v1";
+export const QUOTED_DISPATCH_OBJECTIVE = "min-incremental-billed" as const;
 
-export type DispatchCategoryV2 = "runner" | "build-machine" | "traffic-backend";
+export type QuotedDispatchCategory = "runner" | "build-machine" | "traffic-backend";
 export type DispatchCostQuote = Omit<QuoteVector, "allocatedEffective">;
 export type DispatchBudgetDisclosure = Readonly<
 	Omit<BudgetRoutingDisclosure, "$typeName" | "evaluation" | "reservation"> & {
@@ -30,25 +30,25 @@ const BUDGET_DISCLOSURE: DispatchBudgetDisclosure = Object.freeze({
 	reservation: "not-created",
 });
 
-export type DispatchCandidateV2 = { providerId: string } & (
+export type QuotedDispatchCandidate = { providerId: string } & (
 	| { scenario: QuoteScenario; pricing?: never }
 	| { pricing: PricingAvailability; scenario?: never }
 );
 
-export interface DispatchRequestV2 {
+export interface QuotedDispatchRequest {
 	dispatchId: string;
-	category: DispatchCategoryV2;
-	objective?: typeof DISPATCHER_V2_OBJECTIVE;
-	candidates: readonly DispatchCandidateV2[];
+	category: QuotedDispatchCategory;
+	objective?: typeof QUOTED_DISPATCH_OBJECTIVE;
+	candidates: readonly QuotedDispatchCandidate[];
 }
 
-export interface DispatchRejectionV2 {
+export interface QuotedDispatchRejection {
 	providerId: string;
 	code: string;
 	reason: string;
 }
 
-export interface DispatchRankingV2 {
+export interface QuotedDispatchRanking {
 	providerId: string;
 	rank: number;
 	incrementalBilled: Money;
@@ -60,37 +60,37 @@ export interface DispatchRankingV2 {
 	};
 }
 
-export type DispatchDecisionV2 =
+export type QuotedDispatchDecision =
 	| {
 			ok: true;
-			schema: typeof DISPATCHER_V2_SCHEMA_VERSION;
-			objective: typeof DISPATCHER_V2_OBJECTIVE;
+			schema: typeof QUOTED_DISPATCH_SCHEMA_VERSION;
+			objective: typeof QUOTED_DISPATCH_OBJECTIVE;
 			budget: DispatchBudgetDisclosure;
 			selectedProvider: string;
-			ranking: DispatchRankingV2[];
-			rejectedCandidates: DispatchRejectionV2[];
+			ranking: QuotedDispatchRanking[];
+			rejectedCandidates: QuotedDispatchRejection[];
 			dispatchEvent: {
 				type: "dispatch.Decided";
 				data: {
 					dispatchId: string;
-					category: DispatchCategoryV2;
-					schema: typeof DISPATCHER_V2_SCHEMA_VERSION;
-					objective: typeof DISPATCHER_V2_OBJECTIVE;
+					category: QuotedDispatchCategory;
+					schema: typeof QUOTED_DISPATCH_SCHEMA_VERSION;
+					objective: typeof QUOTED_DISPATCH_OBJECTIVE;
 					budget: DispatchBudgetDisclosure;
 					selectedProvider: string;
-					ranking: DispatchRankingV2[];
-					rejectedCandidates: DispatchRejectionV2[];
+					ranking: QuotedDispatchRanking[];
+					rejectedCandidates: QuotedDispatchRejection[];
 				};
 			};
 	  }
 	| {
 			ok: false;
-			schema: typeof DISPATCHER_V2_SCHEMA_VERSION;
-			objective: typeof DISPATCHER_V2_OBJECTIVE;
+			schema: typeof QUOTED_DISPATCH_SCHEMA_VERSION;
+			objective: typeof QUOTED_DISPATCH_OBJECTIVE;
 			budget: DispatchBudgetDisclosure;
 			reason: string;
 			ranking: [];
-			rejectedCandidates: DispatchRejectionV2[];
+			rejectedCandidates: QuotedDispatchRejection[];
 	  };
 
 function withoutAllocatedEffective(quote: QuoteVector): DispatchCostQuote {
@@ -122,26 +122,26 @@ function earliestExpiryMs(quote: QuoteVector): number {
 }
 
 function reject(
-	candidate: DispatchCandidateV2,
+	candidate: QuotedDispatchCandidate,
 	code: string,
 	reason: string,
-): DispatchRejectionV2 {
+): QuotedDispatchRejection {
 	return { providerId: candidate.providerId, code, reason };
 }
 
-export function decideDispatchV2(
-	request: DispatchRequestV2,
-): DispatchDecisionV2 {
+export function decideQuotedDispatch(
+	request: QuotedDispatchRequest,
+): QuotedDispatchDecision {
 	if (
 		request.objective !== undefined &&
-		request.objective !== DISPATCHER_V2_OBJECTIVE
+		request.objective !== QUOTED_DISPATCH_OBJECTIVE
 	) {
 		throw new TypeError("objective must be min-incremental-billed");
 	}
 	if (request.dispatchId.length === 0) {
 		throw new TypeError("dispatchId must be a non-empty string");
 	}
-	const objective = DISPATCHER_V2_OBJECTIVE;
+	const objective = QUOTED_DISPATCH_OBJECTIVE;
 	const candidates = [...request.candidates].sort((left, right) =>
 		compareCodeUnits(left.providerId, right.providerId),
 	);
@@ -155,12 +155,12 @@ export function decideDispatchV2(
 		throw new TypeError("candidate providerId must be a non-empty string");
 	}
 
-	const rejectedCandidates: DispatchRejectionV2[] = [];
+	const rejectedCandidates: QuotedDispatchRejection[] = [];
 	const priced: {
-		candidate: DispatchCandidateV2;
+		candidate: QuotedDispatchCandidate;
 		quote: QuoteVector;
 		incrementalBilled: Money;
-		pricingModel?: DispatchRankingV2["pricingModel"];
+		pricingModel?: QuotedDispatchRanking["pricingModel"];
 	}[] = [];
 	for (const candidate of candidates) {
 		if (candidate.pricing !== undefined && candidate.scenario !== undefined) {
@@ -174,7 +174,7 @@ export function decideDispatchV2(
 			continue;
 		}
 		let result: ReturnType<typeof QuoteEngine.quote>;
-		let pricingModel: DispatchRankingV2["pricingModel"];
+		let pricingModel: QuotedDispatchRanking["pricingModel"];
 		if (candidate.pricing !== undefined) {
 			const available = quoteAvailablePricing(
 				candidate.providerId,
@@ -279,7 +279,7 @@ export function decideDispatchV2(
 		);
 	});
 	const ranking = comparable.map((entry, index) => {
-		const ranked: DispatchRankingV2 = {
+		const ranked: QuotedDispatchRanking = {
 			providerId: entry.candidate.providerId,
 			rank: index + 1,
 			incrementalBilled: entry.incrementalBilled,
@@ -296,7 +296,7 @@ export function decideDispatchV2(
 	if (winner === undefined) {
 		return {
 			ok: false,
-			schema: DISPATCHER_V2_SCHEMA_VERSION,
+			schema: QUOTED_DISPATCH_SCHEMA_VERSION,
 			objective,
 			budget: BUDGET_DISCLOSURE,
 			reason:
@@ -309,7 +309,7 @@ export function decideDispatchV2(
 	}
 	return {
 		ok: true,
-		schema: DISPATCHER_V2_SCHEMA_VERSION,
+		schema: QUOTED_DISPATCH_SCHEMA_VERSION,
 		objective,
 		budget: BUDGET_DISCLOSURE,
 		selectedProvider: winner.providerId,
@@ -320,7 +320,7 @@ export function decideDispatchV2(
 			data: {
 				dispatchId: request.dispatchId,
 				category: request.category,
-				schema: DISPATCHER_V2_SCHEMA_VERSION,
+				schema: QUOTED_DISPATCH_SCHEMA_VERSION,
 				objective,
 				budget: BUDGET_DISCLOSURE,
 				selectedProvider: winner.providerId,

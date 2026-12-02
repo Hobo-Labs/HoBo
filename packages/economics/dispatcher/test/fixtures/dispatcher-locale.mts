@@ -4,11 +4,11 @@ import {
 	decideDispatch,
 	replayDispatchDecision,
 } from "../../src/dispatcher.js";
-import { decideDispatchV2 } from "../../src/dispatcher-v2.js";
+import { decideQuotedDispatch } from "../../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,
 	staleDispatchQuoteScenario,
-} from "../dispatcher-v2-fixtures.js";
+} from "../quoted-dispatch-fixtures.js";
 
 const ids = ["z", "ä"];
 const registration =
@@ -49,17 +49,17 @@ const replay = replayDispatchDecision(
 const legacyInput = { ...replayInput };
 delete legacyInput.orderingVersion;
 const legacy = replayDispatchDecision(legacyInput);
-const v2 = decideDispatchV2({
-	dispatchId: "v2-locale",
+const quoted = decideQuotedDispatch({
+	dispatchId: "quoted-locale",
 	category: "runner",
 	candidates: registration.map((providerId) => ({
 		providerId,
 		scenario: dispatchQuoteScenario("same", "0.1"),
 	})),
 });
-if (!v2.ok) throw new Error("missing v2 decision");
-const rejected = decideDispatchV2({
-	dispatchId: "v2-rejected",
+if (!quoted.ok) throw new Error("missing quoted decision");
+const rejected = decideQuotedDispatch({
+	dispatchId: "quoted-rejected",
 	category: "runner",
 	candidates: registration.map((providerId) => ({
 		providerId,
@@ -100,8 +100,8 @@ console.log(
 		replayEvent: replay.dispatchEvent,
 		orderingVersion: replayInput.orderingVersion,
 		legacySelected: legacy.selectedProvider,
-		v2Selected: v2.selectedProvider,
-		v2Order: v2.ranking.map((candidate) => candidate.providerId),
+		quotedSelected: quoted.selectedProvider,
+		quotedOrder: quoted.ranking.map((candidate) => candidate.providerId),
 		rejectedOrder: rejected.rejectedCandidates.map(
 			(candidate) => candidate.providerId,
 		),

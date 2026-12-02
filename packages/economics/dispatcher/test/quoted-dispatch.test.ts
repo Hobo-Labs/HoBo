@@ -1,19 +1,19 @@
 import { developerPricing, pricingUnavailable } from "@hobo/pricing";
 import { describe, expect, it } from "vitest";
 import {
-	DISPATCHER_V2_SCHEMA_VERSION,
-	decideDispatchV2,
-} from "../src/dispatcher-v2.js";
+	QUOTED_DISPATCH_SCHEMA_VERSION,
+	decideQuotedDispatch,
+} from "../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,
 	staleDispatchQuoteScenario,
 	zeroCostCommitmentDispatchScenario,
-} from "./dispatcher-v2-fixtures.js";
+} from "./quoted-dispatch-fixtures.js";
 
-describe("dispatcher v2", () => {
+describe("quoted dispatcher", () => {
 	it("ranks exact incremental billed decimals and removes advisory allocation", () => {
-		const decision = decideDispatchV2({
-			dispatchId: "dispatch-v2",
+		const decision = decideQuotedDispatch({
+			dispatchId: "quoted-dispatch",
 			category: "runner",
 			objective: "min-incremental-billed",
 			candidates: [
@@ -30,7 +30,7 @@ describe("dispatcher v2", () => {
 
 		expect(decision).toMatchObject({
 			ok: true,
-			schema: DISPATCHER_V2_SCHEMA_VERSION,
+			schema: QUOTED_DISPATCH_SCHEMA_VERSION,
 			budget: { evaluation: "not-evaluated", reservation: "not-created" },
 			selectedProvider: "cheap",
 			objective: "min-incremental-billed",
@@ -46,8 +46,8 @@ describe("dispatcher v2", () => {
 	});
 
 	it("uses sooner projected waste expiry for zero-cost ties (§10.11)", () => {
-		const decision = decideDispatchV2({
-			dispatchId: "dispatch-v2-tie",
+		const decision = decideQuotedDispatch({
+			dispatchId: "quoted-dispatch-tie",
 			category: "runner",
 			candidates: [
 				{
@@ -73,8 +73,8 @@ describe("dispatcher v2", () => {
 	});
 
 	it("fails closed instead of treating rejected pricing as zero", () => {
-		const decision = decideDispatchV2({
-			dispatchId: "dispatch-v2-stale",
+		const decision = decideQuotedDispatch({
+			dispatchId: "quoted-dispatch-stale",
 			category: "runner",
 			candidates: [
 				{ providerId: "stale", scenario: staleDispatchQuoteScenario("stale") },
@@ -83,7 +83,7 @@ describe("dispatcher v2", () => {
 
 		expect(decision).toMatchObject({
 			ok: false,
-			schema: DISPATCHER_V2_SCHEMA_VERSION,
+			schema: QUOTED_DISPATCH_SCHEMA_VERSION,
 			budget: { evaluation: "not-evaluated", reservation: "not-created" },
 			reason: "no completely priced dispatch candidates",
 			rejectedCandidates: [{ providerId: "stale", code: "STALE_OBSERVATION" }],
@@ -115,7 +115,7 @@ describe("dispatcher v2", () => {
 				},
 			],
 		};
-		const decision = decideDispatchV2(request);
+		const decision = decideQuotedDispatch(request);
 		expect(decision).toMatchObject({
 			ok: true,
 			selectedProvider: "priced",
@@ -134,12 +134,12 @@ describe("dispatcher v2", () => {
 		});
 		if (!decision.ok) throw new Error(decision.reason);
 		expect(decision.dispatchEvent.data.ranking).toEqual(decision.ranking);
-		expect(decideDispatchV2(request)).toEqual(decision);
+		expect(decideQuotedDispatch(request)).toEqual(decision);
 	});
 
 	it("refuses the whole dispatch when every target is unpriced", () => {
 		expect(
-			decideDispatchV2({
+			decideQuotedDispatch({
 				dispatchId: "unpriced-only",
 				category: "runner",
 				candidates: [
@@ -162,7 +162,7 @@ describe("dispatcher v2", () => {
 			throw new Error("fixture options missing");
 		scenario.options.allowPartialFinancialState = true;
 		expect(
-			decideDispatchV2({
+			decideQuotedDispatch({
 				dispatchId: "partial",
 				category: "runner",
 				candidates: [{ providerId: "partial", scenario }],

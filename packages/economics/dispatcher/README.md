@@ -22,9 +22,9 @@ stations routing control loop).
   `dispatch.Reservation*` facts.
 - `replayDispatchDecision` replays identical inputs to a byte-identical
   decision fact.
-- **`decideDispatchV2`** (schema `hobo.dispatcher/v2`) ranks registered providers
-  by minimum incremental **billed** amount from `@hobo/pricing` quotes; v1
-  `decideDispatch` continues to use credit ranking.
+- **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
+  by minimum incremental **billed** amount from `@hobo/pricing` quotes;
+  `decideDispatch` uses credit ranking.
 - **`@hobo/dispatcher/domain` (`DispatchRouting`)** provides the EffectTS +
   `@alchemy.run/domain` routing engine (`DispatchAccount` aggregate,
   `DispatchAccountView`, `DispatchRoutingApi`, and `selectDispatchCandidate`)
@@ -38,15 +38,15 @@ stations routing control loop).
   `Domain.verify(DispatchRouting)`, executable `Story.make` BDD specs, and the
   core `BudgetRouting` ceiling/overrun verification.
 
-## Dispatcher v2
+## Quoted dispatch
 
-`decideDispatchV2` and `@hobo/dispatcher/v2` use schema
-`hobo.dispatcher/v2`. For each candidate's `QuoteScenario`, the adapter calls
+`decideQuotedDispatch` and `@hobo/dispatcher/quoted` use schema
+`hobo.dispatcher.quoted/v1`. For each candidate's `QuoteScenario`, the adapter calls
 `@hobo/pricing` and ranks exact `incremental.billed` decimals under the
 `min-incremental-billed` objective. Provider ID breaks equal-cost ties.
 Rejected, stale, partial, unpriced, or cross-currency quotes fail closed and
 never fall back to list price. `DispatchCostQuote` omits the advisory
-`allocatedEffective` field. A fixed-fixture SHA-256 golden pins an existing v1 decision; the numeric safety corrections below can change v1 decisions for edge cases.
+`allocatedEffective` field. A fixed-fixture SHA-256 golden pins a `decideDispatch` decision.
 
 Overflowing available balances are capped at the largest finite number;
 reservations or settlements that cannot be represented leave the ledger and
@@ -58,8 +58,8 @@ Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
 The checks cover the supplied scenario, not an independently verified IaC
-inventory. The v2 dispatcher ranks estimates; it does **not** apply a budget,
-reserve funds or authorize a provider call. Every v2 success and rejection
+inventory. The quoted dispatcher ranks estimates; it does **not** apply a budget,
+reserve funds or authorize a provider call. Every quoted success and rejection
 reports `budget: { evaluation: "not-evaluated", reservation: "not-created" }`;
 successful `dispatch.Decided` facts carry the same disclosure. Budgeted hosting still needs the
 broker's trusted whole-request quote, bound, policy decision and durable hold.
@@ -167,8 +167,8 @@ Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
 The checks cover the supplied scenario, not an independently verified IaC
-inventory. The v2 dispatcher ranks estimates; it does **not** apply a budget,
-reserve funds or authorize a provider call. Every v2 success and rejection
+inventory. The quoted dispatcher ranks estimates; it does **not** apply a budget,
+reserve funds or authorize a provider call. Every quoted success and rejection
 reports `budget: { evaluation: "not-evaluated", reservation: "not-created" }`;
 successful `dispatch.Decided` facts carry the same disclosure. Budgeted hosting still needs the
 broker's trusted whole-request quote, bound, policy decision and durable hold.
@@ -284,8 +284,8 @@ decision replay inputs retain the estimate; older inputs without it keep their
 original selection behavior.
 
 New dispatcher tie-breaks use ECMAScript string code-unit order rather than the
-host locale, including equal-expiry credit consumption and v2 provider order.
-When a v1 decision compares distinct strings, its replay input records the
+host locale, including equal-expiry credit consumption and quoted provider order.
+When a `decideDispatch` decision compares distinct strings, its replay input records the
 ordering version. Unversioned historical inputs use the former local collation
 for compatibility and need the original locale to reproduce a tied result. A
 legacy reservation that replays to a different provider is quarantined by the
@@ -353,7 +353,7 @@ release never makes an expired grant eligible again. Expiry only releases a
 reservation: execution owners must stop or fence work before returning its
 remaining financial exposure to the pool.
 
-See [`contracts/`](./contracts) for the v1 and v2 PACT boundaries.
+See [`contracts/`](./contracts) for the credit-ranked and quoted PACT boundaries.
 
 ## Budget verification
 

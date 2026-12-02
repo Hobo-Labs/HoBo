@@ -3,24 +3,24 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { developerPricing, pricingUnavailable } from "@hobo/pricing";
 import { describe, expect, it } from "vitest";
-import { decideDispatchV2 } from "../../src/dispatcher-v2.js";
+import { decideQuotedDispatch } from "../../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,
 	staleDispatchQuoteScenario,
-} from "../../test/dispatcher-v2-fixtures.js";
+} from "../../test/quoted-dispatch-fixtures.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
 	readFileSync(
-		join(packageRoot, "../pacts/dispatch_decision_v2.pact.json"),
+		join(packageRoot, "../pacts/quoted_dispatch_decision.pact.json"),
 		"utf8",
 	),
 );
 
-describe("dispatcher v2 decision boundary consumer", () => {
+describe("quoted dispatcher decision boundary consumer", () => {
 	it("selects the minimum incremental billed quote", () => {
-		const decision = decideDispatchV2({
-			dispatchId: "dispatch-v2-pact",
+		const decision = decideQuotedDispatch({
+			dispatchId: "quoted-dispatch-pact",
 			category: "runner",
 			objective: "min-incremental-billed",
 			candidates: [
@@ -40,8 +40,8 @@ describe("dispatcher v2 decision boundary consumer", () => {
 	});
 
 	it("returns structured rejection when quote evidence is stale", () => {
-		const decision = decideDispatchV2({
-			dispatchId: "dispatch-v2-stale-pact",
+		const decision = decideQuotedDispatch({
+			dispatchId: "quoted-dispatch-stale-pact",
 			category: "runner",
 			objective: "min-incremental-billed",
 			candidates: [
@@ -54,7 +54,7 @@ describe("dispatcher v2 decision boundary consumer", () => {
 	});
 
 	it("discloses supplied pricing and excludes unavailable pricing", () => {
-		const decision = decideDispatchV2({
+		const decision = decideQuotedDispatch({
 			dispatchId: "pricing-availability-pact",
 			category: "runner",
 			candidates: [

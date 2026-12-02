@@ -1,8 +1,8 @@
 import { isQuoteVector, QuoteEngine, stateHashOf } from "@hobo/pricing";
 import { expect, it } from "vitest";
-import { decideDispatchV2 } from "../src/dispatcher-v2.js";
+import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
 import { hasDispatchEligibility } from "../src/quote-admission.js";
-import { dispatchQuoteScenario } from "./dispatcher-v2-fixtures.js";
+import { dispatchQuoteScenario } from "./quoted-dispatch-fixtures.js";
 
 it("chooses a complete candidate over a cheaper partial showback", () => {
 	const partial = dispatchQuoteScenario("partial", "0.01");
@@ -10,7 +10,7 @@ it("chooses a complete candidate over a cheaper partial showback", () => {
 	partial.state.completeness = "partial";
 	partial.options.allowPartialFinancialState = true;
 	partial.state.stateHash = stateHashOf(partial.state);
-	const result = decideDispatchV2({
+	const result = decideQuotedDispatch({
 		dispatchId: "partial",
 		category: "runner",
 		candidates: [
@@ -37,7 +37,7 @@ it("fails closed when every candidate is only a partial showback", () => {
 	partial.state.completeness = "partial";
 	partial.options.allowPartialFinancialState = true;
 	partial.state.stateHash = stateHashOf(partial.state);
-	const result = decideDispatchV2({
+	const result = decideQuotedDispatch({
 		dispatchId: "partial-only",
 		category: "runner",
 		candidates: [{ providerId: "partial", scenario: partial }],

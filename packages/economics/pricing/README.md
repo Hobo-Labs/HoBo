@@ -240,14 +240,14 @@ product's usage against that agreement.
 
 `ExternalProviderQuote` is an evidence record, not an executable pricing model.
 `external-quote.ts` always rejects attempts to turn one into a rating engine.
-Dispatcher v1 is unchanged; v2 lives in `@hobo/dispatcher` as
-`decideDispatchV2`. Broker quote authorization and cloud commercial catalog
-hashes integrate without changing dispatcher v1 replay.
+Quote-ranked dispatch lives in `@hobo/dispatcher` as `decideQuotedDispatch`.
+Broker quote authorization and cloud commercial catalog hashes integrate without
+changing `decideDispatch` replay.
 
 ## Phases 2–5 surface
 
-- **`decideDispatchV2`**: ranks registered providers by minimum incremental
-  billed amount from `quoteScenario`; v1 `decideDispatch` is byte-identical on
+- **`decideQuotedDispatch`**: ranks registered providers by minimum incremental
+  billed amount from `quoteScenario`; `decideDispatch` is byte-identical on
   the pinned replay fixture.
 - **Adversarial §13**: fixtures 10.1–10.11 (including stale observation,
   cross-currency, and zero-incremental tie cases).
