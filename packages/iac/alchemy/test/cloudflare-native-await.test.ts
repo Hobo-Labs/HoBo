@@ -73,7 +73,7 @@ it("keeps the exact fulfilled object boxed when Promise and Object prototypes ch
 			[
 				compiler,
 				"-p",
-				join(packageDir, "tsconfig.json"),
+				join(packageDir, "tsconfig.boundary-fixtures.json"),
 				"--outDir",
 				directory,
 			],

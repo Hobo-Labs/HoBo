@@ -1,0 +1,10 @@
+{
+	"extends": "./tsconfig.json",
+	"include": [
+		"src/cloudflare-runtime.ts",
+		"src/cloudflare-native-await.ts",
+		"src/cloudflare-capacity.ts",
+		"src/rivet-runtime.ts",
+		"src/rivet-queue.ts"
+	]
+}

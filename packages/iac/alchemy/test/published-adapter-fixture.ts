@@ -19,7 +19,7 @@ export function runPublishedAdapterFixture(
 			[
 				compiler,
 				"-p",
-				join(packageDir, "tsconfig.json"),
+				join(packageDir, "tsconfig.boundary-fixtures.json"),
 				"--outDir",
 				directory,
 			],
