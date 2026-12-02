@@ -41,6 +41,13 @@ height by one to account for the commit that has not been made yet,
 and an in-progress merge expects one more than the higher of `HEAD` and
 `MERGE_HEAD`, the height the merge commit will have.
 
+A pull request that changes plugin inputs pins the release train at its
+branch tip. When that train is not newer than the higher of the checkout base
+pin and the pin at the merge-base with `origin/main` (or `main`), the required
+version is the next alpha after that higher pin. Local pre-commit and pull
+request CI therefore require the same version, and that pin always passes the
+landing rule.
+
 A landing commit — a merge-group checkout the queue squashed into a single
 parent, or a `push`, `schedule`, or `workflow_dispatch` run — has a height the
 author did not choose. When it touches the inputs, its version must be newer
