@@ -13,8 +13,8 @@ description: Verify ownership, ordering and replay of fuzz-oracle event history.
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` owns the event log, captures and validates note payloads, reserves replay-owned names, orders public appends and folds history on replay.
-- `packages/fuzz/test/property/model-replay.test.ts` exercises 100 generated payloads, detached history reads, invalid payloads and names, and a public append followed by snapshot and rollback. `test/property/control-model.test.ts` checks generated command histories.
+- `tools/fuzz/src/model.ts` owns the event log, captures and validates note payloads, reserves replay-owned names, orders public appends and folds history on replay.
+- `tools/fuzz/test/property/model-replay.test.ts` exercises 100 generated payloads, detached history reads, invalid payloads and names, and a public append followed by snapshot and rollback. `test/property/control-model.test.ts` checks generated command histories.
 - Related skills cover [snapshot clocks](../verify-fuzz-snapshot-clock/SKILL.md), [restore and replay](../verify-fuzz-restore/SKILL.md), and [capability inputs](../verify-fuzz-capability-input/SKILL.md).
 
 From the repository root with dependencies installed, run:

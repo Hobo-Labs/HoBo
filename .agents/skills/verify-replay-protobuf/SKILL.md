@@ -13,9 +13,9 @@ description: Verify replay report and divergence decoding across protobuf JSON a
 
 ## Covered code and checks
 
-- `packages/runtime/src/replay/proto.ts` adapts protobuf JSON and binary messages to the strict report and divergence parsers. `proto-json.ts` snapshots ordinary JSON data without invoking getters and `wire.ts` rejects overflowing wire integers before protobuf decoding can truncate them. `parse.ts` checks domain values.
-- `packages/runtime/data-models/replay/replay_report.proto` and `packages/runtime/src/_generated/replay/replay_report_pb.ts` define the wire representation.
-- `packages/runtime/test/replay/protobuf-adapter.test.ts` uses real generated protobuf messages and checks empty arrays, exact zero and maximum-safe positions, unsafe numeric and quoted positions, malformed wire varints, overflowing integers and groups in divergence records, ordinary unknown fields, frozen data, accessors, cycles, excessive nesting and a changing byte array. Seed 614615 generates 100 safe positions and round-trips each through both wire representations.
+- `packages/runtime/core/src/replay/proto.ts` adapts protobuf JSON and binary messages to the strict report and divergence parsers. `proto-json.ts` snapshots ordinary JSON data without invoking getters and `wire.ts` rejects overflowing wire integers before protobuf decoding can truncate them. `parse.ts` checks domain values.
+- `packages/runtime/core/data-models/replay/replay_report.proto` and `packages/runtime/core/src/_generated/replay/replay_report_pb.ts` define the wire representation.
+- `packages/runtime/core/test/replay/protobuf-adapter.test.ts` uses real generated protobuf messages and checks empty arrays, exact zero and maximum-safe positions, unsafe numeric and quoted positions, malformed wire varints, overflowing integers and groups in divergence records, ordinary unknown fields, frozen data, accessors, cycles, excessive nesting and a changing byte array. Seed 614615 generates 100 safe positions and round-trips each through both wire representations.
 - The related [evidence skill](../verify-replay-evidence/SKILL.md) checks that parsed records cannot be altered afterward.
 
 - The related [stream identity skill](../verify-replay-stream-identity/SKILL.md) checks primitive identities and binds captured journal events to their requested stream.

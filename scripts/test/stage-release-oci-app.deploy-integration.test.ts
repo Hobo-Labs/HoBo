@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { slow } from "../../packages/hobo/test/support/slow.js";
+import { slow } from "../../apps/hobo/test/support/slow.js";
 import {
 	installSdkTarballsIntoApp,
 	nodeModulesPathForPackageName,

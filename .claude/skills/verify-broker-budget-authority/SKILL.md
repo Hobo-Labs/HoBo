@@ -13,14 +13,14 @@ description: Verify quote authorization, hosting budget admission, execution cla
 
 ## Covered code
 
-- `packages/broker/src/pricing-authorization.ts`, `packages/broker/src/billing-decimal.ts`, `packages/pricing/src/quote.ts`, and `packages/broker/test/{pricing-authorization,quote-provenance}.test.ts`: quote validation, host-attested liability, explicit estimate trust, exact decimal bounds, zero/unlimited policy, conservative numeric output, and generated cap cases (seeds 614493 and 614515).
-- `packages/broker/src/budget-authority.ts` and `financial-time.ts`: `createBudgetAdmissionAuthority`, especially `reserve`, `claimExecution`, `uncertain`, `release`, `settle`, `save`, and journal replay.
-- `packages/broker/test/budget-authority.property.test.ts`: generated actual-code cases.
-- `packages/broker/test/budget-admission-denial.test.ts`: definitive denial and uncertain commit classification.
-- `packages/broker/src/budget-fence-settlement.ts` and `packages/broker/test/fenced-budget-settlement.test.ts`: receiver- and finance-signed settlement verification, with generated adversarial histories.
-- `packages/hobo/src/hosting-budget-authority.ts` and `packages/hobo/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
-- `packages/broker/src/budget-sqlite.ts` and `budget-postgres.ts` implement external persistence but are not themselves proven by these checks.
-- `packages/broker/src/yard-placement/deploy.ts` consumes this authority; its whole execution and provider effects are not proven here.
+- `packages/economics/broker/src/pricing-authorization.ts`, `packages/economics/broker/src/billing-decimal.ts`, `packages/economics/pricing/src/quote.ts`, and `packages/economics/broker/test/{pricing-authorization,quote-provenance}.test.ts`: quote validation, host-attested liability, explicit estimate trust, exact decimal bounds, zero/unlimited policy, conservative numeric output, and generated cap cases (seeds 614493 and 614515).
+- `packages/economics/broker/src/budget-authority.ts` and `financial-time.ts`: `createBudgetAdmissionAuthority`, especially `reserve`, `claimExecution`, `uncertain`, `release`, `settle`, `save`, and journal replay.
+- `packages/economics/broker/test/budget-authority.property.test.ts`: generated actual-code cases.
+- `packages/economics/broker/test/budget-admission-denial.test.ts`: definitive denial and uncertain commit classification.
+- `packages/economics/broker/src/budget-fence-settlement.ts` and `packages/economics/broker/test/fenced-budget-settlement.test.ts`: receiver- and finance-signed settlement verification, with generated adversarial histories.
+- `apps/hobo/src/hosting-budget-authority.ts` and `apps/hobo/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
+- `packages/economics/broker/src/budget-sqlite.ts` and `budget-postgres.ts` implement external persistence but are not themselves proven by these checks.
+- `packages/economics/broker/src/yard-placement/deploy.ts` consumes this authority; its whole execution and provider effects are not proven here.
 
 ## Run
 

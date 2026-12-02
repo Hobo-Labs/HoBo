@@ -25,7 +25,13 @@ function git(args: string[]): string | undefined {
 }
 
 function changedFiles(staged: boolean, base: string): string[] {
-	const diffArgs = ["diff", "--name-only", "--diff-filter=ACMR"];
+	const diffArgs = [
+		"diff",
+		"--name-status",
+		"--find-renames",
+		"-l0",
+		"--diff-filter=ACMR",
+	];
 	const listed = staged
 		? git([...diffArgs, "--cached"])
 		: git([...diffArgs, git(["merge-base", base, "HEAD"]) || base, "HEAD"]);
@@ -37,7 +43,12 @@ function changedFiles(staged: boolean, base: string): string[] {
 		);
 		process.exit(2);
 	}
-	return listed.split(/\r?\n/).filter(Boolean);
+	return listed
+		.split(/\r?\n/)
+		.map((line) => line.split("\t"))
+		.filter(([status]) => status !== undefined && status !== "R100")
+		.map((fields) => fields.at(-1))
+		.filter((file): file is string => Boolean(file));
 }
 
 const args = process.argv.slice(2);

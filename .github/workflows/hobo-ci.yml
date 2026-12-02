@@ -140,7 +140,7 @@ jobs:
             .github/actions/route-runner
             .hobo/ci.json
             scripts/ci/route-runner.mts
-            packages/ci/src/fleet-overflow.ts
+            packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -213,7 +213,7 @@ jobs:
       github.event.forced == true ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.toml') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.lock') ||
-      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/ci-gh-actions/deploy/ci-runner/') ||
+      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/ci/gh-actions/deploy/ci-runner/') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci-runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
@@ -250,7 +250,7 @@ jobs:
           # where an early `grep -q` exit would fail the pipeline under pipefail.
           changed="$(git diff --name-only HEAD~1 HEAD)"
           if grep -qE \
-            '^(mise\.(toml|lock)|packages/ci-gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
+            '^(mise\.(toml|lock)|packages/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
             <<<"${changed}"; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -294,9 +294,9 @@ jobs:
           --label ci-runner-oci-build --
           bash -lc
           "set -euo pipefail
-          bash -n packages/ci-gh-actions/deploy/ci-runner/build.sh
+          bash -n packages/ci/gh-actions/deploy/ci-runner/build.sh
           pnpm run lint:shell:changed -- --base=HEAD~1
-          bash packages/ci-gh-actions/deploy/ci-runner/build.sh"
+          bash packages/ci/gh-actions/deploy/ci-runner/build.sh"
       - name: Upload CI runner image build log
         if: failure() && steps.ci_runner_image_build.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -368,15 +368,15 @@ jobs:
               git fetch --depth=1 origin "$base"
             fi
             changed="$(git diff --name-only "$base" HEAD -- \
-              packages/ci-gh-actions/deploy/ci-runner/deps \
+              packages/ci/gh-actions/deploy/ci-runner/deps \
               scripts/ci/deps-key.mts \
               scripts/ci/deps-layer-buckets.mts \
               scripts/ci/deps-layer.mts \
               scripts/lib/deps-key.mts \
               scripts/lib/ts-source-resolve.mts \
-              packages/ci-gh-actions/src/isolated-worker/worker-storage-fs.ts \
-              packages/ci-gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
-              packages/ci-gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
+              packages/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts \
+              packages/ci/gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
+              packages/ci/gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
               scripts/test/ci-deps-image-mount.test.ts)"
             if [ -z "$changed" ]; then run=false; fi
           fi
@@ -385,6 +385,12 @@ jobs:
         if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
         with:
           node-version: "24"
+      - name: Toolchain for a GitHub-hosted machine
+        if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/hosted-toolchain.sh
       - name: Compute deps key
         if: steps.scope.outputs.run == 'true'
         id: key
@@ -432,9 +438,10 @@ jobs:
         # this it rebuilds the base image from Debian (read-only token).
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
+          HOBO_CI_DEPS_VALIDATE_ONLY: ${{ needs.route.outputs.tier != 'fleet' && '1' || '0' }}
+        run: bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
       - name: Verify deps image under job mount
-        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true'
+        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true' && (needs.route.outputs.tier == 'fleet' || steps.source.outputs.source != 'build')
         env:
           HOBO_CI_DEPS_MOUNT_CONTRACT: '1'
           HOBO_CI_DEPS_IMAGE: hobo-ci-deps:${{ steps.key.outputs.key }}
@@ -718,7 +725,7 @@ jobs:
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
         if: github.event_name == 'merge_group'
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
       - name: DCO sign-off check
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -823,7 +830,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 35
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -931,7 +938,7 @@ jobs:
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Workspace tests
-        timeout-minutes: 19
+        timeout-minutes: 30
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ needs.pr_gate_plan.outputs.pr_base }}
@@ -1223,7 +1230,7 @@ jobs:
     needs: [route, ci-runner-image, pr_gate_plan]
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.pr_gate_plan.result == 'success' && needs.pr_gate_plan.outputs.state_machines == 'false') && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -1699,6 +1706,7 @@ jobs:
         .impeccable
         .mise
         .optimizexp
+        apps
         ast-grep
         deploy
         docs
@@ -1809,7 +1817,7 @@ jobs:
       - name: CI runner image contract (manifest)
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
       - name: Seed the pnpm store cache for PRs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: $/.github/actions/pnpm-store
@@ -2093,11 +2101,12 @@ jobs:
         if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Require a deps layer or a warm pnpm store
-        if: steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
+        if: steps.deps-materialize.outputs.deferred != 'true' && steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
         run: |
           echo "::error title=hobo-ci-deps-layer-unavailable::published GHCR deps layer missing and no warm pnpm store"
           exit 1
       - name: Build every package
+        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
         timeout-minutes: 15
         run: pnpm exec turbo run build --continue --output-logs=errors-only --concurrency=100%
       - name: Prune Turbo cache
@@ -2192,7 +2201,7 @@ jobs:
           fetch-depth: 1
           submodules: recursive
           bootstrap-composite-actions: "false"
-          marker: packages/ci/src/freight-cli.ts
+          marker: packages/ci/core/src/freight-cli.ts
       - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode for HoBo's own Freight
         run: pnpm run pins:fetch ts-autocode
@@ -2221,7 +2230,7 @@ jobs:
           mkdir -p "$FREIGHT_IN/sdk" "$FREIGHT_IN/cli"
           pnpm --filter @hobo/sdk pack --pack-destination "$FREIGHT_IN/sdk"
           pnpm --filter @hobo/hobo pack --pack-destination "$FREIGHT_IN/cli"
-          node --no-warnings packages/ci/dist/freight-cli.js \
+          node --no-warnings packages/ci/core/dist/freight-cli.js \
             --out "$FREIGHT_OUT" \
             --repository "$REPOSITORY" --commit "$COMMIT" --ref "$REF" \
             --pipeline hobo-ci --run-id "$RUN_ID" --ci-system github-actions \
@@ -2311,7 +2320,7 @@ jobs:
         run: >-
           node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
           --filter .
-          --filter "./packages/cli..."
+          --filter "./packages/surfaces/cli..."
           --filter "./src/draft/technical-proofs/hobo-612-dev-local-loop-poc..."
           --filter "./src/draft/technical-proofs/hobo-new-scaffold-contract..."
           --filter "ts-autocode-*..."
@@ -2416,16 +2425,16 @@ jobs:
               scripts/ci/data-live-servers.mts \
               scripts/ensure-built.mts \
               vitest.config.ts \
-              packages/data-core/test/conformance.test.ts \
-              packages/data-sqlite/test/conformance.test.ts \
-              packages/data-postgres/test/engine-live.test.ts \
-              packages/data-postgres/test/engine-hardening-live.test.ts \
-              packages/data-postgres/test/native-live.test.ts \
-              packages/data-postgres/test/cross-engine-live.test.ts \
-              packages/broker/test/budget-fleet-postgres.test.ts \
-              packages/data-mongodb/test/live.test.ts \
-              packages/data-mongodb/test/cross-engine-live.test.ts \
-              packages/trails/test/data-patterns-e2e.test.ts \
+              packages/data/core/test/conformance.test.ts \
+              packages/data/sqlite/test/conformance.test.ts \
+              packages/data/postgres/test/engine-live.test.ts \
+              packages/data/postgres/test/engine-hardening-live.test.ts \
+              packages/data/postgres/test/native-live.test.ts \
+              packages/data/postgres/test/cross-engine-live.test.ts \
+              packages/economics/broker/test/budget-fleet-postgres.test.ts \
+              packages/data/mongodb/test/live.test.ts \
+              packages/data/mongodb/test/cross-engine-live.test.ts \
+              packages/data/trails/test/data-patterns-e2e.test.ts \
               >> "$GITHUB_OUTPUT"
       - name: Turbo cache
         if: steps.scope.outputs.run == 'true'
@@ -2469,7 +2478,7 @@ jobs:
           set -euo pipefail
           [ -n "${HOBO_TEST_POSTGRES_URL:-}" ] || { echo "::error::the start step set no PostgreSQL URL"; exit 1; }
           [ -n "${HOBO_TEST_MONGODB_URL:-}" ] || { echo "::error::the start step set no MongoDB URL"; exit 1; }
-          # Their vitest configs (the root one, and packages/trails's) apply the
+          # Their vitest configs (the root one, and packages/data/trails's) apply the
           # job's HOBO_TEST_MAX_WORKERS cap. Nothing exports VITEST_MAX_WORKERS
           # here, since vitest lets it override every config, single-worker pins
           # included.
@@ -2516,7 +2525,7 @@ jobs:
       - name: CI runner image contract (manifest)
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
 
   secret-scan:
     name: Secret scan

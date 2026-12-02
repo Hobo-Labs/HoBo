@@ -44,7 +44,7 @@ const LABELS = new Set([
 ]);
 const SLIP = readFileSync(
 	new URL(
-		"../../packages/ci-gh-actions/data-models/fixtures/valid/routing-slip.json",
+		"../../packages/ci/gh-actions/data-models/fixtures/valid/routing-slip.json",
 		import.meta.url,
 	),
 	"utf8",

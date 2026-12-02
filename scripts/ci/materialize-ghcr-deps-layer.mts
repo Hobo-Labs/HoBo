@@ -11,8 +11,8 @@ import {
 	lstatSync,
 	mkdirSync,
 	openSync,
-	readFileSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 	unlinkSync,
@@ -31,15 +31,202 @@ import {
 	isNonNegativeInt,
 	isObject,
 	isString,
-	parseUnknownJson,
 	type Json,
 	type JsonObject,
+	parseUnknownJson,
 } from "../lib/pins-json.ts";
 
 const DEPS_KEY = /^v[0-9a-f]{12}-[0-9a-f]{16}$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const DEFAULT_PAYLOAD = "/opt/hobo-deps";
 const DEFAULT_BUDGET_MS = 7 * 60 * 1000;
+const MATERIALIZE_SHELL_HEADROOM_MS = 90_000;
+const MATERIALIZE_SHELL_MAX_SEC = 1_140;
+
+export function materializeShellTimeoutSec(budgetMs: number): number {
+	const budget =
+		Number.isFinite(budgetMs) && budgetMs > 0 ? budgetMs : DEFAULT_BUDGET_MS;
+	const sec = Math.ceil((budget + MATERIALIZE_SHELL_HEADROOM_MS) / 1_000);
+	return Math.min(MATERIALIZE_SHELL_MAX_SEC, Math.max(60, sec));
+}
+
+export type MaterializeStage =
+	| "cli-start"
+	| "resolve-key"
+	| "choose-payload"
+	| "docker-info"
+	| "docker-login"
+	| "docker-local"
+	| "docker-manifest-probe"
+	| "docker-pull-lock"
+	| "docker-pull"
+	| "docker-copy"
+	| "registry-token"
+	| "registry-manifest"
+	| "registry-manifest-child"
+	| "registry-blob"
+	| "extract-layer"
+	| "complete";
+
+export type MaterializeProgress = {
+	setStage(stage: MaterializeStage): void;
+	lastStage(): MaterializeStage;
+	elapsedMs(): number;
+	ref: string;
+	budgetMs: number;
+	stopHeartbeat(): void;
+	timeoutDetail(): string;
+};
+
+function pidAlive(pid: number): boolean {
+	if (!Number.isInteger(pid) || pid <= 0) return false;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function releasePullLock(lockPath: string): void {
+	tryUnlink(lockPath);
+}
+
+function tryUnlink(path: string): boolean {
+	try {
+		unlinkSync(path);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function clearStalePullLock(lockPath: string): void {
+	let pid: number | undefined;
+	try {
+		pid = Number.parseInt(readFileSync(lockPath, "utf8").trim(), 10);
+	} catch {
+		return;
+	}
+	if (!pidAlive(pid)) tryUnlink(lockPath);
+}
+
+function lockWaitMs(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 1_000));
+}
+
+function sleepSync(ms: number): void {
+	const end = Date.now() + ms;
+	while (Date.now() < end) {
+		void 0;
+	}
+}
+
+function tryAcquireDockerPullLock(lockPath: string): (() => void) | undefined {
+	try {
+		const fd = openSync(lockPath, "wx");
+		writeSync(fd, `${process.pid}\n`);
+		closeSync(fd);
+		return () => releasePullLock(lockPath);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+async function waitForDockerPullLock(
+	lockPath: string,
+	deadlineMs: number,
+): Promise<() => void> {
+	while (Date.now() < deadlineMs) {
+		const release = tryAcquireDockerPullLock(lockPath);
+		if (release) return release;
+		clearStalePullLock(lockPath);
+		await lockWaitMs();
+	}
+	throw new Error(
+		`deps docker pull lock not acquired before deadline (${lockPath})`,
+	);
+}
+
+export async function acquireDockerPullLock(
+	lockPath: string,
+	deadlineMs: number,
+): Promise<() => void> {
+	return waitForDockerPullLock(lockPath, deadlineMs);
+}
+
+export function acquireDockerPullLockSync(
+	lockPath: string,
+	deadlineMs: number,
+): () => void {
+	while (Date.now() < deadlineMs) {
+		const release = tryAcquireDockerPullLock(lockPath);
+		if (release) return release;
+		clearStalePullLock(lockPath);
+		sleepSync(1_000);
+	}
+	throw new Error(
+		`deps docker pull lock not acquired before deadline (${lockPath})`,
+	);
+}
+
+export function createMaterializeProgress(input: {
+	ref: string;
+	budgetMs: number;
+	log?: (line: string) => void;
+}): MaterializeProgress {
+	const log = input.log ?? ((line: string) => console.log(line));
+	const startedAt = Date.now();
+	let stage: MaterializeStage = "cli-start";
+	const emit = (label: MaterializeStage): void => {
+		stage = label;
+		const elapsedSec = Math.floor((Date.now() - startedAt) / 1_000);
+		log(
+			`deps materialize stage=${label} elapsed_sec=${elapsedSec} ref=${input.ref}`,
+		);
+	};
+	emit("cli-start");
+	const interval = setInterval(() => {
+		const elapsedSec = Math.floor((Date.now() - startedAt) / 1_000);
+		log(
+			`deps materialize heartbeat stage=${stage} elapsed_sec=${elapsedSec} ref=${input.ref}`,
+		);
+	}, 30_000);
+	interval.unref?.();
+	return {
+		setStage(next: MaterializeStage) {
+			emit(next);
+		},
+		lastStage() {
+			return stage;
+		},
+		elapsedMs() {
+			return Date.now() - startedAt;
+		},
+		ref: input.ref,
+		budgetMs: input.budgetMs,
+		stopHeartbeat() {
+			clearInterval(interval);
+		},
+		timeoutDetail() {
+			return `ref=${input.ref} elapsed_ms=${this.elapsedMs()} last_stage=${stage}`;
+		},
+	};
+}
+
+function enrichMaterializeError(
+	progress: MaterializeProgress | undefined,
+	failure: Error,
+	note?: string,
+): Error {
+	const stage = progress?.timeoutDetail() ?? "last_stage=unknown";
+	const suffix = note ? ` (${note})` : "";
+	return new Error(`${failure.message}; ${stage}${suffix}`, { cause: failure });
+}
+
 const PREFIX = "opt/hobo-deps";
 const MAX_LAYER_BYTES = 12 * 1024 * 1024 * 1024;
 
@@ -68,6 +255,8 @@ export function depsLayerUnavailableReason(): string {
 	return "hobo-ci-deps-layer-unavailable";
 }
 
+export type DepsLayerAttemptKind = "miss" | "failed" | "unreachable";
+
 export type DepsRecovery =
 	| {
 			action: "materialized";
@@ -75,6 +264,7 @@ export type DepsRecovery =
 			payload: string;
 	  }
 	| { action: "install"; reason: "warm-pnpm-store" }
+	| { action: "defer"; reason: "ghcr-manifest-miss" }
 	| { action: "fail"; reason: string; detail: string };
 
 export type ManifestProbe = "hit" | "miss" | "unavailable" | "failed";
@@ -109,6 +299,7 @@ type PublishedDepsLayerRequest = {
 	docker?: DepsDocker;
 	deadline?: number;
 	maxLayerBytes?: number;
+	progress?: MaterializeProgress | undefined;
 };
 
 export function ghcrDepsImageRef(repository: string, key: string): string {
@@ -154,6 +345,7 @@ export function decideDepsRecovery(input: {
 	payload?: string;
 	warmStore: boolean;
 	detail: string;
+	kind?: DepsLayerAttemptKind;
 }): DepsRecovery {
 	if (input.materialized && input.source && input.payload) {
 		return {
@@ -163,6 +355,9 @@ export function decideDepsRecovery(input: {
 		};
 	}
 	if (input.warmStore) return { action: "install", reason: "warm-pnpm-store" };
+	if (input.kind === "miss") {
+		return { action: "defer", reason: "ghcr-manifest-miss" };
+	}
 	return {
 		action: "fail",
 		reason: depsLayerUnavailableReason(),
@@ -880,11 +1075,13 @@ async function materializeFromRegistry(input: {
 	deadline: number;
 	maxBytes: number;
 	onPayloadReset: () => void;
+	progress?: MaterializeProgress | undefined;
 }): Promise<void> {
 	const signal = AbortSignal.timeout(Math.max(1, input.deadline - Date.now()));
 	const fetchImpl: typeof fetch = (url, init) =>
 		reportingUnreachable(() => input.fetchImpl(url, init));
 	const { repositoryPath, tag } = splitImage(input.ref);
+	input.progress?.setStage("registry-token");
 	const bearer = await registryToken({
 		base: input.registryBase,
 		repositoryPath,
@@ -894,6 +1091,7 @@ async function materializeFromRegistry(input: {
 		signal,
 	});
 	const manifestUrl = `${input.registryBase.replace(/\/$/u, "")}/v2/${repositoryPath}/manifests/${tag}`;
+	input.progress?.setStage("registry-manifest");
 	const first = await registryDocument({
 		url: manifestUrl,
 		bearer,
@@ -911,6 +1109,7 @@ async function materializeFromRegistry(input: {
 		const selected = selectManifest({
 			manifests: readDescriptors(parsed, "manifests"),
 		});
+		input.progress?.setStage("registry-manifest-child");
 		const childRequest = {
 			url: `${input.registryBase.replace(/\/$/u, "")}/v2/${repositoryPath}/manifests/${selected.digest}`,
 			bearer,
@@ -953,6 +1152,7 @@ async function materializeFromRegistry(input: {
 				throw new Error("deps layer exceeds its byte cap");
 			}
 			const file = join(scratch, `${index}.layer`);
+			input.progress?.setStage("registry-blob");
 			await downloadBlob({
 				url: `${input.registryBase.replace(/\/$/u, "")}/v2/${repositoryPath}/blobs/${layer.digest}`,
 				bearer,
@@ -962,6 +1162,7 @@ async function materializeFromRegistry(input: {
 				fetchImpl,
 				signal,
 			});
+			input.progress?.setStage("extract-layer");
 			await extractLayerFile(file, layer.mediaType, input.payloadDir);
 			rmSync(file, { force: true });
 		}
@@ -981,7 +1182,7 @@ export async function materializePublishedDepsLayer(
 	input: PublishedDepsLayerRequest,
 ): Promise<
 	| { ok: true; source: "local" | "ghcr" }
-	| { ok: false; kind: "miss" | "failed"; detail: string }
+	| { ok: false; kind: DepsLayerAttemptKind; detail: string }
 > {
 	const ref = ghcrDepsImageRef(input.repository, input.key);
 	const local = localDepsImageRef(input.key);
@@ -991,6 +1192,7 @@ export async function materializePublishedDepsLayer(
 	const maxBytes = input.maxLayerBytes ?? MAX_LAYER_BYTES;
 	const copyChecked = (image: string): void => {
 		if (!input.docker) throw new Error("docker is unavailable");
+		input.progress?.setStage("docker-copy");
 		input.docker.copyPayload(image, input.payloadDir);
 		assertPayloadKey(input.payloadDir, input.key);
 	};
@@ -999,6 +1201,7 @@ export async function materializePublishedDepsLayer(
 		| { ok: false; kind: "miss"; detail: string }
 		| undefined => {
 		if (!input.docker) return undefined;
+		input.progress?.setStage("docker-local");
 		if (input.docker.localImage(local)) {
 			copyChecked(local);
 			return { ok: true, source: "local" };
@@ -1007,6 +1210,7 @@ export async function materializePublishedDepsLayer(
 			copyChecked(ref);
 			return { ok: true, source: "ghcr" };
 		}
+		input.progress?.setStage("docker-manifest-probe");
 		const probe = input.docker.remoteManifest(ref);
 		if (probe === "hit") {
 			input.docker.pull(ref);
@@ -1025,6 +1229,7 @@ export async function materializePublishedDepsLayer(
 			let useDocker = true;
 			if (token) {
 				try {
+					input.progress?.setStage("docker-login");
 					input.docker.login(actor, token);
 				} catch {
 					if (input.docker.localImage(local)) {
@@ -1052,17 +1257,34 @@ export async function materializePublishedDepsLayer(
 			onPayloadReset: () => {
 				payloadReset = true;
 			},
+			progress: input.progress,
 		});
 		assertPayloadKey(input.payloadDir, input.key);
+		input.progress?.setStage("complete");
 		return { ok: true, source: "ghcr" };
 	} catch (error) {
-		const detail =
-			error instanceof Error ? error.message : "deps layer materialize failed";
+		const blobStall =
+			input.progress?.lastStage() === "registry-blob"
+				? "GHCR blob fetch may stall on redirect handling (overlap PR #3377)"
+				: undefined;
+		const failure =
+			error instanceof Error
+				? error
+				: new Error("deps layer materialize failed");
+		const detail = enrichMaterializeError(
+			input.progress,
+			failure,
+			blobStall,
+		).message;
 		if (error instanceof RegistryManifestMiss) {
 			return { ok: false, kind: "miss", detail: redact(detail, token) };
 		}
 		if (dockerMiss && !payloadReset && error instanceof RegistryUnreachable) {
-			return dockerMiss;
+			return {
+				ok: false,
+				kind: "unreachable",
+				detail: redact(oneLine(detail), token),
+			};
 		}
 		rmSync(input.payloadDir, { recursive: true, force: true });
 		return {
@@ -1137,31 +1359,50 @@ export async function runMaterializeCli(
 		console.error(`${reason}: ${text}`);
 		return 1;
 	};
+	let progress: MaterializeProgress | undefined;
+	const finishDefer = (deferReason: string): number => {
+		appendLine(env, "GITHUB_OUTPUT", "deferred=true");
+		appendLine(env, "GITHUB_OUTPUT", "materialized=false");
+		appendLine(env, "GITHUB_OUTPUT", "install=false");
+		appendLine(env, "GITHUB_OUTPUT", "source=miss");
+		appendLine(env, "GITHUB_OUTPUT", `reason=${deferReason}`);
+		console.log(
+			"::notice title=ghcr-manifest-miss::CI deps image publisher and the daemon ensure loop will publish the missing GHCR deps tag",
+		);
+		progress?.setStage("complete");
+		return 0;
+	};
 	try {
 		const repository = env.GITHUB_REPOSITORY?.trim() ?? "";
 		const injected = env.HOBO_CI_DEPS_IMAGE_REF?.trim();
 		let key = injected ?? "";
+		const budget = Number(
+			env.HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS ?? DEFAULT_BUDGET_MS,
+		);
+		const budgetMs =
+			Number.isFinite(budget) && budget > 0 ? budget : DEFAULT_BUDGET_MS;
 		if (!key) {
 			const { depsKeyForRoot } = await import("../lib/deps-key.mts");
 			const platform = `linux/${process.arch === "x64" ? "amd64" : process.arch}`;
 			key = depsKeyForRoot(cwd, platform);
 		}
+		const ref = ghcrDepsImageRef(repository, key);
+		progress = createMaterializeProgress({ ref, budgetMs });
+		progress.setStage("resolve-key");
+		progress.setStage("choose-payload");
 		const payload = await choosePayloadDirectory(env);
-		const budget = Number(
-			env.HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS ?? DEFAULT_BUDGET_MS,
-		);
+		const deadline = Date.now() + budgetMs;
 		const docker =
 			env.HOBO_CI_DEPS_DOCKER === "0"
 				? undefined
-				: defaultDocker(Date.now() + budget);
+				: defaultDocker(deadline, progress);
 		const request: PublishedDepsLayerRequest = {
 			repository,
 			key,
 			payloadDir: payload.directory,
 			token: env.GITHUB_TOKEN?.trim() ?? "",
-			deadline:
-				Date.now() +
-				(Number.isFinite(budget) && budget > 0 ? budget : DEFAULT_BUDGET_MS),
+			deadline,
+			progress,
 		};
 		const actor = env.GITHUB_ACTOR?.trim();
 		if (actor) request.actor = actor;
@@ -1184,8 +1425,16 @@ export async function runMaterializeCli(
 					materialized: false,
 					warmStore: warm,
 					detail: attempt.detail,
+					kind: attempt.kind,
 				});
-		if (recovery.action === "fail") return fail(recovery.detail);
+		if (recovery.action === "fail") {
+			const detail =
+				attempt.ok || attempt.kind !== "failed"
+					? recovery.detail
+					: `${recovery.detail}; ${progress.timeoutDetail()}`;
+			return fail(detail);
+		}
+		if (recovery.action === "defer") return finishDefer(recovery.reason);
 		if (recovery.action === "materialized") {
 			appendLine(env, "GITHUB_OUTPUT", "materialized=true");
 			appendLine(env, "GITHUB_OUTPUT", `source=${recovery.source}`);
@@ -1214,10 +1463,14 @@ export async function runMaterializeCli(
 		console.log(
 			`deps layer ${attempt.ok ? "hit" : attempt.kind}; warm pnpm store will install (${recovery.reason})`,
 		);
+		progress?.setStage("complete");
 		return 0;
 	} catch (error) {
-		const detail =
-			error instanceof Error ? error.message : "deps layer materialize failed";
+		const failure =
+			error instanceof Error
+				? error
+				: new Error("deps layer materialize failed");
+		const detail = enrichMaterializeError(progress, failure).message;
 		const warm = warmPnpmStore({
 			env,
 			storePath: () => pnpmStorePath(env),
@@ -1226,7 +1479,9 @@ export async function runMaterializeCli(
 			materialized: false,
 			warmStore: warm,
 			detail,
+			kind: error instanceof RegistryManifestMiss ? "miss" : "failed",
 		});
+		if (recovery.action === "defer") return finishDefer(recovery.reason);
 		if (recovery.action === "install") {
 			appendLine(env, "GITHUB_OUTPUT", "materialized=false");
 			appendLine(env, "GITHUB_OUTPUT", "source=failed");
@@ -1238,16 +1493,23 @@ export async function runMaterializeCli(
 			return 0;
 		}
 		return fail(recovery.action === "fail" ? recovery.detail : detail);
+	} finally {
+		progress?.stopHeartbeat();
 	}
 }
 
-function defaultDocker(deadline: number): DepsDocker | undefined {
+function defaultDocker(
+	deadline: number,
+	progress?: MaterializeProgress,
+): DepsDocker | undefined {
+	progress?.setStage("docker-info");
 	const info = spawnSync("docker", ["info", "-f", "{{.ServerVersion}}"], {
 		stdio: "ignore",
 		timeout: 15_000,
 	});
 	if (info.error || info.status !== 0) return undefined;
 	const remaining = (): number => Math.max(1_000, deadline - Date.now());
+	const pullLockPath = join(tmpdir(), "hobo-ci-deps-docker-pull.lock");
 	return {
 		localImage(ref: string): boolean {
 			const result = spawnSync("docker", ["image", "inspect", ref], {
@@ -1293,10 +1555,30 @@ function defaultDocker(deadline: number): DepsDocker | undefined {
 			}
 		},
 		pull(ref: string): void {
-			const result = spawnSync("docker", ["pull", ref], {
-				stdio: "inherit",
-				timeout: remaining(),
+			progress?.setStage("docker-pull-lock");
+			const waitSec = Math.max(1, Math.ceil(remaining() / 1_000));
+			const flock = spawnSync("command", ["-v", "flock"], {
+				encoding: "utf8",
 			});
+			progress?.setStage("docker-pull");
+			let result: ReturnType<typeof spawnSync>;
+			if (!flock.error && flock.status === 0 && flock.stdout.trim()) {
+				result = spawnSync(
+					"flock",
+					["-w", String(waitSec), pullLockPath, "docker", "pull", ref],
+					{ stdio: "inherit", timeout: remaining() },
+				);
+			} else {
+				const release = acquireDockerPullLockSync(pullLockPath, deadline);
+				try {
+					result = spawnSync("docker", ["pull", ref], {
+						stdio: "inherit",
+						timeout: remaining(),
+					});
+				} finally {
+					release();
+				}
+			}
 			if (result.status !== 0) {
 				throw new Error(
 					result.error?.message ??

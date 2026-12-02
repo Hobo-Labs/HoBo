@@ -16,6 +16,7 @@ import {
 	parseJobs,
 	parseJson,
 	parsePreviousReport,
+	parseRelayOrigin,
 	parseRouteNotice,
 	parseRuns,
 	REQUEST_BUDGET,
@@ -76,7 +77,7 @@ const relayStale: RelayFreshness = {
 	served: "fb885802b7".padEnd(40, "0"),
 	branch: "main",
 	behindBy: 40,
-	relayFiles: ["packages/ci-vercel/src/entry.ts"],
+	relayFiles: ["packages/ci/vercel/src/entry.ts"],
 };
 
 function windowOf(recorded: Recorded, relay: RelayFreshness): WindowData {
@@ -104,6 +105,25 @@ function report(
 
 const clearReport = report(clear);
 const breachReport = report(breach, undefined, relayStale);
+
+describe("the relay ci-health probes", () => {
+	it("is the environment's relayOrigin, else HoBo's CI relay, else HoBo's relay", () => {
+		const ci = (environment: string) =>
+			`{"defaultEnvironment":"ci","environments":{"ci":${environment}}}`;
+		const hobo =
+			'{"relay":{"origin":"https://hobo.example","ci":"https://ci.example"}}';
+		assert.equal(
+			parseRelayOrigin(ci('{"relayOrigin":"https://own.example"}'), hobo),
+			"https://own.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), hobo), "https://ci.example");
+		assert.equal(
+			parseRelayOrigin(ci("{}"), '{"relay":{"origin":"https://hobo.example"}}'),
+			"https://hobo.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), ""), undefined);
+	});
+});
 
 describe("ci-health signals from recorded pages", () => {
 	it("H1 is clear when no route step fell back", () => {
@@ -304,7 +324,7 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(result.state, "breach");
 		assert.match(result.summary, /^the relay serves fb885802b700, behind main/);
 		assert.match(result.summary, /hobo ci deploy/);
-		assert.deepEqual(result.evidence, ["packages/ci-vercel/src/entry.ts"]);
+		assert.deepEqual(result.evidence, ["packages/ci/vercel/src/entry.ts"]);
 	});
 
 	it("the clear window breaches nothing; the breach window breaches every signal", () => {
@@ -548,9 +568,9 @@ async function runMain(
 				fetch: fakeApi(recorded, options, calls),
 				now: () => Date.parse(recorded.now),
 				log: (line) => lines.push(line),
-				relayConfig:
-					'{"defaultEnvironment":"ci","environments":{"ci":{"relayOrigin":"https://hobo-ci.vercel.app"}}}',
-				relayInputs: '["packages/ci-vercel","packages/core"]',
+				relayConfig: '{"defaultEnvironment":"ci","environments":{"ci":{}}}',
+				hoboConfig: '{"relay":{"origin":"https://hobo-ci.vercel.app"}}',
+				relayInputs: '["packages/ci/vercel","packages/foundation/core"]',
 			},
 		);
 		return {
@@ -671,13 +691,16 @@ describe("ci-health run", () => {
 			relay: {
 				served,
 				aheadBy: 12,
-				files: ["docs/ci/health-monitor.md", "packages/core/src/index.ts"],
+				files: [
+					"docs/ci/health-monitor.md",
+					"packages/foundation/core/src/index.ts",
+				],
 			},
 		});
 		assert.equal(stale.code, 1);
 		assert.equal(stale.report.signals.H11.state, "breach");
 		assert.deepEqual(stale.report.signals.H11.evidence, [
-			"packages/core/src/index.ts",
+			"packages/foundation/core/src/index.ts",
 		]);
 		assert.deepEqual(
 			issuesOpened(stale.calls).map((issue) => issue.title.split(":")[0]),
@@ -771,7 +794,7 @@ describe("ci-health workflow", () => {
 		assert.doesNotMatch(workflow, /id-token/);
 		assert.match(
 			workflow,
-			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
+			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}\.hobo\/hobo\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/ci-health\.mts$/m);
 		assert.match(

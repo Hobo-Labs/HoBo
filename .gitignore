@@ -44,10 +44,10 @@ sandboxes/
 
 # Pinned toolchain binaries downloaded on demand (e.g. CUE v0.14.0)
 .tools/
-# Local `mise oci build` output (see packages/ci-gh-actions/deploy/ci-runner/build.sh)
-packages/ci-gh-actions/deploy/ci-runner/oci-layout/
-packages/ci-gh-actions/deploy/ci-runner/base/playwright-cache/*
-!packages/ci-gh-actions/deploy/ci-runner/base/playwright-cache/.gitkeep
+# Local `mise oci build` output (see packages/ci/gh-actions/deploy/ci-runner/build.sh)
+packages/ci/gh-actions/deploy/ci-runner/oci-layout/
+packages/ci/gh-actions/deploy/ci-runner/base/playwright-cache/*
+!packages/ci/gh-actions/deploy/ci-runner/base/playwright-cache/.gitkeep
 # Local mise install cache (commit turbo lock sidecars under .mise/locks/)
 .mise/*
 !.mise/locks/
@@ -102,7 +102,7 @@ examples/wasp-opensaas/e2e-tests/
 
 # Python bytecode (media/scripts, spriterrific runs)
 __pycache__/
-packages/core/.stryker-tmp/
+packages/foundation/core/.stryker-tmp/
 # Stryker's JSON/HTML report output (written when --reporters includes json).
 reports/mutation/
 # Root mutation lane (stryker.scripts.conf.json) sandboxes here.
@@ -137,7 +137,7 @@ reports/mutation/
 src/draft/exp-proofs/ux/control-yard/assets/evidence/.capture-incomplete
 
 # Agent Plugins build outputs (pnpm run agent-plugin:build): the bundled MCP
-# server is tens of megabytes and regenerated from packages/hobo sources.
+# server is tens of megabytes and regenerated from apps/hobo sources.
 plugins/hobo/bin/
 plugins/hobo/fixtures/
 plugins/hobo/.agent-plugin-build.lock

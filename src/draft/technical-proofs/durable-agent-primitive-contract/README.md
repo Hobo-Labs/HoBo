@@ -18,7 +18,7 @@ This draft package proves the HOBO-632 / FR-021 durable `agent()` primitive for
 
 ## Proof Boundaries
 
-This proof does not implement production `packages/runtime/`, real LLM calls,
+This proof does not implement production `packages/runtime/core/`, real LLM calls,
 guardrails, spend caps, or the S1-12 replay engine service. It promotes the
 durable-agent shape as an independent draft POC that composes existing identity
 and token-broker proofs.

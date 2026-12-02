@@ -52,18 +52,25 @@ function checkPersonas(): string[] {
 		.map((p) => `${p.path}: ${p.problems.join("; ")}`);
 }
 
+function childDirs(parent: string): string[] {
+	const abs = path.join(root, parent);
+	if (!existsSync(abs)) return [];
+	return readdirSync(abs).map((child) => path.join(parent, child));
+}
+
+function projectDirs(parents: readonly string[]): string[] {
+	return [
+		...[...parents, "apps", "tools"].flatMap(childDirs),
+		...childDirs("packages").flatMap(childDirs),
+	];
+}
+
 function featureDirs(): string[] {
 	const roots = [
 		".optimizexp/features",
-		...["site", "packages", "examples", "src/draft/projects"].flatMap(
-			(parent) => {
-				const abs = path.join(root, parent);
-				if (!existsSync(abs)) return [];
-				return readdirSync(abs)
-					.map((child) => path.join(parent, child, ".optimizexp/features"))
-					.filter((rel) => existsSync(path.join(root, rel)));
-			},
-		),
+		...projectDirs(["site", "examples", "src/draft/projects"])
+			.map((project) => path.join(project, ".optimizexp/features"))
+			.filter((rel) => existsSync(path.join(root, rel))),
 	];
 	const dirs: string[] = [];
 	for (const rel of roots) {
@@ -120,13 +127,10 @@ function checkBus(): string[] {
 
 function projectOptimizexpRoots(): string[] {
 	const out: string[] = [];
-	for (const parent of ["site", "packages", "examples"]) {
-		const abs = path.join(root, parent);
-		if (!existsSync(abs)) continue;
-		for (const child of readdirSync(abs)) {
-			const cfg = path.join(abs, child, ".optimizexp", "config.json");
-			if (existsSync(cfg)) out.push(path.join(abs, child, ".optimizexp"));
-		}
+	for (const project of projectDirs(["site", "examples"])) {
+		const abs = path.join(root, project);
+		const cfg = path.join(abs, ".optimizexp", "config.json");
+		if (existsSync(cfg)) out.push(path.join(abs, ".optimizexp"));
 	}
 	return out;
 }

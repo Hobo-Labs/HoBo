@@ -13,26 +13,26 @@ description: Verify durable workflow identity, sleep deadlines and replay, and t
 
 ## Covered code
 
-- `packages/runtime/src/workflow.ts` and `packages/runtime/src/replay/store.ts` implement the engine and its replay store contract.
-- `packages/runtime/src/replay/replayer.ts` and `command-tree.ts` check ordered root commands and parent/child outcomes in versioned journals; legacy journals use the flat replay path.
-- `packages/cli/src/codegen/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
-- `packages/runtime/test/authoring/workflow-replay.property.test.ts` generates terminal outcomes and concurrent fresh-ID claims against the real engine.
-- `packages/runtime/src/workflow-value.ts` captures JSON-reproducible workflow inputs and step and workflow results.
-- `packages/runtime/test/authoring/workflow-result-snapshot.test.ts` checks generated results, producer edits during storage, invalid values, stable failures and top-level `undefined`.
-- `packages/runtime/test/authoring/workflow-input-snapshot.test.ts` checks edits during start and resume, unreproducible values, and invalid inputs leaving no claimed journal.
-- `packages/runtime/test/authoring/workflow-id-boundary.test.ts` checks invalid IDs at start, resume and journal access, including a numeric resume while its string-named run is active.
-- `packages/runtime/test/authoring/workflow-parallel-replay.test.ts` exercises out-of-order completion, scheduled gaps, and caught step-name and sleep-schedule divergence against the engine.
-- `packages/runtime/test/authoring/workflow.test.ts` checks successful and failed terminal resumes and refuses each pair of duplicate terminal fact types.
-- `packages/runtime/test/authoring/workflow-sleep.test.ts` checks waiting, recovery, legacy rebasing, invalid deadlines, timer limits, and a reopened SQLite journal.
-- `packages/runtime/test/authoring/workflow-step-history.test.ts` checks command order, shortened histories, and interrupted same-step retries.
-- `packages/runtime/test/authoring/workflow-concurrent-append.test.ts` exercises concurrent appends, uncertain outcomes, call-time payload snapshots, sequence exhaustion, and SQLite recovery.
-- `packages/runtime/test/authoring/workflow-command-provenance.test.ts` checks nested step and sleep parent records through concurrent step bodies and SQLite reopening.
-- `packages/runtime/test/authoring/workflow-tree-replay.test.ts` checks completed nested replay, unfinished or orphaned children, handled child failure, and SQLite reopening.
-- `packages/runtime/test/authoring/workflow-sleep-completion.test.ts` checks nested and root completion evidence, duplicate and early records, and both outcomes of a lost completion response.
-- `packages/runtime/test/authoring/workflow-command-lifetime.test.ts` checks unfinished commands, callbacks retaining closed scopes, already-started effects, and append failure inside a parent step.
-- `packages/runtime/test/authoring/workflow-journal-authority.test.ts` checks reserved application event names and refuses damaged, duplicated, late, and unknown-version terminal histories.
-- `packages/runtime/test/authoring/workflow-nested-resume.test.ts` checks nested recovery, sibling isolation, retries, recorded failures, caught divergence, and SQLite reopening.
-- `packages/runtime/test/authoring/workflow-event-recovery.test.ts` checks committed and uncommitted lost responses, event replay and divergence, metadata validation, legacy behavior, and SQLite reopening with null and non-null payloads.
+- `packages/runtime/core/src/workflow.ts` and `packages/runtime/core/src/replay/store.ts` implement the engine and its replay store contract.
+- `packages/runtime/core/src/replay/replayer.ts` and `command-tree.ts` check ordered root commands and parent/child outcomes in versioned journals; legacy journals use the flat replay path.
+- `packages/surfaces/cli/src/codegen/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
+- `packages/runtime/core/test/authoring/workflow-replay.property.test.ts` generates terminal outcomes and concurrent fresh-ID claims against the real engine.
+- `packages/runtime/core/src/workflow-value.ts` captures JSON-reproducible workflow inputs and step and workflow results.
+- `packages/runtime/core/test/authoring/workflow-result-snapshot.test.ts` checks generated results, producer edits during storage, invalid values, stable failures and top-level `undefined`.
+- `packages/runtime/core/test/authoring/workflow-input-snapshot.test.ts` checks edits during start and resume, unreproducible values, and invalid inputs leaving no claimed journal.
+- `packages/runtime/core/test/authoring/workflow-id-boundary.test.ts` checks invalid IDs at start, resume and journal access, including a numeric resume while its string-named run is active.
+- `packages/runtime/core/test/authoring/workflow-parallel-replay.test.ts` exercises out-of-order completion, scheduled gaps, and caught step-name and sleep-schedule divergence against the engine.
+- `packages/runtime/core/test/authoring/workflow.test.ts` checks successful and failed terminal resumes and refuses each pair of duplicate terminal fact types.
+- `packages/runtime/core/test/authoring/workflow-sleep.test.ts` checks waiting, recovery, legacy rebasing, invalid deadlines, timer limits, and a reopened SQLite journal.
+- `packages/runtime/core/test/authoring/workflow-step-history.test.ts` checks command order, shortened histories, and interrupted same-step retries.
+- `packages/runtime/core/test/authoring/workflow-concurrent-append.test.ts` exercises concurrent appends, uncertain outcomes, call-time payload snapshots, sequence exhaustion, and SQLite recovery.
+- `packages/runtime/core/test/authoring/workflow-command-provenance.test.ts` checks nested step and sleep parent records through concurrent step bodies and SQLite reopening.
+- `packages/runtime/core/test/authoring/workflow-tree-replay.test.ts` checks completed nested replay, unfinished or orphaned children, handled child failure, and SQLite reopening.
+- `packages/runtime/core/test/authoring/workflow-sleep-completion.test.ts` checks nested and root completion evidence, duplicate and early records, and both outcomes of a lost completion response.
+- `packages/runtime/core/test/authoring/workflow-command-lifetime.test.ts` checks unfinished commands, callbacks retaining closed scopes, already-started effects, and append failure inside a parent step.
+- `packages/runtime/core/test/authoring/workflow-journal-authority.test.ts` checks reserved application event names and refuses damaged, duplicated, late, and unknown-version terminal histories.
+- `packages/runtime/core/test/authoring/workflow-nested-resume.test.ts` checks nested recovery, sibling isolation, retries, recorded failures, caught divergence, and SQLite reopening.
+- `packages/runtime/core/test/authoring/workflow-event-recovery.test.ts` checks committed and uncommitted lost responses, event replay and divergence, metadata validation, legacy behavior, and SQLite reopening with null and non-null payloads.
 
 ## Run
 
@@ -158,7 +158,7 @@ stateDiagram-v2
 
 With input validation removed, `/statechart` reaches an accepted unreplayable input, records it, and executes it. The input tests reproduce that path against the earlier implementation. Read this model with `/statechart` using the input-snapshot view in `models/`.
 
-WorkflowResultSnapshot explores 15 states and 22 steps for one valid or invalid result, one producer edit, a journal write, a return and a host stop. It applies to both workflow and step results: only valid results complete, the journal records the capture, and the returned value matches the record. Its seven-state projection hides eight same-label transitions, including producer edits. Weakening the validity, recording or return guard yields a counterexample. Z3 proves the corresponding implications over arbitrary abstract strings and finds counterexamples when validation or the captured return is removed. The model treats JSON validity and capture as atomic, assumes trusted JavaScript intrinsics and a successful durable write, and does not establish TypeScript refinement, arbitrary concurrent executions, external-effect idempotency or recovery of values already lost in old journals; `packages/runtime/test/authoring/workflow.test.ts` exercises journaled `run.StepFailed` replay without re-running the step effect.
+WorkflowResultSnapshot explores 15 states and 22 steps for one valid or invalid result, one producer edit, a journal write, a return and a host stop. It applies to both workflow and step results: only valid results complete, the journal records the capture, and the returned value matches the record. Its seven-state projection hides eight same-label transitions, including producer edits. Weakening the validity, recording or return guard yields a counterexample. Z3 proves the corresponding implications over arbitrary abstract strings and finds counterexamples when validation or the captured return is removed. The model treats JSON validity and capture as atomic, assumes trusted JavaScript intrinsics and a successful durable write, and does not establish TypeScript refinement, arbitrary concurrent executions, external-effect idempotency or recovery of values already lost in old journals; `packages/runtime/core/test/authoring/workflow.test.ts` exercises journaled `run.StepFailed` replay without re-running the step effect.
 
 ```mermaid
 stateDiagram-v2

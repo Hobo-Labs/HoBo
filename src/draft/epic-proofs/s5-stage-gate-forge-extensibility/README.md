@@ -82,3 +82,7 @@ Feature: Gated live-fix with auto-rollback
 ## Cascade reconciliation
 
 The `SAFETY:` type-assertion notes restored from main in `eval-promotion-gate-contract`, `generation-reference-run-contract`, `live-fix-gated-candidate-contract`, `signed-artifact-publish-install-contract` are absorbed without changing this rollup's evidence.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `signed-artifact-publish-install-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

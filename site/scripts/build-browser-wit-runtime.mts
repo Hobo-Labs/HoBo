@@ -352,7 +352,7 @@ async function resolveToolchain(): Promise<{
 	readonly versions: BrowserRuntimeManifest["toolchain"];
 }> {
 	const runtimeRequire = createRequire(
-		path.join(REPO_ROOT, "packages", "runtimes", "runtime-wasm", "package.json"),
+		path.join(REPO_ROOT, "packages", "runtime", "wasm", "package.json"),
 	);
 	const componentizeToolchain =
 		await resolveBrowserWitComponentizeToolchain(REPO_ROOT);

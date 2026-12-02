@@ -27,8 +27,8 @@ codegen pipeline draft proofs, with a `hello-bindle` golden manifest fixture.
 Production promotion deferred until `@hobo/collector` and production codegen
 pipeline packages land (HOBO-606 + HOBO-610 Done).
 
-Target paths: `packages/cli/src/commands/collect.ts`,
-`packages/cli/src/commands/codegen.ts`.
+Target paths: `packages/surfaces/cli/src/commands/collect.ts`,
+`packages/surfaces/cli/src/commands/codegen.ts`.
 
 ## Verification
 

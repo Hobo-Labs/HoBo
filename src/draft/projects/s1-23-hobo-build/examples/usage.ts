@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { componentizeHelloBindle } from "../../../../../packages/componentize/src/index.ts";
+import { componentizeHelloBindle } from "../../../../../packages/wasm/componentize/src/index.ts";
 import {
 	executeCodegenRequest,
 	generateCodegenArtifacts,
@@ -20,7 +20,7 @@ const GOLDEN = JSON.parse(
 
 const HELLO_BINDLE_SOURCE = fileURLToPath(
 	new URL(
-		"../../../../../packages/componentize/test/fixtures/hello-bindle/src/service.ts",
+		"../../../../../packages/wasm/componentize/test/fixtures/hello-bindle/src/service.ts",
 		import.meta.url,
 	),
 );

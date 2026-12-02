@@ -5,7 +5,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "root=$(git rev-parse --show-toplevel) || exit 1; cd \"$root\" || exit 1; exec node --import tsx packages/hobo/src/bin/hobo-mcp.ts"
+        "root=$(git rev-parse --show-toplevel) || exit 1; cd \"$root\" || exit 1; exec node --import tsx apps/hobo/src/bin/hobo-mcp.ts"
       ],
       "timeout": 1800000
     },

@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "S2-08 draft POC for @hobo/provider-cloudflare — promotes to packages/providers/provider-cloudflare/ (HOBO-623).",
+  "description": "S2-08 draft POC for @hobo/provider-cloudflare — promotes to packages/providers/cloudflare/ (HOBO-623).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

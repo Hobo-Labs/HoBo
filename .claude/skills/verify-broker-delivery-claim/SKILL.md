@@ -11,9 +11,9 @@ description: Verify process-local receipt provenance, quote rechecks and at-most
 
 ## Covered code
 
-- `packages/broker/src/broker.ts` serializes resolutions by request identity, records issued receipt snapshots, checks identity and pricing before delivery, and keeps a claim after submission starts.
-- `packages/broker/src/http.ts` parses delivery receipts; the broker checks that the resulting content matches its issued copy. `packages/broker/src/planes.ts` reports transport failures as potentially ambiguous.
-- `packages/broker/test/delivery-authorization.test.ts` checks forged and foreign receipts, expired quotes, changed context, callback reentrancy, concurrent resolutions and deliveries, post-submission uncertainty, immutable delivery copies, misleading transport advice, changes to the authority object or methods during final attestation, and 250 generated delivery histories (seed 614517). `quote-admission.test.ts` checks the underlying pricing and receipt path.
+- `packages/economics/broker/src/broker.ts` serializes resolutions by request identity, records issued receipt snapshots, checks identity and pricing before delivery, and keeps a claim after submission starts.
+- `packages/economics/broker/src/http.ts` parses delivery receipts; the broker checks that the resulting content matches its issued copy. `packages/economics/broker/src/planes.ts` reports transport failures as potentially ambiguous.
+- `packages/economics/broker/test/delivery-authorization.test.ts` checks forged and foreign receipts, expired quotes, changed context, callback reentrancy, concurrent resolutions and deliveries, post-submission uncertainty, immutable delivery copies, misleading transport advice, changes to the authority object or methods during final attestation, and 250 generated delivery histories (seed 614517). `quote-admission.test.ts` checks the underlying pricing and receipt path.
 
 ## Run
 
@@ -31,7 +31,7 @@ Z3 induction proves the single-process modeled delivery count and claim invarian
 
 Legacy catalog ordering is checked separately by `verify-broker-catalog-ordering`; `verify-broker-whole-quote-routing` checks bounded complete-plan selection and authority-change abstractions. The issued receipt registry and claim are in memory. A restart forgets them and refuses old receipts; there is no durable reconciliation API for ambiguous submissions. Independent broker processes can still issue and deliver independently. A matching receipt proves only that this process issued that content: it does not authenticate the caller. Quote freshness is checked immediately before handing the request to the delivery plane; a delayed remote receiver can execute later, after expiry or revocation. Signatures remain optional. `canonicalResolutionJson` now uses stable UTF-16 ordering; `verify-broker-resolution-signature` covers signature verification. The host attestor, billing plane, provider costs and remote effects remain trust boundaries. These limitations require separate durable and receiver-side enforcement.
 
-For implementation mutation, copy `packages/broker` into a scratch package with linked `node_modules` and set `BROKER_DELIVERY_VERIFY_PACKAGE_ROOT`. Restore the previous broker implementation, remove the delivery claim, omit the final quote check, or remove the in-flight or already-issued resolution guard. The real-code tests must fail. Restore the implementation and rerun the skill.
+For implementation mutation, copy `packages/economics/broker` into a scratch package with linked `node_modules` and set `BROKER_DELIVERY_VERIFY_PACKAGE_ROOT`. Restore the previous broker implementation, remove the delivery claim, omit the final quote check, or remove the in-flight or already-issued resolution guard. The real-code tests must fail. Restore the implementation and rerun the skill.
 
 ## Keep in sync
 

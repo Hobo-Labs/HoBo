@@ -33,7 +33,6 @@
 		"@hobo/trails": "@hobo-labs/trails",
 		"@hobo/replay": "@hobo-labs/replay",
 		"@hobo/adapter-hono": "@hobo-labs/adapter-hono",
-		"@hobo/schema-tools": "@hobo-labs/schema-tools",
 		"@hobo/pricing": "@hobo-labs/pricing",
 		"@hobo/bindings": "@hobo-labs/bindings",
 		"@hobo/manifest-capability": "@hobo-labs/manifest-capability",

@@ -17,9 +17,9 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/core", name: "@hobo/core", dependencies: [] },
+			{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
 			{
-				dir: "packages/cli",
+				dir: "packages/surfaces/cli",
 				name: "@hobo/cli",
 				dependencies: ["@hobo/core", "zod"],
 			},
@@ -41,17 +41,17 @@ function memoryTree(files: Record<string, string>): Tree {
 const tree = memoryTree({
 	"scripts/ci/entry.mts": [
 		'import { a } from "./helper.ts";',
-		'import { run } from "../../packages/cli/src/run.js";',
+		'import { run } from "../../packages/surfaces/cli/src/run.js";',
 		'export * from "@hobo/p/sub";',
 		'const lazy = await import("node:fs");',
 	].join("\n"),
 	"scripts/ci/helper.ts":
 		'export type { X } from "./types.js";\nexport const a = 1;',
 	"scripts/ci/types.ts": "export type X = string;",
-	"packages/cli/package.json": "{}",
-	"packages/cli/src/run.ts":
+	"packages/surfaces/cli/package.json": "{}",
+	"packages/surfaces/cli/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
-	"packages/core/package.json": "{}",
+	"packages/foundation/core/package.json": "{}",
 	"packages/other/package.json": "{}",
 	"src/draft/technical-proofs/p/package.json": "{}",
 });
@@ -67,8 +67,8 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/cli",
-			"packages/core",
+			"packages/foundation/core",
+			"packages/surfaces/cli",
 			"src/draft/technical-proofs/p",
 		]);
 	});
@@ -77,8 +77,8 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
-			"packages/cli/README.md",
-			"packages/core/src/index.ts",
+			"packages/surfaces/cli/README.md",
+			"packages/foundation/core/src/index.ts",
 			"src/draft/technical-proofs/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
@@ -112,13 +112,13 @@ describe("job-scope", () => {
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
-			"packages/ci-gh-actions/deploy/ci-runner/Dockerfile.base",
+			"packages/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
 			"scripts/ci-runner-preflight.mts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 		assert.equal(jobScope([], entry, tree).run, true, "empty diff");
 		assert.equal(
-			jobScope(["packages/gone/src/a.ts"], entry, tree).run,
+			jobScope(["packages/ci/gone/src/a.ts"], entry, tree).run,
 			true,
 			"removed package",
 		);
@@ -185,22 +185,22 @@ describe("job-scope", () => {
 				"scripts/ci/data-live-servers.mts",
 				"scripts/ensure-built.mts",
 				"vitest.config.ts",
-				"packages/data-core/test/conformance.test.ts",
-				"packages/data-sqlite/test/conformance.test.ts",
-				"packages/data-postgres/test/engine-live.test.ts",
-				"packages/data-postgres/test/engine-hardening-live.test.ts",
-				"packages/data-postgres/test/native-live.test.ts",
-				"packages/data-postgres/test/cross-engine-live.test.ts",
-				"packages/broker/test/budget-fleet-postgres.test.ts",
-				"packages/data-mongodb/test/live.test.ts",
-				"packages/data-mongodb/test/cross-engine-live.test.ts",
-				"packages/trails/test/data-patterns-e2e.test.ts",
+				"packages/data/core/test/conformance.test.ts",
+				"packages/data/sqlite/test/conformance.test.ts",
+				"packages/data/postgres/test/engine-live.test.ts",
+				"packages/data/postgres/test/engine-hardening-live.test.ts",
+				"packages/data/postgres/test/native-live.test.ts",
+				"packages/data/postgres/test/cross-engine-live.test.ts",
+				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
+				"packages/data/mongodb/test/live.test.ts",
+				"packages/data/mongodb/test/cross-engine-live.test.ts",
+				"packages/data/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [
 			"src/draft/technical-proofs/componentize-artifact-trust-contract/src/index.ts",
-			"packages/cli/src/index.ts",
-			"packages/data-mongodb/src/index.ts",
+			"packages/surfaces/cli/src/index.ts",
+			"packages/data/mongodb/src/index.ts",
 		];
 		const vitestJobs = [0, 2];
 		for (const [index, entries] of jobs.entries()) {

@@ -4,48 +4,57 @@
   "conventions": [
     {
       "name": "production-package-scaffolding",
-      "description": "Every production package under packages/ follows the HoBo package layout: a package.json + tsconfig.json alongside src/ (implementation), test/ (tests), contracts/ (PACT boundary contracts), and data-models/ (protobuf + CUE constrained types). See AGENTS.md.",
+      "description": "Every production package lives at packages/<family>/<member> and follows the HoBo package layout: a package.json + tsconfig.json alongside src/ (implementation), test/ (tests), contracts/ (PACT boundary contracts), and data-models/ (protobuf + CUE constrained types). See AGENTS.md.",
       "paths": [
-        "packages/{name}",
-        "!packages/runtimes",
-        "!packages/providers",
-        "!packages/iac",
-        "!packages/connectors",
-        "!packages/adapters",
-        "!packages/packs"
+        "packages/{family}/{name}"
       ],
       "must": {
         "haveType": "directory",
-        "haveFiles": ["package.json", "tsconfig.json", "src", "test", "contracts", "data-models"]
+        "haveFiles": [
+          "package.json",
+          "tsconfig.json",
+          "src",
+          "test",
+          "contracts",
+          "data-models"
+        ]
       }
     },
     {
-      "name": "nested-package-scaffolding",
-      "description": "Packages nested under a category container (runtimes/, providers/, iac/, adapters/, connectors/, packs/) follow the same HoBo package layout as top-level packages.",
+      "name": "app-and-tool-package-scaffolding",
+      "description": "Deployable apps under apps/<name> and internal tooling packages under tools/<name> follow the same HoBo package layout as packages/<family>/<member>; tools/ folders that are not workspace packages are excluded.",
       "paths": [
-        "packages/runtimes/{name}",
-        "packages/providers/{name}",
-        "packages/iac/{name}",
-        "packages/connectors/{name}",
-        "packages/adapters/{name}",
-        "packages/packs/{name}"
+        "apps/{name}",
+        "tools/{name}",
+        "!tools/agent-plugins",
+        "!tools/oxlint",
+        "!tools/pins"
       ],
       "must": {
         "haveType": "directory",
-        "haveFiles": ["package.json", "tsconfig.json", "src", "test", "contracts", "data-models"]
+        "haveFiles": [
+          "package.json",
+          "tsconfig.json",
+          "src",
+          "test",
+          "contracts",
+          "data-models"
+        ]
       }
     },
     {
       "name": "cd-source-folder-readme",
-      "description": "Every @hobo/cd source folder carries a README.md with a Runbook section (ADR-0182). docs/runbooks/cd/ is assembled from those sections. adapters/ is a flat folder of single-file adapters owned per file and documented in packages/cd/README.md.",
+      "description": "Every @hobo/cd source folder carries a README.md with a Runbook section (ADR-0182). docs/runbooks/cd/ is assembled from those sections. adapters/ is a flat folder of single-file adapters owned per file and documented in packages/cd/core/README.md.",
       "paths": [
-        "packages/cd/src/{name}",
-        "!packages/cd/src/_generated",
-        "!packages/cd/src/adapters"
+        "packages/cd/core/src/{name}",
+        "!packages/cd/core/src/_generated",
+        "!packages/cd/core/src/adapters"
       ],
       "must": {
         "haveType": "directory",
-        "haveFiles": ["README.md"]
+        "haveFiles": [
+          "README.md"
+        ]
       }
     }
   ]

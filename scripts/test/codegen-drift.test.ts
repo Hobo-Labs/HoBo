@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { discoverDataModelPackages } from "../../packages/schema-tools/src/discover.ts";
+import { discoverDataModelPackages } from "../../tools/schema-tools/src/discover.ts";
 import { hashCodegenInputs, runAffectedCodegen } from "../ci/codegen-drift.mts";
 
 const directories: string[] = [];
@@ -39,12 +39,12 @@ function workspace(): string {
 		write(root, `packages/${name}/src/_generated/model_pb.ts`, `${name}\n`);
 	}
 	write(root, "buf.gen.yaml", "version: v2\n");
-	write(root, "packages/schema-tools/src/codegen.ts", "export {};\n");
+	write(root, "tools/schema-tools/src/codegen.ts", "export {};\n");
 	write(
 		root,
 		"pnpm-lock.yaml",
 		`importers:
-  packages/schema-tools:
+  tools/schema-tools:
     dependencies:
       '@bufbuild/buf':
         specifier: 1.71.0
@@ -93,7 +93,7 @@ describe("codegen drift input hashes", () => {
 		for (const [path, from, to] of [
 			["buf.gen.yaml", "version: v2", "version: v2\n# changed"],
 			[
-				"packages/schema-tools/src/codegen.ts",
+				"tools/schema-tools/src/codegen.ts",
 				"export {};",
 				"export const x = 1;",
 			],

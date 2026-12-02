@@ -40,6 +40,7 @@ const CD_PROVENANCE_DIST = join(
 	root,
 	"packages",
 	"cd",
+	"core",
 	"dist",
 	"provenance",
 	"index.js",
@@ -62,14 +63,7 @@ export function npmWorkflowCredentials(
 				);
 			const adapter = await import(
 				pathToFileURL(
-					join(
-						root,
-						"packages",
-						"adapters",
-						"adapter-infisical",
-						"dist",
-						"auth.js",
-					),
+					join(root, "packages", "secrets", "infisical", "dist", "auth.js"),
 				).href
 			);
 			const restrictedFetch: typeof fetch = async (input, init) => {

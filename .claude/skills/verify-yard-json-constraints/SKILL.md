@@ -11,9 +11,9 @@ description: Verify preservation, immutability and structural matching of Yard J
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/types.ts` and `deploy.ts` construct string and JSON maps without invoking inherited setters, retain special keys such as `__proto__`, and freeze nested arrays and objects in the parsed Yard layout.
-- `packages/broker/src/yard-placement/matching.ts` compares JSON properties structurally for both compatibility and specificity. Array order matters; object insertion order does not. Inherited object properties do not count as declared Yard properties. A property absent from a Yard remains unconstrained under the existing matching policy.
-- `packages/broker/test/yard-json-constraints.test.ts` covers separately parsed nested values, conflicts, special keys, nested immutability, inherited names and version 2 wire round trips. It generates 100 JSON values with seed 614580 and 100 label maps with seed 614581. The matching, parsing and wire suites run alongside it.
+- `packages/economics/broker/src/yard-placement/types.ts` and `deploy.ts` construct string and JSON maps without invoking inherited setters, retain special keys such as `__proto__`, and freeze nested arrays and objects in the parsed Yard layout.
+- `packages/economics/broker/src/yard-placement/matching.ts` compares JSON properties structurally for both compatibility and specificity. Array order matters; object insertion order does not. Inherited object properties do not count as declared Yard properties. A property absent from a Yard remains unconstrained under the existing matching policy.
+- `packages/economics/broker/test/yard-json-constraints.test.ts` covers separately parsed nested values, conflicts, special keys, nested immutability, inherited names and version 2 wire round trips. It generates 100 JSON values with seed 614580 and 100 label maps with seed 614581. The matching, parsing and wire suites run alongside it.
 
 ## Run
 
@@ -29,7 +29,7 @@ The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an install
 
 The finite model abstracts recursive JSON comparison and hashing; it does not prove TypeScript refinement, unbounded recursion, transport authentication, or that a Yard's declared properties are true. This skill retains the existing policy that a missing Yard property is unconstrained. The separate `verify-yard-request-wire` skill covers versioned encoding, duplicate-label refusal and the request digest; version 1-only receivers cannot consume the new version 2 encoder.
 
-For the mandatory broken-code check, copy `packages/broker` to a scratch directory, link its `node_modules`, remove its copied `tsconfig.json`, set `BROKER_JSON_VERIFY_PACKAGE_ROOT`, and replace `!jsonValuesEqual(actual, value)` with `actual !== value` in the copied matcher. Run this skill: the nested JSON matching test must fail on an assertion. Restore the source and rerun the unmodified skill.
+For the mandatory broken-code check, copy `packages/economics/broker` to a scratch directory, link its `node_modules`, remove its copied `tsconfig.json`, set `BROKER_JSON_VERIFY_PACKAGE_ROOT`, and replace `!jsonValuesEqual(actual, value)` with `actual !== value` in the copied matcher. Run this skill: the nested JSON matching test must fail on an assertion. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

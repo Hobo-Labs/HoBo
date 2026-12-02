@@ -3,7 +3,7 @@
 	"promotions": [
 		{
 			"proof": "src/draft/technical-proofs/deterministic-replay-engine/src",
-			"promotedTo": "packages/runtime/src/replay",
+			"promotedTo": "packages/runtime/core/src/replay",
 			"status": "frozen",
 			"note": "Promoted with typing/format hardening; the package copy is canonical (GAPS.md IMPL-005).",
 			"digests": {
@@ -22,7 +22,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/training-engine-port-contract/src",
-			"promotedTo": "packages/core/src/ports/training-engine.ts + packages/wit/wit/deps/hobo-training-engine",
+			"promotedTo": "packages/foundation/core/src/ports/training-engine.ts + packages/wasm/wit/wit/deps/hobo-training-engine",
 			"status": "frozen",
 			"note": "Promoted as parse-don't-validate port types + vendored WIT; extended with the ADR-0125 artifact form.",
 			"digests": {
@@ -33,7 +33,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/evals-training-promotion-gates-poc/src/lint",
-			"promotedTo": "packages/runtime/src/training/lint.ts",
+			"promotedTo": "packages/runtime/core/src/training/lint.ts",
 			"status": "frozen",
 			"note": "The use-training grounding lint; the rest of the poc (evals/promotion pipeline) remains reference until its slice lands.",
 			"digests": {
@@ -42,13 +42,13 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/hobo-componentize/src",
-			"promotedTo": "packages/componentize/src",
+			"promotedTo": "packages/wasm/componentize/src",
 			"status": "reference",
 			"note": "Partial promotion (S0 scope, ADR-0105): oci/smoke/sources modules are S1+ scope and stay in the proof as reference (GAPS.md IMPL-006)."
 		},
 		{
 			"proof": "src/draft/technical-proofs/hobo-codegen-cli-contract/src",
-			"promotedTo": "packages/cli/src/codegen",
+			"promotedTo": "packages/surfaces/cli/src/codegen",
 			"status": "frozen",
 			"note": "HOBO-152 promotion: project codegen engine typed and split (types/engine/tree/fixture/run-codegen), injectable CodegenEngine; the CLI and build gate no longer dynamic-import the proof (GAPS.md IMPL-004).",
 			"digests": {
@@ -58,7 +58,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/dispatcher-maximize-credits-contract/src",
-			"promotedTo": "packages/dispatcher/src",
+			"promotedTo": "packages/economics/dispatcher/src",
 			"status": "frozen",
 			"note": "ADR-0071 promotion: typed engine with traffic-backend category, EventInput-shaped facts (no proof envelope), parse-don't-validate boundaries; reservation-hardening invariants folded in.",
 			"digests": {
@@ -69,7 +69,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/s0-04-protobuf-cue-codegen/packages/schema-tools",
-			"promotedTo": "packages/schema-tools",
+			"promotedTo": "tools/schema-tools",
 			"status": "frozen",
 			"note": "S0-04 promotion gate: production codegen orchestrator. Promoted with nested-package + buf.yaml opt-in discovery and strict-tsconfig fixes; the POC copy remains its own executable proof fixture. Its json-envelope cwd is scoped to the POC tree because the frozen generator predates production's import_extension=js, and promoted @hobo/schema-tools owns the whole-repo check.",
 			"digests": {
@@ -93,7 +93,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/domain-cutover-saga-contract/src",
-			"promotedTo": "packages/stations/src/traffic-routing/cutover.ts",
+			"promotedTo": "packages/cloud/stations/src/traffic-routing/cutover.ts",
 			"status": "frozen",
 			"note": "ADR-0134 promotion: DNS-shaped saga re-expressed over TrafficRoutingPort — fail-closed preconditions (validated change, live incumbent via port.status, TTL lowered + waited => effective RTO), rollback hysteresis (consecutive failures), refusal/TtlLowered/Started/RampAdvanced/RoutingChanged/RolledBack event ladder.",
 			"digests": {
@@ -103,7 +103,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/upgrade-rollback-dry-run-contract/src",
-			"promotedTo": "packages/trails/src/upgrade-preflight.ts",
+			"promotedTo": "packages/data/trails/src/upgrade-preflight.ts",
 			"status": "frozen",
 			"note": "HOBO-499 M1 promotion: typed 11-field compatibility inputs, dry-run contract + four fixtures, rollback-evidence parser, scope-boundary register with fail-closed guard.",
 			"digests": {
@@ -113,9 +113,9 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/event-body-upcaster-gate/src",
-			"promotedTo": "packages/events/src/upcaster.ts",
+			"promotedTo": "packages/data/events/src/upcaster.ts",
 			"status": "frozen",
-			"note": "M4 promotion: typed golden-replay corpus + upcaster-totality can-deploy gate (coverage, append-only baseline, total chain, purity, replay); migration.* v1 corpus pinned in packages/events/corpus.",
+			"note": "M4 promotion: typed golden-replay corpus + upcaster-totality can-deploy gate (coverage, append-only baseline, total chain, purity, replay); migration.* v1 corpus pinned in packages/data/events/corpus.",
 			"digests": {
 				"event-body-upcaster-gate.ts": "sha256:7bac097f619e18c6b07d42016a4614dc6fd4f098a506da250455b80f3d93051a",
 				"json.ts": "sha256:0fee4eeca3d1311605aa3ffd0be10571bc736c8ebba2c33bb6624c328e19f265"
@@ -123,7 +123,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/provider-vercel-contract",
-			"promotedTo": "packages/providers/provider-vercel",
+			"promotedTo": "packages/providers/vercel",
 			"status": "reference",
 			"note": "Production @hobo/provider-vercel ships equivalence + impedance + fail-closed temporary provision (no VERCEL_TOKEN for Examples). Draft proof remains reference for PortabilityReport / marketplace depth until those slices land."
 		}

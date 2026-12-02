@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
-import { componentizeHelloBindle } from "../../../../../packages/componentize/src/index.js";
+import { componentizeHelloBindle } from "../../../../../packages/wasm/componentize/src/index.js";
 import { createBuildCli, runBuild, writeBuildFixtureProject } from "../src/index.js";
 import {
   executeCodegenRequest,
@@ -18,7 +18,7 @@ const GOLDEN_DIGEST = JSON.parse(
 );
 
 const HELLO_BINDLE_EXAMPLE = new URL(
-  "../../../../../packages/componentize/test/fixtures/hello-bindle",
+  "../../../../../packages/wasm/componentize/test/fixtures/hello-bindle",
   import.meta.url,
 );
 
@@ -81,7 +81,7 @@ async function withHelloBindleProject(callback) {
 async function copyHelloBindleSources(projectRoot) {
   const target = join(projectRoot, "services/hello-bindle/src/service.ts");
   const source = fileURLToPath(
-    new URL("../../../../../packages/componentize/test/fixtures/hello-bindle/src/service.ts", import.meta.url),
+    new URL("../../../../../packages/wasm/componentize/test/fixtures/hello-bindle/src/service.ts", import.meta.url),
   );
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, await readFile(source, "utf8"));

@@ -11,9 +11,9 @@ description: Verify broker resolution signatures against an independently truste
 
 ## Covered code
 
-- `packages/broker/src/signing.ts` snapshots signing inputs, checks key types and identities, emits normalized public PEM, canonicalizes JSON, and checks the expected key, digest, signature encoding and Ed25519 signature.
-- `packages/broker/test/signature-authority.test.ts` covers untrusted and missing keys, changed public keys and digests, invalid signatures and encodings, private PEM leakage, changing key getters, locale changes and 120 generated request identities (seed 614518).
-- `packages/broker/test/integrity.test.ts` and `quote-admission.test.ts` exercise signed receipt and rejection composition with the caller's trusted key.
+- `packages/economics/broker/src/signing.ts` snapshots signing inputs, checks key types and identities, emits normalized public PEM, canonicalizes JSON, and checks the expected key, digest, signature encoding and Ed25519 signature.
+- `packages/economics/broker/test/signature-authority.test.ts` covers untrusted and missing keys, changed public keys and digests, invalid signatures and encodings, private PEM leakage, changing key getters, locale changes and 120 generated request identities (seed 614518).
+- `packages/economics/broker/test/integrity.test.ts` and `quote-admission.test.ts` exercise signed receipt and rejection composition with the caller's trusted key.
 
 ## Run
 
@@ -31,7 +31,7 @@ Z3 proves the Boolean acceptance guards imply the stated trust and matching prop
 
 The new `verifyResolution` API requires the trusted public key as its third argument. Canonical sorting uses UTF-16 code-unit order; signatures produced with the old locale-dependent order may need reissuance when their order differs. The public field accepts only an SPKI public PEM and emits a normalized public key. Do not place private material in it.
 
-For implementation mutation, copy `packages/broker` to a scratch package with linked `node_modules` and set `BROKER_SIGNATURE_VERIFY_PACKAGE_ROOT`. Restore the old signing module, remove trusted-key or digest checks, accept private PEM, skip cryptographic verification, or restore locale ordering. The real-code checks must fail. Restore the source and rerun the skill.
+For implementation mutation, copy `packages/economics/broker` to a scratch package with linked `node_modules` and set `BROKER_SIGNATURE_VERIFY_PACKAGE_ROOT`. Restore the old signing module, remove trusted-key or digest checks, accept private PEM, skip cryptographic verification, or restore locale ordering. The real-code checks must fail. Restore the source and rerun the skill.
 
 ## Keep in sync
 

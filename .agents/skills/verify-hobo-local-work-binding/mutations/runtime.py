@@ -3,8 +3,8 @@ import os, shutil, subprocess, tempfile
 repo = Path(os.environ.get('HOBO_LOCAL_WORK_REPO', Path(__file__).resolve().parents[4]))
 base = Path(tempfile.mkdtemp(prefix='hobo-local-work-mutants-'))
 scratch = base / 'hobo'
-shutil.copytree(repo / 'packages/hobo', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
-(scratch / 'node_modules').symlink_to(repo / 'packages/hobo/node_modules', target_is_directory=True)
+shutil.copytree(repo / 'apps/hobo', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
+(scratch / 'node_modules').symlink_to(repo / 'apps/hobo/node_modules', target_is_directory=True)
 (scratch / 'tsconfig.json').unlink()
 config = Path(__file__).resolve().parents[1] / 'models/vitest.config.mts'
 targets = {p: scratch / 'src' / p for p in ['broker-runtime.ts','broker-up-command.ts','local-deployment.ts','local-deployment-worker.ts','local-deployment-fingerprint.ts']}

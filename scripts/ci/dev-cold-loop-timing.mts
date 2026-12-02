@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { writeFixtureProject } from "../../packages/cli/src/codegen/fixture.js";
+import { writeFixtureProject } from "../../packages/surfaces/cli/src/codegen/fixture.js";
 import {
 	defineDevResource,
 	startDevSession,

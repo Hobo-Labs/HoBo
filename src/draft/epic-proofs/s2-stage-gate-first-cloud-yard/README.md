@@ -45,7 +45,7 @@ CI-runnable drill under `examples/hello-bindle` without live cloud credentials.
 
 Mocked boundaries only — no live Cloudflare, Yard process, Postgres event
 store, or credentialed CI runner. Production promotion to
-`examples/hello-bindle` drill wiring and `packages/cloud` awaits S2-07..S2-10
+`examples/hello-bindle` drill wiring and `packages/cloud/core` awaits S2-07..S2-10
 merge. Evidence attaches to `docs/design/stage-2-first-cloud-yard-acceptance.md`
 (S2-01) after that record merges.
 

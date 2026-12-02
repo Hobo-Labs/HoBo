@@ -74,7 +74,7 @@ describe("a PR's own changes, against the base its merge commit was made on", ()
 	afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 	it("does not build the deps image for a PR that left its inputs alone", () => {
-		const { eventBase, prHead } = mergeRef("packages/ci-agent/src/agent.ts");
+		const { eventBase, prHead } = mergeRef("packages/ci/agent/src/agent.ts");
 		const scope = shellForStep(
 			job("ci-deps-image"),
 			"Limit PR builds to deps image inputs",
@@ -99,7 +99,7 @@ describe("a PR's own changes, against the base its merge commit was made on", ()
 
 	it("bases the affected set on the merge commit's first parent", () => {
 		const { eventBase, mainTip, prHead } = mergeRef(
-			"packages/ci-agent/src/agent.ts",
+			"packages/ci/agent/src/agent.ts",
 		);
 		const base = shellForStep(job("pr_gate_plan"), "Resolve Turbo SCM base");
 		assert.equal(
@@ -109,7 +109,7 @@ describe("a PR's own changes, against the base its merge commit was made on", ()
 	});
 
 	it("falls back to the event's base for any other merge commit at HEAD", () => {
-		const { eventBase, prHead } = mergeRef("packages/ci-agent/src/agent.ts");
+		const { eventBase, prHead } = mergeRef("packages/ci/agent/src/agent.ts");
 		git("checkout", "-q", "pr");
 		git("merge", "-q", "--no-ff", "--no-edit", "main");
 		const base = shellForStep(job("pr_gate_plan"), "Resolve Turbo SCM base");

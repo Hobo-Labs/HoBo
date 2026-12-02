@@ -11,7 +11,7 @@
 		"epicProofs": [],
 		"expProofs": [],
 		"designDocs": [
-			"packages/replay/README.md"
+			"packages/observability/replay/README.md"
 		]
 	},
 	"artifacts": {

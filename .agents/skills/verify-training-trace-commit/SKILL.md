@@ -13,8 +13,8 @@ description: Verify training trace batches are committed after candidate validat
 
 ## Covered code and checks
 
-- `packages/training/src/optimizer.ts` buffers each run's step spans, validates the candidate and then appends the batch to the sink. `src/trace-sink.ts` stores and drains spans.
-- `packages/training/test/optimizer-selection.test.ts` checks a failure after scoring with earlier spans still queued, repeated successful runs, reward validation and winner selection.
+- `packages/training/core/src/optimizer.ts` buffers each run's step spans, validates the candidate and then appends the batch to the sink. `src/trace-sink.ts` stores and drains spans.
+- `packages/training/core/test/optimizer-selection.test.ts` checks a failure after scoring with earlier spans still queued, repeated successful runs, reward validation and winner selection.
 - Related skills cover [selection](../verify-training-selection/SKILL.md), [trace snapshots](../verify-training-trace-sink/SKILL.md), [configuration](../verify-training-config/SKILL.md) and the [seeded generator](../verify-training-prng/SKILL.md).
 
 From the repository root with dependencies installed, run:

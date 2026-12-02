@@ -24,8 +24,8 @@
 		]
 	},
 	"connect-ui": {
-		"project": "packages/connect-ui",
-		"palette": "packages/connect-ui/src/client/styles.css",
+		"project": "packages/surfaces/connect-ui",
+		"palette": "packages/surfaces/connect-ui/src/client/styles.css",
 		"format": "css",
 		"contrast": [
 			{ "foreground": "--ink", "background": "--paper" },
@@ -40,8 +40,8 @@
 		]
 	},
 	"mcp": {
-		"project": "packages/mcp",
-		"palette": "packages/mcp/src/secret-capture/html.ts",
+		"project": "packages/surfaces/mcp",
+		"palette": "packages/surfaces/mcp/src/secret-capture/html.ts",
 		"format": "style-template",
 		"tokens": {
 			"lightPaper": "#ffffff",
@@ -73,8 +73,8 @@
 		]
 	},
 	"status-page": {
-		"project": "packages/status-page",
-		"palette": "packages/status-page/src/tokens.ts",
+		"project": "packages/observability/status-page",
+		"palette": "packages/observability/status-page/src/tokens.ts",
 		"format": "typescript-tokens",
 		"tokens": {
 			"ink": "#101010",
@@ -115,8 +115,8 @@
 		]
 	},
 	"ci-dashboard": {
-		"project": "packages/ci-dashboard",
-		"palette": "packages/ci-dashboard/src/tokens.ts",
+		"project": "packages/ci/dashboard",
+		"palette": "packages/ci/dashboard/src/tokens.ts",
 		"format": "typescript-tokens",
 		"tokens": {
 			"ink": "#101010",

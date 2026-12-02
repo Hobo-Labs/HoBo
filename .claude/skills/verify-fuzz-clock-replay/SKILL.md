@@ -13,8 +13,8 @@ description: Verify public fuzz-oracle clock changes survive replay.
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` owns the clock, validates public assignments, records direct changes, keeps internal advances separate, reserves clock event names and replays those events.
-- `packages/fuzz/test/property/model-replay.test.ts` checks direct assignments, 100 generated mixed clock and rollback histories, invalid assignments and reserved names. `test/property/control-model.test.ts` checks exhausted clocks and operation ordering.
+- `tools/fuzz/src/model.ts` owns the clock, validates public assignments, records direct changes, keeps internal advances separate, reserves clock event names and replays those events.
+- `tools/fuzz/test/property/model-replay.test.ts` checks direct assignments, 100 generated mixed clock and rollback histories, invalid assignments and reserved names. `test/property/control-model.test.ts` checks exhausted clocks and operation ordering.
 - Related skills cover [snapshot clocks](../verify-fuzz-snapshot-clock/SKILL.md), [restore and replay](../verify-fuzz-restore/SKILL.md), [capability inputs](../verify-fuzz-capability-input/SKILL.md), [event history](../verify-fuzz-event-history/SKILL.md), and [state views](../verify-fuzz-state-views/SKILL.md).
 
 From the repository root with dependencies installed, run:

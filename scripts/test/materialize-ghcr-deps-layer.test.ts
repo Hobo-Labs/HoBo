@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
 import {
 	chmodSync,
+	createReadStream,
 	existsSync,
 	linkSync,
 	lstatSync,
@@ -25,17 +25,20 @@ import { describe, it } from "node:test";
 import { createZstdCompress } from "node:zlib";
 
 import {
+	acquireDockerPullLock,
 	choosePayloadDirectory,
+	createMaterializeProgress,
+	type DepsDocker,
 	decideDepsRecovery,
 	depsLayerUnavailableReason,
 	extractDepsTar,
 	ghcrDepsImageRef,
 	localDepsImageRef,
+	type ManifestProbe,
 	materializePublishedDepsLayer,
+	materializeShellTimeoutSec,
 	runMaterializeCli,
 	warmPnpmStore,
-	type DepsDocker,
-	type ManifestProbe,
 } from "../ci/materialize-ghcr-deps-layer.mts";
 
 const key = "v0123456789ab-0123456789abcdef";
@@ -390,17 +393,48 @@ describe("deps image refs and recovery", () => {
 				materialized: false,
 				warmStore: true,
 				detail: "manifest missing",
+				kind: "miss",
 			}),
 			{ action: "install", reason: "warm-pnpm-store" },
 		);
-		const failed = decideDepsRecovery({
+		assert.deepEqual(
+			decideDepsRecovery({
+				materialized: false,
+				warmStore: true,
+				detail: "registry unreachable",
+				kind: "unreachable",
+			}),
+			{ action: "install", reason: "warm-pnpm-store" },
+		);
+		assert.deepEqual(
+			decideDepsRecovery({
+				materialized: false,
+				warmStore: false,
+				detail: "manifest missing",
+				kind: "miss",
+			}),
+			{ action: "defer", reason: "ghcr-manifest-miss" },
+		);
+		for (const kind of ["failed", "unreachable"] as const) {
+			const failed = decideDepsRecovery({
+				materialized: false,
+				warmStore: false,
+				detail: "registry unreachable",
+				kind,
+			});
+			assert.equal(failed.action, "fail", kind);
+			if (failed.action === "fail") {
+				assert.equal(failed.reason, depsLayerUnavailableReason());
+			}
+		}
+		const unclassified = decideDepsRecovery({
 			materialized: false,
 			warmStore: false,
 			detail: "manifest missing",
 		});
-		assert.equal(failed.action, "fail");
-		if (failed.action === "fail") {
-			assert.equal(failed.reason, depsLayerUnavailableReason());
+		assert.equal(unclassified.action, "fail");
+		if (unclassified.action === "fail") {
+			assert.equal(unclassified.reason, depsLayerUnavailableReason());
 		}
 	});
 
@@ -1201,7 +1235,7 @@ describe("docker materialize", () => {
 		}
 	});
 
-	it("keeps a docker manifest miss a miss when the registry cannot be read", async () => {
+	it("keeps the payload and reports unreachable when a docker miss cannot be read", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-docker-miss-unreadable-"));
 		const token = randomBytes(12).toString("hex");
 		let fetched = 0;
@@ -1222,7 +1256,7 @@ describe("docker materialize", () => {
 			});
 			assert.equal(result.ok, false);
 			if (!result.ok) {
-				assert.equal(result.kind, "miss");
+				assert.equal(result.kind, "unreachable");
 				assert.equal(result.detail.includes(token), false);
 			}
 			assert.equal(fetched, 1);
@@ -1232,7 +1266,7 @@ describe("docker materialize", () => {
 		}
 	});
 
-	it("keeps a docker manifest miss a miss when the registry stops mid-manifest", async () => {
+	it("keeps the payload and reports unreachable when the registry stops mid-manifest", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-deps-docker-cut-"));
 		const token = randomBytes(18).toString("hex");
 		const bearer = randomBytes(18).toString("hex");
@@ -1260,7 +1294,7 @@ describe("docker materialize", () => {
 			});
 			assert.equal(result.ok, false);
 			if (!result.ok) {
-				assert.equal(result.kind, "miss");
+				assert.equal(result.kind, "unreachable");
 				assert.equal(result.detail.includes(token), false);
 			}
 			assert.equal(readFileSync(join(payload, "stale"), "utf8"), "stale\n");
@@ -1561,13 +1595,14 @@ describe("docker materialize", () => {
 			assert.equal(result.kind, "failed");
 			assert.match(result.detail, /\[redacted\]/);
 			assert.equal(result.detail.includes(token), false);
+			const recovery = decideDepsRecovery({
+				materialized: false,
+				warmStore: false,
+				detail: result.detail,
+				kind: result.kind,
+			});
+			assert.equal(recovery.action, "fail");
 		}
-		const recovery = decideDepsRecovery({
-			materialized: false,
-			warmStore: false,
-			detail: result.ok ? "" : result.detail,
-		});
-		assert.equal(recovery.action, "fail");
 	});
 
 	it("uses the registry when login fails and no local image exists", async () => {
@@ -1753,7 +1788,7 @@ describe("materialize CLI and main build cache job", () => {
 		};
 	}
 
-	it("writes layer outputs after a registry hit and fails a cold miss", async () => {
+	it("writes layer outputs after a registry hit and defers a cold manifest miss", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-deps-cli-"));
 		const token = randomBytes(18).toString("hex");
 		const bearer = randomBytes(18).toString("hex");
@@ -1808,13 +1843,27 @@ describe("materialize CLI and main build cache job", () => {
 					HOBO_CI_PNPM_STORE_DIR: join(missRoot, "empty"),
 					PATH: `${pnpmOnPath(missRoot, "#!/bin/sh\nexit 1\n")}${delimiter}${process.env.PATH ?? ""}`,
 				});
-				assert.equal(cold.status, 1);
+				assert.equal(cold.status, 0);
+				assert.match(cold.output, /^deferred=true$/m);
+				assert.match(cold.output, /^materialized=false$/m);
+				assert.match(cold.output, /^install=false$/m);
+				assert.match(cold.output, /^source=miss$/m);
+				assert.match(cold.output, /^reason=ghcr-manifest-miss$/m);
+				assert.equal(cold.output.includes("install=true"), false);
+				assert.equal(cold.githubEnv.includes("HOBO_CI_DEPS_LAYER"), false);
 			} finally {
 				await missing.close();
 			}
 			const text = `${logs.join("\n")}\n${errors.join("\n")}`;
-			assert.match(text, /::error title=hobo-ci-deps-layer-unavailable::/);
-			assert.match(text, /hobo-ci-deps-layer-unavailable:/);
+			assert.match(
+				logs.join("\n"),
+				/::notice title=ghcr-manifest-miss::CI deps image publisher and the daemon ensure loop will publish the missing GHCR deps tag/,
+			);
+			assert.doesNotMatch(
+				text,
+				/::error title=hobo-ci-deps-layer-unavailable::/,
+			);
+			assert.doesNotMatch(text, /hobo-ci-deps-layer-unavailable:/);
 			assert.equal(text.includes(token), false);
 			assert.equal(text.includes(bearer), false);
 		} finally {
@@ -1975,7 +2024,15 @@ describe("materialize CLI and main build cache job", () => {
 			job,
 			/steps\.deps-materialize\.outputs\.install == 'true' && steps\.deps-layer-ghcr\.outputs\.match != 'true'/,
 		);
+		assert.match(
+			job,
+			/name: Require a deps layer or a warm pnpm store\n\s+if: steps\.deps-materialize\.outputs\.deferred != 'true' && steps\.deps-layer\.outputs\.match != 'true' && steps\.deps-layer-ghcr\.outputs\.match != 'true' && steps\.deps-materialize\.outputs\.install != 'true'/,
+		);
 		assert.match(job, /title=hobo-ci-deps-layer-unavailable/);
+		assert.match(
+			job,
+			/name: Build every package\n\s+if: steps\.deps-layer\.outputs\.match == 'true' \|\| steps\.deps-layer-ghcr\.outputs\.match == 'true' \|\| steps\.deps-materialize\.outputs\.install == 'true'/,
+		);
 		const order = [
 			"name: Link deps layer",
 			"id: deps-layer",
@@ -2010,6 +2067,14 @@ describe("materialize CLI and main build cache job", () => {
 		assert.match(docs, /hobo-ci-deps:<checkout-key>/);
 		assert.match(docs, /continue-on-error/);
 		assert.match(docs, /token` input/);
+		assert.match(
+			docs,
+			/confirmed\s+GHCR manifest miss \(the tag was never published\) is deferred to CI deps image publisher and the daemon\s+ensure loop/,
+		);
+		assert.match(
+			docs,
+			/Other materialize failures with no warm store still fail as/,
+		);
 	});
 
 	it("passes the packages token into ci-deps-recovery instead of the env context", () => {
@@ -2044,6 +2109,82 @@ describe("materialize CLI and main build cache job", () => {
 		assert.match(step, /continue-on-error: true/);
 		assert.match(step, /token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
 		assert.equal(step.includes("env.GITHUB_TOKEN"), false);
+	});
+
+	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {
+		assert.equal(materializeShellTimeoutSec(900_000), 990);
+		assert.equal(materializeShellTimeoutSec(7 * 60 * 1000), 510);
+		assert.equal(materializeShellTimeoutSec(20 * 60 * 1000), 1_140);
+		assert.equal(materializeShellTimeoutSec(Number.NaN), 510);
+		const recovery = readFileSync(
+			join(
+				import.meta.dirname,
+				"..",
+				"..",
+				".github/actions/ci-deps-recovery/action.yml",
+			),
+			"utf8",
+		);
+		assert.match(recovery, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
+		assert.match(recovery, /cap_sec=1140/);
+	});
+
+	it("reports last stage when registry fetch exceeds budget", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-materialize-hang-"));
+		const payloadDir = join(root, "payload");
+		mkdirSync(payloadDir, { recursive: true });
+		const lines: string[] = [];
+		const progress = createMaterializeProgress({
+			ref: ghcrDepsImageRef(repository, key),
+			budgetMs: 80,
+			log: (line) => lines.push(line),
+		});
+		progress.stopHeartbeat();
+		const fetchImpl: typeof fetch = (_url, init) =>
+			new Promise<Response>((_resolve, reject) => {
+				const signal = init?.signal;
+				if (signal?.aborted) {
+					reject(signal.reason);
+					return;
+				}
+				signal?.addEventListener("abort", () => reject(signal.reason), {
+					once: true,
+				});
+			});
+		const attempt = await materializePublishedDepsLayer({
+			repository,
+			key,
+			payloadDir,
+			token: "synthetic-token",
+			registryBase: "https://registry.test",
+			deadline: Date.now() + 80,
+			fetchImpl,
+			progress,
+		});
+		rmSync(root, { recursive: true, force: true });
+		assert.equal(attempt.ok, false);
+		if (attempt.ok) return;
+		assert.equal(attempt.kind, "failed");
+		assert.match(attempt.detail, /last_stage=registry-token/);
+		assert.match(lines.join("\n"), /deps materialize stage=registry-token/);
+	});
+
+	it("serializes concurrent docker pull locks on one host", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-materialize-lock-"));
+		const lockPath = join(root, "pull.lock");
+		const release = await acquireDockerPullLock(lockPath, Date.now() + 5_000);
+		const blocked = acquireDockerPullLock(lockPath, Date.now() + 500);
+		const outcome = await Promise.race([
+			blocked.then(() => "acquired" as const),
+			new Promise<"timeout">((resolve) =>
+				setTimeout(() => resolve("timeout"), 800),
+			),
+		]);
+		assert.equal(outcome, "timeout");
+		release();
+		const release2 = await acquireDockerPullLock(lockPath, Date.now() + 2_000);
+		release2();
+		rmSync(root, { recursive: true, force: true });
 	});
 
 	it("recovers release OCI image builds from the published deps layer", () => {

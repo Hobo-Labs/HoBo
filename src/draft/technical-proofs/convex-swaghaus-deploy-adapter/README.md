@@ -56,12 +56,12 @@ response is unrepresentable past `src/parse.ts`, and refusal is a thrown
 
 This proof is a **pure adapter slice**: it appends no events itself, and it
 owns no stream. It sits inside a control-plane flow that does, so the families
-below are the real ones in `packages/cloud/src/events.ts` (asserted by
+below are the real ones in `packages/cloud/core/src/events.ts` (asserted by
 `test/deploy-adapter.test.ts`, which fails if this section names a fact the
 catalog does not export) — none are invented for this proof.
 
 - **Command** — `DeployCommand`, handled by `deploy()` in
-  `packages/cloud/src/gateway/gateway.ts`. That handler authorizes, then its
+  `packages/cloud/core/src/gateway/gateway.ts`. That handler authorizes, then its
   only side effect is appending facts.
 - **Events** — the owning aggregate is the deployment stream
   (`deploymentStreamId(deploymentId)`): `deployment.Requested`,
@@ -72,7 +72,7 @@ catalog does not export) — none are invented for this proof.
   deploy key shows up as `token.Granted` / `token.Used` / `token.Revoked`
   credential-audit facts — refs only, never material.
 - **Actor** — `ResourceActor`
-  (`packages/cloud/src/orchestrator/resource-actor.ts`) drives the
+  (`packages/cloud/core/src/orchestrator/resource-actor.ts`) drives the
   per-resource FSM and calls an executor like this one; the Orchestrator
   serializes it under a lease/fence. This proof provides the executor step and
   keeps it pure with respect to the log.
@@ -80,7 +80,7 @@ catalog does not export) — none are invented for this proof.
   (`@hobo/core`), durably backed by the SQLite journal in
   `@hobo/storage-sqlite` (one partition, one writer, stream-head CAS).
 - **Materialized view / projection** — `deploymentViewProjection` and
-  `topologyViewProjection` (`packages/cloud/src/projections/`) fold those facts
+  `topologyViewProjection` (`packages/cloud/core/src/projections/`) fold those facts
   into the saga graph and topology read models; `credentialAuditProjection`
   folds the grant → use → revoke trail. The deployment URL parsed here is what
   those views publish.

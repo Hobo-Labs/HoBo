@@ -54,3 +54,7 @@ Mocked boundaries and contracts are listed in [contracts/pact-inventory.md](cont
 ## Cascade reconciliation (83d9b5c92)
 
 The runtime-port, component-host, streamer, websocket, wire-version, and WRPC transport/membrane technical proof refreshes are absorbed without changing the component-model boundary evidence.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `capability-enforcement-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

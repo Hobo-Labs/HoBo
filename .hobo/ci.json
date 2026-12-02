@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci/gh-actions/schema/ci-project.schema.json",
   "defaultEnvironment": "ci",
   "agent": {
     "mode": "apply",
@@ -110,7 +110,6 @@
       }
     },
     "ci": {
-      "relayOrigin": "https://hobo-ci.vercel.app",
       "githubWebhookOrigin": "https://hobo-ci.vercel.app",
       "jobAdmission": "push",
       "engines": ["gh-actions"],
@@ -206,7 +205,6 @@
       }
     },
     "production": {
-      "relayOrigin": "https://hobo-ci.vercel.app",
       "jobAdmission": "push",
       "policy": {
         "accountId": "hobo-labs-release",

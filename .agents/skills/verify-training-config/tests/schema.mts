@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const cue = process.env.HOBO_CUE_BIN ?? 'cue';
-const schema = process.env.TRAINING_CONFIG_VERIFY_CUE_PATH ?? path.resolve('packages/training/data-models/training_optimizer.cue');
+const schema = process.env.TRAINING_CONFIG_VERIFY_CUE_PATH ?? path.resolve('packages/training/core/data-models/training_optimizer.cue');
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-training-config-cue-'));
 try {
   const version = spawnSync(cue, ['version'], { encoding: 'utf8' });

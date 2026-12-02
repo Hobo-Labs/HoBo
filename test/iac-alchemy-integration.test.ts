@@ -25,9 +25,9 @@ import {
 import { gen, isEffect, sync } from "effect/Effect";
 import { effect, provide } from "effect/Layer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../packages/bindles/dist/index.js";
-import { CATALOG_ROWS } from "../packages/bindles/dist/types.js";
-import type { IacUnpricedAuthorizer } from "../packages/broker/src/iac-unpriced.js";
+import { bindle } from "../packages/bindles/core/dist/index.js";
+import { CATALOG_ROWS } from "../packages/bindles/core/dist/types.js";
+import type { IacUnpricedAuthorizer } from "../packages/economics/broker/src/iac-unpriced.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -40,20 +40,20 @@ import {
 	IacTargetLiabilityEvidenceSchema,
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
-} from "../packages/broker/src/index.js";
-import { createInMemoryActorHost } from "../packages/data/src/actor-host.js";
+} from "../packages/economics/broker/src/index.js";
+import { createInMemoryActorHost } from "../packages/data/cqrs/src/actor-host.js";
 import {
 	createDirectRoutePort,
 	type IacRoutePermit,
-} from "../packages/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../packages/dispatcher/src/iac-route-sqlite.js";
+} from "../packages/economics/dispatcher/src/iac-route.js";
+import { createSqliteIacRouteAuthority } from "../packages/economics/dispatcher/src/iac-route-sqlite.js";
 import {
 	executeRankedIacTargets,
 	type IacRoutingAdmission,
 	type IacRoutingExpectation,
 	rankIacTargets,
-} from "../packages/dispatcher/src/iac-target-routing.js";
-import { executeUnpricedIacTarget } from "../packages/dispatcher/src/iac-unpriced-routing.js";
+} from "../packages/economics/dispatcher/src/iac-target-routing.js";
+import { executeUnpricedIacTarget } from "../packages/economics/dispatcher/src/iac-unpriced-routing.js";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeObservation,
@@ -69,9 +69,9 @@ import {
 	type IacRouteContext,
 	type IacRouteResolver,
 	mapBindleToAlchemy,
-} from "../packages/iac/iac-alchemy/src/index.js";
-import type { FinancialDecision } from "../packages/iac/iac-alchemy/src/port.js";
-import { createRuntimeLocalEventStore } from "../packages/runtimes/runtime-local/src/eventstore/eventstore.js";
+} from "../packages/iac/alchemy/src/index.js";
+import type { FinancialDecision } from "../packages/iac/alchemy/src/port.js";
+import { createRuntimeLocalEventStore } from "../packages/runtime/local/src/eventstore/eventstore.js";
 import {
 	makeScenario,
 	perUnitCharge,
@@ -761,17 +761,14 @@ describe("Alchemy IaC provider against the real library", () => {
 
 	it("uses the RivetKit major required by the external Rivet provider", () => {
 		const require = createRequire(
-			new URL("../packages/iac/iac-alchemy/package.json", import.meta.url),
+			new URL("../packages/iac/alchemy/package.json", import.meta.url),
 		);
 		const rivet = JSON.parse(
 			readFileSync(require.resolve("@alchemy.run/rivet/package.json"), "utf8"),
 		);
 		const runtime = JSON.parse(
 			readFileSync(
-				new URL(
-					"../packages/runtimes/runtime-rivet/package.json",
-					import.meta.url,
-				),
+				new URL("../packages/runtime/rivet/package.json", import.meta.url),
 				"utf8",
 			),
 		);

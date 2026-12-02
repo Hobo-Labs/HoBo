@@ -28,7 +28,7 @@ cases = [
 def check(case):
     name, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-fuzz-restore-mutant-') as temp:
-        source = repo / 'packages/fuzz'
+        source = repo / 'tools/fuzz'
         scratch = Path(temp) / 'fuzz'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

@@ -11,9 +11,9 @@ description: Verify policy, runtime-catalog and connector evidence around funded
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/deploy.ts` snapshots generation policy, runtime catalog and connector identity and methods, checks them around the policy callback, quota reservation, claim, provider effect and receipt, rechecks at the actual asynchronous provider boundary and supplies the saga with a trusted decision on the exact plan, pins the selected methods for the saga and inspection, and retains or marks the original hold on the covered failures.
-- `packages/broker/src/yard-placement/generation.ts` plans a generation and invokes the supplied connector; `packages/broker/src/rejections.ts` describes unavailable runtime and uncertain-generation outcomes.
-- `packages/broker/test/yard-event-store-folds.test.ts` uses a real SQLite authority and a real generation connector to exercise changed or replaced policy, runtime, catalog reader, registry, connector and method before and after a claim or provider effect. It checks an unavailable initial catalog, a redirected lookup, a policy change during final receipt authorization, and a foreign Camp refused before funding or provisioning. It also runs 80 generated combinations (seed 614528). Yard placement and event-store resolver tests exercise integration. `verify-yard-camp-binding` models Camp preflight separately. `verify-yard-generation-state` checks exact Yard identity, readiness and signal batches.
+- `packages/economics/broker/src/yard-placement/deploy.ts` snapshots generation policy, runtime catalog and connector identity and methods, checks them around the policy callback, quota reservation, claim, provider effect and receipt, rechecks at the actual asynchronous provider boundary and supplies the saga with a trusted decision on the exact plan, pins the selected methods for the saga and inspection, and retains or marks the original hold on the covered failures.
+- `packages/economics/broker/src/yard-placement/generation.ts` plans a generation and invokes the supplied connector; `packages/economics/broker/src/rejections.ts` describes unavailable runtime and uncertain-generation outcomes.
+- `packages/economics/broker/test/yard-event-store-folds.test.ts` uses a real SQLite authority and a real generation connector to exercise changed or replaced policy, runtime, catalog reader, registry, connector and method before and after a claim or provider effect. It checks an unavailable initial catalog, a redirected lookup, a policy change during final receipt authorization, and a foreign Camp refused before funding or provisioning. It also runs 80 generated combinations (seed 614528). Yard placement and event-store resolver tests exercise integration. `verify-yard-camp-binding` models Camp preflight separately. `verify-yard-generation-state` checks exact Yard identity, readiness and signal batches.
 
 ## Run
 
@@ -31,7 +31,7 @@ Z3 checks the stated guard implications over arbitrary abstract connector identi
 
 The host owns and authenticates policy, runtime, connector and provider facts. These checks observe evidence at discrete points and cannot detect a change restored between observations, prove what a remote connector executes, prove TypeScript refinement or establish liveness. They do not prove the full Yard generation saga or cross-process execution; `verify-yard-generation-quota` separately checks quota admission. `verify-yard-funded-admission` covers quote, financial hold and selected-work checks separately.
 
-For an implementation mutation, copy `packages/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_GENERATION_VERIFY_PACKAGE_ROOT`, and remove the generation-policy content comparisons. The real-code tests must fail. Restore the source and rerun the unmodified skill.
+For an implementation mutation, copy `packages/economics/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_GENERATION_VERIFY_PACKAGE_ROOT`, and remove the generation-policy content comparisons. The real-code tests must fail. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

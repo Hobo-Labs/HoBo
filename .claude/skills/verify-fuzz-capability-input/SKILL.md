@@ -13,8 +13,8 @@ description: Verify fuzz-oracle capability input capture, attenuation and replay
 
 ## Covered code and checks
 
-- `packages/fuzz/src/model.ts` captures and validates capability verb lists, records events, attenuates against the prior verbs and replays history.
-- `packages/fuzz/test/property/model-replay.test.ts` checks invalid inputs without mutation and 100 generated pairs of verb lists, including order and duplicates. `test/property/control-model.test.ts` checks generated command histories and attenuation.
+- `tools/fuzz/src/model.ts` captures and validates capability verb lists, records events, attenuates against the prior verbs and replays history.
+- `tools/fuzz/test/property/model-replay.test.ts` checks invalid inputs without mutation and 100 generated pairs of verb lists, including order and duplicates. `test/property/control-model.test.ts` checks generated command histories and attenuation.
 - Related [snapshot clock](../verify-fuzz-snapshot-clock/SKILL.md) and [restore and replay](../verify-fuzz-restore/SKILL.md) skills cover adjacent parts of the same oracle.
 
 From the repository root with dependencies installed, run:

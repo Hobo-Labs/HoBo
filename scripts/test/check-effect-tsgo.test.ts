@@ -13,9 +13,15 @@ import {
 	workspaceDirForPath,
 } from "../check-effect-tsgo.mts";
 
-function withTempWorkspace(run: (root: string) => void): void {
+const FLAT_LAYOUT = 'packages:\n  - "packages/*"\n  - "packages/iac/*"\n';
+
+function withTempWorkspace(
+	run: (root: string) => void,
+	layout: string = FLAT_LAYOUT,
+): void {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-effect-tsgo-"));
 	try {
+		writeFileSync(join(dir, "pnpm-workspace.yaml"), layout);
 		run(dir);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -35,16 +41,16 @@ describe("check-effect-tsgo target selection", () => {
 
 	it("resolves both top-level and nested workspace package paths", () => {
 		assert.equal(
-			workspaceDirForPath("packages/ci/src/index.ts"),
-			"packages/ci",
+			workspaceDirForPath("packages/ci/core/src/index.ts"),
+			"packages/ci/core",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/iac/iac-alchemy/src/index.ts"),
-			"packages/iac/iac-alchemy",
+			workspaceDirForPath("packages/iac/alchemy/src/index.ts"),
+			"packages/iac/alchemy",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/providers/provider-github/src/index.ts"),
-			"packages/providers/provider-github",
+			workspaceDirForPath("packages/providers/github/src/index.ts"),
+			"packages/providers/github",
 		);
 		assert.equal(workspaceDirForPath("docs/agent-tooling.md"), undefined);
 	});
@@ -113,7 +119,10 @@ describe("check-effect-tsgo target selection", () => {
 	it("treats root tsconfig edits as global Effect/Alchemy impact", () => {
 		assert.equal(isRootEffectTsconfigPath("tsconfig.base.json"), true);
 		assert.equal(isRootEffectTsconfigPath("./tsconfig.json"), true);
-		assert.equal(isRootEffectTsconfigPath("packages/ci/tsconfig.json"), false);
+		assert.equal(
+			isRootEffectTsconfigPath("packages/ci/core/tsconfig.json"),
+			false,
+		);
 
 		withTempWorkspace((root) => {
 			const effectPkg = join(root, "packages", "ci");
@@ -137,5 +146,43 @@ describe("check-effect-tsgo target selection", () => {
 				},
 			]);
 		});
+	});
+
+	it("selects and resolves packages of a packages/<family>/<member> layout", () => {
+		withTempWorkspace((root) => {
+			const member = join(root, "packages", "ci", "vercel");
+			const app = join(root, "apps", "hobo");
+			for (const [dir, name] of [
+				[member, "@hobo/ci-vercel"],
+				[app, "@hobo/hobo"],
+			] as const) {
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(
+					join(dir, "package.json"),
+					JSON.stringify({ name, dependencies: { effect: "4.1.4" } }),
+				);
+				writeFileSync(join(dir, "tsconfig.json"), "{}");
+			}
+
+			assert.equal(
+				workspaceDirForPath("packages/ci/vercel/src/index.ts", root),
+				"packages/ci/vercel",
+			);
+			assert.equal(
+				workspaceDirForPath("packages/ci/core/README.md", root),
+				undefined,
+			);
+			assert.deepEqual(
+				selectEffectTsgoTargets(root, [
+					"packages/ci/vercel/src/index.ts",
+					"apps/hobo/src/main.ts",
+				]).map((target) => target.packageDir),
+				["apps/hobo", "packages/ci/vercel"],
+			);
+			assert.deepEqual(
+				resolveExplicitPackagePaths(root, ["ci-vercel", "vercel", "hobo"]),
+				["packages/ci/vercel", "packages/ci/vercel", "apps/hobo"],
+			);
+		}, 'packages:\n  - "packages/*/*"\n  - "apps/*"\n');
 	});
 });

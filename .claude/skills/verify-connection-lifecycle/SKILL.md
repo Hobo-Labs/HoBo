@@ -13,10 +13,10 @@ description: Check provider connection authorization and revocation state transi
 
 ## Covered code
 
-- `packages/identity/src/connection.ts`
-- `packages/identity/src/connection-events.ts`
-- `packages/identity/src/token-broker.ts`
-- `packages/identity/test/connection-lifecycle.property.test.ts` and `connection-replay-alias.test.ts`
+- `packages/identity/core/src/connection.ts`
+- `packages/identity/core/src/connection-events.ts`
+- `packages/identity/core/src/token-broker.ts`
+- `packages/identity/core/test/connection-lifecycle.property.test.ts` and `connection-replay-alias.test.ts`
 
 ## Run
 

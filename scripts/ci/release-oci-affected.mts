@@ -24,6 +24,9 @@ const RELEASE_IMAGE_ORDER = [
 
 const RELEASE_BUILD_INPUTS = [
 	"scripts/ci/build-release-oci-image.mts",
+	"scripts/lib/release-oci-disk-guard.mts",
+	"scripts/lib/runner-job-disk-prune.mts",
+	"scripts/ci/runner-job-disk-prune.mts",
 	"scripts/ci/stage-release-oci-app.mts",
 	"scripts/ci/stage-sdk-artifacts.mts",
 	"scripts/ci/sdk-artifact-manifest.mts",
@@ -35,7 +38,7 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci-gh-actions/deploy/ci-runner/",
+	"packages/ci/gh-actions/deploy/ci-runner/",
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([
@@ -62,8 +65,8 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 		[
 			"examples/try-site/",
 			"examples/browser-runtime/",
-			"packages/runtime/",
-			"packages/runtimes/runtime-wasm/",
+			"packages/runtime/core/",
+			"packages/runtime/wasm/",
 		],
 	],
 ]);
@@ -472,6 +475,8 @@ function lsTreeRecords(
 
 const RELEASE_INPUT_PATHSPECS = [
 	"packages/",
+	"apps/",
+	"tools/",
 	"site/",
 	"media/",
 	"examples/",

@@ -2,13 +2,13 @@ import { isJsonString, isJsonObject, type JsonValue, type JsonObject } from "./j
 export const NFR020_SCHEMA = "hobo.conformance.nfr020-boundary-lint/v1";
 
 export const AGNOSTIC_CORE_PACKAGES = Object.freeze([
-  "packages/core",
+  "packages/foundation/core",
 ]);
 
 export const AGNOSTIC_SDK_PACKAGES = Object.freeze([
-  "packages/bindles",
-  "packages/runtime",
-  "packages/wit",
+  "packages/bindles/core",
+  "packages/runtime/core",
+  "packages/wasm/wit",
 ]);
 
 export const AGNOSTIC_PACKAGES = Object.freeze([
@@ -36,13 +36,13 @@ export type PackageClassification = {
 };
 
 const KNOWN_PACKAGE_PATHS = new Set([
-  "packages/core",
-  "packages/wit",
-  "packages/bindles",
-  "packages/runtime",
-  "packages/componentize",
-  "packages/conformance",
-  "packages/cli",
+  "packages/foundation/core",
+  "packages/wasm/wit",
+  "packages/bindles/core",
+  "packages/runtime/core",
+  "packages/wasm/componentize",
+  "packages/testing/conformance",
+  "packages/surfaces/cli",
 ]);
 
 function isWorkspacePath(path: string): boolean {
@@ -54,7 +54,7 @@ export function classifyPackage(path: string): PackageClassification {
     return { kind: "external", layer: 0 };
   }
 
-  if (path === "packages/core") {
+  if (path === "packages/foundation/core") {
     return { kind: "core", layer: 0 };
   }
 
@@ -188,13 +188,13 @@ export function validateNfr020BoundaryImports(
 }
 
 export const canonicalAgnosticEdges: readonly WorkspaceEdge[] = [
-  { from: "packages/bindles", to: "packages/core" },
-  { from: "packages/bindles", to: "packages/wit" },
-  { from: "packages/runtime", to: "packages/core" },
-  { from: "packages/conformance", to: "packages/core" },
+  { from: "packages/bindles/core", to: "packages/foundation/core" },
+  { from: "packages/bindles/core", to: "packages/wasm/wit" },
+  { from: "packages/runtime/core", to: "packages/foundation/core" },
+  { from: "packages/testing/conformance", to: "packages/foundation/core" },
 ];
 
 export const seededProviderLeakEdge: WorkspaceEdge = {
-  from: "packages/bindles",
-  to: "packages/providers/provider-aws",
+  from: "packages/bindles/core",
+  to: "packages/providers/aws",
 };

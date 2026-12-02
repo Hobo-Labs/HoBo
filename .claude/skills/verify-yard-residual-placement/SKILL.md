@@ -11,9 +11,9 @@ description: Verify capability, region, provider and catalog-price evidence for 
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/deploy.ts` snapshots the request, filters provider definitions and implements `placeResourcesUnderYard`; it snapshots provider and candidate evidence, invokes capability checks, validates regions and prices, ranks candidates and rechecks evidence across all resources. `verify-yard-resource-binding` checks the subsequent association of selected definitions to execution units.
-- `packages/pricing/src/decimal.ts` supplies exact decimal parsing and comparison. The tests exercise it through actual Yard-first placement.
-- `packages/broker/test/yard-residual-placement.test.ts` checks partial and false wildcard verdicts, unsupported or malformed regions, callback failures, changed providers or price evidence, high-precision prices, incomparable units and duplicate IDs. Eighty generated arrays and their reverse permutations are compared with an independent integer reference (seed 614522).
+- `packages/economics/broker/src/yard-placement/deploy.ts` snapshots the request, filters provider definitions and implements `placeResourcesUnderYard`; it snapshots provider and candidate evidence, invokes capability checks, validates regions and prices, ranks candidates and rechecks evidence across all resources. `verify-yard-resource-binding` checks the subsequent association of selected definitions to execution units.
+- `packages/economics/pricing/src/decimal.ts` supplies exact decimal parsing and comparison. The tests exercise it through actual Yard-first placement.
+- `packages/economics/broker/test/yard-residual-placement.test.ts` checks partial and false wildcard verdicts, unsupported or malformed regions, callback failures, changed providers or price evidence, high-precision prices, incomparable units and duplicate IDs. Eighty generated arrays and their reverse permutations are compared with an independent integer reference (seed 614522).
 - `yard-placement.test.ts`, `yard-event-store-folds.test.ts` and `hosting-budget.test.ts` exercise integration with Yard matching, generation and budget admission.
 
 ## Run
@@ -32,7 +32,7 @@ The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS`
 
 This compares individual marginal prices only. Equal units do not prove equal quantities, currency, complete workloads or whole-request optimality. The host's catalog hash, capability callbacks and pricing evidence remain trust boundaries; this does not detect a change restored between checks or one made after placement returns. Camp input and Yard containment are checked separately by `verify-yard-camp-binding`. Local hosting authorization and funded quote, content and context fences are checked separately by `verify-yard-local-hosting` and `verify-yard-funded-admission`. The funded-admission skill checks quote-to-work binding separately. This skill does not prove the outer broker receipt or execution path, TypeScript refinement or liveness.
 
-For an implementation mutation, copy `packages/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_RESIDUAL_VERIFY_PACKAGE_ROOT`, and allow a partial capability verdict or replace exact comparison with floating point. The real-code checks must fail. Restore the source and rerun the unmodified skill.
+For an implementation mutation, copy `packages/economics/broker` to a scratch package with linked `node_modules`, set `BROKER_YARD_RESIDUAL_VERIFY_PACKAGE_ROOT`, and allow a partial capability verdict or replace exact comparison with floating point. The real-code checks must fail. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

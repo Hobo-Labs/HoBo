@@ -104,15 +104,15 @@ function hitsIn(file: string): readonly Hit[] {
  * removed, fails below.
  */
 const ALLOWANCES = {
-	"packages/ci/test/workspace-backend.test.ts": {
+	"packages/ci/core/test/workspace-backend.test.ts": {
 		literals: { "/nonexistent/hobo-program": 1 },
 		why: 'a program path handed to spawn, which only tries to execute it: the child\'s error event becomes "command could not start" (src/workspace-backend.ts:143-145); nothing writes there',
 	},
-	"packages/componentize/test/real-componentize.test.ts": {
+	"packages/wasm/componentize/test/real-componentize.test.ts": {
 		literals: { "/nowhere": 2 },
 		why: "the toolchain probe fails first, so componentize rejects without opening sourceRoot (src/real-componentize.ts:137-142)",
 	},
-	"packages/connectivity/test/config-and-portless.test.ts": {
+	"packages/fleet/connectivity/test/config-and-portless.test.ts": {
 		literals: {
 			"/nonexistent/from/env": 1,
 			"/nonexistent/explicit/portless": 1,
@@ -120,63 +120,63 @@ const ALLOWANCES = {
 		},
 		why: "binary paths the probe skips on existsSync or hands to a stub runVersion (src/local/portless.ts:58)",
 	},
-	"packages/hobo/test/claim-ceremony-verbs.test.ts": {
+	"apps/hobo/test/claim-ceremony-verbs.test.ts": {
 		literals: { "/nonexistent/elsewhere": 1 },
 		why: "a decoy HOBO_HOME that is compared, never opened: ceremony() passes flags.home (test :150), so claim-ceremony.ts:71-72 takes it and defaultHoboHome(env) at :73 does not run",
 	},
-	"packages/hobo/test/derivative-descriptor-and-conformance.test.ts": {
+	"apps/hobo/test/derivative-descriptor-and-conformance.test.ts": {
 		literals: { "/nonexistent": 1 },
 		why: "the command returns HOBO_NO_RUNTIME (src/derivative-command.ts:354-358) before it reads flags.cwd or context.cwd (:382-385)",
 	},
-	"packages/hobo/test/local-substrates.test.ts": {
+	"apps/hobo/test/local-substrates.test.ts": {
 		literals: { "/definitely/not/here": 1 },
 		why: "readText wraps readFileSync in a try that returns null (src/local-substrates.ts:209-214)",
 	},
-	"packages/hobo/test/serve-control-command.test.ts": {
+	"apps/hobo/test/serve-control-command.test.ts": {
 		literals: { "/nonexistent/elsewhere": 1, "/nonexistent/env": 1 },
 		why: "decoy home sources that are compared, never opened: serve() always passes hoboHome (test :68), so `deps.hoboHome ??` at src/serve-control-command.ts:45 short-circuits before flags.home and env",
 	},
-	"packages/hobo/test/station-command.test.ts": {
+	"apps/hobo/test/station-command.test.ts": {
 		literals: { "/nonexistent/elsewhere": 1 },
 		why: "a decoy HOBO_HOME that is compared, never opened: run() always passes hoboHome (test :59), so `deps.hoboHome ??` at src/station-command.ts:43 short-circuits before deps.env",
 	},
-	"packages/iac/iac-crossplane/test/kubectl-cluster.test.ts": {
+	"packages/iac/crossplane/test/kubectl-cluster.test.ts": {
 		literals: { "/nonexistent/kubectl": 2 },
 		why: "an executable handed to execFileSync, which must fail to launch (src/kubectl-cluster.ts:72)",
 	},
-	"packages/iac/iac-pulumi/test/pulumi-automation-api-engine.test.ts": {
+	"packages/iac/pulumi/test/pulumi-automation-api-engine.test.ts": {
 		literals: { "/nonexistent": 1 },
 		why: "a PATH value so the engine binary cannot be found; the engine reports PULUMI_CLI_MISSING (src/pulumi-automation-api-engine.ts:175)",
 	},
-	"packages/iac/iac-terraform/test/terraform-cli-engine.test.ts": {
+	"packages/iac/terraform/test/terraform-cli-engine.test.ts": {
 		literals: { "/nonexistent/hcl-binary": 1 },
 		why: "an executable handed to execFileSync, which must fail to launch (src/terraform-cli-engine.ts:287)",
 	},
-	"packages/management/test/projections.test.ts": {
+	"packages/surfaces/management/test/projections.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "projections.ts never reads ctx.hoboHome; resolveDefaultStationId reaches it only to existsSync and read profile.json (src/context.ts:66-71, 198-205), and the write paths (context.ts:171-181, station-ops.ts:57) are not imported by the test",
 	},
-	"packages/patterns/test/render-compose-codec.test.ts": {
+	"packages/bindles/patterns/test/render-compose-codec.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "a catalog root that composePatterns does not open; walkNamed only existsSync-checks and reads (src/catalog.ts:16-20)",
 	},
-	"packages/patterns/test/sqlite-index-search.test.ts": {
+	"packages/bindles/patterns/test/sqlite-index-search.test.ts": {
 		literals: { "/definitely/not/here.sqlite": 2 },
 		why: "openPatternIndex only existsSync-checks the path, then builds an in-memory index (src/sqlite-index.ts:371-379)",
 	},
-	"packages/rift/test/registry-recovery.test.ts": {
+	"apps/rift/test/registry-recovery.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "a workspace record's path that rebuildRegistry only existsSync-checks to drop it (src/workspace.ts:196)",
 	},
-	"packages/runtimes/runtime-oci/test/kubectl-transport.test.ts": {
+	"packages/runtime/oci/test/kubectl-transport.test.ts": {
 		literals: { "/nonexistent/kubectl": 1 },
 		why: "an executable handed to spawnSync, which must fail to launch (src/kubectl-transport.ts:93)",
 	},
-	"packages/runtimes/runtime-oci/test/kubernetes-client-surface.test.ts": {
+	"packages/runtime/oci/test/kubernetes-client-surface.test.ts": {
 		literals: { "/missing": 1 },
 		why: "an HTTP request path on a stubbed transport, never a file",
 	},
-	"packages/schema-tools/test/discover.test.ts": {
+	"tools/schema-tools/test/discover.test.ts": {
 		literals: { "/nonexistent-root": 1, "/nonexistent-root/packages": 1 },
 		why: "roots for a read-only walk that returns [] when packagesRoot is absent (src/discover.ts:34)",
 	},
@@ -184,23 +184,23 @@ const ALLOWANCES = {
 		literals: { "/nonexistent-dir": 1 },
 		why: "a --reference the script refuses with a usage error before it runs anything (scripts/bootstrap-siblings.mts:126-134)",
 	},
-	"packages/adapters/adapter-opensesame/test/child-env.test.ts": {
+	"packages/secrets/opensesame/test/child-env.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "a PATH entry reduced by trustedPath against the in-memory memoryTrust nodes (src/child-env.ts:157, src/trust.ts:201); no real filesystem is touched",
 	},
-	"packages/adapters/adapter-opensesame/test/fixtures/fake-opensesame.mts": {
+	"packages/secrets/opensesame/test/fixtures/fake-opensesame.mts": {
 		literals: { "/nonexistent/run-ca.pem": 1 },
 		why: "an SSL_CERT_FILE value the fake tool only assigns into the spawned child's env (test/fixtures/fake-opensesame.mts:124); nothing opens or creates it",
 	},
-	"packages/adapters/adapter-opensesame/test/launch.test.ts": {
+	"packages/secrets/opensesame/test/launch.test.ts": {
 		literals: { "/nowhere/parse.mjs": 1 },
 		why: "an OPENSESAME_ENV_PARSE bridge path checkBridge refuses through the trust probe before anything starts (src/bridge.ts:51-66)",
 	},
-	"packages/adapters/adapter-opensesame/test/real-kit.test.ts": {
+	"packages/secrets/opensesame/test/real-kit.test.ts": {
 		literals: { "/nowhere": 2 },
 		why: "a cwd the trust rule only realpath-compares as a prefix to keep kits outside the working directory (src/trust.ts:100-103); resolveKit stats the mkdtemp kit dir, never the cwd",
 	},
-	"packages/adapters/adapter-opensesame/test/trust.test.ts": {
+	"packages/secrets/opensesame/test/trust.test.ts": {
 		literals: { "/nowhere": 3 },
 		why: "PATH entries filtered by trustedPath against the in-memory memoryTrust nodes (src/trust.ts:201, test/support/trust-fs.ts); no real filesystem is touched",
 	},
@@ -254,11 +254,11 @@ describe("fixture paths at the filesystem root", () => {
 
 	it("scans the package suites, so an empty scan cannot pass", () => {
 		expect(files.length).toBeGreaterThan(500);
-		expect(files).toContain("packages/hobo/test/station-command.test.ts");
+		expect(files).toContain("apps/hobo/test/station-command.test.ts");
 		expect(files).toContain(
-			"packages/patterns/test/render-compose-codec.test.ts",
+			"packages/bindles/patterns/test/render-compose-codec.test.ts",
 		);
-		expect(files).toContain("packages/schema-tools/test/discover.test.ts");
+		expect(files).toContain("tools/schema-tools/test/discover.test.ts");
 	});
 });
 
@@ -307,11 +307,10 @@ describe("the literal scan", () => {
 	});
 
 	it("reports a literal the allowances do not cover, an extra copy of one they do, and an allowance with no literal", () => {
-		const file =
-			"packages/hobo/test/derivative-descriptor-and-conformance.test.ts";
+		const file = "apps/hobo/test/derivative-descriptor-and-conformance.test.ts";
 		const { offenders, stale } = audit([
 			{
-				file: "packages/hobo/test/unlisted.test.ts",
+				file: "apps/hobo/test/unlisted.test.ts",
 				line: 7,
 				literal: "/nowhere",
 			},
@@ -322,10 +321,10 @@ describe("the literal scan", () => {
 		expect(offenders).toEqual([
 			`${file}:9  /nonexistent`,
 			`${file}:12  /nonexistent/other`,
-			"packages/hobo/test/unlisted.test.ts:7  /nowhere",
+			"apps/hobo/test/unlisted.test.ts:7  /nowhere",
 		]);
 		expect(stale).toContain(
-			"packages/management/test/projections.test.ts  /nowhere x1",
+			"packages/surfaces/management/test/projections.test.ts  /nowhere x1",
 		);
 		expect(stale).not.toContain(`${file}  /nonexistent x1`);
 	});

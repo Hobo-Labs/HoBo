@@ -25,7 +25,7 @@ bindings.
 
 ## Scope boundaries
 
-Draft POC only — production promotion to `packages/iac/iac-pulumi/` is a
+Draft POC only — production promotion to `packages/iac/pulumi/` is a
 follow-up after this proof merges (HOBO-616 S2-01 M0 record is Done). No real
 Pulumi SDK calls, Firecracker execution, or provider cloud APIs.
 

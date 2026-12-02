@@ -13,7 +13,7 @@ import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
-} from "../../packages/cd/src/reconcile/release-freight-detail.ts";
+} from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
 import { camps, pipelines } from "../../release/hobo-release.delivery.ts";
 import {
 	announceVerdict,

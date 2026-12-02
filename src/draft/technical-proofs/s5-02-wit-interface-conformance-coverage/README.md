@@ -18,7 +18,7 @@ unless every claimed interface passes.
 ## Contract Surface
 
 - `loadWitCapabilityCatalog()` / `parseWitCapabilityCatalog()`: fixture catalog
-  of `hobo:capability/*` interfaces representing `packages/wit/` inventory.
+  of `hobo:capability/*` interfaces representing `packages/wasm/wit/` inventory.
 - `createSuiteRegistry()`: one conformance suite per catalog interface (reuses
   `conformance-port-suite-contract` harness).
 - `buildCoverageReport()`: machine-readable `hobo.conformance.wit-coverage-report/v1`.
@@ -38,8 +38,8 @@ unless every claimed interface passes.
 
 ## Scope Boundary
 
-Does **not** implement production `packages/conformance/` expansion, real WIT
-files in `packages/wit/`, Registry runtime, signing, or CI wiring. Those land
+Does **not** implement production `packages/testing/conformance/` expansion, real WIT
+files in `packages/wasm/wit/`, Registry runtime, signing, or CI wiring. Those land
 after S5-01 merges. This is the executable contract slice for that work.
 
 ## Verification

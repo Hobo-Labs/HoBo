@@ -12,6 +12,7 @@ import { bundleCliDeclarations } from "./bundle-cli-declarations.mts";
 import { bundleCliSdk, prepareCliSdkManifest } from "./bundle-cli-sdk.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 import { rewriteStagedSdkDirectory } from "./rewrite-sdk-specifiers.mts";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 
 const workspacePackages = [
 	"backend-routing",
@@ -76,7 +77,9 @@ function declarationFiles(dir: string): string[] {
 }
 
 export function resetCliSdkDist(root: string, staging: string): void {
-	if (realpathSync(join(root, "packages/cli")) === realpathSync(staging))
+	if (
+		realpathSync(join(root, "packages/surfaces/cli")) === realpathSync(staging)
+	)
 		throw new Error("CLI SDK staging must not be the source package");
 	rmSync(join(staging, "dist"), { recursive: true, force: true });
 }
@@ -88,14 +91,18 @@ export async function runCliSdkBundle(
 	root = resolve(root);
 	staging = resolve(staging);
 	const sourceManifest = JSON.parse(
-		readFileSync(join(root, "packages/cli/package.json"), "utf8"),
+		readFileSync(join(root, "packages/surfaces/cli/package.json"), "utf8"),
 	);
 	const prepared = prepareCliSdkManifest(sourceManifest, root);
 	const dependencies = Object.keys(prepared.dependencies ?? {}).sort();
+	const workspaceDirs = packageDirsByName(root);
 	const packages = [
 		...workspacePackages.map((name) => ({
 			name: `@hobo/${name}`,
-			root: join(root, "packages", name),
+			root: join(
+				root,
+				workspaceDirs.get(`@hobo/${name}`) ?? join("packages", name),
+			),
 		})),
 		...pinnedPackages.map((name) => ({
 			name: `ts-autocode-${name}`,
@@ -128,7 +135,7 @@ export async function runCliSdkBundle(
 	resetCliSdkDist(root, staging);
 	await bundleCliSdk(staging, root);
 	bundleCliDeclarations({
-		cliDist: join(root, "packages/cli/dist"),
+		cliDist: join(root, "packages/surfaces/cli/dist"),
 		packages,
 		publicImports: dependencies
 			.filter((name) => name !== "@types/node")

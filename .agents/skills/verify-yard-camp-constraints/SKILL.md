@@ -11,10 +11,10 @@ description: Verify that unimplemented Camp capability, runtime, label and neste
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/camp-constraints.ts` identifies the unverified Camp requirements; `deploy.ts` refuses them before preparing a quote or authorizing placement.
-- `packages/broker/src/yard-placement/matching.ts` refuses nested Camp layouts in both the inventory matcher and `layoutSubsetCompatible`; `generation.ts` refuses them in the planner and before a saga consults a connector or cached attempt.
-- `packages/broker/src/rejections.ts` catalogs the placement refusal.
-- `packages/broker/test/yard-camp-constraints.test.ts` checks each unsupported field, special label keys, an unconstrained control, 40 generated cases (seed 614593), repeated nested layouts, a self-consistent older generation plan and a retry after a cached attempt. `yard-event-store-folds.test.ts` uses a real SQLite budget authority and generation connector to verify that a legacy peer's quote does not trigger policy authorization, a hold or provider work.
+- `packages/economics/broker/src/yard-placement/camp-constraints.ts` identifies the unverified Camp requirements; `deploy.ts` refuses them before preparing a quote or authorizing placement.
+- `packages/economics/broker/src/yard-placement/matching.ts` refuses nested Camp layouts in both the inventory matcher and `layoutSubsetCompatible`; `generation.ts` refuses them in the planner and before a saga consults a connector or cached attempt.
+- `packages/economics/broker/src/rejections.ts` catalogs the placement refusal.
+- `packages/economics/broker/test/yard-camp-constraints.test.ts` checks each unsupported field, special label keys, an unconstrained control, 40 generated cases (seed 614593), repeated nested layouts, a self-consistent older generation plan and a retry after a cached attempt. `yard-event-store-folds.test.ts` uses a real SQLite budget authority and generation connector to verify that a legacy peer's quote does not trigger policy authorization, a hold or provider work.
 
 ## Run
 
@@ -32,7 +32,7 @@ The executable check runs real broker fixtures. `python3 .agents/skills/verify-y
 
 This is a fail-closed boundary, not an implementation of Camp matching. Requests with these requirements are unavailable until the host can verify them; a named Camp's existence, environment, preferences and complete selection-mode semantics remain unverified. The models abstract identity and constraint values as Booleans, assume the other authorization and budget gates, and do not prove TypeScript refinement, external provider behavior, liveness, concurrency or crash recovery. The `verify-yard-camp-binding` and `verify-yard-generation-authority` skills check separate bounded slices.
 
-For a broken-code check, copy `packages/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_CAMP_CONSTRAINTS_VERIFY_PACKAGE_ROOT`, and make the second `if (hasUnverifiedCampConstraints(request))` false in the copied `deploy.ts`. This skill must fail a real placement assertion. Restore the source and rerun the unmodified skill.
+For a broken-code check, copy `packages/economics/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_CAMP_CONSTRAINTS_VERIFY_PACKAGE_ROOT`, and make the second `if (hasUnverifiedCampConstraints(request))` false in the copied `deploy.ts`. This skill must fail a real placement assertion. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

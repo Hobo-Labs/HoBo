@@ -1,10 +1,10 @@
 from pathlib import Path
 import re,shutil,subprocess,tempfile
 repo=Path(__file__).resolve().parents[4];base=Path(tempfile.mkdtemp(prefix='hobo-embedded-mutants-'));scratch=base/'hobo'
-shutil.copytree(repo/'packages/hobo',scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
-(scratch/'node_modules').symlink_to(repo/'packages/hobo/node_modules',target_is_directory=True)
+shutil.copytree(repo/'apps/hobo',scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
+(scratch/'node_modules').symlink_to(repo/'apps/hobo/node_modules',target_is_directory=True)
 (scratch/'tsconfig.json').unlink()
-target=scratch/'src/broker-runtime.ts';original=repo/'packages/hobo/src/broker-runtime.ts';config=Path(__file__).resolve().parents[1]/'models/vitest.config.mts'
+target=scratch/'src/broker-runtime.ts';original=repo/'apps/hobo/src/broker-runtime.ts';config=Path(__file__).resolve().parents[1]/'models/vitest.config.mts'
 def remove(s,a,b):
  if s.count(a)!=1:raise Exception(f'expected one {a!r}, found {s.count(a)}')
  return s.replace(a,b)

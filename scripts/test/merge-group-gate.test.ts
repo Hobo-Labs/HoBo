@@ -774,7 +774,7 @@ describe("merge-group required gate", () => {
 		try {
 			writeFileSync(
 				join(directory, "git"),
-				'#!/bin/sh\n[ "$1" != diff ] || echo packages/ci/src/x.ts\n',
+				'#!/bin/sh\n[ "$1" != diff ] || echo packages/ci/core/src/x.ts\n',
 				{ mode: 0o755 },
 			);
 			writeFileSync(join(directory, "node"), "#!/bin/sh\nexit 42\n", {

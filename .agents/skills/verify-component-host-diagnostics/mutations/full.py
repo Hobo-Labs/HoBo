@@ -19,7 +19,7 @@ def check(case):
     name, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-component-diagnostics-mutant-') as temp:
         scratch = Path(temp) / 'runtime-local'
-        source = repo / 'packages/runtimes/runtime-local'
+        source = repo / 'packages/runtime/local'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)
         (scratch / 'tsconfig.json').unlink()

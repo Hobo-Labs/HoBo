@@ -50,7 +50,7 @@ lowest-common-denominator abstraction that hides the provider.
 ## Operating Context
 
 - One CLI: `hobo` (control plane, canonical verb set in
-  `packages/cli/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
+  `packages/surfaces/cli/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
   as MCP tools.
 - The website is landing page + developer docs + agent docs, built from `site/`
   and published to the `gh-pages` branch — deliberately **no GitHub Actions
@@ -124,7 +124,7 @@ the owner made honest scope binding, and future work must not fabricate these
 away:
 
 - Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in
-  `packages/hobo/src/compose.ts`).
+  `apps/hobo/src/compose.ts`).
 - `@hobo/componentize` has **two lanes**: the offline default emits synthetic
   wasm contract bytes (`buildWasmContractBytes`) for digest/boundary proofs, and
   `HOBO_COMPONENTIZE_REAL=1` drives the real jco/`componentize-js` pipeline

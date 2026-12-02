@@ -46,7 +46,7 @@ cases=[
 ]
 def check(case):
  name,filename,mutate,test=case
- parent=Path(tempfile.mkdtemp(prefix=f'{name}-',dir=out)); src=repo/'packages/broker'; scratch=parent/'broker'
+ parent=Path(tempfile.mkdtemp(prefix=f'{name}-',dir=out)); src=repo/'packages/economics/broker'; scratch=parent/'broker'
  try:
   shutil.copytree(src,scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
   (scratch/'node_modules').symlink_to(src/'node_modules',target_is_directory=True)
@@ -68,7 +68,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('BROKER_GENERATION_QUOTA_
   except Exception as e:failures.append(str(e));print('FAIL:',e,flush=True)
  if failures:raise SystemExit('\n'.join(failures))
 
-parent=Path(tempfile.mkdtemp(prefix='restored-',dir=out)); src=repo/'packages/broker'; scratch=parent/'broker'
+parent=Path(tempfile.mkdtemp(prefix='restored-',dir=out)); src=repo/'packages/economics/broker'; scratch=parent/'broker'
 try:
  shutil.copytree(src,scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
  (scratch/'node_modules').symlink_to(src/'node_modules',target_is_directory=True)

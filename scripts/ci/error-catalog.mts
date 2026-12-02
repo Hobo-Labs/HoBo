@@ -30,13 +30,20 @@ type Draft = { files: Set<string>; messages: string[]; remediations: string[] };
 
 type Parsed = Readonly<{ path: string; file: ts.SourceFile }>;
 
+const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
+	["packages", 3],
+	["apps", 2],
+	["tools", 2],
+]);
+
 export function isCatalogSource(path: string): boolean {
 	const segments = path.split("/");
 	const name = segments.at(-1) ?? "";
+	const depth = CATALOG_SOURCE_DEPTH.get(segments[0] ?? "");
 	return (
-		segments.length > 3 &&
-		segments[0] === "packages" &&
-		segments[2] === "src" &&
+		depth !== undefined &&
+		segments.length > depth + 1 &&
+		segments[depth] === "src" &&
 		segments.every(
 			(segment) =>
 				segment !== "node_modules" && !segment.startsWith("_generated"),
@@ -46,10 +53,26 @@ export function isCatalogSource(path: string): boolean {
 	);
 }
 
+function packageSourceRoots(root: string): string[] {
+	const childDirectories = (directory: string): string[] =>
+		existsSync(directory)
+			? readdirSync(directory, { withFileTypes: true })
+					.filter((entry) => entry.isDirectory())
+					.map((entry) => join(directory, entry.name))
+					.sort()
+			: [];
+	return [...CATALOG_SOURCE_DEPTH].flatMap(([parent, depth]) => {
+		let directories = [join(root, parent)];
+		for (let level = 1; level < depth; level++)
+			directories = directories.flatMap(childDirectories);
+		return directories
+			.map((directory) => join(directory, "src"))
+			.filter((src) => existsSync(src));
+	});
+}
+
 export function readSources(root: string): ReadonlyMap<string, string> {
 	const sources = new Map<string, string>();
-	const packages = join(root, "packages");
-	if (!existsSync(packages)) return sources;
 	const walk = (directory: string): void => {
 		for (const entry of readdirSync(directory, { withFileTypes: true })) {
 			if (entry.name === "node_modules" || entry.name.startsWith("_generated"))
@@ -64,10 +87,7 @@ export function readSources(root: string): ReadonlyMap<string, string> {
 			}
 		}
 	};
-	for (const name of readdirSync(packages).sort()) {
-		const src = join(packages, name, "src");
-		if (existsSync(src)) walk(src);
-	}
+	for (const src of packageSourceRoots(root)) walk(src);
 	return sources;
 }
 

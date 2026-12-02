@@ -13,10 +13,10 @@ description: Check cd release fan-out state transitions when changing the listed
 
 ## Covered code
 
-- `packages/cd/src/fanout/schedule.ts`
-- `packages/cd/src/fanout/controller.ts`
-- `packages/cd/src/fanout/state.ts`
-- `packages/cd/test/fanout/schedule.property.test.ts`
+- `packages/cd/core/src/fanout/schedule.ts`
+- `packages/cd/core/src/fanout/controller.ts`
+- `packages/cd/core/src/fanout/state.ts`
+- `packages/cd/core/test/fanout/schedule.property.test.ts`
 
 ## Run
 

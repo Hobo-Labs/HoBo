@@ -1,7 +1,7 @@
 # S2-08 @hobo/provider-cloudflare draft POC (HOBO-623)
 
 Draft traceability copy of the S2-08 Cloudflare provider slice. **Production code
-will live in `packages/providers/provider-cloudflare/`** once S2-06 merges. This
+will live in `packages/providers/cloudflare/`** once S2-06 merges. This
 tree promotes the provider-manifest and conformance-evidence flows from
 [`providers-iac-build-adapters`](../../epic-proofs/providers-iac-build-adapters/)
 and the HOBO-165 contract proof.
@@ -18,7 +18,7 @@ and the HOBO-165 contract proof.
 ## Scope (out)
 
 - Live Terraform/Wrangler execution against real Cloudflare accounts
-- Production `packages/providers/provider-cloudflare/` workspace slot (blocked on S2-06)
+- Production `packages/providers/cloudflare/` workspace slot (blocked on S2-06)
 - D1, Queues, DNS, Hyperdrive (retained in HOBO-165 contract proof only)
 
 ## Validation
@@ -36,7 +36,7 @@ pnpm --prefix src/draft/projects/s2-08-provider-cloudflare test
 ## Promotion path
 
 Blocked on HOBO-621 (S2-06 `@hobo/iac-pulumi`). When unblocked, promote to
-`packages/providers/provider-cloudflare/` with credentialed CI conformance lane.
+`packages/providers/cloudflare/` with credentialed CI conformance lane.
 
 ## Cascade absorption
 

@@ -20,7 +20,7 @@ catalog ports from
   topic/secret extension checks
 - brokered (keyless) apply simulation without static secrets
 
-Out of scope: live AWS SDK/Pulumi execution, production `packages/providers/provider-aws/`,
+Out of scope: live AWS SDK/Pulumi execution, production `packages/providers/aws/`,
 Azure/GCP providers, Junction connectivity, and real OIDC/STS exchange.
 
 Run:

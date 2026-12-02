@@ -127,3 +127,17 @@ describe("lint:slop:changed when oxlint cannot start", () => {
 		);
 	});
 });
+
+describe("lint:slop:changed with moved files", () => {
+	it("does not lint a file that was only moved", () => {
+		const dir = emptyRepo();
+		mkdirSync(join(dir, "old"));
+		writeFileSync(join(dir, "old", "a.ts"), "export const a = 1;\n");
+		git(dir, ["add", "."]);
+		git(dir, ["commit", "--quiet", "--no-verify", "-m", "base"]);
+		git(dir, ["mv", "old", "new"]);
+		const result = runLane(dir, "--staged");
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.match(result.stdout, /no changed lintable files/u);
+	});
+});

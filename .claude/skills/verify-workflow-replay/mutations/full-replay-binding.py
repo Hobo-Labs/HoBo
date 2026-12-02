@@ -25,13 +25,13 @@ def check(case):
     name, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-replay-binding-mutant-') as temp:
         scratch = Path(temp) / 'runtime'
-        source = repo / 'packages/runtime'
+        source = repo / 'packages/runtime/core'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)
         (scratch / 'tsconfig.json').unlink()
         runtimes = Path(temp) / 'runtimes'
         runtimes.mkdir()
-        (runtimes / 'runtime-local').symlink_to(repo / 'packages/runtimes/runtime-local', target_is_directory=True)
+        (runtimes / 'runtime-local').symlink_to(repo / 'packages/runtime/local', target_is_directory=True)
         target = scratch / 'src/replay/replayer.ts'
         original = target.read_text()
         if original.count(before) != 1:

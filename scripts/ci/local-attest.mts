@@ -1003,6 +1003,7 @@ export function localContext(state: {
 		// Not known on a developer's machine: no pull request number, no
 		// repository variables, no secrets.
 		if (path === "github.event.pull_request.number") return "";
+		if (path === "runner.environment") return "github-hosted";
 		if (path.startsWith("vars.") || path.startsWith("secrets.")) return "";
 		// A local run is what produces an attestation; it never has one.
 		if (path === "needs.route.result") return "success";
@@ -1547,7 +1548,7 @@ const HOSTED_TOOLCHAIN_DEPENDENCIES = [
 	"scripts/lib/mise-path.sh",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci-gh-actions/deploy/ci-runner",
+	"packages/ci/gh-actions/deploy/ci-runner",
 ] as const;
 const SKIPPED_ACTION_DEPENDENCIES = {
 	"ci-runner-preflight": [
@@ -1558,7 +1559,7 @@ const SKIPPED_ACTION_DEPENDENCIES = {
 		"scripts/ci/data-live-servers.mts",
 		"scripts/ci/runner-job-disk-prune.mts",
 		"scripts/lib/runner-job-disk-prune.mts",
-		"packages/ci-gh-actions/src/isolated-worker/job-memory-config.ts",
+		"packages/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 		".mise/locks/turbo",
 	],
 	"hobo-checkout": [

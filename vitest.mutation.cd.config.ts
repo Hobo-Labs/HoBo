@@ -13,8 +13,8 @@ export default defineConfig({
 		isolate: false,
 		pool: "threads",
 		include: [
-			"packages/cd/test/{placement,fanout,verification,reconcile,agent,freight}/**/*.test.ts",
-			"packages/resolver-components/test/**/*.test.ts",
+			"packages/cd/core/test/{placement,fanout,verification,reconcile,agent,freight}/**/*.test.ts",
+			"packages/cd/resolver-components/test/**/*.test.ts",
 			"examples/cd-conformance-kit/test/**/*.test.ts",
 		],
 		exclude: ["**/node_modules/**", "**/dist/**", "**/*-load.test.ts"],

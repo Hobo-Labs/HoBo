@@ -8,11 +8,11 @@ import tempfile
 
 repo = Path(__file__).resolve().parents[4]
 skill = Path(__file__).resolve().parents[1]
-original = repo / 'packages/broker/src/yard-placement/deploy.ts'
+original = repo / 'packages/economics/broker/src/yard-placement/deploy.ts'
 scratch_parent = Path(tempfile.mkdtemp(prefix='hobo-yard-generation-mutants-'))
 scratch = scratch_parent / 'broker'
-shutil.copytree(repo / 'packages/broker', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
-(scratch / 'node_modules').symlink_to(repo / 'packages/broker/node_modules', target_is_directory=True)
+shutil.copytree(repo / 'packages/economics/broker', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
+(scratch / 'node_modules').symlink_to(repo / 'packages/economics/broker/node_modules', target_is_directory=True)
 (scratch / 'tsconfig.json').unlink()
 target = scratch / 'src/yard-placement/deploy.ts'
 config = skill / 'models/vitest.config.mts'

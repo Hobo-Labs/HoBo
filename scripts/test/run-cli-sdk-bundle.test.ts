@@ -10,6 +10,7 @@ import {
 	rewriteCliSdkOutputs,
 	runCliSdkBundle,
 } from "../ci/run-cli-sdk-bundle.mts";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -47,11 +48,16 @@ it("rewrites CLI imports and records the exact transformed output", async () => 
 it("refuses an unreviewed declaration package license before producing a bundle", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-declaration-license-"));
 	try {
+		await cp(
+			join(root, "pnpm-workspace.yaml"),
+			join(temp, "pnpm-workspace.yaml"),
+		);
 		for (const name of ["cli", "patterns", "backend-routing"]) {
-			await mkdir(join(temp, "packages", name), { recursive: true });
+			const dir = packageDirForName(`@hobo/${name}`, root)!;
+			await mkdir(join(temp, dir), { recursive: true });
 			await cp(
-				join(root, "packages", name, "package.json"),
-				join(temp, "packages", name, "package.json"),
+				join(root, dir, "package.json"),
+				join(temp, dir, "package.json"),
 			);
 		}
 		await mkdir(join(temp, "external/ts-autocode/packages/training"), {
@@ -62,7 +68,7 @@ it("refuses an unreviewed declaration package license before producing a bundle"
 			join(temp, "external/ts-autocode/packages/training/package.json"),
 		);
 		await writeFile(
-			join(temp, "packages/backend-routing/LICENSE"),
+			join(temp, "packages/economics/backend-routing/LICENSE"),
 			"unreviewed license\n",
 		);
 		await assert.rejects(
@@ -76,7 +82,7 @@ it("refuses an unreviewed declaration package license before producing a bundle"
 
 it("removes copied stale output without touching the workspace package", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-dist-reset-"));
-	const source = join(temp, "packages/cli");
+	const source = join(temp, "packages/surfaces/cli");
 	const staging = join(temp, "staging");
 	try {
 		await mkdir(join(source, "dist"), { recursive: true });

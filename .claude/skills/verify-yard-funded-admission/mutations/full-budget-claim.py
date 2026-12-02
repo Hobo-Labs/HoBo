@@ -36,7 +36,7 @@ cases=[
  ('uncertain-known-claim',lambda s:replace(s,'!budgetExecutionClaimed && reservation.executionDigest === ""','reservation.executionDigest === ""'),'yard-event-store-folds.test.ts'),
 ]
 def run(name,mutate,expected):
- parent=Path(tempfile.mkdtemp(prefix=name+'-',dir=out));src=repo/'packages/broker';scratch=parent/'broker'
+ parent=Path(tempfile.mkdtemp(prefix=name+'-',dir=out));src=repo/'packages/economics/broker';scratch=parent/'broker'
  try:
   shutil.copytree(src,scratch,ignore=shutil.ignore_patterns('node_modules','dist','.turbo','coverage'))
   (scratch/'node_modules').symlink_to(src/'node_modules',target_is_directory=True)

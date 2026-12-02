@@ -480,12 +480,20 @@ test("architecture guard ignores docs-only draft package edits", async () => {
 test("implementationPackageRoots maps production package paths", () => {
 	assert.deepEqual(
 		implementationPackageRoots([
-			"packages/core/src/index.ts",
-			"packages/runtimes/runtime-local/src/index.ts",
+			"packages/foundation/core/src/index.ts",
+			"packages/runtime/local/src/index.ts",
+			"packages/packs/README.md",
+			"apps/hobo/src/index.ts",
+			"tools/fuzz/src/index.ts",
 			"examples/hello-bindle/src/main.ts",
 			"docs/design/index.md",
 		]),
-		["packages/core", "packages/runtimes/runtime-local"],
+		[
+			"packages/foundation/core",
+			"packages/runtime/local",
+			"apps/hobo",
+			"tools/fuzz",
+		],
 	);
 });
 
@@ -503,18 +511,18 @@ test("architecture guard rejects production packages with misplaced data models 
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"packages/demo/src/demo.ts",
+			"packages/family/demo/src/demo.ts",
 			"export const demo = true;\n",
 		);
 		await write(
 			root,
-			"packages/demo/proto/demo.proto",
+			"packages/family/demo/proto/demo.proto",
 			'syntax = "proto3";\nmessage Demo {}\n',
 		);
-		await write(root, "packages/demo/proto/demo.cue", "Demo: {}\n");
+		await write(root, "packages/family/demo/proto/demo.cue", "Demo: {}\n");
 		await write(
 			root,
-			"packages/demo/pacts/demo.pact.json",
+			"packages/family/demo/pacts/demo.pact.json",
 			JSON.stringify({
 				consumer: { name: "demo-consumer" },
 				provider: { name: "demo-provider" },
@@ -524,7 +532,7 @@ test("architecture guard rejects production packages with misplaced data models 
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["packages/demo/src/demo.ts"],
+			files: ["packages/family/demo/src/demo.ts"],
 		});
 
 		const codes = result.problems.map((problem) => problem.code);
@@ -538,18 +546,22 @@ test("architecture guard accepts compliant production packages", async () => {
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"packages/demo/src/demo.ts",
+			"packages/family/demo/src/demo.ts",
 			"export const demo = true;\n",
 		);
 		await write(
 			root,
-			"packages/demo/data-models/demo.proto",
+			"packages/family/demo/data-models/demo.proto",
 			'syntax = "proto3";\nmessage Demo {}\n',
 		);
-		await write(root, "packages/demo/data-models/demo.cue", "Demo: {}\n");
 		await write(
 			root,
-			"packages/demo/contracts/pacts/demo-boundary.pact.json",
+			"packages/family/demo/data-models/demo.cue",
+			"Demo: {}\n",
+		);
+		await write(
+			root,
+			"packages/family/demo/contracts/pacts/demo-boundary.pact.json",
 			JSON.stringify({
 				consumer: { name: "c" },
 				provider: { name: "p" },
@@ -558,13 +570,13 @@ test("architecture guard accepts compliant production packages", async () => {
 		);
 		await write(
 			root,
-			"packages/demo/src/demo-store.ts",
+			"packages/family/demo/src/demo-store.ts",
 			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["packages/demo/src/demo.ts"],
+			files: ["packages/family/demo/src/demo.ts"],
 		});
 
 		assert.deepEqual(result.problems, []);
@@ -622,7 +634,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 			root,
 			files: [
 				"src/draft/technical-proofs/demo-contract/package-lock.json",
-				"packages/core/yarn.lock",
+				"packages/foundation/core/yarn.lock",
 				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
 				"pnpm-lock.yaml",
 			],
@@ -634,7 +646,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 				.map((problem) => problem.packageRoot),
 			[
 				"src/draft/technical-proofs/demo-contract/package-lock.json",
-				"packages/core/yarn.lock",
+				"packages/foundation/core/yarn.lock",
 				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
 			],
 		);

@@ -23,7 +23,7 @@ export default defineConfig({
       fileURLToPath(new URL("./test/setup/hobo-test-homes.ts", import.meta.url)),
       fileURLToPath(
         new URL(
-          "./packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts",
+          "./packages/runtime/wasm/test/wasmtime-global-setup.ts",
           import.meta.url,
         ),
       ),

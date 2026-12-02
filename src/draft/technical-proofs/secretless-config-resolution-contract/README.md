@@ -7,7 +7,7 @@ secretless-first ladder from [ADR-0027](../../../../docs/design/adr/02-identity-
 
 > **Promotion note (S1-19 / HOBO-609):** local-Camp resolution + redaction-at-capture draft POC at
 > `src/draft/technical-proofs/s1-19-ctx-config-local-resolution/`. Production target:
-> `packages/runtime/src/config/` and `packages/runtimes/runtime-local/src/secrets-dev.ts`.
+> `packages/runtime/core/src/config/` and `packages/runtime/local/src/secrets-dev.ts`.
 
 ## Contract surface
 

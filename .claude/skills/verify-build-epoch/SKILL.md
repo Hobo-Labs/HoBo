@@ -13,9 +13,9 @@ description: Verify build timestamp validation and normalization across componen
 
 ## Covered code and checks
 
-- `packages/componentize/src/source-date-epoch.ts` parses and normalizes the timestamp; `src/componentize.ts` and `src/real-componentize.ts` call it before building. `src/index.ts` exports the shared normalizer.
-- `packages/cli/src/build/container-build.ts` uses that normalizer for both Docker and BuildKit.
-- `packages/componentize/test/source-date-epoch.test.ts` exercises invalid inputs, both component paths, and 600 deterministically generated numeric and ISO cases. `packages/cli/test/container-build.test.ts` checks rejection before a fake executable runs and checks the seconds passed to both fake container builders.
+- `packages/wasm/componentize/src/source-date-epoch.ts` parses and normalizes the timestamp; `src/componentize.ts` and `src/real-componentize.ts` call it before building. `src/index.ts` exports the shared normalizer.
+- `packages/surfaces/cli/src/build/container-build.ts` uses that normalizer for both Docker and BuildKit.
+- `packages/wasm/componentize/test/source-date-epoch.test.ts` exercises invalid inputs, both component paths, and 600 deterministically generated numeric and ISO cases. `packages/surfaces/cli/test/container-build.test.ts` checks rejection before a fake executable runs and checks the seconds passed to both fake container builders.
 
 From the repository root with dependencies installed, run:
 

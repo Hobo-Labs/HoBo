@@ -21,6 +21,7 @@ export type Repo = Readonly<{
 	files: ReadonlySet<string>;
 	read: (path: string) => string | undefined;
 	workspaces: readonly Workspace[];
+	laneGlobs?: readonly string[];
 }>;
 
 export type TestPlan =
@@ -118,7 +119,7 @@ export function planUnitLoadSeconds(
 }
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
-	"packages/hobo",
+	"apps/hobo",
 ]);
 
 export const VITEST_SHARD_TARGET_SECONDS = 45;
@@ -560,7 +561,8 @@ const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
 const RESOLVE_CALL = /\bresolve\(\s*["']([^"'\n]+)["']\s*\)/g;
-const PATH_LITERAL = /["'`]((?:\.\.?\/|packages\/|examples\/)[^"'`\n$]*)["'`]/g;
+const PATH_LITERAL =
+	/["'`]((?:\.\.?\/|packages\/|apps\/|tools\/|examples\/)[^"'`\n$]*)["'`]/g;
 const BARE_DIR = /^\.\.?\/$/;
 const TSCONFIG = /(?:[\w.-]+\/)*tsconfig(?:\.[\w-]+)?\.json\b/g;
 const EXTENDS = /"extends"\s*:\s*(\[[^\]]*\]|"[^"\n]*")/;
@@ -961,7 +963,7 @@ export function planDependentTests(
 	const lanes = affectedLanes(
 		changed,
 		(path) => repo.files.has(path),
-		undefined,
+		repo.laneGlobs,
 		readRootFile,
 	);
 	if (lanes.mode === "all" && (outside.length > 0 || changed.length === 0))

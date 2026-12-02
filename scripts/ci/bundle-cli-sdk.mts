@@ -10,6 +10,7 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { build } from "esbuild";
 import ts from "typescript";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 
 type Manifest = {
 	name: string;
@@ -76,9 +77,9 @@ const expectedExternal = new Set([
 	"zod",
 ]);
 const expectedComputedImports = [
-	"packages/cli/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
-	"packages/cli/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
-	"packages/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
+	"packages/surfaces/cli/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
+	"packages/surfaces/cli/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
+	"packages/wasm/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
 ];
 const licenseHash =
 	"0aab615b233f9f7dfdaa6b1202c1eb5e76246eb7af091dd2bce6530a2a8b2b74";
@@ -104,7 +105,9 @@ export function prepareCliSdkManifest(
 		throw new Error("CLI SDK bundle has an unsupported export map");
 	if (!sameEntries(manifest.dependencies ?? {}, expectedDependencies))
 		throw new Error("CLI SDK bundle has unexpected direct dependencies");
-	const patterns = readManifest(join(root, "packages/patterns/package.json"));
+	const patterns = readManifest(
+		join(root, "packages/bindles/patterns/package.json"),
+	);
 	const training = readManifest(
 		join(root, "external/ts-autocode/packages/training/package.json"),
 	);
@@ -169,6 +172,13 @@ export async function bundleCliSdk(
 	root: string,
 ): Promise<void> {
 	root = resolve(root);
+	const workspaceDirs = packageDirsByName(root);
+	const workspacePackageDir = (name: string): string => {
+		const dir = workspaceDirs.get(name);
+		if (dir === undefined)
+			throw new Error(`CLI bundle has no workspace package: ${name}`);
+		return join(root, dir);
+	};
 	const trainingRoot = join(root, "external/ts-autocode/packages/training");
 	const training = readManifest(join(trainingRoot, "package.json"));
 	const trainingIndex = ts.createSourceFile(
@@ -195,7 +205,10 @@ export async function bundleCliSdk(
 		throw new Error("CLI training source contract changed");
 	const trainingImporter = ts.createSourceFile(
 		"trainables.js",
-		readFileSync(join(root, "packages/cli/dist/codegen/trainables.js"), "utf8"),
+		readFileSync(
+			join(root, "packages/surfaces/cli/dist/codegen/trainables.js"),
+			"utf8",
+		),
 		ts.ScriptTarget.Latest,
 		true,
 		ts.ScriptKind.JS,
@@ -231,8 +244,8 @@ export async function bundleCliSdk(
 	const result = await build({
 		absWorkingDir: root,
 		entryPoints: [
-			join(root, "packages/cli/dist/index.js"),
-			join(root, "packages/cli/dist/argv.js"),
+			join(root, "packages/surfaces/cli/dist/index.js"),
+			join(root, "packages/surfaces/cli/dist/argv.js"),
 		],
 		outdir: join(staging, "dist"),
 		bundle: true,
@@ -250,7 +263,7 @@ export async function bundleCliSdk(
 							return { path: args.path, external: true };
 						if (
 							args.path === "typescript" &&
-							args.importer.startsWith(join(root, "packages/patterns/"))
+							args.importer.startsWith(join(root, "packages/bindles/patterns/"))
 						) {
 							patternsTypeScriptImports++;
 							return { path: "typescript-patterns", external: true };
@@ -265,7 +278,10 @@ export async function bundleCliSdk(
 							if (
 								args.path !== name ||
 								args.importer !==
-									join(root, "packages/cli/dist/codegen/trainables.js") ||
+									join(
+										root,
+										"packages/surfaces/cli/dist/codegen/trainables.js",
+									) ||
 								args.kind !== "dynamic-import"
 							)
 								throw new Error(
@@ -280,7 +296,7 @@ export async function bundleCliSdk(
 									`CLI bundle has unsupported workspace import: ${args.path}`,
 								);
 							const packageDir = name.startsWith("@hobo/")
-								? join(root, "packages", name.slice(6))
+								? workspacePackageDir(name)
 								: join(root, "external/ts-autocode/packages/grounding");
 							const pkg = readManifest(join(packageDir, "package.json"));
 							const entry =
@@ -325,7 +341,7 @@ export async function bundleCliSdk(
 		if (!inputs.has(pkg.name) || pkg.license !== "MIT")
 			throw new Error(`CLI bundle has unreviewed package: ${pkg.name}`);
 		const expectedPackageRoot = pkg.name.startsWith("@hobo/")
-			? join(root, "packages", pkg.name.slice(6))
+			? workspacePackageDir(pkg.name)
 			: join(
 					root,
 					"external/ts-autocode/packages",
@@ -375,7 +391,7 @@ export async function bundleCliSdk(
 		visit(ast);
 		if (
 			portable(relative(root, file)) ===
-			"packages/componentize/dist/real-componentize.js"
+			"packages/wasm/componentize/dist/real-componentize.js"
 		) {
 			const specifiers: string[] = [];
 			const findSpecifier = (node: ts.Node) => {
@@ -400,9 +416,9 @@ export async function bundleCliSdk(
 		}
 	}
 	const expectedMetaUrls = [
-		"packages/patterns/dist/catalog.js:import.meta.url",
-		"packages/patterns/dist/catalog.js:import.meta.url",
-		"packages/patterns/dist/vocabulary.js:import.meta.url",
+		"packages/bindles/patterns/dist/catalog.js:import.meta.url",
+		"packages/bindles/patterns/dist/catalog.js:import.meta.url",
+		"packages/bindles/patterns/dist/vocabulary.js:import.meta.url",
 	];
 	if (
 		packages.size !== inputs.size ||
@@ -412,7 +428,7 @@ export async function bundleCliSdk(
 	)
 		throw new Error("CLI bundle source contract changed");
 	for (const name of ["patterns", "atoms", "vocabulary"])
-		cpSync(join(root, "packages/patterns", name), join(staging, name), {
+		cpSync(join(root, "packages/bindles/patterns", name), join(staging, name), {
 			recursive: true,
 		});
 	for (const template of ["agent", "api", "fullstack", "todo"]) {

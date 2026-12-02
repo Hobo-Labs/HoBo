@@ -168,7 +168,7 @@ describe("the release workflow's fleet service images", () => {
 
 	it("stages the authority's package for the authority and the witness, and nothing for the relay", () => {
 		const pkg: { name: string; bin: Record<string, string> } = JSON.parse(
-			read("packages/fleet-authority/package.json"),
+			read("packages/fleet/authority/package.json"),
 		);
 		for (const id of ["hobo-fleet-authority", "hobo-fleet-witness"] as const) {
 			const stage = SERVICE_IMAGES[id].stage;

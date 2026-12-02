@@ -4,9 +4,9 @@ Independent S1-09 draft POC promoting [HOBO-24](https://linear.app/quickdeploy-a
 
 Production promotion target (S1-03 merged; pending S1-05 EventStore on `main`):
 
-- `packages/core/src/failure/` — taxonomy, deadline, typed errors, parsers
-- `packages/runtimes/runtime-local/src/membrane/` — deadline propagation, backpressure, reconciliation
-- `packages/conformance/src/membrane/` — adversarial membrane-failure lane
+- `packages/foundation/core/src/failure/` — taxonomy, deadline, typed errors, parsers
+- `packages/runtime/local/src/membrane/` — deadline propagation, backpressure, reconciliation
+- `packages/testing/conformance/src/membrane/` — adversarial membrane-failure lane
 
 ## Proves
 

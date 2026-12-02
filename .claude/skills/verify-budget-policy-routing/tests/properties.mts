@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const root =
 	process.env.BUDGET_ROUTER_VERIFY_PACKAGE_ROOT ??
-	path.resolve("packages/dispatcher");
+	path.resolve("packages/economics/dispatcher");
 const config = fileURLToPath(
 	new URL("../models/vitest.config.mts", import.meta.url),
 );

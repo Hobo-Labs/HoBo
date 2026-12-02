@@ -23,7 +23,7 @@ cases = [
 def check(case):
     name, filename, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-testing-lifecycle-mutant-') as temp:
-        source = repo / 'packages/testing'
+        source = repo / 'packages/testing/core'
         scratch = Path(temp) / 'testing'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

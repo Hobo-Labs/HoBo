@@ -8,15 +8,15 @@ export const DEPS_LAYER_BUCKET_SCRIPT_PATH =
 /** Staged for mount verify (`node scripts/ci/deps-layer.mts link`); not hashed into the deps key. */
 export const DEPS_LAYER_SCRIPT_PATH = "scripts/ci/deps-layer.mts";
 export const DEPS_LAYOUT_RECIPE_PATHS = [
-	"packages/ci-gh-actions/deploy/ci-runner/deps/Dockerfile",
-	"packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh",
+	"packages/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
+	"packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 	DEPS_LAYER_BUCKET_SCRIPT_PATH,
 ] as const;
 /** Bump version when a recipe edit changes image contents or paths (payload paths, install flags, rebuilt packages, or bucket assignment); otherwise update only recipeSha256. */
 export const DEPS_LAYOUT = {
-	version: 2,
+	version: 4,
 	recipeSha256:
-		"7bc3d68a5961d4323269d30764b7f5b4fdd5c411f59800c8a47f664792bce497",
+		"8f68af81e67fa9de8d304666be899a0db040c0a2f7ed561c5db37ce6ac861780",
 } as const;
 
 export type DepsKeyInputs = Readonly<{

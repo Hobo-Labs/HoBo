@@ -17,44 +17,38 @@ const schema = files.some((file) => /\.(proto|cue|wit)$/.test(file));
 const generator = files.some(
 	(file) =>
 		/(^|\/)buf(\.gen)?\.yaml$/.test(file) ||
-		/^packages\/ci-vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
+		/^packages\/ci\/vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
 			file,
 		) ||
-		/^packages\/ci-vercel\/offers\/[^/]+\.provider\.yaml$/.test(file) ||
+		/^packages\/ci\/vercel\/offers\/[^/]+\.provider\.yaml$/.test(file) ||
 		/^src\/draft\/technical-proofs\/s0-04-protobuf-cue-codegen\/packages\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(
 			file,
 		) ||
-		/^packages\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(
-			file,
-		) ||
-		/^packages\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
+		/^tools\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(file) ||
+		/^packages\/wasm\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
 			file,
 		),
 );
 if (schema || generator) process.exit(0);
 
-const relayAsset = "packages/ci-vercel/src/_generated-assets/relay-assets.ts";
+const relayAsset = "packages/ci/vercel/src/_generated-assets/relay-assets.ts";
 const relayInput = files.some(
 	(file) =>
-		file === "packages/ci-gh-actions/templates/hobo-ci-host.yml" ||
-		file === "packages/ci-gh-actions/src/bootstrap.ts",
+		file === "packages/ci/gh-actions/templates/hobo-ci-host.yml" ||
+		file === "packages/ci/gh-actions/src/bootstrap.ts",
 );
 if (relayInput && generated.every((file) => file === relayAsset))
 	process.exit(0);
 
 const protobufOutputs = generated.every((file) =>
-	/^packages\/[^/]+\/src\/_generated\//.test(file),
+	/^(?:packages\/[^/]+\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
+		file,
+	),
 );
 if (protobufOutputs) {
 	const check = spawnSync(
 		process.execPath,
-		[
-			"--import",
-			"tsx",
-			"packages/schema-tools/src/cli.ts",
-			"--check",
-			"--json",
-		],
+		["--import", "tsx", "tools/schema-tools/src/cli.ts", "--check", "--json"],
 		{ encoding: "utf8" },
 	);
 	let status = "";
@@ -80,7 +74,7 @@ const checkedGenerators = [
 		name: "Relay assets",
 	},
 	{
-		output: "packages/ci-vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
+		output: "packages/ci/vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
 		script: "scripts/generate-proxy-bundle.mts",
 		name: "Sandbox proxy bundle",
 	},
@@ -90,7 +84,7 @@ for (const { output, script, name } of checkedGenerators) {
 	const check = spawnSync(
 		process.execPath,
 		["--import", "tsx", script, "--check"],
-		{ cwd: "packages/ci-vercel", encoding: "utf8" },
+		{ cwd: "packages/ci/vercel", encoding: "utf8" },
 	);
 	if (check.status === 0) {
 		console.error(

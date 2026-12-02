@@ -33,13 +33,13 @@ describe("checkDomainBoundaries", () => {
 		assert.deepEqual(report.violations, []);
 		assert.ok(
 			report.checkedFiles.some((file) =>
-				file.startsWith("packages/ci/src/host/"),
+				file.startsWith("packages/ci/core/src/host/"),
 			),
 		);
-		assert.ok(report.checkedModels.includes("packages/ci"));
-		assert.ok(report.checkedModels.includes("packages/cd"));
-		assert.ok(report.checkedModels.includes("packages/broker"));
-		assert.ok(report.checkedModels.includes("packages/stations"));
+		assert.ok(report.checkedModels.includes("packages/ci/core"));
+		assert.ok(report.checkedModels.includes("packages/cd/core"));
+		assert.ok(report.checkedModels.includes("packages/economics/broker"));
+		assert.ok(report.checkedModels.includes("packages/cloud/stations"));
 	});
 
 	it("fails closed when a domain module imports raw I/O packages", () => {

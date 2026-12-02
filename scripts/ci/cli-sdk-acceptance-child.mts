@@ -51,17 +51,19 @@ const argv: ArgvApi = await import(["@hobo-labs", "cli", "argv"].join("/"));
 const workspace = process.argv[2];
 if (!workspace) throw new Error("Workspace path is required");
 const baseline: CliApi = await import(
-	pathToFileURL(join(workspace, "packages/cli/dist/index.js")).href
+	pathToFileURL(join(workspace, "packages/surfaces/cli/dist/index.js")).href
 );
 const baselineArgv: ArgvApi = await import(
-	pathToFileURL(join(workspace, "packages/cli/dist/argv.js")).href
+	pathToFileURL(join(workspace, "packages/surfaces/cli/dist/argv.js")).href
 );
 const {
 	writeFixtureProject,
 }: {
 	writeFixtureProject(root: string): Promise<void>;
 } = await import(
-	pathToFileURL(join(workspace, "packages/cli/dist/codegen/fixture.js")).href
+	pathToFileURL(
+		join(workspace, "packages/surfaces/cli/dist/codegen/fixture.js"),
+	).href
 );
 
 assert.deepEqual(Object.keys(cli).sort(), Object.keys(baseline).sort());

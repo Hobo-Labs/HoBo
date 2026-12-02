@@ -13,8 +13,8 @@ description: Verify detached lifecycle and event diagnostic snapshots in the loc
 
 ## Covered code and checks
 
-- `packages/runtimes/runtime-local/src/component-host.ts` copies lifecycle records on read, captures each mirror event before passing the original to the sink, and copies the mirror array and its records on read. `packages/core/src/ports/component-host.ts` defines event fields, which are primitive strings today.
-- `packages/runtimes/runtime-local/test/component-host-diagnostics.test.ts` exercises edits during and after sink callbacks, lifecycle records before and after teardown, and edits to returned event records and arrays. A deterministic generator with seed `0x45312a7b` runs 60 sequences of 24 edit or teardown actions against the real host.
+- `packages/runtime/local/src/component-host.ts` copies lifecycle records on read, captures each mirror event before passing the original to the sink, and copies the mirror array and its records on read. `packages/foundation/core/src/ports/component-host.ts` defines event fields, which are primitive strings today.
+- `packages/runtime/local/test/component-host-diagnostics.test.ts` exercises edits during and after sink callbacks, lifecycle records before and after teardown, and edits to returned event records and arrays. A deterministic generator with seed `0x45312a7b` runs 60 sequences of 24 edit or teardown actions against the real host.
 - The related [component-load skill](../verify-component-load-lifecycle/SKILL.md) checks exclusive, identity-bound loads. The [host failure skill](../verify-component-host-failure/SKILL.md) checks sink uncertainty and active-call teardown fencing.
 
 From the repository root with dependencies installed, run:

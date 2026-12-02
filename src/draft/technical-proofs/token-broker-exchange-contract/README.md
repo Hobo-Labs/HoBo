@@ -8,7 +8,7 @@ into an executable contract package. Exchanges an attested JWT-SVID for a short-
 resource-scoped provider token via OIDC federation using signed Capability Manifest `auth.json`,
 with grace-window-only renewal and full `token.Granted` / `token.Used` / `token.Revoked` events.
 
-Production promotion target: `packages/identity/src/broker/` (blocked on S3-02 / HOBO-628).
+Production promotion target: `packages/identity/core/src/broker/` (blocked on S3-02 / HOBO-628).
 
 ## Contract Surface
 
@@ -47,7 +47,7 @@ pnpm --prefix src/draft/technical-proofs/token-broker-exchange-contract test
 
 ## Scope (out)
 
-- Real `packages/identity` service wiring (S3-02).
+- Real `packages/identity/core` service wiring (S3-02).
 - Live Cloudflare deploy (tracked at production slice; mocked STS here).
 - S2-07 Executor integration (separate slice).
 - Registry ingest (S3-04).

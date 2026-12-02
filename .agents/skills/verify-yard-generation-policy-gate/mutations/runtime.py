@@ -7,8 +7,8 @@ import tempfile
 repo = Path(os.environ.get('BROKER_GENERATION_POLICY_VERIFY_REPO', Path(__file__).resolve().parents[4]))
 base = Path(tempfile.mkdtemp(prefix='hobo-generation-policy-mutants-'))
 scratch = base / 'broker'
-shutil.copytree(repo / 'packages/broker', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
-(scratch / 'node_modules').symlink_to(repo / 'packages/broker/node_modules', target_is_directory=True)
+shutil.copytree(repo / 'packages/economics/broker', scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
+(scratch / 'node_modules').symlink_to(repo / 'packages/economics/broker/node_modules', target_is_directory=True)
 (scratch / 'tsconfig.json').unlink()
 config = Path(__file__).resolve().parents[1] / 'models/vitest.config.mts'
 source = scratch / 'src/yard-placement/generation.ts'

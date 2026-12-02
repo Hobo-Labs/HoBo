@@ -4,24 +4,24 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      - "packages/pricing/**"
-      - "packages/broker/**"
-      - "packages/cloud/**"
-      - "packages/core/**"
-      - "packages/runtime/**"
-      - "packages/runtimes/runtime-rivet/**"
-      - "packages/conformance/**"
-      - "packages/wit/**"
-      - "packages/iac/iac-alchemy/**"
+      - "packages/economics/pricing/**"
+      - "packages/economics/broker/**"
+      - "packages/cloud/core/**"
+      - "packages/foundation/core/**"
+      - "packages/runtime/core/**"
+      - "packages/runtime/rivet/**"
+      - "packages/testing/conformance/**"
+      - "packages/wasm/wit/**"
+      - "packages/iac/alchemy/**"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
-      - "packages/extension-alchemy-rivet/**"
-      - "packages/provider-manifest/**"
-      - "packages/broker/test/pricing-authorization.test.ts"
-      - "packages/events/src/pricing-event-contracts.ts"
-      - "packages/events/test/pricing-upcaster-gate.test.ts"
-      - "packages/events/corpus/golden-replay-baseline.json"
-      - "packages/dispatcher/**"
+      - "packages/iac/alchemy-rivet/**"
+      - "packages/manifest/provider/**"
+      - "packages/economics/broker/test/pricing-authorization.test.ts"
+      - "packages/data/events/src/pricing-event-contracts.ts"
+      - "packages/data/events/test/pricing-upcaster-gate.test.ts"
+      - "packages/data/events/corpus/golden-replay-baseline.json"
+      - "packages/economics/dispatcher/**"
       - "scripts/check-iac-models.ts"
       - "scripts/check-durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
@@ -32,24 +32,24 @@ on:
   push:
     branches: [main]
     paths:
-      - "packages/pricing/**"
-      - "packages/broker/**"
-      - "packages/cloud/**"
-      - "packages/core/**"
-      - "packages/runtime/**"
-      - "packages/runtimes/runtime-rivet/**"
-      - "packages/conformance/**"
-      - "packages/wit/**"
-      - "packages/iac/iac-alchemy/**"
+      - "packages/economics/pricing/**"
+      - "packages/economics/broker/**"
+      - "packages/cloud/core/**"
+      - "packages/foundation/core/**"
+      - "packages/runtime/core/**"
+      - "packages/runtime/rivet/**"
+      - "packages/testing/conformance/**"
+      - "packages/wasm/wit/**"
+      - "packages/iac/alchemy/**"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
-      - "packages/extension-alchemy-rivet/**"
-      - "packages/provider-manifest/**"
-      - "packages/broker/test/pricing-authorization.test.ts"
-      - "packages/events/src/pricing-event-contracts.ts"
-      - "packages/events/test/pricing-upcaster-gate.test.ts"
-      - "packages/events/corpus/golden-replay-baseline.json"
-      - "packages/dispatcher/**"
+      - "packages/iac/alchemy-rivet/**"
+      - "packages/manifest/provider/**"
+      - "packages/economics/broker/test/pricing-authorization.test.ts"
+      - "packages/data/events/src/pricing-event-contracts.ts"
+      - "packages/data/events/test/pricing-upcaster-gate.test.ts"
+      - "packages/data/events/corpus/golden-replay-baseline.json"
+      - "packages/economics/dispatcher/**"
       - "scripts/check-iac-models.ts"
       - "scripts/check-durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
@@ -112,7 +112,7 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             scripts/ci/route-runner.mts
-            packages/ci/src/fleet-overflow.ts
+            packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
             .hobo/ci.json
       - id: route
@@ -248,34 +248,34 @@ jobs:
           JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
         run: |
           node --experimental-strip-types scripts/check-iac-models.ts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-aws-vite.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-aws-static-schedule.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-vite.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types scripts/check-durable-topic-model.ts
-          node --experimental-strip-types packages/runtime/model/check-topic-policy.mts
-          node --experimental-strip-types packages/runtime/model/check-topic-provisioning.mts
-          node --experimental-strip-types packages/runtime/model/check-topic-journal.mts
-          node --experimental-strip-types packages/extension-alchemy-rivet/model/check-bindle-topic-mapping.mts
-          node --experimental-strip-types packages/core/model/check-messaging-settlement.mts
-          node --experimental-strip-types packages/core/model/check-notification-submission.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-aws-crypto.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-aws-source-revalidation.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-aws-graph-capture.mts
-          node --experimental-strip-types packages/core/model/check-durable-queue.mts
-          node --experimental-strip-types packages/core/model/check-atomic-queue-cas.mts
-          node --experimental-strip-types packages/core/model/check-queue-compaction.mts
-          node --experimental-strip-types packages/core/model/check-queue-reclamation.mts
-          node --experimental-strip-types packages/core/model/check-queue-redrive.mts
-          node --experimental-strip-types packages/core/model/check-queue-inspection.mts
-          node --experimental-strip-types packages/core/model/check-queue-export.mts
-          node --experimental-strip-types packages/core/model/check-queue-pagination.mts
-          node --experimental-strip-types packages/core/model/check-queue-snapshot-time.mts
-          node --experimental-strip-types packages/core/model/check-messaging-exhaustion.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-rivet-queue.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-rivet-kv.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-rivet-http-kv.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-rivet-http-queue.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-rivet-namespace.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-cloudflare-grants.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-http-ui-mapping.mts
-          node --experimental-strip-types packages/iac/iac-alchemy/model/check-cloudflare-secret.mts
-          node --experimental-strip-types packages/extension-alchemy-rivet/model/check-http-topic-bus.mts
+          node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
+          node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
+          node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
+          node --experimental-strip-types packages/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
+          node --experimental-strip-types packages/foundation/core/model/check-messaging-settlement.mts
+          node --experimental-strip-types packages/foundation/core/model/check-notification-submission.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-crypto.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-source-revalidation.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-graph-capture.mts
+          node --experimental-strip-types packages/foundation/core/model/check-durable-queue.mts
+          node --experimental-strip-types packages/foundation/core/model/check-atomic-queue-cas.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-compaction.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-reclamation.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-redrive.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-inspection.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-export.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-pagination.mts
+          node --experimental-strip-types packages/foundation/core/model/check-queue-snapshot-time.mts
+          node --experimental-strip-types packages/foundation/core/model/check-messaging-exhaustion.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-rivet-queue.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-rivet-kv.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-rivet-http-kv.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-rivet-http-queue.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-rivet-namespace.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-cloudflare-grants.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-http-ui-mapping.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-cloudflare-secret.mts
+          node --experimental-strip-types packages/iac/alchemy-rivet/model/check-http-topic-bus.mts

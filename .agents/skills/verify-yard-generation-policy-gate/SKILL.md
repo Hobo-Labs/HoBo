@@ -11,9 +11,9 @@ description: Verify that unsupported generation effects, unavailable evidence an
 
 ## Covered code
 
-- `packages/broker/src/yard-placement/generation.ts` implements the policy-effect, approval, attestation and property-lock checks in `planYardGeneration`; `deploy.ts` calls that planner before funded authorization and generation.
-- `packages/broker/src/rejections.ts` catalogs the deployment rejection.
-- `packages/broker/test/yard-generation-approval.test.ts` checks approval required, explicit false, malformed settings, unsupported effects and 40 generated approval settings (seed 614594). `yard-event-store-folds.test.ts` uses a real SQLite budget authority and generation connector to check old quoted requests under approval-required, invalid-effect and dedicated-Yard policies. The check asserts zero authorization calls, zero reserved budget and zero provider calls. `yard-generation-attestation.test.ts` covers required and malformed attestation, invalid and nonempty property locks, and 40 generated nonempty lists (seed 614595); funded tests check both new refusals before authorization, a hold or a provider call. Residency, Camp and parser suites run alongside those tests.
+- `packages/economics/broker/src/yard-placement/generation.ts` implements the policy-effect, approval, attestation and property-lock checks in `planYardGeneration`; `deploy.ts` calls that planner before funded authorization and generation.
+- `packages/economics/broker/src/rejections.ts` catalogs the deployment rejection.
+- `packages/economics/broker/test/yard-generation-approval.test.ts` checks approval required, explicit false, malformed settings, unsupported effects and 40 generated approval settings (seed 614594). `yard-event-store-folds.test.ts` uses a real SQLite budget authority and generation connector to check old quoted requests under approval-required, invalid-effect and dedicated-Yard policies. The check asserts zero authorization calls, zero reserved budget and zero provider calls. `yard-generation-attestation.test.ts` covers required and malformed attestation, invalid and nonempty property locks, and 40 generated nonempty lists (seed 614595); funded tests check both new refusals before authorization, a hold or a provider call. Residency, Camp and parser suites run alongside those tests.
 
 ## Run
 
@@ -29,7 +29,7 @@ The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an install
 
 The model abstracts other policy, quote and budget checks as successful and does not prove TypeScript refinement, remote provider behavior, persistence, liveness, concurrency or crash recovery. It does not implement approval, dedicated-Yard, attestation or property-lock evidence: those generation paths are refused. `maxConcurrentGenerations` and `maxYardsPerTenant` are not enforced by the planner. The direct planner assumes its caller established no matching Yard. Direct use of the generation saga does not itself receive or verify a policy; the checked deployment path supplies policy and authority fences. These gaps need separate work. The `verify-yard-generation-authority` and `verify-yard-camp-constraints` skills check separate bounded slices.
 
-For broken-code checks, copy `packages/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_GENERATION_POLICY_VERIFY_PACKAGE_ROOT`, and separately change the effect, approval, attestation and locked-property guards in the copied `generation.ts` to `if (false)`. Each of the four full skill runs must fail real-code assertions. Restore the source and rerun the unmodified skill.
+For broken-code checks, copy `packages/economics/broker` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `BROKER_GENERATION_POLICY_VERIFY_PACKAGE_ROOT`, and separately change the effect, approval, attestation and locked-property guards in the copied `generation.ts` to `if (false)`. Each of the four full skill runs must fail real-code assertions. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

@@ -12,7 +12,9 @@ const readJson = async (path: string) =>
 it("rejects changed CLI dependencies and training contracts", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-guard-"));
 	try {
-		const manifest = await readJson(join(root, "packages/cli/package.json"));
+		const manifest = await readJson(
+			join(root, "packages/surfaces/cli/package.json"),
+		);
 		const prepared = prepareCliSdkManifest(manifest, root);
 		assert.equal(prepared.dependencies?.["@hobo/core"], "workspace:*");
 		assert.equal(
@@ -45,7 +47,9 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 				),
 			/unsupported export map/,
 		);
-		await mkdir(join(temp, "packages/cli/dist/codegen"), { recursive: true });
+		await mkdir(join(temp, "packages/surfaces/cli/dist/codegen"), {
+			recursive: true,
+		});
 		await mkdir(join(temp, "external/ts-autocode/packages/training/dist"), {
 			recursive: true,
 		});
@@ -67,7 +71,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 			'export { discoverInSource } from "./source.js";\n',
 		);
 		await writeFile(
-			join(temp, "packages/cli/dist/codegen/trainables.js"),
+			join(temp, "packages/surfaces/cli/dist/codegen/trainables.js"),
 			'export async function scan() { return (await import("ts-autocode-training")).other; }\n',
 		);
 		await assert.rejects(

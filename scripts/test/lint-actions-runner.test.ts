@@ -133,7 +133,7 @@ describe("Actions runner policy", () => {
 	});
 	it("allows the deps-image fallback only for PR validation without promotion", () => {
 		const deps =
-			"bash packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+			"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 		const job = (
 			name: string,
 			runner: string,
@@ -416,7 +416,7 @@ describe("Actions runner policy", () => {
 		const lintTemplate = (text: string) => {
 			const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
 			try {
-				const dir = join(root, "packages", "ci-gh-actions", "templates");
+				const dir = join(root, "packages", "ci", "gh-actions", "templates");
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(join(dir, "fixture.yml"), text);
 				return spawnSync(
@@ -1000,9 +1000,11 @@ describe("Actions runner policy", () => {
 			"utf8",
 		);
 		assert.equal(action.includes("timeout-minutes:"), false);
-		const command =
-			"timeout 480 node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts";
-		const commandAt = action.indexOf(command);
+		assert.match(action, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
+		assert.match(action, /cap_sec=1140/);
+		const commandAt = action.indexOf(
+			"scripts/ci/materialize-ghcr-deps-layer.mts",
+		);
 		const header = "      run: |\n";
 		const runAt = action.lastIndexOf(header, commandAt);
 		const nextStep = action.indexOf("\n    - name:", commandAt);
