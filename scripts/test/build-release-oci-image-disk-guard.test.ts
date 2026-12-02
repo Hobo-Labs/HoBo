@@ -102,7 +102,7 @@ function trackingDocker(
 			}
 		}
 		if (args[0] === "image" && args[1] === "inspect") {
-			const ref = args[2] ?? "";
+			const ref = args.at(-1) ?? "";
 			if (!images.has(ref)) {
 				return { status: 1, stdout: "", stderr: `no such image: ${ref}` };
 			}
@@ -353,8 +353,8 @@ describe("release OCI disk guard", () => {
 		expect(commands(result.docker)).toEqual([
 			"info -f {{.DockerRootDir}}",
 			"image prune -f",
-			"image inspect hobo-cli:candidate",
-			"image inspect hobo-sdk:candidate",
+			"image inspect --format {{.Id}} hobo-cli:candidate",
+			"image inspect --format {{.Id}} hobo-sdk:candidate",
 		]);
 		expect(commands(result.docker).join("\n")).not.toMatch(/builder prune/u);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
@@ -377,7 +377,7 @@ describe("release OCI disk guard", () => {
 		);
 		expect(commands(result.docker)).toEqual([
 			"info -f {{.DockerRootDir}}",
-			"image inspect hobo-mcp:candidate",
+			"image inspect --format {{.Id}} hobo-mcp:candidate",
 		]);
 		expect(result.logs.join("\n")).toMatch(/headroom ok/u);
 		expect(images.get("hobo-mcp:candidate")).toBe("mcp");

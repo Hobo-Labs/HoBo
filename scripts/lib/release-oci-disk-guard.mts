@@ -164,7 +164,7 @@ function requireImages(
 	when: string,
 ): void {
 	for (const ref of refs) {
-		const result = io.docker(["image", "inspect", ref]);
+		const result = io.docker(["image", "inspect", "--format", "{{.Id}}", ref]);
 		if (!commandOk(result)) {
 			throw new Error(
 				`release OCI build refused: required image ${ref} is missing ${when}: ${commandDetail(result)}. Remediation: rebuild the candidate; do not continue the build.`,
