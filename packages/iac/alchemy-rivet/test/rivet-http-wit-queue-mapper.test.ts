@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
+import { CATALOG } from "../../../bindles/core/src/catalog.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import {
 	BudgetLedgerSnapshotSchema,
@@ -43,6 +44,7 @@ import {
 	usage,
 	workload,
 } from "../../../economics/pricing/test/fixtures.js";
+import { describeRivetPrimitiveSupport } from "../../alchemy/src/rivet-catalog.js";
 import { createRivetHttpWitQueueApplication } from "../src/rivet-http-wit-queue.js";
 import { createRivetHttpWitQueueMappers } from "../src/rivet-http-wit-queue-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
@@ -468,6 +470,28 @@ test.each([
 	}
 });
 
+test("capability reporting reflects the selected WIT queue mapper", () => {
+	const f = fixture();
+	const withoutQueue = describeRivetPrimitiveSupport(CATALOG, {});
+	expect(withoutQueue.find((row) => row.kind === "queue")).toMatchObject({
+		status: "unsupported",
+		reason:
+			"No verified Rivet byte-and-attribute WIT queue mapper was supplied. The standalone JSON queue alone does not provide that binding.",
+	});
+	const withQueue = describeRivetPrimitiveSupport(
+		CATALOG,
+		createRivetHttpWitQueueMappers(f.options),
+	);
+	expect(withQueue.find((row) => row.kind === "queue")).toMatchObject({
+		status: "partial",
+		supportedOperations: ["enqueue"],
+		unsupportedOperations: ["dequeue"],
+		limitations: [
+			"The queue shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
+		],
+	});
+});
+
 test("the mapper rejects changed grants, graph, registry and revoked scope", () => {
 	const f = fixture();
 	const mappers = createRivetHttpWitQueueMappers(f.options);
@@ -485,7 +509,7 @@ test("the mapper rejects changed grants, graph, registry and revoked scope", () 
 		mapBindleToAlchemy(wrong, mappers, {
 			assessRequirements: () => ({ status: "supported" }),
 		}),
-	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	).toThrow("PRIMITIVE_UNSUPPORTED");
 	const noEdge = bindle("queue-app", (b) => ({
 		jobs: b.queue().allow("enqueue"),
 		web: b
