@@ -648,17 +648,17 @@ function isBehaviorLane(check: Check) {
 }
 
 test("editing a feature file trips the behavior lane", () => {
-	const { checks } = plan(["features/hobo-cd-fleet.feature"]);
+	const { checks } = plan(["test/features/cd-fleet.feature"]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("editing a step definition trips the behavior lane", () => {
-	const { checks } = plan(["features/steps/steps.ts"]);
+	const { checks } = plan(["test/features/steps/steps.ts"]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("the behavior lane builds its dependencies first, serially", () => {
-	const { checks } = plan(["cucumber.yaml"]);
+	const { checks } = plan(["test/features/cucumber.yaml"]);
 	assert.ok(checks.some(isBehaviorLane));
 	const build = checks.find(
 		(check) =>
@@ -672,7 +672,7 @@ test("the behavior lane also builds what the root step definitions import", () =
 	// cucumber.yaml loads every features/steps/**/*.ts file on every run, and
 	// those steps import @hobo/conformance and the CD conformance kit from source,
 	// whose own dependencies resolve through dist/.
-	const { checks } = plan(["cucumber.yaml"]);
+	const { checks } = plan(["test/features/cucumber.yaml"]);
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
@@ -702,8 +702,8 @@ test("OptimizeXP evidence features use their own gate, not the root behavior lan
 	);
 });
 
-test("editing cucumber.yaml trips the behavior lane", () => {
-	const { checks } = plan(["cucumber.yaml"]);
+test("editing test/features/cucumber.yaml trips the behavior lane", () => {
+	const { checks } = plan(["test/features/cucumber.yaml"]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
@@ -728,7 +728,7 @@ function behaviorBuild(checks: readonly Check[]) {
 }
 
 test("the behavior lane builds what the parity gauntlet's steps import", () => {
-	const build = behaviorBuild(plan(["cucumber.yaml"]).checks);
+	const build = behaviorBuild(plan(["test/features/cucumber.yaml"]).checks);
 	for (const filter of [
 		"--filter=@hobo/hobo^...",
 		"--filter=@hobo/ci-gh-actions^...",
@@ -740,8 +740,8 @@ test("the behavior lane builds what the parity gauntlet's steps import", () => {
 test("a stale parity scorecard fails a gate", () => {
 	for (const file of [
 		"docs/ci/parity-scorecard.md",
-		"features/hobo-ci-parity/cases.json",
-		"features/hobo-ci-parity/routing.feature",
+		"test/features/ci-parity/cases.json",
+		"test/features/ci-parity/routing.feature",
 		"scripts/ci/parity-scorecard.mts",
 		"packages/ci/core/src/runner-order/answer.ts",
 		"packages/providers/ci/gh-actions/src/relay-answer/answerer.ts",

@@ -489,7 +489,7 @@ describe("main-gate scope", () => {
 		for (const paths of [
 			["packages/ci/core/src/a.ts"],
 			["scripts/run-tests.ts", "docs/a.md"],
-			["features/a.feature", "cucumber.yaml"],
+			["test/features/a.feature", "test/features/cucumber.yaml"],
 			[".github/workflows/hobo-ci.yml"],
 			[".github/actions/turbo-cache/action.yml", "docs/ci/performance.md"],
 		])

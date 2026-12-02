@@ -1712,7 +1712,6 @@ jobs:
         docs
         examples
         external
-        features
         packages
         plugins
         release
@@ -1744,7 +1743,6 @@ jobs:
         SUPPORT.md
         biome.json
         buf.gen.yaml
-        cucumber.yaml
         konsistent.json
         oxlint.config.ts
         sgconfig.yml

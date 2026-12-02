@@ -144,7 +144,7 @@ does not serve (kept), an organization runner offered another repository's job (
 when that repository left relay mode off, answered when it turned it on) and an
 original job whose display name is not its id. `test/relay-answer-facts.test.ts` covers the facts and the file.
 The parity scenarios for R01, R13, R16, X01 and X03
-(`features/hobo-ci-parity/steps/relay-mode.steps.ts`) run the same answerer
+(`test/features/ci-parity/steps/relay-mode.steps.ts`) run the same answerer
 against the simulator; the X03 one also replaces Node's process-starting
 functions for the answer and checks none was called.
 

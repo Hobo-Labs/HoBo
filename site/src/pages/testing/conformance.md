@@ -20,7 +20,7 @@ The **golden suite** is a first-class Gatekeeper dimension: a signed, reproducib
 
 ## Behavior / Cucumber
 
-Executable Gherkin features live under `features/` for high-level evidence (durable journal scenarios, effects/resiliency scenarios). They complement package unit tests; they are not live multi-cloud E2E.
+Executable Gherkin features live under `test/features/` for high-level evidence (durable journal scenarios, effects/resiliency scenarios). They complement package unit tests; they are not live multi-cloud E2E.
 
 ## What “green” means
 

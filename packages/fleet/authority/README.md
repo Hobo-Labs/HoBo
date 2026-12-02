@@ -45,7 +45,7 @@ Each part has its own README next to its code.
   connection's audit log, which writes them to `fleet.audit.witness`
   (`publishOverAuditLog`). Fallbacks: none.
 - **Acceptance** — [`acceptance/README.md`](acceptance/README.md). The world
-  the root behaviour steps (`features/fleet/`, `pnpm run test:behavior`) run:
+  the root behaviour steps (`test/features/fleet/`, `pnpm run test:behavior`) run:
   the real authority behind its HTTP handler with its own trust anchor, on the
   in-memory bus. `acceptance/enroll-and-run.integration.test.ts` enrolls
   devices by token and browser approval against `nats-server` and runs an

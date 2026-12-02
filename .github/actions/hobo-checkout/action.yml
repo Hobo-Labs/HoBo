@@ -77,7 +77,6 @@ runs:
           SUPPORT.md
           biome.json
           buf.gen.yaml
-          cucumber.yaml
           konsistent.json
           oxlint.config.ts
           sgconfig.yml

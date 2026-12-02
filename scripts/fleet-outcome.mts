@@ -113,7 +113,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O2",
 		outcome: "A developer enrolls and runs their own job",
 		checks: [
-			"pnpm run test:behavior -- features/fleet/enroll-and-run.feature",
+			"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",
 			vitest(
 				"packages/fleet/authority/acceptance/enroll-and-run.integration.test.ts",
 			),

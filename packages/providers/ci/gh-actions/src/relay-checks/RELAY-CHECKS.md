@@ -11,7 +11,7 @@ holds the `checks` handler it passes to `answerRelayJob`.
 simulator, and the lint check against a fake sandbox. No check job has been
 answered from GitHub's runner service yet. Gauntlet cases C01 and C02
 run at T2 in
-[`features/hobo-ci-parity/checks.feature`](../../../../../../features/hobo-ci-parity/checks.feature);
+[`test/features/ci-parity/checks.feature`](../../../../../../test/features/ci-parity/checks.feature);
 C01's T3 part is owed, and C01 reads `built-not-proven` in
 [`docs/ci/parity-scorecard.md`](../../../../../../docs/ci/parity-scorecard.md) until
 it is linked. The T3 run C01 expects: the closing package of the CI parity
@@ -19,7 +19,7 @@ work turns relay mode on for this repository alone on the deployed relay, and
 a title check job (`hobo-labs/hobo/checks/pr-title`) asked of the relay label
 is completed by that relay with no runner and no billed minute. That run's URL
 is what gets linked as C01's `t3Run` in
-`features/hobo-ci-parity/cases.json`. No such run exists yet. C02 is T2 only.
+`test/features/ci-parity/cases.json`. No such run exists yet. C02 is T2 only.
 
 ## Files
 

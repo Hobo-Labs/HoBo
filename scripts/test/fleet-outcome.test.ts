@@ -422,9 +422,9 @@ describe("fleet:outcome", () => {
 		).toEqual(["packages/fleet/core/test/assignment", "packages/x/y.test.ts"]);
 		expect(
 			namedFiles(
-				"pnpm run test:behavior -- features/fleet/enroll-and-run.feature",
+				"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",
 			),
-		).toEqual(["features/fleet/enroll-and-run.feature"]);
+		).toEqual(["test/features/fleet/enroll-and-run.feature"]);
 		expect(
 			namedFiles("docker compose -f deploy/fleet/compose.ha.yml config -q"),
 		).toEqual(["deploy/fleet/compose.ha.yml"]);

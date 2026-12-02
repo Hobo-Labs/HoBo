@@ -320,7 +320,7 @@ export function selectRelevantChecks(
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
-					/^cucumber\.ya?ml$/u,
+					/^test\/features\/cucumber\.ya?ml$/u,
 					/playwright\.behavior\.config\./u,
 				].some((pattern) => pattern.test(file)),
 		);
@@ -914,7 +914,7 @@ export function selectRelevantChecks(
 	}
 
 	const parityChanged = touchedAny([
-		/^features\/hobo-ci-parity\//u,
+		/^test\/features\/ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
 		/^packages\/ci\/core\/(src|test\/support)\//u,
