@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { actor, setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
+import { createRemoteDurableQueueWitHost } from "../../../core/src/remote-durable-queue-host.ts";
 import {
 	createRivetDistributedJournal,
 	createRivetDistributedJournalActor,
@@ -205,7 +206,16 @@ try {
 	const handle = client.counter.getOrCreate(["test"]);
 	if ((await handle.increment()) !== 1 || (await handle.increment()) !== 2)
 		throw new Error("Rivet actor state did not advance");
-	const durable = client.durableQueue.getOrCreate(["tenant", "queue"]);
+	const durable = createRemoteDurableQueueWitHost(
+		client.durableQueue.getOrCreate(["tenant", "queue"]),
+		{
+			limits: queueLimits,
+			now: () => 1000,
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			authorize: () => true,
+		},
+	);
 	const enqueue = {
 		operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
 		message: {

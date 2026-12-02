@@ -32,6 +32,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./remote-durable-queue-host": {
+			"types": "./dist/remote-durable-queue-host.d.ts",
+			"default": "./dist/remote-durable-queue-host.js"
+		},
 		"./atomic-durable-queue": {
 			"types": "./dist/atomic-durable-queue.d.ts",
 			"default": "./dist/atomic-durable-queue.js"

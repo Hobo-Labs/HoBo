@@ -883,3 +883,10 @@ code or provider behavior.
 The bounded queue actor capacity model checks concurrent admissions, timed-out
 calls with SQL still pending, and prevention of new SQL after return. It models
 three calls with two slots; runtime tests check the adapter against that behavior.
+
+`createRemoteDurableQueueWitHost` wraps an asynchronous WIT queue transport with
+the same bounded host interface. Before dispatch it checks that the remote limits
+exactly match the configured limits; unavailable or mismatched limits make the
+operation unknown. It validates remote receipts, copies message data, and holds
+capacity for timed-out work until the transport settles. The host authorization
+callback must verify the intended remote endpoint and caller scope.
