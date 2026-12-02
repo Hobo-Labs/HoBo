@@ -469,6 +469,7 @@ export type ListedRun = Readonly<{
 	/** When the run last changed; for a finished run, when it finished. */
 	updatedAtMs: number;
 	finished: boolean;
+	skipped: boolean;
 	probe: boolean;
 	headSha: string | undefined;
 	path: string | undefined;
@@ -486,6 +487,7 @@ function listedRuns(runsPage: JsonValue): ListedRun[] {
 				createdAtMs: Date.parse(asText(run.created_at) ?? ""),
 				updatedAtMs: Date.parse(asText(run.updated_at) ?? ""),
 				finished: asText(run.status) === "completed",
+				skipped: asText(run.conclusion) === "skipped",
 				probe: path === PROBE_WORKFLOW_PATH,
 				headSha: asText(run.head_sha),
 				path,
@@ -511,7 +513,7 @@ export function unfinishedRunIds(
 /** The newest probe runs on the page, newest first, whatever their state. */
 export function probeRunIds(runsPage: JsonValue): number[] {
 	return listedRuns(runsPage)
-		.filter((run) => run.probe)
+		.filter((run) => run.probe && !run.skipped)
 		.map((run) => run.id)
 		.sort((left, right) => right - left)
 		.slice(0, MAX_PROBE_LOOKUPS);
