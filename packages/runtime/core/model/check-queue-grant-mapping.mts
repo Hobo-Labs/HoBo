@@ -66,6 +66,11 @@ try {
 	check("QueueGrantMapping", model, config);
 	const cases = [
 		[
+			String.raw`/\ reported = allowed /\ mapped = FALSE`,
+			String.raw`/\ reported = Verbs /\ mapped = FALSE`,
+			"ReportingAgrees",
+		],
+		[
 			String.raw`/\ ~mapped /\ Unique(declared) /\ AsSet(declared) = allowed`,
 			String.raw`/\ ~mapped /\ AsSet(declared) = allowed`,
 			"MappingAgrees",
