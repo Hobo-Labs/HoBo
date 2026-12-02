@@ -238,6 +238,14 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
   10 s default, which failed a merge-queue run on 2026-12-01.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.
+- **Test results across runs.** Without a remote Turbo cache, the only cache that crossed runs
+  was `main-build`, so every `test` task missed in PR and merge-group shards. Each main workspace
+  shard now keeps `.turbo/test-cache` (`scripts/ci/turbo-test-cache.mts collect`): this run's test
+  task entries from the run summaries, plus the earlier ones it restored, dropping any no run has
+  used for seven days (`HOBO_TURBO_TEST_CACHE_KEEP_DAYS`). It saves them as
+  `turbo-<os>-main-tests-<shard>-<sha>-<attempt>`. PR and merge-group shards restore all eight
+  shard keys and `merge` them into the Turbo cache before testing, so a test whose inputs match
+  main's hits instead of rerunning.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).
