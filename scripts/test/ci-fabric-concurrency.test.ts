@@ -21,8 +21,6 @@ describe("HoBo CI Fabric concurrency", () => {
 		for (const id of [
 			"ci-deps-image",
 			"pr-offpath",
-			"artifact-trust",
-			"dev-cold-loop-gate",
 			"data-live",
 			"ci-guard",
 			"secret-scan",

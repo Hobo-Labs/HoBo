@@ -1,8 +1,7 @@
 # @hobo/contracts — contract evidence
 
 Executable PACT boundaries for the Contract IR + can-deploy engine + the composed
-Gatekeeper, lifted from the contracts-policy-governance epic proof
-([`src/draft/epic-proofs/contracts-policy-governance`](../../../../src/draft/epic-proofs/contracts-policy-governance)):
+Gatekeeper:
 
 - `pacts/gatekeeper-contract-engine.json` — the Gatekeeper asks the contract
   engine for a `can-deploy` verdict before deciding.

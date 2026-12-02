@@ -350,24 +350,6 @@ export function discoverCode(input: {
 		});
 	}
 
-	if (
-		/exp-proofs|experience proof|experience-proof/i.test(text) &&
-		scripts["draft:experiences"] &&
-		existsSync(path.join(root, "scripts/list-experience-proofs.mts"))
-	) {
-		const existing = bindings.findIndex((binding) => binding.id === "script:draft:experiences");
-		if (existing !== -1) bindings.splice(existing, 1);
-		bindings.unshift({
-			kind: "package-script",
-			id: "script:draft:experiences",
-			scriptName: "draft:experiences",
-			command: "pnpm run draft:experiences",
-			confidence: "high",
-			reason: "Lists the current experience proofs by audience",
-			implementsSteps: ["I exercise the surface as this persona would"],
-		});
-	}
-
 	// Known HoBo agent-check surface
 	if (
 		/agent.?check|staged check|staged gate/i.test(text) &&
@@ -457,7 +439,6 @@ export function pickPrimaryCommand(
 	if (productCli) return productCli;
 	// Prefer journey-specific offline surfaces when present
 	const preferredIds = [
-		"script:draft:experiences",
 		"script:doctor",
 	];
 	for (const id of preferredIds) {
