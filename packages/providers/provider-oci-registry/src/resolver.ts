@@ -940,13 +940,19 @@ export function createOciRegistryResolvers(
 		subject: string,
 		expected: readonly string[],
 	): Promise<boolean> {
-		const response = await copy.target.send({
+		let response = await copy.target.send({
 			method: "GET",
 			path: `/v2/${copy.repository}/referrers/${subject}`,
 			scopes: push(copy.repository),
 			headers: { accept: OCI_IMAGE_INDEX },
 			maxResponseBytes: MAX_MANIFEST_BYTES,
 		});
+		const referrersRedirect = header(response, REDIRECT_HEADER);
+		if (referrersRedirect !== undefined)
+			response = await copy.target.followBlobRedirect(
+				referrersRedirect,
+				MAX_MANIFEST_BYTES,
+			);
 		if (response.status === 404) return false;
 		if (response.status !== 200)
 			unexpected(response, "GET", `GET referrers of ${subject}`);

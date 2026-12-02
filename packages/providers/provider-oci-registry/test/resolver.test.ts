@@ -1226,6 +1226,53 @@ describe("converge: referrers", () => {
 		expect(again.outputs.referrers).toEqual([att.digest]);
 	});
 
+	it("follows a redirect on the target referrers GET and still reports the listing discoverable", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const att = attestation(fixture);
+		const storage = "storage.target.test";
+		const w = world();
+		seedImage(w, SOURCE, "ci/app", fixture);
+		seedImage(w, SOURCE, "ci/app", att);
+		const transport: HttpTransport = async (req) => {
+			const url = new URL(req.url);
+			if (
+				req.method === "GET" &&
+				url.hostname === TARGET &&
+				url.pathname.includes("/referrers/")
+			) {
+				const direct = await w.transport(req);
+				if (direct.status !== 200) return direct;
+				w.storage.set(url.pathname, Buffer.from(direct.body, "utf8"));
+				return {
+					status: 307,
+					headers: { location: `https://${storage}${url.pathname}` },
+					body: "",
+				};
+			}
+			return w.transport(req);
+		};
+		const outcome = await resolverOf({
+			registry: {
+				host: TARGET,
+				authRealms: [TARGET_REALM],
+				blobRedirectHosts: [storage],
+			},
+		}).reconcile(request(fixture), transport);
+		expect(outcome.outputs.referrers).toEqual([att.digest]);
+		expect(outcome.outputs.referrersDiscoverable).toBe(true);
+		const storageGets = w.calls.filter((call) => {
+			const url = new URL(call.url);
+			return (
+				call.method === "GET" &&
+				url.hostname === storage &&
+				url.pathname.includes("/referrers/")
+			);
+		});
+		expect(storageGets.length).toBeGreaterThan(0);
+		for (const call of storageGets)
+			expect(call.headers.authorization).toBeUndefined();
+	});
+
 	it("uses the tag-schema fallback index when the source lacks the referrers API, and reports a target that lacks it", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const att = attestation(fixture);
