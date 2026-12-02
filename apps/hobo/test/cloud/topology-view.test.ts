@@ -1,6 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+	collectStream,
+	DEPLOYMENT_PLAN_SCHEMA,
+	topologyViewProjection,
+} from "@hobo/cloud";
 import type { PrincipalRef } from "@hobo/core";
 import {
 	createManualClock,
@@ -8,12 +13,6 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-
-import {
-	collectStream,
-	DEPLOYMENT_PLAN_SCHEMA,
-	topologyViewProjection,
-} from "../src/index.js";
 
 const actor: PrincipalRef = { kind: "user", id: "user/topo-tester" };
 const DEPLOYMENT = "topo-1";

@@ -2,18 +2,18 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type ManifestV1, parseManifest } from "@hobo/bindles";
 import {
-	createCloudflareProvider,
-	realizeResourcePlans,
-} from "@hobo/provider-cloudflare";
-import { describe, expect, it } from "vitest";
-import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
 	type DeploymentPlan,
 	hashDeploymentPlan,
 	plan,
-} from "../src/index.js";
-import { type JsonValue, parseJsonValue } from "../src/json.js";
+} from "@hobo/cloud";
+import {
+	createCloudflareProvider,
+	realizeResourcePlans,
+} from "@hobo/provider-cloudflare";
+import { describe, expect, it } from "vitest";
+import { type JsonValue, parseJsonValue } from "../../src/json.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:0e1bbf78ae6b765d8a4cd5cb41c5b9c5eadc43e32ea4fedec97cf87a7deef915";
@@ -21,7 +21,12 @@ const HELLO_BINDLE_PLAN_HASH =
 function fixture(name: string): JsonValue {
 	return parseJsonValue(
 		readFileSync(
-			fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
+			fileURLToPath(
+				new URL(
+					`../../../../packages/cloud/core/test/fixtures/${name}`,
+					import.meta.url,
+				),
+			),
 			"utf8",
 		),
 	);

@@ -1,14 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-	type RuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
 	approveProviderFact,
 	createEventBackedRegistry,
@@ -19,7 +11,14 @@ import {
 	type ResourceIntent,
 	registerProviderFact,
 	registryCatalogProjection,
-} from "../src/index.js";
+} from "@hobo/cloud";
+import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 
 let stores: RuntimeLocalEventStore[] = [];
 function freshStore(): RuntimeLocalEventStore {

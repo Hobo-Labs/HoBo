@@ -2,13 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
-import { createInMemoryActorHost } from "@hobo/data";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
-
 import {
 	deploy,
 	deploymentStreamId,
@@ -16,7 +9,13 @@ import {
 	type PlannerRegistry,
 	type ResourceDefinition,
 	type ResourceIntent,
-} from "../src/index.js";
+} from "@hobo/cloud";
+import { createInMemoryActorHost } from "@hobo/data";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { describe, expect, it } from "vitest";
 
 function postgres(
 	providerId: string,

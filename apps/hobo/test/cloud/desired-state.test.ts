@@ -2,15 +2,6 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { EventEnvelope } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-	type RuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -28,7 +19,16 @@ import {
 	resourceProvisioned,
 	runCompensation,
 	runOrchestrator,
-} from "../src/index.js";
+} from "@hobo/cloud";
+import type { EventEnvelope } from "@hobo/core";
+import { emit } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
@@ -49,7 +49,10 @@ function loadPlan(): DeploymentPlan {
 	return JSON.parse(
 		readFileSync(
 			fileURLToPath(
-				new URL("./fixtures/multi-cloud-shop-plan.json", import.meta.url),
+				new URL(
+					"../../../../packages/cloud/core/test/fixtures/multi-cloud-shop-plan.json",
+					import.meta.url,
+				),
 			),
 			"utf8",
 		),

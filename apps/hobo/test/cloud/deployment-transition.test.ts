@@ -2,10 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EventStore } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, expect, it } from "vitest";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -15,11 +11,15 @@ import {
 	desiredSpecHash,
 	type Executor,
 	type IacProvider,
+	iacProgramFor,
 	reconcileResource,
 	runCompensation,
 	runOrchestrator,
-} from "../src/index.js";
-import { iacProgramFor } from "../src/orchestrator/resource-actor.js";
+} from "@hobo/cloud";
+import type { EventStore } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { afterEach, expect, it } from "vitest";
 
 const actor = { kind: "service", id: "station" } as const;
 const tenant = "tenant";

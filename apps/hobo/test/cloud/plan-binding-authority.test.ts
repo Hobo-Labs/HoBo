@@ -16,9 +16,6 @@ import {
 	STANDARD_CAPABILITY_PROFILES,
 	type TrustPolicy,
 } from "@hobo/capability-profiles";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
-import { describe, expect, it } from "vitest";
-
 import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
@@ -29,8 +26,10 @@ import {
 	type ResourceDefinitionSemantics,
 	type ResourceDefinitionVNext,
 	type YardBindingContext,
-} from "../src/index.js";
-import type { JsonObject } from "../src/json.js";
+} from "@hobo/cloud";
+import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { describe, expect, it } from "vitest";
+import type { JsonObject } from "../../src/json.js";
 
 const NOW = Date.UTC(2026, 7, 8);
 

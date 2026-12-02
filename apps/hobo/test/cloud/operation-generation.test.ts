@@ -1,9 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, expect, it } from "vitest";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -14,8 +11,11 @@ import {
 	type ResourcePlan,
 	reconcileResource,
 	runCompensation,
-} from "../src/index.js";
-import { isJsonObject } from "../src/json.js";
+} from "@hobo/cloud";
+import { createInMemoryActorHost } from "@hobo/data";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { afterEach, expect, it } from "vitest";
+import { isJsonObject } from "../../src/json.js";
 
 const paths: string[] = [];
 afterEach(() => {

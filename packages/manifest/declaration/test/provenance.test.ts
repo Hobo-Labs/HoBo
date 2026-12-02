@@ -24,9 +24,9 @@ describe("fixture provenance", () => {
 	it("cites at least one intent from each of the four upstream sources", () => {
 		expect(new Set(EXISTING_INTENTS.map((entry) => entry.source))).toEqual(
 			new Set([
-				"packages/cloud/core/test/placement.test.ts",
-				"packages/cloud/core/test/registry.test.ts",
-				"packages/cloud/core/contracts/consumer/control-plane-boundaries.test.ts",
+				"apps/hobo/test/cloud/placement.test.ts",
+				"apps/hobo/test/cloud/registry.test.ts",
+				"apps/hobo/test/cloud/control-plane-boundaries.test.ts",
 				"packages/cloud/core/src/intent.ts",
 			]),
 		);

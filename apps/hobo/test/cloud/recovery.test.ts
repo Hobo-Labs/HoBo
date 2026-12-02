@@ -2,39 +2,33 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EventEnvelope, EventInput, EventStore } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
+import type { ResourcePlan } from "@hobo/cloud";
 import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
-import {
+	createInProcessCredentialBroker,
+	createInProcessExecutor,
+	deploymentViewProjection,
+	desiredSpecHash,
+	foldResourceActor,
+	hasUnresolvedReconciliation,
+	reconcileResource,
+	recordedResources,
+	resolveResourceReconciliation,
 	resourceDestroying,
 	resourceFailed,
 	resourceProvisioned,
 	resourceProvisioning,
 	resourceReconciled,
-} from "../src/events.js";
+	topologyViewProjection,
+} from "@hobo/cloud";
+import type { EventEnvelope, EventInput, EventStore } from "@hobo/core";
+import { emit } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data";
 import {
-	createInProcessCredentialBroker,
-	createInProcessExecutor,
-} from "../src/executor/executor.js";
-import { isJsonObject } from "../src/json.js";
-import {
-	desiredSpecHash,
-	recordedResources,
-} from "../src/orchestrator/desired-state.js";
-import { resolveResourceReconciliation } from "../src/orchestrator/recovery.js";
-import {
-	foldResourceActor,
-	hasUnresolvedReconciliation,
-	reconcileResource,
-} from "../src/orchestrator/resource-actor.js";
-import type { ResourcePlan } from "../src/plan-types.js";
-import { deploymentViewProjection } from "../src/projections/deployment-view.js";
-import { topologyViewProjection } from "../src/projections/topology-view.js";
+	createManualClock,
+	createRuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
+import { isJsonObject } from "../../src/json.js";
 
 const actor = { kind: "user", id: "operator" } as const;
 const directories: string[] = [];

@@ -3,6 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import {
+	createRegistryFromProviders,
+	deploy,
+	deploymentStreamId,
+	deploymentViewProjection,
+	type GatewayDeps,
+	UnauthorizedCommandError,
+} from "@hobo/cloud";
 import type { EventEnvelope } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
@@ -12,15 +20,7 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createRegistryFromProviders,
-	deploy,
-	deploymentStreamId,
-	deploymentViewProjection,
-	type GatewayDeps,
-	UnauthorizedCommandError,
-} from "../src/index.js";
-import { type JsonValue, parseJsonValue } from "../src/json.js";
+import { type JsonValue, parseJsonValue } from "../../src/json.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:0e1bbf78ae6b765d8a4cd5cb41c5b9c5eadc43e32ea4fedec97cf87a7deef915";
@@ -43,7 +43,12 @@ afterEach(() => {
 function fixture(name: string): JsonValue {
 	return parseJsonValue(
 		readFileSync(
-			fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
+			fileURLToPath(
+				new URL(
+					`../../../../packages/cloud/core/test/fixtures/${name}`,
+					import.meta.url,
+				),
+			),
 			"utf8",
 		),
 	);

@@ -2,14 +2,6 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { EventEnvelope } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-	type RuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -28,8 +20,16 @@ import {
 	runCompensation,
 	runOrchestrator,
 	topologyViewProjection,
-} from "../src/index.js";
-import { isJsonObject, isJsonString } from "../src/json.js";
+} from "@hobo/cloud";
+import type { EventEnvelope } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
+import { isJsonObject, isJsonString } from "../../src/json.js";
 
 // S2-03a/b: the provisioning path end to end. A DeploymentPlan DAG is choreographed
 // by ResourceActors reconciling desired→observed through a sandboxed Executor;
@@ -56,7 +56,10 @@ function loadPlan(): DeploymentPlan {
 	return JSON.parse(
 		readFileSync(
 			fileURLToPath(
-				new URL("./fixtures/multi-cloud-shop-plan.json", import.meta.url),
+				new URL(
+					"../../../../packages/cloud/core/test/fixtures/multi-cloud-shop-plan.json",
+					import.meta.url,
+				),
 			),
 			"utf8",
 		),

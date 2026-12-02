@@ -2,6 +2,22 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import type { SharedHostingBudgetAuthority } from "@hobo/cloud";
+import {
+	HostingTransitionAction as Action,
+	createHostingPlanningPass,
+	createHostingTransitionCoordinator,
+	createHostingTransitionPlan,
+	foldHostingTransition,
+	type HostingDestinationLiability,
+	type HostingOperationRequest,
+	type HostingPlanningInput,
+	HostingTransitionEventSchema,
+	type HostingTransitionProvider,
+	hostingAdapterContractDigest,
+	hostingTransitionContracts,
+	HostingTransitionPhase as Phase,
+} from "@hobo/cloud";
 import {
 	createEffectSpec,
 	createResilienceProfile,
@@ -15,28 +31,6 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	HostingTransitionAction as Action,
-	type HostingDestinationLiability,
-	HostingTransitionEventSchema,
-	HostingTransitionPhase as Phase,
-} from "../src/_generated/hosting_transition_pb.js";
-import type { SharedHostingBudgetAuthority } from "../src/hosting-transition/budget-authority.js";
-import { hostingTransitionContracts } from "../src/hosting-transition/contracts.js";
-import {
-	createHostingTransitionCoordinator,
-	type HostingOperationRequest,
-	type HostingTransitionProvider,
-	hostingAdapterContractDigest,
-} from "../src/hosting-transition/coordinator.js";
-import {
-	createHostingTransitionPlan,
-	foldHostingTransition,
-} from "../src/hosting-transition/model.js";
-import {
-	createHostingPlanningPass,
-	type HostingPlanningInput,
-} from "../src/planner/hosting-budget.js";
 
 const stores = new Set<RuntimeLocalEventStore>();
 const directories: string[] = [];
@@ -1180,7 +1174,10 @@ describe("durable budgeted hosting transitions", () => {
 		const f = setup();
 		const pact = JSON.parse(
 			readFileSync(
-				new URL("../contracts/hosting-transition.pact.json", import.meta.url),
+				new URL(
+					"../../../../packages/cloud/core/contracts/hosting-transition.pact.json",
+					import.meta.url,
+				),
 				"utf8",
 			),
 		);

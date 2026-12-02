@@ -1762,12 +1762,6 @@ importers:
       '@hobo/data':
         specifier: workspace:*
         version: link:../../data/cqrs
-      '@hobo/events':
-        specifier: workspace:*
-        version: link:../../data/events
-      '@hobo/identity':
-        specifier: workspace:*
-        version: link:../../identity/core
       '@hobo/manifest-declaration':
         specifier: workspace:*
         version: link:../../manifest/declaration
@@ -1778,12 +1772,6 @@ importers:
       '@hobo/contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
-      '@hobo/provider-cloudflare':
-        specifier: workspace:*
-        version: link:../../providers/cloudflare
-      '@hobo/runtime-local':
-        specifier: workspace:*
-        version: link:../../runtime/local
 
   packages/cloud/registry:
     dependencies:
