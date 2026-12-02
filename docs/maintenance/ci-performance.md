@@ -200,15 +200,20 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `/opt/hobo-deps`, then links and checks again. A `docker manifest inspect` miss is checked again
   against the registry with the job token, since a runner's Docker can miss an image GHCR serves.
   Only a registry miss, or a registry that cannot be read before `/opt/hobo-deps` is touched, counts as
-  missing after Docker's miss, and neither removes the payload an earlier link step may point at. Any
+  missing after Docker's miss, and neither removes the payload an earlier link step may point at. An
+  unreadable registry is not a confirmed manifest miss, so with no warm store the job still fails. Any
   other registry answer (a refused token, a digest or key mismatch, an oversized or escaping layer), or
   a connection that fails once extraction has begun, is a failure that removes the partial payload.
   Materialize refuses tar members whose ancestor chain
   inside `/opt/hobo-deps` contains a symlink, so extraction cannot write or delete outside the payload.
   If key or repository resolution fails before a pull, a warm pnpm store still allows install;
-  otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. `pnpm install` runs
+  otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. A confirmed
+  GHCR manifest miss (the tag was never published) is deferred to CI deps image publisher and the daemon
+  ensure loop: Main build cache succeeds without a cold install or a deps image build, and materializes
+  the layer on a later push once the tag exists. `pnpm install` runs
   only when a warm store is mounted (`HOBO_CI_PNPM_STORE_MOUNTED=1`), `HOBO_CI_PNPM_STORE_DIR` is a
-  non-empty directory, or `pnpm store path` already has entries. Otherwise the job fails with
+  non-empty directory, or `pnpm store path` already has entries. A confirmed miss does not start a cold
+  registry install. Other materialize failures with no warm store still fail as
   `hobo-ci-deps-layer-unavailable` while the 20-minute limit still has time, instead of a cold
   registry install. Turbo-cache input   `main-build: "true"`
   restores the newest one before the job's own caches; PR impact validation, the workspace shards,
