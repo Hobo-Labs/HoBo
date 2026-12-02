@@ -678,7 +678,9 @@ drift; `tools/schema-tools` already handles them, and the frozen proof cannot be
 
 `packages/ci/gh-actions/deploy/ci-runner/build.sh` checks the pinned `debian:bookworm-slim` digest with
 `scripts/ci-runner-verify-base-digest.mts` (anonymous Docker Hub registry API, digest compared against the
-`docker-content-digest` header). `docker manifest inspect` from the worker image's Debian `docker.io` CLI
+`docker-content-digest` header). The digest lives in both `FROM` lines (`base/Dockerfile`, `Dockerfile.monolithic`)
+and in `CI_RUNNER_DEBIAN_BOOKWORM_SLIM` in `scripts/lib/ci-runner-contract.mts`; a Dependabot base-image bump that moves
+only the `FROM` lines fails the contract test until that constant moves with it. `docker manifest inspect` from the worker image's Debian `docker.io` CLI
 rejects that OCI index because its attestation children are OCI manifests, which failed the
 `CI runner image (mise oci)` job on every dispatch. `scripts/test/ci-runner-image-contract.test.ts` pins
 the check offline with a synthetic registry; `HOBO_CI_VERIFY_BASE_DIGEST=1` runs it live. The same
