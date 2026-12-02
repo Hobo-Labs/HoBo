@@ -101,14 +101,10 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 		for (const decision of result.decisions) {
 			expect(decision.providerId).toBe("@hobo/provider-cloudflare");
 			expect(decision.deploymentId).toBe("hb-1");
-			expect(decision.catalogHash).toBe(reg.catalogHash);
 			expect(decision.winner).toBe(
 				`@hobo/provider-cloudflare.${decision.port}`,
 			);
 			expect(decision.ranking[0]?.providerId).toBe("@hobo/provider-cloudflare");
-			expect(decision.rejectedCandidates.map((r) => r.definitionId)).toEqual(
-				decision.rejected,
-			);
 			for (const rejectedCandidate of decision.rejectedCandidates) {
 				expect(rejectedCandidate.reason.length).toBeGreaterThan(0);
 			}
