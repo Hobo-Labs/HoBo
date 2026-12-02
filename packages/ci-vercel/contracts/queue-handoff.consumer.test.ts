@@ -12,7 +12,6 @@ import {
 	type RelayQueueMessage,
 } from "../src/relay-queue.js";
 
-
 const Pact = z.object({
 	consumer: z.object({ name: z.string() }),
 	provider: z.object({ name: z.string() }),

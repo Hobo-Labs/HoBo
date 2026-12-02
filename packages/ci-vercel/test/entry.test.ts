@@ -34,7 +34,9 @@ describe("Vercel HTTP entrypoint", () => {
 		);
 		try {
 			const port = z.object({ port: z.number() }).parse(server.address()).port;
-			const response = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`);
+			const response = await fetch(
+				`http://127.0.0.1:${port}/ci/github/webhooks`,
+			);
 			expect(await response.text()).toBe("/ci/github/webhooks");
 		} finally {
 			await new Promise<void>((resolve, reject) =>

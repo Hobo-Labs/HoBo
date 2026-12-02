@@ -26,7 +26,9 @@ describe("the dashboard route", () => {
 		const html = (await answer?.text()) ?? "";
 		for (const view of DASHBOARD_VIEWS)
 			expect(html).toContain(`href="#/${view}"`);
-		expect(html).toContain('<script src="/ci/dashboard/app.js" defer></script>');
+		expect(html).toContain(
+			'<script src="/ci/dashboard/app.js" defer></script>',
+		);
 		expect(html).toContain(`<script>${THEME_BOOT_SCRIPT}</script>`);
 	});
 

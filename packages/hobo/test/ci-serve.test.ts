@@ -488,8 +488,11 @@ describe("hobo ci serve multi-engine", () => {
 			);
 			expect(webhook.status).toBe(202);
 			expect(
-				(await fetch(`http://127.0.0.1:${listenPort}/ci/engines/vercel/healthz`))
-					.status,
+				(
+					await fetch(
+						`http://127.0.0.1:${listenPort}/ci/engines/vercel/healthz`,
+					)
+				).status,
 			).toBe(200);
 			expect(
 				(

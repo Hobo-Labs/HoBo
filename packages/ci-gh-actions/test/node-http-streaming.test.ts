@@ -119,7 +119,10 @@ it("answers a failed request with 503 and the Retry-After its error states", asy
 	const port = await listen(async () => {
 		throw failure;
 	});
-	for (const path of ["/ci/internal/queue-wakeup", "/sandbox/egress/artifact"]) {
+	for (const path of [
+		"/ci/internal/queue-wakeup",
+		"/sandbox/egress/artifact",
+	]) {
 		failure = new Error("anything else");
 		const fallback = await fetch(`http://127.0.0.1:${port}${path}`);
 		expect(fallback.status).toBe(503);

@@ -152,16 +152,16 @@ it("gates startup and permissions, and caches readiness probes", async () => {
 	});
 	expect((await fetch(`${h.base()}/healthz`)).status).toBe(200);
 	// An authentic delivery is refused, for GitHub to redeliver, until the probe passes.
-	expect((await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status).toBe(
-		503,
-	);
+	expect(
+		(await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status,
+	).toBe(503);
 	expect(admitted).toBe(0);
 	gate.resolve();
 	await expect.poll(() => h.service.ready()).toBe(true);
 	expect((await fetch(`${h.base()}/readyz`)).status).toBe(200);
-	expect((await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status).toBe(
-		202,
-	);
+	expect(
+		(await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status,
+	).toBe(202);
 	expect(admitted).toBe(1);
 	await new Promise((resolve) => setTimeout(resolve, 50));
 	expect(probes).toBe(1);

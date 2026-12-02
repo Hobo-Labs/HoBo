@@ -463,7 +463,10 @@ export function createHostedControlPlane(options: {
 					latest?.accounts.find((entry) => entry.id === principal.accountId)
 						?.budgetPolicy
 				)
-					throw new ControlError(410, "put the desired policy for this account");
+					throw new ControlError(
+						410,
+						"put the desired policy for this account",
+					);
 				const next = create(ConfigurationSchema, {
 					accounts: [
 						...(latest?.accounts ?? []).filter(
@@ -613,7 +616,10 @@ export function createHostedControlPlane(options: {
 					saved.revision,
 				);
 			}
-			if (path === "/ci/accounts/self/budget-signals" && request.method === "GET") {
+			if (
+				path === "/ci/accounts/self/budget-signals" &&
+				request.method === "GET"
+			) {
 				const current = await state();
 				return response(
 					200,
@@ -621,7 +627,10 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/ci/accounts/self/budget-signals" && request.method === "POST") {
+			if (
+				path === "/ci/accounts/self/budget-signals" &&
+				request.method === "POST"
+			) {
 				const expected = revision(request);
 				const signal = fromJsonString(
 					BudgetSignalSchema,

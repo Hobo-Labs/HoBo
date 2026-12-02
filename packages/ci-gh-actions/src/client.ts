@@ -267,11 +267,7 @@ export function createCiRelayClient(
 			);
 		},
 		getSignalState() {
-			return request(
-				"budget-signals",
-				"GET",
-				AccountStateSchema,
-			);
+			return request("budget-signals", "GET", AccountStateSchema);
 		},
 		publishBudgetSignal(
 			signal: ProtobufInput<typeof BudgetSignalSchema>,

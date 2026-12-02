@@ -1846,8 +1846,15 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	const [reset, crossing] = signals;
 	if (!reset || !crossing) throw new Error("missing scoped signals");
 	expect(
-		(await t.request("/ci/accounts/self/budget-signals", "POST", "observer", reset, 2))
-			.status,
+		(
+			await t.request(
+				"/ci/accounts/self/budget-signals",
+				"POST",
+				"observer",
+				reset,
+				2,
+			)
+		).status,
 	).toBe(200);
 	expect(
 		(
@@ -1861,8 +1868,15 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 		).status,
 	).toBe(200);
 	expect(
-		(await t.request("/ci/accounts/self/budget-signals", "POST", "observer", reset, 4))
-			.status,
+		(
+			await t.request(
+				"/ci/accounts/self/budget-signals",
+				"POST",
+				"observer",
+				reset,
+				4,
+			)
+		).status,
 	).toBe(200);
 	const current = t.h.store.configuration()?.configuration?.accounts[0];
 	if (!current) throw new Error("fixture account missing");

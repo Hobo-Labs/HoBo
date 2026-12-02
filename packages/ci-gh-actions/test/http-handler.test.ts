@@ -288,15 +288,18 @@ describe("relay HTTP boundary", () => {
 			const { port } = z
 				.object({ port: z.number().int().positive() })
 				.parse(server.address());
-			const result = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`, {
-				method: "POST",
-				headers: {
-					"x-hub-signature-256": signature(payload),
-					"x-github-event": "workflow_job",
-					"x-github-delivery": "delivery-1",
+			const result = await fetch(
+				`http://127.0.0.1:${port}/ci/github/webhooks`,
+				{
+					method: "POST",
+					headers: {
+						"x-hub-signature-256": signature(payload),
+						"x-github-event": "workflow_job",
+						"x-github-delivery": "delivery-1",
+					},
+					body: payload,
 				},
-				body: payload,
-			});
+			);
 			expect(result.status).toBe(202);
 			expect(observed).toEqual([payload]);
 		} finally {

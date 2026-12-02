@@ -108,7 +108,12 @@ export async function generateLocalRunnerPact(
 		pact
 			.given(`admission:${state}`)
 			.uponReceiving(`admission:${state}`)
-			.withRequest({ method: "POST", path: "/ci/github/webhooks", headers, body })
+			.withRequest({
+				method: "POST",
+				path: "/ci/github/webhooks",
+				headers,
+				body,
+			})
 			.willRespondWith({
 				status: 202,
 				headers: responseHeaders,
@@ -184,7 +189,12 @@ export async function generateLocalRunnerPact(
 		pact
 			.given("relay:serving")
 			.uponReceiving(`webhook:${name}`)
-			.withRequest({ method: "POST", path: "/ci/github/webhooks", headers, body })
+			.withRequest({
+				method: "POST",
+				path: "/ci/github/webhooks",
+				headers,
+				body,
+			})
 			.willRespondWith({ status, headers: responseHeaders, body: { error } });
 		await pact.executeTest(async (mock) => {
 			const response = await fetch(`${mock.url}/ci/github/webhooks`, {
