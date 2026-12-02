@@ -251,25 +251,25 @@ describe("the rebuild pass", () => {
 describe("configuration writes on a relay that reads its config service", () => {
 	it("names each write route, and leaves the reads alone", () => {
 		for (const [method, path] of [
-			["PUT", "/v1/accounts/self/policy"],
-			["PUT", "/v2/accounts/self/policy"],
-			["PUT", "/v2/accounts/self/providers"],
-			["POST", "/v2/accounts/self/signals"],
-			["POST", "/v2/accounts/self/observations"],
-			["POST", "/v2/accounts/self/rate-observations"],
-			["GET", "/v2/accounts/self/inbox/quarantined"],
-			["POST", "/v2/accounts/self/inbox/d-1/retry"],
-			["POST", "/v1/accounts/self/repositories/prepare"],
-			["POST", "/v1/accounts/self/repositories/isolated-connect"],
-			["GET", `/v1/accounts/self/repositories/${"0".repeat(36)}`],
+			["PUT", "/ci/accounts/self/account"],
+			["PUT", "/ci/accounts/self/policy"],
+			["PUT", "/ci/accounts/self/providers"],
+			["POST", "/ci/accounts/self/budget-signals"],
+			["POST", "/ci/accounts/self/observations"],
+			["POST", "/ci/accounts/self/rate-observations"],
+			["GET", "/ci/accounts/self/inbox/quarantined"],
+			["POST", "/ci/accounts/self/inbox/d-1/retry"],
+			["POST", "/ci/accounts/self/repositories/prepare"],
+			["POST", "/ci/accounts/self/repositories/isolated-connect"],
+			["GET", `/ci/accounts/self/repositories/${"0".repeat(36)}`],
 		] as const)
 			expect(isConfigWriteRoute(method, path), `${method} ${path}`).toBe(true);
 		for (const [method, path] of [
-			["GET", "/v1/accounts/self/policy"],
-			["GET", "/v2/accounts/self/signals"],
-			["GET", "/v1/accounts/self/leases"],
-			["POST", `/v1/accounts/self/leases/${"0".repeat(36)}/reconcile`],
-			["GET", "/v2/accounts/self/runtime"],
+			["GET", "/ci/accounts/self/policy"],
+			["GET", "/ci/accounts/self/budget-signals"],
+			["GET", "/ci/accounts/self/leases"],
+			["POST", `/ci/accounts/self/leases/${"0".repeat(36)}/reconcile`],
+			["GET", "/ci/accounts/self/runtime"],
 		] as const)
 			expect(isConfigWriteRoute(method, path), `${method} ${path}`).toBe(false);
 	});

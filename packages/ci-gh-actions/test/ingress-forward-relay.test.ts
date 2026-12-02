@@ -62,7 +62,7 @@ describe("relay ingress forward intake", () => {
 		);
 		const forward = signIngressForward(ingressSecret, body);
 		try {
-			const response = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
+			const response = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -92,7 +92,7 @@ describe("relay ingress forward intake", () => {
 		const address = server.address();
 		const port = listenPort(address);
 		try {
-			const response = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
+			const response = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",

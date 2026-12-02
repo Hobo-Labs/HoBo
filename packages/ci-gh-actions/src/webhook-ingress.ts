@@ -98,7 +98,7 @@ export function createWebhookIngressHandler(options: {
 			response.setHeader("content-type", "application/json");
 			response.writeHead(status, headers).end(body);
 		};
-		if (request.method !== "POST" || request.url !== "/github/webhooks") {
+		if (request.method !== "POST" || request.url !== "/ci/github/webhooks") {
 			json(404, '{"error":"not found"}');
 			return;
 		}
@@ -236,7 +236,7 @@ export function createWebhookIngressHandler(options: {
 		const forward = signIngressForward(options.ingressForwardSecret, raw);
 		const forwardTargets = [
 			`${route.relayOrigin}${relayWebhookPath(route.engine)}`,
-			`${route.relayOrigin}/github/webhooks`,
+			`${route.relayOrigin}/ci/github/webhooks`,
 		];
 		let relayResponse: Response | undefined;
 		for (const target of forwardTargets) {

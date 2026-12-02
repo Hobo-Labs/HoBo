@@ -20,7 +20,7 @@ const lease = "01234567-89ab-4cde-8fab-0123456789ab";
 const signature = (body: string) =>
 	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 const webhook = (body = payload, headers: Record<string, string> = {}) =>
-	new Request("https://ci.example.test/github/webhooks", {
+	new Request("https://ci.example.test/ci/github/webhooks", {
 		method: "POST",
 		headers: {
 			"x-hub-signature-256": signature(body),
@@ -50,7 +50,7 @@ const create = (app: HostedRelayApplication) =>
 
 describe("relay HTTP boundary", () => {
 	it("serves strict starts only through a configured handler and never caches receipts", async () => {
-		const url = "https://ci.example.test/v2/fleet/start-fence";
+		const url = "https://ci.example.test/ci/fleet/start-fence";
 		const post = () => new Request(url, { method: "POST", body: "request" });
 		expect((await create(application())(post())).status).toBe(503);
 		let calls = 0;
@@ -219,7 +219,7 @@ describe("relay HTTP boundary", () => {
 				},
 			}),
 		);
-		const url = `https://ci.example.test/v1/leases/${lease}/jit`;
+		const url = `https://ci.example.test/ci/leases/${lease}/jit`;
 		expect((await handle(new Request(url, { method: "POST" }))).status).toBe(
 			403,
 		);
@@ -249,21 +249,21 @@ describe("relay HTTP boundary", () => {
 		expect(
 			(
 				await handle(
-					new Request("https://ci.example.test/v1/accounts/self/policy"),
+					new Request("https://ci.example.test/ci/accounts/self/policy"),
 				)
 			).status,
 		).toBe(401);
 		expect(
 			(
 				await handle(
-					new Request("https://ci.example.test/v2/accounts/self/policy"),
+					new Request("https://ci.example.test/ci/accounts/self/policy"),
 				)
 			).status,
 		).toBe(401);
 		expect(
 			(
 				await handle(
-					new Request("https://ci.example.test/v1/accounts/self/%2fother"),
+					new Request("https://ci.example.test/ci/accounts/self/%2fother"),
 				)
 			).status,
 		).toBe(404);
@@ -288,7 +288,7 @@ describe("relay HTTP boundary", () => {
 			const { port } = z
 				.object({ port: z.number().int().positive() })
 				.parse(server.address());
-			const result = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
+			const result = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`, {
 				method: "POST",
 				headers: {
 					"x-hub-signature-256": signature(payload),
@@ -321,7 +321,7 @@ describe("relay HTTP boundary", () => {
 		});
 		const get = (path: string) =>
 			handle(new Request(`https://ci.example.test${path}`));
-		for (const path of ["/healthz", "/engines/gh-actions/healthz"]) {
+		for (const path of ["/healthz", "/ci/engines/gh-actions/healthz"]) {
 			const health = await get(path);
 			expect(health.status).toBe(200);
 			expect(await health.json()).toEqual({
@@ -329,7 +329,7 @@ describe("relay HTTP boundary", () => {
 				engines: { "gh-actions": { ok: true }, vercel: { ok: true } },
 			});
 		}
-		for (const path of ["/readyz", "/engines/gh-actions/readyz"]) {
+		for (const path of ["/readyz", "/ci/engines/gh-actions/readyz"]) {
 			const unready = await get(path);
 			expect(unready.status).toBe(503);
 			expect(await unready.json()).toEqual({
@@ -337,25 +337,25 @@ describe("relay HTTP boundary", () => {
 				engines: { "gh-actions": { ready: true }, vercel: { ready: false } },
 			});
 		}
-		const stub = await get("/engines/vercel/readyz");
+		const stub = await get("/ci/engines/vercel/readyz");
 		expect(stub.status).toBe(503);
 		expect(await stub.json()).toEqual({ ready: false, engine: "vercel" });
 		vercelReady = true;
 		expect((await get("/readyz")).status).toBe(200);
-		expect(await (await get("/engines/vercel/readyz")).json()).toEqual({
+		expect(await (await get("/ci/engines/vercel/readyz")).json()).toEqual({
 			ready: true,
 			engine: "vercel",
 		});
-		expect(await (await get("/engines/vercel/healthz")).json()).toEqual({
+		expect(await (await get("/ci/engines/vercel/healthz")).json()).toEqual({
 			ok: true,
 			engine: "vercel",
 		});
 		// A stub engine serves health only; an unknown engine serves nothing.
-		expect((await get("/engines/vercel/github/webhooks")).status).toBe(404);
-		expect((await get("/engines/other/healthz")).status).toBe(404);
+		expect((await get("/ci/engines/vercel/github/webhooks")).status).toBe(404);
+		expect((await get("/ci/engines/other/healthz")).status).toBe(404);
 		const mounted = await handle(
 			new Request(
-				"https://ci.example.test/engines/gh-actions/github/webhooks",
+				"https://ci.example.test/ci/engines/gh-actions/github/webhooks",
 				{
 					method: "POST",
 					headers: {
@@ -372,7 +372,7 @@ describe("relay HTTP boundary", () => {
 			(
 				await handle(
 					new Request(
-						`https://ci.example.test/engines/gh-actions/v1/leases/${lease}/jit`,
+						`https://ci.example.test/ci/engines/gh-actions/leases/${lease}/jit`,
 						{
 							method: "POST",
 							headers: { authorization: "Bearer identity-token" },
@@ -386,18 +386,18 @@ describe("relay HTTP boundary", () => {
 			(
 				await handle(
 					new Request(
-						"https://ci.example.test/engines/gh-actions/v2/accounts/self/policy",
+						"https://ci.example.test/ci/engines/gh-actions/accounts/self/policy",
 						{ method: "PUT", body: '{"budgetMicros":"1"}' },
 					),
 				)
 			).status,
 		).toBe(204);
 		expect(
-			(await get("/engines/gh-actions/v1/accounts/self/policy")).status,
+			(await get("/ci/engines/gh-actions/accounts/self/policy")).status,
 		).toBe(204);
 		expect(seen).toEqual([
-			'PUT /v2/accounts/self/policy {"budgetMicros":"1"}',
-			"GET /v1/accounts/self/policy ",
+			'PUT /ci/accounts/self/policy {"budgetMicros":"1"}',
+			"GET /ci/accounts/self/policy ",
 		]);
 	});
 	it("accepts an ingress forward in place of GitHub's signature only with the forward secret", async () => {
@@ -410,7 +410,7 @@ describe("relay HTTP boundary", () => {
 			},
 		});
 		const forwarded = (headers: Record<string, string>) =>
-			new Request("https://ci.example.test/github/webhooks", {
+			new Request("https://ci.example.test/ci/github/webhooks", {
 				method: "POST",
 				headers: {
 					"x-github-event": "workflow_job",

@@ -283,14 +283,14 @@ it("reads a repository file and applies the selected local or hosted account wit
 	);
 	expect(requests).toEqual([
 		{
-			path: "/v1/accounts/self/policy",
+			path: "/ci/accounts/self/policy",
 			authorization: "Bearer local-test-token",
 			match: undefined,
 			accountId: undefined,
 			budget: undefined,
 		},
 		{
-			path: "/v2/accounts/self/policy",
+			path: "/ci/accounts/self/policy",
 			authorization: "Bearer local-test-token",
 			match: '"7"',
 			accountId: "local-account",

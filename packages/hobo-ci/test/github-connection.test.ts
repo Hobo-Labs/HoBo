@@ -244,7 +244,7 @@ describe("createGithubConnectFlow", () => {
 			fetch: async (input, init) => {
 				if (new URL(String(input)).pathname === "/app/hook/config")
 					return Response.json({
-						url: "https://other.test/github/webhooks",
+						url: "https://other.test/ci/github/webhooks",
 						content_type: "json",
 						insecure_ssl: "0",
 					});

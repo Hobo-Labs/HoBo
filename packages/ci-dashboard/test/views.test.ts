@@ -231,7 +231,7 @@ describe("Router with no repository picked", () => {
 	function twoRepositories(): DashboardReadApi {
 		const bodies = new Map<string, unknown>([
 			[
-				"/v1/accounts/self/routes",
+				"/ci/accounts/self/routes",
 				{
 					routes: [
 						decidedJson({
@@ -252,13 +252,13 @@ describe("Router with no repository picked", () => {
 				},
 			],
 			[
-				"/v1/accounts/self/runner-order",
+				"/ci/accounts/self/runner-order",
 				{
 					repository: REPOSITORY,
 					order: { steps: [{ key: "machine" }, { key: "github" }] },
 				},
 			],
-			["/v1/accounts/self/machines", { machines: [] }],
+			["/ci/accounts/self/machines", { machines: [] }],
 		]);
 		return new DashboardReadApi(
 			"https://relay.example.test",

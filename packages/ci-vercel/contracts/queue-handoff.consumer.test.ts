@@ -12,12 +12,6 @@ import {
 	type RelayQueueMessage,
 } from "../src/relay-queue.js";
 
-// The queue consumers (any deployment) hand each message to the current
-// production relay's `/internal/queue-wakeup`. Both sides are this package's
-// code, but they run in different deployments, so the body is a contract:
-// the consumer side sends exactly these bodies (`forwardQueueHandoff` with the
-// stateless relay's encoding) and the provider side answers them as recorded
-// (`createQueueHandoffHandler` with the stateless relay's codec).
 
 const Pact = z.object({
 	consumer: z.object({ name: z.string() }),
@@ -28,7 +22,7 @@ const Pact = z.object({
 			providerState: z.string().optional(),
 			request: z.object({
 				method: z.literal("POST"),
-				path: z.literal("/internal/queue-wakeup"),
+				path: z.literal("/ci/internal/queue-wakeup"),
 				body: z.unknown(),
 			}),
 			response: z.object({ status: z.number() }),

@@ -43,7 +43,7 @@ it("keeps the account snapshot to lease events, whatever the account's jobs jour
 		});
 		const snapshot = async () => {
 			const response = await control(
-				new Request("https://ci.example.test/v1/accounts/self/leases", {
+				new Request("https://ci.example.test/ci/accounts/self/leases", {
 					headers: { authorization: "Bearer snapshot-reader" },
 				}),
 			);

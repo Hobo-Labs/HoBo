@@ -108,7 +108,7 @@ export function createGithubOAuthSession(options: {
 		throw new Error("invalid GitHub OAuth client");
 	const send = options.fetch ?? fetch;
 	const now = options.now ?? Date.now;
-	const redirectUri = `${origin.origin}/v1/app-registration/oauth/callback`;
+	const redirectUri = `${origin.origin}/ci/app-registration/oauth/callback`;
 	async function control(token: string, accountId?: string) {
 		const principal = await options.authenticateControl(`Bearer ${token}`);
 		return principal?.scopes.includes("repositories:write") &&
@@ -156,7 +156,7 @@ export function createGithubOAuthSession(options: {
 		async handle(request: Request): Promise<Response | undefined> {
 			const url = new URL(request.url);
 			if (
-				url.pathname === "/v1/app-registration/setup" &&
+				url.pathname === "/ci/app-registration/setup" &&
 				request.method === "GET" &&
 				url.origin === origin.origin
 			) {
@@ -170,8 +170,8 @@ export function createGithubOAuthSession(options: {
 				}
 			}
 			if (
-				url.pathname !== "/v1/app-registration/oauth/start" &&
-				url.pathname !== "/v1/app-registration/oauth/callback"
+				url.pathname !== "/ci/app-registration/oauth/start" &&
+				url.pathname !== "/ci/app-registration/oauth/callback"
 			)
 				return undefined;
 			if (url.origin !== origin.origin)
@@ -305,7 +305,7 @@ export function createGithubOAuthSession(options: {
 						`__Host-hobo_ci_session=${raw}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax`,
 					);
 					if (request.headers.get("accept")?.includes("text/html")) {
-						out.set("location", "/v1/app-registration/setup?status=connected");
+						out.set("location", "/ci/app-registration/setup?status=connected");
 						return new Response(null, { status: 303, headers: out });
 					}
 					return Response.json(

@@ -142,9 +142,9 @@ describe("the relay's setup mode on the Vercel entry", () => {
 			state: RELAY_START_STATES.notConfigured,
 		});
 		expect(
-			(await fetch(`${base}/github/webhooks`, { method: "POST" })).status,
+			(await fetch(`${base}/ci/github/webhooks`, { method: "POST" })).status,
 		).toBe(503);
-		expect((await fetch(`${base}/v1/accounts/self/leases`)).status).toBe(503);
+		expect((await fetch(`${base}/ci/accounts/self/leases`)).status).toBe(503);
 		expect(
 			(await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)).status,
 		).toBe(404);

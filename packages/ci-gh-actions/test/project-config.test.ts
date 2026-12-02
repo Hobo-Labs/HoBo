@@ -328,7 +328,7 @@ describe("repository CI environment configuration", () => {
 		});
 		await client.getPolicy();
 		expect(requests).toEqual([
-			"https://ci.example.test/v1/accounts/self/policy",
+			"https://ci.example.test/ci/accounts/self/policy",
 		]);
 	});
 
@@ -463,12 +463,12 @@ describe("repository CI environment configuration", () => {
 			requests.map(({ url, method, revision }) => ({ url, method, revision })),
 		).toEqual([
 			{
-				url: "https://ci.example.test/v1/accounts/self/policy",
+				url: "https://ci.example.test/ci/accounts/self/policy",
 				method: "GET",
 				revision: null,
 			},
 			{
-				url: "https://ci.example.test/v2/accounts/self/policy",
+				url: "https://ci.example.test/ci/accounts/self/policy",
 				method: "PUT",
 				revision: '"7"',
 			},

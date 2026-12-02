@@ -57,7 +57,7 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"url": "https://ci.hobo.example/github/webhooks",
+					"url": "https://ci.hobo.example/ci/github/webhooks",
 					"content_type": "json",
 					"insecure_ssl": "0"
 				}

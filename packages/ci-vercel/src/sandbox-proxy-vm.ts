@@ -153,7 +153,7 @@ export function createProxyQuotaLedger(
 					attempts++;
 					try {
 						const response = await send(
-							`${origin(config.relayOrigin)}/internal/sandbox/quota`,
+							`${origin(config.relayOrigin)}/ci/internal/sandbox/quota`,
 							{
 								method: "POST",
 								headers: {

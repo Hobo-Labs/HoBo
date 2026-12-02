@@ -297,5 +297,5 @@ export function assertRelayOriginAllowed(
 }
 
 export function relayWebhookPath(engine: string): string {
-	return `/engines/${engine}/github/webhooks`;
+	return `/ci/engines/${engine}/github/webhooks`;
 }
