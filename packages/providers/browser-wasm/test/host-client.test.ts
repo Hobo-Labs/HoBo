@@ -27,6 +27,7 @@ import {
 	type BrowserWasmProviderError,
 	redactHostText,
 } from "../src/errors.js";
+import { isJsonString, type JsonObject, type JsonValue } from "../src/json.js";
 import { HOST_FAULT_SCHEMA } from "../src/manifest.js";
 import { guestManifestPath, HOST_CAPABILITIES_PATH } from "../src/placement.js";
 import type {
@@ -36,9 +37,9 @@ import type {
 
 const ORIGIN = "https://app.example";
 
-function bytes(value: unknown): Uint8Array {
+function bytes(value: JsonValue): Uint8Array {
 	return new TextEncoder().encode(
-		typeof value === "string" ? value : JSON.stringify(value),
+		isJsonString(value) ? value : JSON.stringify(value),
 	);
 }
 
@@ -52,7 +53,7 @@ function response(
 	};
 }
 
-function fault(code: string, extra: Record<string, unknown> = {}) {
+function fault(code: string, extra: JsonObject = {}) {
 	return bytes({
 		schemaVersion: HOST_FAULT_SCHEMA,
 		code,
@@ -144,8 +145,10 @@ describe("errorForHostResponse", () => {
 	it("carries the status and what was being fetched in the detail", () => {
 		// The `what` is what makes two identical 404s distinguishable — one for a
 		// manifest, one for a bundle.
-		const detail = errorForHostResponse(response({ status: 404 }), context)
-			.detail as Record<string, unknown>;
+		const detail = errorForHostResponse(
+			response({ status: 404 }),
+			context,
+		).detail;
 		expect(detail.status).toBe(404);
 		expect(detail.what).toBe("a bundle for guest-1");
 	});
@@ -157,7 +160,7 @@ describe("errorForHostResponse", () => {
 				body: fault("HOST_UNSUPPORTED", { message: "no SharedArrayBuffer" }),
 			}),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(detail.faultCode).toBe("HOST_UNSUPPORTED");
 		expect(detail.message).toBe("no SharedArrayBuffer");
 	});
@@ -168,7 +171,7 @@ describe("errorForHostResponse", () => {
 		const detail = errorForHostResponse(
 			response({ status: 500, body: bytes("upstream timeout") }),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(Object.hasOwn(detail, "faultCode")).toBe(false);
 	});
 
@@ -178,7 +181,7 @@ describe("errorForHostResponse", () => {
 		const detail = errorForHostResponse(
 			response({ status: 502, body: bytes("<h1>Bad Gateway</h1>") }),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(String(detail.message)).toContain("Bad Gateway");
 	});
 
@@ -192,7 +195,7 @@ describe("errorForHostResponse", () => {
 				body: bytes("failed for Bearer s3cr3ttoken99"),
 			}),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(String(detail.message)).not.toContain("s3cr3ttoken99");
 	});
 
@@ -203,7 +206,7 @@ describe("errorForHostResponse", () => {
 		const detail = errorForHostResponse(
 			response({ status: 500, body: bytes("a".repeat(4096)) }),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(String(detail.message).length).toBeLessThanOrEqual(181);
 	});
 
@@ -211,7 +214,7 @@ describe("errorForHostResponse", () => {
 		const detail = errorForHostResponse(
 			response({ status: 500, body: new Uint8Array() }),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(Object.hasOwn(detail, "message")).toBe(false);
 	});
 
@@ -226,7 +229,7 @@ describe("errorForHostResponse", () => {
 				}),
 			}),
 			context,
-		).detail as Record<string, unknown>;
+		).detail;
 		expect(String(detail.message)).not.toContain("s3cr3ttoken99");
 		expect(String(detail.message)).toBe(
 			redactHostText("denied for Bearer s3cr3ttoken99", 512),
@@ -299,10 +302,9 @@ describe("createHostAssetClient", () => {
 			expect((error as BrowserWasmProviderError).code).toBe(
 				"BUNDLE_UNAVAILABLE",
 			);
-			expect(
-				((error as BrowserWasmProviderError).detail as Record<string, unknown>)
-					.what,
-			).toBe("host capabilities");
+			expect((error as BrowserWasmProviderError).detail.what).toBe(
+				"host capabilities",
+			);
 		}
 	});
 

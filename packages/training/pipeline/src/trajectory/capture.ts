@@ -1,5 +1,12 @@
 import type { Trajectory, TrajectoryHash } from "@hobo/core";
-import { diagnosticJson, hashTrajectory, parseTrajectory } from "@hobo/core";
+import {
+	diagnosticJson,
+	hashTrajectory,
+	type JsonObject,
+	type JsonValue,
+	parseTrajectory,
+} from "@hobo/core";
+import { isJsonArray, isJsonObject, isJsonString } from "../json.js";
 import {
 	formatTraceparent,
 	generateSpanId,
@@ -160,7 +167,13 @@ export interface TrajectoryCapture {
 	toTrajectory(options: AssembleTrajectoryOptions): CapturedTrajectory;
 }
 
-function fail(path: string, expected: string, received: unknown): never {
+export interface SpanAttributeBag {
+	[key: string]: string;
+}
+
+export type CapturedSpanInput = CapturedSpan | JsonValue | undefined;
+
+function fail<T>(path: string, expected: string, received: T): never {
 	throw new TrajectoryCaptureParseError(
 		path,
 		expected,
@@ -168,15 +181,15 @@ function fail(path: string, expected: string, received: unknown): never {
 	);
 }
 
-function nonEmpty(value: unknown, path: string): string {
-	if (typeof value !== "string" || value.trim().length === 0) {
+function nonEmpty(value: JsonValue | undefined, path: string): string {
+	if (!isJsonString(value) || value.trim().length === 0) {
 		fail(path, "non-empty string", value);
 	}
 	return value;
 }
 
-function isoTimestamp(value: unknown, path: string): string {
-	if (typeof value !== "string") fail(path, "ISO-8601 timestamp", value);
+function isoTimestamp(value: JsonValue | undefined, path: string): string {
+	if (!isJsonString(value)) fail(path, "ISO-8601 timestamp", value);
 	const epochMs = Date.parse(value);
 	if (Number.isNaN(epochMs)) fail(path, "ISO-8601 timestamp", value);
 	if (epochMs < 0) {
@@ -189,16 +202,16 @@ const HEX16_PATTERN = /^[0-9a-f]{16}$/;
 const HEX32_PATTERN = /^[0-9a-f]{32}$/;
 
 function stringAttributes(
-	value: unknown,
+	value: JsonValue | undefined,
 	path: string,
-): Record<string, string> {
+): SpanAttributeBag {
 	if (value === undefined) return {};
-	if (!value || typeof value !== "object" || Array.isArray(value)) {
+	if (!isJsonObject(value)) {
 		fail(path, "string map", value);
 	}
-	const attributes: Record<string, string> = {};
+	const attributes: SpanAttributeBag = {};
 	for (const [key, attribute] of Object.entries(value)) {
-		if (typeof attribute !== "string") {
+		if (!isJsonString(attribute)) {
 			fail(`${path}.${key}`, "string attribute value", attribute);
 		}
 		attributes[key] = attribute;
@@ -211,11 +224,11 @@ function stringAttributes(
  * boundary: invalid ids, malformed or pre-epoch timestamps, end-before-start,
  * unfinished spans, and unknown kinds all throw typed errors.
  */
-export function parseCapturedSpan(value: unknown): CapturedSpan {
-	if (!value || typeof value !== "object" || Array.isArray(value)) {
+export function parseCapturedSpan(value: CapturedSpanInput): CapturedSpan {
+	if (!isJsonObject(value)) {
 		fail("span", "span record object", value);
 	}
-	const source = value as Record<string, unknown>;
+	const source: JsonObject = value;
 	const traceId = nonEmpty(source.traceId, "span.traceId");
 	if (!HEX32_PATTERN.test(traceId) || traceId === "0".repeat(32)) {
 		fail("span.traceId", "32 lowercase hex characters, not all zeroes", {
@@ -229,7 +242,7 @@ export function parseCapturedSpan(value: unknown): CapturedSpan {
 		});
 	}
 	const parentSpanId = source.parentSpanId ?? "";
-	if (typeof parentSpanId !== "string") {
+	if (!isJsonString(parentSpanId)) {
 		fail("span.parentSpanId", "span id string or empty", parentSpanId);
 	}
 	if (parentSpanId !== "" && !HEX16_PATTERN.test(parentSpanId)) {
@@ -239,7 +252,7 @@ export function parseCapturedSpan(value: unknown): CapturedSpan {
 	}
 	const name = nonEmpty(source.name, "span.name");
 	const kind = source.kind;
-	if (typeof kind !== "string" || !SPAN_KIND_SET.has(kind)) {
+	if (!isJsonString(kind) || !SPAN_KIND_SET.has(kind)) {
 		fail(
 			"span.kind",
 			`an OpenInference span kind (${OPENINFERENCE_SPAN_KINDS.join(", ")})`,
@@ -256,19 +269,15 @@ export function parseCapturedSpan(value: unknown): CapturedSpan {
 	}
 	const attributes = stringAttributes(source.attributes, "span.attributes");
 	const statusSource = source.status;
-	if (
-		!statusSource ||
-		typeof statusSource !== "object" ||
-		Array.isArray(statusSource)
-	) {
+	if (!isJsonObject(statusSource)) {
 		fail("span.status", "span status object", statusSource);
 	}
-	const code = (statusSource as Record<string, unknown>).code;
+	const code = statusSource.code;
 	if (code !== "OK" && code !== "ERROR") {
 		fail("span.status.code", `"OK" or "ERROR"`, code);
 	}
-	const message = (statusSource as Record<string, unknown>).message;
-	if (message !== undefined && typeof message !== "string") {
+	const message = statusSource.message;
+	if (message !== undefined && !isJsonString(message)) {
 		fail("span.status.message", "string", message);
 	}
 	const status: SpanStatus =
@@ -364,7 +373,7 @@ export function createTrajectoryCapture(
 			if (parentSpanId !== "" && !openSpans.has(parentSpanId)) {
 				fail("span.parent", "an open span of this capture", parentSpanId);
 			}
-			const attributes: Record<string, string> = {
+			const attributes: SpanAttributeBag = {
 				...stringAttributes(startOptions.attributes, "span.attributes"),
 				[ATTR_OPENINFERENCE_SPAN_KIND]: startOptions.kind,
 			};
@@ -391,7 +400,7 @@ export function createTrajectoryCapture(
 					if (!open) {
 						fail("span", "an open span (end called once)", spanId);
 					}
-					const attributesAtEnd: Record<string, string> = {
+					const attributesAtEnd: SpanAttributeBag = {
 						...open.attributes,
 						...stringAttributes(endOptions.attributes, "span.attributes"),
 						[ATTR_OPENINFERENCE_SPAN_KIND]: open.kind,
@@ -487,7 +496,7 @@ export interface AssembleTrajectoryOptions {
 		readonly score?: number;
 		readonly observedAt?: string;
 	};
-	readonly payloads?: Readonly<Record<string, unknown>>;
+	readonly payloads?: JsonObject;
 	/** W3C trace-flags for the assembled traceparent; defaults to "01". */
 	readonly flags?: string;
 }
@@ -496,7 +505,7 @@ export interface CapturedTrajectory {
 	/** The parsed generated Trajectory record (core wire shape). */
 	readonly trajectory: Trajectory;
 	/** The proto-JSON wire form the record round-tripped through. */
-	readonly trajectoryJson: Record<string, unknown>;
+	readonly trajectoryJson: JsonObject;
 	/** Canonical provenance hash (core hashTrajectory). */
 	readonly hash: TrajectoryHash;
 }
@@ -507,7 +516,7 @@ export interface CapturedTrajectory {
  * through the generated proto wire shape via core's parseTrajectory.
  */
 export function assembleTrajectory(
-	spans: readonly unknown[],
+	spans: readonly CapturedSpanInput[],
 	options: AssembleTrajectoryOptions,
 ): CapturedTrajectory {
 	if (!Array.isArray(spans) || spans.length === 0) {
@@ -546,7 +555,7 @@ export function assembleTrajectory(
 			left.spanId.localeCompare(right.spanId),
 	);
 
-	const trajectoryJson: Record<string, unknown> = {
+	const trajectoryJson = {
 		id: nonEmpty(options.id, "trajectory.id"),
 		traceparent: formatTraceparent({
 			traceId,
@@ -574,17 +583,14 @@ export function assembleTrajectory(
 	return Object.freeze({
 		trajectory,
 		trajectoryJson: deepFreeze(
-			JSON.parse(JSON.stringify(trajectoryJson)) as Record<string, unknown>,
+			JSON.parse(JSON.stringify(trajectoryJson)) as JsonObject,
 		),
 		hash: hashTrajectory(trajectory),
 	});
 }
 
-function lowerSpan(
-	span: CapturedSpan,
-	spanIds: ReadonlySet<string>,
-): Record<string, unknown> {
-	const attributes: Record<string, string> = {
+function lowerSpan(span: CapturedSpan, spanIds: ReadonlySet<string>) {
+	const attributes: SpanAttributeBag = {
 		...span.attributes,
 		[ATTR_OTEL_STATUS_CODE]: span.status.code,
 	};
@@ -606,7 +612,7 @@ function lowerSpan(
 }
 
 function deepFreeze<T>(value: T): T {
-	if (value && typeof value === "object") {
+	if (isJsonObject(value) || isJsonArray(value)) {
 		Object.freeze(value);
 		for (const nested of Object.values(value)) {
 			deepFreeze(nested);

@@ -30,6 +30,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createStationCommand } from "../src/station-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const temps: string[] = [];
 
@@ -50,7 +51,7 @@ async function run(
 	args: readonly string[],
 	options: {
 		readonly hoboHome?: string;
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 	} = {},
 ) {
@@ -64,7 +65,7 @@ async function run(
 		args,
 		flags: options.flags ?? {},
 	} as never);
-	return { result: result as Record<string, unknown>, lines };
+	return { result, lines };
 }
 
 /** A home with an initialised station, for the subcommands that need one. */
@@ -348,10 +349,10 @@ describe("home resolution", () => {
 			env: { HOBO_HOME: dir },
 			log: () => {},
 		});
-		const result = (await command.run({
+		const result = await command.run({
 			args: ["init"],
 			flags: { name: "edge" },
-		} as never)) as Record<string, unknown>;
+		} as never);
 		expect(result.ok).toBe(true);
 		expect(JSON.stringify(result.data)).toContain(dir);
 	});

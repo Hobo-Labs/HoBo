@@ -25,18 +25,19 @@
  * and the dangerous one — an operator who asked for a canary gated on a header,
  * and got an ungated canary, has shipped to everybody.
  */
-import { describe, expect, it } from "vitest";
 
-import { createVercelTrafficRouting } from "../../src/traffic-routing/vercel.js";
+import type { JsonObject, JsonValue } from "@hobo/core";
+import { describe, expect, it } from "vitest";
+import {
+	createVercelTrafficRouting,
+	type VercelTrafficRoutingOptions,
+} from "../../src/traffic-routing/vercel.js";
 
 /** A Vercel API that accepts everything and returns a stageable version. */
-function stubFetch(body: unknown = { version: { id: "ver_1" } }) {
-	return (async () =>
-		({
-			ok: true,
-			status: 200,
-			json: async () => body,
-		}) as unknown as Response) as unknown as typeof fetch;
+function stubFetch(
+	body: JsonValue = { version: { id: "ver_1" } },
+): typeof fetch {
+	return async () => Response.json(body);
 }
 
 /**
@@ -44,7 +45,7 @@ function stubFetch(body: unknown = { version: { id: "ver_1" } }) {
  * supplies the map so that an unrealizable plan is unrealizable for its
  * *shape*, which is what these tests vary.
  */
-const routing = (options: Record<string, unknown> = {}) =>
+const routing = (options: Partial<VercelTrafficRoutingOptions> = {}) =>
 	createVercelTrafficRouting({
 		token: "vt-token",
 		projectIdOrName: "proj",
@@ -60,7 +61,7 @@ const routing = (options: Record<string, unknown> = {}) =>
 	} as never);
 
 /** Two weighted backends under one static rule — the rolling-release shape. */
-const canaryRule = (overrides: Record<string, unknown> = {}) => ({
+const canaryRule = (overrides: JsonObject = {}) => ({
 	weightStrategy: "static",
 	backends: [
 		{ id: "stable", service: "web", weight: 90 },
@@ -70,7 +71,7 @@ const canaryRule = (overrides: Record<string, unknown> = {}) => ({
 });
 
 /** One endpoint under a path prefix — the rewrites shape. */
-const rewriteRule = (overrides: Record<string, unknown> = {}) => ({
+const rewriteRule = (overrides: JsonObject = {}) => ({
 	weightStrategy: "static",
 	match: { pathPrefix: "/api" },
 	backends: [
@@ -81,7 +82,7 @@ const rewriteRule = (overrides: Record<string, unknown> = {}) => ({
 
 let planCounter = 0;
 
-const plan = (rules: unknown[], intent: Record<string, unknown> = {}) => {
+const plan = (rules: JsonValue[], intent: JsonObject = {}) => {
 	planCounter += 1;
 	return {
 		planId: `plan-${planCounter}`,
@@ -92,9 +93,9 @@ const plan = (rules: unknown[], intent: Record<string, unknown> = {}) => {
 };
 
 const applyWith = async (
-	options: Record<string, unknown>,
-	rules: unknown[],
-	intent: Record<string, unknown> = {},
+	options: Partial<VercelTrafficRoutingOptions>,
+	rules: JsonValue[],
+	intent: JsonObject = {},
 ) => {
 	const result = await routing(options).apply(plan(rules, intent));
 	return {
@@ -106,12 +107,12 @@ const applyWith = async (
 	};
 };
 
-const auto = (rules: unknown[], intent: Record<string, unknown> = {}) =>
+const auto = (rules: JsonValue[], intent: JsonObject = {}) =>
 	applyWith({}, rules, intent);
 const forced = (
 	mode: "rolling-release" | "rewrites",
-	rules: unknown[],
-	intent: Record<string, unknown> = {},
+	rules: JsonValue[],
+	intent: JsonObject = {},
 ) => applyWith({ mode }, rules, intent);
 
 describe("a plan Vercel can realize", () => {
