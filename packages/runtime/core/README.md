@@ -777,6 +777,20 @@ must use the same monotonic clock. The log allows at most 512 state-changing ope
 between checkpoints and 256 KiB for the entire record, including its checkpoint.
 New operations return unknown when either bound is reached.
 
+`createSqliteAtomicQueueStore` from `@hobo/runtime/sqlite-atomic-queue-store`
+implements that record using SQLite statements and a host-supplied asynchronous
+SQL executor. Queue keys are limited to 128 ASCII letters, digits, dots, colons,
+underscores and hyphens; state is limited to 256 KiB. Each store admits at most
+32 outstanding calls and waits at most 10 seconds per call. The executor may
+return SQLite blobs as byte arrays or `Uint8Array` values. Timed-out calls
+retain capacity until the executor settles. A failed or ambiguous write returns
+`unknown`, including a revision conflict; callers must reconcile it by reading
+the durable record. The host must provide durable SQLite storage, exclusive
+ownership and epoch fencing, and bound the number of queue keys and disk usage.
+The bounded `AtomicQueueCas` model assumes linearizable compare-and-swap; it
+does not prove SQLite or the host. This store does not configure an IaC provider
+or bind an application to a queue.
+
 A trusted owner may call `compact()` to atomically checkpoint messages, lease
 counters and unexpired receipts and prune expired receipts. It returns
 `compacted`, `empty` or `unknown`; an unknown compaction may have committed and
