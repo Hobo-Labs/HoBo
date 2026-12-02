@@ -37,6 +37,7 @@ export type RelayMcpOptions = Readonly<{
 	fleet?: RelayFleet | undefined;
 	/** The relay's public origin: the only `Origin` a browser may send. */
 	publicOrigin: string;
+	oauthResourceMetadataUrl?: string | undefined;
 	sessions: RelayMcpSessions;
 	/**
 	 * A secret every instance of this host shares. The cursors callers hold are
@@ -333,6 +334,10 @@ function tracked(
  */
 export function createRelayMcp(options: RelayMcpOptions): RelayMcp {
 	const origin = new URL(options.publicOrigin).origin;
+	const bearerChallenge =
+		options.oauthResourceMetadataUrl === undefined
+			? "Bearer"
+			: `Bearer resource_metadata="${new URL(options.oauthResourceMetadataUrl).href}"`;
 	const maxSessions = bounded(options.maxSessions, 64, "session limit");
 	const maxSessionsPerAccount = bounded(
 		options.maxSessionsPerAccount,
@@ -774,7 +779,7 @@ export function createRelayMcp(options: RelayMcpOptions): RelayMcp {
 			);
 			if (!principal)
 				return refuse(401, "account authentication required", {
-					"WWW-Authenticate": "Bearer",
+					"WWW-Authenticate": bearerChallenge,
 				});
 			if (
 				!principal.scopes.includes("policy:read") &&

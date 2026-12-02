@@ -1,0 +1,1 @@
+{"resource": "https://relay.example/", "authorization_servers": ["https://relay.example"], "bearer_methods_supported": ["header"]}

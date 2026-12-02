@@ -34,3 +34,6 @@ startup_timeout_sec = 30
 command = "bash"
 args = ["scripts/agent-mcp-serena.sh"]
 startup_timeout_sec = 30
+
+[mcp_servers.hobo-relay]
+url = "https://hobo-ci.vercel.app/mcp"

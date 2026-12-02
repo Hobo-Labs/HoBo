@@ -13,6 +13,7 @@ import {
 	OnboardingPlanSchema,
 	type OnboardingPrincipal,
 } from "./_generated/onboarding_pb.js";
+import { RELAY_MCP_OAUTH_CALLBACK_PATH } from "./relay-mcp-oauth-protocol.js";
 
 export * from "./_generated/onboarding_pb.js";
 
@@ -220,7 +221,10 @@ export function createGithubAppManifest(options: {
 		hookAttributes: { url: `${relay}/github/webhooks`, active: true },
 		redirectUrl: callback(options.manifestCallbackUrl),
 		setupUrl: callback(options.installationCallbackUrl),
-		callbackUrls: [`${relay}/v1/app-registration/oauth/callback`],
+		callbackUrls: [
+			`${relay}/v1/app-registration/oauth/callback`,
+			`${relay}${RELAY_MCP_OAUTH_CALLBACK_PATH}`,
+		],
 		public: true,
 		defaultEvents: ["workflow_job", "workflow_run"],
 		// Required for GitHub App user tokens to verify an organization administrator.
