@@ -20,7 +20,6 @@ import {
 	CAMP_MIGRATION_CODE,
 	camp,
 	campToShape,
-	parseLegacyCampMappings,
 	providerSelection,
 	withResolvers,
 } from "../src/camp.js";
@@ -675,87 +674,6 @@ describe("campToShape", () => {
 		});
 		expect(campToShape(attached).id).toBe("prod");
 		expect(campToShape(attached).logicalId).toBe("eu/eu/prod");
-	});
-});
-
-describe("parseLegacyCampMappings", () => {
-	const sel = (selector?: string, options: Record<string, unknown> = {}) =>
-		providerSelection("aws", selector ?? "default", options);
-
-	it("converts bindings, tiers and a default into rules", () => {
-		const result = parseLegacyCampMappings(
-			{
-				bindings: { db: sel("rds") },
-				tiers: { kv: sel("elasticache") },
-				defaultProvider: sel("fallback"),
-			},
-			"aws",
-		);
-		const selectors = result.resourceMappings.map((rule) => rule.selector);
-		expect(selectors).toEqual([
-			{ resourceName: "db" },
-			{ resourceKind: "kv" },
-			{},
-		]);
-		expect(result.resourceMappings.map((rule) => rule.resolverId)).toEqual([
-			"rds",
-			"elasticache",
-			"fallback",
-		]);
-	});
-
-	it("strips the provider id, keeping only the selector as a resolver", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds") } },
-			"aws",
-		);
-		expect(JSON.stringify(result.resourceMappings)).not.toContain("aws");
-		expect(result.deprecation).toMatch(/stripped from canonical camp/u);
-	});
-
-	it("refuses a mapping whose provider disagrees with the Yard", () => {
-		for (const input of [
-			{ defaultProvider: providerSelection("gcp") },
-			{ tiers: { kv: providerSelection("gcp") } },
-			{ bindings: { db: providerSelection("gcp") } },
-		]) {
-			expectMigrationRefusal(
-				() => parseLegacyCampMappings(input, "aws"),
-				/!= yard provider aws/u,
-			);
-		}
-	});
-
-	it("returns nothing for an empty input", () => {
-		expect(parseLegacyCampMappings({}, "aws").resourceMappings).toEqual([]);
-	});
-
-	it("omits a default rule when the default selection has no selector", () => {
-		const result = parseLegacyCampMappings(
-			{ defaultProvider: { providerId: "aws", selector: "" } as never },
-			"aws",
-		);
-		expect(result.resourceMappings).toEqual([]);
-	});
-
-	it("carries selection options through as JSON properties", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds", { size: "small", nested: { a: 1 } }) } },
-			"aws",
-		);
-		expect(result.resourceMappings[0]?.properties).toEqual({
-			nested: { a: 1 },
-			size: "small",
-		});
-	});
-
-	it("freezes the emitted rule list", () => {
-		expect(
-			Object.isFrozen(
-				parseLegacyCampMappings({ bindings: { db: sel() } }, "aws")
-					.resourceMappings,
-			),
-		).toBe(true);
 	});
 });
 

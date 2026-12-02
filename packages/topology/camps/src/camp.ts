@@ -8,7 +8,6 @@ import {
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
-	type ProviderSelection,
 	type ResolverPin,
 	type ResourceMappingRule,
 	TOPOLOGY_CONTRACT_VERSION,
@@ -205,68 +204,6 @@ export function attachCampToYard(
 	});
 }
 
-export function parseLegacyCampMappings(
-	input: {
-		readonly defaultProvider?: ProviderSelection;
-		readonly tiers?: Readonly<Record<string, ProviderSelection>>;
-		readonly bindings?: Readonly<Record<string, ProviderSelection>>;
-	},
-	yardProviderId: string,
-): {
-	readonly resourceMappings: readonly ResourceMappingRule[];
-	readonly deprecation: string;
-} {
-	const selections: ProviderSelection[] = [];
-	if (input.defaultProvider) selections.push(input.defaultProvider);
-	for (const s of Object.values(input.tiers ?? {})) selections.push(s);
-	for (const s of Object.values(input.bindings ?? {})) selections.push(s);
-	for (const s of selections) {
-		if (s.providerId !== yardProviderId) {
-			throw Object.assign(
-				new Error(
-					`legacy camp mapping provider ${s.providerId} != yard provider ${yardProviderId}`,
-				),
-				{ code: CAMP_MIGRATION_CODE },
-			);
-		}
-	}
-	const resourceMappings: ResourceMappingRule[] = [];
-	for (const [key, sel] of Object.entries(input.bindings ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceName: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	for (const [key, sel] of Object.entries(input.tiers ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceKind: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	if (input.defaultProvider?.selector) {
-		resourceMappings.push({
-			selector: {},
-			resolverId: input.defaultProvider.selector,
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(input.defaultProvider.options),
-		});
-	}
-	return {
-		resourceMappings: Object.freeze(resourceMappings),
-		deprecation:
-			"legacy camp provider mappings accepted only when equal to yard provider; stripped from canonical camp",
-	};
-}
-
 export function campToShape(campObject: Camp): CampShape {
 	const localId = campObject.id.includes("/")
 		? must(campObject.id.split("/").pop(), "campObject.id.split('/').pop()")
@@ -404,16 +341,6 @@ function runtimeRequirementFromDescriptor(runtime: unknown): string {
 		return runtime.id;
 	}
 	return "runtime";
-}
-
-function asJsonProperties(
-	options: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, JsonValue>> {
-	const out: Record<string, JsonValue> = {};
-	for (const [k, v] of Object.entries(options ?? {})) {
-		out[k] = toJsonValue(v);
-	}
-	return Object.freeze(out);
 }
 
 function toJsonValue(value: unknown): JsonValue {

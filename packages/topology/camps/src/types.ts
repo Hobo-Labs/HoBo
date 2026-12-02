@@ -120,10 +120,6 @@ export interface CampConfig {
 	 * @deprecated Camps no longer own Bindles. Rejected at parse with migration error.
 	 */
 	readonly bindle?: unknown;
-	/**
-	 * @deprecated Provider selection belongs on Yard. Rejected unless used via
-	 * legacy attach helper with an enclosing Yard.
-	 */
 	readonly defaultProvider?: ProviderSelection;
 	/** @deprecated */
 	readonly tiers?: Readonly<Record<string, ProviderSelection>>;

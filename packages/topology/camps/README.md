@@ -32,8 +32,7 @@ its serialized resolver configuration may contain source Yard overrides.
 **API residual:** `defaultProvider` / `tiers` / `bindings` on `camp()` are
 **rejected at parse** (`Camp must not select a cloud provider`).
 `providerSelection(...)` is a descriptor helper for within-provider mapping /
-tests — not a Yard substitute. Deprecated type fields document migration only
-([design residual note](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/devx-devenv-nix.md#design--code-residual-hobocamps)).
+tests — not a Yard substitute.
 
 ## Honest scope
 
