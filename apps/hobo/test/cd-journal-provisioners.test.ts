@@ -228,28 +228,22 @@ describe("the CD journal provisioner", () => {
 		});
 	});
 
-	it("preserves and adopts a terminal record from the earlier format", async () => {
+	it("refuses a claim entry that already holds a terminal outcome", async () => {
 		const store = memoryStore();
-		const legacy = {
-			key: "journal-legacy",
+		const terminal = {
+			key: "journal-terminal",
 			state: "created",
 			ref: "hobo-cd",
 			attemptedAtMs: 1,
-			databaseId: "legacy-db",
+			databaseId: "terminal-db",
 		};
 		await store.port.put(
-			"HOBO_CD_JOURNAL_CLAIM_JOURNAL_LEGACY_1",
-			JSON.stringify(legacy),
+			"HOBO_CD_JOURNAL_CLAIM_JOURNAL_TERMINAL_1",
+			JSON.stringify(terminal),
 		);
-		const claims = fixtureClaims(store);
-		expect(await claims.get(legacy.key)).toEqual(legacy);
-		expect(
-			await claims.claim({
-				key: legacy.key,
-				state: "in-flight",
-				ref: legacy.ref,
-				attemptedAtMs: 2,
-			}),
-		).toBe(false);
+		await expect(fixtureClaims(store).get(terminal.key)).rejects.toThrow(
+			/not valid/,
+		);
 	});
+
 });
