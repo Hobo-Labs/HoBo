@@ -172,7 +172,7 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 	};
 	const mapper: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		resourceTypes: Object.freeze(["Rivet.DurableObject"]),
-		operations: Object.freeze(["enqueue", "dequeue"]),
+		operations: source.binding.allow,
 		annotations: Object.freeze([]),
 		bindsEntrypoint: false,
 		limitations: Object.freeze([

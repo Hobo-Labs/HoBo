@@ -274,7 +274,7 @@ export function createRivetHttpWitQueueMappers<Requirements>(
 		Providers
 	> = Object.freeze({
 		resourceTypes: Object.freeze(["Rivet.DurableObject"]),
-		operations: Object.freeze(["enqueue", "dequeue"]),
+		operations: application.queue.allow,
 		annotations: Object.freeze([]),
 		bindsEntrypoint: false,
 		limitations: Object.freeze([
