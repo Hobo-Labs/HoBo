@@ -5,8 +5,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { actor, setup } from "rivetkit";
+import { db } from "rivetkit/db";
 import { setupTest } from "rivetkit/test";
+import { createAtomicDurableQueue } from "../../../core/src/atomic-durable-queue.ts";
+import { createDurableQueueWitHost } from "../../../core/src/durable-queue-host.ts";
+import { createSqliteAtomicQueueStore } from "../../../core/src/sqlite-atomic-queue-store.ts";
 import {
 	createRivetDistributedJournal,
 	createRivetDistributedJournalActor,
@@ -100,6 +105,70 @@ const counter = actor({
 	state: { n: 0 },
 	actions: { increment: (context) => ++context.state.n },
 });
+const queueLimits = {
+	...DURABLE_QUEUE_MAX_LIMITS,
+	nameBytes: 32,
+	payloadBytes: 64,
+	attributeCount: 2,
+	attributeBytes: 32,
+	batchSize: 2,
+	leaseMs: 100,
+	operationWindowMs: 10_000,
+	retainedMessages: 4,
+	retainedReceipts: 20,
+	deliveryAttempts: 2,
+};
+const queueHost = (context) => {
+	const store = createSqliteAtomicQueueStore({
+		database: context.db,
+		queueKey: "jobs",
+	});
+	const queue = createAtomicDurableQueue({
+		store,
+		limits: queueLimits,
+		now: () => 1000,
+	});
+	return createDurableQueueWitHost(queue, {
+		limits: queueLimits,
+		maxInFlight: 2,
+		timeoutMs: 5000,
+		now: () => 1000,
+		authorize: () => true,
+	});
+};
+const durableQueue = actor({
+	db: db({ onMigrate: async () => {} }),
+	actions: {
+		async enqueue(context) {
+			return (
+				await queueHost(context).enqueue({
+					operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+					message: {
+						idempotencyKey: "job",
+						body: new Uint8Array([0, 255, 7]),
+						attributes: [{ key: "kind", value: "example" }],
+					},
+				})
+			).tag;
+		},
+		async dequeue(context) {
+			const result = await queueHost(context).dequeue({
+				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			});
+			if (result.tag !== "committed") return { tag: result.tag };
+			return {
+				tag: result.tag,
+				messageId: result.val[0].messageId,
+				leaseId: result.val[0].leaseId,
+				body: Array.from(result.val[0].body),
+				attributes: result.val[0].attributes,
+			};
+		},
+		sleepForTest: (context) => context.sleep(),
+	},
+});
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const verifier = createRivetCapabilityVerifier({
 	issuer: "station",
@@ -159,7 +228,7 @@ const journalUnderTest = actor({
 	},
 });
 const registry = setup({
-	use: { counter, hoboJournal: journalUnderTest },
+	use: { counter, hoboJournal: journalUnderTest, durableQueue },
 	noWelcome: true,
 	endpoint: publicUrl,
 	token,
@@ -180,6 +249,32 @@ try {
 	const handle = client.counter.getOrCreate(["test"]);
 	if ((await handle.increment()) !== 1 || (await handle.increment()) !== 2)
 		throw new Error("Rivet actor state did not advance");
+	const durable = client.durableQueue.getOrCreate(["tenant", "queue"]);
+	const firstEnqueue = await durable.enqueue();
+	const secondEnqueue = await durable.enqueue();
+	if (firstEnqueue !== "committed" || secondEnqueue !== "committed")
+		throw new Error(
+			`Rivet SQLite queue did not replay enqueue: ${firstEnqueue}, ${secondEnqueue}`,
+		);
+	try {
+		await durable.sleepForTest();
+	} catch {}
+	const delivered = await durable.dequeue();
+	if (
+		JSON.stringify(delivered) !==
+		JSON.stringify({
+			tag: "committed",
+			messageId: "m1",
+			leaseId: "l1",
+			body: [0, 255, 7],
+			attributes: [{ key: "kind", value: "example" }],
+		})
+	)
+		throw new Error(
+			`Rivet SQLite queue delivery mismatch: ${JSON.stringify(delivered)}`,
+		);
+	if (JSON.stringify(await durable.dequeue()) !== JSON.stringify(delivered))
+		throw new Error("Rivet SQLite queue did not replay dequeue");
 	const journal = createRivetDistributedJournal(client.hoboJournal, {
 		tenantId: "tenant",
 		campId: "camp",
