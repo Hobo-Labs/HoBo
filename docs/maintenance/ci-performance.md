@@ -730,7 +730,10 @@ because it may have to build the worker image itself. Off the fleet it runs
 `build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
 build cache, but the image is not exported (a GitHub-hosted runner is killed
 exporting it, and nothing there could use it), so the offline-install and
-job-mount contracts run on the fleet only. No gate waits for it.
+job-mount contracts run on the fleet only. `build-deps.sh` is part of the
+deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
+`scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
+`DEPS_LAYOUT.version`. No gate waits for it.
 Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
