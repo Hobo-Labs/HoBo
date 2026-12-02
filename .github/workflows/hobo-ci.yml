@@ -385,6 +385,12 @@ jobs:
         if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
         with:
           node-version: "24"
+      - name: Toolchain for a GitHub-hosted machine
+        if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/hosted-toolchain.sh
       - name: Compute deps key
         if: steps.scope.outputs.run == 'true'
         id: key

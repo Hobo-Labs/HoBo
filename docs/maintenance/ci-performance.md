@@ -709,9 +709,14 @@ without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
 builds, with a 15-minute pull budget (`HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS`) inside
 a 30-minute job; the 7-minute default timed out on fleet runners.
-One job in `hobo-ci.yml` is never routed: **CI deps layer (pnpm)** always asks
-for the fleet, because it builds the deps image in the box's own Docker
-context. No gate waits for it.
+**CI deps layer (pnpm)** builds the deps image in the runner's own Docker
+context. It runs on the fleet box, or on the runner the route picks when the
+fleet is not taking jobs; on a GitHub-hosted machine it first installs the
+pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
+because it may have to build the worker image itself. No gate waits for it.
+Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
+`packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
+packages from all three roots.
 
 On the fleet, the deps layer is linked only into package directories the
 checkout still has. A layer built before a package was removed from the tree

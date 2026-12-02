@@ -50,7 +50,7 @@ cases = [
 with tempfile.TemporaryDirectory(prefix="hobo-promotion-code-mutants-") as directory:
     scratch_root = Path(directory)
     scratch = scratch_root / "packages/cd/core"
-    scratch.parent.mkdir()
+    scratch.parent.mkdir(parents=True)
     shutil.copy2(root / "tsconfig.base.json", scratch_root / "tsconfig.base.json")
     shutil.copytree(
         package,

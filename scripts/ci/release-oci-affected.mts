@@ -472,6 +472,8 @@ function lsTreeRecords(
 
 const RELEASE_INPUT_PATHSPECS = [
 	"packages/",
+	"apps/",
+	"tools/",
 	"site/",
 	"media/",
 	"examples/",

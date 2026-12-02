@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { JsonValue } from "../json.js";
 import { stableStringify } from "./text.js";
 import { type CodegenLayout, defaultCodegenLayout } from "./types.js";
 
@@ -137,7 +136,7 @@ export function fixtureSources(
 	};
 }
 
-async function writeJson(path: string, value: unknown): Promise<void> {
+async function writeJson<Value>(path: string, value: Value): Promise<void> {
 	await writeText(path, stableStringify(value));
 }
 
