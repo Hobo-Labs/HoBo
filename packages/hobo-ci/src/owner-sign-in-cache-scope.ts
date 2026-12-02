@@ -1,4 +1,5 @@
 import { createHash, hkdfSync, randomBytes } from "node:crypto";
+import { realpathSync } from "node:fs";
 import {
 	closeSync,
 	constants,
@@ -8,7 +9,6 @@ import {
 	lstatSync,
 	openSync,
 	readSync,
-	realpathSync,
 	unlinkSync,
 	writeSync,
 } from "node:fs";
@@ -16,7 +16,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import type { TrustedVault } from "@hobo/core";
+
+import type { OwnerStoreDeps } from "./owner-store.js";
 import { z } from "zod";
+
 import { KEPT_STORE_SIGN_INS } from "./owner-channel.js";
 import {
 	OwnerSignInCacheUnavailableError,
@@ -24,7 +27,6 @@ import {
 	ownerSignInCache,
 	ownerSignInCacheDirectory,
 } from "./owner-sign-in-cache.js";
-import type { OwnerStoreDeps } from "./owner-store.js";
 
 const MAX_SCOPE_LENGTH = 4096;
 const KEY_INFO = "hobo-owner-sign-in-cache-key";
