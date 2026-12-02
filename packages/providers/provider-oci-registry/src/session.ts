@@ -20,13 +20,6 @@
  *   credential.
  *
  * A second 401 is a refusal, never a loop.
- *
- * Redirects: the guard refuses to follow a 3xx, and that stays true. The
- * session rewrites a 3xx `Location` into a private header that the guard does
- * not inspect. Blob, manifest and referrers GETs follow that chain for at most
- * three HTTPS hops, only to an allowlisted host, resolving each Location
- * against the URL that sent it, with no `authorization` header. Every other
- * caller treats a 3xx as an unexpected status.
  */
 import {
 	guardTransport,
@@ -345,9 +338,6 @@ export function openSession(options: {
 				maxTimeoutMs: limits.timeoutMs,
 				maxResponseBytes: limits.maxResponseBytes,
 			});
-			// The first Location was issued by the registry. Each later Location
-			// is resolved against the storage URL that sent it, so a relative
-			// redirect stays on that host instead of the registry origin.
 			let current = location;
 			let base = `https://${host}/`;
 			for (let hop = 0; hop < MAX_BLOB_REDIRECT_HOPS; hop++) {
@@ -390,9 +380,7 @@ export function openSession(options: {
 			try {
 				const nextHost = new URL(current, base).hostname;
 				if (nextHost) redirectHost = nextHost;
-			} catch {
-				// The unused Location did not parse; the message stays generic.
-			}
+			} catch {}
 			return rejected(
 				`registry ${host} exceeded the blob redirect hop limit (${MAX_BLOB_REDIRECT_HOPS}) redirecting to ${redirectHost}`,
 			);
