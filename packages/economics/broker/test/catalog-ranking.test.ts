@@ -30,11 +30,10 @@ const policies = {
 		spendCapUsd: 10,
 	},
 	delivery: {
-		engine: "argo",
+		reconcilerMode: "publisher",
+		publisher: { target: "argo-cd", repository: "https://example.test/repo" },
 		syncMode: "auto",
 		prune: false,
-		gitopsRepo: "https://example.test/repo",
-		destinationNamespace: "default",
 	},
 };
 const request = {

@@ -72,11 +72,13 @@ const basePolicies = {
 		spendCapUsd: 100,
 	},
 	delivery: {
-		engine: "argo",
+		reconcilerMode: "publisher",
+		publisher: {
+			target: "argo-cd",
+			repository: "https://git.example/hobo-receipts",
+		},
 		syncMode: "auto",
 		prune: true,
-		gitopsRepo: "https://git.example/hobo-receipts",
-		destinationNamespace: "hobo-prod",
 	},
 };
 
@@ -422,7 +424,6 @@ describe("createBroker.deliver — delivers through CD (D14)", () => {
 		if (localReceipt === undefined) throw new Error("expected a receipt");
 		const { ticket } = await local.deliver(localReceipt);
 		expect(ticket.reconcilerMode).toBe("conductor");
-		expect(ticket.engine).toBe("in-proc");
 	});
 });
 

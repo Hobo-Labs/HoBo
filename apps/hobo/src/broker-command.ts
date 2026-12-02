@@ -12,6 +12,7 @@ import {
 	createLocalHostPricingAuthority,
 	createOpaGatePlane,
 	defaultLocalPolicySet,
+	deliveryRouteLabel,
 	type FetchLike,
 	type GatePlane,
 	parseBrokerPolicySet,
@@ -312,7 +313,10 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 						policyHash: policyHashOf(assembled.policies),
 						placementPolicies: assembled.policies.placementPolicies.length,
 						billing: assembled.policies.billing,
-						deliveryEngine: assembled.policies.delivery.engine,
+						deliveryRoute: deliveryRouteLabel(
+							assembled.policies.delivery.reconcilerMode,
+							assembled.policies.delivery.publisher,
+						),
 						policyEngine: assembled.engineKind,
 						catalog: assembled.catalogKind,
 						catalogHash: assembled.catalog.catalogHash,
@@ -405,7 +409,7 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 						ok: true,
 						status: "up",
 						code: "HOBO_BROKER_UP",
-						message: `hobo broker up: ${receipt.placements.length} placement(s) on ${[...new Set(receipt.placements.map((p) => p.providerId))].join(", ")} via ${assembled.catalogKind} catalog, delivered through ${delivery.ticket.engine}`,
+						message: `hobo broker up: ${receipt.placements.length} placement(s) on ${[...new Set(receipt.placements.map((p) => p.providerId))].join(", ")} via ${assembled.catalogKind} catalog, delivered through ${delivery.ticket.reconcilerMode}`,
 						data: {
 							command: "broker",
 							catalog: assembled.catalogKind,

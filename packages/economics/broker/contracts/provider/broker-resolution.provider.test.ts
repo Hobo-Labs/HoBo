@@ -66,7 +66,7 @@ const broker = createBroker({
 			budgetUsd: 1000,
 			spendCapUsd: 50,
 		},
-		delivery: { engine: "in-proc", syncMode: "manual" },
+		delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 	},
 	catalog,
 });

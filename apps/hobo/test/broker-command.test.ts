@@ -36,7 +36,7 @@ const policies = {
 		budgetUsd: 100,
 		spendCapUsd: 50,
 	},
-	delivery: { engine: "in-proc", syncMode: "manual" },
+	delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 };
 
 let dir: string;
@@ -152,7 +152,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				authorizedUsd: number;
 				quoteHash: string;
 			};
-			ticket: { engine: string };
+			ticket: { reconcilerMode: string };
 			events: Array<{ type: string }>;
 		};
 		expect(data.catalog).toBe("local-host");
@@ -162,7 +162,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		expect(data.receipt.placements[0]?.marginalPrice).toBe("0.00");
 		expect(data.receipt.authorizedUsd).toBe(0);
 		expect(data.receipt.quoteHash).toMatch(/^sha256:/u);
-		expect(data.ticket.engine).toBe("in-proc");
+		expect(data.ticket.reconcilerMode).toBe("conductor");
 		const types = data.events.map((event) => event.type);
 		expect(types).toContain("broker.Resolved");
 		expect(types).toContain("broker.ScaleRequested");

@@ -1656,7 +1656,7 @@ families:
   (structured per-plane reasons), with the Gatekeeper's `policy.Decided` /
   `gatekeeper.Decided` facts appended to the same stream for replay.
 - `broker.ScaleRequested` — spin up/down/zero directives.
-- `broker.DeliverySubmitted` — delivery-plane handoff. Body schema `hobo.broker.delivery-submitted/v2` (reconciler mode, publisher, promotion id); persisted v1 bodies (`engine: argo | in-proc`) are lifted by `upcastDeliverySubmitted` (golden corpus `test/fixtures/delivery-submitted/`).
+- `broker.DeliverySubmitted` — delivery-plane handoff. Body schema `hobo.broker.delivery-submitted/v1` (reconciler mode, publisher, promotion id).
 - `connector.Registered` / `connector.Disabled` — connector registry facts.
 
 Query surfaces are event-driven: `foldBrokerDecisions` and
@@ -1710,11 +1710,10 @@ namespace:
 |---|---|
 | `reconciler_mode` | `conductor` (in-process), `agent` (pull agent) or `publisher` (a `@hobo/cd-gitops` publisher). |
 | `publisher` | `{ target: argo-cd \| flux, repository? }`, exactly in `publisher` mode. |
-| `sync_mode`, `prune` | Unchanged. |
-| `engine`, `gitops_repo`, `destination_namespace` | Deprecated wire fields. `engine: argo` maps to the `argo-cd` publisher (its `gitops_repo` becomes `publisher.repository`); `engine: in-proc` maps to `conductor`. `destination_namespace` is never read. |
+| `sync_mode`, `prune` | Sync mode (`auto` or `manual`, default `manual`) and whether removed resources are pruned. |
 
-`DeliveryPolicy.engine` / `DeliveryTicket.engine` survive only as a display
-label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
+An absent `reconciler_mode` means `conductor`. `deliveryRouteLabel` renders a
+policy as a display label (`in-proc`, `agent`, `publisher:<target>`).
 
 ## Runbook
 
@@ -1723,8 +1722,6 @@ label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
 | `delivery-plane-unwired` | The policy routes through an agent or publisher but the broker was built without the CD plane. | Compose `createReconcilerDeliveryPlane({ requestPromotion })` (the CD host does this), or set `reconciler_mode: conductor` for local runs. |
 | `delivery-refused` | CD refused the promotion (window, lineage, gate, policy). | Inspect the reasons and reconcile the claimed attempt before authorizing another one. |
 | `delivery-transport-failed` | The request or response failed in transit. | Reconcile with CD; the promotion may have been accepted before the response was lost. |
-| `delivery-fact-unknown` on replay | A persisted `broker.DeliverySubmitted` body has a shape the upcaster does not know. | Add the shape and a golden corpus entry before replaying. |
-| A legacy policy still says `engine: argo` | Pre-D14 configuration. | It keeps working through the `argo-cd` publisher; migrate to `reconciler_mode: publisher` + `publisher.target: argo-cd`. |
 
 ## Budget authority verification
 

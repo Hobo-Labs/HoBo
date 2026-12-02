@@ -45,16 +45,9 @@ message DeliveryPublisher {
 // delivered through @hobo/cd by a reconciler mode; the broker names no GitOps
 // engine, cluster or namespace.
 message DeliveryPolicy {
-  // Deprecated: argo | in-proc. Read only when reconciler_mode is empty, and
-  // then only to map it (argo -> publisher argo-cd, in-proc -> conductor).
-  string engine = 1 [deprecated = true];
   // auto | manual
   string sync_mode = 2;
   bool prune = 3;
-  // Deprecated: mapped to publisher.repository for a legacy argo engine.
-  string gitops_repo = 4 [deprecated = true];
-  // Deprecated: never read.
-  string destination_namespace = 5 [deprecated = true];
   // conductor | agent | publisher
   string reconciler_mode = 6;
   // Required exactly when reconciler_mode is publisher.

@@ -183,9 +183,9 @@ describe("defaultEmbeddedPolicySet", () => {
 		);
 	});
 
-	it("keeps the embedded delivery engine in-process and non-pruning", () => {
+	it("keeps the embedded delivery on the in-process conductor and non-pruning", () => {
 		const policies = defaultEmbeddedPolicySet("b");
-		expect(policies.delivery.engine).toBe("in-proc");
+		expect(policies.delivery.reconcilerMode).toBe("conductor");
 		expect(policies.delivery.prune).toBe(false);
 		expect(policies.requiredConnectorKinds).toEqual([]);
 	});
@@ -271,4 +271,3 @@ describe("defaultComponentHostFromBroker", () => {
 		);
 	});
 });
-
