@@ -157,7 +157,7 @@ describe("NeonProviderError", () => {
 		// The caller's object is often a request context reused across retries.
 		const detail = { status: 500 };
 		const error = new NeonProviderError("MIGRATION_FAILED", "x", { detail });
-		(detail as Record<string, unknown>).status = 200;
+		detail.status = 200;
 		expect(error.detail.status).toBe(500);
 	});
 
