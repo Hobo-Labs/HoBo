@@ -39,16 +39,6 @@ function commandDetail(result: DockerCommandResult): string {
 	);
 }
 
-function releaseBuilderCacheCap(
-	env: Readonly<Record<string, string | undefined>>,
-): string {
-	return (
-		env.HOBO_RELEASE_BUILDER_CACHE_CAP ??
-		env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ??
-		"2GB"
-	);
-}
-
 function formatGib(bytes: number): string {
 	const whole = bytes / GIB;
 	if (Number.isInteger(whole)) return `${whole} GiB`;
@@ -130,18 +120,7 @@ function runChecked(
 	}
 }
 
-function safePrune(
-	io: ReleaseOciDiskGuardIo,
-	cap: string,
-	pruneBuilderCache: boolean,
-): void {
-	if (pruneBuilderCache) {
-		runChecked(
-			io,
-			["builder", "prune", "-f", "--keep-storage", cap],
-			"builder prune failed",
-		);
-	}
+function safePrune(io: ReleaseOciDiskGuardIo): void {
 	runChecked(io, ["image", "prune", "-f"], "dangling image prune failed");
 	runChecked(io, ["volume", "prune", "-f"], "unused volume prune failed");
 }
@@ -173,19 +152,7 @@ function requireImages(
 	}
 }
 
-function pruneDescription(cap: string, pruneBuilderCache: boolean): string {
-	if (pruneBuilderCache) {
-		return `builder cache capped at ${cap}, dangling images, unused volumes`;
-	}
-	return "dangling images and unused volumes only; builder cache was not pruned so required candidate tags could survive";
-}
-
-function refusalError(
-	low: readonly DiskSample[],
-	need: number,
-	cap: string,
-	pruneBuilderCache: boolean,
-): Error {
+function refusalError(low: readonly DiskSample[], need: number): Error {
 	const details = low
 		.map((sample) => {
 			const avail = sample.availableBytes ?? 0;
@@ -193,7 +160,7 @@ function refusalError(
 		})
 		.join("; ");
 	return new Error(
-		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (${pruneDescription(cap, pruneBuilderCache)}). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
+		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
 	);
 }
 
@@ -222,9 +189,7 @@ export function ensureReleaseOciDiskHeadroom(
 		);
 		return;
 	}
-	const cap = releaseBuilderCacheCap(env);
 	const refs = requiredImageRefs(options);
-	const pruneBuilderCache = refs.length === 0;
 	const writePath =
 		io.writePath.trim() || jobDiskSamplePath(env.GITHUB_WORKSPACE, cwd);
 	const dockerRootPath = dockerDataRoot(io);
@@ -243,11 +208,9 @@ export function ensureReleaseOciDiskHeadroom(
 		return;
 	}
 	io.log(
-		pruneBuilderCache
-			? `release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning builder cache, dangling images, and unused volumes`
-			: `release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images and unused volumes only (builder cache left intact to keep required images: ${refs.join(", ")})`,
+		`release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images and unused volumes only (builder cache left intact so candidate tags on the shared daemon can survive)`,
 	);
-	safePrune(io, cap, pruneBuilderCache);
+	safePrune(io);
 	requireImages(io, refs, "after the disk-headroom prune");
 	const afterDocker = takeSample(io, "dockerRoot", dockerRootPath);
 	const afterWorkspace = takeSample(io, "workspace", writePath);
@@ -257,5 +220,5 @@ export function ensureReleaseOciDiskHeadroom(
 		io.log("release-oci-disk-guard: headroom recovered");
 		return;
 	}
-	throw refusalError(lowAfter, headroomBytes, cap, pruneBuilderCache);
+	throw refusalError(lowAfter, headroomBytes);
 }

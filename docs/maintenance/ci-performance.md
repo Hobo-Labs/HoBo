@@ -99,10 +99,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   again before `docker build` and `docker save`, but only on self-hosted runners
   (`RUNNER_ENVIRONMENT=self-hosted`), matching preflight. Hosted runners and laptops get a
   warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
-  threshold. A shortfall with no required candidate tag in
-  the store prunes builder cache to the release cap (default 2GB, no 24h filter), dangling
-  images, and unused volumes. When a required tag must survive, the guard skips the builder-cache
-  prune, reclaims only dangling images and unused volumes, and re-inspects each required ref; a
+  threshold. A shortfall reclaims only dangling images and unused volumes. The guard does not
+  run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted
+  store (including a sibling matrix leg's kept candidate). Required refs are re-inspected; a
   missing tag fails the step even if space recovered. Either path still short after that prune
   fails the step. An invalid headroom fails that step; preflight still warns and
   skips. A missing Docker socket on a self-hosted runner warns and continues. `--cleanup-only` does not check headroom.

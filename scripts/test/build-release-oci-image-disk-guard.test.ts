@@ -11,7 +11,6 @@ const root = join(import.meta.dirname, "..", "..");
 const TOOLCHAIN = "ghcr.io/hobo-labs/hobo-ci-worker:local";
 const SAFE_PRUNE = [
 	"info -f {{.DockerRootDir}}",
-	"builder prune -f --keep-storage 2GB",
 	"image prune -f",
 	"volume prune -f",
 ];
@@ -126,7 +125,7 @@ describe("release OCI disk guard", () => {
 		expect(images.get(TOOLCHAIN)).toBe("toolchain");
 	});
 
-	it("runs only the three safe prunes when either path is short, then continues once space recovers", () => {
+	it("runs only dangling-image and unused-volume prunes when either path is short, then continues once space recovers", () => {
 		for (const lowPath of [DOCKER_ROOT, WORKSPACE]) {
 			const images = taggedImages();
 			const seen = new Map<string, number>();
@@ -149,23 +148,15 @@ describe("release OCI disk guard", () => {
 		}
 	});
 
-	it("caps builder prune with the release cap, then the worker cap, else 2GB", () => {
-		const release = invoke(lowThenHigh(), {
+	it("never builder-prunes, even when no required refs are set", () => {
+		const result = invoke(lowThenHigh(), { CI: "1" });
+		expect(commands(result.docker)).toEqual(SAFE_PRUNE);
+		expect(commands(result.docker).join("\n")).not.toMatch(/builder prune/u);
+		const withCaps = invoke(lowThenHigh(), {
 			HOBO_RELEASE_BUILDER_CACHE_CAP: "3GB",
 			HOBO_CI_WORKER_BUILDER_CACHE_CAP: "9GB",
 		});
-		expect(commands(release.docker)).toContain(
-			"builder prune -f --keep-storage 3GB",
-		);
-		const worker = invoke(lowThenHigh(), {
-			HOBO_CI_WORKER_BUILDER_CACHE_CAP: "5GB",
-		});
-		expect(commands(worker.docker)).toContain(
-			"builder prune -f --keep-storage 5GB",
-		);
-		expect(commands(invoke(lowThenHigh()).docker)).toContain(
-			"builder prune -f --keep-storage 2GB",
-		);
+		expect(commands(withCaps.docker).join("\n")).not.toMatch(/builder prune/u);
 	});
 
 	it("throws when space stays below headroom after the safe prune", () => {
@@ -187,9 +178,10 @@ describe("release OCI disk guard", () => {
 			expect(message).toMatch(/available=4294967296 \(4 GiB\)/u);
 			expect(message).toMatch(/required headroom 12884901888 \(12 GiB\)/u);
 			expect(message).toMatch(/safe prune already ran/u);
-			expect(message).toMatch(/builder cache capped at 2GB/u);
-			expect(message).toMatch(/dangling images/u);
-			expect(message).toMatch(/unused volumes/u);
+			expect(message).toMatch(
+				/dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive/u,
+			);
+			expect(message).not.toMatch(/builder cache capped at/u);
 			expect(message).toMatch(
 				/free disk on this runner or run the release OCI job on a runner with enough headroom/u,
 			);
@@ -359,7 +351,7 @@ describe("release OCI disk guard", () => {
 		expect(commands(result.docker).join("\n")).not.toMatch(/builder prune/u);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 		expect(result.logs.join("\n")).toMatch(
-			/builder cache left intact to keep required images: hobo-cli:candidate, hobo-sdk:candidate/u,
+			/builder cache left intact so candidate tags on the shared daemon can survive/u,
 		);
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
 		expect(images.get("hobo-sdk:candidate")).toBe("sdk");
@@ -435,7 +427,7 @@ describe("release OCI disk guard", () => {
 		expect(message).toMatch(/release OCI build refused/u);
 		expect(message).toMatch(/safe prune already ran/u);
 		expect(message).toMatch(
-			/dangling images and unused volumes only; builder cache was not pruned so required candidate tags could survive/u,
+			/dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive/u,
 		);
 		expect(message).not.toMatch(/builder cache capped at/u);
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
@@ -502,7 +494,8 @@ describe("release OCI disk guard", () => {
 		expect(guard).toMatch(
 			/runnerDiskHeadroomBytes\(\s*env\.HOBO_CI_RUNNER_DISK_HEADROOM_GB\s*,?\s*\)/u,
 		);
-		expect(guard).toMatch(/"builder",\s*"prune",\s*"-f",\s*"--keep-storage"/u);
+		expect(guard).not.toMatch(/"builder",\s*"prune"/u);
+		expect(guard).not.toMatch(/keep-storage/u);
 		expect(guard).toMatch(/"image",\s*"prune",\s*"-f"/u);
 		expect(guard).toMatch(/"volume",\s*"prune",\s*"-f"/u);
 		expect(guard).not.toMatch(/until=24h/u);
