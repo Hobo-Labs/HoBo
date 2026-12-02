@@ -28,6 +28,7 @@ import {
 } from "./_generated/patterns_pb.js";
 import {
 	isJsonArray,
+	isJsonBoolean,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
@@ -42,20 +43,20 @@ export class PatternParseError extends TypeError {
 	}
 }
 
-const KIND = new Map([
+const KIND: ReadonlyMap<string, PatternKind> = new Map([
 	["concept", PatternKind.CONCEPT],
 	["starter", PatternKind.STARTER],
 	["guidance", PatternKind.GUIDANCE],
 	["transform", PatternKind.TRANSFORM],
 ]);
 
-const MATURITY = new Map([
+const MATURITY: ReadonlyMap<string, PatternMaturity> = new Map([
 	["stable", PatternMaturity.STABLE],
 	["partial", PatternMaturity.PARTIAL],
 	["experimental", PatternMaturity.EXPERIMENTAL],
 ]);
 
-const RENDER = new Map([
+const RENDER: ReadonlyMap<string, RenderingKind> = new Map([
 	["snippet", RenderingKind.SNIPPET],
 	["file", RenderingKind.FILE],
 	["project", RenderingKind.PROJECT],
@@ -66,7 +67,7 @@ const RENDER = new Map([
 	["structural_effects", RenderingKind.STRUCTURAL_EFFECTS],
 ]);
 
-const PARAM = new Map([
+const PARAM: ReadonlyMap<string, ParameterKind> = new Map([
 	["typescript_identifier", ParameterKind.TYPESCRIPT_IDENTIFIER],
 	["typescript_string", ParameterKind.TYPESCRIPT_STRING],
 	["json_string", ParameterKind.JSON_STRING],
@@ -79,7 +80,7 @@ const PARAM = new Map([
 	["literal_choice", ParameterKind.LITERAL_CHOICE],
 ]);
 
-const EFFECT = new Map([
+const EFFECT: ReadonlyMap<string, EffectKind> = new Map([
 	["ensure_import", EffectKind.ENSURE_IMPORT],
 	["declare_resource", EffectKind.DECLARE_RESOURCE],
 	["declare_connector", EffectKind.DECLARE_CONNECTOR],
@@ -92,20 +93,28 @@ const EFFECT = new Map([
 	["emit_guidance", EffectKind.EMIT_GUIDANCE],
 ]);
 
-type Field = JsonValue | undefined;
+export type PatternInput = JsonValue | undefined;
 
-function str(value: Field, field: string): string {
+const EMPTY_RECORD: JsonObject = Object.freeze({});
+
+function record(raw: PatternInput, message: string): JsonObject {
+	if (isJsonObject(raw)) return raw;
+	if (isJsonArray(raw)) return EMPTY_RECORD;
+	throw new PatternParseError(message);
+}
+
+function str(value: PatternInput, field: string): string {
 	if (!isJsonString(value) || value.trim() === "") {
 		throw new PatternParseError(`${field} must be a non-empty string`);
 	}
 	return value;
 }
 
-function optStr(value: Field): string {
+function optStr(value: PatternInput): string {
 	return isJsonString(value) ? value : "";
 }
 
-function num(value: Field, field: string): number {
+function num(value: PatternInput, field: string): number {
 	if (!isJsonNumber(value) || !Number.isFinite(value) || value <= 0) {
 		throw new PatternParseError(`${field} must be a positive number`);
 	}
@@ -114,7 +123,7 @@ function num(value: Field, field: string): number {
 
 function lookup<T>(
 	table: ReadonlyMap<string, T>,
-	value: Field,
+	value: PatternInput,
 	field: string,
 ): T {
 	const found = table.get(isJsonString(value) ? value : "");
@@ -126,18 +135,20 @@ function lookup<T>(
 	return found;
 }
 
-function strings(value: Field): string[] {
+function strings(value: PatternInput): string[] {
 	if (value === undefined) return [];
-	if (!isJsonArray(value))
+	if (!isJsonArray(value)) {
 		throw new PatternParseError("expected a string array");
+	}
 	return value.map((item) => {
-		if (!isJsonString(item))
+		if (!isJsonString(item)) {
 			throw new PatternParseError("expected a string array");
+		}
 		return item;
 	});
 }
 
-function csv(value: Field): string[] {
+function csv(value: PatternInput): string[] {
 	if (value === undefined || value === "") return [];
 	if (isJsonString(value)) {
 		return value
@@ -151,18 +162,12 @@ function csv(value: Field): string[] {
 		.filter(Boolean);
 }
 
-function record<T>(raw: T, what: string): T & JsonObject {
-	if (!isJsonObject(raw))
-		throw new PatternParseError(`${what} must be an object`);
-	return raw;
-}
-
-function list(value: Field): JsonValue[] {
+function items(value: PatternInput): readonly JsonValue[] {
 	return isJsonArray(value) ? value : [];
 }
 
 function parseParameter(raw: JsonValue): PatternParameter {
-	const rec = record(raw, "parameter");
+	const rec = record(raw, "parameter must be an object");
 	return create(PatternParameterSchema, {
 		name: str(rec.name, "parameter.name"),
 		kind: lookup(PARAM, rec.kind, "parameter.kind"),
@@ -181,7 +186,7 @@ function parseRendering(
 	patternId: string,
 	version: number,
 ): PatternRendering {
-	const rec = record(raw, "rendering");
+	const rec = record(raw, "rendering must be an object");
 	return create(PatternRenderingSchema, {
 		patternId,
 		patternVersion: version,
@@ -200,19 +205,18 @@ function parseRendering(
 }
 
 function parseEffect(raw: JsonValue): StructuralEffect {
-	const rec = record(raw, "effect");
+	const rec = record(raw, "effect must be an object");
+	const payload = rec.payload;
 	return create(StructuralEffectSchema, {
 		id: str(rec.id, "effect.id"),
 		kind: lookup(EFFECT, rec.kind, "effect.kind"),
 		target: optStr(rec.target),
-		payload: isJsonString(rec.payload)
-			? rec.payload
-			: JSON.stringify(rec.payload ?? {}),
+		payload: isJsonString(payload) ? payload : JSON.stringify(payload ?? {}),
 	});
 }
 
 function parseProvenance(raw: JsonValue): PatternProvenance {
-	const rec = record(raw, "provenance");
+	const rec = record(raw, "provenance must be an object");
 	return create(PatternProvenanceSchema, {
 		sourcePath: str(rec.path, "provenance.path"),
 		sourceCommit: optStr(rec.commit),
@@ -221,22 +225,22 @@ function parseProvenance(raw: JsonValue): PatternProvenance {
 	});
 }
 
-export function parsePatternManifest<T>(input: T): PatternManifest {
-	const rec = record(input, "manifest");
+export function parsePatternManifest(input: PatternInput): PatternManifest {
+	const rec = record(input, "manifest must be an object");
 	const id = str(rec.id, "id");
 	const version = num(rec.version, "version");
-	const renderings = list(rec.renderings).map((item) =>
+	const renderings = items(rec.renderings).map((item) =>
 		parseRendering(item, id, version),
 	);
 	if (renderings.length === 0) {
 		throw new PatternParseError(`${id} must declare at least one rendering`);
 	}
-	const provenance = list(rec.provenance).map(parseProvenance);
+	const provenance = items(rec.provenance).map(parseProvenance);
 	if (provenance.length === 0) {
 		throw new PatternParseError(`${id} must declare provenance`);
 	}
-	const features = list(rec.features).map((item) => {
-		const feat = record(item, "feature");
+	const features = items(rec.features).map((item) => {
+		const feat = record(item, "feature must be an object");
 		return {
 			id: str(feat.id, "feature.id"),
 			weight: num(feat.weight, "feature.weight"),
@@ -256,11 +260,11 @@ export function parsePatternManifest<T>(input: T): PatternManifest {
 		contexts: strings(rec.contexts),
 		languages: strings(rec.languages),
 		outputKinds: renderings.map((item) => item.kind),
-		parameters: list(rec.parameters).map(parseParameter),
+		parameters: items(rec.parameters).map(parseParameter),
 		provides: strings(rec.provides),
 		requires: strings(rec.requires),
 		conflicts: strings(rec.conflicts),
-		effects: list(rec.effects).map(parseEffect),
+		effects: items(rec.effects).map(parseEffect),
 		renderings,
 		packageConstraints: strings(rec.packageConstraints),
 		provenance,
@@ -270,23 +274,21 @@ export function parsePatternManifest<T>(input: T): PatternManifest {
 	});
 }
 
-export function parsePatternQuery<T>(input: T): PatternSearchRequest {
+function topKOf(value: PatternInput): number {
+	if (isJsonNumber(value)) return value;
+	if (isJsonString(value)) return Number(value);
+	return 8;
+}
+
+export function parsePatternQuery(input: PatternInput): PatternSearchRequest {
 	if (isJsonString(input)) {
 		return create(PatternSearchRequestSchema, {
 			query: input,
 			maxResults: 8,
 		});
 	}
-	if (!isJsonObject(input) && !isJsonArray(input)) {
-		throw new PatternParseError("query must be a string or object");
-	}
-	const rec: JsonObject = isJsonObject(input) ? input : {};
-	const topKRaw = rec.topK ?? rec.maxResults;
-	const topK = isJsonNumber(topKRaw)
-		? topKRaw
-		: isJsonString(topKRaw)
-			? Number(topKRaw)
-			: 8;
+	const rec = record(input, "query must be a string or object");
+	const topK = topKOf(rec.topK ?? rec.maxResults);
 	const kinds = csv(rec.kind ?? rec.kinds);
 	const maturities = csv(rec.maturity ?? rec.maturities);
 	return create(PatternSearchRequestSchema, {
@@ -324,25 +326,25 @@ export type ParsedApplicationRequest = {
 	readonly params: Readonly<Record<string, string>>;
 };
 
-function recordParams(value: Field): Readonly<Record<string, string>> {
+export type PatternParams = Readonly<Record<string, string>>;
+
+function recordParams(value: PatternInput): PatternParams {
 	if (value === undefined) return {};
-	const params = record(value, "params");
-	return Object.fromEntries(
-		Object.entries(params).map(([key, item]) => {
-			if (
-				!isJsonString(item) &&
-				!isJsonNumber(item) &&
-				item !== true &&
-				item !== false
-			)
-				throw new PatternParseError(`param ${key} must be a scalar`);
-			return [key, String(item)];
-		}),
-	);
+	if (!isJsonObject(value)) {
+		throw new PatternParseError("params must be an object");
+	}
+	const out = new Map<string, string>();
+	for (const [key, item] of Object.entries(value)) {
+		if (!isJsonString(item) && !isJsonNumber(item) && !isJsonBoolean(item)) {
+			throw new PatternParseError(`param ${key} must be a scalar`);
+		}
+		out.set(key, String(item));
+	}
+	return Object.fromEntries(out);
 }
 
-export function parseRenderRequest<T>(input: T): ParsedRenderRequest {
-	const rec = record(input, "render request");
+export function parseRenderRequest(input: PatternInput): ParsedRenderRequest {
+	const rec = record(input, "render request must be an object");
 	return Object.freeze({
 		patternId: str(rec.patternId ?? rec.id, "patternId"),
 		renderingId: optStr(rec.renderingId),
@@ -350,16 +352,20 @@ export function parseRenderRequest<T>(input: T): ParsedRenderRequest {
 	});
 }
 
-export function parseCompositionRequest<T>(input: T): ParsedCompositionRequest {
-	const rec = record(input, "composition request");
+export function parseCompositionRequest(
+	input: PatternInput,
+): ParsedCompositionRequest {
+	const rec = record(input, "composition request must be an object");
 	return Object.freeze({
 		query: str(rec.query, "query"),
 		params: recordParams(rec.params),
 	});
 }
 
-export function parseApplicationRequest<T>(input: T): ParsedApplicationRequest {
-	const rec = record(input, "application request");
+export function parseApplicationRequest(
+	input: PatternInput,
+): ParsedApplicationRequest {
+	const rec = record(input, "application request must be an object");
 	return Object.freeze({
 		patternId: str(rec.patternId ?? rec.id, "patternId"),
 		isolationRoot: str(rec.isolationRoot, "isolationRoot"),
@@ -370,11 +376,12 @@ export function parseApplicationRequest<T>(input: T): ParsedApplicationRequest {
 }
 
 export function canonicalJson<T>(value: T): string {
-	return `${JSON.stringify(value, (_key: string, item: JsonValue) =>
-		isJsonObject(item)
-			? Object.fromEntries(
-					Object.entries(item).sort(([a], [b]) => a.localeCompare(b)),
-				)
-			: item,
-	)}\n`;
+	return `${JSON.stringify(value, (_, item: JsonValue) => {
+		if (isJsonObject(item)) {
+			return Object.fromEntries(
+				Object.entries(item).sort(([a], [b]) => a.localeCompare(b)),
+			);
+		}
+		return item;
+	})}\n`;
 }
