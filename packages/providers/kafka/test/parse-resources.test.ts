@@ -43,7 +43,7 @@ const TOPIC = {
 	replicationFactor: 2,
 };
 
-function fieldOf(thunk: () => unknown): string {
+function fieldOf(thunk: () => void): string {
 	try {
 		thunk();
 	} catch (error) {
@@ -181,19 +181,19 @@ describe("parseKafkaClusterSpec — shape", () => {
 	});
 
 	it("accepts the snake_case tenant spelling", () => {
-		const { tenantId, ...rest } = CLUSTER;
+		const { tenantId: _tenantId, ...rest } = CLUSTER;
 		expect(parseKafkaClusterSpec({ ...rest, tenant_id: "acme" }).tenantId).toBe(
 			"acme",
 		);
 	});
 
 	it("defaults the kind to self-hosted", () => {
-		const { kind, ...rest } = CLUSTER;
+		const { kind: _kind, ...rest } = CLUSTER;
 		expect(parseKafkaClusterSpec(rest).kind).toBe("self-hosted");
 	});
 
 	it("accepts either bootstrap-server spelling", () => {
-		const { bootstrapServers, ...rest } = CLUSTER;
+		const { bootstrapServers: _bootstrapServers, ...rest } = CLUSTER;
 		expect(
 			parseKafkaClusterSpec({ ...rest, bootstrap_servers: ["b:9092"] })
 				.bootstrapServers,
@@ -203,7 +203,7 @@ describe("parseKafkaClusterSpec — shape", () => {
 	it("treats a missing or non-array server list as empty", () => {
 		// Empty rather than a throw: a cluster whose brokers are discovered at
 		// bind time is legitimate, and refusing here would make that unauthorable.
-		const { bootstrapServers, ...rest } = CLUSTER;
+		const { bootstrapServers: _bootstrapServers, ...rest } = CLUSTER;
 		expect(parseKafkaClusterSpec(rest).bootstrapServers).toEqual([]);
 		expect(
 			parseKafkaClusterSpec({ ...rest, bootstrapServers: "b:9092" })
@@ -307,7 +307,11 @@ describe("parseKafkaTopicResource", () => {
 	});
 
 	it("defaults partitions and replication factor to one", () => {
-		const { partitions, replicationFactor, ...rest } = TOPIC;
+		const {
+			partitions: _partitions,
+			replicationFactor: _replicationFactor,
+			...rest
+		} = TOPIC;
 		const topic = parseKafkaTopicResource(rest);
 		expect(topic.partitions).toBe(1);
 		expect(topic.replicationFactor).toBe(1);
@@ -372,7 +376,7 @@ describe("parseKafkaTopicResource", () => {
 	});
 
 	it("accepts either replication-factor spelling", () => {
-		const { replicationFactor, ...rest } = TOPIC;
+		const { replicationFactor: _replicationFactor, ...rest } = TOPIC;
 		expect(
 			parseKafkaTopicResource({ ...rest, replication_factor: 3 })
 				.replicationFactor,
@@ -479,7 +483,7 @@ describe("parseKafkaResourceDefinition", () => {
 	});
 
 	it("accepts the snake_case api version spelling", () => {
-		const { apiVersion, ...rest } = CLUSTER_DEF;
+		const { apiVersion: _apiVersion, ...rest } = CLUSTER_DEF;
 		expect(
 			parseKafkaResourceDefinition({ ...rest, api_version: "hobo.kafka/v1" })
 				.kind,
@@ -517,11 +521,11 @@ describe("parseKafkaResourceDefinition", () => {
 	});
 
 	it("requires a name and a tenant from somewhere", () => {
-		const { name, ...noName } = CLUSTER_DEF;
+		const { name: _name, ...noName } = CLUSTER_DEF;
 		expect(() => parseKafkaResourceDefinition(noName)).toThrow(
 			MessagingParseError,
 		);
-		const { tenantId, ...noTenant } = CLUSTER_DEF;
+		const { tenantId: _tenantId, ...noTenant } = CLUSTER_DEF;
 		expect(() => parseKafkaResourceDefinition(noTenant)).toThrow(
 			MessagingParseError,
 		);

@@ -32,6 +32,7 @@ import {
 	assertAllowedEndpoint,
 	createFetchTransport,
 	createGuardedTransport,
+	type TransportRequest,
 	type TransportResponse,
 	UPSTASH_CONTROL_PLANE_HOST,
 	UPSTASH_CONTROL_PLANE_POLICY,
@@ -45,7 +46,7 @@ const DATA = "https://db-1.upstash.io/get/key";
 
 /** A transport that records what it was handed and replies from a fixture. */
 function fakeInner(response: Partial<TransportResponse> = {}) {
-	const seen: Array<Record<string, unknown>> = [];
+	const seen: TransportRequest[] = [];
 	const transport: UpstashTransport = {
 		async request(request) {
 			seen.push({ ...request });
@@ -55,7 +56,7 @@ function fakeInner(response: Partial<TransportResponse> = {}) {
 	return { transport, seen };
 }
 
-const errorOf = async (run: () => Promise<unknown>) => {
+const errorOf = async <T>(run: () => Promise<T>) => {
 	try {
 		await run();
 		return undefined;
@@ -186,7 +187,7 @@ describe("createGuardedTransport — request side", () => {
 		};
 	};
 
-	const request = (overrides: Record<string, unknown> = {}) => ({
+	const request = (overrides: Partial<TransportRequest> = {}) => ({
 		method: "GET" as const,
 		url: CONTROL,
 		headers: {},
@@ -382,10 +383,10 @@ describe("createFetchTransport", () => {
 		// back rather than transparently following it.
 		let init: RequestInit | undefined;
 		const transport = createFetchTransport({
-			fetchImpl: (async (_url: string, options: RequestInit) => {
+			fetchImpl: async (_url, options) => {
 				init = options;
 				return new Response("ok", { status: 200 });
-			}) as unknown as typeof fetch,
+			},
 		});
 		await transport.request(request);
 		expect(init?.redirect).toBe("manual");
@@ -396,11 +397,11 @@ describe("createFetchTransport", () => {
 		// The guard reads `content-length` and `location`; a transport that
 		// preserved the server's casing would make those lookups miss.
 		const transport = createFetchTransport({
-			fetchImpl: (async () =>
+			fetchImpl: async () =>
 				new Response("ok", {
 					status: 200,
 					headers: { "Content-Type": "text/plain" },
-				})) as unknown as typeof fetch,
+				}),
 		});
 		const response = await transport.request(request);
 		expect(response.headers["content-type"]).toBe("text/plain");
@@ -408,10 +409,10 @@ describe("createFetchTransport", () => {
 
 	it("refuses a body over the caller's cap", async () => {
 		const transport = createFetchTransport({
-			fetchImpl: (async () =>
+			fetchImpl: async () =>
 				new Response("x".repeat(2_000), {
 					status: 200,
-				})) as unknown as typeof fetch,
+				}),
 		});
 		const error = await errorOf(() => transport.request(request));
 		expect(error?.code).toBe("PROVIDER_CONTRACT_CHANGED");
@@ -422,9 +423,9 @@ describe("createFetchTransport", () => {
 		// Reporting it as a clean failure would invite a retry that provisions
 		// a second database.
 		const transport = createFetchTransport({
-			fetchImpl: (async () => {
+			fetchImpl: async () => {
 				throw new Error("ECONNRESET");
-			}) as unknown as typeof fetch,
+			},
 		});
 		const error = await errorOf(() => transport.request(request));
 		expect(error?.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
@@ -436,10 +437,10 @@ describe("createFetchTransport", () => {
 		// An oversized body is a definite contract change, not an unknown
 		// outcome — the request completed.
 		const transport = createFetchTransport({
-			fetchImpl: (async () =>
+			fetchImpl: async () =>
 				new Response("x".repeat(2_000), {
 					status: 200,
-				})) as unknown as typeof fetch,
+				}),
 		});
 		expect((await errorOf(() => transport.request(request)))?.code).toBe(
 			"PROVIDER_CONTRACT_CHANGED",
@@ -451,10 +452,10 @@ describe("createFetchTransport", () => {
 		// outright.
 		let init: RequestInit | undefined;
 		const transport = createFetchTransport({
-			fetchImpl: (async (_url: string, options: RequestInit) => {
+			fetchImpl: async (_url, options) => {
 				init = options;
 				return new Response("ok", { status: 200 });
-			}) as unknown as typeof fetch,
+			},
 		});
 		await transport.request(request);
 		expect("body" in (init ?? {})).toBe(false);

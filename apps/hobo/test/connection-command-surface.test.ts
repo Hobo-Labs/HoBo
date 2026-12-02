@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createConnectionCommand } from "../src/connection-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 
@@ -46,7 +47,7 @@ function home(): string {
 async function run(
 	args: readonly string[],
 	options: {
-		flags?: Record<string, unknown>;
+		flags?: FlagFixture;
 		env?: NodeJS.ProcessEnv;
 		hoboHome?: string;
 	} = {},
@@ -58,7 +59,7 @@ async function run(
 	} as never);
 	return command.run({
 		context: { cwd: hoboHome },
-		flags: { home: hoboHome, ...(options.flags ?? {}) },
+		flags: { home: hoboHome, ...options.flags },
 		args: [...args],
 		emitProgress: () => {},
 	} as never);
