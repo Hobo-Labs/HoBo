@@ -2,7 +2,15 @@
 	"extends": "../../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
-		"types": ["node"]
+		"types": [
+			"node"
+		]
 	},
-	"include": ["test/rivet-http-topic-bus.test.ts", "test/rivet-bindle-topic-bus.test.ts", "test/rivet-bindle-topic-live.test.ts"]
+	"include": [
+		"test/rivet-http-topic-bus.test.ts",
+		"test/rivet-bindle-topic-bus.test.ts",
+		"test/rivet-bindle-topic-live.test.ts",
+		"test/rivet-queue-alchemy.test.ts",
+		"test/rivet-queue-live.test.ts"
+	]
 }

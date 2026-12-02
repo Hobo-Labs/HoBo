@@ -118,6 +118,8 @@ const queueLimits = {
 };
 const durableQueue = createRivetDurableQueueActor({
 	actorName: "durableQueue",
+	semanticDigest: `sha256:${"a".repeat(64)}`,
+	allow: ["enqueue", "dequeue"],
 	queueKey: "jobs",
 	limits: queueLimits,
 	now: () => 1000,

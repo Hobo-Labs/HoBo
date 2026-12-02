@@ -236,3 +236,48 @@ user credentials.
 
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
+
+## Asynchronous WIT queue resource
+
+`rivetDurableQueueResource` maps a branded `createRivetDurableQueueActor`
+binding to an Alchemy `Rivet.DurableObject`. The standalone registry must
+contain exactly the named queue actor. The source fence's environment digest
+must equal the binding's derived `semanticDigest`, which covers the supplied
+implementation digest, queue key, allowed operations, limits and actor capacity
+settings. Its allowed operations must match the Bindle queue declaration.
+
+```ts
+import { setup } from "rivetkit";
+import {
+  createRivetDurableQueueActor,
+  rivetDurableQueueResource,
+} from "@hobo/alchemy-rivet";
+import { host } from "./host.js";
+
+const jobs = createRivetDurableQueueActor({
+  actorName: "jobs",
+  queueKey: "jobs",
+  allow: ["enqueue", "dequeue"],
+  semanticDigest: host.queueImplementationDigest,
+  limits: host.queueLimits,
+  now: () => host.clock.nowMs(),
+  maxInFlight: 32,
+  timeoutMs: 10_000,
+  authorize: (claim) => host.authorizeQueueActor(claim),
+});
+const registry = setup({ use: { jobs: jobs.actor } });
+const resource = rivetDurableQueueResource({
+  ...host.queueSource({ registry, binding: jobs }),
+  binding: jobs,
+  registry,
+});
+```
+
+The host supplies the immutable source fence, exclusive pool, trusted ingress,
+physical ownership and epoch fencing, persistent storage, and storage quotas.
+The fence's `environmentDigest` must be `jobs.semanticDigest`. To map a Bindle
+queue declaration, pass `createRivetDurableQueueMapper(source)` as the `queue`
+mapper to `mapBindleToAlchemy`. The mapper provisions the standalone queue; a
+consuming application still needs a compatible dependency binding. The resource
+does not attach a financial model. Supply one through the Alchemy target's
+financial configuration when budget-aware routing is required.

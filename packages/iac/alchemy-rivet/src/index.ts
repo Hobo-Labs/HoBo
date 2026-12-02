@@ -1,23 +1,35 @@
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import type { Providers } from "@alchemy.run/rivet";
+import {
+	AlchemyIacError,
+	type AlchemyPrimitiveInput,
+	type AlchemyPrimitiveMapper,
+} from "@hobo/iac-alchemy";
 import {
 	bindRivetStandaloneSource,
 	type RivetStandaloneSource,
 	rivetStandaloneResource,
 } from "@hobo/iac-alchemy/rivet/standalone";
 import {
+	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	RIVET_DURABLE_TOPIC_LOG_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_LOG_LIMITS,
+	type RivetDurableQueueBinding,
 	type RivetDurableTopicBinding,
 	type RivetDurableTopicBusBinding,
 } from "@hobo/runtime-rivet";
+import * as Effect from "effect/Effect";
 
 export type {
+	RivetDurableQueueBinding,
+	RivetDurableQueueContext,
+	RivetDurableQueueOptions,
 	RivetDurableTopicBinding,
 	RivetDurableTopicBusBinding,
 	RivetDurableTopicBusOptions,
@@ -25,8 +37,10 @@ export type {
 	RivetDurableTopicOptions,
 } from "@hobo/runtime-rivet";
 export {
+	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
@@ -96,4 +110,92 @@ export function rivetDurableTopicBusResource(
 		"topic bus",
 		"rivet-async-topic-bus",
 	);
+}
+
+export type RivetDurableQueueSource =
+	RivetStandaloneSource<RivetDurableQueueBinding>;
+
+export function bindRivetDurableQueueSource(
+	input: RivetDurableQueueSource,
+): RivetDurableQueueSource {
+	const source = bindRivetStandaloneSource(
+		input,
+		isRivetDurableQueueBinding,
+		"queue",
+	);
+	if (source.binding.semanticDigest !== source.sourceFence.environmentDigest)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_MISMATCH",
+			"the queue actor does not match the host-attested environment",
+		);
+	return source;
+}
+
+export function rivetDurableQueueResource(input: RivetDurableQueueSource) {
+	const source = bindRivetDurableQueueSource(input);
+	return rivetStandaloneResource(
+		source,
+		(binding) =>
+			isRivetDurableQueueBinding(binding) &&
+			binding.semanticDigest === source.sourceFence.environmentDigest,
+		"queue",
+		"rivet-wit-queue",
+	);
+}
+
+export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
+	input: RivetDurableQueueSource,
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> {
+	const source = bindRivetDurableQueueSource(input);
+	const validate = (value: AlchemyPrimitiveInput<Entrypoint, Requirements>) => {
+		if (
+			value.bindleName !== source.bindleName ||
+			value.declaration.kind !== "queue" ||
+			value.declaration.name !== source.resourceName ||
+			value.declaration.dependsOn.length !== 0 ||
+			value.declaration.annotations.length !== 0 ||
+			value.declaration.declaredAllow.length !== source.binding.allow.length ||
+			value.declaration.declaredAllow.some(
+				(operation) =>
+					!source.binding.allow.some((allowed) => allowed === operation),
+			) ||
+			source.binding.allow.some(
+				(allowed) => !value.declaration.declaredAllow.includes(allowed),
+			) ||
+			Object.keys(value.dependencyDeclarations).length !== 0
+		)
+			throw new AlchemyIacError(
+				"PRIMITIVE_UNSUPPORTED",
+				"the queue declaration does not match its verified Rivet source",
+			);
+		bindRivetDurableQueueSource(source);
+	};
+	const mapper: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
+		resourceTypes: Object.freeze(["Rivet.DurableObject"]),
+		operations: Object.freeze(["enqueue", "dequeue"]),
+		annotations: Object.freeze([]),
+		bindsEntrypoint: false,
+		limitations: Object.freeze([
+			"The dedicated queue actor requires host-owned ingress, storage, physical fencing and stable semantics.",
+			"This mapper provisions the standalone queue; binding a consuming application requires a compatible application mapper.",
+			"A supplied pricing model must cover queue storage and requests; individual queue calls do not perform budget admission.",
+		]),
+		validate,
+		build: (value) => {
+			validate(value);
+			if (Object.keys(value.dependencies).length !== 0)
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"the standalone queue cannot bind dependencies",
+				);
+			return rivetDurableQueueResource(source).pipe(
+				Effect.map((primary) => ({
+					primary,
+					resources: [primary],
+					boundDependencies: [],
+				})),
+			);
+		},
+	};
+	return Object.freeze(mapper);
 }
