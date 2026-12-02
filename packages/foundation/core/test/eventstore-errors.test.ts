@@ -6,7 +6,6 @@ import {
 	EventStoreError,
 	EventStoreParseError,
 	eventPositionToText,
-	FENCING_COMPAT,
 	fenceTokenToText,
 	isOptimisticConflict,
 	isStaleFence,
@@ -21,6 +20,7 @@ import {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
+	UNFENCED_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "../src/ports/eventstore.js";
 
@@ -309,9 +309,8 @@ describe("constants", () => {
 		expect(EVENTSTORE_LIMITS.defaultBusyTimeoutMs).toBe(5_000);
 	});
 
-	it("FENCING_COMPAT pins the unfenced epoch as a bigint zero", () => {
-		expect(FENCING_COMPAT.UNFENCED_EPOCH).toBe(0n);
-		expect(FENCING_COMPAT.UNFENCED_EPOCH).toBeTypeOf("bigint");
-		expect(Object.isFrozen(FENCING_COMPAT)).toBe(true);
+	it("pins the unfenced epoch as a bigint zero", () => {
+		expect(UNFENCED_EPOCH).toBe(0n);
+		expect(UNFENCED_EPOCH).toBeTypeOf("bigint");
 	});
 });
