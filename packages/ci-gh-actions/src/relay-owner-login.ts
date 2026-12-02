@@ -1,13 +1,12 @@
-import {
-	createCipheriv,
-	createDecipheriv,
-	hkdfSync,
-	randomBytes,
-} from "node:crypto";
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { parseGithubAppInstallationRef } from "@hobo/core";
 import { z } from "zod";
-import { createGithubInstallationAdminVerifier } from "./app-registration-http.js";
+import {
+	createGithubInstallationAdminRecheck,
+	createGithubInstallationAdminVerifier,
+	fetchGithubUserIdentity,
+	type GithubUserIdentity,
+} from "./app-registration-http.js";
 import type { ControlAuthenticator, ControlPrincipal } from "./control-auth.js";
 import type { OnboardingGithubPort } from "./onboarding.js";
 import {
@@ -26,19 +25,32 @@ import {
 	RelayOwnerSessionSchema,
 	RelayOwnerTokenRequestSchema,
 } from "./relay-owner-login-protocol.js";
+import { createRelaySealer } from "./relay-sealing.js";
 
 export type RelayOwnerAccount = ControlPrincipal;
+
+export type RelayOwnerIdentity = Readonly<{
+	accountId: string;
+	github: GithubUserIdentity;
+}>;
+
+export type RelayOwnerSignIn =
+	| RelayOwnerIdentity
+	| "not_configured"
+	| "not_owner";
 
 export type RelayOwnerLogin = Readonly<{
 	handle(request: Request): Promise<Response | undefined>;
 	authenticate: ControlAuthenticator;
+	signIn(userToken: string): Promise<RelayOwnerSignIn>;
+	recheck(identity: RelayOwnerIdentity): Promise<RelayOwnerAccount | undefined>;
+	accountCredential(accountId: string, seconds: number): string;
 }>;
 
 const SEALING_INFO = "hobo-ci-owner-login/v1";
 const MAX_BODY_BYTES = 4096;
 const GITHUB_DEVICE_CODE = "https://github.com/login/device/code";
 const GITHUB_ACCESS_TOKEN = "https://github.com/login/oauth/access_token";
-const SEALED = /^[A-Za-z0-9_-]{40,1000}$/u;
 
 type SealedKind = "device" | "session" | "control";
 
@@ -126,47 +138,22 @@ export function createRelayOwnerLogin(options: {
 	readonly now?: () => number;
 }): RelayOwnerLogin {
 	const origin = new URL(options.publicOrigin).origin;
-	if (options.sealingKey.byteLength < 32)
-		throw new Error("owner login needs a 32-byte sealing key");
 	if (!/^[A-Za-z0-9_.-]{1,200}$/u.test(options.clientId))
 		throw new Error("invalid GitHub App client id");
-	const key = Buffer.from(
-		hkdfSync("sha256", options.sealingKey, Buffer.alloc(0), SEALING_INFO, 32),
-	);
+	const sealer = createRelaySealer({
+		sealingKey: options.sealingKey,
+		info: SEALING_INFO,
+		maxSealedLength: 1000,
+	});
 	const send = options.fetch ?? fetch;
 	const now = options.now ?? Date.now;
 
 	function seal(kind: SealedKind, payload: Record<string, string | number>) {
-		const iv = randomBytes(12);
-		const cipher = createCipheriv("aes-256-gcm", key, iv);
-		cipher.setAAD(Buffer.from(kind));
-		const body = Buffer.concat([
-			cipher.update(JSON.stringify(payload), "utf8"),
-			cipher.final(),
-		]);
-		return Buffer.concat([iv, body, cipher.getAuthTag()]).toString("base64url");
+		return sealer.seal(kind, payload);
 	}
 
 	function unseal(kind: SealedKind, sealed: string): JsonValue | undefined {
-		if (!SEALED.test(sealed)) return undefined;
-		const raw = Buffer.from(sealed, "base64url");
-		if (raw.byteLength < 29) return undefined;
-		try {
-			const decipher = createDecipheriv(
-				"aes-256-gcm",
-				key,
-				raw.subarray(0, 12),
-			);
-			decipher.setAAD(Buffer.from(kind));
-			decipher.setAuthTag(raw.subarray(raw.byteLength - 16));
-			const plain = Buffer.concat([
-				decipher.update(raw.subarray(12, raw.byteLength - 16)),
-				decipher.final(),
-			]).toString("utf8");
-			return z.json().parse(JSON.parse(plain));
-		} catch {
-			return undefined;
-		}
+		return sealer.unseal(kind, sealed);
 	}
 
 	async function signedInAccount(
@@ -235,6 +222,39 @@ export function createRelayOwnerLogin(options: {
 		return false;
 	}
 
+	const recheckAdmin = createGithubInstallationAdminRecheck({
+		github: options.github,
+		installationToken: options.installationToken,
+		fetch: send,
+	});
+
+	async function signIn(userToken: string): Promise<RelayOwnerSignIn> {
+		try {
+			const account = await options.account();
+			if (account === undefined) return "not_configured";
+			const user = await fetchGithubUserIdentity(userToken, send);
+			if (user === undefined || !(await isOwner(account, userToken)))
+				return "not_owner";
+			return { accountId: account.accountId, github: user };
+		} finally {
+			await dropUserToken(userToken);
+		}
+	}
+
+	async function recheck(
+		identity: RelayOwnerIdentity,
+	): Promise<RelayOwnerAccount | undefined> {
+		const account = await options.account();
+		if (account?.accountId !== identity.accountId) return undefined;
+		for (const installationId of account.installationIds)
+			if (await recheckAdmin(identity.github, installationId)) return account;
+		return undefined;
+	}
+
+	function accountCredential(accountId: string, seconds: number): string {
+		return seal("control", { a: accountId, e: now() + seconds * 1000 });
+	}
+
 	async function device(): Promise<Response> {
 		const account = await options.account();
 		if (account === undefined || account.installationIds.length === 0)
@@ -301,16 +321,16 @@ export function createRelayOwnerLogin(options: {
 			userToken !== undefined &&
 			result.data.token_type?.toLowerCase() === "bearer"
 		) {
-			const owner = await isOwner(account, userToken);
-			await dropUserToken(userToken);
-			if (!owner) return refuse(403, "not_owner");
+			const signedIn = await signIn(userToken);
+			if (signedIn === "not_configured") return refuse(409, "not_configured");
+			if (signedIn === "not_owner") return refuse(403, "not_owner");
 			return reply(
 				200,
 				toJson(
 					RelayOwnerSessionSchema,
 					create(RelayOwnerSessionSchema, {
 						sessionToken: seal("session", {
-							a: account.accountId,
+							a: signedIn.accountId,
 							e: now() + RELAY_OWNER_SESSION_SECONDS * 1000,
 						}),
 						expiresIn: RELAY_OWNER_SESSION_SECONDS,
@@ -390,10 +410,10 @@ export function createRelayOwnerLogin(options: {
 				toJson(
 					RelayOwnerCredentialSchema,
 					create(RelayOwnerCredentialSchema, {
-						token: seal("control", {
-							a: account.accountId,
-							e: now() + RELAY_OWNER_ACCOUNT_CREDENTIAL_SECONDS * 1000,
-						}),
+						token: accountCredential(
+							account.accountId,
+							RELAY_OWNER_ACCOUNT_CREDENTIAL_SECONDS,
+						),
 						expiresIn: RELAY_OWNER_ACCOUNT_CREDENTIAL_SECONDS,
 					}),
 				),
@@ -427,5 +447,8 @@ export function createRelayOwnerLogin(options: {
 		async authenticate(header) {
 			return signedInAccount("control", bearer(header));
 		},
+		signIn,
+		recheck,
+		accountCredential,
 	});
 }

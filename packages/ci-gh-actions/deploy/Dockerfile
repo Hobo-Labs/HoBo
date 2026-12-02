@@ -20,18 +20,14 @@ RUN --mount=type=secret,id=proxy_ca \
     set -eu; \
     if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
     pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store
-COPY tsconfig.base.json ./
-COPY --from=prune /prune/full/ ./
 RUN --mount=type=cache,id=hobo-ci-relay-pnpm-store,target=/pnpm-store \
-    --mount=type=cache,id=hobo-ci-relay-turbo,target=/turbo-cache \
     set -eu; \
-    pnpm exec turbo run build --filter=@hobo/ci-gh-actions --cache-dir=/turbo-cache && \
     pnpm --filter @hobo/ci-gh-actions --store-dir /pnpm-store deploy --prod --offline --config.inject-workspace-packages=true /out && \
     sed -i 's/"prunedAt": ".*"/"prunedAt": "Thu, 01 Jan 1970 00:00:00 GMT"/' /out/node_modules/.modules.yaml && \
     rm -f /out/node_modules/.pnpm-workspace-state-v1.json && \
     mkdir -p /workspace-deps/node_modules/.pnpm && \
-    mv /out/node_modules/.pnpm/@hobo+* /workspace-deps/node_modules/.pnpm/
-RUN find /out /workspace-deps -path '*/node_modules/.pnpm/typescript@*' -prune -o -type f \
+    mv /out/node_modules/.pnpm/*@file+* /workspace-deps/node_modules/.pnpm/
+RUN find /out -path '*/node_modules/.pnpm/typescript@*' -prune -o -type f \
       \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.tsbuildinfo' \) \
       -exec rm -f {} +
 RUN node --input-type=module <<'EOF'
@@ -62,6 +58,56 @@ const walk = (directory) => {
 };
 walk("/out/node_modules");
 console.log(`hardlinked ${Math.round(linkedBytes / 2 ** 20)} MiB of identical files`);
+EOF
+COPY tsconfig.base.json ./
+COPY --from=prune /prune/full/ ./
+RUN --mount=type=cache,id=hobo-ci-relay-turbo,target=/turbo-cache \
+    pnpm exec turbo run build --filter=@hobo/ci-gh-actions --cache-dir=/turbo-cache
+RUN node --input-type=module <<'EOF'
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+const workspaceDirs = new Map();
+const scan = (directory, depth) => {
+  if (depth > 4 || !existsSync(directory)) return;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const path = join(directory, entry.name);
+    const manifest = join(path, "package.json");
+    if (existsSync(manifest)) workspaceDirs.set(JSON.parse(readFileSync(manifest, "utf8")).name, path);
+    scan(path, depth + 1);
+  }
+};
+scan("/build/packages", 0);
+scan("/build/external", 0);
+const nonRuntime = /\.(map|d\.ts|d\.mts|d\.cts|tsbuildinfo)$/;
+const publish = (source, target) => {
+  const { files = [] } = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
+  const licenses = readdirSync(source).filter((name) => /^(licen[cs]e|notice)/i.test(name));
+  for (const entry of [...files, ...licenses]) {
+    if (!existsSync(join(source, entry))) continue;
+    cpSync(join(source, entry), join(target, entry), {
+      recursive: true,
+      filter: (path) => !nonRuntime.test(path),
+    });
+  }
+};
+const store = "/workspace-deps/node_modules/.pnpm";
+for (const injected of readdirSync(store)) {
+  const modules = join(store, injected, "node_modules");
+  for (const scope of readdirSync(modules)) {
+    const names = scope.startsWith("@")
+      ? readdirSync(join(modules, scope)).map((name) => `${scope}/${name}`)
+      : [scope];
+    for (const name of names) {
+      const target = join(modules, name);
+      const manifest = join(target, "package.json");
+      if (!existsSync(manifest)) continue;
+      const source = workspaceDirs.get(JSON.parse(readFileSync(manifest, "utf8")).name);
+      if (source !== undefined) publish(source, target);
+    }
+  }
+}
+publish(workspaceDirs.get("@hobo/ci-gh-actions"), "/out");
 EOF
 
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
