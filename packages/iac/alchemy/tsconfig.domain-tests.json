@@ -8,5 +8,10 @@
 		"noUncheckedIndexedAccess": true,
 		"exactOptionalPropertyTypes": true
 	},
-	"include": ["src/domain", "test/backend-routing-domain.test.ts"]
+	"include": [
+		"src/domain/backend-routing",
+		"src/domain/broker",
+		"test/backend-routing-domain.test.ts",
+		"test/broker-control-domain.test.ts"
+	]
 }

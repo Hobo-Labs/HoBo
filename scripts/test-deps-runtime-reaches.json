@@ -25,6 +25,7 @@
 		{
 			"from": "packages/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
+				"@hobo/backend-routing#build",
 				"@hobo/bindles#build",
 				"@hobo/broker#build",
 				"@hobo/cloud#build",
@@ -36,7 +37,7 @@
 				"@hobo/runtime#build",
 				"@hobo/wit#build"
 			],
-			"why": "scans the shared core, bindles, broker, cloud, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references, and dispatcher sources for the narrow @alchemy.run/domain allowance"
+			"why": "scans the shared core, backend routing, bindles, broker, cloud, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references, and dispatcher sources for the narrow @alchemy.run/domain allowance"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
