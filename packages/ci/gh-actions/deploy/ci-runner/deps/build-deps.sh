@@ -306,7 +306,6 @@ fi
 
 if [ "$validate_only" = 1 ]; then
   echo "Built $candidate into the build cache only; the image is not exported on this runner"
-  "${prune_command[@]}" -f --keep-storage "$cap"
   exit 0
 fi
 

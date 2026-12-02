@@ -746,8 +746,9 @@ fleet is not taking jobs; on a GitHub-hosted machine it first installs the
 pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
 because it may have to build the worker image itself. Off the fleet it runs
 `build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
-build cache, but the image is not exported (a GitHub-hosted runner is killed
-exporting it, and nothing there could use it), so the offline-install and
+build cache, but the image is not exported and the build cache is not pruned
+(a GitHub-hosted runner is killed exporting or pruning it, and nothing there
+could use it), so the offline-install and
 job-mount contracts run on the fleet only. `build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
