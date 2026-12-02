@@ -56,7 +56,7 @@ async function fixture() {
 			commitment: { currency: "USD" },
 		}),
 		operation: {
-			$typeName: "hobo.cloud.hosting.v1.HostingTransitionOperation",
+			$typeName: "hobo.cloud.hosting.HostingTransitionOperation",
 			operationId: "transition/retire/1",
 			operationDigest: hash("e"),
 			action: HostingTransitionAction.RETIRE,
@@ -280,7 +280,7 @@ describe("independently signed durable financial evidence", () => {
 			next.issuedAtMs = 960;
 			next.lifecycles.push({
 				$typeName:
-					"hobo.hosting.financial.v1.HostingFinancialLifecycleEvidence",
+					"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 				binding: second,
 				observationJson: canonicalJson({
 					...f.lifecycle,
@@ -309,7 +309,7 @@ describe("independently signed durable financial evidence", () => {
 		f.publish((next) => {
 			next.lifecycles.push({
 				$typeName:
-					"hobo.hosting.financial.v1.HostingFinancialLifecycleEvidence",
+					"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 				binding: shared,
 				observationJson: canonicalJson(f.lifecycle),
 			});
@@ -327,7 +327,7 @@ describe("independently signed durable financial evidence", () => {
 			f.publish((next) => {
 				next.lifecycles.push({
 					$typeName:
-						"hobo.hosting.financial.v1.HostingFinancialLifecycleEvidence",
+						"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 					binding: shared,
 					observationJson: canonicalJson({ ...f.lifecycle, ...changes }),
 				});

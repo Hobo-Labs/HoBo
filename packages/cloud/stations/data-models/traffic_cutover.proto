@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.stations.v1;
+package hobo.stations;
 
 // Domain cutover saga shapes promoted from the
 // `domain-cutover-saga-contract` draft proof (scripts/promotions.json) and

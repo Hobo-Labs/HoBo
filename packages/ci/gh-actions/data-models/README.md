@@ -57,7 +57,7 @@ generic label and a reason its tier disagrees with are invalid; the
 label or a trunk split that leaves no shared slot.
 
 `relay_cache.proto` owns the records the hosted relay keeps in its cache
-(ADR-0179): the lease record (the `hobo.ci.v1.Lease` as JSON, its job key,
+(ADR-0179): the lease record (the `hobo.ci.Lease` as JSON, its job key,
 requeue generation and latest intents), the job record (taken marker, pending
 demand, assignment fence and terminal tombstone in one value), the per-account
 in-flight index, the pending set, the webhook dedupe marker and the sandbox

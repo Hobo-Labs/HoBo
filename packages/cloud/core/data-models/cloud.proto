@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cloud.v1;
+package hobo.cloud;
 
 // Wire records for the Yard control-plane kernel (S2-01) and the Planner
 // (S2-02). These are the protobuf definitions of the provider-neutral planner

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.broker.v1;
+package hobo.broker;
 
 // Wire contracts for the HoBo Broker: the policy-governed authority that
 // brokers Bindle/Camp/Yard/Junction placements across providers and wraps

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cidashboard.v1;
+package hobo.cidashboard;
 
 message DashboardRunRef {
   string repository = 1;

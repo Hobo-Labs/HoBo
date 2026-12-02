@@ -241,10 +241,10 @@ describe("strict developer target pricing data", () => {
 		)
 			throw new Error("model missing");
 		expect(availability.state.value.scenario.$typeName).toBe(
-			"hobo.pricing.v1.QuoteScenario",
+			"hobo.pricing.QuoteScenario",
 		);
 		expect(availability.state.value.bindings[0]?.$typeName).toBe(
-			"hobo.pricing.v1.TargetPricingBinding",
+			"hobo.pricing.TargetPricingBinding",
 		);
 		expect(quoteTargetPricing(inventory, availability)).toMatchObject({
 			ok: true,

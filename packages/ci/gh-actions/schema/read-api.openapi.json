@@ -895,7 +895,7 @@
     "schemas": {
       "RunnerOrder": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerOrder` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerOrder` as protobuf JSON.",
         "properties": {
           "steps": {
             "type": "array",
@@ -917,7 +917,7 @@
       },
       "RunnerOrderStep": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerOrderStep` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerOrderStep` as protobuf JSON.",
         "properties": {
           "key": {
             "type": "string"
@@ -933,7 +933,7 @@
       },
       "RunnerRetryPolicy": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRetryPolicy` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRetryPolicy` as protobuf JSON.",
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -949,7 +949,7 @@
       },
       "RunnerRouteEvent": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRouteEvent` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRouteEvent` as protobuf JSON.",
         "properties": {
           "type": {
             "type": "string"
@@ -980,7 +980,7 @@
       },
       "RunnerRouteRequest": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRouteRequest` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRouteRequest` as protobuf JSON.",
         "properties": {
           "repository": {
             "type": "string"
@@ -1024,7 +1024,7 @@
       },
       "RunnerRelayInput": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRelayInput` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRelayInput` as protobuf JSON.",
         "properties": {
           "key": {
             "type": "string"
@@ -1040,7 +1040,7 @@
       },
       "RunnerRouteDecision": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRouteDecision` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRouteDecision` as protobuf JSON.",
         "properties": {
           "outcome": {
             "type": "string"
@@ -1077,7 +1077,7 @@
       },
       "RunnerRouteSkip": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunnerRouteSkip` as protobuf JSON.",
+        "description": "`hobo.ci.RunnerRouteSkip` as protobuf JSON.",
         "properties": {
           "key": {
             "type": "string"
@@ -1093,7 +1093,7 @@
       },
       "MachineAdvert": {
         "type": "object",
-        "description": "`hobo.ci.v1.MachineAdvert` as protobuf JSON.",
+        "description": "`hobo.ci.MachineAdvert` as protobuf JSON.",
         "properties": {
           "id": {
             "type": "string"
@@ -1157,7 +1157,7 @@
       },
       "RunFact": {
         "type": "object",
-        "description": "`hobo.ci.v1.RunFact` as protobuf JSON.",
+        "description": "`hobo.ci.RunFact` as protobuf JSON.",
         "properties": {
           "id": {
             "type": "number"
@@ -1218,7 +1218,7 @@
       },
       "JobFact": {
         "type": "object",
-        "description": "`hobo.ci.v1.JobFact` as protobuf JSON.",
+        "description": "`hobo.ci.JobFact` as protobuf JSON.",
         "properties": {
           "id": {
             "type": "number"
@@ -1273,7 +1273,7 @@
       },
       "StepFact": {
         "type": "object",
-        "description": "`hobo.ci.v1.StepFact` as protobuf JSON.",
+        "description": "`hobo.ci.StepFact` as protobuf JSON.",
         "properties": {
           "name": {
             "type": "string"

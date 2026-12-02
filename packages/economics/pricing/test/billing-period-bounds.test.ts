@@ -30,7 +30,7 @@ describe("billing-period bounds", () => {
 		["yearly", "2026-12-31T23:59:59Z"],
 	] as const)("rates a horizon contained within one %s period", (interval, horizon) => {
 		expect(quoteScenario(scenario(interval, horizon))).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "4", currency: "USD" } },
 		});
 	});
@@ -78,7 +78,7 @@ describe("billing-period bounds", () => {
 		period.anchor = "2026-01-15T12:00:00Z";
 		input.at = "2026-02-14T00:00:00Z";
 		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.v1.QuoteVector");
+		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 		input.horizon = "2026-02-15T12:00:00Z";
 		expect(quoteScenario(input)).toMatchObject({
 			code: "PRICING_MODEL_UNSUPPORTED",
@@ -97,7 +97,7 @@ describe("billing-period bounds", () => {
 			input.at = new Date(start).toISOString();
 			input.horizon = new Date(next - 1).toISOString();
 			expect(quoteScenario(input).$typeName).toBe(
-				"hobo.pricing.v1.QuoteVector",
+				"hobo.pricing.QuoteVector",
 			);
 			input.horizon = new Date(next).toISOString();
 			expect(quoteScenario(input)).toMatchObject({
@@ -113,7 +113,7 @@ describe("billing-period bounds", () => {
 		period.anchor = "2025-01-31T00:00:00Z";
 		input.at = "2026-02-01T00:00:00Z";
 		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.v1.QuoteVector");
+		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 	});
 
 	it.each([
@@ -155,7 +155,7 @@ describe("billing-period bounds", () => {
 			throw new Error("missing fixed charge fixture");
 		fixed.variant.value.cadence = cadence;
 		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.v1.QuoteVector");
+		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 	});
 
 	it("ignores an inactive agreement that is not part of the rated workloads", () => {
@@ -171,6 +171,6 @@ describe("billing-period bounds", () => {
 			billingPeriod: { ...first.billingPeriod, anchor: "2025-12-31T00:00:00Z" },
 		});
 		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.v1.QuoteVector");
+		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 	});
 });

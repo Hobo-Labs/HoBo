@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.contract_harness.v1;
+package hobo.contract_harness;
 import "google/protobuf/struct.proto";
 
 message PactParticipant { string name = 1; }

@@ -1161,7 +1161,7 @@ describe("Alchemy IaC provider against the real library", () => {
 				},
 			);
 			expect(wireReceipt?.unpricedPolicyProof?.$typeName).toBe(
-				"hobo.broker.yard.v1.IacUnpricedPolicyProof",
+				"hobo.broker.yard.IacUnpricedPolicyProof",
 			);
 			expect(result.admission).toMatchObject({
 				budget: { evaluation: "bypassed", reservation: "held" },

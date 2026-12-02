@@ -2,7 +2,7 @@
 // version separately; these records contain no provider credentials.
 syntax = "proto3";
 
-package hobo.backend_routing.atomic_journal.v1;
+package hobo.backend_routing.atomic_journal;
 
 message AtomicObjectJournalMember {
   string id = 1;

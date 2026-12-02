@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.patterns.v1;
+package hobo.patterns;
 
 enum PatternKind {
   PATTERN_KIND_UNSPECIFIED = 0;

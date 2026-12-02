@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.manifest.v1;
+package hobo.manifest;
 
 import "google/protobuf/struct.proto";
 

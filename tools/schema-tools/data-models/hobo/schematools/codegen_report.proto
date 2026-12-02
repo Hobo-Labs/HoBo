@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.schematools.v1;
+package hobo.schematools;
 
 enum CodegenStatus {
   CODEGEN_STATUS_UNSPECIFIED = 0;

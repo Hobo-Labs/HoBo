@@ -562,7 +562,7 @@ describe("candidate Rails, series and observe_fields", () => {
 		h.time.advance(MINUTE);
 		await shadow.record(
 			{
-				$typeName: "hobo.cd.v1.ShadowDecisionRecord",
+				$typeName: "hobo.cd.ShadowDecisionRecord",
 				campId: PROD,
 				deltaId: "d1",
 				enforcedRailDigest: RAIL_A,
