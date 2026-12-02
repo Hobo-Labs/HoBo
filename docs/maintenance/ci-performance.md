@@ -245,7 +245,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   used for seven days (`HOBO_TURBO_TEST_CACHE_KEEP_DAYS`). It saves them as
   `turbo-<os>-main-tests-<shard>-<sha>-<attempt>`. PR and merge-group shards restore all eight
   shard keys and `merge` them into the Turbo cache before testing, so a test whose inputs match
-  main's hits instead of rerunning.
+  main's hits instead of rerunning. The restore, merge, collect and save steps continue on error,
+  and `scripts/ci/attested-jobs.json` marks the `workspace_tests` ones as local skips because they
+  only restore CI caches.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).
