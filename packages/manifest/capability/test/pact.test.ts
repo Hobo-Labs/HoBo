@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import type { JsonObject } from "../src/json.js";
 import {
 	type CapabilityRequirementInput,
 	parseCapabilityRequirement,
@@ -39,7 +40,7 @@ type Interaction = {
 	readonly request: {
 		readonly method: string;
 		readonly path: string;
-		readonly body: Record<string, unknown>;
+		readonly body: JsonObject;
 	};
 	readonly response: {
 		readonly status: number;
@@ -114,8 +115,7 @@ describe("hobo-capability-manifest (provider contract)", () => {
 				return;
 			}
 
-			const input = interaction.request
-				.body as unknown as CapabilityRequirementInput;
+			const input = interaction.request.body as CapabilityRequirementInput;
 
 			if (!interaction.response.body.accepted) {
 				expect(interaction.response.status).toBe(422);
