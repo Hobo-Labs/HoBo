@@ -33,12 +33,12 @@ import {
 	ownerCaptureLine,
 	StoreOperationUncertainError,
 } from "./owner-channel.js";
+import { signInOwnerStore } from "./owner-sign-in.js";
 import {
 	hydrateOwnerSignInCache,
 	ownerSignInCacheEnabled,
 	persistOwnerSignInCache,
 } from "./owner-sign-in-cache-scope.js";
-import { signInOwnerStore } from "./owner-sign-in.js";
 import {
 	familySettings,
 	InvalidSecretStoreError,
