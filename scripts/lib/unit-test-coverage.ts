@@ -5,8 +5,8 @@ import { commandForPlatform, sanitizeNodeOptions } from "./env.ts";
 import {
 	DRAFT_VITEST_SHARDS,
 	draftUnitTestFiles,
-	legacyUnitTestFiles,
 	ROOT_VITEST_SHARDS,
+	rootAndDraftUnitTestFiles,
 	rootUnitTaskNames,
 	rootUnitTestFiles,
 	selectDraftShard,
@@ -78,15 +78,15 @@ export function unitTestCoverageProblems(): string[] {
 		...shardedFiles(rootFiles, ROOT_VITEST_SHARDS),
 		...shardedFiles(draftFiles, DRAFT_VITEST_SHARDS, selectDraftShard),
 	];
-	const legacyFiles = legacyUnitTestFiles();
+	const rootAndDraftFiles = rootAndDraftUnitTestFiles();
 	const coveredSet = new Set(coveredFiles);
-	const legacySet = new Set(legacyFiles);
+	const rootAndDraftSet = new Set(rootAndDraftFiles);
 	return [
-		...legacyFiles
+		...rootAndDraftFiles
 			.filter((file) => !coveredSet.has(file))
 			.map((file) => `${file} is missing from the new unit set`),
 		...coveredFiles
-			.filter((file) => !legacySet.has(file))
+			.filter((file) => !rootAndDraftSet.has(file))
 			.map((file) => `${file} is extra in the new unit set`),
 		...(coveredSet.size === coveredFiles.length
 			? []

@@ -10,8 +10,8 @@ import {
 	draftUnitPatterns,
 	gitLsFiles,
 	isNodeTestFile,
-	legacyUnitPatterns,
 	readShard,
+	rootAndDraftUnitPatterns,
 	selectDraftShard,
 	selectShard,
 } from "./lib/unit-test-selection.ts";
@@ -39,7 +39,9 @@ const broadAgentCategories = new Set([
 ]);
 
 const categories = {
-	unit: rootOnly ? ["test/*test.ts", "test/*test.mjs"] : legacyUnitPatterns,
+	unit: rootOnly
+		? ["test/*test.ts", "test/*test.mjs"]
+		: rootAndDraftUnitPatterns,
 	draft: draftUnitPatterns,
 	scripts: ["scripts/test/*.test.ts"],
 	types: [

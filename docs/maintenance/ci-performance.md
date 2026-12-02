@@ -645,6 +645,9 @@ them alone (the Planner section above says what each asserts).
 `scripts/run-tests.ts` skips a frozen proof test that scans the live repo when its promoted package keeps
 the maintained copy. The S0-04 codegen proof flagged ci-vercel's non-protobuf `src/_generated` files as
 drift; `tools/schema-tools` already handles them, and the frozen proof cannot be edited.
+The `unit` category runs `rootAndDraftUnitPatterns` from `scripts/lib/unit-test-selection.ts`: the
+root `test/` files and the `src/draft` proof tests. The runner image contract names its inputs
+`CI_RUNNER_BASE_DOCKERFILE` and `CI_RUNNER_BUILD_SCRIPT`; there is no separate Dockerfile alias.
 
 ## Runner image base digest
 

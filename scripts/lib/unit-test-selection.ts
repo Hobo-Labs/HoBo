@@ -6,7 +6,7 @@ import ts from "typescript";
 export const ROOT_VITEST_SHARDS = 4;
 export const DRAFT_VITEST_SHARDS = 9;
 
-export const legacyUnitPatterns = [
+export const rootAndDraftUnitPatterns = [
 	"test/*test.ts",
 	"test/*test.mjs",
 	"src/draft/*/*/test/*test.ts",
@@ -20,7 +20,7 @@ export const legacyUnitPatterns = [
 ];
 
 const rootUnitPatterns = ["test/*test.ts", "test/*test.mjs"];
-export const draftUnitPatterns = legacyUnitPatterns.filter((pattern) =>
+export const draftUnitPatterns = rootAndDraftUnitPatterns.filter((pattern) =>
 	pattern.startsWith("src/draft/"),
 );
 const frozenLiveRepoTests = new Set([
@@ -129,7 +129,7 @@ export function draftUnitTestFiles(): string[] {
 	return selectVitestFiles(draftUnitPatterns);
 }
 
-export function legacyUnitTestFiles(): string[] {
+export function rootAndDraftUnitTestFiles(): string[] {
 	return [...rootUnitTestFiles(), ...draftUnitTestFiles()];
 }
 
