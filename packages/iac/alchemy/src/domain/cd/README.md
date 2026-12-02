@@ -1,6 +1,6 @@
-# `@hobo/cd/domain`
+# `@hobo/iac-alchemy/domain/cd`
 
-`@hobo/cd/domain` models continuous delivery Freight lineage, Stage promotion pipelines, pluggable pull-based delivery flows, promotions, and multi-camp wave fanout on `@alchemy.run/domain` with branded Effect schemas (`CdPromotionId`, `CdFanoutId`, `CampTargetId`, `FreightDigest`, `WarehouseId`, `FreightAlias`, `StageId`, `DeliveryRunId`, `RevisionRef`, `PullRequestId`, `PullRequestUrl`, `BranchName`, `DeliveryFlowTarget`, `ApproverId`, `RealizationRef`, `NonEmptyReason`, `NonNegativeCount`, `PositiveCount`, `EpochMs`, `UniqueCampWave`, `UniqueStageList`) and discriminated tagged-union states:
+`@hobo/iac-alchemy/domain/cd` models continuous delivery Freight lineage, Stage promotion pipelines, pluggable pull-based delivery flows, promotions, and multi-camp wave fanout on `@alchemy.run/domain` with branded Effect schemas (`CdPromotionId`, `CdFanoutId`, `CampTargetId`, `FreightDigest`, `WarehouseId`, `FreightAlias`, `StageId`, `DeliveryRunId`, `RevisionRef`, `PullRequestId`, `PullRequestUrl`, `BranchName`, `DeliveryFlowTarget`, `ApproverId`, `RealizationRef`, `NonEmptyReason`, `NonNegativeCount`, `PositiveCount`, `EpochMs`, `UniqueCampWave`, `UniqueStageList`) and discriminated tagged-union states:
 
 - **Aggregates**:
   - `CdFreight` (`Unrecorded | Active | Yanked`) tracks Warehouse-discovered immutable Freight bundles, human-readable aliases (`SetFreightAlias`), per-stage qualifications (`RecordFreightQualification`), expiring manual approval bypasses (`ApproveFreightForStage`), and yanking (`YankFreight`).

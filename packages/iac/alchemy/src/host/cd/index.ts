@@ -5,7 +5,7 @@ import {
 	type SqliteDomainPlatformOptions,
 } from "@hobo/storage-sqlite/domain-platform";
 import * as Layer from "effect/Layer";
-import { CdRelease, CdReleaseHandlers } from "../domain/index.js";
+import { CdRelease, CdReleaseHandlers } from "../../domain/cd/index.js";
 import {
 	type CdCampRealizerService,
 	type CdDeliveryFlowService,

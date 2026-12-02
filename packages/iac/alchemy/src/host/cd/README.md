@@ -1,6 +1,6 @@
-# `@hobo/cd/host`
+# `@hobo/iac-alchemy/host/cd`
 
-`@hobo/cd/host` composes `@hobo/cd/domain` (`CdRelease`) onto portable runtime platforms outside `src/domain/`:
+`@hobo/iac-alchemy/host/cd` composes `@hobo/iac-alchemy/domain/cd` (`CdRelease`) onto portable runtime platforms outside `src/domain/`:
 
 - **Rivet Durable Objects**: `createCdReleaseRivetLayer` hosts every `CdFreight`, `CdStage`, `CdDeliveryRun`, `CdPromotion`, `CdFanout`, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
 - **Pluggable CD Flow Router**: `createCdDeliveryFlowRouterLayer` dispatches `CdDeliveryFlow` operations by `DeliveryFlowTarget` across pluggable delivery adapters (such as GitOps pull engines, outbound agents, or release orchestrators) and fails closed with `UnsupportedDeliveryFlow` for unregistered targets.

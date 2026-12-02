@@ -1051,9 +1051,6 @@ importers:
 
   packages/cd/core:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(d1805192c86db90da7c18044f3d562a3)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1090,25 +1087,13 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../cloud/stations
-      '@hobo/storage-sqlite':
-        specifier: workspace:*
-        version: link:../../storage/sqlite
       '@hobo/trust':
         specifier: workspace:*
         version: link:../../capability/trust
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
       sigstore:
         specifier: 5.0.1
         version: 5.0.1
     devDependencies:
-      '@alchemy.run/rivet':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(330775195ee0cf4506dad3f7ec925f65)
-      '@effect/platform-node':
-        specifier: 4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
       '@hobo/conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
@@ -1118,12 +1103,12 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
-      rivetkit:
-        specifier: 3.0.0
-        version: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0)
 
   packages/cd/gitops:
     dependencies:
+      '@alchemy.run/domain':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(fc2d40152429aef55e79d8425bb5825f)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1133,13 +1118,12 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
       effect:
         specifier: 4.1.4
         version: 4.1.4
-    devDependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(fc2d40152429aef55e79d8425bb5825f)
 
   packages/cd/kube-fleet:
     dependencies:

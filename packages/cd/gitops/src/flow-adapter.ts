@@ -12,11 +12,11 @@ import {
 	PullRequestUrl,
 	RevisionRef,
 	UnsupportedDeliveryFlow,
-} from "@hobo/cd/domain";
+} from "@hobo/iac-alchemy/domain/cd";
 import type {
 	CdDeliveryFlowAdapter,
 	CdDeliveryFlowService,
-} from "@hobo/cd/host";
+} from "@hobo/iac-alchemy/host/cd";
 import type { HttpTransport } from "@hobo/core";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";

@@ -1390,3 +1390,5 @@ entrypoint contains the dispatcher model. The optional
 control model built with Alchemy Domain. Install `@alchemy.run/domain` to use
 it. The core broker does not import this model; its financial admission uses
 its own ports and authorities.
+
+The CD release model and portable hosts are available from `@hobo/iac-alchemy/domain/cd` and `@hobo/iac-alchemy/host/cd`.

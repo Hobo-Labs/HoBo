@@ -27,6 +27,7 @@ const shared = [
 	"identity/core",
 	"cloud/stations",
 	"ci/core",
+	"cd/core",
 	"manifest/provider",
 	"runtime/core",
 	"wasm/wit",

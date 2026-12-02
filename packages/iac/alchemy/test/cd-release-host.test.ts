@@ -33,7 +33,7 @@ import {
 	UniqueCampWave,
 	UniqueStageList,
 	WarehouseId,
-} from "../src/domain/index.js";
+} from "../src/domain/cd/index.js";
 import {
 	type CdPromotionGateEvent,
 	type CdPullWatchEvent,
@@ -43,8 +43,8 @@ import {
 	createCdReleaseInMemoryLayer,
 	createCdReleaseRivetLayer,
 	createCdReleaseSqliteLayer,
-} from "../src/host/index.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+} from "../src/host/cd/index.js";
+import { startLocalRivetTestEngine } from "./support/cd-rivet-test-engine.js";
 
 const tempDirs: string[] = [];
 
@@ -74,7 +74,7 @@ const PassingGateStub = CdVerificationGate.toLayer(
 	}),
 );
 
-describe("@hobo/cd/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("serves CdReleaseApi in-process and over real HTTP transport via NodeHttpServer.layerTest + Domain.protocolHttp", async () => {
 		const promoId = CdPromotionId.make("promo-http-1");
 		const fanoutId = CdFanoutId.make("fanout-http-1");

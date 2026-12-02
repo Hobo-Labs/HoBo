@@ -18,11 +18,11 @@ import {
 	StageId,
 	UniqueStageList,
 	WarehouseId,
-} from "@hobo/cd/domain";
+} from "@hobo/iac-alchemy/domain/cd";
 import {
 	createCdDeliveryFlowRouterLayer,
 	createCdReleaseInMemoryLayer,
-} from "@hobo/cd/host";
+} from "@hobo/iac-alchemy/host/cd";
 import type {
 	HttpTransport,
 	JsonObject,

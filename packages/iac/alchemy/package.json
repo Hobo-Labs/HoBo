@@ -18,6 +18,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./domain/cd": {
+			"types": "./dist/domain/cd/index.d.ts",
+			"default": "./dist/domain/cd/index.js"
+		},
+		"./host/cd": {
+			"types": "./dist/host/cd/index.d.ts",
+			"default": "./dist/host/cd/index.js"
+		},
 		"./domain/ci": {
 			"types": "./dist/domain/ci/index.d.ts",
 			"default": "./dist/domain/ci/index.js"
