@@ -126,9 +126,7 @@ function runChecked(
 ): void {
 	const result = io.docker(args);
 	if (!commandOk(result)) {
-		io.warn(
-			`release-oci-disk-guard: ${failure}: ${commandDetail(result)}`,
-		);
+		io.warn(`release-oci-disk-guard: ${failure}: ${commandDetail(result)}`);
 	}
 }
 
@@ -148,9 +146,7 @@ function safePrune(
 	runChecked(io, ["volume", "prune", "-f"], "unused volume prune failed");
 }
 
-function requiredImageRefs(
-	options: ReleaseOciDiskGuardOptions,
-): string[] {
+function requiredImageRefs(options: ReleaseOciDiskGuardOptions): string[] {
 	const seen = new Set<string>();
 	const refs: string[] = [];
 	for (const ref of options.requiredImageRefs ?? []) {
@@ -215,6 +211,12 @@ export function ensureReleaseOciDiskHeadroom(
 	const headroomBytes = runnerDiskHeadroomBytes(
 		env.HOBO_CI_RUNNER_DISK_HEADROOM_GB,
 	);
+	if (env.RUNNER_ENVIRONMENT !== "self-hosted") {
+		io.warn(
+			`release-oci-disk-guard: not self-hosted (RUNNER_ENVIRONMENT=${env.RUNNER_ENVIRONMENT ?? "unset"}); skipping disk headroom check need=${headroomBytes}`,
+		);
+		return;
+	}
 	if (!io.dockerAvailable) {
 		io.warn(
 			`release-oci-disk-guard: docker unavailable; skipping disk headroom check need=${headroomBytes}`,

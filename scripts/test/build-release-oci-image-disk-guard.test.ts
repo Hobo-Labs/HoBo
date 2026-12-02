@@ -35,7 +35,7 @@ function invoke(
 	const warnings: string[] = [];
 	const docker: string[][] = [];
 	ensureReleaseOciDiskHeadroom(
-		env,
+		{ RUNNER_ENVIRONMENT: "self-hosted", ...env },
 		"/work",
 		{
 			sample,
@@ -169,10 +169,7 @@ describe("release OCI disk guard", () => {
 	});
 
 	it("throws when space stays below headroom after the safe prune", () => {
-		for (const env of [
-			{ CI: "1", GITHUB_ACTIONS: "true" },
-			{},
-		] as const) {
+		for (const env of [{ CI: "1", GITHUB_ACTIONS: "true" }, {}] as const) {
 			const images = taggedImages();
 			let returned = false;
 			let thrown: unknown;
@@ -220,10 +217,14 @@ describe("release OCI disk guard", () => {
 			}
 			expect(message).toMatch(/release OCI build refused/u);
 			expect(message).toMatch(
-				lowPath === DOCKER_ROOT ? /dockerRoot=\/var\/lib\/docker/u : /workspace=\/job/u,
+				lowPath === DOCKER_ROOT
+					? /dockerRoot=\/var\/lib\/docker/u
+					: /workspace=\/job/u,
 			);
 			expect(message).not.toMatch(
-				lowPath === DOCKER_ROOT ? /workspace=\/job/u : /dockerRoot=\/var\/lib\/docker/u,
+				lowPath === DOCKER_ROOT
+					? /workspace=\/job/u
+					: /dockerRoot=\/var\/lib\/docker/u,
 			);
 		}
 	});
@@ -271,9 +272,7 @@ describe("release OCI disk guard", () => {
 		const unreadable = invoke(() => {
 			throw new Error("permission denied");
 		});
-		expect(commands(unreadable.docker)).toEqual([
-			"info -f {{.DockerRootDir}}",
-		]);
+		expect(commands(unreadable.docker)).toEqual(["info -f {{.DockerRootDir}}"]);
 		expect(unreadable.warnings.join("\n")).toMatch(
 			/df sample failed path=\/var\/lib\/docker: permission denied/u,
 		);
@@ -292,6 +291,51 @@ describe("release OCI disk guard", () => {
 			HOBO_CI_RUNNER_DISK_HEADROOM_GB: "13",
 		});
 		expect(commands(tight.docker)).toEqual(SAFE_PRUNE);
+	});
+
+	it("skips the headroom check on hosted or unset runners without pruning", () => {
+		for (const env of [
+			{ RUNNER_ENVIRONMENT: undefined },
+			{ RUNNER_ENVIRONMENT: "github-hosted", CI: "1" },
+			{ RUNNER_ENVIRONMENT: "", GITHUB_ACTIONS: "true" },
+		] as const) {
+			const images = taggedImages();
+			const result = invoke(() => 4 * GIB, env, trackingDocker(images));
+			expect(commands(result.docker), JSON.stringify(env)).toEqual([]);
+			expect(result.warnings.join("\n")).toMatch(/not self-hosted/u);
+			expect(result.warnings.join("\n")).toMatch(
+				/skipping disk headroom check/u,
+			);
+			expect(images.get("hobo-cli:candidate")).toBe("cli");
+			expect(images.get(TOOLCHAIN)).toBe("toolchain");
+		}
+	});
+
+	it("still refuses an invalid headroom on a hosted runner before skipping", () => {
+		const docker: string[][] = [];
+		expect(() =>
+			ensureReleaseOciDiskHeadroom(
+				{
+					RUNNER_ENVIRONMENT: "github-hosted",
+					HOBO_CI_RUNNER_DISK_HEADROOM_GB: "soon",
+				},
+				"/work",
+				{
+					sample: () => {
+						throw new Error("df should not run");
+					},
+					docker: (args) => {
+						docker.push([...args]);
+						return ok();
+					},
+					dockerAvailable: true,
+					writePath: WORKSPACE,
+					log: () => {},
+					warn: () => {},
+				},
+			),
+		).toThrow(/invalid HOBO_CI_RUNNER_DISK_HEADROOM_GB/u);
+		expect(docker).toEqual([]);
 	});
 
 	it("skips builder prune when required candidate tags must survive, then inspects them", () => {
@@ -355,9 +399,7 @@ describe("release OCI disk guard", () => {
 		let returned = false;
 		let thrown: unknown;
 		try {
-			invoke(lowThenHigh(), { CI: "1" }, wrapped, true, [
-				"hobo-mcp:candidate",
-			]);
+			invoke(lowThenHigh(), { CI: "1" }, wrapped, true, ["hobo-mcp:candidate"]);
 			returned = true;
 		} catch (error) {
 			thrown = error;
