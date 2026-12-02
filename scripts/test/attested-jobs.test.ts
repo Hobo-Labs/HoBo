@@ -430,6 +430,11 @@ describe("expressions in the description", () => {
 			evaluateExpression("github.event.merge_group.base_sha", pr),
 			"",
 		);
+		assert.equal(evaluateExpression("runner.environment", pr), "github-hosted");
+		assert.notEqual(
+			evaluateExpression("runner.environment", pr),
+			"self-hosted",
+		);
 		assert.equal(
 			substituteExpressions("origin/${{ github.base_ref }}", pr),
 			"origin/main",

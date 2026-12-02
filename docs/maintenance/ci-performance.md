@@ -95,6 +95,21 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   remains if the safe cleanup cannot recover enough space. An invalid
   `HOBO_CI_RUNNER_DISK_HEADROOM_GB` warns and skips the step. `df` (15s) and `docker` (120s)
   are time-bounded, and a stuck mount or daemon degrades to a warning.
+  Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
+  again before `docker build` and `docker save`, but only on self-hosted runners
+  (`RUNNER_ENVIRONMENT=self-hosted`). The steps that run the guard set
+  `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in step `env`, the same wiring
+  `ci-runner-preflight` uses, because that variable is not a GitHub default and
+  `runner` is not available in `jobs.<id>.env`.
+  Hosted runners and laptops get a
+  warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
+  threshold. A shortfall reclaims only dangling images. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
+  run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted
+  store (including a sibling matrix leg's kept candidate). Required refs are re-inspected; a
+  missing tag fails the step even if space recovered. Either path still short after that prune
+  fails the step. A path that was short before the prune and cannot be re-sampled after it
+  also fails the step. An invalid headroom fails that step; preflight still warns and
+  skips. A missing Docker socket on a self-hosted runner warns and continues. `--cleanup-only` does not check headroom.
 - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
 - **Merge groups prefer the trunk fleet.** HoBo CI Fabric `merge_group` runs put **Route runners** and **PR impact gate** on `ubuntu-24.04`, and the merge group's route step is `auto`: a healthy `hobo-trunk` with positive pickup evidence takes the routed required checks, otherwise they run on `ubuntu-24.04`. A saturated GitHub-hosted `ubuntu-24.04` queue had held those jobs past the merge queue's 16-minute check timeout (`checks_timed_out` evictions). The four Scripts tests shards run on GitHub-hosted `ubuntu-24.04`: the ARC pods took 3.5 to 6 minutes to install from a cold store, and the `agent37` label they asked for after that had one box online, so three shards stayed queued until the group was evicted. Hosted shards start within seconds and finish in about 4 minutes from the pnpm store cache. Route runners then clears its sparse checkout, so a reused self-hosted workspace does not hand the next job on that runner a tree with files missing. Pull-request, push and dispatch routing is unchanged.
 - **Scheduled main Fabric is a trunk event, and the S0 sparse list only names files that exist.** `TRUNK_EVENTS` in `scripts/ci/route-runner.mts` includes `schedule` along with `push`, `workflow_dispatch`, `merge_group`, and `workflow_run`, so those jobs ask for `hobo-trunk` rather than `hobo`. The main-gate S0 sparse file list (canonical `S0_ROOT_FILES` / `S0_FILE_PATHS` in `scripts/ci/checkout-cone.mts`, plus the inlined lists in `.github/workflows/hobo-ci.yml` and `.github/actions/hobo-checkout/action.yml`) only names files that exist in the tree. `scripts/test/s0-checkout-cone.test.ts` fails if a listed file is missing. This is the regression for Fabric 45998217336, which failed at sparse S0 checkout on a stale `.env.example` pathspec.
