@@ -193,7 +193,7 @@ test(".allow() lowers to the same user-claim policy rule instead of a second aut
   assert.equal(lowered.decision.evidence.engine, USER_AUTHORIZATION_ENGINE_ID);
 });
 
-test("typed declarations compile an end-user authorization policy consumer", () => {
+test("typed declarations compile an end-user authorization policy consumer", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.types.json"],

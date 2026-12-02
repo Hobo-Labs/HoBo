@@ -165,11 +165,11 @@ describe("the reaper workflow", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
 		assert.match(
 			workflow,
-			/ {2}workflow_run:\n {4}workflows: \["HoBo CI Fabric"\]\n {4}types: \[completed\]\n/,
+			/ {2}workflow_run:\n {4}workflows: \["HoBo CI Fabric"\]\n {4}types: \[requested, completed\]\n/,
 		);
 		assert.match(
 			workflow,
-			/ {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.event == 'merge_group'\n {4}concurrency:\n {6}group: merge-queue-reaper\n/,
+			/ {4}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)\n {4}concurrency:\n {6}group: merge-queue-reaper\n/,
 		);
 		assert.doesNotMatch(workflow, /^concurrency:/mu);
 		assert.match(workflow, /runs-on: ubuntu-24.04/);

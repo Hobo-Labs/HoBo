@@ -222,11 +222,12 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 		assert.equal(modeledProbes.candidateToDeadPool, 0);
 	});
 
-	it("has the sweep catch stranded runs within one threshold plus one tick, and never a run on a live pool", async () => {
+	it("has the sweep, ticking only when a CI Fabric run was really requested or completed, catch stranded runs within 18 minutes and never a run on a live pool", async () => {
 		const { sweep } = await measured();
 		assert.equal(sweep.strandedRuns, 8);
 		assert.equal(sweep.detected, 6);
-		assert.ok((sweep.maxDetectionMinutes ?? Infinity) <= 15);
+		assert.equal(sweep.triggers, 44);
+		assert.ok((sweep.maxDetectionMinutes ?? Infinity) <= 18);
 		assert.ok(sweep.strandedMinutesWithSweep < sweep.strandedMinutesRecorded);
 		assert.equal(sweep.flaggedOnLivePools, 0);
 	});

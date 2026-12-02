@@ -1099,6 +1099,45 @@ describe("reading GitHub's queue", () => {
 		assert.deepEqual(unfinishedRunIds(probePage, 50), [47, 49, 51]);
 	});
 
+	it("skips probe runs that probed nothing when picking the newest", () => {
+		const page = {
+			workflow_runs: [
+				{
+					id: 60,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{ id: 59, status: "in_progress", path: PROBE_WORKFLOW_PATH },
+				{
+					id: 58,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 57,
+					status: "completed",
+					conclusion: "cancelled",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 56,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 55,
+					status: "completed",
+					conclusion: "success",
+					path: PROBE_WORKFLOW_PATH,
+				},
+			],
+		};
+		assert.deepEqual(probeRunIds(page), [59, 57, 55]);
+	});
+
 	it("finds the unfinished runs that started just ahead of this one", () => {
 		// 51 started after it, 47 too long before it, 45 has finished.
 		assert.deepEqual(runsJustAhead(probePage, 50, NOW), [49]);

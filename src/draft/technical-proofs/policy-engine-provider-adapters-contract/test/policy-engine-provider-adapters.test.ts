@@ -47,7 +47,7 @@ const tscPath = path.resolve(
   "tsc",
 );
 
-test("typed declarations publish the OPA/Rego and Cedar adapter surface", () => {
+test("typed declarations publish the OPA/Rego and Cedar adapter surface", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.types.json"],

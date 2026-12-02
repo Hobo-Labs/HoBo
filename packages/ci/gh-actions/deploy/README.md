@@ -86,8 +86,11 @@ the relay's workspace closure. Dependencies install from its manifests and prune
 lockfile before any source is copied. BuildKit cache mounts keep the pnpm store and
 the turbo cache between builds. `Dockerfile.dockerignore` keeps docs, Markdown,
 tests and this `deploy/` directory out of the context, so editing them reuses
-every layer. A source edit rebuilds from the turbo step, and a manifest edit
-reinstalls from the cached store.
+every layer. `pnpm deploy`, the strip and the hardlink pass run on the manifests
+alone, before any source is copied. After the turbo build, a fill step copies each
+workspace package's published `files` into its injected copy. A source edit
+therefore rebuilds only from the turbo step, and a manifest edit reinstalls and
+redeploys from the cached store.
 
 The runtime image carries no source maps, `.d.ts` declarations or
 `.tsbuildinfo` files, except the `typescript` package's own lib declarations.

@@ -331,6 +331,109 @@
 					"reason": "restores or saves a CI cache; a local run uses the developer's own Turbo cache"
 				},
 				{
+					"name": "Restore main test results (shard 0)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-0-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-0-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 1)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-1-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-1-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 2)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-2-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-2-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 3)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-3-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-3-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 4)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-4-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-4-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 5)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-5-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-5-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 6)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-6-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-6-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Restore main test results (shard 7)",
+					"continueOnError": true,
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"with": {
+						"path": ".turbo/test-cache",
+						"key": "turbo-${{ runner.os }}-main-tests-7-latest",
+						"restore-keys": "turbo-${{ runner.os }}-main-tests-7-"
+					},
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
+					"name": "Merge main test results into the Turbo cache",
+					"run": "node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge",
+					"continueOnError": true,
+					"local": "skip",
+					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
+				},
+				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
 					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
 					"local": "run"

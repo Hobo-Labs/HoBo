@@ -38,7 +38,22 @@ const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
 
 export const RECORDING_KIND = "hobo-routing-recording";
-export const SWEEP_TICK_SECONDS = 5 * 60;
+export const SWEEP_TRIGGER_WORKFLOW = ".github/workflows/hobo-ci.yml";
+
+export function sweepTicks(recording: Recording): number[] {
+	const fromMs = ms(recording.from);
+	const toMs = ms(recording.to);
+	const instants = recording.runs
+		.filter((run) => run.path === SWEEP_TRIGGER_WORKFLOW)
+		.flatMap((run) =>
+			run.attempts.flatMap((attempt) => [
+				ms(attempt.startedAt),
+				attemptFinishedAtMs(attempt),
+			]),
+		)
+		.filter((at) => Number.isFinite(at) && at >= fromMs && at <= toMs);
+	return [...new Set(instants)].sort((left, right) => left - right);
+}
 
 export type RecordedJob = Readonly<{
 	id: number;
@@ -423,7 +438,7 @@ export function replaySweep(recording: Recording): SweepDetection[] {
 	const fromMs = ms(recording.from);
 	const toMs = ms(recording.to);
 	const firstFlag = new Map<string, number>();
-	for (let tick = fromMs; tick <= toMs; tick += SWEEP_TICK_SECONDS * 1000) {
+	for (const tick of sweepTicks(recording)) {
 		const runs = recording.runs.filter((run) => ms(run.createdAt) <= tick);
 		const swept = sweptRuns({
 			workflow_runs: runs.map((run) => projectRun(run, tick)),
@@ -625,6 +640,8 @@ export type ReplayReport = Readonly<{
 		replays: readonly DecisionReplay[];
 	}>;
 	sweep: Readonly<{
+		triggers: number;
+		longestTriggerGapMinutes: number;
 		strandedRuns: number;
 		detected: number;
 		maxDetectionMinutes: number | undefined;
@@ -718,6 +735,14 @@ export async function replay(
 			replays: modeled,
 		},
 		sweep: {
+			triggers: sweepTicks(recording).length,
+			longestTriggerGapMinutes: Math.round(
+				sweepTicks(recording).reduce(
+					(widest, tick, index, ticks) =>
+						Math.max(widest, tick - (ticks[index - 1] ?? ms(recording.from))),
+					0,
+				) / 60_000,
+			),
 			strandedRuns: stranded.length,
 			detected: detectedMinutes.length,
 			maxDetectionMinutes:

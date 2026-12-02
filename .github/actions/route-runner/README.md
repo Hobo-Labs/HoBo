@@ -88,6 +88,13 @@ with idle capacity:
 
 A fork never receives a fleet or external label.
 
+The queue view reads the three newest `fleet-probe.yml` runs that probed
+something. A probe run whose jobs were all skipped (the `workflow_run` and
+`pull_request_target` triggers) carries no pickup evidence and is passed over.
+Without this, two skipped runs could hide a cancelled probe that waited 18
+minutes for `hobo-arc`, and an on-demand pool that started no job looked like
+four open slots.
+
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
 most idle runners, under the same prepaid rules and health shares. Each on-demand pool (Agent37,
