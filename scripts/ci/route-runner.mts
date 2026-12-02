@@ -290,20 +290,97 @@ export function runningJobs(jobs: readonly SeenJob[], label: string): number {
 	).length;
 }
 
-export function abandonedWaiting(
+export type PoolHealthState = "healthy" | "degraded" | "unproven" | "down";
+
+export type PoolHealth = Readonly<{
+	state: PoolHealthState;
+	trafficShare: number;
+	timelyPickups: number;
+	slowPickups: number;
+	abandoned: number;
+	stuckWaiting: number;
+}>;
+
+export const UNPROVEN_POOL_TRAFFIC_SHARE = 0.25;
+export const HEALTHY_POOL_PICKUP_RATIO = 0.9;
+
+export function poolHealth(
 	jobs: readonly SeenJob[],
 	label: string,
 	nowMs: number,
 	maxWaitSeconds: number,
-): boolean {
-	return jobs.some(
-		(job) =>
-			job.abandonedAtMs !== undefined &&
-			job.labels.length === 1 &&
-			job.labels[0]?.toLowerCase() === label &&
-			seconds(job.abandonedAtMs, nowMs) <= SLOW_PICKUP_MEMORY_SECONDS &&
-			seconds(job.createdAtMs, job.abandonedAtMs) >= maxWaitSeconds,
+	windowSeconds = SLOW_PICKUP_MEMORY_SECONDS,
+): PoolHealth {
+	const asking = jobs.filter(
+		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
 	);
+	const stuckWaiting = asking.filter((job) => {
+		if (job.startedAtMs !== undefined || job.abandonedAtMs !== undefined)
+			return false;
+		const wait = seconds(job.createdAtMs, nowMs);
+		return wait >= maxWaitSeconds && wait < STALE_WAIT_SECONDS;
+	}).length;
+	const pickupWaits = asking.flatMap((job) =>
+		job.startedAtMs !== undefined &&
+		seconds(job.startedAtMs, nowMs) <= windowSeconds
+			? [seconds(job.createdAtMs, job.startedAtMs)]
+			: [],
+	);
+	const timelyPickups = pickupWaits.filter(
+		(wait) => wait < maxWaitSeconds,
+	).length;
+	const slowPickups = pickupWaits.length - timelyPickups;
+	const abandonedAt = asking.flatMap((job) =>
+		job.abandonedAtMs !== undefined &&
+		seconds(job.abandonedAtMs, nowMs) <= windowSeconds &&
+		seconds(job.createdAtMs, job.abandonedAtMs) >= maxWaitSeconds
+			? [job.abandonedAtMs]
+			: [],
+	);
+	const lastTimelyPickupAtMs = asking.reduce(
+		(latest, job) =>
+			job.startedAtMs !== undefined &&
+			seconds(job.createdAtMs, job.startedAtMs) < maxWaitSeconds
+				? Math.max(latest, job.startedAtMs)
+				: latest,
+		Number.NEGATIVE_INFINITY,
+	);
+	const counts = {
+		timelyPickups,
+		slowPickups,
+		abandoned: abandonedAt.length,
+		stuckWaiting,
+	};
+	const abandonedSinceLastPickup = abandonedAt.some(
+		(at) => at > lastTimelyPickupAtMs,
+	);
+	if (stuckWaiting > 0 || abandonedSinceLastPickup)
+		return { state: "down", trafficShare: 0, ...counts };
+	const outcomes = timelyPickups + slowPickups + abandonedAt.length;
+	if (outcomes === 0)
+		return {
+			state: "unproven",
+			trafficShare: UNPROVEN_POOL_TRAFFIC_SHARE,
+			...counts,
+		};
+	const ratio = timelyPickups / outcomes;
+	if (ratio >= HEALTHY_POOL_PICKUP_RATIO)
+		return { state: "healthy", trafficShare: 1, ...counts };
+	if (ratio === 0) return { state: "down", trafficShare: 0, ...counts };
+	return { state: "degraded", trafficShare: ratio, ...counts };
+}
+
+export function trafficSample(runId: string, label: string): number {
+	let hash = 0x811c9dc5;
+	for (const char of `${runId}:${label}`) {
+		hash ^= char.codePointAt(0) ?? 0;
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return hash / 0x1_0000_0000;
+}
+
+export function describePoolHealth(label: string, health: PoolHealth): string {
+	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit)`;
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -676,10 +753,27 @@ export async function observeQueue(input: {
 		input.read(
 			`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
 		);
+	const probeWorkflowRuns = `/repos/${input.repository}/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}/runs`;
+	const probeWorkflowRunsPage = await input
+		.read(`${probeWorkflowRuns}?per_page=${MAX_PROBE_LOOKUPS}`)
+		.catch(() => null);
+	const waitingProbeRunsPage = await input
+		.read(`${probeWorkflowRuns}?status=queued&per_page=${MAX_PROBE_LOOKUPS}`)
+		.catch(() => null);
+	const probeRuns = [
+		...new Set([
+			...probeRunIds(runsPage),
+			...probeRunIds(probeWorkflowRunsPage),
+		]),
+	]
+		.sort((left, right) => right - left)
+		.slice(0, MAX_PROBE_LOOKUPS);
+	for (const runId of probeRunIds(waitingProbeRunsPage))
+		if (!probeRuns.includes(runId)) probeRuns.push(runId);
 	const seen: SeenJob[] = [];
 	for (const runId of [
 		...(input.includeOwnRun ? [input.ownRunId] : []),
-		...probeRunIds(runsPage),
+		...probeRuns,
 		...slowestFinishedRunIds(runsPage, input.ownRunId, input.nowMs),
 	])
 		seen.push(...seenJobs(await jobsOf(runId)));
@@ -705,9 +799,11 @@ export async function observeQueue(input: {
 	return {
 		jobs: seen,
 		undecidedAhead,
-		probeUnderway: listedRuns(runsPage).some(
-			(run) => run.probe && !run.finished,
-		),
+		probeUnderway: [
+			...listedRuns(runsPage),
+			...listedRuns(probeWorkflowRunsPage),
+			...listedRuns(waitingProbeRunsPage),
+		].some((run) => run.probe && !run.finished),
 	};
 }
 
@@ -1297,6 +1393,7 @@ export type ExternalCapacity = Readonly<{
 	idleRunners: number;
 	minutesRemaining: number | undefined;
 	onDemand?: boolean | undefined;
+	trafficShare?: number | undefined;
 }>;
 
 export function rankExternalCapacity(
@@ -1308,7 +1405,8 @@ export function rankExternalCapacity(
 			(left, right) =>
 				Number(left.entry.onDemand === true) -
 					Number(right.entry.onDemand === true) ||
-				right.entry.idleRunners - left.entry.idleRunners ||
+				right.entry.idleRunners * (right.entry.trafficShare ?? 1) -
+					left.entry.idleRunners * (left.entry.trafficShare ?? 1) ||
 				(right.entry.minutesRemaining ?? 0) -
 					(left.entry.minutesRemaining ?? 0) ||
 				left.index - right.index,
@@ -1471,9 +1569,10 @@ export async function selfHostedLadder(input: {
 		);
 	const freeOnDemandSlots = (slots: number, label: string) => {
 		if (jobs === undefined) return 0;
-		if (abandonedWaiting(jobs, label, nowMs, input.limits.maxWaitSeconds))
-			return 0;
-		const load = labelLoad(jobs, label, nowMs);
+		const load = {
+			...labelLoad(jobs, label, nowMs),
+			slowestRecentPickupSeconds: 0,
+		};
 		const held = load.queued + runningJobs(jobs, label);
 		return refusingJobs(load, { ...input.limits, maxQueued: slots })
 			? 0
@@ -1546,6 +1645,38 @@ export async function selfHostedLadder(input: {
 		);
 		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
 		if (idleRunners === 0) continue;
+		const observedHealth = poolHealth(
+			jobs ?? [],
+			candidate.label,
+			nowMs,
+			input.limits.maxWaitSeconds,
+		);
+		const health: PoolHealth =
+			onPage > 0 && observedHealth.state === "unproven"
+				? { ...observedHealth, state: "healthy", trafficShare: 1 }
+				: observedHealth;
+		const admitted =
+			trafficSample(input.runId ?? String(input.ownRunId), candidate.label) <
+			health.trafficShare;
+		if (health.state !== "healthy")
+			console.log(
+				`::notice title=hobo-ci-pool-health::${escapeCommand(
+					JSON.stringify({
+						v: 1,
+						provider: candidate.provider,
+						runner: candidate.label,
+						runId: input.runId ?? "unknown",
+						state: health.state,
+						trafficShare: health.trafficShare,
+						timelyPickups: health.timelyPickups,
+						slowPickups: health.slowPickups,
+						abandoned: health.abandoned,
+						stuckWaiting: health.stuckWaiting,
+						admitted,
+					}),
+				)}`,
+			);
+		if (!admitted) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
 			now: input.now,
@@ -1573,6 +1704,7 @@ export async function selfHostedLadder(input: {
 			idleRunners,
 			minutesRemaining: verdict.minutesRemaining,
 			onDemand,
+			trafficShare: health.trafficShare,
 		});
 	}
 	const best = rankExternalCapacity(eligible)[0];
@@ -1586,7 +1718,7 @@ export async function selfHostedLadder(input: {
 	return {
 		tier: best.candidate.tier,
 		runner: best.candidate.label,
-		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.onDemand ? `${best.idleRunners} of ${best.candidate.concurrency} on-demand runner slot(s) not held by a waiting or running job` : `${best.idleRunners} idle runner(s)`} and ${credit}`,
+		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.onDemand ? `${best.idleRunners} of ${best.candidate.concurrency} on-demand runner slot(s) not held by a waiting or running job` : `${best.idleRunners} idle runner(s)`} and ${credit}${best.trafficShare !== undefined && best.trafficShare < 1 ? `; it takes ${Math.round(best.trafficShare * 100)}% of traffic while its pickups are ${best.trafficShare === UNPROVEN_POOL_TRAFFIC_SHARE ? "unproven" : "spotty"}` : ""}`,
 		refusedBy: input.fleetLabel ? "queue" : "none",
 	};
 }

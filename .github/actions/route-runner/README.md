@@ -57,13 +57,33 @@ with idle capacity:
    the pool. While GitHub-hosted is saturated, an open slot counts as capacity
    without an idle registered runner or a recent pickup. The runner list needs
    `administration: read`, which the route job's token lacks, so on-demand
-   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
-   waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
-   hour, an unreadable job queue, or every slot held gets no batch. A job on the
-   pool's label that waited at least `maxWaitSeconds` and was then cancelled
-   without any runner taking it counts the same way for an hour, so cancelling
-   jobs a pool never started does not hand the next batch back to it. Verified
-   idle runners rank above on-demand slots.
+   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with an
+   unreadable job queue or every slot held gets no batch.
+
+   Every external candidate also carries a health score from the last hour of
+   CI telemetry on its label (`poolHealth`): pickups within
+   `runnerRouting.queue.maxWaitSeconds` count as timely, later pickups as slow,
+   and jobs cancelled after waiting that long without a runner as abandoned.
+   The score sets the pool's share of traffic, and each run is admitted or not
+   by a deterministic sample of its run id (`trafficSample`):
+
+   | State | When | Share |
+   | --- | --- | --- |
+   | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, or no pickup was timely | 0 |
+   | `degraded` | timely pickups are under 90% of outcomes | the timely fraction |
+   | `unproven` | no outcome in the hour and no idle runner on the runner page | 25% |
+   | `healthy` | 90% or more timely, or an idle runner on the runner page | 100% |
+
+   Ranking weighs free slots by the share, so work spreads toward the
+   healthiest capacity. A non-healthy pool prints a `hobo-ci-pool-health`
+   notice with its counts and whether this run was admitted. The fleet probe's
+   own runs are read from the probe workflow's run list, newest and still
+   queued, so a probe job stuck on a down label stays in view after it falls
+   off the newest hundred runs. Every external pool has a probe job
+   (`<label> picks a job up`); `scripts/test/routing-replay.test.ts` fails
+   when one does not. `scripts/ci/routing-replay.mts` measures these rules
+   against recorded Actions history (see `scripts/ci/README.md`).
+   Verified idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
@@ -77,7 +97,7 @@ four open slots.
 
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules. Each on-demand pool (Agent37,
+most idle runners, under the same prepaid rules and health shares. Each on-demand pool (Agent37,
 Hostinger ARC) qualifies there with a recent pickup and an open slot under the same cap. This
 rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
 the health monitor's H8 signal counts `ubuntu-24.04` minutes against its

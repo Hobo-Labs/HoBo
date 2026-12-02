@@ -42,3 +42,31 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MERGE_QUEUE_REAPER_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
         run: node scripts/ci/merge-queue-reaper.mts
+
+  reroute:
+    name: Reroute runs stranded on a runner pool with no capacity
+    if: github.event_name != 'workflow_run'
+    concurrency:
+      group: reroute-stranded
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .hobo/ci.json
+            scripts/ci/reroute-stranded.mts
+            scripts/ci/route-runner.mts
+            scripts/ci/runner-routing.mts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Cancel and re-run runs whose jobs wait on a pool that is not picking jobs up
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REROUTE_STRANDED_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
+        run: node scripts/ci/reroute-stranded.mts

@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import {
+	BACKLOG_STRANDED_AFTER_SECONDS,
+	MAX_REROUTE_ATTEMPT,
+	main,
+	STRANDED_AFTER_SECONDS,
+	type SweptRun,
+	strandedRuns,
+	sweptLabels,
+	sweptRuns,
+} from "../ci/reroute-stranded.mts";
+import type { SeenJob } from "../ci/route-runner.mts";
+
+const NOW = Date.parse("2026-12-01T21:00:00Z");
+const COMMITTED = readFileSync(
+	join(import.meta.dirname, "../../.hobo/ci.json"),
+	"utf8",
+);
+const run = (id: number, event = "pull_request", attempt = 1): SweptRun => ({
+	id,
+	event,
+	path: ".github/workflows/hobo-ci.yml",
+	attempt,
+	name: "HoBo CI Fabric",
+});
+const queued = (label: string, seconds: number, runId = 1): SeenJob => ({
+	runId,
+	labels: [label],
+	createdAtMs: NOW - seconds * 1000,
+});
+const pickedUp = (label: string, ago: number): SeenJob => ({
+	runId: 99,
+	labels: [label],
+	createdAtMs: NOW - (ago + 5) * 1000,
+	startedAtMs: NOW - ago * 1000,
+});
+const labels = new Set(["hobo", "hobo-arc", "hobo-agent37"]);
+
+describe("finding runs stranded on a pool with no capacity", () => {
+	it("sweeps every self-hosted and external label the route job can choose, never GitHub-hosted", () => {
+		const swept = sweptLabels(COMMITTED);
+		for (const label of ["hobo", "hobo-trunk", "hobo-arc", "hobo-agent37"])
+			assert.ok(swept.has(label), [...swept].join(","));
+		assert.ok(!swept.has("ubuntu-24.04"));
+	});
+
+	it("sweeps only unfinished routed runs, never the fleet probe", () => {
+		const runs = sweptRuns({
+			workflow_runs: [
+				{
+					id: 1,
+					path: ".github/workflows/hobo-ci.yml",
+					event: "pull_request",
+					status: "in_progress",
+					run_attempt: 1,
+				},
+				{
+					id: 2,
+					path: ".github/workflows/fleet-probe.yml",
+					event: "workflow_run",
+					status: "queued",
+				},
+				{
+					id: 3,
+					path: ".github/workflows/hobo-ci.yml",
+					event: "pull_request",
+					status: "completed",
+				},
+				{
+					id: 4,
+					path: ".github/workflows/docs.yml",
+					event: "push",
+					status: "queued",
+				},
+			],
+		});
+		assert.deepEqual(
+			runs.map((swept) => swept.id),
+			[1],
+		);
+	});
+
+	it("reroutes a run whose jobs wait on a label no runner has picked a job up from", () => {
+		const stranded = strandedRuns({
+			runs: [run(1)],
+			jobsByRun: new Map([
+				[1, [queued("hobo-arc", STRANDED_AFTER_SECONDS + 60)]],
+			]),
+			probeJobs: [queued("hobo-arc", 3 * 60 * 60, 7)],
+			labels,
+			nowMs: NOW,
+		});
+		assert.deepEqual(
+			stranded.map(({ run: swept, label, why }) => [swept.id, label, why]),
+			[[1, "hobo-arc", "no-pickup"]],
+		);
+	});
+
+	it("leaves a run waiting on a label that is still picking jobs up until its backlog is long", () => {
+		const progressing = (waited: number) =>
+			strandedRuns({
+				runs: [run(1)],
+				jobsByRun: new Map([
+					[1, [queued("hobo-agent37", waited), pickedUp("hobo-agent37", 60)]],
+				]),
+				probeJobs: [],
+				labels,
+				nowMs: NOW,
+			});
+		assert.deepEqual(progressing(STRANDED_AFTER_SECONDS + 60), []);
+		assert.deepEqual(
+			progressing(BACKLOG_STRANDED_AFTER_SECONDS + 60).map(({ why }) => why),
+			["backlog"],
+		);
+	});
+
+	it("leaves young waits, GitHub-hosted jobs and merge-group runs alone", () => {
+		const stranded = strandedRuns({
+			runs: [run(1), run(2), run(3, "merge_group")],
+			jobsByRun: new Map([
+				[1, [queued("hobo-arc", 60)]],
+				[2, [queued("ubuntu-24.04", 3600, 2)]],
+				[3, [queued("hobo-arc", 3600, 3)]],
+			]),
+			probeJobs: [],
+			labels,
+			nowMs: NOW,
+		});
+		assert.deepEqual(stranded, []);
+	});
+});
+
+describe("the reroute sweep", () => {
+	const strandedPage = (attempt = 1) =>
+		({
+			workflow_runs: [
+				{
+					id: 11,
+					name: "HoBo CI Fabric",
+					path: ".github/workflows/hobo-ci.yml",
+					event: "pull_request",
+					status: "in_progress",
+					run_attempt: attempt,
+				},
+			],
+		}) as const;
+	const github = (attempt = 1) => {
+		const posts: string[] = [];
+		let cancelled = false;
+		const fetcher: typeof fetch = async (url, init) => {
+			const path = String(url).replace(
+				"https://api.github.com/repos/Hobo-Labs/HoBo",
+				"",
+			);
+			if (init?.method === "POST") {
+				posts.push(path);
+				if (path.endsWith("/cancel")) cancelled = true;
+				return new Response(null, { status: 202 });
+			}
+			if (path.startsWith("/actions/runs?status=queued"))
+				return Response.json({ workflow_runs: [] });
+			if (path.startsWith("/actions/runs?status=in_progress"))
+				return Response.json(strandedPage(attempt));
+			if (path.startsWith("/actions/runs/11/jobs"))
+				return Response.json({
+					jobs: [
+						{
+							run_id: 11,
+							status: "queued",
+							labels: ["hobo-arc"],
+							created_at: new Date(
+								NOW - (STRANDED_AFTER_SECONDS + 60) * 1000,
+							).toISOString(),
+						},
+					],
+				});
+			if (path.startsWith("/actions/workflows/"))
+				return Response.json({ workflow_runs: [] });
+			if (path === "/actions/runs/11")
+				return Response.json({
+					status: cancelled ? "completed" : "in_progress",
+				});
+			throw new Error(`unexpected read ${path}`);
+		};
+		return { posts, fetcher };
+	};
+	const sweep = async (
+		dryRun: string | undefined,
+		state: ReturnType<typeof github>,
+	) => {
+		const lines: string[] = [];
+		const env: NodeJS.ProcessEnv = {
+			GITHUB_TOKEN: "token",
+			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+		};
+		if (dryRun !== undefined) env.REROUTE_STRANDED_DRY_RUN = dryRun;
+		const code = await main(env, {
+			fetch: state.fetcher,
+			now: () => NOW,
+			sleep: async () => {},
+			log: (line) => lines.push(line),
+			config: COMMITTED,
+		});
+		return { code, lines };
+	};
+
+	it("only reports by default", async () => {
+		const state = github();
+		const { code, lines } = await sweep(undefined, state);
+		assert.equal(code, 0);
+		assert.deepEqual(state.posts, []);
+		assert.ok(lines.some((line) => line.includes('"action":"dry-run"')));
+	});
+
+	it("cancels a stranded run and re-runs all of it so the route job chooses again", async () => {
+		const state = github();
+		const { code, lines } = await sweep("false", state);
+		assert.equal(code, 0);
+		assert.deepEqual(state.posts, [
+			"/actions/runs/11/cancel",
+			"/actions/runs/11/rerun",
+		]);
+		assert.ok(
+			lines.some(
+				(line) =>
+					line.startsWith("::warning title=hobo-ci-reroute::") &&
+					line.includes('"runner":"hobo-arc"') &&
+					line.includes('"action":"rerouted"'),
+			),
+			lines.join("\n"),
+		);
+	});
+
+	it("stops rerouting a run that has already been re-run too often", async () => {
+		const state = github(MAX_REROUTE_ATTEMPT);
+		const { lines } = await sweep("false", state);
+		assert.deepEqual(state.posts, []);
+		assert.ok(
+			lines.some((line) => line.includes('"action":"left-for-attempt-limit"')),
+		);
+	});
+});

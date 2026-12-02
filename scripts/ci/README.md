@@ -83,6 +83,75 @@ most 30 of that workflow's own runs, read within 15 seconds), else the push's
 answer counts as no green run, never an error. A scheduled run gets no base and
 runs repo-wide.
 
+## Stranded-run reroute
+
+A run routed to a self-hosted or external pool that then stops picking jobs up
+keeps its jobs queued on that label until someone cancels it: the route
+decision is in the route job's output, and re-running failed jobs reuses it.
+`reroute-stranded.mts`, the `reroute` job of
+`.github/workflows/merge-queue-reaper.yml` every five minutes on a
+GitHub-hosted runner with `actions: write`, reads every unfinished routed run
+(the workflows in `ROUTED_WORKFLOW_PATHS`, never the fleet probe) and its jobs,
+plus the fleet probe's newest runs. A run is stranded when a job of it has
+waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
+external candidate) for ten minutes while no job on that label started in the
+last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+it, waits for the cancel to settle, and re-runs the whole run, so its route job
+chooses again with the abandoned jobs on record, which takes that pool's
+traffic share to 0 until a runner there picks a job up on time. Merge-group
+runs are left to the merge queue; a run already on its third attempt is only
+reported. Each run is recorded as a `hobo-ci-reroute` warning. A manual
+dispatch is a dry run unless `dry-run` is false.
+
+## Routing replay
+
+`routing-replay.mts` measures routing changes against real GitHub Actions
+history instead of hand-written queues.
+
+- `capture` records every run in a window with every attempt's jobs
+  (labels, `created_at`, `started_at`, `completed_at`, conclusion, runner) and
+  each route job's `hobo-ci-route` notice, plus `.hobo/ci.json` at a given
+  commit. `--cache <dir>` keeps each GitHub answer on disk so an interrupted
+  capture resumes.
+- `replay` rebuilds, from those timestamps alone, what each Actions API read
+  the route job makes would have answered at any past instant. A run reads
+  `queued` while a job of it waits and none runs, as GitHub reports it. At
+  each instant production made an external-pool decision, it runs the
+  external rung (`selfHostedLadder`) of the working tree, and with
+  `--baseline-ref <commit>` the rung at that commit, then replays the reroute
+  sweep on five-minute ticks.
+
+Ground truth is what the recording shows each label did: a pool with jobs and
+no timely pickup in the window is dead. The report counts decisions sent to a
+dead pool (recorded, baseline, candidate), the baseline's agreement with what
+production decided (the projection's fidelity), stranded-run detection time
+and job-minutes, runs the sweep would flag on a live pool, and the admitted
+share per health state over 10,000 run ids. A pool with no probe job in the
+recording is also replayed with one modelled on a dead pool's real probe
+job in the same probe runs, reported separately as `modeledProbes`.
+
+```sh
+node scripts/ci/routing-replay.mts capture --from 2026-12-01T17:45:14Z \
+  --to 2026-12-01T22:20:00Z --list-from 2026-12-01T15:00:00Z \
+  --config-commit e352cc58 --cache /tmp/gh-cache --out recording.json.gz
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-01-hobo-arc.json.gz \
+  --baseline-ref e352cc58
+```
+
+The committed recording is the 2026-12-01 window in which `hobo-arc` (52 jobs)
+and `hobo-agent37` (79 jobs) picked up no job; `scripts/test/routing-replay.test.ts`
+pins what it measures, so a routing change that sends work back to a dead pool
+fails there:
+
+| Measure | Production | Baseline replay (`e352cc58`) | This engine |
+| --- | --- | --- | --- |
+| External-pool batches sent to a dead pool | 9 of 9 | 8 of 9 (7 of 9 agree with production) | 3 of 9, all `hobo-agent37`, which had no probe; 0 of 9 with its probe modelled |
+| Batches sent to `hobo-arc` after its probe stuck | 3 | 1 | 0 |
+| Stranded runs the sweep detects | none detected | n/a | 6 of 8 (the other 2 ended first), at most 14.8 minutes after queueing |
+| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 98 with the sweep |
+| Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
