@@ -158,6 +158,10 @@
 			"types": "./dist/aws-kv-mapper.d.ts",
 			"default": "./dist/aws-kv-mapper.js"
 		},
+		"./aws/document-mapper": {
+			"types": "./dist/aws-document-mapper.d.ts",
+			"default": "./dist/aws-document-mapper.js"
+		},
 		"./aws/s3": {
 			"types": "./dist/aws-s3.d.ts",
 			"default": "./dist/aws-s3.js"

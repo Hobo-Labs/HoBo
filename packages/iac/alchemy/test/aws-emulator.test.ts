@@ -44,6 +44,10 @@ import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
+import {
+	awsDynamoDocumentTableMappers,
+	withAwsDynamoDocumentTable,
+} from "../src/aws-document-mapper.js";
 import { awsHttpBindleMappers } from "../src/aws-http-mapper.js";
 import {
 	awsHttpBindings,
@@ -582,6 +586,53 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"reconciles an explicitly mapped document table in the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({ records: b.data() }));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDocumentTable(definition, { records: true }),
+					awsDynamoDocumentTableMappers(),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const table = mapped.primary.records;
+			if (!table || table.Type !== Table.Type)
+				throw new Error("document table mapping missing");
+			const first = await reconcileTable(table, layer);
+			const second = await reconcileTable(table, layer);
+			expect(first.tableArn).toBe(
+				`arn:aws:dynamodb:us-east-1:000000000000:table/${first.tableName}`,
+			);
+			expect(second.tableArn).toBe(first.tableArn);
+			expect(first.partitionKey).toBe("pk");
+			expect(first.billingMode).toBe("PAY_PER_REQUEST");
+		},
+		30_000,
+	);
 	official(
 		"provisions the mapped WebSocket API in the official AWS Emulator",
 		async () => {

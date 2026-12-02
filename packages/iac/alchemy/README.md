@@ -107,6 +107,13 @@ The `AwsSecretVersions` bounded model assumes persisted IDs, provider
 idempotency, trusted host verification, timeout delivery and transport
 completion; it does not prove AWS behavior.
 
+For a document data declaration, `withAwsDynamoDocumentTable(bindle,
+{ records: true })` and `awsDynamoDocumentTableMappers()` from
+`@hobo/iac-alchemy/aws/document-mapper` select an Alchemy DynamoDB table. This
+maps infrastructure only: data read, write, query, administration and application
+bindings are not yet implemented, and declarations requesting them are rejected.
+The support report identifies all four operations as unsupported.
+
 AWS DynamoDB supports an explicitly selected, bounded Node.js KV subset. Keep
 its provider choice outside the Bindle: pass the neutral Bindle through
 `withAwsDynamoKv(bindle, { cache: true })` and use
