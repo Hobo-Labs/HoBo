@@ -21,13 +21,12 @@
  *
  * A second 401 is a refusal, never a loop.
  *
- * Redirects: the guard refuses to follow a 3xx, and that stays true. Blob GETs
- * are the one place the distribution spec documents a redirect (to a CDN or an
- * object store), so the session rewrites a 3xx `Location` into a private header
- * that the guard does not inspect, and the blob reader decides whether to
- * follow it. It follows only to an allowlisted host, once, with no
- * `authorization` header. Every other caller treats a 3xx as an unexpected
- * status.
+ * Redirects: the guard refuses to follow a 3xx, and that stays true. The
+ * session rewrites a 3xx `Location` into a private header that the guard does
+ * not inspect. Blob, manifest and referrers GETs follow that chain for at most
+ * three HTTPS hops, only to an allowlisted host, resolving each Location
+ * against the URL that sent it, with no `authorization` header. Every other
+ * caller treats a 3xx as an unexpected status.
  */
 import {
 	guardTransport,
@@ -94,8 +93,6 @@ export interface SessionRequest {
 export const REDIRECT_HEADER = "x-hobo-oci-redirect-location";
 
 export const MAX_BLOB_REDIRECT_HOPS = 3;
-
-const unauthenticatedStorageHeaders: Readonly<Record<string, string>> = {};
 
 const PRINTABLE_SECRET = /^[!-~]{1,8192}$/u;
 const PRINTABLE_USERNAME = /^[!-9;-~]{1,512}$/u;
@@ -348,11 +345,15 @@ export function openSession(options: {
 				maxTimeoutMs: limits.timeoutMs,
 				maxResponseBytes: limits.maxResponseBytes,
 			});
+			// The first Location was issued by the registry. Each later Location
+			// is resolved against the storage URL that sent it, so a relative
+			// redirect stays on that host instead of the registry origin.
 			let current = location;
+			let base = `https://${host}/`;
 			for (let hop = 0; hop < MAX_BLOB_REDIRECT_HOPS; hop++) {
 				let url: URL;
 				try {
-					url = new URL(current, `https://${host}`);
+					url = new URL(current, base);
 				} catch {
 					return rejected(
 						`registry ${host} redirected a blob read to an unparseable location`,
@@ -370,7 +371,7 @@ export function openSession(options: {
 				const response = await storage({
 					method: "GET",
 					url: url.toString(),
-					headers: unauthenticatedStorageHeaders,
+					headers: {},
 					timeoutMs: limits.timeoutMs,
 					maxResponseBytes,
 				});
@@ -382,10 +383,18 @@ export function openSession(options: {
 					next === undefined
 				)
 					return response;
+				base = url.toString();
 				current = next;
 			}
+			let redirectHost = "an unparseable location";
+			try {
+				const nextHost = new URL(current, base).hostname;
+				if (nextHost) redirectHost = nextHost;
+			} catch {
+				// The unused Location did not parse; the message stays generic.
+			}
 			return rejected(
-				`registry ${host} exceeded the blob redirect hop limit (${MAX_BLOB_REDIRECT_HOPS})`,
+				`registry ${host} exceeded the blob redirect hop limit (${MAX_BLOB_REDIRECT_HOPS}) redirecting to ${redirectHost}`,
 			);
 		},
 	};

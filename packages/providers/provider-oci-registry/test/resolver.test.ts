@@ -760,6 +760,56 @@ describe("converge: copy from a source registry", () => {
 			expect(call.headers.authorization).toBeUndefined();
 	});
 
+	it("resolves a relative second hop against the storage URL, not the registry", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			const final = `/final/${blob.digest.replace(":", "/")}`;
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `${final}?X-Signature=fixture`,
+			});
+			w.storage.set(final, blob.bytes);
+		}
+		await resolverOf().reconcile(request(fixture), w.transport);
+		const finalGets = w.calls.filter((call) => {
+			const url = new URL(call.url);
+			return call.method === "GET" && url.pathname.startsWith("/final/");
+		});
+		expect(finalGets.length).toBeGreaterThan(0);
+		for (const call of finalGets) {
+			const url = new URL(call.url);
+			expect(url.hostname).toBe(STORAGE);
+			expect(url.protocol).toBe("https:");
+			expect(call.headers.authorization).toBeUndefined();
+		}
+		expect(
+			w.calls.some((call) => {
+				const url = new URL(call.url);
+				return url.hostname === SOURCE && url.pathname.startsWith("/final/");
+			}),
+		).toBe(false);
+	});
+
+	it("names the host when a second blob redirect is not HTTPS", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs)
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `http://cdn.elsewhere.test${storageBlobPath(blob.digest)}`,
+			});
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toContain("not HTTPS");
+		expect(error.message).toContain("cdn.elsewhere.test");
+		expect(error.message).not.toMatch(/GET:303/u);
+		expect(
+			w.calls.some((call) => call.url.includes("cdn.elsewhere.test")),
+		).toBe(false);
+	});
+
 	it("refuses a second blob redirect hop to a foreign host with the host named", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
@@ -805,8 +855,11 @@ describe("converge: copy from a source registry", () => {
 			resolverOf().reconcile(request(fixture), w.transport),
 		);
 		expect(error.message).toMatch(
-			/exceeded the blob redirect hop limit \(3\)/u,
+			/exceeded the blob redirect hop limit \(3\) redirecting to storage\.source\.test/u,
 		);
+		expect(error.message).not.toMatch(/GET:303/u);
+		const beyond = w.calls.filter((call) => call.url.includes("-hop3"));
+		expect(beyond).toHaveLength(0);
 	});
 
 	it("copies from the host artifact store by digest when no source registry is named", async () => {
