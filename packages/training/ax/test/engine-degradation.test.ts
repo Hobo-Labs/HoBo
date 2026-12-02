@@ -31,19 +31,19 @@ import { parseTrainingArtifactProgram } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import { createAxTrainingEngine } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 import { mockModel, optimizeRequest, trajectory } from "./helpers.js";
 
 /** A trajectory whose root span carries the given raw JSON strings. */
-function rawTrajectory(
-	id: string,
-	spans: Array<Record<string, unknown>>,
-	reward = 0.95,
-) {
+function rawTrajectory(id: string, spans: JsonObject[], reward = 0.95) {
 	const base = trajectory(id, "subject", "category", reward);
-	return { ...base, spans } as unknown as ReturnType<typeof trajectory>;
+	return {
+		...base,
+		spans: spans as ReturnType<typeof trajectory>["spans"],
+	};
 }
 
-function rootSpan(overrides: Record<string, unknown> = {}) {
+function rootSpan(overrides: JsonObject = {}) {
 	return {
 		id: "root",
 		kind: "OPEN_INFERENCE_SPAN_KIND_CHAIN",
@@ -56,7 +56,9 @@ function rootSpan(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-const engine = (options: Record<string, unknown> = {}) =>
+const engine = (
+	options: Partial<Parameters<typeof createAxTrainingEngine>[0]> = {},
+) =>
 	createAxTrainingEngine({
 		ai: mockModel("access"),
 		maxMetricCalls: 4,
@@ -65,7 +67,7 @@ const engine = (options: Record<string, unknown> = {}) =>
 
 const programOf = async (
 	trajectories: readonly ReturnType<typeof trajectory>[],
-	options: Record<string, unknown> = {},
+	options: Partial<Parameters<typeof createAxTrainingEngine>[0]> = {},
 ) => {
 	const candidate = await engine(options).optimize(
 		optimizeRequest(trajectories) as never,
