@@ -193,7 +193,7 @@ function policyState(state: ConfigurationState, accountId: string): string {
 	return toJsonString(AccountStateSchema, result);
 }
 
-export const RELAY_FLEET_MEMBERS_PATH = "/v1/fleet/members";
+export const RELAY_FLEET_MEMBERS_PATH = "/ci/fleet/members";
 
 export type RelayFleetReads = Pick<
 	FleetClient,
@@ -277,19 +277,19 @@ export async function relayFleetVerdict(
  * relay each answers 410 (`readOnlyConfig`).
  */
 export function isConfigWriteRoute(method: string, path: string): boolean {
-	if (path.startsWith("/v2/accounts/self/inbox/")) return true;
-	if (path.startsWith("/v1/accounts/self/repositories/")) return true;
+	if (path.startsWith("/ci/accounts/self/inbox/")) return true;
+	if (path.startsWith("/ci/accounts/self/repositories/")) return true;
 	if (method === "PUT")
 		return (
-			path === "/v1/accounts/self/policy" ||
-			path === "/v2/accounts/self/policy" ||
-			path === "/v2/accounts/self/providers"
+			path === "/ci/accounts/self/account" ||
+			path === "/ci/accounts/self/policy" ||
+			path === "/ci/accounts/self/providers"
 		);
 	if (method === "POST")
 		return (
-			path === "/v2/accounts/self/signals" ||
-			path === "/v2/accounts/self/observations" ||
-			path === "/v2/accounts/self/rate-observations"
+			path === "/ci/accounts/self/budget-signals" ||
+			path === "/ci/accounts/self/observations" ||
+			path === "/ci/accounts/self/rate-observations"
 		);
 	return false;
 }
@@ -302,12 +302,6 @@ export function createHostedControlPlane(options: {
 	authenticate: ControlAuthenticator;
 	publicOrigin: string;
 	assets: { workflow: string; bootstrap: string };
-	/**
-	 * Let an account replace its whole policy, offers included, through
-	 * `PUT /v1/accounts/self/policy`. For a relay whose operator owns the
-	 * provider inventory. Off, that route answers 410 and an account can only
-	 * change its v2 desired policy.
-	 */
 	fullAccountUpdates?: boolean;
 	runtimeDiagnostic?: () => {
 		sandboxEnabled: boolean;
@@ -368,8 +362,7 @@ export function createHostedControlPlane(options: {
 		const url = new URL(request.url);
 		const path = url.pathname;
 		if (
-			!path.startsWith("/v1/accounts/self/") &&
-			!path.startsWith("/v2/accounts/self/") &&
+			!path.startsWith("/ci/accounts/self/") &&
 			path !== RELAY_FLEET_MEMBERS_PATH
 		)
 			return undefined;
@@ -388,15 +381,15 @@ export function createHostedControlPlane(options: {
 			);
 			if (!principal)
 				throw new ControlError(401, "account authentication required");
-			const required = path.startsWith("/v2/accounts/self/inbox/")
+			const required = path.startsWith("/ci/accounts/self/inbox/")
 				? "operations:write"
 				: request.method === "GET"
-					? path === "/v2/accounts/self/signals"
+					? path === "/ci/accounts/self/budget-signals"
 						? "observations:write"
 						: "policy:read"
 					: path.endsWith("/observations") ||
 							path.endsWith("/rate-observations") ||
-							path.endsWith("/signals")
+							path.endsWith("/budget-signals")
 						? "observations:write"
 						: path.includes("/repositories/")
 							? "repositories:write"
@@ -417,7 +410,7 @@ export function createHostedControlPlane(options: {
 					),
 				);
 			}
-			if (path === "/v2/accounts/self/runtime" && request.method === "GET") {
+			if (path === "/ci/accounts/self/runtime" && request.method === "GET") {
 				if (!options.runtimeDiagnostic)
 					throw new ControlError(404, "runtime diagnostic unavailable");
 				const current = await state();
@@ -430,7 +423,7 @@ export function createHostedControlPlane(options: {
 				return response(200, JSON.stringify(options.runtimeDiagnostic()));
 			}
 			if (
-				path === "/v1/accounts/self/installations" &&
+				path === "/ci/accounts/self/installations" &&
 				request.method === "GET"
 			)
 				return response(
@@ -443,7 +436,7 @@ export function createHostedControlPlane(options: {
 						}),
 					),
 				);
-			if (path === "/v1/accounts/self/policy" && request.method === "GET") {
+			if (path === "/ci/accounts/self/policy" && request.method === "GET") {
 				const current = await state();
 				return response(
 					200,
@@ -451,11 +444,11 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/v1/accounts/self/policy" && request.method === "PUT") {
+			if (path === "/ci/accounts/self/account" && request.method === "PUT") {
 				if (!options.fullAccountUpdates)
 					throw new ControlError(
 						410,
-						"use v2 desired policy; full account updates are disabled",
+						"full account updates are disabled; put the desired policy instead",
 					);
 				const expected = revision(request);
 				const account = fromJsonString(AccountSchema, await readBody(request));
@@ -470,7 +463,10 @@ export function createHostedControlPlane(options: {
 					latest?.accounts.find((entry) => entry.id === principal.accountId)
 						?.budgetPolicy
 				)
-					throw new ControlError(410, "use v2 desired policy for this account");
+					throw new ControlError(
+						410,
+						"put the desired policy for this account",
+					);
 				const next = create(ConfigurationSchema, {
 					accounts: [
 						...(latest?.accounts ?? []).filter(
@@ -492,7 +488,7 @@ export function createHostedControlPlane(options: {
 					saved.revision,
 				);
 			}
-			if (path === "/v2/accounts/self/policy" && request.method === "PUT") {
+			if (path === "/ci/accounts/self/policy" && request.method === "PUT") {
 				const expected = revision(request);
 				const input = await readBody(request);
 				let desired: ReturnType<typeof parseCiPolicy>;
@@ -569,7 +565,7 @@ export function createHostedControlPlane(options: {
 					saved.revision,
 				);
 			}
-			if (path === "/v2/accounts/self/providers" && request.method === "PUT") {
+			if (path === "/ci/accounts/self/providers" && request.method === "PUT") {
 				const expected = revision(request);
 				const incoming = fromJsonString(OfferSchema, await readBody(request));
 				const current = await state();
@@ -620,7 +616,10 @@ export function createHostedControlPlane(options: {
 					saved.revision,
 				);
 			}
-			if (path === "/v2/accounts/self/signals" && request.method === "GET") {
+			if (
+				path === "/ci/accounts/self/budget-signals" &&
+				request.method === "GET"
+			) {
 				const current = await state();
 				return response(
 					200,
@@ -628,7 +627,10 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/v2/accounts/self/signals" && request.method === "POST") {
+			if (
+				path === "/ci/accounts/self/budget-signals" &&
+				request.method === "POST"
+			) {
 				const expected = revision(request);
 				const signal = fromJsonString(
 					BudgetSignalSchema,
@@ -686,7 +688,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (
-				path === "/v2/accounts/self/rate-observations" &&
+				path === "/ci/accounts/self/rate-observations" &&
 				request.method === "POST"
 			) {
 				const expected = revision(request);
@@ -711,7 +713,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (
-				path === "/v2/accounts/self/observations" &&
+				path === "/ci/accounts/self/observations" &&
 				request.method === "POST"
 			) {
 				const expected = revision(request);
@@ -871,7 +873,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (
-				path === "/v2/accounts/self/inbox/quarantined" &&
+				path === "/ci/accounts/self/inbox/quarantined" &&
 				request.method === "GET"
 			) {
 				const { revision: current, deliveries } = await quarantinedDeliveries(
@@ -881,7 +883,7 @@ export function createHostedControlPlane(options: {
 				return response(200, JSON.stringify({ deliveries }), current);
 			}
 			const retry =
-				/^\/v2\/accounts\/self\/inbox\/([A-Za-z0-9-]{1,100})\/retry$/.exec(
+				/^\/ci\/accounts\/self\/inbox\/([A-Za-z0-9-]{1,100})\/retry$/.exec(
 					path,
 				);
 			if (retry?.[1] && request.method === "POST") {
@@ -896,7 +898,7 @@ export function createHostedControlPlane(options: {
 				);
 				return response(200, JSON.stringify({ status: "queued" }), expected);
 			}
-			if (path === "/v1/accounts/self/leases" && request.method === "GET") {
+			if (path === "/ci/accounts/self/leases" && request.method === "GET") {
 				const leases = (await store.all())
 					.filter((entry) => entry.accountId === principal.accountId)
 					.slice(-100);
@@ -919,7 +921,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (
-				path === "/v1/accounts/self/repositories/isolated-connect" &&
+				path === "/ci/accounts/self/repositories/isolated-connect" &&
 				request.method === "POST"
 			) {
 				const expected = revision(request);
@@ -1024,7 +1026,7 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			if (
-				path === "/v1/accounts/self/repositories/prepare" &&
+				path === "/ci/accounts/self/repositories/prepare" &&
 				request.method === "POST"
 			) {
 				const current = (await state()).configuration;
@@ -1136,11 +1138,11 @@ export function createHostedControlPlane(options: {
 				);
 			}
 			const setup =
-				/^\/v1\/accounts\/self\/repositories\/([a-f0-9-]{36})(?:\/(apply|connect))?$/.exec(
+				/^\/ci\/accounts\/self\/repositories\/([a-f0-9-]{36})(?:\/(apply|connect))?$/.exec(
 					path,
 				);
 			const lease =
-				/^\/v1\/accounts\/self\/leases\/([a-f0-9-]{36})(?:\/(reconcile))?$/.exec(
+				/^\/ci\/accounts\/self\/leases\/([a-f0-9-]{36})(?:\/(reconcile))?$/.exec(
 					path,
 				);
 			if (setup?.[1]) {

@@ -1047,7 +1047,6 @@
             }
           },
           "required": [
-            "relayOrigin",
             "policy"
           ],
           "additionalProperties": false

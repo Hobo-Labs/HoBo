@@ -100,7 +100,7 @@ Given("a relay with stored routes, machines and runs", async () => {
 });
 
 When("the dashboard is opened", async () => {
-	const page = await state.handle(new Request(`${ORIGIN}/dashboard`));
+	const page = await state.handle(new Request(`${ORIGIN}/ci/dashboard`));
 	assert.equal(page?.status, 200);
 	const html = (await page?.text()) ?? "";
 	for (const name of DASHBOARD_VIEWS) assert.ok(html.includes(`href="#/${name}"`), `navigation to ${name}`);
@@ -128,7 +128,7 @@ Then("none of them changes anything", async () => {
 	assert.ok(state.requests.length >= 10);
 	for (const request of state.requests) {
 		assert.equal(request.method, "GET", `${request.method} ${request.path}`);
-		assert.ok(request.path === "/dashboard" || request.path.startsWith("/v1/accounts/self/"), request.path);
+		assert.ok(request.path === "/ci/dashboard" || request.path.startsWith("/ci/accounts/self/"), request.path);
 	}
 	assert.ok(state.fixture);
 	assert.equal(await stores(state.fixture), state.before);

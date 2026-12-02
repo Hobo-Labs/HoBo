@@ -32,17 +32,17 @@ it("streams only the sandbox and queue paths of this host", () => {
 	for (const path of [
 		"/sandbox/egress",
 		"/sandbox/egress/artifact",
-		"/internal/sandbox/quota",
-		"/internal/queue-wakeup",
+		"/ci/internal/sandbox/quota",
+		"/ci/internal/queue-wakeup",
 	])
 		expect(streamsBody(path)).toBe(true);
 	for (const path of [
-		"/github/webhooks",
+		"/ci/github/webhooks",
 		"/sandbox/egressive",
-		"/internal/tick",
-		"/v1/accounts/self/policy",
+		"/ci/internal/tick",
+		"/ci/accounts/self/policy",
 		"/mcp",
-		"/engines/gh-actions/mcp",
+		"/ci/engines/gh-actions/mcp",
 	])
 		expect(streamsBody(path)).toBe(false);
 });
@@ -76,7 +76,7 @@ it("rejects an unauthenticated quota upload without waiting for its body", async
 			{
 				host: "127.0.0.1",
 				port,
-				path: "/internal/sandbox/quota",
+				path: "/ci/internal/sandbox/quota",
 				method: "POST",
 				headers: { "content-length": 100_000_000 },
 			},

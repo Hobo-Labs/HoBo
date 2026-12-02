@@ -132,7 +132,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 			: undefined;
 	});
 	const page = await f.oauth.handle(
-		new Request("https://ci.hobo.test/v1/app-registration/setup", {
+		new Request("https://ci.hobo.test/ci/app-registration/setup", {
 			headers: { cookie: "verified-owner=yes" },
 		}),
 	);
@@ -150,7 +150,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 		},
 	]) {
 		const denied = await f.oauth.handle(
-			new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+			new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 				method: "POST",
 				headers,
 			}),
@@ -159,7 +159,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 	}
 	expect(calls).toBe(beforeInvalidRequests);
 	const started = await f.oauth.handle(
-		new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+		new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 			method: "POST",
 			headers: {
 				cookie: "verified-owner=yes",
@@ -177,7 +177,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 	if (!browser) throw new Error("missing OAuth browser cookie");
 	const callback = await f.oauth.handle(
 		new Request(
-			`https://ci.hobo.test/v1/app-registration/oauth/callback?state=${target.searchParams.get("state")}&code=owner-code`,
+			`https://ci.hobo.test/ci/app-registration/oauth/callback?state=${target.searchParams.get("state")}&code=owner-code`,
 			{ headers: { cookie: browser } },
 		),
 	);
@@ -197,7 +197,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 	});
 	f.revoke();
 	const rejected = await f.oauth.handle(
-		new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+		new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 			method: "POST",
 			headers: {
 				cookie: "verified-owner=yes",
@@ -209,7 +209,7 @@ it("uses a verified bootstrap session without exposing the scoped control token"
 });
 async function start(f: ReturnType<typeof setup>) {
 	const result = await f.oauth.handle(
-		new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+		new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 			method: "POST",
 			headers: {
 				authorization: `Bearer ${bearer}`,
@@ -229,7 +229,7 @@ it("binds a PKCE OAuth exchange, verified GitHub identity and encrypted-store se
 	expect(target.origin).toBe("https://github.com");
 	expect(target.searchParams.get("code_challenge_method")).toBe("S256");
 	const state = target.searchParams.get("state");
-	const callback = `https://ci.hobo.test/v1/app-registration/oauth/callback?state=${state}&code=oauthcode`;
+	const callback = `https://ci.hobo.test/ci/app-registration/oauth/callback?state=${state}&code=oauthcode`;
 	const result = await f.oauth.handle(
 		new Request(callback, { headers: { cookie: browser } }),
 	);
@@ -249,7 +249,7 @@ it("binds a PKCE OAuth exchange, verified GitHub identity and encrypted-store se
 		?.split(";")[0];
 	if (!session) throw new Error("missing session cookie");
 	const actor = await f.oauth.authenticate(
-		new Request("https://ci.hobo.test/v1/app-registration/state", {
+		new Request("https://ci.hobo.test/ci/app-registration/state", {
 			headers: { cookie: session },
 		}),
 	);
@@ -279,7 +279,7 @@ it("rejects cross-origin and unscoped starts, a different browser, duplicate sta
 	expect(
 		(
 			await f.oauth.handle(
-				new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+				new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 					method: "POST",
 					headers: {
 						authorization: `Bearer ${bearer}`,
@@ -292,7 +292,7 @@ it("rejects cross-origin and unscoped starts, a different browser, duplicate sta
 	expect(
 		(
 			await f.oauth.handle(
-				new Request("https://ci.hobo.test/v1/app-registration/oauth/start", {
+				new Request("https://ci.hobo.test/ci/app-registration/oauth/start", {
 					method: "POST",
 				}),
 			)
@@ -300,7 +300,7 @@ it("rejects cross-origin and unscoped starts, a different browser, duplicate sta
 	).toBe(401);
 	const { target, browser } = await start(f);
 	const state = target.searchParams.get("state");
-	const callback = `https://ci.hobo.test/v1/app-registration/oauth/callback?state=${state}&code=c`;
+	const callback = `https://ci.hobo.test/ci/app-registration/oauth/callback?state=${state}&code=c`;
 	expect(
 		(
 			await f.oauth.handle(
@@ -333,7 +333,7 @@ it("does not persist a session on failed authorization or token identity lookup"
 	const f = setup(),
 		{ target, browser } = await start(f);
 	f.revoke();
-	const callback = `https://ci.hobo.test/v1/app-registration/oauth/callback?state=${target.searchParams.get("state")}&code=c`;
+	const callback = `https://ci.hobo.test/ci/app-registration/oauth/callback?state=${target.searchParams.get("state")}&code=c`;
 	expect(
 		(
 			await f.oauth.handle(

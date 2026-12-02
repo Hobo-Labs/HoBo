@@ -40,7 +40,7 @@ import { z } from "zod";
 import type { ControlAuthenticator } from "./control-auth.js";
 
 export const READ_API_SCOPE = "policy:read";
-export const READ_API_PREFIX = "/v1/accounts/self";
+export const READ_API_PREFIX = "/ci/accounts/self";
 export const READ_API_DEFAULT_LIMIT = 50;
 export const READ_API_MAX_LIMIT = 200;
 export const READ_API_MAX_OFFSET = 1000;

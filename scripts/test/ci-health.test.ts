@@ -16,6 +16,7 @@ import {
 	parseJobs,
 	parseJson,
 	parsePreviousReport,
+	parseRelayOrigin,
 	parseRouteNotice,
 	parseRuns,
 	REQUEST_BUDGET,
@@ -104,6 +105,25 @@ function report(
 
 const clearReport = report(clear);
 const breachReport = report(breach, undefined, relayStale);
+
+describe("the relay ci-health probes", () => {
+	it("is the environment's relayOrigin, else HoBo's CI relay, else HoBo's relay", () => {
+		const ci = (environment: string) =>
+			`{"defaultEnvironment":"ci","environments":{"ci":${environment}}}`;
+		const hobo =
+			'{"relay":{"origin":"https://hobo.example","ci":"https://ci.example"}}';
+		assert.equal(
+			parseRelayOrigin(ci('{"relayOrigin":"https://own.example"}'), hobo),
+			"https://own.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), hobo), "https://ci.example");
+		assert.equal(
+			parseRelayOrigin(ci("{}"), '{"relay":{"origin":"https://hobo.example"}}'),
+			"https://hobo.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), ""), undefined);
+	});
+});
 
 describe("ci-health signals from recorded pages", () => {
 	it("H1 is clear when no route step fell back", () => {
@@ -548,8 +568,8 @@ async function runMain(
 				fetch: fakeApi(recorded, options, calls),
 				now: () => Date.parse(recorded.now),
 				log: (line) => lines.push(line),
-				relayConfig:
-					'{"defaultEnvironment":"ci","environments":{"ci":{"relayOrigin":"https://hobo-ci.vercel.app"}}}',
+				relayConfig: '{"defaultEnvironment":"ci","environments":{"ci":{}}}',
+				hoboConfig: '{"relay":{"origin":"https://hobo-ci.vercel.app"}}',
 				relayInputs: '["packages/ci/vercel","packages/foundation/core"]',
 			},
 		);
@@ -774,7 +794,7 @@ describe("ci-health workflow", () => {
 		assert.doesNotMatch(workflow, /id-token/);
 		assert.match(
 			workflow,
-			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
+			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}\.hobo\/hobo\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/ci-health\.mts$/m);
 		assert.match(

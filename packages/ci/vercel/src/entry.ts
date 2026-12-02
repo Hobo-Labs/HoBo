@@ -400,14 +400,6 @@ export const retryQueueWakeup: RetryHandler = (error, metadata) => {
 	return directive;
 };
 
-/**
- * One queue message, from any of the relay's topics (intake, lease steps,
- * repair). Off production it runs here. In production it is handed to the
- * current production relay (`/internal/queue-wakeup`, authenticated with
- * `CRON_SECRET` from the config service), so a message an older deployment
- * consumes still runs the newest code; that handler drops a failed repair
- * tick and holds a failed delivery or lease step for redelivery.
- */
 async function queueCallback(
 	message: JsonValue,
 	metadata: MessageMetadata,

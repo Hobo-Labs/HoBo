@@ -39,6 +39,7 @@ export async function loadCiProjectFromDirectory(options: {
 	environment?: string;
 	env?: NodeJS.ProcessEnv;
 	organization?: CiProjectConfig;
+	hoboCiRelay?: string | undefined;
 }): Promise<LoadedCiProject> {
 	const configPath =
 		options.configPath ??
@@ -56,6 +57,7 @@ export async function loadCiProjectFromDirectory(options: {
 		committed,
 		local,
 		options.organization,
+		options.hoboCiRelay,
 	);
 	const environmentName = resolveExplicitCiEnvironmentName(
 		config,

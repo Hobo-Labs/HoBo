@@ -113,9 +113,10 @@ function deeperThan(value: JsonValue, limit: number): boolean {
 const Batch = z.array(z.unknown());
 const Initialize = z.object({ method: z.literal("initialize") });
 
-/** Whether a request path is the MCP endpoint, at the root or under an engine mount. */
+const RELAY_MCP_PATH = "/mcp";
+
 export function isRelayMcpPath(pathname: string): boolean {
-	return /^(?:\/engines\/[a-z0-9-]{1,40})?\/mcp$/.test(pathname);
+	return pathname === RELAY_MCP_PATH;
 }
 
 function refuse(

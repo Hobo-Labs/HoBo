@@ -11,7 +11,7 @@
 			"providerState": "acct-a has machine m-a",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/machines",
+				"path": "/ci/accounts/self/machines",
 				"query": {
 					"limit": [
 						"50"
@@ -57,7 +57,7 @@
 			"providerState": "acct-a has two route decisions for octo/app",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/routes",
+				"path": "/ci/accounts/self/routes",
 				"query": {
 					"limit": [
 						"50"
@@ -114,7 +114,7 @@
 			"providerState": "acct-a has two route decisions for octo/app",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/routes",
+				"path": "/ci/accounts/self/routes",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -174,7 +174,7 @@
 			"providerState": "acct-a has connected octo/app, whose runner order is machine then github",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/runner-order",
+				"path": "/ci/accounts/self/runner-order",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -209,7 +209,7 @@
 			"providerState": "acct-a has two stored runs of octo/app",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/runs",
+				"path": "/ci/accounts/self/runs",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -268,7 +268,7 @@
 			"providerState": "acct-a has two stored runs of octo/app",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/job-times",
+				"path": "/ci/accounts/self/job-times",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -357,7 +357,7 @@
 			"providerState": "acct-a has two stored runs of octo/app",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/signals",
+				"path": "/ci/accounts/self/signals",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -853,7 +853,7 @@
 			"providerState": "acct-a has run 102 attempt 1 of octo/app stored",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/runs/102/1/jobs",
+				"path": "/ci/accounts/self/runs/102/1/jobs",
 				"query": {
 					"repository": [
 						"octo/app"
@@ -922,7 +922,7 @@
 			"providerState": "the relay keeps no run history",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/signals",
+				"path": "/ci/accounts/self/signals",
 				"query": {},
 				"headers": {
 					"authorization": "Bearer token-a"
@@ -945,7 +945,7 @@
 			"providerState": "token-write is acct-a without policy:read",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/machines",
+				"path": "/ci/accounts/self/machines",
 				"query": {
 					"limit": [
 						"50"
@@ -971,7 +971,7 @@
 			"providerState": "octo/app belongs to acct-a, not acct-b",
 			"request": {
 				"method": "GET",
-				"path": "/v1/accounts/self/runs",
+				"path": "/ci/accounts/self/runs",
 				"query": {
 					"repository": [
 						"octo/app"

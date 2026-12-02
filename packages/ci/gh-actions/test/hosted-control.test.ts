@@ -361,7 +361,7 @@ describe("bridge-free isolated onboarding", () => {
 			reconcile: async () => {},
 		};
 		const github = mockIsolatedGithub(t);
-		const path = "/v1/accounts/self/repositories/isolated-connect";
+		const path = "/ci/accounts/self/repositories/isolated-connect";
 		expect((await t.request(path, "POST", "admin", input)).status).toBe(200);
 		const saved = await t.store.configuration();
 		const config = saved?.configuration;
@@ -396,7 +396,7 @@ describe("bridge-free isolated onboarding", () => {
 		const t = setup();
 		const github = mockIsolatedGithub(t);
 		const response = await t.request(
-			"/v1/accounts/self/repositories/isolated-connect",
+			"/ci/accounts/self/repositories/isolated-connect",
 			"POST",
 			"admin",
 			input,
@@ -413,7 +413,7 @@ describe("bridge-free isolated onboarding", () => {
 		};
 		mockIsolatedGithub(t, t.revoke);
 		const response = await t.request(
-			"/v1/accounts/self/repositories/isolated-connect",
+			"/ci/accounts/self/repositories/isolated-connect",
 			"POST",
 			"admin",
 			input,
@@ -432,7 +432,7 @@ describe("bridge-free isolated onboarding", () => {
 		if (!account) throw new Error("fixture");
 		expect(t.h.store.reserve(account, job(), NOW)).toBeDefined();
 		const response = await t.request(
-			"/v1/accounts/self/repositories/isolated-connect",
+			"/ci/accounts/self/repositories/isolated-connect",
 			"POST",
 			"admin",
 			input,
@@ -454,7 +454,7 @@ describe("bridge-free isolated onboarding", () => {
 			t.h.store.configure(t.h.configuration, 1, NOW);
 		});
 		const response = await t.request(
-			"/v1/accounts/self/repositories/isolated-connect",
+			"/ci/accounts/self/repositories/isolated-connect",
 			"POST",
 			"admin",
 			input,
@@ -514,7 +514,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/rate-observations",
+					"/ci/accounts/self/rate-observations",
 					"POST",
 					"admin",
 					input,
@@ -525,7 +525,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/rate-observations",
+					"/ci/accounts/self/rate-observations",
 					"POST",
 					"observer",
 					input,
@@ -536,7 +536,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/rate-observations",
+					"/ci/accounts/self/rate-observations",
 					"POST",
 					"observer",
 					{ ...input, sourceUrl: "https://attacker.example" },
@@ -570,20 +570,20 @@ describe("hosted asynchronous account control", () => {
 		}));
 		const t = setup(diagnostic);
 		expect(
-			(await t.request("/v2/accounts/self/runtime", "GET", "invalid")).status,
+			(await t.request("/ci/accounts/self/runtime", "GET", "invalid")).status,
 		).toBe(401);
 		expect(
-			(await t.request("/v2/accounts/self/runtime", "GET", "observer")).status,
+			(await t.request("/ci/accounts/self/runtime", "GET", "observer")).status,
 		).toBe(403);
 		expect(
-			(await t.request("/v2/accounts/self/runtime", "GET", "missing-account"))
+			(await t.request("/ci/accounts/self/runtime", "GET", "missing-account"))
 				.status,
 		).toBe(404);
-		expect((await t.request("/v2/accounts/self/runtime", "POST")).status).toBe(
+		expect((await t.request("/ci/accounts/self/runtime", "POST")).status).toBe(
 			404,
 		);
 		expect(diagnostic).not.toHaveBeenCalled();
-		const result = await t.request("/v2/accounts/self/runtime");
+		const result = await t.request("/ci/accounts/self/runtime");
 		expect(result.status).toBe(200);
 		expect(result.headers.get("cache-control")).toBe("no-store");
 		expect(await result.json()).toEqual({
@@ -592,7 +592,7 @@ describe("hosted asynchronous account control", () => {
 			deploymentId: "dpl_ABC123",
 		});
 		expect(diagnostic).toHaveBeenCalledTimes(1);
-		expect((await setup().request("/v2/accounts/self/runtime")).status).toBe(
+		expect((await setup().request("/ci/accounts/self/runtime")).status).toBe(
 			404,
 		);
 	});
@@ -663,7 +663,7 @@ describe("hosted asynchronous account control", () => {
 			NOW,
 		);
 		const response = await t.request(
-			`/v1/accounts/self/repositories/${id}/connect`,
+			`/ci/accounts/self/repositories/${id}/connect`,
 			"POST",
 			"admin",
 			undefined,
@@ -675,7 +675,7 @@ describe("hosted asynchronous account control", () => {
 	it("refuses to prepare an all-PR plan without an isolated host", async () => {
 		const t = setup();
 		const response = await t.request(
-			"/v1/accounts/self/repositories/prepare",
+			"/ci/accounts/self/repositories/prepare",
 			"POST",
 			"admin",
 			{
@@ -696,7 +696,7 @@ describe("hosted asynchronous account control", () => {
 		const githubRequest = vi.spyOn(t.github, "request");
 		const record = vi.spyOn(t.store, "putControlRecordMonotonic");
 		const response = await t.request(
-			"/v1/accounts/self/repositories/prepare",
+			"/ci/accounts/self/repositories/prepare",
 			"POST",
 			"admin",
 			{
@@ -765,7 +765,7 @@ describe("hosted asynchronous account control", () => {
 		t.relay.options.denyUnisolated = true;
 		const githubRequest = vi.spyOn(t.github, "request");
 		const response = await t.request(
-			`/v1/accounts/self/repositories/${id}/${action}`,
+			`/ci/accounts/self/repositories/${id}/${action}`,
 			"POST",
 			"admin",
 		);
@@ -828,7 +828,7 @@ describe("hosted asynchronous account control", () => {
 			NOW,
 		);
 		const response = await t.request(
-			`/v1/accounts/self/repositories/${id}/${action}`,
+			`/ci/accounts/self/repositories/${id}/${action}`,
 			"POST",
 			"admin",
 		);
@@ -867,7 +867,7 @@ describe("hosted asynchronous account control", () => {
 		const t = setup();
 		expect(
 			(
-				await t.request("/v1/accounts/self/policy", "PUT", "admin", {
+				await t.request("/ci/accounts/self/account", "PUT", "admin", {
 					id: "account-a",
 				})
 			).status,
@@ -875,7 +875,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/policy",
+					"/ci/accounts/self/policy",
 					"PUT",
 					"neighbor",
 					desired(),
@@ -883,7 +883,7 @@ describe("hosted asynchronous account control", () => {
 			).status,
 		).toBe(403);
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "invalid", desired()))
+			(await t.request("/ci/accounts/self/policy", "PUT", "invalid", desired()))
 				.status,
 		).toBe(401);
 		expect((await t.store.configuration())?.revision).toBe(1);
@@ -892,7 +892,7 @@ describe("hosted asynchronous account control", () => {
 		const t = setup();
 		const before = (await t.store.configuration())?.configuration?.accounts[0];
 		const result = await t.request(
-			"/v2/accounts/self/policy",
+			"/ci/accounts/self/policy",
 			"PUT",
 			"admin",
 			desired(),
@@ -911,7 +911,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/policy",
+					"/ci/accounts/self/policy",
 					"PUT",
 					"admin",
 					desired(),
@@ -925,14 +925,14 @@ describe("hosted asynchronous account control", () => {
 		const d = desired();
 		const invalid = { ...d, spentMicros: 1 };
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "admin", invalid))
+			(await t.request("/ci/accounts/self/policy", "PUT", "admin", invalid))
 				.status,
 		).toBe(400);
 		const alteredProvider = d.providers[0];
 		if (!alteredProvider) throw new Error("missing provider fixture");
 		alteredProvider.connectionRef = "other";
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "admin", d)).status,
+			(await t.request("/ci/accounts/self/policy", "PUT", "admin", d)).status,
 		).toBe(409);
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
@@ -985,12 +985,12 @@ describe("hosted asynchronous account control", () => {
 		if (!badSandbox) throw new Error("missing sandbox provider");
 		badSandbox.connectionRef = "other-account";
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "admin", bad, 2))
+			(await t.request("/ci/accounts/self/policy", "PUT", "admin", bad, 2))
 				.status,
 		).toBe(409);
 		// A relay with no Sandbox host refuses the provider instead of storing it inert.
 		const unavailable = await t.request(
-			"/v2/accounts/self/policy",
+			"/ci/accounts/self/policy",
 			"PUT",
 			"admin",
 			policy,
@@ -1005,7 +1005,7 @@ describe("hosted asynchronous account control", () => {
 			reconcile: async () => {},
 		};
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "admin", policy, 2))
+			(await t.request("/ci/accounts/self/policy", "PUT", "admin", policy, 2))
 				.status,
 		).toBe(200);
 		const saved = (await t.store.configuration())?.configuration?.accounts[0];
@@ -1080,7 +1080,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/providers",
+					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
 					{ ...candidate, budgetMicros: account.budgetMicros + 1 },
@@ -1091,7 +1091,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/providers",
+					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
 					candidate,
@@ -1143,7 +1143,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/providers",
+					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
 					candidate,
@@ -1155,7 +1155,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/providers",
+					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
 					candidate,
@@ -1180,7 +1180,7 @@ describe("hosted asynchronous account control", () => {
 			expect(
 				(
 					await t.request(
-						"/v2/accounts/self/providers",
+						"/ci/accounts/self/providers",
 						"PUT",
 						token,
 						body,
@@ -1203,7 +1203,7 @@ describe("hosted asynchronous account control", () => {
 			expect(
 				(
 					await t.request(
-						"/v2/accounts/self/providers",
+						"/ci/accounts/self/providers",
 						"PUT",
 						"admin",
 						changed,
@@ -1215,7 +1215,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/providers",
+					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
 					{ ...body, id: "invented" },
@@ -1274,7 +1274,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					sameTime,
@@ -1289,7 +1289,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					unsafeResource,
@@ -1312,7 +1312,7 @@ describe("hosted asynchronous account control", () => {
 			expect(
 				(
 					await t.request(
-						"/v2/accounts/self/observations",
+						"/ci/accounts/self/observations",
 						"POST",
 						"observer",
 						changed,
@@ -1332,7 +1332,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					wire,
@@ -1356,13 +1356,13 @@ describe("hosted asynchronous account control", () => {
 		wire.offers[0].freeMinutes = 3;
 		wire.offers[0].observedAt = "2026-10-26T01:00:00Z";
 		expect(
-			(await t.request("/v2/accounts/self/observations", "POST", "admin", wire))
+			(await t.request("/ci/accounts/self/observations", "POST", "admin", wire))
 				.status,
 		).toBe(403);
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					wire,
@@ -1377,7 +1377,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					wire,
@@ -1397,7 +1397,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					observation,
@@ -1416,7 +1416,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					observation,
@@ -1443,7 +1443,7 @@ describe("hosted asynchronous account control", () => {
 			expect(
 				(
 					await t.request(
-						"/v2/accounts/self/observations",
+						"/ci/accounts/self/observations",
 						"POST",
 						"observer",
 						observation,
@@ -1461,7 +1461,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					spent,
@@ -1477,7 +1477,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					reset,
@@ -1490,7 +1490,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/observations",
+					"/ci/accounts/self/observations",
 					"POST",
 					"observer",
 					conflicting,
@@ -1503,7 +1503,7 @@ describe("hosted asynchronous account control", () => {
 	it("refuses unbound repository discovery before any GitHub network request", async () => {
 		const t = setup();
 		const result = await t.request(
-			"/v1/accounts/self/repositories/prepare",
+			"/ci/accounts/self/repositories/prepare",
 			"POST",
 			"admin",
 			{
@@ -1522,7 +1522,7 @@ describe("hosted asynchronous account control", () => {
 		if (!configuredProvider) throw new Error("missing provider fixture");
 		configuredProvider.enabled = true;
 		expect(
-			(await t.request("/v2/accounts/self/policy", "PUT", "admin", policy))
+			(await t.request("/ci/accounts/self/policy", "PUT", "admin", policy))
 				.status,
 		).toBe(200);
 		const signals = foldBudgetSignals(
@@ -1542,7 +1542,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/signals",
+					"/ci/accounts/self/budget-signals",
 					"POST",
 					"admin",
 					signals[0],
@@ -1553,7 +1553,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/signals",
+					"/ci/accounts/self/budget-signals",
 					"POST",
 					"observer",
 					signals[0],
@@ -1582,7 +1582,7 @@ describe("hosted asynchronous account control", () => {
 			expect(
 				(
 					await t.request(
-						"/v2/accounts/self/signals",
+						"/ci/accounts/self/budget-signals",
 						"POST",
 						"observer",
 						invalid,
@@ -1602,7 +1602,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/signals",
+					"/ci/accounts/self/budget-signals",
 					"POST",
 					"observer",
 					creditedRecovery,
@@ -1619,7 +1619,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/signals",
+					"/ci/accounts/self/budget-signals",
 					"POST",
 					"observer",
 					signals[0],
@@ -1634,7 +1634,7 @@ describe("hosted asynchronous account control", () => {
 		expect(
 			(
 				await t.request(
-					"/v2/accounts/self/signals",
+					"/ci/accounts/self/budget-signals",
 					"POST",
 					"observer",
 					foreign,
@@ -1651,7 +1651,7 @@ describe("hosted asynchronous account control", () => {
 			const req = new Request(input, init);
 			if (
 				req.method === "POST" &&
-				new URL(req.url).pathname.endsWith("/signals") &&
+				new URL(req.url).pathname.endsWith("/budget-signals") &&
 				conflict
 			) {
 				conflict = false;
@@ -1745,7 +1745,7 @@ it("allows only account operators to inspect and replay their quarantined delive
 		requests.push([account, rev, id]);
 		return account === "account-a" && rev === 1 && id === "delivery-a";
 	};
-	const path = "/v2/accounts/self/inbox/quarantined";
+	const path = "/ci/accounts/self/inbox/quarantined";
 	expect((await t.request(path, "GET", "neighbor")).status).toBe(403);
 	const mine = await t.request(path);
 	expect(mine.status).toBe(200);
@@ -1756,14 +1756,14 @@ it("allows only account operators to inspect and replay their quarantined delive
 	expect(
 		(
 			await t.request(
-				"/v2/accounts/self/inbox/delivery-a/retry",
+				"/ci/accounts/self/inbox/delivery-a/retry",
 				"POST",
 				"ops-b",
 			)
 		).status,
 	).toBe(404);
 	expect(
-		(await t.request("/v2/accounts/self/inbox/delivery-a/retry", "POST"))
+		(await t.request("/ci/accounts/self/inbox/delivery-a/retry", "POST"))
 			.status,
 	).toBe(200);
 	expect(requests).toEqual([
@@ -1778,7 +1778,7 @@ it("preserves common budget policy and refuses omission from desired updates and
 	if (!account) throw new Error("fixture account missing");
 	const intent = commonCiIntent(account);
 	const saved = await t.request(
-		"/v2/accounts/self/policy",
+		"/ci/accounts/self/policy",
 		"PUT",
 		"admin",
 		intent,
@@ -1789,7 +1789,7 @@ it("preserves common budget policy and refuses omission from desired updates and
 	);
 	const { budgetPolicy: _common, ...legacy } = intent;
 	expect(
-		(await t.request("/v2/accounts/self/policy", "PUT", "admin", legacy, 2))
+		(await t.request("/ci/accounts/self/policy", "PUT", "admin", legacy, 2))
 			.status,
 	).toBe(400);
 	const current = t.h.store.configuration()?.configuration?.accounts[0];
@@ -1799,7 +1799,7 @@ it("preserves common budget policy and refuses omission from desired updates and
 	expect(
 		(
 			await t.request(
-				"/v2/accounts/self/observations",
+				"/ci/accounts/self/observations",
 				"POST",
 				"observer",
 				observation,
@@ -1817,7 +1817,7 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	const budget = commonBudget();
 	const intent = commonCiIntent(account, budget);
 	expect(
-		(await t.request("/v2/accounts/self/policy", "PUT", "admin", intent))
+		(await t.request("/ci/accounts/self/policy", "PUT", "admin", intent))
 			.status,
 	).toBe(200);
 	const signals = foldBudgetSignals(
@@ -1846,13 +1846,20 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	const [reset, crossing] = signals;
 	if (!reset || !crossing) throw new Error("missing scoped signals");
 	expect(
-		(await t.request("/v2/accounts/self/signals", "POST", "observer", reset, 2))
-			.status,
+		(
+			await t.request(
+				"/ci/accounts/self/budget-signals",
+				"POST",
+				"observer",
+				reset,
+				2,
+			)
+		).status,
 	).toBe(200);
 	expect(
 		(
 			await t.request(
-				"/v2/accounts/self/signals",
+				"/ci/accounts/self/budget-signals",
 				"POST",
 				"observer",
 				crossing,
@@ -1861,8 +1868,15 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 		).status,
 	).toBe(200);
 	expect(
-		(await t.request("/v2/accounts/self/signals", "POST", "observer", reset, 4))
-			.status,
+		(
+			await t.request(
+				"/ci/accounts/self/budget-signals",
+				"POST",
+				"observer",
+				reset,
+				4,
+			)
+		).status,
 	).toBe(200);
 	const current = t.h.store.configuration()?.configuration?.accounts[0];
 	if (!current) throw new Error("fixture account missing");
@@ -1880,7 +1894,7 @@ it("rejects old-period observations and legacy recovery after an explicit scoped
 	if (!account) throw new Error("fixture account missing");
 	const old = commonCiIntent(account);
 	expect(
-		(await t.request("/v2/accounts/self/policy", "PUT", "admin", old)).status,
+		(await t.request("/ci/accounts/self/policy", "PUT", "admin", old)).status,
 	).toBe(200);
 	const before = t.h.store.configuration()?.configuration?.accounts[0];
 	if (!before) throw new Error("fixture account missing");
@@ -1890,13 +1904,13 @@ it("rejects old-period observations and legacy recovery after an explicit scoped
 		revision: "revision-b",
 	});
 	expect(
-		(await t.request("/v2/accounts/self/policy", "PUT", "admin", next, 2))
+		(await t.request("/ci/accounts/self/policy", "PUT", "admin", next, 2))
 			.status,
 	).toBe(200);
 	expect(
 		(
 			await t.request(
-				"/v2/accounts/self/observations",
+				"/ci/accounts/self/observations",
 				"POST",
 				"observer",
 				observation,
@@ -1920,7 +1934,7 @@ it("rejects old-period observations and legacy recovery after an explicit scoped
 	expect(
 		(
 			await t.request(
-				"/v2/accounts/self/signals",
+				"/ci/accounts/self/budget-signals",
 				"POST",
 				"observer",
 				recovery,
@@ -1948,7 +1962,7 @@ it("refuses generic native backend inventory that this GitHub runner control can
 	const policy = commonCiIntent(account);
 	expect(() => parseCiPolicy(JSON.stringify(policy))).not.toThrow();
 	expect(
-		(await t.request("/v2/accounts/self/policy", "PUT", "admin", policy, 2))
+		(await t.request("/ci/accounts/self/policy", "PUT", "admin", policy, 2))
 			.status,
 	).toBe(409);
 	expect(t.h.store.configuration()?.revision).toBe(2);
@@ -2163,23 +2177,23 @@ describe("the relay's fleet reads", () => {
 describe("the control routes a read-only config relay refuses", () => {
 	it("names every configuration write and record route, and no read", () => {
 		for (const [method, path] of [
-			["GET", "/v2/accounts/self/inbox/quarantine"],
-			["POST", "/v1/accounts/self/repositories/prepare"],
-			["PUT", "/v1/accounts/self/policy"],
-			["PUT", "/v2/accounts/self/policy"],
-			["PUT", "/v2/accounts/self/providers"],
-			["POST", "/v2/accounts/self/signals"],
-			["POST", "/v2/accounts/self/observations"],
-			["POST", "/v2/accounts/self/rate-observations"],
+			["GET", "/ci/accounts/self/inbox/quarantine"],
+			["POST", "/ci/accounts/self/repositories/prepare"],
+			["PUT", "/ci/accounts/self/account"],
+			["PUT", "/ci/accounts/self/policy"],
+			["PUT", "/ci/accounts/self/providers"],
+			["POST", "/ci/accounts/self/budget-signals"],
+			["POST", "/ci/accounts/self/observations"],
+			["POST", "/ci/accounts/self/rate-observations"],
 		] as const)
 			expect(isConfigWriteRoute(method, path)).toBe(true);
 		for (const [method, path] of [
-			["GET", "/v1/accounts/self/policy"],
-			["GET", "/v2/accounts/self/signals"],
-			["PUT", "/v1/accounts/self/leases"],
-			["POST", "/v2/accounts/self/policy"],
+			["GET", "/ci/accounts/self/policy"],
+			["GET", "/ci/accounts/self/budget-signals"],
+			["PUT", "/ci/accounts/self/leases"],
+			["POST", "/ci/accounts/self/policy"],
 			["GET", RELAY_FLEET_MEMBERS_PATH],
-			["DELETE", "/v1/accounts/self/policy"],
+			["DELETE", "/ci/accounts/self/policy"],
 		] as const)
 			expect(isConfigWriteRoute(method, path)).toBe(false);
 	});
@@ -2192,7 +2206,7 @@ describe("the control plane's request preconditions", () => {
 		body = "{}",
 	) {
 		return t.handler(
-			new Request("https://relay.example/v2/accounts/self/policy", {
+			new Request("https://relay.example/ci/accounts/self/policy", {
 				method: "PUT",
 				headers: { authorization: "Bearer admin", ...headers },
 				body,
@@ -2216,7 +2230,7 @@ describe("the control plane's request preconditions", () => {
 
 	it("answers the caller's account and installations", async () => {
 		const t = setup();
-		const answer = await t.request("/v1/accounts/self/installations");
+		const answer = await t.request("/ci/accounts/self/installations");
 		expect(answer.status).toBe(200);
 		expect(await answer.json()).toEqual({
 			accountId: "account-a",
@@ -2319,28 +2333,28 @@ describe("the relay client", () => {
 				s.headers.get("authorization"),
 			]),
 		).toEqual([
-			["GET", `${base}/v1/accounts/self/policy`, null, bearer],
-			["PUT", `${base}/v1/accounts/self/policy`, '"3"', bearer],
-			["PUT", `${base}/v2/accounts/self/providers`, '"4"', bearer],
-			["GET", `${base}/v1/accounts/self/installations`, null, bearer],
-			["POST", `${base}/v1/accounts/self/repositories/prepare`, null, bearer],
-			["GET", `${base}/v1/accounts/self/repositories/${ID}`, null, bearer],
+			["GET", `${base}/ci/accounts/self/policy`, null, bearer],
+			["PUT", `${base}/ci/accounts/self/account`, '"3"', bearer],
+			["PUT", `${base}/ci/accounts/self/providers`, '"4"', bearer],
+			["GET", `${base}/ci/accounts/self/installations`, null, bearer],
+			["POST", `${base}/ci/accounts/self/repositories/prepare`, null, bearer],
+			["GET", `${base}/ci/accounts/self/repositories/${ID}`, null, bearer],
 			[
 				"POST",
-				`${base}/v1/accounts/self/repositories/${ID}/apply`,
+				`${base}/ci/accounts/self/repositories/${ID}/apply`,
 				null,
 				bearer,
 			],
 			[
 				"POST",
-				`${base}/v1/accounts/self/repositories/${ID}/connect`,
+				`${base}/ci/accounts/self/repositories/${ID}/connect`,
 				'"5"',
 				bearer,
 			],
-			["GET", `${base}/v1/accounts/self/leases`, null, bearer],
-			["GET", `${base}/v1/accounts/self/leases/${ID}`, null, bearer],
-			["POST", `${base}/v1/accounts/self/leases/${ID}/reconcile`, null, bearer],
-			["GET", `${base}/v1/fleet/members`, null, bearer],
+			["GET", `${base}/ci/accounts/self/leases`, null, bearer],
+			["GET", `${base}/ci/accounts/self/leases/${ID}`, null, bearer],
+			["POST", `${base}/ci/accounts/self/leases/${ID}/reconcile`, null, bearer],
+			["GET", `${base}/ci/fleet/members`, null, bearer],
 		]);
 		expect(JSON.parse(r.sent[1]?.body ?? "")).toEqual({ id: "account-a" });
 		expect(JSON.parse(r.sent[4]?.body ?? "")).toEqual({

@@ -137,7 +137,7 @@ const PATHS = new Map([
 ]);
 
 function concrete(path: string): string {
-	return `/v1/accounts/self${path.replace("{id}", "102").replace("{attempt}", "1")}${PATHS.get(path) ?? ""}`;
+	return `/ci/accounts/self${path.replace("{id}", "102").replace("{attempt}", "1")}${PATHS.get(path) ?? ""}`;
 }
 
 describe("read API (S06)", () => {
@@ -151,17 +151,17 @@ describe("read API (S06)", () => {
 			const response = await readPath(fixture, path);
 			expect(response.status, path).toBe(200);
 			expect(response.headers.get("content-type")).toBe("application/json");
-			const template = `/v1/accounts/self${route.path}`;
+			const template = `/ci/accounts/self${route.path}`;
 			expect(
 				violations(await body(response), responseSchema(template, 200)),
 				path,
 			).toEqual([]);
 		}
 		for (const [path, token, status] of [
-			["/v1/accounts/self/routes", "", 401],
-			["/v1/accounts/self/routes", "token-write", 403],
-			["/v1/accounts/self/routes?limit=0", "token-a", 400],
-			["/v1/accounts/self/runner-order?repository=other/svc", "token-a", 404],
+			["/ci/accounts/self/routes", "", 401],
+			["/ci/accounts/self/routes", "token-write", 403],
+			["/ci/accounts/self/routes?limit=0", "token-a", 400],
+			["/ci/accounts/self/runner-order?repository=other/svc", "token-a", 404],
 		] as const) {
 			const response = await readPath(fixture, path, token);
 			expect(response.status, path).toBe(status);
@@ -173,7 +173,7 @@ describe("read API (S06)", () => {
 	});
 
 	it("checks answers against the description strictly enough to catch a wrong one", () => {
-		const routes = responseSchema("/v1/accounts/self/routes", 200);
+		const routes = responseSchema("/ci/accounts/self/routes", 200);
 		expect(violations({ routes: [] }, routes)).toEqual([]);
 		expect(
 			violations({ routes: [{ atMs: "soon", colour: 1 }] }, routes),
@@ -196,7 +196,7 @@ describe("read API (S06)", () => {
 	it("describes every frozen path, its parameters and the read scope", () => {
 		const paths = field(OPENAPI, "paths");
 		for (const route of READ_API_ROUTES) {
-			const get = field(field(paths, `/v1/accounts/self${route.path}`), "get");
+			const get = field(field(paths, `/ci/accounts/self${route.path}`), "get");
 			expect(field(get, "operationId")).toBe(route.operationId);
 			expect(String(field(get, "description"))).toContain("policy:read");
 		}
@@ -209,16 +209,16 @@ describe("read API access", () => {
 		const fixture = await readApiFixture();
 		expect(
 			await fixture.handle(
-				new Request("https://relay.test/v1/accounts/self/leases"),
+				new Request("https://relay.test/ci/accounts/self/leases"),
 			),
 		).toBeUndefined();
 		expect(
 			await fixture.handle(
-				new Request("https://relay.test/v2/accounts/self/signals"),
+				new Request("https://relay.test/ci/accounts/self/budget-signals"),
 			),
 		).toBeUndefined();
 		const post = await fixture.handle(
-			new Request("https://relay.test/v1/accounts/self/routes", {
+			new Request("https://relay.test/ci/accounts/self/routes", {
 				method: "POST",
 				headers: { authorization: "Bearer token-a" },
 			}),
@@ -228,18 +228,18 @@ describe("read API access", () => {
 
 	it("needs an account token holding the read scope", async () => {
 		const fixture = await readApiFixture();
-		const anonymous = await readPath(fixture, "/v1/accounts/self/machines", "");
+		const anonymous = await readPath(fixture, "/ci/accounts/self/machines", "");
 		expect(anonymous.status).toBe(401);
 		expect(await body(anonymous)).toMatchObject({ code: "unauthenticated" });
 		const unknown = await readPath(
 			fixture,
-			"/v1/accounts/self/machines",
+			"/ci/accounts/self/machines",
 			"nobody",
 		);
 		expect(unknown.status).toBe(401);
 		const writer = await readPath(
 			fixture,
-			"/v1/accounts/self/machines",
+			"/ci/accounts/self/machines",
 			"token-write",
 		);
 		expect(writer.status).toBe(403);
@@ -317,7 +317,7 @@ describe("read API access", () => {
 				}
 			},
 		};
-		const response = await readPath(leaky, "/v1/accounts/self/routes");
+		const response = await readPath(leaky, "/ci/accounts/self/routes");
 		expect(JSON.stringify(await body(response))).not.toContain("acct-b");
 	});
 });
@@ -464,13 +464,13 @@ describe("read API answers", () => {
 			"/routes?colour=red",
 			"/runner-order",
 		]) {
-			const response = await readPath(fixture, `/v1/accounts/self${query}`);
+			const response = await readPath(fixture, `/ci/accounts/self${query}`);
 			expect(response.status, query).toBe(400);
 			expect(await body(response)).toMatchObject({ code: "bad-request" });
 		}
 		const missing = await readPath(
 			fixture,
-			"/v1/accounts/self/runs/999/1/jobs",
+			"/ci/accounts/self/runs/999/1/jobs",
 		);
 		expect(missing.status).toBe(404);
 	});

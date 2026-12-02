@@ -187,7 +187,7 @@ const selection = z
 	.strict();
 const fields = z
 	.object({
-		relayOrigin: z.string().min(1).max(2048),
+		relayOrigin: z.string().min(1).max(2048).optional(),
 		githubWebhookOrigin: z.string().min(1).max(2048).optional(),
 		allowInsecureLoopback: z.boolean().optional(),
 		jobAdmission: jobAdmission.optional(),

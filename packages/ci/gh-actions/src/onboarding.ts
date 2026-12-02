@@ -218,11 +218,11 @@ export function createGithubAppManifest(options: {
 	return create(GithubAppManifestSchema, {
 		name: options.name,
 		url: relay,
-		hookAttributes: { url: `${relay}/github/webhooks`, active: true },
+		hookAttributes: { url: `${relay}/ci/github/webhooks`, active: true },
 		redirectUrl: callback(options.manifestCallbackUrl),
 		setupUrl: callback(options.installationCallbackUrl),
 		callbackUrls: [
-			`${relay}/v1/app-registration/oauth/callback`,
+			`${relay}/ci/app-registration/oauth/callback`,
 			`${relay}${RELAY_MCP_OAUTH_CALLBACK_PATH}`,
 		],
 		public: true,

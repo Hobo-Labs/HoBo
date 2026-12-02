@@ -381,14 +381,6 @@ jobs:
             if [ -z "$changed" ]; then run=false; fi
           fi
           echo "run=${run}" >> "$GITHUB_OUTPUT"
-      - name: Free hosted runner disk for the deps image
-        if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
-        run: |
-          set -euo pipefail
-          df -h / | tail -1
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          docker system prune -af >/dev/null 2>&1 || true
-          df -h / | tail -1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
         with:

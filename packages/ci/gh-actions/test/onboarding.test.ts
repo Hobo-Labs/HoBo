@@ -219,7 +219,7 @@ describe("repository onboarding authorization and failure boundaries", () => {
 			[field]: "https://localhost/callback",
 		});
 		expect(manifest.hookAttributes?.url).toBe(
-			"https://ci.test/github/webhooks",
+			"https://ci.test/ci/github/webhooks",
 		);
 	});
 	it("refuses repository-wide runner trust without acknowledgment before network", async () => {
