@@ -2101,11 +2101,12 @@ jobs:
         if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Require a deps layer or a warm pnpm store
-        if: steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
+        if: steps.deps-materialize.outputs.deferred != 'true' && steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
         run: |
           echo "::error title=hobo-ci-deps-layer-unavailable::published GHCR deps layer missing and no warm pnpm store"
           exit 1
       - name: Build every package
+        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
         timeout-minutes: 15
         run: pnpm exec turbo run build --continue --output-logs=errors-only --concurrency=100%
       - name: Prune Turbo cache
