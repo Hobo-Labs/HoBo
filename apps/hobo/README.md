@@ -602,8 +602,8 @@ build `packages/ci/vercel` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
 
-A credential-free legacy binding may omit `deployOidcSubject` or carry the
-exact writer subject. Any other nonempty subject is malformed and makes the
+A credential-free binding may omit `deployOidcSubject` or carry the writer's
+protected-environment subject. Any other nonempty subject is malformed and makes the
 workflow gate fatal rather than a credential-free skip.
 
 What it deliberately does not do:
