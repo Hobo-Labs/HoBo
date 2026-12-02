@@ -33,17 +33,29 @@ import {
 	publishCapabilityManifest,
 } from "../src/manifest.js";
 
+type JsonField =
+	| string
+	| number
+	| boolean
+	| null
+	| undefined
+	| JsonField[]
+	| JsonDocument;
+
+interface JsonDocument {
+	[key: string]: JsonField;
+}
+
 /** A manifest that parses, for tests that vary one field at a time. */
 function manifest(category: "runner" | "build-machine" = "runner") {
-	return JSON.parse(JSON.stringify(executionHostManifest(category))) as Record<
-		string,
-		unknown
-	>;
+	return JSON.parse(
+		JSON.stringify(executionHostManifest(category)),
+	) as JsonDocument;
 }
 
 /** Parse a manifest with one path mutated. */
 function withField(
-	mutate: (doc: Record<string, unknown>) => void,
+	mutate: (doc: JsonDocument) => void,
 	options: { category?: "runner" | "build-machine" } = {},
 ) {
 	const doc = manifest(options.category ?? "runner");
@@ -99,7 +111,7 @@ describe("manifest shape", () => {
 		// The id is how a placement decision names which provider it chose.
 		for (const id of [undefined, "", 7, null]) {
 			const result = withField((doc) => {
-				(doc.provider as Record<string, unknown>).id = id;
+				(doc.provider as JsonDocument).id = id;
 			});
 			expect(result.errors.join(" "), String(id)).toContain(
 				"provider.id must be a non-empty string",
@@ -124,7 +136,7 @@ describe("category", () => {
 	it("refuses a category outside runner and build-machine", () => {
 		for (const category of [undefined, "", "gpu", 7]) {
 			const result = withField((doc) => {
-				(doc.provider as Record<string, unknown>).category = category;
+				(doc.provider as JsonDocument).category = category;
 			});
 			expect(result.errors.join(" "), String(category)).toContain(
 				"provider.category must be runner or build-machine",
@@ -137,7 +149,7 @@ describe("category", () => {
 		// Checking them against one nobody declared would report errors about
 		// fields that were never wrong.
 		const result = withField((doc) => {
-			(doc.provider as Record<string, unknown>).category = "gpu";
+			(doc.provider as JsonDocument).category = "gpu";
 		});
 		expect(result.errors.join(" ")).not.toContain("cost.facts.0.sku");
 		expect(result.errors.join(" ")).not.toContain("capabilities.0.port");
@@ -180,7 +192,7 @@ describe("capabilities", () => {
 		// A runner manifest declaring the build-machine port would be selected
 		// for the wrong workloads.
 		const result = withField((doc) => {
-			(doc.capabilities as Record<string, unknown>[])[0] = { port: "wrong" };
+			(doc.capabilities as JsonDocument[])[0] = { port: "wrong" };
 		});
 		expect(result.errors.join(" ")).toContain("capabilities.0.port must be");
 	});
@@ -189,7 +201,7 @@ describe("capabilities", () => {
 describe("cost facts", () => {
 	it("requires the cost schema", () => {
 		const result = withField((doc) => {
-			(doc.cost as Record<string, unknown>).schema = "wrong";
+			(doc.cost as JsonDocument).schema = "wrong";
 		});
 		expect(result.errors.join(" ")).toContain("cost.schema must be");
 	});
@@ -199,7 +211,7 @@ describe("cost facts", () => {
 		// unrankable or treated as free.
 		for (const facts of [undefined, [], null]) {
 			const result = withField((doc) => {
-				(doc.cost as Record<string, unknown>).facts = facts;
+				(doc.cost as JsonDocument).facts = facts;
 			});
 			expect(result.errors.join(" "), String(facts)).toContain(
 				"cost.facts must be non-empty",
@@ -211,9 +223,7 @@ describe("cost facts", () => {
 		// The SKU is what a bill is reconciled against. A runner priced as a
 		// build machine would reconcile against the wrong line.
 		const result = withField((doc) => {
-			(
-				(doc.cost as Record<string, unknown>).facts as Record<string, unknown>[]
-			)[0] = {
+			((doc.cost as JsonDocument).facts as JsonDocument[])[0] = {
 				sku: "wrong",
 				source: { type: "declared-provider", digest: "sha256:abc" },
 			};
@@ -226,9 +236,7 @@ describe("cost facts", () => {
 		// fact carries different confidence, and mislabelling one as declared
 		// would present a guess as the provider's own price.
 		const result = withField((doc) => {
-			(
-				(doc.cost as Record<string, unknown>).facts as Record<string, unknown>[]
-			)[0] = {
+			((doc.cost as JsonDocument).facts as JsonDocument[])[0] = {
 				sku: "github-hosted-runner",
 				source: { type: "measured", digest: "sha256:abc" },
 			};
@@ -244,12 +252,9 @@ describe("cost facts", () => {
 		for (const digest of [undefined, "", 7, null]) {
 			const result = withField((doc) => {
 				const fact = (
-					(doc.cost as Record<string, unknown>).facts as Record<
-						string,
-						unknown
-					>[]
-				)[0] as Record<string, unknown>;
-				(fact.source as Record<string, unknown>).digest = digest;
+					(doc.cost as JsonDocument).facts as JsonDocument[]
+				)[0] as JsonDocument;
+				(fact.source as JsonDocument).digest = digest;
 			});
 			expect(result.errors.join(" "), String(digest)).toContain(
 				"cost.facts.0.source.digest must be a non-empty string",
@@ -261,9 +266,7 @@ describe("cost facts", () => {
 		// A fact with no source at all is a malformed document, not a crash —
 		// the parser has to keep collecting the other errors.
 		const result = withField((doc) => {
-			(
-				(doc.cost as Record<string, unknown>).facts as Record<string, unknown>[]
-			)[0] = {
+			((doc.cost as JsonDocument).facts as JsonDocument[])[0] = {
 				sku: "github-hosted-runner",
 			};
 		});
@@ -275,10 +278,10 @@ describe("cost facts", () => {
 describe("the published well-known bundle", () => {
 	const bundle = (
 		mutate: (documents: {
-			index: Record<string, unknown>;
-			capabilities: Record<string, unknown>;
-			auth: Record<string, unknown>;
-			cost: Record<string, unknown>;
+			index: JsonDocument;
+			capabilities: JsonDocument;
+			auth: JsonDocument;
+			cost: JsonDocument;
 		}) => void = () => {},
 	) => {
 		const published = publishCapabilityManifest();
