@@ -1000,9 +1000,11 @@ describe("Actions runner policy", () => {
 			"utf8",
 		);
 		assert.equal(action.includes("timeout-minutes:"), false);
-		const command =
-			"timeout 480 node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts";
-		const commandAt = action.indexOf(command);
+		assert.match(action, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
+		assert.match(action, /cap_sec=1140/);
+		const commandAt = action.indexOf(
+			"scripts/ci/materialize-ghcr-deps-layer.mts",
+		);
 		const header = "      run: |\n";
 		const runAt = action.lastIndexOf(header, commandAt);
 		const nextStep = action.indexOf("\n    - name:", commandAt);
