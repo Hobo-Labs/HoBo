@@ -35,6 +35,10 @@
 		"./atomic-durable-queue": {
 			"types": "./dist/atomic-durable-queue.d.ts",
 			"default": "./dist/atomic-durable-queue.js"
+		},
+		"./sqlite-atomic-queue-store": {
+			"types": "./dist/sqlite-atomic-queue-store.d.ts",
+			"default": "./dist/sqlite-atomic-queue-store.js"
 		}
 	},
 	"publishConfig": {
