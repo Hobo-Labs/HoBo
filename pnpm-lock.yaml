@@ -13,7 +13,7 @@ overrides:
   ts-autocode-rewrite: workspace:*
   ts-autocode-training: workspace:*
 
-packageExtensionsChecksum: sha256-b/TJXXcgDK8ojXAjDZDv9QFv2mWc43KzOKo9/Sk/AWk=
+packageExtensionsChecksum: sha256-snG5JeX7UrOLU/81gvSFBKCSPvW5etp3m8nbm1vupAQ=
 
 importers:
 
@@ -20308,6 +20308,7 @@ snapshots:
   '@bytecodealliance/componentize-js@0.21.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)':
     dependencies:
       '@bytecodealliance/jco': 1.24.3
+      '@bytecodealliance/preview2-shim': 0.17.9
       '@bytecodealliance/weval': 0.4.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)
       '@bytecodealliance/wizer': 10.0.0
       es-module-lexer: 1.7.0
