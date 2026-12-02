@@ -116,7 +116,6 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 | [`scripts/`](./scripts/) | Repo gates and tooling (architecture guard, standards/docs checks, staging cutover demo, codegen). |
 | [`docs/`](./docs/index.md) | OKF bundle root for HoBo docs; `index.md` files provide directory listings and concept docs carry OKF frontmatter. |
 | [`docs/reference/`](./docs/reference/glossary.md) | Reference material: glossary, SDK contracts, package namespaces, live provider matrix, resolver-component authoring. |
-| [`src/draft/`](./src/draft/) | Executable draft taxonomy: `technical-proofs/`, `exp-proofs/`, `epic-proofs/`, and `projects/`. These are draft fixtures, not a production product. |
 | [`AGENTS.md`](./AGENTS.md), [`docs/agent-tooling.md`](./docs/agent-tooling.md) | Repo-level agent instructions and local agent-tooling reference. |
 | [`site/`](./site/README.md) | The GitHub Pages website (landing + developer docs + agent docs): a self-contained Astro project, built locally and pushed to the `gh-pages` branch (no Actions dependency; see the site README). |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`SECURITY.md`](./SECURITY.md), [`SUPPORT.md`](./SUPPORT.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | GitHub community-health docs for contributions, vulnerability reporting, support, and conduct. |
@@ -134,7 +133,7 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 1. Start from the relevant Linear issue.
 2. Read the owning package README under `packages/`.
 3. Apply the implementation architecture rules in [`AGENTS.md`](./AGENTS.md): PACT service boundaries, protobuf definitions with CUE constraints, parse-don't-validate derived types, and event-driven CQRS/actors/materialized views.
-4. Update or add the `src/draft/<kind>/<slug>` proof package that proves the slice.
+4. Add or update the owning package's tests, contracts, and fixtures that prove the slice.
 5. Update docs in the same change so the repo continues to describe reality.
 
 ### If you are reviewing architecture
@@ -252,7 +251,6 @@ This repo is configured for agent/harness-agnostic helper tooling first, with su
 
 Important rules for agents and humans:
 
-- Do not treat `src/draft/<kind>/<slug>` as production HoBo code; it is executable design proof material.
 - Implement HoBo code through the architecture guardrails in [`AGENTS.md`](./AGENTS.md): PACT, protobuf, CUE, parse-don't-validate types, CQRS, event stores, materialized views, actors, rx-style projections, cached snapshots, and persisted historical read-store snapshots.
 - Run `pnpm run architecture:guard` when implementation packages change; CI runs the same changed-package guard before the expensive build and test lanes.
 - Keep docs, proof notes, and README claims aligned with code changes.
@@ -266,9 +264,8 @@ Important rules for agents and humans:
 - **Componentize honesty:** `@hobo/componentize` has two lanes — the offline default builds **synthetic wasm contract bytes** (`buildWasmContractBytes`), and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed, real component-model binaries validated for wasm magic + component layer).
 - **Migration & upgrade engine:** live executors ship in `@hobo/trails` (upgrade preflight evidence, expand→backfill→contract over a real SQLite store, pooled→siloed zero-loss tenant move, CDC data-dual ports) with the `migration.*` event family pinned in `@hobo/events`' append-only golden-replay corpus + upcaster-totality gate.
 - **Budget-driven routing:** `@hobo/dispatcher` (ADR-0071 deterministic credit/budget selection) + `@hobo/broker` budget signals + the `@hobo/stations` closed routing control loop and progressive cutover saga; rehearse the zero-downtime swap with `pnpm run staging:cutover` (loopback lane green with archived evidence; Vercel/Cloudflare lanes credential-gated fail-closed — [`docs/reference/live-provider-matrix.md`](./docs/reference/live-provider-matrix.md)).
-- **Executable proof material:** `src/draft/<kind>/<slug>` packages and repo validation scripts.
 - **Primary command surface:** product `hobo` binary from [`apps/hobo/`](./apps/hobo/) (`@hobo/hobo`); shell/factories in [`packages/surfaces/cli/`](./packages/surfaces/cli/) (`@hobo/cli`). Verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
-- **Behavior suite:** epic proofs carry executable Gherkin — `pnpm run test:behavior` runs the offline cucumber lane (feature files under `src/draft/`, plus shipped core acceptance). Live Cloudflare provisioning is explicit: `pnpm run test:behavior -- --profile live-cloudflare`; it requires the local site, Playwright Chromium, network access and authorization to provision a public temporary worker.
+- **Behavior suite:** `pnpm run test:behavior` runs the offline cucumber lane over the shipped acceptance features under `features/`. Live Cloudflare provisioning is explicit: `pnpm run test:behavior -- --profile live-cloudflare`; it requires the local site, Playwright Chromium, network access and authorization to provision a public temporary worker.
 
 ## License
 

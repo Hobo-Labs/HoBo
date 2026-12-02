@@ -122,7 +122,7 @@ Kotlin, Ruby, Lua, and Swift, including source templates; the same rule applies 
 
 # Agent tooling for this repo
 
-This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/agent-tooling.md`](docs/agent-tooling.md) table plus repo-local `repo`, `draft`, `sdlc`, `alchemy-domain`, and `optimizexp` skills. Full reference + risks: [`docs/agent-tooling.md`](docs/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
+This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/agent-tooling.md`](docs/agent-tooling.md) table plus repo-local `repo`, `sdlc`, `alchemy-domain`, and `optimizexp` skills. Full reference + risks: [`docs/agent-tooling.md`](docs/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
 
 | Tool | Type | What it does | Invoke |
 |---|---|---|---|
@@ -160,7 +160,7 @@ Use fast approximate tools first.
 Use exact/slow compatibility tools last.
 ```
 
-The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory/semantic tools only after exact or structural search narrows the question. It does not use Google ingestion or querying products by default. It also repeats core repo rules: preserve user work, use `git mv` for tracked moves, avoid broad install/codegen/test commands as diagnostics, merge `origin/main` into the branch (never rebase a pushed branch or force-push), run the narrowest relevant `agent:check` scope, and open or update one merge-commit auto-merge PR per workstream only after checks and comments are clean (never squash or rebase-merge). No-arg `agent:check` validates the latest commit against `HEAD~1`; use `agent:check -- --staged` before committing staged fixes and `agent:check -- --base=origin/main` only when intentionally validating the whole PR branch. `agent:check` must stay impact-scoped: direct draft workspace tests use `pnpm --prefix <workspace> test`, broad root unit/contract sweeps are explicit final/all validation, and concurrent checks are bounded by `HOBO_RELEVANT_CHECK_CONCURRENCY`.
+The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory/semantic tools only after exact or structural search narrows the question. It does not use Google ingestion or querying products by default. It also repeats core repo rules: preserve user work, use `git mv` for tracked moves, avoid broad install/codegen/test commands as diagnostics, merge `origin/main` into the branch (never rebase a pushed branch or force-push), run the narrowest relevant `agent:check` scope, and open or update one merge-commit auto-merge PR per workstream only after checks and comments are clean (never squash or rebase-merge). No-arg `agent:check` validates the latest commit against `HEAD~1`; use `agent:check -- --staged` before committing staged fixes and `agent:check -- --base=origin/main` only when intentionally validating the whole PR branch. `agent:check` must stay impact-scoped: direct workspace tests use `pnpm --prefix <workspace> test`, broad root unit/contract sweeps are explicit final/all validation, and concurrent checks are bounded by `HOBO_RELEVANT_CHECK_CONCURRENCY`.
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
@@ -168,30 +168,11 @@ The repo-local **sdlc** skill is mirrored in `.agents/skills/sdlc` and `.claude/
 
 **Stacked PRs install:** `gh extension install github/gh-stack` (also via `scripts/setup-agent-tools.sh` common layer). Local git defaults `rerere.enabled=true` and `remote.pushDefault=origin` are applied by `scripts/install-hooks.mts` / the setup script.
 
-## Repo-local draft skill
-
-The repo-local **draft** skill lives in both `.agents/skills/draft` and `.claude/skills/draft`. Use it when creating, moving, or reviewing draft proof material. It replaces the old one-level draft convention with the four-layer taxonomy:
-
-- `src/draft/technical-proofs/<slug>` for isolated atomic technical concepts.
-- `src/draft/exp-proofs/<type>/<slug>` for experience proofs, grouped by experience type (`dx` developer · `ux` user · `cx` customer · `ax` agent · `api` API/SDK surface). List them with `pnpm run draft:experiences`.
-- `src/draft/epic-proofs/<slug>` for isolated epic rollups that reuse technical and experience proofs.
-- `src/draft/projects/<slug>` for project MVP rollups that integrate epic proofs.
-
-Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` and `draft` skill reference bundles in both agent mirrors. `pnpm run skills:mirror-check` asserts the `.claude`/`.agents` skill mirrors stay byte-identical (runs automatically via `agent:check` when skill files change).
+Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. `pnpm run skills:mirror-check` asserts the `.claude`/`.agents` skill mirrors stay byte-identical (runs automatically via `agent:check` when skill files change).
 
 ## Repo-local optimizexp skill
 
 The repo-local **optimizexp** skill reviews real UX, DX, and AX behavior, implements improvements, and verifies them with relevant evidence. It follows the common rule against planning and design documents.
-
-### Draft-proof hardening
-
-Every proof layer has **folder-scoped `AGENTS.md` instructions** beside the packages (`src/draft/<kind>/AGENTS.md`, plus one per experience type). Implement the requested behavior and executable checks directly; do not create planning documents or placeholder proofs. New or changed proofs are validated by two gates that run automatically through `agent:check`:
-
-- `pnpm run draft:artifacts` — per-layer artifact requirements from a `proof.json` manifest (`scripts/lib/proof-manifest.ts`): gate-**executed** `examples/`, executed tslab `notebook.ipynb`, bench for technical proofs, executable cucumber `features/` for epics (`pnpm run test:behavior`), and per-type experience evidence. An inapplicable requirement can carry a reason in `proof.json`; do not waive unfinished behavior. `agent:check` builds the workspace packages a changed proof imports (`turbo run build --filter=./<proof>^...`) before running its examples, so a clean CI runner has their `dist/` outputs. A proof whose examples import workspace packages also declares a `draft:prepare` script that builds them, because `check:all` runs `draft:artifacts` without that prior build; the gate runs `draft:prepare` before the examples and allows it ten minutes.
-- `pnpm run draft:cascade` — a changed technical/exp proof must update every referencing epic/project rollup in the same diff (references resolve from `proof.json` graphs + import/ledger scans).
-
-Packages predating the standard are listed in `src/draft/_grandfathered.json` (advisory-only until their backfill wave removes them; never add new packages there).
-
 
 ## Parallel work rule
 
@@ -320,9 +301,7 @@ State plainly what is **promoted** versus what is **sitting in a run for
 review**, and if the output is off-model, say so and leave it in the run. An
 asset the user cannot see is not delivered.
 
-## Draft-proof promotion policy
-
-When a draft proof under `src/draft/` is promoted into a production package, **the package copy becomes canonical and the proof is frozen** — record the promotion in [`scripts/promotions.json`](scripts/promotions.json) (`status: "frozen"`, digests pinned via `pnpm run promotions:check -- --update`). After that, all changes land in the package; `pnpm run promotions:check` (enforced by the root test suite) fails if a frozen proof is edited. Partial promotions that deliberately leave capability behind in the proof use `status: "reference"` with a note explaining the split.
+## Finishing a PR branch
 
 Before finishing a whole PR branch:
 
@@ -386,9 +365,8 @@ them.
 `pnpm run build` covers `./packages/**`, `./apps/*` and `./tools/*` — every
 `packages/<family>/<member>` library, every deployable app and every internal
 tool. `pnpm run test` / `test:unit` is one turbo graph over
-exactly the legacy root `test/` and `src/draft/**` Vitest set: four root shards
-and nine draft shards hashed by proof package directory, with a shared turbo
-dependency on the builds the legacy pretest supplied. Production `packages/**` suites stay in Workspace
+exactly the root `test/` Vitest set: four root shards hashed by file, with a
+shared turbo dependency on the builds the root tests import. Production `packages/**` suites stay in Workspace
 tests, and `scripts/test/` stays in `test:scripts`. An unchanged unit run pays
 only turbo's hashing and log replay.
 
@@ -488,7 +466,7 @@ If this check fails, fix the violation rather than bypassing it.
 
 ## HoBo implementation architecture rules
 
-All HoBo implementation work, including `src/draft/<kind>/<slug>` proof packages, must preserve these architectural contracts:
+All HoBo implementation work must preserve these architectural contracts:
 
 - Keep internal thresholds and defaults private. Generate schema identifiers and enums from their contracts; give exported constants that are themselves contracts descriptive names.
 
@@ -496,7 +474,7 @@ All HoBo implementation work, including `src/draft/<kind>/<slug>` proof packages
 
 - Enforce every service boundary with PACT contracts. A boundary is not implemented until consumer/provider expectations, headers, payloads, and error envelopes are executable.
 - Define records, messages, data shapes, and domain objects in protobuf first. Runtime record types must be the **generated** ones: a package opts into codegen by adding `data-models/buf.yaml`, runs `pnpm run codegen` (`@hobo/schema-tools` → buf/protoc-gen-es), and imports its types from the checked-in `src/_generated/**_pb.ts` (reference consumer: `packages/foundation/core`). Hand-declaring a TS interface that duplicates a proto message is a violation; derived types must be brands/narrowings **of** the generated types. `pnpm run codegen:check` is the drift gate.
-- Attach CUE constraints for every protobuf type and keep them with the protobuf contract or proof package. Do not create a repository-wide `contracts/data-models` catalog; each project/package that defines a CUE-constrained type owns its own local `data-models/` folder.
+- Attach CUE constraints for every protobuf type and keep them with the protobuf contract. Do not create a repository-wide `contracts/data-models` catalog; each project/package that defines a CUE-constrained type owns its own local `data-models/` folder.
 - **What the CUE gate actually checks, and what it does not.** `pnpm test:schema` runs two separate things. `scripts/check-cue-schemas.ts` is repo-wide: every `.cue` file must parse, resolve its references, and carry no type conflict that no data could satisfy (a list unified with a number, a func, or a struct). It groups files by directory and `package` clause, so a definition in a sibling file of the same package resolves. It deliberately ignores what `cue vet` says about a schema evaluated against *no* data — `invalid value [] (out of bound !=[])`, `some instances are incomplete`, and a hidden-field constraint reporting `conflicting values false and true` are artifacts of vetting a definition with no instance, not defects, and a check that reported them would flag hundreds of healthy files. `vetCueConstraints` in `@hobo/schema-tools` is the stronger check that evaluates constraints against real records — but it only runs for a package whose `data-models/` has both a `buf.yaml` and `fixtures/valid` + `fixtures/invalid` directories, which is 6 of 191 `data-models` directories. It vets a fixture against its schema file together with the sibling files that declare the same `package` (a second CUE package in the folder is vetted on its own), and a corpus under `fixtures/<schema-file-name>/` is checked only against that schema. **A green `test:schema` therefore means your constraints are well-formed, not that they have ever been tested against a record.** Ship fixtures if you want the latter.
 - Parse, don't validate: do not pass broad primitive or DTO values after checking them. Introduce derived parsed types whose constructors apply protobuf and CUE constraints so invalid values are unrepresentable beyond the boundary.
 - Build flows on CQRS, event stores, materialized views, and actor models. Actors consume commands, emit events, and coordinate durable state; they do not mutate query read models directly.
@@ -565,7 +543,7 @@ These are cheap to honor and expensive to unwind.
 - **Cursor** — `.cursor/mcp.json` (same three servers).
 - **Codex** — trusted projects load `.codex/config.toml`; copy its `[mcp_servers.*]` tables into `~/.codex/config.toml`, or run `codex mcp add …`, only for a global fallback (see the setup script).
 
-Progressive setup: run `bash scripts/setup-agent-tools.sh --common-only --no-gbrain` first (this is also the devcontainer default), then run `bash scripts/setup-agent-tools.sh --agent claude-code|cursor|codex|copilot --no-gbrain` only for the client you actually use. Shared MCP launchers should live in `scripts/` first (for example `scripts/agent-mcp-serena.sh`) and then be referenced by `.mcp.json`, `.cursor/mcp.json`, and `.codex/config.toml`. When one agent-specific config changes, update the other supported configs in the same commit or document why it does not apply. Skills (`repo`, `draft`, `caveman`, `ponytail`) live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor + Codex). ponytail is invocation-based here (`/ponytail …`), not always-on — run `/ponytail` to activate it for a session (it can be made always-on via `/plugin install ponytail@ponytail` in Claude Code if you want that).
+Progressive setup: run `bash scripts/setup-agent-tools.sh --common-only --no-gbrain` first (this is also the devcontainer default), then run `bash scripts/setup-agent-tools.sh --agent claude-code|cursor|codex|copilot --no-gbrain` only for the client you actually use. Shared MCP launchers should live in `scripts/` first (for example `scripts/agent-mcp-serena.sh`) and then be referenced by `.mcp.json`, `.cursor/mcp.json`, and `.codex/config.toml`. When one agent-specific config changes, update the other supported configs in the same commit or document why it does not apply. Skills (`repo`, `caveman`, `ponytail`) live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor + Codex). ponytail is invocation-based here (`/ponytail …`), not always-on — run `/ponytail` to activate it for a session (it can be made always-on via `/plugin install ponytail@ponytail` in Claude Code if you want that).
 
 ## Superpowers plugin (Claude Code · Codex · Copilot)
 `superpowers` is a **plugin** (not a skills-dir install), from the `obra/superpowers-marketplace`. It's wired repo-portably for **Claude Code** via [`.claude/settings.json`](.claude/settings.json) (`extraKnownMarketplaces` + `enabledPlugins`), so it auto-enables when you open the repo. For **Codex** and **GitHub Copilot CLI**, install per-machine (the setup script runs these if those CLIs are present):
@@ -803,20 +781,19 @@ Non-negotiables for either lane:
 
 `pnpm run test:all` runs every package suite the way its own package intends —
 with that package's environment, setup files and process isolation. `pnpm run
-test:unit` is the S0 lane for exactly the legacy root/draft Vitest set; it does
+test:unit` is the S0 lane for exactly the root `test/` Vitest set; it does
 not run production package suites or `scripts/test/`. Per-package `test:unit`
 scripts remain the narrower affected-PR lane where they exist.
 `scripts/test/unit-test-coverage.test.ts` requires exact equality between the
-legacy selection and the root/draft shard union, rejecting extras as well as
-missing files.
+root selection and the root shard union, rejecting extras as well as missing
+files.
 
 `test:smoke` and `test:file` share one command (`vitest run --no-isolate`) and
 one root config. **They are single-target tools, not a full-repo gate.** Run bare
 over the whole worktree, the root config puts every package's suites in one
 process with `isolate: false`, so suites that pass alone interfere with each
-other — `site/src/lib/examples`, `packages/wasm/componentize`, and the
-`hobo-componentize` draft proofs all pass under their own configs and fail in a
-shared run. A red bare-root run is not by itself evidence of a regression;
+other — `site/src/lib/examples` and `packages/wasm/componentize` both pass
+under their own configs and fail in a shared run. A red bare-root run is not by itself evidence of a regression;
 reproduce under the owning package before believing it.
 
 The root config excludes `external/` (vendored third-party source —
@@ -988,9 +965,9 @@ Durable, non-obvious notes for this environment. The startup update script runs 
 
 - **No sudo.** `sudo` is never available and never allowed. Do not run it, do not ask the user to run it, do not suggest root apt/system Docker installs. Prefer `$HOME/.local/bin`, npx/pnpm, remote anon APIs. Host is **aarch64** — download ARM64 binaries only. No `/var/run/docker.sock` here.
 - **Examples Temporary = browser-only.** End users never run CLI setup (docker/wrangler/openpouch/crane). Ship is browser → same-origin `/api/cf-temp/*` → remote HTTPS APIs. Do not treat local CLI image push/deploy as a product fallback.
-- **No server/GUI.** This is a packages + executable proof/contract repo (see README "Current state"). "Running the app" means the validation/lint/test tooling, not a web/backend service. Verify the environment with `pnpm run doctor`, `pnpm run lint`, `pnpm run standards:check`, `pnpm test`, and the doc validators listed in `README.md` "How to work in this repo".
+- **No server/GUI.** This is a packages + executable contract repo (see README "Current state"). "Running the app" means the validation/lint/test tooling, not a web/backend service. Verify the environment with `pnpm run doctor`, `pnpm run lint`, `pnpm run standards:check`, `pnpm test`, and the doc validators listed in `README.md` "How to work in this repo".
 - **Node version.** Local Node 22 satisfies `engines` (`>=22`); CI uses Node 24. Optional native packages are installed for the current OS and CPU only (`pnpm.supportedArchitectures` is `current` for both).
-- **Developer inner loop for a single proof package:** `pnpm exec turbo run test --filter ./src/draft/<kind>/<slug>` (see `src/draft/AGENTS.md`). The turbo "no output files found" warning on `test` is expected (no build outputs) and not a failure.
+- **Developer inner loop for a single package:** `pnpm exec turbo run test --filter ./packages/<family>/<member>`. The turbo "no output files found" warning on `test` is expected (no build outputs) and not a failure.
 - **`test:smoke` runs Vitest** (`vitest run --no-isolate`), same engine as `test:file`; there is no bun dependency. Both are single-target tools — see "Which command is the repo-wide gate" above before reading a bare root run as a regression.
 - **`tgrep` is not installed**, so `pnpm run search` falls back to `rg`. Always pass explicit path args (e.g. `pnpm run search "pattern" src docs`); running it with no path scope over the full worktree can be very slow.
 - **All local gates pass clean on `main`** (`lint`, `standards:check`, `architecture:guard`, `docs:okf`, `docs:cli-lint`, `docs:links`, `docs:coverage`, `docs:freshness`, SDK contract validator); treat any failure as caused by the change under test, not the environment.
