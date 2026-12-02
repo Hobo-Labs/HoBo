@@ -393,7 +393,7 @@ Where is HoBo on the road? Here's the honest itinerary.
 | Area | State |
 |---|---|
 | **Product** | **Pre-release.** Not accepting tenants; `@hobo/*` packages are **not published to npm** yet. |
-| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/cli/src/shell/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/hobo`; shell/factories: `@hobo/cli`. |
+| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/surfaces/cli/src/shell/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/hobo`; shell/factories: `@hobo/cli`. |
 | **Implementation** | Progressing through staged build gates (below). Default deploy is an **in-memory Pulumi stand-in**, not live multi-cloud apply. See "What runs today" and ship targets. |
 | **This site** | The canonical public developer documentation — for humans and agents. |
 
@@ -1200,7 +1200,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 ## What each provider costs
 
 <!-- generated:providers:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Provider | Machine | Reaches a job by | USD per minute | Included each month | Plan fee | Jobs at once | Usable today |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1253,7 +1253,7 @@ For a **public repository**, that leaves the box as the only provider admission 
 A provider that cannot run a job is never priced for it.
 
 <!-- generated:eligibility:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Provider | Public repos | Private repos | Orgs only | Docker | Fork PRs | Own machine |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1292,7 +1292,7 @@ A provider that cannot run a job is never priced for it.
 A provider's limits are part of its model. A job that asks for more than the machine class has, or that would run longer than the provider lets one machine live, is refused there before it is priced.
 
 <!-- generated:capabilities:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Provider | Kept apart by | Longest run | Largest machine | CPU | Own image | Internet out | Egress allow list | Self-hostable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1331,7 +1331,7 @@ A provider's limits are part of its model. A job that asks for more than the mac
 The fleet does not multiply a rate by a duration. Each model becomes a rate card in the pricing engine, which rates the month **with and without** the job. The difference is the job's cost.
 
 <!-- generated:pricing:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Provider | 20-minute job | Same job after the included minutes are gone | Same job if it opens the plan |
 | --- | --- | --- | --- |
@@ -1416,10 +1416,10 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 ## Sources
 
 <!-- generated:sources:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
-- **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
-- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci-gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
+- **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
+- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
 - **Remote actions-runner-controller scale set** — read 2026-11-09 from <https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets>. Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.
 - **Boat CI runner** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Printed as $0.036 per hour for the default 4 vCPU / 8 GB size; 0.036 / 60 = 0.0006. $20/mo plan allows 100 sandboxes at once.
 - **Boat sandbox (API)** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Same machine and rate as the CI runner, started through POST /api/v1/sandboxes. 12 starts a minute, 200 a day on the $20 plan.
@@ -1487,7 +1487,7 @@ Each table is the balancer's **real output** for a 20-minute job: the whole cata
 A pull request on a public, organization-owned repository. The box is first because it is already paid for; everything after it is what the job would fall to.
 
 <!-- generated:box-free:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1525,7 +1525,7 @@ A pull request on a public, organization-owned repository. The box is first beca
 The box drops out with `fleet.capacity`. The cheapest rented provider that may serve a public repository takes the job: Blacksmith, because the job fits inside its included minutes.
 
 <!-- generated:box-full:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1563,7 +1563,7 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 A private repository's trunk job does not need its own machine, so the shared ARC cluster is allowed, and wins: rented-tier capacity that adds nothing to the bill.
 
 <!-- generated:private-trunk:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1601,7 +1601,7 @@ A private repository's trunk job does not need its own machine, so the shared AR
 The job is queued on the label `hobo`. A queued job cannot change its label, so every label provider is out with `fleet.label-bound`; only injected capacity can still reach it.
 
 <!-- generated:queued:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1639,7 +1639,7 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 A $5 budget with $5 committed. Every provider that would add to the bill is refused by the budget policy, and the job falls through to capacity that costs nothing.
 
 <!-- generated:budget-spent:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1677,7 +1677,7 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical. It is skipped with `fleet.unhealthy`.
 
 <!-- generated:box-unhealthy:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Tier | Job asks for | Adds to the bill |
 | --- | --- | --- | --- | --- |
@@ -1786,7 +1786,7 @@ A **label** provider can only take a job that asks for its label, and GitHub fix
 While the box has room, every class stays where it is today:
 
 <!-- generated:routes-box-free:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"hobo","trunk":"hobo-trunk"}
@@ -1797,7 +1797,7 @@ While the box has room, every class stays where it is today:
 When the box is full, new jobs are pointed at the best provider that can take them:
 
 <!-- generated:routes-box-full:start -->
-<!-- Generated from the runner routing code by packages/ci/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}
@@ -5588,7 +5588,7 @@ Prefer ref-safe messages (“resolution rank failed at provider-federation”) o
 Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet-balancing/) returns one of these for every provider it skips; a pricing or budget refusal carries that engine's own code behind a `pricing.` or `budget.` prefix.
 
 <!-- generated:ci-fleet-codes:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Code | Meaning | Typical retry |
 | --- | --- | --- |
