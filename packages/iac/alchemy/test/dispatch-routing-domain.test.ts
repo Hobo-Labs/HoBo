@@ -2,6 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
+import { compareCodeUnits as runtimeOrder } from "../../../economics/dispatcher/src/order.js";
+import { compareCodeUnits as modelOrder } from "../src/code-unit-order.js";
 import {
 	AccountHasActiveReservations,
 	BudgetCapBelowLiabilities,
@@ -46,7 +48,14 @@ import {
 	selectDispatchCandidate,
 	UsageEvidenceRef,
 	UsageEvidenceRequired,
-} from "../src/domain/index.js";
+} from "../src/domain/dispatcher/index.js";
+
+it("keeps model ordering aligned with dispatcher ordering", () => {
+	const ids = ["", "A", "a", "z", "ä", "💡", "𐀀"];
+	for (const left of ids)
+		for (const right of ids)
+			expect(modelOrder(left, right)).toBe(runtimeOrder(left, right));
+});
 
 const story = Story.make(DispatchRouting);
 
@@ -56,7 +65,7 @@ const POS_UNITS = (value: number) => decodePositiveUnits(value);
 const SLOTS = (value: number) => decodeNonNegativeSlots(value);
 const EPOCH = (value: number) => decodeEpochMs(value);
 
-describe("@hobo/dispatcher/domain DispatchRouting (static invariants + BDD)", () => {
+describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants + BDD)", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(DispatchRouting)).toEqual([]);
 	});

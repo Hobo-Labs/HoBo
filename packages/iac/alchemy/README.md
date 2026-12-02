@@ -1384,7 +1384,9 @@ admission predicates and does not prove the implementations or providers.
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
 The optional `@hobo/iac-alchemy/domain/backend-routing` entrypoint contains the
-backend routing model. The optional `@hobo/iac-alchemy/domain/broker` entrypoint contains the broker
+backend routing model. The optional `@hobo/iac-alchemy/domain/dispatcher`
+entrypoint contains the dispatcher model. The optional
+`@hobo/iac-alchemy/domain/broker` entrypoint contains the broker
 control model built with Alchemy Domain. Install `@alchemy.run/domain` to use
 it. The core broker does not import this model; its financial admission uses
 its own ports and authorities.

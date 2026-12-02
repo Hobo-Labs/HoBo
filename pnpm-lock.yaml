@@ -2093,15 +2093,9 @@ importers:
 
   packages/economics/dispatcher:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
       '@hobo/pricing':
         specifier: workspace:*
         version: link:../pricing
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
