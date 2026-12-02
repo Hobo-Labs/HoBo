@@ -21,7 +21,11 @@ import {
 } from "./runner-routing.mts";
 
 export const MAX_RUNS_PER_SCAN = 400;
-export const MAX_JOB_PAGES_PER_RUN = 5;
+export const JOB_PAGE_SIZE = 50;
+export const MAX_JOB_PAGES_PER_RUN = 10;
+export const READ_ATTEMPTS = 5;
+export const READ_BASE_DELAY_MS = 1000;
+export const READ_MAX_DELAY_MS = 30_000;
 export const SCAN_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_RUNS_PER_WINDOW = 1000;
 
@@ -162,7 +166,7 @@ export async function scanProviderLedger(input: {
 			const jobs = list(
 				asObject(
 					await input.read(
-						`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=all&per_page=100&page=${page}`,
+						`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=all&per_page=${JOB_PAGE_SIZE}&page=${page}`,
 					),
 				)?.jobs,
 			);
@@ -176,7 +180,7 @@ export async function scanProviderLedger(input: {
 						Date.parse(asText(asObject(job)?.started_at) ?? ""),
 					);
 				}
-			if (jobs.length < 100) break;
+			if (jobs.length < JOB_PAGE_SIZE) break;
 		}
 		return perRun;
 	};
@@ -279,6 +283,67 @@ export async function scanProviderLedger(input: {
 	};
 }
 
+const retryable = (status: number) => status === 429 || status >= 500;
+
+export function retryDelayMs(
+	attempt: number,
+	retryAfter: string | null | undefined,
+	nowMs: number,
+): number {
+	const backoff = Math.min(
+		READ_MAX_DELAY_MS,
+		READ_BASE_DELAY_MS * 2 ** (attempt - 1),
+	);
+	const text = retryAfter?.trim() ?? "";
+	if (!text) return backoff;
+	const seconds = Number(text);
+	const askedMs = Number.isFinite(seconds)
+		? seconds * 1000
+		: Date.parse(text) - nowMs;
+	return Number.isNaN(askedMs)
+		? backoff
+		: Math.min(READ_MAX_DELAY_MS, Math.max(backoff, askedMs));
+}
+
+export function githubReader(input: {
+	apiUrl: string;
+	headers: Readonly<Record<string, string>>;
+	fetch: typeof fetch;
+	sleep?: (ms: number) => Promise<void>;
+	now?: () => number;
+	attempts?: number;
+}): QueueReader {
+	const sleep =
+		input.sleep ??
+		((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+	const now = input.now ?? Date.now;
+	const attempts = input.attempts ?? READ_ATTEMPTS;
+	return async (path) => {
+		for (let attempt = 1; ; attempt++) {
+			let response: Response | undefined;
+			let failure = "GitHub did not answer";
+			try {
+				response = await input.fetch(`${input.apiUrl}${path}`, {
+					headers: input.headers,
+					signal: AbortSignal.timeout(20_000),
+				});
+			} catch (error) {
+				failure = error instanceof Error ? error.message : String(error);
+			}
+			if (response?.ok) return parseJson(await response.text()) ?? null;
+			if (response) {
+				failure = `GitHub answered ${response.status}`;
+				if (!retryable(response.status)) throw new Error(failure);
+			}
+			if (attempt >= attempts)
+				throw new Error(`${failure} after ${attempt} attempts on ${path}`);
+			await sleep(
+				retryDelayMs(attempt, response?.headers.get("retry-after"), now()),
+			);
+		}
+	};
+}
+
 export function ledgerMessage(scan: LedgerScan, nowMs: number): string {
 	const labels: Record<string, { minutes: number; lastPickupAtMs?: number }> =
 		{};
@@ -341,14 +406,7 @@ async function main(): Promise<void> {
 		authorization: `Bearer ${token}`,
 		"x-github-api-version": "2022-11-28",
 	};
-	const read: QueueReader = async (path) => {
-		const response = await fetch(`${apiUrl}${path}`, {
-			headers,
-			signal: AbortSignal.timeout(20_000),
-		});
-		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-		return parseJson(await response.text()) ?? null;
-	};
+	const read = githubReader({ apiUrl, headers, fetch });
 	const previous = await readRoutingSlip({
 		apiUrl,
 		repository,

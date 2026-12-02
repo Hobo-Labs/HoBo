@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+	githubReader,
+	JOB_PAGE_SIZE,
 	jobMinutes,
 	ledgerLabels,
 	ledgerMessage,
 	ledgerState,
 	probeLabels,
+	READ_MAX_DELAY_MS,
+	retryDelayMs,
 	scanProviderLedger,
 } from "../ci/provider-ledger.mts";
 import {
@@ -573,5 +577,111 @@ describe("on-demand provider capacity", () => {
 			undefined,
 		);
 		assert.equal(await ladder(undefined), undefined);
+	});
+});
+
+describe("GitHub reads for the provider ledger", () => {
+	const answer = (status: number, body = "{}", headers = {}) =>
+		new Response(status === 204 ? null : body, { status, headers });
+	const reader = (answers: (Response | Error)[]) => {
+		const waits: number[] = [];
+		const asked: string[] = [];
+		const read = githubReader({
+			apiUrl: "https://api.test",
+			headers: {},
+			fetch: (async (url: string) => {
+				asked.push(url);
+				const next = answers.shift();
+				if (next instanceof Error) throw next;
+				return next ?? answer(500);
+			}) as typeof fetch,
+			sleep: async (ms) => {
+				waits.push(ms);
+			},
+			now: () => NOW,
+		});
+		return { read, waits, asked };
+	};
+
+	it("retries 5xx, 429 and network failures with backoff, then answers", async () => {
+		const { read, waits, asked } = reader([
+			answer(502),
+			new TypeError("fetch failed"),
+			answer(429, "{}", { "retry-after": "7" }),
+			answer(503),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 5);
+		assert.deepEqual(waits, [1000, 2000, 7000, 8000]);
+	});
+
+	it("fails once the attempts run out, naming the last failure", async () => {
+		const { read, waits } = reader([]);
+		await assert.rejects(
+			read("/x"),
+			/GitHub answered 500 after 5 attempts on \/x/u,
+		);
+		assert.equal(waits.length, 4);
+	});
+
+	it("does not retry a client error", async () => {
+		const { read, asked } = reader([answer(404)]);
+		await assert.rejects(read("/x"), /^Error: GitHub answered 404$/u);
+		assert.equal(asked.length, 1);
+	});
+
+	it("honors Retry-After within the delay cap", () => {
+		assert.equal(retryDelayMs(1, "3", NOW), 3000);
+		assert.equal(retryDelayMs(3, "1", NOW), 4000);
+		assert.equal(retryDelayMs(1, "600", NOW), READ_MAX_DELAY_MS);
+		assert.equal(
+			retryDelayMs(1, new Date(NOW + 5000).toUTCString(), NOW),
+			5000,
+		);
+		assert.equal(retryDelayMs(1, "soon", NOW), 1000);
+		assert.equal(retryDelayMs(9, undefined, NOW), READ_MAX_DELAY_MS);
+	});
+
+	it("pages a run's jobs in smaller pages", async () => {
+		const asked: string[] = [];
+		const full = Array.from({ length: JOB_PAGE_SIZE }, () =>
+			job(DEPOT, "2026-12-15T11:00:00Z", "2026-12-15T11:01:00Z"),
+		);
+		await scanProviderLedger({
+			read: async (path) => {
+				asked.push(path);
+				if (path.includes("/jobs"))
+					return { jobs: path.endsWith("page=1") ? full : [] };
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? {
+								total_count: 1,
+								workflow_runs: [
+									{
+										id: 5,
+										status: "completed",
+										created_at: "2026-12-15T11:00:00Z",
+									},
+								],
+							}
+						: { total_count: 1, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		const jobPages = asked.filter((path) => path.includes("/jobs"));
+		assert.deepEqual(
+			jobPages.map((path) => /per_page=(\d+)&page=(\d+)/u.exec(path)?.slice(1)),
+			[
+				[String(JOB_PAGE_SIZE), "1"],
+				[String(JOB_PAGE_SIZE), "2"],
+			],
+		);
 	});
 });
