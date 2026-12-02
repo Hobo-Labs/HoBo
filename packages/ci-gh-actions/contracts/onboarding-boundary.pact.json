@@ -97,7 +97,8 @@
           "members": "read"
         },
         "callback_urls": [
-          "https://ci.hobo.test/v1/app-registration/oauth/callback"
+          "https://ci.hobo.test/v1/app-registration/oauth/callback",
+          "https://ci.hobo.test/oauth/callback"
         ]
       },
       "shas": {
