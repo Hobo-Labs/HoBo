@@ -44,7 +44,7 @@ describe("the stateless relay's owner sign-in", () => {
 						token_type: "bearer",
 					});
 				if (url.href === "https://api.github.com/user")
-					return Response.json({ id: 42 });
+					return Response.json({ id: 42, login: "owner" });
 				if (url.pathname === "/app/installations/10")
 					return Response.json({
 						account: { id: 42, login: "owner", type: "User" },

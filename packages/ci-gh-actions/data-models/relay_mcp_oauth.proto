@@ -1,0 +1,49 @@
+syntax = "proto3";
+package hobo.ci.gh_actions.v1;
+
+message RelayMcpOauthProtectedResource {
+  string resource = 1 [json_name = "resource"];
+  repeated string authorization_servers = 2 [json_name = "authorization_servers"];
+  repeated string bearer_methods_supported = 3 [json_name = "bearer_methods_supported"];
+}
+
+message RelayMcpOauthAuthorizationServer {
+  string issuer = 1 [json_name = "issuer"];
+  string authorization_endpoint = 2 [json_name = "authorization_endpoint"];
+  string token_endpoint = 3 [json_name = "token_endpoint"];
+  string registration_endpoint = 4 [json_name = "registration_endpoint"];
+  repeated string response_types_supported = 5 [json_name = "response_types_supported"];
+  repeated string grant_types_supported = 6 [json_name = "grant_types_supported"];
+  repeated string code_challenge_methods_supported = 7 [json_name = "code_challenge_methods_supported"];
+  repeated string token_endpoint_auth_methods_supported = 8 [json_name = "token_endpoint_auth_methods_supported"];
+}
+
+message RelayMcpOauthClientRegistration {
+  repeated string redirect_uris = 1 [json_name = "redirect_uris"];
+  string client_name = 2 [json_name = "client_name"];
+  string token_endpoint_auth_method = 3 [json_name = "token_endpoint_auth_method"];
+  repeated string grant_types = 4 [json_name = "grant_types"];
+  repeated string response_types = 5 [json_name = "response_types"];
+}
+
+message RelayMcpOauthClient {
+  string client_id = 1 [json_name = "client_id"];
+  uint32 client_id_issued_at = 2 [json_name = "client_id_issued_at"];
+  repeated string redirect_uris = 3 [json_name = "redirect_uris"];
+  string client_name = 4 [json_name = "client_name"];
+  string token_endpoint_auth_method = 5 [json_name = "token_endpoint_auth_method"];
+  repeated string grant_types = 6 [json_name = "grant_types"];
+  repeated string response_types = 7 [json_name = "response_types"];
+}
+
+message RelayMcpOauthToken {
+  string access_token = 1 [json_name = "access_token"];
+  string token_type = 2 [json_name = "token_type"];
+  uint32 expires_in = 3 [json_name = "expires_in"];
+  string refresh_token = 4 [json_name = "refresh_token"];
+}
+
+message RelayMcpOauthError {
+  string error = 1 [json_name = "error"];
+  string error_description = 2 [json_name = "error_description"];
+}

@@ -80,6 +80,20 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+## HoBo's relay (`.hobo/hobo.json`)
+
+`.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
+config in `.hobo/ci.json`. It names HoBo's general relay, `relay.origin`, and
+optionally a relay of HoBo CI's own (`relay.ci`) and of HoBo CD's own
+(`relay.cd`); each defaults to the general relay. Every value is a bare https
+origin. The committed general relay is the production origin the HoBo CD
+pipeline deploys the relay to (`RELAY_PLACEMENT.productionOrigin` in
+`packages/ci-vercel/deploy/yard.ts`), and `scripts/test/harness-mcp.test.ts`
+fails when the two differ. `loadHoboRelays` in `src/hobo-config.ts` resolves
+all three; the schema is `data-models/hobo_config.{cue,proto}`. Agent
+harnesses reach the general relay's MCP endpoint, `<relay.origin>/mcp`, as
+`hobo-relay` ([docs/agent-tooling.md](../../docs/agent-tooling.md)).
+
 ## CLI verification and remote deployment safety
 
 ### Budgeted cloud hosting

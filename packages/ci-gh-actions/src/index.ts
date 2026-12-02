@@ -603,10 +603,14 @@ export {
 	type RepositoryVisibility,
 	registerRelayMcpInsightTools,
 } from "./relay-mcp-insights.js";
+export { createRelayMcpOauth, type RelayMcpOauth } from "./relay-mcp-oauth.js";
+export * from "./relay-mcp-oauth-protocol.js";
 export {
 	createRelayOwnerLogin,
 	type RelayOwnerAccount,
+	type RelayOwnerIdentity,
 	type RelayOwnerLogin,
+	type RelayOwnerSignIn,
 } from "./relay-owner-login.js";
 export * from "./relay-owner-login-protocol.js";
 export {
