@@ -1003,6 +1003,7 @@ export function localContext(state: {
 		// Not known on a developer's machine: no pull request number, no
 		// repository variables, no secrets.
 		if (path === "github.event.pull_request.number") return "";
+		if (path === "runner.environment") return "github-hosted";
 		if (path.startsWith("vars.") || path.startsWith("secrets.")) return "";
 		// A local run is what produces an attestation; it never has one.
 		if (path === "needs.route.result") return "success";

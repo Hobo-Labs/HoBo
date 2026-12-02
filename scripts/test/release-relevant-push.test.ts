@@ -204,6 +204,10 @@ describe("as the release workflow runs it", () => {
 			"scripts/ci/sdk-package-list.mts",
 			"scripts/ci/sdk-artifact-manifest.mts",
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
+			"scripts/lib/release-oci-disk-guard.mts",
+			"scripts/test/build-release-oci-image-disk-guard.test.ts",
+			"scripts/lib/runner-job-disk-prune.mts",
+			"scripts/ci/runner-job-disk-prune.mts",
 			"scripts/ci/verify-cli-sdk-artifacts.mts",
 			"scripts/ci/cli-sdk-acceptance-child.mts",
 			"scripts/ci/financial-sdk-acceptance-child.mts",
@@ -224,6 +228,16 @@ describe("as the release workflow runs it", () => {
 		expect(
 			anyPathMatchesReleaseHoboFilters(["docs/unrelated.md"], filters),
 		).toBe(false);
+		const mergeGroupAt = workflow.indexOf("\n  merge_group:");
+		expect(mergeGroupAt).toBeGreaterThan(-1);
+		const mergeGroup = workflow.slice(mergeGroupAt);
+		for (const path of [
+			"scripts/lib/release-oci-disk-guard.mts",
+			"scripts/test/build-release-oci-image-disk-guard.test.ts",
+			"scripts/lib/runner-job-disk-prune.mts",
+			"scripts/ci/runner-job-disk-prune.mts",
+		])
+			expect(mergeGroup, path).toContain(`- "${path}"`);
 	});
 
 	it("asks since the last release, from the green commit", () => {
@@ -297,10 +311,13 @@ describe("as the release workflow runs it", () => {
 
 	it("fetches release tags for the release scope gate without redundant image-base fetches", () => {
 		const gate = job("release-main-train-gate");
-		const checkout = gate.slice(
-			gate.indexOf("uses: actions/checkout@"),
-			gate.indexOf("- uses: $/.github/actions/ci-runner-preflight"),
+		const checkoutAt = gate.indexOf("uses: actions/checkout@");
+		const preflightAt = gate.indexOf(
+			"- uses: $/.github/actions/ci-runner-preflight",
 		);
+		expect(checkoutAt).toBeGreaterThan(-1);
+		expect(preflightAt).toBeGreaterThan(checkoutAt);
+		const checkout = gate.slice(checkoutAt, preflightAt);
 		expect(
 			checkout,
 			"git describe needs the tags a sparse build omits",
