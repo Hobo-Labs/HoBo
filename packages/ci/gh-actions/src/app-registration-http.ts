@@ -13,6 +13,11 @@ type Actor = z.infer<typeof Actor>;
 const User = z.object({
 	id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 });
+const GithubUserIdentity = z.object({
+	id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+	login: z.string().regex(/^[A-Za-z0-9-]{1,100}$/),
+});
+export type GithubUserIdentity = z.infer<typeof GithubUserIdentity>;
 const Installation = z.object({
 	account: z.object({
 		id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -23,6 +28,9 @@ const Installation = z.object({
 const Membership = z.object({
 	role: z.literal("admin"),
 	state: z.literal("active"),
+});
+const MemberAdmin = Membership.extend({
+	user: z.object({ id: z.number().int().positive() }),
 });
 const RequestBody = z
 	.object({ purpose: z.enum(["register", "install"]) })
@@ -68,6 +76,70 @@ export function createGithubInstallationAdminVerifier(options: {
 			return (
 				membership.ok && Membership.safeParse(await membership.json()).success
 			);
+		} catch {
+			return false;
+		}
+	};
+}
+
+export async function fetchGithubUserIdentity(
+	userToken: string,
+	send: typeof fetch = fetch,
+): Promise<GithubUserIdentity | undefined> {
+	try {
+		const response = await send("https://api.github.com/user", {
+			headers: {
+				Authorization: `Bearer ${userToken}`,
+				Accept: "application/vnd.github+json",
+				"X-GitHub-Api-Version": "2026-03-10",
+			},
+			redirect: "error",
+			signal: AbortSignal.timeout(15000),
+		});
+		if (!response.ok) return undefined;
+		const user = GithubUserIdentity.safeParse(await response.json());
+		return user.success ? user.data : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function createGithubInstallationAdminRecheck(options: {
+	github: OnboardingGithubPort;
+	installationToken: (installationId: number) => Promise<string>;
+	fetch?: typeof fetch;
+}) {
+	const send = options.fetch ?? fetch;
+	return async (
+		user: GithubUserIdentity,
+		installationId: number,
+	): Promise<boolean> => {
+		if (!Number.isSafeInteger(installationId) || installationId <= 0)
+			return false;
+		try {
+			const appResult = await options.github.appRequest(
+				`/app/installations/${installationId}`,
+			);
+			if (!appResult.ok) return false;
+			const installation = Installation.parse(await appResult.json());
+			if (installation.account.type === "User")
+				return user.id === installation.account.id;
+			const token = await options.installationToken(installationId);
+			const membership = await send(
+				`https://api.github.com/orgs/${encodeURIComponent(installation.account.login)}/memberships/${encodeURIComponent(user.login)}`,
+				{
+					headers: {
+						Authorization: `Bearer ${token}`,
+						Accept: "application/vnd.github+json",
+						"X-GitHub-Api-Version": "2026-03-10",
+					},
+					redirect: "error",
+					signal: AbortSignal.timeout(15000),
+				},
+			);
+			if (!membership.ok) return false;
+			const admin = MemberAdmin.safeParse(await membership.json());
+			return admin.success && admin.data.user.id === user.id;
 		} catch {
 			return false;
 		}

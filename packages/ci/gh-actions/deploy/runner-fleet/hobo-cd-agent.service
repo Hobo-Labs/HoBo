@@ -10,7 +10,7 @@
 # its SVID exist), so installing it before enrollment is harmless.
 [Unit]
 Description=HoBo CD agent for this runner host (hobo-ci-runner-fleet)
-Documentation=https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci-gh-actions/deploy/runner-fleet/README.md
+Documentation=https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/gh-actions/deploy/runner-fleet/README.md
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=%h/.config/hobo-cd-agent/agent.env

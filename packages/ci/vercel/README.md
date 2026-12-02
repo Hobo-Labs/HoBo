@@ -1012,6 +1012,39 @@ against the composed relay, and `test/stateless-owner-login.test.ts` checks that
 the account credential reaches the account API and expires. A live GitHub
 confirmation is a release check.
 
+### MCP OAuth
+
+An MCP client (Claude Code, Cursor, Codex, VS Code) configured with only
+`https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
+signed in: the relay is its own OAuth authorization server
+([`createRelayMcpOauth`](../gh-actions/README.md#oauth-sign-in), mounted by
+`src/stateless-composition.ts`). A request to `/mcp` without a credential is
+answered 401 with `WWW-Authenticate: Bearer
+resource_metadata="<origin>/.well-known/oauth-protected-resource"`; the client
+reads that document and `/.well-known/oauth-authorization-server`, registers
+itself at `/oauth/register`, and opens `/oauth/authorize` in the browser. The
+owner confirms the client on the relay's consent page and signs in with
+GitHub's web flow (the App's client id and secret, `redirect_uri`
+`<origin>/oauth/callback`); the callback resolves the GitHub user to
+`HOBO_CI_BOOTSTRAP_ACCOUNT_ID` exactly as owner sign-in does and sends the
+client a 60-second code. `/oauth/token` exchanges it (PKCE `S256`) for a
+one-hour access token in the owner sign-in's account-credential format, which
+the account authenticator already accepts, and a 30-day refresh token; each
+refresh rotates it, extends the session and rechecks with the App's
+installation token that the GitHub user still owns an installation of the
+account, so revoked ownership ends the session.
+
+Nothing is stored: the registered client, the authorization request, the
+GitHub `state`, the code and the refresh token are sealed (AES-256-GCM, a key
+derived by HKDF under `hobo-ci-mcp-oauth/v1` from `HOBO_CI_SESSION_KEY`) and
+carry their own expiry, so rotating the session key signs every client out.
+No new configuration entry is needed. The App must list
+`<origin>/oauth/callback` among its callback URLs; the manifest HoBo prefills
+does, and an App created earlier needs it added in its GitHub settings.
+`test/stateless-mcp-oauth.test.ts` runs the flow through the composed relay
+to an accepted `/mcp` request and a refresh. In setup mode these routes answer
+404 like the rest of `/.well-known/*`.
+
 ### Setup mode
 
 While the relay cannot start (its config-service folder is incomplete, or the

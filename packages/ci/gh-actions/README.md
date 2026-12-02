@@ -383,11 +383,13 @@ closed in CUE.
 
 `/mcp` takes the account API's bearer credentials, resolved by the same
 `ControlAuthenticator`. Every request is authenticated, including each request
-of a session.
+of a session. A host that serves the relay's MCP OAuth authorization server
+(below) passes `oauthResourceMetadataUrl`, and the 401 then names it:
+`WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
 
 | Refusal | Answer |
 | --- | --- |
-| No or unknown credential | 401 `{"error":"account authentication required"}` with `WWW-Authenticate: Bearer` |
+| No or unknown credential | 401 `{"error":"account authentication required"}` with `WWW-Authenticate: Bearer` (plus `resource_metadata` where the host serves OAuth) |
 | Credential holds neither `policy:read` nor `operations:write` | 403 `{"error":"account scope required"}` |
 | `Origin` header that is not the relay's public origin | 403 `{"error":"origin not allowed"}` |
 | Body over 1 MiB | 413 `{"error":"request body too large"}` |
@@ -626,10 +628,57 @@ fails if the declared duration and the one the code assumes differ.
 - **What remains.** How long a read takes is not hidden. A read costs what the
   account's own events cost, through its index.
 
+### OAuth sign-in
+
+`createRelayMcpOauth` (`src/relay-mcp-oauth.ts`) is the MCP authorization
+server (MCP Authorization, protocol 2025-06-18): OAuth 2.1 with PKCE, RFC 9728
+protected resource metadata, RFC 8414 authorization server metadata and RFC
+7591 dynamic client registration, so an MCP client configured with only
+`https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
+signed in by refreshing. It keeps no state: every artifact is sealed with
+AES-256-GCM under a key derived by HKDF (info `hobo-ci-mcp-oauth/v1`) from the
+sealing key the host passes, each kind bound as associated data and carrying
+its own expiry.
+
+| Route | What it does |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource/mcp`) | `resource` `<origin>/mcp`, `authorization_servers` `[<origin>]` |
+| `GET /.well-known/oauth-authorization-server` | Issuer `<origin>`; `/oauth/authorize`, `/oauth/token`, `/oauth/register`; `code`, `authorization_code` and `refresh_token`, `S256`, auth method `none` |
+| `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
+| `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
+| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
+| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
+| `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
+
+Codes and refresh tokens cannot be marked used without storage: a code is
+redeemable for its 60 seconds, and a rotated-out refresh token stays valid
+until its own expiry, while losing ownership ends every refresh at the next
+recheck. The documents are `relay_mcp_oauth.proto` with
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
+a fake GitHub through to an MCP request, and
+`contracts/github-org-admin-recheck.pact.json` pins the membership read.
+GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
+among its callback URLs: the manifest HoBo prefills lists it, and an App
+created before it needs the URL added in its GitHub settings.
+
 ### Client configuration
 
-An HTTP MCP server entry, with the account token read from the environment
-(never written into the file):
+On a host that serves OAuth (the Vercel relay), the URL is enough; the client
+registers itself and opens the GitHub sign-in on first use:
+
+```json
+{
+  "mcpServers": {
+    "hobo-ci": {
+      "type": "http",
+      "url": "https://<relay-origin>/mcp"
+    }
+  }
+}
+```
+
+Elsewhere, an HTTP MCP server entry with the account token read from the
+environment (never written into the file):
 
 ```json
 {

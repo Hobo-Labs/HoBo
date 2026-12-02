@@ -7,7 +7,7 @@ export HOBO_CI_WORKER_DRAIN_TIMEOUT_MS="${HOBO_CI_WORKER_DRAIN_TIMEOUT_MS:-72000
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../../.." && pwd)"
-daemon="$repo_root/packages/ci-gh-actions/scripts/isolated-worker-daemon.mts"
+daemon="$repo_root/packages/ci/gh-actions/scripts/isolated-worker-daemon.mts"
 
 if [[ ! -f "$daemon" ]]; then
 	echo "isolated worker daemon entry not found: $daemon" >&2

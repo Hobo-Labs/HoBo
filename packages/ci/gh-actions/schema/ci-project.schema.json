@@ -1791,6 +1791,6 @@
       "pattern": "^[A-Za-z]{1,30}$"
     }
   },
-  "$id": "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project.schema.json",
+  "$id": "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci/gh-actions/schema/ci-project.schema.json",
   "title": "HoBo CI project configuration"
 }

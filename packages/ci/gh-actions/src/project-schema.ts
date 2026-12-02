@@ -368,7 +368,7 @@ export function ciProjectJsonSchema() {
 		$defs: Object.fromEntries(
 			Object.entries(definitions).filter(([name]) => reachable.has(name)),
 		),
-		$id: "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project.schema.json",
+		$id: "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci/gh-actions/schema/ci-project.schema.json",
 		title: "HoBo CI project configuration",
 	};
 }
