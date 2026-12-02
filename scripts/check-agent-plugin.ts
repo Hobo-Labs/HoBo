@@ -1910,18 +1910,74 @@ const MAINLINE_REFS: readonly string[] = [
 	"main",
 ];
 
-function mainlineMergeBaseRevision(
+function resolvedMainlineTips(repoRoot: string): readonly string[] {
+	const tips: string[] = [];
+	const seen = new Set<string>();
+	for (const ref of MAINLINE_REFS) {
+		const tip = gitResolvedCommit(repoRoot, ref);
+		if (tip === undefined || seen.has(tip)) continue;
+		seen.add(tip);
+		tips.push(tip);
+	}
+	return tips;
+}
+
+function isAncestorRevision(
+	repoRoot: string,
+	ancestor: string,
+	descendant: string,
+): boolean {
+	const result = spawnSync(
+		"git",
+		["merge-base", "--is-ancestor", ancestor, descendant],
+		{ cwd: repoRoot },
+	);
+	return result.error === undefined && result.status === 0;
+}
+
+function highestManifestPinAt(
+	repoRoot: string,
+	revisions: readonly string[],
+): string | undefined {
+	let highest: string | undefined;
+	const seen = new Set<string>();
+	for (const revision of revisions) {
+		const resolved = gitResolvedCommit(repoRoot, revision);
+		if (resolved === undefined || seen.has(resolved)) continue;
+		seen.add(resolved);
+		highest = highestSemverPin(
+			highest,
+			pluginManifestVersionAt(repoRoot, resolved),
+		);
+	}
+	return highest;
+}
+
+function exactScopeParentVersion(
 	repoRoot: string,
 	base: string,
+	head: string | undefined,
 ): string | undefined {
-	for (const ref of MAINLINE_REFS) {
-		if (gitResolvedCommit(repoRoot, ref) === undefined) continue;
-		const mergeBase = gitStdout(repoRoot, ["merge-base", base, ref])?.trim();
-		if (mergeBase === undefined || mergeBase.length === 0) continue;
-		const resolved = gitResolvedCommit(repoRoot, mergeBase);
-		if (resolved !== undefined) return resolved;
+	const tips = resolvedMainlineTips(repoRoot);
+	const revisions = [...tips];
+	for (const tip of tips) {
+		const mergeBase = gitStdout(repoRoot, ["merge-base", base, tip])?.trim();
+		if (mergeBase !== undefined && mergeBase.length > 0) {
+			revisions.push(mergeBase);
+		}
 	}
-	return undefined;
+	const baseResolved = gitResolvedCommit(repoRoot, base);
+	const includeBase =
+		tips.length === 0 ||
+		head !== undefined ||
+		(baseResolved !== undefined &&
+			tips.some(
+				(tip) =>
+					tip === baseResolved ||
+					isAncestorRevision(repoRoot, baseResolved, tip),
+			));
+	if (includeBase && baseResolved !== undefined) revisions.push(baseResolved);
+	return highestManifestPinAt(repoRoot, revisions);
 }
 
 function pluginManifestVersionAt(
@@ -1982,12 +2038,11 @@ export function pluginVersionScope(repoRoot: string): PluginVersionScope {
 		if (baseVersion === undefined) return EXACT_PLUGIN_VERSION_SCOPE;
 		return { kind: "landing", parentVersion: baseVersion };
 	}
-	const mainlineRevision = mainlineMergeBaseRevision(repoRoot, comparison.base);
-	const mainlineVersion =
-		mainlineRevision === undefined || mainlineRevision === comparison.base
-			? undefined
-			: pluginManifestVersionAt(repoRoot, mainlineRevision);
-	const parentVersion = highestSemverPin(baseVersion, mainlineVersion);
+	const parentVersion = exactScopeParentVersion(
+		repoRoot,
+		comparison.base,
+		comparison.head,
+	);
 	return parentVersion === undefined
 		? EXACT_PLUGIN_VERSION_SCOPE
 		: { kind: "exact", parentVersion };

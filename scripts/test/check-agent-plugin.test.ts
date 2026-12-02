@@ -2590,6 +2590,123 @@ describe("release-train pin scope", () => {
 		});
 	});
 
+	it("floors a local exact scope at the mainline tip, not the branch pin", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main pin");
+		git(root, "branch", "-M", "main");
+		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "feature already one past main");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		stubCiOff();
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+		expect(
+			releaseTrainPinOutcome(
+				"0.0.0-alpha.616",
+				"0.0.0-alpha.610",
+				pluginVersionScope(root),
+			).issues,
+		).toEqual([]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.616", "0.0.0-alpha.610", {
+				kind: "landing",
+				parentVersion: "0.0.0-alpha.615",
+			}).issues,
+		).toEqual([]);
+	});
+
+	it("floors a local exact scope at a mainline tip that moved after the fork", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main pin");
+		git(root, "branch", "-M", "main");
+		const fork = git(root, "rev-parse", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "feature pin");
+		git(root, "checkout", "-q", "main");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.620" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main moved ahead");
+		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+		git(root, "checkout", "-q", "feature");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		stubCiOff();
+		expect(git(root, "merge-base", "HEAD", "origin/main")).toBe(fork);
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.620",
+		});
+		expect(
+			releaseTrainPinOutcome(
+				"0.0.0-alpha.621",
+				"0.0.0-alpha.610",
+				pluginVersionScope(root),
+			).issues,
+		).toEqual([]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.621", "0.0.0-alpha.610", {
+				kind: "landing",
+				parentVersion: "0.0.0-alpha.620",
+			}).issues,
+		).toEqual([]);
+	});
+
 	it("measures a squashed landing commit against its parent's pin", async () => {
 		const { repoRoot: root } = await scratchMergeRepo({
 			...pinnedManifestFiles("0.0.0-alpha.9"),
