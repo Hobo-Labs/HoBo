@@ -318,7 +318,7 @@ export function guardReleaseOciDisk(
 ): void {
 	ensureReleaseOciDiskHeadroom(
 		process.env,
-		process.cwd(),
+		root,
 		{
 			sample: sampleAvailBytes,
 			docker: runDocker,

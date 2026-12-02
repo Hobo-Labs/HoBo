@@ -103,11 +103,16 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `runner` is not available in `jobs.<id>.env`.
   Hosted runners and laptops get a
   warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
-  threshold. A shortfall reclaims only dangling images. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
+  threshold. A shortfall reclaims dangling images. If the Docker data root is still
+  short, the guard removes stale `hobo-ci-deps` and `hobo-ci-worker` tags. It skips that
+  stage when only the workspace filesystem is short. The toolchain stage keeps required refs,
+  the current content key, and `:local` / `:latest` on those repositories, plus the image
+  ids those floating tags reference. Removal is `docker image rm --no-prune` without
+  `-f`, then it samples again before refusing. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
   run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted
   store (including a sibling matrix leg's kept candidate). Required refs are re-inspected; a
-  missing tag fails the step even if space recovered. Either path still short after that prune
-  fails the step. A path that was short before the prune and cannot be re-sampled after it
+  missing tag fails the step even if space recovered. Either path still short after the
+  prune that applied fails the step. A path that was short before the prune and cannot be re-sampled after it
   also fails the step. An invalid headroom fails that step; preflight still warns and
   skips. A missing Docker socket on a self-hosted runner warns and continues. `--cleanup-only` does not check headroom.
 - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.

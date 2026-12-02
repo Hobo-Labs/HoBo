@@ -218,6 +218,31 @@ function refMatchesListed(
 	return bare === named || bare.endsWith(`/${named}`);
 }
 
+function listedImageRef(image: ListedImage): string {
+	return `${image.repository}:${image.tag}`;
+}
+
+function exactListedRef(ref: string, image: ListedImage): boolean {
+	if (image.tag === "<none>") return false;
+	return refWithoutDigest(ref) === listedImageRef(image);
+}
+
+function suffixListedRef(ref: string, image: ListedImage): boolean {
+	if (image.tag === "<none>") return false;
+	const bare = refWithoutDigest(ref);
+	const named = listedImageRef(image);
+	return bare !== named && bare.endsWith(`/${named}`);
+}
+
+function listedRowsMatchingRef(
+	ref: string,
+	images: readonly ListedImage[],
+): ListedImage[] {
+	const exact = images.filter((image) => exactListedRef(ref, image));
+	if (exact.length > 0) return exact;
+	return images.filter((image) => suffixListedRef(ref, image));
+}
+
 function depsTagMatchesWorkerKey(tag: string, key: string): boolean {
 	return tag === key || tag.startsWith(`${key}-`);
 }
@@ -301,12 +326,40 @@ function seedProtectedIds(
 	const ids: string[] = [];
 	const refs = workerRef === "" ? required : [workerRef, ...required];
 	for (const ref of refs) {
-		const listed = images.find((image) =>
-			refMatchesListed(ref, image.repository, image.tag),
-		);
-		addImageId(ids, listed?.id ?? lookupImageId(io, ref));
+		const matches = listedRowsMatchingRef(ref, images);
+		for (const match of matches) addImageId(ids, match.id);
+		if (matches.length !== 1) addImageId(ids, lookupImageId(io, ref));
 	}
 	return ids;
+}
+
+function addContentKeyFromTaggedWorkerRef(
+	keys: string[],
+	workerRef: string,
+): void {
+	if (workerRef === "") return;
+	addContentKey(keys, contentKeyFromImageRef(workerRef));
+}
+
+function addContentKeysFromProtectedWorkerTags(
+	keys: string[],
+	images: readonly ListedImage[],
+	protectedIds: readonly string[],
+): void {
+	for (const image of images) {
+		if (repoBasename(image.repository) !== "hobo-ci-worker") continue;
+		if (!CONTENT_KEY.test(image.tag)) continue;
+		if (!idIsProtected(image.id, protectedIds)) continue;
+		addContentKey(keys, image.tag);
+	}
+}
+
+function addCheckoutWorkerContentKeyWhenNoneResolved(
+	keys: string[],
+	cwd: string,
+): void {
+	if (keys.length > 0) return;
+	addContentKey(keys, checkoutWorkerKey(cwd));
 }
 
 function toolchainContentKeys(
@@ -317,17 +370,9 @@ function toolchainContentKeys(
 ): string[] {
 	const keys: string[] = [];
 	const workerRef = env.HOBO_CI_WORKER_IMAGE_REF?.trim() ?? "";
-	// A digest ref (ghcr.io/<repo>/hobo-ci-worker@sha256:<64 hex>) has no
-	// content key. The key is the v<12 hex> tag on that image, else this
-	// checkout's worker version when the build step did not receive the ref.
-	if (workerRef !== "") addContentKey(keys, contentKeyFromImageRef(workerRef));
-	for (const image of images) {
-		if (repoBasename(image.repository) !== "hobo-ci-worker") continue;
-		if (!CONTENT_KEY.test(image.tag)) continue;
-		if (!idIsProtected(image.id, protectedIds)) continue;
-		addContentKey(keys, image.tag);
-	}
-	if (keys.length === 0) addContentKey(keys, checkoutWorkerKey(cwd));
+	addContentKeyFromTaggedWorkerRef(keys, workerRef);
+	addContentKeysFromProtectedWorkerTags(keys, images, protectedIds);
+	addCheckoutWorkerContentKeyWhenNoneResolved(keys, cwd);
 	return keys;
 }
 
@@ -356,6 +401,7 @@ function toolchainImageKept(
 	workerRef: string,
 	protectedIds: readonly string[],
 ): boolean {
+	if (image.tag !== "<none>" && FLOATING_TAGS.has(image.tag)) return true;
 	if (idIsProtected(image.id, protectedIds)) return true;
 	if (image.tag === "<none>") return false;
 	if (
@@ -369,7 +415,6 @@ function toolchainImageKept(
 	) {
 		return true;
 	}
-	if (FLOATING_TAGS.has(image.tag)) return false;
 	const base = repoBasename(image.repository);
 	return keys.some((key) =>
 		base === "hobo-ci-deps"
@@ -382,6 +427,13 @@ function isSafeRmTarget(target: string): boolean {
 	return target !== "" && !target.startsWith("-") && !/\s/u.test(target);
 }
 
+const IMAGE_ID_RM_TARGET = /^(sha256:)?[0-9a-f]{12,64}$/u;
+
+function danglingImageRmTarget(id: string): string | undefined {
+	const target = id.trim();
+	return IMAGE_ID_RM_TARGET.test(target) ? target : undefined;
+}
+
 function idTaggedInOtherRepository(
 	id: string,
 	images: readonly ListedImage[],
@@ -392,6 +444,103 @@ function idTaggedInOtherRepository(
 			!isToolchainRepository(image.repository) &&
 			imageIdsMatch(image.id, id),
 	);
+}
+
+function protectFloatingToolchainImageIds(
+	images: readonly ListedImage[],
+	ids: string[],
+): void {
+	for (const image of images) {
+		if (!isToolchainRepository(image.repository)) continue;
+		if (!FLOATING_TAGS.has(image.tag)) continue;
+		addImageId(ids, image.id);
+	}
+}
+
+function removeStaleToolchainImage(
+	io: ReleaseOciDiskGuardIo,
+	target: string,
+	removed: string[],
+	seen: Set<string>,
+): void {
+	if (!isSafeRmTarget(target)) {
+		io.warn("release-oci-disk-guard: skipped unsafe toolchain image ref");
+		return;
+	}
+	if (seen.has(target)) return;
+	seen.add(target);
+	const result = io.docker(["image", "rm", "--no-prune", target]);
+	if (!commandOk(result)) {
+		io.warn(
+			`release-oci-disk-guard: stale toolchain image rm failed ref=${target}: ${commandDetail(result)}`,
+		);
+		return;
+	}
+	removed.push(target);
+}
+
+function removeStaleTaggedToolchainImages(
+	io: ReleaseOciDiskGuardIo,
+	images: readonly ListedImage[],
+	keys: readonly string[],
+	required: readonly string[],
+	workerRef: string,
+	protectedIds: string[],
+	removed: string[],
+	seen: Set<string>,
+): { readonly dangling: ListedImage[]; kept: number } {
+	const dangling: ListedImage[] = [];
+	let kept = 0;
+	for (const image of images) {
+		if (!isToolchainRepository(image.repository)) continue;
+		const keptRow =
+			toolchainImageKept(image, keys, required, workerRef, protectedIds) ||
+			(image.tag === "<none>" && idTaggedInOtherRepository(image.id, images));
+		if (image.tag === "<none>") {
+			if (keptRow) kept += 1;
+			else dangling.push(image);
+			continue;
+		}
+		if (keptRow) {
+			addImageId(protectedIds, image.id);
+			kept += 1;
+			continue;
+		}
+		removeStaleToolchainImage(
+			io,
+			`${image.repository}:${image.tag}`,
+			removed,
+			seen,
+		);
+	}
+	return { dangling, kept };
+}
+
+function removeDanglingToolchainImagesById(
+	io: ReleaseOciDiskGuardIo,
+	images: readonly ListedImage[],
+	dangling: readonly ListedImage[],
+	protectedIds: readonly string[],
+	removed: string[],
+	seen: Set<string>,
+): number {
+	let kept = 0;
+	for (const image of dangling) {
+		if (
+			idIsProtected(image.id, protectedIds) ||
+			idTaggedInOtherRepository(image.id, images)
+		) {
+			kept += 1;
+			continue;
+		}
+		const target = danglingImageRmTarget(image.id);
+		if (target === undefined) {
+			io.warn("release-oci-disk-guard: skipped unsafe toolchain image ref");
+			continue;
+		}
+		removeStaleToolchainImage(io, target, removed, seen);
+	}
+	return kept;
 }
 
 function pruneStaleCiToolchainImages(
@@ -412,35 +561,29 @@ function pruneStaleCiToolchainImages(
 		return;
 	}
 	protectKeyImageIds(images, keys, protectedIds);
+	protectFloatingToolchainImageIds(images, protectedIds);
 	const removed: string[] = [];
 	const seen = new Set<string>();
-	let kept = 0;
-	for (const image of images) {
-		if (!isToolchainRepository(image.repository)) continue;
-		if (
-			toolchainImageKept(image, keys, required, workerRef, protectedIds) ||
-			(image.tag === "<none>" && idTaggedInOtherRepository(image.id, images))
-		) {
-			kept += 1;
-			continue;
-		}
-		const target =
-			image.tag === "<none>" ? image.id : `${image.repository}:${image.tag}`;
-		if (!isSafeRmTarget(target)) {
-			io.warn("release-oci-disk-guard: skipped unsafe toolchain image ref");
-			continue;
-		}
-		if (seen.has(target)) continue;
-		seen.add(target);
-		const result = io.docker(["image", "rm", target]);
-		if (!commandOk(result)) {
-			io.warn(
-				`release-oci-disk-guard: stale toolchain image rm failed ref=${target}: ${commandDetail(result)}`,
-			);
-			continue;
-		}
-		removed.push(target);
-	}
+	const tagged = removeStaleTaggedToolchainImages(
+		io,
+		images,
+		keys,
+		required,
+		workerRef,
+		protectedIds,
+		removed,
+		seen,
+	);
+	const kept =
+		tagged.kept +
+		removeDanglingToolchainImagesById(
+			io,
+			images,
+			tagged.dangling,
+			protectedIds,
+			removed,
+			seen,
+		);
 	io.log(
 		`release-oci-disk-guard: stale toolchain prune removed=${removed.length} kept=${kept} refs=${removed.join(" ")}`,
 	);
@@ -473,7 +616,18 @@ function requireImages(
 	}
 }
 
-function refusalError(low: readonly DiskSample[], need: number): Error {
+function refusalPruneDetail(prunedToolchain: boolean): string {
+	if (prunedToolchain) {
+		return "dangling images, then stale hobo-ci-deps and hobo-ci-worker tags; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive";
+	}
+	return "dangling images; stale hobo-ci-deps and hobo-ci-worker tags were left in place because the docker data root was not short; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive";
+}
+
+function refusalError(
+	low: readonly DiskSample[],
+	need: number,
+	prunedToolchain: boolean,
+): Error {
 	const details = low
 		.map((sample) => {
 			const avail = sample.availableBytes ?? 0;
@@ -481,8 +635,12 @@ function refusalError(low: readonly DiskSample[], need: number): Error {
 		})
 		.join("; ");
 	return new Error(
-		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (dangling images, then stale hobo-ci-deps and hobo-ci-worker tags; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
+		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (${refusalPruneDetail(prunedToolchain)}). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
 	);
+}
+
+function lowSamplesIncludeDockerRoot(samples: readonly DiskSample[]): boolean {
+	return samples.some((sample) => sample.label === "dockerRoot");
 }
 
 export type ReleaseOciDiskGuardOptions = Readonly<{
@@ -529,7 +687,7 @@ export function ensureReleaseOciDiskHeadroom(
 		return;
 	}
 	io.log(
-		`release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images, then stale hobo-ci-deps and hobo-ci-worker images if headroom stays low (builder cache and unused volumes left intact so candidate tags and other jobs' volumes on the shared daemon can survive)`,
+		`release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images, then stale hobo-ci-deps and hobo-ci-worker images if the docker data root stays short (builder cache and unused volumes left intact so candidate tags and other jobs' volumes on the shared daemon can survive)`,
 	);
 	safePrune(io);
 	requireImages(io, refs, "after the disk-headroom prune");
@@ -544,6 +702,12 @@ export function ensureReleaseOciDiskHeadroom(
 	if (lowAfter.length === 0) {
 		io.log("release-oci-disk-guard: headroom recovered");
 		return;
+	}
+	if (!lowSamplesIncludeDockerRoot(lowAfter)) {
+		io.log(
+			"release-oci-disk-guard: docker data root has headroom; leaving stale hobo-ci-deps and hobo-ci-worker tags in place",
+		);
+		throw refusalError(lowAfter, headroomBytes, false);
 	}
 	pruneStaleCiToolchainImages(io, env, cwd, refs);
 	const afterToolchainDocker = takeSample(io, "dockerRoot", dockerRootPath);
@@ -564,5 +728,5 @@ export function ensureReleaseOciDiskHeadroom(
 		io.log("release-oci-disk-guard: headroom recovered");
 		return;
 	}
-	throw refusalError(stillLow, headroomBytes);
+	throw refusalError(stillLow, headroomBytes, true);
 }

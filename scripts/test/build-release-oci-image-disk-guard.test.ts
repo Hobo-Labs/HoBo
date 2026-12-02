@@ -184,7 +184,7 @@ function catalogDocker(
 			return ok(`${found.id}\n`);
 		}
 		if (args[0] === "image" && args[1] === "rm") {
-			const target = args[2] ?? "";
+			const target = args.slice(2).find((arg) => !arg.startsWith("-")) ?? "";
 			if (args.includes("-f") || args.includes("--force")) {
 				return { status: 1, stdout: "", stderr: "force flag refused" };
 			}
@@ -589,7 +589,7 @@ describe("release OCI disk guard", () => {
 		expect(images.get(staleWorker)).toBe("old-worker");
 		expect(images.get(TOOLCHAIN)).toBe("toolchain");
 		expect(result.logs.join("\n")).toMatch(
-			/pruning dangling images, then stale hobo-ci-deps and hobo-ci-worker images if headroom stays low/u,
+			/pruning dangling images, then stale hobo-ci-deps and hobo-ci-worker images if the docker data root stays short/u,
 		);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 	});
@@ -599,17 +599,31 @@ describe("release OCI disk guard", () => {
 		const staleKey = "v083fbd5393f3";
 		const currentId = `sha256:${"ab".repeat(32)}`;
 		const depsCurrentId = `sha256:${"bb".repeat(32)}`;
-		const staleId = `sha256:${"cd".repeat(32)}`;
+		const staleDepsId = `sha256:${"cd".repeat(32)}`;
+		const staleWorkerId = `sha256:${"da".repeat(32)}`;
+		const floatingLatestId = `sha256:${"ee".repeat(32)}`;
 		const requiredId = `sha256:${"ef".repeat(32)}`;
 		const danglingId = `sha256:${"11".repeat(32)}`;
+		const shortDanglingId = "abcdef123456";
+		const invalidDanglingId = "sha256:stale-worker";
 		const sharedWithCli = `sha256:${"55".repeat(32)}`;
 		const digestRef = `ghcr.io/hobo-labs/hobo/hobo-ci-worker@sha256:${"99".repeat(32)}`;
 		const requiredRef = `ghcr.io/hobo-labs/hobo/hobo-ci-worker:pr-9-${staleKey}`;
 		const images: CatalogImage[] = [
 			{
+				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-worker",
+				tag: "<none>",
+				id: danglingId,
+			},
+			{ repository: "hobo-ci-worker", tag: "<none>", id: shortDanglingId },
+			{ repository: "hobo-ci-worker", tag: "<none>", id: invalidDanglingId },
+			{ repository: "hobo-ci-worker", tag: "<none>", id: currentId },
+			{ repository: "hobo-ci-worker", tag: "<none>", id: floatingLatestId },
+			{ repository: "hobo-ci-worker", tag: "<none>", id: sharedWithCli },
+			{
 				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-deps",
 				tag: `${staleKey}-aaaaaaaaaaaaaaaa`,
-				id: staleId,
+				id: staleDepsId,
 			},
 			{
 				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-deps",
@@ -617,22 +631,16 @@ describe("release OCI disk guard", () => {
 				id: depsCurrentId,
 			},
 			{ repository: "hobo-ci-deps", tag: "local", id: depsCurrentId },
-			{ repository: "hobo-ci-deps", tag: "latest", id: staleId },
-			{ repository: "hobo-ci-worker", tag: staleKey, id: staleId },
+			{ repository: "hobo-ci-deps", tag: "latest", id: floatingLatestId },
+			{ repository: "hobo-ci-deps", tag: "ancient", id: floatingLatestId },
+			{ repository: "hobo-ci-worker", tag: staleKey, id: staleWorkerId },
 			{
 				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-worker",
 				tag: currentKey,
 				id: currentId,
 			},
 			{ repository: "hobo-ci-worker", tag: "local", id: currentId },
-			{ repository: "hobo-ci-worker", tag: "latest", id: staleId },
-			{
-				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-worker",
-				tag: "<none>",
-				id: danglingId,
-			},
-			{ repository: "hobo-ci-worker", tag: "<none>", id: currentId },
-			{ repository: "hobo-ci-worker", tag: "<none>", id: sharedWithCli },
+			{ repository: "hobo-ci-worker", tag: "latest", id: floatingLatestId },
 			{
 				repository: "hobo-ci-deps-fetch",
 				tag: "old",
@@ -665,18 +673,25 @@ describe("release OCI disk guard", () => {
 				command.startsWith("image rm"),
 			),
 		).toEqual([
-			`image rm ghcr.io/hobo-labs/hobo/hobo-ci-deps:${staleKey}-aaaaaaaaaaaaaaaa`,
-			"image rm hobo-ci-deps:latest",
-			`image rm hobo-ci-worker:${staleKey}`,
-			"image rm hobo-ci-worker:latest",
-			`image rm ${danglingId}`,
+			`image rm --no-prune ghcr.io/hobo-labs/hobo/hobo-ci-deps:${staleKey}-aaaaaaaaaaaaaaaa`,
+			`image rm --no-prune hobo-ci-worker:${staleKey}`,
+			`image rm --no-prune ${danglingId}`,
+			`image rm --no-prune ${shortDanglingId}`,
 		]);
 		expect(commands(result.docker)).toContain(TOOLCHAIN_LS);
 		expect(commands(result.docker).join("\n")).not.toMatch(
 			/builder prune|volume prune|--all| -a |image rm -f|image rm --force/u,
 		);
+		expect(commands(result.docker).join("\n")).not.toContain(invalidDanglingId);
+		expect(result.warnings.join("\n")).toMatch(
+			/skipped unsafe toolchain image ref/u,
+		);
 		for (const args of result.docker.filter((command) => command[1] === "rm")) {
-			expect(args).toEqual(["image", "rm", args[2]]);
+			expect(args[0]).toBe("image");
+			expect(args[1]).toBe("rm");
+			expect(args[2]).toBe("--no-prune");
+			expect(args).toHaveLength(4);
+			expect(args.includes("-f") || args.includes("--force")).toBe(false);
 		}
 		expect(
 			hasTag(
@@ -686,6 +701,9 @@ describe("release OCI disk guard", () => {
 			),
 		).toBe(true);
 		expect(hasTag(images, "hobo-ci-deps", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "latest")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "ancient")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "latest")).toBe(true);
 		expect(
 			hasTag(images, "ghcr.io/hobo-labs/hobo/hobo-ci-worker", currentKey),
 		).toBe(true);
@@ -703,9 +721,14 @@ describe("release OCI disk guard", () => {
 		expect(hasTag(images, "hobo-cli", "candidate")).toBe(true);
 		expect(hasTag(images, "other-job", "prepared")).toBe(true);
 		expect(commands(result.docker).join("\n")).not.toContain(
-			`image rm ${sharedWithCli}`,
+			`image rm --no-prune ${sharedWithCli}`,
 		);
-		expect(hasTag(images, "hobo-ci-deps", "latest")).toBe(false);
+		expect(commands(result.docker).join("\n")).not.toContain(
+			`image rm --no-prune ${floatingLatestId}`,
+		);
+		expect(commands(result.docker).join("\n")).not.toMatch(
+			/image rm --no-prune \S+:(?:local|latest)\b/u,
+		);
 		expect(hasTag(images, "hobo-ci-worker", staleKey)).toBe(false);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 		expect(result.logs.join("\n") + result.warnings.join("\n")).not.toContain(
@@ -757,7 +780,9 @@ describe("release OCI disk guard", () => {
 			hasTag(images, "hobo-ci-deps", "v083fbd5393f3-aaaaaaaaaaaaaaaa"),
 		).toBe(false);
 		expect(hasTag(images, "hobo-cli", "candidate")).toBe(true);
-		expect(commands(result.docker)).toContain(`image rm ${staleDeps}`);
+		expect(commands(result.docker)).toContain(
+			`image rm --no-prune ${staleDeps}`,
+		);
 		expect(result.logs.join("\n")).not.toMatch(/headroom recovered/u);
 		expect(
 			`${result.logs.join("\n")}\n${result.warnings.join("\n")}`,
@@ -836,11 +861,14 @@ describe("release OCI disk guard", () => {
 		const currentId = `sha256:${"ab".repeat(32)}`;
 		const depsCurrentId = `sha256:${"bb".repeat(32)}`;
 		const staleId = `sha256:${"cd".repeat(32)}`;
+		const floatingLatestId = `sha256:${"ee".repeat(32)}`;
 		const images: CatalogImage[] = [
 			{ repository: "hobo-ci-worker", tag: currentKey, id: currentId },
 			{ repository: "hobo-ci-worker", tag: "local", id: currentId },
 			{ repository: "hobo-ci-worker", tag: staleKey, id: staleId },
-			{ repository: "hobo-ci-worker", tag: "latest", id: staleId },
+			{ repository: "hobo-ci-worker", tag: "latest", id: floatingLatestId },
+			{ repository: "hobo-ci-deps", tag: "local", id: depsCurrentId },
+			{ repository: "hobo-ci-deps", tag: "latest", id: floatingLatestId },
 			{
 				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-deps",
 				tag: `${currentKey}-bbbbbbbbbbbbbbbb`,
@@ -863,6 +891,9 @@ describe("release OCI disk guard", () => {
 		);
 		expect(hasTag(images, "hobo-ci-worker", currentKey)).toBe(true);
 		expect(hasTag(images, "hobo-ci-worker", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "latest")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "latest")).toBe(true);
 		expect(
 			hasTag(
 				images,
@@ -871,13 +902,258 @@ describe("release OCI disk guard", () => {
 			),
 		).toBe(true);
 		expect(hasTag(images, "hobo-ci-worker", staleKey)).toBe(false);
-		expect(hasTag(images, "hobo-ci-worker", "latest")).toBe(false);
 		expect(hasTag(images, "hobo-ci-deps", `${staleKey}-aaaaaaaaaaaaaaaa`)).toBe(
 			false,
+		);
+		expect(commands(result.docker).join("\n")).not.toMatch(
+			/image rm --no-prune \S+:(?:local|latest)\b/u,
 		);
 		expect(hasTag(images, "hobo-cli", "candidate")).toBe(true);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 		expect(result.logs.join("\n")).not.toMatch(/HOBO_CI_WORKER_IMAGE_REF/u);
+	});
+
+	it("skips stale toolchain prune when only the workspace filesystem is short", () => {
+		const staleKey = "v083fbd5393f3";
+		const staleId = `sha256:${"cd".repeat(32)}`;
+		const localId = `sha256:${"ee".repeat(32)}`;
+		const images: CatalogImage[] = [
+			{
+				repository: "hobo-ci-deps",
+				tag: `${staleKey}-aaaaaaaaaaaaaaaa`,
+				id: staleId,
+			},
+			{ repository: "hobo-ci-worker", tag: staleKey, id: staleId },
+			{ repository: "hobo-ci-deps", tag: "local", id: localId },
+			{ repository: "hobo-ci-worker", tag: "latest", id: localId },
+		];
+		const result = invoke(
+			(path) => (path === WORKSPACE ? 4 * GIB : 20 * GIB),
+			{
+				CI: "1",
+				HOBO_CI_WORKER_IMAGE_REF:
+					"ghcr.io/acme/app/hobo-ci-worker:v111111111111",
+			},
+			catalogDocker(images),
+			true,
+			[],
+			"/work",
+			false,
+		);
+		expect(result.thrown).toBeInstanceOf(Error);
+		const message = result.thrown instanceof Error ? result.thrown.message : "";
+		expect(message).toMatch(/workspace=\/job/u);
+		expect(message).not.toMatch(/dockerRoot=\/var\/lib\/docker/u);
+		expect(message).toMatch(
+			/left in place because the docker data root was not short/u,
+		);
+		expect(commands(result.docker)).not.toContain(TOOLCHAIN_LS);
+		expect(commands(result.docker).join("\n")).not.toMatch(/image rm/u);
+		expect(hasTag(images, "hobo-ci-deps", `${staleKey}-aaaaaaaaaaaaaaaa`)).toBe(
+			true,
+		);
+		expect(hasTag(images, "hobo-ci-worker", staleKey)).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "latest")).toBe(true);
+		expect(result.logs.join("\n")).toMatch(
+			/docker data root has headroom; leaving stale hobo-ci-deps and hobo-ci-worker tags in place/u,
+		);
+	});
+
+	it("removes stale toolchain images when only the docker data root stays short", () => {
+		const currentKey = "v111111111111";
+		const staleKey = "v083fbd5393f3";
+		const danglingId = `sha256:${"11".repeat(32)}`;
+		const localId = `sha256:${"ee".repeat(32)}`;
+		const images: CatalogImage[] = [
+			{ repository: "hobo-ci-worker", tag: "<none>", id: danglingId },
+			{
+				repository: "hobo-ci-deps",
+				tag: `${staleKey}-aaaaaaaaaaaaaaaa`,
+				id: `sha256:${"cd".repeat(32)}`,
+			},
+			{
+				repository: "hobo-ci-worker",
+				tag: staleKey,
+				id: `sha256:${"da".repeat(32)}`,
+			},
+			{ repository: "hobo-ci-deps", tag: "local", id: localId },
+			{ repository: "hobo-ci-worker", tag: "latest", id: localId },
+			{
+				repository: "hobo-ci-worker",
+				tag: currentKey,
+				id: `sha256:${"ab".repeat(32)}`,
+			},
+		];
+		let dockerSamples = 0;
+		const result = invoke(
+			(path) => {
+				if (path !== DOCKER_ROOT) return 20 * GIB;
+				dockerSamples += 1;
+				return dockerSamples >= 3 ? 20 * GIB : 4 * GIB;
+			},
+			{
+				CI: "1",
+				HOBO_CI_WORKER_IMAGE_REF: `ghcr.io/acme/app/hobo-ci-worker:${currentKey}`,
+			},
+			catalogDocker(images),
+		);
+		expect(
+			commands(result.docker).filter((command) =>
+				command.startsWith("image rm"),
+			),
+		).toEqual([
+			`image rm --no-prune hobo-ci-deps:${staleKey}-aaaaaaaaaaaaaaaa`,
+			`image rm --no-prune hobo-ci-worker:${staleKey}`,
+			`image rm --no-prune ${danglingId}`,
+		]);
+		expect(commands(result.docker)).toContain(TOOLCHAIN_LS);
+		expect(hasTag(images, "hobo-ci-deps", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "latest")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", currentKey)).toBe(true);
+		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
+		expect(result.logs.join("\n")).not.toMatch(
+			/leaving stale hobo-ci-deps and hobo-ci-worker tags in place/u,
+		);
+		expect(result.thrown).toBeUndefined();
+	});
+
+	it("prefers an exact ref over an earlier suffix match when protecting the content key", () => {
+		const currentKey = "v111111111111";
+		const staleKey = "v083fbd5393f3";
+		const exactId = `sha256:${"a1".repeat(32)}`;
+		const suffixId = `sha256:${"b2".repeat(32)}`;
+		const depsCurrentId = `sha256:${"d4".repeat(32)}`;
+		const staleDepsId = `sha256:${"c3".repeat(32)}`;
+		const localId = `sha256:${"e5".repeat(32)}`;
+		const workerRef = "ghcr.io/hobo-labs/hobo/hobo-ci-worker:pinned";
+		const images: CatalogImage[] = [
+			{ repository: "hobo-ci-worker", tag: staleKey, id: suffixId },
+			{ repository: "hobo-ci-worker", tag: "pinned", id: suffixId },
+			{
+				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-worker",
+				tag: "pinned",
+				id: exactId,
+			},
+			{
+				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-worker",
+				tag: currentKey,
+				id: exactId,
+			},
+			{
+				repository: "ghcr.io/hobo-labs/hobo/hobo-ci-deps",
+				tag: `${currentKey}-bbbbbbbbbbbbbbbb`,
+				id: depsCurrentId,
+			},
+			{
+				repository: "hobo-ci-deps",
+				tag: `${staleKey}-aaaaaaaaaaaaaaaa`,
+				id: staleDepsId,
+			},
+			{ repository: "hobo-ci-worker", tag: "local", id: localId },
+			{ repository: "hobo-ci-worker", tag: "latest", id: localId },
+			{ repository: "hobo-ci-deps", tag: "local", id: localId },
+			{ repository: "hobo-ci-deps", tag: "latest", id: localId },
+		];
+		const result = invoke(
+			lowUntilThirdSample(),
+			{ CI: "1", HOBO_CI_WORKER_IMAGE_REF: workerRef },
+			catalogDocker(images),
+		);
+		expect(commands(result.docker).join("\n")).not.toContain(
+			`image inspect --format {{.Id}} ${workerRef}`,
+		);
+		expect(
+			hasTag(images, "ghcr.io/hobo-labs/hobo/hobo-ci-worker", currentKey),
+		).toBe(true);
+		expect(
+			hasTag(
+				images,
+				"ghcr.io/hobo-labs/hobo/hobo-ci-deps",
+				`${currentKey}-bbbbbbbbbbbbbbbb`,
+			),
+		).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", staleKey)).toBe(false);
+		expect(hasTag(images, "hobo-ci-deps", `${staleKey}-aaaaaaaaaaaaaaaa`)).toBe(
+			false,
+		);
+		expect(hasTag(images, "hobo-ci-worker", "pinned")).toBe(true);
+		expect(
+			hasTag(images, "ghcr.io/hobo-labs/hobo/hobo-ci-worker", "pinned"),
+		).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "latest")).toBe(true);
+		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
+	});
+
+	it("protects every ambiguous listed id and the inspected id", () => {
+		const currentKey = "v111111111111";
+		const otherKey = "v083fbd5393f3";
+		const unrelatedKey = "v222222222222";
+		const idA = `sha256:${"a1".repeat(32)}`;
+		const idB = `sha256:${"b2".repeat(32)}`;
+		const idC = `sha256:${"c3".repeat(32)}`;
+		const localId = `sha256:${"e5".repeat(32)}`;
+		const workerRef = "ghcr.io/org/team/hobo-ci-worker:pinned";
+		const images: CatalogImage[] = [
+			{ repository: "hobo-ci-worker", tag: "<none>", id: idC },
+			{ repository: "hobo-ci-worker", tag: "<none>", id: idB },
+			{ repository: "team/hobo-ci-worker", tag: "pinned", id: idA },
+			{ repository: "team/hobo-ci-worker", tag: currentKey, id: idA },
+			{ repository: "hobo-ci-worker", tag: "pinned", id: idB },
+			{ repository: "hobo-ci-worker", tag: otherKey, id: idB },
+			{
+				repository: "hobo-ci-worker",
+				tag: unrelatedKey,
+				id: `sha256:${"f6".repeat(32)}`,
+			},
+			{
+				repository: "hobo-ci-deps",
+				tag: `${currentKey}-bbbbbbbbbbbbbbbb`,
+				id: `sha256:${"d4".repeat(32)}`,
+			},
+			{
+				repository: "hobo-ci-deps",
+				tag: `${otherKey}-aaaaaaaaaaaaaaaa`,
+				id: `sha256:${"d5".repeat(32)}`,
+			},
+			{
+				repository: "hobo-ci-deps",
+				tag: `${unrelatedKey}-cccccccccccccccc`,
+				id: `sha256:${"d6".repeat(32)}`,
+			},
+			{ repository: "hobo-ci-worker", tag: "local", id: localId },
+			{ repository: "hobo-ci-deps", tag: "latest", id: localId },
+		];
+		const result = invoke(
+			lowUntilThirdSample(),
+			{ CI: "1", HOBO_CI_WORKER_IMAGE_REF: workerRef },
+			catalogDocker(images, { inspectIds: new Map([[workerRef, idC]]) }),
+		);
+		expect(commands(result.docker)).toContain(
+			`image inspect --format {{.Id}} ${workerRef}`,
+		);
+		expect(hasTag(images, "team/hobo-ci-worker", currentKey)).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", otherKey)).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "<none>")).toBe(true);
+		expect(images.some((image) => image.id === idC)).toBe(true);
+		expect(images.some((image) => image.id === idB)).toBe(true);
+		expect(
+			hasTag(images, "hobo-ci-deps", `${currentKey}-bbbbbbbbbbbbbbbb`),
+		).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", `${otherKey}-aaaaaaaaaaaaaaaa`)).toBe(
+			true,
+		);
+		expect(hasTag(images, "hobo-ci-worker", unrelatedKey)).toBe(false);
+		expect(
+			hasTag(images, "hobo-ci-deps", `${unrelatedKey}-cccccccccccccccc`),
+		).toBe(false);
+		expect(hasTag(images, "hobo-ci-worker", "local")).toBe(true);
+		expect(hasTag(images, "hobo-ci-deps", "latest")).toBe(true);
+		expect(commands(result.docker).join("\n")).not.toContain(
+			"image rm --no-prune hobo-ci-worker:local",
+		);
+		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 	});
 
 	it("keeps candidate cleanup unchanged and calls the guard before build and save", () => {
@@ -973,8 +1249,19 @@ describe("release OCI disk guard", () => {
 		expect(guard).not.toMatch(/"builder",\s*"prune"/u);
 		expect(guard).not.toMatch(/keep-storage/u);
 		expect(guard).toMatch(/"image",\s*"prune",\s*"-f"/u);
-		expect(guard).toMatch(/"image",\s*"rm"/u);
+		expect(guard).toMatch(/"image",\s*"rm",\s*"--no-prune"/u);
 		expect(guard).not.toMatch(/"image",\s*"rm",\s*"-f"/u);
+		expect(guard).not.toMatch(/"image",\s*"rm",\s*"--force"/u);
+		expect(guard).not.toMatch(/^\s*\/\//mu);
+		const guardCall = sourceBetween(
+			source,
+			"export function guardReleaseOciDisk",
+			"function resolveReleaseImageVersion",
+		);
+		expect(guardCall).toMatch(
+			/ensureReleaseOciDiskHeadroom\(\s*process\.env,\s*root,/u,
+		);
+		expect(guardCall).not.toContain("process.cwd()");
 		expect(guard).not.toMatch(/"volume",\s*"prune"/u);
 		expect(guard).not.toMatch(/until=24h/u);
 		expect(guard).not.toMatch(/"rmi"/u);
