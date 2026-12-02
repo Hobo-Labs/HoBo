@@ -57,12 +57,12 @@ export function trajectoryCapturedEvent(
 			trajectory: captured.trajectoryJson,
 		},
 		meta: { traceparent: captured.trajectory.traceparent },
-		...(options.correlationId === undefined
-			? {}
-			: { correlationId: options.correlationId }),
-		...(options.causationId === undefined
-			? {}
-			: { causationId: options.causationId }),
+		...(options.correlationId !== undefined && {
+			correlationId: options.correlationId,
+		}),
+		...(options.causationId !== undefined && {
+			causationId: options.causationId,
+		}),
 	};
 	return createEventEnvelope(envelope);
 }

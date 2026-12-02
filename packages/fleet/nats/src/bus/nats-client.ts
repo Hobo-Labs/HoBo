@@ -1,4 +1,5 @@
 import {
+	type Close,
 	type ConsumerConfig,
 	type JetStreamPublishOptions,
 	jetstream,
@@ -6,6 +7,7 @@ import {
 	type StreamConfig,
 	type StreamUpdateConfig,
 } from "@nats-io/jetstream";
+import type { NatsConnection } from "@nats-io/transport-node";
 import { type OpenOptions, open } from "./connection.js";
 
 export interface BusMessage {
@@ -22,7 +24,7 @@ export interface BusSubscription extends AsyncIterable<BusMessage> {
 
 export interface BusConnection {
 	status(): AsyncIterable<Readonly<{ type: string }>>;
-	closed(): Promise<void | Error>;
+	closed(): ReturnType<NatsConnection["closed"]>;
 	publish(subject: string, data: Uint8Array): void;
 	flush(): Promise<void>;
 	subscribe(subject: string): BusSubscription;
@@ -49,7 +51,7 @@ export interface PullConsumer {
 	consume(
 		options: Readonly<{ max_messages: number }>,
 	): Promise<
-		AsyncIterable<StreamDelivery> & { close(): Promise<void | Error> }
+		AsyncIterable<StreamDelivery> & { close(): ReturnType<Close["close"]> }
 	>;
 }
 

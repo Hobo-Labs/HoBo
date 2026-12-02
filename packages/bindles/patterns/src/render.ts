@@ -11,6 +11,7 @@ import {
 } from "./_generated/patterns_pb.js";
 import type { PatternCatalog } from "./catalog.js";
 import { readRenderingBody } from "./catalog.js";
+import type { JsonValue } from "./json.js";
 import { PatternParseError } from "./parse.js";
 
 const TOKEN = /\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/gu;
@@ -30,8 +31,8 @@ export function fillTemplate(
 
 export function parseParams(
 	pattern: PatternManifest,
-	raw: Readonly<Record<string, unknown>> | undefined,
-): Record<string, string> {
+	raw: Readonly<Record<string, JsonValue>> | undefined,
+) {
 	const out: Record<string, string> = {};
 	for (const param of pattern.parameters) {
 		const value = raw?.[param.name] ?? param.defaultWire;
@@ -92,7 +93,7 @@ export function renderPattern(input: {
 	readonly catalog: PatternCatalog;
 	readonly pattern: PatternManifest;
 	readonly renderingId?: string;
-	readonly params?: Readonly<Record<string, unknown>>;
+	readonly params?: Readonly<Record<string, JsonValue>>;
 }): PatternRenderReceipt {
 	const named = input.renderingId
 		? input.pattern.renderings.filter(

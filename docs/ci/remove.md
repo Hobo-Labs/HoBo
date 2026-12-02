@@ -1,3 +1,10 @@
+---
+type: CI Guide
+title: "Removing HoBo CI Cleanly"
+description: "Restore every workflow's original runs-on label from the trailing was-comment that hobo ci init --apply leaves, remove .hobo/ci.json, release connected machines and adopted runners, and uninstall the HoBo GitHub App."
+tags: [hobo, ci, workflows, remove, guide]
+---
+
 # Removing HoBo CI Cleanly
 
 Every workflow edit written by `hobo ci init --apply` preserves the previous runner label in a trailing `# was <label>` comment (for example, `runs-on: hobo # was ubuntu-24.04`), so removing HoBo CI restores the repository cleanly with no leftover workflow jobs.

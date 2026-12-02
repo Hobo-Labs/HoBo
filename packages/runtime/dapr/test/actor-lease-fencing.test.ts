@@ -30,6 +30,7 @@
  * without a sidecar.
  */
 
+import type { UsageEvent } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	createDaprActorHost,
@@ -45,8 +46,8 @@ const CONFIG = defaultDaprRuntimeConfig("acme", "prod");
 function hostFor(options: { live?: boolean; nowMs?: () => number } = {}) {
 	return createDaprActorHost({
 		config: CONFIG,
-		...(options.live ? { client: createInMemoryDaprClient() } : {}),
-		...(options.nowMs ? { nowMs: options.nowMs } : {}),
+		...(options.live && { client: createInMemoryDaprClient() }),
+		...(options.nowMs && { nowMs: options.nowMs }),
 		leaseTtlMs: 30_000,
 	});
 }
@@ -363,11 +364,11 @@ describe("metering", () => {
 	it("emits a usage event on activation when a meter is wired", () => {
 		// Activations are billable; a host that did not report them would
 		// under-bill silently.
-		const emitted: unknown[] = [];
+		const emitted: UsageEvent[] = [];
 		const host = createDaprActorHost({
 			config: CONFIG,
 			metering: {
-				emit: async (event: unknown) => {
+				emit: async (event: UsageEvent) => {
 					emitted.push(event);
 				},
 			},
