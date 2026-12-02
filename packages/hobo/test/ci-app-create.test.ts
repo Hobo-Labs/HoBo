@@ -35,8 +35,8 @@ const SECRETS = {
 const reviewed = createGithubAppManifest({
 	name: "HoBo CI",
 	relayUrl: RELAY,
-	manifestCallbackUrl: `${RELAY}/v1/app-bootstrap/callback`,
-	installationCallbackUrl: `${RELAY}/v1/app-registration/install-callback`,
+	manifestCallbackUrl: `${RELAY}/ci/app-bootstrap/callback`,
+	installationCallbackUrl: `${RELAY}/ci/app-registration/install-callback`,
 });
 const app = (ownerId = OWNER) => ({
 	id: 4242,
@@ -70,7 +70,7 @@ function github(ownerId = OWNER) {
 			return Response.json(app(ownerId));
 		if (url === "https://api.github.com/app/hook/config")
 			return Response.json({
-				url: `${RELAY}/github/webhooks`,
+				url: `${RELAY}/ci/github/webhooks`,
 				content_type: "json",
 				insecure_ssl: "0",
 			});

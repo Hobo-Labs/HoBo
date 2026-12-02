@@ -40,8 +40,8 @@ files are absent.
 ## Reverse proxy and ingress forwarding
 
 **Direct GitHub delivery:** point the App webhook URL at
-`https://ci.example.com/engines/gh-actions/github/webhooks`. The root
-`/github/webhooks` serves the same route; `HOBO_CI_LEGACY_ROOT_PATHS` never
+`https://ci.example.com/ci/engines/gh-actions/github/webhooks`. The root
+`/ci/github/webhooks` serves the same route; `HOBO_CI_LEGACY_ROOT_PATHS` never
 turned it off and is no longer read. A delivery is committed to the relay's
 inbox before it is acknowledged with `{"status":"accepted"}`, and the worker
 tick reserves and dispatches it; GitHub's `X-GitHub-Delivery` header is required.

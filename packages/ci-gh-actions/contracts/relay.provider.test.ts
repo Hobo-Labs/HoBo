@@ -81,7 +81,7 @@ it("verifies every relay HTTP pact interaction against simulated dependencies", 
 		expect(h.api.leaseId).toBe(lease.id);
 		expect(h.api.dispatches).toBe(1);
 		h.api.host.display_title = `HoBo lease ${lease.id}`;
-		const claimUrl = `${base}/v1/leases/${lease.id}/jit`;
+		const claimUrl = `${base}/ci/leases/${lease.id}/jit`;
 		expect((await fetch(claimUrl, { method: "POST" })).status).toBe(403);
 		const result = await fetch(claimUrl, {
 			method: "POST",

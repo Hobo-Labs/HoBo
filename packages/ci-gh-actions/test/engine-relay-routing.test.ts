@@ -53,9 +53,9 @@ const basePolicy = () =>
 	);
 
 describe("engine-aware CI routing", () => {
-	it("routes webhooks under /engines/<engine>/github/webhooks", () => {
+	it("routes webhooks under /engines/<engine>/ci/github/webhooks", () => {
 		expect(relayWebhookPath("gh-actions")).toBe(
-			"/engines/gh-actions/github/webhooks",
+			"/ci/engines/gh-actions/github/webhooks",
 		);
 	});
 

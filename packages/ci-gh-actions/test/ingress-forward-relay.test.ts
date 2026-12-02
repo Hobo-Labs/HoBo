@@ -62,17 +62,19 @@ describe("relay ingress forward intake", () => {
 		);
 		const forward = signIngressForward(ingressSecret, body);
 		try {
-			const response = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
-				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					"x-github-event": "workflow_job",
-					// The ingress passes GitHub's delivery id through with the body.
-					"x-github-delivery": "forwarded-delivery-1",
-					"x-hobo-ingress-forward": forward,
+			const response = await fetch(
+				`http://127.0.0.1:${port}/ci/github/webhooks`,
+				{
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						"x-github-event": "workflow_job",
+						"x-github-delivery": "forwarded-delivery-1",
+						"x-hobo-ingress-forward": forward,
+					},
+					body,
 				},
-				body,
-			});
+			);
 			expect(response.status).toBe(202);
 			// The forward authenticated the bytes; the repository has no connection.
 			expect(await response.json()).toEqual({ status: "ignored" });
@@ -92,14 +94,17 @@ describe("relay ingress forward intake", () => {
 		const address = server.address();
 		const port = listenPort(address);
 		try {
-			const response = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
-				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					"x-github-event": "workflow_job",
+			const response = await fetch(
+				`http://127.0.0.1:${port}/ci/github/webhooks`,
+				{
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						"x-github-event": "workflow_job",
+					},
+					body: "{}",
 				},
-				body: "{}",
-			});
+			);
 			expect(response.status).toBe(401);
 		} finally {
 			await new Promise<void>((resolve, reject) =>

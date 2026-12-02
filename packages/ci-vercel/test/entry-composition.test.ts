@@ -145,7 +145,7 @@ describe("the relay entry", () => {
 				started: false,
 				state: "start-failed",
 			});
-			expect((await fetch(`${base}/github/webhooks`)).status).toBe(503);
+			expect((await fetch(`${base}/ci/github/webhooks`)).status).toBe(503);
 		});
 	});
 

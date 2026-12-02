@@ -43,8 +43,8 @@ const pem = generateKeyPairSync("rsa", { modulusLength: 2048 })
 const reviewed = createGithubAppManifest({
 	name: "HoBo CI",
 	relayUrl: RELAY,
-	manifestCallbackUrl: `${RELAY}/v1/app-bootstrap/callback`,
-	installationCallbackUrl: `${RELAY}/v1/app-registration/install-callback`,
+	manifestCallbackUrl: `${RELAY}/ci/app-bootstrap/callback`,
+	installationCallbackUrl: `${RELAY}/ci/app-registration/install-callback`,
 });
 const app = {
 	id: 4242,
@@ -80,7 +80,7 @@ function github() {
 		if (url === "https://api.github.com/app") return Response.json(app);
 		if (url === "https://api.github.com/app/hook/config")
 			return Response.json({
-				url: `${RELAY}/github/webhooks`,
+				url: `${RELAY}/ci/github/webhooks`,
 				content_type: "json",
 				insecure_ssl: "0",
 			});
@@ -528,7 +528,7 @@ describe("EVAL remote box: hobo ci app create with no receiver (owner hand-off)"
 				);
 				expect(form.origin).toBe("https://github.com");
 				expect(form.searchParams.get("webhook_url")).toBe(
-					`${RELAY}/github/webhooks`,
+					`${RELAY}/ci/github/webhooks`,
 				);
 				expect(form.searchParams.getAll("events[]").sort()).toEqual(
 					[...reviewed.defaultEvents].sort(),

@@ -23,7 +23,7 @@ function scheduledRepair(h: StatelessHarness) {
 		{ everyMs: REPAIR_INTERVAL },
 		async () => {
 			const response = await h.relay.handle(
-				new Request(`${ORIGIN}/internal/tick`, {
+				new Request(`${ORIGIN}/ci/internal/tick`, {
 					headers: { authorization: `Bearer ${h.entries.CRON_SECRET}` },
 				}),
 			);

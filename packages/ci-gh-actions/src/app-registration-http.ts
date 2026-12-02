@@ -167,12 +167,12 @@ export function createAppRegistrationHandler(options: {
 	}
 	return async (request: Request): Promise<Response | undefined> => {
 		const url = new URL(request.url);
-		if (!url.pathname.startsWith("/v1/app-registration/")) return undefined;
+		if (!url.pathname.startsWith("/ci/app-registration/")) return undefined;
 		try {
 			const actor = await options.authenticate(request);
 			if (!actor) return respond(401, { error: "authentication required" });
 			if (
-				url.pathname === "/v1/app-registration/state" &&
+				url.pathname === "/ci/app-registration/state" &&
 				request.method === "POST"
 			) {
 				const origin = request.headers.get("origin");
@@ -210,7 +210,7 @@ export function createAppRegistrationHandler(options: {
 				return respond(200, { state });
 			}
 			if (
-				url.pathname === "/v1/app-registration/manifest-callback" &&
+				url.pathname === "/ci/app-registration/manifest-callback" &&
 				request.method === "GET"
 			) {
 				if (
@@ -226,7 +226,7 @@ export function createAppRegistrationHandler(options: {
 				);
 			}
 			if (
-				url.pathname === "/v1/app-registration/install-callback" &&
+				url.pathname === "/ci/app-registration/install-callback" &&
 				request.method === "GET"
 			) {
 				const action = url.searchParams.get("setup_action");
@@ -248,7 +248,7 @@ export function createAppRegistrationHandler(options: {
 					return new Response(null, {
 						status: 303,
 						headers: {
-							location: "/v1/app-registration/setup?status=installed",
+							location: "/ci/app-registration/setup?status=installed",
 							"cache-control": "no-store",
 							"referrer-policy": "no-referrer",
 						},

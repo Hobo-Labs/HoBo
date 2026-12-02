@@ -43,7 +43,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   status.textContent = 'Preparing GitHub App registration…';
   try {
-    const response = await fetch('/v1/app-bootstrap/start', {
+    const response = await fetch('/ci/app-bootstrap/start', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenField.value },
       body: JSON.stringify({ name: form.elements.appName.value })
     });
@@ -70,7 +70,7 @@ connect.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Connecting to GitHub…';
   try {
     const authHeaders = tokenField ? { authorization: 'Bearer ' + tokenField.value } : {};
-    const response = await fetch('/v1/app-registration/oauth/start', { method: 'POST', headers: authHeaders });
+    const response = await fetch('/ci/app-registration/oauth/start', { method: 'POST', headers: authHeaders });
     if (tokenField) tokenField.value = '';
     if (!response.ok) throw new Error(tokenField ? 'Unable to start GitHub authorization. Check the account token.' : 'Unable to start GitHub authorization. Check your account access.');
     const result = await response.json(); const target = new URL(result.authorizeUrl);
@@ -81,7 +81,7 @@ connect.addEventListener('submit', async (event) => {
 install.addEventListener('click', async () => {
   status.textContent = 'Preparing GitHub installation…';
   try {
-    const response = await fetch('/v1/app-registration/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose: 'install' }) });
+    const response = await fetch('/ci/app-registration/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose: 'install' }) });
     if (!response.ok) throw new Error('Connect your GitHub account first.');
     const result = await response.json(); const target = new URL(result.installationUrl);
     if (target.origin !== 'https://github.com' || !/^\\/apps\\/[A-Za-z0-9-]+\\/installations\\/new$/.test(target.pathname)) throw new Error('Unexpected GitHub installation address.');
@@ -95,7 +95,7 @@ if (phase === 'installed') status.textContent = 'Review your connected installat
 export function appBootstrapPage(): Response {
 	return page(
 		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/v1/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
 		bootstrapScript,
 	);
 }
@@ -107,7 +107,7 @@ const invitation = location.hash.slice(1);
 form.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Preparing GitHub App registration…';
   try {
-    const response = await fetch('/v1/app-bootstrap/start', {
+    const response = await fetch('/ci/app-bootstrap/start', {
       method: 'POST', headers: { 'content-type': 'application/json', ...(invitation ? { 'authorization': 'Bearer ' + invitation } : {}) },
       body: JSON.stringify({ name: form.elements.appName.value })
     });
@@ -127,7 +127,7 @@ form.addEventListener('submit', async (event) => {
 export function appOwnerBootstrapPage(): Response {
 	return page(
 		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/v1/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
 		ownerBootstrapScript,
 	);
 }
@@ -138,7 +138,7 @@ const status = document.getElementById('status');
 form.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Connecting to GitHub…';
   try {
-    const response = await fetch('/v1/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const response = await fetch('/ci/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!response.ok) throw new Error('Unable to reconnect to GitHub.');
     const result = await response.json(); const target = new URL(result.authorizeUrl);
     if (target.origin !== 'https://github.com' || target.pathname !== '/login/oauth/authorize') throw new Error('Unexpected GitHub authorization address.');
@@ -149,14 +149,14 @@ form.addEventListener('submit', async (event) => {
 export function appOwnerReauthPage(): Response {
 	return page(
 		"Reconnect GitHub to HoBo CI",
-		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/v1/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/ci/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
 		ownerReauthScript,
 	);
 }
 export function appInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",
-		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/v1/app-registration/oauth/start"><label>HoBo account token <input id="account-token" type="password" required autocomplete="off"></label><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
+		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/ci/app-registration/oauth/start"><label>HoBo account token <input id="account-token" type="password" required autocomplete="off"></label><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
 		accountScript,
 	);
 }
@@ -165,7 +165,7 @@ export function appInstallationPage(): Response {
 export function appOwnerInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",
-		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/v1/app-registration/oauth/start"><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
+		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/ci/app-registration/oauth/start"><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
 		accountScript,
 	);
 }

@@ -59,6 +59,18 @@ export async function loadHoboRelays(
 	);
 }
 
+export async function loadOptionalHoboRelays(
+	repositoryRoot: string,
+): Promise<HoboRelays | undefined> {
+	try {
+		return await loadHoboRelays(repositoryRoot);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return undefined;
+		throw error;
+	}
+}
+
 export function relayMcpEndpoint(relays: HoboRelays): string {
 	return `${relays.hobo}/mcp`;
 }

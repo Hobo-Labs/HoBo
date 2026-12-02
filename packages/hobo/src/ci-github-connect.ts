@@ -113,7 +113,7 @@ export async function runGithubCeremony(input: {
 		});
 	async function clientId(): Promise<{ value?: string; status: number }> {
 		const response = await request(
-			`${input.origin}/v1/app-registration/oauth/start`,
+			`${input.origin}/ci/app-registration/oauth/start`,
 			{
 				method: "POST",
 				headers: {
@@ -151,7 +151,7 @@ export async function runGithubCeremony(input: {
 					"GitHub App setup was not started. Check the relay and retry.",
 				);
 			show(
-				`${input.origin}/v1/app-bootstrap/setup`,
+				`${input.origin}/ci/app-bootstrap/setup`,
 				"Complete the prefilled GitHub App registration in your browser. If an owner invitation is required, open the operator's invitation link in the same browser. The relay stores the generated keys in its encrypted vault.",
 			);
 			openedRegistration = true;
@@ -300,7 +300,7 @@ export async function runGithubCeremony(input: {
 		}
 		if (install) {
 			show(
-				`${input.origin}/v1/app-registration/setup`,
+				`${input.origin}/ci/app-registration/setup`,
 				"Connect your GitHub account and install or update the App for the repositories you want. Complete both buttons on the relay page.",
 			);
 			if (installations.installationIds.length) {
