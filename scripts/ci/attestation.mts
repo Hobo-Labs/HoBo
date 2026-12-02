@@ -42,7 +42,6 @@ export const COVERED_JOBS = [
 	"pr_affected",
 	"scripts-tests",
 	"pr-offpath",
-	"artifact-trust",
 	"ci-guard",
 	"secret-scan",
 	"release-contract",
@@ -77,8 +76,8 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
 	"workspace_tests",
 ];
 
-export const SHADOW_WORKFLOW_BLOB = "240f6b08854f78917348e6ef19851fdccb88eb94";
-export const SHADOW_PLAN_BLOB = "7eebe4a4b65dc45c22c7aafc1b6104bc4eea3c74";
+export const SHADOW_WORKFLOW_BLOB = "496b9c0849371b5d08feceb2ac4a4bf7b32a23f3";
+export const SHADOW_PLAN_BLOB = "865cc04c9bb247232fae4fe2ad1103082d4e7646";
 export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
 export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";
 export const SHADOW_REQUIRED_PATHS = [

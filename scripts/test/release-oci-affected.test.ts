@@ -70,12 +70,6 @@ importers:
         specifier: ^5
         version: 5.0.0
 
-  src/draft/technical-proofs/x:
-    dependencies:
-      left-pad:
-        specifier: ^1
-        version: 1.3.0
-
 packages:
 
   astro@5.0.0:
@@ -83,9 +77,6 @@ packages:
 
   ink@6.0.0:
     resolution: {integrity: sha512-ink}
-
-  left-pad@1.3.0:
-    resolution: {integrity: sha512-leftpad}
 
   react@19.0.0:
     resolution: {integrity: sha512-react}
@@ -103,8 +94,6 @@ snapshots:
   ink@6.0.0(react@19.0.0):
     dependencies:
       react: 19.0.0
-
-  left-pad@1.3.0: {}
 
   react@19.0.0: {}
 
@@ -187,7 +176,6 @@ const BASE = {
 	"tools/schema-tools/test/index.test.ts": "it();\n",
 	"site/package.json": pkg("hobo-site"),
 	"site/src/index.astro": "<p/>\n",
-	"src/draft/technical-proofs/x/package.json": pkg("x"),
 	"examples/try-site/yards.json": "{}\n",
 	"deploy/release-images/hobo-cli/Dockerfile": "FROM toolchain\n",
 	"deploy/release-images/hobo-codegen/Dockerfile": "FROM toolchain\n",
