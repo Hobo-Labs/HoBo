@@ -4,8 +4,8 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
-	readdirSync,
 	readFileSync,
+	readdirSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
@@ -18,8 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KEPT_STORE_SIGN_INS } from "../src/owner-channel.js";
 import {
-	OwnerSignInCacheUnavailableError,
 	type OwnerSignInEntries,
+	OwnerSignInCacheUnavailableError,
 	ownerSignInCache,
 } from "../src/owner-sign-in-cache.js";
 
@@ -76,9 +76,9 @@ describe("owner sign-in cache", () => {
 			sealed: expect.stringMatching(/^[A-Za-z0-9_-]{40,}$/u),
 		});
 		expect(statSync(file).mode & 0o777).toBe(0o600);
-		expect(
-			statSync(join(state, "hobo", "owner-write-guards")).mode & 0o777,
-		).toBe(0o700);
+		expect(statSync(join(state, "hobo", "owner-write-guards")).mode & 0o777).toBe(
+			0o700,
+		);
 		expect(readdirSync(join(state, "hobo", "owner-write-guards"))).toEqual([
 			`${createHash("sha256").update(scope).digest("hex")}.sign-ins`,
 		]);
