@@ -1,8 +1,10 @@
+import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	type DurableQueue,
 	durableMessagingOperation,
 } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -14,11 +16,18 @@ import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
 } from "@hobo/runtime-rivet";
+import * as Provider from "alchemy/Provider";
+import { StackContext } from "alchemy/StackContext";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import { createRivetBindleMessagingApplication } from "../src/rivet-bindle-messaging.js";
+import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
+import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
 
 it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async () => {
 	const fixture = await createSqliteBusConformanceHost();
@@ -185,6 +194,111 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 				},
 		};
 		const app = createRivetBindleMessagingApplication(options);
+		const registry = setup({
+			use: {
+				web: app.application.http.actor,
+				[bus.actorName]: bus.actor,
+				jobs: queue.actor,
+			},
+			noWelcome: true,
+		});
+		const digest = (value: string) => `sha256:${value.repeat(64)}`;
+		const mapperOptions = {
+			application: app,
+			source: {
+				main: "/src/main.ts",
+				resourceName: "web",
+				kind: "web" as const,
+				actorName: "web",
+				sourceDigest: digest("a"),
+				sourceFence: {
+					sourceDigest: digest("a"),
+					environmentDigest: bus.semanticDigest,
+					proofRef: "host:source",
+					verify: () => true,
+				},
+				registry,
+				binding: app.application.http,
+				verifySource: () => true,
+			},
+			poolDigest: digest("b"),
+			isolationDigest: digest("c"),
+			poolHost: {
+				deployExternal: () => Effect.void,
+				deployCrate: () => Effect.void,
+			},
+			verifyPool: () => true,
+		};
+		const mappers = createRivetBindleMessagingMappers(mapperOptions);
+		expect(mappers.queue.operations).toEqual(["enqueue"]);
+		expect(mappers.topic.operations).toEqual(["publish"]);
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([DurableObjectResource]),
+		).pipe(
+			Layer.provide(
+				Provider.succeed(DurableObjectResource, {
+					reconcile: () =>
+						Effect.succeed({
+							name: "web",
+							pool: "pool",
+							endpoint: "https://rivet.test",
+							namespace: "test",
+							token: undefined,
+						}),
+					delete: () => Effect.void,
+				}),
+			),
+		);
+		const deployed = bindRivetBindleTopicEntrypoint(
+			definition,
+			app.application,
+		);
+		const missingQueue = setup({
+			use: { web: app.application.http.actor, [bus.actorName]: bus.actor },
+			noWelcome: true,
+		});
+		expect(() =>
+			createRivetBindleMessagingMappers({
+				...mapperOptions,
+				source: { ...mapperOptions.source, registry: missingQueue },
+			}),
+		).toThrow();
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(deployed, mappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provide(providers),
+			),
+		);
+		expect(mapped.resources).toHaveLength(1);
+		expect(mapped.resources[0]?.Type).toBe("Rivet.DurableObject");
+		expect(mapped.primary.events).toBe(mapped.primary.jobs);
+		expect(mapped.primary.web).toBe(mapped.primary.jobs);
+		const wrongGrant = bindle("shop", (b) => {
+			const events = b.topic().allow("publish");
+			const jobs = b.queue().allow("enqueue", "dequeue");
+			return {
+				events,
+				jobs,
+				web: b
+					.web(app.application.http.entrypoint)
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(events, jobs),
+			};
+		});
+		expect(() =>
+			mapBindleToAlchemy(wrongGrant, mappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}),
+		).toThrow();
 		const handler = app.application.http.entrypoint();
 		expect(
 			await (await handler(new Request("https://example.test"))).json(),

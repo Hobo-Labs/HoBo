@@ -30,6 +30,10 @@
 		"./bindle-messaging": {
 			"types": "./dist/rivet-bindle-messaging.d.ts",
 			"default": "./dist/rivet-bindle-messaging.js"
+		},
+		"./bindle-messaging-mapper": {
+			"types": "./dist/rivet-bindle-messaging-mapper.d.ts",
+			"default": "./dist/rivet-bindle-messaging-mapper.js"
 		}
 	},
 	"dependencies": {

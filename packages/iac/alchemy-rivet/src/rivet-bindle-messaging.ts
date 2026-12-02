@@ -6,6 +6,7 @@ import {
 	compileBindleQueueGrants,
 	createBindleRemoteQueueWitHost,
 } from "@hobo/runtime/bindle-queue-host";
+import { compileBindleTopicGrants } from "@hobo/runtime/durable-messaging-host";
 import type { DurableQueueWitHost } from "@hobo/runtime/durable-queue-host";
 import {
 	isRivetDurableQueueBinding,
@@ -14,7 +15,9 @@ import {
 } from "@hobo/runtime-rivet";
 import {
 	createRivetBindleTopicBusApplication,
+	isRivetHttpTopicBusApplication,
 	type RivetBindleTopicBusApplicationOptions,
+	type RivetHttpTopicBusApplication,
 } from "./rivet-http-topic-bus.js";
 
 export interface RivetBindleQueueTransport {
@@ -37,6 +40,40 @@ export interface RivetBindleMessagingOptions
 		topics: Parameters<RivetBindleTopicBusApplicationOptions["application"]>[0],
 		queues: ReturnType<typeof createBindleRemoteQueueWitHost>,
 	) => (request: Request) => Response | Promise<Response>;
+}
+
+export interface RivetBindleMessagingApplication {
+	readonly application: RivetHttpTopicBusApplication;
+	readonly queues: ReturnType<typeof createBindleRemoteQueueWitHost>;
+}
+export interface RivetBindleMessagingCapture {
+	readonly bindleName: string;
+	readonly applicationName: string;
+	readonly topics: ReturnType<typeof compileBindleTopicGrants>;
+	readonly queues: readonly {
+		readonly resourceName: string;
+		readonly queue: RivetDurableQueueBinding;
+	}[];
+}
+const applications = new WeakMap<
+	RivetBindleMessagingApplication,
+	RivetBindleMessagingCapture
+>();
+export function inspectRivetBindleMessagingApplication(
+	input: RivetBindleMessagingApplication,
+): RivetBindleMessagingCapture | undefined {
+	try {
+		const captured = applications.get(input);
+		if (
+			!captured ||
+			!isRivetHttpTopicBusApplication(input.application) ||
+			!captured.queues.every((entry) => isRivetDurableQueueBinding(entry.queue))
+		)
+			return undefined;
+		return captured;
+	} catch {
+		return undefined;
+	}
 }
 
 function invalid(): never {
@@ -77,7 +114,7 @@ function ownRecord(
 
 export function createRivetBindleMessagingApplication(
 	options: RivetBindleMessagingOptions,
-) {
+): RivetBindleMessagingApplication {
 	if (typeof options !== "object" || options === null || types.isProxy(options))
 		return invalid();
 	ownRecord(
@@ -123,7 +160,26 @@ export function createRivetBindleMessagingApplication(
 	}
 	const { queues, now, verifyQueue, application, ...topicOptions } = options;
 	if (!isRivetDurableTopicBusBinding(topicOptions.bus)) return invalid();
+	if (
+		typeof topicOptions.bindle !== "object" ||
+		topicOptions.bindle === null ||
+		types.isProxy(topicOptions.bindle)
+	)
+		return invalid();
+	ownRecord(topicOptions.bindle, [
+		"bindleName",
+		"applicationName",
+		"resources",
+		"edges",
+		"bindings",
+	]);
 	const grants = compileBindleQueueGrants(topicOptions.bindle);
+	const topicGrants = compileBindleTopicGrants({
+		applicationName: topicOptions.bindle.applicationName,
+		resources: topicOptions.bindle.resources,
+		edges: topicOptions.bindle.edges,
+		bindings: topicOptions.bindle.bindings,
+	});
 	if (grants.length !== queues.length) return invalid();
 	const actors = new Set([topicOptions.actorName, topicOptions.bus.actorName]);
 	const captured = queues.map((item) => {
@@ -187,6 +243,20 @@ export function createRivetBindleMessagingApplication(
 		...topicOptions,
 		application: (topics) => application(topics, host),
 	});
-	return Object.freeze({ application: bound, queues: host });
+	const result = Object.freeze({ application: bound, queues: host });
+	applications.set(
+		result,
+		Object.freeze({
+			bindleName: topicOptions.bindle.bindleName,
+			applicationName: topicOptions.bindle.applicationName,
+			topics: topicGrants,
+			queues: Object.freeze(
+				captured.map(({ resourceName, queue }) =>
+					Object.freeze({ resourceName, queue }),
+				),
+			),
+		}),
+	);
+	return result;
 }
 /* oxlint-enable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof */
