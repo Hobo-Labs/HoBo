@@ -728,6 +728,140 @@ describe("converge: copy from a source registry", () => {
 		).toBe(false);
 	});
 
+	function storageBlobPath(digest: string): string {
+		return `/blobs/${digest.replace(":", "/")}`;
+	}
+
+	function wireSecondAllowlistedHop(
+		w: FakeRegistryWorld,
+		fixture: ImageFixture,
+	): void {
+		for (const blob of fixture.blobs) {
+			const first = storageBlobPath(blob.digest);
+			const final = `/final/${blob.digest.replace(":", "/")}`;
+			w.storageRedirects.set(first, {
+				location: `https://${STORAGE}${final}?X-Signature=fixture`,
+			});
+			w.storage.set(final, blob.bytes);
+		}
+	}
+
+	it("follows a second allowlisted blob redirect hop", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		wireSecondAllowlistedHop(w, fixture);
+		await resolverOf().reconcile(request(fixture), w.transport);
+		const storageGets = w.calls.filter(
+			(call) => call.method === "GET" && new URL(call.url).hostname === STORAGE,
+		);
+		expect(storageGets.length).toBeGreaterThanOrEqual(2);
+		for (const call of storageGets)
+			expect(call.headers.authorization).toBeUndefined();
+	});
+
+	it("resolves a relative second hop against the storage URL, not the registry", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			const final = `/final/${blob.digest.replace(":", "/")}`;
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `${final}?X-Signature=fixture`,
+			});
+			w.storage.set(final, blob.bytes);
+		}
+		await resolverOf().reconcile(request(fixture), w.transport);
+		const finalGets = w.calls.filter((call) => {
+			const url = new URL(call.url);
+			return call.method === "GET" && url.pathname.startsWith("/final/");
+		});
+		expect(finalGets.length).toBeGreaterThan(0);
+		for (const call of finalGets) {
+			const url = new URL(call.url);
+			expect(url.hostname).toBe(STORAGE);
+			expect(url.protocol).toBe("https:");
+			expect(call.headers.authorization).toBeUndefined();
+		}
+		expect(
+			w.calls.some((call) => {
+				const url = new URL(call.url);
+				return url.hostname === SOURCE && url.pathname.startsWith("/final/");
+			}),
+		).toBe(false);
+	});
+
+	it("names the host when a second blob redirect is not HTTPS", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs)
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `http://cdn.elsewhere.test${storageBlobPath(blob.digest)}`,
+			});
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toContain("not HTTPS");
+		expect(error.message).toContain("cdn.elsewhere.test");
+		expect(error.message).not.toMatch(/GET:303/u);
+		expect(
+			w.calls.some((call) => call.url.includes("cdn.elsewhere.test")),
+		).toBe(false);
+	});
+
+	it("refuses a second blob redirect hop to a foreign host with the host named", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `https://cdn.elsewhere.test${storageBlobPath(blob.digest)}`,
+			});
+		}
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toContain("not an allowlisted blob host");
+		expect(error.message).toContain("cdn.elsewhere.test");
+		expect(
+			w.calls.some((call) => call.url.includes("cdn.elsewhere.test")),
+		).toBe(false);
+	});
+
+	it("refuses when blob redirect hops exceed the limit", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			const path = storageBlobPath(blob.digest);
+			const hop1 = `${path}-hop1`;
+			const hop2 = `${path}-hop2`;
+			const hop3 = `${path}-hop3`;
+			w.storageRedirects.set(path, {
+				location: `https://${STORAGE}${hop1}`,
+			});
+			w.storageRedirects.set(hop1, {
+				location: `https://${STORAGE}${hop2}`,
+			});
+			w.storageRedirects.set(hop2, {
+				location: `https://${STORAGE}${hop3}`,
+			});
+			w.storageRedirects.set(hop3, {
+				location: `https://${STORAGE}${hop3}-more`,
+			});
+		}
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toMatch(
+			/exceeded the blob redirect hop limit \(3\) redirecting to storage\.source\.test/u,
+		);
+		expect(error.message).not.toMatch(/GET:303/u);
+		const beyond = w.calls.filter((call) => call.url.includes("-hop3"));
+		expect(beyond).toHaveLength(0);
+	});
+
 	it("copies from the host artifact store by digest when no source registry is named", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const w = world();
@@ -1090,6 +1224,53 @@ describe("converge: referrers", () => {
 		);
 		const again = await resolverOf().reconcile(request(fixture), w.transport);
 		expect(again.outputs.referrers).toEqual([att.digest]);
+	});
+
+	it("follows a redirect on the target referrers GET and still reports the listing discoverable", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const att = attestation(fixture);
+		const storage = "storage.target.test";
+		const w = world();
+		seedImage(w, SOURCE, "ci/app", fixture);
+		seedImage(w, SOURCE, "ci/app", att);
+		const transport: HttpTransport = async (req) => {
+			const url = new URL(req.url);
+			if (
+				req.method === "GET" &&
+				url.hostname === TARGET &&
+				url.pathname.includes("/referrers/")
+			) {
+				const direct = await w.transport(req);
+				if (direct.status !== 200) return direct;
+				w.storage.set(url.pathname, Buffer.from(direct.body, "utf8"));
+				return {
+					status: 307,
+					headers: { location: `https://${storage}${url.pathname}` },
+					body: "",
+				};
+			}
+			return w.transport(req);
+		};
+		const outcome = await resolverOf({
+			registry: {
+				host: TARGET,
+				authRealms: [TARGET_REALM],
+				blobRedirectHosts: [storage],
+			},
+		}).reconcile(request(fixture), transport);
+		expect(outcome.outputs.referrers).toEqual([att.digest]);
+		expect(outcome.outputs.referrersDiscoverable).toBe(true);
+		const storageGets = w.calls.filter((call) => {
+			const url = new URL(call.url);
+			return (
+				call.method === "GET" &&
+				url.hostname === storage &&
+				url.pathname.includes("/referrers/")
+			);
+		});
+		expect(storageGets.length).toBeGreaterThan(0);
+		for (const call of storageGets)
+			expect(call.headers.authorization).toBeUndefined();
 	});
 
 	it("uses the tag-schema fallback index when the source lacks the referrers API, and reports a target that lacks it", async () => {

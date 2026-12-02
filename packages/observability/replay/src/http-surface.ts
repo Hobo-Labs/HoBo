@@ -28,6 +28,7 @@ import { injectSessionReplayBootstrap } from "./browser-bootstrap.js";
 import { buildCorrelation } from "./correlation.js";
 import { createReplayEvent, REPLAY_EVENTS } from "./events.js";
 import { buildEvidencePack } from "./evidence.js";
+import type { JsonValue } from "./json.js";
 import {
 	createMemoryMeterSink,
 	meterIngest,
@@ -62,7 +63,7 @@ export type ReplayHttpRequest = Readonly<{
 export type ReplayHttpResponse = Readonly<{
 	status: number;
 	headers?: Readonly<Record<string, string>>;
-	body?: unknown;
+	body?: JsonValue;
 }>;
 
 export type ReplayHttpSurface = Readonly<{
@@ -290,8 +291,8 @@ export function createReplayHttpSurface(input?: {
 			const trailId = query.get("trailId") ?? undefined;
 			const sessions = await sharedStore.index.list({
 				stationId: headers["x-hobo-station"] ?? stationId,
-				...(errorId !== undefined ? { errorId } : {}),
-				...(trailId !== undefined ? { trailId } : {}),
+				...(errorId !== undefined && { errorId }),
+				...(trailId !== undefined && { trailId }),
 			});
 			return json(200, {
 				sessions: sessions.map((s) => ({
@@ -392,12 +393,12 @@ export function createReplayHttpSurface(input?: {
 			};
 			const decision = evaluateRecordingPolicy({
 				env: body.env ?? {},
-				...(body.isolationClass !== undefined
-					? { isolationClass: body.isolationClass }
-					: {}),
-				...(body.flagEnabled !== undefined
-					? { flagEnabled: body.flagEnabled }
-					: {}),
+				...(body.isolationClass !== undefined && {
+					isolationClass: body.isolationClass,
+				}),
+				...(body.flagEnabled !== undefined && {
+					flagEnabled: body.flagEnabled,
+				}),
 			});
 			return json(200, {
 				enabled: decision.enabled,
@@ -433,15 +434,13 @@ export function createReplayHttpSurface(input?: {
 			const access = evaluateReplayAccess({
 				session,
 				viewerStationId: body.viewerStationId ?? stationId,
-				...(body.elevated
-					? {
-							elevatedCapability: {
-								scope: "replay.view" as const,
-								stationId: body.viewerStationId ?? stationId,
-								expiresAt: "2099-01-01T00:00:00.000Z",
-							},
-						}
-					: {}),
+				...(body.elevated && {
+					elevatedCapability: {
+						scope: "replay.view" as const,
+						stationId: body.viewerStationId ?? stationId,
+						expiresAt: "2099-01-01T00:00:00.000Z",
+					},
+				}),
 			});
 			return json(200, {
 				allowed: access.allowed,
@@ -543,11 +542,11 @@ export function createReplayHttpSurface(input?: {
 			};
 			const corr = buildCorrelation({
 				stationId: body.stationId ?? stationId,
-				...(body.principalRef !== undefined
-					? { principalRef: body.principalRef }
-					: {}),
-				...(body.errorId !== undefined ? { errorId: body.errorId } : {}),
-				...(body.trailId !== undefined ? { trailId: body.trailId } : {}),
+				...(body.principalRef !== undefined && {
+					principalRef: body.principalRef,
+				}),
+				...(body.errorId !== undefined && { errorId: body.errorId }),
+				...(body.trailId !== undefined && { trailId: body.trailId }),
 				harnessFlagKeys: body.harnessFlagKeys ?? [],
 			});
 			return json(200, {
@@ -579,8 +578,8 @@ export function createReplayHttpSurface(input?: {
 				stationId,
 				seq: 0,
 				data: {
-					...(body.blobRef !== undefined ? { blobRef: body.blobRef } : {}),
-					...(body.bytes !== undefined ? { bytes: body.bytes } : {}),
+					...(body.blobRef !== undefined && { blobRef: body.blobRef }),
+					...(body.bytes !== undefined && { bytes: body.bytes }),
 				},
 			});
 			return json(200, {
@@ -685,7 +684,7 @@ export async function seedReplayFixture(
 			env: "local-dev",
 			isolationClass: "local-dev",
 			harnessFlagKeys: ["hobo.session-replay"],
-			...(input?.errorId !== undefined ? { errorId: input.errorId } : {}),
+			...(input?.errorId !== undefined && { errorId: input.errorId }),
 		},
 		privacy: defaultPrivacyPolicy(),
 		chunkCount: 1,
@@ -714,9 +713,7 @@ function matchSummarize(path: string): boolean {
 	return /^\/replay\/sessions\/[^/]+\/summarize$/.test(path);
 }
 
-function normalizeHeaders(
-	headers?: Readonly<Record<string, string>>,
-): Record<string, string> {
+function normalizeHeaders(headers?: Readonly<Record<string, string>>) {
 	const out: Record<string, string> = {};
 	if (!headers) return out;
 	for (const [k, v] of Object.entries(headers)) {
@@ -725,7 +722,7 @@ function normalizeHeaders(
 	return out;
 }
 
-function json(status: number, body: unknown): ReplayHttpResponse {
+function json(status: number, body: JsonValue): ReplayHttpResponse {
 	return Object.freeze({
 		status,
 		headers: Object.freeze({ "content-type": "application/json" }),

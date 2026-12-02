@@ -19,6 +19,7 @@
 import type { HttpTransport } from "@hobo/core";
 
 import { CHAOS_FAULTS, type ChaosFault, chaosTransport } from "./chaos.js";
+import { isJsonArray, isJsonRecord, type JsonValue } from "./json.js";
 import {
 	fetchFromTransport,
 	type PactFidelityViolation,
@@ -315,11 +316,16 @@ interface DriverObservation {
  * phases while the driver stays bound to a single object, and so every
  * request/response pair the driver saw can be classified.
  */
+interface BoundTransport {
+	readonly transport: HttpTransport;
+	readonly fetchImpl: typeof fetch;
+}
+
 function bound(
 	active: () => HttpTransport,
 	lifecycle: PactLifecycle,
 	seen: DriverObservation,
-): { transport: HttpTransport; fetchImpl: typeof fetch } {
+): BoundTransport {
 	let lastFailed = false;
 	let lastShowedPresent = false;
 
@@ -353,20 +359,20 @@ function bound(
  * rule covers every subject whatever the envelope is called.
  */
 function showsPresent(body: string): boolean {
-	let parsed: unknown;
+	let parsed: JsonValue;
 	try {
-		parsed = JSON.parse(body) as unknown;
+		parsed = JSON.parse(body) as JsonValue;
 	} catch {
 		return false;
 	}
 	let present = false;
-	const visit = (node: unknown): void => {
+	const visit = (node: JsonValue): void => {
 		if (present) return;
-		if (Array.isArray(node)) {
+		if (isJsonArray(node)) {
 			if (node.length > 0) present = true;
 			return;
 		}
-		if (typeof node === "object" && node !== null) {
+		if (isJsonRecord(node)) {
 			for (const value of Object.values(node)) visit(value);
 		}
 	};
@@ -374,7 +380,7 @@ function showsPresent(body: string): boolean {
 	return present;
 }
 
-async function rejected(op: () => Promise<unknown>): Promise<boolean> {
+async function rejected<T>(op: () => Promise<T>): Promise<boolean> {
 	try {
 		await op();
 		return false;

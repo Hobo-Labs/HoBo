@@ -27,7 +27,7 @@ export interface IdentityCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly hoboHome?: string;
 	/** Injectable service for tests. */
-	readonly service?: IdentityMigrationService | null;
+	readonly service?: Pick<IdentityMigrationService, "snapshot"> | null;
 }
 
 const SUBCOMMANDS = ["status", "inspect"] as const;
