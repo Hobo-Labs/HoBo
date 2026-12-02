@@ -254,16 +254,6 @@ describe("defaultComponentHostFromBroker", () => {
 		expect(defaultComponentHostFromBroker(dir)).toBe("wasm");
 	});
 
-	it("normalizes a legacy preference rather than failing on it", () => {
-		const dir = home();
-		saveEmbeddedBrokerState(
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: This fixture deliberately represents a legacy host value.
-			state({ preferredComponentHost: "isolated-wasm" as never }),
-			dir,
-		);
-		expect(defaultComponentHostFromBroker(dir)).toBe("wasm");
-	});
-
 	it("falls back to the default host for an unrecognisable preference", () => {
 		const dir = home();
 		saveEmbeddedBrokerState(

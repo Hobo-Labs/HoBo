@@ -763,8 +763,7 @@ messages.
 ### Runtime hosts
 
 Host runtimes are separate packages under `packages/runtime/*`. The composition
-root dispatches through `serveProjectOnHost` / `getRuntimeHost`; `isolated-wasm`
-is an alias of `wasm`.
+root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 
 | Surface | What HoBo runs | Package |
 |---------|----------------|---------|
