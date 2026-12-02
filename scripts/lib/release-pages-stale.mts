@@ -230,6 +230,7 @@ export function shouldRetryGithubResponse(input: {
 	readonly headers: Readonly<Record<string, string>>;
 	readonly text: string;
 }): boolean {
+	if (input.headers["x-github-sso"] !== undefined) return false;
 	if (input.status === 429 || (input.status >= 500 && input.status <= 599))
 		return true;
 	if (input.status === 401 || input.status === 422) return false;
@@ -242,10 +243,21 @@ export function retryDelayMsForGithub(input: {
 	readonly attempt: number;
 	readonly headers: Readonly<Record<string, string>>;
 	readonly baseMs?: number;
+	readonly nowMs?: number;
 }): number {
 	const retryAfter = input.headers["retry-after"]?.trim() ?? "";
 	if (/^\d+$/u.test(retryAfter)) {
 		return Number(retryAfter) * 1000;
+	}
+	const rateLimitReset = input.headers["x-ratelimit-reset"]?.trim() ?? "";
+	if (
+		input.headers["x-ratelimit-remaining"]?.trim() === "0" &&
+		/^\d+$/u.test(rateLimitReset)
+	) {
+		return Math.max(
+			0,
+			Number(rateLimitReset) * 1000 - (input.nowMs ?? Date.now()),
+		);
 	}
 	const baseMs = input.baseMs ?? GITHUB_RETRY_BASE_MS;
 	return Math.min(baseMs * 2 ** (input.attempt - 1), GITHUB_BACKOFF_CAP_MS);
@@ -325,11 +337,20 @@ function lowercaseHeaders(headers: Readonly<Record<string, string>>) {
 
 class GithubApiError extends Error {
 	readonly status: number | undefined;
+	readonly headers: Readonly<Record<string, string>> | undefined;
+	readonly retriesExhausted: boolean;
 
-	constructor(message: string, status: number | undefined) {
+	constructor(
+		message: string,
+		status: number | undefined,
+		headers?: Readonly<Record<string, string>>,
+		retriesExhausted = false,
+	) {
 		super(message);
 		this.name = "GithubApiError";
 		this.status = status;
+		this.headers = headers;
+		this.retriesExhausted = retriesExhausted;
 	}
 }
 
@@ -378,11 +399,14 @@ export function githubPagesSource(options: {
 		received: Readonly<Record<string, string>>,
 	): Promise<boolean> {
 		if (attempt >= tries) return false;
-		const waitMs = retryDelayMsForGithub({
-			attempt,
-			headers: received,
-			baseMs: options.baseMs,
-		});
+		const waitMs =
+			options.baseMs === undefined
+				? retryDelayMsForGithub({ attempt, headers: received })
+				: retryDelayMsForGithub({
+						attempt,
+						headers: received,
+						baseMs: options.baseMs,
+					});
 		if (performance.now() + waitMs >= deadlineMs) return false;
 		await sleep(waitMs);
 		return true;
@@ -395,12 +419,16 @@ export function githubPagesSource(options: {
 	): Promise<T | undefined> {
 		let failure = `GET ${path}: no response`;
 		let status: number | undefined;
+		let responseHeaders: Readonly<Record<string, string>> | undefined;
+		let retriesExhausted = false;
 		for (let attempt = 1; attempt <= tries; attempt++) {
 			let response: Awaited<ReturnType<PagesApiRequest>>;
 			try {
 				response = await request(`${api}${path}`, headers);
 			} catch (error) {
 				status = undefined;
+				responseHeaders = undefined;
+				retriesExhausted = false;
 				const detail = error instanceof Error ? error.message : String(error);
 				const snippet = sanitizeGithubErrorSnippet(detail);
 				failure =
@@ -416,6 +444,7 @@ export function githubPagesSource(options: {
 				return parse(parseUnknownJson(JSON.parse(response.text)));
 			}
 			status = response.status;
+			responseHeaders = received;
 			failure = formatGithubApiFailure({
 				path,
 				status: response.status,
@@ -427,22 +456,27 @@ export function githubPagesSource(options: {
 				headers: received,
 				text: response.text,
 			});
+			retriesExhausted = retry && attempt >= tries;
 			if (!retry || !(await waitForRetry(attempt, tries, received))) break;
 		}
-		throw new GithubApiError(failure, status);
+		throw new GithubApiError(
+			failure,
+			status,
+			responseHeaders,
+			retriesExhausted,
+		);
 	}
 
 	async function commitMessage(path: string): Promise<string | undefined> {
-		let response: Awaited<ReturnType<PagesApiRequest>>;
 		try {
-			response = await request(`${api}${path}`, headers);
+			const response = await request(`${api}${path}`, headers);
+			if (response.status < 200 || response.status >= 300) return undefined;
+			return parseCommitMessageForBranch(
+				parseUnknownJson(JSON.parse(response.text)),
+			);
 		} catch {
 			return undefined;
 		}
-		if (response.status < 200 || response.status >= 300) return undefined;
-		return parseCommitMessageForBranch(
-			parseUnknownJson(JSON.parse(response.text)),
-		);
 	}
 
 	return {
@@ -453,6 +487,12 @@ export function githubPagesSource(options: {
 			} catch (error) {
 				if (!(error instanceof GithubApiError) || error.status !== 403)
 					throw error;
+				const retry = shouldRetryGithubResponse({
+					status: error.status,
+					headers: error.headers ?? {},
+					text: error.message,
+				});
+				if (retry && !error.retriesExhausted) throw error;
 				const message = await commitMessage(
 					`/repos/${options.repository}/commits/${encodeURIComponent(branch)}`,
 				);

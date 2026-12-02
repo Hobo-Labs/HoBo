@@ -284,6 +284,15 @@ describe("github api failures", () => {
 		expect(
 			shouldRetryGithubResponse({ status: 422, headers: {}, text: "" }),
 		).toBe(false);
+		for (const status of [403, 429, 503]) {
+			expect(
+				shouldRetryGithubResponse({
+					status,
+					headers: { "x-github-sso": "required" },
+					text: "SAML enforcement required",
+				}),
+			).toBe(false);
+		}
 		expect(
 			isGithubRateLimited403({
 				status: 403,
@@ -331,13 +340,44 @@ describe("github api failures", () => {
 		).toBe(true);
 	});
 
-	it("waits an integer Retry-After, otherwise backs off from the base", () => {
+	it("waits for Retry-After or a rate-limit reset before backing off", () => {
 		expect(
 			retryDelayMsForGithub({ attempt: 1, headers: { "retry-after": "1" } }),
 		).toBe(1_000);
 		expect(
 			retryDelayMsForGithub({ attempt: 1, headers: { "retry-after": "120" } }),
 		).toBe(120_000);
+		expect(
+			retryDelayMsForGithub({
+				attempt: 1,
+				headers: {
+					"retry-after": "1",
+					"x-ratelimit-remaining": "0",
+					"x-ratelimit-reset": "1700000010",
+				},
+				nowMs: 1_700_000_000_000,
+			}),
+		).toBe(1_000);
+		expect(
+			retryDelayMsForGithub({
+				attempt: 1,
+				headers: {
+					"x-ratelimit-remaining": "0",
+					"x-ratelimit-reset": "1700000010",
+				},
+				nowMs: 1_700_000_000_000,
+			}),
+		).toBe(10_000);
+		expect(
+			retryDelayMsForGithub({
+				attempt: 1,
+				headers: {
+					"x-ratelimit-remaining": "0",
+					"x-ratelimit-reset": "1699999999",
+				},
+				nowMs: 1_700_000_000_000,
+			}),
+		).toBe(0);
 		expect(retryDelayMsForGithub({ attempt: 1, headers: {} })).toBe(500);
 		expect(retryDelayMsForGithub({ attempt: 3, headers: {} })).toBe(2_000);
 		expect(
@@ -345,6 +385,16 @@ describe("github api failures", () => {
 		).toBe(30_000);
 		expect(
 			retryDelayMsForGithub({ attempt: 2, headers: { "retry-after": "soon" } }),
+		).toBe(1_000);
+		expect(
+			retryDelayMsForGithub({
+				attempt: 2,
+				headers: {
+					"x-ratelimit-remaining": "1",
+					"x-ratelimit-reset": "1700000010",
+				},
+				nowMs: 1_700_000_000_000,
+			}),
 		).toBe(1_000);
 	});
 
@@ -362,6 +412,7 @@ describe("githubPagesSource", () => {
 	type Answer = {
 		readonly status: number;
 		readonly body?: object;
+		readonly text?: string;
 		readonly headers?: Readonly<Record<string, string>>;
 	};
 
@@ -382,7 +433,7 @@ describe("githubPagesSource", () => {
 			}
 			return {
 				status: answer.status,
-				text: JSON.stringify(answer.body ?? {}),
+				text: answer.text ?? JSON.stringify(answer.body ?? {}),
 				headers,
 			};
 		};
@@ -599,6 +650,63 @@ describe("githubPagesSource", () => {
 			blocked.calls.filter((url) => url.endsWith("/branches/gh-pages")),
 		).toHaveLength(6);
 		expect(blocked.calls.at(-1)).toBe(`https://api.github.com${commitPath}`);
+	});
+
+	it.each([
+		{ label: "malformed JSON", answer: { status: 200, text: "not json" } },
+		{ label: "an unexpected shape", answer: { status: 200, body: {} } },
+	])("preserves the branch failure when the commit fallback returns $label", async ({
+		answer,
+	}) => {
+		const commitPath = `/repos/${repository}/commits/gh-pages`;
+		const blocked = api({
+			[branchPath]: [
+				{
+					status: 403,
+					headers: { "x-accepted-github-permissions": "contents=read" },
+					body: { message: "Resource not accessible by integration" },
+				},
+			],
+			[commitPath]: [answer],
+		});
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: blocked.request,
+		});
+		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
+		expect(blocked.calls).toEqual([
+			`https://api.github.com${branchPath}`,
+			`https://api.github.com${commitPath}`,
+		]);
+	});
+
+	it("does not use the commit fallback when the budget stops a retryable 403", async () => {
+		const commitPath = `/repos/${repository}/commits/gh-pages`;
+		const limited = api({
+			[branchPath]: [
+				{
+					status: 403,
+					headers: { "x-ratelimit-remaining": "0" },
+					body: { message: "API rate limit exceeded" },
+				},
+			],
+			[commitPath]: [
+				{
+					status: 200,
+					body: { commit: { message: `deploy: ${deployed}` } },
+				},
+			],
+		});
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: limited.request,
+			deadlineMs: performance.now(),
+			sleep: async () => {},
+		});
+		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
+		expect(limited.calls).toEqual([`https://api.github.com${branchPath}`]);
 	});
 
 	it("treats a missing branch as unpublished and does not read commits", async () => {
