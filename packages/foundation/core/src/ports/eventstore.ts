@@ -535,7 +535,6 @@ export function isOptimisticConflict(error: Error): boolean {
 	const code = (error as { code?: unknown })?.code;
 	return (
 		name === "OptimisticSequenceConflictError" ||
-		name === "StaleSequenceError" ||
 		code === "OPTIMISTIC_SEQUENCE_CONFLICT"
 	);
 }

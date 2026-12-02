@@ -259,10 +259,6 @@ describe("isOptimisticConflict", () => {
 		).toBe(true);
 	});
 
-	it("recognises the legacy StaleSequenceError name", () => {
-		expect(isOptimisticConflict({ name: "StaleSequenceError" })).toBe(true);
-	});
-
 	it("recognises a bare code, as arrives across a worker boundary", () => {
 		expect(isOptimisticConflict({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" })).toBe(
 			true,
