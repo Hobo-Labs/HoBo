@@ -290,3 +290,22 @@ failed replacement closes the test host instead of leaving a dispatchable owner.
 
 The separate-process suite exercises audit retention using one topic and
 bounded publication and compaction cycles.
+
+## Durable queue actor
+
+`createRivetDurableQueueActor` exposes the asynchronous HoBo queue operations as
+Rivet actor actions backed by the actor's SQLite database. The caller supplies
+queue limits, a clock, an actor name and queue key, and an authorization callback.
+The callback is checked at dispatch, before database operations, and before
+returning an outcome. An unavailable or ambiguous operation returns `unknown`;
+retry it with the same operation ID to recover a committed receipt.
+
+The `maxInFlight` limit is shared by all instances of one actor definition in a
+worker process. A timed-out database call keeps its slot until the call settles;
+no additional database call starts for that action after it has returned. The
+authorization callback must return a boolean synchronously. Unexpected promises
+keep their slot until they settle; other non-boolean results quarantine the
+slot. The host must provide trusted ingress, exclusive actor ownership and epoch fencing,
+persistent storage and storage quotas. It must keep the queue key and queue
+semantics stable for existing state. This actor alone does not establish those
+guarantees or create an Alchemy resource.
