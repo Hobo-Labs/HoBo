@@ -238,7 +238,6 @@ export {
 	type CredentialPresenter,
 	type CredentialScheme,
 	createCredentialPresenter,
-	mintMockDpopProof,
 	type PresentedCredential,
 } from "./credential-presenter.js";
 export {
