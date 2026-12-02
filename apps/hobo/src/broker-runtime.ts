@@ -346,14 +346,14 @@ export async function ensureEmbeddedBroker(
 
 	const includeWasm = wasmInstalled && wasmAvailable;
 	const includeOci = ociInstalled && ociReady;
-	const legacyWasm =
+	const defaultWasm =
 		!wasmInstalled &&
 		wasmAvailable &&
 		options.preferWasmSandbox !== false &&
 		installed.length === 1 &&
 		installed[0] === "local";
 
-	const preferWasm = includeWasm || legacyWasm;
+	const preferWasm = includeWasm || defaultWasm;
 	const existing = loadEmbeddedBrokerState(hoboHome);
 	const brokerId = existing?.brokerId ?? `broker:local/${hostname()}`;
 	const catalog = createYardBrokerCatalog({

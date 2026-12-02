@@ -1014,7 +1014,7 @@ refused rather than shadowed.
   here rather than re-redacted.
 - **Preflight reports the resolver lane separately from the backend.**
   `describeDeployTarget` returns `lane: "resolver"` for credentialed
-  Cloudflare/Vercel regardless of the deprecated `HOBO_DEPLOY_RESOLVERS` flag. It does not model explicit
+  Cloudflare/Vercel. It does not model explicit
   Pulumi adapter overrides or `HOBO_PULUMI_LIVE=1`; use `selectIacProvider`
   precedence above to determine those paths. Credential presence and a
   preflight `live` flag do not establish provider authorization or readiness.
