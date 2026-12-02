@@ -231,6 +231,36 @@ test("timed-out database calls retain bounded capacity until they settle", async
 	}
 });
 
+test("capacity becomes available after timed-out calls settle", async () => {
+	vi.useFakeTimers();
+	let release: (() => void) | undefined;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const database = {
+		async execute(): Promise<readonly Record<string, unknown>[]> {
+			await gate;
+			return [];
+		},
+	};
+	try {
+		const store = createSqliteAtomicQueueStore({ database, queueKey: "queue" });
+		const pending = Array.from({ length: 32 }, () => store.load());
+		await vi.advanceTimersByTimeAsync(10_000);
+		assert.ok(
+			(await Promise.all(pending)).every(
+				(outcome) => outcome.status === "unavailable",
+			),
+		);
+		assert.deepEqual(await store.load(), { status: "unavailable" });
+		release?.();
+		await vi.advanceTimersByTimeAsync(0);
+		assert.deepEqual(await store.load(), { status: "missing" });
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test("a write that commits after timeout is reconciled by reading its revision", async () => {
 	vi.useFakeTimers();
 	const sqlite = new DatabaseSync(":memory:");
