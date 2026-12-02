@@ -1,0 +1,333 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { DockerCommandResult } from "../lib/runner-job-disk-prune.mts";
+import { ensureReleaseOciDiskHeadroom } from "../lib/release-oci-disk-guard.mts";
+
+const GIB = 1024 * 1024 * 1024;
+const DOCKER_ROOT = "/var/lib/docker";
+const WORKSPACE = "/job";
+const root = join(import.meta.dirname, "..", "..");
+const TOOLCHAIN = "ghcr.io/hobo-labs/hobo-ci-worker:local";
+const SAFE_PRUNE = [
+	"info -f {{.DockerRootDir}}",
+	"builder prune -f --keep-storage 2GB",
+	"image prune -f",
+	"volume prune -f",
+];
+
+function ok(stdout = ""): DockerCommandResult {
+	return { status: 0, stdout, stderr: "" };
+}
+
+function commands(docker: string[][]): string[] {
+	return docker.map((args) => args.join(" "));
+}
+
+function invoke(
+	sample: (path: string) => number,
+	env: Readonly<Record<string, string | undefined>> = {},
+	dockerImpl?: (args: readonly string[]) => DockerCommandResult,
+	dockerAvailable = true,
+) {
+	const logs: string[] = [];
+	const warnings: string[] = [];
+	const docker: string[][] = [];
+	ensureReleaseOciDiskHeadroom(env, "/work", {
+		sample,
+		dockerAvailable,
+		writePath: WORKSPACE,
+		docker: (args) => {
+			docker.push([...args]);
+			return (
+				dockerImpl?.(args) ?? ok(args[0] === "info" ? `${DOCKER_ROOT}\n` : "")
+			);
+		},
+		log: (message) => {
+			logs.push(message);
+		},
+		warn: (message) => {
+			warnings.push(message);
+		},
+	});
+	return { logs, warnings, docker };
+}
+
+function lowThenHigh(): (path: string) => number {
+	const seen = new Map<string, number>();
+	return (path) => {
+		const count = (seen.get(path) ?? 0) + 1;
+		seen.set(path, count);
+		return count === 1 ? 4 * GIB : 20 * GIB;
+	};
+}
+
+function taggedImages(): Map<string, string> {
+	return new Map([
+		["hobo-cli:candidate", "cli"],
+		["hobo-mcp:candidate", "mcp"],
+		[TOOLCHAIN, "toolchain"],
+		["other-job:prepared", "other"],
+	]);
+}
+
+function trackingDocker(images: Map<string, string>) {
+	return (args: readonly string[]): DockerCommandResult => {
+		if (args[0] === "info") return ok(`${DOCKER_ROOT}\n`);
+		if (args[0] === "rmi") images.delete(args[1] ?? "");
+		if (
+			args[0] === "image" &&
+			args[1] === "prune" &&
+			args.some((arg) => arg === "-a" || arg === "--all" || arg === "-af")
+		) {
+			images.clear();
+		}
+		return ok();
+	};
+}
+
+describe("release OCI disk guard", () => {
+	it("does not prune when both paths are already at the 12 GiB headroom", () => {
+		const images = taggedImages();
+		const result = invoke(
+			() => 12 * GIB,
+			{ CI: "1", GITHUB_ACTIONS: "true" },
+			trackingDocker(images),
+		);
+		expect(commands(result.docker)).toEqual(["info -f {{.DockerRootDir}}"]);
+		expect(result.warnings).toEqual([]);
+		expect(result.logs.join("\n")).toMatch(/headroom ok/u);
+		expect(images.get("hobo-cli:candidate")).toBe("cli");
+		expect(images.get(TOOLCHAIN)).toBe("toolchain");
+	});
+
+	it("runs only the three safe prunes when either path is short, then continues once space recovers", () => {
+		for (const lowPath of [DOCKER_ROOT, WORKSPACE]) {
+			const images = taggedImages();
+			const seen = new Map<string, number>();
+			const result = invoke(
+				(path) => {
+					const count = (seen.get(path) ?? 0) + 1;
+					seen.set(path, count);
+					if (count === 1 && path === lowPath) return 4 * GIB;
+					return 20 * GIB;
+				},
+				{ CI: "1" },
+				trackingDocker(images),
+			);
+			expect(commands(result.docker), lowPath).toEqual(SAFE_PRUNE);
+			expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
+			expect(images.get("hobo-cli:candidate")).toBe("cli");
+			expect(images.get("hobo-mcp:candidate")).toBe("mcp");
+			expect(images.get(TOOLCHAIN)).toBe("toolchain");
+			expect(images.get("other-job:prepared")).toBe("other");
+		}
+	});
+
+	it("caps builder prune with the release cap, then the worker cap, else 2GB", () => {
+		const release = invoke(lowThenHigh(), {
+			HOBO_RELEASE_BUILDER_CACHE_CAP: "3GB",
+			HOBO_CI_WORKER_BUILDER_CACHE_CAP: "9GB",
+		});
+		expect(commands(release.docker)).toContain(
+			"builder prune -f --keep-storage 3GB",
+		);
+		const worker = invoke(lowThenHigh(), {
+			HOBO_CI_WORKER_BUILDER_CACHE_CAP: "5GB",
+		});
+		expect(commands(worker.docker)).toContain(
+			"builder prune -f --keep-storage 5GB",
+		);
+		expect(commands(invoke(lowThenHigh()).docker)).toContain(
+			"builder prune -f --keep-storage 2GB",
+		);
+	});
+
+	it("throws when space stays below headroom after the safe prune", () => {
+		for (const env of [
+			{ CI: "1", GITHUB_ACTIONS: "true" },
+			{},
+		] as const) {
+			const images = taggedImages();
+			let returned = false;
+			let thrown: unknown;
+			try {
+				invoke(() => 4 * GIB, env, trackingDocker(images));
+				returned = true;
+			} catch (error) {
+				thrown = error;
+			}
+			expect(returned).toBe(false);
+			expect(thrown).toBeInstanceOf(Error);
+			const message = thrown instanceof Error ? thrown.message : "";
+			expect(message).toMatch(/dockerRoot=\/var\/lib\/docker/u);
+			expect(message).toMatch(/workspace=\/job/u);
+			expect(message).toMatch(/available=4294967296 \(4 GiB\)/u);
+			expect(message).toMatch(/required headroom 12884901888 \(12 GiB\)/u);
+			expect(message).toMatch(/safe prune already ran/u);
+			expect(message).toMatch(/builder cache capped at 2GB/u);
+			expect(message).toMatch(/dangling images/u);
+			expect(message).toMatch(/unused volumes/u);
+			expect(message).toMatch(
+				/free disk on this runner or run the release OCI job on a runner with enough headroom/u,
+			);
+			expect(message).toMatch(/do not continue the build/u);
+			expect(images.get("hobo-cli:candidate")).toBe("cli");
+			expect(images.get(TOOLCHAIN)).toBe("toolchain");
+			expect(images.get("other-job:prepared")).toBe("other");
+		}
+	});
+
+	it("throws when only one path is still short, naming that path", () => {
+		for (const lowPath of [DOCKER_ROOT, WORKSPACE]) {
+			let message = "";
+			expect(() =>
+				invoke((path) => (path === lowPath ? 4 * GIB : 20 * GIB), {
+					CI: "1",
+				}),
+			).toThrow(Error);
+			try {
+				invoke((path) => (path === lowPath ? 4 * GIB : 20 * GIB), {
+					GITHUB_ACTIONS: "true",
+				});
+			} catch (error) {
+				message = error instanceof Error ? error.message : "";
+			}
+			expect(message).toMatch(/release OCI build refused/u);
+			expect(message).toMatch(
+				lowPath === DOCKER_ROOT ? /dockerRoot=\/var\/lib\/docker/u : /workspace=\/job/u,
+			);
+			expect(message).not.toMatch(
+				lowPath === DOCKER_ROOT ? /workspace=\/job/u : /dockerRoot=\/var\/lib\/docker/u,
+			);
+		}
+	});
+
+	it("rejects an invalid headroom before sampling or pruning", () => {
+		for (const junk of ["0", "-1", "1.5", "12GB", "soon", "1e2"]) {
+			const docker: string[][] = [];
+			expect(
+				() =>
+					ensureReleaseOciDiskHeadroom(
+						{ HOBO_CI_RUNNER_DISK_HEADROOM_GB: junk },
+						"/work",
+						{
+							sample: () => {
+								throw new Error("df should not run");
+							},
+							docker: (args) => {
+								docker.push([...args]);
+								return ok();
+							},
+							dockerAvailable: true,
+							writePath: WORKSPACE,
+							log: () => {},
+							warn: () => {},
+						},
+					),
+				junk,
+			).toThrow(/invalid HOBO_CI_RUNNER_DISK_HEADROOM_GB/u);
+			expect(docker, junk).toEqual([]);
+		}
+	});
+
+	it("warns and continues when docker is missing or df cannot sample", () => {
+		const missing = invoke(
+			() => {
+				throw new Error("df should not run");
+			},
+			{ CI: "true" },
+			undefined,
+			false,
+		);
+		expect(missing.docker).toEqual([]);
+		expect(missing.warnings.join("\n")).toMatch(/docker unavailable/u);
+
+		const unreadable = invoke(() => {
+			throw new Error("permission denied");
+		});
+		expect(commands(unreadable.docker)).toEqual([
+			"info -f {{.DockerRootDir}}",
+		]);
+		expect(unreadable.warnings.join("\n")).toMatch(
+			/df sample failed path=\/var\/lib\/docker: permission denied/u,
+		);
+		expect(unreadable.warnings.join("\n")).toMatch(
+			/df sample failed path=\/job: permission denied/u,
+		);
+		expect(unreadable.logs.join("\n")).not.toMatch(/headroom ok/u);
+	});
+
+	it("honors a valid HOBO_CI_RUNNER_DISK_HEADROOM_GB override", () => {
+		const loose = invoke(() => 2 * GIB, {
+			HOBO_CI_RUNNER_DISK_HEADROOM_GB: "1",
+		});
+		expect(commands(loose.docker)).toEqual(["info -f {{.DockerRootDir}}"]);
+		const tight = invoke(lowThenHigh(), {
+			HOBO_CI_RUNNER_DISK_HEADROOM_GB: "13",
+		});
+		expect(commands(tight.docker)).toEqual(SAFE_PRUNE);
+	});
+
+	it("keeps candidate cleanup unchanged and calls the guard before build and save", () => {
+		const source = readFileSync(
+			join(root, "scripts/ci/build-release-oci-image.mts"),
+			"utf8",
+		);
+		expect(source).toMatch(
+			/if\s*\(\s*!options\.keepCandidate[\s\S]*?\)\s*\{[\s\S]*?builder", "prune"/,
+		);
+		expect(source).not.toMatch(
+			/keepCandidate[\s\S]{0,400}builder", "prune"[\s\S]{0,80}\}\s*\}\s*export function buildReleaseImage/s,
+		);
+		const chainStart = source.indexOf("function cleanupReleaseOciBuildChain");
+		const chainEnd = source.indexOf("export type BuiltReleaseImage");
+		const chain = source.slice(chainStart, chainEnd);
+		expect((chain.match(/builder", "prune"/g) ?? []).length).toBe(1);
+
+		const build = source.slice(
+			source.indexOf("export function buildReleaseImage"),
+			source.indexOf("export function exportReleaseOciLayout"),
+		);
+		expect(build.indexOf("guardReleaseOciDisk(")).toBeGreaterThan(-1);
+		expect(build.indexOf("guardReleaseOciDisk(")).toBeLessThan(
+			build.indexOf("stageReleaseOciApp("),
+		);
+		expect(build).toMatch(/keepCandidate: options\.keepCandidate === true/u);
+
+		const exported = source.slice(
+			source.indexOf("export function exportReleaseOciLayout"),
+			source.indexOf("function main("),
+		);
+		expect(exported.indexOf("mkdirSync(dir")).toBeLessThan(
+			exported.indexOf("guardReleaseOciDisk("),
+		);
+		expect(exported.indexOf("guardReleaseOciDisk(")).toBeLessThan(
+			exported.indexOf('["save"'),
+		);
+
+		const main = source.slice(source.indexOf("function main("));
+		const cleanupBranch = main.slice(
+			main.indexOf("if (cleanupOnly)"),
+			main.indexOf("buildReleaseImage({"),
+		);
+		expect(cleanupBranch).toContain("cleanupReleaseOciBuildChain");
+		expect(cleanupBranch).not.toContain("guardReleaseOciDisk");
+
+		const guard = readFileSync(
+			join(root, "scripts/lib/release-oci-disk-guard.mts"),
+			"utf8",
+		);
+		expect(guard).toMatch(
+			/runnerDiskHeadroomBytes\(\s*env\.HOBO_CI_RUNNER_DISK_HEADROOM_GB\s*,?\s*\)/u,
+		);
+		expect(guard).toMatch(/"builder",\s*"prune",\s*"-f",\s*"--keep-storage"/u);
+		expect(guard).toMatch(/"image",\s*"prune",\s*"-f"/u);
+		expect(guard).toMatch(/"volume",\s*"prune",\s*"-f"/u);
+		expect(guard).not.toMatch(/until=24h/u);
+		expect(guard).not.toMatch(/"rmi"/u);
+		expect(guard).not.toMatch(/--all/u);
+		expect(guard).not.toMatch(/"-a"/u);
+		expect(guard).not.toMatch(/HOBO_RELEASE_[A-Z0-9_]*HEADROOM/u);
+	});
+});

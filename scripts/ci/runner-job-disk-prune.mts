@@ -30,7 +30,7 @@ export function sampleAvailBytes(
 	return parseDfAvailBytes(result.stdout);
 }
 
-function dockerReachable(
+export function dockerReachable(
 	env: Readonly<Record<string, string | undefined>>,
 ): boolean {
 	const sock = env.HOBO_CI_DOCKER_SOCK?.trim() || "/var/run/docker.sock";
