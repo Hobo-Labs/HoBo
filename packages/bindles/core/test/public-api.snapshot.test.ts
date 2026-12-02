@@ -243,7 +243,8 @@ export function createBindlesPublicApiSnapshot(
 			{
 				name: "canonicalManifestHash",
 				kind: "manifest-hasher",
-				signature: "canonicalManifestHash(manifest: HoboManifest): ManifestHash",
+				signature:
+					"canonicalManifestHash(manifest: HoboManifest): ManifestHash",
 			},
 			{
 				name: "parseManifestReference",

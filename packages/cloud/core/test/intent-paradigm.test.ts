@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { lowerManifest } from "../src/intent.js";
 
-function manifest(entries: readonly (readonly [string, string])[]): HoboManifest {
+function manifest(
+	entries: readonly (readonly [string, string])[],
+): HoboManifest {
 	const resources = Object.fromEntries(
 		entries.map(([name, paradigm]) => [
 			name,

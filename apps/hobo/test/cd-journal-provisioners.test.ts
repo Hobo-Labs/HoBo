@@ -245,5 +245,4 @@ describe("the CD journal provisioner", () => {
 			/not valid/,
 		);
 	});
-
 });

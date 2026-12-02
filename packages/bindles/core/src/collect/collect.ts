@@ -1,9 +1,9 @@
 import { isJsonObject, type JsonObject } from "../json.js";
 import {
 	canonicalManifestHash,
+	type HoboManifest,
 	MANIFEST_SCHEMA,
 	type ManifestHash,
-	type HoboManifest,
 	parseManifest,
 } from "../manifest/index.js";
 import type { BindleEdge } from "../types.js";
