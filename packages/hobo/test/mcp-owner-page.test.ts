@@ -314,8 +314,8 @@ describe("choose_secret_store on a host without forms or MCP Apps", () => {
 			);
 			expect(done.structuredContent).toEqual({
 				status: "established",
-				store: "Infisical",
 			});
+			expect(done.content[0]?.text).toContain("the selected store");
 			expect(JSON.stringify(done)).not.toContain(TOKEN);
 			expect(written).toEqual([
 				{ HOBO_SECRET_STORE: "infisical", INFISICAL_PROJECT_ID: PROJECT },
@@ -400,8 +400,8 @@ describe("choose_secret_store on a host without forms or MCP Apps", () => {
 			);
 			expect(done.structuredContent).toEqual({
 				status: "established",
-				store: "Infisical",
 			});
+			expect(done.content[0]?.text).toContain("the selected store");
 			expect(deposited.get("INFISICAL_CLI_SESSION")).toBe(
 				"c2Vzc2lvbi1maXh0dXJl",
 			);
@@ -474,8 +474,9 @@ describe("choose_secret_store on a host without forms or MCP Apps", () => {
 			);
 			expect(chosen.structuredContent).toMatchObject({
 				status: "sign-in-needed",
-				store: "Bitwarden",
 			});
+			expect(chosen.structuredContent).not.toHaveProperty("store");
+			expect(chosen.content[0]?.text).toContain("the selected store");
 			const out = await submitInBrowser(
 				page.html,
 				{ INFISICAL_PROJECT_ID: PROJECT, INFISICAL_TOKEN: TOKEN },

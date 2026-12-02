@@ -35,6 +35,11 @@ import {
 } from "./owner-channel.js";
 import { signInOwnerStore } from "./owner-sign-in.js";
 import {
+	hydrateOwnerSignInCache,
+	ownerSignInCacheEnabled,
+	persistOwnerSignInCache,
+} from "./owner-sign-in-cache-scope.js";
+import {
 	familySettings,
 	InvalidSecretStoreError,
 	type OwnerStoreDeps,
@@ -239,7 +244,13 @@ export async function prepareGithubConnection(
 	input: PrepareInput,
 	deps: PrepareGithubDeps = {},
 ): Promise<PrepareOutcome> {
+	const projectDir = deps.cwd ?? input.cwd ?? input.projectDir;
 	const vault = scopeRunVault(deps.vault ?? createTrustedVault());
+	if (ownerSignInCacheEnabled(deps)) {
+		hydrateOwnerSignInCache("ci", projectDir, vault);
+		if (deps.ownerChannel?.vault !== undefined)
+			hydrateOwnerSignInCache("ci", projectDir, deps.ownerChannel.vault);
+	}
 	// What the convergence needs, and nothing else: the relay deploy's Vercel
 	// connection. The store sign-in stays in `vault` and ends with prepare.
 	const handoff = createTrustedVault();
@@ -272,17 +283,19 @@ export async function prepareGithubConnection(
 			["Run hobo ci up again for the selected store."],
 		);
 	} finally {
-		// What signs this run in to the store stays for the next run, in the
-		// owner channel's memory only.
 		let current = true;
 		try {
 			ownerLocator(deps).assertCurrent?.();
 		} catch {
 			current = false;
 		}
-		for (const name of current ? KEPT_STORE_SIGN_INS : []) {
-			const value = vault.reveal(name);
-			if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
+		if (current) {
+			for (const name of KEPT_STORE_SIGN_INS) {
+				const value = vault.reveal(name);
+				if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
+			}
+			if (ownerSignInCacheEnabled(deps))
+				persistOwnerSignInCache("ci", projectDir, vault);
 		}
 		// GitHub's credentials are deposited in the store during prepare; the
 		// subsequent convergence does not need the store sign-in.
