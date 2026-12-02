@@ -199,7 +199,7 @@ describe("with every flag off", () => {
 			}),
 		).toBeUndefined();
 		expect(
-			await wiring.page(new Request("https://relay.example/dashboard")),
+			await wiring.page(new Request("https://relay.example/ci/dashboard")),
 		).toBeUndefined();
 		expect(paths).toEqual([]);
 		expect(existsSync(database)).toBe(false);
@@ -332,7 +332,7 @@ describe("automatic retry on a failed workflow_run", () => {
 
 describe("the dashboard", () => {
 	const dashboard = async (request: Request) =>
-		new URL(request.url).pathname === "/dashboard"
+		new URL(request.url).pathname === "/ci/dashboard"
 			? new Response("<!doctype html>", { status: 200 })
 			: undefined;
 
@@ -342,7 +342,7 @@ describe("the dashboard", () => {
 			dashboard,
 		});
 		const page = await wiring.page(
-			new Request("https://relay.example/dashboard"),
+			new Request("https://relay.example/ci/dashboard"),
 		);
 		expect(page?.status).toBe(200);
 		expect(
@@ -357,11 +357,11 @@ describe("the dashboard", () => {
 			authenticate: () => READER,
 		});
 		expect(
-			await wiring.page(new Request("https://relay.example/dashboard")),
+			await wiring.page(new Request("https://relay.example/ci/dashboard")),
 		).toBeUndefined();
 		expect(
 			await wiring.control(
-				new Request(`https://relay.example/v1/accounts/self/runs`, {
+				new Request(`https://relay.example/ci/accounts/self/runs`, {
 					headers: { authorization: TOKEN },
 				}),
 			),
@@ -393,7 +393,7 @@ describe("the dashboard", () => {
 
 		const read = async (path: string, authorization = TOKEN) => {
 			const response = await wiring.control(
-				new Request(`https://relay.example/v1/accounts/self${path}`, {
+				new Request(`https://relay.example/ci/accounts/self${path}`, {
 					headers: { authorization },
 				}),
 			);

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	HoboConfigError,
 	loadHoboRelays,
+	loadOptionalHoboRelays,
 	parseHoboConfig,
 	relayMcpEndpoint,
 } from "../src/hobo-config.js";
@@ -44,6 +45,13 @@ describe("HoBo's relay config", () => {
 			expect(() => parseHoboConfig(fixture("invalid", name)), name).toThrow(
 				HoboConfigError,
 			);
+	});
+
+	it("reads no relays from a checkout without .hobo/hobo.json", async () => {
+		expect(await loadOptionalHoboRelays(fixtures)).toBeUndefined();
+		expect((await loadOptionalHoboRelays(root))?.ci).toBe(
+			"https://hobo-ci.vercel.app",
+		);
 	});
 
 	it("refuses unknown fields and text that is not JSON", () => {

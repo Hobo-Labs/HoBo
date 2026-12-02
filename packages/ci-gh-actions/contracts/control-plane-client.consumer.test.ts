@@ -45,7 +45,7 @@ function invoke(client: Client, interaction: z.infer<typeof Interaction>) {
 	if (path.endsWith("/policy")) return client.getPolicy();
 	if (path.endsWith("/installations")) return client.getInstallations();
 	if (path.endsWith("/leases")) return client.getLeases();
-	if (path === "/v1/fleet/members") return client.getFleetMembers();
+	if (path === "/ci/fleet/members") return client.getFleetMembers();
 	return client.getSetup(path.split("/").at(-1) ?? "");
 }
 
@@ -223,7 +223,7 @@ describe("typed account control-plane client consumer", () => {
 		const send: typeof fetch = async (url, init) => {
 			const item = expected[calls++];
 			if (!item) throw new Error("unexpected extra request");
-			expect(String(url)).toBe(`${ORIGIN}/v1/accounts/self/${item.path}`);
+			expect(String(url)).toBe(`${ORIGIN}/ci/accounts/self/${item.path}`);
 			expect(init?.method).toBe(item.method);
 			expect(new Headers(init?.headers).get("authorization")).toBe(
 				`Bearer ${TOKEN}`,
@@ -442,7 +442,7 @@ describe("typed account control-plane client consumer", () => {
 		);
 	});
 	it.each([
-		"https://other.example/v1/accounts/self/policy",
+		"https://other.example/ci/accounts/self/policy",
 		"https://relay.example/redirected",
 	])("rejects redirected or cross-origin responses: %s", async (url) => {
 		let cancelled = false;

@@ -5,7 +5,7 @@ not create the GitHub App: `hobo ci` creates it through GitHub's manifest flow
 and writes its credentials to the relay's config service, which the relay only
 reads ([Config service](../ci-vercel/CONFIG-SERVICE.md)). The relay's
 App-creation routes answer 410. What the relay still serves is the owner's
-invitation (`POST /v1/app-bootstrap/start` with the invitation the config
+invitation (`POST /ci/app-bootstrap/start` with the invitation the config
 service holds, redeemed once) and the OAuth and installation flow below, all on
 its cache ([Helpers on the cache](../ci-vercel/README.md#helpers-on-the-cache)).
 The App's manifest subscribes to `workflow_job` and `workflow_run`, requests
@@ -33,16 +33,16 @@ do not provide a device-flow switch. Do not add an unrecognized manifest field o
 claim that registration enabled it automatically; complete the
 [App settings step](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration#enabling-or-disabling-the-device-flow).
 
-For an existing App, open `/v1/app-registration/setup`, enter an account bearer
+For an existing App, open `/ci/app-registration/setup`, enter an account bearer
 with `repositories:write`, and select **Connect GitHub**. The page keeps the
 bearer in memory and sends it only in the `Authorization` header. API clients
-can POST `/v1/app-registration/oauth/start` using the same account bearer. Navigate the same browser to the returned GitHub
+can POST `/ci/app-registration/oauth/start` using the same account bearer. Navigate the same browser to the returned GitHub
 `authorizeUrl`. The callback validates browser-bound, one-use state and PKCE,
 checks the GitHub user, and sets a short-lived HttpOnly, Secure, SameSite=Lax
 session cookie. The session and GitHub user token are sealed in the cache;
 every operation rechecks the HoBo bearer and scope.
 
-POST `/v1/app-registration/state` with `{ "purpose": "install" }` using that
+POST `/ci/app-registration/state` with `{ "purpose": "install" }` using that
 browser session. The response contains a one-time state and `installationUrl`.
 The URL is constructed from the canonical App ID and slug returned by GitHub's
 App-authenticated `/app` endpoint. Navigate to it and install or update the App.

@@ -155,7 +155,10 @@ async function run(
 	return { ...result, output: result.stdout + result.stderr };
 }
 
-async function configuredCheckout(relayOrigin: string) {
+async function configuredCheckout(
+	relayOrigin: string | undefined,
+	hoboRelay?: string,
+) {
 	const root = await temporaryDirectory("hobo-ci-activity-checkout-");
 	execFileSync("git", ["init", "-q", root]);
 	const policy = JSON.parse(
@@ -204,6 +207,11 @@ async function configuredCheckout(relayOrigin: string) {
 			},
 		}),
 	);
+	if (hoboRelay !== undefined)
+		await writeFile(
+			join(root, ".hobo", "hobo.json"),
+			JSON.stringify({ relay: { origin: hoboRelay } }),
+		);
 	const subdirectory = join(root, "packages", "app");
 	await mkdir(subdirectory, { recursive: true });
 	return { root, subdirectory };
@@ -347,7 +355,7 @@ describe("hobo ci activity", () => {
 		expect(result.envelope.data.truncated).toBe(true);
 		expect(
 			readApi.asked.filter((path) =>
-				path.startsWith("/v1/accounts/self/routes"),
+				path.startsWith("/ci/accounts/self/routes"),
 			),
 		).toHaveLength(5);
 		const text = await run(readApi, ["--limit", "1"]);
@@ -366,6 +374,26 @@ describe("hobo ci activity", () => {
 		const envelope = JSON.parse(result.stdout);
 		expect(envelope.data.relay).toBe(FAKE_RELAY_ORIGIN);
 		expect(envelope.data.entries).toHaveLength(1);
+	});
+
+	it("takes HoBo's CI relay from .hobo/hobo.json when the environment names none", async () => {
+		const { subdirectory } = await configuredCheckout(
+			undefined,
+			FAKE_RELAY_ORIGIN,
+		);
+		const result = await run(api(), ["--json"], {}, subdirectory);
+		expect(result.exitCode, result.output).toBe(0);
+		expect(JSON.parse(result.stdout).data.relay).toBe(FAKE_RELAY_ORIGIN);
+	});
+
+	it("prefers the environment's relayOrigin to HoBo's CI relay", async () => {
+		const { subdirectory } = await configuredCheckout(
+			FAKE_RELAY_ORIGIN,
+			"https://hobo-relay.example.test",
+		);
+		const result = await run(api(), ["--json"], {}, subdirectory);
+		expect(result.exitCode, result.output).toBe(0);
+		expect(JSON.parse(result.stdout).data.relay).toBe(FAKE_RELAY_ORIGIN);
 	});
 
 	it("prefers .hobo/ci.json to HOBO_CI_RELAY_URL, as hobo ci status does", async () => {
@@ -467,7 +495,7 @@ describe("hobo ci activity", () => {
 		expect(result.envelope.data.truncated).toBe(false);
 		expect(
 			readApi.asked.filter((path) =>
-				path.startsWith("/v1/accounts/self/routes"),
+				path.startsWith("/ci/accounts/self/routes"),
 			),
 		).toHaveLength(3);
 	});

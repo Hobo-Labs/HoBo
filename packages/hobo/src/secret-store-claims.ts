@@ -73,17 +73,17 @@ export function secretStoreClaims(
 		const result = await store.port.access(name);
 		if (result.status !== "ok") {
 			if (result.code === "secret-not-found") return undefined;
-			throw new Error(`Cannot read the provisioning claim from ${store.id}.`);
+			throw new Error("Cannot read the provisioning claim.");
 		}
 		let parsed: ReturnType<typeof Attempt.safeParse>;
 		try {
 			parsed = Attempt.safeParse(JSON.parse(result.material ?? "null"));
 		} catch {
 			// JSON's parser error may quote part of the stored material.
-			throw new Error(`The provisioning claim in ${store.id} is not valid.`);
+			throw new Error("The provisioning claim is not valid.");
 		}
 		if (!parsed.success || parsed.data.key !== key)
-			throw new Error(`The provisioning claim in ${store.id} is not valid.`);
+			throw new Error("The provisioning claim is not valid.");
 		const { databaseId, ...rest } = parsed.data;
 		return databaseId === undefined ? rest : { ...rest, databaseId };
 	};
@@ -96,7 +96,7 @@ export function secretStoreClaims(
 		const terminal = await readEntry(key, `${name}_RESULT`);
 		if (terminal === undefined) return claim;
 		if (terminal.state === "in-flight" || terminal.ref !== claim.ref)
-			throw new Error(`The provisioning claim in ${store.id} is not valid.`);
+			throw new Error("The provisioning claim is not valid.");
 		return terminal;
 	};
 

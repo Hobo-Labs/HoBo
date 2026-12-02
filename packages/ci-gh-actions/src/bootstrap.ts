@@ -229,7 +229,7 @@ export async function claimRunnerJit(
 	identity: string,
 ): Promise<string> {
 	const jit = await responseField(
-		await fetch(`${relay.origin}/v1/leases/${id}/jit`, {
+		await fetch(`${relay.origin}/ci/leases/${id}/jit`, {
 			method: "POST",
 			headers: { Authorization: `Bearer ${identity}` },
 			redirect: "error",

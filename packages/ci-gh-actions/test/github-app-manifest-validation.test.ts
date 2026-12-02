@@ -28,7 +28,7 @@ function app() {
 }
 function hook() {
 	return {
-		url: `${origin}/github/webhooks`,
+		url: `${origin}/ci/github/webhooks`,
 		content_type: "json",
 		insecure_ssl: "0",
 	};
@@ -121,8 +121,8 @@ it("rejects changed App identity, permissions, events or webhook configuration",
 			{ ...app(), events: ["workflow_run", "workflow_job", "workflow_job"] },
 			hook(),
 		],
-		[app(), { ...hook(), url: "https://attacker.test/github/webhooks" }],
-		[app(), { ...hook(), url: `${origin}/github/webhooks?token=1` }],
+		[app(), { ...hook(), url: "https://attacker.test/ci/github/webhooks" }],
+		[app(), { ...hook(), url: `${origin}/ci/github/webhooks?token=1` }],
 		[app(), { ...hook(), insecure_ssl: "1" }],
 		[app(), { ...hook(), content_type: "form" }],
 	])

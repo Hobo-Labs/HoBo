@@ -633,7 +633,7 @@ describe("stateless onboarding routes", () => {
 		const { onboarding, verified } = compose(c);
 		const start = () =>
 			onboarding.handle(
-				new Request(`${ORIGIN}/v1/app-bootstrap/start`, {
+				new Request(`${ORIGIN}/ci/app-bootstrap/start`, {
 					method: "POST",
 					headers: { authorization: `Bearer ${invitation}`, origin: ORIGIN },
 				}),
@@ -644,7 +644,7 @@ describe("stateless onboarding routes", () => {
 		expect(owner).toMatch(/^[A-Za-z0-9_-]{43}$/);
 		expect((await start())?.status).toBe(403);
 		const setup = await onboarding.handle(
-			new Request(`${ORIGIN}/v1/app-bootstrap/setup`, {
+			new Request(`${ORIGIN}/ci/app-bootstrap/setup`, {
 				headers: { cookie: `__Host-hobo_ci_bootstrap=${owner}` },
 			}),
 		);
@@ -652,7 +652,7 @@ describe("stateless onboarding routes", () => {
 
 		// The owner session stands for the onboarding control token.
 		const oauthStart = await onboarding.handle(
-			new Request(`${ORIGIN}/v1/app-registration/oauth/start`, {
+			new Request(`${ORIGIN}/ci/app-registration/oauth/start`, {
 				method: "POST",
 				headers: {
 					origin: ORIGIN,
@@ -668,7 +668,7 @@ describe("stateless onboarding routes", () => {
 		const browser = cookieOf(oauthStart, "__Host-hobo_ci_oauth");
 		const callback = await onboarding.handle(
 			new Request(
-				`${ORIGIN}/v1/app-registration/oauth/callback?state=${state}&code=abc`,
+				`${ORIGIN}/ci/app-registration/oauth/callback?state=${state}&code=abc`,
 				{ headers: { cookie: `__Host-hobo_ci_oauth=${browser}` } },
 			),
 		);
@@ -677,7 +677,7 @@ describe("stateless onboarding routes", () => {
 
 		// Begin and complete an installation; the result lives in the cache for a day.
 		const begun = await onboarding.handle(
-			new Request(`${ORIGIN}/v1/app-registration/state`, {
+			new Request(`${ORIGIN}/ci/app-registration/state`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -692,7 +692,7 @@ describe("stateless onboarding routes", () => {
 			.parse(await answered(begun).json());
 		const installed = await onboarding.handle(
 			new Request(
-				`${ORIGIN}/v1/app-registration/install-callback?state=${installState}&installation_id=10&setup_action=install`,
+				`${ORIGIN}/ci/app-registration/install-callback?state=${installState}&installation_id=10&setup_action=install`,
 				{ headers: { cookie: `__Host-hobo_ci_session=${session}` } },
 			),
 		);
@@ -706,9 +706,9 @@ describe("stateless onboarding routes", () => {
 		const c = cache();
 		const { onboarding } = compose(c);
 		for (const path of [
-			"/v1/app-bootstrap/callback",
-			"/v1/app-bootstrap/verify-callback",
-			"/v1/app-registration/manifest-callback?state=x&code=y",
+			"/ci/app-bootstrap/callback",
+			"/ci/app-bootstrap/verify-callback",
+			"/ci/app-registration/manifest-callback?state=x&code=y",
 		]) {
 			const response = await onboarding.handle(new Request(`${ORIGIN}${path}`));
 			expect(response?.status).toBe(410);
@@ -723,7 +723,7 @@ describe("stateless onboarding routes", () => {
 		const c = cache();
 		const { onboarding } = compose(c);
 		const wrong = await onboarding.handle(
-			new Request(`${ORIGIN}/v1/app-bootstrap/start`, {
+			new Request(`${ORIGIN}/ci/app-bootstrap/start`, {
 				method: "POST",
 				headers: { authorization: `Bearer ${"x".repeat(43)}` },
 			}),
@@ -731,7 +731,7 @@ describe("stateless onboarding routes", () => {
 		expect(wrong?.status).toBe(403);
 		c.advance(3_600_000);
 		const late = await onboarding.handle(
-			new Request(`${ORIGIN}/v1/app-bootstrap/start`, {
+			new Request(`${ORIGIN}/ci/app-bootstrap/start`, {
 				method: "POST",
 				headers: { authorization: `Bearer ${invitation}` },
 			}),

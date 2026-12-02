@@ -249,7 +249,7 @@ export async function runActHarness(options: {
 					.parse(server.address()).port;
 				const request = signed(queued());
 				const response = await fetch(
-					`http://127.0.0.1:${port}/github/webhooks`,
+					`http://127.0.0.1:${port}/ci/github/webhooks`,
 					{
 						method: "POST",
 						headers: {

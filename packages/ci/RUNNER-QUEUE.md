@@ -273,7 +273,7 @@ An initial `pull_request` or `merge_group` fleet pin fails closed if the trusted
 
 ### 5. Budget and concurrency
 
-The relay acknowledges a signed delivery as **`accepted`** once it is in its inbox; admission happens on the worker tick, on every host. When account/provider budget or concurrency is exhausted the job stays in the pending queue with no lease. Check `GET /v1/accounts/self/leases`, relay logs and the policy API; queued GitHub jobs will not start until a reservation succeeds.
+The relay acknowledges a signed delivery as **`accepted`** once it is in its inbox; admission happens on the worker tick, on every host. When account/provider budget or concurrency is exhausted the job stays in the pending queue with no lease. Check `GET /ci/accounts/self/leases`, relay logs and the policy API; queued GitHub jobs will not start until a reservation succeeds.
 
 Capacity goes out in admission order, not arrival order: `merge_group`, `push` and `workflow_dispatch` jobs first, then pull-request jobs, then `schedule`, and within each the run that started first. A pending job whose single label is `hobo-trunk` keeps trunk rank even if its run lookup fails; a `hobo` job takes its rank from the run event. The poller primes each run's event and start time from the run lists it already reads, without another GitHub request; a later lookup failure retains that rank. Within a run, the box daemon admits the job expected to take longest first: the median of that job name's last five successful durations, which the job poller learns from the jobs lists it already reads. A job with no history counts as 0, and the job id breaks any remaining tie. The history lives in memory and is re-learned from the two-hour completed-runs lookback after a restart. Reservations and reserved-lease launches both use this order. Deferred reservation applies it to the poller's accepted batch regardless of delivery order, and a swapped job re-enters it with the labels read from GitHub.
 
@@ -436,7 +436,7 @@ git push                                         # only now: the run that starts
 The workflow reuse path above still needs a GitHub-hosted machine for its route
 job. Before using `--policy-current`, compare enabled live providers, their
 execution backends, and routing with the trusted base in every relevant account
-and environment. An authenticated `GET /v1/accounts/self/policy` (`policy:read`)
+and environment. An authenticated `GET /ci/accounts/self/policy` (`policy:read`)
 or `createCiRelayClient().getPolicy()` shows account offers, but not the desired
 policy, its tenant, or the routing pin. Obtain those from the relay operator's
 `ci-policy:<account-id>` store and the routing policy loaded by the running

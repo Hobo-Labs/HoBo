@@ -800,14 +800,14 @@ export async function composeStatelessRelay(
 					headers: { "Cache-Control": "no-store" },
 				});
 			}
-			if (pathname === "/internal/queue-wakeup") return queueWakeup(request);
-			if (pathname === "/internal/sandbox/quota")
+			if (pathname === "/ci/internal/queue-wakeup") return queueWakeup(request);
+			if (pathname === "/ci/internal/sandbox/quota")
 				return sandboxQuota
 					? sandboxQuota(request)
 					: new Response(null, { status: 503 });
 			const deniedEgress = denyDirectSandboxEgress(request);
 			if (deniedEgress) return deniedEgress;
-			if (pathname === "/internal/tick") return scheduledRepair(request);
+			if (pathname === "/ci/internal/tick") return scheduledRepair(request);
 			if (isRelayMcpOauthPath(pathname))
 				return (
 					(await mcpOauth.handle(request)) ??
@@ -819,7 +819,7 @@ export async function composeStatelessRelay(
 					Response.json({ error: "not found" }, { status: 404 })
 				);
 			// The owner's invitation; the relay's handler routes no such path.
-			if (pathname.startsWith("/v1/app-bootstrap/"))
+			if (pathname.startsWith("/ci/app-bootstrap/"))
 				try {
 					return (
 						(await onboarding.handle(request)) ??

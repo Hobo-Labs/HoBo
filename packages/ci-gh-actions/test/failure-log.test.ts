@@ -66,11 +66,11 @@ describe("describeFailure", () => {
 
 describe("failureRoute", () => {
 	it("drops the query and replaces identifiers", () => {
-		expect(failureRoute("/v1/leases/9a1b2c3d/claim?token=abc")).toBe(
-			"/v1/leases/{id}/claim",
+		expect(failureRoute("/ci/leases/9a1b2c3d/claim?token=abc")).toBe(
+			"/ci/leases/{id}/claim",
 		);
-		expect(failureRoute("/v2/accounts/self/inbox/quarantined")).toBe(
-			"/v2/accounts/self/inbox/quarantined",
+		expect(failureRoute("/ci/accounts/self/inbox/quarantined")).toBe(
+			"/ci/accounts/self/inbox/quarantined",
 		);
 		expect(failureRoute(undefined)).toBe("");
 	});
@@ -140,7 +140,7 @@ describe("createFailureLog", () => {
 		});
 		report(
 			"hobo_ci_relay_request_failed",
-			{ method: "POST", route: "/github/webhooks" },
+			{ method: "POST", route: "/ci/github/webhooks" },
 			new Error("bootstrap store initialization failed", {
 				cause: new Error("Your account or project has exceeded the quota."),
 			}),
@@ -152,7 +152,7 @@ describe("createFailureLog", () => {
 				name: "hobo_ci_relay_request_failed",
 				fields: {
 					method: "POST",
-					route: "/github/webhooks",
+					route: "/ci/github/webhooks",
 					error: "Error",
 					message: "bootstrap store initialization failed",
 					cause: "Error: Your account or project has exceeded the quota.",
@@ -188,7 +188,7 @@ describe("relay handler", () => {
 			webhookSecret: "s".repeat(32),
 		});
 		const response = await handle(
-			new Request("https://ci.example.test/v1/accounts/self/policy"),
+			new Request("https://ci.example.test/ci/accounts/self/policy"),
 		);
 		expect(response.status).toBe(503);
 		// The reason goes to the log, never to the caller.

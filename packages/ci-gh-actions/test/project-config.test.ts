@@ -3,6 +3,7 @@ import { defineCiPolicy } from "@hobo/ci";
 import { describe, expect, it, vi } from "vitest";
 import {
 	applyCiEnvironmentPolicy,
+	CiRelayUnresolved,
 	ciEnvironmentPolicySha256,
 	ciEnvironmentSecretsSha256,
 	createConfiguredCiRelayClient,
@@ -54,6 +55,31 @@ const targets = [
 ];
 
 describe("repository CI environment configuration", () => {
+	it("takes HoBo's CI relay for an environment that names no relayOrigin, and keeps one that does", () => {
+		const { relayOrigin: _named, ...unnamed } = profile(
+			"https://ci.example.test",
+			"integration",
+			9000,
+		);
+		const source = {
+			...input(),
+			environments: { ...input().environments, integration: unnamed },
+		};
+		const config = parseCiProjectConfig(
+			JSON.stringify(source),
+			undefined,
+			"https://relay.example.test",
+		);
+		expect(config.environments.integration?.relayOrigin).toBe(
+			"https://relay.example.test",
+		);
+		expect(config.environments.local?.relayOrigin).toBe(
+			"http://127.0.0.1:8080",
+		);
+		expect(() => parseCiProjectConfig(JSON.stringify(source))).toThrow(
+			CiRelayUnresolved,
+		);
+	});
 	it("declares immutable environment-specific secret requirements without values", () => {
 		const source = input();
 		const secrets = {
@@ -328,7 +354,7 @@ describe("repository CI environment configuration", () => {
 		});
 		await client.getPolicy();
 		expect(requests).toEqual([
-			"https://ci.example.test/v1/accounts/self/policy",
+			"https://ci.example.test/ci/accounts/self/policy",
 		]);
 	});
 
@@ -463,12 +489,12 @@ describe("repository CI environment configuration", () => {
 			requests.map(({ url, method, revision }) => ({ url, method, revision })),
 		).toEqual([
 			{
-				url: "https://ci.example.test/v1/accounts/self/policy",
+				url: "https://ci.example.test/ci/accounts/self/policy",
 				method: "GET",
 				revision: null,
 			},
 			{
-				url: "https://ci.example.test/v2/accounts/self/policy",
+				url: "https://ci.example.test/ci/accounts/self/policy",
 				method: "PUT",
 				revision: '"7"',
 			},

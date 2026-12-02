@@ -111,13 +111,13 @@ describe("the dashboard against the read API pact", () => {
 		);
 		const paths = new Set(asked.map((entry) => entry.url.split("?")[0]));
 		expect([...paths].sort()).toEqual([
-			"/v1/accounts/self/job-times",
-			"/v1/accounts/self/machines",
-			"/v1/accounts/self/routes",
-			"/v1/accounts/self/runner-order",
-			"/v1/accounts/self/runs",
-			"/v1/accounts/self/runs/102/1/jobs",
-			"/v1/accounts/self/signals",
+			"/ci/accounts/self/job-times",
+			"/ci/accounts/self/machines",
+			"/ci/accounts/self/routes",
+			"/ci/accounts/self/runner-order",
+			"/ci/accounts/self/runs",
+			"/ci/accounts/self/runs/102/1/jobs",
+			"/ci/accounts/self/signals",
 		]);
 		const derived = consumerPact(asked);
 		if (process.env.UPDATE_PACT === "1") writeFileSync(CONSUMER_PACT, derived);

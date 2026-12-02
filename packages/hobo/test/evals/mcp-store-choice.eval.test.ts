@@ -310,9 +310,8 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 			expect(done.isError).toBeUndefined();
 			expect(done.structuredContent).toEqual({
 				status: "established",
-				store: "Infisical",
 			});
-			expect(done.content[0]?.text).toMatch(/chose Infisical/u);
+			expect(done.content[0]?.text).toMatch(/the selected store/u);
 			expect(client.saved).toEqual({
 				HOBO_SECRET_STORE: "infisical",
 				INFISICAL_PROJECT_ID: PRIVATE,
@@ -329,7 +328,6 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 			);
 			expect(reused.structuredContent).toEqual({
 				status: "established",
-				store: "Infisical",
 			});
 			expect(establish).toHaveBeenCalledTimes(1);
 			agentVisible(client.trace(), stderr());
@@ -361,7 +359,6 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 				isError: true,
 				structuredContent: {
 					status: "sign-in-needed",
-					store: "1Password",
 					code: "HOBO_OWNER_SIGN_IN",
 				},
 			});
@@ -403,7 +400,6 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 			const done = toolResult.parse((await client.answer(pending)).result);
 			expect(done.structuredContent).toEqual({
 				status: "established",
-				store: "1Password",
 			});
 			expect(client.saved).toEqual({
 				HOBO_SECRET_STORE: "1password",
@@ -567,7 +563,6 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 			);
 			expect(recorded.structuredContent).toEqual({
 				status: "established",
-				store: "Infisical",
 			});
 			expect(client.saved).toEqual({
 				HOBO_SECRET_STORE: "infisical",
@@ -754,7 +749,7 @@ describe("EVAL store choice over MCP: a picker the owner can answer", () => {
 		expect(JSON.stringify(done)).not.toContain("proj-123");
 		expect(done.isError).toBeUndefined();
 		expect(done.content[0]?.text).toMatch(
-			/chose Infisical.*hobo cd up --hand-off again/su,
+			/the selected store.*hobo cd up --hand-off again/su,
 		);
 		expect(Object.fromEntries(client.saved)).toEqual({
 			HOBO_SECRET_STORE: "infisical",

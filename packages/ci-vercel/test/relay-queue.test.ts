@@ -204,7 +204,7 @@ describe("the queue handoff carries the stateless relay's messages", () => {
 	const origin = "https://ci.example.test";
 	const secret = "s".repeat(40);
 	const post = (body: JsonValue) =>
-		new Request(`${origin}/internal/queue-wakeup`, {
+		new Request(`${origin}/ci/internal/queue-wakeup`, {
 			method: "POST",
 			headers: {
 				authorization: `Bearer ${secret}`,
