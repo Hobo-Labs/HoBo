@@ -775,8 +775,9 @@ export function ensureReleaseOciDiskHeadroom(
 		afterToolchainWorkspace,
 		headroomBytes,
 	);
+	requireImages(io, refs, "after the stale toolchain prune");
 	const stillLow = lowAfterPrune(
-		lowAfter,
+		[beforeDocker, beforeWorkspace],
 		[afterToolchainDocker, afterToolchainWorkspace],
 		headroomBytes,
 	);

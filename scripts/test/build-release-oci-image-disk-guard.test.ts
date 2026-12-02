@@ -586,6 +586,33 @@ describe("release OCI disk guard", () => {
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
 	});
 
+	it("fails closed when a path that recovered after the dangling prune cannot be re-sampled after the toolchain prune", () => {
+		const images = taggedImages();
+		const seen = new Map<string, number>();
+		let thrown: unknown;
+		try {
+			invoke(
+				(path) => {
+					const count = (seen.get(path) ?? 0) + 1;
+					seen.set(path, count);
+					if (path === DOCKER_ROOT) return count >= 3 ? 20 * GIB : 4 * GIB;
+					if (count === 1) return 4 * GIB;
+					if (count === 2) return 20 * GIB;
+					throw new Error("df timeout");
+				},
+				{ CI: "1" },
+				trackingDocker(images),
+			);
+		} catch (error) {
+			thrown = error;
+		}
+		expect(thrown).toBeInstanceOf(Error);
+		const message = thrown instanceof Error ? thrown.message : "";
+		expect(message).toMatch(/release OCI build refused/u);
+		expect(message).toMatch(/workspace=\/job/u);
+		expect(images.get("hobo-cli:candidate")).toBe("cli");
+	});
+
 	it("leaves stale toolchain images in place when the dangling prune restores headroom", () => {
 		const images = taggedImages();
 		const staleDeps =
