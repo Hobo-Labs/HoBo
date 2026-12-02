@@ -102,7 +102,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `ci-runner-preflight` uses, because that variable is not a GitHub default.
   Hosted runners and laptops get a
   warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
-  threshold. A shortfall reclaims only dangling images and unused volumes. The guard does not
+  threshold. A shortfall reclaims only dangling images. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
   run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted
   store (including a sibling matrix leg's kept candidate). Required refs are re-inspected; a
   missing tag fails the step even if space recovered. Either path still short after that prune

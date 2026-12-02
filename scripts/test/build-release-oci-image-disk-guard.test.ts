@@ -9,11 +9,7 @@ const DOCKER_ROOT = "/var/lib/docker";
 const WORKSPACE = "/job";
 const root = join(import.meta.dirname, "..", "..");
 const TOOLCHAIN = "ghcr.io/hobo-labs/hobo-ci-worker:local";
-const SAFE_PRUNE = [
-	"info -f {{.DockerRootDir}}",
-	"image prune -f",
-	"volume prune -f",
-];
+const SAFE_PRUNE = ["info -f {{.DockerRootDir}}", "image prune -f"];
 
 function ok(stdout = ""): DockerCommandResult {
 	return { status: 0, stdout, stderr: "" };
@@ -125,7 +121,7 @@ describe("release OCI disk guard", () => {
 		expect(images.get(TOOLCHAIN)).toBe("toolchain");
 	});
 
-	it("runs only dangling-image and unused-volume prunes when either path is short, then continues once space recovers", () => {
+	it("runs only a dangling-image prune when either path is short, then continues once space recovers", () => {
 		for (const lowPath of [DOCKER_ROOT, WORKSPACE]) {
 			const images = taggedImages();
 			const seen = new Map<string, number>();
@@ -179,7 +175,7 @@ describe("release OCI disk guard", () => {
 			expect(message).toMatch(/required headroom 12884901888 \(12 GiB\)/u);
 			expect(message).toMatch(/safe prune already ran/u);
 			expect(message).toMatch(
-				/dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive/u,
+				/dangling images only; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive/u,
 			);
 			expect(message).not.toMatch(/builder cache capped at/u);
 			expect(message).toMatch(
@@ -344,14 +340,13 @@ describe("release OCI disk guard", () => {
 		expect(commands(result.docker)).toEqual([
 			"info -f {{.DockerRootDir}}",
 			"image prune -f",
-			"volume prune -f",
 			"image inspect hobo-cli:candidate",
 			"image inspect hobo-sdk:candidate",
 		]);
 		expect(commands(result.docker).join("\n")).not.toMatch(/builder prune/u);
 		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
 		expect(result.logs.join("\n")).toMatch(
-			/builder cache left intact so candidate tags on the shared daemon can survive/u,
+			/builder cache and unused volumes left intact so candidate tags and other jobs' volumes on the shared daemon can survive/u,
 		);
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
 		expect(images.get("hobo-sdk:candidate")).toBe("sdk");
@@ -427,7 +422,7 @@ describe("release OCI disk guard", () => {
 		expect(message).toMatch(/release OCI build refused/u);
 		expect(message).toMatch(/safe prune already ran/u);
 		expect(message).toMatch(
-			/dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive/u,
+			/dangling images only; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive/u,
 		);
 		expect(message).not.toMatch(/builder cache capped at/u);
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
@@ -529,7 +524,7 @@ describe("release OCI disk guard", () => {
 		expect(guard).not.toMatch(/"builder",\s*"prune"/u);
 		expect(guard).not.toMatch(/keep-storage/u);
 		expect(guard).toMatch(/"image",\s*"prune",\s*"-f"/u);
-		expect(guard).toMatch(/"volume",\s*"prune",\s*"-f"/u);
+		expect(guard).not.toMatch(/"volume",\s*"prune"/u);
 		expect(guard).not.toMatch(/until=24h/u);
 		expect(guard).not.toMatch(/"rmi"/u);
 		expect(guard).not.toMatch(/--all/u);

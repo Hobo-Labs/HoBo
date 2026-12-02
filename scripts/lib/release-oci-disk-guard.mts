@@ -144,7 +144,6 @@ function runChecked(
 
 function safePrune(io: ReleaseOciDiskGuardIo): void {
 	runChecked(io, ["image", "prune", "-f"], "dangling image prune failed");
-	runChecked(io, ["volume", "prune", "-f"], "unused volume prune failed");
 }
 
 function requiredImageRefs(options: ReleaseOciDiskGuardOptions): string[] {
@@ -182,7 +181,7 @@ function refusalError(low: readonly DiskSample[], need: number): Error {
 		})
 		.join("; ");
 	return new Error(
-		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (dangling images and unused volumes only; builder cache was not pruned so candidate tags on the shared daemon could survive). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
+		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (dangling images only; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
 	);
 }
 
@@ -230,7 +229,7 @@ export function ensureReleaseOciDiskHeadroom(
 		return;
 	}
 	io.log(
-		`release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images and unused volumes only (builder cache left intact so candidate tags on the shared daemon can survive)`,
+		`release-oci-disk-guard: headroom low ${lowBefore.map((sample) => sample.label).join(",")}; pruning dangling images only (builder cache and unused volumes left intact so candidate tags and other jobs' volumes on the shared daemon can survive)`,
 	);
 	safePrune(io);
 	requireImages(io, refs, "after the disk-headroom prune");
