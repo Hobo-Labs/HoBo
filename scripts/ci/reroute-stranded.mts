@@ -1,0 +1,372 @@
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import {
+	externalCandidates,
+	PROBE_WORKFLOW_PATH,
+	ROUTED_WORKFLOW_PATHS,
+	type SeenJob,
+	seenJobs,
+} from "./route-runner.mts";
+import {
+	asNumber,
+	asObject,
+	asText,
+	type JsonValue,
+	parseJson,
+	RUNNER_ROUTING_PATH,
+	readRunnerRouting,
+} from "./runner-routing.mts";
+
+export const STRANDED_AFTER_SECONDS = 10 * 60;
+export const BACKLOG_STRANDED_AFTER_SECONDS = 30 * 60;
+export const MAX_REROUTES_PER_SWEEP = 10;
+export const MAX_REROUTE_ATTEMPT = 3;
+export const CANCEL_SETTLE_SECONDS = 120;
+export const CANCEL_POLL_SECONDS = 10;
+export const PROBE_REFRESH_SECONDS = 5 * 60;
+
+const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
+	Array.isArray(value) ? value : [];
+
+export function probeIsStale(
+	probeRunsPage: JsonValue | undefined,
+	nowMs: number,
+): boolean {
+	const newest = asList(asObject(probeRunsPage)?.workflow_runs).reduce<number>(
+		(latest, entry) =>
+			Math.max(latest, Date.parse(asText(asObject(entry)?.created_at) ?? "")),
+		Number.NEGATIVE_INFINITY,
+	);
+	return !(nowMs - newest < PROBE_REFRESH_SECONDS * 1000);
+}
+const REROUTABLE_EVENTS: ReadonlySet<string> = new Set([
+	"pull_request",
+	"push",
+	"workflow_dispatch",
+	"schedule",
+]);
+
+export type SweptRun = Readonly<{
+	id: number;
+	event: string;
+	path: string;
+	attempt: number;
+	name: string;
+}>;
+
+export type StrandedRun = Readonly<{
+	run: SweptRun;
+	label: string;
+	waitedSeconds: number;
+	why: "no-pickup" | "backlog";
+}>;
+
+export function sweptRuns(page: JsonValue | undefined): SweptRun[] {
+	const runs = asObject(page)?.workflow_runs;
+	if (!Array.isArray(runs)) return [];
+	return runs.flatMap((entry: JsonValue) => {
+		const run = asObject(entry);
+		const id = asNumber(run?.id);
+		const path = asText(run?.path);
+		const event = asText(run?.event);
+		const status = asText(run?.status);
+		if (
+			!run ||
+			id === undefined ||
+			!path ||
+			!event ||
+			status === "completed" ||
+			path === PROBE_WORKFLOW_PATH ||
+			!ROUTED_WORKFLOW_PATHS.has(path)
+		)
+			return [];
+		return [
+			{
+				id,
+				event,
+				path,
+				attempt: asNumber(run.run_attempt) ?? 1,
+				name: asText(run.name) ?? path,
+			},
+		];
+	});
+}
+
+export function sweptLabels(config: string | undefined): ReadonlySet<string> {
+	const routing = readRunnerRouting(config);
+	if (!routing) return new Set();
+	const { fleet, trunk, local, github } = routing.labels;
+	return new Set(
+		[
+			fleet,
+			trunk,
+			local,
+			...externalCandidates(config, routing.externalPools ?? []).map(
+				(candidate) => candidate.label,
+			),
+		]
+			.map((label) => label.toLowerCase())
+			.filter((label) => label !== github.toLowerCase()),
+	);
+}
+
+const secondsBetween = (fromMs: number, toMs: number) =>
+	Math.max(0, Math.floor((toMs - fromMs) / 1000));
+
+export function labelProgressing(
+	jobs: readonly SeenJob[],
+	label: string,
+	nowMs: number,
+	windowSeconds = STRANDED_AFTER_SECONDS,
+): boolean {
+	return jobs.some(
+		(job) =>
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label &&
+			job.startedAtMs !== undefined &&
+			secondsBetween(job.startedAtMs, nowMs) <= windowSeconds,
+	);
+}
+
+export function strandedRuns(input: {
+	runs: readonly SweptRun[];
+	jobsByRun: ReadonlyMap<number, readonly SeenJob[]>;
+	probeJobs: readonly SeenJob[];
+	labels: ReadonlySet<string>;
+	nowMs: number;
+}): StrandedRun[] {
+	const everyJob = [
+		...input.probeJobs,
+		...[...input.jobsByRun.values()].flat(),
+	];
+	const stranded: StrandedRun[] = [];
+	for (const run of input.runs) {
+		if (!REROUTABLE_EVENTS.has(run.event)) continue;
+		const waiting = (input.jobsByRun.get(run.id) ?? []).flatMap((job) => {
+			const label = job.labels[0]?.toLowerCase();
+			return job.labels.length === 1 &&
+				label !== undefined &&
+				input.labels.has(label) &&
+				job.startedAtMs === undefined &&
+				job.abandonedAtMs === undefined
+				? [
+						{
+							label,
+							waitedSeconds: secondsBetween(job.createdAtMs, input.nowMs),
+						},
+					]
+				: [];
+		});
+		const worst = waiting
+			.map((job) => ({
+				...job,
+				why:
+					job.waitedSeconds >= STRANDED_AFTER_SECONDS &&
+					!labelProgressing(everyJob, job.label, input.nowMs)
+						? ("no-pickup" as const)
+						: job.waitedSeconds >= BACKLOG_STRANDED_AFTER_SECONDS
+							? ("backlog" as const)
+							: undefined,
+			}))
+			.filter(
+				(job): job is typeof job & { why: "no-pickup" | "backlog" } =>
+					job.why !== undefined,
+			)
+			.sort((left, right) => right.waitedSeconds - left.waitedSeconds)[0];
+		if (worst)
+			stranded.push({
+				run,
+				label: worst.label,
+				waitedSeconds: worst.waitedSeconds,
+				why: worst.why,
+			});
+	}
+	return stranded.sort(
+		(left, right) => right.waitedSeconds - left.waitedSeconds,
+	);
+}
+
+type Fetch = typeof fetch;
+
+export type RerouteIo = Readonly<{
+	fetch: Fetch;
+	now: () => number;
+	sleep: (seconds: number) => Promise<void>;
+	log: (line: string) => void;
+	config: string | undefined;
+}>;
+
+const escapeCommand = (message: string) =>
+	message.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
+
+export async function main(
+	env: NodeJS.ProcessEnv = process.env,
+	io: RerouteIo = {
+		fetch,
+		now: Date.now,
+		sleep: (seconds) => delay(seconds * 1000),
+		log: (line) => console.log(line),
+		config: (() => {
+			try {
+				return readFileSync(RUNNER_ROUTING_PATH, "utf8");
+			} catch {
+				return undefined;
+			}
+		})(),
+	},
+): Promise<number> {
+	const token = env.GITHUB_TOKEN ?? "";
+	const repository = env.GITHUB_REPOSITORY ?? "";
+	const api = (env.GITHUB_API_URL ?? "https://api.github.com").replace(
+		/\/$/u,
+		"",
+	);
+	if (!token || !/^[\w.-]+\/[\w.-]+$/u.test(repository)) {
+		io.log("reroute-stranded: GITHUB_TOKEN and GITHUB_REPOSITORY are required");
+		return 2;
+	}
+	const dryRun = env.REROUTE_STRANDED_DRY_RUN !== "false";
+	const headers = {
+		accept: "application/vnd.github+json",
+		authorization: `Bearer ${token}`,
+		"x-github-api-version": "2022-11-28",
+	};
+	const get = async (path: string): Promise<JsonValue> => {
+		const response = await io.fetch(`${api}/repos/${repository}${path}`, {
+			headers,
+		});
+		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+		return parseJson(await response.text()) ?? null;
+	};
+	const post = (path: string, body?: Readonly<Record<string, string>>) => {
+		const init: RequestInit = { method: "POST", headers };
+		if (body !== undefined) init.body = JSON.stringify(body);
+		return io.fetch(`${api}/repos/${repository}${path}`, init);
+	};
+	const labels = sweptLabels(io.config);
+	if (labels.size === 0) {
+		io.log("reroute-stranded: no self-hosted or external label is routed");
+		return 0;
+	}
+	const runs = new Map<number, SweptRun>();
+	for (const status of ["queued", "in_progress"])
+		for (const run of sweptRuns(
+			await get(`/actions/runs?status=${status}&per_page=100`),
+		))
+			runs.set(run.id, run);
+	const jobsByRun = new Map<number, readonly SeenJob[]>();
+	for (const run of runs.values())
+		jobsByRun.set(
+			run.id,
+			seenJobs(
+				await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
+			),
+		);
+	const probeWorkflow = `/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}`;
+	const probeRunsPage = await get(`${probeWorkflow}/runs?per_page=3`).catch(
+		() => null,
+	);
+	const defaultBranch = env.REROUTE_STRANDED_PROBE_REF ?? "";
+	if (probeIsStale(probeRunsPage, io.now()) && defaultBranch !== "") {
+		if (dryRun) io.log("reroute-stranded: the fleet probe is stale (dry run)");
+		else {
+			const dispatched = await post(`${probeWorkflow}/dispatches`, {
+				ref: defaultBranch,
+			});
+			io.log(
+				`reroute-stranded: the newest fleet probe is older than ${PROBE_REFRESH_SECONDS / 60} minutes; dispatching one answered ${dispatched.status}`,
+			);
+		}
+	}
+	const probeJobs: SeenJob[] = [];
+	const probeRuns = asObject(probeRunsPage)?.workflow_runs;
+	for (const entry of Array.isArray(probeRuns) ? probeRuns : []) {
+		const id = asNumber(asObject(entry)?.id);
+		if (id !== undefined)
+			probeJobs.push(
+				...seenJobs(
+					await get(
+						`/actions/runs/${id}/jobs?filter=latest&per_page=100`,
+					).catch(() => null),
+				),
+			);
+	}
+	const stranded = strandedRuns({
+		runs: [...runs.values()],
+		jobsByRun,
+		probeJobs,
+		labels,
+		nowMs: io.now(),
+	});
+	io.log(
+		`reroute-stranded: ${runs.size} unfinished routed run(s), ${stranded.length} stranded on ${[...labels].join(", ")}${dryRun ? " (dry run)" : ""}`,
+	);
+	let failed = 0;
+	for (const { run, label, waitedSeconds, why } of stranded.slice(
+		0,
+		MAX_REROUTES_PER_SWEEP,
+	)) {
+		const record = (action: string) =>
+			io.log(
+				`::warning title=hobo-ci-reroute::${escapeCommand(
+					JSON.stringify({
+						v: 1,
+						runId: run.id,
+						workflow: run.path.split("/").at(-1),
+						attempt: run.attempt,
+						runner: label,
+						waitedSeconds,
+						why,
+						action,
+					}),
+				)}`,
+			);
+		if (run.attempt >= MAX_REROUTE_ATTEMPT) {
+			record("left-for-attempt-limit");
+			continue;
+		}
+		if (dryRun) {
+			record("dry-run");
+			continue;
+		}
+		const cancel = await post(`/actions/runs/${run.id}/cancel`);
+		if (!cancel.ok && cancel.status !== 409) {
+			failed += 1;
+			record(`cancel-answered-${cancel.status}`);
+			continue;
+		}
+		let settled = false;
+		for (
+			let waited = 0;
+			waited <= CANCEL_SETTLE_SECONDS && !settled;
+			waited += CANCEL_POLL_SECONDS
+		) {
+			const state = asObject(
+				await get(`/actions/runs/${run.id}`).catch(() => null),
+			);
+			settled = asText(state?.status) === "completed";
+			if (!settled) await io.sleep(CANCEL_POLL_SECONDS);
+		}
+		if (!settled) {
+			await post(`/actions/runs/${run.id}/force-cancel`);
+			failed += 1;
+			record("cancel-did-not-settle");
+			continue;
+		}
+		const rerun = await post(`/actions/runs/${run.id}/rerun`);
+		if (!rerun.ok) {
+			failed += 1;
+			record(`rerun-answered-${rerun.status}`);
+			continue;
+		}
+		record("rerouted");
+	}
+	return failed > 0 ? 1 : 0;
+}
+
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(entry).href) {
+	process.exitCode = await main();
+}

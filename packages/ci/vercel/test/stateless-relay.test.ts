@@ -78,7 +78,7 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 			h.relay.store.sandboxProxyToken(lease.id),
 		]);
 		const quota = await h.relay.handle(
-			new Request(`${ORIGIN}/internal/sandbox/quota`, {
+			new Request(`${ORIGIN}/ci/internal/sandbox/quota`, {
 				method: "POST",
 				headers: { authorization: `Bearer ${h.sandbox.quotaTokens[0]}` },
 				body: JSON.stringify({
@@ -363,15 +363,15 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 
 describe("the stateless relay's configuration is read-only", () => {
 	it.each([
-		["PUT", "/v1/accounts/self/policy"],
-		["PUT", "/v2/accounts/self/policy"],
-		["PUT", "/v2/accounts/self/providers"],
-		["POST", "/v2/accounts/self/signals"],
-		["POST", "/v2/accounts/self/observations"],
-		["POST", "/v2/accounts/self/rate-observations"],
-		["GET", "/v2/accounts/self/inbox/quarantined"],
-		["POST", "/v1/accounts/self/repositories/prepare"],
-		["POST", "/v1/accounts/self/repositories/isolated-connect"],
+		["PUT", "/ci/accounts/self/account"],
+		["PUT", "/ci/accounts/self/policy"],
+		["PUT", "/ci/accounts/self/providers"],
+		["POST", "/ci/accounts/self/budget-signals"],
+		["POST", "/ci/accounts/self/observations"],
+		["POST", "/ci/accounts/self/rate-observations"],
+		["GET", "/ci/accounts/self/inbox/quarantined"],
+		["POST", "/ci/accounts/self/repositories/prepare"],
+		["POST", "/ci/accounts/self/repositories/isolated-connect"],
 	])("refuses %s %s with 410, naming the config service", async (method, path) => {
 		const h = await openStatelessRelay();
 		const init: RequestInit = {
@@ -417,7 +417,7 @@ describe("the stateless relay's configuration is read-only", () => {
 	it("still serves the policy view, read from the config service", async () => {
 		const h = await openStatelessRelay();
 		const response = await h.relay.handle(
-			new Request(`${ORIGIN}/v1/accounts/self/policy`, {
+			new Request(`${ORIGIN}/ci/accounts/self/policy`, {
 				headers: { authorization: `Bearer ${h.token}` },
 			}),
 		);
@@ -480,7 +480,7 @@ describe("the stateless relay's probes", () => {
 				started: false,
 				state: "start-failed",
 			});
-			expect((await fetch(`${base}/github/webhooks`)).status).toBe(503);
+			expect((await fetch(`${base}/ci/github/webhooks`)).status).toBe(503);
 		} finally {
 			await new Promise<void>((resolve, reject) =>
 				server.close((error) => (error ? reject(error) : resolve())),
@@ -707,7 +707,7 @@ describe("the stateless relay's onboarding, on the cache", () => {
 		const h = await openStatelessRelay();
 		const start = () =>
 			h.relay.handle(
-				new Request(`${ORIGIN}/v1/app-bootstrap/start`, {
+				new Request(`${ORIGIN}/ci/app-bootstrap/start`, {
 					method: "POST",
 					headers: { authorization: `Bearer ${INVITATION}`, origin: ORIGIN },
 				}),
@@ -723,7 +723,7 @@ describe("the stateless relay's onboarding, on the cache", () => {
 		// The owner session stands for the onboarding control token on the
 		// same-origin owner routes; nothing reaches the browser.
 		const policy = await h.relay.handle(
-			new Request(`${ORIGIN}/v1/accounts/self/policy`, {
+			new Request(`${ORIGIN}/ci/accounts/self/policy`, {
 				headers: {
 					cookie: owner,
 					origin: ORIGIN,
@@ -734,7 +734,7 @@ describe("the stateless relay's onboarding, on the cache", () => {
 		expect(policy.status).toBe(200);
 		// App creation in the relay is gone: `hobo ci` creates the App.
 		const create = await h.relay.handle(
-			new Request(`${ORIGIN}/v1/app-bootstrap/callback?state=x&code=y`),
+			new Request(`${ORIGIN}/ci/app-bootstrap/callback?state=x&code=y`),
 		);
 		expect(create.status).toBe(410);
 	});

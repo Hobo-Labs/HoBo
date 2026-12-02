@@ -30,9 +30,13 @@ export type HostedRelayApplication = Readonly<{
 /** An engine a host reports in health but this relay does not serve. */
 export type StubEngine = Readonly<{ ready: () => boolean }>;
 
+export const RELAY_CI_PREFIX = "/ci";
+export const RELAY_CI_WEBHOOK_PATH = `${RELAY_CI_PREFIX}/github/webhooks`;
+export const RELAY_CI_START_FENCE_PATH = `${RELAY_CI_PREFIX}/fleet/start-fence`;
+
 const MAX_BODY = 1024 * 1024;
 const LEASE =
-	/^\/v1\/leases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/jit$/;
+	/^\/ci\/leases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/jit$/;
 
 type HttpBody = { readonly [key: string]: string | boolean | HttpBody };
 
@@ -55,9 +59,8 @@ function remount(request: Request, url: URL, path: string): Request {
 	return new Request(target, init);
 }
 
-/** The path under `/engines/{id}`, when the request is addressed to that engine. */
 function engineSubPath(path: string, id: string): string | undefined {
-	const prefix = `/engines/${id}`;
+	const prefix = `${RELAY_CI_PREFIX}/engines/${id}`;
 	if (path === prefix) return "/";
 	return path.startsWith(`${prefix}/`) ? path.slice(prefix.length) : undefined;
 }
@@ -123,9 +126,7 @@ export function createRelayHandler(options: {
 	webhookSecret: string;
 	/** Accept `X-Hobo-Ingress-Forward` from a webhook ingress in place of GitHub's signature. */
 	ingressForwardSecret?: string | undefined;
-	/** This relay's engine: `/engines/{id}/…` serves the same routes as the root. */
 	engineId?: string;
-	/** Other engines the host reports at `/engines/{id}/healthz` and `/readyz`. */
 	stubEngines?: Readonly<Record<string, StubEngine>>;
 	/** Refuse a request a TLS-terminating proxy says it received over plain HTTP. */
 	trustProxy?: boolean;
@@ -162,8 +163,13 @@ export function createRelayHandler(options: {
 			return json(404, { error: "not found" });
 		}
 		const mounted = engineSubPath(url.pathname, engineId);
-		const path = mounted ?? url.pathname;
-		if (path === "/v2/fleet/start-fence") {
+		const path =
+			mounted === undefined
+				? url.pathname
+				: mounted === "/healthz" || mounted === "/readyz"
+					? mounted
+					: `${RELAY_CI_PREFIX}${mounted}`;
+		if (path === RELAY_CI_START_FENCE_PATH) {
 			if (request.method !== "POST") return json(405, { ok: false });
 			if (!options.application.startFence) return json(503, { ok: false });
 			try {
@@ -199,7 +205,7 @@ export function createRelayHandler(options: {
 				engines: Object.fromEntries(engines),
 			});
 		}
-		if (request.method === "POST" && path === "/github/webhooks") {
+		if (request.method === "POST" && path === RELAY_CI_WEBHOOK_PATH) {
 			const raw = await bytes(request).catch(() => undefined);
 			if (!raw) return json(413, { error: "webhook body too large" });
 			// A webhook ingress has already checked GitHub's signature over these
@@ -277,14 +283,9 @@ export function createRelayHandler(options: {
 			}
 		}
 		if (
-			(path.startsWith("/v1/app-registration/") ||
-				path.startsWith("/v1/accounts/self/") ||
-				path.startsWith("/v2/accounts/self/") ||
-				path === "/v1/fleet/members" ||
-				path === "/v1/mesh/nodes" ||
-				path.startsWith("/v1/fleet/verdicts/") ||
-				path.startsWith("/v1/fleet/reporters/") ||
-				path === "/v1/fleet/start-fence") &&
+			(path.startsWith(`${RELAY_CI_PREFIX}/app-registration/`) ||
+				path.startsWith(`${RELAY_CI_PREFIX}/accounts/self/`) ||
+				path === `${RELAY_CI_PREFIX}/fleet/members`) &&
 			!/%2f|%5c/i.test(path)
 		) {
 			try {

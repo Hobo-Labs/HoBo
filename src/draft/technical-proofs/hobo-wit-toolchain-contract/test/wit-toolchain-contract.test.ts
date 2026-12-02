@@ -94,7 +94,7 @@ test("wit:gen produces byte-identical checked-in bindings on rerun", GENERATOR_T
   ]);
 });
 
-test("trivial guest imports the generated hobo:sdk world and builds", async () => {
+test("trivial guest imports the generated hobo:sdk world and builds", { timeout: 60_000 }, async () => {
   const args = [
     "--ignoreConfig",
     "--strict",

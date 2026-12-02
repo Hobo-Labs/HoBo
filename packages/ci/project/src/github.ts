@@ -269,8 +269,8 @@ export function createGithubConnectFlow(
 			const manifest = createGithubAppManifest({
 				name: appName,
 				relayUrl: options.relayUrl,
-				manifestCallbackUrl: `${options.relayUrl}/v1/app-bootstrap/callback`,
-				installationCallbackUrl: `${options.relayUrl}/v1/app-registration/install-callback`,
+				manifestCallbackUrl: `${options.relayUrl}/ci/app-bootstrap/callback`,
+				installationCallbackUrl: `${options.relayUrl}/ci/app-registration/install-callback`,
 			});
 			// GitHub sends the browser back to this machine, not to the relay.
 			manifest.redirectUrl = options.callbackUrl();

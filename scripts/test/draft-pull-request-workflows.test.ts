@@ -19,7 +19,6 @@ import {
 	type LintActionsResult,
 	lintActionsRepository,
 	normalizeDraftIfExpression,
-	PROBE_READY_IF,
 	REQUIRED_JOB_DRAFT_IF_MESSAGE,
 	REQUIRED_PULL_REQUEST_TYPES,
 } from "../lint-actions.ts";
@@ -140,38 +139,17 @@ function assertDraftPolicyOnlyFailure(
 }
 
 describe("draft pull request CI policy", () => {
-	it("only starts PR fleet probes for ready events while retaining trunk and manual probes", () => {
+	it("runs fleet probes on a schedule instead of per-PR or per-CI-run triggers", () => {
 		const text = readFileSync(join(workflowDir, "fleet-probe.yml"), "utf8");
-		for (const job of ["pr-fleet", "trunk-fleet", "local-box-enrolled"]) {
-			const block = jobBlockFromText(text, job);
-			assert.ok(block.includes(`    if: ${PROBE_READY_IF}`), job);
-			for (const [event, draft, upstream, expected] of [
-				["pull_request_target", true, "", false],
-				["pull_request_target", false, "", true],
-				["workflow_run", false, "pull_request", false],
-				["workflow_run", false, "push", true],
-				["workflow_run", false, "merge_group", true],
-				["workflow_dispatch", false, "", true],
-			] as const) {
-				const values = new Map<string, string | boolean>([
-					["github.event_name", event],
-					["github.event.pull_request.draft", draft],
-					["github.event.workflow_run.event", upstream],
-				]);
-				assert.equal(
-					evaluateExpression(
-						PROBE_READY_IF,
-						(path) => values.get(path) ?? null,
-					),
-					expected,
-					`${job} ${event} draft=${draft} upstream=${upstream}`,
-				);
-			}
-		}
-		assert.match(
+		assert.match(text, /^\s+schedule:/mu);
+		assert.match(text, /^\s+workflow_dispatch:/mu);
+		assert.doesNotMatch(
 			text,
-			/ref: \$\{\{ github\.event_name == 'pull_request_target' && github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}/u,
+			/^\s+(?:pull_request|pull_request_target|workflow_run):/mu,
 		);
+		assert.match(text, /ref: \$\{\{ github\.sha \}\}/u);
+		const arc = jobBlockFromText(text, "arc-fleet").join("\n");
+		assert.match(arc, /runs-on: hobo-arc/u);
 		const local = jobBlockFromText(text, "local-box").join("\n");
 		assert.match(local, /needs: local-box-enrolled/u);
 	});

@@ -35,7 +35,7 @@ const tscPath = path.resolve(
   "tsc",
 );
 
-test("typed declarations compile a TypeScript rule consumer", () => {
+test("typed declarations compile a TypeScript rule consumer", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.types.json"],

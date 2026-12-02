@@ -76,9 +76,9 @@ function pactRelay() {
 		const body = String(init?.body ?? "");
 		seen.push({ path: url.pathname, headers, body });
 		if (url.origin !== ORIGIN) throw new Error(`unexpected ${url.origin}`);
-		if (url.pathname === "/v1/owner-login/device")
+		if (url.pathname === "/owner-login/device")
 			return replay("start the owner's device sign-in");
-		if (url.pathname === "/v1/owner-login/token")
+		if (url.pathname === "/owner-login/token")
 			return replay(
 				confirmed
 					? "poll once the owner confirmed"
@@ -192,7 +192,7 @@ describe("HoBo's relay sign-in, against the relay's contract", () => {
 		).rejects.toMatchObject({ reason: "relay-session-expired" });
 		expectRequestsMatchPact(relay.seen);
 		expect(
-			relay.seen.filter((request) => request.path === "/v1/owner-login/token"),
+			relay.seen.filter((request) => request.path === "/owner-login/token"),
 		).toHaveLength(2);
 	});
 
@@ -236,7 +236,7 @@ describe("HoBo's relay sign-in, against the relay's contract", () => {
 		await resolver.resolve("github-app://Org/Repo", "s");
 		expect(confirmations).toBe(1);
 		expect(
-			relay.seen.filter((request) => request.path === "/v1/owner-login/device"),
+			relay.seen.filter((request) => request.path === "/owner-login/device"),
 		).toHaveLength(1);
 	});
 

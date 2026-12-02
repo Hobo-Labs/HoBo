@@ -39,7 +39,7 @@
       "description": "reject missing account authentication",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/policy",
         "headers": {}
       },
       "response": {
@@ -57,7 +57,7 @@
       "description": "read only authenticated tenant policy",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters"
         }
@@ -85,7 +85,7 @@
       "description": "ignore client account query override",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy?accountId=neighbor",
+        "path": "/ci/accounts/self/policy?accountId=neighbor",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters"
         }
@@ -113,7 +113,7 @@
       "description": "read the other account through its own binding",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-neighbor-token-with-at-least-32-characters"
         }
@@ -141,7 +141,7 @@
       "description": "refuse missing policy write scope",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-readonly-token-with-at-least-32-characters",
           "Content-Type": "application/json",
@@ -169,7 +169,7 @@
       "description": "refuse mutation of another tenant policy",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
@@ -197,7 +197,7 @@
       "description": "require policy compare and swap revision",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json"
@@ -224,7 +224,7 @@
       "description": "reject unknown protobuf JSON policy field",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
@@ -253,7 +253,7 @@
       "description": "commit own policy and expose new revision",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
@@ -289,7 +289,7 @@
       "description": "reject stale policy revision without replay",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
@@ -317,7 +317,7 @@
       "description": "preserve other account after own policy update",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-neighbor-token-with-at-least-32-characters"
         }
@@ -345,7 +345,7 @@
       "description": "return only own empty execution snapshot",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/leases",
+        "path": "/ci/accounts/self/leases",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters"
         }
@@ -363,7 +363,7 @@
       "description": "reject client authored setup artifacts",
       "request": {
         "method": "POST",
-        "path": "/v1/accounts/self/repositories/prepare",
+        "path": "/ci/accounts/self/repositories/prepare",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json"
@@ -399,7 +399,7 @@
       "description": "refuse body substitution for a stored reviewed plan",
       "request": {
         "method": "POST",
-        "path": "/v1/accounts/self/repositories/00000000-0000-4000-8000-000000000001/apply",
+        "path": "/ci/accounts/self/repositories/00000000-0000-4000-8000-000000000001/apply",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json"
@@ -433,7 +433,7 @@
       "description": "hide stored setup operations from other accounts",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/repositories/00000000-0000-4000-8000-000000000001",
+        "path": "/ci/accounts/self/repositories/00000000-0000-4000-8000-000000000001",
         "headers": {
           "Authorization": "Bearer control-neighbor-token-with-at-least-32-characters"
         }
@@ -458,7 +458,7 @@
       "description": "hide missing lease from other account reconciliation",
       "request": {
         "method": "POST",
-        "path": "/v1/accounts/self/leases/00000000-0000-4000-8000-000000000002/reconcile",
+        "path": "/ci/accounts/self/leases/00000000-0000-4000-8000-000000000002/reconcile",
         "headers": {
           "Authorization": "Bearer control-neighbor-token-with-at-least-32-characters",
           "Content-Type": "application/json"
@@ -482,7 +482,7 @@
       "description": "list only tenant installation choices",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/installations",
+        "path": "/ci/accounts/self/installations",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters"
         }
@@ -505,7 +505,7 @@
       "description": "list only neighbor installation choices",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/installations",
+        "path": "/ci/accounts/self/installations",
         "headers": {
           "Authorization": "Bearer control-neighbor-token-with-at-least-32-characters"
         }
@@ -528,7 +528,7 @@
       "description": "refuse the relay's fleet member list without account authentication",
       "request": {
         "method": "GET",
-        "path": "/v1/fleet/members",
+        "path": "/ci/fleet/members",
         "headers": {}
       },
       "response": {
@@ -546,7 +546,7 @@
       "description": "answer the relay's fleet member list as unavailable on a relay that reads no fleet",
       "request": {
         "method": "GET",
-        "path": "/v1/fleet/members",
+        "path": "/ci/fleet/members",
         "headers": {
           "Authorization": "Bearer control-readonly-token-with-at-least-32-characters"
         }

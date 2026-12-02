@@ -7,12 +7,16 @@ import type { DeviceClock } from "@hobo/hobo-cd";
 import {
 	agentVaultProxyLauncher,
 	applyEgressToProcess,
+	clearOwnerSignInCache,
 	ensureInfisicalAgentVaultCli,
 	hoboToolsDir,
 	isOwnerStoreSetting,
+	loadOwnerSignInCache,
 	machineRunner,
 	OwnerSelectionChangedError,
 	OwnerStoreOperationUncertainError,
+	saveOwnerSignInCache,
+	scopeForOwnerProject,
 	scopeRunVault,
 	secretStoreLocatorPath,
 	whichOnPath,
@@ -171,7 +175,7 @@ export function composeHoboMcp(options: {
 		}
 	};
 	const scopeForProject = (family: "ci" | "cd", project: string) =>
-		`${family}\u0000${project}`;
+		scopeForOwnerProject(family, project);
 	const scope = (family: "ci" | "cd", cwd: string) =>
 		scopeForProject(family, canonical(cwd));
 	const sameOwnerSettings = (
@@ -702,8 +706,21 @@ export function composeHoboMcp(options: {
 		scopeGeneration(family, project);
 		let vault = familyVaults.get(key);
 		if (!vault) {
-			vault = scopeRunVault(createTrustedVault());
-			familyVaults.set(key, vault);
+			const created = scopeRunVault(createTrustedVault());
+			try {
+				const cached = loadOwnerSignInCache(key);
+				if (cached !== undefined) {
+					for (const name of Object.keys(cached)) {
+						const value = cached[name as keyof typeof cached];
+						if (value !== undefined) created.put(name, value);
+					}
+				}
+			} catch (error) {
+				created.clear();
+				throw error;
+			}
+			familyVaults.set(key, created);
+			vault = created;
 		}
 		return vault;
 	};
@@ -777,7 +794,29 @@ export function composeHoboMcp(options: {
 				}),
 		},
 	});
-	invalidateStoreSession = (cwd, family) => sessions.invalidate?.(cwd, family);
+	const establishSession = sessions.establish.bind(sessions);
+	sessions.establish = async (cwd, signIn, family) => {
+		const state = await establishSession(cwd, signIn, family);
+		if (state.status === "established") {
+			const scopeFamily = family ?? "cd";
+			const project = canonical(cwd);
+			saveOwnerSignInCache(
+				scopeForProject(scopeFamily, project),
+				vaultForProject(scopeFamily, project),
+			);
+		}
+		return state;
+	};
+	const invalidateSession = sessions.invalidate?.bind(sessions);
+	sessions.invalidate = (cwd, family) => {
+		invalidateSession?.(cwd, family);
+		const families = family === undefined ? (["ci", "cd"] as const) : [family];
+		for (const scopeFamily of families)
+			clearOwnerSignInCache(scope(scopeFamily, cwd));
+	};
+	invalidateStoreSession = (cwd, family) => {
+		sessions.invalidate?.(cwd, family);
+	};
 	const sleep =
 		options.relayLogin?.sleep ??
 		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));

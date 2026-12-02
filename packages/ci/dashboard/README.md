@@ -54,8 +54,8 @@ none and names `gh run view --log-failed`.
 
 ## Mounting it on a relay
 
-`createDashboardRoute()` answers `GET /dashboard` (the page) and
-`GET /dashboard/app.js` (the bundled client), and returns `undefined` for
+`createDashboardRoute()` answers `GET /ci/dashboard` (the page) and
+`GET /ci/dashboard/app.js` (the bundled client), and returns `undefined` for
 any other path, the same shape as `createReadApi` in `@hobo/ci-gh-actions`.
 Mount both on one origin so the page reads the read API with no
 cross-origin request:
@@ -71,7 +71,7 @@ const route = async (request: Request) =>
 ```
 
 A token can be handed to the page in the fragment, which never reaches the
-server: `/dashboard#token=<token>`. The client moves it into session storage
+server: `/ci/dashboard#token=<token>`. The client moves it into session storage
 and wipes it from the address bar.
 
 ## Architecture

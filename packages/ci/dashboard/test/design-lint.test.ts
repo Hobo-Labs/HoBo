@@ -23,7 +23,7 @@ const committed = order(
 	JSON.stringify({ steps: [{ key: "machine" }, { key: "github" }] }),
 );
 const surface = [
-	renderDashboardPage({ basePath: "/dashboard" }),
+	renderDashboardPage({ basePath: "/ci/dashboard" }),
 	renderRunners({
 		nowMs: NOW,
 		machines: [machine({ id: "m-a", lastSeenMs: 1 })],

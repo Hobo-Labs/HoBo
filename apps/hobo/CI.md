@@ -72,8 +72,8 @@ hobo ci status --relay https://ci.example.com      # signs in when the first cre
 ```
 
 The relay starts GitHub's device flow with HoBo's GitHub App
-(`POST /v1/owner-login/device`); the owner opens `https://github.com/login/device`
-and enters the code HoBo prints. HoBo polls `POST /v1/owner-login/token`; the
+(`POST /owner-login/device`); the owner opens `https://github.com/login/device`
+and enters the code HoBo prints. HoBo polls `POST /owner-login/token`; the
 relay redeems GitHub's code itself, checks that the GitHub account owns the App
 installation the relay's account binds (the installation's user, or an active
 administrator of its organization), drops the GitHub user token and returns an
@@ -87,7 +87,7 @@ origin each time (`--relay`); `hobo login --relay` never writes `profile.json`.
 With a session, `owner://HOBO_CI_ACCOUNT_TOKEN` resolves to a 15-minute account
 credential the relay seals and its account API accepts, and
 `github-app://<owner>/<repo>` to an installation token of HoBo's GitHub App for a
-repository the account binds (`POST /v1/owner-login/credentials`). Every other
+repository the account binds (`POST /owner-login/credentials`). Every other
 `owner://` entry is refused (`relay-not-resolvable`): the relay hands out
 short-lived values only, never its App private key or a stored entry, so verbs
 that need the owner's long-lived provider entries (a Hostinger or Vercel token)
@@ -108,8 +108,12 @@ for the project (`withRelaySession` in `src/owner-store-session.ts`); `doctor`
 reports `relaySession.expiresInSeconds`.
 
 Prefer the committed **`.hobo/ci.json`** profile when present. It names each
-environment's `relayOrigin`, optional `jobAdmission` (`push` for hosted relays,
-`pull` for loopback laptops), and `selection` rules for branch/CD routing. Local
+environment's optional `relayOrigin`, optional `jobAdmission` (`push` for hosted
+relays, `pull` for loopback laptops), and `selection` rules for branch/CD
+routing. An environment that names no `relayOrigin` uses HoBo CI's relay from
+**`.hobo/hobo.json`**: `relay.ci`, which defaults to the general relay,
+`relay.origin`. HoBo's own `ci` and `production` environments do this; `local`
+keeps its loopback relay. Local
 overrides belong in gitignored **`.hobo/ci.local.json`** or `HOBO_CI_ENVIRONMENT`.
 `hobo ci enable` reads that file before `--relay` / `HOBO_CI_RELAY_URL`.
 
@@ -130,8 +134,9 @@ relay on your machine:
 HOBO_CI_ENVIRONMENT=local hobo ci serve --installation-id <app-installation-id>
 ```
 
-Defaults come from the resolved **`.hobo/ci.json`** environment: `relayOrigin`,
-`jobAdmission`, and `allowInsecureLoopback`. Flags override config. The command
+Defaults come from the resolved **`.hobo/ci.json`** environment: `relayOrigin`
+(or HoBo CI's relay from `.hobo/hobo.json`), `jobAdmission`, and
+`allowInsecureLoopback`. Flags override config. The command
 binds **127.0.0.1** by default; non-loopback binds require an explicit public
 **`--origin`** (HTTPS, matching `relayOrigin`) or **`--allow-insecure`**. Use
 **`--host 0.0.0.0`** and **`--port`** for containers; keep **`--origin`** on the
@@ -167,8 +172,8 @@ project's `.hobo/ci.json` says `"relayJobs": { "answer": true }`; a value in
 the shell does not count. Its rescue and leftover-runner sweep then run after
 each pull-admission poll, never holding the poll up. **Automatic retry**
 needs `HOBO_CI_AUTO_RETRY=1`. **The dashboard** needs `HOBO_CI_DASHBOARD=1`:
-the page is served at `/dashboard` and the read API it reads under
-`/v1/accounts/self/`, checked with the relay's account tokens. Their records
+the page is served at `/ci/dashboard` and the read API it reads under
+`/ci/accounts/self/`, checked with the relay's account tokens. Their records
 live in `<HOBO_HOME>/ci/serve/relay-wiring.sqlite`, opened only when one is on.
 With the agent block on, the relay starts through the agent's entry and the
 dashboard page is not served. See
@@ -915,7 +920,7 @@ hobo ci app create --relay https://<relay-host> --owner-id "$(gh api user --jq .
    folder's names. If App credentials are already there it stops unless `--yes`.
 2. It serves a page on `127.0.0.1` and opens it (the URL is also printed). The
    page posts the manifest (`createGithubAppManifest`, the reviewed permissions
-   and events, webhook `<relay>/github/webhooks`) to GitHub; GitHub sends the
+   and events, webhook `<relay>/ci/github/webhooks`) to GitHub; GitHub sends the
    browser back to `http://127.0.0.1:<port>/callback` with a one-time code and
    the random `state`, which must match.
 3. It converts the code (`POST /app-manifests/{code}/conversions`) and checks

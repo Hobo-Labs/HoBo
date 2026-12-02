@@ -295,36 +295,45 @@ What a host can turn on, and who does:
 | `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET` | not configured |
 | `trustProxy` (refuse a plain-HTTP forward) | `HOBO_CI_TRUST_PROXY=1` | not configured |
 | `stubEngines` (health of engines it does not serve) | `HOBO_CI_STUB_ENGINES` | none |
-| `fullAccountUpdates` (`PUT /v1/accounts/self/policy`) | on | off (410) |
+| `fullAccountUpdates` (`PUT /ci/accounts/self/account`) | on | off (410) |
 | `isolatedHost` (Sandbox runner; also lets a desired policy name a Sandbox provider) | none | Vercel Sandbox |
 | `denyUnisolated` (no workflow bridge) | off | on |
 | MCP `sessions` (see [MCP server](#mcp-server)) | `memory`: sessions, streams and resource subscriptions | `none`: every request stands alone |
 
 Everything else, routes included, is the same code with the same behaviour:
-the `/engines/gh-actions` mount and the per-engine health map are served by
-every host, and the v2 runtime, providers, rate-observation, observation and
-inbox routes and `isolated-connect` are served by the Node service too.
+the `/ci/engines/gh-actions` mount and the per-engine health map are served by
+every host, and the runtime, providers, rate-observation, observation, budget
+signal and inbox routes and `isolated-connect` are served by the Node service too.
 
 ## One HTTP layer
 
 Every host of the relay serves the same Fetch handler, `createRelayHandler`
 (`src/http-handler.ts`). A Node server or function entrypoint puts
-`createNodeRelayHandler` (`src/node-http.ts`) in front of it. The handler owns:
+`createNodeRelayHandler` (`src/node-http.ts`) in front of it.
+
+The relay is HoBo's general relay. Its REST API has a root section that
+belongs to HoBo itself and a `/ci/` section that belongs to HoBo CI
+(`RELAY_CI_PREFIX`). HoBo CD has no relay routes, so the relay serves no `/cd/`
+section. Nothing is served under a version segment, and a path outside these
+answers 404.
 
 | Route | Behaviour |
 | --- | --- |
 | `GET /healthz`, `GET /readyz` | Process liveness and readiness, each with an `engines` map (`gh-actions` plus any stub engine the host declares) |
-| `GET /engines/{stub}/healthz`, `/readyz` | Health of an engine the host reports but this relay does not serve |
-| `/engines/gh-actions/…` | The same routes as the root |
-| `POST /github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
-| `POST /v1/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
-| `GET /v1/fleet/members` | The members of the fleet behind the relay, as its fleet authority signed them, for an account credential holding `policy:read`; 503 on a relay that reads no fleet. Handed to the host's control plane |
-| `/v1/accounts/self/…`, `/v2/accounts/self/…`, `/v1/app-registration/…` | Handed to the host's control plane |
 | `/mcp` | The relay's [MCP server](#mcp-server) (Streamable HTTP), when the host mounts one |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/…` | [MCP sign-in](#oauth-sign-in), on a host that mounts it |
+| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it |
+| `POST /ci/github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
+| `POST /ci/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
+| `POST /ci/fleet/start-fence` | The runner pre-job hook's start fence, when the host supplies `startFence`; 503 otherwise |
+| `GET /ci/fleet/members` | The members of the fleet behind the relay, as its fleet authority signed them, for an account credential holding `policy:read`; 503 on a relay that reads no fleet. Handed to the host's control plane |
+| `/ci/accounts/self/…`, `/ci/app-registration/…` | Handed to the host's control plane |
+| `/ci/app-bootstrap/…`, `/ci/dashboard`, `/ci/internal/…` | Served by the host in front of the handler (the Vercel host's App bootstrap, queue handoff, repair tick and Sandbox quota; the dashboard page) |
+| `GET /ci/engines/{stub}/healthz`, `/readyz` | Health of an engine the host reports but this relay does not serve |
+| `/ci/engines/gh-actions/…` | The same `/ci/` routes, plus `healthz` and `readyz` |
 
-No `/v1/fleet/` route is served: the fleet verdict and reporter status routes
-were retired with ADR-0180's hosted transport (ADR-0181), and
-any such path answers 404. Runner routing reads the box relay's routing slip
+The fleet verdict and reporter status routes were retired with ADR-0180's
+hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
 instead.
 
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
@@ -341,8 +350,8 @@ package compares a webhook signature. With `trustProxy`, a request whose
 
 ## MCP server
 
-The relay is an MCP server (Model Context Protocol, Streamable HTTP) at `/mcp`
-and `/engines/gh-actions/mcp`, so an agent can read job state, be told when it
+The relay is an MCP server (Model Context Protocol, Streamable HTTP) at `/mcp`,
+so an agent can read job state, be told when it
 changes, and act on it without polling the account API or setting itself a
 reminder. It is one module, `createRelayMcp` (`src/relay-mcp.ts`, tools and
 resources in `src/relay-mcp-server.ts`, views in `src/relay-mcp-views.ts`),
@@ -383,11 +392,13 @@ closed in CUE.
 
 `/mcp` takes the account API's bearer credentials, resolved by the same
 `ControlAuthenticator`. Every request is authenticated, including each request
-of a session.
+of a session. A host that serves the relay's MCP OAuth authorization server
+(below) passes `oauthResourceMetadataUrl`, and the 401 then names it:
+`WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
 
 | Refusal | Answer |
 | --- | --- |
-| No or unknown credential | 401 `{"error":"account authentication required"}` with `WWW-Authenticate: Bearer` |
+| No or unknown credential | 401 `{"error":"account authentication required"}` with `WWW-Authenticate: Bearer` (plus `resource_metadata` where the host serves OAuth) |
 | Credential holds neither `policy:read` nor `operations:write` | 403 `{"error":"account scope required"}` |
 | `Origin` header that is not the relay's public origin | 403 `{"error":"origin not allowed"}` |
 | Body over 1 MiB | 413 `{"error":"request body too large"}` |
@@ -421,12 +432,12 @@ Node adapter already resolves every request against the configured origin.
 | `list_fleet_members` | `policy:read` | The members of the fleet behind the relay, as its authority recorded them: id, kind, name, state, memberships and roles, platform, attestation tier and agent version. The relay's own, not one account's. `configured: false` on a host with no fleet |
 | `get_fleet_view` | `policy:read` | The fleet's live view: each member's availability, health, slots, memory, disk, labels, sandbox tiers and reliability |
 | `get_fleet_verdict` | `policy:read` | Whether new work for one `label` should go to the fleet now: `OPEN`, `BUSY` (routing treats it as open), `NO_CAPACITY` or `NO_MEMBER` |
-| `reconcile_lease` | `operations:write` | `POST /v1/accounts/self/leases/{id}/reconcile`: settle a lease against a verified `hostRunId` |
+| `reconcile_lease` | `operations:write` | `POST /ci/accounts/self/leases/{id}/reconcile`: settle a lease against a verified `hostRunId` |
 | `list_quarantined_webhooks` | `operations:write` | The account's quarantined deliveries (identity and attempts, never the body) |
 | `retry_quarantined_webhook` | `operations:write` | Put one quarantined delivery back in the inbox |
 
 The inbox tools need `operations:write` to read as well as to retry, as the
-account API's `/v2/accounts/self/inbox/…` routes do.
+account API's `/ci/accounts/self/inbox/…` routes do.
 
 ### Resources
 
@@ -608,7 +619,7 @@ fails if the declared duration and the one the code assumes differ.
   no account, and who owned the repository then cannot be known from them, so
   they are not returned to anyone. Lease events always named their account and
   are unaffected.
-- **The account API's snapshot is unchanged.** `GET /v1/accounts/self/leases`
+- **The account API's snapshot is unchanged.** `GET /ci/accounts/self/leases`
   still returns an account's newest 100 lease and record events and no job
   events, so a busy account's jobs cannot push its lease events out of that
   window. Job events are served here.
@@ -626,10 +637,57 @@ fails if the declared duration and the one the code assumes differ.
 - **What remains.** How long a read takes is not hidden. A read costs what the
   account's own events cost, through its index.
 
+### OAuth sign-in
+
+`createRelayMcpOauth` (`src/relay-mcp-oauth.ts`) is the MCP authorization
+server (MCP Authorization, protocol 2025-06-18): OAuth 2.1 with PKCE, RFC 9728
+protected resource metadata, RFC 8414 authorization server metadata and RFC
+7591 dynamic client registration, so an MCP client configured with only
+`https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
+signed in by refreshing. It keeps no state: every artifact is sealed with
+AES-256-GCM under a key derived by HKDF (info `hobo-ci-mcp-oauth/v1`) from the
+sealing key the host passes, each kind bound as associated data and carrying
+its own expiry.
+
+| Route | What it does |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource/mcp`) | `resource` `<origin>/mcp`, `authorization_servers` `[<origin>]` |
+| `GET /.well-known/oauth-authorization-server` | Issuer `<origin>`; `/oauth/authorize`, `/oauth/token`, `/oauth/register`; `code`, `authorization_code` and `refresh_token`, `S256`, auth method `none` |
+| `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
+| `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
+| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
+| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
+| `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
+
+Codes and refresh tokens cannot be marked used without storage: a code is
+redeemable for its 60 seconds, and a rotated-out refresh token stays valid
+until its own expiry, while losing ownership ends every refresh at the next
+recheck. The documents are `relay_mcp_oauth.proto` with
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
+a fake GitHub through to an MCP request, and
+`contracts/github-org-admin-recheck.pact.json` pins the membership read.
+GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
+among its callback URLs: the manifest HoBo prefills lists it, and an App
+created before it needs the URL added in its GitHub settings.
+
 ### Client configuration
 
-An HTTP MCP server entry, with the account token read from the environment
-(never written into the file):
+On a host that serves OAuth (the Vercel relay), the URL is enough; the client
+registers itself and opens the GitHub sign-in on first use:
+
+```json
+{
+  "mcpServers": {
+    "hobo-ci": {
+      "type": "http",
+      "url": "https://<relay-origin>/mcp"
+    }
+  }
+}
+```
+
+Elsewhere, an HTTP MCP server entry with the account token read from the
+environment (never written into the file):
 
 ```json
 {
@@ -657,6 +715,16 @@ pump's backoff.
 For **`hobo ci serve`** in a checkout (bind/public origin split, ingress HMAC,
 trust proxy) see [`REMOTE-RELAY-SERVE.md`](REMOTE-RELAY-SERVE.md). For the
 container image and Compose/Kubernetes manifests see [`deploy/README.md`](deploy/README.md).
+
+The GitHub App delivers its webhooks to `<origin>/ci/github/webhooks`. An App
+registered while the relay took deliveries at `<origin>/github/webhooks` keeps
+that URL, and the relay no longer serves it: change the App's webhook URL to
+`<origin>/ci/github/webhooks` (GitHub, the App's settings, General, Webhook URL)
+when the relay is redeployed. On the same page, the Setup URL becomes
+`<origin>/ci/app-registration/install-callback` and the callback URL that
+ended in `/v1/app-registration/oauth/callback` becomes
+`<origin>/ci/app-registration/oauth/callback`. Apps created by
+`hobo ci app create` or the relay's own setup already name the new URLs.
 
 [Compose, Kubernetes, image build, TLS, backup and recovery](deploy/README.md)
 are included. The runtime uses Node 24, UID/GID 1000, a read-only root filesystem,
@@ -738,7 +806,12 @@ used for GitHub delivery, such as a tunnel to the local container. It is
 configuration metadata: it neither registers the App nor proves the hostname is
 publicly reachable. **Production GitHub App webhooks should target a shared ingress
 front door** (`createWebhookIngressHandler`), which loads this file at the event
-commit and forwards `workflow_job` events to the matching `relayOrigin`. Set
+commit and forwards `workflow_job` events to the matching `relayOrigin`. An
+environment may omit `relayOrigin`: the caller then supplies HoBo CI's relay
+(`hobo ci` reads `relay.ci` from `.hobo/hobo.json`; `parseCiProjectConfig`,
+`loadCiProjectFromDirectory` and the ingress take it as `hoboCiRelay`, and the
+project CLI as `--hobo-ci-relay`), and with neither the parse fails with
+`CiRelayUnresolved`. Set
 `jobAdmission: "pull"` (or use loopback defaults) for local environments so
 developers poll GitHub instead of exposing a relay URL. Override the selected
 environment with `HOBO_CI_ENVIRONMENT` or a gitignored `.hobo/ci.local.json`
@@ -1057,17 +1130,17 @@ and a late apply result cannot regress a ready connection to pending.
 
 | Method | Account endpoint | Required scope |
 | --- | --- | --- |
-| GET | `/v1/accounts/self/policy` | `policy:read` |
-| GET | `/v2/accounts/self/runtime` | `policy:read` |
-| PUT | `/v2/accounts/self/policy` | `policy:write` plus current revision |
-| PUT | `/v2/accounts/self/providers` | `policy:write` plus current revision |
-| GET | `/v1/accounts/self/installations` | `policy:read` |
-| POST | `/v1/accounts/self/repositories/prepare` | `repositories:write` |
-| GET | `/v1/accounts/self/repositories/{operation}` | `policy:read` |
-| POST | `/v1/accounts/self/repositories/{operation}/apply` | `repositories:write` |
-| POST | `/v1/accounts/self/repositories/{operation}/connect` | `repositories:write` plus current revision |
-| GET | `/v1/accounts/self/leases` or `/leases/{id}` | `policy:read` |
-| POST | `/v1/accounts/self/leases/{id}/reconcile` | `operations:write` |
+| GET | `/ci/accounts/self/policy` | `policy:read` |
+| GET | `/ci/accounts/self/runtime` | `policy:read` |
+| PUT | `/ci/accounts/self/policy` | `policy:write` plus current revision |
+| PUT | `/ci/accounts/self/providers` | `policy:write` plus current revision |
+| GET | `/ci/accounts/self/installations` | `policy:read` |
+| POST | `/ci/accounts/self/repositories/prepare` | `repositories:write` |
+| GET | `/ci/accounts/self/repositories/{operation}` | `policy:read` |
+| POST | `/ci/accounts/self/repositories/{operation}/apply` | `repositories:write` |
+| POST | `/ci/accounts/self/repositories/{operation}/connect` | `repositories:write` plus current revision |
+| GET | `/ci/accounts/self/leases` or `/leases/{id}` | `policy:read` |
+| POST | `/ci/accounts/self/leases/{id}/reconcile` | `operations:write` |
 
 The last endpoint accepts generated `ReconcileRequest` JSON containing a verified
 `hostRunId`. It still checks the host's identity, protected source, provider label,
@@ -1078,10 +1151,10 @@ On Vercel, the runtime endpoint returns the Sandbox enablement flag, loaded
 allowed-domain patterns, and deployment ID for the process serving the request.
 It does not report credentials, URLs, or settings of an individual runner.
 
-`putPolicy(account, {revision})` (`PUT /v1/accounts/self/policy`) replaces the
+`putPolicy(account, {revision})` (`PUT /ci/accounts/self/account`) replaces the
 whole account, offers included, so it is served only where the operator owns
 the provider inventory: the Node service enables it (`fullAccountUpdates`), for
-accounts that have no v2 desired policy; the Vercel host answers 410 and takes
+accounts that have no desired policy; the Vercel host answers 410 and takes
 `putDesiredPolicy` only. It changes budgets and publishes fresh allocation
 facts without restarting the relay. Configuration and its audit event commit
 atomically in the lease journal. Read models, setup records and policy can be rebuilt.
@@ -1172,7 +1245,7 @@ controller is deleted (see [`LOCAL-DEVELOPMENT.md`](LOCAL-DEVELOPMENT.md)).
 
 | Where | How |
 |---|---|
-| HTTP | `GET /v1/fleet/members` on the relay, with an account credential holding `policy:read` |
+| HTTP | `GET /ci/fleet/members` on the relay, with an account credential holding `policy:read` |
 | MCP | `list_fleet_members` (and the `hobo-ci://fleet/members` resource), `get_fleet_view`, `get_fleet_verdict` |
 | CLI | `hobo fleet status` (`hobo ci status` shows the same table) |
 
@@ -1940,7 +2013,7 @@ runs are built, not proven.
 records the dashboard, the `hobo ci` commands and agents read, from one
 route table.
 
-| Path (below `/v1/accounts/self`) | Answers |
+| Path (below `/ci/accounts/self`) | Answers |
 | --- | --- |
 | `GET /runner-order?repository=` | The committed `RunnerOrder`, and the parser's sentence when it does not parse |
 | `GET /routes` | Route journal entries (`RunnerRouteEvent`), newest first |
@@ -2175,7 +2248,7 @@ and each off unless its variable is exactly `1` (ADR-0183,
 | --- | --- |
 | `HOBO_CI_RELAY_JOBS_ANSWER` (label `HOBO_CI_RELAY_JOBS_LABEL`) | Relay mode's rescue, then sweep, after each pull-admission poll. A pass still running makes the next poll skip its own, and admission never waits for one. `hobo ci serve` sets this from the project's `.hobo/ci.json` `relayJobs.answer` and clears any value from the shell |
 | `HOBO_CI_AUTO_RETRY` | Every `workflow_job` and `workflow_run` delivery the relay accepted is folded into run history, and a failed `workflow_run` goes to `autoRetryRun` with the SQLite retry ledger |
-| `HOBO_CI_DASHBOARD` | The read-only dashboard (`@hobo/ci-dashboard`) at `/dashboard`, for `GET` and `HEAD` only, and the read API it reads (`GET /v1/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}`), checked with the relay's own account tokens and read scope. Run history is kept for it from the accepted webhooks. `hobo ci serve` supplies the page route; a host that supplies none serves the read API alone |
+| `HOBO_CI_DASHBOARD` | The read-only dashboard (`@hobo/ci-dashboard`) at `/ci/dashboard`, for `GET` and `HEAD` only, and the read API it reads (`GET /ci/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}`), checked with the relay's own account tokens and read scope. Run history is kept for it from the accepted webhooks. `hobo ci serve` supplies the page route; a host that supplies none serves the read API alone |
 
 The wiring keeps its route journal, retry ledger, run history and machine
 registry in `relay-wiring.sqlite` beside the relay's journal (or

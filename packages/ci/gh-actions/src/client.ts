@@ -138,7 +138,6 @@ export function createCiRelayClient(
 		schema: Desc,
 		body?: string,
 		match?: string,
-		version: "v1" | "v2" = "v1",
 		root: "accounts/self" | "fleet" = "accounts/self",
 		/** Read past fields a newer relay adds, for an answer that is a report, not an instruction. */
 		lenient = false,
@@ -169,7 +168,7 @@ export function createCiRelayClient(
 		if (body !== undefined) init.body = body;
 		let response: Response;
 		try {
-			response = await send(`${base}/${version}/${root}/${path}`, init);
+			response = await send(`${base}/ci/${root}/${path}`, init);
 		} catch {
 			throw new CiRelayClientError(
 				0,
@@ -214,7 +213,7 @@ export function createCiRelayClient(
 		) {
 			const match = revision(version.revision);
 			const body = encode(AccountSchema, account);
-			return request("policy", "PUT", AccountStateSchema, body, match);
+			return request("account", "PUT", AccountStateSchema, body, match);
 		},
 		putDesiredPolicy(
 			policy: ProtobufInput<typeof DesiredCiPolicySchema>,
@@ -235,7 +234,6 @@ export function createCiRelayClient(
 				AccountStateSchema,
 				body,
 				revision(version.revision),
-				"v2",
 			);
 		},
 		putProvider(
@@ -248,7 +246,6 @@ export function createCiRelayClient(
 				AccountStateSchema,
 				encode(OfferSchema, offer),
 				revision(version.revision),
-				"v2",
 			);
 		},
 		/** A trusted publisher re-attests a zero-credit rate, not an allocation. */
@@ -267,30 +264,21 @@ export function createCiRelayClient(
 				AccountStateSchema,
 				JSON.stringify(input),
 				revision(version.revision),
-				"v2",
 			);
 		},
 		getSignalState() {
-			return request(
-				"signals",
-				"GET",
-				AccountStateSchema,
-				undefined,
-				undefined,
-				"v2",
-			);
+			return request("budget-signals", "GET", AccountStateSchema);
 		},
 		publishBudgetSignal(
 			signal: ProtobufInput<typeof BudgetSignalSchema>,
 			version: { revision: number },
 		) {
 			return request(
-				"signals",
+				"budget-signals",
 				"POST",
 				AccountStateSchema,
 				encode(BudgetSignalSchema, signal),
 				revision(version.revision),
-				"v2",
 			);
 		},
 		getInstallations() {
@@ -351,7 +339,6 @@ export function createCiRelayClient(
 				MemberListSchema,
 				undefined,
 				undefined,
-				"v1",
 				"fleet",
 				true,
 			);

@@ -102,14 +102,14 @@ export const RELAY_CI_COMMANDS = [
 ] as const;
 
 export const RELAY_READ_API_PATHS = [
-	"/v1/accounts/self/runner-order",
-	"/v1/accounts/self/routes",
-	"/v1/accounts/self/machines",
-	"/v1/accounts/self/runs",
-	"/v1/accounts/self/signals",
-	"/v1/accounts/self/job-times",
-	"/v1/accounts/self/usage",
-	"/v1/accounts/self/runs/{id}/{attempt}/jobs",
+	"/ci/accounts/self/runner-order",
+	"/ci/accounts/self/routes",
+	"/ci/accounts/self/machines",
+	"/ci/accounts/self/runs",
+	"/ci/accounts/self/signals",
+	"/ci/accounts/self/job-times",
+	"/ci/accounts/self/usage",
+	"/ci/accounts/self/runs/{id}/{attempt}/jobs",
 ] as const;
 
 export const RELAY_MCP_TOOLS = [

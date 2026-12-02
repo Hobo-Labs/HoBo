@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dashboardCsp, renderDashboardPage } from "./page.js";
 
-export const DASHBOARD_BASE_PATH = "/dashboard";
+export const DASHBOARD_BASE_PATH = "/ci/dashboard";
 
 export type DashboardRouteOptions = Readonly<{
 	basePath: string;

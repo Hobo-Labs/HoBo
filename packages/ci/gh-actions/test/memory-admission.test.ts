@@ -8,6 +8,10 @@ import {
 	resolveWorkerMemoryConfig,
 } from "../src/isolated-worker/memory-classes.js";
 import type { MemoryPeakHistories } from "../src/isolated-worker/memory-peaks.js";
+import {
+	MAX_WORKER_SLOTS,
+	resolveWorkerSlotConfig,
+} from "../src/isolated-worker/worker-slots.js";
 
 function config(budgetMb: number, trunkSlots = 0) {
 	return resolveWorkerMemoryConfig(
@@ -1012,6 +1016,53 @@ describe("worker memory admission", () => {
 			});
 			nowMs = NOW + 180_000;
 			expect(admission.admit(shard(6, [running])).admitted).toBe(true);
+		});
+
+		it("accepts expanded prCapWithTrunk values up to MAX_WORKER_SLOTS from slot config", () => {
+			const slotConfig = resolveWorkerSlotConfig({
+				slots: 16,
+				prCapWithTrunk: 9,
+			});
+			const admission = createWorkerMemoryAdmission(config(24_576, 1), {
+				prCapWithTrunk: slotConfig.prCapWithTrunk,
+			});
+			const trunkLease = lease("trunk-1", 4_096, "heavy");
+			const eightGeneral = Array.from({ length: 8 }, (_, index) =>
+				lease(`pr-${index + 1}`, 1_024, "light"),
+			);
+			const nineGeneral = [...eightGeneral, lease("pr-9", 1_024, "light")];
+			expect(
+				admission.admit({
+					jobId: 90,
+					memoryClass: "light",
+					memoryMb: 1_024,
+					rank: 1,
+					activeLeases: [trunkLease, ...eightGeneral],
+					generalLeaseIds: new Set(eightGeneral.map((item) => item.id)),
+					trunkLeaseIds: new Set([trunkLease.id]),
+				}),
+			).toMatchObject({ admitted: true });
+			expect(
+				admission.admit({
+					jobId: 91,
+					memoryClass: "light",
+					memoryMb: 1_024,
+					rank: 1,
+					activeLeases: [trunkLease, ...nineGeneral],
+					generalLeaseIds: new Set(nineGeneral.map((item) => item.id)),
+					trunkLeaseIds: new Set([trunkLease.id]),
+				}),
+			).toMatchObject({ admitted: false, reason: "trunk-pr-cap" });
+			expect(
+				createWorkerMemoryAdmission(config(14_336, 1), {
+					prCapWithTrunk: MAX_WORKER_SLOTS,
+				}).config.budgetMb,
+			).toBe(14_336);
+			expect(() =>
+				createWorkerMemoryAdmission(config(14_336, 1), {
+					prCapWithTrunk: MAX_WORKER_SLOTS + 1,
+				}),
+			).toThrow("invalid PR cap with trunk");
 		});
 	});
 });

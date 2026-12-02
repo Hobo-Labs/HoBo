@@ -230,7 +230,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		const current = await client.getPolicy();
 		const malformed = desired(false, 50000);
 		malformed.pool.os = "windows";
-		const invalidV2 = await fetch(`${origin}/v2/accounts/self/policy`, {
+		const invalidV2 = await fetch(`${origin}/ci/accounts/self/policy`, {
 			method: "PUT",
 			headers: {
 				Authorization: `Bearer ${token}`,
@@ -240,7 +240,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 			body: JSON.stringify(malformed),
 		});
 		expect(invalidV2.status).toBe(400);
-		const oldV1 = await fetch(`${origin}/v1/accounts/self/policy`, {
+		const fullAccount = await fetch(`${origin}/ci/accounts/self/account`, {
 			method: "PUT",
 			headers: {
 				Authorization: `Bearer ${token}`,
@@ -249,7 +249,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 			},
 			body: toJsonString(AccountSchema, staleAccount),
 		});
-		expect(oldV1.status).toBe(410);
+		expect(fullAccount.status).toBe(410);
 		await apply(false, 50000);
 		// The relay's own tick drains the outbox under the policy now in force.
 		await running.runtime.tick();
@@ -349,7 +349,7 @@ it("rejects an unsupported Sandbox provider before saving a local desired policy
 				enabled: true,
 			},
 		];
-		const response = await fetch(`${h.base}/v2/accounts/self/policy`, {
+		const response = await fetch(`${h.base}/ci/accounts/self/policy`, {
 			method: "PUT",
 			headers: {
 				Authorization: `Bearer ${TOKEN}`,

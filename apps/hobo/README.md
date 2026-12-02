@@ -56,8 +56,10 @@ family. Its `credentials(cwd)` is the `@hobo/cd` `CredentialResolver` that `hobo
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive
-the owner's `HOSTINGER_API_TOKEN` only in their request header. Results, `doctor`'s
-`ownerStoreSession`, and refusals carry a status and the store's label only. A host
+the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_store` tool results and `ownerSecretsStatus` carry only
+`established`, an optional agent-vault summary, and an optional relay session hint —
+never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
+same opaque shape. A host
 without form elicitation or MCP Apps (a Claude Code cloud session, for one) gets
 `owner-page`: HoBo's own page (`mcp-owner-page.ts`), which the agent publishes as a
 claude.ai Artifact with the `db` capability. The page encrypts the owner's answer in
@@ -68,8 +70,10 @@ it once, within 30 minutes, records the store choice and hands the store's sign-
 the waiting run. The agent carries only ciphertext. `choose_secret_store` with
 `channel: "page"` returns the page even where the host declares form elicitation,
 for hosts that declare it but never show the form. The page takes the store choice and
-the store's sign-in (Infisical's copied session) only. A `sign-in-needed` result carries
-the refusal's `reason` with links and identifiers redacted (`publicReason`).
+the store's sign-in only. Successful sign-ins are sealed on disk beside the owner's
+write guard and restored into the next HoBo MCP, CI, or CD run for the same project
+scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
+message.
 
 `store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
 (`HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG`, `HOBO_CI_ACCOUNT_TOKEN`, in `mcp-owner-entries.ts`): one host form per missing entry,
@@ -79,6 +83,24 @@ never returned. It needs form elicitation and an established session. The server
 declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
+
+## HoBo's relay (`.hobo/hobo.json`)
+
+`.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
+config in `.hobo/ci.json`. It names HoBo's general relay, `relay.origin`, and
+optionally a relay of HoBo CI's own (`relay.ci`) and of HoBo CD's own
+(`relay.cd`); each defaults to the general relay. Every value is a bare https
+origin. The committed general relay is the production origin the HoBo CD
+pipeline deploys the relay to (`RELAY_PLACEMENT.productionOrigin` in
+`packages/ci/vercel/deploy/yard.ts`), and `scripts/test/harness-mcp.test.ts`
+fails when the two differ. `loadHoboRelays` in `src/hobo-config.ts` resolves
+all three (`loadOptionalHoboRelays` reads none from a checkout without the
+file); the schema is `data-models/hobo_config.{cue,proto}`. `hobo ci` takes
+`relay.ci` for a `.hobo/ci.json` environment that names no `relayOrigin`. HoBo
+CD calls no relay route and resolves no relay, so `relay.cd` has no reader
+yet. Agent
+harnesses reach the general relay's MCP endpoint, `<relay.origin>/mcp`, as
+`hobo-relay` ([docs/agent-tooling.md](../../docs/agent-tooling.md)).
 
 ## CLI verification and remote deployment safety
 
@@ -322,6 +344,11 @@ An owner page passes its sign-in only to the selected project's store session,
 after the choice is recorded. It cannot fill another project's pending handoff.
 Changing the selection invalidates the old session and prevents an earlier
 sign-in from restoring it after the change.
+An MCP server seals that kept sign-in in the same private state directory as
+the owner write guard. The next server restores it into the project vault. A
+successful sign-in replaces the sealed copy. Invalidating the session or
+changing the selection removes it. The sealing key stays in that directory
+and is not written to logs.
 
 The MCP owner session records an opaque write-ahead marker under the owner's
 private state directory before changing a secret store. A lost response or a

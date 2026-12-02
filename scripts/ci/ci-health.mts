@@ -30,14 +30,16 @@ export const RELAY_INPUTS_FILE = "relay-inputs.json";
 
 export const ROUTE_JOB = "Route runners";
 export const PLAN_JOB = "Main workspace plan";
-const FLEET_PROBE_JOBS: ReadonlySet<string> = new Set([
+const RUNNER_PROBE_JOBS: ReadonlySet<string> = new Set([
 	"hobo picks a job up",
 	"hobo-trunk picks a job up",
+	"hobo-arc picks a job up",
+	"hobo-agent37 picks a job up",
 	"hobo-local-host picks a job up",
 ]);
 export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	"Main full gate",
-	...FLEET_PROBE_JOBS,
+	...RUNNER_PROBE_JOBS,
 ]);
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
@@ -624,16 +626,25 @@ export function issueBody(
 	].join("\n");
 }
 
-export function parseRelayOrigin(text: string): string | undefined {
-	const project = asObject(parseJson(text));
+export function parseRelayOrigin(
+	ciConfig: string,
+	hoboConfig: string,
+): string | undefined {
+	const project = asObject(parseJson(ciConfig));
 	const environment = asObject(
 		asObject(project?.environments)?.[
 			asText(project?.defaultEnvironment) ?? ""
 		],
 	);
+	const relay = asObject(asObject(parseJson(hoboConfig))?.relay);
 	let url: URL;
 	try {
-		url = new URL(asText(environment?.relayOrigin) ?? "");
+		url = new URL(
+			asText(environment?.relayOrigin) ??
+				asText(relay?.ci) ??
+				asText(relay?.origin) ??
+				"",
+		);
 	} catch {
 		return undefined;
 	}
@@ -989,6 +1000,7 @@ export type MainIo = Readonly<{
 	now: () => number;
 	log: (line: string) => void;
 	relayConfig: string;
+	hoboConfig: string;
 	relayInputs: string;
 }>;
 
@@ -997,6 +1009,7 @@ const defaultIo = (): MainIo => ({
 	now: Date.now,
 	log: (line) => console.log(line),
 	relayConfig: readText(".hobo/ci.json"),
+	hoboConfig: readText(".hobo/hobo.json"),
 	relayInputs: readText(RELAY_INPUTS_FILE),
 });
 
@@ -1031,7 +1044,7 @@ export async function main(
 		const relay = await readRelayFreshness(
 			http,
 			repository,
-			parseRelayOrigin(io.relayConfig),
+			parseRelayOrigin(io.relayConfig, io.hoboConfig),
 			parseRelayInputs(io.relayInputs),
 		);
 		report = evaluate({

@@ -25,11 +25,11 @@ function request(
 
 describe("owner session control delegation", () => {
 	it.each([
-		["/v1/accounts/self/policy", "GET"],
-		["/v1/accounts/self/installations", "GET"],
-		["/v2/accounts/self/policy", "PUT"],
-		["/v2/accounts/self/providers", "PUT"],
-		["/v1/accounts/self/repositories/isolated-connect", "POST"],
+		["/ci/accounts/self/policy", "GET"],
+		["/ci/accounts/self/installations", "GET"],
+		["/ci/accounts/self/policy", "PUT"],
+		["/ci/accounts/self/providers", "PUT"],
+		["/ci/accounts/self/repositories/isolated-connect", "POST"],
 	])("delegates verified owner access for %s %s", async (path, method) => {
 		const resolve = vi.fn(async () => "server-side-token");
 		const delegate = createOwnerControlDelegation({
@@ -46,23 +46,23 @@ describe("owner session control delegation", () => {
 		if (method !== "GET") expect(await delegated.text()).toBe("{}");
 	});
 	it.each([
-		["/v1/accounts/self/leases", "GET", {}],
-		["/v1/accounts/self/repositories/prepare", "POST", {}],
-		["/v1/accounts/self/repositories/isolated-connect/extra", "POST", {}],
-		["/v1/accounts/self/policy", "POST", {}],
-		["/v1/accounts/self/policy", "PUT", {}],
-		["/v2/accounts/self/providers/extra", "PUT", {}],
-		["/v2/accounts/self/providers", "POST", {}],
+		["/ci/accounts/self/leases", "GET", {}],
+		["/ci/accounts/self/repositories/prepare", "POST", {}],
+		["/ci/accounts/self/repositories/isolated-connect/extra", "POST", {}],
+		["/ci/accounts/self/policy", "POST", {}],
+		["/ci/accounts/self/account", "PUT", {}],
+		["/ci/accounts/self/providers/extra", "PUT", {}],
+		["/ci/accounts/self/providers", "POST", {}],
 		[
-			"/v2/accounts/self/providers",
+			"/ci/accounts/self/providers",
 			"PUT",
 			{ origin: "https://attacker.example" },
 		],
-		["/v1/accounts/self/policy", "GET", { origin: "https://attacker.example" }],
-		["/v1/accounts/self/policy", "GET", { "x-hobo-owner-control": "" }],
-		["/v1/accounts/self/policy", "PUT", { "content-type": "text/plain" }],
+		["/ci/accounts/self/policy", "GET", { origin: "https://attacker.example" }],
+		["/ci/accounts/self/policy", "GET", { "x-hobo-owner-control": "" }],
+		["/ci/accounts/self/policy", "PUT", { "content-type": "text/plain" }],
 		[
-			"/v1/accounts/self/policy",
+			"/ci/accounts/self/policy",
 			"GET",
 			{ authorization: "Bearer caller-token" },
 		],
@@ -81,7 +81,7 @@ describe("owner session control delegation", () => {
 			publicOrigin: origin,
 			resolve: async () => undefined,
 		});
-		const original = request("/v1/accounts/self/policy");
+		const original = request("/ci/accounts/self/policy");
 		expect(await delegate(original)).toBe(original);
 		expect(original.headers.has("authorization")).toBe(false);
 	});
@@ -90,7 +90,7 @@ describe("owner session control delegation", () => {
 			publicOrigin: origin,
 			resolve: async () => "server-side-token",
 		});
-		const req = new Request(`${origin}/v1/accounts/self/policy`, {
+		const req = new Request(`${origin}/ci/accounts/self/policy`, {
 			headers: { "sec-fetch-site": "same-origin", "x-hobo-owner-control": "1" },
 		});
 		expect((await delegate(req)).headers.get("authorization")).toBe(
@@ -136,7 +136,7 @@ describe("owner session control delegation", () => {
 				expect(headers.has("authorization")).toBe(false);
 				headers.set("origin", origin);
 				const req = await delegate(new Request(input, { ...init, headers }));
-				expect(new URL(req.url).pathname).toBe("/v2/accounts/self/providers");
+				expect(new URL(req.url).pathname).toBe("/ci/accounts/self/providers");
 				expect(req.method).toBe("PUT");
 				expect(req.headers.get("if-match")).toBe('"4"');
 				expect(req.headers.get("authorization")).toBe(

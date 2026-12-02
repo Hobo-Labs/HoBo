@@ -531,7 +531,7 @@ export async function runAcceptance(options: {
 		event = "workflow_job",
 	) => {
 		const body = JSON.stringify(payload);
-		const response = await fetch(`${origin}/github/webhooks`, {
+		const response = await fetch(`${origin}/ci/github/webhooks`, {
 			method: "POST",
 			headers: {
 				"x-github-event": event,
@@ -631,7 +631,7 @@ export async function runAcceptance(options: {
 			).toString("base64url");
 			const input = `${header}.${claims}`;
 			const token = `${input}.${sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`;
-			const claim = await fetch(`${origin}/v1/leases/${lease.id}/jit`, {
+			const claim = await fetch(`${origin}/ci/leases/${lease.id}/jit`, {
 				method: "POST",
 				headers: { authorization: `Bearer ${token}` },
 			});

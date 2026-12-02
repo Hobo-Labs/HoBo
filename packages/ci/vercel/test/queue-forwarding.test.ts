@@ -42,7 +42,7 @@ async function refused(
 	return { error, requests: send.mock.calls.length };
 }
 const wakeup = (body: string, authorization = `Bearer ${secret}`) =>
-	new Request(`${origin}/internal/queue-wakeup`, {
+	new Request(`${origin}/ci/internal/queue-wakeup`, {
 		method: "POST",
 		headers: { authorization, "content-type": "application/json" },
 		body,
@@ -84,7 +84,7 @@ describe("deployment queue handoff", () => {
 		});
 		expect(send).toHaveBeenCalledOnce();
 		const [url, init] = send.mock.calls[0] ?? [];
-		expect(url).toBe(`${origin}/internal/queue-wakeup`);
+		expect(url).toBe(`${origin}/ci/internal/queue-wakeup`);
 		expect(init).toMatchObject({
 			method: "POST",
 			redirect: "error",
@@ -156,7 +156,7 @@ describe("deployment queue handoff", () => {
 			body: stream,
 			duplex: "half",
 		};
-		const unauth = new Request(`${origin}/internal/queue-wakeup`, init);
+		const unauth = new Request(`${origin}/ci/internal/queue-wakeup`, init);
 		expect((await handle(unauth)).status).toBe(403);
 		expect(pulls).toBe(0);
 		expect(
@@ -204,7 +204,7 @@ describe("deployment queue handoff", () => {
 				duplex: "half",
 			};
 			const pending = handle(
-				new Request(`${origin}/internal/queue-wakeup`, init),
+				new Request(`${origin}/ci/internal/queue-wakeup`, init),
 			);
 			await vi.advanceTimersByTimeAsync(5001);
 			expect((await pending).status).toBe(400);

@@ -28,7 +28,7 @@
       "providerStates": [{ "name": "provider readiness unavailable" }],
       "request": {
         "method": "POST",
-        "path": "/github/webhooks",
+        "path": "/ci/github/webhooks",
         "headers": {
           "x-github-event": "workflow_job",
           "x-github-delivery": "service-boundary-1",

@@ -24,6 +24,9 @@ const RELEASE_IMAGE_ORDER = [
 
 const RELEASE_BUILD_INPUTS = [
 	"scripts/ci/build-release-oci-image.mts",
+	"scripts/lib/release-oci-disk-guard.mts",
+	"scripts/lib/runner-job-disk-prune.mts",
+	"scripts/ci/runner-job-disk-prune.mts",
 	"scripts/ci/stage-release-oci-app.mts",
 	"scripts/ci/stage-sdk-artifacts.mts",
 	"scripts/ci/sdk-artifact-manifest.mts",
@@ -472,6 +475,8 @@ function lsTreeRecords(
 
 const RELEASE_INPUT_PATHSPECS = [
 	"packages/",
+	"apps/",
+	"tools/",
 	"site/",
 	"media/",
 	"examples/",

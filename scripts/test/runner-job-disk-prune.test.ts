@@ -10,6 +10,7 @@ import {
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 import {
 	DF_SAMPLE_TIMEOUT_MS,
@@ -423,6 +424,45 @@ describe("runner job disk prune", () => {
 			const prune = runDocker(["builder", "prune", "--force"], 400);
 			assert.ok(prune.error);
 			assert.ok(Date.now() - started < 3000);
+		} finally {
+			process.env.PATH = previousPath;
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
+	it("does not emit image inspect metadata on inherited stdio", () => {
+		const bin = mkdtempSync(join(tmpdir(), "hobo-job-disk-inspect-"));
+		const docker = [
+			"#!/bin/sh",
+			'echo \'{"Id":"sha256:abc","Config":{"Env":["SECRET=leak-me"]}}\'',
+			"",
+		].join("\n");
+		writeFileSync(join(bin, "docker"), docker, { mode: 0o755 });
+		const previousPath = process.env.PATH;
+		const helper = pathToFileURL(
+			join(root, "scripts/ci/runner-job-disk-prune.mts"),
+		).href;
+		try {
+			const child = spawnSync(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--input-type=module",
+					"-e",
+					`import { runDocker } from "${helper}";
+const result = runDocker(["image", "inspect", "hobo-cli:candidate"]);
+process.stderr.write(\`CAPTURED=\${JSON.stringify(result.stdout)}\\n\`);
+process.exit(result.status === 0 ? 0 : 1);
+`,
+				],
+				{
+					encoding: "utf8",
+					env: { ...process.env, PATH: `${bin}:${previousPath ?? ""}` },
+				},
+			);
+			assert.equal(child.status, 0, child.stderr);
+			assert.doesNotMatch(child.stdout ?? "", /SECRET=leak-me/u);
+			assert.match(child.stderr ?? "", /CAPTURED=.*SECRET=leak-me/u);
 		} finally {
 			process.env.PATH = previousPath;
 			rmSync(bin, { recursive: true, force: true });

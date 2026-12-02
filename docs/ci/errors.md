@@ -1604,7 +1604,7 @@ Returned from `apps/hobo/src/ci-command.ts`, `apps/hobo/src/ci-github-connect.ts
 Messages:
 
 ```text
-Connect GitHub and install the HoBo CI App at {origin}/v1/app-registration/setup, then run hobo ci enable again.
+Connect GitHub and install the HoBo CI App at {origin}/ci/app-registration/setup, then run hobo ci enable again.
 ```
 
 ```text
