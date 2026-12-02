@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { performance } from "node:perf_hooks";
+import { types } from "node:util";
 import {
 	type DurableQueueLimits,
 	type DurableQueueOperation,
@@ -14,7 +15,6 @@ import {
 import { createSqliteAtomicQueueStore } from "@hobo/runtime/sqlite-atomic-queue-store";
 import { actor } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
-import { synchronousResult } from "./synchronous-result.js";
 
 export interface RivetDurableQueueContext {
 	readonly name: string;
@@ -74,28 +74,53 @@ export function createRivetDurableQueueActor(
 		let returned = false;
 		let pending = 0;
 		let released = false;
+		let quarantined = false;
 		let claim: Parameters<RivetDurableQueueOptions["authorize"]>[0] | undefined;
 		const release = () => {
-			if (admitted && returned && pending === 0 && !released) {
+			if (admitted && returned && pending === 0 && !released && !quarantined) {
 				released = true;
 				active--;
 			}
 		};
 		const verify = (phase: "dispatch" | "disclose" | "database") => {
 			try {
-				return (
-					admitted &&
-					!returned &&
-					performance.now() < deadline &&
-					context.name === actorName &&
-					key.length > 0 &&
-					key.length <= 16 &&
-					key.every((part) => /^[A-Za-z0-9._:-]{1,128}$/u.test(part)) &&
-					claim !== undefined &&
-					synchronousResult(authorize(Object.freeze({ ...claim, phase }))) ===
-						true &&
-					performance.now() < deadline
-				);
+				if (
+					!admitted ||
+					returned ||
+					performance.now() >= deadline ||
+					context.name !== actorName ||
+					key.length === 0 ||
+					key.length > 16 ||
+					!key.every((part) => /^[A-Za-z0-9._:-]{1,128}$/u.test(part)) ||
+					claim === undefined
+				)
+					return false;
+				const result: unknown = authorize(Object.freeze({ ...claim, phase }));
+				if (typeof result === "boolean")
+					return result && performance.now() < deadline;
+				if (
+					types.isPromise(result) &&
+					Object.getPrototypeOf(result) === Promise.prototype
+				) {
+					pending++;
+					try {
+						void Promise.prototype.then.call(
+							result,
+							() => {
+								pending--;
+								release();
+							},
+							() => {
+								pending--;
+								release();
+							},
+						);
+					} catch {
+						pending--;
+						quarantined = true;
+					}
+				} else quarantined = true;
+				return false;
 			} catch {
 				return false;
 			}

@@ -168,3 +168,60 @@ test("a slow database authority cannot start SQL after the deadline", async () =
 	expect(calls).toBe(0);
 	database.sqlite.close();
 });
+
+test("an asynchronous authority keeps capacity until its unexpected work settles", async () => {
+	const database = makeDb();
+	let finish!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	let first = true;
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		authorize: () => {
+			if (first) {
+				first = false;
+				return gate as never;
+			}
+			return true;
+		},
+	});
+	const run = actions(binding);
+	const context = { name: "queue", key: ["one"], db: database as RawAccess };
+	expect((await run.enqueue(context, input("abcdefghijklmn01"))).tag).toBe(
+		"unknown",
+	);
+	expect((await run.enqueue(context, input("abcdefghijklmn02"))).tag).toBe(
+		"unknown",
+	);
+	finish();
+	await gate;
+	expect((await run.enqueue(context, input("abcdefghijklmn02"))).tag).toBe(
+		"committed",
+	);
+	database.sqlite.close();
+});
+
+test("an unobservable authority result quarantines its capacity", async () => {
+	const database = makeDb();
+	let first = true;
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		authorize: () => {
+			if (first) {
+				first = false;
+				return Object.create(null) as never;
+			}
+			return true;
+		},
+	});
+	const run = actions(binding);
+	const context = { name: "queue", key: ["one"], db: database as RawAccess };
+	expect((await run.enqueue(context, input("abcdefghijklmn01"))).tag).toBe(
+		"unknown",
+	);
+	expect((await run.enqueue(context, input("abcdefghijklmn02"))).tag).toBe(
+		"unknown",
+	);
+	database.sqlite.close();
+});
