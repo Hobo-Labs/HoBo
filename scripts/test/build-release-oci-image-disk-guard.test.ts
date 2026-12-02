@@ -388,9 +388,9 @@ describe("release OCI disk guard", () => {
 		const docker = trackingDocker(images, {
 			dropCandidatesOnBuilderPrune: true,
 		});
-		// Force the missing-tag path: drop the required tag on dangling image prune
-		// (builder prune is skipped when required refs are set).
-		const wrapped: typeof docker = (args) => {
+		const dockerDroppingRequiredCandidateOnImagePrune: typeof docker = (
+			args,
+		) => {
 			if (args[0] === "image" && args[1] === "prune") {
 				images.delete("hobo-mcp:candidate");
 			}
@@ -399,7 +399,13 @@ describe("release OCI disk guard", () => {
 		let returned = false;
 		let thrown: unknown;
 		try {
-			invoke(lowThenHigh(), { CI: "1" }, wrapped, true, ["hobo-mcp:candidate"]);
+			invoke(
+				lowThenHigh(),
+				{ CI: "1" },
+				dockerDroppingRequiredCandidateOnImagePrune,
+				true,
+				["hobo-mcp:candidate"],
+			);
 			returned = true;
 		} catch (error) {
 			thrown = error;

@@ -198,7 +198,6 @@ function refusalError(
 }
 
 export type ReleaseOciDiskGuardOptions = Readonly<{
-	/** Local image refs that must still exist after any prune (dependency and export candidates). */
 	requiredImageRefs?: readonly string[];
 }>;
 
