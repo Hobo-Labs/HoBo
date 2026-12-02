@@ -147,7 +147,7 @@ function safePrune(io: ReleaseOciDiskGuardIo): void {
 	runChecked(io, ["image", "prune", "-f"], "dangling image prune failed");
 }
 
-const IMAGE_LS_FORMAT = "{{json .}}";
+const IMAGE_LS_FORMAT = "{{.Repository}} {{.Tag}} {{.ID}}";
 const CONTENT_KEY = /^v[0-9a-f]{12}$/u;
 const TOOLCHAIN_REPOS = new Set(["hobo-ci-deps", "hobo-ci-worker"]);
 const FLOATING_TAGS = new Set(["local", "latest"]);
@@ -265,39 +265,20 @@ function checkoutWorkerKey(cwd: string): string | undefined {
 	}
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function recordString(
-	record: Record<string, unknown>,
-	key: string,
-): string | undefined {
-	const value = record[key];
-	return typeof value === "string" ? value : undefined;
-}
-
 function parseListedImageLine(line: string): ListedImage | undefined {
-	try {
-		const value: unknown = JSON.parse(line);
-		if (!isRecord(value)) return undefined;
-		const repository = recordString(value, "Repository");
-		const tag = recordString(value, "Tag");
-		const id = recordString(value, "ID")?.trim();
-		if (
-			repository === undefined ||
-			tag === undefined ||
-			id === undefined ||
-			repository === "" ||
-			tag === "" ||
-			id === ""
-		) {
-			return undefined;
-		}
-		return { repository, tag, id };
-	} catch {
+	const [repository, tag, id, ...rest] = line.split(/\s+/u);
+	if (
+		repository === undefined ||
+		tag === undefined ||
+		id === undefined ||
+		rest.length > 0 ||
+		repository === "" ||
+		tag === "" ||
+		id === ""
+	) {
 		return undefined;
 	}
+	return { repository, tag, id };
 }
 
 function parseListedImages(stdout: string): ListedImage[] {
@@ -508,6 +489,8 @@ function removeStaleToolchainImage(
 	removed.push(target);
 }
 
+type StaleTaggedPass = Readonly<{ dangling: ListedImage[]; kept: number }>;
+
 function removeStaleTaggedToolchainImages(
 	io: ReleaseOciDiskGuardIo,
 	images: readonly ListedImage[],
@@ -518,7 +501,7 @@ function removeStaleTaggedToolchainImages(
 	removed: string[],
 	refused: string[],
 	seen: Set<string>,
-): { readonly dangling: ListedImage[]; kept: number } {
+): StaleTaggedPass {
 	const dangling: ListedImage[] = [];
 	let kept = 0;
 	for (const image of images) {

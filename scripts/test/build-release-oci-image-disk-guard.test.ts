@@ -11,7 +11,8 @@ const WORKSPACE = "/job";
 const root = join(import.meta.dirname, "..", "..");
 const TOOLCHAIN = "ghcr.io/hobo-labs/hobo-ci-worker:local";
 const SAFE_PRUNE = ["info -f {{.DockerRootDir}}", "image prune -f"];
-const TOOLCHAIN_LS = "image ls --no-trunc --format {{json .}}";
+const TOOLCHAIN_LS =
+	"image ls --no-trunc --format {{.Repository}} {{.Tag}} {{.ID}}";
 const SAFE_PRUNE_TAIL =
 	/builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive/u;
 const LIST_FAILED_OR_EMPTY =
@@ -148,13 +149,7 @@ type CatalogImage = {
 
 function catalogLines(images: readonly CatalogImage[]): string {
 	return images
-		.map((image) =>
-			JSON.stringify({
-				Repository: image.repository,
-				Tag: image.tag,
-				ID: image.id,
-			}),
-		)
+		.map((image) => `${image.repository} ${image.tag} ${image.id}`)
 		.join("\n");
 }
 
@@ -970,10 +965,10 @@ describe("release OCI disk guard", () => {
 				if (args[0] === "image" && args[1] === "ls") {
 					return ok(
 						[
-							"not-json",
+							"not-a-row",
 							"{broken",
-							JSON.stringify({ Repository: "hobo-ci-worker" }),
-							JSON.stringify([]),
+							"hobo-ci-worker",
+							"too many fields in this row",
 							catalogLines(images),
 						].join("\n"),
 					);
@@ -1429,8 +1424,8 @@ describe("release OCI disk guard", () => {
 		expect(guard).not.toMatch(/"builder",\s*"prune"/u);
 		expect(guard).not.toMatch(/keep-storage/u);
 		expect(guard).toMatch(/"image",\s*"prune",\s*"-f"/u);
-		expect(guard).toContain('"{{json .}}"');
-		expect(guard).not.toContain("{{.Repository}}");
+		expect(guard).toContain('"{{.Repository}} {{.Tag}} {{.ID}}"');
+		expect(guard).not.toContain("{{json .}}");
 		expect(guard).toMatch(/"image",\s*"rm",\s*"--no-prune"/u);
 		expect(guard).not.toMatch(/"image",\s*"rm",\s*"-f"/u);
 		expect(guard).not.toMatch(/"image",\s*"rm",\s*"--force"/u);
