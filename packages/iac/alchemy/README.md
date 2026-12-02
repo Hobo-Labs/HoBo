@@ -1380,3 +1380,8 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/git`: integrates `@alchemy.run/git` (self-hosted Git on R2/S3 + Durable Objects/D1) and `@alchemy.run/github` authenticated exclusively via HoBo GitHub App installation credentials (`GitHub.fromApp` + `owner://` locators) while refusing Actions secrets/variables and PAT resources.
 - `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
+
+The optional `@hobo/iac-alchemy/domain/broker` entrypoint contains the broker
+control model built with Alchemy Domain. Install `@alchemy.run/domain` to use
+it. The core broker does not import this model; its financial admission uses
+its own ports and authorities.

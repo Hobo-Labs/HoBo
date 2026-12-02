@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./domain/broker": {
+			"types": "./dist/domain/broker/index.d.ts",
+			"default": "./dist/domain/broker/index.js"
+		},
 		"./cloudflare": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
@@ -201,6 +205,7 @@
 		"@hobo/runtime": "workspace:*"
 	},
 	"peerDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/boat": "2.0.0-beta.87",
@@ -227,6 +232,7 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/domain": { "optional": true },
 		"@alchemy.run/aws": {
 			"optional": true
 		},
@@ -289,6 +295,7 @@
 		}
 	},
 	"devDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@hobo/identity": "workspace:*",
 		"@hobo/pack-better-auth": "workspace:*",
 		"@alchemy.run/aws": "2.0.0-beta.87",

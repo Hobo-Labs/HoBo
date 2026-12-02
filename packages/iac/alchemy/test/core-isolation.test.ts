@@ -20,6 +20,7 @@ const shared = [
 	"cloud/core",
 	"governance/policy",
 	"economics/pricing",
+	"economics/broker",
 	"manifest/provider",
 	"runtime/core",
 	"wasm/wit",
