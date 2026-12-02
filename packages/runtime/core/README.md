@@ -879,3 +879,7 @@ effect. It explores at most three attempts for one operation and assumes atomic
 transactions and truthful host authorization. Its start step abstracts an
 authorized operation after the transaction clock check; it does not prove the
 code or provider behavior.
+
+The bounded queue actor capacity model checks concurrent admissions, timed-out
+calls with SQL still pending, and prevention of new SQL after return. It models
+three calls with two slots; runtime tests check the adapter against that behavior.
