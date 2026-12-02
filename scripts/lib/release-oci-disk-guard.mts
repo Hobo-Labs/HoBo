@@ -132,6 +132,17 @@ function lowAfterPrune(
 	return low;
 }
 
+function unionLowSamples(
+	first: readonly DiskSample[],
+	second: readonly DiskSample[],
+): DiskSample[] {
+	const merged = new Map<DiskLabel, DiskSample>();
+	for (const sample of [...first, ...second]) {
+		if (!merged.has(sample.label)) merged.set(sample.label, sample);
+	}
+	return [...merged.values()];
+}
+
 function runChecked(
 	io: ReleaseOciDiskGuardIo,
 	args: readonly string[],
@@ -325,20 +336,29 @@ function lookupImageId(
 	return id;
 }
 
+type SeededProtection = Readonly<{
+	ids: string[];
+	unresolvedRefs: number;
+}>;
+
 function seedProtectedIds(
 	io: ReleaseOciDiskGuardIo,
 	images: readonly ListedImage[],
 	required: readonly string[],
 	workerRef: string,
-): string[] {
+): SeededProtection {
 	const ids: string[] = [];
+	let unresolvedRefs = 0;
 	const refs = workerRef === "" ? required : [workerRef, ...required];
 	for (const ref of refs) {
 		const matches = listedRowsMatchingRef(ref, images);
 		for (const match of matches) addImageId(ids, match.id);
-		if (matches.length !== 1) addImageId(ids, lookupImageId(io, ref));
+		if (matches.length === 1) continue;
+		const inspected = lookupImageId(io, ref);
+		if (inspected === undefined && matches.length === 0) unresolvedRefs += 1;
+		addImageId(ids, inspected);
 	}
-	return ids;
+	return { ids, unresolvedRefs };
 }
 
 function addContentKeyFromTaggedWorkerRef(
@@ -567,7 +587,14 @@ function pruneStaleCiToolchainImages(
 	const images = listImages(io);
 	if (images === undefined) return { kind: "list-failed-or-empty" };
 	const workerRef = env.HOBO_CI_WORKER_IMAGE_REF?.trim() ?? "";
-	const protectedIds = seedProtectedIds(io, images, required, workerRef);
+	const seeded = seedProtectedIds(io, images, required, workerRef);
+	if (seeded.unresolvedRefs > 0) {
+		io.warn(
+			"release-oci-disk-guard: a required or worker image ref could not be resolved to an image id; leaving hobo-ci-deps and hobo-ci-worker images in place",
+		);
+		return { kind: "key-unresolved" };
+	}
+	const protectedIds = seeded.ids;
 	const keys = toolchainContentKeys(env, cwd, images, protectedIds);
 	if (keys.length === 0) {
 		io.warn(
@@ -776,10 +803,14 @@ export function ensureReleaseOciDiskHeadroom(
 		headroomBytes,
 	);
 	requireImages(io, refs, "after the stale toolchain prune");
-	const stillLow = lowAfterPrune(
-		[beforeDocker, beforeWorkspace],
-		[afterToolchainDocker, afterToolchainWorkspace],
-		headroomBytes,
+	const afterToolchain = [afterToolchainDocker, afterToolchainWorkspace];
+	const stillLow = unionLowSamples(
+		lowAfterPrune(
+			[beforeDocker, beforeWorkspace],
+			afterToolchain,
+			headroomBytes,
+		),
+		lowAfterPrune([afterDocker, afterWorkspace], afterToolchain, headroomBytes),
 	);
 	if (stillLow.length === 0) {
 		io.log("release-oci-disk-guard: headroom recovered");

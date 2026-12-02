@@ -784,6 +784,33 @@ describe("release OCI disk guard", () => {
 		expect(result.thrown).toBeUndefined();
 	});
 
+	it("removes nothing when the supplied worker ref cannot be resolved to an image id", () => {
+		const images: CatalogImage[] = [
+			{
+				repository: "hobo-ci-worker",
+				tag: "v083fbd5393f3",
+				id: "sha256:stale-worker",
+			},
+			{ repository: "hobo-cli", tag: "candidate", id: "sha256:cli" },
+		];
+		const result = invoke(
+			() => 4 * GIB,
+			{
+				CI: "1",
+				HOBO_CI_WORKER_IMAGE_REF:
+					"ghcr.io/acme/app/hobo-ci-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+			},
+			catalogDocker(images),
+			true,
+			[],
+			"/work",
+			false,
+		);
+		expect(result.thrown).toBeInstanceOf(Error);
+		expect(commands(result.docker).join("\n")).not.toMatch(/image rm/u);
+		expect(hasTag(images, "hobo-ci-worker", "v083fbd5393f3")).toBe(true);
+	});
+
 	it("warns and continues when a stale image rm fails, then still refuses if headroom stays low", () => {
 		const staleWorker = "hobo-ci-worker:v083fbd5393f3";
 		const staleDeps = "hobo-ci-deps:v083fbd5393f3-aaaaaaaaaaaaaaaa";
@@ -799,6 +826,11 @@ describe("release OCI disk guard", () => {
 				id: "sha256:stale-deps",
 			},
 			{ repository: "hobo-cli", tag: "candidate", id: "sha256:cli" },
+			{
+				repository: "hobo-ci-worker",
+				tag: "v111111111111",
+				id: "sha256:current-worker",
+			},
 		];
 		const result = invoke(
 			() => 4 * GIB,
