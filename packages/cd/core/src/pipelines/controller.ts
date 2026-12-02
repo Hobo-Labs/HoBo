@@ -103,10 +103,6 @@ export function pipelineKey(
 	return `pipeline:${pipeline}:${node}:${freightId}`;
 }
 
-function legacyFailoverKey(key: string): boolean {
-	return /^failover:[^:]+:(?:promote|purge)$/.test(key);
-}
-
 const TERMINAL = new Set<PromotionState>([
 	PromotionState.PROMOTED,
 	PromotionState.ROLLED_BACK,
@@ -340,11 +336,7 @@ export function createPipelineController(
 			const started = parseStarted(event.data);
 			if (!started?.pipeline || !started.node || !started.freightId) return;
 			const mode = event.meta?.promotionRequestMode;
-			const legacyAutomatic =
-				mode === undefined &&
-				started.idempotencyKey ===
-					pipelineKey(started.pipeline, started.node, started.freightId);
-			if (mode === "automatic" || legacyAutomatic) {
+			if (mode === "automatic") {
 				rememberFanoutMode(started.fanoutId, "automatic");
 				return;
 			}
@@ -401,20 +393,7 @@ export function createPipelineController(
 			if (record.freightId === "" || record.promotionId === "") return;
 			const nodeKey = `${record.pipeline}|${record.node}`;
 			const current = manualPromoteByNode.get(nodeKey);
-			const mode = event.meta?.promotionRequestMode;
-			const autoKey = pipelineKey(
-				record.pipeline,
-				record.node,
-				record.freightId,
-			);
-			const legacyAuto =
-				mode === undefined &&
-				(record.idempotencyKey === autoKey ||
-					record.idempotencyKey.startsWith(`${autoKey}:approval:`) ||
-					record.idempotencyKey.startsWith(`${autoKey}:match:`) ||
-					(record.fanoutId !== "" && current?.fanoutId !== record.fanoutId) ||
-					legacyFailoverKey(record.idempotencyKey));
-			if (mode === "automatic" || legacyAuto) return;
+			if (event.meta?.promotionRequestMode === "automatic") return;
 			if (record.fanoutId !== "" && current) return;
 			if (
 				!current ||
