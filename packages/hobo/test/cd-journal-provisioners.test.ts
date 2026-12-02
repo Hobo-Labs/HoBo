@@ -201,7 +201,7 @@ describe("the CD journal provisioner", () => {
 			"sensitive-malformed-claim-material",
 		);
 		await expect(fixtureClaims(store).get("journal-1")).rejects.toThrow(
-			/^The provisioning claim in infisical is not valid\.$/u,
+			/^The provisioning claim is not valid\.$/u,
 		);
 	});
 
