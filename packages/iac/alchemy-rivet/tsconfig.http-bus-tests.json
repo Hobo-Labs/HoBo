@@ -13,6 +13,8 @@
 		"test/rivet-queue-alchemy.test.ts",
 		"test/rivet-queue-live.test.ts",
 		"test/rivet-http-wit-queue.test.ts",
-		"test/rivet-http-wit-queue-live.test.ts"
+		"test/rivet-http-wit-queue-live.test.ts",
+		"test/rivet-http-wit-queue-mapper.test.ts",
+		"test/rivet-http-queue-alchemy-live.test.ts"
 	]
 }

@@ -320,5 +320,39 @@ const application = createRivetHttpWitQueueApplication({
 The request operation must be stable across retries. Retry an `unknown` outcome
 with the same operation; an `expired` operation requires reconciliation.
 
-The application and queue binding still require a compatible Alchemy mapper to
-bind a Bindle dependency to the application's pool.
+Map the application and its queue together with
+`createRivetHttpWitQueueMappers`. Both declarations share the one verified
+Rivet pool and the queue's declared permissions must match the actor binding:
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { createRivetHttpWitQueueMappers } from "@hobo/alchemy-rivet";
+
+const definition = bindle("queue-app", (b) => {
+  const jobsResource = b.queue().allow("enqueue", "dequeue");
+  return {
+    jobs: jobsResource,
+    web: b.web(application.http.entrypoint)
+      .with(sessionReplay({ enabled: false }))
+      .dependsOn(jobsResource),
+  };
+});
+const applicationRegistry = setup({
+  use: { jobs: jobs.actor, web: application.http.actor },
+});
+const mappers = createRivetHttpWitQueueMappers({
+  bindleName: "queue-app",
+  application,
+  ...host.applicationPoolSource({ application, registry: applicationRegistry }),
+  verifyPool: (claim) => host.verifyPool(claim),
+});
+const deployment = mapBindleToAlchemy(definition, mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
+```
+
+This composition maps one queue and one HTTP application to a shared
+`Rivet.DurableObject`. The target's supplied pricing model must cover that
+resource's storage and requests for budget-aware deployment routing. Individual
+queue calls do not perform budget admission.

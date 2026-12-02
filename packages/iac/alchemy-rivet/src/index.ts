@@ -207,3 +207,8 @@ export {
 	type RivetHttpWitQueueOptions,
 	type RivetQueueHttpEntrypoint,
 } from "./rivet-http-wit-queue.js";
+
+export {
+	createRivetHttpWitQueueMappers,
+	type RivetHttpWitQueueMapperOptions,
+} from "./rivet-http-wit-queue-mapper.js";

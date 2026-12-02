@@ -15,6 +15,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./http-wit-queue-mapper": {
+			"types": "./dist/rivet-http-wit-queue-mapper.d.ts",
+			"default": "./dist/rivet-http-wit-queue-mapper.js"
+		},
 		"./http-wit-queue": {
 			"types": "./dist/rivet-http-wit-queue.d.ts",
 			"default": "./dist/rivet-http-wit-queue.js"
