@@ -312,19 +312,27 @@ function releaseOciDiskWritePath(preferred: string | undefined): string {
 	return current;
 }
 
-function guardReleaseOciDisk(writePath?: string): void {
-	ensureReleaseOciDiskHeadroom(process.env, process.cwd(), {
-		sample: sampleAvailBytes,
-		docker: runDocker,
-		dockerAvailable: dockerReachable(process.env),
-		writePath: releaseOciDiskWritePath(writePath),
-		log: (message) => {
-			process.stdout.write(`${message}\n`);
+function guardReleaseOciDisk(
+	writePath?: string,
+	requiredImageRefs: readonly string[] = [],
+): void {
+	ensureReleaseOciDiskHeadroom(
+		process.env,
+		process.cwd(),
+		{
+			sample: sampleAvailBytes,
+			docker: runDocker,
+			dockerAvailable: dockerReachable(process.env),
+			writePath: releaseOciDiskWritePath(writePath),
+			log: (message) => {
+				process.stdout.write(`${message}\n`);
+			},
+			warn: (message) => {
+				process.stderr.write(`::warning::${message}\n`);
+			},
 		},
-		warn: (message) => {
-			process.stderr.write(`::warning::${message}\n`);
-		},
-	});
+		{ requiredImageRefs },
+	);
 }
 
 function resolveReleaseImageVersion(optionsVersion?: string): string {
@@ -382,7 +390,14 @@ export function buildReleaseImage(options: {
 			stageOptions.sdkArtifactsDir = sdkArtifactsDir;
 		if (image.id === "hobo-mcp")
 			stageOptions.cliCandidateRef = releaseImageCandidateRef("hobo-cli");
-		guardReleaseOciDisk(staging.stagingRoot);
+		const requiredImageRefs: string[] = [];
+		if (image.id === "hobo-cli" || image.id === "hobo-mcp") {
+			requiredImageRefs.push(releaseImageCandidateRef("hobo-sdk"));
+		}
+		if (image.id === "hobo-mcp") {
+			requiredImageRefs.push(releaseImageCandidateRef("hobo-cli"));
+		}
+		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs);
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		run(
@@ -632,7 +647,7 @@ export function exportReleaseOciLayout(
 		);
 	}
 	mkdirSync(dir, { recursive: true });
-	guardReleaseOciDisk(dir);
+	guardReleaseOciDisk(dir, [localTag]);
 	const archive = join(dir, "image.tar");
 	run("docker", ["save", "--output", archive, localTag]);
 	run("tar", ["-xf", archive, "-C", dir]);

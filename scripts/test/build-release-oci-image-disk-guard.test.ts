@@ -29,27 +29,33 @@ function invoke(
 	env: Readonly<Record<string, string | undefined>> = {},
 	dockerImpl?: (args: readonly string[]) => DockerCommandResult,
 	dockerAvailable = true,
+	requiredImageRefs: readonly string[] = [],
 ) {
 	const logs: string[] = [];
 	const warnings: string[] = [];
 	const docker: string[][] = [];
-	ensureReleaseOciDiskHeadroom(env, "/work", {
-		sample,
-		dockerAvailable,
-		writePath: WORKSPACE,
-		docker: (args) => {
-			docker.push([...args]);
-			return (
-				dockerImpl?.(args) ?? ok(args[0] === "info" ? `${DOCKER_ROOT}\n` : "")
-			);
+	ensureReleaseOciDiskHeadroom(
+		env,
+		"/work",
+		{
+			sample,
+			dockerAvailable,
+			writePath: WORKSPACE,
+			docker: (args) => {
+				docker.push([...args]);
+				return (
+					dockerImpl?.(args) ?? ok(args[0] === "info" ? `${DOCKER_ROOT}\n` : "")
+				);
+			},
+			log: (message) => {
+				logs.push(message);
+			},
+			warn: (message) => {
+				warnings.push(message);
+			},
 		},
-		log: (message) => {
-			logs.push(message);
-		},
-		warn: (message) => {
-			warnings.push(message);
-		},
-	});
+		{ requiredImageRefs },
+	);
 	return { logs, warnings, docker };
 }
 
@@ -71,10 +77,29 @@ function taggedImages(): Map<string, string> {
 	]);
 }
 
-function trackingDocker(images: Map<string, string>) {
+function trackingDocker(
+	images: Map<string, string>,
+	options: { dropCandidatesOnBuilderPrune?: boolean } = {},
+) {
 	return (args: readonly string[]): DockerCommandResult => {
 		if (args[0] === "info") return ok(`${DOCKER_ROOT}\n`);
 		if (args[0] === "rmi") images.delete(args[1] ?? "");
+		if (
+			args[0] === "builder" &&
+			args[1] === "prune" &&
+			options.dropCandidatesOnBuilderPrune === true
+		) {
+			for (const key of [...images.keys()]) {
+				if (key.includes(":candidate")) images.delete(key);
+			}
+		}
+		if (args[0] === "image" && args[1] === "inspect") {
+			const ref = args[2] ?? "";
+			if (!images.has(ref)) {
+				return { status: 1, stdout: "", stderr: `no such image: ${ref}` };
+			}
+			return ok();
+		}
 		if (
 			args[0] === "image" &&
 			args[1] === "prune" &&
@@ -269,6 +294,105 @@ describe("release OCI disk guard", () => {
 		expect(commands(tight.docker)).toEqual(SAFE_PRUNE);
 	});
 
+	it("skips builder prune when required candidate tags must survive, then inspects them", () => {
+		const images = taggedImages();
+		const required = ["hobo-cli:candidate", "hobo-sdk:candidate"];
+		images.set("hobo-sdk:candidate", "sdk");
+		const result = invoke(
+			lowThenHigh(),
+			{ CI: "1" },
+			trackingDocker(images, { dropCandidatesOnBuilderPrune: true }),
+			true,
+			required,
+		);
+		expect(commands(result.docker)).toEqual([
+			"info -f {{.DockerRootDir}}",
+			"image prune -f",
+			"volume prune -f",
+			"image inspect hobo-cli:candidate",
+			"image inspect hobo-sdk:candidate",
+		]);
+		expect(commands(result.docker).join("\n")).not.toMatch(/builder prune/u);
+		expect(result.logs.join("\n")).toMatch(/headroom recovered/u);
+		expect(result.logs.join("\n")).toMatch(
+			/builder cache left intact to keep required images: hobo-cli:candidate, hobo-sdk:candidate/u,
+		);
+		expect(images.get("hobo-cli:candidate")).toBe("cli");
+		expect(images.get("hobo-sdk:candidate")).toBe("sdk");
+		expect(images.get(TOOLCHAIN)).toBe("toolchain");
+	});
+
+	it("inspects required tags when headroom is already ok and does not prune", () => {
+		const images = taggedImages();
+		const result = invoke(
+			() => 12 * GIB,
+			{ CI: "1" },
+			trackingDocker(images),
+			true,
+			["hobo-mcp:candidate"],
+		);
+		expect(commands(result.docker)).toEqual([
+			"info -f {{.DockerRootDir}}",
+			"image inspect hobo-mcp:candidate",
+		]);
+		expect(result.logs.join("\n")).toMatch(/headroom ok/u);
+		expect(images.get("hobo-mcp:candidate")).toBe("mcp");
+	});
+
+	it("throws when a required candidate tag is missing after prune even if space recovered", () => {
+		const images = taggedImages();
+		const docker = trackingDocker(images, {
+			dropCandidatesOnBuilderPrune: true,
+		});
+		// Force the missing-tag path: drop the required tag on dangling image prune
+		// (builder prune is skipped when required refs are set).
+		const wrapped: typeof docker = (args) => {
+			if (args[0] === "image" && args[1] === "prune") {
+				images.delete("hobo-mcp:candidate");
+			}
+			return docker(args);
+		};
+		let returned = false;
+		let thrown: unknown;
+		try {
+			invoke(lowThenHigh(), { CI: "1" }, wrapped, true, [
+				"hobo-mcp:candidate",
+			]);
+			returned = true;
+		} catch (error) {
+			thrown = error;
+		}
+		expect(returned).toBe(false);
+		expect(thrown).toBeInstanceOf(Error);
+		const message = thrown instanceof Error ? thrown.message : "";
+		expect(message).toMatch(
+			/required image hobo-mcp:candidate is missing after the disk-headroom prune/u,
+		);
+		expect(message).toMatch(/no such image: hobo-mcp:candidate/u);
+		expect(message).toMatch(/rebuild the candidate/u);
+		expect(message).toMatch(/do not continue the build/u);
+		expect(message).not.toMatch(/headroom recovered/u);
+	});
+
+	it("still refuses a short disk after a no-builder prune that kept required tags", () => {
+		const images = taggedImages();
+		let message = "";
+		try {
+			invoke(() => 4 * GIB, { CI: "1" }, trackingDocker(images), true, [
+				"hobo-cli:candidate",
+			]);
+		} catch (error) {
+			message = error instanceof Error ? error.message : "";
+		}
+		expect(message).toMatch(/release OCI build refused/u);
+		expect(message).toMatch(/safe prune already ran/u);
+		expect(message).toMatch(
+			/dangling images and unused volumes only; builder cache was not pruned so required candidate tags could survive/u,
+		);
+		expect(message).not.toMatch(/builder cache capped at/u);
+		expect(images.get("hobo-cli:candidate")).toBe("cli");
+	});
+
 	it("keeps candidate cleanup unchanged and calls the guard before build and save", () => {
 		const source = readFileSync(
 			join(root, "scripts/ci/build-release-oci-image.mts"),
@@ -290,8 +414,14 @@ describe("release OCI disk guard", () => {
 			source.indexOf("export function exportReleaseOciLayout"),
 		);
 		expect(build.indexOf("guardReleaseOciDisk(")).toBeGreaterThan(-1);
+		expect(build.indexOf("ensureReleaseImageCandidate")).toBeLessThan(
+			build.indexOf("guardReleaseOciDisk("),
+		);
 		expect(build.indexOf("guardReleaseOciDisk(")).toBeLessThan(
 			build.indexOf("stageReleaseOciApp("),
+		);
+		expect(build).toMatch(
+			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*requiredImageRefs\s*\)/u,
 		);
 		expect(build).toMatch(/keepCandidate: options\.keepCandidate === true/u);
 
@@ -304,6 +434,9 @@ describe("release OCI disk guard", () => {
 		);
 		expect(exported.indexOf("guardReleaseOciDisk(")).toBeLessThan(
 			exported.indexOf('["save"'),
+		);
+		expect(exported).toMatch(
+			/guardReleaseOciDisk\(\s*dir,\s*\[\s*localTag\s*\]/u,
 		);
 
 		const main = source.slice(source.indexOf("function main("));

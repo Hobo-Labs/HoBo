@@ -96,9 +96,12 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `HOBO_CI_RUNNER_DISK_HEADROOM_GB` warns and skips the step. `df` (15s) and `docker` (120s)
   are time-bounded, and a stuck mount or daemon degrades to a warning.
   Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
-  again before `docker build` and `docker save`. A shortfall prunes builder cache to the release
-  cap (default 2GB, no 24h filter), dangling images, and unused volumes, then fails the step if
-  either path is still short. An invalid headroom fails that step; preflight still warns and
+  again before `docker build` and `docker save`. A shortfall with no required candidate tag in
+  the store prunes builder cache to the release cap (default 2GB, no 24h filter), dangling
+  images, and unused volumes. When a required tag must survive, the guard skips the builder-cache
+  prune, reclaims only dangling images and unused volumes, and re-inspects each required ref; a
+  missing tag fails the step even if space recovered. Either path still short after that prune
+  fails the step. An invalid headroom fails that step; preflight still warns and
   skips. A missing Docker socket warns and continues, so a laptop without Docker is not failed
   by the guard. `--cleanup-only` does not check headroom.
 - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
