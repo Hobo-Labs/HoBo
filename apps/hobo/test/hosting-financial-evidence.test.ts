@@ -279,8 +279,7 @@ describe("independently signed durable financial evidence", () => {
 			next.proofId = "proof-2";
 			next.issuedAtMs = 960;
 			next.lifecycles.push({
-				$typeName:
-					"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
+				$typeName: "hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 				binding: second,
 				observationJson: canonicalJson({
 					...f.lifecycle,
@@ -308,8 +307,7 @@ describe("independently signed durable financial evidence", () => {
 			});
 		f.publish((next) => {
 			next.lifecycles.push({
-				$typeName:
-					"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
+				$typeName: "hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 				binding: shared,
 				observationJson: canonicalJson(f.lifecycle),
 			});
@@ -326,8 +324,7 @@ describe("independently signed durable financial evidence", () => {
 				});
 			f.publish((next) => {
 				next.lifecycles.push({
-					$typeName:
-						"hobo.hosting.financial.HostingFinancialLifecycleEvidence",
+					$typeName: "hobo.hosting.financial.HostingFinancialLifecycleEvidence",
 					binding: shared,
 					observationJson: canonicalJson({ ...f.lifecycle, ...changes }),
 				});

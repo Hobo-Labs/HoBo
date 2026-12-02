@@ -1,8 +1,4 @@
-import {
-	type Camp,
-	camp,
-	standardCamps,
-} from "@hobo/camps";
+import { type Camp, camp, standardCamps } from "@hobo/camps";
 import {
 	CAPABILITY_SLOTS,
 	type CampTier,
