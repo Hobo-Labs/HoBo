@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-	collectExplicitProviderPins,
 	createYardBrokerCatalog,
 	defaultComponentHostFromBroker,
 	defaultEmbeddedPolicySet,
@@ -273,16 +272,3 @@ describe("defaultComponentHostFromBroker", () => {
 	});
 });
 
-describe("collectExplicitProviderPins", () => {
-	it("returns nothing for a Bindle that names no provider", () => {
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: This minimal Bindle fixture supplies all fields the check reads.
-		const pins = collectExplicitProviderPins({
-			name: "app",
-			resources: {},
-			edges: [],
-			requirements: { require: [], prefer: [], runtimes: [], labels: {} },
-		} as never);
-		expect(pins).toEqual([]);
-		expect(Object.isFrozen(pins)).toBe(true);
-	});
-});
