@@ -11,8 +11,8 @@ import {
 import { LeaseStore } from "@hobo/ci/store";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
-import { foldBudgetSignals } from "../../../economics/broker/src/budget-signals.js";
 import { createCiBudgetRoutingBridge } from "../../../cloud/stations/src/ci-routing.js";
+import { foldBudgetSignals } from "../../../economics/broker/src/budget-signals.js";
 import { createCiRelayClient } from "../src/client.js";
 import {
 	applyCiEnvironmentPolicy,

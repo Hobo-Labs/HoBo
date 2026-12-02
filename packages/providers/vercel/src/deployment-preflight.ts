@@ -230,8 +230,7 @@ export async function preflightVercelGitDeployment(
 						readonly op: string;
 						readonly args: string;
 					}) =>
-						!t ||
-						t.type !== "request.path" ||
+						t?.type !== "request.path" ||
 						t.op !== "set" ||
 						typeof t.args !== "string" ||
 						!t.args.startsWith("/") ||

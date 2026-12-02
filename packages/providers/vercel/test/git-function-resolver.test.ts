@@ -86,9 +86,7 @@ function fixture(
 					id: "prj_owned",
 					name: "hobo-cd",
 					accountId: options.wrongTeam ? "team_foreign" : "team_owned",
-					rootDirectory: options.foreignSettings
-						? "apps/site"
-						: "apps/hobo",
+					rootDirectory: options.foreignSettings ? "apps/site" : "apps/hobo",
 					buildCommand: options.foreignSettings ? "next build" : "pnpm build",
 				}),
 			};

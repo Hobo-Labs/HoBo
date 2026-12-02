@@ -46,7 +46,10 @@ describe("configuration (parse, don't validate)", () => {
 			applicationName: "hobo-storage-postgres",
 		});
 		expect(Object.isFrozen(config)).toBe(true);
-		const events = readFileSync(join(here, "../../../cd/core/src/events.ts"), "utf8");
+		const events = readFileSync(
+			join(here, "../../../cd/core/src/events.ts"),
+			"utf8",
+		);
 		expect(events).toContain(
 			`postgresMinMajorVersion: ${POSTGRES_STORE_DEFAULTS.minServerMajorVersion},`,
 		);

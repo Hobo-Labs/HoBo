@@ -307,7 +307,11 @@ describe("parseKafkaTopicResource", () => {
 	});
 
 	it("defaults partitions and replication factor to one", () => {
-		const { partitions: _partitions, replicationFactor: _replicationFactor, ...rest } = TOPIC;
+		const {
+			partitions: _partitions,
+			replicationFactor: _replicationFactor,
+			...rest
+		} = TOPIC;
 		const topic = parseKafkaTopicResource(rest);
 		expect(topic.partitions).toBe(1);
 		expect(topic.replicationFactor).toBe(1);

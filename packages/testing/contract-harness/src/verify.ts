@@ -1,5 +1,5 @@
-import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
 import { isJsonObject, type JsonObject } from "./json.js";
+import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
 import { isRecursiveSubset } from "./subset.js";
 
 export interface ProviderStub {

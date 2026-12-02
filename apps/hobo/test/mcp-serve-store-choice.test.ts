@@ -14,6 +14,18 @@ import {
 	SUBMIT_STORE_CHOICE_TOOL,
 } from "../src/mcp-store-choice.js";
 
+type McpOwner = ReturnType<typeof composeHoboMcp>["owner"];
+
+function storeSettingsFor(
+	owner: McpOwner,
+	...args: Parameters<NonNullable<McpOwner["storeSettingsFor"]>>
+) {
+	if (owner.storeSettingsFor === undefined) {
+		throw new Error("the composed MCP owner reads no store settings");
+	}
+	return owner.storeSettingsFor(...args);
+}
+
 beforeEach(() => {
 	const state = mkdtempSync(join(tmpdir(), "hobo-owner-state-"));
 	vi.stubEnv("XDG_STATE_HOME", state);
@@ -32,7 +44,7 @@ describe("MCP serve store picker locator", () => {
 				projectDir: dir,
 				remote: true,
 			});
-			const locator = mcp.owner.storeSettingsFor!("cd", dir);
+			const locator = storeSettingsFor(mcp.owner, "cd", dir);
 			await locator.write({
 				HOBO_SECRET_STORE: "infisical",
 				INFISICAL_PROJECT_ID: "synthetic-project",
@@ -88,7 +100,7 @@ describe("MCP serve store picker locator", () => {
 				undefined,
 			);
 			expect(recorded.structuredContent?.status).toBe("sign-in-needed");
-			const locator = mcp.owner.storeSettingsFor!("cd", dir);
+			const locator = storeSettingsFor(mcp.owner, "cd", dir);
 			expect(await locator.read()).toEqual({
 				HOBO_SECRET_STORE: "infisical",
 				INFISICAL_PROJECT_ID: "synthetic-recorded-project",

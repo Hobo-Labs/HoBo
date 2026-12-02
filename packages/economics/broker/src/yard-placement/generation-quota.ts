@@ -579,7 +579,7 @@ export function createSqliteYardGenerationQuotaAuthority(options: {
 						.run(request.evidenceRef, request.idempotencyKey);
 				});
 				const ready = lookup(request.idempotencyKey);
-				if (!ready || ready.status !== "ready")
+				if (ready?.status !== "ready")
 					throw new Error("generation quota readiness update failed");
 				return ready;
 			});

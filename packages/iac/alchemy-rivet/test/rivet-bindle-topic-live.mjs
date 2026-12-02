@@ -139,13 +139,22 @@ try {
 		),
 	);
 	const journal = fileURLToPath(
-		new URL("../../../runtime/core/dist/durable-topic-journal.js", import.meta.url),
+		new URL(
+			"../../../runtime/core/dist/durable-topic-journal.js",
+			import.meta.url,
+		),
 	);
 	const reducer = fileURLToPath(
-		new URL("../../../runtime/core/dist/durable-topic-reducer.js", import.meta.url),
+		new URL(
+			"../../../runtime/core/dist/durable-topic-reducer.js",
+			import.meta.url,
+		),
 	);
 	const synchronousResult = fileURLToPath(
-		new URL("../../../runtime/core/dist/synchronous-result.js", import.meta.url),
+		new URL(
+			"../../../runtime/core/dist/synchronous-result.js",
+			import.meta.url,
+		),
 	);
 	const topicLog = fileURLToPath(
 		new URL(

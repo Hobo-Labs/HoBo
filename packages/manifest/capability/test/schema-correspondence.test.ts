@@ -247,7 +247,10 @@ const MAXIMAL_FIELDS = new Map<string, readonly string[]>([
 	["RuntimeRequirement", fieldsOf(MAXIMAL_REQUIREMENT.runtime)],
 	["RealizationAllowance", fieldsOf(MAXIMAL_REQUIREMENT.realization)],
 	["StructuredFeatureRequirement", fieldsOf(MAXIMAL_REQUIREMENT.features[0])],
-	["StructuredGuaranteeRequirement", fieldsOf(MAXIMAL_REQUIREMENT.guarantees[0])],
+	[
+		"StructuredGuaranteeRequirement",
+		fieldsOf(MAXIMAL_REQUIREMENT.guarantees[0]),
+	],
 	["PortabilityRequirement", fieldsOf(MAXIMAL_REQUIREMENT.portability)],
 	["StringList", fieldsOf(MAXIMAL_DESCRIPTOR.conflicts_with)],
 	["CapabilityProfileDescriptor", fieldsOf(MAXIMAL_DESCRIPTOR)],
@@ -264,7 +267,10 @@ const MINIMAL_FIELDS = new Map<string, readonly string[]>([
 	["RuntimeRequirement", fieldsOf(MINIMAL_REQUIREMENT.runtime)],
 	["RealizationAllowance", fieldsOf(MINIMAL_REQUIREMENT.realization)],
 	["StructuredFeatureRequirement", fieldsOf(MINIMAL_REQUIREMENT.features[0])],
-	["StructuredGuaranteeRequirement", fieldsOf(MINIMAL_REQUIREMENT.guarantees[0])],
+	[
+		"StructuredGuaranteeRequirement",
+		fieldsOf(MINIMAL_REQUIREMENT.guarantees[0]),
+	],
 	["PortabilityRequirement", fieldsOf(MINIMAL_REQUIREMENT.portability)],
 	["StringList", fieldsOf(MAXIMAL_DESCRIPTOR.conflicts_with)],
 	["CapabilityProfileDescriptor", fieldsOf(MINIMAL_DESCRIPTOR)],
@@ -273,7 +279,6 @@ const MINIMAL_FIELDS = new Map<string, readonly string[]>([
 	["EvidenceSourceRef", fieldsOf(MINIMAL_DESCRIPTOR.source_refs[0])],
 	["CapabilityProfileCatalog", fieldsOf(toCapabilityProfileCatalogWire([]))],
 ]);
-
 
 describe("the .proto files describe the wire the encoder emits", () => {
 	it("still has a genuinely minimal descriptor to contrast against", () => {
@@ -299,9 +304,9 @@ describe("the .proto files describe the wire the encoder emits", () => {
 		);
 	});
 
-	it.each(
-		[...MAXIMAL_FIELDS.keys()],
-	)("message %s names exactly the fields the encoder writes", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("message %s names exactly the fields the encoder writes", (message) => {
 		const declared = (PROTO.get(message) ?? [])
 			.map((field) => field.name)
 			.sort();
@@ -352,16 +357,16 @@ describe("the .cue files describe the same wire, with optionality", () => {
 		}
 	});
 
-	it.each(
-		[...MAXIMAL_FIELDS.keys()],
-	)("#%s names exactly the fields the encoder writes", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("#%s names exactly the fields the encoder writes", (message) => {
 		const declared = (CUE.get(message) ?? []).map((field) => field.name).sort();
 		expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
 	});
 
-	it.each(
-		[...MAXIMAL_FIELDS.keys()],
-	)("#%s marks optional exactly the fields a minimal encoding omits", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("#%s marks optional exactly the fields a minimal encoding omits", (message) => {
 		const optionalInCue = (CUE.get(message) ?? [])
 			.filter((field) => field.optional)
 			.map((field) => field.name)
@@ -382,9 +387,9 @@ describe("every optional field is given explicit presence in proto3", () => {
 	 * `repeated` here would decode absent as empty, which is a different value
 	 * and a different digest.
 	 */
-	it.each(
-		[...MAXIMAL_FIELDS.keys()],
-	)("message %s gives presence to every optional field", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("message %s gives presence to every optional field", (message) => {
 		const fields = PROTO.get(message) ?? [];
 		const optionalNames = new Set(
 			(CUE.get(message) ?? [])
