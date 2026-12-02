@@ -50,7 +50,7 @@ function engine(maxMetricCalls = 4) {
 
 async function programFor(
 	trajectories: readonly unknown[],
-	overrides: Record<string, unknown> = {},
+	overrides: Partial<Parameters<typeof createAxTrainingEngine>[0]> = {},
 ) {
 	const candidate = await engine().optimize({
 		...optimizeRequest(trajectories as never),
@@ -253,7 +253,7 @@ describe("instructions fallback", () => {
 		// optimizer that returned nothing usable still yields an artifact whose
 		// instructions state the objective rather than being blank.
 		const program = await programFor([trajectory("a", "s", "c", 0.95)]);
-		expect(typeof program.instructions).toBe("string");
+		expect(program.instructions).toBeTypeOf("string");
 		expect(program.instructions.length).toBeGreaterThan(0);
 	});
 

@@ -10,6 +10,7 @@
  * - Tracker surface code kept < ~15KB gzipped beyond rrweb core
  */
 import { createReplayEvent, REPLAY_EVENTS } from "./events.js";
+import type { JsonObject } from "./json.js";
 import {
 	evaluateRecordingPolicy,
 	type RecordingDecision,
@@ -128,7 +129,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 
 	const emitMeta = (
 		type: (typeof REPLAY_EVENTS)[keyof typeof REPLAY_EVENTS],
-		data: Record<string, unknown> = {},
+		data: JsonObject = {},
 	) => {
 		const evt = createReplayEvent(type, {
 			sessionId,
@@ -150,12 +151,12 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			id: sessionId,
 			status,
 			startedAt: extra?.startedAt ?? now(),
-			...(extra?.endedAt !== undefined ? { endedAt: extra.endedAt } : {}),
+			...(extra?.endedAt !== undefined && { endedAt: extra.endedAt }),
 			correlation,
 			privacy,
 			chunkCount: extra?.chunkCount ?? 0,
 			totalBytes: extra?.totalBytes ?? 0,
-			...(extra?.summary !== undefined ? { summary: extra.summary } : {}),
+			...(extra?.summary !== undefined && { summary: extra.summary }),
 		});
 		await options.index.upsert(record);
 		return record;
@@ -214,14 +215,13 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 		},
 	});
 
-	if (typeof setInterval === "function") {
+	if ("setInterval" in globalThis) {
 		timer = setInterval(() => {
 			void flush();
 		}, flushIntervalMs);
 		// Don't keep process alive solely for flush timer in Node tests.
-		if (typeof timer === "object" && "unref" in timer) {
-			(timer as { unref: () => void }).unref();
-		}
+		const handle: { unref?: () => void } = Object(timer);
+		handle.unref?.();
 	}
 
 	return Object.freeze({
@@ -245,7 +245,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			correlation = Object.freeze({
 				...correlation,
 				errorId,
-				...(controlPlaneEventId !== undefined ? { controlPlaneEventId } : {}),
+				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
 			});
 			const cur = await options.index.get(sessionId);
 			if (cur) {
@@ -253,7 +253,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			}
 			emitMeta(REPLAY_EVENTS.ErrorLinked, {
 				errorId,
-				...(controlPlaneEventId !== undefined ? { controlPlaneEventId } : {}),
+				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
 			});
 		},
 		async stop() {
@@ -275,7 +275,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				privacy,
 				chunkCount: cur?.chunkCount ?? 0,
 				totalBytes: cur?.totalBytes ?? 0,
-				...(cur?.summary !== undefined ? { summary: cur.summary } : {}),
+				...(cur?.summary !== undefined && { summary: cur.summary }),
 			});
 			await options.index.upsert(ended);
 			emitMeta(REPLAY_EVENTS.Ended, {
@@ -312,7 +312,7 @@ export function createDefaultLocalTracker(input: {
 			input.engine ??
 			createFixtureRecordEngine(input.seedEvents ?? defaultDemoEvents()),
 		policy: {
-			...(input.env !== undefined ? { env: input.env } : {}),
+			...(input.env !== undefined && { env: input.env }),
 			isolationClass: "local-dev",
 			privacy: defaultPrivacyPolicy(),
 		},

@@ -25,7 +25,7 @@ import { NetlifyProviderError } from "../src/provider-errors.js";
 
 const SITE_ID = "abc123def456";
 
-function codeOf(error: unknown): string | undefined {
+function codeOf<Failure>(error: Failure): string | undefined {
 	return (error as { code?: string }).code;
 }
 

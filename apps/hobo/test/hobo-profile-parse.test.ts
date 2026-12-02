@@ -38,6 +38,7 @@ import {
 	setDefaultStation,
 	upsertLoginProfile,
 } from "../src/hobo-profile.js";
+import type { JsonFixtureObject } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 
@@ -53,7 +54,7 @@ function home(): string {
 }
 
 /** A minimal document that parses, for tests that vary one field at a time. */
-function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function doc(overrides: JsonFixtureObject = {}) {
 	return {
 		schemaVersion: HOBO_PROFILE_SCHEMA,
 		updatedAt: "2026-01-01T00:00:00.000Z",
@@ -187,7 +188,7 @@ describe("parseHoboProfile — session", () => {
 		// Which field is missing decides the fix — a missing token means log in
 		// again, a missing tenant means the profile was written by an older
 		// build. One generic "invalid session" would not separate them.
-		const cases: Array<[Record<string, unknown>, RegExp]> = [
+		const cases: Array<[JsonFixtureObject, RegExp]> = [
 			[{ tenant: "" }, /tenant/],
 			[{ tenant: undefined }, /tenant/],
 			[{ token: "" }, /token/],

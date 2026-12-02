@@ -40,7 +40,7 @@ import {
 	scopesFromAllow,
 } from "../src/components.js";
 
-const spec = (overrides: Record<string, unknown> = {}) =>
+const spec = <Overrides extends object>(overrides?: Overrides) =>
 	parseDaprComponentSpec({
 		name: "pubsub",
 		type: "pubsub.kafka",
