@@ -27,7 +27,7 @@ export const SETS_FAILURES = Object.freeze({
 	"gate-decision-missing":
 		"Evaluate the deploy gate and pass its decision id; every Set records the decision that admitted it (I10).",
 	"set-origin-invalid":
-		"Pass the SetOrigin that matches the Delta intent; LEGACY_FOLD is written only by adoptLegacy.",
+		"Pass the SetOrigin that matches the Delta intent.",
 	"resolved-set-invalid":
 		"Rebuild the resolved set with createResolvedDeploymentSet; its plan and content hashes must verify.",
 	"resolved-set-camp-mismatch":

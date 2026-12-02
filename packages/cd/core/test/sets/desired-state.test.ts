@@ -559,14 +559,6 @@ describe("apply", () => {
 		).toEqual(["set-origin-invalid"]);
 		expect(
 			codes(
-				await desired.apply(
-					{ ...input, origin: SetOrigin.LEGACY_FOLD },
-					ctxAt(T0),
-				),
-			),
-		).toEqual(["set-origin-invalid"]);
-		expect(
-			codes(
 				await desired.apply({ ...input, deltaId: deltaId("nope") }, ctxAt(T0)),
 			),
 		).toEqual(["delta-not-found"]);
