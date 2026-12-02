@@ -255,6 +255,8 @@ export function depsLayerUnavailableReason(): string {
 	return "hobo-ci-deps-layer-unavailable";
 }
 
+export type DepsLayerAttemptKind = "miss" | "failed" | "unreachable";
+
 export type DepsRecovery =
 	| {
 			action: "materialized";
@@ -262,6 +264,7 @@ export type DepsRecovery =
 			payload: string;
 	  }
 	| { action: "install"; reason: "warm-pnpm-store" }
+	| { action: "defer"; reason: "ghcr-manifest-miss" }
 	| { action: "fail"; reason: string; detail: string };
 
 export type ManifestProbe = "hit" | "miss" | "unavailable" | "failed";
@@ -342,6 +345,7 @@ export function decideDepsRecovery(input: {
 	payload?: string;
 	warmStore: boolean;
 	detail: string;
+	kind?: DepsLayerAttemptKind;
 }): DepsRecovery {
 	if (input.materialized && input.source && input.payload) {
 		return {
@@ -351,6 +355,9 @@ export function decideDepsRecovery(input: {
 		};
 	}
 	if (input.warmStore) return { action: "install", reason: "warm-pnpm-store" };
+	if (input.kind === "miss") {
+		return { action: "defer", reason: "ghcr-manifest-miss" };
+	}
 	return {
 		action: "fail",
 		reason: depsLayerUnavailableReason(),
@@ -1175,7 +1182,7 @@ export async function materializePublishedDepsLayer(
 	input: PublishedDepsLayerRequest,
 ): Promise<
 	| { ok: true; source: "local" | "ghcr" }
-	| { ok: false; kind: "miss" | "failed"; detail: string }
+	| { ok: false; kind: DepsLayerAttemptKind; detail: string }
 > {
 	const ref = ghcrDepsImageRef(input.repository, input.key);
 	const local = localDepsImageRef(input.key);
@@ -1273,7 +1280,11 @@ export async function materializePublishedDepsLayer(
 			return { ok: false, kind: "miss", detail: redact(detail, token) };
 		}
 		if (dockerMiss && !payloadReset && error instanceof RegistryUnreachable) {
-			return dockerMiss;
+			return {
+				ok: false,
+				kind: "unreachable",
+				detail: redact(oneLine(detail), token),
+			};
 		}
 		rmSync(input.payloadDir, { recursive: true, force: true });
 		return {
@@ -1349,6 +1360,18 @@ export async function runMaterializeCli(
 		return 1;
 	};
 	let progress: MaterializeProgress | undefined;
+	const finishDefer = (deferReason: string): number => {
+		appendLine(env, "GITHUB_OUTPUT", "deferred=true");
+		appendLine(env, "GITHUB_OUTPUT", "materialized=false");
+		appendLine(env, "GITHUB_OUTPUT", "install=false");
+		appendLine(env, "GITHUB_OUTPUT", "source=miss");
+		appendLine(env, "GITHUB_OUTPUT", `reason=${deferReason}`);
+		console.log(
+			"::notice title=ghcr-manifest-miss::CI deps image publisher and the daemon ensure loop will publish the missing GHCR deps tag",
+		);
+		progress?.setStage("complete");
+		return 0;
+	};
 	try {
 		const repository = env.GITHUB_REPOSITORY?.trim() ?? "";
 		const injected = env.HOBO_CI_DEPS_IMAGE_REF?.trim();
@@ -1402,6 +1425,7 @@ export async function runMaterializeCli(
 					materialized: false,
 					warmStore: warm,
 					detail: attempt.detail,
+					kind: attempt.kind,
 				});
 		if (recovery.action === "fail") {
 			const detail =
@@ -1410,6 +1434,7 @@ export async function runMaterializeCli(
 					: `${recovery.detail}; ${progress.timeoutDetail()}`;
 			return fail(detail);
 		}
+		if (recovery.action === "defer") return finishDefer(recovery.reason);
 		if (recovery.action === "materialized") {
 			appendLine(env, "GITHUB_OUTPUT", "materialized=true");
 			appendLine(env, "GITHUB_OUTPUT", `source=${recovery.source}`);
@@ -1454,7 +1479,9 @@ export async function runMaterializeCli(
 			materialized: false,
 			warmStore: warm,
 			detail,
+			kind: error instanceof RegistryManifestMiss ? "miss" : "failed",
 		});
+		if (recovery.action === "defer") return finishDefer(recovery.reason);
 		if (recovery.action === "install") {
 			appendLine(env, "GITHUB_OUTPUT", "materialized=false");
 			appendLine(env, "GITHUB_OUTPUT", "source=failed");
