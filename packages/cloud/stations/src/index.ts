@@ -32,12 +32,6 @@ export {
 	type StationYardCatalogInput,
 } from "./capability-coverage.js";
 export {
-	type CiBudgetRoutingBridge,
-	type CiBudgetRoutingClient,
-	type CiBudgetRoutingOutcome,
-	createCiBudgetRoutingBridge,
-} from "./ci-routing.js";
-export {
 	createStationBindleRuntimeContext,
 	type StationConnectionResolver,
 } from "./connector-context.js";
@@ -49,10 +43,6 @@ export {
 	type StationEventType,
 	stationEvent,
 } from "./events.js";
-export {
-	createHostedCiBudgetRoutingBridge,
-	type HostedCiBudgetRoutingClient,
-} from "./hosted-ci-routing.js";
 export {
 	type CreateStationOfferingRegistryOptions,
 	createStationOfferingRegistry,

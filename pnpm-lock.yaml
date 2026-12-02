@@ -1809,9 +1809,6 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../bindles/core
-      '@hobo/ci':
-        specifier: workspace:*
-        version: link:../../ci/core
       '@hobo/connectivity':
         specifier: workspace:*
         version: link:../../fleet/connectivity

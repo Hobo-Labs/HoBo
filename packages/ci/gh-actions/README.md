@@ -215,7 +215,7 @@ The `local` provider dispatches the existing bridge to `hobo-local-host`; origin
 jobs retain `runs-on: hobo`, lease accounting and JIT authorization. Offline act
 also runs the local zero-budget scenario without GitHub credentials.
 
-Stations exports `createCiBudgetRoutingBridge` over the typed relay client.
+`@hobo/ci` exports `createCiBudgetRoutingBridge` over the typed relay client.
 Subscribe it to the existing Broker `budget.ThresholdCrossed` and
 `budget.Recovered` facts for the account's tenant. A profile chooses the eligible
 provider offers; CI minimizes the complete incremental cost by default.
@@ -223,7 +223,7 @@ The explicit `maximize-credits` objective prioritizes usable free allocation.
 The highest active configured threshold wins. Recovery restores the lower or
 normal profile, and an empty offer list pauses new admissions.
 
-[The Station example](../../cloud/stations/README.md#ci-budget-routing) shows the wiring.
+[The CI example](../core/README.md#ci-budget-routing) shows the wiring.
 Signal cycles and crossed state persist with account policy; delayed facts and
 replay cannot undo a newer transition. CAS conflicts are retried by the journal
 consumer, and `reconcile()` applies rule changes to existing signal state.

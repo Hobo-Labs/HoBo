@@ -23,7 +23,6 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/ci": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/connectivity": "workspace:*",
 		"@hobo/core": "workspace:*",
