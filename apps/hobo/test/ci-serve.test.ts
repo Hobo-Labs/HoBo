@@ -2,7 +2,7 @@ import { createHmac, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	ConfigurationSchema,
@@ -19,7 +19,7 @@ import {
 	type RelayWiring,
 } from "@hobo/ci-gh-actions";
 import { startRelayFromEnvironment } from "@hobo/ci-gh-actions/cli-serve";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
+import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/hobo-ci";
 import { createMemorySecretsPort } from "@hobo/identity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -676,9 +676,12 @@ describe("hobo ci serve with a CI agent", () => {
 describe("hobo ci serve with the owner's secret store", () => {
 	it("does not fall back to another App when a configured store cannot open", async () => {
 		const cwd = await projectRoot();
-		await writeFile(join(cwd, ".hobo", "secret-store.json"), "{}");
 		const home = await mkdtemp(join(tmpdir(), "hobo-ci-serve-store-"));
 		directories.push(home);
+		const env = { XDG_CONFIG_HOME: home };
+		const locator = secretStoreLocatorPath(cwd, env);
+		await mkdir(dirname(locator), { recursive: true });
+		await writeFile(locator, "{}");
 		let started = false;
 		await expect(
 			startCiServe({
@@ -689,7 +692,7 @@ describe("hobo ci serve with the owner's secret store", () => {
 					home,
 					installationId: "1",
 				},
-				env: {},
+				env,
 				git,
 				startRelay: async () => {
 					started = true;

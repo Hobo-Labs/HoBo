@@ -182,7 +182,6 @@ export {
 	ownerLocator,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-	SECRET_STORE_LOCATOR_FILE,
 	STORE_CHOICE,
 	secretStoreLocatorPath,
 	storeChoiceGuidance,
