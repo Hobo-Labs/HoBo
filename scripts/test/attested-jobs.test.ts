@@ -113,6 +113,7 @@ describe("the description of the covered jobs", () => {
 			"pr_gate_plan: Impact classification (shadow)",
 			"pr_gate_plan: Impact classification (shadow)",
 			"pr_gate_validation: Prune Turbo cache",
+			"workspace_tests: Merge main test results into the Turbo cache",
 			"workspace_tests: Prune Turbo cache",
 			"pr_affected: Prune Turbo cache",
 			"scripts-tests: Prune Turbo cache",
