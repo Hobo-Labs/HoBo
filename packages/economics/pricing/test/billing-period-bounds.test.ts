@@ -96,9 +96,7 @@ describe("billing-period bounds", () => {
 			const next = Date.UTC(2026, month + 1, 15, 12);
 			input.at = new Date(start).toISOString();
 			input.horizon = new Date(next - 1).toISOString();
-			expect(quoteScenario(input).$typeName).toBe(
-				"hobo.pricing.QuoteVector",
-			);
+			expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 			input.horizon = new Date(next).toISOString();
 			expect(quoteScenario(input)).toMatchObject({
 				code: "PRICING_MODEL_UNSUPPORTED",

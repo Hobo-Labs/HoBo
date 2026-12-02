@@ -214,11 +214,11 @@ describe("strict developer target pricing data", () => {
 					enumerable: true,
 					value: scenario,
 				});
-			if (kind === "oversized")
-				scenario.candidate = Array.from(
-					{ length: 1025 },
-					() => scenario.candidate[0]!,
-				);
+			if (kind === "oversized") {
+				const first = scenario.candidate[0];
+				if (first === undefined) throw new Error("scenario has no candidate");
+				scenario.candidate = Array.from({ length: 1025 }, () => first);
+			}
 			expect(() => targetPricingModel(input), kind).toThrow();
 			expect(called, kind).toBe(false);
 		}

@@ -1,8 +1,8 @@
 import { developerPricing, pricingUnavailable } from "@hobo/pricing";
 import { describe, expect, it } from "vitest";
 import {
-	QUOTED_DISPATCH_SCHEMA_VERSION,
 	decideQuotedDispatch,
+	QUOTED_DISPATCH_SCHEMA_VERSION,
 } from "../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,

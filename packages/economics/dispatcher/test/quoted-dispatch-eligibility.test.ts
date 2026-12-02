@@ -1,7 +1,7 @@
 import { isQuoteVector, QuoteEngine, stateHashOf } from "@hobo/pricing";
 import { expect, it } from "vitest";
-import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
 import { hasDispatchEligibility } from "../src/quote-admission.js";
+import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
 import { dispatchQuoteScenario } from "./quoted-dispatch-fixtures.js";
 
 it("chooses a complete candidate over a cheaper partial showback", () => {

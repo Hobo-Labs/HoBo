@@ -138,7 +138,8 @@ export function dispatchQuoteScenario(
 			allocationForecast: [],
 		},
 	});
-	if (scenario === undefined) throw new Error("invalid quoted dispatcher fixture");
+	if (scenario === undefined)
+		throw new Error("invalid quoted dispatcher fixture");
 	return rehash(scenario);
 }
 

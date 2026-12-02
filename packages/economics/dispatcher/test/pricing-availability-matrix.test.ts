@@ -1,8 +1,8 @@
 import { developerPricing, pricingUnavailable } from "@hobo/pricing";
 import { describe, expect, it } from "vitest";
 import {
-	type QuotedDispatchCandidate,
 	decideQuotedDispatch,
+	type QuotedDispatchCandidate,
 } from "../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,
@@ -18,7 +18,10 @@ const states: readonly ModelState[] = [
 	"paid",
 ];
 
-function candidate(providerId: string, state: ModelState): QuotedDispatchCandidate {
+function candidate(
+	providerId: string,
+	state: ModelState,
+): QuotedDispatchCandidate {
 	if (state === "unavailable")
 		return { providerId, pricing: pricingUnavailable("no model") };
 	const scenario =

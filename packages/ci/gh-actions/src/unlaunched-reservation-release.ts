@@ -87,8 +87,7 @@ export function unlaunchedReleaseReason(
 	context: UnlaunchedReleaseContext,
 ): string | undefined {
 	if (!isUnlaunchedReservation(lease)) return undefined;
-	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness))
-		return undefined;
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness)) return undefined;
 	const ageMs = unlaunchedReservationAgeMs(lease, nowMs);
 	if (ageMs >= context.boundMs) return "launch-bound-exceeded";
 	if (!context.backlogImmediate) return undefined;
@@ -107,9 +106,7 @@ export function pickUnlaunchedReservationsToRelease(
 	nowMs: number,
 	context: UnlaunchedReleaseContext,
 ): ReadonlyArray<Readonly<{ leaseId: string; jobId: number; reason: string }>> {
-	const canFleetAbsorb = peersCanAbsorbUnlaunchedRelease(
-		context.fleetWitness,
-	);
+	const canFleetAbsorb = peersCanAbsorbUnlaunchedRelease(context.fleetWitness);
 	if (!canFleetAbsorb) return [];
 	const unlaunched = leases
 		.filter(isUnlaunchedReservation)
@@ -161,8 +158,7 @@ export function pickTrunkHeadroomFleetReleases(
 		waitedMs: number;
 	}>
 > {
-	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness))
-		return [];
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness)) return [];
 	const releases: {
 		leaseId: string;
 		jobId: number;

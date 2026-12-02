@@ -16,7 +16,10 @@ import { hasDispatchEligibility } from "./quote-admission.js";
 export const QUOTED_DISPATCH_SCHEMA_VERSION = "hobo.dispatcher.quoted/v1";
 export const QUOTED_DISPATCH_OBJECTIVE = "min-incremental-billed" as const;
 
-export type QuotedDispatchCategory = "runner" | "build-machine" | "traffic-backend";
+export type QuotedDispatchCategory =
+	| "runner"
+	| "build-machine"
+	| "traffic-backend";
 export type DispatchCostQuote = Omit<QuoteVector, "allocatedEffective">;
 export type DispatchBudgetDisclosure = Readonly<
 	Omit<BudgetRoutingDisclosure, "$typeName" | "evaluation" | "reservation"> & {
