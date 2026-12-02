@@ -1212,8 +1212,6 @@ describe("checkAgentPlugin (integration)", () => {
 					"/tmp/hobo-mcp.mjs",
 					"--repo",
 					"Hobo-Labs/HoBo",
-					"--signer-workflow",
-					"Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml",
 					"--cert-identity",
 					"https://github.com/Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
 					"--cert-oidc-issuer",
@@ -1248,6 +1246,94 @@ describe("checkAgentPlugin (integration)", () => {
 				stdout: "",
 			})),
 		).rejects.toThrow("verification failed");
+	});
+
+	it("never passes both --signer-workflow and --cert-identity to gh", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const calls: Array<{ command: string; args: readonly string[] }> = [];
+		await expect(
+			verifyAgentPluginAttestation(
+				{
+					bundlePath: "/tmp/hobo-mcp.mjs",
+					runId: "run-current",
+					runAttempt: "1",
+					commitSha: "commit-current",
+				},
+				(command, args) => {
+					calls.push({ command, args });
+					return { status: 1, stdout: "" };
+				},
+			),
+		).rejects.toThrow("verification failed");
+		expect(calls.length).toBeGreaterThan(0);
+		for (const call of calls) {
+			const hasSignerWorkflow = call.args.includes("--signer-workflow");
+			const hasCertIdentity = call.args.includes("--cert-identity");
+			expect(hasSignerWorkflow && hasCertIdentity).toBe(false);
+		}
+	});
+
+	it("includes gh stderr in the attestation verification failure", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const expected = {
+			bundlePath: "/tmp/hobo-mcp.mjs",
+			runId: "run-current",
+			runAttempt: "1",
+			commitSha: "commit-current",
+		};
+		const ghReason =
+			"if any flags in the group [cert-identity cert-identity-regex signer-repo signer-workflow] are set none of the others can be";
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: `\n${ghReason}\n`,
+			})),
+		).rejects.toThrow(
+			new Error(`GitHub artifact attestation verification failed: ${ghReason}`),
+		);
+		const longReason = "x".repeat(300);
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: `  ${longReason}TAIL\nsecond line\n`,
+			})),
+		).rejects.toThrow(
+			new Error(
+				`GitHub artifact attestation verification failed: ${longReason}`,
+			),
+		);
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: " \n\t",
+			})),
+		).rejects.toThrow(
+			new Error("GitHub artifact attestation verification failed"),
+		);
+		const spawnMessage = `spawn gh\nENOENT ${"y".repeat(400)}`;
+		const boundedSpawn = spawnMessage
+			.replace(/[\r\n]+/gu, " ")
+			.trim()
+			.slice(0, 300);
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				error: new Error(spawnMessage),
+				status: null,
+				stdout: "",
+				stderr: " \n",
+			})),
+		).rejects.toThrow(
+			new Error(
+				`GitHub artifact attestation verification failed: ${boundedSpawn}`,
+			),
+		);
 	});
 
 	it("accepts a captured gh attestation verify --format json result", async () => {
@@ -1570,6 +1656,51 @@ describe("checkAgentPlugin (integration)", () => {
 				/no verified GitHub artifact provenance/u.test(issue.message),
 			),
 		).toBe(true);
+	});
+
+	it("appends the bounded attestation failure reason to the provenance issue", async () => {
+		stubCiOff();
+		vi.stubEnv("CI", "1");
+		vi.stubEnv("GITHUB_ACTIONS", "true");
+		vi.stubEnv("GITHUB_TOKEN", "caller-controlled");
+		vi.stubEnv("GITHUB_RUN_ID", "run-current");
+		vi.stubEnv("GITHUB_SHA", "commit-current");
+		vi.stubEnv("GITHUB_RUN_ATTEMPT", "1");
+		const bundleBody = "w".repeat(1024 * 1024);
+		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
+			"plugin.json": JSON.stringify(validManifest),
+			"mcp.json": JSON.stringify({
+				$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+				mcpServers: {
+					hobo: {
+						type: "stdio",
+						command: "node",
+						args: ["${PLUGIN_ROOT}/bin/hobo-mcp.mjs"],
+					},
+				},
+			}),
+			"README.md": "# hobo\n",
+			"bin/hobo-mcp.mjs": bundleBody,
+			"fixtures/deploy/vercel/package.json": "{}\n",
+		});
+		const raw = `not signed\r\nby GitHub ${"x".repeat(400)}`;
+		const bounded = raw
+			.replace(/[\r\n]+/gu, " ")
+			.trim()
+			.slice(0, 300);
+		const report = await checkAgentPlugin({
+			pluginRoot,
+			repoRoot: scratchRepo,
+			verifyAttestation: async () => {
+				throw new Error(raw);
+			},
+		});
+		const issue = report.issues.find((entry) =>
+			/no verified GitHub artifact provenance/u.test(entry.message),
+		);
+		expect(bounded.length).toBe(300);
+		expect(issue?.message.endsWith(`(${bounded})`)).toBe(true);
+		expect(issue?.message.includes("\n")).toBe(false);
 	});
 
 	it("requires GitHub run and attempt metadata in CI", async () => {
@@ -2183,6 +2314,80 @@ describe("release-train pin scope", () => {
 		).toEqual({ issues: [], notes: [] });
 	});
 
+	it("raises an exact pin to the next alpha when the release train is not newer than the parent", () => {
+		const scope = {
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		} as const;
+		const train = "0.0.0-alpha.609";
+		for (const version of [
+			"0.0.0-alpha.609",
+			"0.0.0-alpha.615",
+			"0.0.0-alpha.617",
+		]) {
+			const outcome = releaseTrainPinOutcome(version, train, scope);
+			expect(outcome.notes).toEqual([]);
+			expect(outcome.issues).toEqual([
+				{
+					file: "plugin.json",
+					message: `version ${version} does not exactly match 0.0.0-alpha.616, the next alpha after the parent commit's 0.0.0-alpha.615 (the release train 0.0.0-alpha.609 for the checked commit is not newer than the parent), which changes the plugin's inputs; update it`,
+				},
+			]);
+		}
+		expect(releaseTrainPinOutcome("0.0.0-alpha.616", train, scope)).toEqual({
+			issues: [],
+			notes: [],
+		});
+		const tied = releaseTrainPinOutcome("0.0.0-alpha.616", "0.0.0-alpha.615", {
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+		expect(tied).toEqual({ issues: [], notes: [] });
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.615", "0.0.0-alpha.615", {
+				kind: "exact",
+				parentVersion: "0.0.0-alpha.615",
+			}).issues[0]?.message,
+		).toMatch(/does not exactly match 0\.0\.0-alpha\.616/u);
+	});
+
+	it("keeps the release train when it is already newer than the parent pin", () => {
+		const scope = {
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.400",
+		} as const;
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.401", "0.0.0-alpha.401", scope),
+		).toEqual({ issues: [], notes: [] });
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.400", "0.0.0-alpha.401", scope)
+				.issues[0]?.message,
+		).toBe(
+			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)",
+		);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.401", "0.0.0-alpha.401", {
+				kind: "exact",
+				parentVersion: "1.2.3",
+			}),
+		).toEqual({ issues: [], notes: [] });
+	});
+
+	it("lets the next-alpha pin required on a pull request pass the landing rule", () => {
+		const outcome = releaseTrainPinOutcome(
+			"0.0.0-alpha.616",
+			"0.0.0-alpha.609",
+			{
+				kind: "landing",
+				parentVersion: "0.0.0-alpha.615",
+			},
+		);
+		expect(outcome.issues).toEqual([]);
+		expect(outcome.notes).toEqual([
+			"agent-plugin:check: landing commit changes the plugin's inputs; version 0.0.0-alpha.616 was pinned at the reviewed branch tip and the squashed commit measures 0.0.0-alpha.609",
+		]);
+	});
+
 	it("reports an inherited stale or ahead pin as a note, not an issue", () => {
 		for (const version of ["0.0.0-alpha.398", "0.0.0-alpha.401"]) {
 			const outcome = releaseTrainPinOutcome(version, "0.0.0-alpha.400", {
@@ -2307,6 +2512,199 @@ describe("release-train pin scope", () => {
 				/does not exactly match/u.test(issue.message),
 			),
 		).toBe(true);
+	});
+
+	it("reads the base plugin version into an exact scope when inputs change", async () => {
+		const { repoRoot: root } = await scratchMergeRepo(
+			pinnedManifestFiles("0.0.0-alpha.615"),
+		);
+		const baseBranch = git(root, "symbolic-ref", "--short", "HEAD");
+		git(root, "checkout", "-q", "-b", "follow-up");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		git(root, "commit", "-q", "-m", "change plugin inputs");
+		git(root, "checkout", "-q", baseBranch);
+		git(root, "merge", "--no-ff", "-q", "-m", "merge follow-up", "follow-up");
+		stubCiEnvironment("pull_request");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+		git(root, "checkout", "-q", baseBranch);
+		stubCiOff();
+		await mkdir(path.join(root, ".agents/skills/hobo-deploy"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-deploy/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-deploy/SKILL.md");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+	});
+
+	it("floors a local exact scope at the higher mainline merge-base pin", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}\n`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main pin");
+		git(root, "branch", "-M", "main");
+		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.609" })}\n`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "feature pin");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		stubCiOff();
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+	});
+
+	it("floors a local exact scope at the mainline tip, not the branch pin", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main pin");
+		git(root, "branch", "-M", "main");
+		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "feature already one past main");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		stubCiOff();
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.615",
+		});
+		expect(
+			releaseTrainPinOutcome(
+				"0.0.0-alpha.616",
+				"0.0.0-alpha.610",
+				pluginVersionScope(root),
+			).issues,
+		).toEqual([]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.616", "0.0.0-alpha.610", {
+				kind: "landing",
+				parentVersion: "0.0.0-alpha.615",
+			}).issues,
+		).toEqual([]);
+	});
+
+	it("floors a local exact scope at a mainline tip that moved after the fork", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-agent-plugin-git-"));
+		scratches.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main pin");
+		git(root, "branch", "-M", "main");
+		const fork = git(root, "rev-parse", "HEAD");
+		git(root, "checkout", "-q", "-b", "feature");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "feature pin");
+		git(root, "checkout", "-q", "main");
+		await writeFile(
+			path.join(root, "plugins/hobo/plugin.json"),
+			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.620" })}
+`,
+		);
+		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "commit", "-q", "-m", "main moved ahead");
+		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+		git(root, "checkout", "-q", "feature");
+		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
+			recursive: true,
+		});
+		await writeFile(
+			path.join(root, ".agents/skills/hobo-setup/SKILL.md"),
+			"skill\n",
+		);
+		git(root, "add", ".agents/skills/hobo-setup/SKILL.md");
+		stubCiOff();
+		expect(git(root, "merge-base", "HEAD", "origin/main")).toBe(fork);
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "exact",
+			parentVersion: "0.0.0-alpha.620",
+		});
+		expect(
+			releaseTrainPinOutcome(
+				"0.0.0-alpha.621",
+				"0.0.0-alpha.610",
+				pluginVersionScope(root),
+			).issues,
+		).toEqual([]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.621", "0.0.0-alpha.610", {
+				kind: "landing",
+				parentVersion: "0.0.0-alpha.620",
+			}).issues,
+		).toEqual([]);
 	});
 
 	it("measures a squashed landing commit against its parent's pin", async () => {
