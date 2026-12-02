@@ -60,6 +60,7 @@ const PROBE_RUNS_ON = new Set([
 	"hobo",
 	"hobo-trunk",
 	"hobo-arc",
+	"hobo-agent37",
 	"hobo-local-host",
 ]);
 /**
@@ -478,6 +479,13 @@ function isAlwaysHostedJob(
 			runsOn === HOSTED_RUNS_ON &&
 			block.some((line) =>
 				/^\s*-?\s*run: node scripts\/ci\/merge-queue-reaper\.mts$/.test(line),
+			)
+		);
+	if (/^ {2}reroute:$/.test(jobLine))
+		return (
+			runsOn === HOSTED_RUNS_ON &&
+			block.some((line) =>
+				/^\s*-?\s*run: node scripts\/ci\/reroute-stranded\.mts$/.test(line),
 			)
 		);
 	if (/^ {2}supersession:$/.test(jobLine))
