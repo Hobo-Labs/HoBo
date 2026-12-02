@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-
-import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
-import type { ActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
+import type {
+	ActorLeaseHost,
+	EventEnvelope,
+	EventStore,
+	PrincipalRef,
+} from "@hobo/core";
+import { emit } from "@hobo/core";
 import {
 	CLOUD_EVENTS,
 	execDiff,
@@ -262,7 +265,7 @@ export function foldResourceActor(
 
 export interface ResourceActorDeps {
 	store: EventStore;
-	actorHost: ActorHost;
+	actorHost: ActorLeaseHost;
 	executor: Executor;
 	broker: CredentialBroker;
 	verifyResume?: (input: {

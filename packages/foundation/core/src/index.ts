@@ -454,6 +454,7 @@ export {
 	releaseEphemeralLock,
 	renewEphemeralLock,
 } from "./ports/ephemeral-state.js";
+export { type EmitResult, emit, subscribe } from "./ports/event-bus.js";
 export type {
 	ActorSignalEffectInput,
 	AppendOptions,

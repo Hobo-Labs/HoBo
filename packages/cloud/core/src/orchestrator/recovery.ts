@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import type {
+	ActorLeaseHost,
 	AppendOptions,
 	EventEnvelope,
 	EventStore,
 	PrincipalRef,
 } from "@hobo/core";
-import type { ActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
+import { emit } from "@hobo/core";
 import {
 	CLOUD_EVENTS,
 	type ResourceReconciledData,
@@ -67,7 +67,7 @@ export interface ResourceReconciliationVerification {
 
 export interface ResourceReconciliationDeps {
 	readonly store: EventStore;
-	readonly actorHost: ActorHost;
+	readonly actorHost: ActorLeaseHost;
 	readonly authorize: (input: {
 		readonly actor: PrincipalRef;
 		readonly tenant: string;

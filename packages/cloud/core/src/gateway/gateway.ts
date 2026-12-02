@@ -1,18 +1,19 @@
 import { canonicalManifestHash, type ManifestV1 } from "@hobo/bindles";
 import { canonicalJson } from "@hobo/contracts";
 import type {
+	ActorLeaseHost,
 	EventEnvelope,
 	EventInput,
 	EventStore,
 	PrincipalRef,
 } from "@hobo/core";
-import type { ActorHost, JsonObject } from "@hobo/data";
+import { emit } from "@hobo/core";
+import type { JsonObject } from "@hobo/data";
 import {
 	type Aggregate,
 	AggregateInvariantError,
 	defineAggregate,
 } from "@hobo/data";
-import { emit } from "@hobo/events";
 import {
 	deploymentPlanned,
 	deploymentPlanRejected,
@@ -59,7 +60,7 @@ export interface GatewayContext {
 
 export interface GatewayDeps {
 	store: EventStore;
-	actorHost: ActorHost;
+	actorHost: ActorLeaseHost;
 	registry: PlannerRegistry;
 	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;

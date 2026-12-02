@@ -86,7 +86,8 @@ moves between directories.
 | `secret` | `@hobo/bindles` | app authors | Managed secret resources are catalog resources; `secretRef` is the config-value reference. |
 | `workflow`, `step`, `handler`, `cron`, `sleep`, `actor`, `start`, `createHook`, `training`, `from`, runtime errors | `@hobo/runtime` | app authors | Runtime control flow is separate from resource declaration. |
 | `command`, `view`, `projection`, `repo` | `@hobo/data` | app authors | CQRS helpers are data-plane authoring, not runtime control flow. |
-| `emit`, `subscribe`, `saga` | `@hobo/events` | app authors | Messaging and choreography stay in the events namespace. |
+| `emit`, `subscribe` | `@hobo/core` | app authors | Appending to and subscribing over the core `EventStore` port is part of the event-log kernel. |
+| `saga` | `@hobo/events` | app authors | Choreography stays in the events namespace. |
 | `camp` | `@hobo/camps` | platform authors and app/platform topology docs | Camp placement is topology, not an app resource catalog primitive. |
 | `yard`, `domain` | `@hobo/yards` | platform authors | Yard tenancy, placement, and admission attach policy without builder-level approval shortcuts. |
 | `junction` | `@hobo/junctions` | platform authors | Junction routing stays explicit at topology edges. |
