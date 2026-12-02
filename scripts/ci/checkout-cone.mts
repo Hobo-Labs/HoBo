@@ -20,7 +20,6 @@ export const S0_DIRECTORY_CONES = [
 	".mise",
 	".optimizexp",
 	"apps",
-	"ast-grep",
 	"deploy",
 	"docs",
 	"examples",
@@ -55,13 +54,10 @@ export const S0_ROOT_FILES = [
 	"buf.gen.yaml",
 	"konsistent.json",
 	"oxlint.config.ts",
-	"sgconfig.yml",
 	"skills-lock.json",
-	"stryker.scripts.conf.json",
 	"tsconfig.json",
 	"vitest.config.ts",
 	"vitest.coverage.config.ts",
-	"vitest.mutation.config.ts",
 ] as const;
 
 /** Workspace importer manifests outside the directory cones. Cone-mode

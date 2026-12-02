@@ -29,6 +29,7 @@
         "apps/{name}",
         "tools/{name}",
         "!tools/agent-plugins",
+        "!tools/ast-grep",
         "!tools/oxlint",
         "!tools/pins"
       ],

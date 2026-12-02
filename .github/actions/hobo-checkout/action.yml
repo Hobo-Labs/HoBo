@@ -79,13 +79,10 @@ runs:
           buf.gen.yaml
           konsistent.json
           oxlint.config.ts
-          sgconfig.yml
           skills-lock.json
-          stryker.scripts.conf.json
           tsconfig.json
           vitest.config.ts
           vitest.coverage.config.ts
-          vitest.mutation.config.ts
           media/package.json
         )
         is_root_file() {

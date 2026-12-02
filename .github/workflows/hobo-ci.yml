@@ -1707,7 +1707,6 @@ jobs:
         .mise
         .optimizexp
         apps
-        ast-grep
         deploy
         docs
         examples
@@ -1745,13 +1744,10 @@ jobs:
         buf.gen.yaml
         konsistent.json
         oxlint.config.ts
-        sgconfig.yml
         skills-lock.json
-        stryker.scripts.conf.json
         tsconfig.json
         vitest.config.ts
         vitest.coverage.config.ts
-        vitest.mutation.config.ts
         media/package.json
     steps:
       - name: Bootstrap repo-local composite actions
