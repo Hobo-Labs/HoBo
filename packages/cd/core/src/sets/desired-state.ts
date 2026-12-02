@@ -453,10 +453,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 
 	const apply: DeltaLedger["apply"] = async (input, ctx) => {
 		const origin = input.origin;
-		if (
-			origin === SetOrigin.UNSPECIFIED ||
-			SetOrigin[origin] === undefined
-		) {
+		if (origin === SetOrigin.UNSPECIFIED || SetOrigin[origin] === undefined) {
 			return refuse(
 				"set-origin-invalid",
 				`origin ${SetOrigin[origin] ?? origin} cannot be applied`,
