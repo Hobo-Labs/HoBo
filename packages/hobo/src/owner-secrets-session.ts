@@ -24,7 +24,10 @@ export function ownerSecretsStatus(
 		return { established: status.established, agentVault: status.agentVault };
 	}
 	if (status.relaySession !== undefined) {
-		return { established: status.established, relaySession: status.relaySession };
+		return {
+			established: status.established,
+			relaySession: status.relaySession,
+		};
 	}
 	return { established: status.established };
 }
