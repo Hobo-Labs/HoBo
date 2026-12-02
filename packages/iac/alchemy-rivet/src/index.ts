@@ -199,3 +199,11 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 	};
 	return Object.freeze(mapper);
 }
+
+export {
+	createRivetHttpWitQueueApplication,
+	isRivetHttpWitQueueApplication,
+	type RivetHttpWitQueueApplication,
+	type RivetHttpWitQueueOptions,
+	type RivetQueueHttpEntrypoint,
+} from "./rivet-http-wit-queue.js";

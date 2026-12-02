@@ -281,3 +281,44 @@ mapper to `mapBindleToAlchemy`. The mapper provisions the standalone queue; a
 consuming application still needs a compatible dependency binding. The resource
 does not attach a financial model. Supply one through the Alchemy target's
 financial configuration when budget-aware routing is required.
+
+`createRivetHttpWitQueueApplication` binds a Rivet HTTP actor's handler to a
+scoped asynchronous queue host. The transport verifier must attest the exact
+queue actor and tenant scope. The queue host checks the actor's permissions,
+remote limits, and host authorization before dispatch and disclosure.
+
+```ts
+import { createRivetHttpWitQueueApplication } from "@hobo/alchemy-rivet";
+
+const application = createRivetHttpWitQueueApplication({
+  actorName: "web",
+  queue: jobs,
+  transport: client.jobs.getOrCreate(["tenant-a", "jobs"]),
+  verifyScope: (claim) => host.verifyQueueTransport(claim),
+  authorizeHttp: (claim) => host.authorizeHttp(claim),
+  authorizeQueue: (claim) => host.authorizeQueueCall(claim),
+  now: Date.now,
+  maxInFlight: 32,
+  timeoutMs: 10_000,
+  application: (queue) => async (request) => {
+    const operation = host.queueOperationFromRequest(request);
+    const outcome = await queue.enqueue({
+      operation,
+      message: { idempotencyKey: "job-1", body: new Uint8Array([1]), attributes: [] },
+    });
+    if (outcome.tag === "unknown" || outcome.tag === "expired") {
+      return Response.json({
+        tag: outcome.tag,
+        operation: { id: outcome.val.id, expiresAtMs: outcome.val.expiresAtMs.toString() },
+      }, { status: outcome.tag === "unknown" ? 503 : 409 });
+    }
+    return Response.json(outcome);
+  },
+});
+```
+
+The request operation must be stable across retries. Retry an `unknown` outcome
+with the same operation; an `expired` operation requires reconciliation.
+
+The application and queue binding still require a compatible Alchemy mapper to
+bind a Bindle dependency to the application's pool.
