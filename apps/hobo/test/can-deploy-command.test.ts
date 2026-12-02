@@ -61,7 +61,7 @@ const deployed = createBoundaryContract({
 		channel: CHANNEL,
 		operation: "order.created",
 	},
-	["requiredShape"]: {
+	requiredLayout: {
 		format: "json-schema",
 		requiredFields: ["id", "tenantId"],
 		providedFields: ["id", "tenantId"],
@@ -77,7 +77,7 @@ const breakingCandidate = createBoundaryContract({
 		channel: CHANNEL,
 		operation: "order.created",
 	},
-	["requiredShape"]: {
+	requiredLayout: {
 		format: "json-schema",
 		requiredFields: ["id"],
 		providedFields: ["id"],

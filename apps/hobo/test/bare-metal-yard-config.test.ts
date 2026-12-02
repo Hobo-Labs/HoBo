@@ -48,6 +48,7 @@ import {
 	scaffoldBareMetalYardConfig,
 	yardConfigPath,
 } from "../src/bare-metal-yard.js";
+import type { JsonFixtureObject } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -65,7 +66,7 @@ function home(): string {
 }
 
 /** A config document that parses, for tests that vary one field at a time. */
-function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function doc(overrides: JsonFixtureObject = {}) {
 	return {
 		schemaVersion: BARE_METAL_YARD_SCHEMA,
 		kind: BARE_METAL_YARD_KIND,
