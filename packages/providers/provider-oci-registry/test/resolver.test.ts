@@ -728,6 +728,87 @@ describe("converge: copy from a source registry", () => {
 		).toBe(false);
 	});
 
+	function storageBlobPath(digest: string): string {
+		return `/blobs/${digest.replace(":", "/")}`;
+	}
+
+	function wireSecondAllowlistedHop(
+		w: FakeRegistryWorld,
+		fixture: ImageFixture,
+	): void {
+		for (const blob of fixture.blobs) {
+			const first = storageBlobPath(blob.digest);
+			const final = `/final/${blob.digest.replace(":", "/")}`;
+			w.storageRedirects.set(first, {
+				location: `https://${STORAGE}${final}?X-Signature=fixture`,
+			});
+			w.storage.set(final, blob.bytes);
+		}
+	}
+
+	it("follows a second allowlisted blob redirect hop", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		wireSecondAllowlistedHop(w, fixture);
+		await resolverOf().reconcile(request(fixture), w.transport);
+		const storageGets = w.calls.filter(
+			(call) => call.method === "GET" && new URL(call.url).hostname === STORAGE,
+		);
+		expect(storageGets.length).toBeGreaterThanOrEqual(2);
+		for (const call of storageGets)
+			expect(call.headers.authorization).toBeUndefined();
+	});
+
+	it("refuses a second blob redirect hop to a foreign host with the host named", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			w.storageRedirects.set(storageBlobPath(blob.digest), {
+				location: `https://cdn.elsewhere.test${storageBlobPath(blob.digest)}`,
+			});
+		}
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toContain("not an allowlisted blob host");
+		expect(error.message).toContain("cdn.elsewhere.test");
+		expect(
+			w.calls.some((call) => call.url.includes("cdn.elsewhere.test")),
+		).toBe(false);
+	});
+
+	it("refuses when blob redirect hops exceed the limit", async () => {
+		const fixture = image({ platform: "amd64", binary: true });
+		const w = world("latin1", {}, { blobRedirectTo: STORAGE });
+		seedImage(w, SOURCE, "ci/app", fixture);
+		for (const blob of fixture.blobs) {
+			const path = storageBlobPath(blob.digest);
+			const hop1 = `${path}-hop1`;
+			const hop2 = `${path}-hop2`;
+			const hop3 = `${path}-hop3`;
+			w.storageRedirects.set(path, {
+				location: `https://${STORAGE}${hop1}`,
+			});
+			w.storageRedirects.set(hop1, {
+				location: `https://${STORAGE}${hop2}`,
+			});
+			w.storageRedirects.set(hop2, {
+				location: `https://${STORAGE}${hop3}`,
+			});
+			w.storageRedirects.set(hop3, {
+				location: `https://${STORAGE}${hop3}-more`,
+			});
+		}
+		const error = await rejection(
+			resolverOf().reconcile(request(fixture), w.transport),
+		);
+		expect(error.message).toMatch(
+			/exceeded the blob redirect hop limit \(3\)/u,
+		);
+	});
+
 	it("copies from the host artifact store by digest when no source registry is named", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const w = world();
