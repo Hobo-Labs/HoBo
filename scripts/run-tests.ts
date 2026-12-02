@@ -7,12 +7,10 @@ import { pathToFileURL } from "node:url";
 import { sanitizeNodeOptions } from "./lib/env.ts";
 import { nodeTestArguments } from "./lib/node-test-arguments.ts";
 import {
-	draftUnitPatterns,
 	gitLsFiles,
 	isNodeTestFile,
 	readShard,
-	rootAndDraftUnitPatterns,
-	selectDraftShard,
+	rootUnitPatterns,
 	selectShard,
 } from "./lib/unit-test-selection.ts";
 
@@ -20,7 +18,6 @@ const args = new Set(process.argv.slice(2));
 const quiet = args.has("--quiet");
 const categoryArg = process.argv.find((arg) => arg.startsWith("--category="));
 const category = categoryArg?.slice("--category=".length) ?? "unit";
-const rootOnly = process.argv.includes("--root-only");
 const finalValidation = process.argv.includes("--final");
 const changedScope = process.argv.includes("--changed");
 const runTimeoutMs =
@@ -39,45 +36,15 @@ const broadAgentCategories = new Set([
 ]);
 
 const categories = {
-	unit: rootOnly
-		? ["test/*test.ts", "test/*test.mjs"]
-		: rootAndDraftUnitPatterns,
-	draft: draftUnitPatterns,
+	unit: rootUnitPatterns,
 	scripts: ["scripts/test/*.test.ts"],
-	types: [
-		"src/draft/*/*/type-tests/*.ts",
-		"src/draft/exp-proofs/*/*/type-tests/*.ts",
-		"src/draft/*/*/test-types/*.ts",
-		"src/draft/exp-proofs/*/*/test-types/*.ts",
-		"**/*.test-d.ts",
-	],
+	types: ["**/*.test-d.ts"],
 	"contract-consumer": [
-		"src/draft/*/*/test/*contract*.test.ts",
-		"src/draft/exp-proofs/*/*/test/*contract*.test.ts",
-		"src/draft/*/*/test/*contract*.test.mjs",
-		"src/draft/exp-proofs/*/*/test/*contract*.test.mjs",
-		"src/draft/*/*/tests/*contract*.test.ts",
-		"src/draft/exp-proofs/*/*/tests/*contract*.test.ts",
-		"src/draft/*/*/tests/*contract*.test.mjs",
-		"src/draft/exp-proofs/*/*/tests/*contract*.test.mjs",
-		"src/draft/*/*/contracts/consumer/*test.ts",
-		"src/draft/exp-proofs/*/*/contracts/consumer/*test.ts",
 		"packages/runtime/*/contracts/consumer/*test.ts",
 		"packages/**/*.contract.test.ts",
 		"test/*contract*.test.ts",
 	],
-	"contract-provider": [
-		"src/draft/*/*/test/*provider*.test.ts",
-		"src/draft/exp-proofs/*/*/test/*provider*.test.ts",
-		"src/draft/*/*/test/*provider*.test.mjs",
-		"src/draft/exp-proofs/*/*/test/*provider*.test.mjs",
-		"src/draft/*/*/tests/*provider*.test.ts",
-		"src/draft/exp-proofs/*/*/tests/*provider*.test.ts",
-		"src/draft/*/*/tests/*provider*.test.mjs",
-		"src/draft/exp-proofs/*/*/tests/*provider*.test.mjs",
-		"src/draft/*/*/contracts/provider/*test.ts",
-		"test/*provider*.test.ts",
-	],
+	"contract-provider": ["test/*provider*.test.ts"],
 	chaos: [
 		"packages/**/test/*chaos*.test.ts",
 		"examples/cd-*/test/*chaos*.test.ts",
@@ -111,12 +78,8 @@ if (!patterns) {
 }
 
 const nodeTestFiles = new Set<string>();
-const frozenLiveRepoTests = new Set([
-	"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/packages/schema-tools/test/codegen-pipeline.test.ts",
-]);
 const selectedFiles = gitLsFiles(patterns).filter((file) => {
 	if (file.endsWith(".feature")) return false;
-	if (frozenLiveRepoTests.has(file)) return false;
 	if (isNodeTestFile(file)) {
 		nodeTestFiles.add(file);
 		return false;
@@ -125,11 +88,7 @@ const selectedFiles = gitLsFiles(patterns).filter((file) => {
 });
 const shard = readShard(process.argv.slice(2));
 const testFiles =
-	shard === undefined
-		? selectedFiles
-		: category === "draft"
-			? selectDraftShard(selectedFiles, shard)
-			: selectShard(selectedFiles, shard);
+	shard === undefined ? selectedFiles : selectShard(selectedFiles, shard);
 const rootNodeTestFiles = [...nodeTestFiles].filter(
 	(file) => file.startsWith("test/") || file.startsWith("scripts/test/"),
 );

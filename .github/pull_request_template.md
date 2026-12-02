@@ -6,7 +6,7 @@
 
 - [ ] README/proof docs updated, or not needed because:
 - [ ] If code/tooling changed, `npm run docs:freshness` passes.
-- [ ] If `src/draft/<kind>/<slug>` implementation changed, `npm run architecture:guard` passes with PACT/protobuf/CUE/parse/event evidence.
+- [ ] If package implementation changed, `npm run architecture:guard` passes with PACT/protobuf/CUE/parse/event evidence.
 - [ ] If public CLI examples changed, `npm run docs:cli-lint` passes.
 - [ ] If docs changed, `npm run docs:links` passes.
 

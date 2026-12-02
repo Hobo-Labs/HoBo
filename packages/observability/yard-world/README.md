@@ -4,11 +4,8 @@ The pure yard-world model for HoBo observability: OpenTelemetry spans, logs,
 and metrics mapped onto HoBo primitives rendered as an animated tile world.
 Zero runtime dependencies; no I/O in the core.
 
-**Provenance:** promoted from the draft proof
-[`@hobo-draft/otel-office`](../../../src/draft/projects/otel-office/) (the
-pixel-office observability POC). The draft's server (`server.ts`) and browser
-client were deliberately **not** promoted — serving is owned by the hosting
-service (control-api). The draft remains in place as reference.
+Serving is owned by the hosting service (control-api); this package holds only
+the pure world model.
 
 | HoBo primitive | World element | Signal → behavior |
 |---|---|---|

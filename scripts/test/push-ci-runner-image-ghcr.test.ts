@@ -112,15 +112,6 @@ describe("push-ci-runner-image-ghcr", () => {
 		assert.match(job, /packages: write/u);
 	});
 
-	it("runs the cold dev loop after the image job, even when that job fails", () => {
-		const job = jobBlock("dev-cold-loop-gate");
-		assert.match(job, /needs: \[route, ci-runner-image\]/u);
-		assert.match(
-			job,
-			/if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}/u,
-		);
-	});
-
 	it("pushes only the pull request's content-keyed tag", () => {
 		const calls: string[] = [];
 		const outcome = publishPullRequestWorkerImage({

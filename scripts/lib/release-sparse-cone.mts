@@ -139,7 +139,6 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"release",
 		"external",
 		"examples",
-		"src",
 		"media",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,

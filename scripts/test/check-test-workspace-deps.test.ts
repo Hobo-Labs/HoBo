@@ -67,7 +67,7 @@ const turbo = (tasks: Record<string, { dependsOn?: string[] }> = {}) =>
 
 const base = {
 	"pnpm-workspace.yaml":
-		'packages:\n  - "packages/*"\n  - "examples/*"\n  - "src/draft/technical-proofs/*"\n',
+		'packages:\n  - "packages/*"\n  - "examples/*"\n  - "tools/*"\n',
 	"turbo.json": turbo(),
 	"packages/lib/package.json": manifest("@s/lib"),
 	"packages/lib/src/index.ts": "export const x = 1;\n",
@@ -700,15 +700,15 @@ describe("checkTestWorkspaceDeps", () => {
 		);
 	});
 
-	it("covers examples and draft proofs, and only packages turbo runs the task for", () => {
+	it("covers examples and tools, and only packages turbo runs the task for", () => {
 		const reaches = 'import { x } from "@s/lib";\n';
 		within(
 			{
 				...base,
 				"examples/demo/package.json": manifest("@s/demo"),
 				"examples/demo/test/a.test.ts": reaches,
-				"src/draft/technical-proofs/p/package.json": manifest("@s/p"),
-				"src/draft/technical-proofs/p/test/a.test.ts": reaches,
+				"tools/p/package.json": manifest("@s/p"),
+				"tools/p/test/a.test.ts": reaches,
 				"packages/untested/package.json": JSON.stringify({
 					name: "@s/untested",
 					scripts: { build: "tsc" },
@@ -718,7 +718,7 @@ describe("checkTestWorkspaceDeps", () => {
 			(dir) =>
 				assert.deepEqual(found(dir), [
 					"examples/demo/test/a.test.ts [test] -> @s/lib",
-					"src/draft/technical-proofs/p/test/a.test.ts [test] -> @s/lib",
+					"tools/p/test/a.test.ts [test] -> @s/lib",
 				]),
 		);
 	});
