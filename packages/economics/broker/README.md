@@ -623,8 +623,8 @@ reconciliation. It verifies the returned and stored execution claim against
 the approved quote and rechecks the stored claim at the provider boundary. A
 failure to verify the uncertainty record is also reported.
 
-On upgrade, existing claims are conservatively fenced and already-open older
-writers are refused by SQLite write guards. Limits and baseline remain fixed;
+Writers outside the authority are refused by SQLite write guards. Limits and
+baseline remain fixed;
 all writers must use the same database. Out-of-band Yards, incomplete baseline
 entries, inaccurate readiness attestations, lost database files and deleted Yard
 reconciliation remain outside this authority's guarantees.
@@ -685,17 +685,6 @@ stateDiagram-v2
   s0 --> s2: claim execution for one caller
   s2 --> s3: call the provider
   s3 --> s4: verify readiness
-```
-
-The migration projection hides 12 same-state steps and treats the SQLite
-upgrade as atomic. Wrong-scope attempts cannot modify the store.
-
-```mermaid
-stateDiagram-v2
-  s0: Legacy quota store
-  s1: Existing claims fenced, old writers refused
-  [*] --> s0
-  s0 --> s1: fence existing claims and require the new protocol
 ```
 
 The bounded quota projection follows one of three requests and hides 23
