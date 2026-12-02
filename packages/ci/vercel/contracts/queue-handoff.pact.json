@@ -10,7 +10,7 @@
       "description": "hand over a verified delivery from the intake topic",
       "request": {
         "method": "POST",
-        "path": "/internal/queue-wakeup",
+        "path": "/ci/internal/queue-wakeup",
         "headers": {
           "content-type": "application/json"
         },
@@ -32,7 +32,7 @@
       "description": "hand over one lease step from the lease-steps topic",
       "request": {
         "method": "POST",
-        "path": "/internal/queue-wakeup",
+        "path": "/ci/internal/queue-wakeup",
         "headers": {
           "content-type": "application/json"
         },
@@ -60,7 +60,7 @@
       "description": "hand over a repair tick from the schedule",
       "request": {
         "method": "POST",
-        "path": "/internal/queue-wakeup",
+        "path": "/ci/internal/queue-wakeup",
         "headers": {
           "content-type": "application/json"
         },
@@ -78,7 +78,7 @@
       "providerState": "processing fails",
       "request": {
         "method": "POST",
-        "path": "/internal/queue-wakeup",
+        "path": "/ci/internal/queue-wakeup",
         "headers": {
           "content-type": "application/json"
         },
@@ -101,7 +101,7 @@
       "providerState": "processing fails",
       "request": {
         "method": "POST",
-        "path": "/internal/queue-wakeup",
+        "path": "/ci/internal/queue-wakeup",
         "headers": {
           "content-type": "application/json"
         },

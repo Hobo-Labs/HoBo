@@ -73,6 +73,10 @@ on:
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
+      - "scripts/lib/release-oci-disk-guard.mts"
+      - "scripts/test/build-release-oci-image-disk-guard.test.ts"
+      - "scripts/lib/runner-job-disk-prune.mts"
+      - "scripts/ci/runner-job-disk-prune.mts"
       - "scripts/test/release-oci-affected.test.ts"
       - "scripts/test/release-oci-attest-contract.test.ts"
       - "scripts/test/release-oci-image-contract.test.ts"
@@ -171,6 +175,10 @@ on:
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
+      - "scripts/lib/release-oci-disk-guard.mts"
+      - "scripts/test/build-release-oci-image-disk-guard.test.ts"
+      - "scripts/lib/runner-job-disk-prune.mts"
+      - "scripts/ci/runner-job-disk-prune.mts"
       - "scripts/test/release-oci-affected.test.ts"
       - "scripts/test/release-oci-attest-contract.test.ts"
       - "scripts/test/release-oci-image-contract.test.ts"
@@ -542,6 +550,7 @@ jobs:
       - name: Build affected images + live OCI config contract
         if: steps.affected.outputs.image_ids != ''
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
           HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
           HOBO_RELEASE_TURBO_BASE: HEAD^1
@@ -1116,6 +1125,7 @@ jobs:
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Build and verify release image
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
         run: |
@@ -1202,6 +1212,7 @@ jobs:
         run: node --no-warnings scripts/ci/load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"
       - name: Build and verify release image
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
         run: |
@@ -1299,6 +1310,7 @@ jobs:
         run: node --no-warnings scripts/ci/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli"
       - name: Build and verify release image
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
         run: |
@@ -1461,6 +1473,7 @@ jobs:
       - name: Publish verified image through hobo deploy (release Freight)
         # The token asks GHCR whether the tag is already published (finding 143).
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/oci
           HOBO_RELEASE_OCI_LAYOUT_DIR: ${{ runner.temp }}/hobo-release-oci-layout
@@ -1625,6 +1638,7 @@ jobs:
         run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
       - name: Build service image, publish it through hobo deploy (release Freight)
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/service
         run: node --no-warnings scripts/ci/push-release-service-image.mts ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-service-digest.txt"

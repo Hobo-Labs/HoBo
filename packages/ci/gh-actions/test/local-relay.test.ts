@@ -95,7 +95,7 @@ describe("local relay endpoint", () => {
 			try {
 				await running.service.checkReadiness();
 				expect((await fetch(`${origin}/readyz`)).status).toBe(200);
-				expect((await fetch(`${origin}/v1/accounts/self/policy`)).status).toBe(
+				expect((await fetch(`${origin}/ci/accounts/self/policy`)).status).toBe(
 					401,
 				);
 				const client = createCiRelayClient({

@@ -11,7 +11,10 @@ import { parseFieldSchema, serializedSchema } from "../src/codegen/schema.js";
 
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const cue = cueBinary(process.env, repo);
-const schemaFile = join(repo, "packages/surfaces/cli/data-models/project_codegen.cue");
+const schemaFile = join(
+	repo,
+	"packages/surfaces/cli/data-models/project_codegen.cue",
+);
 
 describe("executed codegen Protobuf/CUE contracts", () => {
 	it("accepts real recursive schema wire output and rejects missing child contracts", async () => {

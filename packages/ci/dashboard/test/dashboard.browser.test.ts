@@ -62,7 +62,7 @@ describe.skipIf(browser === undefined)("the dashboard in a browser", () => {
 		page.on("request", (request) =>
 			requests.push({ method: request.method(), url: request.url() }),
 		);
-		await page.goto(`${local.origin}/dashboard#token=${PACT_TOKEN}`);
+		await page.goto(`${local.origin}/ci/dashboard#token=${PACT_TOKEN}`);
 		await page.waitForSelector("#view section");
 	});
 
@@ -108,7 +108,7 @@ describe.skipIf(browser === undefined)("the dashboard in a browser", () => {
 	}
 
 	it("takes the token from the fragment and wipes it from the address", async () => {
-		expect(page.url()).toBe(`${local.origin}/dashboard#/runners`);
+		expect(page.url()).toBe(`${local.origin}/ci/dashboard#/runners`);
 		expect(
 			await page.evaluate(() =>
 				sessionStorage.getItem("hobo-ci-dashboard-token"),
@@ -211,12 +211,12 @@ describe.skipIf(browser === undefined)("the dashboard in a browser", () => {
 			const fresh = await context.newPage();
 			const errors: string[] = [];
 			fresh.on("pageerror", (error) => errors.push(error.message));
-			await fresh.goto(`${local.origin}/dashboard#token=%E0`);
+			await fresh.goto(`${local.origin}/ci/dashboard#token=%E0`);
 			await fresh.waitForSelector("#signin:not([hidden])");
 			expect(await fresh.locator("#status").textContent()).toContain(
 				"The token in the link is not readable",
 			);
-			expect(fresh.url()).toBe(`${local.origin}/dashboard#/runners`);
+			expect(fresh.url()).toBe(`${local.origin}/ci/dashboard#/runners`);
 			expect(errors).toEqual([]);
 		} finally {
 			await context.close();
@@ -260,9 +260,9 @@ describe.skipIf(browser === undefined)("the dashboard in a browser", () => {
 		);
 		for (const path of paths)
 			expect(
-				path === "/dashboard" ||
-					path === "/dashboard/app.js" ||
-					path.startsWith("/v1/accounts/self/"),
+				path === "/ci/dashboard" ||
+					path === "/ci/dashboard/app.js" ||
+					path.startsWith("/ci/accounts/self/"),
 				path,
 			).toBe(true);
 	});
@@ -346,7 +346,7 @@ describe.skipIf(browser === undefined)("the dashboard in a browser", () => {
 			mkdirSync(VISUAL, { recursive: true });
 			const shots = await signedIn(browser, true);
 			try {
-				await shots.goto(`${local.origin}/dashboard#token=${PACT_TOKEN}`);
+				await shots.goto(`${local.origin}/ci/dashboard#token=${PACT_TOKEN}`);
 				await shots.waitForSelector("#view section");
 				await pick("octo/app", shots);
 				const font = readFileSync(VISUAL_FONT).toString("base64");

@@ -10,7 +10,7 @@ tags: [hobo, ci, performance, maintenance]
 How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows down.
 
 - **Pull request CI runs when ready for review.** Draft PRs skip entry and aggregate jobs, including when a label is applied. Review and validate the change locally, then mark it ready for review to start its applicable CI and release checks. Queue it only after the ready-state checks pass. If a gate fails, return the same PR to draft and fix it on that branch before marking it ready again. Required gates still reject failed, cancelled, or unverifiably skipped prerequisites on ready PRs and merge groups. Non-PR workflows keep their existing triggers.
-- **Fleet probes follow ready PRs.** The probe receives ready PR events from the trusted base workflow and skips draft events. It ignores PR-triggered CI workflow runs, which exist even when all draft jobs were skipped. Main, merge-group and manual probes continue to measure the same runner labels.
+- **Fleet probes run on a schedule.** `.github/workflows/fleet-probe.yml` runs every five minutes (and on manual dispatch) instead of firing on every pull request or CI Fabric run, without burning probe jobs per run. GitHub barely delivers that schedule (2 of 288 scheduled merge-queue-reaper runs in the 24 hours to 2026-12-01 23:30 UTC), so the stranded-run reroute job, which runs on every `HoBo CI Fabric` request and completion, dispatches the probe whenever its newest run is more than five minutes old; that keeps pickup evidence fresh within the 15-minute window.
 - **Hosted toolchain bootstrap uses the pinned mise installer.** GitHub-hosted jobs fetch the installer for the exact version in `mise-version.txt` and verify it against the release digest in `.github/actions/ci-runner-preflight/mise-installer.sha256` before executing it. That versioned installer verifies its archive using the embedded release checksum, so a transient failure to fetch the separate GitHub checksum file does not prevent installation. An explicit `MISE_INSTALL_PATH` selects that installation even if another mise is already on PATH. Update both pins together when changing the mise version.
 - **Online overflow only.** After the queue rule or a fleet slip selects `hobo`, a saturated pool overflows to `hobo-agent37` only when the runner page fetched for that decision shows at least one idle online Agent37 runner. When overflow runners are absent, offline-only, or unreadable, the run keeps the prior route unless verified public compute on `ubuntu-24.04` is available; the reason and the fallback warning record whether the route changed or was retained. A readable label list with zero online runners is normal ephemeral JIT idle and does not saturate the pool. An unreadable runner page never saturates on its own (R3). A saturated same-repository PR batch diverts through the fleet ladder (`hobo-trunk` only when `runnerRouting.box.trunkLend` is `1`, then `hobo`, `hobo-agent37`) before falling back to `ubuntu-24.04`; with the committed `trunkLend: 0` it never lands on the cold trunk pool; the fallback reason records why no fleet tier was verified. Merge-group Fabric never uses the general pool or Agent37 overflow. See the [runner queue guide](../../packages/ci/core/RUNNER-QUEUE.md#hosted-saturation-and-hobo-overflow-agent37-on-demand).
 - **Pricing model budget.** The bounded IaC model lane has 20 minutes so it can finish on a slower
@@ -95,11 +95,26 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   remains if the safe cleanup cannot recover enough space. An invalid
   `HOBO_CI_RUNNER_DISK_HEADROOM_GB` warns and skips the step. `df` (15s) and `docker` (120s)
   are time-bounded, and a stuck mount or daemon degrades to a warning.
+  Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
+  again before `docker build` and `docker save`, but only on self-hosted runners
+  (`RUNNER_ENVIRONMENT=self-hosted`). The steps that run the guard set
+  `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in step `env`, the same wiring
+  `ci-runner-preflight` uses, because that variable is not a GitHub default and
+  `runner` is not available in `jobs.<id>.env`.
+  Hosted runners and laptops get a
+  warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
+  threshold. A shortfall reclaims only dangling images. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
+  run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted
+  store (including a sibling matrix leg's kept candidate). Required refs are re-inspected; a
+  missing tag fails the step even if space recovered. Either path still short after that prune
+  fails the step. A path that was short before the prune and cannot be re-sampled after it
+  also fails the step. An invalid headroom fails that step; preflight still warns and
+  skips. A missing Docker socket on a self-hosted runner warns and continues. `--cleanup-only` does not check headroom.
 - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
 - **Merge groups prefer the trunk fleet.** HoBo CI Fabric `merge_group` runs put **Route runners** and **PR impact gate** on `ubuntu-24.04`, and the merge group's route step is `auto`: a healthy `hobo-trunk` with positive pickup evidence takes the routed required checks, otherwise they run on `ubuntu-24.04`. A saturated GitHub-hosted `ubuntu-24.04` queue had held those jobs past the merge queue's 16-minute check timeout (`checks_timed_out` evictions). The four Scripts tests shards run on GitHub-hosted `ubuntu-24.04`: the ARC pods took 3.5 to 6 minutes to install from a cold store, and the `agent37` label they asked for after that had one box online, so three shards stayed queued until the group was evicted. Hosted shards start within seconds and finish in about 4 minutes from the pnpm store cache. Route runners then clears its sparse checkout, so a reused self-hosted workspace does not hand the next job on that runner a tree with files missing. Pull-request, push and dispatch routing is unchanged.
 - **Scheduled main Fabric is a trunk event, and the S0 sparse list only names files that exist.** `TRUNK_EVENTS` in `scripts/ci/route-runner.mts` includes `schedule` along with `push`, `workflow_dispatch`, `merge_group`, and `workflow_run`, so those jobs ask for `hobo-trunk` rather than `hobo`. The main-gate S0 sparse file list (canonical `S0_ROOT_FILES` / `S0_FILE_PATHS` in `scripts/ci/checkout-cone.mts`, plus the inlined lists in `.github/workflows/hobo-ci.yml` and `.github/actions/hobo-checkout/action.yml`) only names files that exist in the tree. `scripts/test/s0-checkout-cone.test.ts` fails if a listed file is missing. This is the regression for Fabric 45998217336, which failed at sparse S0 checkout on a stale `.env.example` pathspec.
 - **Batch fleet pins fail closed.** If trusted routing fails for an initial pull-request or merge-group fleet pin, the wrapper fails the route instead of choosing the fleet without verification. See [runner routing](../../packages/ci/core/RUNNER-QUEUE.md).
-- **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration. Fabric and the release train carry temporary hosted PR shards until the new workflow is on `main`; the Fabric shards are not a PR-impact-gate dependency. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
+- **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration, and Fabric no longer duplicates the temporary hosted PR shards now that `release-hobo-pr.yml` is live on `main`. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
 - **No shared database on the box.** The worker keeps its lease journal and webhook inbox in a local
   SQLite file (`@hobo/ci/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
   GitHub every `HOBO_CI_JOB_POLL_MS` (2 s by default) for queued `runs-on: hobo` jobs, so CI does not stop when a hosted
@@ -234,7 +249,20 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   its six-minute default and the freight realization suite retains its two-minute default; smaller
   or invalid values cannot reduce those limits. For example, `HOBO_TEST_TIMEOUT=900000` allows
   either check up to fifteen minutes without changing its assertions.
+- **Type-check tests.** A test that spawns `tsc --noEmit` declares `{ timeout: 60_000 }`.
+  The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
+  10 s default, which failed a merge-queue run on 2026-12-01.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.
+- **Test results across runs.** Without a remote Turbo cache, the only cache that crossed runs
+  was `main-build`, so every `test` task missed in PR and merge-group shards. Each main workspace
+  shard now keeps `.turbo/test-cache` (`scripts/ci/turbo-test-cache.mts collect`): this run's test
+  task entries from the run summaries, plus the earlier ones it restored, dropping any no run has
+  used for seven days (`HOBO_TURBO_TEST_CACHE_KEEP_DAYS`). It saves them as
+  `turbo-<os>-main-tests-<shard>-<sha>-<attempt>`. PR and merge-group shards restore all eight
+  shard keys and `merge` them into the Turbo cache before testing, so a test whose inputs match
+  main's hits instead of rerunning. The restore, merge, collect and save steps continue on error,
+  and `scripts/ci/attested-jobs.json` marks the `workspace_tests` ones as local skips because they
+  only restore CI caches.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).
@@ -670,12 +698,14 @@ minutes, no such job has waited 120 seconds, none it took in the last hour
 had, and fewer than 4 are waiting. The hour is deliberate: the probe is one
 small job, and a run sent to the fleet because a runner took the probe at once
 waited 17 minutes for runners. The route job reads the three longest finished
-runs of the last hour to find such waits after their run has ended. The **Fleet probe** workflow, started by each CI
-run, keeps a pickup on record for every label that has a runner behind it. A
-label that is down holds one probe job that goes on waiting, which reads as a
-label past its limit; it has its own concurrency group, so it does not hold
-up the probe of another label. After a quiet spell a run waits up to 60 seconds for that probe before giving
-up on the fleet. Runs that start together take turns: one that started just
+runs of the last hour to find such waits after their run has ended. The **Fleet probe** workflow, run every five
+minutes and on manual dispatch, keeps a pickup on record for every label that
+has a runner behind it. No pull request runs it, so no pull request's checks
+carry a probe job that another pull request's probe can cancel. A label that
+is down holds one probe job that goes on waiting, which reads as a label past
+its limit; it has its own concurrency group, so it does not hold up the probe
+of another label. A run that starts while a probe is under way waits up to 60
+seconds for it before giving up on the fleet. Runs that start together take turns: one that started just
 after another that has not chosen yet goes to GitHub-hosted. The two required
 gates are always GitHub-hosted. A run that says `runner: ubuntu-24.04 (github)`
 in its Route runners log was sent there for one of those reasons, and the same
@@ -692,9 +722,21 @@ without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
 builds, with a 15-minute pull budget (`HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS`) inside
 a 30-minute job; the 7-minute default timed out on fleet runners.
-One job in `hobo-ci.yml` is never routed: **CI deps layer (pnpm)** always asks
-for the fleet, because it builds the deps image in the box's own Docker
-context. No gate waits for it.
+**CI deps layer (pnpm)** builds the deps image in the runner's own Docker
+context. It runs on the fleet box, or on the runner the route picks when the
+fleet is not taking jobs; on a GitHub-hosted machine it first installs the
+pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
+because it may have to build the worker image itself. Off the fleet it runs
+`build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
+build cache, but the image is not exported (a GitHub-hosted runner is killed
+exporting it, and nothing there could use it), so the offline-install and
+job-mount contracts run on the fleet only. `build-deps.sh` is part of the
+deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
+`scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
+`DEPS_LAYOUT.version`. No gate waits for it.
+Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
+`packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
+packages from all three roots.
 
 On the fleet, the deps layer is linked only into package directories the
 checkout still has. A layer built before a package was removed from the tree

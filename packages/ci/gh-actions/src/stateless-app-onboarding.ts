@@ -216,7 +216,7 @@ export function createStatelessAppOnboarding(
 		);
 		return reply(
 			200,
-			{ status: "owner", next: "/v1/app-registration/setup" },
+			{ status: "owner", next: "/ci/app-registration/setup" },
 			headers,
 		);
 	}
@@ -240,23 +240,23 @@ export function createStatelessAppOnboarding(
 		trustedBootstrapControl,
 		async handle(request: Request): Promise<Response | undefined> {
 			const url = new URL(request.url);
-			if (url.pathname.startsWith("/v1/app-bootstrap/")) {
+			if (url.pathname.startsWith("/ci/app-bootstrap/")) {
 				if (url.origin !== origin)
 					return reply(400, { error: "invalid origin" });
 				try {
 					if (
-						url.pathname === "/v1/app-bootstrap/start" &&
+						url.pathname === "/ci/app-bootstrap/start" &&
 						request.method === "POST"
 					)
 						return await redeem(request);
 					if (
-						url.pathname === "/v1/app-bootstrap/setup" &&
+						url.pathname === "/ci/app-bootstrap/setup" &&
 						request.method === "GET"
 					) {
 						if (!(await trustedBootstrapControl(request)))
 							return reply(401, { error: "owner session required" });
 						const headers = new Headers({
-							location: "/v1/app-registration/setup",
+							location: "/ci/app-registration/setup",
 						});
 						return new Response(null, { status: 303, headers });
 					}
@@ -269,8 +269,8 @@ export function createStatelessAppOnboarding(
 				}
 			}
 			if (
-				url.pathname === "/v1/app-registration/manifest-callback" ||
-				url.pathname === "/v1/app-registration/manifest"
+				url.pathname === "/ci/app-registration/manifest-callback" ||
+				url.pathname === "/ci/app-registration/manifest"
 			)
 				return reply(410, {
 					error:

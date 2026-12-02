@@ -11,7 +11,7 @@ import { z } from "zod/mini";
 
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
-export const READ_API_PREFIX = "/v1/accounts/self";
+export const READ_API_PREFIX = "/ci/accounts/self";
 export const DASHBOARD_PAGE_LIMIT = 50;
 
 export class DashboardApiError extends Error {

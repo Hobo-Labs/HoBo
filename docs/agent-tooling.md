@@ -288,6 +288,21 @@ The **official hosted** MCP connector for Higgsfield AI image/video generation
 - **Risk:** generation requests and any prompt content are sent to Higgsfield.
   Treat it like the other network-egress tools in this table.
 
+### HoBo relay MCP — `hobo-relay` (hosted)
+
+Every harness's repo-level config registers `hobo-relay`, an HTTP MCP server at
+HoBo's general relay, `relay.origin` in [`.hobo/hobo.json`](../.hobo/hobo.json),
+plus `/mcp` (today `https://hobo-ci.vercel.app/mcp`, the production origin the
+HoBo CD pipeline deploys the relay to): `.mcp.json` (Claude Code),
+`.cursor/mcp.json` (Cursor), `.vscode/mcp.json` (VS Code and GitHub Copilot)
+and `.codex/config.toml` (Codex). The client signs the owner in once through
+the relay's standard MCP OAuth flow and keeps the relay-issued tokens itself,
+so the session lives with the relay and the client, not with one agent session,
+and no owner page or pasted token is involved. `node scripts/ci/harness-mcp.mts`
+rewrites the four entries from `.hobo/hobo.json` and `--check` fails when any of
+them points elsewhere; `scripts/test/harness-mcp.test.ts` runs that check. The
+local `hobo` server stays registered beside it for the CLI verbs.
+
 ### higgsfield-auth — repo-local skill
 Mints and rotates the Higgsfield MCP token. **The standard OAuth flow cannot
 complete here**: Higgsfield chooses between two flows `client_capability_based`,
@@ -595,14 +610,14 @@ The setup command stops if it cannot enter the checkout before making changes.
 The common layer installs agent-agnostic runtimes (`tgrep`, repo-pinned `ast-grep`, `rtk`, `serena`, `headroom`, `skillopt-train`, `skillopt-sleep`, and the **`github/gh-stack`** GitHub CLI extension for stacked PRs) and leaves per-agent plugin/skill registration alone. Agent-specific layers only install shims for the selected supported client. Devcontainers run the common layer by default through [`.devcontainer/post-create.sh`](../.devcontainer/post-create.sh), avoiding prompts, global CLI mutations, and optional gbrain setup during container creation.
 
 ## Per-agent wiring
-| | MCP servers (hobo, Serena, headroom, gbrain, Higgsfield) | Skills (mattpocock, caveman, ponytail, impeccable) | Plugin / optimizer |
+| | MCP servers (hobo, hobo-relay, Serena, headroom, gbrain, Higgsfield) | Skills (mattpocock, caveman, ponytail, impeccable) | Plugin / optimizer |
 |---|---|---|---|
 | **Claude Code** | `.mcp.json` (auto-discovered) | `.claude/skills/` (incl. mattpocock) | `.claude/settings.json` for Superpowers; SkillOpt can run offline |
 | **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` (caveman) | — (no plugin support) |
 | **Codex** | trusted-project `.codex/config.toml`; copy to `~/.codex/config.toml` or use `codex mcp add …` for a global fallback | `.agents/skills/` + `AGENTS.md` | `codex plugin marketplace add/install` (per-machine); SkillOpt can run offline |
-| **GitHub Copilot CLI** | — | — | `copilot plugin marketplace add/install` (per-machine) |
+| **GitHub Copilot CLI** | `.vscode/mcp.json` (`hobo-relay`) | — | `copilot plugin marketplace add/install` (per-machine) |
 
-Committed so a clone is wired up: `.mcp.json`, `.cursor/`, `.codex/config.toml`, `.claude/skills/`, `.agents/skills/`, shared MCP wrapper scripts, `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`. Opening the repo in Claude Code/Cursor will prompt to start the `hobo` + `serena` + `headroom` + `gbrain` MCP servers — decline if unwanted.
+Committed so a clone is wired up: `.mcp.json`, `.cursor/`, `.vscode/mcp.json`, `.codex/config.toml`, `.claude/skills/`, `.agents/skills/`, shared MCP wrapper scripts, `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`. Opening the repo in Claude Code/Cursor will prompt to start the `hobo` + `serena` + `headroom` + `gbrain` MCP servers — decline if unwanted.
 
 ## Install
 ```bash

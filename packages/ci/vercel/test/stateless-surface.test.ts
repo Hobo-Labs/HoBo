@@ -23,7 +23,7 @@ const mcp = (token: string, body: ToolCall) =>
 	});
 
 describe("the stateless relay's internal routes", () => {
-	it("runs a repair tick handed over on /internal/queue-wakeup, and refuses one without the cron secret", async () => {
+	it("runs a repair tick handed over on /ci/internal/queue-wakeup, and refuses one without the cron secret", async () => {
 		const h = await openStatelessRelay();
 		const body = JSON.stringify(
 			encodeRelayQueueMessage({
@@ -33,7 +33,7 @@ describe("the stateless relay's internal routes", () => {
 			}),
 		);
 		const refused = await h.relay.handle(
-			new Request(`${ORIGIN}/internal/queue-wakeup`, {
+			new Request(`${ORIGIN}/ci/internal/queue-wakeup`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body,
@@ -41,7 +41,7 @@ describe("the stateless relay's internal routes", () => {
 		);
 		expect(refused.status).toBe(403);
 		const taken = await h.relay.handle(
-			new Request(`${ORIGIN}/internal/queue-wakeup`, {
+			new Request(`${ORIGIN}/ci/internal/queue-wakeup`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -57,10 +57,10 @@ describe("the stateless relay's internal routes", () => {
 		const h = await openStatelessRelay();
 		const before = h.sent.length;
 		expect(
-			(await h.relay.handle(new Request(`${ORIGIN}/internal/tick`))).status,
+			(await h.relay.handle(new Request(`${ORIGIN}/ci/internal/tick`))).status,
 		).toBe(403);
 		const tick = await h.relay.handle(
-			new Request(`${ORIGIN}/internal/tick`, {
+			new Request(`${ORIGIN}/ci/internal/tick`, {
 				headers: { authorization: `Bearer ${h.entries.CRON_SECRET}` },
 			}),
 		);
@@ -73,7 +73,7 @@ describe("the stateless relay's internal routes", () => {
 	it("refuses an onboarding path it does not serve", async () => {
 		const h = await openStatelessRelay();
 		const response = await h.relay.handle(
-			new Request(`${ORIGIN}/v1/app-bootstrap/nothing-here`),
+			new Request(`${ORIGIN}/ci/app-bootstrap/nothing-here`),
 		);
 		expect(response.status).toBeGreaterThanOrEqual(400);
 		expect(response.status).toBeLessThan(500);

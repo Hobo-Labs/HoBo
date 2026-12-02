@@ -50,7 +50,7 @@ it("serves MCP sessions from the Node host and ends their streams when it drains
 	const { port } = z
 		.object({ port: z.number() })
 		.parse(service.server.address());
-	const endpoint = new URL(`http://127.0.0.1:${port}/engines/gh-actions/mcp`);
+	const endpoint = new URL(`http://127.0.0.1:${port}/mcp`);
 
 	const refused = await fetch(endpoint, { method: "POST" });
 	expect(refused.status).toBe(401);

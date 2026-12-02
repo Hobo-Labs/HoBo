@@ -24,7 +24,10 @@ const GOLDEN_DIGEST = JSON.parse(
 };
 
 const HELLO_BINDLE_FIXTURE = fileURLToPath(
-	new URL("../../../wasm/componentize/test/fixtures/hello-bindle", import.meta.url),
+	new URL(
+		"../../../wasm/componentize/test/fixtures/hello-bindle",
+		import.meta.url,
+	),
 );
 
 describe("build digest parity", () => {

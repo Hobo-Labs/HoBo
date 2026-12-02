@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const CI_PROJECT_PROVIDERS_SCHEMA_ID =
-	"https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project-providers.schema.json";
+	"https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci/gh-actions/schema/ci-project-providers.schema.json";
 export const CI_PROJECT_PROVIDERS_SCHEMA_REF =
 	"ci-project-providers.schema.json";
 

@@ -13,6 +13,27 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"hobo-ci.yml:workspace_tests",
+		{
+			minutes: 40,
+			why: "When a merge group cannot reuse its PR run it runs every shard, and on hobo-trunk pods without a warm Turbo cache the Workspace tests step ran past its 19 minutes on shards that a37 runners finish in 5 to 15; the step now has 30 minutes, and 40 for the job stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:pr_gate_validation",
+		{
+			minutes: 35,
+			why: "Setup and plugin validation take about six minutes before the S0 gate set, whose own step window is 30 minutes; at 20 minutes a hobo-trunk pod cut the gate off mid-run in a fork pull request's merge group, and 35 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
+		"hobo-ci.yml:state-machine-verification",
+		{
+			minutes: 35,
+			why: "When a merge group cannot reuse its PR run, this job runs on a hobo-trunk pod where pnpm install alone took 13 minutes, and a 20-minute limit cancelled it in three merge groups in a row; 35 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,

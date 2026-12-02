@@ -38,7 +38,7 @@ pull request's unmerged files. Only when all enabled runner tiers are known
 unavailable does it run local checks and call `gh signoff`; unknown availability
 means wait. Before passing `--policy-current`, inspect the live account and
 offers with an account credential authorized for `policy:read`: use the
-authenticated `GET /v1/accounts/self/policy` endpoint on the configured relay,
+authenticated `GET /ci/accounts/self/policy` endpoint on the configured relay,
 or `createCiRelayClient().getPolicy()`. Keep credentials out of shell history
 and output. That response does **not** expose the separately stored desired
 policy, its tenant, or the routing pin.

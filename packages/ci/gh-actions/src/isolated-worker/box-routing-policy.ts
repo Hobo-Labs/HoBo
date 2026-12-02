@@ -53,7 +53,7 @@ export const DEFAULT_SELF_UPDATE_INTERVAL_HOURS = 3;
  */
 export const DEFAULT_RUNNER_ROUTING: RunnerRouting = {
 	pin: "auto",
-	queue: { maxWaitSeconds: 120, maxQueued: 4 },
+	queue: { maxWaitSeconds: 120, maxQueued: 32 },
 	labels: {
 		fleet: RUNNER_LABEL,
 		trunk: TRUNK_RUNNER_LABEL,
@@ -63,7 +63,7 @@ export const DEFAULT_RUNNER_ROUTING: RunnerRouting = {
 	},
 	localRunner: false,
 	boxRunner: false,
-	mainWorkspaceParallelCap: 4,
+	mainWorkspaceParallelCap: 8,
 	mainGate: { reuseMergeQueue: true },
 	mergeGroup: { reusePrFabric: true },
 	verdict: {

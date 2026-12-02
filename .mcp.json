@@ -30,6 +30,10 @@
     "higgsfield": {
       "type": "http",
       "url": "https://mcp.higgsfield.ai/mcp"
+    },
+    "hobo-relay": {
+      "type": "http",
+      "url": "https://hobo-ci.vercel.app/mcp"
     }
   }
 }

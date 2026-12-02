@@ -17,13 +17,13 @@ export function createOwnerControlDelegation(options: {
 				request.headers.get("sec-fetch-site") === "same-origin");
 		const eligible =
 			(request.method === "GET" &&
-				(path === "/v1/accounts/self/policy" ||
-					path === "/v1/accounts/self/installations")) ||
+				(path === "/ci/accounts/self/policy" ||
+					path === "/ci/accounts/self/installations")) ||
 			(request.method === "PUT" &&
-				(path === "/v2/accounts/self/policy" ||
-					path === "/v2/accounts/self/providers")) ||
+				(path === "/ci/accounts/self/policy" ||
+					path === "/ci/accounts/self/providers")) ||
 			(request.method === "POST" &&
-				path === "/v1/accounts/self/repositories/isolated-connect");
+				path === "/ci/accounts/self/repositories/isolated-connect");
 		if (
 			!eligible ||
 			request.headers.has("authorization") ||

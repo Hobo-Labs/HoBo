@@ -37,6 +37,7 @@ export type RelayMcpOptions = Readonly<{
 	fleet?: RelayFleet | undefined;
 	/** The relay's public origin: the only `Origin` a browser may send. */
 	publicOrigin: string;
+	oauthResourceMetadataUrl?: string | undefined;
 	sessions: RelayMcpSessions;
 	/**
 	 * A secret every instance of this host shares. The cursors callers hold are
@@ -112,9 +113,10 @@ function deeperThan(value: JsonValue, limit: number): boolean {
 const Batch = z.array(z.unknown());
 const Initialize = z.object({ method: z.literal("initialize") });
 
-/** Whether a request path is the MCP endpoint, at the root or under an engine mount. */
+const RELAY_MCP_PATH = "/mcp";
+
 export function isRelayMcpPath(pathname: string): boolean {
-	return /^(?:\/engines\/[a-z0-9-]{1,40})?\/mcp$/.test(pathname);
+	return pathname === RELAY_MCP_PATH;
 }
 
 function refuse(
@@ -333,6 +335,10 @@ function tracked(
  */
 export function createRelayMcp(options: RelayMcpOptions): RelayMcp {
 	const origin = new URL(options.publicOrigin).origin;
+	const bearerChallenge =
+		options.oauthResourceMetadataUrl === undefined
+			? "Bearer"
+			: `Bearer resource_metadata="${new URL(options.oauthResourceMetadataUrl).href}"`;
 	const maxSessions = bounded(options.maxSessions, 64, "session limit");
 	const maxSessionsPerAccount = bounded(
 		options.maxSessionsPerAccount,
@@ -774,7 +780,7 @@ export function createRelayMcp(options: RelayMcpOptions): RelayMcp {
 			);
 			if (!principal)
 				return refuse(401, "account authentication required", {
-					"WWW-Authenticate": "Bearer",
+					"WWW-Authenticate": bearerChallenge,
 				});
 			if (
 				!principal.scopes.includes("policy:read") &&

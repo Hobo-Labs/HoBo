@@ -64,7 +64,7 @@ function fixture() {
 it("authenticates and issues one-time state before binding a verified installation", async () => {
 	const f = fixture();
 	const issued = await f.handler(
-		new Request("https://ci.test/v1/app-registration/state", {
+		new Request("https://ci.test/ci/app-registration/state", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: '{"purpose":"install"}',
@@ -73,7 +73,7 @@ it("authenticates and issues one-time state before binding a verified installati
 	if (!issued) throw new Error("missing response");
 	expect(issued.status).toBe(200);
 	const state = (await issued.json()).state;
-	const url = `https://ci.test/v1/app-registration/install-callback?state=${state}&installation_id=88&setup_action=install`;
+	const url = `https://ci.test/ci/app-registration/install-callback?state=${state}&installation_id=88&setup_action=install`;
 	expect((await f.handler(new Request(url)))?.status).toBe(200);
 	expect(f.bindings).toEqual(["alice"]);
 	expect((await f.handler(new Request(url)))?.status).toBe(403);
@@ -84,7 +84,7 @@ it("rejects unauthenticated callbacks, duplicate query parameters and oversized 
 	expect(
 		(
 			await f.handler(
-				new Request("https://ci.test/v1/app-registration/install-callback"),
+				new Request("https://ci.test/ci/app-registration/install-callback"),
 			)
 		)?.status,
 	).toBe(401);
@@ -93,7 +93,7 @@ it("rejects unauthenticated callbacks, duplicate query parameters and oversized 
 		(
 			await g.handler(
 				new Request(
-					"https://ci.test/v1/app-registration/install-callback?state=a&state=b&installation_id=88&setup_action=install",
+					"https://ci.test/ci/app-registration/install-callback?state=a&state=b&installation_id=88&setup_action=install",
 				),
 			)
 		)?.status,
@@ -101,7 +101,7 @@ it("rejects unauthenticated callbacks, duplicate query parameters and oversized 
 	expect(
 		(
 			await g.handler(
-				new Request("https://ci.test/v1/app-registration/state", {
+				new Request("https://ci.test/ci/app-registration/state", {
 					method: "POST",
 					headers: { "content-type": "application/json" },
 					body: "a".repeat(4097),

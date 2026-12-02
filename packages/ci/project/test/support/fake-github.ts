@@ -19,8 +19,8 @@ export function pactGithub(RELAY: string, OWNER_ID: number) {
 	const reviewed = createGithubAppManifest({
 		name: "HoBo CI",
 		relayUrl: RELAY,
-		manifestCallbackUrl: `${RELAY}/v1/app-bootstrap/callback`,
-		installationCallbackUrl: `${RELAY}/v1/app-registration/install-callback`,
+		manifestCallbackUrl: `${RELAY}/ci/app-bootstrap/callback`,
+		installationCallbackUrl: `${RELAY}/ci/app-registration/install-callback`,
 	});
 
 	interface FakeGithub {

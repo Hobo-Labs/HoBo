@@ -77,7 +77,7 @@
         "name": "HoBo CI",
         "url": "https://ci.hobo.test",
         "hook_attributes": {
-          "url": "https://ci.hobo.test/github/webhooks",
+          "url": "https://ci.hobo.test/ci/github/webhooks",
           "active": true
         },
         "redirect_url": "https://ci.hobo.test/github/app/manifest/callback",
@@ -97,7 +97,8 @@
           "members": "read"
         },
         "callback_urls": [
-          "https://ci.hobo.test/v1/app-registration/oauth/callback"
+          "https://ci.hobo.test/ci/app-registration/oauth/callback",
+          "https://ci.hobo.test/oauth/callback"
         ]
       },
       "shas": {

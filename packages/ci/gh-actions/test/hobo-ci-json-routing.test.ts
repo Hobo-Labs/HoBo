@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { parseCiProjectConfig } from "../src/project-config.js";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import {
@@ -14,7 +15,11 @@ describe("committed .hobo/ci.json routing", () => {
 	const raw = readFileSync(`${repoRoot}/.hobo/ci.json`, "utf8");
 	const document = CiProjectDocumentSchema.parse(JSON.parse(raw));
 	const selection = parseCiProjectSelection(document);
-	const config = parseCiProjectConfig(raw);
+	const hoboRelay = z
+		.object({ relay: z.object({ origin: z.string() }) })
+		.parse(JSON.parse(readFileSync(`${repoRoot}/.hobo/hobo.json`, "utf8")))
+		.relay.origin;
+	const config = parseCiProjectConfig(raw, undefined, hoboRelay);
 
 	it("loads every committed environment, each relay billing a distinct account", () => {
 		expect(Object.keys(config.environments).sort()).toEqual([
@@ -89,7 +94,36 @@ describe("committed .hobo/ci.json routing", () => {
 				runnerNamePrefix: "hobo-a37-",
 				maxRunners: 8,
 			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
+			},
 		]);
+	});
+
+	it("enables GitHub-hosted and the Hostinger ARC scale set behind its external pool", () => {
+		const providers = config.environments.ci?.policy.providers ?? [];
+		expect(providers.every((entry) => entry.enabled)).toBe(true);
+		expect(
+			providers.find((entry) => entry.id === "github-hosted"),
+		).toMatchObject({ kind: "github", runsOn: "ubuntu-24.04", enabled: true });
+		expect(
+			providers.find((entry) => entry.id === "hostinger-arc"),
+		).toMatchObject({
+			kind: "kubernetes",
+			runsOn: "hobo-arc",
+			enabled: true,
+			capacity: {
+				case: "scaleSet",
+				value: { name: "hobo-arc", maxRunners: 4 },
+			},
+		});
+		expect(
+			document.runnerRouting?.externalPools.find((pool) =>
+				pool.labels.includes("hobo-arc"),
+			)?.maxRunners,
+		).toBe(4);
 	});
 
 	it("routes tag pushes to production on the same relay", () => {

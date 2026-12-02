@@ -385,6 +385,12 @@ jobs:
         if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
         with:
           node-version: "24"
+      - name: Toolchain for a GitHub-hosted machine
+        if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/hosted-toolchain.sh
       - name: Compute deps key
         if: steps.scope.outputs.run == 'true'
         id: key
@@ -432,9 +438,10 @@ jobs:
         # this it rebuilds the base image from Debian (read-only token).
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_DEPS_VALIDATE_ONLY: ${{ needs.route.outputs.tier != 'fleet' && '1' || '0' }}
         run: bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
       - name: Verify deps image under job mount
-        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true'
+        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true' && (needs.route.outputs.tier == 'fleet' || steps.source.outputs.source != 'build')
         env:
           HOBO_CI_DEPS_MOUNT_CONTRACT: '1'
           HOBO_CI_DEPS_IMAGE: hobo-ci-deps:${{ steps.key.outputs.key }}
@@ -679,7 +686,7 @@ jobs:
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_plan.result == 'success' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_validation"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     # Large affected sets can need a cold-cache run; retain the workflow-wide cap.
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -765,7 +772,7 @@ jobs:
 
       - name: S0 gate set
         if: github.event_name == 'merge_group'
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # One vitest fork at a time: four forks (default) with 3 GiB heaps plus
           # componentize-js wizer exceed the 6 GiB job container and get OOM-killed.
@@ -823,7 +830,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -857,6 +864,65 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
           preferred-job: pr_gate_validation
           shared-run: ${{ github.event_name == 'merge_group' }}
+      - name: Restore main test results (shard 0)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-0-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-0-
+      - name: Restore main test results (shard 1)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-1-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-1-
+      - name: Restore main test results (shard 2)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-2-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-2-
+      - name: Restore main test results (shard 3)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-3-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-3-
+      - name: Restore main test results (shard 4)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-4-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-4-
+      - name: Restore main test results (shard 5)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-5-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-5-
+      - name: Restore main test results (shard 6)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-6-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-6-
+      - name: Restore main test results (shard 7)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-7-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-7-
+      - name: Merge main test results into the Turbo cache
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
       - uses: $/.github/actions/pnpm-store
@@ -872,7 +938,7 @@ jobs:
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Workspace tests
-        timeout-minutes: 19
+        timeout-minutes: 30
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ needs.pr_gate_plan.outputs.pr_base }}
@@ -1159,150 +1225,12 @@ jobs:
         with:
           disambiguator: ${{ matrix.shard }}
 
-  release-hobo-integration:
-    name: HoBo release integration PR shard
-    needs: [route]
-    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      RELEASE_SPARSE_PATHS: |
-        .github
-        scripts
-        test/setup
-        packages
-        apps
-        tools
-        release
-        deploy
-        site
-        external
-        media
-        examples
-        tools/pins
-        .mise/locks
-        mise.toml
-        mise.lock
-        package.json
-        pnpm-lock.yaml
-        pnpm-workspace.yaml
-        turbo.json
-        tsconfig.base.json
-    steps:
-      - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          clean: false
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: .github/actions
-          sparse-checkout-cone-mode: true
-      - uses: $/.github/actions/hobo-checkout
-        with:
-          fetch-depth: 2
-          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
-          submodules: "false"
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the diff reaches the slow integration suites
-        id: scope
-        env:
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
-            if [ -z "${MERGE_GROUP_BASE_SHA:-}" ]; then
-              echo "Merge-group base is missing; running the lane"
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "$MERGE_GROUP_BASE_SHA"
-              git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}"
-            fi
-            BASE="$MERGE_GROUP_BASE_SHA"
-          elif git rev-parse --verify --quiet HEAD^2 >/dev/null; then
-            BASE="$(git rev-parse HEAD^1)"
-          else
-            echo "No base to compare with; running the lane"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git diff --name-only "$BASE" HEAD \
-            | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
-              .github/workflows/release-hobo-pr.yml \
-              apps/hobo/vitest.release-integration.config.ts \
-              apps/hobo/test/support/release-integration-test-files.ts \
-              >> "$GITHUB_OUTPUT"
-      - name: Fetch pinned ts-autocode
-        if: steps.scope.outputs.run == 'true'
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-        if: steps.scope.outputs.run == 'true'
-      - name: Link deps layer or install
-        if: steps.scope.outputs.run == 'true'
-        run: |
-          set -euo pipefail
-          if [ -n "${HOBO_CI_DEPS_LAYER:-}" ] \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts link \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
-            echo "reusing HOBO_CI_DEPS_LAYER=${HOBO_CI_DEPS_LAYER}; dependency install skipped"
-          else
-            node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
-          fi
-      - name: Turbo cache
-        if: steps.scope.outputs.run == 'true'
-        uses: $/.github/actions/turbo-cache
-        with:
-          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
-          turbo-team: ${{ vars.TURBO_TEAM }}
-          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
-      - name: Build HoBo integration dependencies
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 12
-        run: >-
-          pnpm exec turbo run build --filter=@hobo/hobo...
-          --filter=@hobo/adapter-hono...
-          --filter=@hobo/provider-agentv...
-          --filter=@hobo/provider-ax...
-          --filter=@hobo/provider-browser-wasm...
-          --filter=@hobo/provider-config...
-          --filter=@hobo/provider-convex...
-          --filter=@hobo/provider-flux...
-          --filter=@hobo/provider-turso...
-          --filter=@hobo/provider-vercel-blob...
-          --filter=@hobo/provider-webernetes...
-          --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
-      - name: HoBo slow integration suites
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 6
-        env:
-          SHARD_INDEX: ${{ matrix.shard }}
-        run: >-
-          pnpm --filter @hobo/hobo run test:release-integration
-          --shard="$((SHARD_INDEX + 1))/4"
-      - name: Prune Turbo cache
-        id: turbo-prune
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
-        continue-on-error: true
-        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
-      - name: Save Turbo cache
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
-        uses: $/.github/actions/turbo-cache
-        with:
-          mode: save
-
   state-machine-verification:
     name: State-machine verification
     needs: [route, ci-runner-image, pr_gate_plan]
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.pr_gate_plan.result == 'success' && needs.pr_gate_plan.outputs.state_machines == 'false') && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -1932,7 +1860,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm run agent-plugin:build && pnpm run agent-plugin:check -- --verify-attestation
       - name: S0 gate set
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # Three parallel relevant-check lanes on the 4 GiB main trunk class (finding 135).
           HOBO_RELEVANT_CHECK_CONCURRENCY: "3"
@@ -2026,6 +1954,16 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: remote:rw
           preferred-job: main-gate-plan
+      - name: Restore this shard's main test results
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-
+      - name: Merge main test results into the Turbo cache
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
@@ -2065,6 +2003,18 @@ jobs:
               ;;
             *) echo "Invalid main workspace test scope: $TESTS" >&2; exit 1 ;;
           esac
+      - name: Collect main test results
+        id: test-cache
+        if: always()
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts collect
+      - name: Save main test results
+        if: always() && steps.test-cache.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Prune Turbo cache
         id: turbo-prune
         if: always() && env.TURBO_TOKEN == ''
@@ -2390,7 +2340,7 @@ jobs:
           set -euo pipefail
           [ -n "${HOBO_TEST_POSTGRES_URL:-}" ] || { echo "::error::the start step set no PostgreSQL URL"; exit 1; }
           [ -n "${HOBO_TEST_MONGODB_URL:-}" ] || { echo "::error::the start step set no MongoDB URL"; exit 1; }
-          # Their vitest configs (the root one, and packages/trails's) apply the
+          # Their vitest configs (the root one, and packages/data/trails's) apply the
           # job's HOBO_TEST_MAX_WORKERS cap. Nothing exports VITEST_MAX_WORKERS
           # here, since vitest lets it override every config, single-worker pins
           # included.

@@ -107,8 +107,14 @@ describe("provider composition packages", () => {
 describe("detectWorkspaceCycles", () => {
 	it("rejects cli/runtime circular dependencies", () => {
 		const result = detectWorkspaceCycles([
-			parseWorkspaceEdge({ from: "packages/surfaces/cli", to: "packages/runtime/core" }),
-			parseWorkspaceEdge({ from: "packages/runtime/core", to: "packages/surfaces/cli" }),
+			parseWorkspaceEdge({
+				from: "packages/surfaces/cli",
+				to: "packages/runtime/core",
+			}),
+			parseWorkspaceEdge({
+				from: "packages/runtime/core",
+				to: "packages/surfaces/cli",
+			}),
 		]);
 
 		expect(result.errors).toEqual([
@@ -303,10 +309,7 @@ describe("banked edges retired into the contract-kind exemption", () => {
 		["packages/providers/netlify", "packages/capability/profiles"],
 		["packages/providers/netlify", "packages/cloud/claims"],
 		["packages/providers/prisma-postgres", "packages/capability/bindings"],
-		[
-			"packages/providers/prisma-postgres",
-			"packages/capability/profiles",
-		],
+		["packages/providers/prisma-postgres", "packages/capability/profiles"],
 		["packages/providers/ttl-sh", "packages/capability/profiles"],
 		["packages/providers/ttl-sh", "packages/cloud/claims"],
 		["packages/providers/upstash", "packages/capability/bindings"],
@@ -386,32 +389,17 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 	});
 
 	it.each([
-		[
-			"packages/secrets/opensesame",
-			"packages/secrets/openbao",
-		],
+		["packages/secrets/opensesame", "packages/secrets/openbao"],
 		["packages/secrets/opensesame", "packages/runtime/local"],
 		["packages/secrets/opensesame", "apps/hobo"],
-		[
-			"packages/secrets/opensesame",
-			"packages/providers/vercel",
-		],
+		["packages/secrets/opensesame", "packages/providers/vercel"],
 		["packages/secrets/infisical", "packages/ci/vercel"],
 		["packages/secrets/infisical", "apps/hobo"],
-		[
-			"packages/secrets/infisical",
-			"packages/secrets/openbao",
-		],
+		["packages/secrets/infisical", "packages/secrets/openbao"],
 		["packages/secrets/1password", "apps/hobo"],
-		[
-			"packages/secrets/1password",
-			"packages/secrets/infisical",
-		],
+		["packages/secrets/1password", "packages/secrets/infisical"],
 		["packages/secrets/bitwarden", "packages/ci/vercel"],
-		[
-			"packages/secrets/bitwarden",
-			"packages/secrets/1password",
-		],
+		["packages/secrets/bitwarden", "packages/secrets/1password"],
 	])("%s -> %s is still refused", (from, to) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
@@ -555,7 +543,10 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 	it("an engine imports the contract and core, and the contract imports only core", () => {
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/data/core", to: "packages/foundation/core" }),
+				parseWorkspaceEdge({
+					from: "packages/data/core",
+					to: "packages/foundation/core",
+				}),
 				parseWorkspaceEdge({
 					from: "packages/data/sqlite",
 					to: "packages/data/core",
@@ -572,7 +563,10 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		).toEqual([]);
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/data/core", to: "packages/data/cqrs" }),
+				parseWorkspaceEdge({
+					from: "packages/data/core",
+					to: "packages/data/cqrs",
+				}),
 			]).errors,
 		).toEqual([
 			"dependency points outward: packages/data/core -> packages/data/cqrs",
@@ -662,7 +656,9 @@ describe("orchestrators import no database driver and no engine-specific storage
 		"packages/storage/sqlite",
 	] as const;
 
-	it.each(FORBIDDEN)("packages/data/trails -> %s is refused at runtime", (to) => {
+	it.each(
+		FORBIDDEN,
+	)("packages/data/trails -> %s is refused at runtime", (to) => {
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({ from: "packages/data/trails", to }),
@@ -686,7 +682,11 @@ describe("orchestrators import no database driver and no engine-specific storage
 		expect(
 			validateBoundaryImports(
 				mergeWorkspaceEdges([
-					parseWorkspaceEdge({ from: "packages/data/trails", to: "pg", dev: true }),
+					parseWorkspaceEdge({
+						from: "packages/data/trails",
+						to: "pg",
+						dev: true,
+					}),
 					parseWorkspaceEdge({ from: "packages/data/trails", to: "pg" }),
 				]),
 			).errors,
@@ -725,7 +725,10 @@ describe("orchestrators import no database driver and no engine-specific storage
 					from: "packages/providers/neon",
 					to: "pg",
 				}),
-				parseWorkspaceEdge({ from: "packages/foundation/core", to: "node:sqlite" }),
+				parseWorkspaceEdge({
+					from: "packages/foundation/core",
+					to: "node:sqlite",
+				}),
 			]).errors,
 		).toEqual([]);
 	});
@@ -922,9 +925,18 @@ describe("every refusal is a record under the rule that raised it", () => {
 
 	it("a cycle is recorded as the edge that closes it, never with an empty path", () => {
 		const result = detectWorkspaceCycles([
-			parseWorkspaceEdge({ from: "packages/surfaces/cli", to: "packages/runtime/core" }),
-			parseWorkspaceEdge({ from: "packages/runtime/core", to: "packages/surfaces/mcp" }),
-			parseWorkspaceEdge({ from: "packages/surfaces/mcp", to: "packages/surfaces/cli" }),
+			parseWorkspaceEdge({
+				from: "packages/surfaces/cli",
+				to: "packages/runtime/core",
+			}),
+			parseWorkspaceEdge({
+				from: "packages/runtime/core",
+				to: "packages/surfaces/mcp",
+			}),
+			parseWorkspaceEdge({
+				from: "packages/surfaces/mcp",
+				to: "packages/surfaces/cli",
+			}),
 		]);
 
 		expect(result.errors).toEqual([
@@ -946,10 +958,7 @@ describe("every refusal is a record under the rule that raised it", () => {
 			unclassified,
 			...[
 				["packages/foundation/core", "packages/surfaces/cli"],
-				[
-					"packages/providers/aws",
-					"packages/providers/azure",
-				],
+				["packages/providers/aws", "packages/providers/azure"],
 				["packages/data/trails", "packages/data/mongodb"],
 				["packages/data/trails", "mongodb"],
 				["packages/data/mongodb", "packages/data/postgres"],

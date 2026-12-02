@@ -46,7 +46,8 @@ with idle capacity:
    (`runnerRouting.externalPools` and every `integrations` entry), the one with
    the most idle runners first, then the one with the most prepaid minutes left.
    An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
-   runner per queued job, up to `maxRunners`) is always capped by its open
+   runner per queued job, up to `maxRunners`; the Hostinger ARC scale set
+   `hobo-arc` scales the same way up to its `maxRunners` of 4) is always capped by its open
    slots: `maxRunners` minus the jobs waiting for its label and the jobs
    running on it, read from the Actions jobs API the route token can read. A
    job whose status is not `completed` counts as running. A recent pickup does
@@ -56,21 +57,48 @@ with idle capacity:
    the pool. While GitHub-hosted is saturated, an open slot counts as capacity
    without an idle registered runner or a recent pickup. The runner list needs
    `administration: read`, which the route job's token lacks, so on-demand
-   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with a job
-   waiting past `runnerRouting.queue.maxWaitSeconds`, a slow pickup in the last
-   hour, an unreadable job queue, or every slot held gets no batch. A job on the
-   pool's label that waited at least `maxWaitSeconds` and was then cancelled
-   without any runner taking it counts the same way for an hour, so cancelling
-   jobs a pool never started does not hand the next batch back to it. Verified
-   idle runners rank above on-demand slots.
+   slots are what keep a saturated batch off `ubuntu-24.04`. A pool with an
+   unreadable job queue or every slot held gets no batch.
+
+   Every external candidate also carries a health score from the last hour of
+   CI telemetry on its label (`poolHealth`): pickups within
+   `runnerRouting.queue.maxWaitSeconds` count as timely, later pickups as slow,
+   and jobs cancelled after waiting that long without a runner as abandoned.
+   The score sets the pool's share of traffic, and each run is admitted or not
+   by a deterministic sample of its run id (`trafficSample`):
+
+   | State | When | Share |
+   | --- | --- | --- |
+   | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, or no pickup was timely | 0 |
+   | `degraded` | timely pickups are under 90% of outcomes | the timely fraction |
+   | `unproven` | no outcome in the hour and no idle runner on the runner page | 25% |
+   | `healthy` | 90% or more timely, or an idle runner on the runner page | 100% |
+
+   Ranking weighs free slots by the share, so work spreads toward the
+   healthiest capacity. A non-healthy pool prints a `hobo-ci-pool-health`
+   notice with its counts and whether this run was admitted. The fleet probe's
+   own runs are read from the probe workflow's run list, newest and still
+   queued, so a probe job stuck on a down label stays in view after it falls
+   off the newest hundred runs. Every external pool has a probe job
+   (`<label> picks a job up`); `scripts/test/routing-replay.test.ts` fails
+   when one does not. `scripts/ci/routing-replay.mts` measures these rules
+   against recorded Actions history (see `scripts/ci/README.md`).
+   Verified idle runners rank above on-demand slots.
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
 
+The queue view reads the three newest `fleet-probe.yml` runs that probed
+something. A probe run whose jobs were all skipped (the `workflow_run` and
+`pull_request_target` triggers) carries no pickup evidence and is passed over.
+Without this, two skipped runs could hide a cancelled probe that waited 18
+minutes for `hobo-arc`, and an on-demand pool that started no job looked like
+four open slots.
+
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
 takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules. The on-demand Agent37 pool
-qualifies there with a recent pickup and an open slot under the same cap. This
+most idle runners, under the same prepaid rules and health shares. Each on-demand pool (Agent37,
+Hostinger ARC) qualifies there with a recent pickup and an open slot under the same cap. This
 rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
 the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
 paid-minute budget. Its route notice keeps refusedBy `queue` and names the
@@ -82,6 +110,12 @@ The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 | Provider | Paid by | Eligible when |
 |---|---|---|
 | `agent37` | prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
+| `arc` | prepaid Hostinger VPS (`prepaid-host`) | its pool has an open slot; no balance reader is asked, since nothing is billed per minute |
+
+An `externalPools` entry whose first label is the `runsOn` of a kubernetes
+scale-set provider in any environment's policy routes as `arc`
+(`externalPoolProvider`); every other pool routes as `agent37`, and only
+Agent37 pools are offered to the PR batch's `observeAgent37Pool` observer.
 | `jog` | prepaid credits | as above, on private repositories only |
 | `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
 

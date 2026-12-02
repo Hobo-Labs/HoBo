@@ -114,7 +114,7 @@ it("does not admit strict starts while the service is unready", async () => {
 		webhookSecret: SECRET,
 	});
 	const request = () =>
-		new Request("https://ci.example/v2/fleet/start-fence", { method: "POST" });
+		new Request("https://ci.example/ci/fleet/start-fence", { method: "POST" });
 	expect((await handle(request())).status).toBe(503);
 	expect(startFence).not.toHaveBeenCalled();
 	ready = true;
@@ -152,16 +152,16 @@ it("gates startup and permissions, and caches readiness probes", async () => {
 	});
 	expect((await fetch(`${h.base()}/healthz`)).status).toBe(200);
 	// An authentic delivery is refused, for GitHub to redeliver, until the probe passes.
-	expect((await fetch(`${h.base()}/github/webhooks`, delivery())).status).toBe(
-		503,
-	);
+	expect(
+		(await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status,
+	).toBe(503);
 	expect(admitted).toBe(0);
 	gate.resolve();
 	await expect.poll(() => h.service.ready()).toBe(true);
 	expect((await fetch(`${h.base()}/readyz`)).status).toBe(200);
-	expect((await fetch(`${h.base()}/github/webhooks`, delivery())).status).toBe(
-		202,
-	);
+	expect(
+		(await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status,
+	).toBe(202);
 	expect(admitted).toBe(1);
 	await new Promise((resolve) => setTimeout(resolve, 50));
 	expect(probes).toBe(1);
@@ -311,7 +311,7 @@ it("keeps control-plane setup available while provider readiness fails", async (
 		{ readinessProbe: async () => false },
 		{
 			control: async (request) =>
-				new URL(request.url).pathname === "/v1/accounts/self/configuration"
+				new URL(request.url).pathname === "/ci/accounts/self/configuration"
 					? new Response(null, { status: 204 })
 					: undefined,
 			claim: async () => {
@@ -323,13 +323,13 @@ it("keeps control-plane setup available while provider readiness fails", async (
 	await h.service.start();
 	expect(
 		(
-			await fetch(`${h.base()}/v1/accounts/self/configuration`, {
+			await fetch(`${h.base()}/ci/accounts/self/configuration`, {
 				method: "PUT",
 			})
 		).status,
 	).toBe(204);
 	const claim = await fetch(
-		`${h.base()}/v1/leases/00000000-0000-0000-0000-000000000000/jit`,
+		`${h.base()}/ci/leases/00000000-0000-0000-0000-000000000000/jit`,
 		{ method: "POST", headers: { authorization: "Bearer identity-token" } },
 	);
 	expect(claim.status).toBe(403);
@@ -378,7 +378,7 @@ it("drains an accepted webhook through durable commit before closing the store",
 	);
 	await h.service.start();
 	await expect.poll(() => h.service.ready()).toBe(true);
-	const response = fetch(`${h.base()}/github/webhooks`, delivery());
+	const response = fetch(`${h.base()}/ci/github/webhooks`, delivery());
 	await entered.promise;
 	const stopping = h.service.stop();
 	expect(h.service.ready()).toBe(false);
@@ -414,7 +414,7 @@ it("bounds shutdown after a disconnected webhook without closing its live store"
 	await h.service.start();
 	await expect.poll(() => h.service.ready()).toBe(true);
 	const { headers, body } = delivery();
-	const client = request(`${h.base()}/github/webhooks`, {
+	const client = request(`${h.base()}/ci/github/webhooks`, {
 		method: "POST",
 		headers,
 	});

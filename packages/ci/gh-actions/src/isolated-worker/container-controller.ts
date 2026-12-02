@@ -503,7 +503,7 @@ export function createIsolatedContainerController(options: {
 		return lease.memoryMb >= 512 ? lease.memoryMb : workerMemoryMb;
 	};
 	const slots = options.slots ?? 1;
-	if (!Number.isInteger(slots) || slots < 1 || slots > 8)
+	if (!Number.isInteger(slots) || slots < 1 || slots > 64)
 		throw new Error("invalid worker slots");
 	if (
 		(options.workRoot === undefined) !== (options.workFs === undefined) ||

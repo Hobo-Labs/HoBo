@@ -63,8 +63,8 @@ async function verifyGithubApp(
 	const expected = createGithubAppManifest({
 		name: "HoBo CI",
 		relayUrl: origin.origin,
-		manifestCallbackUrl: `${origin.origin}/v1/app-bootstrap/callback`,
-		installationCallbackUrl: `${origin.origin}/v1/app-registration/install-callback`,
+		manifestCallbackUrl: `${origin.origin}/ci/app-bootstrap/callback`,
+		installationCallbackUrl: `${origin.origin}/ci/app-registration/install-callback`,
 	});
 	const expectedPermissions = Object.entries(
 		expected.defaultPermissions,
@@ -125,7 +125,7 @@ async function verifyGithubApp(
 	if (converted && live.slug !== converted.slug)
 		throw new Error("GitHub App identity changed during verification");
 	const hook = Hook.parse(await request("/app/hook/config"));
-	if (hook.url !== `${origin.origin}/github/webhooks`)
+	if (hook.url !== `${origin.origin}/ci/github/webhooks`)
 		throw new Error(
 			"GitHub App webhook URL does not match reviewed configuration",
 		);

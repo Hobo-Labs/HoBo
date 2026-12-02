@@ -36,14 +36,17 @@ import {
 	createQueuedJobRepair,
 	createRelayHandler,
 	createRelayMcp,
+	createRelayMcpOauth,
 	createRelayOwnerLogin,
 	createStatelessAppOnboarding,
 	createWebhookRepair,
 	type GithubAppTransport,
 	HostedRelay,
 	type IdentityVerifier,
+	isRelayMcpOauthPath,
 	RELAY_OWNER_LOGIN_PREFIX,
 	type RelayOwnerAccount,
+	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
 } from "@hobo/ci-gh-actions";
 import {
@@ -451,6 +454,15 @@ export async function composeStatelessRelay(
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
 	});
+	const mcpOauth = createRelayMcpOauth({
+		publicOrigin: origin,
+		clientId: initial.HOBO_CI_GITHUB_APP_CLIENT_ID,
+		clientSecret: initial.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+		sealingKey: Buffer.from(initial.HOBO_CI_SESSION_KEY, "base64url"),
+		ownerLogin,
+		fetch: options.fetch ?? fetch,
+		now: nowMs,
+	});
 	const authenticate: ControlAuthenticator = async (header) =>
 		(await ownerLogin.authenticate(header)) ??
 		(await onboarding.authenticate(header));
@@ -573,6 +585,7 @@ export async function composeStatelessRelay(
 		authenticate,
 		ready: async () => (await readiness()).ready,
 		publicOrigin: origin,
+		oauthResourceMetadataUrl: relayMcpOauthResourceMetadataUrl(origin),
 		sessions: "none",
 		cursorSecret: webhookSecret,
 		waitMaxMs: mcpWaitCeilingMs(RELAY_FUNCTION_MAX_DURATION_SECONDS),
@@ -787,21 +800,26 @@ export async function composeStatelessRelay(
 					headers: { "Cache-Control": "no-store" },
 				});
 			}
-			if (pathname === "/internal/queue-wakeup") return queueWakeup(request);
-			if (pathname === "/internal/sandbox/quota")
+			if (pathname === "/ci/internal/queue-wakeup") return queueWakeup(request);
+			if (pathname === "/ci/internal/sandbox/quota")
 				return sandboxQuota
 					? sandboxQuota(request)
 					: new Response(null, { status: 503 });
 			const deniedEgress = denyDirectSandboxEgress(request);
 			if (deniedEgress) return deniedEgress;
-			if (pathname === "/internal/tick") return scheduledRepair(request);
+			if (pathname === "/ci/internal/tick") return scheduledRepair(request);
+			if (isRelayMcpOauthPath(pathname))
+				return (
+					(await mcpOauth.handle(request)) ??
+					Response.json({ error: "not found" }, { status: 404 })
+				);
 			if (pathname.startsWith(RELAY_OWNER_LOGIN_PREFIX))
 				return (
 					(await ownerLogin.handle(request)) ??
 					Response.json({ error: "not found" }, { status: 404 })
 				);
 			// The owner's invitation; the relay's handler routes no such path.
-			if (pathname.startsWith("/v1/app-bootstrap/"))
+			if (pathname.startsWith("/ci/app-bootstrap/"))
 				try {
 					return (
 						(await onboarding.handle(request)) ??

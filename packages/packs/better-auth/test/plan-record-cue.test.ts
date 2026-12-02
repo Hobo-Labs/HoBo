@@ -164,7 +164,10 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 						packFile,
 					],
 					[
-						join(repoRoot, "packages/identity/auth-adapter-contract/data-models"),
+						join(
+							repoRoot,
+							"packages/identity/auth-adapter-contract/data-models",
+						),
 						"auth_adapter_contract.cue",
 						"#BetterAuthConfigRecord",
 						contractFile,
@@ -264,7 +267,10 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 						packFile,
 					],
 					[
-						join(repoRoot, "packages/identity/auth-adapter-contract/data-models"),
+						join(
+							repoRoot,
+							"packages/identity/auth-adapter-contract/data-models",
+						),
 						"auth_adapter_contract.cue",
 						"#BetterAuthConfigRecord",
 						contractFile,

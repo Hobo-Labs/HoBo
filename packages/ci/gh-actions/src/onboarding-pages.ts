@@ -13,12 +13,18 @@ button { padding: .7rem 1rem; border: 2px solid #101010; box-shadow: 3px 3px 0 #
 #status { min-height: 1.5em; }
 @media (max-width: 480px) { main { padding: 1.25rem; margin: 1rem auto; } }
 `;
-function page(title: string, body: string, script: string): Response {
+function page(
+	title: string,
+	body: string,
+	script: string,
+	status = 200,
+): Response {
 	const digest = createHash("sha256").update(script).digest("base64");
 	const styleDigest = createHash("sha256").update(style).digest("base64");
 	return new Response(
 		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${style}</style></head><body>${body}<script>${script}</script></body></html>`,
 		{
+			status,
 			headers: {
 				"content-type": "text/html; charset=utf-8",
 				"cache-control": "no-store",
@@ -37,7 +43,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   status.textContent = 'Preparing GitHub App registration…';
   try {
-    const response = await fetch('/v1/app-bootstrap/start', {
+    const response = await fetch('/ci/app-bootstrap/start', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenField.value },
       body: JSON.stringify({ name: form.elements.appName.value })
     });
@@ -64,7 +70,7 @@ connect.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Connecting to GitHub…';
   try {
     const authHeaders = tokenField ? { authorization: 'Bearer ' + tokenField.value } : {};
-    const response = await fetch('/v1/app-registration/oauth/start', { method: 'POST', headers: authHeaders });
+    const response = await fetch('/ci/app-registration/oauth/start', { method: 'POST', headers: authHeaders });
     if (tokenField) tokenField.value = '';
     if (!response.ok) throw new Error(tokenField ? 'Unable to start GitHub authorization. Check the account token.' : 'Unable to start GitHub authorization. Check your account access.');
     const result = await response.json(); const target = new URL(result.authorizeUrl);
@@ -75,7 +81,7 @@ connect.addEventListener('submit', async (event) => {
 install.addEventListener('click', async () => {
   status.textContent = 'Preparing GitHub installation…';
   try {
-    const response = await fetch('/v1/app-registration/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose: 'install' }) });
+    const response = await fetch('/ci/app-registration/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose: 'install' }) });
     if (!response.ok) throw new Error('Connect your GitHub account first.');
     const result = await response.json(); const target = new URL(result.installationUrl);
     if (target.origin !== 'https://github.com' || !/^\\/apps\\/[A-Za-z0-9-]+\\/installations\\/new$/.test(target.pathname)) throw new Error('Unexpected GitHub installation address.');
@@ -89,7 +95,7 @@ if (phase === 'installed') status.textContent = 'Review your connected installat
 export function appBootstrapPage(): Response {
 	return page(
 		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/v1/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
 		bootstrapScript,
 	);
 }
@@ -101,7 +107,7 @@ const invitation = location.hash.slice(1);
 form.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Preparing GitHub App registration…';
   try {
-    const response = await fetch('/v1/app-bootstrap/start', {
+    const response = await fetch('/ci/app-bootstrap/start', {
       method: 'POST', headers: { 'content-type': 'application/json', ...(invitation ? { 'authorization': 'Bearer ' + invitation } : {}) },
       body: JSON.stringify({ name: form.elements.appName.value })
     });
@@ -121,7 +127,7 @@ form.addEventListener('submit', async (event) => {
 export function appOwnerBootstrapPage(): Response {
 	return page(
 		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/v1/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
 		ownerBootstrapScript,
 	);
 }
@@ -132,7 +138,7 @@ const status = document.getElementById('status');
 form.addEventListener('submit', async (event) => {
   event.preventDefault(); status.textContent = 'Connecting to GitHub…';
   try {
-    const response = await fetch('/v1/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const response = await fetch('/ci/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!response.ok) throw new Error('Unable to reconnect to GitHub.');
     const result = await response.json(); const target = new URL(result.authorizeUrl);
     if (target.origin !== 'https://github.com' || target.pathname !== '/login/oauth/authorize') throw new Error('Unexpected GitHub authorization address.');
@@ -143,14 +149,14 @@ form.addEventListener('submit', async (event) => {
 export function appOwnerReauthPage(): Response {
 	return page(
 		"Reconnect GitHub to HoBo CI",
-		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/v1/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
+		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/ci/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
 		ownerReauthScript,
 	);
 }
 export function appInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",
-		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/v1/app-registration/oauth/start"><label>HoBo account token <input id="account-token" type="password" required autocomplete="off"></label><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
+		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/ci/app-registration/oauth/start"><label>HoBo account token <input id="account-token" type="password" required autocomplete="off"></label><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
 		accountScript,
 	);
 }
@@ -159,7 +165,42 @@ export function appInstallationPage(): Response {
 export function appOwnerInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",
-		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/v1/app-registration/oauth/start"><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
+		`<main><h1>Connect GitHub to HoBo CI</h1><p>Connect your GitHub account, then install the App.</p><form id="connect" method="post" action="/ci/app-registration/oauth/start"><button type="submit">Connect GitHub</button></form><p><button type="button" id="install">Install GitHub App</button></p><p id="status" role="status"></p></main>`,
 		accountScript,
+	);
+}
+
+const HTML_ESCAPES = new Map([
+	["&", "&amp;"],
+	["<", "&lt;"],
+	[">", "&gt;"],
+	['"', "&quot;"],
+	["'", "&#39;"],
+]);
+function escapeHtml(value: string): string {
+	return value.replace(
+		/[&<>"']/g,
+		(character) => HTML_ESCAPES.get(character) ?? "",
+	);
+}
+
+export function mcpAuthorizationConsentPage(options: {
+	readonly clientName: string;
+	readonly redirectTarget: string;
+	readonly consent: string;
+}): Response {
+	return page(
+		"Connect an MCP client to HoBo CI",
+		`<main><h1>Connect an MCP client</h1><p><strong>${escapeHtml(options.clientName)}</strong> asks to act as this HoBo CI relay's owner. After you sign in with GitHub, it receives access at <code>${escapeHtml(options.redirectTarget)}</code>.</p><p>Continue only if you started this connection yourself.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${escapeHtml(options.consent)}"><button type="submit" name="decision" value="allow">Sign in with GitHub</button> <button type="submit" name="decision" value="deny">Cancel</button></form></main>`,
+		"",
+	);
+}
+
+export function mcpAuthorizationRefusalPage(reason: string): Response {
+	return page(
+		"HoBo CI sign-in refused",
+		`<main><h1>Sign-in refused</h1><p>${escapeHtml(reason)}</p><p>Start the connection again from your MCP client.</p></main>`,
+		"",
+		400,
 	);
 }

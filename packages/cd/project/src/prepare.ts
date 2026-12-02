@@ -20,6 +20,7 @@ import {
 	type Env,
 	ensureBitwardenSignIn,
 	familySettings,
+	hydrateOwnerSignInCache,
 	InvalidSecretStoreError,
 	ignoredSecretEnvNotice,
 	KEPT_STORE_SIGN_INS,
@@ -30,8 +31,10 @@ import {
 	OwnerStoreOperationUncertainError,
 	openInBrowser,
 	ownerLocator,
+	ownerSignInCacheEnabled,
 	ownerStore,
 	ownerStoreSessionEnvironment,
+	persistOwnerSignInCache,
 	runPage,
 	StoreOperationUncertainError,
 	scopeRunVault,
@@ -290,12 +293,18 @@ export async function prepareVercelConnection(
 	input: PrepareInput,
 	deps: PrepareVercelDeps = {},
 ): Promise<PrepareOutcome> {
+	const projectDir = deps.cwd ?? input.cwd ?? input.projectDir;
 	const vault = scopeRunVault(deps.vault ?? createTrustedVault());
+	if (ownerSignInCacheEnabled(deps)) {
+		hydrateOwnerSignInCache("cd", projectDir, vault);
+		if (deps.ownerChannel?.vault !== undefined)
+			hydrateOwnerSignInCache("cd", projectDir, deps.ownerChannel.vault);
+	}
 	let handedOff = false;
 	try {
 		const outcome = await prepareVercelWithVault(input, {
 			...deps,
-			cwd: deps.cwd ?? input.cwd,
+			cwd: projectDir,
 			fetch: deps.fetch ?? lazyEgressFetch(deps.env ?? process.env),
 			vault,
 		});
@@ -319,17 +328,19 @@ export async function prepareVercelConnection(
 			["Run hobo cd up again for the selected store."],
 		);
 	} finally {
-		// What signs this run in to the store stays for the next run, in the
-		// owner channel's memory only.
 		let current = true;
 		try {
 			ownerLocator(deps).assertCurrent?.();
 		} catch {
 			current = false;
 		}
-		for (const name of current ? KEPT_STORE_SIGN_INS : []) {
-			const value = vault.reveal(name);
-			if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
+		if (current) {
+			for (const name of KEPT_STORE_SIGN_INS) {
+				const value = vault.reveal(name);
+				if (value !== undefined) deps.ownerChannel?.vault?.put(name, value);
+			}
+			if (ownerSignInCacheEnabled(deps))
+				persistOwnerSignInCache("cd", projectDir, vault);
 		}
 		// The lifecycle owns the vault only after a successful handoff.
 		if (!handedOff) vault.clear();

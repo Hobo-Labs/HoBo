@@ -96,7 +96,7 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 			github,
 			dashboard: async (request) => {
 				const { pathname } = new URL(request.url);
-				if (pathname !== "/dashboard") return undefined;
+				if (pathname !== "/ci/dashboard") return undefined;
 				pages.push(pathname);
 				return new Response("<!doctype html><title>HoBo CI</title>", {
 					headers: { "content-type": "text/html; charset=utf-8" },
@@ -142,7 +142,7 @@ function completedRun() {
 
 async function deliver(origin: string): Promise<number> {
 	const { body, signature } = completedRun();
-	const response = await fetch(`${origin}/github/webhooks`, {
+	const response = await fetch(`${origin}/ci/github/webhooks`, {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
@@ -183,24 +183,24 @@ describe("the relay entry's wiring", () => {
 			expect(await deliver(origin)).toBeLessThan(300);
 			await vi.waitFor(() => expect(storedRuns(wiringDb)).toBe(1));
 
-			const page = await fetch(`${origin}/dashboard`);
+			const page = await fetch(`${origin}/ci/dashboard`);
 			expect(page.status).toBe(200);
 			expect(await page.text()).toContain("HoBo CI");
-			expect(pages).toEqual(["/dashboard"]);
-			const posted = await fetch(`${origin}/dashboard`, { method: "POST" });
+			expect(pages).toEqual(["/ci/dashboard"]);
+			const posted = await fetch(`${origin}/ci/dashboard`, { method: "POST" });
 			expect(posted.status).toBe(404);
 			expect(await running.wiring?.afterPoll([])).toBeUndefined();
 
 			const runs = await fetch(
-				`${origin}/v1/accounts/self/runs?repository=org/repo`,
+				`${origin}/ci/accounts/self/runs?repository=org/repo`,
 				{ headers: { authorization: `Bearer ${TOKEN}` } },
 			);
 			expect(runs.status).toBe(200);
 			expect(await runs.json()).toMatchObject({ runs: [{ id: 11 }] });
-			const anonymous = await fetch(`${origin}/v1/accounts/self/runs`);
+			const anonymous = await fetch(`${origin}/ci/accounts/self/runs`);
 			expect(anonymous.status).toBe(401);
 			await anonymous.body?.cancel();
-			const policy = await fetch(`${origin}/v1/accounts/self/policy`, {
+			const policy = await fetch(`${origin}/ci/accounts/self/policy`, {
 				headers: { authorization: `Bearer ${TOKEN}` },
 			});
 			expect(policy.status).toBe(200);
@@ -215,11 +215,11 @@ describe("the relay entry's wiring", () => {
 		try {
 			expect(running.wiring).toBeUndefined();
 			expect(await deliver(origin)).toBeLessThan(300);
-			const page = await fetch(`${origin}/dashboard`);
+			const page = await fetch(`${origin}/ci/dashboard`);
 			expect(page.status).toBe(404);
 			await page.body?.cancel();
 			expect(pages).toEqual([]);
-			const runs = await fetch(`${origin}/v1/accounts/self/runs`, {
+			const runs = await fetch(`${origin}/ci/accounts/self/runs`, {
 				headers: { authorization: `Bearer ${TOKEN}` },
 			});
 			expect(runs.status).toBe(404);

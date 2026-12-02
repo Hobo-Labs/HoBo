@@ -10,7 +10,7 @@
       "description": "read account policy before applying a tenant budget crossing",
       "request": {
         "method": "GET",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer station-ci-budget-token-with-at-least-32-characters"
         }
@@ -82,7 +82,7 @@
       "description": "compare-and-swap eligibility and durable threshold ordering without changing usage snapshots",
       "request": {
         "method": "PUT",
-        "path": "/v1/accounts/self/policy",
+        "path": "/ci/accounts/self/account",
         "headers": {
           "Authorization": "Bearer station-ci-budget-token-with-at-least-32-characters",
           "Content-Type": "application/json",

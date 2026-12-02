@@ -63,7 +63,7 @@ const setupRequest = {
 	allowedRefs: ["refs/heads/main"],
 	trustedRepositoryAcknowledged: true,
 };
-const root = "/v1/accounts/self";
+const root = "/ci/accounts/self";
 
 describe("authenticated account control plane over actual HTTP", () => {
 	it("authenticates SHA256 bindings at every credential position and freezes server-owned scope bindings", async () => {
@@ -148,7 +148,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			expect(result.account?.budgetMicros).toBe(budget);
 			expect(result.connections).toEqual([]);
 		}
-		const denied = await fetch(`${h.base}${root}/policy`, {
+		const denied = await fetch(`${h.base}${root}/account`, {
 			method: "PUT",
 			headers: headers(READ_TOKEN, 1),
 			body: JSON.stringify(account()),
@@ -176,7 +176,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			{ body: "{", revision: 1, status: 400 },
 		];
 		for (const test of cases) {
-			const response = await fetch(`${h.base}${root}/policy`, {
+			const response = await fetch(`${h.base}${root}/account`, {
 				method: "PUT",
 				headers: headers(TOKEN, test.revision),
 				body: test.body,
@@ -188,7 +188,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 	});
 	it("returns a bounded 413 response for oversized authenticated policy input without committing it", async () => {
 		const h = await setup();
-		const response = await fetch(`${h.base}${root}/policy`, {
+		const response = await fetch(`${h.base}${root}/account`, {
 			method: "PUT",
 			headers: headers(TOKEN, 1),
 			body: " ".repeat(1024 * 1024 + 1),
@@ -206,7 +206,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 		];
 		const results = await Promise.all(
 			attempted.map((entry, index) =>
-				fetch(`${h.base}${root}/policy`, {
+				fetch(`${h.base}${root}/account`, {
 					method: "PUT",
 					headers: headers(index === 0 ? TOKEN : OTHER_TOKEN, 1),
 					body: JSON.stringify(entry),
@@ -217,7 +217,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			200, 409,
 		]);
 		const loser = results.findIndex((response) => response.status === 409);
-		const retry = await fetch(`${h.base}${root}/policy`, {
+		const retry = await fetch(`${h.base}${root}/account`, {
 			method: "PUT",
 			headers: headers(loser === 0 ? TOKEN : OTHER_TOKEN, 2),
 			body: JSON.stringify(attempted[loser]),
@@ -247,7 +247,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 		});
 		const delayed = new Promise<number>((resolve, reject) => {
 			const pending = request(
-				`${h.base}${root}/policy`,
+				`${h.base}${root}/account`,
 				{
 					method: "PUT",
 					headers: {
@@ -277,7 +277,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 		try {
 			expect(
 				(
-					await fetch(`${h.base}${root}/policy`, {
+					await fetch(`${h.base}${root}/account`, {
 						method: "PUT",
 						headers: headers(OTHER_TOKEN, 1),
 						body: JSON.stringify(account("neighbor", 2_000_200)),

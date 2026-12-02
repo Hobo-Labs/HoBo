@@ -239,6 +239,7 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 9, path: "packages/iac/alchemy/src/cluster/index.ts" },
 			{ rule: 9, path: "apps/hobo/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
+			{ rule: 6, path: "packages/ci/gh-actions/src/runner-routing.ts" },
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
 	});

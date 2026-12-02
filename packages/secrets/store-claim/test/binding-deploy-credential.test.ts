@@ -180,13 +180,7 @@ describe("the repair read's confinement", () => {
 		);
 		expect(foreign).toEqual([
 			path.join(repoRoot, "apps", "hobo", "src", "ci-relay-deploy.ts"),
-			path.join(
-				repoRoot,
-				"apps",
-				"hobo",
-				"src",
-				"ci-secret-store-connect.ts",
-			),
+			path.join(repoRoot, "apps", "hobo", "src", "ci-secret-store-connect.ts"),
 			path.join(repoRoot, "scripts", "ci", "hosting-evidence.mts"),
 		]);
 	});

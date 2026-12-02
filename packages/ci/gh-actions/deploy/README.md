@@ -81,6 +81,24 @@ Keep certificate verification enabled. Runtime proxy deployments must separately
 mount their CA read-only and set `NODE_EXTRA_CA_CERTS` to that file. Node uses
 `--use-env-proxy` so the configured proxy environment is honored.
 
+The build stages keep rebuilds small. `turbo prune --docker` reduces the context to
+the relay's workspace closure. Dependencies install from its manifests and pruned
+lockfile before any source is copied. BuildKit cache mounts keep the pnpm store and
+the turbo cache between builds. `Dockerfile.dockerignore` keeps docs, Markdown,
+tests and this `deploy/` directory out of the context, so editing them reuses
+every layer. `pnpm deploy`, the strip and the hardlink pass run on the manifests
+alone, before any source is copied. After the turbo build, a fill step copies each
+workspace package's published `files` into its injected copy. A source edit
+therefore rebuilds only from the turbo step, and a manifest edit reinstalls and
+redeploys from the cached store.
+
+The runtime image carries no source maps, `.d.ts` declarations or
+`.tsbuildinfo` files, except the `typescript` package's own lib declarations.
+Raw `.ts` sources stay because some dependencies export them and Node runs
+them through type stripping. Byte-identical files in the dependency layer,
+such as the peer-dependency copies of one package, are hardlinked and stored
+once.
+
 Store these non-secret selectors in a private deployment environment file, using
 absolute host paths. The secret file contents stay out of this file:
 

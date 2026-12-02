@@ -85,7 +85,7 @@ export function pactReadApi(): PactReadApi {
 		asked,
 		handle: async (request) => {
 			const url = new URL(request.url);
-			if (!url.pathname.startsWith("/v1/accounts/self/")) return undefined;
+			if (!url.pathname.startsWith("/ci/accounts/self/")) return undefined;
 			const interaction = pactInteractionFor(interactions, request);
 			asked.push({
 				method: request.method,

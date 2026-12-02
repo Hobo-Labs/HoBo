@@ -39,7 +39,7 @@ cases = [
 
 with tempfile.TemporaryDirectory(prefix="hobo-ci-budget-code-mutants-") as directory:
     scratch = Path(directory) / "packages/ci/core"
-    scratch.parent.mkdir()
+    scratch.parent.mkdir(parents=True)
     shutil.copy2(root / "tsconfig.base.json", Path(directory) / "tsconfig.base.json")
     shutil.copytree(package, scratch, ignore=shutil.ignore_patterns("node_modules", "dist", ".turbo"))
     (scratch / "node_modules").symlink_to((package / "node_modules").resolve(), target_is_directory=True)
