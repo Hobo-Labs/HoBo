@@ -11,7 +11,7 @@ import {
 	PoolRole,
 	RunnerPoolHealth,
 	RunnerTier,
-} from "../domain/ids.js";
+} from "./ids.js";
 
 export const ClusterRunnerPoolSpec = Schema.Struct({
 	poolId: Schema.String,

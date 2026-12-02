@@ -5,7 +5,7 @@ import {
 	type SqliteDomainPlatformOptions,
 } from "@hobo/storage-sqlite/domain-platform";
 import * as Layer from "effect/Layer";
-import { CiFleet, CiFleetHandlers } from "../domain/index.js";
+import { CiFleet, CiFleetHandlers } from "../../domain/ci/index.js";
 import type { RunnerBackendService } from "./rivet.js";
 
 export {

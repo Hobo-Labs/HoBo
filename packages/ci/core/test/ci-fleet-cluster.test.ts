@@ -8,7 +8,7 @@ import {
 	StationFleetCoordinator,
 	StationFleetCoordinatorLive,
 } from "../src/cluster/index.js";
-import { PositiveMinutes } from "../src/domain/index.js";
+import { PositiveMinutes } from "../src/cluster/ids.js";
 
 const clusterTestLayer = StationFleetCoordinatorLive.pipe(
 	Layer.provideMerge(TestRunner.layer),

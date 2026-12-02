@@ -69,7 +69,7 @@ const SECRET_FIELD_ALLOWED = new Set(
 );
 
 const HOST_LAYER_IMPORT_SCAN_DIRS = [
-	"packages/ci/core/src/host",
+	"packages/iac/alchemy/src/host/ci",
 	"packages/ci/ado/src",
 	"packages/ci/cf/src",
 	"packages/ci/dagger/src",

@@ -28,18 +28,21 @@ describe("checkDomainBoundaries", () => {
 		assert.equal(isDomainPureImport("pg"), false);
 	});
 
-	it("passes on the real repository and covers all four Alchemy Domain models", () => {
+	it("passes on the real repository and covers the relocated Alchemy Domain models", () => {
 		const report = checkDomainBoundaries(repoRoot);
 		assert.deepEqual(report.violations, []);
 		assert.ok(
 			report.checkedFiles.some((file) =>
-				file.startsWith("packages/ci/core/src/host/"),
+				file.startsWith("packages/iac/alchemy/src/host/ci/"),
 			),
 		);
-		assert.ok(report.checkedModels.includes("packages/ci/core"));
+		assert.ok(report.checkedModels.includes("packages/iac/alchemy"));
 		assert.ok(report.checkedModels.includes("packages/cd/core"));
-		assert.ok(report.checkedModels.includes("packages/economics/broker"));
-		assert.ok(report.checkedModels.includes("packages/cloud/stations"));
+		for (const model of ["ci", "broker", "stations"]) {
+			assert.ok(report.checkedFiles.some((file) =>
+				file.startsWith(`packages/iac/alchemy/src/domain/${model}/`),
+			));
+		}
 	});
 
 	it("fails closed when a domain module imports raw I/O packages", () => {

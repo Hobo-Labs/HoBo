@@ -26,6 +26,7 @@ const shared = [
 	"economics/dispatcher",
 	"identity/core",
 	"cloud/stations",
+	"ci/core",
 	"manifest/provider",
 	"runtime/core",
 	"wasm/wit",

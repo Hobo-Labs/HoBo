@@ -24,15 +24,15 @@ import {
 	RunnerPoolId,
 	SlotId,
 	StationId,
-} from "../src/domain/index.js";
+} from "../src/domain/ci/index.js";
 import {
 	type CiStationLeaseEvent,
 	createCiFleetInMemoryLayer,
 	createCiFleetRivetLayer,
 	createCiFleetSqliteLayer,
 	createCiStationLeaseRegistry,
-} from "../src/host/index.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+} from "../src/host/ci/index.js";
+import { startLocalRivetTestEngine } from "./support/ci-rivet-test-engine.js";
 
 const tempDirs: string[] = [];
 
@@ -66,7 +66,7 @@ const RunnerBackendStub = RunnerBackend.toLayer(
 	}),
 );
 
-describe("@hobo/ci/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("serves CiFleetApi in-process and over real HTTP transport via NodeHttpServer.layerTest + Domain.protocolHttp", async () => {
 		const stationId = StationId.make("station-http-1");
 		const jobId = JobDispatchId.make("job-http-1");

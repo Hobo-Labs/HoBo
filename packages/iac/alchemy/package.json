@@ -18,6 +18,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./domain/ci": {
+			"types": "./dist/domain/ci/index.d.ts",
+			"default": "./dist/domain/ci/index.js"
+		},
+		"./host/ci": {
+			"types": "./dist/host/ci/index.d.ts",
+			"default": "./dist/host/ci/index.js"
+		},
 		"./domain/stations": {
 			"types": "./dist/domain/stations/index.d.ts",
 			"default": "./dist/domain/stations/index.js"
@@ -225,6 +233,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/ci": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/runtime": "workspace:*",
 		"@hobo/storage-sqlite": "workspace:*"

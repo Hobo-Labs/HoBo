@@ -28,6 +28,7 @@
 				"@hobo/backend-routing#build",
 				"@hobo/bindles#build",
 				"@hobo/broker#build",
+				"@hobo/ci#build",
 				"@hobo/cloud#build",
 				"@hobo/core#build",
 				"@hobo/dispatcher#build",
@@ -39,7 +40,7 @@
 				"@hobo/stations#build",
 				"@hobo/wit#build"
 			],
-			"why": "scans the shared core, backend routing, bindles, broker, cloud, dispatcher, identity, policy, pricing, provider-manifest, runtime, stations and WIT package sources on disk for Alchemy references"
+			"why": "scans the shared core, backend routing, bindles, broker, CI, cloud, dispatcher, identity, policy, pricing, provider-manifest, runtime, stations and WIT package sources on disk for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
