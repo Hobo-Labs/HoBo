@@ -38,7 +38,6 @@ import {
 import type {
 	OwnerPageSignIn,
 	OwnerSessionState,
-	OwnerStoreLabel,
 	OwnerStoreSessions,
 } from "./owner-store-session.js";
 import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
@@ -353,10 +352,6 @@ function result(
 	};
 }
 
-function labelFor(store: StoreChoice["store"]): OwnerStoreLabel {
-	return STORE_OPTIONS.find((o) => o.id === store)?.label ?? "Infisical";
-}
-
 const entriesDefinition: StoreChoiceToolDefinition = {
 	name: STORE_OWNER_ENTRIES_TOOL,
 	title: STORE_OWNER_ENTRIES_TITLE,
@@ -404,31 +399,26 @@ const NOT_SAVED = result(
 
 function sessionResult(
 	state: OwnerSessionState | undefined,
-	label: OwnerStoreLabel,
 	family: "ci" | "cd",
 	recorded = false,
 ): CallToolResult {
 	if (state === undefined)
 		return result(
-			`The owner chose ${label}; it is saved in their own HoBo settings. This server holds no store session. Run hobo ${family} up --hand-off again: it asks for the store's sign-in itself.`,
-			{ status: "chosen", store: label },
+			`The owner chose the selected store; it is saved in their own HoBo settings. This server holds no store session. Run hobo ${family} up --hand-off again: it asks for the store's sign-in itself.`,
+			{ status: "chosen" },
 		);
 	switch (state.status) {
 		case "established":
 			return result(
-				`The owner chose ${state.store}; its store session is established for this project. HoBo verbs read the credentials they need from it; nothing is returned to you.`,
-				{ status: "established", store: state.store },
+				"The owner chose the selected store; its store session is established for this project. HoBo verbs read the credentials they need from it; nothing is returned to you.",
+				{ status: "established" },
 			);
 		case "sign-in-needed":
 			return result(
-				`The owner chose ${state.store}, and its sign-in has not completed (${state.code}${state.reason === undefined ? "" : `: ${state.reason}`}). Call choose_secret_store again when the owner is ready; their choice is kept.`,
+				`The owner chose the selected store, and its sign-in has not completed (${state.code}). Call choose_secret_store again when the owner is ready; their choice is kept.`,
 				{
 					status: "sign-in-needed",
-					store: state.store,
 					code: state.code,
-					...(state.reason === undefined
-						? undefined
-						: { reason: state.reason }),
 				},
 				!recorded,
 			);
@@ -533,7 +523,6 @@ export function createStoreChoiceApp(
 
 	const establish = async (
 		cwd: string,
-		label: OwnerStoreLabel,
 		family: "ci" | "cd",
 		recorded = false,
 		signIn?: OwnerPageSignIn,
@@ -544,7 +533,7 @@ export function createStoreChoiceApp(
 				: signIn === undefined
 					? await options.sessions?.establish(cwd)
 					: await options.sessions?.establish(cwd, signIn);
-		return sessionResult(state, label, family, recorded);
+		return sessionResult(state, family, recorded);
 	};
 
 	const record = async (
@@ -610,13 +599,7 @@ export function createStoreChoiceApp(
 		} catch {
 			return NOT_SAVED;
 		}
-		return establish(
-			ticket.cwd,
-			labelFor(choice.store),
-			ticket.family,
-			true,
-			signIn,
-		);
+		return establish(ticket.cwd, ticket.family, true, signIn);
 	};
 
 	const savedChoice = async (locator: OwnerSettingsStore) => {
@@ -737,7 +720,7 @@ export function createStoreChoiceApp(
 			name: CHOOSE_SECRET_STORE_TOOL,
 			title: "Connect the owner's secret store",
 			description:
-				"Connect the owner's secret store to this HoBo session: reuse an established session, or ask the owner privately (a host form, HoBo's widget or HoBo's sealed owner page) which store to use (Infisical, 1Password or Bitwarden) and sign in, including when hobo ci|cd up stops with HOBO_*_STORE_CHOICE. Takes no store settings; returns only a status and the store's name.",
+				"Connect the owner's secret store to this HoBo session: reuse an established session, or ask the owner privately (a host form, HoBo's widget or HoBo's sealed owner page) which store to use (Infisical, 1Password or Bitwarden) and sign in, including when hobo ci|cd up stops with HOBO_*_STORE_CHOICE. Takes no store settings; returns only a status for the selected store.",
 			inputSchema: {
 				type: "object",
 				properties: chooseArgs,
@@ -908,7 +891,6 @@ export function createStoreChoiceApp(
 					locator.markSessionChosen?.();
 					return sessionResult(
 						{ status: "established", store: held.store },
-						held.store,
 						family,
 					);
 				}
@@ -920,7 +902,7 @@ export function createStoreChoiceApp(
 				}
 				if (saved !== undefined) {
 					locator.markSessionChosen?.();
-					return establish(cwd, labelFor(saved), family);
+					return establish(cwd, family);
 				}
 			}
 			const ticket = ticketFor(10);

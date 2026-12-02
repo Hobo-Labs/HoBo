@@ -166,6 +166,25 @@ export {
 	signInOwnerStore,
 } from "./owner-sign-in.js";
 export {
+	type KeptStoreSignIn,
+	type OwnerSignInCache,
+	type OwnerSignInCacheOptions,
+	OwnerSignInCacheUnavailableError,
+	type OwnerSignInEntries,
+	ownerSignInCache,
+} from "./owner-sign-in-cache.js";
+export {
+	canonicalOwnerProjectPath,
+	clearOwnerSignInCache,
+	deriveOwnerSignInCacheKey,
+	hydrateOwnerSignInCache,
+	loadOwnerSignInCache,
+	ownerSignInCacheEnabled,
+	persistOwnerSignInCache,
+	saveOwnerSignInCache,
+	scopeForOwnerProject,
+} from "./owner-sign-in-cache-scope.js";
+export {
 	CI_RELAY_FOLDER,
 	familySettings,
 	HAND_OFF_SIGN_IN_CAPTURES,

@@ -1,0 +1,250 @@
+import { createHash } from "node:crypto";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { KEPT_STORE_SIGN_INS } from "../src/owner-channel.js";
+import {
+	OwnerSignInCacheUnavailableError,
+	type OwnerSignInEntries,
+	ownerSignInCache,
+} from "../src/owner-sign-in-cache.js";
+
+const SECRET = "synthetic-infisical-token";
+const OTHER_SECRET = "synthetic-bw-client-secret";
+
+let home: string;
+let state: string;
+
+function sealingKey(byte: number): Uint8Array {
+	return Buffer.alloc(32, byte);
+}
+
+function cacheFile(scope: string): string {
+	const name = createHash("sha256").update(scope).digest("hex");
+	return join(state, "hobo", "owner-write-guards", `${name}.sign-ins`);
+}
+
+function everyKeptSignIn(): OwnerSignInEntries {
+	const entries: OwnerSignInEntries = {};
+	for (const name of KEPT_STORE_SIGN_INS) entries[name] = `synthetic-${name}`;
+	return entries;
+}
+
+beforeEach(async () => {
+	home = await realpath(await mkdtemp(join(tmpdir(), "hobo-sign-in-cache-")));
+	state = join(home, "state");
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("XDG_STATE_HOME", state);
+});
+
+afterEach(async () => {
+	vi.unstubAllEnvs();
+	await rm(home, { recursive: true, force: true });
+});
+
+describe("owner sign-in cache", () => {
+	it("seals kept sign-ins under the owner write-guard state directory", () => {
+		const scope = "ci\u0000synthetic-project";
+		const entries = {
+			INFISICAL_TOKEN: SECRET,
+			BW_CLIENTSECRET: OTHER_SECRET,
+		} satisfies OwnerSignInEntries;
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(1) });
+		cache.seal(entries);
+		const file = cacheFile(scope);
+		const text = readFileSync(file, "utf8");
+		expect(text).not.toContain(SECRET);
+		expect(text).not.toContain(OTHER_SECRET);
+		expect(text).not.toContain("synthetic-project");
+		expect(text).not.toContain("INFISICAL_TOKEN");
+		expect(JSON.parse(text)).toEqual({
+			v: 1,
+			sealed: expect.stringMatching(/^[A-Za-z0-9_-]{40,}$/u),
+		});
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		expect(
+			statSync(join(state, "hobo", "owner-write-guards")).mode & 0o777,
+		).toBe(0o700);
+		expect(readdirSync(join(state, "hobo", "owner-write-guards"))).toEqual([
+			`${createHash("sha256").update(scope).digest("hex")}.sign-ins`,
+		]);
+		expect(cache.unseal()).toEqual(entries);
+	});
+
+	it("round-trips every kept store sign-in and replaces a scope as a whole", () => {
+		const scope = "cd\u0000synthetic-project";
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(2) });
+		const entries = everyKeptSignIn();
+		cache.seal(entries);
+		expect(cache.unseal()).toEqual(entries);
+		const first = readFileSync(cacheFile(scope), "utf8");
+		cache.seal(entries);
+		expect(readFileSync(cacheFile(scope), "utf8")).not.toBe(first);
+		cache.seal({ OP_CONNECT_TOKEN: "synthetic-op-connect-token" });
+		expect(cache.unseal()).toEqual({
+			OP_CONNECT_TOKEN: "synthetic-op-connect-token",
+		});
+		cache.seal({});
+		expect(cache.unseal()).toEqual({});
+		cache.clear();
+		expect(cache.unseal()).toBeUndefined();
+		cache.clear();
+	});
+
+	it("keeps each scope's sealed file bound to that scope and sealing key", () => {
+		const scope = "ci\u0000synthetic-project";
+		const other = "cd\u0000synthetic-project";
+		const key = sealingKey(3);
+		const entries = { INFISICAL_TOKEN: SECRET } satisfies OwnerSignInEntries;
+		const cache = ownerSignInCache({ scope, sealingKey: key });
+		cache.seal(entries);
+		ownerSignInCache({ scope: other, sealingKey: key }).seal({
+			BWS_ACCESS_TOKEN: "synthetic-bws-token",
+		});
+		expect(cache.unseal()).toEqual(entries);
+		expect(
+			ownerSignInCache({ scope: other, sealingKey: key }).unseal(),
+		).toEqual({ BWS_ACCESS_TOKEN: "synthetic-bws-token" });
+		writeFileSync(cacheFile(other), readFileSync(cacheFile(scope)));
+		chmodSync(cacheFile(other), 0o600);
+		expect(
+			ownerSignInCache({ scope: other, sealingKey: key }).unseal(),
+		).toBeUndefined();
+		expect(
+			ownerSignInCache({ scope, sealingKey: sealingKey(4) }).unseal(),
+		).toBeUndefined();
+		expect(cache.unseal()).toEqual(entries);
+	});
+
+	it("returns undefined for a tampered, unknown, or unreadable file", () => {
+		const scope = "ci\u0000synthetic-project";
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(5) });
+		expect(cache.unseal()).toBeUndefined();
+		cache.seal({ INFISICAL_TOKEN: SECRET });
+		const file = cacheFile(scope);
+		const original = readFileSync(file, "utf8");
+		const tampered = original.replace(/[A-Za-z0-9_-]{40,}/u, (token) => {
+			const chars = token.split("");
+			const index = 10;
+			const current = chars[index] ?? "A";
+			chars[index] = current === "A" ? "B" : "A";
+			return chars.join("");
+		});
+		writeFileSync(file, tampered);
+		expect(cache.unseal()).toBeUndefined();
+		writeFileSync(file, JSON.stringify({ v: 2, sealed: "A".repeat(40) }));
+		expect(cache.unseal()).toBeUndefined();
+		writeFileSync(file, "{");
+		expect(cache.unseal()).toBeUndefined();
+		writeFileSync(file, original);
+		chmodSync(file, 0o644);
+		expect(cache.unseal()).toBeUndefined();
+		cache.seal({ INFISICAL_TOKEN: SECRET });
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		expect(cache.unseal()).toEqual({ INFISICAL_TOKEN: SECRET });
+	});
+
+	it("rejects invalid scopes, keys, and entries before writing", () => {
+		const scope = "ci\u0000synthetic-project";
+		expect(() =>
+			ownerSignInCache({ scope: "", sealingKey: sealingKey(6) }),
+		).toThrow(/invalid scope/u);
+		expect(() =>
+			ownerSignInCache({
+				scope: "s".repeat(4097),
+				sealingKey: sealingKey(6),
+			}),
+		).toThrow(/invalid scope/u);
+		expect(() =>
+			ownerSignInCache({ scope, sealingKey: Buffer.alloc(31, 6) }),
+		).toThrow(/32-byte key/u);
+		const cache = ownerSignInCache({
+			scope: "s".repeat(4096),
+			sealingKey: Buffer.from("synthetic-owner-sign-in-cache-key!!"),
+		});
+		expect(() => cache.seal({ INFISICAL_TOKEN: "" })).toThrow(/invalid entry/u);
+		expect(() =>
+			cache.seal({ INFISICAL_TOKEN: `synthetic-${"a".repeat(8192)}` }),
+		).toThrow(/invalid entry/u);
+		const invalid: OwnerSignInEntries = {};
+		Object.assign(invalid, { NOT_KEPT: "synthetic-secret-value" });
+		let message = "";
+		try {
+			cache.seal(invalid);
+		} catch (error) {
+			message = error instanceof Error ? error.message : "";
+		}
+		expect(message).toMatch(/invalid entry/u);
+		expect(message).not.toContain("synthetic-secret-value");
+		expect(existsSync(join(state, "hobo"))).toBe(false);
+	});
+
+	it("stores a long synthetic value and falls back to the home state directory", () => {
+		vi.stubEnv("XDG_STATE_HOME", "");
+		const scope = "ci\u0000synthetic-home-project";
+		const value = `synthetic-${"v".repeat(8000)}`;
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(7) });
+		cache.seal({ BITWARDEN_ORG_KEY: value });
+		const file = join(
+			home,
+			".local",
+			"state",
+			"hobo",
+			"owner-write-guards",
+			`${createHash("sha256").update(scope).digest("hex")}.sign-ins`,
+		);
+		expect(readFileSync(file, "utf8")).not.toContain(value);
+		expect(cache.unseal()).toEqual({ BITWARDEN_ORG_KEY: value });
+	});
+
+	it("refuses a symlink, a loose directory, and a state directory inside git", () => {
+		const scope = "ci\u0000synthetic-project";
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(8) });
+		const directory = join(state, "hobo", "owner-write-guards");
+		const elsewhere = join(home, "elsewhere");
+		mkdirSync(elsewhere, { mode: 0o700 });
+		mkdirSync(directory, { recursive: true, mode: 0o700 });
+		const target = join(elsewhere, "target");
+		writeFileSync(target, "untouched");
+		symlinkSync(target, cacheFile(scope));
+		expect(() => cache.seal({ INFISICAL_TOKEN: SECRET })).toThrow(
+			OwnerSignInCacheUnavailableError,
+		);
+		expect(readFileSync(target, "utf8")).toBe("untouched");
+		expect(lstatSync(cacheFile(scope)).isSymbolicLink()).toBe(true);
+		cache.clear();
+		expect(lstatSync(target).isFile()).toBe(true);
+		expect(readFileSync(target, "utf8")).toBe("untouched");
+
+		chmodSync(directory, 0o755);
+		expect(() => cache.seal({ INFISICAL_TOKEN: SECRET })).toThrow(
+			OwnerSignInCacheUnavailableError,
+		);
+		expect(() => cache.unseal()).toThrow(OwnerSignInCacheUnavailableError);
+
+		const repo = join(home, "repo");
+		mkdirSync(join(repo, ".git"), { recursive: true });
+		writeFileSync(join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+		vi.stubEnv("XDG_STATE_HOME", join(repo, "state"));
+		expect(() =>
+			ownerSignInCache({ scope, sealingKey: sealingKey(8) }).seal({
+				INFISICAL_TOKEN: SECRET,
+			}),
+		).toThrow(OwnerSignInCacheUnavailableError);
+		expect(existsSync(join(repo, "state"))).toBe(false);
+	});
+});
