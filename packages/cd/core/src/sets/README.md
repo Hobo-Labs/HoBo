@@ -55,9 +55,8 @@ inventory stream `cd-camp-inventory-<id>` (WP22), defaulting to `MANAGED`.
   than one already seen, or whose fence is not a decimal FenceToken, are
   ignored (I4, fail-closed). Bodies are parsed by `parseStatusBody`: the
   `{ schema: "hobo.cd.reconcile-status/v1", observation }` envelope the
-  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`), or
-  the legacy bare `ReconcileObservationRecord`. A body naming an unknown
-  schema is skipped (it proves nothing); a known envelope whose observation
+  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`). A
+  body without that schema is skipped (it proves nothing); an envelope whose observation
   does not decode is `journal-invalid`. Pinned by
   `test/sets/fixtures/golden-status.json`.
 - `changes()` — streams `DesiredStateChange` frames by event-store position
