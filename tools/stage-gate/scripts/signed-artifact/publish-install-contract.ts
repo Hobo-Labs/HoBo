@@ -6,7 +6,7 @@ import {
 	sign,
 	verify,
 } from "node:crypto";
-import { isJsonString, isJsonObject } from "./json.js";
+import { isJsonObject, isJsonString } from "./json.js";
 
 const SHA256_DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
 const SIGNATURE_ALG = "Ed25519";

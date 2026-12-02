@@ -7,8 +7,8 @@ import { runCli } from "../src/cli.js";
 import { checkCodegen, runCodegen } from "../src/codegen.js";
 import { vetReportEnvelope } from "../src/cue.js";
 import { parseCodegenArgv } from "../src/parse.js";
-import { restoreSchemaExtensions } from "./support/temp-workspace.js";
 import { createCodegenReport, reportToJson } from "../src/types.js";
+import { restoreSchemaExtensions } from "./support/temp-workspace.js";
 
 const REPO_ROOT = join(
 	fileURLToPath(new URL("../../../packages/..", import.meta.url)),
