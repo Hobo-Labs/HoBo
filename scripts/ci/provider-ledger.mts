@@ -41,6 +41,7 @@ export type LedgerState = Readonly<{
 export type LedgerScan = Readonly<{
 	state: LedgerState;
 	complete: boolean;
+	interrupted?: string;
 	minutes: Readonly<Record<string, number>>;
 }>;
 
@@ -234,17 +235,31 @@ export async function scanProviderLedger(input: {
 		}
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
 	let cursorRunId = start.cursorRunId;
+	let interrupted: string | undefined;
+	const attempt = async <T,>(step: () => Promise<T>) => {
+		try {
+			return { ok: true as const, value: await step() };
+		} catch (error) {
+			interrupted = error instanceof Error ? error.message : String(error);
+			complete = false;
+			return { ok: false as const };
+		}
+	};
 	scan: for (
 		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
 		fromMs <= input.nowMs;
 		fromMs += SCAN_WINDOW_MS
 	) {
-		const window = await runsInWindow(
-			input.read,
-			input.repository,
-			fromMs,
-			fromMs + SCAN_WINDOW_MS,
+		const listed = await attempt(() =>
+			runsInWindow(
+				input.read,
+				input.repository,
+				fromMs,
+				fromMs + SCAN_WINDOW_MS,
+			),
 		);
+		if (!listed.ok) break;
+		const window = listed.value;
 		if (window === undefined) {
 			complete = false;
 			break;
@@ -260,7 +275,7 @@ export async function scanProviderLedger(input: {
 				complete = false;
 				break scan;
 			}
-			await settle(run);
+			if (!(await attempt(() => settle(run))).ok) break scan;
 			reads += 1;
 			cursorCreatedAtMs = run.createdAtMs;
 			cursorRunId = run.id;
@@ -269,7 +284,7 @@ export async function scanProviderLedger(input: {
 	const minutes: Record<string, number> = {};
 	for (const label of input.labels)
 		minutes[label] = (settled[label] ?? 0) + (pending[label] ?? 0);
-	return {
+	const scan = {
 		state: {
 			month: start.month,
 			cursorCreatedAtMs,
@@ -280,10 +295,14 @@ export async function scanProviderLedger(input: {
 		},
 		complete,
 		minutes,
-	};
+	} satisfies LedgerScan;
+	return interrupted === undefined ? scan : { ...scan, interrupted };
 }
 
-const retryable = (status: number) => status === 429 || status >= 500;
+const retryable = (status: number, headers: Headers) =>
+	status === 429 ||
+	status >= 500 ||
+	(status === 403 && headers.has("retry-after"));
 
 export function retryDelayMs(
 	attempt: number,
@@ -333,7 +352,8 @@ export function githubReader(input: {
 			if (response?.ok) return parseJson(await response.text()) ?? null;
 			if (response) {
 				failure = `GitHub answered ${response.status}`;
-				if (!retryable(response.status)) throw new Error(failure);
+				if (!retryable(response.status, response.headers))
+					throw new Error(failure);
 			}
 			if (attempt >= attempts)
 				throw new Error(`${failure} after ${attempt} attempts on ${path}`);
@@ -422,6 +442,10 @@ async function main(): Promise<void> {
 		nowMs,
 	});
 	const message = ledgerMessage(scan, nowMs);
+	if (scan.interrupted)
+		console.log(
+			`::warning title=Provider ledger::Scan stopped early and kept its progress: ${scan.interrupted}`,
+		);
 	await writeRoutingSlip({
 		apiUrl,
 		repository,

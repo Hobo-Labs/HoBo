@@ -629,6 +629,52 @@ describe("GitHub reads for the provider ledger", () => {
 		const { read, asked } = reader([answer(404)]);
 		await assert.rejects(read("/x"), /^Error: GitHub answered 404$/u);
 		assert.equal(asked.length, 1);
+		const forbidden = reader([answer(403)]);
+		await assert.rejects(forbidden.read("/x"), /^Error: GitHub answered 403$/u);
+		assert.equal(forbidden.asked.length, 1);
+	});
+
+	it("retries a 403 that carries Retry-After", async () => {
+		const { read, waits } = reader([
+			answer(403, "{}", { "retry-after": "2" }),
+			answer(200, "[]"),
+		]);
+		assert.deepEqual(await read("/x"), []);
+		assert.deepEqual(waits, [2000]);
+	});
+
+	it("keeps the runs it settled when a later read fails", async () => {
+		const listed = [5, 6].map((id) => ({
+			id,
+			status: "completed",
+			created_at: `2026-12-15T11:0${id}:00Z`,
+		}));
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("/runs/6/jobs"))
+					throw new Error("GitHub answered 403");
+				if (path.includes("/jobs"))
+					return {
+						jobs: [job(DEPOT, "2026-12-15T11:05:00Z", "2026-12-15T11:08:00Z")],
+					};
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? { total_count: 2, workflow_runs: listed }
+						: { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 403");
+		assert.equal(scan.state.cursorRunId, 5);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 3 });
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
 	});
 
 	it("honors Retry-After within the delay cap", () => {

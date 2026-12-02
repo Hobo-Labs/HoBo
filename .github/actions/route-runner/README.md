@@ -127,8 +127,11 @@ this calendar month's (UTC) job minutes on each integration label that sets
 to the commit message at `refs/hobo/provider-ledger`. No provider credential is
 read. Each GitHub read is tried up to `READ_ATTEMPTS` (5) times when GitHub
 answers 429 or 5xx or does not answer, waiting 1, 2, 4 and 8 seconds (or the
-longer `Retry-After`, capped at 30 seconds) between attempts; a client error
-fails at once. A run's jobs are listed `JOB_PAGE_SIZE` (50) at a time, up to
+longer `Retry-After`, capped at 30 seconds) between attempts. A 403 that
+carries `Retry-After` (GitHub's secondary rate limit) is retried the same way;
+any other client error fails that read at once. A read that fails while the
+scan is walking runs stops the scan there: the runs already counted are kept,
+the ledger is written with `observedAtMs: 0`, and the job warns with the error. A run's jobs are listed `JOB_PAGE_SIZE` (50) at a time, up to
 `MAX_JOB_PAGES_PER_RUN` (10) pages. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
