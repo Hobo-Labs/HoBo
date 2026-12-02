@@ -1814,7 +1814,11 @@ function gitStdout(
 	repoRoot: string,
 	args: readonly string[],
 ): string | undefined {
-	const result = spawnSync("git", args, { cwd: repoRoot, encoding: "utf8" });
+	const result = spawnSync("git", args, {
+		cwd: repoRoot,
+		encoding: "utf8",
+		maxBuffer: 256 * 1024 * 1024,
+	});
 	if (result.error !== undefined || result.status !== 0) return undefined;
 	return result.stdout ?? "";
 }
