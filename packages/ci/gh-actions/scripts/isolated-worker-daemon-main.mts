@@ -654,9 +654,7 @@ try {
 			}
 		},
 		builderCacheCap:
-			process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ??
-			process.env.HOBO_CI_WORKER_BUILDER_KEEP_STORAGE ??
-			"4GB",
+			process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ?? "4GB",
 		jobInodes: {
 			workRoot: inodeReserve("HOBO_CI_WORKER_WORKDIR_INODES", 200_000),
 			dockerDataRoot: inodeReserve("HOBO_CI_WORKER_CONTAINER_INODES", 170_000),

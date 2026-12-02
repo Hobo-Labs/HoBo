@@ -129,14 +129,14 @@ export interface CiProjectConfig {
 	readonly environments: Readonly<Record<string, CiProjectEnvironment>>;
 }
 
-interface LegacyCiProjectConfigInput {
+interface CiProjectSdkInput {
 	defaultEnvironment?: string;
 	templates?: Record<string, CiProjectEnvironmentTemplate>;
 	environments?: Record<string, CiProjectEnvironmentInput>;
 }
 
 export type CiProjectConfigInput =
-	| LegacyCiProjectConfigInput
+	| CiProjectSdkInput
 	| z.input<typeof CiProjectDocumentSchema>;
 
 type DeepPartial<T> = T extends readonly unknown[]

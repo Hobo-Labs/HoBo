@@ -1,4 +1,4 @@
-# Legacy monolithic runner image
+# Hermetic runner image
 
 The hermetic runner is built in two steps:
 
@@ -50,7 +50,7 @@ if ! docker image inspect "${candidate}" >/dev/null 2>&1; then
 fi
 docker tag "${candidate}" hobo-ci-worker:local
 node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "${version}"
-cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-${HOBO_CI_WORKER_BUILDER_KEEP_STORAGE:-4GB}}"
+cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 docker builder prune -f --keep-storage "$cap"
 ```
 

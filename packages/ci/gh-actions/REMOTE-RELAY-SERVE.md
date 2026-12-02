@@ -41,8 +41,7 @@ files are absent.
 
 **Direct GitHub delivery:** point the App webhook URL at
 `https://ci.example.com/engines/gh-actions/github/webhooks`. The root
-`/github/webhooks` serves the same route; `HOBO_CI_LEGACY_ROOT_PATHS` never
-turned it off and is no longer read. A delivery is committed to the relay's
+`/github/webhooks` serves the same route. A delivery is committed to the relay's
 inbox before it is acknowledged with `{"status":"accepted"}`, and the worker
 tick reserves and dispatches it; GitHub's `X-GitHub-Delivery` header is required.
 
