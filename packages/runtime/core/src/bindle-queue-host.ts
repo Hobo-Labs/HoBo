@@ -50,27 +50,56 @@ export interface BindleRemoteQueueClaim extends Omit<BindleQueueClaim, "port"> {
 	readonly port: DurableQueueWitHost;
 }
 
+const apply = Reflect.apply;
+const define = Object.defineProperty;
+const freeze = Object.freeze;
+const sort = Array.prototype.sort;
+const startsWith = String.prototype.startsWith;
+const regexTest = RegExp.prototype.test;
+const byteLength = Buffer.byteLength;
+const isArray = Array.isArray;
+const isProxy = types.isProxy;
+const getPrototype = Object.getPrototypeOf;
+const ownKeys = Reflect.ownKeys;
+const descriptor = Object.getOwnPropertyDescriptor;
+const hasOwn = Object.hasOwn;
+const arrayPrototype = Array.prototype;
+const objectPrototype = Object.prototype;
+const NativeString = String;
+function append<T>(items: T[], value: T): void {
+	const property: PropertyDescriptor = {
+		value,
+		enumerable: true,
+		writable: true,
+		configurable: true,
+	};
+	define(items, NativeString(items.length), property);
+}
+function contains<T>(items: readonly T[], value: T): boolean {
+	for (let index = 0; index < items.length; index++)
+		if (items[index] === value) return true;
+	return false;
+}
 function invalid(): never {
 	throw new TypeError("bindle_queue.invalid_binding");
 }
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns -- The graph is an external structural input. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply -- The graph is an external structural input. */
 function record(value: unknown): Record<string, unknown> {
 	if (
 		typeof value !== "object" ||
 		value === null ||
-		types.isProxy(value) ||
-		Array.isArray(value)
+		isProxy(value) ||
+		isArray(value)
 	)
 		return invalid();
-	const prototype = Object.getPrototypeOf(value);
-	if (prototype !== Object.prototype && prototype !== null) return invalid();
+	const prototype = getPrototype(value);
+	if (prototype !== objectPrototype && prototype !== null) return invalid();
 	return value as Record<string, unknown>;
 }
 function field(value: object, key: string): unknown {
-	const item = Object.getOwnPropertyDescriptor(value, key);
-	if (!item || !Object.hasOwn(item, "value") || !item.enumerable)
-		return invalid();
+	const item = descriptor(value, key);
+	if (!item || !hasOwn(item, "value") || !item.enumerable) return invalid();
 	return item.value;
 }
 function name(value: unknown): string {
@@ -78,23 +107,30 @@ function name(value: unknown): string {
 		typeof value !== "string" ||
 		value.length === 0 ||
 		value.length > 128 ||
-		/[\p{Cc}]/u.test(value) ||
-		Buffer.byteLength(value, "utf8") > 128
+		apply(regexTest, /[\p{Cc}\uD800-\uDFFF]/u, [value]) ||
+		byteLength(value, "utf8") > 128
 	)
 		return invalid();
 	return value;
 }
 function list(value: unknown, maximum: number): readonly unknown[] {
 	if (
-		!Array.isArray(value) ||
-		types.isProxy(value) ||
-		Object.getPrototypeOf(value) !== Array.prototype ||
+		!isArray(value) ||
+		isProxy(value) ||
+		getPrototype(value) !== arrayPrototype ||
 		value.length > maximum ||
-		Reflect.ownKeys(value).length !== value.length + 1
+		ownKeys(value).length !== value.length + 1
 	)
 		return invalid();
 	const result: unknown[] = [];
-	for (let i = 0; i < value.length; i++) result.push(field(value, String(i)));
+	for (let i = 0; i < value.length; i++)
+		append(result, field(value, NativeString(i)));
+	return result;
+}
+function names(value: unknown): readonly string[] {
+	const source = list(value, 256);
+	const result: string[] = [];
+	for (let i = 0; i < source.length; i++) append(result, name(source[i]));
 	return result;
 }
 
@@ -105,63 +141,71 @@ export function compileBindleQueueGrants(
 	name(field(root, "bindleName"));
 	const applicationName = name(field(root, "applicationName"));
 	const resources = record(field(root, "resources"));
-	const keys = Reflect.ownKeys(resources);
-	if (keys.length > 256 || keys.some((key) => typeof key !== "string"))
-		return invalid();
-	const captured = new Map<
-		string,
-		{ kind: string; allow: readonly string[]; dependsOn: readonly string[] }
-	>();
-	for (const key of keys) {
+	const keys = ownKeys(resources);
+	if (keys.length > 256) return invalid();
+	const captured: {
+		name: string;
+		kind: string;
+		allow: readonly string[];
+		dependsOn: readonly string[];
+	}[] = [];
+	for (let i = 0; i < keys.length; i++) {
+		const key = keys[i];
 		if (typeof key !== "string") return invalid();
 		name(key);
 		const resource = record(field(resources, key));
 		if (field(resource, "name") !== key) return invalid();
 		const kind = name(field(resource, "kind"));
-		const allow = list(field(resource, "declaredAllow"), 256).map(name);
-		const dependsOn = list(field(resource, "dependsOn"), 256).map(name);
-		if (new Set(allow).size !== allow.length) return invalid();
-		captured.set(key, { kind, allow, dependsOn });
+		const allow = names(field(resource, "declaredAllow"));
+		const dependsOn = names(field(resource, "dependsOn"));
+		for (let j = 0; j < allow.length; j++)
+			for (let k = 0; k < j; k++) if (allow[j] === allow[k]) return invalid();
+		append(captured, { name: key, kind, allow, dependsOn });
 	}
-	const application = captured.get(applicationName);
+	const get = (key: string) => {
+		for (let i = 0; i < captured.length; i++)
+			if (captured[i]?.name === key) return captured[i];
+		return undefined;
+	};
+	const application = get(applicationName);
 	if (!application || application.kind === "queue") return invalid();
-	const selected = new Set<string>();
-	for (const item of list(field(root, "edges"), 1024)) {
-		const edge = record(item);
+	const selected: string[] = [];
+	const edges = list(field(root, "edges"), 1024);
+	for (let i = 0; i < edges.length; i++) {
+		const edge = record(edges[i]);
 		const from = name(field(edge, "from"));
 		const to = name(field(edge, "to"));
 		if (from !== applicationName) continue;
-		const target = captured.get(to);
-		if (!target && to.startsWith("connector:")) continue;
+		const target = get(to);
+		if (!target && apply(startsWith, to, ["connector:"])) continue;
 		if (!target) return invalid();
 		if (target.kind === "queue") {
-			if (selected.has(to)) return invalid();
-			selected.add(to);
+			if (contains(selected, to)) return invalid();
+			append(selected, to);
 		}
 	}
-	if (
-		application.dependsOn.filter((kind) => kind === "queue").length !==
-		selected.size
-	)
-		return invalid();
+	let declaredQueues = 0;
+	for (let i = 0; i < application.dependsOn.length; i++)
+		if (application.dependsOn[i] === "queue") declaredQueues++;
+	if (declaredQueues !== selected.length) return invalid();
+	apply(sort, selected, []);
 	const grants: BindleQueueGrant[] = [];
-	for (const resourceName of [...selected].sort()) {
-		const resource = captured.get(resourceName);
-		if (resource === undefined) return invalid();
-		if (
-			resource.dependsOn.length !== 0 ||
-			resource.allow.length === 0 ||
-			resource.allow.some((op) => op !== "enqueue" && op !== "dequeue")
-		)
+	for (let i = 0; i < selected.length; i++) {
+		const resourceName = selected[i];
+		if (resourceName === undefined) return invalid();
+		const resource = get(resourceName);
+		if (!resource) return invalid();
+		if (resource.dependsOn.length !== 0 || resource.allow.length === 0)
 			return invalid();
-		grants.push(
-			Object.freeze({
-				resourceName,
-				allow: Object.freeze([...resource.allow] as BindleQueueOperation[]),
-			}),
-		);
+		const allow: BindleQueueOperation[] = [];
+		for (let j = 0; j < resource.allow.length; j++) {
+			const op = resource.allow[j];
+			if (op !== "enqueue" && op !== "dequeue") return invalid();
+			append(allow, op);
+		}
+		append(grants, freeze({ resourceName, allow: freeze(allow) }));
 	}
-	return Object.freeze(grants);
+	return freeze(grants);
 }
 
 export function createBindleQueueWitHost(
@@ -235,31 +279,36 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 	const verify = field(config, "verify");
 	if (
 		typeof now !== "function" ||
-		types.isProxy(now) ||
+		isProxy(now) ||
 		typeof verify !== "function" ||
-		types.isProxy(verify)
+		isProxy(verify)
 	)
 		return invalid();
 	const entries = list(bindings, 256);
 	if (entries.length !== grants.length) return invalid();
-	const byName = new Map<string, DurableQueueWitHost>();
-	const ports = new Set<Port>();
+	const byName: { name: string; queue: DurableQueueWitHost }[] = [];
+	const ports: Port[] = [];
 	let active = true;
-	for (const item of entries) {
-		const binding = record(item);
+	for (let index = 0; index < entries.length; index++) {
+		const binding = record(entries[index]);
 		const resourceName = name(field(binding, "resourceName"));
-		const grant = grants.find((value) => value.resourceName === resourceName);
+		let grant: BindleQueueGrant | undefined;
+		for (let i = 0; i < grants.length; i++)
+			if (grants[i]?.resourceName === resourceName) grant = grants[i];
+		let duplicate = false;
+		for (let i = 0; i < byName.length; i++)
+			if (byName[i]?.name === resourceName) duplicate = true;
 		const port = field(binding, "port");
 		if (
 			!grant ||
-			byName.has(resourceName) ||
+			duplicate ||
 			typeof port !== "object" ||
 			port === null ||
-			types.isProxy(port) ||
-			ports.has(port as Port)
+			isProxy(port) ||
+			contains(ports, port as Port)
 		)
 			return invalid();
-		ports.add(port as Port);
+		append(ports, port as Port);
 		const queue = create(port as Port, {
 			limits: field(binding, "limits"),
 			maxInFlight: field(binding, "maxInFlight") as number,
@@ -269,12 +318,12 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 				const required = request.method === "enqueue" ? "enqueue" : "dequeue";
 				if (
 					!active ||
-					(request.method !== "limits" && !grant.allow.includes(required))
+					(request.method !== "limits" && !contains(grant.allow, required))
 				)
 					return false;
 				try {
 					const permitted = await verify(
-						Object.freeze({
+						freeze({
 							bindleName,
 							applicationName,
 							grant,
@@ -288,18 +337,20 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 				}
 			},
 		});
-		byName.set(resourceName, queue);
+		append(byName, { name: resourceName, queue });
 	}
-	return Object.freeze({
+	return freeze({
 		grants,
 		queue(resourceName: string) {
-			const queue = byName.get(resourceName);
-			if (!queue) return invalid();
-			return queue;
+			for (let i = 0; i < byName.length; i++) {
+				const entry = byName[i];
+				if (entry?.name === resourceName) return entry.queue;
+			}
+			return invalid();
 		},
 		revoke() {
 			active = false;
 		},
 	});
 }
-/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns */
+/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */

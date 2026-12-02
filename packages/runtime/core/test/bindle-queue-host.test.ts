@@ -101,6 +101,42 @@ function bindings<T>(jobs: T, audit: T) {
 }
 
 describe("provider-neutral Bindle queue bindings", () => {
+	it("captures declared grants even when application code changes array helpers", () => {
+		const map = Object.getOwnPropertyDescriptor(Array.prototype, "map");
+		const filter = Object.getOwnPropertyDescriptor(Array.prototype, "filter");
+		const iterator = Object.getOwnPropertyDescriptor(
+			Array.prototype,
+			Symbol.iterator,
+		);
+		let grants: ReturnType<typeof compileBindleQueueGrants>;
+		try {
+			Object.defineProperty(Array.prototype, "map", {
+				configurable: true,
+				writable: true,
+				value: () => ["enqueue", "dequeue"],
+			});
+			Object.defineProperty(Array.prototype, "filter", {
+				configurable: true,
+				writable: true,
+				value: () => [],
+			});
+			Object.defineProperty(Array.prototype, Symbol.iterator, {
+				configurable: true,
+				writable: true,
+				value: function* () {},
+			});
+			grants = compileBindleQueueGrants(graph);
+		} finally {
+			if (map) Object.defineProperty(Array.prototype, "map", map);
+			if (filter) Object.defineProperty(Array.prototype, "filter", filter);
+			if (iterator)
+				Object.defineProperty(Array.prototype, Symbol.iterator, iterator);
+		}
+		expect(grants).toEqual([
+			{ resourceName: "audit", allow: ["enqueue"] },
+			{ resourceName: "jobs", allow: ["enqueue", "dequeue"] },
+		]);
+	});
 	it("routes named queues to distinct SQLite journals and enforces each declared grant", async () => {
 		const f = sqliteQueues();
 		try {
