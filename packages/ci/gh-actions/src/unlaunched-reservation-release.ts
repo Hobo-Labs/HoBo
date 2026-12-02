@@ -70,14 +70,6 @@ export function unlaunchedReservationAgeMs(
 	return Number.isFinite(created) ? Math.max(0, nowMs - created) : 0;
 }
 
-function fleetWitnessFromReleaseContext(
-	context: Pick<UnlaunchedReleaseContext, "fleetWitness" | "nonLocalFreeSlots">,
-): PeerCapacityWitness | undefined {
-	if (context.fleetWitness) return context.fleetWitness;
-	if (context.nonLocalFreeSlots === undefined) return undefined;
-	return { fleetFreeSlots: context.nonLocalFreeSlots };
-}
-
 export type UnlaunchedReleaseContext = Readonly<{
 	boundMs: number;
 	backlogMinAgeMs: number;
@@ -87,8 +79,6 @@ export type UnlaunchedReleaseContext = Readonly<{
 	liveContainerCount: number;
 	backlogImmediate: boolean;
 	fleetWitness?: PeerCapacityWitness;
-	/** @deprecated use fleetWitness */
-	nonLocalFreeSlots?: number;
 }>;
 
 export function unlaunchedReleaseReason(
@@ -97,7 +87,7 @@ export function unlaunchedReleaseReason(
 	context: UnlaunchedReleaseContext,
 ): string | undefined {
 	if (!isUnlaunchedReservation(lease)) return undefined;
-	if (!peersCanAbsorbUnlaunchedRelease(fleetWitnessFromReleaseContext(context)))
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness))
 		return undefined;
 	const ageMs = unlaunchedReservationAgeMs(lease, nowMs);
 	if (ageMs >= context.boundMs) return "launch-bound-exceeded";
@@ -118,7 +108,7 @@ export function pickUnlaunchedReservationsToRelease(
 	context: UnlaunchedReleaseContext,
 ): ReadonlyArray<Readonly<{ leaseId: string; jobId: number; reason: string }>> {
 	const canFleetAbsorb = peersCanAbsorbUnlaunchedRelease(
-		fleetWitnessFromReleaseContext(context),
+		context.fleetWitness,
 	);
 	if (!canFleetAbsorb) return [];
 	const unlaunched = leases
@@ -171,7 +161,7 @@ export function pickTrunkHeadroomFleetReleases(
 		waitedMs: number;
 	}>
 > {
-	if (!peersCanAbsorbUnlaunchedRelease(fleetWitnessFromReleaseContext(context)))
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness))
 		return [];
 	const releases: {
 		leaseId: string;

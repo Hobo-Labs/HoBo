@@ -1,0 +1,9 @@
+{
+	"extends": "/tmp/claude-0/-home-user-HoBo/001d077f-d54b-5522-ac1c-4e5afb1f01dd/scratchpad/wt-legacy/tsconfig.base.json",
+	"compilerOptions": {
+		"rootDir": ".",
+		"noEmit": true,
+		"types": ["node"]
+	},
+	"include": ["src", "test"]
+}
