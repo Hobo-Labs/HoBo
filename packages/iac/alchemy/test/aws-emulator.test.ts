@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
 import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
@@ -7,6 +8,7 @@ import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { Key, KeyProvider } from "@alchemy.run/aws/KMS";
+import { WebFunction } from "@alchemy.run/aws/Lambda";
 import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
 import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
@@ -20,6 +22,7 @@ import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
 import { ResourceContext } from "alchemy/ResourceContext";
@@ -41,6 +44,7 @@ import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
+import { awsHttpBindleMappers } from "../src/aws-http-mapper.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,
@@ -411,6 +415,147 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		await objectStore.delete(object.name);
 		expect(await objectStore.read(object.name)).toBeUndefined();
 	});
+
+	it("maps a web app and bucket and routes its bound operations through Vercel Labs AWS emulator", async () => {
+		const { app } = createServer(awsPlugin, {
+			baseUrl: "http://localhost:4566",
+		});
+		const layer = Layer.mergeAll(
+			environment("http://localhost:4566"),
+			FetchHttpClient.layer,
+			Layer.succeed(FetchHttpClient.Fetch, (url, init) =>
+				app.fetch(new Request(url, init)),
+			),
+		);
+		const body = new Uint8Array([0, 255, 7]);
+		const object = {
+			name: "object",
+			contentType: "application/octet-stream",
+			digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
+			size: body.length,
+			body,
+		};
+		let calls = 0;
+		const definition = bindle("shop", (b) => {
+			const objects = b.bucket().allow("read", "write", "delete");
+			return {
+				objects,
+				web: b
+					.web((context) => async (request: Request) => {
+						calls++;
+						const bucket = awsHttpBindings(context).bucket("objects");
+						if (request.method === "PUT") {
+							await bucket.write(object);
+							return new Response(null, { status: 204 });
+						}
+						if (request.method === "DELETE") {
+							await bucket.delete(object.name);
+							return new Response(null, { status: 204 });
+						}
+						return Response.json([
+							...((await bucket.read(object.name))?.body ?? []),
+						]);
+					})
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(objects),
+			};
+		});
+		const selected = withAwsS3(definition, { objects: true });
+		const initial = await mappedResources(false, true);
+		const provisioned = await precreate(initial.bucket, layer);
+		const store = createAwsS3Store({
+			grant: {
+				bucketName: provisioned.bucketName,
+				accountId: "000000000000",
+				region: "us-east-1",
+				resourceEpoch: `sha256:${"a".repeat(64)}`,
+				grantEpoch: `sha256:${"b".repeat(64)}`,
+				allow: ["read", "write", "delete"],
+			},
+			verify: () => true,
+			layer,
+		});
+		let authorized = true;
+		const source = defineAwsHttpSource({
+			bindle: selected,
+			applicationName: "web",
+			environment: { HOBO_RESOURCE_0: provisioned.bucketName },
+			resolveStores: () => ({ objects: store }),
+			verifyBinding: () => authorized,
+		});
+		const mappers = awsHttpBindleMappers(
+			{
+				source,
+				main: fileURLToPath(import.meta.url),
+				authType: "IamAuth",
+				maxEnvironments: 2,
+				rateLimit: 100,
+				sourceFence: {
+					sourceDigest: `sha256:${"a".repeat(64)}`,
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					proofRef: "host:test",
+					verify: () => true,
+				},
+				verifySource: () => true,
+			},
+			awsS3BindleMappers(),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, {
+				assessRequirements: () => ({ status: "supported" as const }),
+			}).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provideService(Stage, "test"),
+				Effect.provideService(AlchemyContext, {
+					dotAlchemy: "/tmp",
+					dev: false,
+					adopt: false,
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.web?.Type).toBe(WebFunction.Type);
+		const bucket = mapped.primary.objects;
+		if (!bucket || bucket.Type !== Bucket.Type)
+			throw new Error("bucket mapping missing");
+		expect((await precreate(bucket, layer)).bucketName).toBe(
+			provisioned.bucketName,
+		);
+		const runtime = source;
+		expect(
+			(await runtime.fetch(new Request("https://app.test/", { method: "PUT" })))
+				.status,
+		).toBe(204);
+		expect(
+			await (await runtime.fetch(new Request("https://app.test/"))).json(),
+		).toEqual([0, 255, 7]);
+		authorized = false;
+		expect(
+			(
+				await runtime.fetch(
+					new Request("https://app.test/", { method: "DELETE" }),
+				)
+			).status,
+		).toBe(503);
+		expect(calls).toBe(2);
+		authorized = true;
+		expect(
+			await (await runtime.fetch(new Request("https://app.test/"))).json(),
+		).toEqual([0, 255, 7]);
+		expect(
+			(
+				await runtime.fetch(
+					new Request("https://app.test/", { method: "DELETE" }),
+				)
+			).status,
+		).toBe(204);
+		expect(await store.read(object.name)).toBeUndefined();
+	}, 30_000);
 
 	it("reports the unsupported queue tag check after the emulator creates the queue", async () => {
 		const { app, store } = createServer(awsPlugin, {
