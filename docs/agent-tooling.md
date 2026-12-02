@@ -291,14 +291,15 @@ The **official hosted** MCP connector for Higgsfield AI image/video generation
 ### HoBo relay MCP — `hobo-relay` (hosted)
 
 Every harness's repo-level config registers `hobo-relay`, an HTTP MCP server at
-the relay origin `.hobo/ci.json` names for its default environment plus `/mcp`
-(today `https://hobo-ci.vercel.app/mcp`): `.mcp.json` (Claude Code),
+HoBo's general relay, `relay.origin` in [`.hobo/hobo.json`](../.hobo/hobo.json),
+plus `/mcp` (today `https://hobo-ci.vercel.app/mcp`, the production origin the
+HoBo CD pipeline deploys the relay to): `.mcp.json` (Claude Code),
 `.cursor/mcp.json` (Cursor), `.vscode/mcp.json` (VS Code and GitHub Copilot)
 and `.codex/config.toml` (Codex). The client signs the owner in once through
 the relay's standard MCP OAuth flow and keeps the relay-issued tokens itself,
 so the session lives with the relay and the client, not with one agent session,
 and no owner page or pasted token is involved. `node scripts/ci/harness-mcp.mts`
-rewrites the four entries from `.hobo/ci.json` and `--check` fails when any of
+rewrites the four entries from `.hobo/hobo.json` and `--check` fails when any of
 them points elsewhere; `scripts/test/harness-mcp.test.ts` runs that check. The
 local `hobo` server stays registered beside it for the CLI verbs.
 

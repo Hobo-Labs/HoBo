@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	HARNESS_FILES,
+	HOBO_CONFIG_PATH,
 	RELAY_MCP_SERVER,
 	relayMcpUrl,
 	staleHarnessFiles,
@@ -13,15 +14,28 @@ import {
 const root = join(import.meta.dirname, "../..");
 
 describe("harness MCP configs", () => {
-	it("point every harness at the MCP endpoint of the relay .hobo/ci.json names", () => {
+	it("point every harness at the MCP endpoint of the general relay HoBo's config names", () => {
 		assert.deepEqual(staleHarnessFiles(root, false), []);
-		const url = relayMcpUrl(readFileSync(join(root, ".hobo/ci.json"), "utf8"));
+		const url = relayMcpUrl(readFileSync(join(root, HOBO_CONFIG_PATH), "utf8"));
 		assert.equal(url, "https://hobo-ci.vercel.app/mcp");
 		for (const file of HARNESS_FILES)
 			assert.ok(
 				readFileSync(join(root, file.path), "utf8").includes(url),
 				file.path,
 			);
+	});
+
+	it("default the general relay to the production origin the HoBo CD pipeline deploys the relay to", () => {
+		const yard = readFileSync(
+			join(root, "packages/ci-vercel/deploy/yard.ts"),
+			"utf8",
+		);
+		const deployed = yard.match(/productionOrigin: "([^"]+)"/u)?.[1];
+		assert.ok(deployed);
+		assert.equal(
+			relayMcpUrl(readFileSync(join(root, HOBO_CONFIG_PATH), "utf8")),
+			`${deployed}/mcp`,
+		);
 	});
 
 	it("keep the local hobo server beside the relay entry", () => {
@@ -38,11 +52,8 @@ describe("harness MCP configs", () => {
 		mkdirSync(join(dir, ".hobo"));
 		mkdirSync(join(dir, ".codex"));
 		writeFileSync(
-			join(dir, ".hobo/ci.json"),
-			JSON.stringify({
-				defaultEnvironment: "ci",
-				environments: { ci: { relayOrigin: "https://relay.example.com" } },
-			}),
+			join(dir, HOBO_CONFIG_PATH),
+			JSON.stringify({ relay: { origin: "https://relay.example.com" } }),
 		);
 		writeFileSync(
 			join(dir, ".mcp.json"),
@@ -68,17 +79,11 @@ describe("harness MCP configs", () => {
 	});
 
 	it("refuses a relay origin that is not a bare https origin", () => {
-		for (const relayOrigin of [
+		for (const origin of [
 			"http://hobo-ci.vercel.app",
 			"https://hobo-ci.vercel.app/path",
 		])
-			assert.throws(() =>
-				relayMcpUrl(
-					JSON.stringify({
-						defaultEnvironment: "ci",
-						environments: { ci: { relayOrigin } },
-					}),
-				),
-			);
+			assert.throws(() => relayMcpUrl(JSON.stringify({ relay: { origin } })));
+		assert.throws(() => relayMcpUrl("{}"));
 	});
 });

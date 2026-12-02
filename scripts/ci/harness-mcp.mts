@@ -14,21 +14,17 @@ export const RELAY_MCP_PATH = "/mcp";
 
 type JsonObject = { [key: string]: JsonValue };
 
-export function relayMcpUrl(ciProject: string): string {
-	const project = asObject(parseJson(ciProject));
-	const name = asText(project?.defaultEnvironment);
-	const environment =
-		name === undefined
-			? undefined
-			: asObject(asObject(project?.environments)?.[name]);
-	const origin = asText(environment?.relayOrigin);
+export const HOBO_CONFIG_PATH = ".hobo/hobo.json";
+
+export function relayMcpUrl(hoboConfig: string): string {
+	const origin = asText(
+		asObject(asObject(parseJson(hoboConfig))?.relay)?.origin,
+	);
 	if (origin === undefined)
-		throw new Error(
-			".hobo/ci.json names no relayOrigin for its default environment",
-		);
+		throw new Error(`${HOBO_CONFIG_PATH} names no relay.origin`);
 	const url = new URL(origin);
-	if (url.protocol !== "https:" || url.pathname !== "/" || url.search !== "")
-		throw new Error(`relayOrigin ${origin} is not an https origin`);
+	if (url.protocol !== "https:" || `${url.origin}` !== origin)
+		throw new Error(`relay.origin ${origin} is not a bare https origin`);
 	return `${url.origin}${RELAY_MCP_PATH}`;
 }
 
@@ -92,7 +88,7 @@ export function staleHarnessFiles(
 	root: string,
 	write: boolean,
 ): readonly string[] {
-	const url = relayMcpUrl(readFileSync(join(root, ".hobo/ci.json"), "utf8"));
+	const url = relayMcpUrl(readFileSync(join(root, HOBO_CONFIG_PATH), "utf8"));
 	const stale: string[] = [];
 	for (const file of HARNESS_FILES) {
 		const target = join(root, file.path);
@@ -115,7 +111,7 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
 	const stale = staleHarnessFiles(process.cwd(), !check);
 	if (check && stale.length > 0) {
 		console.error(
-			`harness MCP configs do not point ${RELAY_MCP_SERVER} at the relay in .hobo/ci.json: ${stale.join(", ")}; run node scripts/ci/harness-mcp.mts`,
+			`harness MCP configs do not point ${RELAY_MCP_SERVER} at the relay in ${HOBO_CONFIG_PATH}: ${stale.join(", ")}; run node scripts/ci/harness-mcp.mts`,
 		);
 		process.exitCode = 1;
 	} else

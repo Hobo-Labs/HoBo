@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package hobo.hobo.v1;
+
+message HoboRelay {
+  string origin = 1;
+  string ci = 2;
+  string cd = 3;
+}
+
+message HoboConfig {
+  HoboRelay relay = 1;
+}
