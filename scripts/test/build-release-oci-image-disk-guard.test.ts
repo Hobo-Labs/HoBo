@@ -433,6 +433,38 @@ describe("release OCI disk guard", () => {
 		expect(images.get("hobo-cli:candidate")).toBe("cli");
 	});
 
+	it("fails closed when a previously short path cannot be re-sampled after prune", () => {
+		const images = taggedImages();
+		const seen = new Map<string, number>();
+		let returned = false;
+		let thrown: unknown;
+		try {
+			invoke(
+				(path) => {
+					const count = (seen.get(path) ?? 0) + 1;
+					seen.set(path, count);
+					if (count === 1) return 4 * GIB;
+					throw new Error("df timeout");
+				},
+				{ CI: "1" },
+				trackingDocker(images),
+			);
+			returned = true;
+		} catch (error) {
+			thrown = error;
+		}
+		expect(returned).toBe(false);
+		expect(thrown).toBeInstanceOf(Error);
+		const message = thrown instanceof Error ? thrown.message : "";
+		expect(message).toMatch(/release OCI build refused/u);
+		expect(message).toMatch(/dockerRoot=\/var\/lib\/docker/u);
+		expect(message).toMatch(/workspace=\/job/u);
+		expect(message).toMatch(/available=4294967296 \(4 GiB\)/u);
+		expect(message).toMatch(/do not continue the build/u);
+		expect(message).not.toMatch(/headroom recovered/u);
+		expect(images.get("hobo-cli:candidate")).toBe("cli");
+	});
+
 	it("keeps candidate cleanup unchanged and calls the guard before build and save", () => {
 		const source = readFileSync(
 			join(root, "scripts/ci/build-release-oci-image.mts"),
@@ -503,5 +535,50 @@ describe("release OCI disk guard", () => {
 		expect(guard).not.toMatch(/--all/u);
 		expect(guard).not.toMatch(/"-a"/u);
 		expect(guard).not.toMatch(/HOBO_RELEASE_[A-Z0-9_]*HEADROOM/u);
+	});
+
+	it("wires runner.environment into every release job that runs the disk guard", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/release-hobo.yml"),
+			"utf8",
+		);
+		const jobs = [
+			"release-contract",
+			"release-oci-build-tag",
+			"release-oci-build-cli",
+			"release-oci-build-mcp",
+			"release-publish",
+			"release-service-images",
+		];
+		const runnerEnv =
+			/RUNNER_ENVIRONMENT:\s*\$\{\{\s*runner\.environment\s*\}\}/u;
+		for (const job of jobs) {
+			const header = workflow.match(
+				new RegExp(`  ${job}:\\n[\\s\\S]*?\\n    steps:\\n`, "u"),
+			);
+			expect(header?.[0] ?? "").toMatch(runnerEnv);
+		}
+		const jobStart = /^  ([A-Za-z0-9_-]+):\s*$/u;
+		const scripts = [
+			"scripts/ci/build-release-oci-image.mts",
+			"scripts/ci/release-oci-handoff.mts",
+			"scripts/ci/push-release-ghcr-images.mts",
+			"scripts/ci/push-release-service-image.mts",
+		];
+		let inJobs = false;
+		let currentJob = "";
+		for (const line of workflow.split("\n")) {
+			if (/^jobs:\s*$/u.test(line)) {
+				inJobs = true;
+				continue;
+			}
+			if (!inJobs) continue;
+			const header = jobStart.exec(line);
+			if (header) currentJob = header[1] ?? "";
+			if (!scripts.some((script) => line.includes(script))) continue;
+			if (/^\s+-\s+["']/u.test(line)) continue;
+			if (line.includes("--cleanup-only")) continue;
+			expect(jobs).toContain(currentJob);
+		}
 	});
 });

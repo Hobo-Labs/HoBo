@@ -109,6 +109,28 @@ function lowSamples(
 	return samples.filter((sample) => belowHeadroom(sample, need));
 }
 
+function lowAfterPrune(
+	before: readonly DiskSample[],
+	after: readonly DiskSample[],
+	need: number,
+): DiskSample[] {
+	const prior = new Map(before.map((sample) => [sample.label, sample]));
+	const low: DiskSample[] = [];
+	for (const sample of after) {
+		const previous = prior.get(sample.label);
+		if (
+			previous !== undefined &&
+			belowHeadroom(previous, need) &&
+			sample.availableBytes === undefined
+		) {
+			low.push(previous);
+			continue;
+		}
+		if (belowHeadroom(sample, need)) low.push(sample);
+	}
+	return low;
+}
+
 function runChecked(
 	io: ReleaseOciDiskGuardIo,
 	args: readonly string[],
@@ -215,7 +237,11 @@ export function ensureReleaseOciDiskHeadroom(
 	const afterDocker = takeSample(io, "dockerRoot", dockerRootPath);
 	const afterWorkspace = takeSample(io, "workspace", writePath);
 	logDf(io, "after", afterDocker, afterWorkspace, headroomBytes);
-	const lowAfter = lowSamples([afterDocker, afterWorkspace], headroomBytes);
+	const lowAfter = lowAfterPrune(
+		[beforeDocker, beforeWorkspace],
+		[afterDocker, afterWorkspace],
+		headroomBytes,
+	);
 	if (lowAfter.length === 0) {
 		io.log("release-oci-disk-guard: headroom recovered");
 		return;
