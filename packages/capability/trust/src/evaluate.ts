@@ -66,11 +66,11 @@ export type TrustVerdict = {
 	readonly verdictDigest: string;
 };
 
-const PROVIDER_CLASS_RANK: Readonly<Record<string, number>> = {
-	established: 0,
-	"verified-emerging": 1,
-	experimental: 2,
-};
+const PROVIDER_CLASS_RANK: ReadonlyMap<string, number> = new Map([
+	["established", 0],
+	["verified-emerging", 1],
+	["experimental", 2],
+]);
 
 const ROTATABLE_AUTHORITIES: readonly string[] = [
 	"absent",
@@ -265,8 +265,8 @@ export function evaluateTrust(
 		);
 	}
 
-	const candidateRank = PROVIDER_CLASS_RANK[evidence.providerClass];
-	const minimumRank = PROVIDER_CLASS_RANK[requirement.minimumProviderClass];
+	const candidateRank = PROVIDER_CLASS_RANK.get(evidence.providerClass);
+	const minimumRank = PROVIDER_CLASS_RANK.get(requirement.minimumProviderClass);
 	if (
 		candidateRank === undefined ||
 		minimumRank === undefined ||
