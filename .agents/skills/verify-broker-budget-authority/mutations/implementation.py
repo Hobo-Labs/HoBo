@@ -53,7 +53,7 @@ def killed(property_run, output: str) -> bool:
 with tempfile.TemporaryDirectory(prefix="hobo-broker-code-mutants-") as directory:
     scratch = Path(directory) / "packages/economics/broker"
     cache = Path(directory) / "vitest-cache"
-    scratch.parent.mkdir()
+    scratch.parent.mkdir(parents=True)
     cache.mkdir()
     shutil.copy2(root / "tsconfig.base.json", Path(directory) / "tsconfig.base.json")
     shutil.copytree(package, scratch, ignore=shutil.ignore_patterns("node_modules", "dist", ".turbo"))

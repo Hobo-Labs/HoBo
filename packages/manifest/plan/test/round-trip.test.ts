@@ -18,7 +18,10 @@ function fixture(name: string): JsonValue {
 	const parsed: JsonValue = JSON.parse(
 		readFileSync(
 			fileURLToPath(
-				new URL(`../../../cloud/core/test/fixtures/${name}.json`, import.meta.url),
+				new URL(
+					`../../../cloud/core/test/fixtures/${name}.json`,
+					import.meta.url,
+				),
 			),
 			"utf8",
 		),

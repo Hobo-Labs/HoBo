@@ -21,7 +21,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",
@@ -73,7 +73,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",
@@ -125,7 +125,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",
@@ -177,7 +177,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",
@@ -229,7 +229,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",
@@ -269,7 +269,7 @@
       ],
       "request": {
         "method": "POST",
-        "path": "/v2/accounts/self/signals",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer scoped-budget-observer-token-at-least-32-characters",
           "Content-Type": "application/json",

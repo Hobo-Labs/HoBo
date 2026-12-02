@@ -30,11 +30,18 @@ import {
 	loadReleaseOciManifest,
 	type ReleaseOciImage,
 } from "../lib/release-oci-contract.mts";
+import { ensureReleaseOciDiskHeadroom } from "../lib/release-oci-disk-guard.mts";
 import {
 	releaseSemverFromEnv,
 	tryParseReleaseRef,
 } from "../lib/release-version.mts";
+import { jobDiskSamplePath } from "../lib/runner-job-disk-prune.mts";
 import { extractSdkArtifactsFromImage } from "./extract-sdk-artifacts.mts";
+import {
+	dockerReachable,
+	runDocker,
+	sampleAvailBytes,
+} from "./runner-job-disk-prune.mts";
 import {
 	type ReleaseOciStagingLocation,
 	releaseOciStagingLocation,
@@ -290,6 +297,44 @@ function cleanupReleaseOciBuildChain(
 
 export type BuiltReleaseImage = { localTag: string; ghcrRepo: string };
 
+function releaseOciDiskWritePath(preferred: string | undefined): string {
+	const fallback = jobDiskSamplePath(
+		process.env.GITHUB_WORKSPACE,
+		process.cwd(),
+	);
+	if (preferred === undefined || preferred.trim() === "") return fallback;
+	let current = resolve(preferred);
+	while (!existsSync(current)) {
+		const parent = dirname(current);
+		if (parent === current) return fallback;
+		current = parent;
+	}
+	return current;
+}
+
+export function guardReleaseOciDisk(
+	writePath?: string,
+	requiredImageRefs: readonly string[] = [],
+): void {
+	ensureReleaseOciDiskHeadroom(
+		process.env,
+		process.cwd(),
+		{
+			sample: sampleAvailBytes,
+			docker: runDocker,
+			dockerAvailable: dockerReachable(process.env),
+			writePath: releaseOciDiskWritePath(writePath),
+			log: (message) => {
+				process.stdout.write(`${message}\n`);
+			},
+			warn: (message) => {
+				process.stderr.write(`::warning::${message}\n`);
+			},
+		},
+		{ requiredImageRefs },
+	);
+}
+
 function resolveReleaseImageVersion(optionsVersion?: string): string {
 	if (optionsVersion) return optionsVersion;
 	if (
@@ -345,6 +390,14 @@ export function buildReleaseImage(options: {
 			stageOptions.sdkArtifactsDir = sdkArtifactsDir;
 		if (image.id === "hobo-mcp")
 			stageOptions.cliCandidateRef = releaseImageCandidateRef("hobo-cli");
+		const requiredImageRefs: string[] = [];
+		if (image.id === "hobo-cli" || image.id === "hobo-mcp") {
+			requiredImageRefs.push(releaseImageCandidateRef("hobo-sdk"));
+		}
+		if (image.id === "hobo-mcp") {
+			requiredImageRefs.push(releaseImageCandidateRef("hobo-cli"));
+		}
+		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs);
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		run(
@@ -594,6 +647,7 @@ export function exportReleaseOciLayout(
 		);
 	}
 	mkdirSync(dir, { recursive: true });
+	guardReleaseOciDisk(dir, [localTag]);
 	const archive = join(dir, "image.tar");
 	run("docker", ["save", "--output", archive, localTag]);
 	run("tar", ["-xf", archive, "-C", dir]);

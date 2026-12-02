@@ -11,7 +11,7 @@
     }
   ],
   "paths": {
-    "/v1/accounts/self/runner-order": {
+    "/ci/accounts/self/runner-order": {
       "get": {
         "operationId": "getRunnerOrder",
         "summary": "The runner order a connected repository has committed, and the parser's sentence when it does not parse.",
@@ -120,7 +120,7 @@
         }
       }
     },
-    "/v1/accounts/self/routes": {
+    "/ci/accounts/self/routes": {
       "get": {
         "operationId": "listRouteDecisions",
         "summary": "Route journal entries, newest first.",
@@ -246,7 +246,7 @@
         }
       }
     },
-    "/v1/accounts/self/machines": {
+    "/ci/accounts/self/machines": {
       "get": {
         "operationId": "listMachines",
         "summary": "The account's connected machines, in id order.",
@@ -353,7 +353,7 @@
         }
       }
     },
-    "/v1/accounts/self/runs": {
+    "/ci/accounts/self/runs": {
       "get": {
         "operationId": "listRuns",
         "summary": "Stored run attempts, newest first, without their jobs (read them from `/runs/{id}/{attempt}/jobs`).",
@@ -479,7 +479,7 @@
         }
       }
     },
-    "/v1/accounts/self/runs/{id}/{attempt}/jobs": {
+    "/ci/accounts/self/runs/{id}/{attempt}/jobs": {
       "get": {
         "operationId": "listRunJobs",
         "summary": "The jobs of one stored run attempt, with their steps.",
@@ -613,7 +613,7 @@
         }
       }
     },
-    "/v1/accounts/self/signals": {
+    "/ci/accounts/self/signals": {
       "get": {
         "operationId": "getSignals",
         "summary": "The nine signals over stored runs, with a breakdown by person, repository, workflow, branch and event, and a per-day trend.",
@@ -703,7 +703,7 @@
         }
       }
     },
-    "/v1/accounts/self/job-times": {
+    "/ci/accounts/self/job-times": {
       "get": {
         "operationId": "getJobTimes",
         "summary": "Times by workflow, job and runner over stored runs, each runner against ubuntu-latest.",
@@ -793,7 +793,7 @@
         }
       }
     },
-    "/v1/accounts/self/usage": {
+    "/ci/accounts/self/usage": {
       "get": {
         "operationId": "getUsage",
         "summary": "Billed minutes per runner and day, short jobs, minutes kept off GitHub-hosted runners, and the included minutes left.",

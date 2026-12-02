@@ -5,9 +5,6 @@ package hobo.ci.gh_actions;
 // is built field by field from a lease, a job or an event. None carries a
 // credential, a JIT configuration, a sandbox identity or an event's stored
 // detail.
-//
-// `list_mesh_nodes` and `hobo-ci://mesh/nodes` return `MeshNodeReports` from
-// `mesh.proto`: the same message `GET /v1/mesh/nodes` serves.
 
 // A lease as an agent needs it to triage a job.
 message RelayMcpLease {

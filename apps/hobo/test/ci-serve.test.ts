@@ -143,8 +143,8 @@ function fakeAppFetch(ownerId = 42): typeof fetch {
 	const manifest = createGithubAppManifest({
 		name: "HoBo CI",
 		relayUrl: githubRelay,
-		manifestCallbackUrl: `${githubRelay}/v1/app-bootstrap/callback`,
-		installationCallbackUrl: `${githubRelay}/v1/app-registration/install-callback`,
+		manifestCallbackUrl: `${githubRelay}/ci/app-bootstrap/callback`,
+		installationCallbackUrl: `${githubRelay}/ci/app-registration/install-callback`,
 	});
 	return async (input) => {
 		const path = new URL(String(input)).pathname;
@@ -159,7 +159,7 @@ function fakeAppFetch(ownerId = 42): typeof fetch {
 			});
 		if (path === "/app/hook/config")
 			return Response.json({
-				url: `${githubRelay}/github/webhooks`,
+				url: `${githubRelay}/ci/github/webhooks`,
 				content_type: "json",
 				insecure_ssl: "0",
 			});
@@ -476,7 +476,7 @@ describe("hobo ci serve multi-engine", () => {
 			const body = "{}";
 			const signature = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 			const webhook = await fetch(
-				`http://127.0.0.1:${listenPort}/engines/gh-actions/github/webhooks`,
+				`http://127.0.0.1:${listenPort}/ci/engines/gh-actions/github/webhooks`,
 				{
 					method: "POST",
 					headers: {
@@ -488,13 +488,16 @@ describe("hobo ci serve multi-engine", () => {
 			);
 			expect(webhook.status).toBe(202);
 			expect(
-				(await fetch(`http://127.0.0.1:${listenPort}/engines/vercel/healthz`))
-					.status,
+				(
+					await fetch(
+						`http://127.0.0.1:${listenPort}/ci/engines/vercel/healthz`,
+					)
+				).status,
 			).toBe(200);
 			expect(
 				(
 					await fetch(
-						`http://127.0.0.1:${listenPort}/engines/gh-actions/github/webhooks`,
+						`http://127.0.0.1:${listenPort}/ci/engines/gh-actions/github/webhooks`,
 						{
 							method: "POST",
 						},
@@ -652,7 +655,7 @@ describe("hobo ci serve with a CI agent", () => {
 				expect(
 					await exists(join(home, "ci", "serve", "relay-wiring.sqlite")),
 				).toBe(answering);
-				const page = await fetch(`${origin}/dashboard`);
+				const page = await fetch(`${origin}/ci/dashboard`);
 				expect(page.status).toBe(dashboard);
 				await page.body?.cancel();
 			} finally {
@@ -746,7 +749,7 @@ describe("hobo ci serve with the owner's secret store", () => {
 		try {
 			const body = "{}";
 			const webhook = await fetch(
-				`http://127.0.0.1:${port}/engines/gh-actions/github/webhooks`,
+				`http://127.0.0.1:${port}/ci/engines/gh-actions/github/webhooks`,
 				{
 					method: "POST",
 					headers: {

@@ -43,6 +43,7 @@ import {
 	CiFleetCacheScaleSetSchema,
 	CiFleetCachesSchema,
 } from "./_generated/ci_fleet_pb.js";
+import { loadOptionalHoboRelays } from "./hobo-config.js";
 
 const CREDENTIAL_SCOPE = "hobo-ci-fleet-caches";
 const CI_PROJECT_PATH = ".hobo/ci.json";
@@ -85,6 +86,8 @@ export async function loadFleetClusters(
 				: undefined),
 			environments: { [name]: document.environments[name] ?? null },
 		}),
+		undefined,
+		(await loadOptionalHoboRelays(repositoryRoot))?.ci,
 	);
 	return selectCiEnvironment(config, name).policy.providers.flatMap(
 		(provider) =>

@@ -1020,7 +1020,11 @@ export function detectWorkspaceCycles(
 export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	// Dev-only: core declares the harness under devDependencies for its own
 	// PACT suites. The marker is what the layering rule keys on.
-	{ from: "packages/foundation/core", to: "packages/testing/contract-harness", dev: true },
+	{
+		from: "packages/foundation/core",
+		to: "packages/testing/contract-harness",
+		dev: true,
+	},
 	{ from: "packages/bindles/core", to: "packages/foundation/core" },
 	{ from: "packages/bindles/core", to: "packages/wasm/wit" },
 	{ from: "packages/topology/camps", to: "packages/bindles/core" },

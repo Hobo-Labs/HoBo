@@ -2,7 +2,7 @@
   "pin": "auto",
   "queue": {
     "maxWaitSeconds": 120,
-    "maxQueued": 4
+    "maxQueued": 32
   },
   "labels": {
     "fleet": "hobo",
@@ -13,7 +13,7 @@
   },
   "localRunner": false,
   "boxRunner": false,
-  "mainWorkspaceParallelCap": 4,
+  "mainWorkspaceParallelCap": 8,
   "mainGate": { "reuseMergeQueue": true },
   "mergeGroup": { "reusePrFabric": true },
   "verdict": {
@@ -37,6 +37,11 @@
       "labels": ["hobo-agent37"],
       "runnerNamePrefix": "hobo-a37-",
       "maxRunners": 8
+    },
+    {
+      "labels": ["hobo-arc"],
+      "runnerNamePrefix": "hobo-arc-",
+      "maxRunners": 4
     }
   ],
   "retiredVariables": [

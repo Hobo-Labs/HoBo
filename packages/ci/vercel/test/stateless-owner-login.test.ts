@@ -44,7 +44,7 @@ describe("the stateless relay's owner sign-in", () => {
 						token_type: "bearer",
 					});
 				if (url.href === "https://api.github.com/user")
-					return Response.json({ id: 42 });
+					return Response.json({ id: 42, login: "owner" });
 				if (url.pathname === "/app/installations/10")
 					return Response.json({
 						account: { id: 42, login: "owner", type: "User" },
@@ -55,11 +55,11 @@ describe("the stateless relay's owner sign-in", () => {
 			},
 		});
 		const device = Sealed.parse(
-			await (await post(h.relay, "/v1/owner-login/device", {})).json(),
+			await (await post(h.relay, "/owner-login/device", {})).json(),
 		);
 		const session = Session.parse(
 			await (
-				await post(h.relay, "/v1/owner-login/token", {
+				await post(h.relay, "/owner-login/token", {
 					device_code: device.device_code,
 				})
 			).json(),
@@ -68,7 +68,7 @@ describe("the stateless relay's owner sign-in", () => {
 			await (
 				await post(
 					h.relay,
-					"/v1/owner-login/credentials",
+					"/owner-login/credentials",
 					{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "hobo ci status" },
 					`Bearer ${session.session_token}`,
 				)
@@ -77,7 +77,7 @@ describe("the stateless relay's owner sign-in", () => {
 		expect(credential.expires_in).toBe(900);
 		const policy = (authorization: string) =>
 			h.relay.handle(
-				new Request(`${ORIGIN}/v1/accounts/self/policy`, {
+				new Request(`${ORIGIN}/ci/accounts/self/policy`, {
 					headers: { authorization },
 				}),
 			);
@@ -85,7 +85,7 @@ describe("the stateless relay's owner sign-in", () => {
 		expect((await policy(`Bearer ${session.session_token}`)).status).toBe(401);
 		h.clock.advance(900_000);
 		expect((await policy(`Bearer ${credential.token}`)).status).toBe(401);
-		const unknown = await post(h.relay, "/v1/owner-login/other", {});
+		const unknown = await post(h.relay, "/owner-login/other", {});
 		expect(unknown.status).toBe(404);
 		await h.relay.close();
 	});

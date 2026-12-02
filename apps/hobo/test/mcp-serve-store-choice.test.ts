@@ -47,7 +47,11 @@ describe("MCP serve store picker locator", () => {
 				{ apps: false, formElicitation: false, urlElicitation: false },
 				undefined,
 			);
-			expect(outcome.structuredContent?.store).toBe("Infisical");
+			expect(outcome.structuredContent).not.toHaveProperty("store");
+			expect(outcome.content[0]?.text).toContain("the selected store");
+			expect(JSON.stringify(outcome.structuredContent)).not.toContain(
+				"Infisical",
+			);
 			expect(locator.hasSessionChoice?.()).toBe(true);
 			await mcp.close();
 		} finally {

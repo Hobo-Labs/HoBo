@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 cd "$root"
 
 promote=1
+validate_only=0
 case "${1:-}" in
   "") ;;
   --no-promote) promote=0 ;;
   *) echo "usage: $0 [--no-promote]" >&2; exit 2 ;;
 esac
+if [ "${HOBO_CI_DEPS_VALIDATE_ONLY:-0}" = 1 ]; then
+  promote=0
+  validate_only=1
+fi
 
 context="$(mktemp -d)"
 verification="$(mktemp -d)"
@@ -275,6 +280,10 @@ else
   echo "deps registry cache import skipped: classic image store"
 fi
 
+output_args=(-t "$candidate")
+if [ "$validate_only" = 1 ]; then
+  output_args=(--output type=cacheonly)
+fi
 echo "Building $candidate (fetch network restricted to lockfile-verified downloads; install offline)"
 node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate" || true
 before_iavail=0
@@ -290,9 +299,15 @@ ensure_deps_build_headroom
   --build-arg "TOOLCHAIN_VERSION=${toolchain}" \
   --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
   -f packages/ci/gh-actions/deploy/ci-runner/deps/Dockerfile \
-  -t "$candidate" "$context"
+  "${output_args[@]}" "$context"
 if [[ -n "$cache_exported_file" ]]; then
   printf 'exported\n' > "$cache_exported_file"
+fi
+
+if [ "$validate_only" = 1 ]; then
+  echo "Built $candidate into the build cache only; the image is not exported on this runner"
+  "${prune_command[@]}" -f --keep-storage "$cap"
+  exit 0
 fi
 
 echo "Verifying the job's offline install is already up to date"

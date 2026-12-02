@@ -63,6 +63,7 @@ function stand(
 		if (url.href === "https://api.github.com/user")
 			return Response.json({
 				id: options.owner === "stranger" ? 99 : 42,
+				login: options.owner === "stranger" ? "stranger" : "owner",
 			});
 		if (url.href === "https://api.github.com/user/memberships/orgs/Org")
 			return Response.json({

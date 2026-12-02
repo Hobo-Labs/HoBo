@@ -53,5 +53,10 @@
 		"rule": 9,
 		"path": "scripts/ci/route-runner.mts",
 		"reason": "The route job's fleet mode (D12)."
+	},
+	{
+		"rule": 6,
+		"path": "packages/ci/gh-actions/src/runner-routing.ts",
+		"reason": "DEFAULT_RETIRED_ROUTING_VARIABLES names the retired variables so the route job can report any repository variable still set under one."
 	}
 ]

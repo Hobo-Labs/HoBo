@@ -67,10 +67,9 @@ export function createStartFenceHandler(options: {
 	store: StrictFleetStore;
 	github: GithubTransport;
 	policies: readonly StartFencePolicy[];
-}): (request: Request) => Promise<Response | undefined> {
+}): (request: Request) => Promise<Response> {
 	return async (request) => {
 		const url = new URL(request.url);
-		if (url.pathname !== "/v1/fleet/start-fence") return undefined;
 		if (url.protocol !== "https:" || url.search || url.hash)
 			return response(403, { error: "request rejected" });
 		if (request.method !== "POST")

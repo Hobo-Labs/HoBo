@@ -186,7 +186,7 @@ const selection = z
 	.strict();
 const fields = z
 	.object({
-		relayOrigin: z.string().min(1).max(2048),
+		relayOrigin: z.string().min(1).max(2048).optional(),
 		githubWebhookOrigin: z.string().min(1).max(2048).optional(),
 		allowInsecureLoopback: z.boolean().optional(),
 		jobAdmission: jobAdmission.optional(),
@@ -367,7 +367,7 @@ export function ciProjectJsonSchema() {
 		$defs: Object.fromEntries(
 			Object.entries(definitions).filter(([name]) => reachable.has(name)),
 		),
-		$id: "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci-gh-actions/schema/ci-project.schema.json",
+		$id: "https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/ci/gh-actions/schema/ci-project.schema.json",
 		title: "HoBo CI project configuration",
 	};
 }

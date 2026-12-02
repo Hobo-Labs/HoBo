@@ -185,7 +185,7 @@ export async function forwardQueueHandoff(options: {
 	let response: Response;
 	try {
 		response = await (options.fetch ?? fetch)(
-			`${origin}/internal/queue-wakeup`,
+			`${origin}/ci/internal/queue-wakeup`,
 			{
 				method: "POST",
 				headers: {
@@ -268,7 +268,7 @@ export function createQueueHandoffHandler<Message>(options: {
 		if (
 			request.method !== "POST" ||
 			url.origin !== origin ||
-			url.pathname !== "/internal/queue-wakeup" ||
+			url.pathname !== "/ci/internal/queue-wakeup" ||
 			!timingSafeEqual(actual, expected)
 		)
 			return new Response(null, { status: 403, headers });

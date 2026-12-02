@@ -214,11 +214,6 @@ describe("the declaration and the platform configuration agree", () => {
 		).toBe(RELAY_REPAIR_SCHEDULE.cron);
 		expect(RELAY_REPAIR_SCHEDULE.topic).toBe(RELAY_RESOURCES.queue);
 
-		// On this branch `vercel.json` declares no schedule: the hosted relay is
-		// ticked by an external trigger calling `GET /internal/tick`, and
-		// `test/scheduled-repair.test.ts` pins that. A platform schedule, when
-		// `vercel.json` gains one, must be this one and no other: the same name,
-		// cadence and topic.
 		if (platform.schedules !== undefined) {
 			expect(platform.schedules).toEqual({
 				[RELAY_REPAIR_SCHEDULE.name]: {

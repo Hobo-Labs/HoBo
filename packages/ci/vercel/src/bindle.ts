@@ -50,11 +50,6 @@ export const RELAY_RESOURCES = Object.freeze({
 	config: "config",
 } as const);
 
-/**
- * The repair schedule's cadence: every 15 minutes it puts a repair message on
- * the queue. Whoever runs the schedule (a platform schedule, or an external
- * trigger calling `GET /internal/tick`) runs it at this cadence.
- */
 export const RELAY_REPAIR_SCHEDULE = Object.freeze({
 	name: RELAY_RESOURCES.schedule,
 	cron: "*/15 * * * *",

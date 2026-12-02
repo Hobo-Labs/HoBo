@@ -24,7 +24,7 @@ import { harness, persist, queued, reserve, SECRET } from "../test/fixtures.js";
 export const consumer = "HoboCiLocalWorkflowAcceptance";
 export const provider = "HoboCiLocalRelay";
 const exampleLease = "00000000-0000-4000-8000-000000000001";
-const claimPath = `/v1/leases/${exampleLease}/jit`;
+const claimPath = `/ci/leases/${exampleLease}/jit`;
 const responseHeaders = {
 	"Content-Type": "application/json",
 	"Cache-Control": "no-store",
@@ -108,14 +108,19 @@ export async function generateLocalRunnerPact(
 		pact
 			.given(`admission:${state}`)
 			.uponReceiving(`admission:${state}`)
-			.withRequest({ method: "POST", path: "/github/webhooks", headers, body })
+			.withRequest({
+				method: "POST",
+				path: "/ci/github/webhooks",
+				headers,
+				body,
+			})
 			.willRespondWith({
 				status: 202,
 				headers: responseHeaders,
 				body: { status: expected },
 			});
 		await pact.executeTest(async (mock) => {
-			const response = await fetch(`${mock.url}/github/webhooks`, {
+			const response = await fetch(`${mock.url}/ci/github/webhooks`, {
 				method: "POST",
 				headers,
 				body: JSON.stringify(body),
@@ -138,7 +143,7 @@ export async function generateLocalRunnerPact(
 				path:
 					state === "unknown-lease"
 						? claimPath
-						: M.fromProviderState("/v1/leases/${leaseId}/jit", claimPath),
+						: M.fromProviderState("/ci/leases/${leaseId}/jit", claimPath),
 				headers: { Authorization: `Bearer ${token}` },
 			})
 			.willRespondWith({
@@ -184,10 +189,15 @@ export async function generateLocalRunnerPact(
 		pact
 			.given("relay:serving")
 			.uponReceiving(`webhook:${name}`)
-			.withRequest({ method: "POST", path: "/github/webhooks", headers, body })
+			.withRequest({
+				method: "POST",
+				path: "/ci/github/webhooks",
+				headers,
+				body,
+			})
 			.willRespondWith({ status, headers: responseHeaders, body: { error } });
 		await pact.executeTest(async (mock) => {
-			const response = await fetch(`${mock.url}/github/webhooks`, {
+			const response = await fetch(`${mock.url}/ci/github/webhooks`, {
 				method: "POST",
 				headers,
 				body: JSON.stringify(body),
@@ -228,7 +238,7 @@ export async function generateLocalRunnerPact(
 		.uponReceiving("webhook:provider-unavailable")
 		.withRequest({
 			method: "POST",
-			path: "/github/webhooks",
+			path: "/ci/github/webhooks",
 			headers: unavailableHeaders,
 			body: unavailableBody,
 		})
@@ -240,7 +250,7 @@ export async function generateLocalRunnerPact(
 			body: { status: "accepted" },
 		});
 	await pact.executeTest(async (mock) => {
-		const response = await fetch(`${mock.url}/github/webhooks`, {
+		const response = await fetch(`${mock.url}/ci/github/webhooks`, {
 			method: "POST",
 			headers: unavailableHeaders,
 			body: JSON.stringify(unavailableBody),
@@ -471,7 +481,7 @@ export async function verifyLocalRunnerPact(
 				// missing and deliberately invalid signatures remain untouched.
 				const header = request.headers["x-hub-signature-256"];
 				if (
-					request.path === "/github/webhooks" &&
+					request.path === "/ci/github/webhooks" &&
 					header &&
 					header !== `sha256=${"0".repeat(64)}`
 				)

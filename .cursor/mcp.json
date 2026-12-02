@@ -25,6 +25,9 @@
       "args": [
         "scripts/agent-mcp-serena.sh"
       ]
+    },
+    "hobo-relay": {
+      "url": "https://hobo-ci.vercel.app/mcp"
     }
   }
 }

@@ -615,8 +615,8 @@ export async function runCiAppCreate(
 		const manifest = createGithubAppManifest({
 			name,
 			relayUrl: relay,
-			manifestCallbackUrl: `${relay}/v1/app-bootstrap/callback`,
-			installationCallbackUrl: `${relay}/v1/app-registration/install-callback`,
+			manifestCallbackUrl: `${relay}/ci/app-bootstrap/callback`,
+			installationCallbackUrl: `${relay}/ci/app-registration/install-callback`,
 		});
 		// GitHub sends the browser back to this run (or the hand-off page),
 		// never to the relay.
@@ -636,7 +636,7 @@ export async function runCiAppCreate(
 				"The store hand-off checks the App in your store: it does not combine with --via-workflow.",
 			);
 		return storeFirst({
-			manifestJson: manifestFor(`${relay}/v1/app-bootstrap/callback`),
+			manifestJson: manifestFor(`${relay}/ci/app-bootstrap/callback`),
 			relay,
 			ownerId,
 			service,

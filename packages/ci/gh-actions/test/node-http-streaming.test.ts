@@ -80,7 +80,7 @@ it("holds every other path to the 1 MiB body limit", async () => {
 		reached = true;
 		return new Response(null, { status: 204 });
 	});
-	const response = await fetch(`http://127.0.0.1:${port}/github/webhooks`, {
+	const response = await fetch(`http://127.0.0.1:${port}/ci/github/webhooks`, {
 		method: "POST",
 		body: new Uint8Array(2 * 1024 * 1024),
 	}).catch(() => undefined);
@@ -119,7 +119,10 @@ it("answers a failed request with 503 and the Retry-After its error states", asy
 	const port = await listen(async () => {
 		throw failure;
 	});
-	for (const path of ["/internal/queue-wakeup", "/sandbox/egress/artifact"]) {
+	for (const path of [
+		"/ci/internal/queue-wakeup",
+		"/sandbox/egress/artifact",
+	]) {
 		failure = new Error("anything else");
 		const fallback = await fetch(`http://127.0.0.1:${port}${path}`);
 		expect(fallback.status).toBe(503);

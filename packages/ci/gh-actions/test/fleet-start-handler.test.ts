@@ -53,7 +53,7 @@ const assignment = {
 	executionKey,
 };
 function request(value: typeof body) {
-	return new Request("http://localhost/v2/fleet/start-fence", {
+	return new Request("http://localhost/ci/fleet/start-fence", {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(value),
@@ -122,7 +122,7 @@ it("rejects an invalid slot secret before querying GitHub", async () => {
 it("rejects a malformed body before querying the store", async () => {
 	const f = fixture();
 	const response = await f.handle(
-		new Request("http://localhost/v2/fleet/start-fence", {
+		new Request("http://localhost/ci/fleet/start-fence", {
 			method: "POST",
 			body: JSON.stringify({ ...body, claimId: 1 }),
 		}),

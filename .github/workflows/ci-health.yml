@@ -46,6 +46,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/ci-health.mts
             .hobo/ci.json
+            .hobo/hobo.json
             scripts/ci/relay-inputs.mts
             scripts/lib/pnpm-lockfile.mts
             pnpm-lock.yaml

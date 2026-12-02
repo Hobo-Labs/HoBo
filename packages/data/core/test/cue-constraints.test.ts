@@ -36,6 +36,7 @@ const cached = path.join(
 	"..",
 	"..",
 	"..",
+	"..",
 	".tools",
 	"cue",
 	"v0.14.0",

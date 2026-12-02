@@ -82,6 +82,7 @@ export function createWebhookIngressHandler(options: {
 	githubWebhookSecret: string;
 	ingressForwardSecret: string;
 	projectPath?: string;
+	hoboCiRelay?: string;
 	github: GithubTransport;
 	fetch?: typeof fetch;
 }) {
@@ -98,7 +99,7 @@ export function createWebhookIngressHandler(options: {
 			response.setHeader("content-type", "application/json");
 			response.writeHead(status, headers).end(body);
 		};
-		if (request.method !== "POST" || request.url !== "/github/webhooks") {
+		if (request.method !== "POST" || request.url !== "/ci/github/webhooks") {
 			json(404, '{"error":"not found"}');
 			return;
 		}
@@ -215,7 +216,12 @@ export function createWebhookIngressHandler(options: {
 			return;
 		}
 		const document = JSON.parse(committed);
-		const config = loadCiProjectConfigDocument(committed);
+		const config = loadCiProjectConfigDocument(
+			committed,
+			undefined,
+			undefined,
+			options.hoboCiRelay,
+		);
 		const selection = parseCiProjectSelection(document);
 		const route = resolveCiRelayRoute({
 			config,
@@ -236,7 +242,7 @@ export function createWebhookIngressHandler(options: {
 		const forward = signIngressForward(options.ingressForwardSecret, raw);
 		const forwardTargets = [
 			`${route.relayOrigin}${relayWebhookPath(route.engine)}`,
-			`${route.relayOrigin}/github/webhooks`,
+			`${route.relayOrigin}/ci/github/webhooks`,
 		];
 		let relayResponse: Response | undefined;
 		for (const target of forwardTargets) {

@@ -14,13 +14,13 @@ export {
 } from "./_generated/relay_owner_login_pb.js";
 
 // public-contract: the path prefix of the relay's owner sign-in routes.
-export const RELAY_OWNER_LOGIN_PREFIX = "/v1/owner-login/";
+export const RELAY_OWNER_LOGIN_PREFIX = "/owner-login/";
 // public-contract: the relay route that starts the owner's device-code sign-in.
-export const RELAY_OWNER_DEVICE_PATH = "/v1/owner-login/device";
+export const RELAY_OWNER_DEVICE_PATH = "/owner-login/device";
 // public-contract: the relay route a HoBo process polls for the owner's session.
-export const RELAY_OWNER_TOKEN_PATH = "/v1/owner-login/token";
+export const RELAY_OWNER_TOKEN_PATH = "/owner-login/token";
 // public-contract: the relay route that resolves one credential locator for a signed-in session.
-export const RELAY_OWNER_CREDENTIALS_PATH = "/v1/owner-login/credentials";
+export const RELAY_OWNER_CREDENTIALS_PATH = "/owner-login/credentials";
 // public-contract: the owner-store entry a relay session resolves to a short-lived account credential.
 export const RELAY_OWNER_ACCOUNT_CREDENTIAL = "owner://HOBO_CI_ACCOUNT_TOKEN";
 // public-contract: how long a relay owner session lasts, in seconds.

@@ -49,6 +49,14 @@ a healthy Actions queue pickup cannot establish pool availability without the
 route action's trusted `observeAgent37Pool` observer. Capacity
 with no useful queue evidence remains unknown unless the operator independently
 observes its outage and names that enabled member with `--provider-unavailable=ID`.
+Every provider in `.hobo/ci.json` is enabled, so the committed inventory holds
+the relay-served `vercel-sandbox` and `oracle-free-isolated` members as opaque
+members too. GitHub-hosted is observed on `ubuntu-24.04`, and the Hostinger ARC
+scale set is observable on `hobo-arc` through the fleet probe's
+`hobo-arc picks a job up` job; an external pool whose label an observable scale
+set already declares adds no second, opaque member. None of these blocks a
+runner choice: a pickup on any tier still selects it, and only the local-signoff
+fallback needs every remaining unknown member named unavailable.
 Unsupported inventory stays unknown. An Actions workflow continues
 to use its own PR batch capacity proof; the local coordinator does not create
 that proof.

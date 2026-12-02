@@ -43,7 +43,7 @@ describe("application service emulators", () => {
 			const body = '{"workflow_job":{}}';
 			const signature = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 			const request = (sig: string) =>
-				fetch(`${graph.http("api").baseUrl}/github/webhooks`, {
+				fetch(`${graph.http("api").baseUrl}/ci/github/webhooks`, {
 					method: "POST",
 					body,
 					headers: {

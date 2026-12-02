@@ -640,8 +640,15 @@ const COMMITTED_INTEGRATIONS = [
 ];
 
 describe("the signoff inventory over the agent37 provider", () => {
+	const agent37Inventory = (text: string) =>
+		readRunnerOverflowPolicy(text)?.filter(
+			(member) =>
+				member.runsOn === "hobo-agent37" ||
+				member.id.startsWith("integration:"),
+		);
+
 	it("reads the committed policy and inventories the enabled provider and its pool", () => {
-		assert.deepEqual(readRunnerOverflowPolicy(committedText), [
+		assert.deepEqual(agent37Inventory(committedText), [
 			{
 				id: "ci:agent37-runners",
 				runsOn: "hobo-agent37",
@@ -673,7 +680,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 			}
 		delete provider.pool;
 		provider.enabled = false;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+		assert.deepEqual(agent37Inventory(JSON.stringify(source)), [
 			{
 				id: "external-pool:0:hobo-agent37",
 				runsOn: "hobo-agent37",
@@ -682,7 +689,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 			...COMMITTED_INTEGRATIONS,
 		]);
 		provider.enabled = true;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+		assert.deepEqual(agent37Inventory(JSON.stringify(source)), [
 			{
 				id: "ci:agent37-runners",
 				runsOn: "hobo-agent37",

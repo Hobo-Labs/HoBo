@@ -224,7 +224,7 @@ it("routes a verified GitHub assignment through SQLite, with an idempotent recei
 			},
 		});
 		const request = (value: typeof body) =>
-			new Request("https://ci.example/v2/fleet/start-fence", {
+			new Request("https://ci.example/ci/fleet/start-fence", {
 				method: "POST",
 				body: json(value),
 			});
@@ -296,7 +296,7 @@ it("removes a start binding when the assignment changes after commit", async () 
 			}),
 		});
 		const response = await startFence(
-			new Request("https://ci.example/v2/fleet/start-fence", {
+			new Request("https://ci.example/ci/fleet/start-fence", {
 				method: "POST",
 				body: json(body),
 			}),
@@ -344,7 +344,7 @@ it("does not delete a claim that left start-authorized during the recheck", asyn
 			}),
 		});
 		const response = await startFence(
-			new Request("https://ci.example/v2/fleet/start-fence", {
+			new Request("https://ci.example/ci/fleet/start-fence", {
 				method: "POST",
 				body: json(body),
 			}),

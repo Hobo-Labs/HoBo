@@ -5,7 +5,7 @@
 # From repo root:
 #   bash packages/ci-gh-actions/deploy/ci-runner/build.sh
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 cd "$root"
 
 mise_version="$(tr -d '[:space:]' < packages/ci/gh-actions/deploy/ci-runner/mise-version.txt)"

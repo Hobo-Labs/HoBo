@@ -126,28 +126,34 @@ import "list"
 // "Routing list"). Its values are the code's defaults, so moving them changed nothing.
 #RunnerRoutingPool: {labels: [#RunnerRoutingLabel, ...#RunnerRoutingLabel] & list.MaxItems(16), runnerNamePrefix: string & =~"^.{1,128}$", maxRunners: int & >=0 & <=10000}
 #RunnerRouting: {
-	pin: "auto" | "fleet" | "local" | "github"
-	queue: {maxWaitSeconds: int & >=1 & <=3600, maxQueued: int & >=1 & <=100}
-	labels: {fleet: #RunnerRoutingLabel, trunk: #RunnerRoutingLabel, local: #RunnerRoutingLabel, github: #RunnerRoutingLabel, box: #RunnerRoutingLabel}
-	localRunner:              bool
-	boxRunner:                bool
-	mainWorkspaceParallelCap: int & >=1 & <=8
-	mainGate: {reuseMergeQueue: bool}
-	mergeGroup?: {reusePrFabric: bool}
-	verdict: {minFreeRunners: int & >=1 & <=9999, enterMs: int & >=10000 & <=3600000, exitMs: int & >=10000 & <=3600000, stallMs: int & >=60000 & <=3600000}
-	box: {
-		slots:                     int & >=1 & <=8
-		trunkSlots:                int & >=0 & <slots
-		trunkLend:                 0 | 1
-		prCapWithTrunk:            int & >=0 & <=8
-		mergeGroupLeases:          int & >=1 & <=8
-		capacityVolatilityMb:      int & >=0 & <=1048576
-		trunkHeadroomFleetDeferMs: int & >=1000 & <=3600000
-		jobAdmission:              "pull" | "push"
+	pin?: "auto" | "fleet" | "local" | "github"
+	queue?: {maxWaitSeconds?: int & >=1 & <=3600, maxQueued?: int & >=1 & <=1000}
+	labels?: {fleet?: #RunnerRoutingLabel, trunk?: #RunnerRoutingLabel, local?: #RunnerRoutingLabel, github?: #RunnerRoutingLabel, box?: #RunnerRoutingLabel}
+	localRunner?:              bool
+	boxRunner?:                bool
+	mainWorkspaceParallelCap?: int & >=1 & <=32
+	mainGate?: {reuseMergeQueue?: bool}
+	mergeGroup?: {reusePrFabric?: bool}
+	verdict?: {minFreeRunners?: int & >=1 & <=9999, enterMs?: int & >=10000 & <=3600000, exitMs?: int & >=10000 & <=3600000, stallMs?: int & >=60000 & <=3600000}
+	box?: {
+		slots?:                     int & >=1 & <=64
+		trunkSlots?:                int & >=0 & <=63
+		trunkLend?:                 0 | 1
+		prCapWithTrunk?:            int & >=0 & <=64
+		mergeGroupLeases?:          int & >=1 & <=64
+		capacityVolatilityMb?:      int & >=0 & <=1048576
+		trunkHeadroomFleetDeferMs?: int & >=1000 & <=3600000
+		jobAdmission?:              "pull" | "push"
+		if slots != _|_ && trunkSlots != _|_ {
+			trunkSlots: <slots
+		}
+		if slots == _|_ && trunkSlots != _|_ {
+			trunkSlots: <2
+		}
 	}
-	externalPools:    [...#RunnerRoutingPool] & list.MaxItems(32)
-	retiredVariables: [...(string & =~"^HOBO_CI_[A-Z0-9_]{1,60}$")] & list.MaxItems(32)
-	selfUpdate: {enabled: bool, intervalHours: int & >=1 & <=168}
+	externalPools?:    [...#RunnerRoutingPool] & list.MaxItems(32)
+	retiredVariables?: [...(string & =~"^HOBO_CI_[A-Z0-9_]{1,60}$")] & list.MaxItems(32)
+	selfUpdate?: {enabled?: bool, intervalHours?: int & >=1 & <=168}
 }
 #RelayCacheJobKey: string & =~"^[0-9]{1,16}:[0-9]{1,16}:[0-9]{1,10}$"
 #RelayCacheLeaseId: string & =~"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"

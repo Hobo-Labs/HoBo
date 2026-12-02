@@ -48,7 +48,7 @@ repository.
 | Check steps | a `uses:` ending in `/checks/pr-title` or `/checks/lint` | `RELAY_CHECK_STEP_SUFFIXES` |
 | Events | `runner.route.*`, `machine.*`, `job.retried`, `check.completed` | `RELAY_EVENT_TYPES` |
 | Commands | `hobo ci machine`, `runners`, `activity`, `usage`, `performance`, `provider-health`, `relay` | `RELAY_CI_COMMANDS` |
-| Read API | `/v1/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}` and `/runs/{id}/{attempt}/jobs` | `RELAY_READ_API_PATHS` |
+| Read API | `/ci/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}` and `/runs/{id}/{attempt}/jobs` | `RELAY_READ_API_PATHS` |
 | MCP tools | `get_runner_order`, `explain_route`, `list_route_decisions`, `list_machines`, `get_signals`, `get_job_times`, `get_run_failures`, `get_usage` | `RELAY_MCP_TOOLS` |
 
 ## Ports

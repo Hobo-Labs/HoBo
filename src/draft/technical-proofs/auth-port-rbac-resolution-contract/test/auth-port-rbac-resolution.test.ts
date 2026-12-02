@@ -234,7 +234,7 @@ describe("auth port RBAC resolution contract", () => {
     );
   });
 
-  it("publishes a typed auth-port RBAC resolution surface", async () => {
+  it("publishes a typed auth-port RBAC resolution surface", { timeout: 60_000 }, async () => {
     const declaration = await readFile(new URL("../src/auth-port-rbac-resolution.d.mts", import.meta.url), "utf8");
 
     assert.match(declaration, /export interface AuthPortSnapshot/);

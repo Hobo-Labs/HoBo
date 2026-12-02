@@ -18,7 +18,10 @@ import {
 
 const SKILL = readFileSync(
 	fileURLToPath(
-		new URL("../../../../../.claude/skills/hobo-deploy/SKILL.md", import.meta.url),
+		new URL(
+			"../../../../../.claude/skills/hobo-deploy/SKILL.md",
+			import.meta.url,
+		),
 	),
 	"utf8",
 );

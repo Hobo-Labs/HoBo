@@ -97,7 +97,7 @@ it("submits the App manifest to GitHub without putting the operator token into t
 	});
 	new Script(script).runInContext(context);
 	await callbacks.submit?.({ preventDefault() {} });
-	expect(sent?.url).toBe("/v1/app-bootstrap/start");
+	expect(sent?.url).toBe("/ci/app-bootstrap/start");
 	expect(new Headers(sent?.init.headers).get("authorization")).toBe(
 		"Bearer operator-secret",
 	);
@@ -141,7 +141,7 @@ it("keeps the invitation through refresh and network failure, then clears it aft
 	const makeContext = (hash: string) =>
 		createContext({
 			document,
-			location: { hash, pathname: "/v1/app-bootstrap/setup", search: "" },
+			location: { hash, pathname: "/ci/app-bootstrap/setup", search: "" },
 			history: {
 				replaceState() {
 					replacements++;
@@ -198,7 +198,7 @@ it("sends account credentials only to same-origin authorization and refuses an u
 	};
 	const assigned: string[] = [];
 	const location = {
-		href: "https://ci.example.test/v1/app-registration/setup",
+		href: "https://ci.example.test/ci/app-registration/setup",
 		assign: (url: string) => assigned.push(url),
 	};
 	const sent: { url: string; init: RequestInit }[] = [];
@@ -221,7 +221,7 @@ it("sends account credentials only to same-origin authorization and refuses an u
 	});
 	new Script(script).runInContext(context);
 	await handlers.connect?.();
-	expect(sent[0]?.url).toBe("/v1/app-registration/oauth/start");
+	expect(sent[0]?.url).toBe("/ci/app-registration/oauth/start");
 	expect(new Headers(sent[0]?.init.headers).get("authorization")).toBe(
 		"Bearer account-secret",
 	);

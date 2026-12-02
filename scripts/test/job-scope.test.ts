@@ -177,11 +177,6 @@ describe("job-scope", () => {
 		);
 		assert.deepEqual(jobs, [
 			[
-				".github/workflows/release-hobo-pr.yml",
-				"apps/hobo/vitest.release-integration.config.ts",
-				"apps/hobo/test/support/release-integration-test-files.ts",
-			],
-			[
 				"vitest.config.ts",
 				"src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts",
 			],
@@ -203,12 +198,11 @@ describe("job-scope", () => {
 			],
 		]);
 		const own = [
-			"apps/hobo/src/index.ts",
 			"src/draft/technical-proofs/componentize-artifact-trust-contract/src/index.ts",
 			"packages/surfaces/cli/src/index.ts",
 			"packages/data/mongodb/src/index.ts",
 		];
-		const vitestJobs = [0, 1, 3];
+		const vitestJobs = [0, 2];
 		for (const [index, entries] of jobs.entries()) {
 			const skip = jobScope(["docs/a.md"], entries, fs);
 			assert.equal(skip.run, false, skip.reason);

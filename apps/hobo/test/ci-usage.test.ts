@@ -118,7 +118,7 @@ describe("hobo ci usage", () => {
 		expect(result.stdout).toContain("depot-ubuntu-24.04  elsewhere");
 		expect(result.stdout).toContain("ubuntu-latest  GitHub-hosted");
 		expect(api.asked).toEqual([
-			`/v1/accounts/self/usage?since=${NOW - 30 * 86_400_000}`,
+			`/ci/accounts/self/usage?since=${NOW - 30 * 86_400_000}`,
 		]);
 
 		const json = await runJson(
@@ -131,7 +131,7 @@ describe("hobo ci usage", () => {
 		expect(json.envelope.data.report.shortJobs).toBe(8);
 		expect(json.envelope.data.report.included.remainingMinutes).toBe(1800);
 		expect(api.asked.at(-1)).toBe(
-			`/v1/accounts/self/usage?repository=octo%2Fapp&since=${NOW - 7 * 86_400_000}`,
+			`/ci/accounts/self/usage?repository=octo%2Fapp&since=${NOW - 7 * 86_400_000}`,
 		);
 	});
 

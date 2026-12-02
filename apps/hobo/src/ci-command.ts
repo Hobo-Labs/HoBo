@@ -75,6 +75,7 @@ import { type CiServeOptions, runCiServe } from "./ci-serve.js";
 import { fleetViews } from "./fleet-command.js";
 import { createFleetRuntime } from "./fleet-runtime.js";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
+import { loadOptionalHoboRelays } from "./hobo-config.js";
 import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";
@@ -1257,7 +1258,11 @@ export function createCiCommand(
 					try {
 						const projectLoad: Parameters<
 							typeof loadCiProjectFromDirectory
-						>[0] = { repositoryRoot: root, env };
+						>[0] = {
+							repositoryRoot: root,
+							env,
+							hoboCiRelay: (await loadOptionalHoboRelays(root))?.ci,
+						};
 						if (values.config !== undefined)
 							projectLoad.configPath = String(values.config);
 						if (values.environment !== undefined)
@@ -1467,7 +1472,7 @@ export function createCiCommand(
 					return {
 						ok: false,
 						code: "HOBO_CI_INSTALL_REQUIRED",
-						message: `Connect GitHub and install the HoBo CI App at ${origin}/v1/app-registration/setup, then run hobo ci enable again.`,
+						message: `Connect GitHub and install the HoBo CI App at ${origin}/ci/app-registration/setup, then run hobo ci enable again.`,
 					};
 				let installationId =
 					requestedInstallationId ??

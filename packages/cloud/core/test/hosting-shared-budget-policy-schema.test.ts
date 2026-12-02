@@ -28,7 +28,10 @@ describe("hosting shared policy CUE/runtime parity", () => {
 				"-d",
 				"#BudgetPolicyRecord",
 				fileURLToPath(
-					new URL("../../../foundation/core/data-models/budget_policy.cue", import.meta.url),
+					new URL(
+						"../../../foundation/core/data-models/budget_policy.cue",
+						import.meta.url,
+					),
 				),
 				fileURLToPath(file),
 			],

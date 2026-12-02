@@ -223,7 +223,7 @@ describe("hobo ci setup", () => {
 				if (String(url).endsWith("/policy"))
 					return Response.json(pact.interactions[3]?.response.body);
 				expect(String(url)).toBe(
-					"https://relay.example/v1/accounts/self/repositories/isolated-connect",
+					"https://relay.example/ci/accounts/self/repositories/isolated-connect",
 				);
 				expect(init?.method).toBe("POST");
 				return new Response("removed installation", { status: 404 });
@@ -693,7 +693,7 @@ describe("hobo ci setup", () => {
 		);
 		expect(result.exitCode).toBe(1);
 		expect(result.stdout).toContain(
-			"https://relay.example/v1/app-registration/setup",
+			"https://relay.example/ci/app-registration/setup",
 		);
 	});
 	it("reads no account credential from the environment or a token file", async () => {

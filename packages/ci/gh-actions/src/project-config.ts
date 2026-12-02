@@ -66,7 +66,7 @@ export const EnvironmentEnginesSchema = z.union([
 ]);
 const EnvironmentFields = z
 	.object({
-		relayOrigin: z.string().min(1).max(2048),
+		relayOrigin: z.string().min(1).max(2048).optional(),
 		githubWebhookOrigin: z.string().min(1).max(2048).optional(),
 		allowInsecureLoopback: z.boolean().optional(),
 		jobAdmission: JobAdmission.optional(),
@@ -160,7 +160,6 @@ export type CiProjectEnvironmentInput = CiProjectEnvironmentTemplate &
 		| { extends: string }
 		| {
 				extends?: never;
-				relayOrigin: string;
 				policy: Parameters<typeof import("@hobo/ci").defineCiPolicy>[0];
 		  }
 	);
@@ -272,10 +271,21 @@ function githubWebhookOrigin(value: string): string {
 	return normalized;
 }
 
+export class CiRelayUnresolved extends Error {
+	readonly code = "HOBO_CI_RELAY_UNRESOLVED";
+	constructor(environment: string) {
+		super(
+			`CI environment ${environment} names no relayOrigin, and no HoBo CI relay was given: set relay.origin (or relay.ci) in .hobo/hobo.json, or relayOrigin on the environment`,
+		);
+		this.name = "CiRelayUnresolved";
+	}
+}
+
 /** Parse repository-local data. It never reads secrets or changes a relay. */
 export function parseCiProjectConfig(
 	json: string,
 	organization?: CiProjectConfig,
+	hoboCiRelay?: string,
 ): CiProjectConfig {
 	try {
 		if (
@@ -306,11 +316,13 @@ export function parseCiProjectConfig(
 					mergeTemplate(JsonValue.parse(template), JsonValue.parse(overrides)),
 				);
 				const allowInsecureLoopback = entry.allowInsecureLoopback ?? false;
+				const origin = entry.relayOrigin ?? hoboCiRelay;
+				if (origin === undefined) throw new CiRelayUnresolved(name);
 				return [
 					name,
 					Object.freeze({
 						name,
-						relayOrigin: relayOrigin(entry.relayOrigin, allowInsecureLoopback),
+						relayOrigin: relayOrigin(origin, allowInsecureLoopback),
 						githubWebhookOrigin: entry.githubWebhookOrigin
 							? githubWebhookOrigin(entry.githubWebhookOrigin)
 							: undefined,
@@ -343,7 +355,8 @@ export function parseCiProjectConfig(
 			...organization?.environments,
 			...environments,
 		});
-	} catch {
+	} catch (error) {
+		if (error instanceof CiRelayUnresolved) throw error;
 		// Repository input can contain arbitrary text. Never put it in an error.
 		throw new Error("invalid CI project configuration");
 	}

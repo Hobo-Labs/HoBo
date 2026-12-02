@@ -268,11 +268,11 @@ async function reserve(
 }
 
 function relay(policies: readonly StartFencePolicy[] = [policy]) {
-	const control = createStartFenceHandler({ store, github, policies });
 	return createRelayHandler({
 		webhookSecret: "w".repeat(32),
 		application: {
-			control,
+			startFence: createStartFenceHandler({ store, github, policies }),
+			control: async () => undefined,
 			ingestWebhook: async () => "accepted",
 			claim: async () => new Response(null, { status: 403 }),
 			ready: async () => true,
@@ -282,7 +282,7 @@ function relay(policies: readonly StartFencePolicy[] = [policy]) {
 
 function request(
 	body: string,
-	path = "/v1/fleet/start-fence",
+	path = "/ci/fleet/start-fence",
 	contentType = "application/json",
 ) {
 	return new Request(`https://ci.example.test${path}`, {
@@ -327,7 +327,7 @@ describe("strict start-fence controller", () => {
 				incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
 				incoming.on("end", () => {
 					const forwarded = new Request(
-						"https://ci.example.test/v1/fleet/start-fence",
+						"https://ci.example.test/ci/fleet/start-fence",
 						{
 							method: "POST",
 							headers: {
@@ -359,7 +359,7 @@ describe("strict start-fence controller", () => {
 					env: {
 						PATH: process.env.PATH,
 						NODE_EXTRA_CA_CERTS: certificate,
-						HOBO_START_FENCE_URL: `https://127.0.0.1:${address.port}/v1/fleet/start-fence`,
+						HOBO_START_FENCE_URL: `https://127.0.0.1:${address.port}/ci/fleet/start-fence`,
 						HOBO_SLOT_ID: payload.slotId,
 						HOBO_CLAIM_ID: payload.claimId,
 						HOBO_BINDING_SECRET: secret,
@@ -528,7 +528,7 @@ describe("strict start-fence controller", () => {
 				await handle(
 					request(
 						JSON.stringify(payload),
-						"/v1/fleet/start-fence",
+						"/ci/fleet/start-fence",
 						"text/plain",
 					),
 				)
@@ -540,7 +540,7 @@ describe("strict start-fence controller", () => {
 				await handle(
 					request(
 						JSON.stringify(payload),
-						"/v1/fleet/start-fence?unexpected=1",
+						"/ci/fleet/start-fence?unexpected=1",
 					),
 				)
 			).status,

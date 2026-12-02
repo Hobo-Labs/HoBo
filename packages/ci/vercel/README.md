@@ -649,9 +649,9 @@ means promoting an earlier deployment.
    `rebuildInflight` for accounts whose in-flight holds the cache lost.
 5. **The hosted runtime, control plane, MCP and Sandbox host**, as before, on
    the cache store. The control plane is read-only: the routes that wrote
-   configuration (`PUT /v1|v2/accounts/self/policy`, `PUT …/providers`,
-   `POST …/signals`, `…/observations`, `…/rate-observations`, the inbox
-   quarantine and retry, and every `/v1/accounts/self/repositories/…` route)
+   configuration (`PUT /ci/accounts/self/policy`, `PUT …/account`, `PUT …/providers`,
+   `POST …/budget-signals`, `…/observations`, `…/rate-observations`, the inbox
+   quarantine and retry, and every `/ci/accounts/self/repositories/…` route)
    answer **410**: the body's `error` says configuration is read-only on this
    relay and is written with `hobo ci` through the config service, and its
    `configService` names the binding's kind. Read routes are unchanged. MCP's change feed is the store's
@@ -670,7 +670,7 @@ means promoting an earlier deployment.
 | `hobo-ci-lease-steps` | `api/lease-steps.ts` | one lease step, delayed until due | `${leaseId}:${step}:${n}` |
 | `hobo-ci` | `api/queue.ts` | the repair tick (schedule `hobo-ci-repair`, every 15 minutes) | none |
 
-- **Intake.** `POST /github/webhooks` checks the signature, records the
+- **Intake.** `POST /ci/github/webhooks` checks the signature, records the
   delivery's dedupe markers in the cache (3 commands), sends the delivery to
   `hobo-ci-intake` and only then answers 202. If the send fails the markers are
   undone and GitHub gets a 503. The consumer processes the delivery
@@ -698,7 +698,7 @@ means promoting an earlier deployment.
   schedules a delayed repair message (idempotency key
   `cache-fleet-activate-<epoch>`) for when its seal is over.
 - **The handoff.** In production each consumer hands its message to the current
-  production deployment's `POST /internal/queue-wakeup` (authenticated with
+  production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that
   fails there is acknowledged and dropped, a delivery or lease step is answered
   503 and held for redelivery. A pre-4b inbox wakeup (`{deliveryId}`) is
@@ -907,13 +907,13 @@ table is in [`@hobo/ci-gh-actions`](../gh-actions/README.md#keys-values-and-ttls
   verified installation is usable for a day and logged as
   `hobo_ci_installation_verified` (ids only) for `hobo ci` to write into the
   config service. Registering an App answers 410.
-- **Owner bootstrap.** `POST /v1/app-bootstrap/start` with
+- **Owner bootstrap.** `POST /ci/app-bootstrap/start` with
   `Authorization: Bearer <invitation>` redeems the invitation the config
   service holds (`HOBO_CI_BOOTSTRAP_TOKEN_SHA256`, expiring at
   `HOBO_CI_INVITATION_EXPIRES_AT`) once (a consumed marker in the cache until
   it expires) and sets a ten-minute `__Host-hobo_ci_bootstrap` cookie that
   stands for `HOBO_CI_ONBOARDING_CONTROL_TOKEN` on the same-origin owner
-  routes and the OAuth start. Every other `/v1/app-bootstrap/` route answers
+  routes and the OAuth start. Every other `/ci/app-bootstrap/` route answers
   410: `hobo ci` creates the App. `hobo ci` rotates the invitation after use.
 - **Sandbox meters.** The proxy VM counts what it reserved and the quota calls
   it made, and answers `GET /internal/meter` to the lease's derived token.
@@ -982,19 +982,19 @@ two numbers differ. The server reads through the store's `observer()`, and
 
 ### Owner sign-in
 
-`/v1/owner-login/*` lets a restarted HoBo process reconnect to this relay with
+`/owner-login/*` lets a restarted HoBo process reconnect to this relay with
 one GitHub confirmation instead of the owner setup form
 (`createRelayOwnerLogin` in `@hobo/ci-gh-actions`, mounted by
-`src/stateless-composition.ts`). `POST /v1/owner-login/device` starts GitHub's
+`src/stateless-composition.ts`). `POST /owner-login/device` starts GitHub's
 device flow with the App's client id and returns GitHub's user code with a
 device code the relay sealed (AES-256-GCM, key derived by HKDF from
 `HOBO_CI_SESSION_KEY`), so only the relay can redeem it. `POST
-/v1/owner-login/token` redeems it at GitHub, checks the GitHub account against
+/owner-login/token` redeems it at GitHub, checks the GitHub account against
 the installations of `HOBO_CI_BOOTSTRAP_ACCOUNT_ID`'s control credentials
 (`relayOwnerAccount`: the installation's user, or an active administrator of its
 organization, through the App's `members: read`), revokes the user token with the
 App's client secret and returns an eight-hour sealed session. `POST
-/v1/owner-login/credentials` takes that session as a bearer and resolves
+/owner-login/credentials` takes that session as a bearer and resolves
 `github-app://<owner>/<repo>` to an installation token for a repository the
 account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
 account credential that the account API (and the relay's MCP server) accept
@@ -1011,6 +1011,39 @@ HoBo's consumer pact (`apps/hobo/contracts/relay-owner-login.pact.json`)
 against the composed relay, and `test/stateless-owner-login.test.ts` checks that
 the account credential reaches the account API and expires. A live GitHub
 confirmation is a release check.
+
+### MCP OAuth
+
+An MCP client (Claude Code, Cursor, Codex, VS Code) configured with only
+`https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
+signed in: the relay is its own OAuth authorization server
+([`createRelayMcpOauth`](../gh-actions/README.md#oauth-sign-in), mounted by
+`src/stateless-composition.ts`). A request to `/mcp` without a credential is
+answered 401 with `WWW-Authenticate: Bearer
+resource_metadata="<origin>/.well-known/oauth-protected-resource"`; the client
+reads that document and `/.well-known/oauth-authorization-server`, registers
+itself at `/oauth/register`, and opens `/oauth/authorize` in the browser. The
+owner confirms the client on the relay's consent page and signs in with
+GitHub's web flow (the App's client id and secret, `redirect_uri`
+`<origin>/oauth/callback`); the callback resolves the GitHub user to
+`HOBO_CI_BOOTSTRAP_ACCOUNT_ID` exactly as owner sign-in does and sends the
+client a 60-second code. `/oauth/token` exchanges it (PKCE `S256`) for a
+one-hour access token in the owner sign-in's account-credential format, which
+the account authenticator already accepts, and a 30-day refresh token; each
+refresh rotates it, extends the session and rechecks with the App's
+installation token that the GitHub user still owns an installation of the
+account, so revoked ownership ends the session.
+
+Nothing is stored: the registered client, the authorization request, the
+GitHub `state`, the code and the refresh token are sealed (AES-256-GCM, a key
+derived by HKDF under `hobo-ci-mcp-oauth/v1` from `HOBO_CI_SESSION_KEY`) and
+carry their own expiry, so rotating the session key signs every client out.
+No new configuration entry is needed. The App must list
+`<origin>/oauth/callback` among its callback URLs; the manifest HoBo prefills
+does, and an App created earlier needs it added in its GitHub settings.
+`test/stateless-mcp-oauth.test.ts` runs the flow through the composed relay
+to an accepted `/mcp` request and a refresh. In setup mode these routes answer
+404 like the rest of `/.well-known/*`.
 
 ### Setup mode
 
@@ -1077,7 +1110,7 @@ the shortest interval Vercel's Hobby plan allows, and that plan adds up to 15
 minutes of jitter. Every deployment declares the schedule, so a deployment
 outside production acknowledges the scheduler's run without working it. Normal
 work uses an immediate queue wakeup, and the queue schedules a delayed
-continuation for larger delivery histories. `GET /internal/tick` remains for an
+continuation for larger delivery histories. `GET /ci/internal/tick` remains for an
 operator's own scheduler.
 
 Production queue messages stay pinned to their publishing deployment. Each
@@ -1132,9 +1165,9 @@ config service ([The stateless relay](#the-stateless-relay)). Node 24 is
 required.
 
 `CRON_SECRET` is required and must be at least 32 bytes. The scheduler sends it
-as `Authorization: Bearer <secret>` to `GET /internal/tick`; the endpoint only
+as `Authorization: Bearer <secret>` to `GET /ci/internal/tick`; the endpoint only
 queues repair. The queue handoff uses the same server-side credential for its
-authenticated `POST /internal/queue-wakeup`; the credential never appears in
+authenticated `POST /ci/internal/queue-wakeup`; the credential never appears in
 the payload. The GitHub App is created with `hobo ci` and its credentials
 (`HOBO_CI_GITHUB_APP_ID`, `HOBO_CI_GITHUB_APP_PRIVATE_KEY`,
 `HOBO_CI_WEBHOOK_SECRET`) are read from the config service, as are

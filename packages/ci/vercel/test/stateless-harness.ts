@@ -552,7 +552,7 @@ export async function openStatelessRelay(
 			.update(body)
 			.digest("hex");
 		const response = await relay.handle(
-			new Request(`${ORIGIN}/github/webhooks`, {
+			new Request(`${ORIGIN}/ci/github/webhooks`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",

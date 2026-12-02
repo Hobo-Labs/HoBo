@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ghcrImageTags, parseReleaseRef } from "../lib/release-version.mts";
-import { exportReleaseOciLayout } from "./build-release-oci-image.mts";
+import {
+	exportReleaseOciLayout,
+	guardReleaseOciDisk,
+} from "./build-release-oci-image.mts";
 import {
 	publishReleaseGhcrImages,
 	type ReleaseImage,
@@ -163,6 +166,7 @@ export function buildServiceImage(input: {
 				? "*\n!.dockerignore\n"
 				: "*\n!.dockerignore\n!app/\n!app/**\n",
 		);
+		guardReleaseOciDisk(staging.stagingRoot);
 		run(
 			"docker",
 			serviceImageBuildArgs({

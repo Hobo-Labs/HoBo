@@ -141,9 +141,9 @@ const PACT: {
 const reviewed = createGithubAppManifest({
 	name: "HoBo CI",
 	relayUrl: "https://ci.hobo.example",
-	manifestCallbackUrl: "https://ci.hobo.example/v1/app-bootstrap/callback",
+	manifestCallbackUrl: "https://ci.hobo.example/ci/app-bootstrap/callback",
 	installationCallbackUrl:
-		"https://ci.hobo.example/v1/app-registration/install-callback",
+		"https://ci.hobo.example/ci/app-registration/install-callback",
 });
 
 function github(): typeof fetch {

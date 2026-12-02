@@ -59,6 +59,29 @@ function repo() {
 }
 
 describe("main train release scope", () => {
+	it("reads a file list since the last release larger than the default child output buffer", () => {
+		const { dir, git, commit } = repo();
+		commit("README.md");
+		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
+		const segment = "x".repeat(180);
+		for (let index = 0; index < 6000; index++) {
+			const file = join(dir, "bulk", segment, `${index}.txt`);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, `${index}\n`);
+		}
+		const head = commit("site/index.html");
+		const listed = spawnSync(
+			"git",
+			["diff", "--name-only", "-z", "v0.0.0-alpha.5", head],
+			{ cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+		);
+		expect(listed.stdout.length).toBeGreaterThan(1024 * 1024);
+		expect(releaseScopeSinceLastRelease(dir, head)).toMatchObject({
+			run: true,
+			from: "v0.0.0-alpha.5",
+		});
+	});
+
 	it("releases a change whose own CI run never finished, once a later commit goes green", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
@@ -181,6 +204,10 @@ describe("as the release workflow runs it", () => {
 			"scripts/ci/sdk-package-list.mts",
 			"scripts/ci/sdk-artifact-manifest.mts",
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
+			"scripts/lib/release-oci-disk-guard.mts",
+			"scripts/test/build-release-oci-image-disk-guard.test.ts",
+			"scripts/lib/runner-job-disk-prune.mts",
+			"scripts/ci/runner-job-disk-prune.mts",
 			"scripts/ci/verify-cli-sdk-artifacts.mts",
 			"scripts/ci/cli-sdk-acceptance-child.mts",
 			"scripts/ci/financial-sdk-acceptance-child.mts",
@@ -201,6 +228,16 @@ describe("as the release workflow runs it", () => {
 		expect(
 			anyPathMatchesReleaseHoboFilters(["docs/unrelated.md"], filters),
 		).toBe(false);
+		const mergeGroupAt = workflow.indexOf("\n  merge_group:");
+		expect(mergeGroupAt).toBeGreaterThan(-1);
+		const mergeGroup = workflow.slice(mergeGroupAt);
+		for (const path of [
+			"scripts/lib/release-oci-disk-guard.mts",
+			"scripts/test/build-release-oci-image-disk-guard.test.ts",
+			"scripts/lib/runner-job-disk-prune.mts",
+			"scripts/ci/runner-job-disk-prune.mts",
+		])
+			expect(mergeGroup, path).toContain(`- "${path}"`);
 	});
 
 	it("asks since the last release, from the green commit", () => {
@@ -274,10 +311,13 @@ describe("as the release workflow runs it", () => {
 
 	it("fetches release tags for the release scope gate without redundant image-base fetches", () => {
 		const gate = job("release-main-train-gate");
-		const checkout = gate.slice(
-			gate.indexOf("uses: actions/checkout@"),
-			gate.indexOf("- uses: $/.github/actions/ci-runner-preflight"),
+		const checkoutAt = gate.indexOf("uses: actions/checkout@");
+		const preflightAt = gate.indexOf(
+			"- uses: $/.github/actions/ci-runner-preflight",
 		);
+		expect(checkoutAt).toBeGreaterThan(-1);
+		expect(preflightAt).toBeGreaterThan(checkoutAt);
+		const checkout = gate.slice(checkoutAt, preflightAt);
 		expect(
 			checkout,
 			"git describe needs the tags a sparse build omits",

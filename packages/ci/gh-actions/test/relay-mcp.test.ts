@@ -362,9 +362,8 @@ describe("relay MCP boundary", () => {
 		);
 		expect(huge.status).toBe(413);
 		expect(await huge.json()).toEqual({ error: "request body too large" });
-		// The engine mount serves the same endpoint.
 		const mounted = await h.handle(
-			new Request(`${ORIGIN}/engines/gh-actions/mcp`, {
+			new Request(`${ORIGIN}/ci/engines/gh-actions/mcp`, {
 				method: "POST",
 				headers: {
 					authorization,
@@ -374,11 +373,11 @@ describe("relay MCP boundary", () => {
 				body: PING,
 			}),
 		);
-		expect(mounted.status).toBe(200);
+		expect(mounted.status).toBe(404);
 		expect(isRelayMcpPath("/mcp")).toBe(true);
-		expect(isRelayMcpPath("/engines/gh-actions/mcp")).toBe(true);
+		expect(isRelayMcpPath("/ci/engines/gh-actions/mcp")).toBe(false);
 		expect(isRelayMcpPath("/mcp/extra")).toBe(false);
-		expect(isRelayMcpPath("/v1/accounts/self/leases")).toBe(false);
+		expect(isRelayMcpPath("/ci/accounts/self/leases")).toBe(false);
 	});
 
 	it("answers 404 on a host that serves no MCP", async () => {
