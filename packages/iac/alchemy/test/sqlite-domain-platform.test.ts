@@ -10,8 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	createSqliteDomainPlatform,
 	initSqliteDomainTables,
-} from "../src/domain-platform.js";
-import { createNodeSqliteDriver } from "../src/index.js";
+} from "../src/host/sqlite/domain-platform.js";
+import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
 
 const CounterId = Schema.String.pipe(Schema.brand("CounterId"));
 
@@ -71,7 +71,7 @@ afterEach(() => {
 	}
 });
 
-describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
+describe("@hobo/iac-alchemy SQLite domain platform", () => {
 	it("persists aggregate state, materialized views, and idempotent command receipts across full SQLite restarts", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-domain-"));
 		tempDirs.push(dir);
@@ -97,7 +97,7 @@ describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
 						new IncrementCounter({ delta: 7 }),
 						{ commandId: "cmd-2" },
 					);
-					const snapshot = Option.getOrThrow(yield* views.get(counterId));
+					const snapshot = Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
 					return { r1, r2, snapshot };
 				}).pipe(Effect.provide(firstLayer)),
 			);
@@ -127,7 +127,7 @@ describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
 						new IncrementCounter({ delta: 3 }),
 						{ commandId: "cmd-3" },
 					);
-					const snapshot = Option.getOrThrow(yield* views.get(counterId));
+					const snapshot = Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
 					return { duplicate, r3, snapshot };
 				}).pipe(Effect.provide(reopenedLayer)),
 			);
@@ -191,7 +191,7 @@ describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
 					yield* counters.send(counterId, new IncrementCounter({ delta: 0 }), {
 						commandId: "drain-boot-touch",
 					});
-					return Option.getOrThrow(yield* views.get(counterId));
+					return Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
 				}).pipe(Effect.provide(layer)),
 			);
 			expect(snapshot).toEqual({ total: 3, updates: 2 });
@@ -268,7 +268,7 @@ describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
 				Effect.gen(function* () {
 					yield* Effect.sleep("500 millis");
 					const views = yield* CounterSummaryView;
-					return Option.getOrThrow(yield* views.get(counterId));
+					return Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
 				}).pipe(Effect.provide(reopenedLayer)),
 			);
 			expect(snapshot).toEqual({ total: 9, updates: 1 });
@@ -425,10 +425,10 @@ describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
 						commandId: "cmd-chain-1",
 					});
 					const counterSnapshot = Option.getOrThrow(
-						yield* counterViews.get(counterId),
+						yield* counterViews.get(CounterAggregate.ref(counterId)),
 					);
 					const mirrorSnapshot = Option.getOrThrow(
-						yield* mirrorViews.get(mirrorId),
+						yield* mirrorViews.get(MirrorAggregate.ref(mirrorId)),
 					);
 					return { counterSnapshot, mirrorSnapshot };
 				}).pipe(Effect.provide(layer)),

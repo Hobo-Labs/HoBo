@@ -3,7 +3,7 @@ import type { SqliteDriver } from "@hobo/storage-sqlite";
 import {
 	createSqliteDomainPlatform,
 	type SqliteDomainPlatformOptions,
-} from "@hobo/storage-sqlite/domain-platform";
+} from "../sqlite/domain-platform.js";
 import * as Layer from "effect/Layer";
 import { CdRelease, CdReleaseHandlers } from "../../domain/cd/index.js";
 import {

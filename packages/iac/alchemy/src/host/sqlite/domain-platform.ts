@@ -41,14 +41,14 @@ import {
 	DomainPersistenceError,
 	type DomainScheduleStore,
 	initSqliteDomainDurableTables,
-	makeDomainOutbox,
-	makeDomainScheduleStore,
-	makeSqliteBackedWorkflowEngine,
+	createDomainOutbox,
+	createDomainScheduleStore,
+	createSqliteBackedWorkflowEngine,
 	type PersistedScheduleRecord,
 	type SqliteWorkflowHost,
 	scheduleDueMillis,
 } from "./domain-platform-durable.js";
-import { asNumber, asText, type SqliteDriver } from "./driver.js";
+import { asNumber, asText, type SqliteDriver } from "@hobo/storage-sqlite";
 
 export { DomainPersistenceError };
 
@@ -286,8 +286,8 @@ export function createSqliteDomainPlatform(
 	const saveProjectionStmt = driver.prepare(
 		"INSERT OR REPLACE INTO domain_projections (model_name, projection_name, projection_key, checkpoints_json, processed_position) VALUES (?, ?, ?, ?, ?)",
 	);
-	const outbox: DomainOutbox = makeDomainOutbox(driver);
-	const scheduleStore: DomainScheduleStore = makeDomainScheduleStore(driver);
+	const outbox: DomainOutbox = createDomainOutbox(driver);
+	const scheduleStore: DomainScheduleStore = createDomainScheduleStore(driver);
 
 	const workflowHostBase: SqliteWorkflowHost = {
 		now,
@@ -302,7 +302,7 @@ export function createSqliteDomainPlatform(
 	};
 
 	const { engine: workflows, resumeDurableSideEffects } =
-		makeSqliteBackedWorkflowEngine(
+		createSqliteBackedWorkflowEngine(
 			"__hobo_platform__",
 			driver,
 			workflowHostBase,

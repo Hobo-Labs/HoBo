@@ -1477,6 +1477,9 @@ importers:
       '@hobo/fleet-nats':
         specifier: workspace:*
         version: link:../../fleet/nats
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
       '@hobo/provider-redaction':
         specifier: workspace:*
         version: link:../../foundation/redaction
@@ -3698,18 +3701,12 @@ importers:
 
   packages/storage/sqlite:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@hobo/backend-routing':
         specifier: workspace:*
         version: link:../../economics/backend-routing
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
     devDependencies:
       '@hobo/fleet':
         specifier: workspace:*

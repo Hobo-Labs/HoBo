@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./host/sqlite": {
+			"types": "./dist/host/sqlite/domain-platform.d.ts",
+			"default": "./dist/host/sqlite/domain-platform.js"
+		},
 		"./domain/cd": {
 			"types": "./dist/domain/cd/index.d.ts",
 			"default": "./dist/domain/cd/index.js"

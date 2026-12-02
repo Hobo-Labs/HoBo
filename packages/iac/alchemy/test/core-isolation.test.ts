@@ -28,6 +28,7 @@ const shared = [
 	"cloud/stations",
 	"ci/core",
 	"cd/core",
+	"storage/sqlite",
 	"manifest/provider",
 	"runtime/core",
 	"wasm/wit",
