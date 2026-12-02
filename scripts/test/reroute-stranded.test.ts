@@ -6,6 +6,8 @@ import {
 	BACKLOG_STRANDED_AFTER_SECONDS,
 	MAX_REROUTE_ATTEMPT,
 	main,
+	PROBE_REFRESH_SECONDS,
+	probeIsStale,
 	STRANDED_AFTER_SECONDS,
 	type SweptRun,
 	strandedRuns,
@@ -241,5 +243,71 @@ describe("the reroute sweep", () => {
 		assert.ok(
 			lines.some((line) => line.includes('"action":"left-for-attempt-limit"')),
 		);
+	});
+});
+
+describe("keeping the fleet probe fresh without GitHub's schedule", () => {
+	const probePage = (agoSeconds: number) => ({
+		workflow_runs: [
+			{ id: 1, created_at: new Date(NOW - agoSeconds * 1000).toISOString() },
+		],
+	});
+
+	it("calls the probe stale when its newest run is older than the refresh interval, or there is none", () => {
+		assert.equal(probeIsStale(probePage(60), NOW), false);
+		assert.equal(probeIsStale(probePage(PROBE_REFRESH_SECONDS + 1), NOW), true);
+		assert.equal(probeIsStale({ workflow_runs: [] }, NOW), true);
+		assert.equal(probeIsStale(null, NOW), true);
+	});
+
+	const sweepWithProbe = async (agoSeconds: number) => {
+		const posts: { path: string; body: string | undefined }[] = [];
+		await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				REROUTE_STRANDED_DRY_RUN: "false",
+				REROUTE_STRANDED_PROBE_REF: "main",
+			},
+			{
+				fetch: async (url, init) => {
+					const path = String(url).replace(
+						"https://api.github.com/repos/Hobo-Labs/HoBo",
+						"",
+					);
+					if (init?.method === "POST") {
+						posts.push({
+							path,
+							body: init.body
+								? await new Response(init.body).text()
+								: undefined,
+						});
+						return new Response(null, { status: 204 });
+					}
+					if (path.startsWith("/actions/workflows/fleet-probe.yml/runs"))
+						return Response.json(probePage(agoSeconds));
+					if (path.includes("/jobs")) return Response.json({ jobs: [] });
+					return Response.json({ workflow_runs: [] });
+				},
+				now: () => NOW,
+				sleep: async () => {},
+				log: () => {},
+				config: COMMITTED,
+			},
+		);
+		return posts;
+	};
+
+	it("dispatches one probe on the default branch when the newest is stale", async () => {
+		assert.deepEqual(await sweepWithProbe(PROBE_REFRESH_SECONDS + 60), [
+			{
+				path: "/actions/workflows/fleet-probe.yml/dispatches",
+				body: JSON.stringify({ ref: "main" }),
+			},
+		]);
+	});
+
+	it("dispatches nothing while a recent probe run exists", async () => {
+		assert.deepEqual(await sweepWithProbe(60), []);
 	});
 });
