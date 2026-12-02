@@ -890,3 +890,6 @@ exactly match the configured limits; unavailable or mismatched limits make the
 operation unknown. It validates remote receipts, copies message data, and holds
 capacity for timed-out work until the transport settles. The host authorization
 callback must verify the intended remote endpoint and caller scope.
+The bounded queue grant model also checks that declared verbs are unique and
+match the actor's permissions, and that lease settlement requires dequeue
+permission. It covers both permission subsets and all supported queue actions.
