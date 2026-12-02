@@ -27,12 +27,14 @@ import {
 import { testStateOwnership } from "./route-fixture.js";
 
 const sourceDigest = `sha256:${"a".repeat(64)}`;
-function fixture() {
+function fixture(
+	allow: readonly ("enqueue" | "dequeue")[] = ["enqueue", "dequeue"],
+) {
 	const binding = createRivetDurableQueueActor({
 		actorName: "jobs",
 		queueKey: "jobs",
 		semanticDigest: sourceDigest,
-		allow: ["enqueue", "dequeue"],
+		allow,
 		limits: DURABLE_QUEUE_MAX_LIMITS,
 		now: () => 1000,
 		maxInFlight: 2,
@@ -68,6 +70,32 @@ function fixture() {
 	};
 	return { binding, registry, calls, source };
 }
+
+test.each([
+	{ allow: [], supported: [], unsupported: ["enqueue", "dequeue"] },
+	{ allow: ["enqueue"], supported: ["enqueue"], unsupported: ["dequeue"] },
+	{ allow: ["dequeue"], supported: ["dequeue"], unsupported: ["enqueue"] },
+	{
+		allow: ["enqueue", "dequeue"],
+		supported: ["enqueue", "dequeue"],
+		unsupported: [],
+	},
+] as const)("reports only the queue actor's granted operations: $allow", ({
+	allow,
+	supported,
+	unsupported,
+}) => {
+	const f = fixture(allow);
+	const mapper = createRivetDurableQueueMapper(f.source);
+	const [queue] = describeAlchemyPrimitiveSupport(
+		[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
+		{ queue: mapper },
+	);
+	expect(queue).toMatchObject({
+		supportedOperations: supported,
+		unsupportedOperations: unsupported,
+	});
+});
 
 test("queue source binds the exact actor, registry and semantic environment", () => {
 	const f = fixture();
