@@ -344,7 +344,7 @@ that returns partial realization for availability or resiliency cannot complete 
 cutover requiring those guarantees. Tests use explicit contract-backed adapters
 for stronger guarantees; they do not certify live cloud behavior.
 
-## Alchemy Domain model (`@hobo/stations/domain`)
+## Alchemy Domain model (`@hobo/iac-alchemy/domain/stations`)
 
 `StationRouting` models progressive traffic routing and multi-cloud cutover using
 EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,

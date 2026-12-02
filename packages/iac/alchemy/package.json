@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./domain/stations": {
+			"types": "./dist/domain/stations/index.d.ts",
+			"default": "./dist/domain/stations/index.js"
+		},
 		"./domain/identity": {
 			"types": "./dist/domain/identity/index.d.ts",
 			"default": "./dist/domain/identity/index.js"

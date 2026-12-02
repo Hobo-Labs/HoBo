@@ -1803,9 +1803,6 @@ importers:
 
   packages/cloud/stations:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1827,9 +1824,6 @@ importers:
       '@hobo/dispatcher':
         specifier: workspace:*
         version: link:../../economics/dispatcher
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
