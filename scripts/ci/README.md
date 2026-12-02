@@ -89,10 +89,18 @@ A run routed to a self-hosted or external pool that then stops picking jobs up
 keeps its jobs queued on that label until someone cancels it: the route
 decision is in the route job's output, and re-running failed jobs reuses it.
 `reroute-stranded.mts`, the `reroute` job of
-`.github/workflows/merge-queue-reaper.yml` every five minutes on a
-GitHub-hosted runner with `actions: write`, reads every unfinished routed run
+`.github/workflows/merge-queue-reaper.yml`, runs on a GitHub-hosted runner
+with `actions: write` whenever a `HoBo CI Fabric` run is requested or
+completes, as well as on the five-minute schedule. The schedule alone is not
+enough: in the 24 hours to 2026-12-01 23:30 UTC GitHub started 2 of the
+reaper's 288 scheduled runs, and no fleet probe run in the two hours after the
+probe became schedule-only. The job reads every unfinished routed run
 (the workflows in `ROUTED_WORKFLOW_PATHS`, never the fleet probe) and its jobs,
-plus the fleet probe's newest runs. A run is stranded when a job of it has
+plus the fleet probe's newest runs. When the newest fleet probe run is more
+than five minutes old it dispatches one on the default branch
+(`workflow_dispatch`, which the probe workflow's lint allows), so pool health
+evidence stays fresh at no more than one probe per five minutes and never one
+per pull request. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
 external candidate) for ten minutes while no job on that label started in the
 last ten minutes, or for thirty minutes on any swept label. The sweep cancels
@@ -119,7 +127,9 @@ history instead of hand-written queues.
   each instant production made an external-pool decision, it runs the
   external rung (`selfHostedLadder`) of the working tree, and with
   `--baseline-ref <commit>` the rung at that commit, then replays the reroute
-  sweep on five-minute ticks.
+  sweep at each recorded instant a `HoBo CI Fabric` run was requested or
+  completed, the events that start it in production (the schedule is left
+  out: GitHub barely delivers it).
 
 Ground truth is what the recording shows each label did: a pool with jobs and
 no timely pickup in the window is dead. The report counts decisions sent to a
@@ -148,8 +158,8 @@ fails there:
 | --- | --- | --- | --- |
 | External-pool batches sent to a dead pool | 9 of 9 | 8 of 9 (7 of 9 agree with production) | 3 of 9, all `hobo-agent37`, which had no probe; 0 of 9 with its probe modelled |
 | Batches sent to `hobo-arc` after its probe stuck | 3 | 1 | 0 |
-| Stranded runs the sweep detects | none detected | n/a | 6 of 8 (the other 2 ended first), at most 14.8 minutes after queueing |
-| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 98 with the sweep |
+| Stranded runs the sweep detects (44 recorded triggers, longest gap 37 minutes) | none detected | n/a | 6 of 8 (the other 2 ended first), at most 17.6 minutes after queueing |
+| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 106 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
 
 ## Merge queue reaper
