@@ -94,8 +94,8 @@ jobs:
           git diff --name-only "$BASE" HEAD \
             | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
               .github/workflows/release-hobo-pr.yml \
-              apps/hobo/vitest.release-integration.config.ts \
-              apps/hobo/test/support/release-integration-test-files.ts \
+              apps/cli/vitest.release-integration.config.ts \
+              apps/cli/test/support/release-integration-test-files.ts \
               >> "$GITHUB_OUTPUT"
       - name: Fetch pinned ts-autocode
         if: steps.scope.outputs.run == 'true'

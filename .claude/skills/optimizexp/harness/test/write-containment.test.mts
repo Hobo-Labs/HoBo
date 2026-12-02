@@ -83,9 +83,9 @@ describe("OptimizeXP write containment", () => {
 
 	it("checks every selected scope before a batch writes the first map", () => {
 		fixture((root, outside) => {
-			const hobo = path.join(root, "apps/hobo/.optimizexp");
+			const hobo = path.join(root, "apps/cli/.optimizexp");
 			mkdirSync(hobo, { recursive: true });
-			writeFileSync(path.join(root, "apps/hobo/package.json"), JSON.stringify({ name: "@hobo/hobo" }));
+			writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/hobo" }));
 			writeFileSync(path.join(hobo, "surface-map.json"), "existing first project\n");
 			writeFileSync(path.join(outside, "surface-map.json"), "existing outside\n");
 			symlinkSync(outside, path.join(root, "site/.optimizexp"), "dir");
@@ -158,7 +158,7 @@ describe("OptimizeXP write containment", () => {
 
 	it("rejects scope and project aliases to another project inside the repository", () => {
 		fixture((root) => {
-			const other = path.join(root, "apps/hobo");
+			const other = path.join(root, "apps/cli");
 			const otherScope = path.join(other, ".optimizexp");
 			mkdirSync(otherScope, { recursive: true });
 			writeFileSync(path.join(other, "package.json"), JSON.stringify({ name: "@hobo/hobo" }));

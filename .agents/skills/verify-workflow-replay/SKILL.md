@@ -15,7 +15,7 @@ description: Verify durable workflow identity, sleep deadlines and replay, and t
 
 - `packages/runtime/core/src/workflow.ts` and `packages/runtime/core/src/replay/store.ts` implement the engine and its replay store contract.
 - `packages/runtime/core/src/replay/replayer.ts` and `command-tree.ts` check ordered root commands and parent/child outcomes in versioned journals; legacy journals use the flat replay path.
-- `packages/surfaces/cli/src/codegen/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
+- `packages/core/commands/src/codegen/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
 - `packages/runtime/core/test/authoring/workflow-replay.property.test.ts` generates terminal outcomes and concurrent fresh-ID claims against the real engine.
 - `packages/runtime/core/src/workflow-value.ts` captures JSON-reproducible workflow inputs and step and workflow results.
 - `packages/runtime/core/test/authoring/workflow-result-snapshot.test.ts` checks generated results, producer edits during storage, invalid values, stable failures and top-level `undefined`.

@@ -25,7 +25,7 @@ port catalog.
 
 ## Out of scope
 
-- Production `packages/providers/azure/` (deferred until S4-01 merges)
+- Production `packages/providers/cloud/azure/` (deferred until S4-01 merges)
 - Real Azure SDK/Pulumi execution or live keyless Camp runs
 - AWS S4-02 production package or cross-provider Planner negotiation
 

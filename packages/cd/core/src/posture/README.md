@@ -20,7 +20,7 @@ Deltas that a Camp's reconciler applies.
 | `journal.ts`, `reasons.ts` | CAS appends with idempotency keys; typed reason codes and metric names |
 
 The rule format, the pure evaluator and the OSCAL emitter live in
-[`@hobo/policy/posture`](../../../../governance/policy/src/posture/README.md), which is
+[`@hobo/policy/posture`](../../../../core/policy/src/posture/README.md), which is
 dependency-free. This module supplies observations, records compliance and
 proposes repair Deltas; it never evaluates inside an agent and never mutates
 a target.

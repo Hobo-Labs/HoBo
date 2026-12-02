@@ -1,6 +1,6 @@
 # @hobo-draft/bindles-resource-catalog
 
-> **Promoted to `packages/bindles/core/` (S1-13 / HOBO-602).** Production implementation lives in `@hobo/bindles`; this draft proof remains as the HOBO-37 reference.
+> **Promoted to `packages/core/bindles/` (S1-13 / HOBO-602).** Production implementation lives in `@hobo/bindles`; this draft proof remains as the HOBO-37 reference.
 
 POC for HOBO-37: the `@hobo/bindles` resource catalog declaration surface.
 

@@ -15,12 +15,12 @@ import {
 	RUNNER_SHA256_ARM64,
 	RUNNER_VERSION,
 	runnerDownloadFor,
-} from "../../../packages/ci/gh-actions/src/bootstrap.js";
+} from "../../../packages/providers/ci/gh-actions/src/bootstrap.js";
 import {
 	signWebhookBody,
 	verifyWebhookSignature,
-} from "../../../packages/ci/gh-actions/src/webhook-signature.js";
-import { runCiRoute } from "../../../apps/hobo/src/ci-route.js";
+} from "../../../packages/providers/ci/gh-actions/src/webhook-signature.js";
+import { runCiRoute } from "../../../apps/cli/src/ci-route.js";
 import { FakeParityDriver, type ParityDriver } from "./driver.js";
 
 type DataTable = Readonly<{ hashes(): Record<string, string>[] }>;

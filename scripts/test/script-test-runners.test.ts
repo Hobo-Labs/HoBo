@@ -241,7 +241,7 @@ test("fixture ${index}", async () => {
 
 	it("rebuilds the agent-plugin bundle before checking it", () => {
 		const { checks } = selectRelevantChecks({
-			files: ["apps/hobo/src/bin/hobo-mcp.ts"],
+			files: ["apps/cli/src/bin/hobo-mcp.ts"],
 			base: "origin/main",
 		});
 		const bundleTest = checks.findIndex((check) =>
@@ -295,8 +295,8 @@ test("fixture ${index}", async () => {
 	it("runs a staged release-integration test under the config that includes it", () => {
 		const { checks } = selectRelevantChecks({
 			files: [
-				"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
-				"apps/hobo/test/json.test.ts",
+				"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+				"apps/cli/test/json.test.ts",
 			],
 			base: "origin/main",
 			staged: true,

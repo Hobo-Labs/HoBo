@@ -36,7 +36,7 @@ generation-pipeline epic proof
 
 ## Scope Boundaries
 
-This POC does not implement production `packages/surfaces/cli` wiring, LLM-fill,
+This POC does not implement production `packages/core/commands` wiring, LLM-fill,
 sandbox validation, repair loops, certification, or Registry publish. Those
 remain S5-04+ slices. Production promotion waits on S5-02 conformance coverage.
 

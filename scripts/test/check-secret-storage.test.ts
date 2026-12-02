@@ -327,7 +327,7 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(
 			messages([
 				change(
-					"packages/ci/project/src/store.ts",
+					"apps/ci/src/store.ts",
 					`run("${words("infisical", "secrets", "set")}")`,
 				),
 			]),
@@ -443,7 +443,7 @@ describe("secrets:guard store coordinates", () => {
 		assert.match(
 			messages([
 				change(
-					"packages/ci/vercel/deploy/secret-store.binding.json",
+					"packages/providers/ci/vercel/deploy/secret-store.binding.json",
 					JSON.stringify({ projectId: syntheticUuid }),
 					true,
 				),

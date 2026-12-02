@@ -2259,7 +2259,7 @@ describe("release-train pin scope", () => {
 		}
 		for (const file of [
 			"README.md",
-			"apps/hobo/src/index.ts",
+			"apps/cli/src/index.ts",
 			".agents/skills/repo/SKILL.md",
 			"scripts/test/check-agent-plugin.test.ts",
 			"docs/agent-tooling.md",

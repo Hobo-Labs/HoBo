@@ -26,7 +26,7 @@ publisher detection beyond verified integrity metadata.
 S0-10 ([HOBO-587](https://linear.app/quickdeploy-ai/issue/HOBO-587)) extends this contract in
 [`../componentize-artifact-trust-contract/README.md`](../componentize-artifact-trust-contract/README.md)
 with typed `ArtifactVerificationRefusedError`, event projections, and CI `artifact-trust` gate.
-Production promotion target: `packages/wasm/componentize/src/publish/`.
+Production promotion target: `packages/runtime/componentize/src/publish/`.
 
 ## Verification
 

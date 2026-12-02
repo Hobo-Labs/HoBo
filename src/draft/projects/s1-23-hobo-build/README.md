@@ -1,7 +1,7 @@
 # S1-23 hobo build draft POC (HOBO-613)
 
 Independent draft rollup for `hobo build` wiring CLI orchestration to
-`@hobo/componentize`. Production implementation lives in `packages/surfaces/cli/` (S1-23 / HOBO-613).
+`@hobo/componentize`. Production implementation lives in `packages/core/commands/` (S1-23 / HOBO-613).
 
 ## Scope
 
@@ -26,7 +26,7 @@ Independent draft rollup for `hobo build` wiring CLI orchestration to
 
 ## Out of scope
 
-- Production `packages/surfaces/cli` / `packages/wasm/componentize` promotion (blocked on merge)
+- Production `packages/core/commands` / `packages/runtime/componentize` promotion (blocked on merge)
 - Signing, registry push, non-TS language lanes, `hobo codegen` command itself
 
 ## Validation
@@ -38,6 +38,6 @@ pnpm run test:file src/draft/projects/s1-23-hobo-build/test/build-digest-parity.
 
 ## Promotion path
 
-Reimplement under `packages/surfaces/cli/src/commands/build.ts` and
-`packages/surfaces/cli/src/build/parse.ts` when S1-20/S0-07 land on `main`. Golden digest
+Reimplement under `packages/core/commands/src/commands/build.ts` and
+`packages/core/commands/src/build/parse.ts` when S1-20/S0-07 land on `main`. Golden digest
 fixture: `test/fixtures/hello-bindle.digest.json`.

@@ -49,7 +49,7 @@ export function workspaceFor(file: string) {
 	);
 	if (exp) return `src/draft/exp-proofs/${exp[1]}/${exp[2]}`;
 	const production = normalized.match(
-		/^(packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
+		/^(packages\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
 	if (!production) return undefined;
 	return `${production[1]}/${production[2]}`;
@@ -729,11 +729,11 @@ export function selectRelevantChecks(
 	const agentPluginBundleInputs = files.some(
 		(file) =>
 			/^plugins\/hobo\/(bin|fixtures|src)\//u.test(file) ||
-			file.startsWith("apps/hobo/src/") ||
-			file.startsWith("packages/ci/project/src/") ||
+			file.startsWith("apps/cli/src/") ||
+			file.startsWith("apps/ci/src/") ||
 			file === "scripts/build-agent-plugin.mts",
 	);
-	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/hobo")) {
+	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/cli")) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -741,7 +741,7 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				"--filter=./apps/hobo",
+				"--filter=./apps/cli",
 				"--output-logs=new-only",
 				turboConcurrencyArg(),
 			],
@@ -774,9 +774,9 @@ export function selectRelevantChecks(
 			file === "scripts/build-agent-plugin.mts" ||
 			file === "scripts/test/check-agent-plugin.test.ts" ||
 			file.startsWith("tools/agent-skills/") ||
-			file.startsWith("packages/ci/project/") ||
-			file.startsWith("apps/hobo/src/") ||
-			file === "apps/hobo/test/agent-plugin-bundle.test.ts" ||
+			file.startsWith("apps/ci/") ||
+			file.startsWith("apps/cli/src/") ||
+			file === "apps/cli/test/agent-plugin-bundle.test.ts" ||
 			file.startsWith("tools/agent-plugins/schemas/") ||
 			file === "docs/agent-tooling.md" ||
 			file === "version.json" ||

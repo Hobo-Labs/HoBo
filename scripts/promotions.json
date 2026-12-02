@@ -22,7 +22,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/training-engine-port-contract/src",
-			"promotedTo": "packages/foundation/core/src/ports/training-engine.ts + packages/wasm/wit/wit/deps/hobo-training-engine",
+			"promotedTo": "packages/core/kernel/src/ports/training-engine.ts + packages/runtime/wit/wit/deps/hobo-training-engine",
 			"status": "frozen",
 			"note": "Promoted as parse-don't-validate port types + vendored WIT; extended with the ADR-0125 artifact form.",
 			"digests": {
@@ -42,13 +42,13 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/hobo-componentize/src",
-			"promotedTo": "packages/wasm/componentize/src",
+			"promotedTo": "packages/runtime/componentize/src",
 			"status": "reference",
 			"note": "Partial promotion (S0 scope, ADR-0105): oci/smoke/sources modules are S1+ scope and stay in the proof as reference (GAPS.md IMPL-006)."
 		},
 		{
 			"proof": "src/draft/technical-proofs/hobo-codegen-cli-contract/src",
-			"promotedTo": "packages/surfaces/cli/src/codegen",
+			"promotedTo": "packages/core/commands/src/codegen",
 			"status": "frozen",
 			"note": "HOBO-152 promotion: project codegen engine typed and split (types/engine/tree/fixture/run-codegen), injectable CodegenEngine; the CLI and build gate no longer dynamic-import the proof (GAPS.md IMPL-004).",
 			"digests": {
@@ -93,7 +93,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/domain-cutover-saga-contract/src",
-			"promotedTo": "packages/cloud/stations/src/traffic-routing/cutover.ts",
+			"promotedTo": "packages/core/stations/src/traffic-routing/cutover.ts",
 			"status": "frozen",
 			"note": "ADR-0134 promotion: DNS-shaped saga re-expressed over TrafficRoutingPort — fail-closed preconditions (validated change, live incumbent via port.status, TTL lowered + waited => effective RTO), rollback hysteresis (consecutive failures), refusal/TtlLowered/Started/RampAdvanced/RoutingChanged/RolledBack event ladder.",
 			"digests": {
@@ -103,7 +103,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/upgrade-rollback-dry-run-contract/src",
-			"promotedTo": "packages/data/trails/src/upgrade-preflight.ts",
+			"promotedTo": "packages/core/trails/src/upgrade-preflight.ts",
 			"status": "frozen",
 			"note": "HOBO-499 M1 promotion: typed 11-field compatibility inputs, dry-run contract + four fixtures, rollback-evidence parser, scope-boundary register with fail-closed guard.",
 			"digests": {
@@ -123,7 +123,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/provider-vercel-contract",
-			"promotedTo": "packages/providers/vercel",
+			"promotedTo": "packages/providers/cloud/vercel",
 			"status": "reference",
 			"note": "Production @hobo/provider-vercel ships equivalence + impedance + fail-closed temporary provision (no VERCEL_TOKEN for Examples). Draft proof remains reference for PortabilityReport / marketplace depth until those slices land."
 		}

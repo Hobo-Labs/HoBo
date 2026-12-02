@@ -62,8 +62,8 @@ scenarios too, with the same tag filter, alongside the other root suites.
 `pnpm run ci:parity-scorecard:check` is the `--check` run. `pnpm run check:all`
 runs it, and `pnpm agent:check` runs it whenever a change touches this folder,
 the scorecard, its script, or the CI packages the scenarios drive
-(`packages/ci/core`, `packages/ci/gh-actions`, `packages/ci/dashboard` and the
-`ci-*` commands of `apps/hobo`), so a stale scorecard fails a gate.
+(`packages/ci/core`, `packages/providers/ci/gh-actions`, `apps/ci-dashboard` and the
+`ci-*` commands of `apps/cli`), so a stale scorecard fails a gate.
 
 No scenario touches a real provider, a paid service or GitHub.
 

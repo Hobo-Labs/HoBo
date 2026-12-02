@@ -107,7 +107,7 @@ test("unauthenticated plan is rejected before command dispatch", () => {
 
 test("scope creep into production CLI or live Yard is rejected", () => {
   const denials = rejectCloudPathScopeCreep([
-    "Ship production packages/surfaces/cli against a live Yard with real cloud apply.",
+    "Ship production packages/core/commands against a live Yard with real cloud apply.",
     "Add a reference fixture for hello-bindle Gateway mocks.",
   ]);
 

@@ -3,7 +3,7 @@
 SDK releases stage this package as `@hobo-labs/broker`.
 
 The finite TLA+ models in `model/IacBudget.tla`,
-`../dispatcher/model/IacRouting.tla`, and `../../cloud/core/model/IacTransitions.tla`
+`../dispatcher/model/IacRouting.tla`, and `../../core/control-plane/model/IacTransitions.tla`
 check admission, fencing, recovery, transition ordering and disclosure
 invariants under their stated host-trust assumptions. The budget model also
 checks enrollment or an authenticated guard at both reservation and execution

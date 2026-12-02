@@ -71,12 +71,12 @@ gets removed — the author learns at the boundary, with a remediation sentence:
 
 This proof is an **authoring-side slice**: it appends no events and owns no
 stream. The manifest it parses is the input to the control-plane flow that
-does, so the families below are the real ones in `packages/cloud/core/src/events.ts`
+does, so the families below are the real ones in `packages/core/control-plane/src/events.ts`
 (asserted by `test/bindle.test.ts`, which fails if this section names a fact the
 catalog does not export).
 
 - **Command** — `DeployCommand`, handled by `deploy()` in
-  `packages/cloud/core/src/gateway/gateway.ts`: it authorizes the actor and appends
+  `packages/core/control-plane/src/gateway/gateway.ts`: it authorizes the actor and appends
   facts; the parsed plan's manifest is what its `bindleHash` covers.
 - **Events** — on the deployment stream: `deployment.Requested` (carrying the
   bindle hash of this authored manifest), then `match.Decided` per resource as
@@ -84,8 +84,8 @@ catalog does not export).
   `deployment.Planned` or `deployment.PlanRejected` — a refusal this parser
   raises at authoring time is the same class of failure, moved earlier and made
   free.
-- **Actor** — the Planner/Orchestrator pair in `packages/cloud/core/src/planner/`
-  and `packages/cloud/core/src/orchestrator/`; per-resource work runs in
+- **Actor** — the Planner/Orchestrator pair in `packages/core/control-plane/src/planner/`
+  and `packages/core/control-plane/src/orchestrator/`; per-resource work runs in
   `ResourceActor`, which consumes commands and emits facts rather than mutating
   read models.
 - **Event store** — the Yard kernel's append-only `EventStore` port
@@ -93,7 +93,7 @@ catalog does not export).
   `@hobo/storage-sqlite`.
 - **Materialized view / projection** — `deploymentViewProjection` folds the
   match rationale and saga graph; `topologyViewProjection` folds the resource
-  topology this Bindle describes (`packages/cloud/core/src/projections/`).
+  topology this Bindle describes (`packages/core/control-plane/src/projections/`).
 - **Snapshot / read store** — projections rebuild from zero, current-state
   reads come from journal snapshots (`saveSnapshot` / `loadSnapshot`), and that
   same SQLite journal is the read store the dashboard and CLI query. This proof

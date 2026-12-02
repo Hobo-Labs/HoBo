@@ -16,7 +16,7 @@ const result = spawnSync(
 		'run',
 		'test/hosting-budget-authority.test.ts',
 		'--root',
-		path.join(repoRoot, 'apps/hobo'),
+		path.join(repoRoot, 'apps/cli'),
 		'--config',
 		config,
 		'--maxWorkers=1',

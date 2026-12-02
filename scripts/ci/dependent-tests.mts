@@ -119,7 +119,7 @@ export function planUnitLoadSeconds(
 }
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
-	"apps/hobo",
+	"apps/cli",
 ]);
 
 export const VITEST_SHARD_TARGET_SECONDS = 45;

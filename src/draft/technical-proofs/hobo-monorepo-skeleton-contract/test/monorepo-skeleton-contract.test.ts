@@ -13,7 +13,7 @@ test("canonical monorepo skeleton satisfies the HOBO-1 package and script contra
 
   assert.deepEqual(result.errors, []);
   assert.equal(result.summary.packageManager, "pnpm");
-  assert.ok(result.summary.requiredPackages.includes("packages/foundation/core"));
+  assert.ok(result.summary.requiredPackages.includes("packages/core/kernel"));
   assert.ok(result.summary.requiredPackages.includes("examples/hello-bindle"));
   assert.equal(result.summary.requiredScripts.join(","), "build,typecheck,lint,test");
   assert.equal(canonicalSkeleton.workspace.release.changesetsRequired, true);
@@ -22,7 +22,7 @@ test("canonical monorepo skeleton satisfies the HOBO-1 package and script contra
 
 test("boundary lint fails a deliberate cross-adapter import fixture", () => {
   const result = validateBoundaryImports(canonicalSkeleton.imports, [
-    { from: "packages/providers/aws", to: "packages/providers/azure" },
+    { from: "packages/providers/cloud/aws", to: "packages/providers/cloud/azure" },
   ]);
 
   assert.match(result.errors.join("\n"), /adapters must not import each other/);
@@ -30,11 +30,11 @@ test("boundary lint fails a deliberate cross-adapter import fixture", () => {
 
 test("cycle check rejects circular workspace dependencies", () => {
   const result = detectWorkspaceCycles([
-    { from: "packages/surfaces/cli", to: "packages/runtime/core" },
-    { from: "packages/runtime/core", to: "packages/surfaces/cli" },
+    { from: "packages/core/commands", to: "packages/runtime/core" },
+    { from: "packages/runtime/core", to: "packages/core/commands" },
   ]);
 
   assert.deepEqual(result.errors, [
-    "workspace dependency cycle: packages/surfaces/cli -> packages/runtime/core -> packages/surfaces/cli",
+    "workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/commands",
   ]);
 });

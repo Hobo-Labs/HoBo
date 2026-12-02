@@ -8,9 +8,9 @@ Integrated draft POC for [HOBO-605](https://linear.app/quickdeploy-ai/issue/HOBO
 
 Production promotion target (blocked on S1-13/S1-14 merge):
 
-- `packages/foundation/core/src/ports/binding-resolver.ts`
-- `packages/bindles/core/src/wiring/*`
-- `packages/topology/camps/*`, `packages/topology/yards/*`
+- `packages/core/kernel/src/ports/binding-resolver.ts`
+- `packages/core/bindles/src/wiring/*`
+- `packages/core/camps/*`, `packages/core/yards/*`
 - `packages/runtime/local/src/binding-resolver.ts`
 - `examples/hello-bindle/*`
 

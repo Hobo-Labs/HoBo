@@ -11,9 +11,9 @@ description: Verify that HoBo's embedded placement captures the caller's Camp an
 
 ## Covered code
 
-- `apps/hobo/src/broker-runtime.ts`: `resolveBindlePlacement` captures the optional Camp ID, includes it in the Yard-first request, returns `selectedCampId` from the successful Yard receipt and reports the captured ID on rejection.
+- `apps/cli/src/broker-runtime.ts`: `resolveBindlePlacement` captures the optional Camp ID, includes it in the Yard-first request, returns `selectedCampId` from the successful Yard receipt and reports the captured ID on rejection.
 - `packages/economics/broker/src/yard-placement/deploy.ts` parses the exact Camp request, refuses a foreign or nested Camp and binds the request into local authorization. `verify-yard-camp-binding` separately checks the broker's Camp and quote paths.
-- `apps/hobo/test/embedded-camp-binding.test.ts` checks an explicitly named Camp, refusal of a foreign Yard, changes to caller options during startup on success and rejection, and 20 generated local IDs with seed 614586.
+- `apps/cli/test/embedded-camp-binding.test.ts` checks an explicitly named Camp, refusal of a foreign Yard, changes to caller options during startup on success and rejection, and 20 generated local IDs with seed 614586.
 
 ## Run
 
@@ -29,7 +29,7 @@ The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an install
 
 The model treats the broker's foreign-Camp check and receipt as trusted atomic inputs and abstracts provider work, budget admission and later execution. The generated cases do not prove TypeScript refinement. A matching Camp name does not establish that the Camp exists or meets its requested capabilities. Synchronous getters or mutations during the initial read are outside this model.
 
-For a broken-code check, copy `apps/hobo` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `HOBO_EMBEDDED_CAMP_VERIFY_PACKAGE_ROOT`, and make `requestedCampId === undefined` always true in the copied `broker-runtime.ts`. This skill must fail the real foreign-Camp assertion. Restore the source and rerun the unmodified skill.
+For a broken-code check, copy `apps/cli` to a scratch package with linked `node_modules`, remove its copied `tsconfig.json`, set `HOBO_EMBEDDED_CAMP_VERIFY_PACKAGE_ROOT`, and make `requestedCampId === undefined` always true in the copied `broker-runtime.ts`. This skill must fail the real foreign-Camp assertion. Restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

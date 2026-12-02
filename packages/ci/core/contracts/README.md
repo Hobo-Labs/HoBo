@@ -5,7 +5,7 @@ executable consumer tests are `../test/routing.test.ts`. Schema drift is checked
 by schema-tools with the adjacent CUE valid/invalid fixture corpus.
 
 Routing has no external service boundary. GitHub App, webhook, OIDC, dispatch and
-JIT boundaries are inventoried in `../../gh-actions/contracts`.
+JIT boundaries are inventoried in `../../../providers/ci/gh-actions/contracts`.
 
 The `desired-policy.pact.json` contract exercises SDK authoring through the
 generated parser. Runtime-owned usage, credits and lease fields are deliberately

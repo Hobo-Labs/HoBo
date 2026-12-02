@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
 import * as originalRuntime from "../../packages/runtime/core/src/index.js";
-import * as originalSqlite from "../../packages/storage/sqlite/src/index.js";
+import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
@@ -118,7 +118,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		}
 		const originalManifest = JSON.parse(
 			await readFile(
-				join(root, "packages/storage/sqlite/package.json"),
+				join(root, "packages/data/eventstore-sqlite/package.json"),
 				"utf8",
 			),
 		);
@@ -139,7 +139,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(
 			dirs["storage-sqlite"]!,
-			join(root, "packages/storage/sqlite"),
+			join(root, "packages/data/eventstore-sqlite"),
 			root,
 		);
 		vendorRuntimeGrounding({

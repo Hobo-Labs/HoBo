@@ -50,7 +50,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));
 	try {
 		const workspace = join(root, "workspace");
-		const source = join(workspace, "packages/bindles/patterns");
+		const source = join(workspace, "packages/core/patterns");
 		const packageDir = join(root, "candidate");
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
@@ -278,7 +278,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-provenance-"));
 	const workspace = join(root, "workspace");
 	const sibling = join(workspace, "external/ts-autocode");
-	const packageRoot = join(workspace, "packages/surfaces/cli");
+	const packageRoot = join(workspace, "packages/core/commands");
 	const staged = join(root, "staged");
 	const git = (cwd: string, args: string[]) =>
 		execFileSync("git", ["-C", cwd, ...args], {
@@ -333,19 +333,19 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			},
 			packages: {
 				"@hobo/cli": {
-					path: "packages/surfaces/cli",
+					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
-			sourceHashes: { "packages/surfaces/cli/input.ts": hash("input") },
+			sourceHashes: { "packages/core/commands/input.ts": hash("input") },
 			declarationPackages: {
 				"@hobo/cli": {
-					path: "packages/surfaces/cli",
+					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
 			declarationSources: {
-				"packages/surfaces/cli/dist/input.d.ts": hash(
+				"packages/core/commands/dist/input.d.ts": hash(
 					"declare const item: string;",
 				),
 			},
@@ -396,7 +396,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			verifyCliProvenance(workspace, staged, {
 				...provenance,
 				sourceHashes: {
-					"packages/surfaces/cli/../../LICENSE": hash("license"),
+					"packages/core/commands/../../LICENSE": hash("license"),
 				},
 			}),
 			/Unsafe CLI provenance path/,

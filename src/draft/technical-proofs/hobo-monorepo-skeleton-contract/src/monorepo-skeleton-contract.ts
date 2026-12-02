@@ -1,30 +1,30 @@
 const REQUIRED_ROOT_SCRIPTS = ["build", "typecheck", "lint", "test"];
 
 const REQUIRED_PACKAGE_PATHS = [
-  "packages/foundation/core",
-  "packages/wasm/wit",
-  "packages/bindles/core",
-  "packages/topology/camps",
-  "packages/topology/yards",
-  "packages/topology/junctions",
+  "packages/core/kernel",
+  "packages/runtime/wit",
+  "packages/core/bindles",
+  "packages/core/camps",
+  "packages/core/yards",
+  "packages/core/junctions",
   "packages/runtime/core",
-  "packages/wasm/componentize",
-  "packages/surfaces/cli",
+  "packages/runtime/componentize",
+  "packages/core/commands",
   "packages/testing/conformance",
-  "packages/cloud/registry",
+  "packages/core/registry",
   "packages/identity/core",
-  "packages/surfaces/mcp",
-  "packages/surfaces/sdk",
+  "packages/core/mcp",
+  "packages/core/sdk",
   "tools/agent-skills",
   "packages/hobo-code",
-  "packages/governance/contracts",
-  "packages/governance/policy",
+  "packages/core/contracts",
+  "packages/core/policy",
   "packages/training/evals",
   "packages/training/core",
   "packages/runtime/local",
-  "packages/providers/aws",
-  "packages/providers/azure",
-  "packages/iac/pulumi",
+  "packages/providers/cloud/aws",
+  "packages/providers/cloud/azure",
+  "packages/providers/iac/pulumi",
   "packages/build/build-wasm",
   "examples/hello-bindle",
 ];
@@ -57,17 +57,17 @@ export const canonicalSkeleton = {
     },
   })),
   imports: [
-    { from: "packages/bindles/core", to: "packages/foundation/core" },
-    { from: "packages/bindles/core", to: "packages/wasm/wit" },
-    { from: "packages/runtime/core", to: "packages/foundation/core" },
-    { from: "packages/surfaces/cli", to: "packages/foundation/core" },
-    { from: "packages/surfaces/cli", to: "packages/runtime/core" },
-    { from: "packages/providers/aws", to: "packages/foundation/core" },
-    { from: "packages/providers/azure", to: "packages/foundation/core" },
-    { from: "packages/iac/pulumi", to: "packages/foundation/core" },
-    { from: "packages/build/build-wasm", to: "packages/foundation/core" },
-    { from: "packages/runtime/local", to: "packages/foundation/core" },
-    { from: "examples/hello-bindle", to: "packages/bindles/core" },
+    { from: "packages/core/bindles", to: "packages/core/kernel" },
+    { from: "packages/core/bindles", to: "packages/runtime/wit" },
+    { from: "packages/runtime/core", to: "packages/core/kernel" },
+    { from: "packages/core/commands", to: "packages/core/kernel" },
+    { from: "packages/core/commands", to: "packages/runtime/core" },
+    { from: "packages/providers/cloud/aws", to: "packages/core/kernel" },
+    { from: "packages/providers/cloud/azure", to: "packages/core/kernel" },
+    { from: "packages/providers/iac/pulumi", to: "packages/core/kernel" },
+    { from: "packages/build/build-wasm", to: "packages/core/kernel" },
+    { from: "packages/runtime/local", to: "packages/core/kernel" },
+    { from: "examples/hello-bindle", to: "packages/core/bindles" },
   ],
 };
 
@@ -211,11 +211,11 @@ function classifyPackage(path) {
     return { kind: "external", layer: 0 };
   }
 
-  if (path === "packages/foundation/core") {
+  if (path === "packages/core/kernel") {
     return { kind: "core", layer: 0 };
   }
 
-  if (path === "packages/wasm/wit") {
+  if (path === "packages/runtime/wit") {
     return { kind: "contract", layer: 1 };
   }
 

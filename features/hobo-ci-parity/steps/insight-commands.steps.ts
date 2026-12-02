@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import { createHoboCli } from "../../../packages/surfaces/cli/src/index.js";
+import { createHoboCli } from "../../../packages/core/commands/src/index.js";
 import {
 	type MinutesUsage,
 	parseRunnerRouteEvent,
@@ -14,20 +14,20 @@ import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
 } from "../../../packages/ci/core/src/runner-order/testing.js";
-import { CI_ACTIVITY_COMMAND } from "../../../apps/hobo/src/ci-activity.js";
-import { createCiCommand } from "../../../apps/hobo/src/ci-command.js";
-import { CI_PERFORMANCE_COMMAND } from "../../../apps/hobo/src/ci-performance.js";
-import { CI_USAGE_COMMAND } from "../../../apps/hobo/src/ci-usage.js";
+import { CI_ACTIVITY_COMMAND } from "../../../apps/cli/src/ci-activity.js";
+import { createCiCommand } from "../../../apps/cli/src/ci-command.js";
+import { CI_PERFORMANCE_COMMAND } from "../../../apps/cli/src/ci-performance.js";
+import { CI_USAGE_COMMAND } from "../../../apps/cli/src/ci-usage.js";
 import {
 	HISTORY_REPOSITORY,
 	twoWeeksOfRuns,
-} from "../../../apps/hobo/test/support/ci-insight-history.js";
+} from "../../../apps/cli/test/support/ci-insight-history.js";
 import {
 	FAKE_RELAY_ORIGIN,
 	type FakeReadApi,
 	fakeOwnerCredentials,
 	fakeReadApiFetch,
-} from "../../../apps/hobo/test/support/ci-read-api-fake.js";
+} from "../../../apps/cli/test/support/ci-read-api-fake.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
 const DAY = 86_400_000;

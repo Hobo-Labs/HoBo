@@ -71,7 +71,7 @@ registration; rotation proves the replacement key through a fresh token
 exchange before reporting success. Revoked references cannot be reused by a
 new local registration.
 
-`apps/hobo/test/auth-md-https.test.ts` proves discovery, registration,
+`apps/cli/test/auth-md-https.test.ts` proves discovery, registration,
 actual signed-key token exchange, protected broker placement, independent
 claims, scope refusals, rotation, and revocation against a local HTTPS server.
 
@@ -225,7 +225,7 @@ regression checks cancellation after headers, alongside successful streaming rea
 
 Tests include bounded transport fixtures and real self-hosted HTTPS exchanges
 with Ed25519, ES256, and RS256 assertions. The composed CLI lifecycle proof is
-`apps/hobo/test/auth-md-https.test.ts`. These checks require no hosted broker,
+`apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 
 ## Sources

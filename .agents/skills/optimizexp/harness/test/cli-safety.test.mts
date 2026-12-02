@@ -14,8 +14,8 @@ function fixture(run: (root: string) => void): void {
 	const root = mkdtempSync(path.join(tmpdir(), "hobo-cli-safety-"));
 	mkdirSync(path.join(root, ".git"));
 	mkdirSync(path.join(root, "site"));
-	mkdirSync(path.join(root, "apps/hobo"), { recursive: true });
-	writeFileSync(path.join(root, "apps/hobo/package.json"), JSON.stringify({ name: "@hobo/hobo", scripts: { start: "node server.js" } }));
+	mkdirSync(path.join(root, "apps/cli"), { recursive: true });
+	writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/hobo", scripts: { start: "node server.js" } }));
 	try {
 		run(root);
 	} finally {
@@ -49,8 +49,8 @@ describe("project selection and write safety", () => {
 	it("runs native environment and explicit capture commands in the selected project", () => {
 		fixture((root) => {
 			writeFileSync(path.join(root, "marker.txt"), "ROOT");
-			writeFileSync(path.join(root, "apps/hobo/marker.txt"), "PROJECT");
-			const feature = path.join(root, "apps/hobo/.optimizexp/features/example");
+			writeFileSync(path.join(root, "apps/cli/marker.txt"), "PROJECT");
+			const feature = path.join(root, "apps/cli/.optimizexp/features/example");
 			mkdirSync(feature, { recursive: true });
 			writeFileSync(path.join(feature, "feature.json"), JSON.stringify({ id: "example", driver: "native", generatedFromSeed: true }));
 			writeFileSync(path.join(feature, "example.feature"), "Feature: Example\n  Scenario: observed\n    Then output is visible\n");
@@ -64,9 +64,9 @@ describe("project selection and write safety", () => {
 				assert.equal(meta.exitCode, 0);
 				assert.equal(readFileSync(path.join(dir, "primary.png"), "utf8"), expected);
 			};
-			run({ OPTIMIZEXP_NATIVE_CAPTURE: command, OPTIMIZEXP_COMPUTER_USE_CAPTURE: "" }, [], "PROJECT", "apps/hobo");
-			run({ OPTIMIZEXP_NATIVE_CAPTURE: "", OPTIMIZEXP_COMPUTER_USE_CAPTURE: command }, [], "PROJECT", "apps/hobo");
-			run({ OPTIMIZEXP_NATIVE_CAPTURE: 'printf wrong > "$OUT_DIR/frame.png"', OPTIMIZEXP_COMPUTER_USE_CAPTURE: "" }, [`--native-cmd=${command}`], "PROJECT", "apps/hobo");
+			run({ OPTIMIZEXP_NATIVE_CAPTURE: command, OPTIMIZEXP_COMPUTER_USE_CAPTURE: "" }, [], "PROJECT", "apps/cli");
+			run({ OPTIMIZEXP_NATIVE_CAPTURE: "", OPTIMIZEXP_COMPUTER_USE_CAPTURE: command }, [], "PROJECT", "apps/cli");
+			run({ OPTIMIZEXP_NATIVE_CAPTURE: 'printf wrong > "$OUT_DIR/frame.png"', OPTIMIZEXP_COMPUTER_USE_CAPTURE: "" }, [`--native-cmd=${command}`], "PROJECT", "apps/cli");
 			run({ OPTIMIZEXP_NATIVE_CAPTURE: command, OPTIMIZEXP_COMPUTER_USE_CAPTURE: "" }, ["--cwd=root"], "ROOT", ".");
 		});
 	});
@@ -195,10 +195,10 @@ describe("project selection and write safety", () => {
 
 	it("captures selected-project and root-provenance commands in their actual directories", () => {
 		fixture((root) => {
-			for (const [dir, output] of [[root, "ROOT"], [path.join(root, "apps/hobo"), "PROJECT"]]) {
+			for (const [dir, output] of [[root, "ROOT"], [path.join(root, "apps/cli"), "PROJECT"]]) {
 				writeFileSync(path.join(dir!, "package.json"), JSON.stringify({ name: output, scripts: { inspect: `node -e "console.log('${output}')"` } }));
 			}
-			const feature = path.join(root, "apps/hobo/.optimizexp/features/example");
+			const feature = path.join(root, "apps/cli/.optimizexp/features/example");
 			mkdirSync(feature, { recursive: true });
 			writeFileSync(path.join(feature, "example.feature"), "Feature: Example\n  Scenario: observed\n    Then output is visible\n");
 			const metadata = path.join(feature, "feature.json");
@@ -214,13 +214,13 @@ describe("project selection and write safety", () => {
 				assert.match(readFileSync(path.join(evidence, "primary.txt"), "utf8"), new RegExp(expected));
 			};
 			writeFileSync(metadata, JSON.stringify({ id: "example", driver: "cli" }));
-			run(["--command=npm run inspect"], "PROJECT", "apps/hobo");
+			run(["--command=npm run inspect"], "PROJECT", "apps/cli");
 			run(["--command=npm run inspect", "--cwd=root"], "ROOT", ".");
 			writeFileSync(metadata, JSON.stringify(base));
 			run([], "ROOT", ".");
-			run(["--cwd=project"], "PROJECT", "apps/hobo");
+			run(["--cwd=project"], "PROJECT", "apps/cli");
 			writeFileSync(metadata, JSON.stringify({ ...base, catalogOrigin: { projectId: "hobo", entryCommand: "npm run inspect" } }));
-			run([], "PROJECT", "apps/hobo");
+			run([], "PROJECT", "apps/cli");
 			const before = snapshot(root);
 			const invalid = invoke(root, "capture-evidence", ["--mode=capture", "--project=hobo", "--feature=example", "--scenario=observed", "--command=npm run inspect", "--cwd=elsewhere"]);
 			assert.equal(invalid.status, 2, String(invalid.stderr));
@@ -375,7 +375,7 @@ describe("project selection and write safety", () => {
 			assert.equal(resolveProjects("all", root).allProjects, true);
 			assert.deepEqual(resolveProjects("root", root).projects.map((project) => project.id), ["root"]);
 			assert.deepEqual(resolveProjects("@hobo/hobo", root).projects.map((project) => project.id), ["hobo"]);
-			assert.deepEqual(resolveProjects("apps/hobo", root).projects.map((project) => project.id), ["hobo"]);
+			assert.deepEqual(resolveProjects("apps/cli", root).projects.map((project) => project.id), ["hobo"]);
 			assert.deepEqual(resolveProjects("site,hobo", root).unknown, []);
 			assert.ok(resolveProjects("../../site", root).unknown.length);
 			const scoped = invoke(root, "generate-feature", ["--mode=validate", "--project=root"]);
@@ -435,7 +435,7 @@ describe("project selection and write safety", () => {
 
 	it("captures only the selected project's same-named feature and claims", () => {
 		fixture((root) => {
-			for (const projectPath of ["site", "apps/hobo"]) {
+			for (const projectPath of ["site", "apps/cli"]) {
 				const feature = path.join(root, projectPath, ".optimizexp/features/example");
 				const evidence = path.join(feature, "evidence/observed");
 				mkdirSync(evidence, { recursive: true });
@@ -443,7 +443,7 @@ describe("project selection and write safety", () => {
 				writeFileSync(path.join(feature, "example.feature"), `Feature: Example\n  Scenario: observed\n    Then ${projectPath} is visible\n`);
 				writeFileSync(path.join(evidence, "primary.txt"), `original ${projectPath}\n`);
 			}
-			const other = path.join(root, "apps/hobo/.optimizexp/features/example/evidence/observed/primary.txt");
+			const other = path.join(root, "apps/cli/.optimizexp/features/example/evidence/observed/primary.txt");
 			const before = readFileSync(other);
 			const result = invoke(root, "capture-evidence", ["--mode=capture", "--project=site", "--feature=example", "--scenario=observed", "--command=printf site"]);
 			assert.equal(result.status, 0, result.stderr);
@@ -456,7 +456,7 @@ describe("project selection and write safety", () => {
 
 	it("refuses feature implementation without writing", () => {
 		fixture((root) => {
-			const feature = path.join(root, "apps/hobo/.optimizexp/features/example");
+			const feature = path.join(root, "apps/cli/.optimizexp/features/example");
 			mkdirSync(feature, { recursive: true });
 			writeFileSync(path.join(feature, "feature.json"), JSON.stringify({ id: "example", surfaces: [] }));
 			const before = snapshot(root);

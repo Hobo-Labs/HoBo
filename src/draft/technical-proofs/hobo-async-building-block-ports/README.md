@@ -1,6 +1,6 @@
 # HoBo async building-block ports POC
 
-> **Promoted to production:** `hobo:queue`, `hobo:scheduler`, and `hobo:blob-events` capability interfaces now ship from [`packages/wasm/wit/wit/deps/`](../../../../packages/wasm/wit/wit/deps/) (`@hobo/wit`, HOBO-590).
+> **Promoted to production:** `hobo:queue`, `hobo:scheduler`, and `hobo:blob-events` capability interfaces now ship from [`packages/runtime/wit/wit/deps/`](../../../../packages/runtime/wit/wit/deps/) (`@hobo/wit`, HOBO-590).
 
 This draft implements HOBO-14: the `hobo:queue`, `hobo:scheduler`, and
 `hobo:blob-events` WIT capability-interface contracts. It is intentionally

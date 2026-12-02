@@ -58,7 +58,7 @@ over conflicting repository workflow guidance.
   secret management goes through the third-party secret store the owner
   configures with the HoBo CLI or HoBo MCP server (`choose_secret_store`);
   code reads each credential as `owner://<NAME>` through the owner store
-  session's resolver (`apps/hobo/src/owner-store-session.ts`), and HoBo
+  session's resolver (`apps/cli/src/owner-store-session.ts`), and HoBo
   refuses `env://<NAME>` locators. The only GitHub credential a workflow may
   name is the per-job `GITHUB_TOKEN` (`secrets.GITHUB_TOKEN` or
   `github.token`), which GitHub mints for each job and nobody stores. A change
@@ -214,7 +214,7 @@ Prefer changes inside one package, app, feature folder, or test folder.
 - Stations also host the **traffic-routing plane** (ADR-0143): the per-resource-class **offering registry**, the **closed routing control loop** (budget/health signal → re-dispatch → re-synthesize → re-apply, with StabilityPolicy cooldown/hysteresis/flip limit), and the **progressive cutover saga** (fail-closed preconditions, rollback hysteresis, refusal + `TtlLowered` ladder). The picker is `@hobo/dispatcher` (ADR-0071, deterministic credit/budget selection; `dispatch.Decided`/`dispatch.Reservation*`); budget signals (`budget.ThresholdCrossed`/`Recovered`, exactly-once) come from `@hobo/broker`.
 - CLI: `hobo station init|up|down|status|rails *` is **ops/setup**, not a lifecycle verb. Missing Station fails closed (`hobo station init`).
 - Profile: `defaultStation` / `activeRail` required for control-plane work; `defaultBrokerUri` is only a remote Conductor HTTP endpoint, not a setup path.
-- **Station capabilities + localhost discovery (ADR-0155):** `StationCapability` (`hobo.station-capability/v1`, closed kind vocabulary, provenance `default|discovered|declared`) formalizes the "PAM/Replay/sidecars are Station capabilities" prose; matching against host evidence is fail-closed and persists `HOBO_HOME/stations/<id>/capabilities.json`. Never re-introduce ad-hoc Station init literals. Narrative: [`packages/cloud/stations/README.md`](packages/cloud/stations/README.md).
+- **Station capabilities + localhost discovery (ADR-0155):** `StationCapability` (`hobo.station-capability/v1`, closed kind vocabulary, provenance `default|discovered|declared`) formalizes the "PAM/Replay/sidecars are Station capabilities" prose; matching against host evidence is fail-closed and persists `HOBO_HOME/stations/<id>/capabilities.json`. Never re-introduce ad-hoc Station init literals. Narrative: [`packages/core/stations/README.md`](packages/core/stations/README.md).
 
 ### Portable SQLite EventStore / durable actor journal (ADR-0135)
 
@@ -263,7 +263,7 @@ Avoid shared/global files unless the task explicitly requires them:
 
 Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
 
-The generated-files pre-commit guard (`scripts/no-hand-edited-generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/wasm/wit` codegen + `wit-lock.json`). A regenerated `@hobo/ci-vercel` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/wit run wit:gen`) rather than editing outputs.
+The generated-files pre-commit guard (`scripts/no-hand-edited-generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/ci-vercel` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/wit run wit:gen`) rather than editing outputs.
 
 ## Generated-art rules (Spriterrific, Higgsfield, any image/video model)
 
@@ -476,7 +476,7 @@ Invoke TypeScript repo scripts through `tsx`:
 node --import tsx scripts/no-hand-edited-generated-files.mts
 ```
 
-Do not add `.mjs` repo scripts. If a non-TypeScript JavaScript-family implementation file is unavoidable because of a tooling limitation, record the exception in Linear before adding it. Sanctioned exceptions: committed platform entry files under `apps/hobo/fixtures/deploy/<provider>/` that the target platform ingests verbatim (ADR-0126).
+Do not add `.mjs` repo scripts. If a non-TypeScript JavaScript-family implementation file is unavoidable because of a tooling limitation, record the exception in Linear before adding it. Sanctioned exceptions: committed platform entry files under `apps/cli/fixtures/deploy/<provider>/` that the target platform ingests verbatim (ADR-0126).
 
 Before finalizing changes that add, rename, or modify implementation files, scripts, generated-file guards, package config, TypeScript config, Turbo config, or CI config, run:
 
@@ -495,7 +495,7 @@ All HoBo implementation work, including `src/draft/<kind>/<slug>` proof packages
 - **Bindle + abstract ports is the path of least resistance for app authoring.** Declare resources with the provider-neutral bindle kinds (`data`, `bucket`, `queue`, `api`, …) and let Matching select providers; `assertNoBindleProviderSelection` rejects provider pins on Bindles by construction — provider-specific `.with(...)` options belong at Camp/Yard scope and are scored as lock-in by the PortabilityReport (ADR-0024). Before claiming a thin SaaS adapter (Convex-class) covers a capability, check its impedance boundaries (typed limits exported by the provider package + the competitor doc's "Impedance boundaries" section) — never over-claim fidelity (ADR-0144).
 
 - Enforce every service boundary with PACT contracts. A boundary is not implemented until consumer/provider expectations, headers, payloads, and error envelopes are executable.
-- Define records, messages, data shapes, and domain objects in protobuf first. Runtime record types must be the **generated** ones: a package opts into codegen by adding `data-models/buf.yaml`, runs `pnpm run codegen` (`@hobo/schema-tools` → buf/protoc-gen-es), and imports its types from the checked-in `src/_generated/**_pb.ts` (reference consumer: `packages/foundation/core`). Hand-declaring a TS interface that duplicates a proto message is a violation; derived types must be brands/narrowings **of** the generated types. `pnpm run codegen:check` is the drift gate.
+- Define records, messages, data shapes, and domain objects in protobuf first. Runtime record types must be the **generated** ones: a package opts into codegen by adding `data-models/buf.yaml`, runs `pnpm run codegen` (`@hobo/schema-tools` → buf/protoc-gen-es), and imports its types from the checked-in `src/_generated/**_pb.ts` (reference consumer: `packages/core/kernel`). Hand-declaring a TS interface that duplicates a proto message is a violation; derived types must be brands/narrowings **of** the generated types. `pnpm run codegen:check` is the drift gate.
 - Attach CUE constraints for every protobuf type and keep them with the protobuf contract or proof package. Do not create a repository-wide `contracts/data-models` catalog; each project/package that defines a CUE-constrained type owns its own local `data-models/` folder.
 - **What the CUE gate actually checks, and what it does not.** `pnpm test:schema` runs two separate things. `scripts/check-cue-schemas.ts` is repo-wide: every `.cue` file must parse, resolve its references, and carry no type conflict that no data could satisfy (a list unified with a number, a func, or a struct). It groups files by directory and `package` clause, so a definition in a sibling file of the same package resolves. It deliberately ignores what `cue vet` says about a schema evaluated against *no* data — `invalid value [] (out of bound !=[])`, `some instances are incomplete`, and a hidden-field constraint reporting `conflicting values false and true` are artifacts of vetting a definition with no instance, not defects, and a check that reported them would flag hundreds of healthy files. `vetCueConstraints` in `@hobo/schema-tools` is the stronger check that evaluates constraints against real records — but it only runs for a package whose `data-models/` has both a `buf.yaml` and `fixtures/valid` + `fixtures/invalid` directories, which is 6 of 191 `data-models` directories. It vets a fixture against its schema file together with the sibling files that declare the same `package` (a second CUE package in the folder is vetted on its own), and a corpus under `fixtures/<schema-file-name>/` is checked only against that schema. **A green `test:schema` therefore means your constraints are well-formed, not that they have ever been tested against a record.** Ship fixtures if you want the latter.
 - Parse, don't validate: do not pass broad primitive or DTO values after checking them. Introduce derived parsed types whose constructors apply protobuf and CUE constraints so invalid values are unrepresentable beyond the boundary.
@@ -710,7 +710,7 @@ Non-negotiables, because approval testing dies the same way every time:
 - **`vitest -u` is a deliberate act.** A changed snapshot in a diff is a
   reviewer asking "did you mean to change what this generator emits?"
 
-Reference implementation: `packages/ci/ado/test/ado.test.ts`.
+Reference implementation: `packages/providers/ci/ado/test/ado.test.ts`.
 
 ### Mutation testing
 
@@ -735,11 +735,11 @@ directly. The lane keys on the `chaos` marker already present in their filenames
 Two chaos suites exist and they are **not** interchangeable. Conflating them is
 how a suite ends up proving neither half.
 
-- **`apps/hobo/test/chaos-conformance.test.ts` — breadth across providers.**
+- **`apps/cli/test/chaos-conformance.test.ts` — breadth across providers.**
   Its worlds are hand-written, which is what lets it cover every provider's
   resolvers cheaply. What it cannot do is prove the provider actually answers
   that way; the fake answers the way its author believed.
-- **`apps/hobo/test/pact-chaos-conformance.test.ts` — depth against the
+- **`apps/cli/test/pact-chaos-conformance.test.ts` — depth against the
   contract.** It runs `runPactChaosMatrix` over `pactBackedTransport(pact, {
   lifecycle })`: every fault at every call index, plus a double-fault scenario
   and teardown-under-fault, driving the **shipped** driver rather than a
@@ -814,7 +814,7 @@ missing files.
 one root config. **They are single-target tools, not a full-repo gate.** Run bare
 over the whole worktree, the root config puts every package's suites in one
 process with `isolate: false`, so suites that pass alone interfere with each
-other — `site/src/lib/examples`, `packages/wasm/componentize`, and the
+other — `site/src/lib/examples`, `packages/runtime/componentize`, and the
 `hobo-componentize` draft proofs all pass under their own configs and fail in a
 shared run. A red bare-root run is not by itself evidence of a regression;
 reproduce under the owning package before believing it.
@@ -829,7 +829,7 @@ these exclusions a bare root run reported ~40 failures on a clean tree, enough
 noise to hide a real one.
 
 Tests that require a binary or hardware **fail rather than skip** when it is
-absent — `packages/runtime/celld/test/live-*.test.ts` says so in the
+absent — `packages/providers/runtime/celld/test/live-*.test.ts` says so in the
 error text. That is deliberate: a live lane that silently passes without its
 subject is worse than one that stops.
 
@@ -982,7 +982,7 @@ Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for 
 
 ## Cursor Cloud specific instructions
 
-Durable, non-obvious notes for this environment. The startup update script runs `bash scripts/bootstrap-dev.sh --project-only` (mise installs pinned Node/pnpm/cue/turbo from `mise.toml`) and `pnpm install --frozen-lockfile`; do not re-add Corepack-only install steps here. **HoBo CI Fabric** on self-hosted `hobo` runners uses the hermetic **`hobo-ci-worker:local`** image (mise OCI + base Dockerfile); jobs preflight with `.github/actions/ci-runner-preflight` — no workflow `setup-node` / `setup-cue`. Rebuild on the box with `bash packages/ci/gh-actions/deploy/ci-runner/build.sh` (see `packages/ci/core/RUNNER-QUEUE.md`). Workflow env: `NODE_OPTIONS=--max-old-space-size=3072`, `HOBO_TURBO_CONCURRENCY=1`; the Main full gate `check:all` step also sets `HOBO_RELEVANT_CHECK_CONCURRENCY=1` (one root Vitest fork) to avoid job-container OOM kills. A `test:unit` that exits 1 with no Vitest summary was killed by a signal: `scripts/run-tests.ts` logs `run-tests: vitest was killed by <SIGNAL>`.
+Durable, non-obvious notes for this environment. The startup update script runs `bash scripts/bootstrap-dev.sh --project-only` (mise installs pinned Node/pnpm/cue/turbo from `mise.toml`) and `pnpm install --frozen-lockfile`; do not re-add Corepack-only install steps here. **HoBo CI Fabric** on self-hosted `hobo` runners uses the hermetic **`hobo-ci-worker:local`** image (mise OCI + base Dockerfile); jobs preflight with `.github/actions/ci-runner-preflight` — no workflow `setup-node` / `setup-cue`. Rebuild on the box with `bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh` (see `packages/ci/core/RUNNER-QUEUE.md`). Workflow env: `NODE_OPTIONS=--max-old-space-size=3072`, `HOBO_TURBO_CONCURRENCY=1`; the Main full gate `check:all` step also sets `HOBO_RELEVANT_CHECK_CONCURRENCY=1` (one root Vitest fork) to avoid job-container OOM kills. A `test:unit` that exits 1 with no Vitest summary was killed by a signal: `scripts/run-tests.ts` logs `run-tests: vitest was killed by <SIGNAL>`.
 
 - **Dev tools via mise.** Project pins live in [`mise.toml`](mise.toml) + [`mise.lock`](mise.lock). Personal shell/agent prefs come from [`Hobo-Labs/dotfiles`](https://github.com/Hobo-Labs/dotfiles) via `bash scripts/bootstrap-dev.sh`. See [`docs/dev-env/mise.md`](docs/dev-env/mise.md).
 

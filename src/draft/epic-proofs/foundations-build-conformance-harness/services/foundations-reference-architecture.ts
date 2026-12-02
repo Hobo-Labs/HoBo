@@ -96,7 +96,7 @@ function runWorkspaceSlice() {
   const validation = validateMonorepoSkeleton(canonicalSkeleton);
   const violation = validateBoundaryImports([
     {
-      from: "packages/providers/aws",
+      from: "packages/providers/cloud/aws",
       specifier: "@hobo/provider-gcp",
     },
   ]);
@@ -262,7 +262,7 @@ async function runHardeningSlice() {
 function runNegativeCases({ ci, artifactTrust }) {
   const adapterViolation = validateBoundaryImports([
     {
-      from: "packages/providers/azure",
+      from: "packages/providers/cloud/azure",
       specifier: "@hobo/provider-aws",
     },
   ]);

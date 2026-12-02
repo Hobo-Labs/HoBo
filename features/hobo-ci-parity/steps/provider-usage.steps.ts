@@ -21,12 +21,12 @@ import {
 	SyncedSpendReader,
 	type UsageSyncProvider,
 	WarpbuildUsageReader,
-} from "../../../packages/ci/gh-actions/src/provider-usage/index.js";
+} from "../../../packages/providers/ci/gh-actions/src/provider-usage/index.js";
 import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
 	usagePactFake,
-} from "../../../packages/ci/gh-actions/test/support/provider-usage-pact.js";
+} from "../../../packages/providers/ci/gh-actions/test/support/provider-usage-pact.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const ACCOUNT = "acct-1";

@@ -171,7 +171,7 @@ describe("discoverDataModelPackages", () => {
 			await scaffoldPackage(join(root, "apps"), "hobo");
 			await scaffoldPackage(join(root, "tools"), "schema-tools");
 			expect(discoverDataModelPackages(root).map((pkg) => pkg.name)).toEqual([
-				"apps/hobo",
+				"apps/cli",
 				"ci/core",
 				"ci/vercel",
 				"tools/schema-tools",

@@ -30,7 +30,7 @@ per [`docs/design/reliability-observability-cost.md`](../../../../docs/design/re
 
 ## Scope Boundary
 
-This does **not** implement `packages/cloud/core`, `runtime-postgres`, or production Raft.
+This does **not** implement `packages/core/control-plane`, `runtime-postgres`, or production Raft.
 It is the executable contract slice those packages must satisfy via `@hobo/conformance`
 quorum-fenced-append assertions.
 

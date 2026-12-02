@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../storage/sqlite/src/index.js";
+} from "../../../../data/eventstore-sqlite/src/index.js";
 import {
 	CampSetRecordSchema,
 	DeltaRecordSchema,

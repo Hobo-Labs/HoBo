@@ -1033,7 +1033,7 @@
 				},
 				{
 					"name": "npm pack dry-run (allowlist staging)",
-					"run": "set -euo pipefail\nmkdir -p /tmp/hobo-release-staging\nnode --no-warnings scripts/ci/npm-publish-scope.mts packages/foundation/core/package.json /tmp/hobo-release-staging/package.json\ngrep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json\n",
+					"run": "set -euo pipefail\nmkdir -p /tmp/hobo-release-staging\nnode --no-warnings scripts/ci/npm-publish-scope.mts packages/core/kernel/package.json /tmp/hobo-release-staging/package.json\ngrep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json\n",
 					"local": "run"
 				},
 				{

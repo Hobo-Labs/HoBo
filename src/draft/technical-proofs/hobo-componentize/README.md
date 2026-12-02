@@ -2,7 +2,7 @@
 
 Independent draft proof for S0-07: TypeScript service → wasm component → OCI artifact via pinned `jco` + `componentize-js`.
 
-Promotion target: `packages/wasm/componentize/` now that S0-06 (`@hobo/wit`) is on `main`.
+Promotion target: `packages/runtime/componentize/` now that S0-06 (`@hobo/wit`) is on `main`.
 
 `parseComponentizeSpec` verifies installed `jco` / `componentize-js` versions by reading each package's local `node_modules` `package.json` (Vitest-safe; no `import.meta.resolve` on export-gated ESM packages).
 

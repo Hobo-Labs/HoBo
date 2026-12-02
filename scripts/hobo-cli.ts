@@ -8,7 +8,7 @@ const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
 );
-const HOBO_BIN = path.join(REPO_ROOT, "apps/hobo/dist/bin/hobo.js");
+const HOBO_BIN = path.join(REPO_ROOT, "apps/cli/dist/bin/hobo.js");
 const SUBMODULE_MARKER = path.join(
 	REPO_ROOT,
 	"external/ts-autocode/package.json",

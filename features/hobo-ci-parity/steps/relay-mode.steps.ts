@@ -11,17 +11,17 @@ import {
 	RELAY_CONFIG_PATH,
 	type RelayAnswerer,
 	type RelayTurn,
-} from "../../../packages/ci/gh-actions/src/relay-answer/index.js";
+} from "../../../packages/providers/ci/gh-actions/src/relay-answer/index.js";
 import {
 	createRelayTurn,
 	type RelayTurnPeer,
-} from "../../../packages/ci/gh-actions/src/relay-turn.js";
-import { testJitConfig } from "../../../packages/ci/gh-actions/src/runner-protocol/port.js";
+} from "../../../packages/providers/ci/gh-actions/src/relay-turn.js";
+import { testJitConfig } from "../../../packages/providers/ci/gh-actions/src/runner-protocol/port.js";
 import {
 	GithubSimulator,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "../../../packages/ci/gh-actions/test/support/github-simulator/index.js";
+} from "../../../packages/providers/ci/gh-actions/test/support/github-simulator/index.js";
 
 const ACCOUNT = "acct-parity";
 const RELAY_SCENARIOS = "@R01 or @R13 or @R16 or @X01 or @X03";

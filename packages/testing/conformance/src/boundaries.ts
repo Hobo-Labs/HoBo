@@ -82,17 +82,17 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	// test harness that holds it. A leaf (it imports no HoBo package) that the
 	// adapters depend on, like the vocabulary packages below; it lives outside
 	// `@hobo/core` so a change to it does not run every core dependent's suite.
-	"packages/foundation/redaction",
-	"packages/wasm/wit",
-	"packages/capability/profiles",
-	"packages/capability/bindings",
-	"packages/cloud/claims",
-	"packages/capability/trust",
+	"packages/core/redaction",
+	"packages/runtime/wit",
+	"packages/manifest/profiles",
+	"packages/manifest/bindings",
+	"packages/core/claims",
+	"packages/manifest/trust",
 	"packages/fleet/core",
 	"packages/economics/backend-routing",
 	"packages/data/postgres",
-	"packages/storage/kv-redis-compatible",
-	"packages/storage/r2-object",
+	"packages/data/kv",
+	"packages/data/object-r2",
 	// The data engine family (ADR-0177). `data-core` is the engine-neutral
 	// contract and imports only `@hobo/core`; each `data-<engine>` package
 	// implements that contract for one storage engine and meets the other
@@ -143,21 +143,21 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 const KNOWN_PACKAGE_PATHS = new Set([
 	// HoBo.CI application SDKs compose the existing Dispatcher at layer 3.
 	"packages/ci/core",
-	"packages/ci/gh-actions",
+	"packages/providers/ci/gh-actions",
 	// The optional relay agent composes the relay; nothing depends on it.
 	"packages/ci/agent",
-	"packages/ci/dashboard",
-	"packages/ci/ado",
-	"packages/ci/dagger",
-	"packages/ci/cf",
-	"packages/ci/vercel",
+	"apps/ci-dashboard",
+	"packages/providers/ci/ado",
+	"packages/providers/ci/dagger",
+	"packages/providers/ci/cf",
+	"packages/providers/ci/vercel",
 	// public-contract: HoBo.CD on Vercel composes the hobo CD runtime as functions.
-	"packages/cd/vercel",
+	"packages/providers/cd/vercel",
 	// `hobo ci up` / `hobo cd up` as HoBo projects: the CI and CD projects and
 	// the setup page they open, composed by `packages/hobo` at layer 3.
-	"packages/surfaces/connect-ui",
-	"packages/ci/project",
-	"packages/cd/project",
+	"packages/ui/connect",
+	"apps/ci",
+	"apps/cd",
 	// HoBo.CD (ADR-0182) is the delivery sibling of HoBo.CI and
 	// sits at layer 3 beside it. `@hobo/cd` composes Matching, Gatekeeper,
 	// the Harness and SVIDs through their existing packages; the three
@@ -168,94 +168,94 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	// enforces its edges.
 	"packages/cd/core",
 	"packages/cd/gitops",
-	"packages/cd/argocd",
+	"packages/providers/cd/argocd",
 	"packages/cd/kube-fleet",
 	"packages/cd/resolver-components",
 	// The secret store a deploy chooses and hands over by claim (ADR-0179
 	// amendment): a layer-3 package that composes the Infisical adapter, the
 	// Cloudflare provider and the auth.md and claim planes; `hobo` uses it.
-	"packages/secrets/store-claim",
-	"packages/foundation/core",
+	"packages/identity/secret-store-claim",
+	"packages/core/kernel",
 	"packages/testing/contract-harness",
-	"packages/wasm/wit",
+	"packages/runtime/wit",
 	// `@hobo/bindings` shipped without an entry here, which is worse than it
 	// sounds: an unclassified workspace path makes `parseWorkspaceEdge` *throw*
 	// rather than report, so the whole boundary gate aborted instead of failing
 	// one edge — trunk had no boundary enforcement at all, silently.
-	"packages/capability/bindings",
+	"packages/manifest/bindings",
 	"packages/identity/auth-md",
-	"packages/capability/matrix",
-	"packages/capability/profiles",
-	"packages/cloud/claims",
-	"packages/bindles/convex",
+	"packages/manifest/matrix",
+	"packages/manifest/profiles",
+	"packages/core/claims",
+	"packages/providers/bindles/convex",
 	"packages/economics/backend-routing",
 	"packages/data/postgres",
-	"packages/storage/kv-redis-compatible",
-	"packages/storage/r2-object",
-	"packages/packs/framework",
-	"packages/packs/better-auth",
-	"packages/packs/postgres-oci",
-	"packages/packs/valkey-oci",
-	"packages/identity/better-auth",
-	"packages/capability/recipes",
+	"packages/data/kv",
+	"packages/data/object-r2",
+	"packages/providers/packs/framework",
+	"packages/providers/packs/better-auth",
+	"packages/providers/packs/postgres-oci",
+	"packages/providers/packs/valkey-oci",
+	"packages/providers/identity/better-auth",
+	"packages/manifest/recipes",
 	"packages/observability/status-page",
-	"packages/capability/trust",
-	"packages/bindles/wasp",
-	"packages/bindles/core",
-	"packages/topology/camps",
-	"packages/topology/yards",
-	"packages/topology/cloud-providers",
-	"packages/topology/junctions",
+	"packages/manifest/trust",
+	"packages/providers/bindles/wasp",
+	"packages/core/bindles",
+	"packages/core/camps",
+	"packages/core/yards",
+	"packages/providers/cloud/defaults",
+	"packages/core/junctions",
 	"packages/runtime/core",
-	"packages/wasm/componentize",
+	"packages/runtime/componentize",
 	"packages/testing/conformance",
-	"packages/surfaces/cli",
-	"apps/hobo",
-	"packages/governance/policy",
+	"packages/core/commands",
+	"apps/cli",
+	"packages/core/policy",
 	"packages/economics/pricing",
 	"packages/manifest/provider",
 	"packages/data/cqrs",
 	"packages/data/events",
 	"packages/identity/core",
-	"packages/cloud/core",
+	"packages/core/control-plane",
 	"packages/fleet/connectivity",
-	"packages/surfaces/connect-ui",
-	"packages/governance/contracts",
+	"packages/ui/connect",
+	"packages/core/contracts",
 	"packages/economics/broker",
-	"packages/surfaces/mcp",
+	"packages/core/mcp",
 	"packages/training/pipeline",
-	"packages/surfaces/control-api",
-	"packages/surfaces/management",
+	"packages/ui/control-api",
+	"packages/core/management",
 	"packages/observability/replay",
-	"packages/cloud/stations",
-	"packages/storage/sqlite",
+	"packages/core/stations",
+	"packages/data/eventstore-sqlite",
 	// The multi-node EventStore on PostgreSQL 16+ (ADR-0182 D16): the same
 	// port as `storage-sqlite`, a different engine.
-	"packages/storage/postgres",
-	"packages/data/trails",
+	"packages/data/eventstore-postgres",
+	"packages/core/trails",
 	"packages/training/evals",
-	"packages/bindles/patterns",
-	"packages/cloud/registry",
+	"packages/core/patterns",
+	"packages/core/registry",
 	"packages/economics/dispatcher",
 	"apps/rift",
-	"packages/surfaces/sdk",
-	"packages/iac/alchemy-rivet",
+	"packages/core/sdk",
+	"packages/providers/iac/alchemy-rivet",
 	"packages/training/core",
-	"packages/observability/yard-world",
+	"packages/ui/yard-world",
 	// ADR-0151 plane packages: present in the workspace since the capability
 	// profile/binding/claim tranche landed, but never registered here, so the
 	// boundary gate threw "unknown import source" on a clean tree.
 	"packages/identity/auth-md",
-	"packages/capability/bindings",
-	"packages/capability/matrix",
-	"packages/capability/profiles",
-	"packages/cloud/claims",
+	"packages/manifest/bindings",
+	"packages/manifest/matrix",
+	"packages/manifest/profiles",
+	"packages/core/claims",
 	"packages/data/postgres",
-	"packages/storage/kv-redis-compatible",
-	"packages/capability/recipes",
-	"packages/capability/trust",
-	"packages/bindles/wasp",
-	"packages/bindles/convex",
+	"packages/data/kv",
+	"packages/manifest/recipes",
+	"packages/manifest/trust",
+	"packages/providers/bindles/wasp",
+	"packages/providers/bindles/convex",
 	// ADR-0159 out-of-box application test harness.
 	"packages/testing/core",
 	// Default status-page sidecar (#1113). An ordinary layer-3 package: it
@@ -298,78 +298,78 @@ const ADAPTER_TIER_PREFIXES = [
 ] as const;
 
 const ADAPTER_PACKAGE_PATHS: ReadonlySet<string> = new Set([
-	"packages/secrets/1password",
-	"packages/identity/better-auth",
-	"packages/secrets/bitwarden",
-	"packages/data/drizzle",
-	"packages/bindles/hono",
-	"packages/secrets/infisical",
-	"packages/secrets/openbao",
-	"packages/secrets/opensesame",
-	"packages/connectors/acp",
-	"packages/connectors/firecrawl",
-	"packages/swe/claude",
-	"packages/swe/codex",
-	"packages/swe/copilot",
-	"packages/swe/cursor",
-	"packages/swe/gemini",
-	"packages/swe/grok",
-	"packages/swe/shared",
-	"packages/iac/alchemy",
-	"packages/iac/crossplane",
-	"packages/iac/pulumi",
-	"packages/iac/terraform",
-	"packages/packs/better-auth",
-	"packages/packs/framework",
-	"packages/packs/postgres-oci",
-	"packages/packs/valkey-oci",
-	"packages/runners/agent37",
-	"packages/training/agentv",
-	"packages/providers/aws",
-	"packages/training/ax",
-	"packages/providers/azure",
-	"packages/providers/browser-wasm",
-	"packages/governance/cedar",
-	"packages/providers/cloudflare",
-	"packages/providers/config",
-	"packages/providers/convex",
-	"packages/providers/digitalocean",
-	"packages/providers/flux",
-	"packages/providers/gcp",
-	"packages/providers/github",
-	"packages/providers/hetzner",
-	"packages/providers/hostinger",
-	"packages/providers/kafka",
-	"packages/providers/kubernetes",
-	"packages/providers/lakebed",
-	"packages/providers/local",
-	"packages/providers/neon",
-	"packages/providers/netlify",
-	"packages/providers/npm",
-	"packages/providers/oci-registry",
-	"packages/governance/opa",
-	"packages/providers/prisma-postgres",
-	"packages/providers/railway",
-	"packages/providers/ttl-sh",
-	"packages/providers/turso",
-	"packages/providers/upstash",
-	"packages/providers/vercel",
-	"packages/providers/vercel-blob",
-	"packages/providers/webernetes",
-	"packages/runners/blacksmith",
-	"packages/runners/depot",
-	"packages/runners/github",
+	"packages/providers/secrets/1password",
+	"packages/providers/identity/better-auth",
+	"packages/providers/secrets/bitwarden",
+	"packages/providers/data/drizzle",
+	"packages/providers/bindles/hono",
+	"packages/providers/secrets/infisical",
+	"packages/providers/secrets/openbao",
+	"packages/providers/secrets/opensesame",
+	"packages/providers/agents/acp",
+	"packages/providers/agents/firecrawl",
+	"packages/providers/agents/claude",
+	"packages/providers/agents/codex",
+	"packages/providers/agents/copilot",
+	"packages/providers/agents/cursor",
+	"packages/providers/agents/gemini",
+	"packages/providers/agents/grok",
+	"packages/providers/agents/swe-shared",
+	"packages/providers/iac/alchemy",
+	"packages/providers/iac/crossplane",
+	"packages/providers/iac/pulumi",
+	"packages/providers/iac/terraform",
+	"packages/providers/packs/better-auth",
+	"packages/providers/packs/framework",
+	"packages/providers/packs/postgres-oci",
+	"packages/providers/packs/valkey-oci",
+	"packages/providers/runners/agent37",
+	"packages/providers/training/agentv",
+	"packages/providers/cloud/aws",
+	"packages/providers/training/ax",
+	"packages/providers/cloud/azure",
+	"packages/providers/cloud/browser-wasm",
+	"packages/providers/policy/cedar",
+	"packages/providers/cloud/cloudflare",
+	"packages/providers/cloud/config",
+	"packages/providers/data/convex",
+	"packages/providers/cloud/digitalocean",
+	"packages/providers/cloud/flux",
+	"packages/providers/cloud/gcp",
+	"packages/providers/cloud/github",
+	"packages/providers/cloud/hetzner",
+	"packages/providers/cloud/hostinger",
+	"packages/providers/cloud/kafka",
+	"packages/providers/cloud/kubernetes",
+	"packages/providers/cloud/lakebed",
+	"packages/providers/cloud/local",
+	"packages/providers/data/neon",
+	"packages/providers/cloud/netlify",
+	"packages/providers/cloud/npm",
+	"packages/providers/cloud/oci-registry",
+	"packages/providers/policy/opa",
+	"packages/providers/data/prisma-postgres",
+	"packages/providers/cloud/railway",
+	"packages/providers/cloud/ttl-sh",
+	"packages/providers/data/turso",
+	"packages/providers/data/upstash",
+	"packages/providers/cloud/vercel",
+	"packages/providers/data/vercel-blob",
+	"packages/providers/cloud/webernetes",
+	"packages/providers/runners/blacksmith",
+	"packages/providers/runners/depot",
+	"packages/providers/runners/github",
 	"packages/runtime/browser",
-	"packages/runtime/celld",
+	"packages/providers/runtime/celld",
 	"packages/runtime/cloud-native",
-	"packages/runtime/dapr",
+	"packages/providers/runtime/dapr",
 	"packages/runtime/local",
 	"packages/runtime/oci",
-	"packages/runtime/rivet",
+	"packages/providers/runtime/rivet",
 	"packages/runtime/wasm",
 ]);
 
-const CORE_PACKAGE_PATH = "packages/foundation/core";
+const CORE_PACKAGE_PATH = "packages/core/kernel";
 
 const WORKSPACE_ROOTS = ["packages/", "examples/", "apps/", "tools/"] as const;
 
@@ -384,30 +384,30 @@ const DATA_ENGINE_PACKAGE_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 const CONNECTOR_PACKAGE_PATHS: ReadonlySet<string> = new Set([
-	"packages/connectors/acp",
-	"packages/connectors/firecrawl",
-	"packages/swe/claude",
-	"packages/swe/codex",
-	"packages/swe/copilot",
-	"packages/swe/cursor",
-	"packages/swe/gemini",
-	"packages/swe/grok",
-	"packages/swe/shared",
+	"packages/providers/agents/acp",
+	"packages/providers/agents/firecrawl",
+	"packages/providers/agents/claude",
+	"packages/providers/agents/codex",
+	"packages/providers/agents/copilot",
+	"packages/providers/agents/cursor",
+	"packages/providers/agents/gemini",
+	"packages/providers/agents/grok",
+	"packages/providers/agents/swe-shared",
 ]);
 
 const CONNECTOR_TIER_BASE_PATHS: ReadonlySet<string> = new Set([
-	"packages/connectors/acp",
-	"packages/swe/shared",
+	"packages/providers/agents/acp",
+	"packages/providers/agents/swe-shared",
 ]);
 
 const PACK_PACKAGE_PATHS: ReadonlySet<string> = new Set([
-	"packages/packs/better-auth",
-	"packages/packs/framework",
-	"packages/packs/postgres-oci",
-	"packages/packs/valkey-oci",
+	"packages/providers/packs/better-auth",
+	"packages/providers/packs/framework",
+	"packages/providers/packs/postgres-oci",
+	"packages/providers/packs/valkey-oci",
 ]);
 
-const PACK_TIER_BASE_PATH = "packages/packs/framework";
+const PACK_TIER_BASE_PATH = "packages/providers/packs/framework";
 
 export function isDataEnginePackage(path: string): boolean {
 	return DATA_ENGINE_PACKAGE_PATHS.has(path);
@@ -420,7 +420,7 @@ export function isDataEnginePackage(path: string): boolean {
  * this is the rule that keeps that from recurring. A test may still import an
  * engine to exercise a live lane — the rule is about runtime edges.
  */
-const ENGINE_NEUTRAL_ORCHESTRATORS = new Set(["packages/data/trails"]);
+const ENGINE_NEUTRAL_ORCHESTRATORS = new Set(["packages/core/trails"]);
 
 /**
  * Modules that speak one database's protocol or open one database's files.
@@ -473,8 +473,8 @@ export function databaseDriverOf(specifier: string): string | undefined {
  * same port on PostgreSQL (ADR-0182 D16), so it is one engine's storage too.
  */
 const ENGINE_SPECIFIC_STORAGE_PACKAGES = new Set([
-	"packages/storage/sqlite",
-	"packages/storage/postgres",
+	"packages/data/eventstore-sqlite",
+	"packages/data/eventstore-postgres",
 ]);
 
 function isEngineSpecificStorage(target: string): boolean {
@@ -513,7 +513,7 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// implementation rather than a port or a contract. The fix is per-package
 	// and belongs in its own PR; this list should only ever shrink, and every
 	// entry needs a written reason. Do not add to it.
-	"packages/providers/convex->packages/surfaces/sdk",
+	"packages/providers/convex->packages/core/sdk",
 	"packages/training/agentv->packages/training/pipeline",
 	"packages/training/ax->packages/runtime/core",
 	"packages/iac/alchemy->packages/runtime/core",
@@ -523,27 +523,27 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// tracking) rather than reaching it through a core port; runner-github is
 	// functioning as the runner-tier base library. Same future-ADR tiering as
 	// the training/eval providers above; scoped to these EXACT edges.
-	"packages/runners/blacksmith->packages/runners/github",
-	"packages/runners/depot->packages/runners/github",
-	"packages/runners/depot->packages/runners/blacksmith",
+	"packages/runners/blacksmith->packages/providers/runners/github",
+	"packages/runners/depot->packages/providers/runners/github",
+	"packages/runners/depot->packages/providers/runners/blacksmith",
 	// Pre-existing layer-3 reaches, surfaced when the boundary gate stopped
 	// throwing on unregistered packages (it previously crashed before reaching
 	// rule evaluation, so these were never reported). Both are genuine breaches
 	// awaiting the ADR-0156 lift of the selectable-definition and operator-SDK
 	// types into @hobo/core; recorded here rather than left invisible, and
 	// scoped to these EXACT edges so no new one is admitted.
-	"packages/packs/framework->packages/cloud/core",
+	"packages/packs/framework->packages/core/control-plane",
 	// The policy-engine gate-plane adapters lower engine
 	// verdicts onto @hobo/contracts' shared vocabulary (GatekeeperEffect,
 	// PolicyDecisionRequest). The dependency deliberately points
 	// provider->contracts so @hobo/broker can depend on the adapters without a
 	// cycle; contracts is the shared contract layer, not an app package.
-	"packages/governance/opa->packages/governance/contracts",
-	"packages/governance/cedar->packages/governance/contracts",
+	"packages/governance/opa->packages/core/contracts",
+	"packages/governance/cedar->packages/core/contracts",
 	// provider-convex's @hobo/bindles edge is a devDependency only: the
 	// golden-bindle test asserts no provider selection leaks into bindle
 	// authoring (assertNoBindleProviderSelection). No runtime import exists.
-	"packages/providers/convex->packages/bindles/core",
+	"packages/providers/convex->packages/core/bindles",
 	// The OpenBao adapter (#1003) implements @hobo/identity's secrets-manager
 	// port; that port vocabulary lives in identity rather than core, same
 	// future-ADR tiering as the training/eval and runner exceptions above.
@@ -565,19 +565,19 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/secrets/1password->packages/identity/core",
 	"packages/secrets/bitwarden->packages/identity/core",
 	"packages/packs/better-auth->packages/identity/core",
-	"packages/iac/alchemy->packages/packs/better-auth",
+	"packages/iac/alchemy->packages/providers/packs/better-auth",
 	"packages/iac/alchemy->packages/identity/core",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the
 	// authoring surface by design; future connector packages extend this list
 	// until the same future ADR classifies the connector tier.
-	"packages/connectors/firecrawl->packages/bindles/core",
+	"packages/connectors/firecrawl->packages/core/bindles",
 	// ADR-0135: the local/browser runtimes compose @hobo/storage-sqlite as the
 	// durable engine behind HoBo-owned ports (schema v2, SqliteJournal). This is
 	// the sanctioned runtime->storage composition, not a port bypass.
-	"packages/runtime/local->packages/storage/sqlite",
-	"packages/runtime/browser->packages/storage/sqlite",
+	"packages/runtime/local->packages/data/eventstore-sqlite",
+	"packages/runtime/browser->packages/data/eventstore-sqlite",
 ]);
 
 // The SWE agent connectors (swe-claude, swe-codex, swe-copilot, swe-cursor,
@@ -1021,58 +1021,58 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	// Dev-only: core declares the harness under devDependencies for its own
 	// PACT suites. The marker is what the layering rule keys on.
 	{
-		from: "packages/foundation/core",
+		from: "packages/core/kernel",
 		to: "packages/testing/contract-harness",
 		dev: true,
 	},
-	{ from: "packages/bindles/core", to: "packages/foundation/core" },
-	{ from: "packages/bindles/core", to: "packages/wasm/wit" },
-	{ from: "packages/topology/camps", to: "packages/bindles/core" },
-	{ from: "packages/topology/camps", to: "packages/foundation/core" },
-	{ from: "packages/topology/yards", to: "packages/topology/camps" },
-	{ from: "packages/topology/junctions", to: "packages/topology/yards" },
-	{ from: "packages/runtime/core", to: "packages/foundation/core" },
-	{ from: "packages/surfaces/cli", to: "packages/foundation/core" },
-	{ from: "packages/surfaces/cli", to: "packages/runtime/core" },
-	{ from: "packages/wasm/componentize", to: "packages/foundation/core" },
-	{ from: "packages/testing/conformance", to: "packages/foundation/core" },
-	{ from: "tools/stage-gate", to: "packages/wasm/componentize" },
+	{ from: "packages/core/bindles", to: "packages/core/kernel" },
+	{ from: "packages/core/bindles", to: "packages/runtime/wit" },
+	{ from: "packages/core/camps", to: "packages/core/bindles" },
+	{ from: "packages/core/camps", to: "packages/core/kernel" },
+	{ from: "packages/core/yards", to: "packages/core/camps" },
+	{ from: "packages/core/junctions", to: "packages/core/yards" },
+	{ from: "packages/runtime/core", to: "packages/core/kernel" },
+	{ from: "packages/core/commands", to: "packages/core/kernel" },
+	{ from: "packages/core/commands", to: "packages/runtime/core" },
+	{ from: "packages/runtime/componentize", to: "packages/core/kernel" },
+	{ from: "packages/testing/conformance", to: "packages/core/kernel" },
+	{ from: "tools/stage-gate", to: "packages/runtime/componentize" },
 	{ from: "packages/runtime/local", to: "packages/testing/conformance" },
-	{ from: "packages/data/cqrs", to: "packages/foundation/core" },
-	{ from: "packages/data/events", to: "packages/foundation/core" },
+	{ from: "packages/data/cqrs", to: "packages/core/kernel" },
+	{ from: "packages/data/events", to: "packages/core/kernel" },
 	{ from: "packages/data/events", to: "packages/data/cqrs" },
-	{ from: "packages/identity/core", to: "packages/foundation/core" },
-	{ from: "packages/cloud/core", to: "packages/foundation/core" },
-	{ from: "packages/cloud/core", to: "packages/bindles/core" },
-	{ from: "packages/cloud/core", to: "packages/data/cqrs" },
-	{ from: "packages/cloud/core", to: "packages/data/events" },
-	{ from: "packages/governance/contracts", to: "packages/foundation/core" },
-	{ from: "packages/governance/contracts", to: "packages/governance/policy" },
-	{ from: "packages/surfaces/mcp", to: "packages/foundation/core" },
-	{ from: "packages/surfaces/mcp", to: "packages/surfaces/cli" },
-	{ from: "packages/surfaces/mcp", to: "packages/identity/core" },
+	{ from: "packages/identity/core", to: "packages/core/kernel" },
+	{ from: "packages/core/control-plane", to: "packages/core/kernel" },
+	{ from: "packages/core/control-plane", to: "packages/core/bindles" },
+	{ from: "packages/core/control-plane", to: "packages/data/cqrs" },
+	{ from: "packages/core/control-plane", to: "packages/data/events" },
+	{ from: "packages/core/contracts", to: "packages/core/kernel" },
+	{ from: "packages/core/contracts", to: "packages/core/policy" },
+	{ from: "packages/core/mcp", to: "packages/core/kernel" },
+	{ from: "packages/core/mcp", to: "packages/core/commands" },
+	{ from: "packages/core/mcp", to: "packages/identity/core" },
 	{ from: "packages/testing/conformance", to: "packages/runtime/core" },
-	{ from: "packages/training/pipeline", to: "packages/foundation/core" },
-	{ from: "packages/iac/pulumi", to: "packages/foundation/core" },
-	{ from: "packages/providers/cloudflare", to: "packages/foundation/core" },
+	{ from: "packages/training/pipeline", to: "packages/core/kernel" },
+	{ from: "packages/providers/iac/pulumi", to: "packages/core/kernel" },
+	{ from: "packages/providers/cloud/cloudflare", to: "packages/core/kernel" },
 	// @hobo/hobo — the composition root (apps, L3). It composes the L3 sdk/runtime
 	// packages and the L2 adapters; every edge is inward or same-layer, so no
 	// exception is required.
-	{ from: "apps/hobo", to: "packages/surfaces/cli" },
-	{ from: "apps/hobo", to: "packages/cloud/core" },
-	{ from: "apps/hobo", to: "packages/governance/contracts" },
-	{ from: "apps/hobo", to: "packages/bindles/core" },
-	{ from: "apps/hobo", to: "packages/foundation/core" },
-	{ from: "apps/hobo", to: "packages/data/cqrs" },
-	{ from: "apps/hobo", to: "packages/runtime/local" },
-	{ from: "apps/hobo", to: "packages/providers/cloudflare" },
-	{ from: "apps/hobo", to: "packages/iac/pulumi" },
-	{ from: "packages/training/agentv", to: "packages/foundation/core" },
-	{ from: "packages/training/ax", to: "packages/foundation/core" },
+	{ from: "apps/cli", to: "packages/core/commands" },
+	{ from: "apps/cli", to: "packages/core/control-plane" },
+	{ from: "apps/cli", to: "packages/core/contracts" },
+	{ from: "apps/cli", to: "packages/core/bindles" },
+	{ from: "apps/cli", to: "packages/core/kernel" },
+	{ from: "apps/cli", to: "packages/data/cqrs" },
+	{ from: "apps/cli", to: "packages/runtime/local" },
+	{ from: "apps/cli", to: "packages/providers/cloud/cloudflare" },
+	{ from: "apps/cli", to: "packages/providers/iac/pulumi" },
+	{ from: "packages/providers/training/agentv", to: "packages/core/kernel" },
+	{ from: "packages/providers/training/ax", to: "packages/core/kernel" },
 	// Accepted training/eval-provider composition edges (see ACCEPTED_ADAPTER_PACKAGE_EDGES).
 	{
-		from: "packages/training/agentv",
+		from: "packages/providers/training/agentv",
 		to: "packages/training/pipeline",
 	},
-	{ from: "packages/training/ax", to: "packages/runtime/core" },
+	{ from: "packages/providers/training/ax", to: "packages/runtime/core" },
 ];

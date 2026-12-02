@@ -133,7 +133,7 @@ test("NFR-020 boundary lint fails seeded core/sdk to provider import", () => {
 
 test("NFR-020 boundary lint fails core importing any HoBo package", () => {
   const report = validateNfr020BoundaryImports([], [
-    parseWorkspaceEdge({ from: "packages/foundation/core", to: "packages/bindles/core" }),
+    parseWorkspaceEdge({ from: "packages/core/kernel", to: "packages/core/bindles" }),
   ]);
 
   assert.equal(report.ok, false);

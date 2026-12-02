@@ -12,4 +12,4 @@ The tests prove refs-only manifest emission, plaintext leak detection, dev-only 
 
 > **Promotion note (S1-19 / HOBO-609):** integrated local-resolution draft POC at
 > `src/draft/technical-proofs/s1-19-ctx-config-local-resolution/`. Production target:
-> `packages/bindles/core/src/config/`.
+> `packages/core/bindles/src/config/`.

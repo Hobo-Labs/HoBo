@@ -45,12 +45,12 @@ describe("check-effect-tsgo target selection", () => {
 			"packages/ci/core",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/iac/alchemy/src/index.ts"),
-			"packages/iac/alchemy",
+			workspaceDirForPath("packages/providers/iac/alchemy/src/index.ts"),
+			"packages/providers/iac/alchemy",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/providers/github/src/index.ts"),
-			"packages/providers/github",
+			workspaceDirForPath("packages/providers/cloud/github/src/index.ts"),
+			"packages/providers/cloud/github",
 		);
 		assert.equal(workspaceDirForPath("docs/agent-tooling.md"), undefined);
 	});

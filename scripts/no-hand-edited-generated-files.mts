@@ -31,17 +31,17 @@ const generator = files.some(
 );
 if (schema || generator) process.exit(0);
 
-const relayAsset = "packages/ci/vercel/src/_generated-assets/relay-assets.ts";
+const relayAsset = "packages/providers/ci/vercel/src/_generated-assets/relay-assets.ts";
 const relayInput = files.some(
 	(file) =>
-		file === "packages/ci/gh-actions/templates/hobo-ci-host.yml" ||
-		file === "packages/ci/gh-actions/src/bootstrap.ts",
+		file === "packages/providers/ci/gh-actions/templates/hobo-ci-host.yml" ||
+		file === "packages/providers/ci/gh-actions/src/bootstrap.ts",
 );
 if (relayInput && generated.every((file) => file === relayAsset))
 	process.exit(0);
 
 const protobufOutputs = generated.every((file) =>
-	/^(?:packages\/[^/]+\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
+	/^(?:packages\/providers\/[^/]+\/[^/]+|packages\/[^/]+\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
 		file,
 	),
 );
@@ -74,7 +74,7 @@ const checkedGenerators = [
 		name: "Relay assets",
 	},
 	{
-		output: "packages/ci/vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
+		output: "packages/providers/ci/vercel/src/_generated-assets/sandbox-proxy-bundle.ts",
 		script: "scripts/generate-proxy-bundle.mts",
 		name: "Sandbox proxy bundle",
 	},
@@ -84,7 +84,7 @@ for (const { output, script, name } of checkedGenerators) {
 	const check = spawnSync(
 		process.execPath,
 		["--import", "tsx", script, "--check"],
-		{ cwd: "packages/ci/vercel", encoding: "utf8" },
+		{ cwd: "packages/providers/ci/vercel", encoding: "utf8" },
 	);
 	if (check.status === 0) {
 		console.error(

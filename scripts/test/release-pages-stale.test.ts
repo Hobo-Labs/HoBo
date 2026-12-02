@@ -138,7 +138,7 @@ describe("decidePagesDeploy", () => {
 	it.each([
 		"media/src/pages/index.astro",
 		"docs/ci/performance.md",
-		"packages/foundation/core/src/index.ts",
+		"packages/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
 		"site/src/pages/index.astro",
 		"version.json",

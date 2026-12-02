@@ -15,11 +15,11 @@ import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 
 const WORKER_STORAGE_FS =
-	"packages/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
+	"packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
 const STORAGE_ADMISSION =
-	"packages/ci/gh-actions/src/isolated-worker/storage-admission.ts";
+	"packages/providers/ci/gh-actions/src/isolated-worker/storage-admission.ts";
 const HOST_CAPACITY =
-	"packages/ci/gh-actions/src/isolated-worker/host-capacity.ts";
+	"packages/providers/ci/gh-actions/src/isolated-worker/host-capacity.ts";
 const MOUNT_TEST = "scripts/test/ci-deps-image-mount.test.ts";
 
 function importSpecifiers(source: string): readonly string[] {
@@ -33,12 +33,12 @@ function importSpecifiers(source: string): readonly string[] {
 const root = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const dockerfile = read(
-	"packages/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
 );
 const build = read(
-	"packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 );
-const toolchainBuild = read("packages/ci/gh-actions/deploy/ci-runner/build.sh");
+const toolchainBuild = read("packages/providers/ci/gh-actions/deploy/ci-runner/build.sh");
 
 function includes(text: string, expected: string): void {
 	assert.ok(text.includes(expected), `missing: ${expected}`);
@@ -485,11 +485,11 @@ describe("CI deps workflow contract", () => {
 		includes(job, "name: CI deps layer (pnpm)");
 		includes(job, "needs: [route]");
 		includes(job, "needs.route.outputs.runner");
-		includes(job, "packages/ci/gh-actions/deploy/ci-runner/deps");
+		includes(job, "packages/providers/ci/gh-actions/deploy/ci-runner/deps");
 		includes(job, "scripts/ci/deps-layer-buckets.mts");
 		includes(
 			job,
-			"run: bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
+			"run: bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
 		);
 		includes(job, buildCondition);
 		includes(job, "Remove PR candidate tag");
@@ -870,7 +870,7 @@ describe("CI deps mount probe contract", () => {
 describe("CI deps publisher contract", () => {
 	const workflow = read(".github/workflows/ci-deps-publish.yml");
 	const publish = read(
-		"packages/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
+		"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 	);
 
 	it("runs after a finished main fabric run, green or failed, or manually", () => {
@@ -924,7 +924,7 @@ describe("CI deps publisher contract", () => {
 			"process.env.HOBO_CI_DEPS_BUILD_WAIT_MS ?? 300_000",
 		);
 		const build = publish.indexOf(
-			"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 		);
 		const tag = publish.indexOf('docker tag "$source" "$image"');
 		const push = publish.indexOf("docker push");

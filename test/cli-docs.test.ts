@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
-import { CANONICAL_VERBS } from "../packages/surfaces/cli/src/shell/verbs.js";
+import { CANONICAL_VERBS } from "../packages/core/commands/src/shell/verbs.js";
 
 import {
 	checkCliDocs,

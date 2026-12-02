@@ -14,7 +14,7 @@ rather than ignoring it.
 
 | Path | What it is |
 |---|---|
-| `data-models/resource_intent.proto` | The wire record. Field numbers inherited verbatim from `packages/cloud/core/data-models/cloud.proto`. |
+| `data-models/resource_intent.proto` | The wire record. Field numbers inherited verbatim from `packages/core/control-plane/data-models/cloud.proto`. |
 | `data-models/resource_intent.cue` | The constraint set — one constraint per protobuf message. |
 | `src/index.ts` | `parseResourceIntent`, the parse-don't-validate boundary, plus the canonical proto3-JSON codec. |
 | `contracts/` | The PACT for the boundary the shape crosses, and a README explaining it. |
@@ -23,10 +23,10 @@ rather than ignoring it.
 ## Two types, and why
 
 `ResourceIntent` is the **authoring** shape: mutable, non-readonly, and
-field-for-field identical to the declaration in `packages/cloud/core/src/plan-types.ts`.
+field-for-field identical to the declaration in `packages/core/control-plane/src/plan-types.ts`.
 It is deliberately not branded and not readonly, because `@hobo/cloud` builds
 these with object literals and assigns to `intent.region` after construction
-(`packages/cloud/core/src/intent.ts`), and neither a brand nor a `readonly` admits
+(`packages/core/control-plane/src/intent.ts`), and neither a brand nor a `readonly` admits
 that. Re-exporting this type from `plan-types.ts` is therefore a substitution,
 not a type break.
 
@@ -42,7 +42,7 @@ upstream and matching, or upstream re-exporting this package.
 ## The one value that does not round-trip, and what was done about it
 
 `region` is the only optional **scalar** in the record. In
-`packages/cloud/core/data-models/cloud.proto` it is declared `string region = 7;` —
+`packages/core/control-plane/data-models/cloud.proto` it is declared `string region = 7;` —
 a bare proto3 scalar, which has *implicit presence*: the encoder omits any field
 equal to the type default, so `{"region": ""}` and a record with no region at
 all produce identical bytes and decode to the same value. The TypeScript
@@ -50,7 +50,7 @@ declaration spells it `region?: string`, and under `exactOptionalPropertyTypes`
 absent and `""` are different values. The wire form cannot carry the
 distinction the type makes.
 
-`packages/cloud/core/data-models/cloud.cue` does not close the gap either: every
+`packages/core/control-plane/data-models/cloud.cue` does not close the gap either: every
 other string in `#ResourceIntent` is constrained `!=""`, which is exactly what
 makes the rest of the record survive that encoding, but `region?: string` is
 left open. It reads like an omission rather than a decision.
@@ -97,7 +97,7 @@ Honest gaps, recorded in the suite itself rather than in prose:
   `hashDeploymentPlan` hashes a `DeploymentPlan`, which holds `ResourcePlan`
   nodes, not intents. `canonicalResourceIntentJson` is provided and is pinned
   byte-for-byte in the suite, but nothing cross-package compares it yet.
-- **`packages/cloud/core/src/plan-types.ts` canonicalises with its own local
+- **`packages/core/control-plane/src/plan-types.ts` canonicalises with its own local
   `sortKeys` that sorts with the default comparator, while `@hobo/core`'s
   exported `sortKeys` sorts with `localeCompare`.** They agree on every key in
   this shape; they need not agree on an arbitrary key. This package uses core's,
@@ -124,7 +124,7 @@ is `placement`.
 `placement.affinities` and `placement.spread` are constraints whose operand is
 *another node in the same plan*. The request manifest's evaluator has no channel
 through which a sibling node could be seen: `SelectionInput` in
-`packages/capability/profiles/src/selection.ts` is exactly `requirement`,
+`packages/manifest/profiles/src/selection.ts` is exactly `requirement`,
 `registry`, `candidates`, `policy`, `nowMs`, `consumableBindingProfiles` —
 a catalog of candidates and nothing about the rest of the graph. `matchResource`
 in `@hobo/cloud` takes a third argument, `PlacementContext`, holding the

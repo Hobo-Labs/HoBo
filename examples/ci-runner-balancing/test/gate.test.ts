@@ -15,7 +15,7 @@ describe("gateSuite", () => {
 			"build-packages",
 		]);
 		const turbo = suite[1];
-		expect(turbo?.args).toContain("--filter=./packages/surfaces/cli");
+		expect(turbo?.args).toContain("--filter=./packages/core/commands");
 		expect(turbo?.args).toContain("--filter=./examples/ci-runner-balancing");
 	});
 
@@ -51,9 +51,9 @@ describe("changedDirs", () => {
 		expect(
 			changedDirs(
 				[
-					"packages/surfaces/cli/src/index.ts",
-					"packages/ci/vercel/README.md",
-					"packages/surfaces/cli/test/a.test.ts",
+					"packages/core/commands/src/index.ts",
+					"packages/providers/ci/vercel/README.md",
+					"packages/core/commands/test/a.test.ts",
 				],
 				"packages",
 			),

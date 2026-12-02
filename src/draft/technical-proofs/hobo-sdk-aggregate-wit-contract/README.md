@@ -1,6 +1,6 @@
 # hobo:sdk aggregate WIT contract POC
 
-> **Promoted to production:** the import-only `hobo:sdk@0.1.0` aggregate world now ships from [`packages/wasm/wit/wit/hobo-sdk.wit`](../../../../packages/wasm/wit/wit/hobo-sdk.wit) with cross-package imports (`@hobo/wit`, HOBO-590). Reverse-extraction tooling remains draft-only.
+> **Promoted to production:** the import-only `hobo:sdk@0.1.0` aggregate world now ships from [`packages/runtime/wit/wit/hobo-sdk.wit`](../../../../packages/runtime/wit/wit/hobo-sdk.wit) with cross-package imports (`@hobo/wit`, HOBO-590). Reverse-extraction tooling remains draft-only.
 
 This draft owns HOBO-16's branch proof for the `hobo:sdk` aggregate WIT package and reverse-extraction drift gate.
 

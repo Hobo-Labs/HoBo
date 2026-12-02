@@ -2,7 +2,7 @@
   "layer": "project",
   "slug": "otel-office",
   "title": "OTel Office — pixel-office observability POC for the HoBo platform",
-  "promotedTo": "packages/observability/yard-world",
+  "promotedTo": "packages/ui/yard-world",
   "references": {
     "technicalProofs": [],
     "epicProofs": [],

@@ -10,7 +10,7 @@ import {
 	type PolicyDecision,
 	type RoutingPlan,
 	type RoutingPlanId,
-} from "../../../../../../packages/foundation/core/src/index.js";
+} from "../../../../../../packages/core/kernel/src/index.js";
 import {
 	createRoutingControlLoop,
 	CUTOVER_EVENTS,
@@ -19,7 +19,7 @@ import {
 	ROUTING_LOOP_EVENTS,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../../../../../../packages/cloud/stations/src/index.js";
+} from "../../../../../../packages/core/stations/src/index.js";
 
 const tenantId = parseTenantId("tenant-a");
 

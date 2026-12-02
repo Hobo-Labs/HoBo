@@ -133,7 +133,7 @@ describe("Actions runner policy", () => {
 	});
 	it("allows the deps-image fallback only for PR validation without promotion", () => {
 		const deps =
-			"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 		const job = (
 			name: string,
 			runner: string,

@@ -5,7 +5,7 @@ output:
 
 - on certification pass, sign the provider artifact with SLSA provenance and the
   conformance report;
-- publish to an in-memory Registry seam (`packages/cloud/registry/`) with
+- publish to an in-memory Registry seam (`packages/core/registry/`) with
   `gen.Certified` and `gen.PluginCertified` events plus full generation
   provenance;
 - refuse unsigned or uncertified artifacts at install — they stay unlisted;

@@ -3,7 +3,7 @@
 Independent draft POC for [HOBO-587](https://linear.app/quickdeploy-ai/issue/HOBO-587): artifact signing,
 SLSA-style provenance on publish, and fail-closed install verification before Matching visibility.
 
-Promotion target: `packages/wasm/componentize/src/publish/` once S0-07 (`@hobo/componentize`) and S0-09 (CI
+Promotion target: `packages/runtime/componentize/src/publish/` once S0-07 (`@hobo/componentize`) and S0-09 (CI
 fabric) land on `main`.
 
 ## Contract Surface

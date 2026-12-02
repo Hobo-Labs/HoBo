@@ -19,7 +19,7 @@ function fixture(name: string): JsonValue {
 		readFileSync(
 			fileURLToPath(
 				new URL(
-					`../../../cloud/core/test/fixtures/${name}.json`,
+					`../../../core/control-plane/test/fixtures/${name}.json`,
 					import.meta.url,
 				),
 			),

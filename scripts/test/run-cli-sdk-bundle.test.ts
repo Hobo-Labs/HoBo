@@ -82,7 +82,7 @@ it("refuses an unreviewed declaration package license before producing a bundle"
 
 it("removes copied stale output without touching the workspace package", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-dist-reset-"));
-	const source = join(temp, "packages/surfaces/cli");
+	const source = join(temp, "packages/core/commands");
 	const staging = join(temp, "staging");
 	try {
 		await mkdir(join(source, "dist"), { recursive: true });

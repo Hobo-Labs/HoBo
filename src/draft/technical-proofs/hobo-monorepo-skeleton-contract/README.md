@@ -9,7 +9,7 @@ rules without converting the design repository itself into the product monorepo.
 ## Proven Behaviors
 
 - Root workspace scripts are pinned: `build`, `typecheck`, `lint`, and `test`.
-- The required placeholder packages include `packages/foundation/core`, adapter families,
+- The required placeholder packages include `packages/core/kernel`, adapter families,
   top-level product surfaces, and `examples/hello-bindle`.
 - Changesets and conventional commits are required by the workspace contract.
 - Adapter packages fail lint when they import another adapter package.

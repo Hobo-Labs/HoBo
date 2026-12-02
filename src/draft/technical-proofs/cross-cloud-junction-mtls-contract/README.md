@@ -34,7 +34,7 @@ pnpm exec turbo run test --filter ./src/draft/technical-proofs/cross-cloud-junct
 
 ## Scope boundary
 
-This POC does not ship `packages/topology/junctions/` production code, live AWS/Azure networking, or credentialed cloud E2E. It promotes the cross-cloud bind and mirrored Junction-halves scenarios from `src/draft/epic-proofs/networking-connectivity-dns-relay/` into a branch-sized HOBO-642 acceptance surface.
+This POC does not ship `packages/core/junctions/` production code, live AWS/Azure networking, or credentialed cloud E2E. It promotes the cross-cloud bind and mirrored Junction-halves scenarios from `src/draft/epic-proofs/networking-connectivity-dns-relay/` into a branch-sized HOBO-642 acceptance surface.
 
 ## Design refs
 

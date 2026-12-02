@@ -10,7 +10,7 @@ const worker = path.join(
 	import.meta.dirname,
 	"browser-wit-production-build-worker.mts",
 );
-const waspDist = path.join(repoRoot, "packages/bindles/wasp/dist/index.js");
+const waspDist = path.join(repoRoot, "packages/providers/bindles/wasp/dist/index.js");
 const catalogDepsReady = existsSync(waspDist);
 
 describe("browser WIT production build integration", () => {
