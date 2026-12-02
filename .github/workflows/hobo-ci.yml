@@ -2255,7 +2255,6 @@ jobs:
         with:
           submodules: recursive
           clean: false
-          # Depth 2 holds the PR merge commit and its first parent (the base tip).
           fetch-depth: 2
       - uses: $/.github/actions/ci-runner-preflight
       - name: Decide whether the diff reaches the signed-artifact contract
@@ -2287,10 +2286,7 @@ jobs:
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    # The 60 s budget is the cold loop's own; an ARC pod first pulls the worker image,
-    # or builds it (build.sh has a 600 s budget) when GHCR has none for this key.
     timeout-minutes: 20
-    # packages: read lets an ARC pod pull the worker image from GHCR.
     permissions:
       contents: read
       packages: read
@@ -2301,10 +2297,6 @@ jobs:
           clean: false
           fetch-depth: 2
       - uses: $/.github/actions/ci-runner-preflight
-      # Only what scripts/ci/dev-cold-loop-timing.mts imports: every byte installed here
-      # is copied out of the store and then streamed into the offline container, and
-      # the full workspace (4.3 GB) made this job disk-bound on a loaded box. The root
-      # `prepare` only checks packages/runtime's ts-autocode links, which are not installed.
       - run: >-
           node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
           --filter .
