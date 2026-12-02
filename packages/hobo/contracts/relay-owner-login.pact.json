@@ -16,7 +16,7 @@
       "providerState": "the relay's account has a GitHub App installation",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/device",
+        "path": "/owner-login/device",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json"
@@ -43,7 +43,7 @@
       "providerState": "the owner has not confirmed the code yet",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/token",
+        "path": "/owner-login/token",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json"
@@ -68,7 +68,7 @@
       "providerState": "the owner confirmed the code and administers the installation",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/token",
+        "path": "/owner-login/token",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json"
@@ -94,7 +94,7 @@
       "providerState": "the owner is signed in and the App is installed on Org/Repo for the account",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/credentials",
+        "path": "/owner-login/credentials",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json",
@@ -122,7 +122,7 @@
       "providerState": "the owner is signed in",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/credentials",
+        "path": "/owner-login/credentials",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json",
@@ -150,7 +150,7 @@
       "providerState": "the owner is signed in",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/credentials",
+        "path": "/owner-login/credentials",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json",
@@ -177,7 +177,7 @@
       "providerState": "the owner's session has expired",
       "request": {
         "method": "POST",
-        "path": "/v1/owner-login/credentials",
+        "path": "/owner-login/credentials",
         "headers": {
           "Accept": "application/json",
           "Content-Type": "application/json",

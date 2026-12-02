@@ -18,6 +18,7 @@ import type { CommandResult } from "@hobo/cli";
 import { z } from "zod";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
+import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 
 const DAY_MS = 86_400_000;
@@ -161,6 +162,7 @@ export async function selectRelay(
 			const project = await loadCiProjectFromDirectory({
 				repositoryRoot: local.root,
 				env: context.env,
+				hoboCiRelay: (await loadOptionalHoboRelays(local.root))?.ci,
 			});
 			origin = relayOrigin(
 				project.environment.relayOrigin,
@@ -226,7 +228,7 @@ export async function readRelayApi(
 	notStored: (command: string | undefined) => CommandResult,
 ): Promise<string> {
 	const query = params.toString();
-	const url = `${target.origin}/v1/accounts/self${path}${query ? `?${query}` : ""}`;
+	const url = `${target.origin}/ci/accounts/self${path}${query ? `?${query}` : ""}`;
 	let response: Response;
 	try {
 		response = await context.fetch(url, {

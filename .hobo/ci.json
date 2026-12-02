@@ -110,7 +110,6 @@
       }
     },
     "ci": {
-      "relayOrigin": "https://hobo-ci.vercel.app",
       "githubWebhookOrigin": "https://hobo-ci.vercel.app",
       "jobAdmission": "push",
       "engines": ["gh-actions"],
@@ -206,7 +205,6 @@
       }
     },
     "production": {
-      "relayOrigin": "https://hobo-ci.vercel.app",
       "jobAdmission": "push",
       "policy": {
         "accountId": "hobo-labs-release",

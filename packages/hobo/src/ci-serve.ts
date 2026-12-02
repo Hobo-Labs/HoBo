@@ -47,6 +47,7 @@ import {
 import { z } from "zod";
 import { githubKeyEnvironment } from "./ci-github-keys.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";
+import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonNumber, isJsonObject } from "./json.js";
 
@@ -399,6 +400,7 @@ export async function resolveCiServePlan(input: {
 	const loadOptions: Parameters<typeof loadCiProjectFromDirectory>[0] = {
 		repositoryRoot: input.cwd,
 		env: input.env,
+		hoboCiRelay: (await loadOptionalHoboRelays(input.cwd))?.ci,
 	};
 	if (input.options.config) loadOptions.configPath = input.options.config;
 	if (input.options.environment)

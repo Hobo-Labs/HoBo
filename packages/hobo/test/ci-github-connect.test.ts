@@ -93,7 +93,7 @@ it("registers, verifies device flow, waits for installation, and connects the re
 			expect(new Headers(init?.headers).get("authorization")).toBe(
 				`Bearer ${accountToken}`,
 			);
-		if (target.pathname === "/v1/app-registration/oauth/start") {
+		if (target.pathname === "/ci/app-registration/oauth/start") {
 			starts++;
 			return starts < 3
 				? Response.json({ error: "not ready" }, { status: 503 })
@@ -154,11 +154,11 @@ it("registers, verifies device flow, waits for installation, and connects the re
 	expect(result.exitCode).toBe(0);
 	expect(connected).toBe(true);
 	expect(f.opened).toEqual([
-		"https://relay.example/v1/app-bootstrap/setup",
+		"https://relay.example/ci/app-bootstrap/setup",
 		"https://github.com/settings/apps",
 		"https://github.com/settings/apps",
 		"https://github.com/login/device",
-		"https://relay.example/v1/app-registration/setup",
+		"https://relay.example/ci/app-registration/setup",
 	]);
 	expect(f.waits).toContain(10_000);
 	const saved = await readFile(

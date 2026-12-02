@@ -101,8 +101,8 @@ describe("hobo ci performance", () => {
 			"against ubuntu-latest\n  depot-ubuntu-24.04  2.00x as fast over 1 job",
 		);
 		expect(api.asked.map((path) => path.split("?")[0])).toEqual([
-			"/v1/accounts/self/job-times",
-			"/v1/accounts/self/signals",
+			"/ci/accounts/self/job-times",
+			"/ci/accounts/self/signals",
 		]);
 	});
 

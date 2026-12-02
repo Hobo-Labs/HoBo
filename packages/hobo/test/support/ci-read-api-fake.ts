@@ -43,7 +43,7 @@ export const FAKE_GITHUB_RATE: MinuteRate = {
 };
 
 const DAY_MS = 86_400_000;
-const PREFIX = "/v1/accounts/self";
+const PREFIX = "/ci/accounts/self";
 
 export type FakeReadApi = Readonly<{
 	accountId: string;

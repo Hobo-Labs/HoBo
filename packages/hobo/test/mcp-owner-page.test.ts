@@ -578,7 +578,7 @@ describe("HoBo's relay owner page", () => {
 			const sealed = await sealRelayInBrowser(again.html, RELAY);
 			const sessions = createRelayOwnerSessions({
 				fetch: async (input) =>
-					String(input) === `${RELAY}/v1/owner-login/device`
+					String(input) === `${RELAY}/owner-login/device`
 						? Response.json({
 								device_code: "D".repeat(52),
 								user_code: "WXYZ-1234",
