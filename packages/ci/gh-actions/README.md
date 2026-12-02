@@ -756,7 +756,7 @@ files or secret manager:
 | `HOBO_CI_DB` | Persistent database path, including its adjacent lock file |
 | `HOBO_CI_GITHUB_APP_ID` | Shared HoBo GitHub App ID |
 | `HOBO_CI_GITHUB_APP_KEY_FILE` | RSA App private key file |
-| `HOBO_CI_WEBHOOK_SECRET_FILE` | GitHub webhook secret file; legacy secret env binding also supported |
+| `HOBO_CI_WEBHOOK_SECRET_FILE` | GitHub webhook secret file, or the secret itself in `HOBO_CI_WEBHOOK_SECRET` |
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
