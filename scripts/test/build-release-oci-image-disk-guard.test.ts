@@ -84,7 +84,7 @@ function trackingDocker(
 			args[1] === "prune" &&
 			options.dropCandidatesOnBuilderPrune === true
 		) {
-			for (const key of [...images.keys()]) {
+			for (const key of images.keys()) {
 				if (key.includes(":candidate")) images.delete(key);
 			}
 		}
