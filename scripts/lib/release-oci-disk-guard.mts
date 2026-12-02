@@ -147,7 +147,7 @@ function safePrune(io: ReleaseOciDiskGuardIo): void {
 	runChecked(io, ["image", "prune", "-f"], "dangling image prune failed");
 }
 
-const IMAGE_LS_FORMAT = "{{.Repository}}\t{{.Tag}}\t{{.ID}}";
+const IMAGE_LS_FORMAT = "{{json .}}";
 const CONTENT_KEY = /^v[0-9a-f]{12}$/u;
 const TOOLCHAIN_REPOS = new Set(["hobo-ci-deps", "hobo-ci-worker"]);
 const FLOATING_TAGS = new Set(["local", "latest"]);
@@ -265,15 +265,25 @@ function checkoutWorkerKey(cwd: string): string | undefined {
 	}
 }
 
-function parseListedImages(stdout: string): ListedImage[] {
-	const images: ListedImage[] = [];
-	for (const raw of stdout.split("\n")) {
-		const line = raw.trim();
-		if (line === "") continue;
-		const parts = line.split("\t");
-		const repository = parts[0];
-		const tag = parts[1];
-		const id = parts[2]?.trim();
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function recordString(
+	record: Record<string, unknown>,
+	key: string,
+): string | undefined {
+	const value = record[key];
+	return typeof value === "string" ? value : undefined;
+}
+
+function parseListedImageLine(line: string): ListedImage | undefined {
+	try {
+		const value: unknown = JSON.parse(line);
+		if (!isRecord(value)) return undefined;
+		const repository = recordString(value, "Repository");
+		const tag = recordString(value, "Tag");
+		const id = recordString(value, "ID")?.trim();
 		if (
 			repository === undefined ||
 			tag === undefined ||
@@ -282,9 +292,21 @@ function parseListedImages(stdout: string): ListedImage[] {
 			tag === "" ||
 			id === ""
 		) {
-			continue;
+			return undefined;
 		}
-		images.push({ repository, tag, id });
+		return { repository, tag, id };
+	} catch {
+		return undefined;
+	}
+}
+
+function parseListedImages(stdout: string): ListedImage[] {
+	const images: ListedImage[] = [];
+	for (const raw of stdout.split("\n")) {
+		const line = raw.trim();
+		if (line === "") continue;
+		const image = parseListedImageLine(line);
+		if (image !== undefined) images.push(image);
 	}
 	return images;
 }
@@ -303,7 +325,12 @@ function listImages(io: ReleaseOciDiskGuardIo): ListedImage[] | undefined {
 		);
 		return undefined;
 	}
-	return parseListedImages(result.stdout);
+	const images = parseListedImages(result.stdout);
+	if (images.length === 0) {
+		io.warn("release-oci-disk-guard: toolchain image list empty");
+		return undefined;
+	}
+	return images;
 }
 
 function lookupImageId(
@@ -461,6 +488,7 @@ function removeStaleToolchainImage(
 	io: ReleaseOciDiskGuardIo,
 	target: string,
 	removed: string[],
+	refused: string[],
 	seen: Set<string>,
 ): void {
 	if (!isSafeRmTarget(target)) {
@@ -474,6 +502,7 @@ function removeStaleToolchainImage(
 		io.warn(
 			`release-oci-disk-guard: stale toolchain image rm failed ref=${target}: ${commandDetail(result)}`,
 		);
+		refused.push(target);
 		return;
 	}
 	removed.push(target);
@@ -487,6 +516,7 @@ function removeStaleTaggedToolchainImages(
 	workerRef: string,
 	protectedIds: string[],
 	removed: string[],
+	refused: string[],
 	seen: Set<string>,
 ): { readonly dangling: ListedImage[]; kept: number } {
 	const dangling: ListedImage[] = [];
@@ -510,6 +540,7 @@ function removeStaleTaggedToolchainImages(
 			io,
 			`${image.repository}:${image.tag}`,
 			removed,
+			refused,
 			seen,
 		);
 	}
@@ -522,6 +553,7 @@ function removeDanglingToolchainImagesById(
 	dangling: readonly ListedImage[],
 	protectedIds: readonly string[],
 	removed: string[],
+	refused: string[],
 	seen: Set<string>,
 ): number {
 	let kept = 0;
@@ -538,7 +570,7 @@ function removeDanglingToolchainImagesById(
 			io.warn("release-oci-disk-guard: skipped unsafe toolchain image ref");
 			continue;
 		}
-		removeStaleToolchainImage(io, target, removed, seen);
+		removeStaleToolchainImage(io, target, removed, refused, seen);
 	}
 	return kept;
 }
@@ -548,9 +580,9 @@ function pruneStaleCiToolchainImages(
 	env: Readonly<Record<string, string | undefined>>,
 	cwd: string,
 	required: readonly string[],
-): void {
+): ToolchainStageOutcome {
 	const images = listImages(io);
-	if (images === undefined) return;
+	if (images === undefined) return { kind: "list-failed-or-empty" };
 	const workerRef = env.HOBO_CI_WORKER_IMAGE_REF?.trim() ?? "";
 	const protectedIds = seedProtectedIds(io, images, required, workerRef);
 	const keys = toolchainContentKeys(env, cwd, images, protectedIds);
@@ -558,11 +590,12 @@ function pruneStaleCiToolchainImages(
 		io.warn(
 			"release-oci-disk-guard: current toolchain content key unavailable; leaving hobo-ci-deps and hobo-ci-worker images in place",
 		);
-		return;
+		return { kind: "key-unresolved" };
 	}
 	protectKeyImageIds(images, keys, protectedIds);
 	protectFloatingToolchainImageIds(images, protectedIds);
 	const removed: string[] = [];
+	const refused: string[] = [];
 	const seen = new Set<string>();
 	const tagged = removeStaleTaggedToolchainImages(
 		io,
@@ -572,6 +605,7 @@ function pruneStaleCiToolchainImages(
 		workerRef,
 		protectedIds,
 		removed,
+		refused,
 		seen,
 	);
 	const kept =
@@ -582,11 +616,17 @@ function pruneStaleCiToolchainImages(
 			tagged.dangling,
 			protectedIds,
 			removed,
+			refused,
 			seen,
 		);
 	io.log(
-		`release-oci-disk-guard: stale toolchain prune removed=${removed.length} kept=${kept} refs=${removed.join(" ")}`,
+		`release-oci-disk-guard: stale toolchain prune removed=${removed.length} refused=${refused.length} kept=${kept} refs=${removed.join(" ")}`,
 	);
+	return {
+		kind: "pruned",
+		removed: removed.length,
+		refused: refused.length,
+	};
 }
 
 function requiredImageRefs(options: ReleaseOciDiskGuardOptions): string[] {
@@ -616,17 +656,42 @@ function requireImages(
 	}
 }
 
-function refusalPruneDetail(prunedToolchain: boolean): string {
-	if (prunedToolchain) {
-		return "dangling images, then stale hobo-ci-deps and hobo-ci-worker tags; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive";
+type ToolchainStageOutcome = Readonly<
+	| { readonly kind: "skipped-headroom" }
+	| { readonly kind: "root-unavailable" }
+	| { readonly kind: "list-failed-or-empty" }
+	| { readonly kind: "key-unresolved" }
+	| {
+			readonly kind: "pruned";
+			readonly removed: number;
+			readonly refused: number;
+	  }
+>;
+
+function refusalStageClause(outcome: ToolchainStageOutcome): string {
+	const tags = "stale hobo-ci-deps and hobo-ci-worker tags";
+	switch (outcome.kind) {
+		case "skipped-headroom":
+			return `${tags} not attempted; skipped because the docker data root has headroom`;
+		case "root-unavailable":
+			return `${tags} not attempted; docker data root sample unavailable`;
+		case "list-failed-or-empty":
+			return `${tags} not attempted; list failed or empty`;
+		case "key-unresolved":
+			return `${tags} not attempted; key unresolved`;
+		case "pruned":
+			return `${tags} removed ${outcome.removed}, refused ${outcome.refused}`;
 	}
-	return "dangling images; stale hobo-ci-deps and hobo-ci-worker tags were left in place because the docker data root was not short; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive";
+}
+
+function refusalPruneDetail(outcome: ToolchainStageOutcome): string {
+	return `dangling images; ${refusalStageClause(outcome)}; builder cache and unused volumes were not pruned so candidate tags and other jobs' volumes on the shared daemon could survive`;
 }
 
 function refusalError(
 	low: readonly DiskSample[],
 	need: number,
-	prunedToolchain: boolean,
+	outcome: ToolchainStageOutcome,
 ): Error {
 	const details = low
 		.map((sample) => {
@@ -635,7 +700,7 @@ function refusalError(
 		})
 		.join("; ");
 	return new Error(
-		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (${refusalPruneDetail(prunedToolchain)}). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
+		`release OCI build refused: ${details} still below required headroom ${need} (${formatGib(need)}) after a safe prune already ran (${refusalPruneDetail(outcome)}). Remediation: free disk on this runner or run the release OCI job on a runner with enough headroom; do not continue the build.`,
 	);
 }
 
@@ -704,12 +769,20 @@ export function ensureReleaseOciDiskHeadroom(
 		return;
 	}
 	if (!lowSamplesIncludeDockerRoot(lowAfter)) {
+		const skipped: ToolchainStageOutcome =
+			afterDocker.availableBytes === undefined
+				? { kind: "root-unavailable" }
+				: { kind: "skipped-headroom" };
+		const reason =
+			skipped.kind === "root-unavailable"
+				? "docker data root sample unavailable"
+				: "docker data root has headroom";
 		io.log(
-			"release-oci-disk-guard: docker data root has headroom; leaving stale hobo-ci-deps and hobo-ci-worker tags in place",
+			`release-oci-disk-guard: ${reason}; leaving stale hobo-ci-deps and hobo-ci-worker tags in place`,
 		);
-		throw refusalError(lowAfter, headroomBytes, false);
+		throw refusalError(lowAfter, headroomBytes, skipped);
 	}
-	pruneStaleCiToolchainImages(io, env, cwd, refs);
+	const toolchainOutcome = pruneStaleCiToolchainImages(io, env, cwd, refs);
 	const afterToolchainDocker = takeSample(io, "dockerRoot", dockerRootPath);
 	const afterToolchainWorkspace = takeSample(io, "workspace", writePath);
 	logDf(
@@ -728,5 +801,5 @@ export function ensureReleaseOciDiskHeadroom(
 		io.log("release-oci-disk-guard: headroom recovered");
 		return;
 	}
-	throw refusalError(stillLow, headroomBytes, true);
+	throw refusalError(stillLow, headroomBytes, toolchainOutcome);
 }
