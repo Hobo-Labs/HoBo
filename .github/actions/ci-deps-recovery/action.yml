@@ -33,7 +33,11 @@ runs:
         GITHUB_TOKEN: ${{ inputs.token }}
       run: |
         set +e
-        timeout 480 node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts
+        budget_ms="${HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS:-420000}"
+        cap_sec=$(( (budget_ms + 90000 + 999) / 1000 ))
+        if [ "$cap_sec" -gt 1140 ]; then cap_sec=1140; fi
+        if [ "$cap_sec" -lt 60 ]; then cap_sec=60; fi
+        timeout "$cap_sec" node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts
         status=$?
         set -e
         output_file="${GITHUB_OUTPUT:-}"
@@ -43,7 +47,7 @@ runs:
         fi
         if [ "$status" -ne 0 ] && [ "$outputs_missing" -eq 1 ]; then
           if [ "$status" -eq 124 ]; then
-            echo "::warning title=hobo-ci-deps-materialize-timeout::GHCR deps materialize exceeded 8 minutes"
+            echo "::warning title=hobo-ci-deps-materialize-timeout::GHCR deps materialize exceeded ${cap_sec}s shell cap (budget_ms=${budget_ms})"
           fi
           if [ -n "$output_file" ]; then
             install=false
