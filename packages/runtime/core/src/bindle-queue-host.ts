@@ -5,6 +5,7 @@ import {
 	type DurableQueueHostOptions,
 	type DurableQueueWitHost,
 } from "./durable-queue-host.js";
+import { createRemoteDurableQueueWitHost } from "./remote-durable-queue-host.js";
 
 export type BindleQueueOperation = "enqueue" | "dequeue";
 export interface BindleQueueGrant {
@@ -40,6 +41,13 @@ export interface BindleQueueClaim {
 	readonly grant: BindleQueueGrant;
 	readonly port: DurableQueue;
 	readonly request: Parameters<DurableQueueHostOptions["authorize"]>[0];
+}
+export interface BindleRemoteQueueBinding
+	extends Omit<BindleQueueBinding, "port"> {
+	readonly port: DurableQueueWitHost;
+}
+export interface BindleRemoteQueueClaim extends Omit<BindleQueueClaim, "port"> {
+	readonly port: DurableQueueWitHost;
 }
 
 function invalid(): never {
@@ -168,6 +176,56 @@ export function createBindleQueueWitHost(
 	readonly queue: (name: string) => DurableQueueWitHost;
 	readonly revoke: () => void;
 } {
+	return createQueueHosts(graph, bindings, options, createDurableQueueWitHost);
+}
+
+export function createBindleRemoteQueueWitHost(
+	graph: BindleQueueGraph,
+	bindings: readonly BindleRemoteQueueBinding[],
+	options: {
+		readonly now: () => number;
+		readonly verify: (
+			claim: BindleRemoteQueueClaim,
+		) => boolean | Promise<boolean>;
+	},
+): {
+	readonly grants: readonly BindleQueueGrant[];
+	readonly queue: (name: string) => DurableQueueWitHost;
+	readonly revoke: () => void;
+} {
+	return createQueueHosts(
+		graph,
+		bindings,
+		options,
+		createRemoteDurableQueueWitHost,
+	);
+}
+
+function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
+	graph: BindleQueueGraph,
+	bindings: readonly {
+		readonly resourceName: string;
+		readonly port: Port;
+		readonly limits: unknown;
+		readonly maxInFlight: number;
+		readonly timeoutMs: number;
+	}[],
+	options: {
+		readonly now: () => number;
+		readonly verify: (claim: {
+			readonly bindleName: string;
+			readonly applicationName: string;
+			readonly grant: BindleQueueGrant;
+			readonly port: Port;
+			readonly request: Parameters<DurableQueueHostOptions["authorize"]>[0];
+		}) => boolean | Promise<boolean>;
+	},
+	create: (port: Port, options: DurableQueueHostOptions) => DurableQueueWitHost,
+): {
+	readonly grants: readonly BindleQueueGrant[];
+	readonly queue: (name: string) => DurableQueueWitHost;
+	readonly revoke: () => void;
+} {
 	const grants = compileBindleQueueGrants(graph);
 	const root = record(graph);
 	const bindleName = name(field(root, "bindleName"));
@@ -185,7 +243,7 @@ export function createBindleQueueWitHost(
 	const entries = list(bindings, 256);
 	if (entries.length !== grants.length) return invalid();
 	const byName = new Map<string, DurableQueueWitHost>();
-	const ports = new Set<DurableQueue>();
+	const ports = new Set<Port>();
 	let active = true;
 	for (const item of entries) {
 		const binding = record(item);
@@ -198,11 +256,11 @@ export function createBindleQueueWitHost(
 			typeof port !== "object" ||
 			port === null ||
 			types.isProxy(port) ||
-			ports.has(port as DurableQueue)
+			ports.has(port as Port)
 		)
 			return invalid();
-		ports.add(port as DurableQueue);
-		const queue = createDurableQueueWitHost(port as DurableQueue, {
+		ports.add(port as Port);
+		const queue = create(port as Port, {
 			limits: field(binding, "limits"),
 			maxInFlight: field(binding, "maxInFlight") as number,
 			timeoutMs: field(binding, "timeoutMs") as number,
@@ -220,7 +278,7 @@ export function createBindleQueueWitHost(
 							bindleName,
 							applicationName,
 							grant,
-							port,
+							port: port as Port,
 							request,
 						}),
 					);

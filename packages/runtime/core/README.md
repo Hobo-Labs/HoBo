@@ -770,6 +770,9 @@ and disclosure. The caller must attest that each named port really addresses the
 intended queue; different wrappers may still alias the same backend. Revocation
 denies later dispatch and disclosure, but cannot undo a dispatched operation.
 An unknown outcome must be reconciled using its original operation ID.
+`createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
+local queue ports. It checks the remote limits and verifies the actual transport
+as well as the named grant before dispatch, and validates remote responses.
 
 The finite `BindleQueueHost` model checks two queues and all queue operations,
 assuming correct port attestation. It checks dispatch grants and binding

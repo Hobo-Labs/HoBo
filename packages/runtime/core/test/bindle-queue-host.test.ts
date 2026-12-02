@@ -6,7 +6,9 @@ import {
 	type BindleQueueClaim,
 	compileBindleQueueGrants,
 	createBindleQueueWitHost,
+	createBindleRemoteQueueWitHost,
 } from "../src/bindle-queue-host.js";
+import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
 import { createSqliteAtomicQueueStore } from "../src/sqlite-atomic-queue-store.js";
 
 const limits = {
@@ -79,7 +81,7 @@ function sqliteQueues() {
 		});
 	return { sqlite, jobs: port("jobs"), audit: port("audit") };
 }
-function bindings(jobs: DurableQueue, audit: DurableQueue) {
+function bindings<T>(jobs: T, audit: T) {
 	return [
 		{
 			resourceName: "jobs",
@@ -266,6 +268,89 @@ describe("provider-neutral Bindle queue bindings", () => {
 			expect((await pending).tag).toBe("unknown");
 			const actual = await f.jobs.dequeue({
 				operation: { id: "v1.2000.abcdefghijklmn11", expiresAtMs: 2000 },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10,
+			});
+			if (actual.status !== "committed") throw Error("jobs queue unavailable");
+			expect(actual.value).toEqual([]);
+		} finally {
+			f.sqlite.close();
+		}
+	});
+	it("routes through distinct remote WIT transports and verifies their identity", async () => {
+		const f = sqliteQueues();
+		try {
+			const transport = (port: DurableQueue) =>
+				createDurableQueueWitHost(port, {
+					limits,
+					now: () => 1000,
+					maxInFlight: 2,
+					timeoutMs: 500,
+					authorize: () => true,
+				});
+			const jobs = transport(f.jobs);
+			const audit = transport(f.audit);
+			const app = createBindleRemoteQueueWitHost(graph, bindings(jobs, audit), {
+				now: () => 1000,
+				verify: ({ grant, port }) =>
+					grant.resourceName === "jobs" ? port === jobs : port === audit,
+			});
+			expect(
+				(await app.queue("jobs").enqueue(request("abcdefghijklmn12"))).tag,
+			).toBe("committed");
+			const delivery = await app.queue("jobs").dequeue({
+				operation: operation("abcdefghijklmn13"),
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			});
+			if (delivery.tag !== "committed")
+				throw Error("remote delivery unavailable");
+			expect(delivery.val[0]?.body).toEqual(new Uint8Array([0, 255, 7]));
+			expect(
+				(
+					await app.queue("audit").dequeue({
+						operation: operation("abcdefghijklmn14"),
+						maxMessages: 1,
+						visibilityTimeoutMs: 10n,
+					})
+				).tag,
+			).toBe("unknown");
+			app.revoke();
+			expect(
+				(await app.queue("jobs").enqueue(request("abcdefghijklmn15"))).tag,
+			).toBe("unknown");
+		} finally {
+			f.sqlite.close();
+		}
+	});
+	it("does not dispatch to a remote queue whose attested limits changed", async () => {
+		const f = sqliteQueues();
+		try {
+			const transport = (port: DurableQueue) =>
+				createDurableQueueWitHost(port, {
+					limits,
+					now: () => 1000,
+					maxInFlight: 2,
+					timeoutMs: 500,
+					authorize: () => true,
+				});
+			const remoteBindings = bindings(
+				transport(f.jobs),
+				transport(f.audit),
+			).map((binding) =>
+				binding.resourceName === "jobs"
+					? { ...binding, limits: { ...limits, payloadBytes: 31 } }
+					: binding,
+			);
+			const app = createBindleRemoteQueueWitHost(graph, remoteBindings, {
+				now: () => 1000,
+				verify: () => true,
+			});
+			expect(
+				(await app.queue("jobs").enqueue(request("abcdefghijklmn16"))).tag,
+			).toBe("unknown");
+			const actual = await f.jobs.dequeue({
+				operation: { id: "v1.2000.abcdefghijklmn17", expiresAtMs: 2000 },
 				maxMessages: 1,
 				visibilityTimeoutMs: 10,
 			});
