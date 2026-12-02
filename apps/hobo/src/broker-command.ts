@@ -62,7 +62,7 @@ function requireStationPins(flags: JsonObject) {
 export interface BrokerCommandDeps {
 	readonly catalog: BrokerCatalog;
 	readonly pricingAuthority?: BrokerPricingAuthority;
-	readonly trustLegacyEstimates?: boolean;
+	readonly trustCallerEstimates?: boolean;
 	readonly fetchFn?: FetchLike;
 }
 
@@ -351,7 +351,7 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 							? { pricingAuthority: createLocalHostPricingAuthority() }
 							: deps.pricingAuthority
 								? { pricingAuthority: deps.pricingAuthority }
-								: { trustLegacyEstimates: deps.trustLegacyEstimates === true }),
+								: { trustCallerEstimates: deps.trustCallerEstimates === true }),
 						stationId: pins.stationId,
 						railHash: pins.railHash,
 						...(assembled.connectors !== undefined
@@ -446,7 +446,7 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 						catalog: deps.catalog,
 						...(deps.pricingAuthority
 							? { pricingAuthority: deps.pricingAuthority }
-							: { trustLegacyEstimates: deps.trustLegacyEstimates === true }),
+							: { trustCallerEstimates: deps.trustCallerEstimates === true }),
 						stationId: pins.stationId,
 						railHash: pins.railHash,
 					});

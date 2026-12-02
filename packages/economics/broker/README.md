@@ -1284,7 +1284,7 @@ issuing another receipt. Only a hold created by the current resolution is
 released after placement fails. Custom billing planes should return
 `reservationCreated` so the broker can distinguish new holds from replays.
 
-This legacy preflight trusts its reader, estimates, and unused-funds
+This in-memory preflight trusts its reader, estimates, and unused-funds
 confirmation. Its holds and observation checkpoint are in memory, so restart
 loses them; multiple instances do not coordinate. It cannot detect facts that
 were already missing on the first read. It is not the durable financial authority
@@ -1348,7 +1348,7 @@ Catalog entries still require a provider, distinct definition ID, SKU, unit and
 nonnegative price in the pricing package's decimal syntax. Exponent notation
 and leading-zero spellings accepted by the former floating-point parser need
 migration. Different marginal units are allowed when comparing complete USD
-quotes. `trustLegacyEstimates: true` explicitly restores trust in the caller's
+quotes. `trustCallerEstimates: true` explicitly trusts the caller's
 estimate and marginal-price ordering, which requires matching units and cannot
 establish the cheapest complete plan. Guest requests reject until consent and
 claim evidence are integrated into admission.
@@ -1400,7 +1400,7 @@ stateDiagram-v2
 ```
 
 The [catalog ordering skill](../../../.agents/skills/verify-broker-catalog-ordering/SKILL.md)
-checks 256 abstract two-candidate states for legacy estimate ordering. This
+checks 256 abstract two-candidate states for caller estimate ordering. This
 view hides 128 same-label steps; it does not compare complete plan quotes or
 establish currency completeness.
 
@@ -1503,8 +1503,8 @@ same-label steps and treats the host attestation as a trusted predicate.
 ```mermaid
 stateDiagram-v2
   s0: Pricing evidence is invalid
-  s1: Legacy estimate has no trust
-  s2: Legacy estimate is explicitly trusted
+  s1: Caller estimate has no trust
+  s2: Caller estimate is explicitly trusted
   s3: Quote has no host attestation
   s4: Quote is attested by the host
   s5: Quote changed during attestation

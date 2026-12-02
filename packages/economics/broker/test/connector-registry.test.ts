@@ -200,7 +200,7 @@ describe("createConnectorRegistry", () => {
 			},
 		]);
 		const broker = createBroker({
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 			stationId: "station:test",
 			railHash:
 				"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -91,7 +91,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		expect(unconfigured.message).toContain("quote-authority-required");
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
@@ -118,7 +118,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
@@ -133,7 +133,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		const bare = await mkdtemp(join(tmpdir(), "hobo-broker-bare-"));
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -190,7 +190,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -221,7 +221,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -258,7 +258,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		const project = await mkdtemp(join(tmpdir(), "hobo-broker-cfg-"));
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const init = await command.run({
@@ -316,7 +316,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 			fetchFn: async () => ({
 				status: 200,
 				json: async () => ({
@@ -372,7 +372,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	it("prints the rejection matrix and rejects unknown subcommands", async () => {
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const matrix = await command.run(runContext({}, ["matrix"]));
 		expect(matrix.ok).toBe(true);

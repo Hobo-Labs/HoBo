@@ -66,7 +66,7 @@ function brokerFor(definitions: BrokerCatalogDefinition[]) {
 	return createBroker({
 		...common,
 		catalog: { catalogHash: "sha256:catalog", definitions: () => definitions },
-		trustLegacyEstimates: true,
+		trustCallerEstimates: true,
 	});
 }
 
@@ -264,7 +264,7 @@ describe("broker catalog price ordering", () => {
 					},
 				],
 			},
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		expect(
 			(await broker.resolve(request)).receipt?.placements[0]?.providerId,
