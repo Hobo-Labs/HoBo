@@ -177,6 +177,10 @@ describe("job-scope", () => {
 		);
 		assert.deepEqual(jobs, [
 			[
+				"tools/stage-gate/scripts/check-sign-verify.mts",
+				"tools/stage-gate/scripts/check-tamper-refuse.mts",
+			],
+			[
 				"scripts/ci/data-live-servers.mts",
 				"scripts/ensure-built.mts",
 				"vitest.config.ts",
@@ -192,8 +196,11 @@ describe("job-scope", () => {
 				"packages/data/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
-		const own = ["packages/data/mongodb/src/index.ts"];
-		const vitestJobs = [0];
+		const own = [
+			"tools/stage-gate/scripts/signed-artifact/publish-install-contract.ts",
+			"packages/data/mongodb/src/index.ts",
+		];
+		const vitestJobs = [1];
 		for (const [index, entries] of jobs.entries()) {
 			const skip = jobScope(["docs/a.md"], entries, fs);
 			assert.equal(skip.run, false, skip.reason);
