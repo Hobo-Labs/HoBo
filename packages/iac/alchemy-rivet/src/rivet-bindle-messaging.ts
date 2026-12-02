@@ -14,6 +14,14 @@ import {
 	type RivetDurableQueueBinding,
 } from "@hobo/runtime-rivet";
 import {
+	appendBounded,
+	everyBounded,
+	findBounded,
+	includesBounded,
+	mapBounded,
+	someBounded,
+} from "./rivet-bounded-array.js";
+import {
 	createRivetBindleTopicBusApplication,
 	isRivetHttpTopicBusApplication,
 	type RivetBindleTopicBusApplicationOptions,
@@ -67,7 +75,9 @@ export function inspectRivetBindleMessagingApplication(
 		if (
 			!captured ||
 			!isRivetHttpTopicBusApplication(input.application) ||
-			!captured.queues.every((entry) => isRivetDurableQueueBinding(entry.queue))
+			!everyBounded(captured.queues, (entry) =>
+				isRivetDurableQueueBinding(entry.queue),
+			)
 		)
 			return undefined;
 		return captured;
@@ -97,15 +107,18 @@ function ownRecord(
 		invalid();
 	const keys = Reflect.ownKeys(value);
 	if (
-		keys.some(
+		someBounded(
+			keys,
 			(key) =>
 				typeof key !== "string" ||
-				(!required.includes(key) && !optional.includes(key)),
+				(!includesBounded(required, key) && !includesBounded(optional, key)),
 		) ||
-		required.some((key) => !keys.includes(key))
+		someBounded(required, (key) => !includesBounded(keys, key))
 	)
 		invalid();
-	for (const key of keys) {
+	for (let i = 0; i < keys.length; i++) {
+		const key = keys[i];
+		if (key === undefined) invalid();
 		const descriptor = Object.getOwnPropertyDescriptor(value, key);
 		if (descriptor?.enumerable !== true || !Object.hasOwn(descriptor, "value"))
 			invalid();
@@ -181,8 +194,8 @@ export function createRivetBindleMessagingApplication(
 		bindings: topicOptions.bindle.bindings,
 	});
 	if (grants.length !== queues.length) return invalid();
-	const actors = new Set([topicOptions.actorName, topicOptions.bus.actorName]);
-	const captured = queues.map((item) => {
+	const actors = [topicOptions.actorName, topicOptions.bus.actorName];
+	const captured = mapBounded(queues, (item) => {
 		if (typeof item !== "object" || item === null || types.isProxy(item))
 			return invalid();
 		ownRecord(item, [
@@ -194,19 +207,22 @@ export function createRivetBindleMessagingApplication(
 		]);
 		if (
 			!isRivetDurableQueueBinding(item.queue) ||
-			actors.has(item.queue.actorName)
+			includesBounded(actors, item.queue.actorName)
 		)
 			return invalid();
-		const grant = grants.find(
+		const grant = findBounded(
+			grants,
 			(entry) => entry.resourceName === item.resourceName,
 		);
 		if (
 			!grant ||
 			grant.allow.length !== item.queue.allow.length ||
-			!grant.allow.every((verb) => item.queue.allow.includes(verb))
+			!everyBounded(grant.allow, (verb) =>
+				includesBounded(item.queue.allow, verb),
+			)
 		)
 			return invalid();
-		actors.add(item.queue.actorName);
+		appendBounded(actors, item.queue.actorName);
 		return Object.freeze({
 			resourceName: item.resourceName,
 			queue: item.queue,
@@ -219,7 +235,8 @@ export function createRivetBindleMessagingApplication(
 	const host = createBindleRemoteQueueWitHost(topicOptions.bindle, captured, {
 		now,
 		async verify(claim) {
-			const binding = captured.find(
+			const binding = findBounded(
+				captured,
 				(item) => item.resourceName === claim.grant.resourceName,
 			);
 			if (
@@ -251,7 +268,7 @@ export function createRivetBindleMessagingApplication(
 			applicationName: topicOptions.bindle.applicationName,
 			topics: topicGrants,
 			queues: Object.freeze(
-				captured.map(({ resourceName, queue }) =>
+				mapBounded(captured, ({ resourceName, queue }) =>
 					Object.freeze({ resourceName, queue }),
 				),
 			),

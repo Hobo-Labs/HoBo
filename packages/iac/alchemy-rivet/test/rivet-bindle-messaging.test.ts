@@ -232,6 +232,68 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 		const mappers = createRivetBindleMessagingMappers(mapperOptions);
 		expect(mappers.queue.operations).toEqual(["enqueue"]);
 		expect(mappers.topic.operations).toEqual(["publish"]);
+		const validateGraph = mappers.web.validateGraph;
+		if (
+			!validateGraph ||
+			!definition.resources.web ||
+			!definition.resources.events ||
+			!definition.resources.jobs
+		)
+			throw Error("missing mapping graph");
+		const mappingGraph = {
+			bindleName: "shop",
+			requirements: definition.requirements,
+			nodes: {
+				web: {
+					declaration: definition.resources.web,
+					dependencies: ["events", "jobs"],
+				},
+				events: { declaration: definition.resources.events, dependencies: [] },
+				jobs: { declaration: definition.resources.jobs, dependencies: [] },
+			},
+		};
+		const everyDescriptor = Object.getOwnPropertyDescriptor(
+			Array.prototype,
+			"every",
+		);
+		const includesDescriptor = Object.getOwnPropertyDescriptor(
+			Array.prototype,
+			"includes",
+		);
+		let rejected = false;
+		try {
+			Object.defineProperty(Array.prototype, "every", {
+				configurable: true,
+				writable: true,
+				value: () => true,
+			});
+			Object.defineProperty(Array.prototype, "includes", {
+				configurable: true,
+				writable: true,
+				value: () => true,
+			});
+			validateGraph(mappingGraph);
+			try {
+				validateGraph({
+					...mappingGraph,
+					nodes: {
+						...mappingGraph.nodes,
+						web: {
+							...mappingGraph.nodes.web,
+							dependencies: ["events", "other"],
+						},
+					},
+				});
+			} catch {
+				rejected = true;
+			}
+		} finally {
+			if (everyDescriptor)
+				Object.defineProperty(Array.prototype, "every", everyDescriptor);
+			if (includesDescriptor)
+				Object.defineProperty(Array.prototype, "includes", includesDescriptor);
+		}
+		expect(rejected).toBe(true);
 		const providers = Layer.effect(
 			Providers,
 			Provider.collection([DurableObjectResource]),

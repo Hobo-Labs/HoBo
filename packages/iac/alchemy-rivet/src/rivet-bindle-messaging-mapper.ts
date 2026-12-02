@@ -23,6 +23,15 @@ import {
 	inspectRivetBindleMessagingApplication,
 	type RivetBindleMessagingApplication,
 } from "./rivet-bindle-messaging.js";
+import {
+	appendBounded,
+	everyBounded,
+	filterBounded,
+	findBounded,
+	includesBounded,
+	someBounded,
+	sortedBounded,
+} from "./rivet-bounded-array.js";
 
 export interface RivetBindleMessagingMapperOptions
 	extends RivetPoolSource<RivetHttpEntrypoint> {
@@ -40,9 +49,12 @@ function invalid(): never {
 	);
 }
 function same(left: readonly string[], right: readonly string[]): boolean {
-	return (
-		left.length === right.length &&
-		[...left].sort().every((item, index) => item === [...right].sort()[index])
+	if (left.length !== right.length) return false;
+	const orderedLeft = sortedBounded(left);
+	const orderedRight = sortedBounded(right);
+	return everyBounded(
+		orderedLeft,
+		(item, index) => item === orderedRight[index],
 	);
 }
 export function createRivetBindleMessagingMappers<Requirements>(
@@ -72,7 +84,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	];
 	if (
 		Reflect.ownKeys(options).length !== fields.length ||
-		fields.some((key) => {
+		someBounded(fields, (key) => {
 			const field = Object.getOwnPropertyDescriptor(options, key);
 			return field?.enumerable !== true || !Object.hasOwn(field, "value");
 		})
@@ -89,16 +101,27 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		return invalid();
 	const source = bindRivetHttpSource(options.source);
 	const pool = Object.freeze({ source, poolDigest, isolationDigest, poolHost });
-	const names = [
-		...captured.topics.map((entry) => entry.resourceName),
-		...captured.queues.map((entry) => entry.resourceName),
-	].sort();
+	const unsortedNames: string[] = [];
+	for (let i = 0; i < captured.topics.length; i++) {
+		const entry = captured.topics[i];
+		if (!entry) return invalid();
+		appendBounded(unsortedNames, entry.resourceName);
+	}
+	for (let i = 0; i < captured.queues.length; i++) {
+		const entry = captured.queues[i];
+		if (!entry) return invalid();
+		appendBounded(unsortedNames, entry.resourceName);
+	}
+	const names = Object.freeze(sortedBounded(unsortedNames));
 	const owner = names[0];
 	if (
 		!owner ||
 		captured.topics.length === 0 ||
 		captured.queues.length === 0 ||
-		new Set(names).size !== names.length ||
+		someBounded(
+			names,
+			(name, index) => index > 0 && name === names[index - 1],
+		) ||
 		source.resourceName !== captured.applicationName
 	)
 		return invalid();
@@ -114,7 +137,8 @@ export function createRivetBindleMessagingMappers<Requirements>(
 				registry?.names.length === 2 + captured.queues.length &&
 				registry.actor(app.http.actorName) === app.http.actor &&
 				registry.actor(app.bus.actorName) === app.bus.actor &&
-				captured.queues.every(
+				everyBounded(
+					captured.queues,
 					({ queue }) => registry.actor(queue.actorName) === queue.actor,
 				)
 			);
@@ -143,16 +167,20 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		}
 	});
 	const expectedGrant = (name: string) => {
-		const topic = captured.topics.find((entry) => entry.resourceName === name);
-		if (topic)
-			return {
-				kind: "topic",
-				allow: [
-					...(topic.grant.publish ? ["publish"] : []),
-					...(topic.grant.subscriptions.length ? ["subscribe"] : []),
-				],
-			};
-		const queue = captured.queues.find((entry) => entry.resourceName === name);
+		const topic = findBounded(
+			captured.topics,
+			(entry) => entry.resourceName === name,
+		);
+		if (topic) {
+			const allow: string[] = [];
+			if (topic.grant.publish) appendBounded(allow, "publish");
+			if (topic.grant.subscriptions.length) appendBounded(allow, "subscribe");
+			return { kind: "topic", allow };
+		}
+		const queue = findBounded(
+			captured.queues,
+			(entry) => entry.resourceName === name,
+		);
 		return queue ? { kind: "queue", allow: queue.queue.allow } : undefined;
 	};
 	const validDependency = (declaration: PrimitiveDeclaration) => {
@@ -176,7 +204,9 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			!same(app.dependencies, names)
 		)
 			return invalid();
-		for (const name of names) {
+		for (let i = 0; i < names.length; i++) {
+			const name = names[i];
+			if (name === undefined) return invalid();
 			const node = graph.nodes[name];
 			if (
 				!node ||
@@ -185,13 +215,20 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			)
 				return invalid();
 		}
-		for (const [name, row] of Object.entries(graph.nodes)) {
+		const nodes = Object.entries(graph.nodes);
+		for (let i = 0; i < nodes.length; i++) {
+			const entry = nodes[i];
+			if (entry === undefined) return invalid();
+			const name = entry[0];
+			const row = entry[1];
 			if (
 				((row.declaration.kind === "topic" ||
 					row.declaration.kind === "queue") &&
-					!names.includes(name)) ||
+					!includesBounded(names, name)) ||
 				(name !== captured.applicationName &&
-					row.dependencies.some((dependency) => names.includes(dependency)))
+					someBounded(row.dependencies, (dependency) =>
+						includesBounded(names, dependency),
+					))
 			)
 				return invalid();
 		}
@@ -249,16 +286,16 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			resourceTypes: Object.freeze(["Rivet.DurableObject"]),
 			operations: Object.freeze(
 				kind === "topic"
-					? ["publish", "subscribe"].filter((op) =>
-							captured.topics.some(({ grant }) =>
+					? filterBounded(["publish", "subscribe"], (op) =>
+							someBounded(captured.topics, ({ grant }) =>
 								op === "publish"
 									? grant.publish
 									: grant.subscriptions.length > 0,
 							),
 						)
-					: ["enqueue", "dequeue"].filter((op) =>
-							captured.queues.some(({ queue }) =>
-								queue.allow.includes(op as "enqueue" | "dequeue"),
+					: filterBounded(["enqueue", "dequeue"] as const, (op) =>
+							someBounded(captured.queues, ({ queue }) =>
+								includesBounded(queue.allow, op),
 							),
 						),
 			),
