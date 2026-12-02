@@ -46,9 +46,6 @@ const replay = replayDispatchDecision(
 		? JSON.parse(process.env.HOBO_TEST_REPLAY_INPUT)
 		: replayInput,
 );
-const legacyInput = { ...replayInput };
-delete legacyInput.orderingVersion;
-const legacy = replayDispatchDecision(legacyInput);
 const quoted = decideQuotedDispatch({
 	dispatchId: "quoted-locale",
 	category: "runner",
@@ -98,8 +95,6 @@ console.log(
 		event: decision.dispatchEvent,
 		replayInput,
 		replayEvent: replay.dispatchEvent,
-		orderingVersion: replayInput.orderingVersion,
-		legacySelected: legacy.selectedProvider,
 		quotedSelected: quoted.selectedProvider,
 		quotedOrder: quoted.ranking.map((candidate) => candidate.providerId),
 		rejectedOrder: rejected.rejectedCandidates.map(

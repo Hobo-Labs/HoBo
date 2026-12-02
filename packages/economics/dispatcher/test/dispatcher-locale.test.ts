@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { replayDispatchDecision } from "../src/dispatcher.js";
 import { compareCodeUnits } from "../src/order.js";
 
 function evaluate(locale: string, serializedReplay?: string, reverse = false) {
@@ -36,8 +35,6 @@ it("keeps new dispatch, replay, quoted ordering and credit consumption stable ac
 	expect(english.replayEvent).toEqual(english.event);
 	expect(swedish.replayEvent).toEqual(swedish.event);
 	expect(crossLocaleReplay.replayEvent).toEqual(english.event);
-	expect(english.orderingVersion).toBe("code-unit-v1");
-	expect(swedish.orderingVersion).toBe("code-unit-v1");
 	expect(english.event.data.selectedProvider).toBe("z");
 	expect(swedish.quotedSelected).toBe("z");
 	expect(english.quotedOrder).toEqual(swedish.quotedOrder);
@@ -45,16 +42,7 @@ it("keeps new dispatch, replay, quoted ordering and credit consumption stable ac
 	expect(swedish.rejectedOrder).toEqual(english.rejectedOrder);
 	expect(english.consumed).toEqual(["z"]);
 	expect(swedish.consumed).toEqual(english.consumed);
-	expect(english.legacySelected).toBe("ä");
-	expect(swedish.legacySelected).toBe("z");
 }, 30_000);
-
-it("rejects an unknown or malformed replay ordering version", () => {
-	for (const orderingVersion of ["future", null, 1])
-		expect(() => replayDispatchDecision({ orderingVersion })).toThrow(
-			/ordering version/,
-		);
-});
 
 it("orders arbitrary UTF-16 strings consistently and transitively", () => {
 	const string = fc

@@ -283,15 +283,12 @@ whose budget cannot cover that estimate as well as its calculated cost. New
 decision replay inputs retain the estimate; older inputs without it keep their
 original selection behavior.
 
-New dispatcher tie-breaks use ECMAScript string code-unit order rather than the
-host locale, including equal-expiry credit consumption and quoted provider order.
-When a `decideDispatch` decision compares distinct strings, its replay input records the
-ordering version. Unversioned historical inputs use the former local collation
-for compatibility and need the original locale to reproduce a tied result. A
-legacy reservation that replays to a different provider is quarantined by the
-history check and needs reconciliation. New pricing quotes also use stable
-ordering; explicitly replayed `pricing-rating/v1` quotes retain their original
-locale-sensitive behavior.
+Dispatcher tie-breaks use ECMAScript string code-unit order rather than the
+host locale, including equal-expiry credit consumption and quoted provider order,
+so a replay reproduces the same decision in any locale. A reservation that
+replays to a different provider is quarantined by the history check and needs
+reconciliation. New pricing quotes also use stable ordering; explicitly replayed
+`pricing-rating/v1` quotes retain their original locale-sensitive behavior.
 
 An older helper could reserve a different category when a provider had multiple
 registrations, leaving the intended account without its hold or settlement. The
