@@ -726,7 +726,11 @@ a 30-minute job; the 7-minute default timed out on fleet runners.
 context. It runs on the fleet box, or on the runner the route picks when the
 fleet is not taking jobs; on a GitHub-hosted machine it first installs the
 pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
-because it may have to build the worker image itself. No gate waits for it.
+because it may have to build the worker image itself. Off the fleet it runs
+`build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
+build cache, but the image is not exported (a GitHub-hosted runner is killed
+exporting it, and nothing there could use it), so the offline-install and
+job-mount contracts run on the fleet only. No gate waits for it.
 Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
