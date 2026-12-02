@@ -28,6 +28,17 @@ the `fixtures/relay_owner_login/` corpus pins that the verification URI is
 GitHub's, a session lasts at most eight hours, a credential at most an hour, a
 locator outside `owner://` and `github-app://` is not a request and an unknown refusal is not an error.
 
+`relay_mcp_oauth.proto` owns the JSON documents of the relay's MCP OAuth
+authorization server: the protected resource metadata (RFC 9728), the
+authorization server metadata (RFC 8414), the dynamic client registration
+request and the registered public client (RFC 7591), the token response and
+the OAuth error. `relay_mcp_oauth.cue` closes them; the
+`fixtures/relay_mcp_oauth/` corpus pins that a redirect is https, http
+loopback or a private-use scheme (never remote http or a script scheme), that
+at most four redirects register, that a client authenticates with `none`
+only, that an access token lasts at most an hour, that the resource is the
+relay's `/mcp` and that an unknown OAuth error is not an error.
+
 The relay mesh's records (`mesh.proto`, the `#Mesh*` definitions and the
 `mesh-*` fixtures) are gone: the box worker is a HoBo Fleet member, and the
 fleet's records live in `packages/fleet/data-models/`. The hosted fleet verdict and its
