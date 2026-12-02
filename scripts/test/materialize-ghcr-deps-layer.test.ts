@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
 import {
 	chmodSync,
+	createReadStream,
 	existsSync,
 	linkSync,
 	lstatSync,
@@ -25,17 +25,20 @@ import { describe, it } from "node:test";
 import { createZstdCompress } from "node:zlib";
 
 import {
+	acquireDockerPullLock,
 	choosePayloadDirectory,
+	createMaterializeProgress,
+	type DepsDocker,
 	decideDepsRecovery,
 	depsLayerUnavailableReason,
 	extractDepsTar,
 	ghcrDepsImageRef,
 	localDepsImageRef,
+	type ManifestProbe,
 	materializePublishedDepsLayer,
+	materializeShellTimeoutSec,
 	runMaterializeCli,
 	warmPnpmStore,
-	type DepsDocker,
-	type ManifestProbe,
 } from "../ci/materialize-ghcr-deps-layer.mts";
 
 const key = "v0123456789ab-0123456789abcdef";
@@ -2044,6 +2047,82 @@ describe("materialize CLI and main build cache job", () => {
 		assert.match(step, /continue-on-error: true/);
 		assert.match(step, /token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
 		assert.equal(step.includes("env.GITHUB_TOKEN"), false);
+	});
+
+	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {
+		assert.equal(materializeShellTimeoutSec(900_000), 990);
+		assert.equal(materializeShellTimeoutSec(7 * 60 * 1000), 510);
+		assert.equal(materializeShellTimeoutSec(20 * 60 * 1000), 1_140);
+		assert.equal(materializeShellTimeoutSec(Number.NaN), 510);
+		const recovery = readFileSync(
+			join(
+				import.meta.dirname,
+				"..",
+				"..",
+				".github/actions/ci-deps-recovery/action.yml",
+			),
+			"utf8",
+		);
+		assert.match(recovery, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
+		assert.match(recovery, /cap_sec=1140/);
+	});
+
+	it("reports last stage when registry fetch exceeds budget", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-materialize-hang-"));
+		const payloadDir = join(root, "payload");
+		mkdirSync(payloadDir, { recursive: true });
+		const lines: string[] = [];
+		const progress = createMaterializeProgress({
+			ref: ghcrDepsImageRef(repository, key),
+			budgetMs: 80,
+			log: (line) => lines.push(line),
+		});
+		progress.stopHeartbeat();
+		const fetchImpl: typeof fetch = (_url, init) =>
+			new Promise<Response>((_resolve, reject) => {
+				const signal = init?.signal;
+				if (signal?.aborted) {
+					reject(signal.reason);
+					return;
+				}
+				signal?.addEventListener("abort", () => reject(signal.reason), {
+					once: true,
+				});
+			});
+		const attempt = await materializePublishedDepsLayer({
+			repository,
+			key,
+			payloadDir,
+			token: "synthetic-token",
+			registryBase: "https://registry.test",
+			deadline: Date.now() + 80,
+			fetchImpl,
+			progress,
+		});
+		rmSync(root, { recursive: true, force: true });
+		assert.equal(attempt.ok, false);
+		if (attempt.ok) return;
+		assert.equal(attempt.kind, "failed");
+		assert.match(attempt.detail, /last_stage=registry-token/);
+		assert.match(lines.join("\n"), /deps materialize stage=registry-token/);
+	});
+
+	it("serializes concurrent docker pull locks on one host", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-materialize-lock-"));
+		const lockPath = join(root, "pull.lock");
+		const release = await acquireDockerPullLock(lockPath, Date.now() + 5_000);
+		const blocked = acquireDockerPullLock(lockPath, Date.now() + 500);
+		const outcome = await Promise.race([
+			blocked.then(() => "acquired" as const),
+			new Promise<"timeout">((resolve) =>
+				setTimeout(() => resolve("timeout"), 800),
+			),
+		]);
+		assert.equal(outcome, "timeout");
+		release();
+		const release2 = await acquireDockerPullLock(lockPath, Date.now() + 2_000);
+		release2();
+		rmSync(root, { recursive: true, force: true });
 	});
 
 	it("recovers release OCI image builds from the published deps layer", () => {
