@@ -27,7 +27,7 @@ node_modules
 .turbo/
 
 # Host-staged release OCI build contexts
-deploy/release-images/.staging/
+deploy/release/images/.staging/
 
 # Local hello-bindle deployment test state
 examples/hello-bindle/.hobo/local-deployment-events/

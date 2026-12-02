@@ -6,7 +6,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/economics/pricing/**"
-      - "release/npm-scope-map.json"
+      - "deploy/release/npm-scope-map.json"
       - "scripts/ci/npm-publish-scope.mts"
       - "scripts/ci/pricing-release.mts"
       - "scripts/test/pricing-release.test.ts"

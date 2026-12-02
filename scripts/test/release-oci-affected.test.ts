@@ -118,7 +118,7 @@ const image = (id: string) => ({
 	name: id,
 	title: id,
 	description: id,
-	dockerfile: `deploy/release-images/${id}/Dockerfile`,
+	dockerfile: `deploy/release/images/${id}/Dockerfile`,
 	workdir: "/",
 	user: "1000:1000",
 	entrypoint: [id],
@@ -162,7 +162,7 @@ const BASE = {
 		pnpm: { overrides: {} },
 	}),
 	"turbo.json": json(TURBO),
-	"release/oci-images.json": json(MANIFEST),
+	"deploy/release/oci-images.json": json(MANIFEST),
 	"mise.lock": "node 24\n",
 	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
 		"FROM debian\n",
@@ -178,10 +178,10 @@ const BASE = {
 	"site/package.json": pkg("hobo-site"),
 	"site/src/index.astro": "<p/>\n",
 	"examples/try-site/yards.json": "{}\n",
-	"deploy/release-images/hobo-cli/Dockerfile": "FROM toolchain\n",
-	"deploy/release-images/hobo-codegen/Dockerfile": "FROM toolchain\n",
-	"deploy/release-images/hobo-mcp/Dockerfile": "FROM hobo-cli\n",
-	"deploy/release-images/hobo-site/Dockerfile": "FROM toolchain\n",
+	"deploy/release/images/hobo-cli/Dockerfile": "FROM toolchain\n",
+	"deploy/release/images/hobo-codegen/Dockerfile": "FROM toolchain\n",
+	"deploy/release/images/hobo-mcp/Dockerfile": "FROM hobo-cli\n",
+	"deploy/release/images/hobo-site/Dockerfile": "FROM toolchain\n",
 	"docs/release/pipelines.md": "# pipelines\n",
 } satisfies Files;
 
@@ -302,7 +302,7 @@ describe("affected release OCI images", () => {
 		};
 		const base = {
 			...BASE,
-			"release/oci-images.json": json(manifest),
+			"deploy/release/oci-images.json": json(manifest),
 			"scripts/ci/rewrite-sdk-specifiers.mts": "old rewrite\n",
 			"scripts/ci/npm-publish-scope.mts": "old scope\n",
 		};
@@ -437,10 +437,10 @@ describe("affected release OCI images", () => {
 
 	it("builds an image for its own Dockerfile and manifest entry, and its FROM dependents", () => {
 		expect(
-			affected({ "deploy/release-images/hobo-cli/Dockerfile": "FROM x\n" }),
+			affected({ "deploy/release/images/hobo-cli/Dockerfile": "FROM x\n" }),
 		).toEqual(["hobo-cli", "hobo-mcp"]);
 		expect(
-			affected({ "deploy/release-images/hobo-mcp/Dockerfile": "FROM x\n" }),
+			affected({ "deploy/release/images/hobo-mcp/Dockerfile": "FROM x\n" }),
 		).toEqual(["hobo-mcp"]);
 		const manifest = {
 			...MANIFEST,
@@ -448,12 +448,12 @@ describe("affected release OCI images", () => {
 				entry.id === "hobo-site" ? { ...entry, cmd: ["serve"] } : entry,
 			),
 		};
-		expect(affected({ "release/oci-images.json": json(manifest) })).toEqual([
-			"hobo-site",
-		]);
+		expect(
+			affected({ "deploy/release/oci-images.json": json(manifest) }),
+		).toEqual(["hobo-site"]);
 		expect(
 			affected({
-				"release/oci-images.json": json({ ...MANIFEST, owner: "x" }),
+				"deploy/release/oci-images.json": json({ ...MANIFEST, owner: "x" }),
 			}),
 		).toEqual(ALL);
 	});
@@ -465,8 +465,8 @@ describe("affected release OCI images", () => {
 		};
 		const base = {
 			...BASE,
-			"release/oci-images.json": json(sdkManifest),
-			"deploy/release-images/hobo-sdk/Dockerfile": "FROM toolchain\n",
+			"deploy/release/oci-images.json": json(sdkManifest),
+			"deploy/release/images/hobo-sdk/Dockerfile": "FROM toolchain\n",
 		};
 		const sdkPackages = (id: string) =>
 			id === "hobo-sdk" ? ["@hobo/core"] : packagesOf(id);
@@ -487,7 +487,7 @@ describe("affected release OCI images", () => {
 			"scripts/ci/bundle-sqlite-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/ci/npm-publish-scope.mts",
-			"release/npm-scope-map.json",
+			"deploy/release/npm-scope-map.json",
 		]) {
 			expect(isReleaseOciLayerNoise(path), path).toBe(false);
 			expect(changed(path), path).toEqual(["hobo-sdk", "hobo-cli", "hobo-mcp"]);
@@ -504,13 +504,17 @@ describe("affected release OCI images", () => {
 	it("treats an image the base does not have as new", () => {
 		const base = {
 			...BASE,
-			"release/oci-images.json": json({
+			"deploy/release/oci-images.json": json({
 				...MANIFEST,
 				images: MANIFEST.images.filter((entry) => entry.id !== "hobo-site"),
 			}),
 		};
 		expect(
-			affected({ "release/oci-images.json": json(MANIFEST) }, undefined, base),
+			affected(
+				{ "deploy/release/oci-images.json": json(MANIFEST) },
+				undefined,
+				base,
+			),
 		).toEqual(["hobo-site"]);
 	});
 
@@ -583,7 +587,7 @@ describe("release input trees in a partial clone", () => {
 				"package.json": '{"packageManager":"pnpm@10"}\n',
 				"pnpm-lock.yaml": "lockfileVersion: 9\n",
 				"turbo.json": "{}\n",
-				"release/oci-images.json": '{"images":[]}\n',
+				"deploy/release/oci-images.json": '{"images":[]}\n',
 			};
 			for (const [path, text] of Object.entries(files)) {
 				const destination = join(origin, path);

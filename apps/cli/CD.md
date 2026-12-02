@@ -50,7 +50,7 @@ comma-separated list, the environment's first):
   [`packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`](../../packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts)
   (one Camp per runner host, `hobo-ci-runners/<host>`) and the **release
   topology**
-  [`release/hobo-release.delivery.ts`](../../release/hobo-release.delivery.ts)
+  [`deploy/release/train.delivery.ts`](../../deploy/release/train.delivery.ts)
   (provider Yards `hobo-release-npm`, `hobo-release-oci`, `hobo-release-pages`;
   each Camp's physical id is `<yard>/<family>-<channel>` while `logicalId`
   keeps `hobo-release/<family>-<channel>` for pipelines and journal, see
@@ -350,12 +350,12 @@ artifact as Freight with provenance, and lets the Camps' realizers publish
 ([`hobo deploy`](#hobo-deploy)).
 
 The topology is delivery-as-code:
-[`release/hobo-release.delivery.ts`](../../release/hobo-release.delivery.ts)
+[`deploy/release/train.delivery.ts`](../../deploy/release/train.delivery.ts)
 declares the Yard `hobo-release` with a candidate and a stable Camp per
 artifact family and one pipeline per family (`hobo-release-<family>`,
 `candidate` -> `stable`, all at once, one HTTP probe per node). Any CD command
-reads it with `--yard release/hobo-release.delivery.ts`; `hobo deploy pipeline
-apply --file release/hobo-release.delivery.ts` applies the pipelines.
+reads it with `--yard deploy/release/train.delivery.ts`; `hobo deploy pipeline
+apply --file deploy/release/train.delivery.ts` applies the pipelines.
 
 | Family | Camps | Provider (realizer) | Target and credential | What the realizer does |
 |---|---|---|---|---|
@@ -403,7 +403,7 @@ release contract's image builds past their limit.
    and the root digest is recorded at its GHCR coordinate (`ecosystem:
    store`). A release tag already on GHCR for this build is reused and
    verified at the registry instead. A refusal stops the job.
-2. `pipeline apply --file release/hobo-release.delivery.ts`.
+2. `pipeline apply --file deploy/release/train.delivery.ts`.
 3. `promote <freight> --camp hobo-release/<family>-candidate --pipeline
    hobo-release-<family> --node candidate`, then in the tag jobs (or the Pages
    job) the same into `<family>-stable` with `--source-camp`. Each promotion

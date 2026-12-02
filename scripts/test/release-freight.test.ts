@@ -14,7 +14,7 @@ import {
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
 } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
-import { camps, pipelines } from "../../release/hobo-release.delivery.ts";
+import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import {
 	announceVerdict,
 	awaitReleasePagesWall,

@@ -521,7 +521,7 @@ describe("service definitions", () => {
 
 const dockerfile = (image: string) =>
 	readFileSync(
-		join(repo, "deploy/release-images", image, "Dockerfile"),
+		join(repo, "deploy/release/images", image, "Dockerfile"),
 		"utf8",
 	);
 

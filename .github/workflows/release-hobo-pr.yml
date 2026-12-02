@@ -21,7 +21,6 @@ env:
     packages
     apps
     tools
-    release
     deploy
     site
     external

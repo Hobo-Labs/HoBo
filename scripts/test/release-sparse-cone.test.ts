@@ -160,7 +160,7 @@ describe("release sparse cone requirements", () => {
 	it("hobo release contract cone covers OCI manifest dockerfiles", () => {
 		const required = filePathsRequiredByReleaseOciContractTests(root);
 		const dockerfiles = required.filter((p) =>
-			p.startsWith("deploy/release-images/"),
+			p.startsWith("deploy/release/images/"),
 		);
 		expect(dockerfiles.length).toBeGreaterThan(1);
 		const cones = hoboReleaseSparseCones(root);

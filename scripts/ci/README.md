@@ -182,7 +182,7 @@ run unless `dry-run` is false.
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
 : `hobo-fleet-authority`, `hobo-fleet-witness` and
-`hobo-fleet-relay`, built from `deploy/release-images/<id>/Dockerfile`.
+`hobo-fleet-relay`, built from `deploy/release/images/<id>/Dockerfile`.
 
 - The `release-service-images` job of `release-hobo.yml` runs one image per leg,
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
@@ -295,7 +295,7 @@ optional workspace dependency must belong to the SDK publish train; otherwise
 staging stops before producing a tarball.
 `@hobo/componentize` is in that train because the published CLI depends on it,
 so it is public; `pnpm run ship:gap-closure` accepts it while
-`release/npm-scope-map.json` gives it a published name.
+`deploy/release/npm-scope-map.json` gives it a published name.
 
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps

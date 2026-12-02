@@ -206,7 +206,7 @@ describe("release OCI app staging", () => {
 
 	it("keeps in-repo staging and default imports without a store", () => {
 		expect(releaseOciStagingLocation("hobo-cli", { root, env: {} })).toEqual({
-			stagingRoot: join(root, "deploy/release-images/.staging/hobo-cli"),
+			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});
@@ -221,7 +221,7 @@ describe("release OCI app staging", () => {
 				mkdir: () => undefined,
 			}),
 		).toEqual({
-			stagingRoot: join(root, "deploy/release-images/.staging/hobo-cli"),
+			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});
@@ -382,7 +382,7 @@ describe("release OCI app staging", () => {
 		for (const [id, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
 			const rules = releaseOciDockerignore(spec);
 			const dockerfile = readFileSync(
-				join(root, "deploy/release-images", id, "Dockerfile"),
+				join(root, "deploy/release/images", id, "Dockerfile"),
 				"utf8",
 			);
 			const sources = dockerfile

@@ -1713,7 +1713,6 @@ jobs:
         external
         packages
         plugins
-        release
         scripts
         site
         test

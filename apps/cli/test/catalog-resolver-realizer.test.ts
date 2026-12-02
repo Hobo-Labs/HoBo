@@ -634,8 +634,9 @@ describe("openCdRuntime conductor composition", () => {
 					"..",
 					"..",
 					"..",
+					"deploy",
 					"release",
-					"hobo-release.delivery.ts",
+					"train.delivery.ts",
 				),
 			],
 		});

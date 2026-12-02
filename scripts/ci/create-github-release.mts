@@ -41,7 +41,7 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { camps } from "../../release/hobo-release.delivery.ts";
+import { camps } from "../../deploy/release/train.delivery.ts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
@@ -120,8 +120,9 @@ const BINDLES_DIST = join(
 /** The release topology (`--yard`): the hobo-release Yard and its pipelines. */
 export const RELEASE_DELIVERY_MODULE = join(
 	repoRoot,
+	"deploy",
 	"release",
-	"hobo-release.delivery.ts",
+	"train.delivery.ts",
 );
 
 export type ReleaseFamily = "npm" | "oci" | "pages";

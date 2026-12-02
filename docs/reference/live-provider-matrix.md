@@ -127,7 +127,7 @@ HoBo releases itself through HoBo CD
 Every artifact family is recorded as Freight and promoted
 `hobo-release/<family>-candidate` -> `hobo-release/<family>-stable` by the
 `hobo deploy` composition, with the topology
-[`release/hobo-release.delivery.ts`](../../release/hobo-release.delivery.ts)
+[`deploy/release/train.delivery.ts`](../../deploy/release/train.delivery.ts)
 (`--yard`). Each Camp is realized by the catalog resolver realizer
 (`apps/cli/src/provider-hosting-catalog.ts`, `cd-runtime.ts`): the
 provider's shipped `ResourceResolver`, no shell, no new port method, the

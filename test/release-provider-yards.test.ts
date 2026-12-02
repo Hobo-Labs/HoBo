@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { camps, pipelines } from "../release/hobo-release.delivery.js";
+import { camps, pipelines } from "../deploy/release/train.delivery.js";
 
 describe("release provider boundaries", () => {
 	it("keeps each provider in its own Yard while preserving logical Camp IDs", () => {

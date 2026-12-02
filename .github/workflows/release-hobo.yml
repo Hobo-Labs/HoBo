@@ -10,11 +10,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "version.json"
-      - "deploy/release-images/**"
+      - "deploy/release/images/**"
       - "packages/providers/cloud/oci-registry/**"
-      - "release/**"
-      - "release/mise.toml"
-      - "release/mise.lock"
+      - "deploy/release/**"
+      - "deploy/release/mise.toml"
+      - "deploy/release/mise.lock"
       - "scripts/lib/nbgv-toolchain.mts"
       - "scripts/test/nbgv-toolchain.test.ts"
       - "mise.toml"
@@ -112,11 +112,11 @@ on:
     branches: [main]
     types: [checks_requested]
     paths:
-      - "deploy/release-images/**"
+      - "deploy/release/images/**"
       - "packages/providers/cloud/oci-registry/**"
-      - "release/**"
-      - "release/mise.toml"
-      - "release/mise.lock"
+      - "deploy/release/**"
+      - "deploy/release/mise.toml"
+      - "deploy/release/mise.lock"
       - "scripts/lib/nbgv-toolchain.mts"
       - "scripts/test/nbgv-toolchain.test.ts"
       - "mise.toml"
@@ -246,8 +246,8 @@ env:
     packages
     apps
     tools
-    release
     deploy
+    deploy/release
     site
     external
     media
@@ -270,7 +270,7 @@ env:
     apps
     tools
     docs
-    release
+    deploy
     external
     examples
     media

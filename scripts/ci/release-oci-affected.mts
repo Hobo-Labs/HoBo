@@ -45,7 +45,7 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 	[
 		"hobo-sdk",
 		[
-			"release/npm-scope-map.json",
+			"deploy/release/npm-scope-map.json",
 			"scripts/ci/npm-publish-scope.mts",
 			"scripts/ci/rewrite-sdk-specifiers.mts",
 			"scripts/ci/sdk-package-list.mts",
@@ -481,7 +481,7 @@ const RELEASE_INPUT_PATHSPECS = [
 	"media/",
 	"examples/",
 	"external/",
-	"release/",
+	"deploy/release/",
 	"deploy/",
 	"scripts/",
 	"mise.toml",
