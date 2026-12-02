@@ -17,7 +17,7 @@
 		},
 		{
 			"from": "packages/iac/alchemy/test/core-isolation.test.ts",
-			"needs": ["@hobo/core#build", "@hobo/dispatcher#build"],
+			"needs": ["@hobo/bindles#build", "@hobo/cloud#build", "@hobo/core#build", "@hobo/dispatcher#build", "@hobo/policy#build", "@hobo/pricing#build", "@hobo/provider-manifest#build", "@hobo/runtime#build", "@hobo/wit#build"],
 			"why": "scans dispatcher package sources on disk for the narrow @alchemy.run/domain allowance and negative isolation cases; core metadata paths use computed reaches under packages/foundation/core"
 		},
 		{
