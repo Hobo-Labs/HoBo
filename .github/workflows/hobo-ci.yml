@@ -2286,7 +2286,7 @@ jobs:
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: read
@@ -2297,11 +2297,7 @@ jobs:
           clean: false
           fetch-depth: 2
       - uses: $/.github/actions/ci-runner-preflight
-      - run: >-
-          node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
-          --filter .
-          --filter "./packages/surfaces/cli..."
-          --filter "ts-autocode-*..."
+      - run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
       - name: Cold hobo dev gate (network disabled)
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
