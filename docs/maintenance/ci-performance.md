@@ -26,6 +26,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   outputs `box_runner`, `runnerRouting.labels.box`), set once the deployed box daemon is seen to serve
   `hobo-box`; otherwise it asks for `hobo` as before. No repository variable decides it (ADR-0181). The runner-image and cold-loop jobs do not need the label: they materialize the
   content-keyed worker image from the host cache or GHCR wherever they run.
+- **Artifact trust is an attested job.** `artifact-trust` (signed hello-bindle install and the
+  stripped-signature refusal, run by `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
+  may stand in for it on a pull request, like the other covered jobs.
 - **The release contract reuses the worker image.** `release-hobo.yml` job
   `release-contract` resolves `hobo-ci-worker` through
   `scripts/ci/ensure-ci-worker-image.mts`, like the tag build and publish jobs: the

@@ -310,7 +310,12 @@ describe("skipping a covered job in the workflows", () => {
 	});
 
 	it("runs required independent jobs on route failure", () => {
-		for (const id of ["pr-offpath", "ci-guard", "secret-scan"]) {
+		for (const id of [
+			"pr-offpath",
+			"artifact-trust",
+			"ci-guard",
+			"secret-scan",
+		]) {
 			const condition = plan.find((job) => job.id === id)?.if ?? "";
 			assert.ok(
 				condition.includes(
@@ -394,7 +399,13 @@ describe("expressions in the description", () => {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), true, id);
 		}
-		for (const id of ["pr_affected", "pr-offpath", "ci-guard", "secret-scan"]) {
+		for (const id of [
+			"pr_affected",
+			"pr-offpath",
+			"artifact-trust",
+			"ci-guard",
+			"secret-scan",
+		]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), false, id);
 		}

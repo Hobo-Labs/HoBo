@@ -227,7 +227,7 @@ describe("verifying an attestation", () => {
 		// The statement says both events, but a job's own result decides.
 		const claimed = signStatement(
 			{
-				...statement(signer.entry.id, { jobs: ["ci-guard", "pr-offpath"] }),
+				...statement(signer.entry.id, { jobs: ["ci-guard", "artifact-trust"] }),
 				results: [
 					{
 						id: "ci-guard",
@@ -238,7 +238,7 @@ describe("verifying an attestation", () => {
 						logDigest: `sha256:${"f".repeat(64)}`,
 					},
 					{
-						id: "pr-offpath",
+						id: "artifact-trust",
 						status: "passed" as const,
 						events: ["pull_request"],
 						commands: 1,
@@ -251,7 +251,7 @@ describe("verifying an attestation", () => {
 		);
 		assert.deepEqual(verify(claimed, [signer.entry]), {
 			attested: true,
-			jobs: ["pr-offpath"],
+			jobs: ["artifact-trust"],
 			attestor: signer.entry.id,
 		});
 	});
