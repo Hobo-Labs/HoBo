@@ -962,9 +962,7 @@
 				"RELEASE_PAGES_MATERIALIZE_PATHS": "examples/browser-runtime/wit\n",
 				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\nsite\npackages\ndocs\nrelease\nexternal\nexamples\nsrc\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n"
 			},
-			"env": {
-				"RUNNER_ENVIRONMENT": "${{ runner.environment }}"
-			},
+			"env": {},
 			"outputs": {},
 			"steps": [
 				{
@@ -1063,6 +1061,7 @@
 					"if": "steps.affected.outputs.image_ids != ''",
 					"run": "set -uo pipefail\nbuild() { node --no-warnings scripts/ci/build-release-oci-image.mts \"$@\"; }\nbuild_one() {\n  local id=\"$1\"\n  echo \"::group::${id}\"\n  local ok=1\n  if [ \"$id\" = \"hobo-cli\" ] || [ \"$id\" = \"hobo-mcp\" ]; then\n    # Prerequisite base image: allow staging it even when only the\n    # dependent image is affected (stage guard checks this list).\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk\" \\\n      build hobo-sdk --keep-candidate || ok=0\n  fi\n  if [ \"$id\" = \"hobo-mcp\" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli\" \\\n      build hobo-cli --keep-candidate || ok=0\n  fi\n  if [ \"$ok\" = 1 ]; then build \"$id\" --keep-candidate || ok=0; fi\n  if [ \"$ok\" = 1 ]; then\n    HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=\"$id\" \\\n      pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts || ok=0\n  fi\n  if [ \"$id\" != \"hobo-cli\" ] || [[ \" $IMAGE_IDS \" != *\" hobo-mcp \"* ]]; then\n    build \"$id\" --cleanup-only\n  fi\n  echo \"::endgroup::\"\n  if [ \"$ok\" = 0 ]; then\n    echo \"::error::release image ${id} failed\"\n    return 1\n  fi\n}\nfailed=()\nfor id in $IMAGE_IDS; do\n  if [ \"$id\" = \"hobo-mcp\" ] || [ \"$id\" = \"hobo-cli\" ]; then continue; fi\n  if ! build_one \"$id\"; then failed+=(\"$id\"); fi\ndone\nif [[ \" $IMAGE_IDS \" == *\" hobo-cli \"* ]]; then\n  if ! build_one hobo-cli; then failed+=(\"hobo-cli\"); fi\nfi\nif [[ \" $IMAGE_IDS \" == *\" hobo-mcp \"* ]]; then\n  if ! build_one hobo-mcp; then failed+=(\"hobo-mcp\"); fi\nfi\nif [ \"${#failed[@]}\" -gt 0 ]; then\n  echo \"failed images: ${failed[*]}\"\n  exit 1\nfi\n",
 					"env": {
+						"RUNNER_ENVIRONMENT": "${{ runner.environment }}",
 						"IMAGE_IDS": "${{ steps.affected.outputs.image_ids }}",
 						"HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS": "${{ steps.affected.outputs.image_ids }}",
 						"HOBO_RELEASE_TURBO_BASE": "HEAD^1",

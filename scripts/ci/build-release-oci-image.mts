@@ -312,7 +312,7 @@ function releaseOciDiskWritePath(preferred: string | undefined): string {
 	return current;
 }
 
-function guardReleaseOciDisk(
+export function guardReleaseOciDisk(
 	writePath?: string,
 	requiredImageRefs: readonly string[] = [],
 ): void {

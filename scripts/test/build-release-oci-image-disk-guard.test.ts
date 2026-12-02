@@ -19,6 +19,19 @@ function commands(docker: string[][]): string[] {
 	return docker.map((args) => args.join(" "));
 }
 
+function sourceBetween(
+	source: string,
+	startMark: string,
+	endMark?: string,
+): string {
+	const start = source.indexOf(startMark);
+	expect(start, startMark).toBeGreaterThan(-1);
+	if (endMark === undefined) return source.slice(start);
+	const end = source.indexOf(endMark);
+	expect(end, endMark).toBeGreaterThan(start);
+	return source.slice(start, end);
+}
+
 function invoke(
 	sample: (path: string) => number,
 	env: Readonly<Record<string, string | undefined>> = {},
@@ -471,19 +484,24 @@ describe("release OCI disk guard", () => {
 		expect(source).not.toMatch(
 			/keepCandidate[\s\S]{0,400}builder", "prune"[\s\S]{0,80}\}\s*\}\s*export function buildReleaseImage/s,
 		);
-		const chainStart = source.indexOf("function cleanupReleaseOciBuildChain");
-		const chainEnd = source.indexOf("export type BuiltReleaseImage");
-		const chain = source.slice(chainStart, chainEnd);
+		const chain = sourceBetween(
+			source,
+			"function cleanupReleaseOciBuildChain",
+			"export type BuiltReleaseImage",
+		);
 		expect((chain.match(/builder", "prune"/g) ?? []).length).toBe(1);
 
-		const build = source.slice(
-			source.indexOf("export function buildReleaseImage"),
-			source.indexOf("export function exportReleaseOciLayout"),
+		const build = sourceBetween(
+			source,
+			"export function buildReleaseImage",
+			"export function exportReleaseOciLayout",
 		);
 		expect(build.indexOf("guardReleaseOciDisk(")).toBeGreaterThan(-1);
+		expect(build.indexOf("ensureReleaseImageCandidate")).toBeGreaterThan(-1);
 		expect(build.indexOf("ensureReleaseImageCandidate")).toBeLessThan(
 			build.indexOf("guardReleaseOciDisk("),
 		);
+		expect(build.indexOf("stageReleaseOciApp(")).toBeGreaterThan(-1);
 		expect(build.indexOf("guardReleaseOciDisk(")).toBeLessThan(
 			build.indexOf("stageReleaseOciApp("),
 		);
@@ -492,10 +510,14 @@ describe("release OCI disk guard", () => {
 		);
 		expect(build).toMatch(/keepCandidate: options\.keepCandidate === true/u);
 
-		const exported = source.slice(
-			source.indexOf("export function exportReleaseOciLayout"),
-			source.indexOf("function main("),
+		const exported = sourceBetween(
+			source,
+			"export function exportReleaseOciLayout",
+			"function main(",
 		);
+		expect(exported.indexOf("mkdirSync(dir")).toBeGreaterThan(-1);
+		expect(exported.indexOf("guardReleaseOciDisk(")).toBeGreaterThan(-1);
+		expect(exported.indexOf('["save"')).toBeGreaterThan(-1);
 		expect(exported.indexOf("mkdirSync(dir")).toBeLessThan(
 			exported.indexOf("guardReleaseOciDisk("),
 		);
@@ -506,13 +528,33 @@ describe("release OCI disk guard", () => {
 			/guardReleaseOciDisk\(\s*dir,\s*\[\s*localTag\s*\]/u,
 		);
 
-		const main = source.slice(source.indexOf("function main("));
-		const cleanupBranch = main.slice(
-			main.indexOf("if (cleanupOnly)"),
-			main.indexOf("buildReleaseImage({"),
-		);
+		const main = sourceBetween(source, "function main(");
+		const cleanupOnly = main.indexOf("if (cleanupOnly)");
+		const buildCall = main.indexOf("buildReleaseImage({");
+		expect(cleanupOnly).toBeGreaterThan(-1);
+		expect(buildCall).toBeGreaterThan(cleanupOnly);
+		const cleanupBranch = main.slice(cleanupOnly, buildCall);
 		expect(cleanupBranch).toContain("cleanupReleaseOciBuildChain");
 		expect(cleanupBranch).not.toContain("guardReleaseOciDisk");
+
+		const service = readFileSync(
+			join(root, "scripts/ci/push-release-service-image.mts"),
+			"utf8",
+		);
+		expect(service).toMatch(
+			/import \{[\s\S]*?guardReleaseOciDisk,[\s\S]*?\} from "\.\/build-release-oci-image\.mts"/u,
+		);
+		const built = sourceBetween(
+			service,
+			"export function buildServiceImage",
+			"async function main(",
+		);
+		expect(built.indexOf("guardReleaseOciDisk(")).toBeGreaterThan(-1);
+		expect(built.indexOf("serviceImageBuildArgs(")).toBeGreaterThan(-1);
+		expect(built.indexOf("guardReleaseOciDisk(")).toBeLessThan(
+			built.indexOf("serviceImageBuildArgs("),
+		);
+		expect(built).toMatch(/guardReleaseOciDisk\(\s*staging\.stagingRoot\s*\)/u);
 
 		const guard = readFileSync(
 			join(root, "scripts/lib/release-oci-disk-guard.mts"),
@@ -532,7 +574,7 @@ describe("release OCI disk guard", () => {
 		expect(guard).not.toMatch(/HOBO_RELEASE_[A-Z0-9_]*HEADROOM/u);
 	});
 
-	it("wires runner.environment into every release job that runs the disk guard", () => {
+	it("wires runner.environment into every release step that runs the disk guard", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",
@@ -551,9 +593,10 @@ describe("release OCI disk guard", () => {
 			const header = workflow.match(
 				new RegExp(`  ${job}:\\n[\\s\\S]*?\\n    steps:\\n`, "u"),
 			);
-			expect(header?.[0] ?? "").toMatch(runnerEnv);
+			expect(header?.[0] ?? "", job).not.toMatch(runnerEnv);
 		}
 		const jobStart = /^  ([A-Za-z0-9_-]+):\s*$/u;
+		const stepStart = /^      - name:/u;
 		const scripts = [
 			"scripts/ci/build-release-oci-image.mts",
 			"scripts/ci/release-oci-handoff.mts",
@@ -562,6 +605,7 @@ describe("release OCI disk guard", () => {
 		];
 		let inJobs = false;
 		let currentJob = "";
+		let step = "";
 		for (const line of workflow.split("\n")) {
 			if (/^jobs:\s*$/u.test(line)) {
 				inJobs = true;
@@ -569,11 +613,18 @@ describe("release OCI disk guard", () => {
 			}
 			if (!inJobs) continue;
 			const header = jobStart.exec(line);
-			if (header) currentJob = header[1] ?? "";
+			if (header) {
+				currentJob = header[1] ?? "";
+				step = "";
+				continue;
+			}
+			if (stepStart.test(line)) step = `${line}\n`;
+			else step += `${line}\n`;
 			if (!scripts.some((script) => line.includes(script))) continue;
 			if (/^\s+-\s+["']/u.test(line)) continue;
 			if (line.includes("--cleanup-only")) continue;
-			expect(jobs).toContain(currentJob);
+			expect(jobs, line.trim()).toContain(currentJob);
+			expect(step, line.trim()).toMatch(runnerEnv);
 		}
 	});
 });

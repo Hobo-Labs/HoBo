@@ -97,9 +97,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   are time-bounded, and a stuck mount or daemon degrades to a warning.
   Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
   again before `docker build` and `docker save`, but only on self-hosted runners
-  (`RUNNER_ENVIRONMENT=self-hosted`). The release jobs that run the guard set
-  `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in job `env`, the same wiring
-  `ci-runner-preflight` uses, because that variable is not a GitHub default.
+  (`RUNNER_ENVIRONMENT=self-hosted`). The steps that run the guard set
+  `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in step `env`, the same wiring
+  `ci-runner-preflight` uses, because that variable is not a GitHub default and
+  `runner` is not available in `jobs.<id>.env`.
   Hosted runners and laptops get a
   warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
   threshold. A shortfall reclaims only dangling images. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
