@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file secret_capture.proto.
  */
 export const file_secret_capture: GenFile = /*@__PURE__*/
-  fileDesc("ChRzZWNyZXRfY2FwdHVyZS5wcm90bxIXaG9iby5tY3Auc2VjcmV0X2NhcHR1cmUimQEKEVNlY3JldENhcHR1cmVTcGVjEgwKBG5hbWUYASABKAkSDgoGdGFyZ2V0GAIgASgJEg0KBWxhYmVsGAMgASgJEg8KB3B1cnBvc2UYBCABKAkSEQoJbWluX2J5dGVzGAUgASgNEhEKCW1heF9ieXRlcxgGIAEoDRIPCgdjaGFyc2V0GAcgASgJEg8KB3BhdHRlcm4YCCABKAkiQgoQU2VjcmV0Q2FwdHVyZUtleRILCgNrdHkYASABKAkSCwoDY3J2GAIgASgJEgkKAXgYAyABKAkSCQoBeRgEIAEoCSKnAgoTU2VjcmV0Q2FwdHVyZVRpY2tldBIRCgl0aWNrZXRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZ0YXJnZXQYAyABKAkSDwoHY2hhbm5lbBgEIAEoCRINCgVzdGF0ZRgFIAEoCRIRCglvcGVuZWRfYXQYBiABKAkSEgoKZXhwaXJlc19hdBgHIAEoCRIPCgNyZWYYCCABKAlCAhgBEgsKA3VybBgJIAEoCRI2CgNrZXkYCiABKAsyKS5ob2JvLm1jcC5zZWNyZXRfY2FwdHVyZS5TZWNyZXRDYXB0dXJlS2V5Eg0KBWxhYmVsGAsgASgJEg8KB3B1cnBvc2UYDCABKAkSDwoHY2hhcnNldBgNIAEoCRIRCgltYXhfYnl0ZXMYDiABKA0igAEKE1NlY3JldENhcHR1cmVTZWFsZWQSEQoJdGlja2V0X2lkGAEgASgJEjYKA2VwaxgCIAEoCzIpLmhvYm8ubWNwLnNlY3JldF9jYXB0dXJlLlNlY3JldENhcHR1cmVLZXkSCgoCaXYYAyABKAkSEgoKY2lwaGVydGV4dBgEIAEoCSJoChRTZWNyZXRDYXB0dXJlUmVjZWlwdBIRCgl0aWNrZXRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZzdG9yZWQYAyABKAgSDwoDcmVmGAQgASgJQgIYARIOCgZzdGF0dXMYBSABKAkiVgoUU2VjcmV0Q2FwdHVyZVJlZnVzYWwSDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhEKCW5leHRfc3RlcBgDIAEoCRIMCgRuYW1lGAQgASgJIrYBChJTZWNyZXRDYXB0dXJlRXZlbnQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDAoEdHlwZRgCIAEoCRILCgNzZXEYAyABKAQSDAoEdGltZRgEIAEoCRIRCgl0aWNrZXRfaWQYBSABKAkSDAoEbmFtZRgGIAEoCRIOCgZ0YXJnZXQYByABKAkSDwoHY2hhbm5lbBgIIAEoCRIPCgNyZWYYCSABKAlCAhgBEgwKBGNvZGUYCiABKAliBnByb3RvMw");
+  fileDesc("ChRzZWNyZXRfY2FwdHVyZS5wcm90bxIXaG9iby5tY3Auc2VjcmV0X2NhcHR1cmUimQEKEVNlY3JldENhcHR1cmVTcGVjEgwKBG5hbWUYASABKAkSDgoGdGFyZ2V0GAIgASgJEg0KBWxhYmVsGAMgASgJEg8KB3B1cnBvc2UYBCABKAkSEQoJbWluX2J5dGVzGAUgASgNEhEKCW1heF9ieXRlcxgGIAEoDRIPCgdjaGFyc2V0GAcgASgJEg8KB3BhdHRlcm4YCCABKAkiQgoQU2VjcmV0Q2FwdHVyZUtleRILCgNrdHkYASABKAkSCwoDY3J2GAIgASgJEgkKAXgYAyABKAkSCQoBeRgEIAEoCSKWAgoTU2VjcmV0Q2FwdHVyZVRpY2tldBIRCgl0aWNrZXRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZ0YXJnZXQYAyABKAkSDwoHY2hhbm5lbBgEIAEoCRINCgVzdGF0ZRgFIAEoCRIRCglvcGVuZWRfYXQYBiABKAkSEgoKZXhwaXJlc19hdBgHIAEoCRILCgN1cmwYCSABKAkSNgoDa2V5GAogASgLMikuaG9iby5tY3Auc2VjcmV0X2NhcHR1cmUuU2VjcmV0Q2FwdHVyZUtleRINCgVsYWJlbBgLIAEoCRIPCgdwdXJwb3NlGAwgASgJEg8KB2NoYXJzZXQYDSABKAkSEQoJbWF4X2J5dGVzGA4gASgNIoABChNTZWNyZXRDYXB0dXJlU2VhbGVkEhEKCXRpY2tldF9pZBgBIAEoCRI2CgNlcGsYAiABKAsyKS5ob2JvLm1jcC5zZWNyZXRfY2FwdHVyZS5TZWNyZXRDYXB0dXJlS2V5EgoKAml2GAMgASgJEhIKCmNpcGhlcnRleHQYBCABKAkiVwoUU2VjcmV0Q2FwdHVyZVJlY2VpcHQSEQoJdGlja2V0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc3RvcmVkGAMgASgIEg4KBnN0YXR1cxgFIAEoCSJWChRTZWNyZXRDYXB0dXJlUmVmdXNhbBIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEQoJbmV4dF9zdGVwGAMgASgJEgwKBG5hbWUYBCABKAkipQEKElNlY3JldENhcHR1cmVFdmVudBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIMCgR0eXBlGAIgASgJEgsKA3NlcRgDIAEoBBIMCgR0aW1lGAQgASgJEhEKCXRpY2tldF9pZBgFIAEoCRIMCgRuYW1lGAYgASgJEg4KBnRhcmdldBgHIAEoCRIPCgdjaGFubmVsGAggASgJEgwKBGNvZGUYCiABKAliBnByb3RvMw");
 
 /**
  * What one capturable secret is, as the composition declares it.
@@ -157,12 +157,6 @@ export type SecretCaptureTicket = Message<"hobo.mcp.secret_capture.SecretCapture
   expiresAt: string;
 
   /**
-   * @generated from field: string ref = 8 [deprecated = true];
-   * @deprecated
-   */
-  ref: string;
-
-  /**
    * The loopback page (fallback channels only). It carries the ticket id; the
    * page's one-time token is in the URL fragment, which no request sends.
    *
@@ -263,12 +257,6 @@ export type SecretCaptureReceipt = Message<"hobo.mcp.secret_capture.SecretCaptur
   stored: boolean;
 
   /**
-   * @generated from field: string ref = 4 [deprecated = true];
-   * @deprecated
-   */
-  ref: string;
-
-  /**
    * "stored" or "authorized".
    *
    * @generated from field: string status = 5;
@@ -360,12 +348,6 @@ export type SecretCaptureEvent = Message<"hobo.mcp.secret_capture.SecretCaptureE
    * @generated from field: string channel = 8;
    */
   channel: string;
-
-  /**
-   * @generated from field: string ref = 9 [deprecated = true];
-   * @deprecated
-   */
-  ref: string;
 
   /**
    * @generated from field: string code = 10;
