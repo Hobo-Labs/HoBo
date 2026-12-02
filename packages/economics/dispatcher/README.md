@@ -139,9 +139,7 @@ The attempt permit and operation authorization are capabilities: protect them
 as credentials, keep them out of logs and receipts, and verify the permit with
 the same authority before admitting and starting a provider effect.
 The adapter must atomically consume each permit once before admission; an
-unknown consume acknowledgement cannot be retried. Before upgrading a host from
-an older route authority, stop and fence older executors: legacy permits are
-marked consumed on migration, but an older executable cannot enforce that rule.
+unknown consume acknowledgement cannot be retried.
 
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
@@ -152,9 +150,7 @@ rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
 files on separate machines are independent ledgers; distributed deployments
 must provide a shared transactional implementation of `IacRouteAuthority`.
-Existing route rows created before operation identities must be individually
-bound by an authenticated claim for their original request; new routes for that
-tenant fail closed until every legacy row is bound. Malformed identity inputs
+Malformed identity inputs
 and inconsistent lineage or active-attempt records fail closed. Transaction
 inputs are copied from own data properties before owner or scope checks, so
 accessors cannot redirect a checked write. Provider and billing
@@ -245,9 +241,7 @@ new request ID only after an operator has reconciled any uncertain prior work.
 The attempt permit is a capability: protect it as a credential and verify it
 with the same authority before admitting and starting a provider effect.
 The adapter must atomically consume each permit once before admission; an
-unknown consume acknowledgement cannot be retried. Before upgrading a host from
-an older route authority, stop and fence older executors: legacy permits are
-marked consumed on migration, but an older executable cannot enforce that rule.
+unknown consume acknowledgement cannot be retried.
 
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
@@ -258,9 +252,7 @@ rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
 files on separate machines are independent ledgers; distributed deployments
 must provide a shared transactional implementation of `IacRouteAuthority`.
-Existing route rows created before operation identities must be individually
-bound by an authenticated claim for their original request; new routes for that
-tenant fail closed until every legacy row is bound. Malformed identity inputs
+Malformed identity inputs
 and inconsistent lineage or active-attempt records fail closed. Transaction
 inputs are copied from own data properties before owner or scope checks, so
 accessors cannot redirect a checked write. Provider and billing
