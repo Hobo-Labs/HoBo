@@ -22,7 +22,6 @@ Each `pass` row is checked statically, without spawning another test runner. The
 | §1.7 | pass | packages/economics/pricing/test/golden-replay.test.ts | replays every pinned scenario to its exact quote and hash |
 | §1.8 | pass | packages/economics/pricing/test/section-13-invariants.test.ts | documents customer billing tax and invoices out of scope |
 | §14.1 | pass | packages/economics/broker/test/pricing-authorization.test.ts | prefers quote incremental over legacy spend estimate |
-| §14.2 | pass | packages/economics/pricing/test/section-13-invariants.test.ts | legacy CI translators remain separate from CreditAccount fields |
 | §14.3 | pass | packages/economics/dispatcher/test/dispatcher-v2.test.ts | ranks exact incremental billed decimals and removes advisory allocation |
 | §14.4 | pass | packages/economics/pricing/test/section-13-invariants.test.ts | external persisted quotes never become executable rating |
 | §14.5 | pass | packages/economics/dispatcher/test/dispatcher-v2.test.ts | fails closed instead of treating rejected pricing as zero |

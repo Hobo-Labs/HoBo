@@ -30,10 +30,8 @@ it through a Junction; the Bindles do not choose a provider or authorize a
 deployment. The repair schedule's declared cadence publishes to the relay's
 repair queue, not a separate endpoint.
 
-The legacy allocation and sandbox quote implementations live behind
-`@hobo/pricing/legacy`. The original `src/accounting.ts` and
-`src/sandbox-pricing.ts` imports remain as thin re-exports, preserving the CI
-public API and existing reservation/settlement behavior.
+Exact decimal allocation lives in `src/decimal-allocation.ts` and sandbox
+quotes in `src/sandbox-pricing.ts`.
 
 A Sandbox offer requires a trusted current rate card for CPU, provisioned
 memory, creation, network, proxy, bootstrap and any host charges. The quote reserves
@@ -178,7 +176,7 @@ cannot reuse the same credits. Missing allowance evidence counts as zero free
 units. An observation is only as reliable as its publisher; this accounting
 alone does not verify vendor entitlements or billed usage. Exact decimal
 allocation helpers (`allocationQuote`, `divideDecimalAtMost`) are implemented in
-`@hobo/pricing/legacy` and re-exported from this package for compatibility.
+`src/decimal-allocation.ts`.
 The package root also exports `allocationQuote`, the isolated-retirement
 transition check (`isIsolatedRetirementTransition`) and the webhook envelope
 parser (`parseWebhookEnvelope`, `isWebhookDeliveryId`), so a store outside this

@@ -238,22 +238,14 @@ product's usage against that agreement.
 - New agreements are denied unless explicitly enabled. Cancellation also
   requires explicit permission; pricing currently refuses it even when permitted.
 
-`@hobo/pricing/legacy` exports the moved CI allocation and sandbox translators.
-Their function bodies are unchanged, and `legacy_ci.proto` mirrors the two
-CI-owned protobuf records with identical type names, fields, and wire numbers.
-The CI package preserves its original imports through thin re-exports.
-
 `ExternalProviderQuote` is an evidence record, not an executable pricing model.
 `external-quote.ts` always rejects attempts to turn one into a rating engine.
 Dispatcher v1 is unchanged; v2 lives in `@hobo/dispatcher` as
-`decideDispatchV2`. Legacy CI sandbox accounting re-exports from
-`@hobo/pricing/legacy`. Broker quote authorization and cloud commercial catalog
+`decideDispatchV2`. Broker quote authorization and cloud commercial catalog
 hashes integrate without changing dispatcher v1 replay.
 
 ## Phases 2–5 surface
 
-- **`@hobo/pricing/legacy`**: moved CI decimal accounting (`allocationQuote`,
-  `divideDecimalAtMost`); `@hobo/ci` re-exports preserve import paths.
 - **`decideDispatchV2`**: ranks registered providers by minimum incremental
   billed amount from `quoteScenario`; v1 `decideDispatch` is byte-identical on
   the pinned replay fixture.
