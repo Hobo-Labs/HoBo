@@ -18,9 +18,12 @@ export {
 	type TopicFederationLink,
 } from "./messaging-federation.js";
 export type {
+	AcceptTrust,
 	ConnectivityHalf,
 	ConnectivityTierName,
 	DnsRecord,
+	FederatedTrustFailure,
+	FederatedTrustOutcome,
 	JunctionConnectivityPlan,
 	JunctionDefinition,
 	JunctionDnsPlan,
