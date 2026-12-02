@@ -781,7 +781,8 @@ New operations return unknown when either bound is reached.
 implements that record using SQLite statements and a host-supplied asynchronous
 SQL executor. Queue keys are limited to 128 ASCII letters, digits, dots, colons,
 underscores and hyphens; state is limited to 256 KiB. Each store admits at most
-32 outstanding calls and waits at most 10 seconds per call. Timed-out calls
+32 outstanding calls and waits at most 10 seconds per call. The executor may
+return SQLite blobs as byte arrays or `Uint8Array` values. Timed-out calls
 retain capacity until the executor settles. A failed or ambiguous write returns
 `unknown`, including a revision conflict; callers must reconcile it by reading
 the durable record. The host must provide durable SQLite storage, exclusive

@@ -141,6 +141,43 @@ test("invalid database responses are reported as unavailable or unknown", async 
 	});
 });
 
+test("SQLite byte-array results are copied and malformed arrays are unavailable", async () => {
+	let state: (number | string)[] = [0, 255, 7];
+	const database = {
+		async execute(query: string): Promise<readonly Record<string, unknown>[]> {
+			return query.startsWith("CREATE") ? [] : [{ revision: 1, state }];
+		},
+	};
+	const store = createSqliteAtomicQueueStore({ database, queueKey: "queue" });
+	const result = await store.load();
+	assert.deepEqual(result, {
+		status: "available",
+		revision: 1,
+		bytes: new Uint8Array([0, 255, 7]),
+	});
+	const sparse: number[] = [];
+	sparse.length = 1;
+	for (const invalid of [
+		[-1],
+		[256],
+		[1.5],
+		["1"],
+		sparse,
+		Array.from({ length: 256 * 1024 + 1 }, () => 0),
+	]) {
+		state = invalid;
+		assert.deepEqual(await store.load(), { status: "unavailable" });
+	}
+	const accessor = [0];
+	Object.defineProperty(accessor, "0", {
+		get() {
+			throw new Error("unexpected getter");
+		},
+	});
+	state = accessor;
+	assert.deepEqual(await store.load(), { status: "unavailable" });
+});
+
 test("competing writers cannot both commit the same revision", async () => {
 	const sqlite = new DatabaseSync(":memory:");
 	const database = {

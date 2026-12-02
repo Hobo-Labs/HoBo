@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters */
 import { types } from "node:util";
 import type { AtomicQueueStore } from "./atomic-durable-queue.js";
 
@@ -14,6 +14,37 @@ const MAX_IN_FLIGHT = 32;
 const DEADLINE_MS = 10_000;
 const schema =
 	"CREATE TABLE IF NOT EXISTS hobo_atomic_queue_state (queue_key TEXT PRIMARY KEY, revision INTEGER NOT NULL, state BLOB NOT NULL)";
+
+function copyStoredState(value: unknown): Uint8Array | undefined {
+	if (types.isUint8Array(value)) {
+		if (
+			types.isSharedArrayBuffer(value.buffer) ||
+			value.byteLength > MAX_STATE_BYTES
+		)
+			return undefined;
+		return new Uint8Array(value);
+	}
+	if (
+		!Array.isArray(value) ||
+		types.isProxy(value) ||
+		value.length > MAX_STATE_BYTES
+	)
+		return undefined;
+	const bytes = new Uint8Array(value.length);
+	for (let index = 0; index < value.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(value, String(index));
+		if (
+			!field ||
+			!Object.hasOwn(field, "value") ||
+			!Number.isInteger(field.value) ||
+			field.value < 0 ||
+			field.value > 255
+		)
+			return undefined;
+		bytes[index] = field.value;
+	}
+	return bytes;
+}
 
 export function createSqliteAtomicQueueStore(options: {
 	readonly database: SqliteQueueDatabase;
@@ -64,19 +95,18 @@ export function createSqliteAtomicQueueStore(options: {
 					return { status: "unavailable" as const };
 				if (result.length === 0) return { status: "missing" as const };
 				const row = result[0];
+				const state = row && copyStoredState(row.state);
 				if (
 					!row ||
 					!Number.isSafeInteger(row.revision) ||
 					Number(row.revision) < 1 ||
-					!types.isUint8Array(row.state) ||
-					types.isSharedArrayBuffer(row.state.buffer) ||
-					row.state.byteLength > MAX_STATE_BYTES
+					state === undefined
 				)
 					return { status: "unavailable" as const };
 				return {
 					status: "available" as const,
 					revision: Number(row.revision),
-					bytes: new Uint8Array(row.state),
+					bytes: state,
 				};
 			} catch {
 				return { status: "unavailable" as const };
