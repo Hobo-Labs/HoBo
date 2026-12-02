@@ -234,6 +234,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   its six-minute default and the freight realization suite retains its two-minute default; smaller
   or invalid values cannot reduce those limits. For example, `HOBO_TEST_TIMEOUT=900000` allows
   either check up to fifteen minutes without changing its assertions.
+- **Type-check tests.** A test that spawns `tsc --noEmit` declares `{ timeout: 60_000 }`.
+  The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
+  10 s default, which failed a merge-queue run on 2026-12-01.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four

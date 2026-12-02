@@ -212,7 +212,7 @@ test("case-folded tier collisions fail before ambiguous compiled definitions rea
   );
 });
 
-test("typed declarations publish the compiler boundary and compile for consumers", async () => {
+test("typed declarations publish the compiler boundary and compile for consumers", { timeout: 60_000 }, async () => {
   const declarations = await readFile(declarationsUrl, "utf8");
 
   assert.match(declarations, /export type CampMapping/);
