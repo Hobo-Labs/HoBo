@@ -47,6 +47,10 @@ The bounded `BindleMessagingMapping` model covers one application, one topic,
 one queue, grant matching, registry and graph checks, and single-resource
 accounting. It assumes that the host's attestations are truthful; it does not
 prove the mapper implementation or the provider's behavior.
+The local Rivet engine integration test previews the Alchemy-selected pool,
+starts the selected application source, and exercises topic publication and
+queue enqueue from both web and UI handlers. It checks repeated calls and rejects
+another tenant; the Alchemy provider itself is simulated in that test.
 
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
