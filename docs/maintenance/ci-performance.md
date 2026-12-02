@@ -104,7 +104,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   Hosted runners and laptops get a
   warning and skip, so a GitHub-hosted `release-contract` job is not failed by the 40G-fleet
   threshold. A shortfall reclaims dangling images. If the Docker data root is still
-  short, the guard lists images with `docker image ls --no-trunc --format '{{json .}}'` and
+  short, the guard lists images with `docker image ls --no-trunc --format '{{.Repository}} {{.Tag}} {{.ID}}'` and
   removes stale `hobo-ci-deps` and `hobo-ci-worker` tags. It skips that stage when only the
   workspace filesystem is short and the Docker data root has headroom. An unavailable Docker
   data root sample that was not already short skips the stage and is logged as unavailable. A failed or empty list, or an
