@@ -19,12 +19,19 @@ import {
 import {
 	COMPARE_FILE_LIMIT,
 	decidePagesDeploy,
+	formatGithubApiFailure,
 	githubPagesSource,
+	githubResponseMeta,
+	isGithubRateLimited403,
 	type PagesApiRequest,
 	type PagesComparison,
 	type PagesSource,
+	parseCommitMessageForBranch,
 	parseDeployedSha,
 	requirePagesDeployedHead,
+	retryDelayMsForGithub,
+	sanitizeGithubErrorSnippet,
+	shouldRetryGithubResponse,
 } from "../lib/release-pages-stale.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -217,8 +224,146 @@ describe("decidePagesDeploy", () => {
 	});
 });
 
+describe("github api failures", () => {
+	const secret = `ghp_${"a".repeat(36)}`;
+	const pat = `github_pat_${"b".repeat(22)}_${"c".repeat(59)}`;
+	const serverToken = `ghs_${"d".repeat(36)}`;
+
+	it("redacts tokens, collapses whitespace, and keeps a short snippet", () => {
+		const snippet = sanitizeGithubErrorSnippet(
+			`  API\nrate   Bearer ${secret} ${pat} ${serverToken}\tkept  `,
+		);
+		expect(snippet).toBe("API rate [redacted] [redacted] [redacted] kept");
+		expect(snippet).not.toContain(secret);
+		expect(snippet).not.toContain("github_pat_");
+		expect(snippet).not.toContain(serverToken);
+		expect(sanitizeGithubErrorSnippet("x".repeat(240))).toHaveLength(200);
+	});
+
+	it("names the status, the rate-limit meta, and a sanitized body", () => {
+		const headers = {
+			"retry-after": "1",
+			"x-ratelimit-remaining": "0",
+			"x-ratelimit-limit": "5000",
+			"x-ratelimit-reset": "1767225600",
+			"x-ratelimit-resource": "core",
+			"x-ratelimit-used": "5000",
+			"x-github-request-id": "ABCD:1234",
+			authorization: `Bearer ${secret}`,
+		};
+		expect(githubResponseMeta(headers)).toBe(
+			"retry-after=1 x-ratelimit-remaining=0 x-ratelimit-limit=5000 x-ratelimit-reset=1767225600 x-ratelimit-resource=core x-ratelimit-used=5000 x-github-request-id=ABCD:1234",
+		);
+		const failure = formatGithubApiFailure({
+			path: "/repos/Hobo-Labs/HoBo/branches/gh-pages",
+			status: 403,
+			text: JSON.stringify({
+				message: `API rate limit exceeded Bearer ${secret}`,
+			}),
+			headers,
+		});
+		expect(failure).toContain(
+			"GET /repos/Hobo-Labs/HoBo/branches/gh-pages: HTTP 403",
+		);
+		expect(failure).toContain("x-github-request-id=ABCD:1234");
+		expect(failure).toContain("API rate limit exceeded");
+		expect(failure).not.toContain(secret);
+		expect(failure).not.toContain("authorization=");
+	});
+
+	it("retries rate limits, server errors, and an ambiguous 403", () => {
+		expect(
+			shouldRetryGithubResponse({ status: 429, headers: {}, text: "" }),
+		).toBe(true);
+		expect(
+			shouldRetryGithubResponse({ status: 503, headers: {}, text: "" }),
+		).toBe(true);
+		expect(
+			shouldRetryGithubResponse({ status: 401, headers: {}, text: "" }),
+		).toBe(false);
+		expect(
+			shouldRetryGithubResponse({ status: 422, headers: {}, text: "" }),
+		).toBe(false);
+		expect(
+			isGithubRateLimited403({
+				status: 403,
+				headers: { "x-ratelimit-remaining": "0" },
+				text: "",
+			}),
+		).toBe(true);
+		expect(
+			isGithubRateLimited403({
+				status: 403,
+				headers: { "retry-after": "1" },
+				text: "",
+			}),
+		).toBe(true);
+		expect(
+			isGithubRateLimited403({
+				status: 429,
+				headers: { "x-ratelimit-remaining": "0" },
+				text: "rate limit",
+			}),
+		).toBe(false);
+		expect(
+			shouldRetryGithubResponse({
+				status: 403,
+				headers: {},
+				text: "temporarily unavailable",
+			}),
+		).toBe(true);
+		expect(
+			shouldRetryGithubResponse({
+				status: 403,
+				headers: { "x-accepted-github-permissions": "contents=read" },
+				text: "Resource not accessible by integration",
+			}),
+		).toBe(false);
+		expect(
+			shouldRetryGithubResponse({
+				status: 403,
+				headers: {
+					"x-accepted-github-permissions": "contents=read",
+					"x-ratelimit-remaining": "0",
+				},
+				text: "API rate limit exceeded",
+			}),
+		).toBe(true);
+	});
+
+	it("waits an integer Retry-After, otherwise backs off from the base", () => {
+		expect(
+			retryDelayMsForGithub({ attempt: 1, headers: { "retry-after": "1" } }),
+		).toBe(1_000);
+		expect(
+			retryDelayMsForGithub({ attempt: 1, headers: { "retry-after": "120" } }),
+		).toBe(120_000);
+		expect(retryDelayMsForGithub({ attempt: 1, headers: {} })).toBe(500);
+		expect(retryDelayMsForGithub({ attempt: 3, headers: {} })).toBe(2_000);
+		expect(
+			retryDelayMsForGithub({ attempt: 10, headers: {}, baseMs: 500 }),
+		).toBe(30_000);
+		expect(
+			retryDelayMsForGithub({ attempt: 2, headers: { "retry-after": "soon" } }),
+		).toBe(1_000);
+	});
+
+	it("reads the message from a single commits API response", () => {
+		expect(
+			parseCommitMessageForBranch({
+				sha: "fe6abc96",
+				commit: { message: `deploy: ${deployed}` },
+			}),
+		).toBe(`deploy: ${deployed}`);
+	});
+});
+
 describe("githubPagesSource", () => {
-	type Answer = { readonly status: number; readonly body?: object };
+	type Answer = {
+		readonly status: number;
+		readonly body?: object;
+		readonly headers?: Readonly<Record<string, string>>;
+	};
 
 	function api(routes: Readonly<Record<string, readonly Answer[]>>) {
 		const calls: string[] = [];
@@ -231,9 +376,14 @@ describe("githubPagesSource", () => {
 			served.set(path, turn + 1);
 			const answer = answers[Math.min(turn, answers.length - 1)];
 			if (!answer) throw new Error(`unexpected request ${path}`);
+			const headers: Record<string, string> = {};
+			for (const [key, value] of Object.entries(answer.headers ?? {})) {
+				headers[key.toLowerCase()] = value;
+			}
 			return {
 				status: answer.status,
 				text: JSON.stringify(answer.body ?? {}),
+				headers,
 			};
 		};
 		return { calls, request };
@@ -316,7 +466,7 @@ describe("githubPagesSource", () => {
 			},
 		});
 		expect(await pages.deployedMessage()).toBe(`deploy: ${deployed}`);
-		expect(sleeps).toEqual([2000]);
+		expect(sleeps).toEqual([500]);
 
 		const down = api({ [branchPath]: [{ status: 503 }] });
 		const broken = githubPagesSource({
@@ -326,7 +476,186 @@ describe("githubPagesSource", () => {
 			sleep: async () => {},
 		});
 		await expect(broken.deployedMessage()).rejects.toThrow(/HTTP 503/);
-		expect(down.calls).toHaveLength(3);
+		expect(down.calls).toHaveLength(6);
+	});
+
+	it("reads the branch after an ambiguous 403", async () => {
+		const flaky = api({
+			[branchPath]: [
+				{ status: 403, body: { message: "temporarily unavailable" } },
+				{ status: 200, body: branchBody },
+			],
+		});
+		const sleeps: number[] = [];
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: flaky.request,
+			sleep: async (ms) => {
+				sleeps.push(ms);
+			},
+		});
+		expect(await pages.deployedMessage()).toBe(`deploy: ${deployed}`);
+		expect(sleeps).toEqual([500]);
+		expect(flaky.calls).toEqual([
+			`https://api.github.com${branchPath}`,
+			`https://api.github.com${branchPath}`,
+		]);
+	});
+
+	it("waits the Retry-After on a rate-limited 403", async () => {
+		const flaky = api({
+			[branchPath]: [
+				{
+					status: 403,
+					headers: { "retry-after": "1", "x-ratelimit-remaining": "0" },
+					body: { message: "You have exceeded a secondary rate limit" },
+				},
+				{ status: 200, body: branchBody },
+			],
+		});
+		const sleeps: number[] = [];
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: flaky.request,
+			sleep: async (ms) => {
+				sleeps.push(ms);
+			},
+		});
+		expect(await pages.deployedMessage()).toBe(`deploy: ${deployed}`);
+		expect(sleeps).toEqual([1000]);
+	});
+
+	it("reports the rate-limit body and request id after three 403s", async () => {
+		const secret = `ghp_${"d".repeat(36)}`;
+		const limited = api({
+			[branchPath]: [
+				{
+					status: 403,
+					headers: {
+						"x-ratelimit-remaining": "0",
+						"x-ratelimit-limit": "5000",
+						"x-github-request-id": "ABCD:1234",
+					},
+					body: {
+						message: `API rate limit exceeded for user Bearer ${secret}`,
+					},
+				},
+			],
+		});
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: limited.request,
+			attempts: 3,
+			sleep: async () => {},
+		});
+		let message = "";
+		try {
+			await pages.deployedMessage();
+		} catch (error) {
+			message = error instanceof Error ? error.message : String(error);
+		}
+		expect(message).toContain(
+			`GET /repos/${repository}/branches/gh-pages: HTTP 403`,
+		);
+		expect(message).toContain("API rate limit exceeded for user");
+		expect(message).toContain("x-github-request-id=ABCD:1234");
+		expect(message).not.toContain(secret);
+		expect(message).not.toContain("ghp_");
+		expect(
+			limited.calls.filter((url) => url.endsWith("/branches/gh-pages")),
+		).toHaveLength(3);
+	});
+
+	it("reads the commit when the branch endpoint keeps answering 403", async () => {
+		const commitPath = `/repos/${repository}/commits/gh-pages`;
+		const blocked = api({
+			[branchPath]: [
+				{
+					status: 403,
+					body: { message: "temporarily unavailable" },
+				},
+			],
+			[commitPath]: [
+				{
+					status: 200,
+					body: {
+						sha: "fe6abc96",
+						commit: { message: `deploy: ${deployed}` },
+					},
+				},
+			],
+		});
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: blocked.request,
+			sleep: async () => {},
+		});
+		expect(await pages.deployedMessage()).toBe(`deploy: ${deployed}`);
+		expect(
+			blocked.calls.filter((url) => url.endsWith("/branches/gh-pages")),
+		).toHaveLength(6);
+		expect(blocked.calls.at(-1)).toBe(`https://api.github.com${commitPath}`);
+	});
+
+	it("treats a missing branch as unpublished and does not read commits", async () => {
+		const missing = api({ [branchPath]: [{ status: 404 }] });
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: missing.request,
+		});
+		expect(await pages.deployedMessage()).toBeUndefined();
+		expect(missing.calls).toEqual([`https://api.github.com${branchPath}`]);
+	});
+
+	it("does not wait once the job budget is spent", async () => {
+		const flaky = api({
+			[branchPath]: [{ status: 502 }, { status: 200, body: branchBody }],
+		});
+		const sleeps: number[] = [];
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: flaky.request,
+			deadlineMs: performance.now(),
+			sleep: async (ms) => {
+				sleeps.push(ms);
+			},
+		});
+		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 502/);
+		expect(sleeps).toEqual([]);
+		expect(flaky.calls).toHaveLength(1);
+	});
+
+	it("does not retry a permission 403", async () => {
+		const denied = api({
+			[branchPath]: [
+				{
+					status: 403,
+					headers: { "x-accepted-github-permissions": "contents=read" },
+					body: { message: "Resource not accessible by integration" },
+				},
+			],
+		});
+		const sleeps: number[] = [];
+		const pages = githubPagesSource({
+			repository,
+			token: "t",
+			request: denied.request,
+			sleep: async (ms) => {
+				sleeps.push(ms);
+			},
+		});
+		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
+		expect(sleeps).toEqual([]);
+		expect(
+			denied.calls.filter((url) => url.endsWith("/branches/gh-pages")),
+		).toHaveLength(1);
+		expect(denied.calls.some((url) => url.includes("/commits/"))).toBe(true);
 	});
 
 	it("refuses an answer that is not the documented shape", async () => {
