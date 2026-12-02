@@ -18,7 +18,7 @@ const source = {
 test("stage the repository Pricing manifest for PR and tag releases", () => {
 	const repositorySource = JSON.parse(
 		readFileSync(
-			new URL("../../packages/pricing/package.json", import.meta.url),
+			new URL("../../packages/economics/pricing/package.json", import.meta.url),
 			"utf8",
 		),
 	);

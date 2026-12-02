@@ -92,7 +92,10 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"],
       "outputs": []
     },
-    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/broker#build", "@hobo/dispatcher#build", "@hobo/pricing#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/bindles#build",
+				"@hobo/broker#build",
+				"@hobo/cloud#build", "@hobo/dispatcher#build", "@hobo/pricing#build",
+				"@hobo/provider-manifest#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/conformance#test": { "dependsOn": ["build", "@hobo/storage-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/hobo#test": { "dependsOn": ["build", "@hobo/adapter-hono#build", "@hobo/provider-agentv#build", "@hobo/provider-ax#build", "@hobo/provider-browser-wasm#build", "@hobo/provider-config#build", "@hobo/provider-convex#build", "@hobo/provider-flux#build", "@hobo/provider-turso#build", "@hobo/provider-vercel-blob#build", "@hobo/provider-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
@@ -149,8 +152,10 @@
         "src/draft/**",
         "site/package.json",
         "packages/**/package.json",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "apps/**/package.json",
+        "tools/**/package.json",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -173,13 +178,17 @@
         ".claude/**",
         "**/*test.ts",
         "**/*test.mjs",
-        "packages/cli/src/shell/verbs.ts",
+        "packages/surfaces/cli/src/shell/verbs.ts",
         "packages/**/test/**",
+        "apps/**/test/**",
+        "tools/**/test/**",
         "packages/**/tests/**",
+        "apps/**/tests/**",
+        "tools/**/tests/**",
         "src/draft/**/test/**",
         "src/draft/**/tests/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -211,14 +220,15 @@
         "site/package.json",
         "site/src/styles/global.css",
         "packages/**/package.json",
-        "packages/connect-ui/src/client/styles.css",
-        "packages/mcp/src/secret-capture/html.ts",
-        "packages/status-page/src/tokens.ts",
+        "tools/**/package.json",
+        "packages/surfaces/connect-ui/src/client/styles.css",
+        "packages/surfaces/mcp/src/secret-capture/html.ts",
+        "packages/observability/status-page/src/tokens.ts",
         "examples/**/package.json",
         "apps/**/package.json",
-        "packages/ci-gh-actions/templates/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/ci/gh-actions/templates/**",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -242,8 +252,10 @@
         "CLAUDE.md",
         "src/draft/**",
         "packages/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "apps/**",
+        "tools/**",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -472,8 +484,8 @@
         "src/draft/technical-proofs/token-budget-governance-contract/**",
         "src/draft/technical-proofs/version-pinning-drift-guard-contract/**",
         "src/draft/technical-proofs/wrpc-in-process-link-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -561,8 +573,8 @@
         "src/draft/technical-proofs/websocket-preview-wit-contract/**",
         "src/draft/technical-proofs/yard-domain-validation-contract/**",
         "src/draft/technical-proofs/yard-identity-issuer-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -643,8 +655,8 @@
         "src/draft/technical-proofs/trust-tier-policy-contract/**",
         "src/draft/technical-proofs/v1-cutline-contract/**",
         "src/draft/technical-proofs/wasi-interface-pins/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -732,8 +744,8 @@
         "src/draft/technical-proofs/vm-microvm-build-providers-contract/**",
         "src/draft/technical-proofs/workload-attestation-intake-contract/**",
         "src/draft/technical-proofs/wrpc-membrane-failure-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -822,8 +834,8 @@
         "src/draft/technical-proofs/training-engine-port-contract/**",
         "src/draft/technical-proofs/version-compat-resolution-semantics/**",
         "src/draft/technical-proofs/wrpc-deadline-propagation-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -897,8 +909,8 @@
         "src/draft/technical-proofs/v1-outcome-activation-rail-contract/**",
         "src/draft/technical-proofs/wire-version-negotiation-contract/**",
         "src/draft/technical-proofs/yard-receipt-consumption-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -973,8 +985,8 @@
         "src/draft/technical-proofs/tier-two-cross-region-network-contract/**",
         "src/draft/technical-proofs/usage-inferred-permissions-contract/**",
         "src/draft/technical-proofs/wrpc-link-layer-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -1057,8 +1069,8 @@
         "src/draft/technical-proofs/wrpc-lattice-transport-contract/**",
         "src/draft/technical-proofs/x509-svid-mtls-contract/**",
         "src/draft/technical-proofs/xaa-confused-deputy-guard-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -1148,8 +1160,8 @@
         "src/draft/technical-proofs/vscode-extension-contract/**",
         "src/draft/technical-proofs/websocket-streamer-fanout-contract/**",
         "src/draft/technical-proofs/yard-topology-manifest-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },

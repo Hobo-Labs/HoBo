@@ -181,7 +181,7 @@ for (const item of matrix162) {
 		add(
 			"16.2",
 			item,
-			`SQLite and PostgreSQL case "${testCase}" in packages/ci/test/fleet-v2-store-conformance.test.ts, verified at 1fcfc3bdcc0701b69c5f22a91db0053b4f9fbded; this is scoped store evidence`,
+			`SQLite and PostgreSQL case "${testCase}" in packages/ci/core/test/fleet-v2-store-conformance.test.ts, verified at 1fcfc3bdcc0701b69c5f22a91db0053b4f9fbded; this is scoped store evidence`,
 			"pass",
 		);
 }

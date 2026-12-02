@@ -33,7 +33,7 @@ export async function resolveBrowserWitComponentizeToolchain(
 	repoRoot: string,
 ): Promise<BrowserWitComponentizeToolchain> {
 	const runtimeRequire = createRequire(
-		path.join(repoRoot, "packages", "runtimes", "runtime-wasm", "package.json"),
+		path.join(repoRoot, "packages", "runtime", "wasm", "package.json"),
 	);
 	const jcoEntry = runtimeRequire.resolve("@bytecodealliance/jco");
 	const jcoManifestPath = path.join(

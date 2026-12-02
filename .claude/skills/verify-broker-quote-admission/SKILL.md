@@ -11,11 +11,11 @@ description: Verify the general broker's quote-backed admission, current evidenc
 
 ## Covered code
 
-- `packages/broker/src/broker.ts` searches complete plan quotes, freezes and hashes the work and host context, invokes `pricingAuthority`, checks the quote before and after the gate and hold, and signs the receipt when configured. The separate `verify-broker-whole-quote-routing` skill covers bounded search, safe fallback and changes to authority object or method references.
-- `packages/broker/src/pricing-authorization.ts` checks exact quote liability and policy bounds. `packages/broker/src/metering.ts` supplies the default in-memory hold.
-- `packages/broker/src/http.ts`, `types.ts`, and `data-models/broker.{proto,cue}` preserve pricing evidence and placements in the receipt. `packages/broker/src/local-host.ts` attests the built-in local provider's zero service fee only.
-- `packages/broker/test/quote-admission.test.ts` runs 350 generated admissions (seed 614516), signed receipt and tamper checks, zero-value protobuf and HTTP round trips, and adversarial callback, environment, catalog, quote freshness and hold cases. `local-host.test.ts` checks the local quote and an external-provider refusal.
-- `packages/hobo/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
+- `packages/economics/broker/src/broker.ts` searches complete plan quotes, freezes and hashes the work and host context, invokes `pricingAuthority`, checks the quote before and after the gate and hold, and signs the receipt when configured. The separate `verify-broker-whole-quote-routing` skill covers bounded search, safe fallback and changes to authority object or method references.
+- `packages/economics/broker/src/pricing-authorization.ts` checks exact quote liability and policy bounds. `packages/economics/broker/src/metering.ts` supplies the default in-memory hold.
+- `packages/economics/broker/src/http.ts`, `types.ts`, and `data-models/broker.{proto,cue}` preserve pricing evidence and placements in the receipt. `packages/economics/broker/src/local-host.ts` attests the built-in local provider's zero service fee only.
+- `packages/economics/broker/test/quote-admission.test.ts` runs 350 generated admissions (seed 614516), signed receipt and tamper checks, zero-value protobuf and HTTP round trips, and adversarial callback, environment, catalog, quote freshness and hold cases. `local-host.test.ts` checks the local quote and an external-provider refusal.
+- `apps/hobo/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
 
 ## Run
 
@@ -35,7 +35,7 @@ Z3 checks the final guards over arbitrary modeled nonnegative exact-real values:
 
 The default billing plane is process-local and loses holds on restart. A custom plane's confirmation is trusted, and a newly created hold may remain if the plane lacks or fails release. Host attestation must establish source, work binding, current evidence and a conservative bound. Signatures are optional and their verifier requires an independently enrolled key; see `verify-broker-resolution-signature`. HTTP delivery now requires a matching receipt issued by the same broker instance, but it does not authenticate the caller or enforce a signature; see `verify-broker-delivery-claim`. The local-host authority excludes infrastructure and third-party charges. Guest requests fail closed. Yard-first hosting has its own path and is not covered here.
 
-For implementation mutation, copy `packages/broker` to a scratch package with its `node_modules` linked, set `BROKER_ADMISSION_VERIFY_PACKAGE_ROOT` to that package, and remove the final quote recheck or restore the old broker. The real-code test must fail. Restore the source and rerun the skill.
+For implementation mutation, copy `packages/economics/broker` to a scratch package with its `node_modules` linked, set `BROKER_ADMISSION_VERIFY_PACKAGE_ROOT` to that package, and remove the final quote recheck or restore the old broker. The real-code test must fail. Restore the source and rerun the skill.
 
 ## Keep in sync
 

@@ -12,8 +12,9 @@ import {
 	parseWorkspaceEdge,
 	validateBoundaryImports,
 	type WorkspaceEdge,
-} from "../packages/conformance/src/boundaries.ts";
+} from "../packages/testing/conformance/src/boundaries.ts";
 import { importSpecifiersOf } from "./lib/test-import-specifiers.mts";
+import { listPackageDirs } from "./lib/workspace-packages.mts";
 
 const rootArg = process.argv
 	.slice(2)
@@ -23,7 +24,6 @@ const repoRoot =
 	rootArg === undefined || rootArg === ""
 		? join(dirname(fileURLToPath(import.meta.url)), "..")
 		: resolve(rootArg);
-const packagesRoot = join(repoRoot, "packages");
 
 type WorkspaceSkeletonValidatedEvent = {
 	workspace_rev: string;
@@ -42,72 +42,17 @@ function workspaceRev(): string {
 	}
 }
 
-function workspaceGlobs(): string[] {
-	const raw = readFileSync(join(repoRoot, "pnpm-workspace.yaml"), "utf8");
-	const globs: string[] = [];
-	let inPackages = false;
-	for (const line of raw.split("\n")) {
-		if (line.startsWith("packages:")) {
-			inPackages = true;
-			continue;
-		}
-		if (inPackages) {
-			const match = /^\s+-\s+"?([^"\s]+)"?\s*$/u.exec(line);
-			if (match?.[1]) {
-				globs.push(match[1]);
-				continue;
-			}
-			if (/^\S/u.test(line)) break;
-		}
-	}
-	return globs;
-}
+const BOUNDARY_ROOTS: ReadonlySet<string> = new Set([
+	"packages",
+	"apps",
+	"tools",
+]);
 
-function expandGlob(glob: string): string[] {
-	const parts = glob.split("/");
-	let candidates = [repoRoot];
-	for (const part of parts) {
-		const next: string[] = [];
-		for (const base of candidates) {
-			if (part === "*") {
-				let names: string[];
-				try {
-					names = readdirSync(base);
-				} catch {
-					continue;
-				}
-				for (const name of names) {
-					if (name === "node_modules") continue;
-					const full = join(base, name);
-					try {
-						if (statSync(full).isDirectory()) next.push(full);
-					} catch {}
-				}
-				continue;
-			}
-			const full = join(base, part);
-			try {
-				if (statSync(full).isDirectory()) next.push(full);
-			} catch {}
-		}
-		candidates = next;
-	}
-	return candidates;
-}
-
-function listPackageJsonFiles(dir: string): string[] {
-	const entries: string[] = [];
-	const root = relative(repoRoot, dir).replaceAll("\\", "/");
-	for (const glob of workspaceGlobs()) {
-		if (root && !glob.startsWith(`${root}/`) && glob !== root) continue;
-		for (const dir of expandGlob(glob)) {
-			const candidate = join(dir, "package.json");
-			try {
-				if (statSync(candidate).isFile()) entries.push(candidate);
-			} catch {}
-		}
-	}
-	return [...new Set(entries)].sort();
+function listPackageJsonFiles(): string[] {
+	return listPackageDirs(repoRoot)
+		.filter((dir) => BOUNDARY_ROOTS.has(dir.split("/")[0] ?? ""))
+		.map((dir) => join(repoRoot, dir, "package.json"))
+		.sort();
 }
 
 function packagePathFromJson(packageJsonPath: string): string {
@@ -221,7 +166,7 @@ function collectSourceEdges(
 }
 
 function main(): void {
-	const packageJsonFiles = listPackageJsonFiles(packagesRoot);
+	const packageJsonFiles = listPackageJsonFiles();
 	const packageMap = new Map<string, string>();
 
 	for (const packageJsonPath of packageJsonFiles) {

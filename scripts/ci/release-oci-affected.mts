@@ -38,7 +38,7 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci-gh-actions/deploy/ci-runner/",
+	"packages/ci/gh-actions/deploy/ci-runner/",
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([
@@ -65,8 +65,8 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 		[
 			"examples/try-site/",
 			"examples/browser-runtime/",
-			"packages/runtime/",
-			"packages/runtimes/runtime-wasm/",
+			"packages/runtime/core/",
+			"packages/runtime/wasm/",
 		],
 	],
 ]);
@@ -475,6 +475,8 @@ function lsTreeRecords(
 
 const RELEASE_INPUT_PATHSPECS = [
 	"packages/",
+	"apps/",
+	"tools/",
 	"site/",
 	"media/",
 	"examples/",

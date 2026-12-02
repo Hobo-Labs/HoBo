@@ -27,7 +27,10 @@ const site = {
 };
 const connect = {
 	path: "connect.css",
-	css: readFileSync("packages/connect-ui/src/client/styles.css", "utf8"),
+	css: readFileSync(
+		"packages/surfaces/connect-ui/src/client/styles.css",
+		"utf8",
+	),
 };
 
 function fixtureRoot(): string {
@@ -45,10 +48,10 @@ test("repository discovery checks the real site and every registered UI palette"
 	assert.deepEqual(
 		listWebUiProjects().map((project) => project.rel),
 		[
-			"packages/ci-dashboard",
-			"packages/connect-ui",
-			"packages/mcp",
-			"packages/status-page",
+			"packages/ci/dashboard",
+			"packages/observability/status-page",
+			"packages/surfaces/connect-ui",
+			"packages/surfaces/mcp",
 			"site",
 		],
 	);
@@ -276,15 +279,15 @@ test("the relevant check selects source-based visual validation for UI changes",
 		"scripts/check-visual-tokens.mts",
 		"scripts/visual-token-contract.json",
 		"test/visual-tokens.test.ts",
-		"packages/connect-ui/src/client/styles.css",
-		"packages/connect-ui/test/connect-ui-design-lint.test.ts",
-		"packages/mcp/src/secret-capture/html.ts",
-		"packages/mcp/test/secret-capture-design-lint.test.ts",
-		"packages/status-page/src/tokens.ts",
-		"packages/status-page/test/status-page-design-lint.test.ts",
-		"packages/connect-ui/package.json",
-		"packages/mcp/package.json",
-		"packages/runtimes/runtime-local/package.json",
+		"packages/surfaces/connect-ui/src/client/styles.css",
+		"packages/surfaces/connect-ui/test/connect-ui-design-lint.test.ts",
+		"packages/surfaces/mcp/src/secret-capture/html.ts",
+		"packages/surfaces/mcp/test/secret-capture-design-lint.test.ts",
+		"packages/observability/status-page/src/tokens.ts",
+		"packages/observability/status-page/test/status-page-design-lint.test.ts",
+		"packages/surfaces/connect-ui/package.json",
+		"packages/surfaces/mcp/package.json",
+		"packages/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
 		"turbo.json",
@@ -297,7 +300,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 			file,
 		);
 	assert.ok(
-		!checksFor("packages/core/src/index.ts").some(
+		!checksFor("packages/foundation/core/src/index.ts").some(
 			(check) => check.args.join(" ") === "run design:lint",
 		),
 	);

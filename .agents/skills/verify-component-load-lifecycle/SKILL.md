@@ -13,8 +13,8 @@ description: Verify exclusive and identity-bound component loads in the local ho
 
 ## Covered code and checks
 
-- `packages/runtimes/runtime-local/src/component-host.ts` claims IDs during instantiation, checks duplicate loads and returned IDs, and captures leases; `src/errors.ts` defines the named refusals.
-- `packages/runtimes/runtime-local/test/component-load-lifecycle.test.ts` checks duplicate and reentrant loads, teardown and reload, failed instantiation followed by retry, identity mismatch and mutation of the input leases. Seed 614620 generates 60 component and lease identities.
+- `packages/runtime/local/src/component-host.ts` claims IDs during instantiation, checks duplicate loads and returned IDs, and captures leases; `src/errors.ts` defines the named refusals.
+- `packages/runtime/local/test/component-load-lifecycle.test.ts` checks duplicate and reentrant loads, teardown and reload, failed instantiation followed by retry, identity mismatch and mutation of the input leases. Seed 614620 generates 60 component and lease identities.
 
 - The related [host failure skill](../verify-component-host-failure/SKILL.md) checks sink uncertainty, callback reentry and active-call teardown fencing.
 

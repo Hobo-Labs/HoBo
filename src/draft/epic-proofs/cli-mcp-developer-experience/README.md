@@ -84,7 +84,7 @@ Operations-manifest changes are absorbed without changing the bounded CLI/MCP jo
 
 ## Architecture Evidence
 
-> **Promotion (S1-20 / HOBO-610):** production CLI shell + `hobo new` live in [`packages/cli`](../../../../packages/cli/). This epic proof still pins CLI↔MCP parity via `contracts/pacts/cli-command-path.pact.json`.
+> **Promotion (S1-20 / HOBO-610):** production CLI shell + `hobo new` live in [`packages/surfaces/cli`](../../../../packages/surfaces/cli/). This epic proof still pins CLI↔MCP parity via `contracts/pacts/cli-command-path.pact.json`.
 
 ## Cascade reconciliation (83d9b5c92)
 

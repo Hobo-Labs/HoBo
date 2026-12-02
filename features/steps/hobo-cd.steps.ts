@@ -32,7 +32,7 @@ import {
 	runToolsetMatrix,
 	runTrafficShifterConformance,
 	type ScenarioCamp,
-} from "../../packages/conformance/src/index.js";
+} from "../../packages/testing/conformance/src/index.js";
 import {
 	refAirgapHarness,
 	refArtifactVerifierHarness,

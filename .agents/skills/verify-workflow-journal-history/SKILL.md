@@ -13,9 +13,9 @@ description: Verify visible workflow journal structure before resume and replay.
 
 ## Covered code and checks
 
-- `packages/runtime/src/replay/journal-history.ts` validates the visible prefix. `workflow.ts` and `replay/replayer.ts` apply the checks before reuse or callbacks, after capturing the requested stream.
-- `packages/runtime/test/authoring/workflow-journal-history.test.ts` checks each structural guard, fresh-start, resume and replay call sites, terminal reuse and diagnostic reads. Seed 614619 generates 60 histories, removes each interior application event, and checks that visible gaps are refused.
-- `packages/runtime/test/authoring/workflow-journal-authority.test.ts`, `workflow-replay.property.test.ts`, `workflow-sleep-completion.test.ts`, and `workflow-tree-replay.test.ts` retain separate missing-command and completion checks using contiguous altered histories.
+- `packages/runtime/core/src/replay/journal-history.ts` validates the visible prefix. `workflow.ts` and `replay/replayer.ts` apply the checks before reuse or callbacks, after capturing the requested stream.
+- `packages/runtime/core/test/authoring/workflow-journal-history.test.ts` checks each structural guard, fresh-start, resume and replay call sites, terminal reuse and diagnostic reads. Seed 614619 generates 60 histories, removes each interior application event, and checks that visible gaps are refused.
+- `packages/runtime/core/test/authoring/workflow-journal-authority.test.ts`, `workflow-replay.property.test.ts`, `workflow-sleep-completion.test.ts`, and `workflow-tree-replay.test.ts` retain separate missing-command and completion checks using contiguous altered histories.
 - The related [stream identity skill](../verify-replay-stream-identity/SKILL.md) checks captured stream binding; [workflow replay](../verify-workflow-replay/SKILL.md) checks command semantics and terminal outcomes.
 
 From the repository root with dependencies installed, run:

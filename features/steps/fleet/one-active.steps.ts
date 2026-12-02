@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
-import { createOneActiveWorld, Health, type OneActiveWorld } from "../../../packages/fleet-authority/acceptance/index.js";
+import { createOneActiveWorld, Health, type OneActiveWorld } from "../../../packages/fleet/authority/acceptance/index.js";
 
 let oneActive: OneActiveWorld | undefined;
 

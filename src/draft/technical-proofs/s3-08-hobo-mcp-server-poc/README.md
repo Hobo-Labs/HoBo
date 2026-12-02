@@ -25,7 +25,7 @@ runtime. Promotes fixtures from `src/draft/epic-proofs/cli-mcp-developer-experie
 and composes `hobo-mcp-server-contract`, `operations-manifests-contract`, and
 `hobo-cli-shell-contract`.
 
-Production promotion target: `packages/mcp/` once S3-02 (HOBO-628) and S3-04
+Production promotion target: `packages/surfaces/mcp/` once S3-02 (HOBO-628) and S3-04
 (HOBO-630) contracts are on `main` (merged).
 
 ## Verification

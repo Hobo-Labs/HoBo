@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
-package = root / "packages/ci"
+package = root / "packages/ci/core"
 vitest = root / "node_modules/vitest/vitest.mjs"
 config = root / ".agents/skills/verify-ci-budget-routing/models/vitest.config.mts"
 source_name = "src/routing.ts"
@@ -38,8 +38,8 @@ cases = [
 ]
 
 with tempfile.TemporaryDirectory(prefix="hobo-ci-budget-code-mutants-") as directory:
-    scratch = Path(directory) / "packages/ci"
-    scratch.parent.mkdir()
+    scratch = Path(directory) / "packages/ci/core"
+    scratch.parent.mkdir(parents=True)
     shutil.copy2(root / "tsconfig.base.json", Path(directory) / "tsconfig.base.json")
     shutil.copytree(package, scratch, ignore=shutil.ignore_patterns("node_modules", "dist", ".turbo"))
     (scratch / "node_modules").symlink_to((package / "node_modules").resolve(), target_is_directory=True)

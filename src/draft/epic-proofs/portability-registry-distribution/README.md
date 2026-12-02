@@ -100,3 +100,7 @@ Portability-swap, registry-import, and registry-publish changes are absorbed wit
 ## Cascade reconciliation (83d9b5c92)
 
 The `trust-tier-policy-contract` technical proof refresh is absorbed without changing portability or registry evidence.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `signed-artifact-publish-install-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

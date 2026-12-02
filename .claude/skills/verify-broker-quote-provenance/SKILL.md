@@ -11,9 +11,9 @@ description: Verify the trusted quote-attestation and conservative liability bou
 
 ## Covered code
 
-- `packages/broker/src/pricing-authorization.ts` copies and validates quotes, requires `attestQuote`, checks the host's exact liability bound, snapshots billing limits, and requires `trustEstimate: true` for raw estimates.
-- `packages/broker/src/billing-decimal.ts` and `packages/pricing/src/decimal.ts` provide decimal conversion, comparison and conservative numeric output. `packages/broker/src/rejections.ts` catalogs the quote rejection codes.
-- `packages/broker/test/quote-provenance.test.ts` checks a signed request-bound host-attestation example, forged and stale attestations, missing or inadequate bounds, callback exceptions and mutation, and 500 generated quote/liability/cap cases (seed 614515). `pricing-authorization.test.ts` supplies an explicitly trusted test authority and checks the existing quote rules and 300 generated cap cases.
+- `packages/economics/broker/src/pricing-authorization.ts` copies and validates quotes, requires `attestQuote`, checks the host's exact liability bound, snapshots billing limits, and requires `trustEstimate: true` for raw estimates.
+- `packages/economics/broker/src/billing-decimal.ts` and `packages/economics/pricing/src/decimal.ts` provide decimal conversion, comparison and conservative numeric output. `packages/economics/broker/src/rejections.ts` catalogs the quote rejection codes.
+- `packages/economics/broker/test/quote-provenance.test.ts` checks a signed request-bound host-attestation example, forged and stale attestations, missing or inadequate bounds, callback exceptions and mutation, and 500 generated quote/liability/cap cases (seed 614515). `pricing-authorization.test.ts` supplies an explicitly trusted test authority and checks the existing quote rules and 300 generated cap cases.
 
 ## Run
 
@@ -35,7 +35,7 @@ The Z3 obligations hold over arbitrary modeled nonnegative exact-real values and
 
 Callers must migrate to `attestQuote` backed by trusted, correctly scoped evidence and return a conservative USD bound. `trustEstimate: true` is an explicit compatibility mode that trusts the caller's estimate; use a durable authority for holds and final settlement.
 
-For a scratch mutation, copy `packages/broker` to a temporary package directory with linked `node_modules` and the pricing corpus at its expected relative path. Set `QUOTE_PROVENANCE_VERIFY_PACKAGE_ROOT` to that copy and restore the earlier authorization code, or remove the policy snapshot. The real-code checks must fail. Restore the code and rerun the skill.
+For a scratch mutation, copy `packages/economics/broker` to a temporary package directory with linked `node_modules` and the pricing corpus at its expected relative path. Set `QUOTE_PROVENANCE_VERIFY_PACKAGE_ROOT` to that copy and restore the earlier authorization code, or remove the policy snapshot. The real-code checks must fail. Restore the code and rerun the skill.
 
 ## Keep in sync
 

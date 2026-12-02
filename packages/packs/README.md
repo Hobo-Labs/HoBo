@@ -10,22 +10,22 @@ ownership migrates later rather than a provider account being transferred.
 
 | Package | What it is |
 | --- | --- |
-| [`pack-framework`](pack-framework/README.md) | The pure core: manifest parsing, signature verification, configuration parsing, conformance case model, catalog semantics. Holds no state and performs no I/O. |
-| `pack-postgres-oci` | The PostgreSQL capability pack: pinned image digests, the PGDATA volume binding, credential provisioning, `pg_dump`/`pg_restore` operations, and the `binding.postgresql/v1` it produces. |
-| `pack-valkey-oci` | Reserved for the Valkey capability pack. Scaffolding only today — no source, no manifest, and therefore no records or contracts of its own. |
+| [`framework`](framework/README.md) | The pure core: manifest parsing, signature verification, configuration parsing, conformance case model, catalog semantics. Holds no state and performs no I/O. |
+| `postgres-oci` | The PostgreSQL capability pack: pinned image digests, the PGDATA volume binding, credential provisioning, `pg_dump`/`pg_restore` operations, and the `binding.postgresql/v1` it produces. |
+| `valkey-oci` | Reserved for the Valkey capability pack. Scaffolding only today — no source, no manifest, and therefore no records or contracts of its own. |
 
 ## Data models and contracts
 
-`packs/` is a category directory, not a package: each subdirectory owns its own
-`data-models/` and `contracts/` folder, the same way `packages/adapters/*` and
-`packages/providers/*` do.
+`packages/packs/` is a family directory, not a package: each subdirectory owns its
+own `data-models/` and `contracts/` folder, the same way every other
+`packages/<family>/<member>` package does.
 
 | Path | Contents |
 | --- | --- |
-| `pack-framework/data-models/pack_framework.proto` / `.cue` | Manifest, image, probe, volume, config-field, operation, provenance, signature, and conformance records, plus the invariants that keep them honest. |
-| `pack-framework/contracts/pack-framework-oci-registry.pact.json` | Framework ⇄ OCI Distribution registry: manifest pull **by digest**, `Docker-Content-Digest` verification, and the interaction where the returned digest disagrees with the requested one. |
-| `pack-postgres-oci/data-models/pack_postgres_oci.proto` / `.cue` | The PostgreSQL pack's durable shapes: the image pin a deployment ran, the PGDATA volume binding, one argv operation invocation, a dump/restore pair, the emitted binding, and recorded conformance evidence. |
-| `pack-postgres-oci/contracts/pack-postgres-oci-yard-executor.pact.json` | PostgreSQL pack ⇄ the Yard executor that starts the container and runs its operations. |
+| `framework/data-models/pack_framework.proto` / `.cue` | Manifest, image, probe, volume, config-field, operation, provenance, signature, and conformance records, plus the invariants that keep them honest. |
+| `framework/contracts/pack-framework-oci-registry.pact.json` | Framework ⇄ OCI Distribution registry: manifest pull **by digest**, `Docker-Content-Digest` verification, and the interaction where the returned digest disagrees with the requested one. |
+| `postgres-oci/data-models/pack_postgres_oci.proto` / `.cue` | The PostgreSQL pack's durable shapes: the image pin a deployment ran, the PGDATA volume binding, one argv operation invocation, a dump/restore pair, the emitted binding, and recorded conformance evidence. |
+| `postgres-oci/contracts/pack-postgres-oci-yard-executor.pact.json` | PostgreSQL pack ⇄ the Yard executor that starts the container and runs its operations. |
 
 The shared scalars (`#Sha256`, `#IsoDate`, `#AbsolutePath`) are spelled
 identically in each pack's CUE file rather than shared from one, because a CUE

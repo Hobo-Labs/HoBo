@@ -16,7 +16,7 @@ import {
 	ViolationReportSchema,
 	type WorkOffer,
 	WorkOrigin,
-} from "../../../packages/fleet-authority/acceptance/index.js";
+} from "../../../packages/fleet/authority/acceptance/index.js";
 import { fleet, world } from "./state.js";
 
 const STEP_MS = 20_000;

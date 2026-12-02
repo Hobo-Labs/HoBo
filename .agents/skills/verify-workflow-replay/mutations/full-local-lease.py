@@ -37,13 +37,13 @@ def check(case):
     name, before, after, count, expected = case
     with tempfile.TemporaryDirectory(prefix='hobo-workflow-mutant-') as temp:
         scratch = Path(temp) / 'runtime'
-        source = repo / 'packages/runtime'
+        source = repo / 'packages/runtime/core'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)
         (scratch / 'tsconfig.json').unlink()
         runtimes = Path(temp) / 'runtimes'
         runtimes.mkdir()
-        (runtimes / 'runtime-local').symlink_to(repo / 'packages/runtimes/runtime-local', target_is_directory=True)
+        (runtimes / 'runtime-local').symlink_to(repo / 'packages/runtime/local', target_is_directory=True)
         boundary_cases = {'id-validation', 'input-shape', 'input-aliases', 'input-proxies', 'input-hidden', 'input-readonly', 'input-configurable', 'input-extensible', 'input-symbols'}
         target = scratch / ('src/workflow-value.ts' if name in boundary_cases else 'src/workflow.ts')
         original = target.read_text()

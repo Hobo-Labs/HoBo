@@ -5,8 +5,8 @@ describe("narrow staged validation", () => {
   it("selects the changed package without selecting unrelated packages", () => {
     const result = inspectStagedChecks("package");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("--filter=./packages/cli");
-    expect(result.stdout).not.toContain("--filter=./packages/hobo");
+    expect(result.stdout).toContain("--filter=./packages/surfaces/cli");
+    expect(result.stdout).not.toContain("--filter=./apps/hobo");
   });
 
   it("reports an empty index without running checks", () => {

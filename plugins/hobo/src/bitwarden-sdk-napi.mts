@@ -78,11 +78,11 @@ function anchorCandidates(): { anchor: string; trustedRoot: string }[] {
 	if (!isHoBoCheckout(checkoutRoot, pluginRoot)) return candidates;
 	candidates.push(
 		{
-			anchor: path.join(checkoutRoot, "packages/hobo-ci/package.json"),
+			anchor: path.join(checkoutRoot, "packages/ci/project/package.json"),
 			trustedRoot: checkoutRoot,
 		},
 		{
-			anchor: path.join(checkoutRoot, "packages/hobo/package.json"),
+			anchor: path.join(checkoutRoot, "apps/hobo/package.json"),
 			trustedRoot: checkoutRoot,
 		},
 	);

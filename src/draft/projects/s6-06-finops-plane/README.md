@@ -25,7 +25,7 @@ Promotes:
 
 ## Out of scope
 
-- Production `packages/cloud` FinOps implementation (owned by S6-06 production
+- Production `packages/cloud/core` FinOps implementation (owned by S6-06 production
   slice after S6-01 acceptance record merges).
 - Live billing, provider APIs, dashboard UI, or DecisionGraph routing execution.
 

@@ -110,8 +110,8 @@ describe("agent:check when a check cannot start", () => {
 		write(repo, "package.json", "{}\n");
 		git(repo, ["add", "."]);
 		git(repo, ["commit", "--quiet", "--no-verify", "-m", "fixture"]);
-		write(repo, "packages/foo/package.json", '{ "name": "foo" }\n');
-		write(repo, "packages/foo/src/a.ts", "export const a = 1;\n");
+		write(repo, "packages/demo/foo/package.json", '{ "name": "foo" }\n');
+		write(repo, "packages/demo/foo/src/a.ts", "export const a = 1;\n");
 		git(repo, ["add", "."]);
 		const explained = runChecks(repo, "--explain");
 		assert.equal(explained.status, 0, explained.stderr);

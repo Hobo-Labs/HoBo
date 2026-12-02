@@ -12,7 +12,7 @@ cases = [
 ]
 for name, sql, weaker_sql, args, weaker_args in cases:
     with tempfile.TemporaryDirectory(prefix='hobo-delivery-lease-mutant-') as temp:
-        source = repo / 'packages/storage-sqlite'
+        source = repo / 'packages/storage/sqlite'
         scratch = Path(temp) / 'storage-sqlite'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

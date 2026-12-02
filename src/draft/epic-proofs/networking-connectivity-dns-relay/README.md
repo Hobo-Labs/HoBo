@@ -83,3 +83,7 @@ The `SAFETY:` type-assertion notes restored from main in `acme-dns01-cert-issuan
 ## Cascade reconciliation (deleted design-doc references)
 
 `dns-validation-gate-threat-model`, `dns-validation-rebinding-guard-contract` drop references to design documents that were removed from the repository; this rollup's evidence is unchanged.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `domain-event-body-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

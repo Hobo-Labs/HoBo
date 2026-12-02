@@ -12,7 +12,7 @@ Independent draft POC for **S1-12 / HOBO-601**. Promotes the HOBO-60 equivalence
 
 ## Promotion target
 
-Production promotion path: `@hobo/runtime/replay` in `packages/runtime/src/replay/` (S1-12 / HOBO-601, promoted 2026-07-02). This draft POC remains as historical evidence.
+Production promotion path: `@hobo/runtime/replay` in `packages/runtime/core/src/replay/` (S1-12 / HOBO-601, promoted 2026-07-02). This draft POC remains as historical evidence.
 
 ## Verification
 

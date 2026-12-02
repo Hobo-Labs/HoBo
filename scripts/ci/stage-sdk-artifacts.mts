@@ -4,7 +4,6 @@ import {
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
@@ -20,6 +19,7 @@ import {
 } from "../lib/pins-json.ts";
 import { releaseSemverFromEnv } from "../lib/release-version.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
@@ -68,30 +68,13 @@ type WorkspaceManifest = {
 	scripts?: Record<string, string>;
 };
 
-const SDK_PACKAGE_DIRS = {
-	"@hobo/runtime-local": "packages/runtimes/runtime-local",
-	"@hobo/runtime-rivet": "packages/runtimes/runtime-rivet",
-	"@hobo/iac-alchemy": "packages/iac/iac-alchemy",
-	"@hobo/alchemy-rivet": "packages/extension-alchemy-rivet",
-	"@hobo/provider-cedar": "packages/providers/provider-cedar",
-	"@hobo/provider-opa": "packages/providers/provider-opa",
-} satisfies Record<string, string>;
+let workspaceDirsByName: ReadonlyMap<string, string | undefined> | undefined;
 
 export function findPackageDir(name: string): string {
-	const nested = Object.entries(SDK_PACKAGE_DIRS).find(
-		([packageName]) => packageName === name,
-	)?.[1];
-	if (nested) return join(root, nested);
-	for (const rel of readdirSync(join(root, "packages"))) {
-		const pkgPath = join(root, "packages", rel, "package.json");
-		try {
-			const raw: unknown = JSON.parse(readFileSync(pkgPath, "utf8"));
-			// SAFETY: only `name` is read to locate the workspace directory.
-			const manifest = raw as { name?: string };
-			if (manifest.name === name) return join(root, "packages", rel);
-		} catch {}
-	}
-	throw new Error(`package dir not found for ${name}`);
+	workspaceDirsByName ??= packageDirsByName(root);
+	const dir = workspaceDirsByName.get(name);
+	if (dir === undefined) throw new Error(`package dir not found for ${name}`);
+	return join(root, dir);
 }
 
 export function prepareSdkPackageManifest(

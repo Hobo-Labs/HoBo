@@ -796,13 +796,13 @@ export function ensureCiWorkerImage(): string {
 		[
 			String(buildBudgetSec),
 			"bash",
-			"packages/ci-gh-actions/deploy/ci-runner/build.sh",
+			"packages/ci/gh-actions/deploy/ci-runner/build.sh",
 		],
 		{ cwd: root, env: process.env, stdio: "inherit" },
 	);
 	if (build.status !== 0) {
 		throw new Error(
-			`packages/ci-gh-actions/deploy/ci-runner/build.sh failed or timed out (${build.status})`,
+			`packages/ci/gh-actions/deploy/ci-runner/build.sh failed or timed out (${build.status})`,
 		);
 	}
 	if (

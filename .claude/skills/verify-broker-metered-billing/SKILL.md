@@ -11,10 +11,10 @@ description: Verify metered broker preflight, exact budget arithmetic, finalized
 
 ## Covered code
 
-- `packages/broker/src/metering.ts` folds serialized decimal costs, keeps in-memory holds, checks the observed meter-fact prefix, and processes finalization.
-- `packages/broker/src/billing-decimal.ts`, `pricing-authorization.ts` and `planes.ts` validate bounded policies and share decimal conversion and rounding. `createBillingPlane` uses the same single-writer hold logic with an empty meter stream.
-- `packages/broker/src/broker.ts` refuses an explicit replay and releases a newly created hold only when placement fails before receipt issuance. Custom planes must report `reservationCreated: true` for that release; a missing flag leaves the hold intact. Quote-backed admission also refuses to issue a receipt without that confirmation; the composition tests here explicitly exercise legacy estimate mode. The broker now also serializes request identities within one process; see `verify-broker-delivery-claim`.
-- `packages/broker/test/metered-budget-integrity.test.ts` checks boundaries, invalid policies, evidence, finalization, and 1,000 generated integer-cent reference histories (seed 614502). `packages/broker/test/integrity.test.ts` exercises broker composition, including a successful resolution followed by a failed replay. `packages/broker/test/default-billing-holds.test.ts` exercises the default plane and broker path, including 1,000 generated integer-cent request histories (seed 614505).
+- `packages/economics/broker/src/metering.ts` folds serialized decimal costs, keeps in-memory holds, checks the observed meter-fact prefix, and processes finalization.
+- `packages/economics/broker/src/billing-decimal.ts`, `pricing-authorization.ts` and `planes.ts` validate bounded policies and share decimal conversion and rounding. `createBillingPlane` uses the same single-writer hold logic with an empty meter stream.
+- `packages/economics/broker/src/broker.ts` refuses an explicit replay and releases a newly created hold only when placement fails before receipt issuance. Custom planes must report `reservationCreated: true` for that release; a missing flag leaves the hold intact. Quote-backed admission also refuses to issue a receipt without that confirmation; the composition tests here explicitly exercise legacy estimate mode. The broker now also serializes request identities within one process; see `verify-broker-delivery-claim`.
+- `packages/economics/broker/test/metered-budget-integrity.test.ts` checks boundaries, invalid policies, evidence, finalization, and 1,000 generated integer-cent reference histories (seed 614502). `packages/economics/broker/test/integrity.test.ts` exercises broker composition, including a successful resolution followed by a failed replay. `packages/economics/broker/test/default-billing-holds.test.ts` exercises the default plane and broker path, including 1,000 generated integer-cent request histories (seed 614505).
 
 ## Run
 
@@ -36,7 +36,7 @@ Z3 proves the admission, confirmed-unused release and bounded-final-usage steps 
 
 This plane trusts its caller's estimates, release confirmation and meter reader. It cannot authenticate facts, detect missing history before its first observation, prove provider costs, or reconstruct holds after restart. It is single-writer only; separate processes or instances do not share admission. External charges, overruns and policy changes can exceed a previously safe cap. The default billing plane keeps holds only in its own memory and has no meter feed to finalize them. Custom planes that do not report replay ownership are outside the replay guarantee. Use the durable hosting budget authority for funded shared hosting; its adapters and provider effects have their own stated limits.
 
-For a scratch real-code mutation, copy `packages/broker` to a temporary package directory, link its `node_modules`, and set `BROKER_METER_VERIFY_PACKAGE_ROOT` to that copy. For example, remove outstanding holds from the budget sum or release a prior replay's hold; this skill must then fail its actual-code tests. `BROKER_METER_VERIFY_PRICING_ROOT` can point at a pricing source copy. Restore the code and rerun the skill.
+For a scratch real-code mutation, copy `packages/economics/broker` to a temporary package directory, link its `node_modules`, and set `BROKER_METER_VERIFY_PACKAGE_ROOT` to that copy. For example, remove outstanding holds from the budget sum or release a prior replay's hold; this skill must then fail its actual-code tests. `BROKER_METER_VERIFY_PRICING_ROOT` can point at a pricing source copy. Restore the code and rerun the skill.
 
 ## Keep in sync
 

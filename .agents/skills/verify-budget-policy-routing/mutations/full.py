@@ -19,7 +19,7 @@ cases = [
 def check(case):
     name, filename, before, after = case
     with tempfile.TemporaryDirectory(prefix='hobo-budget-review-mutant-') as temp:
-        source = repo / 'packages/dispatcher'
+        source = repo / 'packages/economics/dispatcher'
         scratch = Path(temp) / 'dispatcher'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

@@ -22,7 +22,7 @@ def check(case):
     name, relative, before, after, kind = case
     with tempfile.TemporaryDirectory(prefix='hobo-training-config-mutant-') as temp:
         scratch = Path(temp) / 'training'
-        source = repo / 'packages/training'
+        source = repo / 'packages/training/core'
         shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
         (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)
         (scratch / 'tsconfig.json').unlink()

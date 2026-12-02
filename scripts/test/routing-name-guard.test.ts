@@ -38,7 +38,7 @@ export const ROUTING_NAME_PREFIXES: readonly string[] = Object.freeze([
 const SCOPES = [
 	"scripts",
 	".github",
-	"packages/ci-gh-actions/templates",
+	"packages/ci/gh-actions/templates",
 	...readdirSync(join(ROOT, "packages"))
 		.filter(
 			(name) =>
@@ -133,10 +133,10 @@ describe("no routing name is read from the environment or a variable (ADR-0181, 
 		assert.ok(files.length > 500, `only ${files.length} files scanned`);
 		for (const expected of [
 			"scripts/ci/route-runner.mts",
-			"packages/ci-gh-actions/scripts/isolated-worker-daemon-main.mts",
+			"packages/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 			".github/workflows/hobo-ci.yml",
 			".github/actions/route-runner/action.yml",
-			"packages/ci-gh-actions/templates/hobo-ci-smoke.yml",
+			"packages/ci/gh-actions/templates/hobo-ci-smoke.yml",
 		])
 			assert.ok(files.includes(expected), expected);
 	});
@@ -197,7 +197,7 @@ describe("no routing name is read from the environment or a variable (ADR-0181, 
 
 	it("guards every name on the README's routing list, and only names the README gives", () => {
 		const readme = readFileSync(
-			join(ROOT, "packages/ci-gh-actions/README.md"),
+			join(ROOT, "packages/ci/gh-actions/README.md"),
 			"utf8",
 		);
 		const start = readme.indexOf("### Routing list");

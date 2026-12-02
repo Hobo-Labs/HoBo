@@ -13,9 +13,9 @@ description: Verify fleet capacity revisions, stale admissions, and counter exha
 
 ## Covered code
 
-- `packages/ci/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `capacity-sequence.ts`, and `parse.ts`.
-- `packages/ci/test/fleet-capacity.property.test.ts` and `fleet-v2-store-conformance.test.ts`.
-- `packages/ci/data-models/fleet_v2.proto` (`CapacityGroup` and capacity units).
+- `packages/ci/core/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `capacity-sequence.ts`, and `parse.ts`.
+- `packages/ci/core/test/fleet-capacity.property.test.ts` and `fleet-v2-store-conformance.test.ts`.
+- `packages/ci/core/data-models/fleet_v2.proto` (`CapacityGroup` and capacity units).
 
 ## Run
 

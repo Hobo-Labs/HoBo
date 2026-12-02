@@ -4,13 +4,13 @@
     {
       "kind": "product-cli",
       "id": "bin:hobo",
-      "command": "node packages/cli/dist/bin/hobo.js",
+      "command": "node packages/surfaces/cli/dist/bin/hobo.js",
       "confidence": "high"
     },
     {
       "kind": "product-cli",
       "id": "bin:hobo-composed",
-      "command": "node packages/hobo/dist/bin/hobo.js",
+      "command": "node apps/hobo/dist/bin/hobo.js",
       "confidence": "high"
     }
   ]

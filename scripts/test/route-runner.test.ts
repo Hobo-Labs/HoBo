@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { parseFleetVerdict } from "../../packages/fleet/src/verdict-wire.ts";
+import { parseFleetVerdict } from "../../packages/fleet/core/src/verdict-wire.ts";
 import {
 	ABSENT_SLIP_WHYS,
 	AGENT37_OVERFLOW_RUNNER_LABEL,
@@ -466,7 +466,7 @@ const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
 			new URL(
-				`../../packages/ci-gh-actions/data-models/fixtures/valid/${name}`,
+				`../../packages/ci/gh-actions/data-models/fixtures/valid/${name}`,
 				import.meta.url,
 			),
 			"utf8",
@@ -5061,7 +5061,7 @@ describe("the workflows that route", () => {
 			for (const line of lines)
 				assert.doesNotMatch(
 					line,
-					/^packages\/ci\/src\/(fleet\/|runner-routing\/)/,
+					/^packages\/ci\/core\/src\/(fleet\/|runner-routing\/)/,
 					path,
 				);
 		}
@@ -5071,7 +5071,7 @@ describe("the workflows that route", () => {
 		for (const path of routed) {
 			const text = read(path);
 			const base = text.indexOf("ref: ${{ steps.routing-base.outputs.sha }}");
-			const overflow = text.indexOf("packages/ci/src/fleet-overflow.ts");
+			const overflow = text.indexOf("packages/ci/core/src/fleet-overflow.ts");
 			if (base === -1) {
 				assert.equal(overflow, -1, path);
 				continue;
@@ -5081,7 +5081,7 @@ describe("the workflows that route", () => {
 				`${path} lists the overflow module outside the trusted checkout`,
 			);
 			assert.equal(
-				text.indexOf("packages/ci/src/fleet-overflow.ts", overflow + 1),
+				text.indexOf("packages/ci/core/src/fleet-overflow.ts", overflow + 1),
 				-1,
 				path,
 			);

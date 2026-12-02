@@ -75,14 +75,14 @@ describe("stage-sdk-artifacts", () => {
 		const map = loadNpmScopeMap();
 		const names: readonly string[] = SDK_PACKAGES;
 		for (const directory of [
-			"packages/pricing",
-			"packages/fleet",
-			"packages/backend-routing",
-			"packages/data-core",
-			"packages/providers/provider-cedar",
-			"packages/providers/provider-opa",
-			"packages/broker",
-			"packages/dispatcher",
+			"packages/economics/pricing",
+			"packages/fleet/core",
+			"packages/economics/backend-routing",
+			"packages/data/core",
+			"packages/governance/cedar",
+			"packages/governance/opa",
+			"packages/economics/broker",
+			"packages/economics/dispatcher",
 		]) {
 			const manifest = JSON.parse(
 				readFileSync(join(root, directory, "package.json"), "utf8"),
@@ -113,17 +113,13 @@ describe("stage-sdk-artifacts", () => {
 		for (const [name, directory, published] of [
 			[
 				"@hobo/runtime-rivet",
-				"packages/runtimes/runtime-rivet",
+				"packages/runtime/rivet",
 				"@hobo-labs/runtime-rivet",
 			],
-			[
-				"@hobo/iac-alchemy",
-				"packages/iac/iac-alchemy",
-				"@hobo-labs/iac-alchemy",
-			],
+			["@hobo/iac-alchemy", "packages/iac/alchemy", "@hobo-labs/iac-alchemy"],
 			[
 				"@hobo/alchemy-rivet",
-				"packages/extension-alchemy-rivet",
+				"packages/iac/alchemy-rivet",
 				"@hobo-labs/alchemy-rivet",
 			],
 		] as const) {
@@ -422,10 +418,10 @@ describe("stage-sdk-artifacts", () => {
 			),
 		};
 		const runtime = JSON.parse(
-			readFileSync(join("packages/runtime/package.json"), "utf8"),
+			readFileSync(join("packages/runtime/core/package.json"), "utf8"),
 		);
 		const sqlite = JSON.parse(
-			readFileSync(join("packages/storage-sqlite/package.json"), "utf8"),
+			readFileSync(join("packages/storage/sqlite/package.json"), "utf8"),
 		);
 		const stagedRuntime = prepareSdkPackageManifest(
 			runtime,
@@ -449,7 +445,7 @@ describe("stage-sdk-artifacts", () => {
 		);
 		expect(stagedSqlite.dependencies?.["@hobo/core"]).toBeUndefined();
 		const cli = JSON.parse(
-			readFileSync(join("packages/cli/package.json"), "utf8"),
+			readFileSync(join("packages/surfaces/cli/package.json"), "utf8"),
 		);
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");

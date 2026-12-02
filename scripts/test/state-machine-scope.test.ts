@@ -15,13 +15,13 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/hobo", "packages/hobo"],
-	["@hobo/dispatcher", "packages/dispatcher"],
-	["@hobo/ci", "packages/ci"],
-	["@hobo/cd", "packages/cd"],
-	["@hobo/identity", "packages/identity"],
-	["@hobo/storage-sqlite", "packages/storage-sqlite"],
-	["@hobo/runtime", "packages/runtime"],
+	["@hobo/hobo", "apps/hobo"],
+	["@hobo/dispatcher", "packages/economics/dispatcher"],
+	["@hobo/ci", "packages/ci/core"],
+	["@hobo/cd", "packages/cd/core"],
+	["@hobo/identity", "packages/identity/core"],
+	["@hobo/storage-sqlite", "packages/storage/sqlite"],
+	["@hobo/runtime", "packages/runtime/core"],
 ]);
 
 const baseWorkspaces: readonly Workspace[] = [
@@ -31,14 +31,18 @@ const baseWorkspaces: readonly Workspace[] = [
 		dependencies: name === "@hobo/cd" ? ["@hobo/events", "zod"] : [],
 	})),
 	{
-		dir: "packages/events",
+		dir: "packages/data/events",
 		name: "@hobo/events",
 		dependencies: ["@hobo/wire"],
 	},
 	{ dir: "packages/wire", name: "@hobo/wire", dependencies: [] },
-	{ dir: "packages/pricing", name: "@hobo/pricing", dependencies: [] },
-	{ dir: "packages/broker", name: "@hobo/broker", dependencies: [] },
-	{ dir: "packages/core", name: "@hobo/core", dependencies: [] },
+	{
+		dir: "packages/economics/pricing",
+		name: "@hobo/pricing",
+		dependencies: [],
+	},
+	{ dir: "packages/economics/broker", name: "@hobo/broker", dependencies: [] },
+	{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
 		dir: "packages/providers/provider-x",
@@ -51,14 +55,14 @@ const baseFiles = {
 	...Object.fromEntries(DRIVERS.map((path) => [path, "#!/usr/bin/env bash\n"])),
 	".agents/skills/verify-a/SKILL.md": [
 		"## Covered code",
-		"- `packages/pricing/src/{quote,state}.ts`: selection.",
+		"- `packages/economics/pricing/src/{quote,state}.ts`: selection.",
 		"- `src/quote.ts` relative to its package.",
 		"- `scripts/lib/helper.sh` and `scripts/fixtures/` hold the fixtures.",
 	].join("\n"),
 	".agents/skills/verify-a/tests/check.mts": [
 		"import { spawnSync } from 'node:child_process';",
 		"import { load } from './lib/load.mts';",
-		"const source = path.resolve('packages/broker/src/budget.ts');",
+		"const source = path.resolve('packages/economics/broker/src/budget.ts');",
 		"const { x } = await import(pathToFileURL(source).href);",
 		"const model = new URL('../models/A.tla', import.meta.url);",
 		"spawnSync('bash', ['scripts/run-it.sh']);",
@@ -73,7 +77,7 @@ const baseFiles = {
 	"scripts/lib/run-lib.sh": "echo ok\n",
 	"scripts/lib/helper.sh": "echo help\n",
 	"scripts/fixtures/a.json": "{}",
-	"packages/pricing/src/quote.ts": "export {};",
+	"packages/economics/pricing/src/quote.ts": "export {};",
 	"AGENTS.md": "# rules",
 } satisfies Record<string, string>;
 
@@ -83,7 +87,7 @@ const baseDirs = [
 	"scripts/lib",
 	"scripts/fixtures",
 	"src",
-	"packages/pricing/src",
+	"packages/economics/pricing/src",
 ];
 
 function memoryTree(
@@ -115,17 +119,17 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(memoryTree());
 		assert.ok(!("unscoped" in reached), JSON.stringify(reached));
 		assert.deepEqual([...reached.packages].sort(), [
-			"packages/broker",
-			"packages/cd",
-			"packages/ci",
-			"packages/core",
-			"packages/dispatcher",
-			"packages/events",
-			"packages/hobo",
-			"packages/identity",
-			"packages/pricing",
-			"packages/runtime",
-			"packages/storage-sqlite",
+			"apps/hobo",
+			"packages/cd/core",
+			"packages/ci/core",
+			"packages/data/events",
+			"packages/economics/broker",
+			"packages/economics/dispatcher",
+			"packages/economics/pricing",
+			"packages/foundation/core",
+			"packages/identity/core",
+			"packages/runtime/core",
+			"packages/storage/sqlite",
 			"packages/wire",
 		]);
 		for (const file of [
@@ -166,10 +170,10 @@ describe("state-machine-scope", () => {
 			"tools/pins/siblings.json",
 			"external/ts-autocode",
 			"vitest.config.ts",
-			"packages/cd/src/fanout/schedule.ts",
+			"packages/cd/core/src/fanout/schedule.ts",
 			"packages/wire/src/index.ts",
-			"packages/pricing/README.md",
-			"packages/core/src/index.ts",
+			"packages/economics/pricing/README.md",
+			"packages/foundation/core/src/index.ts",
 			"AGENTS.md",
 		])
 			assert.equal(stateMachineScope([path], memoryTree()).needed, true, path);
@@ -194,7 +198,7 @@ describe("state-machine-scope", () => {
 	it("needs verification whenever the walk cannot be sure", () => {
 		assert.equal(stateMachineScope([], memoryTree()).needed, true, "empty");
 		assert.equal(
-			stateMachineScope(["packages/gone/src/a.ts"], memoryTree()).needed,
+			stateMachineScope(["packages/ci/gone/src/a.ts"], memoryTree()).needed,
 			true,
 			"removed package",
 		);
@@ -325,7 +329,8 @@ describe("state-machine-scope", () => {
 			false,
 		);
 		assert.equal(
-			stateMachineScope(["packages/cd/src/fanout/schedule.ts"], tree).needed,
+			stateMachineScope(["packages/cd/core/src/fanout/schedule.ts"], tree)
+				.needed,
 			true,
 		);
 	});

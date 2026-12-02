@@ -52,3 +52,7 @@ anti-slop clean by removing an unneeded local type assertion. The Stage-6
 dashboard boundary and its acceptance fixture remain unchanged; this rollup
 continues to prove the WCAG 2.1 AA and pseudo-localization checks through the
 existing Pact fixture and executable feature.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `multi-region-dr-replay-contract`, `s1-19-ctx-config-local-resolution`, `s6-09-operator-crew-yard-services-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

@@ -6,7 +6,7 @@ backends exist.
 
 ## Promotion (HOBO-597)
 
-Production home: [`packages/runtimes/runtime-local`](../../../../packages/runtimes/runtime-local)
+Production home: [`packages/runtime/local`](../../../../packages/runtime/local)
 (`createLocalStreamer`, frame journal, PACT at `contracts/streamer-port.pact.json`).
 Port types and parsers live in `@hobo/core`; conformance assertions in
 `@hobo/conformance`. This draft package code is unchanged historical evidence.

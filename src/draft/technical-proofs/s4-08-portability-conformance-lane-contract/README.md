@@ -23,7 +23,7 @@ NFR-020 agnostic-core boundary lint, centered on the `examples/multi-cloud-shop`
   `fixtures/multi-cloud-shop` portable surface (`bindle.ts` + `src/`).
 - `runNfr001PortabilityLane(evidence)`: asserts byte-identical bindle/src, mapping-only
   variance, identical resolved topology on AWS + Azure, and satisfied/inert non-portable surface.
-- `validateNfr020BoundaryImports(edges)`: extends the production boundary lint so `packages/core`
+- `validateNfr020BoundaryImports(edges)`: extends the production boundary lint so `packages/foundation/core`
   and SDK packages (`bindles`, `runtime`, `wit`) cannot import provider/adapter packages.
 - `seedProviderLeakMutation` / `seedEditedBindleMutation`: adversarial fixtures that must fail the lane.
 
@@ -34,11 +34,11 @@ NFR-020 agnostic-core boundary lint, centered on the `examples/multi-cloud-shop`
 - Resolved resource topology and bindings are identical across both clouds.
 - AWS-only `.with()` options stay scoped to AWS; a seeded leak to Azure fails `provider-option.leaked`.
 - An edited Bindle mutation fails `bindle.not-byte-identical` even when topology is unchanged.
-- NFR-020 rejects a seeded `packages/bindles -> packages/providers/provider-aws` import.
+- NFR-020 rejects a seeded `packages/bindles/core -> packages/providers/aws` import.
 
 ## Scope Boundary
 
-This does not promote the lane into production `packages/conformance/`, wire live AWS/Azure CI
+This does not promote the lane into production `packages/testing/conformance/`, wire live AWS/Azure CI
 credentials, or implement Matching/Resource Packs from HOBO-641. It is the executable contract
 slice those packages consume after S4-05/S4-06 land.
 

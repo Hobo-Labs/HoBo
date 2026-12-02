@@ -21,7 +21,7 @@ const TOP_PACKAGE = "@hobo/hobo";
 
 const directorySchema = z
 	.string()
-	.regex(/^(?:packages|external)\/[A-Za-z0-9._/-]+$/u)
+	.regex(/^(?:packages|apps|tools|external)\/[A-Za-z0-9._/-]+$/u)
 	.refine(
 		(directory) =>
 			posix.normalize(directory) === directory &&
@@ -73,7 +73,7 @@ export function cliBundlePlan(dryRunJson: string): CliBundleEntry[] {
 			const entry = entrySchema.safeParse(task);
 			if (!entry.success)
 				throw new Error(
-					`${task.package} lives at ${JSON.stringify(task.directory)}, not under packages/ or external/`,
+					`${task.package} lives at ${JSON.stringify(task.directory)}, not under packages/, apps/, tools/ or external/`,
 				);
 			return entry.data;
 		}),

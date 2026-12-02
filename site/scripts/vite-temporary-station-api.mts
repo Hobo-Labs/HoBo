@@ -16,19 +16,19 @@ import {
 import type { Connect, Plugin } from "vite";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { provisionTemporaryEnvironmentStation } from "../../packages/providers/provider-cloudflare/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation } from "../../packages/providers/cloudflare/src/temporary-station.ts";
 import {
 	createLakebedAnonymousCliTransport,
 	provisionTemporaryEnvironmentStation as provisionLakebedTemporaryEnvironmentStation,
 	type LakebedAnonymousTransport,
-} from "../../packages/providers/provider-lakebed/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../packages/providers/provider-browser-wasm/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../packages/providers/provider-webernetes/src/temporary-station.ts";
+} from "../../packages/providers/lakebed/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../packages/providers/browser-wasm/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../packages/providers/webernetes/src/temporary-station.ts";
 import {
 	createNetlifyAnonymousCliTransport,
 	provisionTemporaryEnvironmentStation as provisionNetlifyTemp,
 	type NetlifyAnonymousTransport,
-} from "../../packages/providers/provider-netlify/src/temporary-station.ts";
+} from "../../packages/providers/netlify/src/temporary-station.ts";
 import {
 	provisionSameOriginAnonStation,
 	serveAnonHostFile,

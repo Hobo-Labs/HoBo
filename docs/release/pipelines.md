@@ -39,11 +39,11 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/ci/release
 
 - the image's Dockerfile directory and manifest entry, plus the manifest's top-level fields;
 - the release build scripts (`build-release-oci-image.mts`, `stage-release-oci-app.mts`, `stage-sdk-artifacts.mts`, the contract libraries), `tsconfig.base.json`, `pnpm-workspace.yaml` and `.npmrc`;
-- the worker toolchain the Dockerfiles build `FROM`: `mise.toml`, `mise.lock` and `packages/ci-gh-actions/deploy/ci-runner/`;
+- the worker toolchain the Dockerfiles build `FROM`: `mise.toml`, `mise.lock` and `packages/ci/gh-actions/deploy/ci-runner/`;
 - the **Turbo build inputs** of every workspace package in the image's `pnpm-lock.yaml` importer closure (the root importer included, since packages build with its `tsc`), filtered by `turbo.json`'s `build` task inputs or the package's own `<name>#build` override, so tests, Markdown and contracts never rebuild an image; a closure package inside a submodule is keyed by the submodule commit;
 - the **lockfile slice** that closure resolves: its importer blocks and every snapshot and package entry they reach, plus the lockfile settings. A dependency bump rebuilds only the images that ship it;
 - the root `package.json` fields pnpm reads (`packageManager`, `pnpm`, `engines`) and the `turbo.json` build fields, so a script or test-task edit rebuilds nothing;
-- inputs the lockfile graph cannot see, listed per image: the SDK's scope map and publish script, and the site's `examples/try-site/`, `examples/browser-runtime/`, `packages/runtime/` and `packages/runtimes/runtime-wasm/`, which it reads by path;
+- inputs the lockfile graph cannot see, listed per image: the SDK's scope map and publish script, and the site's `examples/try-site/`, `examples/browser-runtime/`, `packages/runtime/core/` and `packages/runtime/wasm/`, which it reads by path;
 - for `hobo-mcp`, the key of `hobo-cli`, which it is built `FROM`.
 
 SDK overlay tarballs are laid into the pnpm-deploy app with [`installSdkTarballsIntoApp`](../../scripts/ci/stage-release-oci-app.mts): **`tar` extract** in [`orderedSdkTarballPaths`](../../scripts/ci/stage-sdk-artifacts.mts) order (`MANIFEST.json`, including **`@hobo/policy`** before **`@hobo/contracts`**). Do not run **`npm install`** on the deploy tree — npm's arborist crashes on Node 24 when reconciling tarballs against pnpm's injected **`file:`** workspace links. [`stageSdkArtifactsDir`](../../scripts/ci/stage-sdk-artifacts.mts) runs a Turbo **`build`** for the full SDK allowlist before **`npm pack`** (`releaseSdkTurboBuildArgv` honors **`HOBO_TURBO_CONCURRENCY`**, default **`100%`**), so tarballs such as **`@hobo/bindles`** always ship compiled **`dist/`**. `--explain` prints which group changed per image; `--only=` and `--exclude=` filter the result, and `--all` selects every image for manual dispatch. `release-hobo`'s PR trigger paths cover release, toolchain and root inputs only, not package sources.
@@ -143,7 +143,7 @@ Real publication requires:
 
 ## GHCR hostable images
 
-Release pipelines publish **composable app images** on top of the same **mise OCI toolchain** as `hobo-ci-worker` (see [`packages/ci-gh-actions/deploy/ci-runner/build.sh`](../../packages/ci-gh-actions/deploy/ci-runner/build.sh)). Image definitions live in [`release/oci-images.json`](../../release/oci-images.json); build entrypoint is [`scripts/ci/build-release-oci-image.mts`](../../scripts/ci/build-release-oci-image.mts).
+Release pipelines publish **composable app images** on top of the same **mise OCI toolchain** as `hobo-ci-worker` (see [`packages/ci/gh-actions/deploy/ci-runner/build.sh`](../../packages/ci/gh-actions/deploy/ci-runner/build.sh)). Image definitions live in [`release/oci-images.json`](../../release/oci-images.json); build entrypoint is [`scripts/ci/build-release-oci-image.mts`](../../scripts/ci/build-release-oci-image.mts).
 
 Release OCI apps are staged on the runner by [`scripts/ci/stage-release-oci-app.mts`](../../scripts/ci/stage-release-oci-app.mts): the host installs the frozen workspace with lifecycle scripts disabled, builds the image's Turbo targets, and materializes production deploys, SDK tarballs, or site output under `deploy/release-images/.staging/<image-id>/`, or under the configured pnpm store when it is on the same device. The selected staged directory is the Docker build context. Pull-request OCI builds remain serialized for memory control; main/tag build and publish matrix legs run in parallel with per-image candidate tags and staging ids. Each image build materializes its requested Turbo target closure and restores unchanged tasks from cache. The release scope gate still compares the candidate with the previous release; image jobs do not fetch that base or union unrelated affected packages into the build. Staging uses a deploy-only `.dockerignore` context, and Dockerfiles never recursively chown deployed `node_modules` trees. Unknown image IDs fail before the staging directory is replaced. Release Dockerfiles are runtime-only and copy staged artifacts; they never run `pnpm install` or Turbo.
 
@@ -209,7 +209,7 @@ The full `@hobo/hobo` pnpm deploy + SDK overlay probe lives in [`scripts/test/st
 `releasePnpmStore` runs `pnpm store path` in the workspace so the returned directory matches pnpm v10's versioned store (for example `/pnpm-store/v10` when `npm_config_store_dir=/pnpm-store` is mounted on the box worker). It falls back to `npm_config_store_dir` only when `pnpm` is unavailable. Release workflows wrap the Vitest lane in [`scripts/ci/run-job-command-report.mts`](../../scripts/ci/run-job-command-report.mts) so failures still write the tail of the log to `$GITHUB_STEP_SUMMARY` and upload `/tmp/hobo-ci-job-logs/release-contract-vitest.log` when GitHub does not retain runner logs.
 
 ```bash
-bash packages/ci-gh-actions/deploy/ci-runner/build.sh
+bash packages/ci/gh-actions/deploy/ci-runner/build.sh
 node --no-warnings scripts/ci/build-release-oci-image.mts hobo-cli --keep-candidate
 HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=hobo-cli pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
 node --no-warnings scripts/ci/build-release-oci-image.mts hobo-cli --cleanup-only
@@ -250,4 +250,4 @@ earlier implementations.
 
 ## Related references
 
-- [HoBo runner queue troubleshooting](../../packages/ci/RUNNER-QUEUE.md)
+- [HoBo runner queue troubleshooting](../../packages/ci/core/RUNNER-QUEUE.md)

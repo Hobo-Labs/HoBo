@@ -20,8 +20,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ReleaseFreightBlockedError } from "../../packages/cd/src/reconcile/release-freight-detail.ts";
-import { slow } from "../../packages/hobo/test/support/slow.js";
+import { ReleaseFreightBlockedError } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
+import { slow } from "../../apps/hobo/test/support/slow.js";
 import { camps } from "../../release/hobo-release.delivery.ts";
 import {
 	HOBO_CLI_DIST,
@@ -71,14 +71,14 @@ if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 // The providers' offline worlds load only when the built packages they import
 // exist (the suite skips visibly otherwise).
 type Fixtures = Readonly<{
-	FakeRegistryWorld: typeof import("../../packages/providers/provider-oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
-	image: typeof import("../../packages/providers/provider-oci-registry/test/support/fixtures.ts").image;
-	declareLatin1Transport: typeof import("../../packages/providers/provider-oci-registry/src/byte-transport.ts").declareLatin1Transport;
-	githubWorld: typeof import("../../packages/providers/provider-github/test/support/world.ts").githubWorld;
+	FakeRegistryWorld: typeof import("../../packages/providers/oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
+	image: typeof import("../../packages/providers/oci-registry/test/support/fixtures.ts").image;
+	declareLatin1Transport: typeof import("../../packages/providers/oci-registry/src/byte-transport.ts").declareLatin1Transport;
+	githubWorld: typeof import("../../packages/providers/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
-	npm: typeof import("../../packages/providers/provider-npm/test/support/world.ts");
-	signer: typeof import("../../packages/cd/src/provenance/signer.ts");
-	sigstore: typeof import("../../packages/cd/test/provenance/sigstore-fixture.ts");
+	npm: typeof import("../../packages/providers/npm/test/support/world.ts");
+	signer: typeof import("../../packages/cd/core/src/provenance/signer.ts");
+	sigstore: typeof import("../../packages/cd/core/test/provenance/sigstore-fixture.ts");
 }>;
 let fx: Fixtures;
 // The core transport types, as the providers' worlds use them.
@@ -198,16 +198,16 @@ describe.skipIf(!built)(
 	() => {
 		beforeAll(async () => {
 			const registry = await import(
-				"../../packages/providers/provider-oci-registry/test/support/fake-registry.ts"
+				"../../packages/providers/oci-registry/test/support/fake-registry.ts"
 			);
 			const images = await import(
-				"../../packages/providers/provider-oci-registry/test/support/fixtures.ts"
+				"../../packages/providers/oci-registry/test/support/fixtures.ts"
 			);
 			const github = await import(
-				"../../packages/providers/provider-github/test/support/world.ts"
+				"../../packages/providers/github/test/support/world.ts"
 			);
 			const bytes = await import(
-				"../../packages/providers/provider-oci-registry/src/byte-transport.ts"
+				"../../packages/providers/oci-registry/src/byte-transport.ts"
 			);
 			expect([github.OWNER, github.REPO]).toEqual([OWNER, REPO]);
 			fx = {
@@ -216,12 +216,10 @@ describe.skipIf(!built)(
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,
-				npm: await import(
-					"../../packages/providers/provider-npm/test/support/world.ts"
-				),
-				signer: await import("../../packages/cd/src/provenance/signer.ts"),
+				npm: await import("../../packages/providers/npm/test/support/world.ts"),
+				signer: await import("../../packages/cd/core/src/provenance/signer.ts"),
 				sigstore: await import(
-					"../../packages/cd/test/provenance/sigstore-fixture.ts"
+					"../../packages/cd/core/test/provenance/sigstore-fixture.ts"
 				),
 			};
 		});
@@ -232,7 +230,7 @@ describe.skipIf(!built)(
 				process.execPath,
 				[
 					"--no-warnings",
-					join(ROOT, "packages", "hobo", "dist", "bin", "hobo.js"),
+					join(ROOT, "apps", "hobo", "dist", "bin", "hobo.js"),
 					"deploy",
 					"camp",
 					"list",
@@ -257,7 +255,7 @@ describe.skipIf(!built)(
 				process.execPath,
 				[
 					"--no-warnings",
-					join(ROOT, "packages", "hobo", "dist", "bin", "hobo.js"),
+					join(ROOT, "apps", "hobo", "dist", "bin", "hobo.js"),
 					"deploy",
 					"pipeline",
 					"apply",

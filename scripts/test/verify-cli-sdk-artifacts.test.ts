@@ -50,7 +50,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));
 	try {
 		const workspace = join(root, "workspace");
-		const source = join(workspace, "packages/patterns");
+		const source = join(workspace, "packages/bindles/patterns");
 		const packageDir = join(root, "candidate");
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
@@ -278,7 +278,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-provenance-"));
 	const workspace = join(root, "workspace");
 	const sibling = join(workspace, "external/ts-autocode");
-	const packageRoot = join(workspace, "packages/cli");
+	const packageRoot = join(workspace, "packages/surfaces/cli");
 	const staged = join(root, "staged");
 	const git = (cwd: string, args: string[]) =>
 		execFileSync("git", ["-C", cwd, ...args], {
@@ -332,14 +332,22 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 				tsAutocode: git(sibling, ["rev-parse", "HEAD"]),
 			},
 			packages: {
-				"@hobo/cli": { path: "packages/cli", license: hash("license") },
+				"@hobo/cli": {
+					path: "packages/surfaces/cli",
+					license: hash("license"),
+				},
 			},
-			sourceHashes: { "packages/cli/input.ts": hash("input") },
+			sourceHashes: { "packages/surfaces/cli/input.ts": hash("input") },
 			declarationPackages: {
-				"@hobo/cli": { path: "packages/cli", license: hash("license") },
+				"@hobo/cli": {
+					path: "packages/surfaces/cli",
+					license: hash("license"),
+				},
 			},
 			declarationSources: {
-				"packages/cli/dist/input.d.ts": hash("declare const item: string;"),
+				"packages/surfaces/cli/dist/input.d.ts": hash(
+					"declare const item: string;",
+				),
 			},
 			outputs: { "dist/index.js": hash("export const item = 1;") },
 			assets: {},
@@ -387,7 +395,9 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 		await assert.rejects(
 			verifyCliProvenance(workspace, staged, {
 				...provenance,
-				sourceHashes: { "packages/cli/../../LICENSE": hash("license") },
+				sourceHashes: {
+					"packages/surfaces/cli/../../LICENSE": hash("license"),
+				},
 			}),
 			/Unsafe CLI provenance path/,
 		);

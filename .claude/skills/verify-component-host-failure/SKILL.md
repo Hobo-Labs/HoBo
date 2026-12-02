@@ -13,8 +13,8 @@ description: Verify local component-host event failures and active-call teardown
 
 ## Covered code and checks
 
-- `packages/runtimes/runtime-local/src/component-host.ts` handles sink uncertainty and reentry, tracks in-flight calls and fences teardown. `src/errors.ts` defines the named refusals.
-- `packages/runtimes/runtime-local/test/component-host-failure.test.ts` checks failure before and after a sink write, promises and thenables, all effectful entry points, callback reentry, completion versus trap handling, overlapping linked and HTTP calls, and release after provider failure. Forty generated identities cover both sink outcomes.
+- `packages/runtime/local/src/component-host.ts` handles sink uncertainty and reentry, tracks in-flight calls and fences teardown. `src/errors.ts` defines the named refusals.
+- `packages/runtime/local/test/component-host-failure.test.ts` checks failure before and after a sink write, promises and thenables, all effectful entry points, callback reentry, completion versus trap handling, overlapping linked and HTTP calls, and release after provider failure. Forty generated identities cover both sink outcomes.
 - The related [component-load skill](../verify-component-load-lifecycle/SKILL.md) checks exclusive and identity-bound loading.
 
 The related [diagnostic snapshot skill](../verify-component-host-diagnostics/SKILL.md) checks lifecycle and event mirror isolation.

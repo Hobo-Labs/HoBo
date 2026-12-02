@@ -1,7 +1,7 @@
 # S1-24 @hobo/conformance/sdk draft POC (HOBO-614)
 
 Draft traceability copy of the S1-24 SDK idiom-layer parity gate. **Production promotion
-target:** `packages/conformance/src/sdk/` (`@hobo/conformance/sdk`). Blockers HOBO-599,
+target:** `packages/testing/conformance/src/sdk/` (`@hobo/conformance/sdk`). Blockers HOBO-599,
 HOBO-600, and HOBO-602 are Done; parity tests in `@hobo/bindles` and `@hobo/runtime` wire
 on promotion when `SdkIdiomAdapter` exports land on those packages.
 
@@ -38,7 +38,7 @@ pnpm run test:file src/draft/projects/s1-24-conformance-sdk/test/seeded-drift.te
 
 ## Promotion path
 
-Promote to `packages/conformance/src/sdk/` when moving off the draft POC path.
+Promote to `packages/testing/conformance/src/sdk/` when moving off the draft POC path.
 
 Reference drafts (read-only): `src/draft/technical-proofs/sdk-idiom-conformance-gate/`,
 `src/draft/technical-proofs/idiom-semantics-annex/`.

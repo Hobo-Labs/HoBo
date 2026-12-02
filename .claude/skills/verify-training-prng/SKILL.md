@@ -13,8 +13,8 @@ description: Verify seeded training generator input validation, replay and abstr
 
 ## Covered code and checks
 
-- `packages/training/src/prng.ts` validates inputs, advances the 32-bit state, mixes each word and implements bounded draws. `src/optimizer.ts` uses the generator to make proposals.
-- `packages/training/test/prng-contract.test.ts` checks invalid inputs and unchanged streams, fixed splitmix32 output vectors for three seeds, and generated sequences for 100 seeds and six bounds. `test/optimizer.test.ts` checks replay at the optimizer level.
+- `packages/training/core/src/prng.ts` validates inputs, advances the 32-bit state, mixes each word and implements bounded draws. `src/optimizer.ts` uses the generator to make proposals.
+- `packages/training/core/test/prng-contract.test.ts` checks invalid inputs and unchanged streams, fixed splitmix32 output vectors for three seeds, and generated sequences for 100 seeds and six bounds. `test/optimizer.test.ts` checks replay at the optimizer level.
 
 The related [trace sink skill](../verify-training-trace-sink/SKILL.md) checks snapshots and draining of optimizer traces.
 

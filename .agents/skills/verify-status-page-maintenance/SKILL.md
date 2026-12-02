@@ -13,8 +13,8 @@ description: Verify terminal maintenance outcomes and updates arriving before sc
 
 ## Covered code and checks
 
-- `packages/status-page/src/types.ts` implements the terminal guard; `src/projection.ts` retains and consumes pending maintenance states and rejects malformed updates. `src/model.ts` uses the resulting lifecycle when applying a maintenance overlay.
-- `packages/status-page/test/maintenance-lifecycle.test.ts` checks all transition pairs and 256 combinations of three updates with the schedule at each position, two independent pending IDs, invalid updates and the rendered result of a late schedule.
+- `packages/observability/status-page/src/types.ts` implements the terminal guard; `src/projection.ts` retains and consumes pending maintenance states and rejects malformed updates. `src/model.ts` uses the resulting lifecycle when applying a maintenance overlay.
+- `packages/observability/status-page/test/maintenance-lifecycle.test.ts` checks all transition pairs and 256 combinations of three updates with the schedule at each position, two independent pending IDs, invalid updates and the rendered result of a late schedule.
 - The related [freshness skill](../verify-status-page-freshness/SKILL.md) covers signal age and budget validation.
 
 The related [incident skill](../verify-status-page-incident/SKILL.md) covers incident lifecycle and late-open backfill.

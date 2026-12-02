@@ -11,9 +11,9 @@ description: Verify hosting quote, budget and entitlement freshness and observat
 
 ## Covered code
 
-- `packages/broker/src/financial-time.ts` validates calendar components and explicit `Z` or numeric offsets, compares whole UTC seconds and arbitrary fractional seconds, adds integer milliseconds, and rounds elapsed intervals to whole minutes.
-- `packages/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `packages/hobo/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
-- `packages/broker/test/hosting-evidence-time.test.ts` reproduces future observations, normalized impossible dates, equivalent timestamp spellings and earlier or genuinely newer observations within one millisecond. It checks 500 generated freshness pairs (seed 614506) and 1,000 generated offset and fractional comparisons (seed 614507), 500 generated timestamp additions (seed 614511), and 500 generated elapsed-minute intervals (seed 614514). Existing history and generated authority tests exercise surrounding transitions. The HoBo bridge tests cover future sub-millisecond entitlements, future snapshots and invalid authority timestamps; the broker suite passed 608 tests with 13 skipped.
+- `packages/economics/broker/src/financial-time.ts` validates calendar components and explicit `Z` or numeric offsets, compares whole UTC seconds and arbitrary fractional seconds, adds integer milliseconds, and rounds elapsed intervals to whole minutes.
+- `packages/economics/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `apps/hobo/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
+- `packages/economics/broker/test/hosting-evidence-time.test.ts` reproduces future observations, normalized impossible dates, equivalent timestamp spellings and earlier or genuinely newer observations within one millisecond. It checks 500 generated freshness pairs (seed 614506) and 1,000 generated offset and fractional comparisons (seed 614507), 500 generated timestamp additions (seed 614511), and 500 generated elapsed-minute intervals (seed 614514). Existing history and generated authority tests exercise surrounding transitions. The HoBo bridge tests cover future sub-millisecond entitlements, future snapshots and invalid authority timestamps; the broker suite passed 608 tests with 13 skipped.
 
 ## Run
 
@@ -33,7 +33,7 @@ The Z3 obligations hold for arbitrary exact-real time values under the stated gu
 
 Financial timestamps now need an explicit `Z` or numeric offset and a valid calendar date. Persisted ambiguous or normalized-invalid timestamps need reconciliation before replay. The addition and elapsed-time abstraction is checked separately by `verify-ci-financial-time`. The HoBo bridge clock and planning inputs use integer milliseconds; external source authenticity and the broader provider-to-budget path are outside this check. This skill does not prove that an external source supplied truthful times or that all provider effects are fenced.
 
-For a scratch mutation, copy `packages/broker` to a temporary package directory, link its `node_modules`, and set `BROKER_TIME_VERIFY_PACKAGE_ROOT` to that copy. Truncate the fractional part in `financial-time.ts` or restore the earlier `budget-authority.ts`; the real-code tests must fail. For a bridge mutation, set `HOBO_TIME_VERIFY_PACKAGE_ROOT` to a copied HoBo package with linked `node_modules` and restore the earlier bridge comparisons. Restore the code and rerun the skill.
+For a scratch mutation, copy `packages/economics/broker` to a temporary package directory, link its `node_modules`, and set `BROKER_TIME_VERIFY_PACKAGE_ROOT` to that copy. Truncate the fractional part in `financial-time.ts` or restore the earlier `budget-authority.ts`; the real-code tests must fail. For a bridge mutation, set `HOBO_TIME_VERIFY_PACKAGE_ROOT` to a copied HoBo package with linked `node_modules` and restore the earlier bridge comparisons. Restore the code and rerun the skill.
 
 ## Keep in sync
 

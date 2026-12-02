@@ -13,13 +13,13 @@ description: Check the promotion saga's fail-closed verification and qualificati
 
 ## Covered code
 
-- `packages/cd/src/promotion/service.ts`
-- `packages/cd/src/promotion/state.ts` and `packages/cd/src/promotion/journal.ts`
-- `packages/cd/data-models/promotion.cue`
-- `packages/cd/test/promotion/promotion.test.ts`
-- `packages/cd/test/promotion/verification.property.test.ts`
-- `packages/cd/test/promotion/request-binding.property.test.ts` and `request-binding-sqlite.test.ts`
-- `packages/cd/test/promotion/rollback-execution.test.ts` and `fleet-policy.test.ts`
+- `packages/cd/core/src/promotion/service.ts`
+- `packages/cd/core/src/promotion/state.ts` and `packages/cd/core/src/promotion/journal.ts`
+- `packages/cd/core/data-models/promotion.cue`
+- `packages/cd/core/test/promotion/promotion.test.ts`
+- `packages/cd/core/test/promotion/verification.property.test.ts`
+- `packages/cd/core/test/promotion/request-binding.property.test.ts` and `request-binding-sqlite.test.ts`
+- `packages/cd/core/test/promotion/rollback-execution.test.ts` and `fleet-policy.test.ts`
 
 ## Run
 

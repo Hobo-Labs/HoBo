@@ -14,7 +14,7 @@ const hostCache =
 	join(process.env.HOME ?? "/tmp", ".cache", "hobo-ci", "playwright");
 const staging = join(
 	root,
-	"packages/ci-gh-actions/deploy/ci-runner/base/playwright-cache",
+	"packages/ci/gh-actions/deploy/ci-runner/base/playwright-cache",
 );
 
 mkdirSync(staging, { recursive: true });

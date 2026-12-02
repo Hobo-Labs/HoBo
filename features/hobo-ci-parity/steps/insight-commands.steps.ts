@@ -2,32 +2,32 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import { createHoboCli } from "../../../packages/cli/src/index.js";
+import { createHoboCli } from "../../../packages/surfaces/cli/src/index.js";
 import {
 	type MinutesUsage,
 	parseRunnerRouteEvent,
-} from "../../../packages/ci/src/index.js";
-import { CI_SIGNAL_IDS } from "../../../packages/ci/src/insights/index.js";
-import { SIGNAL_DIMENSIONS } from "../../../packages/ci/src/insights/breakdown.js";
-import { SqliteRouteJournal } from "../../../packages/ci/src/runner-order/journal-sqlite.js";
+} from "../../../packages/ci/core/src/index.js";
+import { CI_SIGNAL_IDS } from "../../../packages/ci/core/src/insights/index.js";
+import { SIGNAL_DIMENSIONS } from "../../../packages/ci/core/src/insights/breakdown.js";
+import { SqliteRouteJournal } from "../../../packages/ci/core/src/runner-order/journal-sqlite.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
-} from "../../../packages/ci/src/runner-order/testing.js";
-import { CI_ACTIVITY_COMMAND } from "../../../packages/hobo/src/ci-activity.js";
-import { createCiCommand } from "../../../packages/hobo/src/ci-command.js";
-import { CI_PERFORMANCE_COMMAND } from "../../../packages/hobo/src/ci-performance.js";
-import { CI_USAGE_COMMAND } from "../../../packages/hobo/src/ci-usage.js";
+} from "../../../packages/ci/core/src/runner-order/testing.js";
+import { CI_ACTIVITY_COMMAND } from "../../../apps/hobo/src/ci-activity.js";
+import { createCiCommand } from "../../../apps/hobo/src/ci-command.js";
+import { CI_PERFORMANCE_COMMAND } from "../../../apps/hobo/src/ci-performance.js";
+import { CI_USAGE_COMMAND } from "../../../apps/hobo/src/ci-usage.js";
 import {
 	HISTORY_REPOSITORY,
 	twoWeeksOfRuns,
-} from "../../../packages/hobo/test/support/ci-insight-history.js";
+} from "../../../apps/hobo/test/support/ci-insight-history.js";
 import {
 	FAKE_RELAY_ORIGIN,
 	type FakeReadApi,
 	fakeOwnerCredentials,
 	fakeReadApiFetch,
-} from "../../../packages/hobo/test/support/ci-read-api-fake.js";
+} from "../../../apps/hobo/test/support/ci-read-api-fake.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
 const DAY = 86_400_000;

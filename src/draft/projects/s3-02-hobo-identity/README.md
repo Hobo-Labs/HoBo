@@ -1,7 +1,7 @@
 # S3-02 @hobo/identity draft POC (HOBO-628)
 
 Draft traceability copy of the S3-02 identity slice. **Production code will live in
-`packages/identity/` (`@hobo/identity`).** This tree proves attested-workload JWT-SVID
+`packages/identity/core/` (`@hobo/identity`).** This tree proves attested-workload JWT-SVID
 issuance, rotation, OIDC provider surfaces, and `identity.*` audit events as an
 independent POC without importing unmerged blocker code.
 
@@ -17,7 +17,7 @@ independent POC without importing unmerged blocker code.
 ## Out of scope
 
 - Token broker / provider STS exchange (S3-03)
-- Production `packages/identity/` workspace (follows S3-01 M0 acceptance merge)
+- Production `packages/identity/core/` workspace (follows S3-01 M0 acceptance merge)
 - Real KMS/HSM, HTTP serving, HA broker cache
 
 ## Validation
@@ -36,7 +36,7 @@ pnpm run test:file src/draft/projects/s3-02-hobo-identity/test/acceptance.test.t
 
 Promotes attested-workload SVID flows from
 `src/draft/epic-proofs/identity-auth-secrets-cross-app-access-xaa/` into
-`packages/identity/` when S3-01 acceptance record merges. Keep draft and production
+`packages/identity/core/` when S3-01 acceptance record merges. Keep draft and production
 trees aligned after promotion.
 
 ## Design refs

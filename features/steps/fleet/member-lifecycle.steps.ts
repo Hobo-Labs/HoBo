@@ -17,7 +17,7 @@ import {
 	parseFleetId,
 	parseWorkDigest,
 	until,
-} from "../../../packages/fleet-authority/acceptance/index.js";
+} from "../../../packages/fleet/authority/acceptance/index.js";
 import { device, fleet, world } from "./state.js";
 
 const STEP_MS = 20_000;

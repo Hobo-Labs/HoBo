@@ -5,7 +5,7 @@ five Layer-1 runtime ports on PostgreSQL per
 [`docs/design/data-plane.md`](../../../../docs/design/data-plane.md) Plan 11 and
 [`docs/design/sdk-api.md`](../../../../docs/design/sdk-api.md) Layer 1.
 
-Production target path: `packages/runtimes/runtime-postgres/`. This draft package
+Production target path: `packages/runtime/postgres/`. This draft package
 promotes the data-plane epic proof fixtures into executable postgres durability tests
 without waiting on the S2-01 acceptance record merge.
 
@@ -39,7 +39,7 @@ without waiting on the S2-01 acceptance record merge.
 
 **Out:**
 
-- Production `packages/runtimes/runtime-postgres/` package layout (S2-02 production slice).
+- Production `packages/runtime/postgres/` package layout (S2-02 production slice).
 - graphile-worker process integration (queue semantics only).
 - Cross-Camp replication, projection host, cloud wiring.
 

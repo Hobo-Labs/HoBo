@@ -14,7 +14,7 @@ bounded sample of GitHub's Actions queue. A runner decision reports the chosen
 route; the workflow continues to own actual dispatch and batch admission. A
 local-signoff decision runs the covered checks on the invoking machine and,
 only after they pass, calls [basecamp/gh-signoff](https://github.com/basecamp/gh-signoff).
-The [runbook](../../packages/ci/RUNNER-QUEUE.md#sign-off-without-an-actions-runner)
+The [runbook](../../packages/ci/core/RUNNER-QUEUE.md#sign-off-without-an-actions-runner)
 has setup and operational commands.
 
 The workspace test shards and the scripts test shards run their tests from a
@@ -97,7 +97,7 @@ reported both unknown and available are malformed.
 
 `--policy-current` is the operator's assertion that the enabled live offers,
 their execution backends, desired policy, and running routing configuration
-match the trusted base. The [local guide](../../packages/ci-gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
+match the trusted base. The [local guide](../../packages/ci/gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
 explains the separate sources to inspect; an account status or offer response
 alone does not establish the full comparison. If it cannot be verified, omit
 the flag and local signoff waits. The base SHA used for this decision must also
@@ -253,7 +253,7 @@ branch-protection rule is changed.
 
 ## Evidence and live boundary
 
-- [`runner-routing-tiers.test.ts`](../../packages/ci/test/runner-routing-tiers.test.ts)
+- [`runner-routing-tiers.test.ts`](../../packages/ci/core/test/runner-routing-tiers.test.ts)
   exhausts all 512 combinations of four tiers in up, down, unknown, or disabled
   states and both opt-in settings, and checks malformed observations.
 - [`fleet-signoff.test.ts`](../../scripts/test/fleet-signoff.test.ts) covers

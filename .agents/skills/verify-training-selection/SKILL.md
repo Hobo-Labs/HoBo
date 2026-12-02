@@ -13,8 +13,8 @@ description: Verify reward admission and keep-best selection in the training opt
 
 ## Covered code and checks
 
-- `packages/training/src/optimizer.ts` validates rewards, generates and scores proposals, keeps the incumbent and emits the winning artifact and traces. `src/trace-sink.ts` stores the traces; core's `parseOptimizeRequest` also checks reward ranges for parsed requests.
-- `packages/training/test/optimizer-selection.test.ts` checks invalid rewards before tracing, all-tie behavior and 80 deterministic generated runs against recorded decisions and winner payloads. Existing optimizer tests cover candidate shape and normal replay.
+- `packages/training/core/src/optimizer.ts` validates rewards, generates and scores proposals, keeps the incumbent and emits the winning artifact and traces. `src/trace-sink.ts` stores the traces; core's `parseOptimizeRequest` also checks reward ranges for parsed requests.
+- `packages/training/core/test/optimizer-selection.test.ts` checks invalid rewards before tracing, all-tie behavior and 80 deterministic generated runs against recorded decisions and winner payloads. Existing optimizer tests cover candidate shape and normal replay.
 - Related skills cover [configuration](../verify-training-config/SKILL.md), the [seeded generator](../verify-training-prng/SKILL.md) and [trace snapshots](../verify-training-trace-sink/SKILL.md).
 
 The related [trace commit skill](../verify-training-trace-commit/SKILL.md) checks when a run publishes its trace batch.

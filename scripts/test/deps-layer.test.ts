@@ -17,6 +17,7 @@ import { describe, it } from "node:test";
 
 const script = join(import.meta.dirname, "..", "ci", "deps-layer.mts");
 const key = "v0123456789ab-0123456789abcdef";
+const WORKSPACE_LAYOUT = 'packages:\n  - "packages/*"\n';
 
 function write(path: string, contents: string): void {
 	mkdirSync(dirname(path), { recursive: true });
@@ -52,6 +53,7 @@ describe("deps layer linking", () => {
 				recursive: true,
 			});
 			write(join(checkout, "package.json"), '{"private":true}\n');
+			write(join(checkout, "pnpm-workspace.yaml"), WORKSPACE_LAYOUT);
 			write(
 				join(checkout, "packages", "ci-gh-actions", "package.json"),
 				'{"name":"@hobo/ci-gh-actions","private":true}\n',
@@ -203,6 +205,7 @@ describe("deps layer linking", () => {
 				'{"name":"leftover"}\n',
 			);
 			write(join(checkout, "package.json"), '{"private":true}\n');
+			write(join(checkout, "pnpm-workspace.yaml"), WORKSPACE_LAYOUT);
 			write(
 				join(checkout, "packages", "ci-gh-actions", "package.json"),
 				'{"name":"@hobo/ci-gh-actions","private":true}\n',
@@ -253,6 +256,7 @@ describe("deps layer linking", () => {
 				recursive: true,
 			});
 			write(join(checkout, "package.json"), '{"private":true}\n');
+			write(join(checkout, "pnpm-workspace.yaml"), WORKSPACE_LAYOUT);
 			write(
 				join(checkout, "packages", "ci-gh-actions", "package.json"),
 				'{"name":"@hobo/ci-gh-actions","private":true}\n',

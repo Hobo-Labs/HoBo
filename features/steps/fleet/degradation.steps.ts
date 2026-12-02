@@ -9,7 +9,7 @@ import {
 	until,
 	type WorkReceipt,
 	watchReceipts,
-} from "../../../packages/fleet-authority/acceptance/index.js";
+} from "../../../packages/fleet/authority/acceptance/index.js";
 import { device, fleet, world } from "./state.js";
 
 let run: ReturnType<typeof heldRunner> | undefined;

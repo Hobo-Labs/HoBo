@@ -100,7 +100,7 @@ describe("experience catalog", () => {
 			projectId: "hobo",
 			scannedAt: new Date().toISOString(),
 			productName: "hobo",
-			packageDir: "packages/hobo",
+			packageDir: "apps/hobo",
 			binaries: [{ name: "hobo", binPath: "/tmp/hobo.js" }],
 			defaultEntry: {
 				command: "hobo",
@@ -120,7 +120,7 @@ describe("experience catalog", () => {
 			probes: [],
 		};
 		const cat = buildExperienceCatalog({
-			project: { id: "hobo", path: "packages/hobo", kind: "package", label: "hobo" },
+			project: { id: "hobo", path: "apps/hobo", kind: "package", label: "hobo" },
 			personaIds: ["developer"],
 			surfaceMap: map,
 		});

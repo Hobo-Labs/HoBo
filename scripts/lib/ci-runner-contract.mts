@@ -4,13 +4,13 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 
 export const CI_RUNNER_BASE_DOCKERFILE =
-	"packages/ci-gh-actions/deploy/ci-runner/base/Dockerfile";
+	"packages/ci/gh-actions/deploy/ci-runner/base/Dockerfile";
 export const CI_RUNNER_PLAYWRIGHT_INSTALL_SCRIPT =
-	"packages/ci-gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh";
+	"packages/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh";
 export const CI_RUNNER_BUILD_SCRIPT =
-	"packages/ci-gh-actions/deploy/ci-runner/build.sh";
+	"packages/ci/gh-actions/deploy/ci-runner/build.sh";
 export const CI_RUNNER_SYSTEM_PACKAGES =
-	"packages/ci-gh-actions/deploy/ci-runner/system-packages.txt";
+	"packages/ci/gh-actions/deploy/ci-runner/system-packages.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
 export const MISE_PYTHON_TOOL = "python";
@@ -706,7 +706,7 @@ export function formatContractFailure(checks: ContractCheck[]): string {
 		"CI runner image contract failed. Jobs must not run without required tools.",
 		"Rebuild on the box worker (native arch, no cross-build):",
 		`  bash ${CI_RUNNER_BUILD_SCRIPT}`,
-		"See packages/ci/RUNNER-QUEUE.md",
+		"See packages/ci/core/RUNNER-QUEUE.md",
 		...lines,
 	].join("\n");
 }

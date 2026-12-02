@@ -99,7 +99,7 @@ describe("fleet:verify command", () => {
 			["O7", false],
 		]);
 		expect(written[0]?.evidence).toContain(
-			"missing: packages/fleet/test/membership/generation.test.ts",
+			"missing: packages/fleet/core/test/membership/generation.test.ts",
 		);
 		expect(Object.keys(written[0] ?? {})).toEqual([
 			"id",

@@ -5,12 +5,12 @@ import { describe, it } from "node:test";
 import {
 	affectedLanes,
 	mainGateScope,
+	packageLaneGlobs,
 	type ReadRootFile,
-	workspaceGroups,
 } from "../ci/affected-lanes.mts";
+import { parseWorkspaceGlobs } from "../lib/workspace-packages.mts";
 
 const present = (): boolean => true;
-const noGroups: ReadonlySet<string> = new Set();
 type RootVersions = {
 	readonly base?: string;
 	readonly head: string;
@@ -29,7 +29,7 @@ function lanesWithRoots(
 	paths: readonly string[],
 	files: Readonly<Record<string, RootVersions>>,
 ) {
-	return affectedLanes(paths, present, noGroups, rootReader(files));
+	return affectedLanes(paths, present, undefined, rootReader(files));
 }
 
 describe("affected-lanes", () => {
@@ -74,7 +74,7 @@ describe("affected-lanes", () => {
 	});
 
 	it("runs everything when a changed package was deleted", () => {
-		const lanes = affectedLanes(["packages/gone/src/a.ts"], () => false);
+		const lanes = affectedLanes(["packages/ci/gone/src/a.ts"], () => false);
 		assert.equal(lanes.mode, "all");
 	});
 
@@ -84,39 +84,43 @@ describe("affected-lanes", () => {
 
 	it("filters packages when pnpm-lock.yaml changes alongside them", () => {
 		const lanes = affectedLanes(
-			["pnpm-lock.yaml", "packages/ci/src/a.ts"],
+			["pnpm-lock.yaml", "packages/ci/core/src/a.ts"],
 			present,
 		);
 		assert.deepEqual(lanes, {
 			mode: "filtered",
-			filters: ["--filter=./packages/ci"],
+			filters: ["--filter=./packages/ci/core"],
 		});
 	});
 
 	it("filters exactly the changed packages and examples", () => {
 		const lanes = affectedLanes(
-			["packages/ci/src/a.ts", "packages/ci/README.md", "examples/hello/x.ts"],
+			[
+				"packages/ci/core/src/a.ts",
+				"packages/ci/core/README.md",
+				"examples/hello/x.ts",
+			],
 			present,
 		);
 		assert.deepEqual(lanes, {
 			mode: "filtered",
-			filters: ["--filter=./examples/hello", "--filter=./packages/ci"],
+			filters: ["--filter=./examples/hello", "--filter=./packages/ci/core"],
 		});
 	});
 
 	it("filters a package inside a workspace group, not the whole workspace", () => {
 		const lanes = affectedLanes(
 			[
-				"packages/providers/provider-neon/test/a.test.ts",
-				"packages/iac/iac-pulumi/src/a.ts",
+				"packages/providers/neon/test/a.test.ts",
+				"packages/iac/pulumi/src/a.ts",
 			],
 			present,
 		);
 		assert.deepEqual(lanes, {
 			mode: "filtered",
 			filters: [
-				"--filter=./packages/iac/iac-pulumi",
-				"--filter=./packages/providers/provider-neon",
+				"--filter=./packages/iac/pulumi",
+				"--filter=./packages/providers/neon",
 			],
 		});
 	});
@@ -133,32 +137,78 @@ describe("affected-lanes", () => {
 		assert.equal(gone.mode, "all");
 	});
 
-	it("reads every packages/<group>/* entry of pnpm-workspace.yaml as a group", () => {
-		const groups = workspaceGroups(
-			readFileSync(
-				new URL("../../pnpm-workspace.yaml", import.meta.url),
-				"utf8",
+	it("resolves the nearest package of a packages/<family>/<member> layout", () => {
+		const familyLayout = packageLaneGlobs(
+			parseWorkspaceGlobs(
+				'packages:\n  - "site"\n  - "packages/*/*"\n  - "apps/*"\n  - "tools/*"\n',
 			),
 		);
-		for (const group of [
-			"packages/adapters",
-			"packages/connectors",
-			"packages/runtimes",
-			"packages/providers",
-			"packages/packs",
-			"packages/iac",
+		const isFile = (path: string) =>
+			!path.startsWith("tools/pins/") &&
+			!path.startsWith("tools/oxlint/") &&
+			path !== "packages/ci/gone/package.json";
+		assert.deepEqual(
+			affectedLanes(
+				[
+					"packages/ci/vercel/src/a.ts",
+					"packages/ci/core/test/a.test.ts",
+					"apps/hobo/src/main.ts",
+					"tools/schema-tools/src/cli.ts",
+					"tools/pins/siblings.json",
+					"tools/oxlint/anti-slop/index.ts",
+					"site/src/page.astro",
+				],
+				isFile,
+				familyLayout,
+			),
+			{
+				mode: "filtered",
+				filters: [
+					"--filter=./apps/hobo",
+					"--filter=./packages/ci/core",
+					"--filter=./packages/ci/vercel",
+					"--filter=./tools/schema-tools",
+				],
+			},
+		);
+		assert.equal(
+			affectedLanes(["packages/ci/README.md"], isFile, familyLayout).mode,
+			"all",
+		);
+		assert.equal(
+			affectedLanes(["packages/ci/gone/src/a.ts"], isFile, familyLayout).mode,
+			"all",
+		);
+	});
+
+	it("reads the package lanes from every pnpm-workspace.yaml glob under packages, examples, apps and tools", () => {
+		const globs = packageLaneGlobs(
+			parseWorkspaceGlobs(
+				readFileSync(
+					new URL("../../pnpm-workspace.yaml", import.meta.url),
+					"utf8",
+				),
+			),
+		);
+		for (const glob of [
+			"packages/ci/*",
+			"packages/connectors/*",
+			"packages/runtime/*",
+			"packages/providers/*",
+			"packages/packs/*",
+			"packages/iac/*",
+			"apps/*",
+			"tools/*",
+			"examples/*",
 		])
-			assert.ok(groups.has(group), group);
-		assert.ok(!groups.has("packages"));
-		assert.ok(!groups.has("examples"));
-		assert.ok(![...groups].some((group) => group.startsWith("src/")));
+			assert.ok(globs.includes(glob), glob);
+		assert.ok(!globs.includes("site"));
+		assert.ok(!globs.some((glob) => glob.startsWith("src/")));
+		assert.ok(!globs.some((glob) => glob.startsWith("external/")));
 	});
 
 	it("a package change is never dropped by an inert sibling", () => {
-		const lanes = affectedLanes(
-			["docs/x.md", "packages/hobo/src/a.ts"],
-			present,
-		);
+		const lanes = affectedLanes(["docs/x.md", "apps/hobo/src/a.ts"], present);
 		assert.equal(lanes.mode, "filtered");
 	});
 
@@ -170,8 +220,8 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["package.json", "packages/cli/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/cli"] },
+			lanesWithRoots(["package.json", "packages/surfaces/cli/src/a.ts"], files),
+			{ mode: "filtered", filters: ["--filter=./packages/surfaces/cli"] },
 		);
 	});
 
@@ -207,8 +257,8 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/cli/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/cli"] },
+			lanesWithRoots(["turbo.json", "packages/surfaces/cli/src/a.ts"], files),
+			{ mode: "filtered", filters: ["--filter=./packages/surfaces/cli"] },
 		);
 	});
 
@@ -287,13 +337,13 @@ describe("affected-lanes", () => {
 		};
 		assert.deepEqual(lanesWithRoots(["turbo.json"], files), {
 			mode: "filtered",
-			filters: ["--filter=./packages/hobo"],
+			filters: ["--filter=./apps/hobo"],
 		});
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/cli/src/a.ts"], files),
+			lanesWithRoots(["turbo.json", "packages/surfaces/cli/src/a.ts"], files),
 			{
 				mode: "filtered",
-				filters: ["--filter=./packages/cli", "--filter=./packages/hobo"],
+				filters: ["--filter=./apps/hobo", "--filter=./packages/surfaces/cli"],
 			},
 		);
 		assert.deepEqual(
@@ -351,8 +401,8 @@ describe("affected-lanes", () => {
 	const branchDiffPaths = [
 		"package.json",
 		"turbo.json",
-		"packages/cli/src/a.ts",
-		"packages/pricing/test/a.test.ts",
+		"packages/surfaces/cli/src/a.ts",
+		"packages/economics/pricing/test/a.test.ts",
 	];
 
 	function branchDiffFiles(globalDependencies?: {
@@ -399,7 +449,10 @@ describe("affected-lanes", () => {
 	it("keeps this branch's scripts and root tasks scoped without the globalDependencies edit", () => {
 		assert.deepEqual(lanesWithRoots(branchDiffPaths, branchDiffFiles()), {
 			mode: "filtered",
-			filters: ["--filter=./packages/cli", "--filter=./packages/pricing"],
+			filters: [
+				"--filter=./packages/economics/pricing",
+				"--filter=./packages/surfaces/cli",
+			],
 		});
 	});
 
@@ -422,14 +475,17 @@ describe("affected-lanes", () => {
 		assert.equal(run("package.json\n"), "--filter=*\n");
 		assert.equal(run("turbo.json\n"), "--filter=*\n");
 		assert.equal(run("README.md\n"), "");
-		assert.equal(run("packages/ci/src/a.ts\n"), "--filter=./packages/ci\n");
+		assert.equal(
+			run("packages/ci/core/src/a.ts\n"),
+			"--filter=./packages/ci/core\n",
+		);
 	});
 });
 
 describe("main-gate scope", () => {
 	it("is affected-only for package, script, doc and proof changes", () => {
 		for (const paths of [
-			["packages/ci/src/a.ts"],
+			["packages/ci/core/src/a.ts"],
 			["scripts/run-tests.ts", "docs/a.md"],
 			["src/draft/epic-proofs/x/features/a.feature", "cucumber.yaml"],
 			[".github/workflows/hobo-ci.yml"],
@@ -512,10 +568,13 @@ describe("main-gate scope", () => {
 
 		it("does not run the workspace for a pin no package task runs", () => {
 			assert.equal(lanes(withSyft).mode, "skip");
-			assert.deepEqual(lanes(withSyft, ["mise.toml", "packages/ci/src/a.ts"]), {
-				mode: "filtered",
-				filters: ["--filter=./packages/ci"],
-			});
+			assert.deepEqual(
+				lanes(withSyft, ["mise.toml", "packages/ci/core/src/a.ts"]),
+				{
+					mode: "filtered",
+					filters: ["--filter=./packages/ci/core"],
+				},
+			);
 			assert.equal(
 				lanes(TOML.replace('betterleaks = "1.10.1"', 'betterleaks = "1.11.0"'))
 					.mode,
@@ -614,7 +673,7 @@ describe("main-gate scope", () => {
 	it("is repo-wide for an empty diff or a deleted package", () => {
 		assert.equal(mainGateScope([], present).mode, "repo-wide");
 		assert.equal(
-			mainGateScope(["packages/gone/src/a.ts"], () => false).mode,
+			mainGateScope(["packages/ci/gone/src/a.ts"], () => false).mode,
 			"repo-wide",
 		);
 	});
@@ -631,7 +690,7 @@ describe("main-gate scope", () => {
 				],
 				{ encoding: "utf8", input, stdio: ["pipe", "pipe", "ignore"] },
 			);
-		assert.equal(run("packages/ci/src/a.ts\n"), "affected\n");
+		assert.equal(run("packages/ci/core/src/a.ts\n"), "affected\n");
 		assert.equal(run(".github/workflows/hobo-ci.yml\n"), "affected\n");
 		assert.equal(run("mise.lock\n"), "repo-wide\n");
 	});
@@ -652,7 +711,7 @@ describe("main-gate scope", () => {
 	it("a scoped turbo run leaves an unrelated package out", () => {
 		const plan = execFileSync(
 			"node_modules/.bin/turbo",
-			["run", "test", "--filter=...{./packages/ci-dagger}", "--dry=json"],
+			["run", "test", "--filter=...{./packages/ci/dagger}", "--dry=json"],
 			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 		);
 		const tasks = [...plan.matchAll(/"taskId":\s*"([^"]+)"/g)].map(

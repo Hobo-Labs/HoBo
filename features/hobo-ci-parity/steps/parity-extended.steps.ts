@@ -21,21 +21,21 @@ import {
 	RunnerRouteEventSchema,
 	RunnerRouteRequestSchema,
 	type SpendReader,
-} from "../../../packages/ci/src/index.js";
+} from "../../../packages/ci/core/src/index.js";
 import {
 	ciSignals,
 	type InsightRun,
-} from "../../../packages/ci/src/insights/index.js";
-import { generateMachineIdentity } from "../../../packages/ci/src/runner-order/machine-identity.js";
-import { SqliteMachineRegistry } from "../../../packages/ci/src/runner-order/machine-registry-sqlite.js";
+} from "../../../packages/ci/core/src/insights/index.js";
+import { generateMachineIdentity } from "../../../packages/ci/core/src/runner-order/machine-identity.js";
+import { SqliteMachineRegistry } from "../../../packages/ci/core/src/runner-order/machine-registry-sqlite.js";
 import {
 	feedProviderHealth,
 	SqliteProviderHealthStore,
-} from "../../../packages/ci/src/runner-order/provider-health-sqlite.js";
+} from "../../../packages/ci/core/src/runner-order/provider-health-sqlite.js";
 import {
 	LedgerSpendReader,
 	monthStartMs,
-} from "../../../packages/ci/src/runner-order/spend.js";
+} from "../../../packages/ci/core/src/runner-order/spend.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
@@ -44,13 +44,13 @@ import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRelayJobMessage,
-} from "../../../packages/ci/src/runner-order/testing.js";
-import { HOSTED_LIST_PRICES } from "../../../packages/ci/src/runner-routing/models.js";
+} from "../../../packages/ci/core/src/runner-order/testing.js";
+import { HOSTED_LIST_PRICES } from "../../../packages/ci/core/src/runner-routing/models.js";
 import {
 	autoRetryRun,
 	InMemoryRetryLedger,
-} from "../../../packages/ci-gh-actions/src/auto-retry.js";
-import { GithubMinutesReader } from "../../../packages/ci-gh-actions/src/billing-usage.js";
+} from "../../../packages/ci/gh-actions/src/auto-retry.js";
+import { GithubMinutesReader } from "../../../packages/ci/gh-actions/src/billing-usage.js";
 import {
 	EpochMs,
 	GhAccountId,
@@ -65,62 +65,62 @@ import {
 	NonEmptyReason,
 	NonNegativeCount,
 	PositiveRunId,
-} from "../../../packages/ci-gh-actions/src/domain/index.js";
-import { createGhRelayInMemoryLayer } from "../../../packages/ci-gh-actions/src/host/index.js";
+} from "../../../packages/ci/gh-actions/src/domain/index.js";
+import { createGhRelayInMemoryLayer } from "../../../packages/ci/gh-actions/src/host/index.js";
 import {
 	type InsightAttemptStore,
 	InsightIngest,
-} from "../../../packages/ci-gh-actions/src/insight-ingest.js";
+} from "../../../packages/ci/gh-actions/src/insight-ingest.js";
 import {
 	type MachineProfile,
 	machineRunsOnLabel,
 	registryAdvertSink,
 	signedMachineAdvert,
-} from "../../../packages/ci-gh-actions/src/machine-worker/advert.js";
+} from "../../../packages/ci/gh-actions/src/machine-worker/advert.js";
 import {
 	containerExecutor,
 	containerJobEnvironment,
 	hostJobEnvironment,
-} from "../../../packages/ci-gh-actions/src/machine-worker/executor.js";
-import { githubQueueJobSource } from "../../../packages/ci-gh-actions/src/machine-worker/jobs.js";
-import { FakeContainerDriver } from "../../../packages/ci-gh-actions/src/machine-worker/testing.js";
+} from "../../../packages/ci/gh-actions/src/machine-worker/executor.js";
+import { githubQueueJobSource } from "../../../packages/ci/gh-actions/src/machine-worker/jobs.js";
+import { FakeContainerDriver } from "../../../packages/ci/gh-actions/src/machine-worker/testing.js";
 import {
 	createMachineWorker,
 	type MachineWorker,
-} from "../../../packages/ci-gh-actions/src/machine-worker/worker.js";
+} from "../../../packages/ci/gh-actions/src/machine-worker/worker.js";
 import {
 	READ_API_PREFIX,
 	READ_API_ROUTES,
 	readApiOpenApi,
-} from "../../../packages/ci-gh-actions/src/read-api.js";
-import { RELAY_MCP_INSIGHT_SCOPE } from "../../../packages/ci-gh-actions/src/relay-mcp-insights.js";
-import type { RunnerAdoptionGithub } from "../../../packages/ci-gh-actions/src/runner-adoption.js";
-import { parseJitConfig } from "../../../packages/ci-gh-actions/src/runner-protocol/jit-config.js";
-import { restoreWorkflowPlan } from "../../../packages/ci-gh-actions/src/workflow-init.js";
-import { GithubSimulator } from "../../../packages/ci-gh-actions/test/support/github-simulator/index.js";
+} from "../../../packages/ci/gh-actions/src/read-api.js";
+import { RELAY_MCP_INSIGHT_SCOPE } from "../../../packages/ci/gh-actions/src/relay-mcp-insights.js";
+import type { RunnerAdoptionGithub } from "../../../packages/ci/gh-actions/src/runner-adoption.js";
+import { parseJitConfig } from "../../../packages/ci/gh-actions/src/runner-protocol/jit-config.js";
+import { restoreWorkflowPlan } from "../../../packages/ci/gh-actions/src/workflow-init.js";
+import { GithubSimulator } from "../../../packages/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
-} from "../../../packages/ci-gh-actions/test/support/machine-connect-simulator.js";
+} from "../../../packages/ci/gh-actions/test/support/machine-connect-simulator.js";
 import {
 	readApiFixture,
 	readPath,
-} from "../../../packages/ci-gh-actions/test/support/read-api-fixture.js";
+} from "../../../packages/ci/gh-actions/test/support/read-api-fixture.js";
 import {
 	callTool,
 	insightWorld,
 	type JsonObject,
 	READER,
 	rpc,
-} from "../../../packages/ci-gh-actions/test/support/relay-mcp-insights-world.js";
-import { createHoboCli } from "../../../packages/cli/src/index.js";
-import { createCiCommand } from "../../../packages/hobo/src/ci-command.js";
-import { runCiInit } from "../../../packages/hobo/src/ci-init.js";
-import { CI_MACHINE_COMMAND } from "../../../packages/hobo/src/ci-machine.js";
-import { CI_PROVIDER_HEALTH_COMMAND } from "../../../packages/hobo/src/ci-provider-health.js";
-import { runCiRoute } from "../../../packages/hobo/src/ci-route.js";
-import { createCiRunnersCommand } from "../../../packages/hobo/src/ci-runners.js";
+} from "../../../packages/ci/gh-actions/test/support/relay-mcp-insights-world.js";
+import { createHoboCli } from "../../../packages/surfaces/cli/src/index.js";
+import { createCiCommand } from "../../../apps/hobo/src/ci-command.js";
+import { runCiInit } from "../../../apps/hobo/src/ci-init.js";
+import { CI_MACHINE_COMMAND } from "../../../apps/hobo/src/ci-machine.js";
+import { CI_PROVIDER_HEALTH_COMMAND } from "../../../apps/hobo/src/ci-provider-health.js";
+import { runCiRoute } from "../../../apps/hobo/src/ci-route.js";
+import { createCiRunnersCommand } from "../../../apps/hobo/src/ci-runners.js";
 import {
 	collectCodes,
 	readSources,
@@ -2395,7 +2395,8 @@ Then("every response matches the OpenAPI description", () => {
 		resolve(
 			process.cwd(),
 			"packages",
-			"ci-gh-actions",
+			"ci",
+			"gh-actions",
 			"schema",
 			"read-api.openapi.json",
 		),

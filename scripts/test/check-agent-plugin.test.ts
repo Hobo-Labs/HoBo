@@ -2259,7 +2259,7 @@ describe("release-train pin scope", () => {
 		}
 		for (const file of [
 			"README.md",
-			"packages/hobo/src/index.ts",
+			"apps/hobo/src/index.ts",
 			".agents/skills/repo/SKILL.md",
 			"scripts/test/check-agent-plugin.test.ts",
 			"docs/agent-tooling.md",
@@ -2339,6 +2339,31 @@ describe("release-train pin scope", () => {
 		expect(pluginVersionScope(root)).toEqual({
 			kind: "inherited",
 			base: git(root, "rev-parse", "HEAD^1"),
+		});
+	});
+
+	it("measures a squashed landing commit whose changed-file list exceeds 1 MiB", async () => {
+		const { repoRoot: root } = await scratchMergeRepo({
+			...pinnedManifestFiles("0.0.0-alpha.9"),
+		});
+		git(root, "checkout", "-q", "pr");
+		await mkdir(path.join(root, "moved"), { recursive: true });
+		for (let index = 0; index < 5000; index += 1) {
+			await writeFile(
+				path.join(
+					root,
+					"moved",
+					`${String(index).padStart(5, "0")}${"x".repeat(220)}`,
+				),
+				"",
+			);
+		}
+		git(root, "add", "-A");
+		git(root, "commit", "-q", "--amend", "--no-edit");
+		stubCiEnvironment("merge_group");
+		expect(pluginVersionScope(root)).toEqual({
+			kind: "landing",
+			parentVersion: undefined,
 		});
 	});
 
