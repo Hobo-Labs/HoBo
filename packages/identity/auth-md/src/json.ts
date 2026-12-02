@@ -6,7 +6,7 @@ export type AuthMdJsonValue =
 	| string
 	| number
 	| boolean
-	| AuthMdJsonValue[]
+	| readonly AuthMdJsonValue[]
 	| { readonly [key: string]: AuthMdJsonValue };
 export type AuthMdJsonObject = { readonly [key: string]: AuthMdJsonValue };
 
