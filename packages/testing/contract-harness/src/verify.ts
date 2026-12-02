@@ -1,4 +1,5 @@
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
+import { isJsonObject, type JsonObject } from "./json.js";
 import { isRecursiveSubset } from "./subset.js";
 
 export interface ProviderStub {
@@ -82,30 +83,25 @@ export async function verifyPact(
 	};
 }
 
-function findBodyMismatch(
-	expected: unknown,
-	actual: unknown,
+function findBodyMismatch<Expected, Actual>(
+	expected: Expected,
+	actual: Actual,
 	path = "$",
 ): string | undefined {
 	if (isRecursiveSubset(expected, actual, path)) {
 		return undefined;
 	}
 
-	if (
-		expected === null ||
-		expected === undefined ||
-		typeof expected !== "object" ||
-		Array.isArray(expected)
-	) {
+	if (!isJsonObject(expected)) {
 		return `body field ${path} does not match`;
 	}
 
-	if (typeof actual !== "object" || actual === null || Array.isArray(actual)) {
+	if (!isJsonObject(actual)) {
 		return `body field ${path} is missing`;
 	}
 
-	const expectedRecord = expected as Record<string, unknown>;
-	const actualRecord = actual as Record<string, unknown>;
+	const expectedRecord: JsonObject = expected;
+	const actualRecord: JsonObject = actual;
 
 	for (const key of Object.keys(expectedRecord)) {
 		const childPath = `${path}.${key}`;
