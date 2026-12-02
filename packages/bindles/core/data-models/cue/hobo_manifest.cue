@@ -1,4 +1,4 @@
-package manifest_v1
+package manifest
 
 import (
 	"regexp"

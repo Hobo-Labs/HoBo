@@ -1,7 +1,7 @@
 export type {
 	ManifestHash,
 	ManifestReference,
-	ManifestV1,
+	HoboManifest,
 	OutputPlaceholder,
 } from "./manifest.js";
 export {

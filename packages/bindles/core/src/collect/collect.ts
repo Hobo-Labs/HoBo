@@ -3,7 +3,7 @@ import {
 	canonicalManifestHash,
 	MANIFEST_SCHEMA,
 	type ManifestHash,
-	type ManifestV1,
+	type HoboManifest,
 	parseManifest,
 } from "../manifest/index.js";
 import type { BindleEdge } from "../types.js";
@@ -60,7 +60,7 @@ export interface CollectionTarget {
 
 export interface CollectionResult {
 	readonly bindleId: string;
-	readonly manifest: ManifestV1;
+	readonly manifest: HoboManifest;
 	readonly manifestHash: ManifestHash;
 	readonly resources: readonly string[];
 	readonly binds: readonly string[];
@@ -80,7 +80,7 @@ export class CollectionEngineError extends Error {
 export function manifestFromWiring(
 	wiring: WiringManifest,
 	componentHost: ComponentHostDescriptor,
-): ManifestV1 {
+): HoboManifest {
 	return parseManifest({
 		schema: MANIFEST_SCHEMA,
 		componentHost: { kind: componentHost.kind, version: componentHost.version },
@@ -177,7 +177,7 @@ export function collectBindleManifest(
 	});
 }
 
-function collectBindKeys(manifest: ManifestV1): string[] {
+function collectBindKeys(manifest: HoboManifest): string[] {
 	const keys: string[] = [];
 	for (const [id, resource] of Object.entries(manifest.value.resources)) {
 		const bindings = (resource as { bindings?: JsonObject }).bindings;

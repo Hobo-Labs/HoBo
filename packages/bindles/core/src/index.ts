@@ -244,7 +244,7 @@ export const HOBO_BINDLES_PACKAGE = "@hobo/bindles";
 export type {
 	ManifestHash,
 	ManifestReference,
-	ManifestV1,
+	HoboManifest,
 	OutputPlaceholder,
 } from "./manifest/index.js";
 export {
