@@ -27,6 +27,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
+		"hobo-ci.yml:state-machine-verification",
+		{
+			minutes: 35,
+			why: "When a merge group cannot reuse its PR run, this job runs on a hobo-trunk pod where pnpm install alone took 13 minutes, and a 20-minute limit cancelled it in three merge groups in a row; 35 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,
