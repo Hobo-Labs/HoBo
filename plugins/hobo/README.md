@@ -93,8 +93,11 @@ it is never exported through `GITHUB_ENV`. The signed subject is the sha256 of
 and secrets, not attestation bytes.
 
 `agent-plugin:check` runs `gh attestation verify` against GitHub's current
-attestation API with the HoBo repository, `.github/workflows/hobo-ci.yml` signer,
-and `GITHUB_SHA` source digest pinned. It then requires the verified
+attestation API with the HoBo repository, the exact `--cert-identity` of
+`.github/workflows/hobo-ci.yml@refs/heads/main`, and the `GITHUB_SHA` source
+digest pinned. It passes no `--signer-workflow`, because `gh` rejects that flag
+alongside `--cert-identity`, and a failed verify reports `gh`'s own reason in
+the gate issue. It then requires the verified
 certificate's `buildSignerURI` to identify that workflow at `refs/heads/main`,
 its `buildSignerDigest` to equal the checked commit, and its `runInvocationURI`
 extension (the field `gh attestation verify --format json` emits) to match

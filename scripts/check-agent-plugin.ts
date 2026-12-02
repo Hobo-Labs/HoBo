@@ -142,6 +142,7 @@ type AttestationCommandResult = {
 	readonly error?: Error | undefined;
 	readonly status: number | null;
 	readonly stdout: string;
+	readonly stderr?: string;
 };
 
 type AttestationCommand = (
@@ -158,8 +159,20 @@ const runAttestationCommand: AttestationCommand = (command, args) => {
 		error: result.error,
 		status: result.status,
 		stdout: result.stdout,
+		stderr: result.stderr ?? undefined,
 	};
 };
+
+function attestationFailureMessage(stderr: string | undefined): string {
+	const reason = (stderr ?? "")
+		.replace(/[\r\n]+/gu, " ")
+		.trim()
+		.slice(0, 300);
+	if (reason.length === 0) {
+		return "GitHub artifact attestation verification failed";
+	}
+	return `GitHub artifact attestation verification failed: ${reason}`;
+}
 
 export async function verifyAgentPluginAttestation(
 	expected: AgentPluginAttestationExpectation,
@@ -179,8 +192,6 @@ export async function verifyAgentPluginAttestation(
 		expected.bundlePath,
 		"--repo",
 		repository,
-		"--signer-workflow",
-		signerWorkflow,
 		"--cert-identity",
 		signerUri,
 		"--cert-oidc-issuer",
@@ -191,7 +202,7 @@ export async function verifyAgentPluginAttestation(
 		"json",
 	]);
 	if (verified.error !== undefined || verified.status !== 0) {
-		throw new Error("GitHub artifact attestation verification failed");
+		throw new Error(attestationFailureMessage(verified.stderr));
 	}
 	const attestations = VerifiedArtifactAttestations.parse(
 		JSON.parse(verified.stdout),
@@ -1483,9 +1494,12 @@ async function bundleAttestationIssues(
 	}
 	try {
 		await verifyAttestation({ bundlePath, runId, runAttempt, commitSha });
-	} catch {
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
 		return failure(
-			"has no verified GitHub artifact provenance binding its digest to this repository, workflow, commit, run, and attempt; run the isolated agent-plugin-provenance job",
+			"has no verified GitHub artifact provenance binding its digest to this repository, workflow, commit, run, and attempt; run the isolated agent-plugin-provenance job (" +
+				reason +
+				")",
 		);
 	}
 	return [];

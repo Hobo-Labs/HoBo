@@ -1212,8 +1212,6 @@ describe("checkAgentPlugin (integration)", () => {
 					"/tmp/hobo-mcp.mjs",
 					"--repo",
 					"Hobo-Labs/HoBo",
-					"--signer-workflow",
-					"Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml",
 					"--cert-identity",
 					"https://github.com/Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
 					"--cert-oidc-issuer",
@@ -1248,6 +1246,77 @@ describe("checkAgentPlugin (integration)", () => {
 				stdout: "",
 			})),
 		).rejects.toThrow("verification failed");
+	});
+
+	it("never passes both --signer-workflow and --cert-identity to gh", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const calls: Array<{ command: string; args: readonly string[] }> = [];
+		await expect(
+			verifyAgentPluginAttestation(
+				{
+					bundlePath: "/tmp/hobo-mcp.mjs",
+					runId: "run-current",
+					runAttempt: "1",
+					commitSha: "commit-current",
+				},
+				(command, args) => {
+					calls.push({ command, args });
+					return { status: 1, stdout: "" };
+				},
+			),
+		).rejects.toThrow("verification failed");
+		expect(calls.length).toBeGreaterThan(0);
+		for (const call of calls) {
+			const hasSignerWorkflow = call.args.includes("--signer-workflow");
+			const hasCertIdentity = call.args.includes("--cert-identity");
+			expect(hasSignerWorkflow && hasCertIdentity).toBe(false);
+		}
+	});
+
+	it("includes gh stderr in the attestation verification failure", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const expected = {
+			bundlePath: "/tmp/hobo-mcp.mjs",
+			runId: "run-current",
+			runAttempt: "1",
+			commitSha: "commit-current",
+		};
+		const ghReason =
+			"if any flags in the group [cert-identity cert-identity-regex signer-repo signer-workflow] are set none of the others can be";
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: `\n${ghReason}\n`,
+			})),
+		).rejects.toThrow(
+			new Error(`GitHub artifact attestation verification failed: ${ghReason}`),
+		);
+		const longReason = "x".repeat(300);
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: `  ${longReason}TAIL\nsecond line\n`,
+			})),
+		).rejects.toThrow(
+			new Error(
+				`GitHub artifact attestation verification failed: ${longReason}`,
+			),
+		);
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 1,
+				stdout: "",
+				stderr: " \n\t",
+			})),
+		).rejects.toThrow(
+			new Error("GitHub artifact attestation verification failed"),
+		);
 	});
 
 	it("accepts a captured gh attestation verify --format json result", async () => {
