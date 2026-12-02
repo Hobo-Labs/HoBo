@@ -460,6 +460,7 @@ export {
 	type CiProjectConfig,
 	type CiProjectConfigInput,
 	type CiProjectEnvironment,
+	CiRelayUnresolved,
 	type CiSecretPhase,
 	type CiSecretRequirement,
 	type CiWorkerStore,

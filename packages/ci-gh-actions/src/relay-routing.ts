@@ -155,11 +155,12 @@ export function loadCiProjectConfigDocument(
 	committedJson: string,
 	localJson?: string,
 	organization?: CiProjectConfig,
+	hoboCiRelay?: string,
 ): CiProjectConfig {
 	const merged = localJson
 		? mergeCiProjectLocalOverlay(committedJson, localJson)
 		: committedJson;
-	return parseCiProjectConfig(merged, organization);
+	return parseCiProjectConfig(merged, organization, hoboCiRelay);
 }
 
 export function resolveExplicitCiEnvironmentName(

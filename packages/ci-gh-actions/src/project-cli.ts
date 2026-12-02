@@ -61,6 +61,7 @@ export async function runCiProjectCli(
 			config: { type: "string", default: ".hobo/ci.json" },
 			"organization-config": { type: "string" },
 			environment: { type: "string" },
+			"hobo-ci-relay": { type: "string" },
 			"trusted-origin": { type: "string" },
 			"trusted-account": { type: "string" },
 			"trusted-policy-sha256": { type: "string" },
@@ -96,6 +97,7 @@ export async function runCiProjectCli(
 	const config = parseCiProjectConfig(
 		await readConfigFile(values.config, cwd),
 		organization,
+		values["hobo-ci-relay"],
 	);
 	const selected = selectCiEnvironment(config, values.environment);
 	const write = options.write ?? ((text: string) => process.stdout.write(text));

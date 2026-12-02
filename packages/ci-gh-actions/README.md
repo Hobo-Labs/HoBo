@@ -806,7 +806,12 @@ used for GitHub delivery, such as a tunnel to the local container. It is
 configuration metadata: it neither registers the App nor proves the hostname is
 publicly reachable. **Production GitHub App webhooks should target a shared ingress
 front door** (`createWebhookIngressHandler`), which loads this file at the event
-commit and forwards `workflow_job` events to the matching `relayOrigin`. Set
+commit and forwards `workflow_job` events to the matching `relayOrigin`. An
+environment may omit `relayOrigin`: the caller then supplies HoBo CI's relay
+(`hobo ci` reads `relay.ci` from `.hobo/hobo.json`; `parseCiProjectConfig`,
+`loadCiProjectFromDirectory` and the ingress take it as `hoboCiRelay`, and the
+project CLI as `--hobo-ci-relay`), and with neither the parse fails with
+`CiRelayUnresolved`. Set
 `jobAdmission: "pull"` (or use loopback defaults) for local environments so
 developers poll GitHub instead of exposing a relay URL. Override the selected
 environment with `HOBO_CI_ENVIRONMENT` or a gitignored `.hobo/ci.local.json`

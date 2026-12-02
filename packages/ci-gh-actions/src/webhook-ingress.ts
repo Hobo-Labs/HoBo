@@ -82,6 +82,7 @@ export function createWebhookIngressHandler(options: {
 	githubWebhookSecret: string;
 	ingressForwardSecret: string;
 	projectPath?: string;
+	hoboCiRelay?: string;
 	github: GithubTransport;
 	fetch?: typeof fetch;
 }) {
@@ -215,7 +216,12 @@ export function createWebhookIngressHandler(options: {
 			return;
 		}
 		const document = JSON.parse(committed);
-		const config = loadCiProjectConfigDocument(committed);
+		const config = loadCiProjectConfigDocument(
+			committed,
+			undefined,
+			undefined,
+			options.hoboCiRelay,
+		);
 		const selection = parseCiProjectSelection(document);
 		const route = resolveCiRelayRoute({
 			config,
