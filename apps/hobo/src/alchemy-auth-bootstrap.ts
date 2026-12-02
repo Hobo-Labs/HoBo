@@ -41,12 +41,12 @@ import {
 	VaultAccessDenied,
 	type VaultProviderKind,
 	WorkspaceAuthId,
-} from "@hobo/identity/domain";
+} from "@hobo/iac-alchemy/domain/identity";
 import {
 	createAuthOnboardingSqliteLayer,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "@hobo/identity/host/sqlite";
+} from "@hobo/iac-alchemy/host/identity/sqlite";
 import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

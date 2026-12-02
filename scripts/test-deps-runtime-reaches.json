@@ -31,13 +31,14 @@
 				"@hobo/cloud#build",
 				"@hobo/core#build",
 				"@hobo/dispatcher#build",
+				"@hobo/identity#build",
 				"@hobo/policy#build",
 				"@hobo/pricing#build",
 				"@hobo/provider-manifest#build",
 				"@hobo/runtime#build",
 				"@hobo/wit#build"
 			],
-			"why": "scans the shared core, backend routing, bindles, broker, cloud, dispatcher, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references"
+			"why": "scans the shared core, backend routing, bindles, broker, cloud, dispatcher, identity, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",

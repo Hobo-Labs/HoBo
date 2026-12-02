@@ -31,7 +31,7 @@ import {
 	SigningKeyFingerprint,
 	TtlSeconds,
 	WorkspaceAuthId,
-} from "../src/domain/index.js";
+} from "../src/domain/identity/index.js";
 import {
 	type CoordinatedSessionEvent,
 	createAuthOnboardingInMemoryLayer,
@@ -40,7 +40,7 @@ import {
 	createAuthSessionCoordinatorRegistry,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "../src/host/index.js";
+} from "../src/host/identity/index.js";
 import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
 const tempDirs: string[] = [];
@@ -85,7 +85,7 @@ const IssuerPortStub = BetterAuthIssuerPort.toLayer(
 
 const SignedMiddleware = createSignedAuthSessionMiddlewareLayer(SIGNING_KEY);
 
-describe("@hobo/identity/host portable AuthOnboarding hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("enforces signed AuthSessionMiddleware and ownership boundaries in-process and over real HTTP transport", async () => {
 		const workspaceId = WorkspaceAuthId.make("ws-http-1");
 		const owner = PrincipalId.make("user:owner-http");

@@ -18,6 +18,18 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./domain/identity": {
+			"types": "./dist/domain/identity/index.d.ts",
+			"default": "./dist/domain/identity/index.js"
+		},
+		"./host/identity": {
+			"types": "./dist/host/identity/index.d.ts",
+			"default": "./dist/host/identity/index.js"
+		},
+		"./host/identity/sqlite": {
+			"types": "./dist/host/identity/sqlite.d.ts",
+			"default": "./dist/host/identity/sqlite.js"
+		},
 		"./domain/dispatcher": {
 			"types": "./dist/domain/dispatcher/index.d.ts",
 			"default": "./dist/domain/dispatcher/index.js"
@@ -210,7 +222,8 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
-		"@hobo/runtime": "workspace:*"
+		"@hobo/runtime": "workspace:*",
+		"@hobo/storage-sqlite": "workspace:*"
 	},
 	"peerDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",

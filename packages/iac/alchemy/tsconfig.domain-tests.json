@@ -12,8 +12,13 @@
 		"src/domain/backend-routing",
 		"src/domain/broker",
 		"src/domain/dispatcher",
+		"src/domain/identity",
+		"src/host/identity",
 		"test/backend-routing-domain.test.ts",
 		"test/broker-control-domain.test.ts",
-		"test/dispatch-routing-domain.test.ts"
+		"test/dispatch-routing-domain.test.ts",
+		"test/auth-onboarding-domain.test.ts",
+		"test/auth-onboarding-host.test.ts",
+		"test/support/rivet-test-engine.ts"
 	]
 }
