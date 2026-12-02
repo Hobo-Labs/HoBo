@@ -720,6 +720,7 @@ function lowSamplesIncludeDockerRoot(samples: readonly DiskSample[]): boolean {
 
 export type ReleaseOciDiskGuardOptions = Readonly<{
 	requiredImageRefs?: readonly string[];
+	toolchainImageRefs?: readonly string[];
 }>;
 
 export function ensureReleaseOciDiskHeadroom(
@@ -792,7 +793,10 @@ export function ensureReleaseOciDiskHeadroom(
 		);
 		throw refusalError(lowAfter, headroomBytes, skipped);
 	}
-	const toolchainOutcome = pruneStaleCiToolchainImages(io, env, cwd, refs);
+	const toolchainOutcome = pruneStaleCiToolchainImages(io, env, cwd, [
+		...refs,
+		...(options.toolchainImageRefs ?? []),
+	]);
 	const afterToolchainDocker = takeSample(io, "dockerRoot", dockerRootPath);
 	const afterToolchainWorkspace = takeSample(io, "workspace", writePath);
 	logDf(

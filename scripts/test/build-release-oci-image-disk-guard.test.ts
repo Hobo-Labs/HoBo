@@ -53,6 +53,7 @@ function invoke(
 	requiredImageRefs: readonly string[] = [],
 	cwd = "/work",
 	propagate = true,
+	toolchainImageRefs: readonly string[] = [],
 ) {
 	const logs: string[] = [];
 	const warnings: string[] = [];
@@ -80,7 +81,7 @@ function invoke(
 					warnings.push(message);
 				},
 			},
-			{ requiredImageRefs },
+			{ requiredImageRefs, toolchainImageRefs },
 		);
 	} catch (error) {
 		thrown = error;
@@ -784,6 +785,44 @@ describe("release OCI disk guard", () => {
 		expect(result.thrown).toBeUndefined();
 	});
 
+	it("keeps the toolchain image the build selected even when its tag is not the current content key", () => {
+		const images: CatalogImage[] = [
+			{
+				repository: "hobo-ci-worker",
+				tag: "v111111111111",
+				id: "sha256:current-worker",
+			},
+			{
+				repository: "hobo-ci-worker",
+				tag: "v083fbd5393f3",
+				id: "sha256:selected-worker",
+			},
+			{
+				repository: "hobo-ci-worker",
+				tag: "v222222222222",
+				id: "sha256:stale-worker",
+			},
+			{ repository: "hobo-cli", tag: "candidate", id: "sha256:cli" },
+		];
+		invoke(
+			lowUntilThirdSample(),
+			{
+				CI: "1",
+				HOBO_CI_WORKER_IMAGE_REF:
+					"ghcr.io/acme/app/hobo-ci-worker:v111111111111",
+			},
+			catalogDocker(images),
+			true,
+			[],
+			"/work",
+			false,
+			["hobo-ci-worker:v083fbd5393f3"],
+		);
+		expect(hasTag(images, "hobo-ci-worker", "v083fbd5393f3")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "v111111111111")).toBe(true);
+		expect(hasTag(images, "hobo-ci-worker", "v222222222222")).toBe(false);
+	});
+
 	it("removes nothing when the supplied worker ref cannot be resolved to an image id", () => {
 		const images: CatalogImage[] = [
 			{
@@ -1423,7 +1462,7 @@ describe("release OCI disk guard", () => {
 			build.indexOf("stageReleaseOciApp("),
 		);
 		expect(build).toMatch(
-			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*requiredImageRefs\s*\)/u,
+			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*requiredImageRefs,\s*\[\s*toolchain\s*\]\s*\)/u,
 		);
 		expect(build).toMatch(/keepCandidate: options\.keepCandidate === true/u);
 
