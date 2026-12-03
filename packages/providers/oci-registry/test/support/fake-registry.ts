@@ -106,6 +106,10 @@ export class FakeRegistryWorld {
 	readonly faults: Fault[] = [];
 	readonly hosts = new Map<string, HostState>();
 	readonly storage = new Map<string, Uint8Array>();
+	readonly storageRedirects = new Map<
+		string,
+		{ readonly location: string; readonly status?: number }
+	>();
 	readonly tokens = new Map<string, Set<string>>();
 	private nextToken = 0;
 
@@ -213,6 +217,16 @@ export class FakeRegistryWorld {
 
 	private handle(request: TransportRequest): TransportResponse {
 		const url = new URL(request.url);
+		const storageRedirect = this.storageRedirects.get(url.pathname);
+		if (storageRedirect) {
+			if (request.headers.authorization !== undefined)
+				return error(400, "CREDENTIAL_SENT_TO_STORAGE");
+			return {
+				status: storageRedirect.status ?? 303,
+				headers: { location: storageRedirect.location },
+				body: "",
+			};
+		}
 		if (this.storage.has(url.pathname)) {
 			if (request.headers.authorization !== undefined)
 				return error(400, "CREDENTIAL_SENT_TO_STORAGE");

@@ -11,6 +11,7 @@ import {
 	type TrustEvidenceInput,
 	trustPolicyFromRequirement,
 } from "../src/index.js";
+import { isTextValue } from "../src/json.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const TESTED_AT = Date.UTC(2026, 7, 1);
@@ -132,7 +133,7 @@ describe("evaluateTrustBundle", () => {
 			"EVIDENCE_ABSENT",
 		);
 		expect(
-			withStale.reasons.every((reason) => typeof reason.subjectId === "string"),
+			withStale.reasons.every((reason) => isTextValue(reason.subjectId)),
 		).toBe(true);
 	});
 

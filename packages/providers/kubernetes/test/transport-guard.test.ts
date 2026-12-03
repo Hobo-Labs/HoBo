@@ -45,6 +45,7 @@ import {
 	DEFAULT_TRANSPORT_POLICY,
 	type KubernetesTransport,
 	type TransportPolicy,
+	type TransportRequest,
 	type TransportResponse,
 } from "../src/transport.js";
 
@@ -56,7 +57,7 @@ function policy(overrides: Partial<TransportPolicy> = {}): TransportPolicy {
 
 /** Records what the guard passed through and answers with a fixed response. */
 function recordingInner(response: Partial<TransportResponse> = {}) {
-	const calls: Array<Record<string, unknown>> = [];
+	const calls: TransportRequest[] = [];
 	const inner: KubernetesTransport = {
 		async request(request) {
 			calls.push({ ...request });
@@ -78,7 +79,7 @@ const REQUEST = {
 	maxResponseBytes: 1024,
 };
 
-function codeOf(run: () => unknown): string {
+function codeOf(run: () => void): string {
 	try {
 		run();
 	} catch (error) {
@@ -413,10 +414,7 @@ describe("createGuardedTransport", () => {
 			await createGuardedTransport(inner).request(REQUEST);
 			expect.unreachable("a redirect must be refused");
 		} catch (error) {
-			const detail = (error as KubernetesProviderError).detail as Record<
-				string,
-				unknown
-			>;
+			const detail = (error as KubernetesProviderError).detail;
 			expect(detail.status).toBe(302);
 			expect(String(detail.location).length).toBeGreaterThan(0);
 		}
@@ -433,10 +431,7 @@ describe("createGuardedTransport", () => {
 			await createGuardedTransport(inner).request(REQUEST);
 			expect.unreachable("a redirect must be refused");
 		} catch (error) {
-			const detail = (error as KubernetesProviderError).detail as Record<
-				string,
-				unknown
-			>;
+			const detail = (error as KubernetesProviderError).detail;
 			expect(String(detail.location).length).toBeGreaterThan(0);
 		}
 	});
@@ -505,21 +500,14 @@ describe("createFetchTransport", () => {
 			text?: string;
 		} = {},
 	) {
-		const seen: Array<{ url: string; init: RequestInit }> = [];
-		const impl = (async (url: string, init: RequestInit) => {
-			seen.push({ url, init });
-			return {
+		const seen: Array<{ url: string; init: RequestInit | undefined }> = [];
+		const impl: typeof globalThis.fetch = async (input, init) => {
+			seen.push({ url: String(input), init });
+			return new Response(response.text ?? "{}", {
 				status: response.status ?? 200,
-				headers: {
-					forEach(fn: (value: string, key: string) => void) {
-						for (const [key, value] of Object.entries(response.headers ?? {})) {
-							fn(value, key);
-						}
-					},
-				},
-				text: async () => response.text ?? "{}",
-			};
-		}) as unknown as typeof globalThis.fetch;
+				headers: response.headers ?? {},
+			});
+		};
 		return { impl, seen };
 	}
 
@@ -545,13 +533,13 @@ describe("createFetchTransport", () => {
 		// guard ever saw the status, and the guard's refusal would be moot.
 		const { impl, seen } = fakeFetch();
 		await createFetchTransport({ fetchImpl: impl }).request(REQUEST);
-		expect(seen[0]?.init.redirect).toBe("manual");
+		expect(seen[0]?.init?.redirect).toBe("manual");
 	});
 
 	it("passes an abort signal so the timeout can actually abort", async () => {
 		const { impl, seen } = fakeFetch();
 		await createFetchTransport({ fetchImpl: impl }).request(REQUEST);
-		expect(seen[0]?.init.signal).toBeDefined();
+		expect(seen[0]?.init?.signal).toBeDefined();
 	});
 
 	it("omits the body entirely for a request that has none", async () => {
@@ -570,7 +558,7 @@ describe("createFetchTransport", () => {
 			method: "POST",
 			body: '{"kind":"Pod"}',
 		});
-		expect(seen[0]?.init.body).toBe('{"kind":"Pod"}');
+		expect(seen[0]?.init?.body).toBe('{"kind":"Pod"}');
 	});
 
 	it("refuses an over-cap body before returning it", async () => {
@@ -587,9 +575,9 @@ describe("createFetchTransport", () => {
 		// The important distinction. A timed-out or aborted write never proves the
 		// apiserver did nothing — the object may well have been created. Reporting
 		// it as a clean failure would invite a retry that duplicates the write.
-		const impl = (async () => {
+		const impl: typeof globalThis.fetch = async () => {
 			throw new Error("socket hang up");
-		}) as unknown as typeof globalThis.fetch;
+		};
 		try {
 			await createFetchTransport({ fetchImpl: impl }).request({
 				...REQUEST,
@@ -600,9 +588,9 @@ describe("createFetchTransport", () => {
 			expect((error as KubernetesProviderError).code).toBe(
 				"PROVIDER_OPERATION_AMBIGUOUS",
 			);
-			expect(
-				(error as KubernetesProviderError).detail as Record<string, unknown>,
-			).toMatchObject({ method: "POST" });
+			expect((error as KubernetesProviderError).detail).toMatchObject({
+				method: "POST",
+			});
 		}
 	});
 

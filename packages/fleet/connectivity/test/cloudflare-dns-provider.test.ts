@@ -21,9 +21,8 @@
  * in thrown error text) and the zone-id caching that keeps a per-record lookup
  * from becoming a per-record round trip.
  */
-import type { DnsRecordType } from "@hobo/core";
+import type { DnsRecordType, JsonObject, JsonValue } from "@hobo/core";
 import { describe, expect, test } from "vitest";
-
 import { createCloudflareDnsProvider } from "../src/dns/cloudflare-provider.js";
 
 const TOKEN = "cf-token-must-never-leak";
@@ -39,22 +38,21 @@ function stubFetch(
 	responses: Array<{
 		ok?: boolean;
 		status?: number;
-		json?: () => Promise<unknown>;
+		json?: () => Promise<JsonValue>;
 	}>,
 ) {
 	const calls: Call[] = [];
 	let index = 0;
-	const impl = (async (url: string, init: RequestInit = {}) => {
-		calls.push({ url, init });
+	const impl: typeof fetch = async (url, init = {}) => {
+		calls.push({ url: String(url), init });
 		const response = responses[Math.min(index, responses.length - 1)];
 		index += 1;
-		return {
-			ok: response?.ok ?? true,
-			status: response?.status ?? 200,
+		const status = response?.status ?? (response?.ok === false ? 500 : 200);
+		return Object.assign(new Response(null, { status }), {
 			json: response?.json ?? (async () => ({ success: true, result: [] })),
-		};
-	}) as unknown as typeof fetch;
-	return { impl: impl as typeof fetch, calls };
+		});
+	};
+	return { impl, calls };
 }
 
 function provider(
@@ -76,7 +74,7 @@ function provider(
 const EMPTY_LIST = { json: async () => ({ success: true, result: [] }) };
 
 /** A list response carrying one record. */
-function oneRecord(id = "rec-1", overrides: Record<string, unknown> = {}) {
+function oneRecord(id = "rec-1", overrides: JsonObject = {}) {
 	return {
 		json: async () => ({
 			success: true,
@@ -100,7 +98,7 @@ const RECORD = {
 	content: "203.0.113.10",
 };
 
-async function messageOf(fn: () => Promise<unknown>): Promise<string> {
+async function messageOf<T>(fn: () => Promise<T>): Promise<string> {
 	try {
 		await fn();
 	} catch (error) {

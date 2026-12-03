@@ -1718,7 +1718,6 @@ jobs:
         release
         scripts
         site
-        src
         test
         tools
         mise.toml
@@ -1880,7 +1879,7 @@ jobs:
         timeout-minutes: 8
         run: >-
           pnpm run codegen:check:affected &&
-          pnpm exec turbo run test --filter=@hobo-draft/s0-04-protobuf-cue-codegen --concurrency=100%
+          pnpm exec turbo run test --filter=@hobo/schema-tools --concurrency=100%
       - name: Prune Turbo cache
         id: turbo-prune
         if: always() && env.TURBO_TOKEN == ''
@@ -2257,10 +2256,9 @@ jobs:
         with:
           submodules: recursive
           clean: false
-          # Depth 2 holds the PR merge commit and its first parent (the base tip).
           fetch-depth: 2
       - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the diff reaches the artifact trust proof
+      - name: Decide whether the diff reaches the signed-artifact contract
         id: scope
         run: |
           set -euo pipefail
@@ -2271,24 +2269,25 @@ jobs:
           fi
           git diff --name-only HEAD^1 HEAD \
             | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
-              vitest.config.ts \
-              src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts \
+              tools/stage-gate/scripts/check-sign-verify.mts \
+              tools/stage-gate/scripts/check-tamper-refuse.mts \
               >> "$GITHUB_OUTPUT"
       - if: steps.scope.outputs.run == 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Verify signed hello-bindle and refuse stripped signatures
         if: steps.scope.outputs.run == 'true'
-        run: pnpm test:file src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts
+        run: |
+          set -euo pipefail
+          pnpm exec turbo run build --filter=@hobo/componentize --output-logs=errors-only
+          node --import tsx tools/stage-gate/scripts/check-sign-verify.mts
+          node --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts
 
   dev-cold-loop-gate:
     name: hobo dev cold loop (offline <=60s)
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    # The 60 s budget is the cold loop's own; an ARC pod first pulls the worker image,
-    # or builds it (build.sh has a 600 s budget) when GHCR has none for this key.
-    timeout-minutes: 20
-    # packages: read lets an ARC pod pull the worker image from GHCR.
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: read
@@ -2299,33 +2298,8 @@ jobs:
           clean: false
           fetch-depth: 2
       - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the diff reaches the cold dev loop
-        id: scope
-        run: |
-          set -euo pipefail
-          if ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then
-            echo "HEAD is not a PR merge commit; running the check"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git diff --name-only HEAD^1 HEAD \
-            | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
-              scripts/ci/dev-cold-loop-timing.mts \
-              >> "$GITHUB_OUTPUT"
-      # Only what scripts/ci/dev-cold-loop-timing.mts imports: every byte installed here
-      # is copied out of the store and then streamed into the offline container, and
-      # the full workspace (4.3 GB) made this job disk-bound on a loaded box. The root
-      # `prepare` only checks packages/runtime's ts-autocode links, which are not installed.
-      - if: steps.scope.outputs.run == 'true'
-        run: >-
-          node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
-          --filter .
-          --filter "./packages/surfaces/cli..."
-          --filter "./src/draft/technical-proofs/hobo-612-dev-local-loop-poc..."
-          --filter "./src/draft/technical-proofs/hobo-new-scaffold-contract..."
-          --filter "ts-autocode-*..."
+      - run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
       - name: Cold hobo dev gate (network disabled)
-        if: steps.scope.outputs.run == 'true'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -2362,7 +2336,8 @@ jobs:
           cd "$work"
           tar -x
           pnpm --filter "ts-autocode-*" run build
-          node --import tsx scripts/ci/dev-cold-loop-timing.mts'
+          pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only
+          pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
               exit 0
             fi
           fi
@@ -2378,7 +2353,7 @@ jobs:
           sudo --preserve-env unshare --net -- bash -c \
             'ip link set lo up && cd "$1" && exec sudo --preserve-env -u "#$2" env "PATH=$3" bash -c "$4"' \
             cold "$work" "$(id -u)" "$PATH" \
-            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; node --import tsx scripts/ci/dev-cold-loop-timing.mts'
+            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only; pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
 
   data-live:
     # The data engines against real servers: the conformance kit, change

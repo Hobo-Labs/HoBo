@@ -6,6 +6,7 @@
  * a statement about content.
  */
 import { createHash } from "node:crypto";
+import { isBooleanValue, isNumberValue, isTextValue } from "./json.js";
 
 export type CanonicalValue =
 	| string
@@ -27,8 +28,8 @@ export class CanonicalizationError extends Error {
 /** Deterministic JSON: sorted object keys, dropped `undefined`, no whitespace. */
 export function canonicalize(value: CanonicalValue): string {
 	if (value === null) return "null";
-	if (typeof value === "boolean") return value ? "true" : "false";
-	if (typeof value === "number") {
+	if (isBooleanValue(value)) return value ? "true" : "false";
+	if (isNumberValue(value)) {
 		if (!Number.isFinite(value)) {
 			throw new CanonicalizationError(
 				"non-finite numbers are not canonicalizable",
@@ -36,7 +37,7 @@ export function canonicalize(value: CanonicalValue): string {
 		}
 		return JSON.stringify(value);
 	}
-	if (typeof value === "string") return JSON.stringify(value);
+	if (isTextValue(value)) return JSON.stringify(value);
 	if (Array.isArray(value)) {
 		return `[${(value as readonly CanonicalValue[])
 			.map((entry) => canonicalize(entry))

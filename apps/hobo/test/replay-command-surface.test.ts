@@ -28,12 +28,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReplayService } from "@hobo/replay";
 import { afterEach, describe, expect, it } from "vitest";
-
 import { HOBO_PROFILE_SCHEMA, saveHoboProfile } from "../src/hobo-profile.js";
+import type { JsonObject } from "../src/json.js";
 import {
 	createReplayCommand,
 	type ReplayCommandDeps,
 } from "../src/replay-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 
@@ -61,11 +62,13 @@ const SESSION = {
 	summary: "3 chunks, 2 KiB",
 };
 
+type ListQuery = Parameters<ReplayService["list"]>[0];
+
 /** A service that records what it was asked and answers what a test needs. */
 function fakeService(
 	overrides: Partial<ReplayService> = {},
-): ReplayService & { readonly listArgs: unknown[] } {
-	const listArgs: unknown[] = [];
+): ReplayService & { readonly listArgs: ListQuery[] } {
+	const listArgs: ListQuery[] = [];
 	return {
 		listArgs,
 		doctor: () => ({
@@ -73,7 +76,7 @@ function fakeService(
 			stationId: "station:test",
 			killEnv: "HOBO_REPLAY",
 		}),
-		list: async (query: unknown) => {
+		list: async (query: ListQuery) => {
 			listArgs.push(query);
 			return [SESSION];
 		},
@@ -90,7 +93,7 @@ function fakeService(
 		}),
 		retention: async () => ({ scanned: 5, erased: 2, retained: 3 }),
 		...overrides,
-	} as ReplayService & { readonly listArgs: unknown[] };
+	} as ReplayService & { readonly listArgs: ListQuery[] };
 }
 
 const progress: string[] = [];
@@ -98,7 +101,7 @@ const progress: string[] = [];
 async function run(
 	args: readonly string[] = [],
 	options: {
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
 		readonly service?: ReplayService;
@@ -108,7 +111,7 @@ async function run(
 	const deps: ReplayCommandDeps = {
 		env: options.env ?? {},
 		hoboHome: options.hoboHome ?? home(),
-		...(options.service ? { service: options.service } : {}),
+		...(options.service && { service: options.service }),
 	};
 	return createReplayCommand(deps).run({
 		context: { cwd: "/" } as never,
@@ -353,7 +356,7 @@ describe("list", () => {
 		// terminal; the projection is what makes `list` usable at all.
 		const sessions = (
 			(await run(["list"], { service: fakeService() })).data as {
-				sessions: Array<Record<string, unknown>>;
+				sessions: JsonObject[];
 			}
 		).sessions;
 		expect(sessions[0]).toEqual({

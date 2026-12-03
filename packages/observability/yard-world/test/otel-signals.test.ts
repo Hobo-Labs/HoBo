@@ -48,7 +48,7 @@ function logsPayload(
 								timeUnixNano: "2000000000",
 								severityNumber,
 								body: { stringValue: message },
-								...(traceId !== undefined ? { traceId } : {}),
+								...(traceId !== undefined && { traceId }),
 							},
 						],
 					},
