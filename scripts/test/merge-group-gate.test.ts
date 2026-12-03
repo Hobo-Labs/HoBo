@@ -842,7 +842,7 @@ describe("merge-group required gate", () => {
 			const run = spawnSync(process.execPath, [
 				"--import",
 				"tsx",
-				"scripts/run-relevant-checks.ts",
+				"scripts/dev/run-relevant-checks.ts",
 				...args,
 			]);
 			assert.equal(run.status, 2);

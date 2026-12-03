@@ -41,8 +41,8 @@ restyled from their `data-slot` attributes.
 ## Design requirements
 
 The reviewed palette and contrast authority is
-`scripts/visual-token-contract.json`, checked by
-`scripts/check-visual-tokens.mts` through root `pnpm run design:lint`.
+`scripts/checks/visual-token-contract.json`, checked by
+`scripts/checks/visual-tokens.mts` through root `pnpm run design:lint`.
 Rendered behavior is enforced beside this package:
 
 - **Delayed/unknown status is gray, never green.** The initial unloaded

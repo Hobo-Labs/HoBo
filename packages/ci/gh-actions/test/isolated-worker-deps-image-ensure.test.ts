@@ -160,7 +160,7 @@ describe("worker-owned deps image ensure", () => {
 		expect(fake.processCalls[1]?.args).toEqual([
 			"--experimental-strip-types",
 			"--no-warnings",
-			"scripts/ci-runner-image-gc.mts",
+			"scripts/ci/runner-image-gc.mts",
 			CANDIDATE,
 		]);
 		ensured(fake.events, "pull");

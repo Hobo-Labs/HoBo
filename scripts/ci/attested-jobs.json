@@ -46,7 +46,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -156,7 +156,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -178,7 +178,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -435,7 +435,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -457,7 +457,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -558,7 +558,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -580,7 +580,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -694,7 +694,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -780,7 +780,7 @@
 				{
 					"name": "Decide whether the diff reaches packages, pins or submodules",
 					"id": "scope",
-					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/bootstrap-siblings\\.mts$|scripts/check-package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
+					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\\.mts$|scripts/checks/package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
 					"local": "run"
 				},
 				{

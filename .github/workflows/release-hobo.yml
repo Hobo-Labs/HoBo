@@ -69,7 +69,7 @@ on:
       - "scripts/ci/extract-sdk-artifacts.mts"
       - "scripts/lib/release-sparse-cone.mts"
       - "scripts/lib/ci-runner-contract.mts"
-      - "scripts/ci-runner-preflight.mts"
+      - "scripts/ci/runner-preflight.mts"
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
@@ -89,7 +89,7 @@ on:
       - "scripts/test/release-freight.test.ts"
       - "scripts/test/release-freight-cli.test.ts"
       - "scripts/test/release-freight-realize.test.ts"
-      - "scripts/deploy-site.mts"
+      - "scripts/release/deploy-site.mts"
       - "scripts/test/deploy-site.test.ts"
       - "scripts/test/load-release-oci-layout.test.ts"
       - ".github/actions/release-oci-attest/**"
@@ -171,7 +171,7 @@ on:
       - "scripts/ci/extract-sdk-artifacts.mts"
       - "scripts/lib/release-sparse-cone.mts"
       - "scripts/lib/ci-runner-contract.mts"
-      - "scripts/ci-runner-preflight.mts"
+      - "scripts/ci/runner-preflight.mts"
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
@@ -191,7 +191,7 @@ on:
       - "scripts/test/release-freight.test.ts"
       - "scripts/test/release-freight-cli.test.ts"
       - "scripts/test/release-freight-realize.test.ts"
-      - "scripts/deploy-site.mts"
+      - "scripts/release/deploy-site.mts"
       - "scripts/test/deploy-site.test.ts"
       - "scripts/test/load-release-oci-layout.test.ts"
       - ".github/actions/release-oci-attest/**"
@@ -1951,7 +1951,7 @@ jobs:
           HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
         run: |
           set -euo pipefail
-          node --no-warnings scripts/deploy-site.mts --release-freight site/dist --candidate-only
+          node --no-warnings scripts/release/deploy-site.mts --release-freight site/dist --candidate-only
           echo "promoted=true" >> "$GITHUB_OUTPUT"
       - name: Upload the Pages Freight journal
         if: steps.promote.outputs.promoted == 'true'
@@ -2037,7 +2037,7 @@ jobs:
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/pages
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
           HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
-        run: node --no-warnings scripts/deploy-site.mts --stable-only
+        run: node --no-warnings scripts/release/deploy-site.mts --stable-only
 
   release-tag:
     name: Signed git tag + GitHub Release (main train)

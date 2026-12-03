@@ -182,7 +182,7 @@ export function createDepsImageEnsurer(options: DepsImageEnsurerOptions) {
 				args: [
 					"--experimental-strip-types",
 					"--no-warnings",
-					"scripts/ci-runner-image-gc.mts",
+					"scripts/ci/runner-image-gc.mts",
 					candidate,
 				],
 				cwd: options.root,

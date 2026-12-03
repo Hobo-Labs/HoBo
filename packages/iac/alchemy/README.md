@@ -274,7 +274,7 @@ repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
 path of the `tla2tools-1.7.4.jar` file:
 
 ```sh
-node --experimental-strip-types scripts/check-iac-models.ts
+node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
 The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to

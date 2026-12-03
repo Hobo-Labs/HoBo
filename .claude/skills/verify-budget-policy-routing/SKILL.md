@@ -31,7 +31,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing
+bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
 The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.py` exact-arithmetic proof, TLC 1.7.4 on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation and `TLA2TOOLS` to the pinned TLC 1.7.4 jar for offline runs.

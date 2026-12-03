@@ -182,7 +182,7 @@ const ALLOWANCES = {
 	},
 	"scripts/test/bootstrap-siblings.test.ts": {
 		literals: { "/nonexistent-dir": 1 },
-		why: "a --reference the script refuses with a usage error before it runs anything (scripts/bootstrap-siblings.mts:126-134)",
+		why: "a --reference the script refuses with a usage error before it runs anything (scripts/dev/bootstrap-siblings.mts:126-134)",
 	},
 	"packages/secrets/opensesame/test/child-env.test.ts": {
 		literals: { "/nowhere": 1 },

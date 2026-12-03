@@ -220,7 +220,7 @@ describe("configuration parse boundary", () => {
 });
 
 describe.skipIf(cue === undefined)(
-	"kube_fleet.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"kube_fleet.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it.each(ACCEPTED)("CUE accepts %s", (_name, definition, value) => {
 			expect(vets(definition, value)).toBe(true);

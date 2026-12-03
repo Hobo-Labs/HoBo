@@ -47,7 +47,7 @@ Report changes and evidence in the response or pull request; do not create plann
 
 ## Optimization moves
 
-1. Shared setup: `scripts/setup-agent-tools.sh --agent <name> --no-gbrain`  
+1. Shared setup: `scripts/agent/setup-tools.sh --agent <name> --no-gbrain`  
 2. Shared MCP launchers referenced from every host config  
 3. Document resume/reconcile (sdlc dispatch)  
 4. Superpowers: note skills load at **session start**  

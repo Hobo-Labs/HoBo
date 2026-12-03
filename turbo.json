@@ -3,7 +3,7 @@
   "globalDependencies": [
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
-    "scripts/visual-token-contract.json"
+    "scripts/checks/visual-token-contract.json"
   ],
   "envMode": "strict",
   "globalPassThroughEnv": [

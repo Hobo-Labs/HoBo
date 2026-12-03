@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { discoverProduct } from "../lib/repo-discover.mts";
 
-const trustedScript = "node --import tsx scripts/check-visual-tokens.mts";
+const trustedScript = "node --import tsx scripts/checks/visual-tokens.mts";
 
 function visualFixture(designLint?: string, withContract = false): string {
 	const root = mkdtempSync(path.join(tmpdir(), "hobo-visual-discovery-"));
@@ -23,7 +23,7 @@ function visualFixture(designLint?: string, withContract = false): string {
 	);
 	if (withContract) {
 		mkdirSync(path.join(root, "scripts"), { recursive: true });
-		writeFileSync(path.join(root, "scripts/visual-token-contract.json"), "{}\n");
+		writeFileSync(path.join(root, "scripts/checks/visual-token-contract.json"), "{}\n");
 	}
 	return root;
 }

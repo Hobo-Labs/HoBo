@@ -88,7 +88,7 @@ export const S0_INSTALL_REQUIRED_PATHS = [
 	"pnpm-lock.yaml",
 	"pnpm-workspace.yaml",
 	"media/package.json",
-	"scripts/ensure-ts-autocode-links.mts",
+	"scripts/dev/ensure-ts-autocode-links.mts",
 	...TS_AUTOCODE_PNPM_PREPARE_REQUIRED,
 ] as const;
 
@@ -98,9 +98,9 @@ export const S0_REQUIRED_PATHS = [
 	"mise.toml",
 	"mise.lock",
 	"tools/stage-gate/package.json",
-	"scripts/bootstrap-siblings.mts",
+	"scripts/dev/bootstrap-siblings.mts",
 	"scripts/ci/checkout-cone.mts",
-	"scripts/run-relevant-checks.ts",
+	"scripts/dev/run-relevant-checks.ts",
 	"test/setup/hobo-test-homes.ts",
 	"tools/pins/siblings.json",
 	"turbo.json",

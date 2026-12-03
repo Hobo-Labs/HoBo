@@ -478,7 +478,7 @@ describe("stopping the servers", () => {
 function packageRun(name: string, tests: string): string {
 	return [
 		`> ${name}@0.0.1 pretest /work/packages/x`,
-		"> node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"> node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"",
 		`> ${name}@0.0.1 test /work/packages/x`,
 		"> vitest run test/",

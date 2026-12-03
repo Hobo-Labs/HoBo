@@ -40,7 +40,7 @@ and compose them through the example's Junction.
 
 The static site never provisions a remote provider directly. The
 `browser-wasm` Yard hosts **in-page** on the deployed site (the WIT runtime
-ships with the Pages deploy; `scripts/deploy-site.mts` refuses to publish
+ships with the Pages deploy; `scripts/release/deploy-site.mts` refuses to publish
 without it, and `examples:verify-dist` drives the built artifact end-to-end
 before every publish). Webernetes/Lakebed stations provision through the
 optional local bridge (`?bridge=`); Cloudflare and Netlify report a

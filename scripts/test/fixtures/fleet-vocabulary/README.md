@@ -6,16 +6,16 @@ is wired to a root `package.json` command and each has a test under
 
 | Command | Script | What it checks |
 |---|---|---|
-| `pnpm run fleet:vocabulary` | `scripts/check-fleet-vocabulary.mts` | One implementation of each fleet idea (O1): nine rules, each over its own pathspecs, less `scripts/fleet-vocabulary-allow.json` |
-| `pnpm run fleet:docs` | `scripts/check-fleet-docs.mts` | Vocabulary and documents agree (O27): events, ADR mentions, runbooks |
-| `pnpm run fleet:contracts` | `scripts/check-fleet-contracts.mts` | The contracts did not drift (O26): the emitter's `--check`, then no snapshot or record changed since the newest `Fleet-Contract:` commit |
-| `pnpm run fleet:outcome <id>` | `scripts/fleet-outcome.mts` | Runs one outcome of the design and prints its verification object |
-| `pnpm run fleet:verify` | `scripts/fleet-verify.mts` | Runs every outcome through `fleet:outcome` and writes `fleet-verification.json` |
-| `pnpm run fleet:moved-tests <outcome>` | `scripts/check-fleet-moved-tests.mts` | Moved tests differ from their base at `fleet-wave-0` only as the rename, value and unwrapping rules allow (O15, O16, O17) |
+| `pnpm run fleet:vocabulary` | `scripts/checks/fleet-vocabulary.mts` | One implementation of each fleet idea (O1): nine rules, each over its own pathspecs, less `scripts/checks/fleet-vocabulary-allow.json` |
+| `pnpm run fleet:docs` | `scripts/checks/fleet-docs.mts` | Vocabulary and documents agree (O27): events, ADR mentions, runbooks |
+| `pnpm run fleet:contracts` | `scripts/checks/fleet-contracts.mts` | The contracts did not drift (O26): the emitter's `--check`, then no snapshot or record changed since the newest `Fleet-Contract:` commit |
+| `pnpm run fleet:outcome <id>` | `scripts/ops/fleet-outcome.mts` | Runs one outcome of the design and prints its verification object |
+| `pnpm run fleet:verify` | `scripts/ops/fleet-verify.mts` | Runs every outcome through `fleet:outcome` and writes `fleet-verification.json` |
+| `pnpm run fleet:moved-tests <outcome>` | `scripts/checks/fleet-moved-tests.mts` | Moved tests differ from their base at `fleet-wave-0` only as the rename, value and unwrapping rules allow (O15, O16, O17) |
 
 ## `fleet:vocabulary`
 
-`node --import tsx scripts/check-fleet-vocabulary.mts [--root=<dir>] [--json]`
+`node --import tsx scripts/checks/fleet-vocabulary.mts [--root=<dir>] [--json]`
 exits 1 when any rule finds something and prints one line per finding
 (`rule <n>: <path>:<line>: <detail>`); `--json` also writes
 `{ "findings": [...] }` to stdout. In the pathspecs below, `<pkg>` is each
@@ -40,7 +40,7 @@ guard's test lists every entry, so a new entry is added there too.
 
 ## `fleet:docs`
 
-`node --import tsx scripts/check-fleet-docs.mts [--root=<dir>]` exits 1 and
+`node --import tsx scripts/checks/fleet-docs.mts [--root=<dir>]` exits 1 and
 prints one line per gap when:
 
 - an event type in `packages/fleet/core/src/events.ts` is missing from the
@@ -55,16 +55,16 @@ prints one line per gap when:
 
 ## `fleet:contracts`
 
-`node --import tsx scripts/check-fleet-contracts.mts [--root=<dir>] [--no-build]`
+`node --import tsx scripts/checks/fleet-contracts.mts [--root=<dir>] [--no-build]`
 first builds the contract packages with turbo (the emitter reads workspace
 dependencies through their built declarations), then runs
-`scripts/emit-fleet-contracts.mts --check`, then
+`scripts/dev/emit-fleet-contracts.mts --check`, then
 `git diff --exit-code <newest Fleet-Contract commit> -- 'packages/*/contracts/api.snapshot.d.ts' packages/fleet/core/data-models`.
 Both must pass. Its tests are in `scripts/test/fleet-outcome.test.ts`.
 
 ## `fleet:outcome <id>`
 
-`node --import tsx scripts/fleet-outcome.mts <id> [--root=<dir>]` holds the
+`node --import tsx scripts/ops/fleet-outcome.mts <id> [--root=<dir>]` holds the
 outcome table (Check commands, Threshold, fallback threshold and the
 assumptions it names) as data. It fails an outcome whose named file is missing
 without running anything, runs the commands in order through `bash -c` (each
@@ -84,7 +84,7 @@ counted.
 
 ## `fleet:verify`
 
-`node --import tsx scripts/fleet-verify.mts [--root=<dir>] [--ids=O1,O2] [--include-deferred] [--out=<file>]`
+`node --import tsx scripts/ops/fleet-verify.mts [--root=<dir>] [--ids=O1,O2] [--include-deferred] [--out=<file>]`
 runs each outcome in its own `fleet-outcome.mts` process and writes the
 objects, in table order, to `fleet-verification.json` at the root (or
 `--out`). O21 and O23 are left out unless `--include-deferred` is given. It
@@ -93,7 +93,7 @@ is recorded as failed.
 
 ## `fleet:moved-tests <outcome>`
 
-`node --import tsx scripts/check-fleet-moved-tests.mts <outcome> [--lane <id>] [--root=<dir>] [--base=<ref>]`
+`node --import tsx scripts/checks/fleet-moved-tests.mts <outcome> [--lane <id>] [--root=<dir>] [--base=<ref>]`
 compares each moved test of the outcome (O15, O16, O17; the table is
 `MOVED_TESTS` in the script) with its base file at tag `fleet-wave-0`. Both
 sides are parsed with the TypeScript compiler API and reduced to tokens, so

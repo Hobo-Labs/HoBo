@@ -22,8 +22,8 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/check-iac-models.ts"
-      - "scripts/check-durable-topic-model.ts"
+      - "scripts/checks/iac-models.ts"
+      - "scripts/checks/durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
@@ -50,8 +50,8 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/check-iac-models.ts"
-      - "scripts/check-durable-topic-model.ts"
+      - "scripts/checks/iac-models.ts"
+      - "scripts/checks/durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
@@ -139,7 +139,7 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           marker: |
-            scripts/ci-runner-preflight.mts
+            scripts/ci/runner-preflight.mts
             .mise/locks/turbo/2.11.10/aube-lock.yaml
             .mise/locks/turbo/2.11.10/package.json
       - uses: $/.github/actions/ci-runner-preflight
@@ -247,10 +247,10 @@ jobs:
           HOBO_TLA_TOOLS: ${{ runner.temp }}/tla2tools.jar
           JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
         run: |
-          node --experimental-strip-types scripts/check-iac-models.ts
+          node --experimental-strip-types scripts/checks/iac-models.ts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-static-schedule.mts
-          node --experimental-strip-types scripts/check-durable-topic-model.ts
+          node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts

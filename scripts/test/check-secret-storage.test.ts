@@ -12,9 +12,9 @@ import {
 	isRealLookingCoordinate,
 	isSecretFile,
 	secretStorageViolations,
-} from "../check-secret-storage.mts";
+} from "../checks/secret-storage.mts";
 
-const script = resolve("scripts/check-secret-storage.mts");
+const script = resolve("scripts/checks/secret-storage.mts");
 const scratch: string[] = [];
 const env = {
 	...process.env,

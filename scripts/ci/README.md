@@ -17,7 +17,7 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
-declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
+declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
 names `packages/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
@@ -433,5 +433,5 @@ its recorded output hashes before rewriting and records the new hashes afterward
 composite steps that set workflow-only fields such as `timeout-minutes` (use a
 shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
-field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
+field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.

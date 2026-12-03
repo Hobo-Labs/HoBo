@@ -17,7 +17,7 @@ const imageInputPrefixes = [
 	"mise.lock",
 	"packages/ci/gh-actions/deploy/ci-runner/",
 	"scripts/lib/ci-runner-contract.mts",
-	"scripts/ci-runner-preflight.mts",
+	"scripts/ci/runner-preflight.mts",
 	"scripts/test/ci-runner-image-contract.test.ts",
 ];
 
@@ -33,7 +33,7 @@ describe("Main full gate image dependency", () => {
 		);
 		const pattern = detect.run.match(/if grep -qE \\\n\s+'([^']+)'/u)?.[1];
 		expect(pattern).toBe(
-			"^(mise\\.(toml|lock)|packages/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\\.mts|ci-runner-preflight\\.mts|test/ci-runner-image-contract\\.test\\.ts))",
+			"^(mise\\.(toml|lock)|packages/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\\.mts|ci/runner-preflight\\.mts|test/ci-runner-image-contract\\.test\\.ts))",
 		);
 		const detectRegex = new RegExp(pattern);
 		for (const path of imageInputPrefixes) {

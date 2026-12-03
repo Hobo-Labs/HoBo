@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { siteTree } from "../ci/create-github-release.mts";
-import { parseDeploySiteArgs } from "../deploy-site.mts";
+import { parseDeploySiteArgs } from "../release/deploy-site.mts";
 
 function site(): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-site-dist-"));
@@ -23,7 +23,7 @@ describe("deploy-site release Freight", () => {
 
 	it("publishes only through the Pages realizer: no git push, no orphan force-push", () => {
 		const source = readFileSync(
-			join(import.meta.dirname, "..", "deploy-site.mts"),
+			join(import.meta.dirname, "..", "release", "deploy-site.mts"),
 			"utf8",
 		);
 		expect(source).not.toMatch(/"push"/u);

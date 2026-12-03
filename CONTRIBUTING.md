@@ -28,7 +28,7 @@ Out of scope for now:
 Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-types`) and the repo `packageManager` (`pnpm@10.33.4`). Clone with submodules — a GitHub zip without `external/ts-autocode` is incomplete; `pnpm run pins:fetch` completes a clone made without them, `pnpm run pins:status` checks the checkout against its pin offline, and `pnpm run pins:bump ts-autocode <ref>` moves the pin (commit the gitlink it stages with the change that needs it).
 
 ```sh
-bash scripts/bootstrap-dev.sh --project-only
+bash scripts/dev/bootstrap.sh --project-only
 pnpm install
 pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo
 pnpm test
@@ -36,7 +36,7 @@ pnpm run standards:check
 pnpm run docs:cli-lint
 pnpm run docs:coverage
 pnpm run docs:freshness
-pnpm exec node --import tsx scripts/validate-sdk-contracts.ts
+pnpm exec node --import tsx scripts/checks/sdk-contracts.ts
 ```
 
 Optional local hook:
@@ -85,7 +85,7 @@ Two rules that keep the licence surface clean:
 - **Don't paste code you don't have the right to relicense** — including
   copyleft-licensed code and output you are not permitted to redistribute under MIT.
 - **New dependencies must pass `pnpm run licenses:check`**, which enforces the
-  permissive allowlist in `scripts/check-licenses.ts`. If a dependency's licence is
+  permissive allowlist in `scripts/checks/licenses.ts`. If a dependency's licence is
   not listed, raise it in the PR rather than editing the allowlist silently.
   The check also requires `"license": "MIT"` in every workspace manifest, and a
   LICENSE file beside every package that is not `"private": true`, listed in its

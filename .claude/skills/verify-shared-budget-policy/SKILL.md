@@ -24,7 +24,7 @@ description: Verify the shared policy feasibility boundary used by HoBo CI and h
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-shared-budget-policy
+bash scripts/checks/state-machine.sh .agents/skills/verify-shared-budget-policy
 python3 .agents/skills/verify-shared-budget-policy/mutations/implementation.py
 ```
 

@@ -36,12 +36,12 @@ export const BUILT_PACKAGES: readonly string[] = [
 ];
 
 export const DRIVERS: readonly string[] = [
-	"scripts/verify-all-state-machines.sh",
-	"scripts/verify-state-machine.sh",
+	"scripts/checks/all-state-machines.sh",
+	"scripts/checks/state-machine.sh",
 	"scripts/ci/state-machine-scope.mts",
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
-	"scripts/ensure-ts-autocode-links.mts",
+	"scripts/dev/ensure-ts-autocode-links.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

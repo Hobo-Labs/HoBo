@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buildAgentPlugin } from "../build-agent-plugin.mts";
+import { buildAgentPlugin } from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
 	agentToolingReferenceDriftIssues,
@@ -42,7 +42,7 @@ import {
 	scanTextForSecrets,
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
-} from "../check-agent-plugin.ts";
+} from "../agent/check-plugin.ts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -2456,8 +2456,8 @@ describe("release-train pin scope", () => {
 			".agents/skills/hobo-setup/SKILL.md",
 			".agents/skills/hobo-deploy/SKILL.md",
 			"version.json",
-			"scripts/build-agent-plugin.mts",
-			"scripts/check-agent-plugin.ts",
+			"scripts/agent/build-plugin.mts",
+			"scripts/agent/check-plugin.ts",
 			"scripts/lib/nbgv-release-version.mts",
 		]) {
 			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(true);

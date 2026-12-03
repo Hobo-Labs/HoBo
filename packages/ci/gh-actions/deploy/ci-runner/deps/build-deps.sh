@@ -147,11 +147,11 @@ ensure_deps_build_headroom() {
     echo "deps rebuild headroom recovered after builder prune (inodes=${iavail} bytes=${avail})"
     return 0
   fi
-  if [[ -f "$root/scripts/ci-runner-image-gc.mts" ]]; then
+  if [[ -f "$root/scripts/ci/runner-image-gc.mts" ]]; then
     keep_tag="${HOBO_CI_DEPS_GC_KEEP_TAG:-hobo-ci-deps:local}"
     echo "deps rebuild evicting unused hobo-ci-deps images (keep=${keep_tag})"
     node --experimental-strip-types --no-warnings --import "$root/scripts/lib/ts-source-resolve.mts" \
-      "$root/scripts/ci-runner-image-gc.mts" "$keep_tag" || true
+      "$root/scripts/ci/runner-image-gc.mts" "$keep_tag" || true
     read -r iavail avail < <(sample_docker_headroom "$sample_path" "$headroom_sample_image")
     if (( iavail >= inode_headroom && avail >= byte_headroom )); then
       echo "deps rebuild headroom recovered after deps image gc (inodes=${iavail} bytes=${avail})"
@@ -166,7 +166,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-toolchain="$(node --no-warnings scripts/ci-runner-image-version.mts)"
+toolchain="$(node --no-warnings scripts/ci/runner-image-version.mts)"
 base="hobo-ci-worker:${toolchain}"
 headroom_sample_image="$base"
 if ! docker image inspect "$base" >/dev/null 2>&1; then
@@ -244,7 +244,7 @@ if docker image inspect "$candidate" >/dev/null 2>&1; then
     docker tag "$candidate" hobo-ci-deps:local
     echo "Promoted $candidate to hobo-ci-deps:local"
   fi
-  node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate"
+  node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate"
   docker builder prune -f --keep-storage "$cap"
   exit 0
 fi
@@ -285,7 +285,7 @@ if [ "$validate_only" = 1 ]; then
   output_args=(--output type=cacheonly)
 fi
 echo "Building $candidate (fetch network restricted to lockfile-verified downloads; install offline)"
-node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate" || true
+node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate" || true
 before_iavail=0
 before_avail=0
 read -r before_iavail before_avail < <(sample_docker_headroom "$(resolve_deps_headroom_sample_path "$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)" "$headroom_sample_image")" "$headroom_sample_image" || echo "0 0")
@@ -336,7 +336,7 @@ if [ "$promote" = 1 ]; then
 else
   echo "Built and verified $candidate without promotion"
 fi
-node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate"
+node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate"
 "${prune_command[@]}" -f --keep-storage "$cap"
 sample_path="$(resolve_deps_headroom_sample_path "$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)" "$headroom_sample_image")" || sample_path="/"
 if [[ "$sample_path" == host:* ]]; then

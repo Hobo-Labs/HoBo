@@ -58,7 +58,7 @@ describe("parseDeployedSha", () => {
 		expect(parseDeployedSha(`deploy: ${deployed}`)).toBe(deployed);
 	});
 
-	it("reads the short commit scripts/deploy-site.mts names", () => {
+	it("reads the short commit scripts/release/deploy-site.mts names", () => {
 		expect(parseDeployedSha("deploy: site + media @ 1a2b3c4d5\n\nbody")).toBe(
 			"1a2b3c4d5",
 		);
@@ -998,13 +998,13 @@ describe("release-hobo pages jobs", () => {
 			"HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}",
 		);
 		expect(
-			readFileSync(join(root, "scripts/deploy-site.mts"), "utf8"),
+			readFileSync(join(root, "scripts/release/deploy-site.mts"), "utf8"),
 		).toContain(
 			'"hobo.cd/github.commit-message": `deploy: ${releaseSource(env).commit}`',
 		);
 	});
 
-	it("publishes the art catalogue with the site, as scripts/deploy-site.mts does", () => {
+	it("publishes the art catalogue with the site, as scripts/release/deploy-site.mts does", () => {
 		const pages = job("release-pages");
 		const site = pages.indexOf("pnpm --filter hobo-site run build");
 		const media = pages.indexOf("pnpm --filter hobo-media run build");

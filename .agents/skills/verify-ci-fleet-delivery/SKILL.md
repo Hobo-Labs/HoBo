@@ -19,7 +19,7 @@ description: Verify strict fleet effect delivery fences, expiry, and ambiguous d
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-ci-fleet-delivery
+bash scripts/checks/state-machine.sh .agents/skills/verify-ci-fleet-delivery
 ```
 
 The command runs the shared store conformance suite, TLC 1.7.4, and Z3 4.15.4. PostgreSQL cases run with `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` set to a test database. The container route requires Docker and the test's pinned PostgreSQL image. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned installations for offline runs. Java 11+, Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` to regenerate the chart.

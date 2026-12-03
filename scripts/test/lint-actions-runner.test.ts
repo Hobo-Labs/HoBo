@@ -15,7 +15,7 @@ import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
 	lintCompositeStepFields,
-} from "../lint-actions.ts";
+} from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -27,7 +27,9 @@ const ci = (...parts: string[]): string => ["HOBO", "CI", ...parts].join("_");
 // or a script's) must act on its own repository, never the one being committed.
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
-const lint = fileURLToPath(new URL("../lint-actions.ts", import.meta.url));
+const lint = fileURLToPath(
+	new URL("../checks/lint-actions.ts", import.meta.url),
+);
 const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 

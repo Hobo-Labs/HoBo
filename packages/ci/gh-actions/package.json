@@ -108,8 +108,8 @@
     "deploy:check": "node --import tsx scripts/check-deployment.ts",
     "ops": "node dist/ops.js",
     "project": "node dist/project-cli.js",
-    "pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
-    "pretest:acceptance": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+    "pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+    "pretest:acceptance": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
     "schema:generate": "node --import tsx scripts/project-schema.ts",
     "schema:check": "node --import tsx scripts/project-schema.ts --check",
     "release:build": "node --import tsx scripts/build-controller-release.mts"

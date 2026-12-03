@@ -149,7 +149,7 @@ token.
 
 ## Traffic-routing staging cutover lane (`pnpm run staging:cutover`)
 
-The Phase-5 transparency demo: `scripts/staging-cutover-demo.mts` drives the
+The Phase-5 transparency demo: `scripts/ops/staging-cutover-demo.mts` drives the
 production control loop (`@hobo/stations`) + progressive cutover through a real
 adapter while an external uptime probe (default 1 req/s) watches the public
 URL. The verdict (event trace, probe log, success rate) is written to

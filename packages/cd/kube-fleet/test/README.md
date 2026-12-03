@@ -17,5 +17,5 @@
 
 | Symptom | Action |
 |---|---|
-| CUE tests skipped | No `cue` binary: run `scripts/bootstrap-dev.sh` (installs the pinned CUE under `.tools/`). |
+| CUE tests skipped | No `cue` binary: run `scripts/dev/bootstrap.sh` (installs the pinned CUE under `.tools/`). |
 | kind lane skipped | Expected without hubs; see the package README "Live kind lane". |

@@ -56,7 +56,7 @@ Each part has its own README next to its code.
   needed. `fleet-agent-sandbox-provision [--cache <dir>] [--probe]` runs the
   same provisioning and privilege probe for CI and operators, and prints the
   mode (`rootful`, `rootless` or `unavailable`). O10's fallback (A10) names this
-  runtime in `scripts/fleet-outcome.mts`.
+  runtime in `scripts/ops/fleet-outcome.mts`.
 
 ## Architecture placement
 

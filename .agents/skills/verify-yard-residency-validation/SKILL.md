@@ -18,7 +18,7 @@ description: Verify residency tags before Yard matching, request admission and d
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-residency-validation
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-residency-validation
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, pnpm, Vitest, fast-check and workspace dependencies are required. The real-code check builds `@hobo/core` first so it exercises the current jurisdiction parser. Use `/statechart` on the model and view to inspect transitions and counterexamples.

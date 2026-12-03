@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/lint-actions.ts";
+import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
 
 const template = await readFile(
 	new URL(

@@ -129,7 +129,7 @@ runs:
         export MISE_EXPERIMENTAL=1
         if command -v mise >/dev/null 2>&1; then
           mise trust ./mise.toml
-          mapfile -t tools < <(node --no-warnings scripts/ci-runner-preflight.mts --print-job-tools)
+          mapfile -t tools < <(node --no-warnings scripts/ci/runner-preflight.mts --print-job-tools)
           attempt=1
           delay=5
           until mise install --locked "${tools[@]}"; do
@@ -147,7 +147,7 @@ runs:
       run: |
         set -euo pipefail
         export MISE_EXPERIMENTAL=1
-        node --no-warnings scripts/ci-runner-preflight.mts
+        node --no-warnings scripts/ci/runner-preflight.mts
         node --experimental-strip-types scripts/ci/memory-env.mts
         # The live data-engine lane starts database servers beside the job. A job
         # that is killed never removes them; they stop themselves, and this takes

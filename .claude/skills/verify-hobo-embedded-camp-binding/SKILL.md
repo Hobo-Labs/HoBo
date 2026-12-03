@@ -18,7 +18,7 @@ description: Verify that HoBo's embedded placement captures the caller's Camp an
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-hobo-embedded-camp-binding
+bash scripts/checks/state-machine.sh .agents/skills/verify-hobo-embedded-camp-binding
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Java 11+, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. The real-code check builds `@hobo/hobo` and its dependencies first. Use `/statechart` to inspect each model transition and counterexample.

@@ -90,7 +90,7 @@ describe("job-scope", () => {
 				"docs/a.md",
 				"packages/other/src/x.ts",
 				"packages/providers/provider-x/src/x.ts",
-				"scripts/run-tests.ts",
+				"scripts/dev/run-tests.ts",
 			],
 			entry,
 			tree,
@@ -113,7 +113,7 @@ describe("job-scope", () => {
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
 			"packages/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
-			"scripts/ci-runner-preflight.mts",
+			"scripts/ci/runner-preflight.mts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 		assert.equal(jobScope([], entry, tree).run, true, "empty diff");
@@ -182,7 +182,7 @@ describe("job-scope", () => {
 			],
 			[
 				"scripts/ci/data-live-servers.mts",
-				"scripts/ensure-built.mts",
+				"scripts/dev/ensure-built.mts",
 				"vitest.config.ts",
 				"packages/data/core/test/conformance.test.ts",
 				"packages/data/sqlite/test/conformance.test.ts",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkVisualTokens } from "../../../../scripts/check-visual-tokens.mts";
+import { checkVisualTokens } from "../../../../scripts/checks/visual-tokens.mts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const sitePath = "site/src/styles/global.css";

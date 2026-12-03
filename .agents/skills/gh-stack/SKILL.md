@@ -15,7 +15,7 @@ gh extension install github/gh-stack
 # or upgrade: gh extension upgrade stack
 ```
 
-Repo setup also installs it via `scripts/setup-agent-tools.sh` (common layer) and sets:
+Repo setup also installs it via `scripts/agent/setup-tools.sh` (common layer) and sets:
 
 ```bash
 git config --local rerere.enabled true

@@ -44,7 +44,7 @@ offline probes (`pnpm run doctor`, setup `--help`, skill mirrors, local MCP laun
 | Agent registration auth (WorkOS) | `AUTH.md` / auth.md protocol — https://workos.com/auth-md |
 | Local tooling keys residual | `AUTH.md` residual tables, `docs/agent-tooling.md` |
 | Agent table + rules | `AGENTS.md`, `CLAUDE.md` |
-| Setup | `scripts/setup-agent-tools.sh --help` |
+| Setup | `scripts/agent/setup-tools.sh --help` |
 | Doctor (incl. agent-tooling) | `pnpm run doctor` |
 | MCP launchers | `scripts/agent-mcp-{serena,headroom,gbrain}.sh` |
 | Skill mirrors | `pnpm run skills:mirror-check` |

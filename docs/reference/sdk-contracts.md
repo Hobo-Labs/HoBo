@@ -9,7 +9,7 @@ tags: [hobo, reference]
 
 This is the canonical public-contract record for the SDK surfaces hardened by HOBO-9. It pins signatures, semantics, defaults, conformance coverage, and implementation ownership for those surfaces. [Package Namespace Map](./package-namespaces.md) is the canonical import-ownership table.
 
-Run `node scripts/validate-sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
+Run `node scripts/checks/sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
 
 [`packages/bindles/core/README.md`](../../packages/bindles/core/README.md) documents explicit Bindle authoring in `@hobo/bindles`.
 

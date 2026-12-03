@@ -6,10 +6,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "tools/pins/siblings.json"
-      - "scripts/bootstrap-siblings.mts"
+      - "scripts/dev/bootstrap-siblings.mts"
       - "scripts/test/ts-autocode-consumer-surface.test.ts"
       - "scripts/lib/ci-runner-contract.mts"
-      - "scripts/ci-runner-preflight.mts"
+      - "scripts/ci/runner-preflight.mts"
       - ".github/actions/ci-runner-preflight/**"
       - ".github/workflows/release-ts-autocode.yml"
   push:

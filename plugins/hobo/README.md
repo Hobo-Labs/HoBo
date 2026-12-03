@@ -15,8 +15,8 @@ rejects a version outside that train. The exact height is compared only when
 the checked change touches the plugin's version inputs: `plugins/hobo/**`, the
 synced `.agents/skills/hobo-setup/**` and `.agents/skills/hobo-deploy/**`
 sources, the `### hobo — HoBo's own MCP server (this repo)` section of
-`docs/agent-tooling.md`, `version.json`, `scripts/build-agent-plugin.mts`,
-`scripts/check-agent-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
+`docs/agent-tooling.md`, `version.json`, `scripts/agent/build-plugin.mts`,
+`scripts/agent/check-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
 A change that leaves those inputs alone inherits the pin that was gated when
 it last changed; the gate reports a note instead of failing on it, so
 unrelated pull requests and plain catch-up merges never re-pin the plugin.

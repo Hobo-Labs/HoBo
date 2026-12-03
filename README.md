@@ -156,7 +156,7 @@ Everything HoBo takes from a sibling repository (the `ts-autocode` submodule tod
 Install dependencies **first** (cold clones need this before most gates):
 
 ```sh
-bash scripts/bootstrap-dev.sh --project-only
+bash scripts/dev/bootstrap.sh --project-only
 pnpm run install:check
 pnpm run ci:preflight
 ```
@@ -176,9 +176,9 @@ Lint workflow/package-manager wiring before pushing CI changes:
 pnpm run actions:lint
 ```
 
-General hosted GitHub Actions CI uses the **HoBo CI Fabric** on self-hosted `hobo` runners (see [`.github/workflows/hobo-ci.yml`](./.github/workflows/hobo-ci.yml)). Release pipelines ([`release-hobo.yml`](./.github/workflows/release-hobo.yml), [`release-ts-autocode.yml`](./.github/workflows/release-ts-autocode.yml)) and the manual [HoBo runner acceptance workflow](./.github/workflows/hobo-ci-acceptance.yml) are registered in `scripts/lint-actions.ts`. Run `pnpm run actions:lint` before changing workflow YAML; it enforces SHA-pinned third-party actions, `runs-on: hobo` on active fabric workflows, and composite action pinning under `.github/actions/**`. Policy tests call the exported `lintActionsRepository()` in-process (not a subprocess per fixture) and set `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` so fixture trees are not slowed by per-invocation remote pin checks under CI contention.
+General hosted GitHub Actions CI uses the **HoBo CI Fabric** on self-hosted `hobo` runners (see [`.github/workflows/hobo-ci.yml`](./.github/workflows/hobo-ci.yml)). Release pipelines ([`release-hobo.yml`](./.github/workflows/release-hobo.yml), [`release-ts-autocode.yml`](./.github/workflows/release-ts-autocode.yml)) and the manual [HoBo runner acceptance workflow](./.github/workflows/hobo-ci-acceptance.yml) are registered in `scripts/checks/lint-actions.ts`. Run `pnpm run actions:lint` before changing workflow YAML; it enforces SHA-pinned third-party actions, `runs-on: hobo` on active fabric workflows, and composite action pinning under `.github/actions/**`. Policy tests call the exported `lintActionsRepository()` in-process (not a subprocess per fixture) and set `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` so fixture trees are not slowed by per-invocation remote pin checks under CI contention.
 
-The `actions lock` workflow verifies `.github/workflows/actions.lock` and uploads a patch when it needs updating. Its regeneration preserves full-SHA action pins; apply the patch and run `pnpm run actions:lint` before committing it. When adding a pinned action, verify its upstream commit and add the pin to `scripts/action-pin-allowlist.json` for offline checks. `fleet-integration.yml` records `actions/checkout`, `jdx/mise-action`, and `actions/upload-artifact` pins in the lockfile like other workflows.
+The `actions lock` workflow verifies `.github/workflows/actions.lock` and uploads a patch when it needs updating. Its regeneration preserves full-SHA action pins; apply the patch and run `pnpm run actions:lint` before committing it. When adding a pinned action, verify its upstream commit and add the pin to `scripts/checks/action-pin-allowlist.json` for offline checks. `fleet-integration.yml` records `actions/checkout`, `jdx/mise-action`, and `actions/upload-artifact` pins in the lockfile like other workflows.
 
 To run the fabric on Boat, use **Run workflow → route: boat** on **HoBo CI Fabric**. The routing job uses the first `runsOn` label of the enabled `boat` integration in [`.hobo/ci.json`](.hobo/ci.json). On branch dispatches, the runner image, workspace plan, workspace shards, and live data jobs use that label. The main full gate runs on main. The routing and final status jobs run on GitHub-hosted runners. Automatic runs continue to use the routing slip and queue policy. To validate the merge queue planner and all four script-test shards before switching their runners, run `gh workflow run hobo-ci.yml --ref <branch> -f route=boat -F boat_queue_probe=true`. This focused probe uses the branch's first parent as its comparison base and omits the separate image, data-engine and main-gate lanes. Only those two automatic merge-group lanes use Boat. The route job reads the enabled Boat integration from the trusted queue base. If it cannot resolve the integration, both lanes use `ubuntu-24.04`. Disable the Boat integration in `.hobo/ci.json` to restore hosted routing for newly created groups. The Actions runner lint and workflow tests protect the lane selection and required check dependencies. For a Boat branch dispatch, the finish job requires a successful workspace plan and any shards it selected. Browser test shards install the repository's pinned Chromium headless shell during preflight.
 
@@ -197,7 +197,7 @@ pnpm run docs:links
 pnpm run docs:coverage
 pnpm run docs:okf
 pnpm run docs:freshness
-node --import tsx scripts/validate-sdk-contracts.ts
+node --import tsx scripts/checks/sdk-contracts.ts
 ```
 
 The test runner shards tracked test files into bounded `node --test` batches,
@@ -218,7 +218,7 @@ npm run prepare-hooks
 
 The same setup registers two git merge drivers that `.gitattributes` names, so a merge of parallel branches never conflicts on derived values: `hobo-attestation-pins` merges `scripts/ci/attestation.mts` and rewrites `SHADOW_WORKFLOW_BLOB` and `SHADOW_PLAN_BLOB` to the blobs of the merged `.github/workflows/hobo-ci.yml` and `scripts/ci/attested-jobs.json`, and `hobo-error-catalog` regenerates `docs/ci/errors.md` from the merged sources. The pins stay committed security values; the driver only keeps them correct. When the workflow, the plan or a catalog source conflicts itself, the driver leaves its file conflicted; after resolving the rest, `node --experimental-strip-types --no-warnings scripts/ci/merge-driver.mts refresh` rewrites both from the working tree.
 
-`.githooks/pre-commit` then runs, through `scripts/run-script.mts`, the generated-files guard (`generated:guard`) and the staged impact-routed gate (`check:relevant:staged`), which selects the relevant subset of the architecture guard, tests, technical standards, docs linters, and docs freshness for the staged diff before each commit. The root-script gates need Node and installed dependencies but no package manager. A change under a workspace package selects the turbo package-test lane, which runs package scripts through pnpm, and a few root scripts (such as `install:check`) call pnpm themselves; without pnpm those gates fail and the commit is refused. `npm run architecture:guard:staged` runs before the heavier test suite so missing PACT/protobuf/CUE/parse/event evidence is caught locally instead of burning CI.
+`.githooks/pre-commit` then runs, through `scripts/dev/run-script.mts`, the generated-files guard (`generated:guard`) and the staged impact-routed gate (`check:relevant:staged`), which selects the relevant subset of the architecture guard, tests, technical standards, docs linters, and docs freshness for the staged diff before each commit. The root-script gates need Node and installed dependencies but no package manager. A change under a workspace package selects the turbo package-test lane, which runs package scripts through pnpm, and a few root scripts (such as `install:check`) call pnpm themselves; without pnpm those gates fail and the commit is refused. `npm run architecture:guard:staged` runs before the heavier test suite so missing PACT/protobuf/CUE/parse/event evidence is caught locally instead of burning CI.
 
 ## Technical standards
 

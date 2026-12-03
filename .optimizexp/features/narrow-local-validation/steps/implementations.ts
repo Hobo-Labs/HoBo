@@ -12,7 +12,7 @@ export type CheckResult = {
 };
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const runner = path.join(repoRoot, "scripts/run-relevant-checks.ts");
+const runner = path.join(repoRoot, "scripts/dev/run-relevant-checks.ts");
 const tsx = import.meta.resolve("tsx");
 
 export function inspectStagedChecks(change: StagedChange, base?: string): CheckResult {
