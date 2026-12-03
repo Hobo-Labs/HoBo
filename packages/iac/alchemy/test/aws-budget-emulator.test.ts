@@ -15,6 +15,14 @@ import { create } from "@bufbuild/protobuf";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import {
+	createAtomicDocumentEngine,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
+	scopeAtomicDocumentRecords,
+	upsertMutation,
+} from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -58,6 +66,11 @@ import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
+import { createAwsDynamoDocumentExecutor } from "../src/aws-document-executor.js";
+import {
+	awsDynamoDocumentTableMappers,
+	withAwsDynamoDocumentTable,
+} from "../src/aws-document-mapper.js";
 import { awsHttpBindings } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsNotificationPublisher } from "../src/aws-notification.js";
@@ -118,10 +131,12 @@ function fixture(
 	resource:
 		| "bucket"
 		| "queue"
+		| "document"
 		| "auth"
 		| "notify"
 		| "websocket"
 		| "crypto" = "bucket",
+	documentName = "documents",
 ) {
 	const server = createServer(awsPlugin, { baseUrl: "http://localhost:4566" });
 	const credentials = {
@@ -293,22 +308,33 @@ function fixture(
 								awsBindleMappers(),
 								{ assessRequirements: () => ({ status: "supported" }) },
 							)
-						: resource === "queue"
+						: resource === "document"
 							? mapBindleToAlchemy(
-									withAwsDynamoDurableQueue(
+									withAwsDynamoDocumentTable(
 										bindle("shop", (b) => ({
-											objects: b.queue().allow("enqueue", "dequeue"),
+											[documentName]: b.data().allow("read", "write"),
 										})),
-										{ objects: true },
+										{ [documentName]: true },
 									),
-									awsDynamoDurableQueueMappers(),
+									awsDynamoDocumentTableMappers(),
 									{ assessRequirements: () => ({ status: "supported" }) },
 								)
-							: mapBindleToAlchemy(
-									bindle("shop", (b) => ({ objects: b.bucket() })),
-									awsBindleMappers(),
-									{ assessRequirements: () => ({ status: "supported" }) },
-								);
+							: resource === "queue"
+								? mapBindleToAlchemy(
+										withAwsDynamoDurableQueue(
+											bindle("shop", (b) => ({
+												objects: b.queue().allow("enqueue", "dequeue"),
+											})),
+											{ objects: true },
+										),
+										awsDynamoDurableQueueMappers(),
+										{ assessRequirements: () => ({ status: "supported" }) },
+									)
+								: mapBindleToAlchemy(
+										bindle("shop", (b) => ({ objects: b.bucket() })),
+										awsBindleMappers(),
+										{ assessRequirements: () => ({ status: "supported" }) },
+									);
 	const stack = Stack(
 		"Demo",
 		{
@@ -479,7 +505,7 @@ function fixture(
 			inventoryEvidenceRef: "inventory:1",
 			resources: [
 				{
-					resourceId: "objects",
+					resourceId: resource === "document" ? documentName : "objects",
 					resourceType:
 						resource === "crypto"
 							? Key.Type
@@ -487,7 +513,7 @@ function fixture(
 								? Api.Type
 								: resource === "notify"
 									? Topic.Type
-									: resource === "queue"
+									: resource === "queue" || resource === "document"
 										? Table.Type
 										: resource === "auth"
 											? UserPool.Type
@@ -569,6 +595,135 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 		return { targetId, inventoryHash, modelHash, quoteHash };
 	}
+	official(
+		"reserves supplied pricing before creating and using a mapped document table",
+		async () => {
+			const f = fixture(true, false, true, "document");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+				const [tableName] = f.createdTables();
+				if (!tableName || f.createdTables().length !== 1)
+					throw Error("expected the admitted document table");
+				const executor = createAwsDynamoDocumentExecutor({
+					grant: {
+						tableName,
+						accountId: "000000000000",
+						partition: "aws",
+						region: "us-east-1",
+						resourceEpoch: `sha256:${"a".repeat(64)}`,
+						grantEpoch: `sha256:${"b".repeat(64)}`,
+						allow: ["get", "set", "delete"],
+					},
+					verify: () => true,
+					layer: f.awsLayers,
+				});
+				const engine = createAtomicDocumentEngine(executor);
+				const schema = parseDatasetSchema({
+					name: "orders",
+					version: 1,
+					fields: [{ name: "id", type: "string", nullable: false }],
+					keyFields: ["id"],
+					open: false,
+				});
+				await engine.datasets.ensureDataset(schema);
+				const scoped = scopeAtomicDocumentRecords(engine.records, {
+					allow: ["read", "write"],
+					verify: (claim) =>
+						claim.dataset === "orders" &&
+						claim.keys.every((entry) => entry.tenant === "tenant-a"),
+				});
+				const record = parseCanonicalRecord(schema, { id: "order-1" });
+				const key = encodeRecordKey(schema, record);
+				await scoped.records.write({
+					dataset: "orders",
+					mutations: [upsertMutation("tenant-a", key, record)],
+				});
+				expect(
+					await scoped.records.read({
+						dataset: "orders",
+						tenant: "tenant-a",
+						key,
+					}),
+				).toEqual(record);
+				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks a document table without pricing before any AWS Emulator mutation",
+		async () => {
+			const f = fixture(false, false, true, "document");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records unbounded exposure before an explicitly authorized unpriced document table",
+		async () => {
+			const f = fixture(false, true, true, "document", "unpriced_documents");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
 	official(
 		"reserves supplied pricing before a successful AWS Emulator apply",
 		async () => {

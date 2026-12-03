@@ -27,6 +27,7 @@ import {
 	encodeRecordKey,
 	parseCanonicalRecord,
 	parseDatasetSchema,
+	scopeAtomicDocumentRecords,
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
@@ -612,7 +613,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					connect: { ca: await readFile(caPath), servername: "localhost" },
 				}),
 			);
-			const definition = bindle("shop", (b) => ({ records: b.data() }));
+			const definition = bindle("shop", (b) => ({
+				records: b.data().allow("read", "write"),
+			}));
 			const mapped = await Effect.runPromise(
 				mapBindleToAlchemy(
 					withAwsDynamoDocumentTable(definition, { records: true }),
@@ -679,8 +682,14 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			const firstKey = encodeRecordKey(schema, firstRecord);
 			const secondKey = encodeRecordKey(schema, secondRecord);
+			const scoped = scopeAtomicDocumentRecords(engine.records, {
+				allow: ["read", "write"],
+				verify: (claim) =>
+					claim.dataset === dataset &&
+					claim.keys.every((entry) => entry.tenant === "tenant-a"),
+			});
 			expect(
-				await engine.records.write({
+				await scoped.records.write({
 					dataset,
 					mutations: [
 						upsertMutation("tenant-a", firstKey, firstRecord),
@@ -689,37 +698,41 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				}),
 			).toEqual({ applied: 2 });
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: firstKey,
 				}),
 			).toEqual(firstRecord);
-			expect(
-				await engine.records.read({
+			await expect(
+				scoped.records.read({
 					dataset,
 					tenant: "tenant-b",
 					key: firstKey,
 				}),
-			).toBeUndefined();
-			await engine.records.write({
+			).rejects.toThrow("document record access denied");
+			await scoped.records.write({
 				dataset,
 				mutations: [deleteMutation("tenant-a", firstKey)],
 			});
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: firstKey,
 				}),
 			).toBeUndefined();
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: secondKey,
 				}),
 			).toEqual(secondRecord);
+			scoped.revoke();
+			await expect(
+				scoped.records.read({ dataset, tenant: "tenant-a", key: secondKey }),
+			).rejects.toThrow("document record access denied");
 		},
 		30_000,
 	);

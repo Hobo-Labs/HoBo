@@ -695,3 +695,13 @@ capture, fence or migration port is claimed. The finite `AtomicDocumentEngine`
 model checks two-record atomicity, captured inputs and unknown outcomes before
 and after dispatch, assuming the executor meets its contract. The model does not
 prove this implementation or any concrete provider.
+
+Use `scopeAtomicDocumentRecords(engine.records, { allow, verify })` to give an
+application only its declared record operations. The synchronous verifier sees
+the dataset and every tenant/key before dispatch and before a result is returned;
+keep the engine's dataset administration and underlying executor with the host.
+Revoking a scope denies later calls. If a write has already been dispatched,
+revocation prevents a success response and the outcome is unknown. A read whose
+result cannot be disclosed throws `DocumentRecordReadUnavailable` rather than
+returning an absent record. The bounded `DocumentRecordScope` model checks these
+dispatch and disclosure decisions; it assumes the host verifier is truthful.

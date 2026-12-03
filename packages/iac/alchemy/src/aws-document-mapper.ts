@@ -32,11 +32,11 @@ export function awsDynamoDocumentTableMappers<Entrypoint, Requirements>(
 ) {
 	const data: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		resourceTypes: ["AWS.DynamoDB.Table"],
-		operations: [],
+		operations: ["read", "write"],
 		annotations: ["aws:dynamodb-document-table"],
 		bindsEntrypoint: false,
 		limitations: [
-			"DynamoDB document-table infrastructure only; data read, write, query, administration and application bindings are not implemented.",
+			"Bounded Node.js canonical document reads and atomic writes require an explicitly supplied, verified DynamoDB executor. Query, administration, and automatic application bindings are not implemented.",
 		],
 		validate(input) {
 			if (Object.keys(input.dependencyDeclarations).length !== 0)

@@ -4,6 +4,9 @@ import {
 	type AtomicDocumentExecutor,
 	AtomicDocumentOutcomeUnknown,
 	createAtomicDocumentEngine,
+	DocumentRecordAccessDenied,
+	DocumentRecordReadUnavailable,
+	scopeAtomicDocumentRecords,
 } from "../src/atomic-document-engine.js";
 import {
 	encodeRecordKey,
@@ -199,5 +202,111 @@ describe("atomic document engine", () => {
 			}),
 		).rejects.toThrow();
 		expect(invoked).toBe(false);
+	});
+	it("enforces per-application grants while the host retains dataset administration", async () => {
+		const engine = createAtomicDocumentEngine(memory().executor);
+		await engine.datasets.ensureDataset(schema);
+		const claims: string[] = [];
+		const scoped = scopeAtomicDocumentRecords(engine.records, {
+			allow: ["write"],
+			verify: ({ operation, keys }) => {
+				claims.push(operation);
+				return keys.every((item) => item.tenant === "tenant-a");
+			},
+		});
+		const one = mutation("one", "1");
+		await scoped.records.write({ dataset: "orders", mutations: [one] });
+		expect(claims).toEqual(["write", "write"]);
+		await expect(
+			scoped.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		await expect(
+			scoped.records.write({
+				dataset: "orders",
+				mutations: [{ ...one, tenant: "tenant-b" }],
+			}),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		expect(
+			await engine.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).toEqual(one.record);
+		expect(
+			await engine.records.read({
+				dataset: "orders",
+				tenant: "tenant-b",
+				key: one.key,
+			}),
+		).toBeUndefined();
+	});
+	it("reports an unknown outcome when the record scope is revoked after dispatch", async () => {
+		const store = memory();
+		let release: (() => void) | undefined;
+		let reached: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			reached = resolve;
+		});
+		const engine = createAtomicDocumentEngine({
+			...store.executor,
+			async transact(changes) {
+				reached?.();
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				await store.executor.transact(changes);
+			},
+		});
+		await engine.datasets.ensureDataset(schema);
+		const scoped = scopeAtomicDocumentRecords(engine.records, {
+			allow: ["write"],
+			verify: () => true,
+		});
+		const one = mutation("one", "1");
+		const pending = scoped.records.write({
+			dataset: "orders",
+			mutations: [one],
+		});
+		await started;
+		scoped.revoke();
+		release?.();
+		await expect(pending).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+		expect(
+			await engine.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).toEqual(one.record);
+	});
+	it("does not confuse a revoked read with a missing record", async () => {
+		const engine = createAtomicDocumentEngine(memory().executor);
+		await engine.datasets.ensureDataset(schema);
+		const one = mutation("one", "1");
+		await engine.records.write({ dataset: "orders", mutations: [one] });
+		let withdraw = false;
+		const scoped = scopeAtomicDocumentRecords(
+			{
+				...engine.records,
+				async read(request) {
+					const result = await engine.records.read(request);
+					withdraw = true;
+					return result;
+				},
+			},
+			{ allow: ["read"], verify: () => !withdraw },
+		);
+		await expect(
+			scoped.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).rejects.toBeInstanceOf(DocumentRecordReadUnavailable);
 	});
 });

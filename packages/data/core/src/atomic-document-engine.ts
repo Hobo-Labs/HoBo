@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening -- The data boundary snapshots and validates structural requests. */
+/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-reflect-apply -- The data boundary snapshots and validates structural requests and captures port methods. */
 import { types } from "node:util";
 import {
 	CANONICAL_TYPES,
@@ -125,7 +125,8 @@ function snapshotJson(
 		if (keys.length > MAX_DOCUMENT_NODES)
 			return invalid("document object exceeds the supported limit");
 		const result: Record<string, JsonValue> = Object.create(null);
-		for (const name of keys) {
+		for (let index = 0; index < keys.length; index++) {
+			const name = keys[index];
 			if (typeof name !== "string")
 				return invalid("document keys must be strings");
 			budget.bytes += Buffer.byteLength(name, "utf8");
@@ -293,9 +294,25 @@ export function createAtomicDocumentEngine(
 					});
 				}
 				const schema = await requireSchema(dataset);
-				const changes = new Map<string, AtomicDocumentChange>();
+				const changes: AtomicDocumentChange[] = [];
+				const setChange = (change: AtomicDocumentChange) => {
+					let index = changes.length;
+					for (let i = 0; i < changes.length; i++)
+						if (changes[i]?.key === change.key) {
+							index = i;
+							break;
+						}
+					Object.defineProperty(changes, String(index), {
+						value: change,
+						enumerable: true,
+						writable: true,
+						configurable: true,
+					});
+				};
 				let bytes = 0;
-				for (const mutation of captured) {
+				for (let index = 0; index < captured.length; index++) {
+					const mutation = captured[index];
+					if (!mutation) return invalid("document mutation is missing");
 					const normalizedKey = canonicalKey(schema, mutation.key);
 					if (normalizedKey !== mutation.key)
 						return invalid("document key is not canonical");
@@ -307,10 +324,7 @@ export function createAtomicDocumentEngine(
 					if (mutation.op === "delete") {
 						if (mutation.record !== undefined)
 							return invalid("delete must not contain a record");
-						changes.set(
-							storageKey,
-							Object.freeze({ key: storageKey, value: undefined }),
-						);
+						setChange(Object.freeze({ key: storageKey, value: undefined }));
 					} else if (mutation.op === "upsert") {
 						const record = parseCanonicalRecord(schema, mutation.record);
 						if (encodeRecordKey(schema, record) !== normalizedKey)
@@ -324,12 +338,12 @@ export function createAtomicDocumentEngine(
 						bytes += Buffer.byteLength(value, "utf8");
 						if (bytes > ATOMIC_DOCUMENT_MAX_BATCH_BYTES)
 							return invalid("document batch exceeds the supported limit");
-						changes.set(storageKey, Object.freeze({ key: storageKey, value }));
+						setChange(Object.freeze({ key: storageKey, value }));
 					} else return invalid("document mutation is invalid");
 				}
-				if (changes.size > 0) {
+				if (changes.length > 0) {
 					try {
-						await executor.transact(Object.freeze([...changes.values()]));
+						await executor.transact(Object.freeze(changes));
 					} catch (cause) {
 						throw new AtomicDocumentOutcomeUnknown(cause);
 					}
@@ -371,5 +385,177 @@ export function createAtomicDocumentEngine(
 			},
 		}),
 		close() {},
+	});
+}
+
+export interface DocumentRecordClaim {
+	readonly operation: "read" | "write";
+	readonly dataset: string;
+	readonly keys: readonly Readonly<{ tenant: string; key: string }>[];
+}
+export class DocumentRecordAccessDenied extends Error {
+	constructor() {
+		super("document record access denied");
+		this.name = "DocumentRecordAccessDenied";
+	}
+}
+export class DocumentRecordReadUnavailable extends Error {
+	constructor() {
+		super("document record read is unavailable");
+		this.name = "DocumentRecordReadUnavailable";
+	}
+}
+
+/** Restrict the record port presented to an application; keep datasets with the host. */
+export function scopeAtomicDocumentRecords(
+	port: EngineBinding["records"],
+	options: {
+		readonly allow: readonly ("read" | "write")[];
+		readonly verify: (claim: DocumentRecordClaim) => boolean;
+	},
+): { readonly records: EngineBinding["records"]; readonly revoke: () => void } {
+	const input = dataRecord(options);
+	const allow = dataField(input, "allow");
+	const verify = dataField(input, "verify");
+	if (
+		!Array.isArray(allow) ||
+		types.isProxy(allow) ||
+		Object.getPrototypeOf(allow) !== Array.prototype ||
+		allow.length < 1 ||
+		allow.length > 2 ||
+		Reflect.ownKeys(allow).length !== allow.length + 1 ||
+		typeof verify !== "function" ||
+		types.isProxy(verify)
+	)
+		return invalid("document record scope is invalid");
+	let canRead = false;
+	let canWrite = false;
+	for (let i = 0; i < allow.length; i++) {
+		const operation = dataField(allow, String(i));
+		if (operation === "read" && !canRead) canRead = true;
+		else if (operation === "write" && !canWrite) canWrite = true;
+		else
+			return invalid("document record scope has duplicate or unknown grants");
+	}
+	const target = dataRecord(port);
+	const read = dataField(target, "read");
+	const write = dataField(target, "write");
+	if (
+		typeof read !== "function" ||
+		types.isProxy(read) ||
+		typeof write !== "function" ||
+		types.isProxy(write)
+	)
+		return invalid("document record port is invalid");
+	let active = true;
+	const permit = (claim: DocumentRecordClaim) => {
+		try {
+			return (
+				active &&
+				(claim.operation === "read" ? canRead : canWrite) &&
+				verify(claim) === true &&
+				active
+			);
+		} catch {
+			return false;
+		}
+	};
+	const claimFor = (
+		operation: "read" | "write",
+		dataset: string,
+		values: readonly { tenant: string; key: string }[],
+	): DocumentRecordClaim => {
+		const keys: Readonly<{ tenant: string; key: string }>[] = [];
+		for (let i = 0; i < values.length; i++) {
+			const value = values[i];
+			if (!value) return invalid("document identity is invalid");
+			Object.defineProperty(keys, String(i), {
+				value: Object.freeze({ tenant: value.tenant, key: value.key }),
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		}
+		return Object.freeze({ operation, dataset, keys: Object.freeze(keys) });
+	};
+	const records: EngineBinding["records"] = Object.freeze({
+		async read(request: ReadRequest) {
+			const input = dataRecord(request);
+			const dataset = dataField(input, "dataset");
+			const tenant = dataField(input, "tenant");
+			const key = dataField(input, "key");
+			if (
+				typeof dataset !== "string" ||
+				typeof tenant !== "string" ||
+				typeof key !== "string" ||
+				Buffer.byteLength(dataset, "utf8") > 63 ||
+				Buffer.byteLength(tenant, "utf8") > ATOMIC_DOCUMENT_MAX_KEY_BYTES ||
+				Buffer.byteLength(key, "utf8") > ATOMIC_DOCUMENT_MAX_KEY_BYTES
+			)
+				return invalid("document identity is invalid");
+			const claim = claimFor("read", dataset, [{ tenant, key }]);
+			if (!permit(claim)) throw new DocumentRecordAccessDenied();
+			let result: Awaited<ReturnType<EngineBinding["records"]["read"]>>;
+			try {
+				result = await Reflect.apply(read, target, [{ dataset, tenant, key }]);
+			} catch (error) {
+				if (!permit(claim)) throw new DocumentRecordReadUnavailable();
+				throw error;
+			}
+			if (!permit(claim)) throw new DocumentRecordReadUnavailable();
+			return result;
+		},
+		async write(request: WriteRequest) {
+			const snapshot = snapshotJson(request, { nodes: 0, bytes: 0 });
+			const input = dataRecord(snapshot);
+			const dataset = dataField(input, "dataset");
+			const mutations = dataField(input, "mutations");
+			if (
+				typeof dataset !== "string" ||
+				Buffer.byteLength(dataset, "utf8") > 63 ||
+				!Array.isArray(mutations) ||
+				mutations.length > ATOMIC_DOCUMENT_MAX_BATCH
+			)
+				return invalid("document batch is invalid");
+			const keys: { tenant: string; key: string }[] = [];
+			for (let i = 0; i < mutations.length; i++) {
+				const mutation = dataRecord(dataField(mutations, String(i)));
+				const tenant = dataField(mutation, "tenant");
+				const key = dataField(mutation, "key");
+				if (
+					typeof tenant !== "string" ||
+					typeof key !== "string" ||
+					Buffer.byteLength(tenant, "utf8") > ATOMIC_DOCUMENT_MAX_KEY_BYTES ||
+					Buffer.byteLength(key, "utf8") > ATOMIC_DOCUMENT_MAX_KEY_BYTES
+				)
+					return invalid("document identity is invalid");
+				Object.defineProperty(keys, String(i), {
+					value: { tenant, key },
+					enumerable: true,
+					writable: true,
+					configurable: true,
+				});
+			}
+			const claim = claimFor("write", dataset, keys);
+			if (!permit(claim)) throw new DocumentRecordAccessDenied();
+			let result: Awaited<ReturnType<EngineBinding["records"]["write"]>>;
+			try {
+				result = await Reflect.apply(write, target, [snapshot]);
+			} catch (error) {
+				if (!permit(claim)) throw new AtomicDocumentOutcomeUnknown(error);
+				throw error;
+			}
+			if (!permit(claim))
+				throw new AtomicDocumentOutcomeUnknown(
+					new DocumentRecordAccessDenied(),
+				);
+			return result;
+		},
+	});
+	return Object.freeze({
+		records,
+		revoke() {
+			active = false;
+		},
 	});
 }

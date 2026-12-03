@@ -55,8 +55,10 @@ const requirements = {
 };
 
 describe("AWS Alchemy infrastructure mappings", () => {
-	it("maps an explicitly selected document table without claiming data operations", async () => {
-		const original = bindle("shop", (b) => ({ records: b.data() }));
+	it("maps explicitly selected canonical document reads and writes", async () => {
+		const original = bindle("shop", (b) => ({
+			records: b.data().allow("read", "write"),
+		}));
 		const selected = withAwsDynamoDocumentTable(original, { records: true });
 		const mappers = awsDynamoDocumentTableMappers();
 		const mapped = await Effect.runPromise(
@@ -83,8 +85,8 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		).toMatchObject({
 			status: "partial",
 			resourceTypes: [Table.Type],
-			supportedOperations: [],
-			unsupportedOperations: ["read", "write", "query", "admin"],
+			supportedOperations: ["read", "write"],
+			unsupportedOperations: ["query", "admin"],
 			bindsEntrypoint: false,
 		});
 		expect(() => mapBindleToAlchemy(original, mappers, requirements)).toThrow(
@@ -104,7 +106,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 				requirements,
 			),
 		).toThrow("dependencies are not bound");
-		for (const operation of ["read", "write", "query", "admin"] as const) {
+		for (const operation of ["query", "admin"] as const) {
 			const requested = bindle("shop", (b) => ({
 				records: b.data().allow(operation),
 			}));
