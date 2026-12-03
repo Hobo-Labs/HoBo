@@ -5,6 +5,11 @@
 import type { HttpPort } from "../src/http.js";
 import type { SessionBindingInput } from "../src/index.js";
 import { parseScopes, parseSessionBinding } from "../src/index.js";
+import {
+	type AuthMdJsonObject,
+	authMdJsonString,
+	parseAuthMdJson,
+} from "../src/json.js";
 
 export const RESOURCE = "https://api.example.test";
 export const METADATA_URL = `${RESOURCE}/.well-known/oauth-protected-resource`;
@@ -47,13 +52,13 @@ export function createFetchFixture(
 	const counts = new Map<string, number>();
 
 	const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-		const url = typeof input === "string" ? input : input.toString();
+		const url = String(input);
 		const method = (init?.method ?? "GET").toUpperCase();
 		const key = `${method} ${url}`;
-		const body =
-			typeof init?.body === "string"
-				? (JSON.parse(init.body) as unknown)
-				: undefined;
+		const rawBody = init?.body;
+		const body = authMdJsonString(rawBody)
+			? parseAuthMdJson(rawBody)
+			: undefined;
 		calls.push({ key, body });
 
 		const handler = routes[key];
@@ -66,16 +71,14 @@ export function createFetchFixture(
 		const call = (counts.get(key) ?? 0) + 1;
 		counts.set(key, call);
 		const route =
-			typeof handler === "function" ? handler({ body, call }) : handler;
+			handler instanceof Function ? handler({ body, call }) : handler;
 
 		const payload =
 			route.text ??
 			(route.json === undefined ? null : JSON.stringify(route.json));
-		const headers: Record<string, string> = {
-			...(route.json === undefined
-				? {}
-				: { "content-type": "application/json" }),
-			...(route.headers ?? {}),
+		const headers = {
+			...(route.json !== undefined && { "content-type": "application/json" }),
+			...route.headers,
 		};
 		const status = route.status ?? 200;
 		return new Response(status === 204 || status >= 300 ? null : payload, {
@@ -87,20 +90,16 @@ export function createFetchFixture(
 	return {
 		port: {
 			fetchImpl,
-			...(options.maxResponseBytes === undefined
-				? {}
-				: { maxResponseBytes: options.maxResponseBytes }),
-			...(options.timeoutMs === undefined
-				? {}
-				: { timeoutMs: options.timeoutMs }),
+			...(options.maxResponseBytes !== undefined && {
+				maxResponseBytes: options.maxResponseBytes,
+			}),
+			...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
 		},
 		calls,
 	};
 }
 
-export function metadataBody(
-	overrides: Readonly<Record<string, unknown>> = {},
-): Record<string, unknown> {
+export function metadataBody(overrides: AuthMdJsonObject = {}) {
 	return {
 		resource: `${RESOURCE}/`,
 		authorization_servers: [ISSUER],

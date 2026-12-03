@@ -9,6 +9,7 @@ import {
 	parseSessionBinding,
 	registerAnonymousAgent,
 } from "../../src/index.js";
+import type { AuthMdJsonObject } from "../../src/json.js";
 import { createFetchFixture } from "../../test/fixtures.js";
 
 interface PactInteraction {
@@ -17,11 +18,11 @@ interface PactInteraction {
 	readonly request: {
 		readonly method: string;
 		readonly path: string;
-		readonly body?: Record<string, unknown>;
+		readonly body?: AuthMdJsonObject;
 	};
 	readonly response: {
 		readonly status: number;
-		readonly body: Record<string, unknown>;
+		readonly body: AuthMdJsonObject;
 	};
 }
 
@@ -44,17 +45,14 @@ const interactionAt = (index: number): PactInteraction => {
 	return interaction;
 };
 
-const portFor = (
-	metadata: Record<string, unknown>,
-	registration?: Record<string, unknown>,
-) =>
+const portFor = (metadata: AuthMdJsonObject, registration?: AuthMdJsonObject) =>
 	createFetchFixture({
 		[`GET ${RESOURCE}/.well-known/oauth-protected-resource`]: {
 			json: metadata,
 		},
-		...(registration === undefined
-			? {}
-			: { [`POST ${RESOURCE}/agent/register`]: { json: registration } }),
+		...(registration !== undefined && {
+			[`POST ${RESOURCE}/agent/register`]: { json: registration },
+		}),
 	});
 
 const binding = parseSessionBinding({

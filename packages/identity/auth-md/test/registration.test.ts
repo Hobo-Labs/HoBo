@@ -8,6 +8,7 @@ import {
 	reRegisterAfterRevocation,
 	revokeAgentPrincipal,
 } from "../src/index.js";
+import type { AuthMdJsonObject } from "../src/json.js";
 import {
 	AUTH_MD_URL,
 	binding,
@@ -21,7 +22,7 @@ import {
 	scopes,
 } from "./fixtures.js";
 
-const registrationBody = (overrides: Record<string, unknown> = {}) => ({
+const registrationBody = (overrides: AuthMdJsonObject = {}) => ({
 	registration_ref: "reg_01H8XABCDEF",
 	granted_scopes: ["repo:read"],
 	private_key: FAKE_KEY_MATERIAL,
@@ -32,8 +33,8 @@ const registrationBody = (overrides: Record<string, unknown> = {}) => ({
 });
 
 async function discover(
-	routes: Record<string, unknown> = {},
-	metadataOverrides: Record<string, unknown> = {},
+	routes: AuthMdJsonObject = {},
+	metadataOverrides: AuthMdJsonObject = {},
 ) {
 	const fixture = createFetchFixture({
 		[`GET ${METADATA_URL}`]: { json: metadataBody(metadataOverrides) },
@@ -81,7 +82,7 @@ describe("anonymous agent registration", () => {
 		});
 
 		const call = fixture.calls.find((entry) => entry.key.startsWith("POST "))
-			?.body as Record<string, unknown>;
+			?.body as AuthMdJsonObject;
 		expect(call).toMatchObject({
 			session_id: "session-1",
 			tenant_id: "tenant-acme",

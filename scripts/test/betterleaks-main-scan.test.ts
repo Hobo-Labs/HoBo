@@ -38,7 +38,7 @@ const mainGate = workflow.slice(
 );
 const mainGateFinish = workflow.slice(
 	workflow.indexOf("\n  main_gate_finish:"),
-	workflow.indexOf("\n  artifact-trust:"),
+	workflow.indexOf("\n  data-live:"),
 );
 const mainGatePlan = workflow.slice(
 	workflow.indexOf("\n  main-gate-plan:"),

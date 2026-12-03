@@ -16,7 +16,6 @@
     "apps",
     "tools",
     "site",
-    "src/draft",
     "evals",
     ".stryker-tmp",
     ".coverage",

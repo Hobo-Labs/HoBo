@@ -12,18 +12,11 @@ command factories). Prefer `@hobo/hobo` for end-user CLI use.
 **Dual-bin / install story:** the composed product bin is `@hobo/hobo`. Treat
 this package as the shell/factories dependency, not as a second product CLI.
 
-Promotes:
-
-- `src/draft/technical-proofs/hobo-cli-shell-contract/` (CLI shell, parser, registry, renderer, dispatch seam)
-- `src/draft/technical-proofs/hobo-new-scaffold-contract/` (`hobo new` offline scaffolds)
-
 `hobo new -t todo|api|agent|fullstack` is a compatibility adapter. File bodies
 come from `@hobo/patterns` `starter.cli.*` catalog trees (ADR-0153). Aliases
 stay the public contract; do not fork starter text back into this package.
 Scaffold validation checks the generated runtime and template-specific store
 exports as well as the project files.
-- `src/draft/technical-proofs/hobo-build-cli-contract/` (`hobo build` orchestration, HOBO-613 / S1-23)
-- `src/draft/epic-proofs/cli-mcp-developer-experience/` (CLI↔MCP parity boundary)
 
 The product `hobo build` produces executable Node bundles, real WASM components,
 or complete OCI image archives. It checks codegen freshness first and atomically
