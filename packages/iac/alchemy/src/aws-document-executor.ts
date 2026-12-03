@@ -13,6 +13,7 @@ import {
 } from "@hobo/data-core";
 import * as Effect from "effect/Effect";
 import {
+	type AwsKvGrant,
 	type AwsKvOperation,
 	createAwsDynamoKvStore,
 	inspectAwsDynamoKvStore,
@@ -36,6 +37,18 @@ const decodeText = TextDecoder.prototype.decode;
 const parse = JSON.parse;
 const stringify = JSON.stringify;
 const regexTest = RegExp.prototype.test;
+const executorIdentities = new WeakMap<object, AwsKvGrant>();
+const identityGet = WeakMap.prototype.get;
+const identitySet = WeakMap.prototype.set;
+export function inspectAwsDynamoDocumentExecutor(
+	value: unknown,
+): AwsKvGrant | undefined {
+	if (typeof value !== "object" || value === null || types.isProxy(value))
+		return undefined;
+	return apply(identityGet, executorIdentities, [value]) as
+		| AwsKvGrant
+		| undefined;
+}
 function append<T>(items: T[], value: T): void {
 	Object.defineProperty(items, String(items.length), {
 		value,
@@ -119,7 +132,7 @@ export function createAwsDynamoDocumentExecutor(
 		unavailable: () =>
 			new AwsDocumentExecutorError("AWS_DOCUMENT_MUTATION_UNKNOWN"),
 	});
-	return Object.freeze({
+	const executor: AtomicDocumentExecutor = Object.freeze({
 		async get(input: string) {
 			const data = await kv.get(checkedKey(input));
 			if (data === undefined) return undefined;
@@ -227,5 +240,7 @@ export function createAwsDynamoDocumentExecutor(
 			);
 		},
 	});
+	apply(identitySet, executorIdentities, [executor, grant]);
+	return executor;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unknown-returns, anti-slop/no-object-parameters, anti-slop/no-unknown-parameters */

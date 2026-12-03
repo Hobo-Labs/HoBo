@@ -8,6 +8,7 @@ import {
 	createBindleDocumentRecordScope,
 	DocumentRecordAccessDenied,
 	DocumentRecordReadUnavailable,
+	inspectAtomicDocumentEngine,
 	scopeAtomicDocumentRecords,
 } from "../src/atomic-document-engine.js";
 import {
@@ -65,6 +66,18 @@ function mutation(id: string, qty: string) {
 }
 
 describe("atomic document engine", () => {
+	it("attests the actual engine and its executor without accepting copies", () => {
+		const store = memory();
+		const engine = createAtomicDocumentEngine(store.executor);
+		expect(inspectAtomicDocumentEngine(engine)).toEqual({
+			executor: store.executor,
+			records: engine.records,
+		});
+		expect(inspectAtomicDocumentEngine({ ...engine })).toBeUndefined();
+		expect(inspectAtomicDocumentEngine(new Proxy(engine, {}))).toBeUndefined();
+		expect(Object.isFrozen(engine.declaration.ports)).toBe(true);
+		expect(Object.isFrozen(engine.declaration.typeMapping.edges)).toBe(true);
+	});
 	it("passes every applicable canonical data-engine conformance case", async () => {
 		const report = await runEngineConformance({
 			engine: { create: () => createAtomicDocumentEngine(memory().executor) },

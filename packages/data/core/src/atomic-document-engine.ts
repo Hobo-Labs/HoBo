@@ -157,30 +157,58 @@ function canonicalKey(schema: DatasetSchema, value: string): string {
 	return encodeRecordKey(schema, decodeRecordKey(schema, value));
 }
 function declaration() {
+	const edges = CANONICAL_TYPES.map((type) =>
+		Object.freeze({
+			canonical: type,
+			native: "canonical-json",
+			write: "exact" as const,
+			read: "exact" as const,
+			note: "",
+		}),
+	);
 	return Object.freeze({
 		contract: ENGINE_DECLARATION_CONTRACT,
 		engine: "atomic-document",
 		profile: "data.document/v1",
 		paradigm: "document" as const,
-		ports: ["datasets", "records"] as const,
+		ports: Object.freeze(["datasets", "records"] as const),
 		captureOrdering: "none" as const,
 		fenceEnforcement: "none" as const,
 		snapshotConsistency: "none" as const,
 		ddlTransactional: false,
-		nativeProfiles: [],
-		typeMapping: {
+		nativeProfiles: Object.freeze([]),
+		typeMapping: Object.freeze({
 			engine: "atomic-document",
-			edges: CANONICAL_TYPES.map((type) => ({
-				canonical: type,
-				native: "canonical-json",
-				write: "exact" as const,
-				read: "exact" as const,
-				note: "",
-			})),
-		},
-		impedance: [],
+			edges: Object.freeze(edges),
+		}),
+		impedance: Object.freeze([]),
 		maxRecordBytes: ATOMIC_DOCUMENT_MAX_RECORD_BYTES,
 	});
+}
+
+export interface AtomicDocumentEngineIdentity {
+	readonly executor: AtomicDocumentExecutor;
+	readonly records: EngineBinding["records"];
+}
+const engineIdentities = new WeakMap<object, AtomicDocumentEngineIdentity>();
+const engineGet = WeakMap.prototype.get;
+const engineSet = WeakMap.prototype.set;
+const engineApply = Reflect.apply;
+export function inspectAtomicDocumentEngine(
+	value: unknown,
+): AtomicDocumentEngineIdentity | undefined {
+	if (typeof value !== "object" || value === null || types.isProxy(value))
+		return undefined;
+	const captured = engineApply(engineGet, engineIdentities, [value]) as
+		| AtomicDocumentEngineIdentity
+		| undefined;
+	if (
+		!captured ||
+		Object.getOwnPropertyDescriptor(value, "records")?.value !==
+			captured.records
+	)
+		return undefined;
+	return captured;
 }
 
 /** Adapts an atomic document keyspace to HoBo's canonical data-engine SPI. */
@@ -211,7 +239,7 @@ export function createAtomicDocumentEngine(
 			);
 		return schema;
 	};
-	return Object.freeze({
+	const engine: EngineBinding = Object.freeze({
 		declaration: declaration(),
 		datasets: Object.freeze({
 			async ensureDataset(input: DatasetSchema) {
@@ -386,6 +414,11 @@ export function createAtomicDocumentEngine(
 		}),
 		close() {},
 	});
+	engineApply(engineSet, engineIdentities, [
+		engine,
+		Object.freeze({ executor, records: engine.records }),
+	]);
+	return engine;
 }
 
 export interface DocumentRecordClaim {

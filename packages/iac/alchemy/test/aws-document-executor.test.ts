@@ -9,7 +9,10 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { createAwsDynamoDocumentExecutor } from "../src/aws-document-executor.js";
+import {
+	createAwsDynamoDocumentExecutor,
+	inspectAwsDynamoDocumentExecutor,
+} from "../src/aws-document-executor.js";
 
 const grant = {
 	tableName: "documents",
@@ -139,6 +142,14 @@ function fixture(verify: (op: string, key: string) => boolean = () => true) {
 }
 
 describe("DynamoDB atomic document executor", () => {
+	it("attests the executor identity and rejects copied or proxied ports", () => {
+		const f = fixture();
+		expect(inspectAwsDynamoDocumentExecutor(f.executor)).toEqual(grant);
+		expect(inspectAwsDynamoDocumentExecutor({ ...f.executor })).toBeUndefined();
+		expect(
+			inspectAwsDynamoDocumentExecutor(new Proxy(f.executor, {})),
+		).toBeUndefined();
+	});
 	it("uses conditional insert and strongly consistent reads", async () => {
 		const f = fixture();
 		expect(await f.executor.insertIfAbsent("schema", "hello 😀")).toBe(true);
