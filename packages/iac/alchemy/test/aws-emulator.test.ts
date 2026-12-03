@@ -32,9 +32,12 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
-import { createAtomicDurableTopicJournalStore } from "@hobo/runtime/atomic-topic-journal";
-import { runDurableTopicJournalWithStore } from "@hobo/runtime/durable-topic-journal";
-import { reduceDurableTopic } from "@hobo/runtime/durable-topic-reducer";
+import { createAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
+import {
+	createBindleTopicWitHost,
+	createDurableMessagingLifecycle,
+	createDurableMessagingLimitsGrant,
+} from "@hobo/runtime/durable-messaging-host";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -1569,62 +1572,101 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				verify: () => true,
 				layer,
 			});
-			let loseReply = false;
-			const store = createAtomicDurableTopicJournalStore({
-				load: atomic.load,
-				async compareAndSwap(revision, bytes) {
-					const result = await atomic.compareAndSwap(revision, bytes);
-					if (loseReply && result.status === "committed") {
-						loseReply = false;
-						return { status: "unknown" };
-					}
-					return result;
+
+			const cleanup = createAwsDynamoKvStore({
+				grant: {
+					tableName: target.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["delete"],
 				},
+				verify: () => true,
+				layer,
 			});
-			const apply = (id: string, method: string, request: object) =>
-				runDurableTopicJournalWithStore(
-					store,
-					{
-						operation: durableMessagingOperation(10_000, id.padStart(16, "0")),
-						scope: { tenant: "tenant", instance: "app" },
-						semanticDigest: `sha256:${"c".repeat(64)}`,
-						method,
-						request: new TextEncoder().encode(JSON.stringify(request)),
+			await cleanup.delete("topic-state");
+			let loseReply = false;
+			const port = createAtomicTopicPublishPort({
+				store: {
+					load: atomic.load,
+					async compareAndSwap(revision, bytes) {
+						const result = await atomic.compareAndSwap(revision, bytes);
+						if (loseReply && result.status === "committed") {
+							loseReply = false;
+							return { status: "unknown" };
+						}
+						return result;
 					},
-					() => 1_000,
-					() => true,
-					(state, now, encoded) =>
-						reduceDurableTopic(
-							state,
-							method,
-							JSON.parse(Buffer.from(encoded, "base64").toString()),
-							now,
-						),
-				);
-			expect(
-				await apply("1", "ensure-topic", { operation: {}, topic: "orders" }),
-			).toMatchObject({ status: "committed" });
-			const message = {
-				operation: {},
-				topic: "orders",
-				message: {
-					id: "m1",
-					subject: "created",
-					payload: "AA==",
-					attributes: [],
 				},
+				scope: { tenant: "tenant", instance: "app" },
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1_000,
+				authorize: () => true,
+			});
+			const topicName = `orders-${randomUUID()}`;
+			const createOperation = durableMessagingOperation(
+				10_000,
+				randomUUID().replaceAll("-", ""),
+			);
+			expect(
+				await port.ensureTopic({
+					operation: createOperation,
+					topic: topicName,
+				}),
+			).toMatchObject({ status: "committed" });
+			const definition = bindle("topic-app", (b) => {
+				const events = b.topic().allow("publish");
+				return {
+					events,
+					web: b.web(() => () => new Response("ok")).dependsOn(events),
+				};
+			});
+			const host = createBindleTopicWitHost(
+				port,
+				{
+					bindleName: definition.name,
+					applicationName: "web",
+					resources: definition.resources,
+					edges: definition.edges,
+					bindings: [
+						{ resourceName: "events", topic: topicName, subscriptions: [] },
+					],
+				},
+				{
+					lifecycle: createDurableMessagingLifecycle(),
+					limitsGrant: createDurableMessagingLimitsGrant(),
+					verify: (claim) => claim.port === port,
+				},
+			);
+			const operation = durableMessagingOperation(
+				10_000,
+				randomUUID().replaceAll("-", ""),
+			);
+			const message = {
+				id: `m-${randomUUID()}`,
+				subject: "created",
+				payload: new Uint8Array([0, 255]),
+				attributes: [],
+			};
+			const input = {
+				operation: { id: operation.id, expiresAtMs: 10_000n },
+				message,
 			};
 			loseReply = true;
-			expect(await apply("2", "publish", message)).toMatchObject({
-				status: "unknown",
+			expect(await host.topic("events").publish(input)).toMatchObject({
+				tag: "unknown",
 			});
-			expect(await apply("2", "publish", message)).toEqual({
-				status: "committed",
-				value: '{"messageId":"m1","sequence":1}',
+			expect(await host.topic("events").publish(input)).toMatchObject({
+				tag: "committed",
+				val: { messageId: message.id, sequence: 1n },
 			});
 			expect(
-				await apply("2", "publish", { ...message, topic: "other" }),
-			).toEqual({ status: "rejected", code: "operation-conflict" });
+				await host
+					.topic("events")
+					.publish({ ...input, message: { ...message, subject: "changed" } }),
+			).toEqual({ tag: "rejected", val: "operation-conflict" });
 		},
 	);
 
