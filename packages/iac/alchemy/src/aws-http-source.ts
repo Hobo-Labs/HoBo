@@ -312,7 +312,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 				const response = await application.fetch(request);
 				const afterResponse = readNames();
 				for (let i = 0; i < afterResponse.length; i++)
-					if (afterResponse[i]?.physicalName !== resolved[i]?.physicalName)
+					if (
+						afterResponse[i]?.physicalName !== resolved[i]?.physicalName ||
+						afterResponse[i]?.definitionArn !== resolved[i]?.definitionArn
+					)
 						return unavailable();
 				return response;
 			} catch {
