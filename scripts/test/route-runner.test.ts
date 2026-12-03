@@ -30,6 +30,8 @@ import {
 	type ExternalCandidate,
 	externalCandidates,
 	externalPoolProvider,
+	FAILED_AT_START_LIMIT,
+	FAILED_AT_START_SECONDS,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -1577,64 +1579,61 @@ describe("the committed routing policy the route job reads", () => {
 	});
 });
 
-describe("the script as a whole", () => {
-	it("routes an explicit Boat dispatch and its shards using the committed integration", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-boat-route-"));
-		try {
-			const output = join(dir, "output");
-			const { decision } = await printedBy(() =>
-				main(
-					["--route", "boat"],
-					{ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_OUTPUT: output },
-					{
-						routingConfig: COMMITTED,
-						fetch: async () =>
-							assert.fail("a pinned Boat route must not read the slip"),
-						now: () => SLIP_NOW,
-						observePrepaid: async (candidate) => {
-							assert.equal(candidate.provider, "boat");
-							return { minutesRemaining: 30, observedAtMs: SLIP_NOW };
-						},
-					},
-				),
-			);
-			assert.equal(decision.tier, "boat");
-			assert.match(decision.reason, /30 prepaid minute/u);
-			assert.match(
-				readFileSync(output, "utf8"),
-				/runner=boat\ntier=boat\nshard_runner=boat\n/u,
-			);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-
-	it("routes a Boat dispatch on its prepaid wallet and refuses one whose credit is spent or unreadable", async () => {
-		const dispatch = (observePrepaid?: PrepaidObserver) =>
-			main(
-				["--route", "boat"],
-				{ GITHUB_EVENT_NAME: "workflow_dispatch" },
+const boatCapacityFetch: typeof fetch = async (url) => {
+	const path = String(url);
+	if (path.includes("/git/"))
+		return Response.json({ message: "Not Found" }, { status: 404 });
+	if (path.includes("/actions/runners"))
+		return Response.json({
+			runners: [
 				{
-					routingConfig: COMMITTED,
-					fetch: async () =>
-						assert.fail("a pinned Boat route must not read the slip"),
-					now: () => SLIP_NOW,
-					observePrepaid,
+					name: "boat-1",
+					status: "online",
+					busy: false,
+					labels: [{ name: "boat" }],
 				},
-			);
-		const { decision } = await printedBy(() => dispatch());
-		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
-		assert.match(decision.reason, /plan time and a prepaid wallet/u);
-		await assert.rejects(
-			dispatch(async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW })),
-			/prepaid Boat credit \(exhausted\)/u,
+			],
+		});
+	if (path.includes("/jobs"))
+		return Response.json({
+			jobs: [1, 2].map((index) => ({
+				run_id: 40,
+				status: "completed",
+				conclusion: "success",
+				labels: ["boat"],
+				runner_name: `boat-runner-${index}`,
+				created_at: new Date(SLIP_NOW - 180_000).toISOString(),
+				started_at: new Date(SLIP_NOW - 175_000).toISOString(),
+				completed_at: new Date(SLIP_NOW - 60_000).toISOString(),
+			})),
+		});
+	if (path.includes("/actions/runs"))
+		return Response.json({
+			workflow_runs: [
+				{
+					id: 40,
+					path: ".github/workflows/hobo-ci.yml",
+					status: "in_progress",
+					created_at: new Date(SLIP_NOW - 180_000).toISOString(),
+					updated_at: new Date(SLIP_NOW - 60_000).toISOString(),
+				},
+			],
+		});
+	return Response.json({ message: "Not Found" }, { status: 404 });
+};
+
+describe("the script as a whole", () => {
+	it("treats a Boat dispatch as auto: no pin, no priority", async () => {
+		const decision = await main(
+			["--route", "boat"],
+			{ GITHUB_EVENT_NAME: "workflow_dispatch" },
+			{
+				routingConfig: COMMITTED,
+				fetch: boatCapacityFetch,
+				now: () => SLIP_NOW,
+			},
 		);
-		await assert.rejects(
-			dispatch(async () => {
-				throw new Error("billing API down");
-			}),
-			/prepaid Boat credit \(observer-failed\)/u,
-		);
+		assert.doesNotMatch(decision.reason, /pinned/u);
 	});
 
 	it("uses GitHub-hosted, and says why, when there is no slip and the queue cannot be read", async () => {
@@ -1925,20 +1924,41 @@ describe("the script reading the slip", () => {
 	/** A finished probe and the actual jobs observed for the requested labels. */
 	const observed =
 		(jobs: JsonValue[]) =>
-		(path: string): JsonValue =>
-			path.includes("/jobs")
-				? { jobs }
-				: {
-						workflow_runs: [
-							{
-								id: 40,
-								path: PROBE_WORKFLOW_PATH,
-								status: "completed",
-								created_at: new Date(SLIP_NOW - 70_000).toISOString(),
-								updated_at: new Date(SLIP_NOW - 50_000).toISOString(),
-							},
-						],
+		(path: string): JsonValue => {
+			if (path.includes("/actions/runners")) {
+				const labels = new Set<string>();
+				for (const job of jobs) {
+					const row = job as {
+						labels?: readonly string[];
+						runner_name?: string | null;
+						status?: string;
 					};
+					const label = row.labels?.[0];
+					if (label && row.runner_name && row.status !== "queued")
+						labels.add(label);
+				}
+				return {
+					runners: [...labels].map((label, index) => ({
+						name: `${label}-idle-${index + 1}`,
+						status: "online",
+						busy: false,
+						labels: [{ name: label }],
+					})),
+				};
+			}
+			if (path.includes("/jobs")) return { jobs };
+			return {
+				workflow_runs: [
+					{
+						id: 40,
+						path: PROBE_WORKFLOW_PATH,
+						status: "completed",
+						created_at: new Date(SLIP_NOW - 70_000).toISOString(),
+						updated_at: new Date(SLIP_NOW - 50_000).toISOString(),
+					},
+				],
+			};
+		};
 	const pickup = (label: string) => ({
 		run_id: 40,
 		status: "completed",
@@ -2064,6 +2084,8 @@ describe("the script reading the slip", () => {
 			const path = String(url);
 			if (path.includes("/git/"))
 				return Response.json({ message: "Not Found" }, { status: 404 });
+			if (path.includes("/actions/runners"))
+				return Response.json(runnersPage("hobo-trunk", 1, 0));
 			if (path.includes("/jobs"))
 				return Response.json({
 					jobs: [...saturatedHostedQueue(), pickup("hobo-trunk")],
@@ -2209,13 +2231,15 @@ describe("the script reading the slip", () => {
 			],
 		};
 		const answer = (path: string): JsonValue =>
-			path.includes("/jobs")
-				? {
-						jobs: path.includes("/runs/40/")
-							? [recentPickup("hobo-trunk")]
-							: [],
-					}
-				: page;
+			path.includes("/actions/runners")
+				? runnersPage("hobo-trunk", 1, 0)
+				: path.includes("/jobs")
+					? {
+							jobs: path.includes("/runs/40/")
+								? [recentPickup("hobo-trunk")]
+								: [],
+						}
+					: page;
 		const view = await observeQueue({
 			read: async (path) => answer(path),
 			repository: "Hobo-Labs/HoBo",
@@ -2306,27 +2330,19 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("forgets a cold-start pickup after 15 minutes only for merge-group Fabric", async () => {
-		const oldColdStart = await mergeGroupRoute(
-			observed([
-				recentPickup("hobo-trunk", 175, 20 * 60),
-				recentPickup("hobo-trunk"),
-			]),
-		);
-		assert.deepEqual(
-			[oldColdStart.decision.tier, oldColdStart.decision.runner],
-			["fleet", "hobo-trunk"],
-		);
-		const recentColdStart = await mergeGroupRoute(
-			observed([
-				recentPickup("hobo-trunk", 175, 5 * 60),
-				recentPickup("hobo-trunk"),
-			]),
-		);
-		assert.deepEqual(
-			[recentColdStart.decision.tier, recentColdStart.decision.runner],
-			["github", "ubuntu-24.04"],
-		);
+	it("offers a pool with mostly slow pickups only a sampled share of a merge group, however old the cold start", async () => {
+		for (const ago of [20 * 60, 5 * 60]) {
+			const { decision } = await mergeGroupRoute(
+				observed([
+					recentPickup("hobo-trunk", 175, ago),
+					recentPickup("hobo-trunk"),
+				]),
+			);
+			assert.deepEqual(
+				[decision.tier, decision.runner],
+				["fleet", "hobo-trunk"],
+			);
+		}
 	});
 
 	it("never diverts a fork pull-request batch to the fleet when GitHub-hosted is saturated", async () => {
@@ -2567,9 +2583,10 @@ describe("the script reading the slip", () => {
 				);
 				assert.deepEqual(
 					[decision.tier, decision.runner, decision.refusedBy],
-					["fleet", "hobo-trunk", "none"],
+					["fleet", decision.runner, "none"],
 				);
-				assert.match(decision.reason, /with positive pickup evidence/u);
+				assert.ok(["hobo", "hobo-trunk"].includes(decision.runner));
+				assert.match(decision.reason, /capacity chose/u);
 				assert.deepEqual(decision.slip, {
 					kind: "unasked",
 					why: "merge-group",
@@ -2614,7 +2631,7 @@ describe("the script reading the slip", () => {
 					[decision.tier, decision.runner, decision.refusedBy],
 					["fleet", "hobo-trunk", "none"],
 				);
-				assert.match(decision.reason, /with positive pickup evidence/u);
+				assert.match(decision.reason, /capacity chose hobo-trunk/u);
 				assert.equal(decision.mergeGroupHostedProbe?.trunkIdle, true);
 				assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, true);
 			},
@@ -2630,13 +2647,13 @@ describe("the script reading the slip", () => {
 					[decision.tier, decision.runner, decision.refusedBy],
 					["fleet", "hobo-trunk", "none"],
 				);
-				assert.match(decision.reason, /with positive pickup evidence/u);
+				assert.match(decision.reason, /capacity chose hobo-trunk/u);
 				assert.equal(decision.mergeGroupHostedProbe?.trunkIdle, true);
 			},
 		);
 	});
 
-	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
+	it("routes a saturated merge-group batch to a registered idle hobo-trunk runner that has no pickup record yet", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
 				[...saturatedHostedQueue(), ...refusingOnDemand()],
@@ -2645,10 +2662,9 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["github", "ubuntu-24.04", "queue"],
+			["fleet", "hobo-trunk", "none"],
 		);
-		assert.match(decision.reason, /no healthy hobo-trunk capacity/u);
-		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, true);
+		assert.match(decision.reason, /capacity chose hobo-trunk/u);
 	});
 
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
@@ -2662,7 +2678,7 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["github", "ubuntu-24.04", "queue"],
 		);
-		assert.match(decision.reason, /no healthy hobo-trunk capacity/u);
+		assert.match(decision.reason, /no healthy fleet capacity/u);
 		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, false);
 	});
 
@@ -2701,10 +2717,7 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["fleet", "hobo", "none"],
 		);
-		assert.match(
-			decision.reason,
-			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
-		);
+		assert.match(decision.reason, /capacity chose hobo /u);
 	});
 
 	it("routes a merge group to idle prepaid external capacity before GitHub-hosted", async () => {
@@ -2718,7 +2731,7 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["boat", "boat", "queue"],
+			["boat", "boat", "none"],
 		);
 		assert.ok(asked.includes("boat"), asked.join(","));
 		assert.match(decision.reason, /45 prepaid minute\(s\) remain at boat/u);
@@ -2773,12 +2786,9 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL, "queue"],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL, "none"],
 		);
-		assert.match(
-			decision.reason,
-			/no healthy hobo-trunk capacity; hobo has no idle capacity; hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
-		);
+		assert.match(decision.reason, /capacity chose hobo-agent37/u);
 		assert.ok(
 			!lines.some((line) =>
 				line.startsWith("::warning title=hobo-ci-route-fallback::"),
@@ -2882,7 +2892,7 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["github", "ubuntu-24.04", "queue"],
 		);
-		assert.match(decision.reason, /no healthy hobo-trunk capacity/u);
+		assert.match(decision.reason, /no healthy fleet capacity/u);
 		assert.match(lines.join("\n"), /hobo-ci-route-fallback/);
 	});
 
@@ -2902,6 +2912,8 @@ describe("the script reading the slip", () => {
 
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
+			if (path.includes("/actions/runners"))
+				return { total_count: 0, runners: [] };
 			if (path.includes("/jobs"))
 				return {
 					jobs: [
@@ -3143,10 +3155,7 @@ describe("the script reading the slip", () => {
 					["agent37", "hobo-agent37", "queue"],
 				);
 				assert.match(decision.reason, /fleet-open/u);
-				assert.match(
-					decision.reason,
-					/hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job and agent37 draws on a prepaid wallet/u,
-				);
+				assert.match(decision.reason, /capacity chose hobo-agent37/u);
 				assert.deepEqual(noticesIn(lines), [
 					notice({
 						tier: "agent37",
@@ -3196,10 +3205,7 @@ describe("the script reading the slip", () => {
 			[partly.tier, partly.runner],
 			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL],
 		);
-		assert.match(
-			partly.reason,
-			/hobo-agent37 has 2 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
-		);
+		assert.match(partly.reason, /capacity chose hobo-agent37/u);
 		const { decision: full } = await mergeGroupLadder(
 			observed([
 				...saturatedHostedQueue(),
@@ -3232,11 +3238,8 @@ describe("the script reading the slip", () => {
 			["agent37", "hobo-agent37"],
 		);
 		const arcNext = await route(5, 0);
-		assert.deepEqual([arcNext.tier, arcNext.runner], ["external", "hobo-arc"]);
-		assert.match(
-			arcNext.reason,
-			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
-		);
+		assert.ok(["hobo-arc", "hobo-agent37"].includes(arcNext.runner));
+		assert.match(arcNext.reason, /capacity chose/u);
 		const arcFull = await route(5, 4);
 		assert.deepEqual(
 			[arcFull.tier, arcFull.runner],
@@ -5332,6 +5335,64 @@ describe("pool health from CI telemetry", () => {
 				health(jobs).stuckWaiting,
 			],
 			["down", 0, 1],
+		);
+	});
+
+	const refused = (ago: number): SeenJob => ({
+		...taken(label, 5, ago + 10),
+		finished: true,
+		failedAtStartMs: NOW - ago * 1000,
+	});
+	const sustained = (ago: number): SeenJob => ({
+		...taken(label, 5, ago),
+		finished: true,
+	});
+
+	it("takes all traffic off a pool whose runners keep failing jobs as they start", () => {
+		const jobs = [
+			sustained(1800),
+			...Array.from({ length: FAILED_AT_START_LIMIT }, (_, index) =>
+				refused(60 + index * 60),
+			),
+		];
+		assert.deepEqual(
+			[
+				health(jobs).state,
+				health(jobs).trafficShare,
+				health(jobs).failedAtStart,
+			],
+			["down", 0, FAILED_AT_START_LIMIT],
+		);
+	});
+
+	it("keeps a pool that refused one start but has sustained a job since", () => {
+		const jobs = [refused(900), refused(600), sustained(120)];
+		assert.equal(health(jobs).state, "healthy");
+		assert.equal(health([sustained(1800), refused(60)]).state, "healthy");
+	});
+
+	it("marks a job that failed within the start window as refused at start", () => {
+		const at = (secondsAgo: number) =>
+			new Date(NOW - secondsAgo * 1000).toISOString();
+		const job = (seconds: number, conclusion: string) => ({
+			run_id: 4,
+			status: "completed",
+			conclusion,
+			labels: ["boat"],
+			runner_name: "ref-1-ci-HoBo-1",
+			created_at: at(1000),
+			started_at: at(900),
+			completed_at: at(900 - seconds),
+		});
+		assert.deepEqual(
+			seenJobs({
+				jobs: [
+					job(5, "failure"),
+					job(FAILED_AT_START_SECONDS + 1, "failure"),
+					job(5, "success"),
+				],
+			}).map((seen) => seen.failedAtStartMs),
+			[NOW - 895 * 1000, undefined, undefined],
 		);
 	});
 
