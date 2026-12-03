@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FleetLog, SandboxTier } from "@hobo/fleet";
+import { type FleetLog, SandboxTier } from "@hobo/fleet-core";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	type HostSetup,

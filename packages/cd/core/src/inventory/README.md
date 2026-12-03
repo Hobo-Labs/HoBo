@@ -1,4 +1,4 @@
-# `@hobo/cd/inventory` — Camp inventory (WP22: D19, D20, I18, I19)
+# `@hobo/cd-core/inventory` — Camp inventory (WP22: D19, D20, I18, I19)
 
 `createCampInventory` implements the frozen `CampInventory` port
 (`../ports.ts`). Every Camp has a `CampStatusRecord` with conditions, observed

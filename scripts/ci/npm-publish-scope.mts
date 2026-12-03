@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..", "..");
-const mapPath = join(root, "release", "npm-scope-map.json");
+const mapPath = join(root, "deploy", "release", "npm-scope-map.json");
 
 type ScopeMap = {
 	publicScope: string;
@@ -50,7 +50,7 @@ export function mapPackageName(
 	const mapped = map.packages[workspaceName];
 	if (!mapped) {
 		throw new Error(
-			`npm-scope-map: no public name for ${workspaceName} (add to release/npm-scope-map.json or keep private)`,
+			`npm-scope-map: no public name for ${workspaceName} (add to deploy/release/npm-scope-map.json or keep private)`,
 		);
 	}
 	return mapped;

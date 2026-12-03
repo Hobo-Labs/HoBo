@@ -1,5 +1,5 @@
 import { createPublicKey, randomBytes, verify } from "node:crypto";
-import type { createMemorySecretsPort } from "@hobo/identity";
+import type { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { operatorJwtName } from "../../src/ops/ceremony.js";
 import { runCeremony } from "../../src/ops/index.js";

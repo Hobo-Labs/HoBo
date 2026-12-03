@@ -14,7 +14,7 @@ import {
 	SignalSource,
 	SubscriptionKind,
 	TaintEffect,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	assertCdConformance,
 	CD_ARTIFACT_KIND,
@@ -36,7 +36,7 @@ import {
 	cdCanonicalText,
 	cdFindSecret,
 	runCdAssertions,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 
 describe("suite kit", () => {
@@ -69,7 +69,7 @@ describe("suite kit", () => {
 	});
 });
 
-describe("structural shapes match the frozen @hobo/cd enums", () => {
+describe("structural shapes match the frozen @hobo/cd-core enums", () => {
 	const mirror = (mirrored: Readonly<Record<string, number>>, generated: Readonly<Record<string, string | number>>) => {
 		for (const [name, value] of Object.entries(mirrored)) expect([name, generated[name]]).toEqual([name, value]);
 	};

@@ -20,7 +20,7 @@
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import {
 	BetterAuthConfigError,

@@ -34,7 +34,7 @@ const requirement = postgres.database({
 });
 ```
 
-The result is a real `CapabilityRequirement` from `@hobo/capability-profiles`,
+The result is a real `CapabilityRequirement` from `@hobo/manifest-profiles`,
 parsed on the way out, so an invalid ask throws at authoring time rather than at
 placement time.
 
@@ -69,7 +69,7 @@ Features (ranked and gated, frequently absent):
 `logicalReplication`, `exportSupported`, `importSupported`, `maxStorageBytes`.
 
 Eleven of these keys are already declared by `data.postgres/v1` or its parent
-`data.relational/v1` in `@hobo/capability-profiles`. They are re-declared here
+`data.relational/v1` in `@hobo/manifest-profiles`. They are re-declared here
 verbatim so there is one authoring vocabulary, and
 `test/profile-matching.test.ts` asserts the two have not drifted apart.
 
@@ -576,9 +576,9 @@ rules, majority, `resolveAssignment`, `readCurrentAssignment`,
 `proposeAssignment`, `bootstrapAssignment`, `completeAssignment`,
 `overrideAssignment`, membership epochs), member names (`parseMemberName`),
 `Health`, observations and the one-active loop (`createOneActiveFleet`) are in
-`@hobo/fleet` (`@hobo/fleet/assignment`, `@hobo/fleet/observation`); billing
+`@hobo/fleet-core` (`@hobo/fleet-core/assignment`, `@hobo/fleet-core/observation`); billing
 periods, usage units and `decideFleet` with its models and policy are in
-[`@hobo/backend-routing`](../../economics/backend-routing/README.md). This package keeps
+[`@hobo/economics-backend-routing`](../../economics/backend-routing/README.md). This package keeps
 what is PostgreSQL's: the SQL replica (`sqlAssignmentReplica`, whose register
 classifies failures as `Health` with `classifyFleetFailure`), control tables,
 usage rows, replication, the Postgres observer and `reconcileFleet`. A backend
@@ -595,7 +595,7 @@ does not depend on how a driver decodes a `bigint` or a `timestamptz`.
 **Whole-schema fleets.** `parseFleetLayout({ dataPrefix: "" })` copies every
 table in the schema except the control tables and `excludedTables`, for an
 application that owns its schema but whose tables share no prefix (the
-EventStore in `@hobo/storage-postgres`, whose fleet store excludes
+EventStore in `@hobo/data-eventstore-postgres`, whose fleet store excludes
 `schema_migrations`). A copy inserts tables parents first (`insertionOrder`),
 so foreign keys hold inside the copy's transaction.
 
@@ -604,7 +604,7 @@ assignment register: never copied to, never a writer. A writer and one standby
 are two members, and losing either leaves no majority, so a fleet of two holds
 rather than fail over by itself. One witness on a third failure domain makes
 the majority for the cost of a few rows; `continuityShortfalls` in
-`@hobo/backend-routing` reports a fleet with no quorum.
+`@hobo/economics-backend-routing` reports a fleet with no quorum.
 
 ### The assignment register: who the writer is
 
@@ -689,7 +689,7 @@ proposers, completers and overrides against an in-memory fleet of two to five
 backends that go down and come back) moved with it to
 `packages/fleet/core/test/assignment/register.test.ts`. Here,
 `test/fleet-replica.test.ts` runs `runReplicaConformance` of
-`@hobo/fleet/testing` against the SQL replica over an `SqlExecutor` double
+`@hobo/fleet-core/testing` against the SQL replica over an `SqlExecutor` double
 (`test/fleet-sql-double.ts`) and pins the `members` column;
 `contracts/pacts/postgres-fleet.pact.json` is the boundary contract for one
 backend's log and for a majority read; `test/fleet-contract.test.ts` replays it.
@@ -795,14 +795,14 @@ standby ranked, so one log line of its result explains the decision.
 | `failover` (unplanned) | The writer has been failing for at least `failoverAfterMs`, and a reachable, schema-current standby has lag within `rpoMs` | up to the promoted standby's lag |
 | `hold` | The writer is failing and it is too early, or no standby is within the objective; or a switch is in flight | nothing, and nothing moves |
 
-**Observations** are the fleet's `NamedObservation`s (`@hobo/fleet`): health
+**Observations** are the fleet's `NamedObservation`s (`@hobo/fleet-core`): health
 (`Health.REACHABLE`, or the class `UNREACHABLE`, `QUOTA_EXHAUSTED`, `AUTH`,
 `UNKNOWN` from `classifyFleetFailure`), probe latency, how long it has been
 failing, `ready` (its schema matches the writer's), its lag, and measured
 usage. Whether a standby is healthy enough is `eligibleForActive`'s answer;
 `decideFleet` reports a standby that is not ready as `schema-not-current`.
 
-**Financial model** (`FleetFinancialModel` of `@hobo/backend-routing`): a fixed monthly fee, and
+**Financial model** (`FleetFinancialModel` of `@hobo/economics-backend-routing`): a fixed monthly fee, and
 allowances each in a named unit (`operations`, `compute-hours`,
 `storage-bytes`) with what happens beyond (`hard-stop`, `metered` with a price,
 or `unknown`), plus the evidence source and the day somebody read it. This
@@ -841,7 +841,7 @@ older than `rpoMs` the answer is `hold`. Promoting anyway is
 `reconcileFleet(options)` is the only thing that changes who the writer is. A
 host calls it on a schedule and injects `now`, `sleep`, the executors, the
 schema seam and the budget check. It is a caller of the one-active loop every
-one-active fleet shares (`createOneActiveFleet` of `@hobo/fleet/assignment`):
+one-active fleet shares (`createOneActiveFleet` of `@hobo/fleet-core/assignment`):
 the loop repairs the register, pins or changes the member set when
 `membershipEpochs` is on, observes every backend through the Postgres
 observer (steps 2 to 4), asks `decideFleet` as its `chooseAction`, and seals
@@ -964,8 +964,8 @@ that the rest of the package accepts as-is:
 | `pgoutput` bytes | `decodePgOutputTransactions` | whole `PgOutputTransaction`s | a partial transaction, a change for an undescribed relation, or an unknown message being skipped |
 | an executor result | `createPgExecutor` | a text-only `PostgresRow` | a driver-parsed number or `Date` slipping past the cast-everything rule |
 | table prefixes | `parseFleetLayout` | `FleetLayout` (exported as `PostgresFleetLayout`) | a control table that replication would copy, or an identifier that is not plain |
-| a log row or a proposal | `parseAssignmentEntry` (`@hobo/fleet/assignment`) | `AssignmentEntry` | a sealed entry with no target, a target on an unsealed entry, a negative loss window, an unsorted or inconsistent member set |
-| a plan's numbers | `parseFleetFinancialModel` (`@hobo/backend-routing`) | `FleetFinancialModel` | a metered allowance without a price, two allowances for one unit, numbers with no source or date |
+| a log row or a proposal | `parseAssignmentEntry` (`@hobo/fleet-core/assignment`) | `AssignmentEntry` | a sealed entry with no target, a target on an unsealed entry, a negative loss window, an unsorted or inconsistent member set |
+| a plan's numbers | `parseFleetFinancialModel` (`@hobo/economics-backend-routing`) | `FleetFinancialModel` | a metered allowance without a price, two allowances for one unit, numbers with no source or date |
 | policy settings | `parseFleetPolicy` | `FleetPolicy` | a negative objective, a hysteresis factor below 1 |
 
 `buildPgDumpArgv` and its siblings take the parsed target, never the raw fields,

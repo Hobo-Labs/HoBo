@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type DeviceKeys, P2P_ENDPOINT_KEY_CONTEXT } from "@hobo/fleet";
+import { type DeviceKeys, P2P_ENDPOINT_KEY_CONTEXT } from "@hobo/fleet-core";
 
 const DERIVATION_CONTEXT = P2P_ENDPOINT_KEY_CONTEXT;
 

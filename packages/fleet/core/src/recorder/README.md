@@ -1,7 +1,7 @@
 # Recorder and registry projection
 
 `createRecorder` and `createRegistryProjection`, re-exported by
-`@hobo/fleet/membership`. Together they are the only emitters of the four
+`@hobo/fleet-core/membership`. Together they are the only emitters of the four
 fleet usage types (D40).
 
 ## Recorder

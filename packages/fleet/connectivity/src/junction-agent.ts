@@ -13,8 +13,8 @@ import {
 	type MemberRecord,
 	type OverlayJoin,
 	Role,
-} from "@hobo/fleet";
-import type { createFleetAgent } from "@hobo/fleet/agent";
+} from "@hobo/fleet-core";
+import type { createFleetAgent } from "@hobo/fleet-core/agent";
 import {
 	createJunctionDynamicDnsRegistrar,
 	type DynamicDnsTarget,

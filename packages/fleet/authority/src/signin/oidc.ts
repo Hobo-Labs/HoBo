@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Clock, SignInProvider } from "@hobo/fleet";
+import type { Clock, SignInProvider } from "@hobo/fleet-core";
 import { createIdentityAssertionVerifier } from "../identity/assertions.js";
 import { failed, isRecord, isText, requestJson } from "./http.js";
 

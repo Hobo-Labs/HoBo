@@ -1,4 +1,4 @@
-import { runBusConformance } from "@hobo/fleet/testing";
+import { runBusConformance } from "@hobo/fleet-core/testing";
 import { authorityBusOverWire } from "../src/bus/fleet-bus.js";
 import { authorityPin, createRegistryView } from "../src/bus/registry-view.js";
 import { createMemoryNats } from "./support/memory-wire.js";

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Outcome } from "@hobo/fleet";
+import type { Outcome } from "@hobo/fleet-core";
 import { encodeNkeyPublic, encodeNkeySeed } from "./nkeys.js";
 
 // public-contract: the text form of a ceremony share, `hobo-fleet-share:<1|2>:<operator public key>:<32 bytes base64url>`.

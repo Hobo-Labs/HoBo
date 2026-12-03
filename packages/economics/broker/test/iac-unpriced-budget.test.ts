@@ -9,7 +9,7 @@ import {
 	toJson,
 	toJsonString,
 } from "@bufbuild/protobuf";
-import { stableHash } from "@hobo/pricing";
+import { stableHash } from "@hobo/economics-pricing";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	IacPricingPinSchema,

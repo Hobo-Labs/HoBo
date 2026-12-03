@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/contract-harness",
+	"name": "@hobo/testing-contract-harness",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",

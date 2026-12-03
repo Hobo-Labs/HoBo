@@ -25,8 +25,8 @@ files or use `@google/design.md`.
 `test/visual-tokens.test.ts` proves real-site discovery, contract-wide
 fail-closed behavior, and `DESIGN.md`/contract routing to `design:lint`.
 Rendered-surface requirements live beside their owning packages and are enforced
-by `packages/surfaces/mcp/test/secret-capture-design-lint.test.ts`,
-`packages/surfaces/connect-ui/test/connect-ui-design-lint.test.ts`, and
+by `packages/core/mcp/test/secret-capture-design-lint.test.ts`,
+`packages/ui/connect/test/connect-ui-design-lint.test.ts`, and
 `packages/observability/status-page/test/status-page-design-lint.test.ts`.
 
 ## Required checks
