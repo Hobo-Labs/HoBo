@@ -104,7 +104,7 @@ export function parseResourceLifecycleObservation<T>(
 		throw new Error("provider final charges need explicit safe integer money");
 	if (
 		input.$typeName !== undefined &&
-		input.$typeName !== "hobo.core.v1.ResourceLifecycleObservationRecord"
+		input.$typeName !== "hobo.core.ResourceLifecycleObservationRecord"
 	)
 		throw new Error("provider lifecycle evidence has a foreign wire type");
 	const { $typeName: _wireType, ...payload } = input;

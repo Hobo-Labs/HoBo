@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.stations.v1;
+package hobo.stations;
 
 // Resolver-cache precondition: rollback can only be as fast as the TTL
 // clients already cached, so the effective RTO is the previous TTL.

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.ci.vercel.v1;
+package hobo.ci.vercel;
 
 // The hosted relay's runtime configuration and secrets as the config service
 // holds them (ADR-0179): one entry per field, named by the field's JSON name,

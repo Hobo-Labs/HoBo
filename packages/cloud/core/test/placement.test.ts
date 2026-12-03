@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
 import { describe, expect, it } from "vitest";
 import {
@@ -422,7 +422,7 @@ describe("E19 placement: determinism + plan() integration", () => {
 			),
 		);
 	}
-	function helloBindle(): ManifestV1 {
+	function helloBindle(): HoboManifest {
 		return parseManifest(fixture("hello-bindle.manifest.json"));
 	}
 

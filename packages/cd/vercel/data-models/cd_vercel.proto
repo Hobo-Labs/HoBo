@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.cd.vercel.v1;
+package hobo.cd.vercel;
 
 message CdStoreBinding {
   string kind = 1;
