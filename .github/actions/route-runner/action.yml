@@ -220,6 +220,10 @@ runs:
         # What this run chose, as arguments. Each expression can only yield one of a fixed set
         # of literals, so nothing a caller passes reaches the shell as code.
         route='${{ contains(fromJSON('["auto","fleet","local","github","boat"]'), inputs.route) && inputs.route || 'auto' }}'
+        if [ "${route}" = "boat" ]; then
+          echo "::warning title=hobo-ci-route-boat-ignored::route=boat is no longer a pin; routing this run as auto"
+          route=auto
+        fi
         include_own_run='${{ inputs.include-own-run == 'true' && 'true' || 'false' }}'
         attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'
         if { [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; } && [ "${route}" = "auto" ] && [ -z "${GITHUB_WORKFLOW_REF:-}" ]; then
@@ -236,10 +240,7 @@ runs:
         # so the first route stands.
         # The titled warning is what a monitor counts (hobo-ci-route-fallback).
         without_a_decision() {
-          if [ "${route}" = "boat" ]; then
-            echo "::error::Boat was requested but runner routing failed ($1)"
-            return 1
-          elif [ "${include_own_run}" = "true" ]; then
+          if [ "${include_own_run}" = "true" ]; then
             echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); keeping the run's route"
           elif [ "${route}" = "fleet" ] && { [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; }; then
             echo "::error title=hobo-ci-route-fallback::Batch fleet routing was not verified ($1); no batch was queued"

@@ -833,7 +833,7 @@ export async function observeQueue(input: {
 		...probeRuns,
 		...slowestFinishedRunIds(runsPage, input.ownRunId, input.nowMs),
 	])
-		seen.push(...seenJobs(await jobsOf(runId)));
+		seen.push(...seenJobs(await jobsOf(runId).catch(() => null)));
 	const ahead = runsJustAhead(runsPage, input.ownRunId, input.nowMs);
 	const rest = lookupOrder(
 		unfinishedRunIds(runsPage, input.ownRunId).filter(

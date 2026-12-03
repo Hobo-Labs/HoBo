@@ -212,3 +212,5 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
+
+`route=boat` is not a pin: the action logs `hobo-ci-route-boat-ignored` and routes the run as `auto`, so no job condition keys on it and a failed route follows the normal `auto` fallback. A jobs page that cannot be read for one run is skipped as missing evidence rather than failing the whole queue read.

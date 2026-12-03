@@ -122,7 +122,7 @@
 					"reason": "exports CI timing spans; it checks nothing"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) }}"
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) }}"
 		},
 		{
 			"id": "pr_gate_validation",
@@ -750,7 +750,7 @@
 					"reason": "checkout, runner setup, cache and trace actions do not run checks on the local checkout"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"scripts-tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}",
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"scripts-tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}",
 			"matrix": "${{ fromJSON('[0,1,2,3]') }}"
 		},
 		{

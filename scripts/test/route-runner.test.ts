@@ -4750,13 +4750,15 @@ describe("the routing step without a decision", () => {
 		);
 	});
 
-	it("fails an explicit Boat dispatch when routing cannot run", () => {
-		const { stdout, output } = fallBack({ route: "boat", status: 1 });
+	it("treats an explicit Boat dispatch as auto when routing cannot run", () => {
+		const boat = fallBack({ route: "boat" });
+		const auto = fallBack({ route: "auto" });
 		assert.match(
-			stdout,
-			/::error::Boat was requested but runner routing failed/u,
+			boat.stdout,
+			/::warning title=hobo-ci-route-boat-ignored::route=boat is no longer a pin/u,
 		);
-		assert.equal(output, "");
+		assert.doesNotMatch(boat.stdout, /Boat was requested/u);
+		assert.equal(boat.output, auto.output);
 	});
 
 	it("passes what the run chose to the script as arguments, never as environment", () => {

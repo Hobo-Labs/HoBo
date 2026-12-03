@@ -620,7 +620,7 @@ describe("the workflow job and the script agree", () => {
 		const condition = /^    if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
 		assert.equal(
 			condition?.trim().replace(/\s+/gu, " "),
-			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
+			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
 		);
 	});
 
