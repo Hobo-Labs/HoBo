@@ -409,6 +409,11 @@ export function describePoolHealth(label: string, health: PoolHealth): string {
 	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
 }
 
+export function boatPoolUsable(health: PoolHealth, event: string): boolean {
+	if (event === "merge_group") return health.state === "healthy";
+	return health.state !== "down";
+}
+
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
 	return (
 		load.oldestWaitSeconds >= limits.maxWaitSeconds ||
@@ -2408,10 +2413,11 @@ export async function main(
 		const boatCandidate = externalCandidates(config, []).find(
 			(candidate) => candidate.label === label,
 		);
+		const now = io.now ?? Date.now;
 		const spend = boatCandidate
 			? await prepaidVerdict(boatCandidate, {
 					observe: io.observePrepaid,
-					now: io.now ?? Date.now,
+					now,
 					publicRepository: true,
 				})
 			: undefined;
@@ -2419,15 +2425,58 @@ export async function main(
 			throw new Error(
 				`The Boat route requires prepaid Boat credit (${spend?.why ?? "unverified"})`,
 			);
-		return report(
-			{
-				tier: "boat",
-				runner: label,
-				reason: `routing is pinned to Boat; ${spend.minutesRemaining === undefined ? "Boat draws on plan time and a prepaid wallet" : `${spend.minutesRemaining} prepaid minute(s) remain`}`,
-				slip: { kind: "unasked", why: "pinned" },
-			},
-			env,
-		);
+		const event = env.GITHUB_EVENT_NAME ?? "";
+		const pinnedReason = `routing is pinned to Boat; ${spend.minutesRemaining === undefined ? "Boat draws on plan time and a prepaid wallet" : `${spend.minutesRemaining} prepaid minute(s) remain`}`;
+		const pinBoat = () =>
+			report(
+				{
+					tier: "boat",
+					runner: label,
+					reason: pinnedReason,
+					slip: { kind: "unasked", why: "pinned" },
+				},
+				env,
+			);
+		const leaveBoat = (reason: string) =>
+			report(
+				{
+					tier: "github",
+					runner: "",
+					reason,
+					slip: { kind: "unasked", why: "pinned" },
+				},
+				env,
+			);
+		const unread = (detail: string) =>
+			leaveBoat(`Boat pool health could not be read (${detail})`);
+		const token = env.GITHUB_TOKEN ?? "";
+		if (!token)
+			return event === "merge_group" ? unread("token is missing") : pinBoat();
+		try {
+			const nowMs = now();
+			const limits = routeSettings(readRunnerRouting(config)).limits;
+			const view = await observeQueue({
+				read: githubReader(
+					env.GITHUB_API_URL ?? "https://api.github.com",
+					token,
+					io.fetch,
+				),
+				repository: env.GITHUB_REPOSITORY ?? "",
+				ownRunId: Number(env.GITHUB_RUN_ID),
+				labels: [label],
+				limits,
+				nowMs,
+				includeOwnRun: args.includeOwnRun,
+			});
+			const health = poolHealth(view.jobs, label, nowMs, limits.maxWaitSeconds);
+			if (!boatPoolUsable(health, event))
+				return leaveBoat(describePoolHealth(label, health));
+			return pinBoat();
+		} catch (error) {
+			if (event !== "merge_group") return pinBoat();
+			const detail = error instanceof Error ? error.message : "unknown error";
+			return unread(detail);
+		}
 	}
 	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
