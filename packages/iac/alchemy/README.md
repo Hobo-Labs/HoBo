@@ -1511,8 +1511,8 @@ canonical `HOBO_JOB_PAYLOAD_BASE64`, invokes the handler once with a POST reques
 whose body is the original bytes and whose `hobo-job-attempt` header is the
 attempt identity, and fails the job for an invalid request or non-success
 response. The image's entry module must call `await source.run(process.env)` and
-allow an error to terminate the job. The handler and Batch definition have a
-one-hour bound. This mapping supports one attested job source and no job-owned
+allow an error to terminate the job. Each job uses 0.25 vCPU and 512 MiB, and the handler and Batch definition have
+a one-hour bound. This mapping supports one attested job source and no job-owned
 dependencies; the host builds, publishes and prices the image and all related
 resources. It does not automatically create an ECR repository or IAM roles.
 A bounded model checks source and image verification before deployment, valid

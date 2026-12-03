@@ -130,6 +130,8 @@ emulator(
 			typeof computeProperties.maxvCpus !== "number" ||
 			typeof definitionProperties.image !== "string" ||
 			typeof definitionProperties.executionRoleArn !== "string" ||
+			definitionProperties.vcpus !== 0.25 ||
+			definitionProperties.memory !== 512 ||
 			definitionProperties.timeout !== "1 hour" ||
 			definitionProperties.retryAttempts !== 1
 		)

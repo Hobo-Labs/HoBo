@@ -162,6 +162,8 @@ export function awsBatchJobMappers<Entrypoint, Requirements>(
 						image,
 						executionRoleArn,
 						platformCapabilities: ["FARGATE"],
+						vcpus: 0.25,
+						memory: 512,
 						retryAttempts: 1,
 						timeout: "1 hour",
 					},
