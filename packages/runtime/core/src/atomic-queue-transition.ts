@@ -117,7 +117,7 @@ export function messageSignature(
 		nativeApply(nativeBufferFrom, Buffer, [input.body]),
 		["base64"],
 	);
-	let signature = field(nativeString(encoded)) + `${input.attributes.length};`;
+	let signature = `${field(nativeString(encoded))}${input.attributes.length};`;
 	for (let index = 0; index < input.attributes.length; index++) {
 		const attr = input.attributes[index];
 		if (attr === undefined)

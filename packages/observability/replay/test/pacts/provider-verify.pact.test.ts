@@ -62,8 +62,8 @@ describe("Session Replay PACT provider verification (all boundaries)", () => {
 					const res = await surface.handle(request as ReplayHttpRequest);
 					return {
 						status: res.status,
-						...(res.headers !== undefined ? { headers: res.headers } : {}),
-						...(res.body !== undefined ? { body: res.body } : {}),
+						...(res.headers !== undefined && { headers: res.headers }),
+						...(res.body !== undefined && { body: res.body }),
 					};
 				},
 			};

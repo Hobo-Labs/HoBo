@@ -42,6 +42,7 @@ import {
 	type HostAssetTransport,
 	headerOf,
 	type TransportPolicy,
+	type TransportRequest,
 	type TransportResponse,
 } from "../src/transport.js";
 
@@ -52,7 +53,7 @@ function policy(overrides: Partial<TransportPolicy> = {}): TransportPolicy {
 	return { ...defaultTransportPolicy(ORIGIN), ...overrides };
 }
 
-function codeOf(run: () => unknown): string {
+function codeOf(run: () => void): string {
 	try {
 		run();
 	} catch (error) {
@@ -63,7 +64,7 @@ function codeOf(run: () => unknown): string {
 }
 
 function recordingInner(response: Partial<TransportResponse> = {}) {
-	const calls: Array<Record<string, unknown>> = [];
+	const calls: TransportRequest[] = [];
 	const inner: HostAssetTransport = {
 		async request(request) {
 			calls.push({ ...request });
@@ -380,9 +381,9 @@ describe("createGuardedTransport", () => {
 			expect.unreachable("a redirect must be refused");
 		} catch (error) {
 			expect((error as BrowserWasmProviderError).code).toBe("HOST_UNSUPPORTED");
-			expect(
-				(error as BrowserWasmProviderError).detail as Record<string, unknown>,
-			).toMatchObject({ status: 302 });
+			expect((error as BrowserWasmProviderError).detail).toMatchObject({
+				status: 302,
+			});
 		}
 	});
 
@@ -438,21 +439,13 @@ describe("createFetchTransport", () => {
 		} = {},
 	) {
 		const seen: Array<{ url: string; init: RequestInit }> = [];
-		const impl = (async (url: string, init: RequestInit) => {
-			seen.push({ url, init });
-			return {
+		const impl: typeof globalThis.fetch = async (url, init) => {
+			seen.push({ url: String(url), init: init ?? {} });
+			return new Response(response.body ?? new Uint8Array([0, 97, 115, 109]), {
 				status: response.status ?? 200,
-				headers: {
-					forEach(fn: (value: string, key: string) => void) {
-						for (const [key, value] of Object.entries(response.headers ?? {})) {
-							fn(value, key);
-						}
-					},
-				},
-				arrayBuffer: async () =>
-					(response.body ?? new Uint8Array([0, 97, 115, 109])).buffer,
-			};
-		}) as unknown as typeof globalThis.fetch;
+				...(response.headers !== undefined && { headers: response.headers }),
+			});
+		};
 		return { impl, seen };
 	}
 
@@ -500,9 +493,9 @@ describe("createFetchTransport", () => {
 		// Retryable, unlike the Kubernetes writer's ambiguous case, and correctly
 		// so: this is a read. Fetching a bundle twice costs a round trip and
 		// changes nothing.
-		const impl = (async () => {
+		const impl: typeof globalThis.fetch = async () => {
 			throw new Error("network error");
-		}) as unknown as typeof globalThis.fetch;
+		};
 		try {
 			await createFetchTransport({ fetchImpl: impl }).request(REQUEST);
 			expect.unreachable("a failed fetch must be reported");
@@ -519,9 +512,9 @@ describe("createFetchTransport", () => {
 			"BUNDLE_DIGEST_MISMATCH",
 			"digest moved",
 		);
-		const impl = (async () => {
+		const impl: typeof globalThis.fetch = async () => {
 			throw inner;
-		}) as unknown as typeof globalThis.fetch;
+		};
 		await expect(
 			createFetchTransport({ fetchImpl: impl }).request(REQUEST),
 		).rejects.toBe(inner);

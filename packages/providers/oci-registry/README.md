@@ -141,9 +141,10 @@ cap). The resolver's per-host guard wraps both. The `@hobo/hobo` catalog
 binds its OCI Camps this way, so HoBo's release pushes its images from the
 CD artifact store with no `docker push`.
 
-Blob GETs that a registry redirects to object storage are followed once, only
-to a host in the endpoint's `blobRedirectHosts`, and never with the registry
-credential.
+Blob GETs that a registry redirects to object storage are followed through a
+short HTTPS chain (at most three hops), only to hosts in the endpoint's
+`blobRedirectHosts`, and never with the registry credential. Manifest and
+referrers GETs follow the same chain when the registry redirects them.
 
 ## Tests
 

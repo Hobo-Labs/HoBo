@@ -110,4 +110,3 @@ CI guard `preview-bump-declares-upcaster` rejects preview pin changes lacking th
 - wRPC + WIT baseline (ADR-0085)
 - Exact upstream pins (ADR-0024)
 
-Promoted from draft proofs `hobo-wit-toolchain-contract`, `hobo-sdk-aggregate-wit-contract`, `hobo-runtime-primitives`, and `wasi-interface-pins` (HOBO-583, HOBO-590).
