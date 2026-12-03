@@ -111,9 +111,15 @@ For a document data declaration, `withAwsDynamoDocumentTable(bindle,
 { records: true })` and `awsDynamoDocumentTableMappers()` from
 `@hobo/iac-alchemy/aws/document-mapper` select an Alchemy DynamoDB table. The
 explicit document runtime supports canonical record reads and atomic writes.
-Query, administration and automatic application bindings remain unsupported;
+Query and administration remain unsupported;
 declarations requesting those operations are rejected. The support report
 identifies read and write as supported and query and administration as unsupported.
+AWS HTTP applications can receive request-scoped record ports via
+`awsHttpBindings(context).data("records")` after selecting this table and
+composing the document and HTTP mappers. `verifyBinding` receives a data claim
+for the binding and, for each record operation, a `request` with the dataset
+and tenant/key pairs. The host must verify those identities. The scope expires
+when the request finishes; the host retains dataset administration.
 
 For an independently bound document engine, `createAwsDynamoDocumentExecutor`
 from `@hobo/iac-alchemy/aws/document-executor` adapts a host-attested DynamoDB

@@ -746,8 +746,91 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			await expect(
 				scoped.records.read({ dataset, tenant: "tenant-a", key: secondKey }),
 			).rejects.toThrow("document record access denied");
+			const httpDefinition = bindle("shop", (b) => {
+				const records = b.data().allow("read", "write");
+				return {
+					records,
+					web: b
+						.web((context) => async () => {
+							const port = awsHttpBindings(context).data("records");
+							await port.write({
+								dataset,
+								mutations: [upsertMutation("tenant-a", firstKey, firstRecord)],
+							});
+							const record = await port.read({
+								dataset,
+								tenant: "tenant-a",
+								key: firstKey,
+							});
+							await expect(
+								port.read({ dataset, tenant: "tenant-b", key: firstKey }),
+							).rejects.toThrow("document record access denied");
+							return Response.json(record);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(records),
+				};
+			});
+			const selectedHttp = withAwsDynamoDocumentTable(httpDefinition, {
+				records: true,
+			});
+			const source = defineAwsHttpSource({
+				bindle: selectedHttp,
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: first.tableArn },
+				resolveStores: () => ({ records: engine }),
+				verifyBinding: (claim) =>
+					claim.kind !== "data" ||
+					!claim.request ||
+					(claim.request.dataset === dataset &&
+						claim.request.keys.every((key) => key.tenant === "tenant-a")),
+			});
+			const httpMappers = awsHttpBindleMappers(
+				{
+					source,
+					main: fileURLToPath(import.meta.url),
+					authType: "IamAuth",
+					maxEnvironments: 2,
+					rateLimit: 100,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifySource: () => true,
+				},
+				awsDynamoDocumentTableMappers<
+					import("../src/aws-http-runtime.js").AwsHttpEntrypoint,
+					unknown
+				>(),
+			);
+			const httpMapping = await Effect.runPromise(
+				mapBindleToAlchemy(selectedHttp, httpMappers, {
+					assessRequirements: () => ({ status: "supported" as const }),
+				}).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+					Effect.provideService(Stage, "test"),
+					Effect.provideService(AlchemyContext, {
+						dotAlchemy: "/tmp",
+						dev: false,
+						adopt: false,
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			expect(httpMapping.primary.web?.Type).toBe(WebFunction.Type);
+			expect(httpMapping.primary.records?.Type).toBe(Table.Type);
+			const response = await source.fetch(new Request("https://app.test/"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(firstRecord);
 		},
-		30_000,
+		60_000,
 	);
 	official(
 		"provisions the mapped WebSocket API in the official AWS Emulator",

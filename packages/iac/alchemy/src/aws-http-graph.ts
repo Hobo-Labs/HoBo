@@ -9,7 +9,14 @@ import {
 
 export interface AwsHttpDependency {
 	readonly name: string;
-	readonly kind: "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto";
+	readonly kind:
+		| "kv"
+		| "bucket"
+		| "secret"
+		| "queue"
+		| "notify"
+		| "crypto"
+		| "data";
 	readonly environment: string;
 	readonly allow: readonly string[];
 }
@@ -48,7 +55,7 @@ function name(value: unknown): value is string {
 }
 function marker(
 	declaration: PrimitiveDeclaration,
-): "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto" {
+): "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto" | "data" {
 	if (declaration.annotations.length !== 1)
 		throw new Error(
 			"AWS application dependency requires an explicit runtime choice",
@@ -64,6 +71,14 @@ function marker(
 	const fields = descriptors(annotation.config);
 	if (symbols(annotation.config).length !== 0)
 		throw new Error("AWS application dependency is invalid");
+	if (
+		keys(fields).length === 1 &&
+		declaration.kind === "data" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-document-table" &&
+		fields.profile?.value === "data.document/v1"
+	)
+		return "data";
 	if (
 		keys(fields).length === 3 &&
 		declaration.kind === "kv" &&
@@ -281,17 +296,19 @@ export function captureAwsHttpGraph<Requirements>(
 					throw new Error("AWS application dependency is invalid");
 		const kind = marker(dependency);
 		const allowed =
-			kind === "kv"
-				? ["get", "set", "delete"]
-				: kind === "bucket"
-					? ["read", "write", "delete"]
-					: kind === "queue"
-						? ["enqueue", "dequeue"]
-						: kind === "notify"
-							? ["send"]
-							: kind === "crypto"
-								? ["encrypt", "decrypt"]
-								: ["put", "access"];
+			kind === "data"
+				? ["read", "write"]
+				: kind === "kv"
+					? ["get", "set", "delete"]
+					: kind === "bucket"
+						? ["read", "write", "delete"]
+						: kind === "queue"
+							? ["enqueue", "dequeue"]
+							: kind === "notify"
+								? ["send"]
+								: kind === "crypto"
+									? ["encrypt", "decrypt"]
+									: ["put", "access"];
 		if (
 			apply(arraySome, dependency.declaredAllow, [
 				(operation: string) => !apply(arrayIncludes, allowed, [operation]),

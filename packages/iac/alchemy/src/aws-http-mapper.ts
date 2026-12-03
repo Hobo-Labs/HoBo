@@ -243,7 +243,9 @@ export function awsHttpBindleMappers<Requirements>(
 					const dependency: ResourceLike | undefined =
 						input.dependencies[binding.name];
 					const expected =
-						binding.kind === "kv" || binding.kind === "queue"
+						binding.kind === "kv" ||
+						binding.kind === "queue" ||
+						binding.kind === "data"
 							? "AWS.DynamoDB.Table"
 							: binding.kind === "bucket"
 								? "AWS.S3.Bucket"
@@ -262,7 +264,9 @@ export function awsHttpBindleMappers<Requirements>(
 							"AWS dependency type or identity does not match",
 						);
 					env[binding.environment] =
-						binding.kind === "kv" || binding.kind === "queue"
+						binding.kind === "kv" ||
+						binding.kind === "queue" ||
+						binding.kind === "data"
 							? (dependency as Table).tableArn
 							: binding.kind === "bucket"
 								? (dependency as Bucket).bucketName

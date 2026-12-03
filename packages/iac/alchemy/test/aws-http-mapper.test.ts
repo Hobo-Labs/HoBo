@@ -544,3 +544,67 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		expect(() => f.run()).toThrow("did not verify");
 	});
 });
+
+it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction", async () => {
+	const { awsDynamoDocumentTableMappers, withAwsDynamoDocumentTable } =
+		await import("../src/aws-document-mapper.js");
+	const definition = bindle("shop", (b) => {
+		const records = b.data().allow("read", "write");
+		return {
+			records,
+			web: b
+				.web(() => () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(records),
+		};
+	});
+	const selected = withAwsDynamoDocumentTable(definition, { records: true });
+	const source = defineAwsHttpSource({
+		bindle: selected,
+		applicationName: "web",
+		environment: {},
+		resolveStores: () => ({}),
+		verifyBinding: () => true,
+	});
+	const mappers = awsHttpBindleMappers(
+		{
+			source,
+			main: fileURLToPath(import.meta.url),
+			authType: "IamAuth",
+			maxEnvironments: 2,
+			rateLimit: 100,
+			sourceFence: {
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:test",
+				verify: () => true,
+			},
+			verifySource: () => true,
+		},
+		awsDynamoDocumentTableMappers<
+			import("../src/aws-http-runtime.js").AwsHttpEntrypoint,
+			unknown
+		>(),
+	);
+	const mapping = await Effect.runPromise(
+		mapBindleToAlchemy(selected, mappers, {
+			assessRequirements: () => ({ status: "supported" as const }),
+		}).pipe(
+			Effect.provideService(StackContext, {
+				name: "shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+			Effect.provideService(Stage, "test"),
+			Effect.provideService(AlchemyContext, {
+				dotAlchemy: "/tmp",
+				dev: false,
+				adopt: false,
+			}),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	expect(mapping.primary.records?.Type).toBe("AWS.DynamoDB.Table");
+	expect(mapping.primary.web?.Type).toBe("AWS.Lambda.WebFunction");
+});

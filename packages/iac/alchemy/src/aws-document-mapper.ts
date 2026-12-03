@@ -36,7 +36,7 @@ export function awsDynamoDocumentTableMappers<Entrypoint, Requirements>(
 		annotations: ["aws:dynamodb-document-table"],
 		bindsEntrypoint: false,
 		limitations: [
-			"Bounded Node.js canonical document reads and atomic writes require an explicitly supplied, verified DynamoDB executor. Query, administration, and automatic application bindings are not implemented.",
+			"Node.js document reads and atomic writes require a verified DynamoDB executor. HTTP bindings are scoped. Query and administration are unsupported.",
 		],
 		validate(input) {
 			if (Object.keys(input.dependencyDeclarations).length !== 0)
