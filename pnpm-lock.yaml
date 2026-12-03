@@ -91,6 +91,9 @@ importers:
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       konsistent:
         specifier: 1.0.0-beta.1
         version: 1.0.0-beta.1
@@ -4175,9 +4178,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
-      '@hobo/fleet':
-        specifier: workspace:*
-        version: link:../../fleet/core
       '@hobo/yards':
         specifier: workspace:*
         version: link:../yards
