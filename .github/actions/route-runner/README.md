@@ -45,10 +45,17 @@ GitHub-hosted runners saturated still keep `hobo-trunk` off-limits unless
 `runnerRouting.box.trunkLend` is set, then score the remaining pools the same
 way.
 
-A pool is eligible only while it is `healthy` and has at least one free slot.
-Unhealthy, degraded, unproven, prepaid-ineligible, or CPU-saturated pools get
-zero share, not a reduced one, and an idle runner on the page does not promote
-an unproven pool to healthy. Ties break by a capacity-weighted draw on the run
+A pool is eligible while it has at least one free slot and is `healthy`, or
+`unproven` with an idle registered runner on the runner page (the idle runner is
+the evidence; waiting for a pickup record first would starve a quiet fleet).
+`down` and CPU-saturated or prepaid-ineligible pools get zero share. `degraded`
+pools and `unproven` pools with no idle runner on the page are only sampled
+fallbacks: they are drawn, at their traffic share, when no proven pool has a
+free slot. The route job's token lacks `administration: read`, so in production the
+runner list is usually unreadable. Then a fleet or peer pool that is not `down`
+counts one slot (`UNREADABLE_RUNNER_PAGE_SLOTS`) instead of zero, and the local
+box counts one only with a timely pickup on record; stuck, abandoned and
+failed-at-start evidence still takes a pool to zero. Ties break by a capacity-weighted draw on the run
 id (`pickEqualCapacityPool`), independent of input order. Jobs request the
 label the chosen pool actually serves. When no fleet pool has capacity, the
 route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
@@ -76,17 +83,17 @@ that same draw:
    CI telemetry on its label (`poolHealth`): pickups within
    `runnerRouting.queue.maxWaitSeconds` count as timely, later pickups as slow,
    and jobs cancelled after waiting that long without a runner as abandoned.
-   Only a `healthy` pool is eligible for the equal-capacity draw. Every other
-   state gets zero slots:
+   A `healthy` pool, or an `unproven` one with an idle runner on the page, is
+   eligible for the equal-capacity draw. `degraded` and other `unproven` pools
+   are sampled fallbacks at their share when nothing proven has a slot:
 
    | State | When | Share |
    | --- | --- | --- |
    | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, no pickup was timely, or `FAILED_AT_START_LIMIT` (2) jobs failed within `FAILED_AT_START_SECONDS` (60) of starting with no job sustained since, as Boat's jobs do once its plan's sandbox starts are used up | 0 |
-   | `degraded` | timely pickups are under 90% of outcomes | 0 |
-   | `unproven` | no outcome in the hour | 0 |
+   | `degraded` | timely pickups are under 90% of outcomes | the timely ratio, fallback only |
+   | `unproven` | no outcome in the hour | its free slots with an idle runner on the page, else 25% as a fallback |
    | `healthy` | 90% or more timely pickups | its free slots |
 
-   An idle runner on the page does not promote an unproven or degraded pool.
    A non-healthy pool prints a `hobo-ci-pool-health`
    notice with its counts and that this run was not admitted. The fleet probe's
    own runs are read from the probe workflow's run list, newest and still
