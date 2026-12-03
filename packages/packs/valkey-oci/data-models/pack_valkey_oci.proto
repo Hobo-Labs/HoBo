@@ -18,7 +18,7 @@
 
 syntax = "proto3";
 
-package hobo.packs.valkey.v1;
+package hobo.packs.valkey;
 
 // The pinned image a deployment actually ran.
 message ValkeyImagePinRecord {

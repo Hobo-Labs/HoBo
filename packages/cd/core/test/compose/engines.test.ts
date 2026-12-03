@@ -9,7 +9,6 @@ import {
 	clusterSyncRegistration,
 	createCdEngineRegistry,
 	gitopsPublisherRegistration,
-	LEGACY_PUBLISHER_TARGET,
 	registrationsFromPublisherPorts,
 } from "../../src/compose/engines.js";
 import type { ClusterSyncPort, PublisherPort } from "../../src/ports.js";
@@ -39,7 +38,7 @@ describe("CdEngineRegistry", () => {
 		expect(registry.names()).toEqual(["argo-cd", "flux"]);
 	});
 
-	it("resolves publishers by name and legacy argo alias", () => {
+	it("resolves publishers by exact name", () => {
 		const registry = createCdEngineRegistry([
 			gitopsPublisherRegistration("argo-cd", fakePublisher("argo-cd:main")),
 		]);
@@ -48,26 +47,12 @@ describe("CdEngineRegistry", () => {
 		if (!byName.ok) throw new Error("expected publisher");
 		expect(byName.value.target).toBe("argo-cd:main");
 
-		const legacy = registry.publisher("argo");
-		expect(legacy.ok).toBe(true);
+		expect(registry.publisher("argo").ok).toBe(false);
 
 		const missing = registry.publisher("octopus");
 		expect(missing.ok).toBe(false);
 		if (missing.ok) throw new Error("expected refusal");
 		expect(missing.reasons[0]?.code).toBe("compose-engine-unknown");
-	});
-
-	it("normalizes legacy registrations to the canonical name", () => {
-		const publisher = fakePublisher("argo-cd:main");
-		const registry = createCdEngineRegistry([
-			gitopsPublisherRegistration("argo", publisher),
-		]);
-		expect(registry.names()).toEqual(["argo-cd"]);
-		expect(registry.publisher("argo")).toEqual({ ok: true, value: publisher });
-		expect(registry.publisher("argo-cd")).toEqual({
-			ok: true,
-			value: publisher,
-		});
 	});
 
 	it("rejects duplicate canonical engine names", () => {
@@ -79,12 +64,6 @@ describe("CdEngineRegistry", () => {
 				gitopsPublisherRegistration("flux", second),
 			]),
 		).toThrow("duplicate CD engine registration: flux");
-		expect(() =>
-			createCdEngineRegistry([
-				gitopsPublisherRegistration("argo", first),
-				gitopsPublisherRegistration("argo-cd", second),
-			]),
-		).toThrow("duplicate CD engine registration: argo-cd");
 	});
 
 	it("records engine kind", () => {
@@ -100,7 +79,6 @@ describe("CdEngineRegistry", () => {
 			{ name: "argo-cd", port: fakePublisher("t1") },
 		]);
 		expect(regs[0]?.kind).toBe(CD_ENGINE_KIND.GITOPS_PUBLISHER);
-		expect(LEGACY_PUBLISHER_TARGET.get("argo")).toBe("argo-cd");
 	});
 
 	it("resolves cluster sync engines separately from publishers", () => {

@@ -7,18 +7,7 @@ import {
 	oidcAuth,
 	parseInfisicalBinding,
 } from "../../packages/secrets/infisical/dist/index.js";
-import {
-	readSecretStoreBinding,
-	readSecretStoreBindingForRepair,
-} from "../../packages/secrets/store-claim/dist/index.js";
-
-function readHostingBinding(text: string) {
-	try {
-		return readSecretStoreBinding(text);
-	} catch {
-		return readSecretStoreBindingForRepair(text);
-	}
-}
+import { readSecretStoreBinding } from "../../packages/secrets/store-claim/dist/index.js";
 
 const repository = "Hobo-Labs/HoBo";
 const workflowRef = `${repository}/.github/workflows/hosting-evidence.yml@refs/heads/main`;
@@ -296,7 +285,7 @@ export async function inspectHostingEvidence(input: {
 }): Promise<HostingEvidenceReport> {
 	if (!trustedMainContext(input.env)) return unavailable();
 	try {
-		const store = readHostingBinding(input.bindingText);
+		const store = readSecretStoreBinding(input.bindingText);
 		if (
 			store.kind !== "infisical-cloud-attach" ||
 			store.claimState !== "claimed" ||

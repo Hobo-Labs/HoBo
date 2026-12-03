@@ -59,7 +59,6 @@ export interface RivetDurableTopicCapabilities {
 	readonly leases: boolean;
 	readonly acknowledgement: boolean;
 	readonly deadLetter: boolean;
-	readonly legacyWit: boolean;
 }
 
 export interface RivetDurableTopicClientBinding {
@@ -879,7 +878,6 @@ function capabilities(value: unknown): RivetDurableTopicCapabilities {
 		"leases",
 		"acknowledgement",
 		"deadLetter",
-		"legacyWit",
 	] as const;
 	const data = record(value, keys);
 	const flag = (key: (typeof keys)[number]) => {
@@ -896,7 +894,6 @@ function capabilities(value: unknown): RivetDurableTopicCapabilities {
 		leases: flag("leases"),
 		acknowledgement: flag("acknowledgement"),
 		deadLetter: flag("deadLetter"),
-		legacyWit: flag("legacyWit"),
 	});
 }
 function retainedLog(

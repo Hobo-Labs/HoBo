@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Deployment-phase vocabulary (ADR-0158). The invariants here are
 // load-bearing for host enforcement: a phase token is never defaulted (a

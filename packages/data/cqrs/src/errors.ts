@@ -60,7 +60,6 @@ export function isOptimisticConflict(
 	const code = errorCode(error);
 	return (
 		name === "OptimisticSequenceConflictError" ||
-		name === "StaleSequenceError" ||
 		code === "OPTIMISTIC_SEQUENCE_CONFLICT"
 	);
 }

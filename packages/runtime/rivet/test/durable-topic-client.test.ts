@@ -34,7 +34,6 @@ const actorCapabilities = Object.freeze({
 	leases: false,
 	acknowledgement: false,
 	deadLetter: false,
-	legacyWit: false,
 });
 const fullCapabilities = Object.freeze({
 	...actorCapabilities,

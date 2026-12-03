@@ -13,7 +13,7 @@
 
 syntax = "proto3";
 
-package hobo.convex.v1;
+package hobo.convex;
 
 // Which Bindle primitive supplies a discovered key. `DATA` means Matching
 // realizes the backend and the URL comes from the resulting binding, not from
