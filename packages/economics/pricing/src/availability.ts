@@ -100,7 +100,7 @@ function validDeveloperScope(scope: DeveloperPricingScope): boolean {
 	] as const;
 	return (
 		(!Object.hasOwn(fields, "$typeName") ||
-			fields.$typeName?.value === "hobo.pricing.v1.PricingModelScope") &&
+			fields.$typeName?.value === "hobo.pricing.PricingModelScope") &&
 		(!Object.hasOwn(fields, "$unknown") ||
 			(Array.isArray(fields.$unknown?.value) &&
 				fields.$unknown.value.length === 0)) &&

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.mcp.v1;
+package hobo.mcp;
 
 // Wire records for @hobo/mcp (S3-01/S3-02): the MCP control-surface tool
 // descriptors, tool-call request/result envelopes, and the capability-scoped

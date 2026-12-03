@@ -43,7 +43,7 @@ const catalog: BrokerCatalog = {
 
 function brokerWith(policies: JsonObject) {
 	return createBroker({
-		trustLegacyEstimates: true,
+		trustCallerEstimates: true,
 		stationId: "station:test",
 		railHash:
 			"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -57,7 +57,7 @@ function brokerWith(policies: JsonObject) {
 				budgetUsd: 1000,
 				spendCapUsd: 50,
 			},
-			delivery: { engine: "in-proc", syncMode: "manual" },
+			delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 			...policies,
 		},
 		catalog,

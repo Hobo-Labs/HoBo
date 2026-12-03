@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.rift.v1;
+package hobo.rift;
 
 // Which copy-on-write primitive this machine can actually provide.
 // Ordered best-first; `hardlink` sits below `overlayfs` deliberately, because

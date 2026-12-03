@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.policy.v1;
+package hobo.policy;
 
 // Compliance shapes (ADR-0146): residency policy decisions and the
 // control→evidence pack join realizing ADR-0060 §4. Vocabulary aligns with

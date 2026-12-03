@@ -21,7 +21,6 @@ export const DURABLE_TOPIC_REDUCER_CAPABILITIES = Object.freeze({
 	leases: true,
 	acknowledgement: true,
 	deadLetter: true,
-	legacyWit: false,
 });
 
 type Attribute = { key: string; value: string };

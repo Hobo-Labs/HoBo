@@ -60,7 +60,7 @@ describe("explicit financial grant scopes", () => {
 
 	it("accepts a deliberately universal scope", () => {
 		expect(quoteScenario(makeScopedScenario())).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 		});
 	});
 

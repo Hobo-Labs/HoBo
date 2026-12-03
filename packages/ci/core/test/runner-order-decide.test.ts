@@ -671,7 +671,7 @@ describe("decision text", () => {
 	it("has wording for every skip reason", () => {
 		for (const reason of RUNNER_SKIP_REASONS) {
 			const text = describeSkip({
-				$typeName: "hobo.ci.v1.RunnerRouteSkip",
+				$typeName: "hobo.ci.RunnerRouteSkip",
 				key: "depot",
 				reason,
 				detail: "",

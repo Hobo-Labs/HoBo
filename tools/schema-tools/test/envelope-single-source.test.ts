@@ -37,9 +37,9 @@ describe("event envelope single-sourcing (IMPL-009)", () => {
 				"utf8",
 			),
 		);
-		expect(mirror).toContain("package hobo.runtime_local.v1;");
+		expect(mirror).toContain("package hobo.runtime_local;");
 		expect(
-			mirror.replace("package hobo.runtime_local.v1;", "package hobo.core.v1;"),
+			mirror.replace("package hobo.runtime_local;", "package hobo.core;"),
 		).toBe(core);
 	});
 

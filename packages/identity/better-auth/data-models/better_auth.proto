@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.adapter_better_auth.v1;
+package hobo.adapter_better_auth;
 
 // Wire records for the Better Auth issuer adapter.
 //

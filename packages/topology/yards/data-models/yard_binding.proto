@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.yards.v1;
+package hobo.yards;
 
 // Yard binding rows (ADR-0157): the Yard's mapping from a capability profile to
 // the provider offerings that may satisfy it.

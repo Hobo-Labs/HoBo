@@ -88,9 +88,9 @@
       "types": "./dist/cluster/index.d.ts",
       "default": "./dist/cluster/index.js"
     },
-    "./fleet-v2": {
-      "types": "./dist/fleet-v2/index.d.ts",
-      "default": "./dist/fleet-v2/index.js"
+    "./fleet": {
+      "types": "./dist/fleet/index.d.ts",
+      "default": "./dist/fleet/index.js"
     },
     "./mesh": {
       "types": "./dist/mesh/index.d.ts",

@@ -70,14 +70,6 @@ export function unlaunchedReservationAgeMs(
 	return Number.isFinite(created) ? Math.max(0, nowMs - created) : 0;
 }
 
-function fleetWitnessFromReleaseContext(
-	context: Pick<UnlaunchedReleaseContext, "fleetWitness" | "nonLocalFreeSlots">,
-): PeerCapacityWitness | undefined {
-	if (context.fleetWitness) return context.fleetWitness;
-	if (context.nonLocalFreeSlots === undefined) return undefined;
-	return { fleetFreeSlots: context.nonLocalFreeSlots };
-}
-
 export type UnlaunchedReleaseContext = Readonly<{
 	boundMs: number;
 	backlogMinAgeMs: number;
@@ -87,8 +79,6 @@ export type UnlaunchedReleaseContext = Readonly<{
 	liveContainerCount: number;
 	backlogImmediate: boolean;
 	fleetWitness?: PeerCapacityWitness;
-	/** @deprecated use fleetWitness */
-	nonLocalFreeSlots?: number;
 }>;
 
 export function unlaunchedReleaseReason(
@@ -97,8 +87,7 @@ export function unlaunchedReleaseReason(
 	context: UnlaunchedReleaseContext,
 ): string | undefined {
 	if (!isUnlaunchedReservation(lease)) return undefined;
-	if (!peersCanAbsorbUnlaunchedRelease(fleetWitnessFromReleaseContext(context)))
-		return undefined;
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness)) return undefined;
 	const ageMs = unlaunchedReservationAgeMs(lease, nowMs);
 	if (ageMs >= context.boundMs) return "launch-bound-exceeded";
 	if (!context.backlogImmediate) return undefined;
@@ -117,9 +106,7 @@ export function pickUnlaunchedReservationsToRelease(
 	nowMs: number,
 	context: UnlaunchedReleaseContext,
 ): ReadonlyArray<Readonly<{ leaseId: string; jobId: number; reason: string }>> {
-	const canFleetAbsorb = peersCanAbsorbUnlaunchedRelease(
-		fleetWitnessFromReleaseContext(context),
-	);
+	const canFleetAbsorb = peersCanAbsorbUnlaunchedRelease(context.fleetWitness);
 	if (!canFleetAbsorb) return [];
 	const unlaunched = leases
 		.filter(isUnlaunchedReservation)
@@ -171,8 +158,7 @@ export function pickTrunkHeadroomFleetReleases(
 		waitedMs: number;
 	}>
 > {
-	if (!peersCanAbsorbUnlaunchedRelease(fleetWitnessFromReleaseContext(context)))
-		return [];
+	if (!peersCanAbsorbUnlaunchedRelease(context.fleetWitness)) return [];
 	const releases: {
 		leaseId: string;
 		jobId: number;
