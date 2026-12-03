@@ -145,14 +145,20 @@ jobs:
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
+      - id: boat-refusing
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/route-runner/boat-refusing.sh
       - id: route
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
           token: ${{ github.token }}
-          route: ${{ inputs.route || 'auto' }}
+          route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'github') || 'auto' }}
           attest: ${{ inputs.boat_queue_probe && 'false' || 'true' }}
       - id: merge-group-boat
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && steps.boat-refusing.outputs.refusing != 'true'
         continue-on-error: true
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
