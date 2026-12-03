@@ -12,6 +12,8 @@ import {
 } from "./aws-http-source.js";
 import type { BindleForAlchemy } from "./bindle.js";
 
+export { awsHttpBindings as awsJobBindings } from "./aws-http-runtime.js";
+
 export interface AwsBatchJobSource {
 	run(environment: Readonly<Record<string, string | undefined>>): Promise<void>;
 }

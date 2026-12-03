@@ -1556,9 +1556,35 @@ with one separately attested source and image for every job, up to 32. Duplicate
 missing, or mismatched sources are rejected.
 
 A job with dependencies supplies both the store resolver and binding verifier to
-its source. For example, after selecting a DynamoDB KV target for `sessions`:
+its source. The handler accesses declared resources with `awsJobBindings`:
 
 ```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { awsJobBindings } from "@hobo/iac-alchemy/aws/batch-job-source";
+
+const shop = bindle("shop", (b) => {
+  const sessions = b.kv().allow("get");
+  const worker = b.job((context) => async () => {
+    const session = await awsJobBindings(context).kv("sessions").get("customer-1");
+    return new Response(session ? "found" : "missing");
+  }).with(sessionReplay({ enabled: false })).allow("submit").dependsOn(sessions);
+  return { sessions, worker };
+});
+```
+
+After selecting a DynamoDB KV target for `sessions` and a Batch target for
+`worker`, construct the source and mappers:
+
+```ts
+import { withAwsBatchJobs } from "@hobo/iac-alchemy/aws/batch-job-mapper";
+import { defineAwsBatchJobSource } from "@hobo/iac-alchemy/aws/batch-job-source";
+import { awsBoundBatchJobMappers } from "@hobo/iac-alchemy/aws/batch-job-source-mapper";
+import { awsDynamoKvBindleMappers, withAwsDynamoKv } from "@hobo/iac-alchemy/aws/kv-mapper";
+
+const selectedBindle = withAwsBatchJobs(
+  withAwsDynamoKv(shop, { sessions: true }),
+  { worker: true },
+);
 const source = defineAwsBatchJobSource({
   bindle: selectedBindle,
   jobName: "worker",

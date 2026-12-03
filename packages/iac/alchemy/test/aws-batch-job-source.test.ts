@@ -8,10 +8,10 @@ import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import {
+	awsJobBindings,
 	defineAwsBatchJobSource,
 	inspectAwsBatchJobSource,
 } from "../src/aws-batch-job-source.js";
-import { awsHttpBindings } from "../src/aws-http-runtime.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { withAwsDynamoKv } from "../src/aws-kv-mapper.js";
 
@@ -106,7 +106,7 @@ it("resolves job dependencies only when their identities and grants match", asyn
 		const worker = b
 			.job((context) => async () => {
 				observed = [
-					...((await awsHttpBindings(context).kv("sessions").get("key")) ?? []),
+					...((await awsJobBindings(context).kv("sessions").get("key")) ?? []),
 				];
 				return new Response(null, { status: 204 });
 			})
@@ -192,7 +192,7 @@ it("fails a job when a dependency identity changes during a read", async () => {
 			sessions,
 			worker: b
 				.job((context) => async () => {
-					await awsHttpBindings(context).kv("sessions").get("key");
+					await awsJobBindings(context).kv("sessions").get("key");
 					return new Response(null, { status: 204 });
 				})
 				.with(sessionReplay({ enabled: false }))
