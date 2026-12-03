@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.claims.v1;
+package hobo.claims;
 
 // Guest leases and claim bundles: the durable record of work that exists
 // before anyone owns it, and of the transition to an owner.

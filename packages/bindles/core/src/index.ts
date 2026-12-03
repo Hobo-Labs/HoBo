@@ -168,7 +168,6 @@ export {
 	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
 	BINDLE_PROVIDER_SELECTION_REMEDIATION,
 	type BindleRequirementsHash,
-	collectExplicitProviderPins,
 	emptyBindleRequirements,
 	hashBindleRequirements,
 	isPlatformAnnotation,
@@ -243,9 +242,9 @@ export {
 export const HOBO_BINDLES_PACKAGE = "@hobo/bindles";
 
 export type {
+	HoboManifest,
 	ManifestHash,
 	ManifestReference,
-	ManifestV1,
 	OutputPlaceholder,
 } from "./manifest/index.js";
 export {

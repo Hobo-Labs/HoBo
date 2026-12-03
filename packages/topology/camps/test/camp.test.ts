@@ -6,7 +6,6 @@ import {
 	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
 	CAMP_MIGRATION_CODE,
 	camp,
-	providerSelection,
 	withResolvers,
 } from "../src/index.js";
 
@@ -60,11 +59,11 @@ describe("camp() — provider-neutral, no bindle ownership", () => {
 	it("rejects provider selection on camp authoring", () => {
 		expect(() =>
 			camp("dev", {
-				defaultProvider: providerSelection("aws"),
-			}),
+				defaultProvider: { providerId: "aws" },
+			} as never),
 		).toThrow(/must not select a cloud provider/);
 		try {
-			camp("dev", { defaultProvider: providerSelection("local") });
+			camp("dev", { defaultProvider: { providerId: "local" } } as never);
 		} catch (error) {
 			expect((error as { code?: string }).code).toBe(CAMP_MIGRATION_CODE);
 		}

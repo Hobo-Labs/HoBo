@@ -51,34 +51,11 @@ export type RolloutLedgerType = Exclude<
 	(rolloutId: string) => string
 >;
 
-const RENAMED: Readonly<Record<string, RolloutLedgerType>> = Object.freeze({
-	Started: ROLLOUT_LEDGER.started,
-	ApprovalRequested: ROLLOUT_LEDGER.approvalRequested,
-});
-
 const { stream: _stream, ...LEDGER_TYPES } = ROLLOUT_LEDGER;
 const CURRENT: ReadonlySet<string> = new Set(Object.values(LEDGER_TYPES));
 
-const LEGACY_PREFIXES = ["cd.rollout.", "cdrollout."] as const;
-
 export function ledgerType(type: string): RolloutLedgerType | undefined {
-	if (CURRENT.has(type)) return type as RolloutLedgerType;
-	for (const prefix of LEGACY_PREFIXES) {
-		if (!type.startsWith(prefix)) continue;
-		const fact = type.slice(prefix.length);
-		const renamed = RENAMED[fact];
-		if (renamed) return renamed;
-		const current = `rollout.${fact}`;
-		return CURRENT.has(current) ? (current as RolloutLedgerType) : undefined;
-	}
-	return undefined;
-}
-
-export function ledgerSpellings(type: RolloutLedgerType): readonly string[] {
-	const fact =
-		Object.entries(RENAMED).find(([, current]) => current === type)?.[0] ??
-		type.slice("rollout.".length);
-	return [type, ...LEGACY_PREFIXES.map((prefix) => `${prefix}${fact}`)];
+	return CURRENT.has(type) ? (type as RolloutLedgerType) : undefined;
 }
 
 export type ShiftPhase = "stage" | "rollback";

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.trails.v1;
+package hobo.trails;
 
 // Trail definition + run contracts (architecture-guard evidence).
 

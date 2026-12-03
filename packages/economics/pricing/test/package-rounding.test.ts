@@ -64,7 +64,7 @@ describe("package rounding", () => {
 		price.rounding.multiple = "1.0";
 		rehashScenario(input);
 		expect(quoteScenario(input)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: expected, currency: "USD" } },
 		});
 	});
@@ -89,7 +89,7 @@ describe("package rounding", () => {
 		price.packageAmount.decimal = "0";
 		rehashScenario(input);
 		expect(quoteScenario(input)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "0", currency: "USD" } },
 		});
 	});

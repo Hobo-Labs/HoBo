@@ -39,8 +39,7 @@ export type UpstashBlobCredentialOptions = Readonly<{
 	transport: HttpTransport;
 	now(): number;
 	reserveMint(): Promise<
-		| (() => Promise<void>)
-		| Readonly<{ claim(): Promise<void>; revalidate(): Promise<void> }>
+		Readonly<{ claim(): Promise<void>; revalidate(): Promise<void> }>
 	>;
 }>;
 
@@ -106,8 +105,7 @@ export function createUpstashBlobCredentials(
 		>;
 		try {
 			admission = await options.reserveMint();
-			if (admission instanceof Function) await admission();
-			else await admission.claim();
+			await admission.claim();
 		} catch {
 			throw new UpstashBlobCredentialError("budget-unavailable");
 		}
@@ -120,7 +118,7 @@ export function createUpstashBlobCredentials(
 				timeoutMs: 10_000,
 				maxResponseBytes: MAX_RESPONSE_BYTES,
 			});
-			if (!(admission instanceof Function)) await admission.revalidate();
+			await admission.revalidate();
 		} catch {
 			throw new UpstashBlobCredentialError("unavailable");
 		}

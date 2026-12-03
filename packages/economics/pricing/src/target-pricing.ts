@@ -166,7 +166,7 @@ function validInventoryInput(input: TargetPricingInventoryInput): boolean {
 					"resources",
 					"operation",
 				],
-				"hobo.pricing.v1.TargetPricingInventory",
+				"hobo.pricing.TargetPricingInventory",
 			) &&
 			typeof input.targetId === "string" &&
 			typeof input.tenantId === "string" &&
@@ -182,7 +182,7 @@ function validInventoryInput(input: TargetPricingInventoryInput): boolean {
 					fieldsAreKnown(
 						resource,
 						["resourceId", "providerId", "providerAccountRef", "productId"],
-						"hobo.pricing.v1.TargetPricingResource",
+						"hobo.pricing.TargetPricingResource",
 					) &&
 					typeof resource.resourceId === "string" &&
 					typeof resource.providerId === "string" &&
@@ -284,7 +284,7 @@ function validModelInput(input: TargetPricingModelInput): boolean {
 			validKeys(
 				input,
 				["modelId", "revision", "planDigest", "scenario", "bindings"],
-				"hobo.pricing.v1.TargetPricingModel",
+				"hobo.pricing.TargetPricingModel",
 			) &&
 			typeof input.modelId === "string" &&
 			typeof input.revision === "string" &&
@@ -297,7 +297,7 @@ function validModelInput(input: TargetPricingModelInput): boolean {
 					validKeys(
 						binding,
 						["resourceId", "candidateIndex"],
-						"hobo.pricing.v1.TargetPricingBinding",
+						"hobo.pricing.TargetPricingBinding",
 					) &&
 					typeof binding.resourceId === "string" &&
 					Number.isSafeInteger(binding.candidateIndex) &&
