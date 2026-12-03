@@ -60,7 +60,10 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
-(ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+(ADR-0181) and picks among every registered fleet pool as equals by measured
+free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
+is treated as `auto`. When no healthy fleet pool has capacity it uses
+`ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
 
 ## Turbo cache prune
 
