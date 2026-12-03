@@ -203,36 +203,6 @@ export async function scanProviderLedger(input: {
 	};
 	let reads = 0;
 	let complete = true;
-	for (const id of start.openRunIds) {
-		const run = asObject(
-			await input.read(`/repos/${input.repository}/actions/runs/${id}`),
-		);
-		await settle({ id, completed: asText(run?.status) === "completed" });
-		reads += 1;
-	}
-	const reopened = new Set(start.openRunIds);
-	for (const status of ["queued", "in_progress"])
-		for (const entry of list(
-			asObject(
-				await input.read(
-					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
-				),
-			)?.workflow_runs,
-		)) {
-			const run = asObject(entry);
-			const id = whole(run?.id);
-			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
-			if (
-				id === undefined ||
-				Number.isNaN(createdAtMs) ||
-				reopened.has(id) ||
-				after({ id, createdAtMs, completed: false }, start)
-			)
-				continue;
-			reopened.add(id);
-			await settle({ id, completed: false });
-			reads += 1;
-		}
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
 	let cursorRunId = start.cursorRunId;
 	let interrupted: string | undefined;
@@ -245,9 +215,49 @@ export async function scanProviderLedger(input: {
 			return { ok: false as const };
 		}
 	};
+	const reopened = new Set(start.openRunIds);
+	reconcile: {
+		for (const [index, id] of start.openRunIds.entries()) {
+			const done = await attempt(async () => {
+				const run = asObject(
+					await input.read(`/repos/${input.repository}/actions/runs/${id}`),
+				);
+				await settle({ id, completed: asText(run?.status) === "completed" });
+			});
+			if (!done.ok) {
+				for (const rest of start.openRunIds.slice(index)) openRunIds.push(rest);
+				break reconcile;
+			}
+			reads += 1;
+		}
+		for (const status of ["queued", "in_progress"]) {
+			const listed = await attempt(() =>
+				input.read(
+					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
+				),
+			);
+			if (!listed.ok) break reconcile;
+			for (const entry of list(asObject(listed.value)?.workflow_runs)) {
+				const run = asObject(entry);
+				const id = whole(run?.id);
+				const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+				if (
+					id === undefined ||
+					Number.isNaN(createdAtMs) ||
+					reopened.has(id) ||
+					after({ id, createdAtMs, completed: false }, start)
+				)
+					continue;
+				reopened.add(id);
+				if (!(await attempt(() => settle({ id, completed: false }))).ok)
+					break reconcile;
+				reads += 1;
+			}
+		}
+	}
 	scan: for (
 		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
-		fromMs <= input.nowMs;
+		fromMs <= input.nowMs && complete;
 		fromMs += SCAN_WINDOW_MS
 	) {
 		const listed = await attempt(() =>
@@ -448,7 +458,7 @@ async function main(): Promise<void> {
 	const message = ledgerMessage(scan, nowMs);
 	if (scan.interrupted)
 		console.log(
-			`::warning title=Provider ledger::Scan stopped early and kept its progress: ${scan.interrupted}`,
+			`::warning title=Provider ledger::Scan stopped early and kept its progress: ${escapeWorkflowCommand(scan.interrupted)}`,
 		);
 	await writeRoutingSlip({
 		apiUrl,
@@ -459,12 +469,16 @@ async function main(): Promise<void> {
 		message,
 	});
 	console.log(message);
+	if (scan.interrupted) process.exitCode = 1;
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
 			`labels=${JSON.stringify(probeLabels(config, message, nowMs))}\n`,
 		);
 }
+
+const escapeWorkflowCommand = (text: string) =>
+	text.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {

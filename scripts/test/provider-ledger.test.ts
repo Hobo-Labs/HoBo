@@ -745,6 +745,38 @@ describe("GitHub reads for the provider ledger", () => {
 		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
 	});
 
+	it("keeps unreconciled open runs when reading one of them keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [7, 8],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.endsWith("/runs/7")) throw new Error("GitHub answered 502");
+				return { total_count: 0, workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [7, 8]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
 	it("honors Retry-After within the delay cap", () => {
 		assert.equal(retryDelayMs(1, "3", NOW), 3000);
 		assert.equal(retryDelayMs(3, "1", NOW), 4000);

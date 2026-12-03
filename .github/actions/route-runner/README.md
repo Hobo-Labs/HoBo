@@ -142,8 +142,8 @@ this calendar month's (UTC) job minutes on each integration label that sets
 to the commit message at `refs/hobo/provider-ledger`. Each GitHub read is
 retried up to five times on a 429, a 5xx or a rate-limited 403, honouring
 `Retry-After` and otherwise backing off from one second to at most 30; a read
-that still fails stops the scan with a warning and keeps the progress already
-counted. No provider credential is read. Its actions are pinned in `.github/workflows/actions.lock` like every
+that still fails (including the re-read of runs left open) stops the scan with a warning,
+keeps the progress already counted and fails the job once the ledger is written. No provider credential is read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
