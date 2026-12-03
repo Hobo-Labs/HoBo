@@ -79,9 +79,18 @@ export type SessionRecord = Readonly<{
 /** rrweb-compatible event envelope (type + data + timestamp). */
 export type RrwebEvent = Readonly<{
 	type: number;
-	data: Readonly<Record<string, unknown>>;
+	data: JsonObject;
 	timestamp: number;
 }>;
+
+import {
+	isJsonArray,
+	isJsonBoolean,
+	isJsonRecord,
+	isJsonString,
+	type JsonInput,
+	type JsonObject,
+} from "./json.js";
 
 export class ReplayParseError extends Error {
 	readonly code: string;
@@ -101,8 +110,8 @@ const ISOLATION: readonly IsolationClass[] = [
 	"ephemeral",
 ];
 
-function requireString(value: unknown, field: string): string {
-	if (typeof value !== "string" || value.length === 0) {
+function requireString(value: JsonInput, field: string): string {
+	if (!isJsonString(value) || value.length === 0) {
 		throw new ReplayParseError(
 			"replay-parse-invalid",
 			`${field} must be a non-empty string`,
@@ -112,12 +121,12 @@ function requireString(value: unknown, field: string): string {
 }
 
 function requireBool(
-	value: unknown,
+	value: JsonInput,
 	field: string,
 	fallback: boolean,
 ): boolean {
 	if (value === undefined) return fallback;
-	if (typeof value !== "boolean") {
+	if (!isJsonBoolean(value)) {
 		throw new ReplayParseError(
 			"replay-parse-invalid",
 			`${field} must be a boolean`,
@@ -126,12 +135,23 @@ function requireBool(
 	return value;
 }
 
-function stringList(value: unknown): readonly string[] {
+function stringList(value: JsonInput): readonly string[] {
 	if (value === undefined) return Object.freeze([]);
-	if (!Array.isArray(value) || !value.every((x) => typeof x === "string")) {
+	if (!isJsonArray(value) || !value.every((x) => isJsonString(x))) {
 		throw new ReplayParseError("replay-parse-invalid", "expected string array");
 	}
-	return Object.freeze([...value]);
+	return Object.freeze(value.filter((x) => isJsonString(x)));
+}
+
+function optionalString(value: JsonInput): string | undefined {
+	return isJsonString(value) ? value : undefined;
+}
+
+function requireRecord(raw: JsonInput, message: string): JsonObject {
+	if (!isJsonRecord(raw)) {
+		throw new ReplayParseError("replay-parse-invalid", message);
+	}
+	return raw;
 }
 
 /** Default privacy: mask passwords/emails/tel/inputs client-side before send. */
@@ -164,14 +184,8 @@ export function defaultPrivacyPolicy(
 	});
 }
 
-export function parsePrivacyPolicy(raw: unknown): PrivacyPolicy {
-	if (raw === null || typeof raw !== "object") {
-		throw new ReplayParseError(
-			"replay-parse-invalid",
-			"privacy policy must be an object",
-		);
-	}
-	const o = raw as Record<string, unknown>;
+export function parsePrivacyPolicy(raw: JsonInput): PrivacyPolicy {
+	const o = requireRecord(raw, "privacy policy must be an object");
 	return defaultPrivacyPolicy({
 		maskInputs: requireBool(o.maskInputs ?? o.mask_inputs, "maskInputs", true),
 		maskPasswords: requireBool(
@@ -201,14 +215,8 @@ export function parsePrivacyPolicy(raw: unknown): PrivacyPolicy {
 	});
 }
 
-export function parseSessionCorrelation(raw: unknown): SessionCorrelation {
-	if (raw === null || typeof raw !== "object") {
-		throw new ReplayParseError(
-			"replay-parse-invalid",
-			"correlation must be an object",
-		);
-	}
-	const o = raw as Record<string, unknown>;
+export function parseSessionCorrelation(raw: JsonInput): SessionCorrelation {
+	const o = requireRecord(raw, "correlation must be an object");
 	const isolation = requireString(
 		o.isolationClass ?? o.isolation_class ?? "local-dev",
 		"isolationClass",
@@ -220,11 +228,14 @@ export function parseSessionCorrelation(raw: unknown): SessionCorrelation {
 		);
 	}
 	const principal =
-		typeof o.principalRef === "string"
-			? o.principalRef
-			: typeof o.principal_ref === "string"
-				? o.principal_ref
-				: undefined;
+		optionalString(o.principalRef) ?? optionalString(o.principal_ref);
+	const yardId = optionalString(o.yardId ?? o.yard_id);
+	const campId = optionalString(o.campId ?? o.camp_id);
+	const trailId = optionalString(o.trailId ?? o.trail_id);
+	const controlPlaneEventId = optionalString(
+		o.controlPlaneEventId ?? o.control_plane_event_id,
+	);
+	const errorId = optionalString(o.errorId ?? o.error_id);
 	// Refuse free-text PII-looking principal refs.
 	if (
 		principal &&
@@ -239,27 +250,13 @@ export function parseSessionCorrelation(raw: unknown): SessionCorrelation {
 	}
 	return Object.freeze({
 		schemaVersion: REPLAY_CORRELATION_SCHEMA,
-		...(principal !== undefined ? { principalRef: principal } : {}),
+		...(principal !== undefined && { principalRef: principal }),
 		stationId: requireString(o.stationId ?? o.station_id, "stationId"),
-		...(typeof (o.yardId ?? o.yard_id) === "string"
-			? { yardId: String(o.yardId ?? o.yard_id) }
-			: {}),
-		...(typeof (o.campId ?? o.camp_id) === "string"
-			? { campId: String(o.campId ?? o.camp_id) }
-			: {}),
-		...(typeof (o.trailId ?? o.trail_id) === "string"
-			? { trailId: String(o.trailId ?? o.trail_id) }
-			: {}),
-		...(typeof (o.controlPlaneEventId ?? o.control_plane_event_id) === "string"
-			? {
-					controlPlaneEventId: String(
-						o.controlPlaneEventId ?? o.control_plane_event_id,
-					),
-				}
-			: {}),
-		...(typeof (o.errorId ?? o.error_id) === "string"
-			? { errorId: String(o.errorId ?? o.error_id) }
-			: {}),
+		...(yardId !== undefined && { yardId }),
+		...(campId !== undefined && { campId }),
+		...(trailId !== undefined && { trailId }),
+		...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
+		...(errorId !== undefined && { errorId }),
 		harnessFlagKeys: stringList(o.harnessFlagKeys ?? o.harness_flag_keys ?? []),
 		isolationClass: isolation,
 		tenant: requireString(o.tenant ?? "local", "tenant"),
@@ -267,14 +264,10 @@ export function parseSessionCorrelation(raw: unknown): SessionCorrelation {
 	});
 }
 
-export function parseSessionRecord(raw: unknown): SessionRecord {
-	if (raw === null || typeof raw !== "object") {
-		throw new ReplayParseError(
-			"replay-parse-invalid",
-			"session record must be an object",
-		);
-	}
-	const o = raw as Record<string, unknown>;
+export function parseSessionRecord(raw: JsonInput): SessionRecord {
+	const o = requireRecord(raw, "session record must be an object");
+	const endedAt = optionalString(o.endedAt ?? o.ended_at);
+	const summary = optionalString(o.summary);
 	const status = requireString(
 		o.status ?? "recording",
 		"status",
@@ -291,13 +284,11 @@ export function parseSessionRecord(raw: unknown): SessionRecord {
 		id: requireString(o.id, "id"),
 		status,
 		startedAt: requireString(o.startedAt ?? o.started_at, "startedAt"),
-		...(typeof (o.endedAt ?? o.ended_at) === "string"
-			? { endedAt: String(o.endedAt ?? o.ended_at) }
-			: {}),
+		...(endedAt !== undefined && { endedAt }),
 		correlation: parseSessionCorrelation(o.correlation ?? {}),
 		privacy: parsePrivacyPolicy(o.privacy ?? {}),
 		chunkCount: Number(o.chunkCount ?? o.chunk_count ?? 0),
 		totalBytes: Number(o.totalBytes ?? o.total_bytes ?? 0),
-		...(typeof o.summary === "string" ? { summary: o.summary } : {}),
+		...(summary !== undefined && { summary }),
 	});
 }

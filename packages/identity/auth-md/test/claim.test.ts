@@ -12,6 +12,7 @@ import {
 	resolveClaimScopes,
 	toAgentPrincipalClaimRef,
 } from "../src/index.js";
+import type { AuthMdJsonObject } from "../src/json.js";
 import {
 	AGREEING_AUTH_MD,
 	AUTH_MD_URL,
@@ -30,7 +31,7 @@ import {
 
 const CLAIM_EXPIRY = "2026-08-08T12:10:00.000Z";
 
-type PollBody = Record<string, unknown>;
+type PollBody = AuthMdJsonObject;
 
 async function setup(pollResponses: readonly PollBody[]) {
 	const fixture = createFetchFixture({
@@ -93,7 +94,7 @@ const poll = (
 		initiation,
 		registration,
 		now: at(now),
-		...(humanAuthorization === undefined ? {} : { humanAuthorization }),
+		...(humanAuthorization !== undefined && { humanAuthorization }),
 	});
 
 describe("human claim", () => {

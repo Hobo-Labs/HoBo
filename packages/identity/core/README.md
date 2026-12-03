@@ -2,9 +2,7 @@
 
 Production identity service for HoBo: SPIFFE JWT-SVID issuance from workload
 attestation, OIDC discovery/JWKS verification, scope-narrowing rotation, an
-append-only credential-audit event stream, and a per-deploy token broker. S2-04
-promotes the near-production draft proof
-(`src/draft/projects/s3-02-hobo-identity/`) into `packages/identity/core/`.
+append-only credential-audit event stream, and a per-deploy token broker.
 
 ## What it does
 

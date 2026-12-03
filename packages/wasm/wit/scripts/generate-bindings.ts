@@ -23,7 +23,7 @@ async function main() {
 	console.log(`wit:gen wrote ${files.length} declaration files`);
 }
 
-void main().catch((error: unknown) => {
+void main().catch((error: Error) => {
 	console.error(error instanceof Error ? error.message : String(error));
 	process.exit(1);
 });

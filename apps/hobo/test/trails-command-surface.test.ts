@@ -32,6 +32,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { HOBO_PROFILE_SCHEMA, saveHoboProfile } from "../src/hobo-profile.js";
 import { createTrailsCommand } from "../src/trails-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 
@@ -51,7 +52,7 @@ const progress: string[] = [];
 async function run(
 	args: readonly string[] = [],
 	options: {
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
 	} = {},
@@ -247,7 +248,7 @@ describe("status", () => {
 			handsOffOracle: { oracle: string; ok: boolean; summary: string };
 		};
 		expect(data.handsOffOracle.oracle).toBeTruthy();
-		expect(typeof data.handsOffOracle.ok).toBe("boolean");
+		expect([true, false]).toContain(data.handsOffOracle.ok);
 		expect(data.handsOffOracle.summary).toBeTruthy();
 	});
 

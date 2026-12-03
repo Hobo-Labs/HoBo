@@ -8,6 +8,7 @@ import {
 	type DebugReplayTrack,
 	isDebugTrackEnvelope,
 } from "./debug-replay.js";
+import type { JsonObject } from "./json.js";
 import type { SessionBlobStore, SessionIndex } from "./storage.js";
 import type { RrwebEvent, SessionRecord } from "./types.js";
 import { ReplayParseError } from "./types.js";
@@ -17,7 +18,7 @@ export type DebugTimelineItem = Readonly<{
 	timestamp: number;
 	track: DebugReplayTrack;
 	level: Exclude<DebugReplayLevel, "off">;
-	metadata: Readonly<Record<string, unknown>>;
+	metadata: JsonObject;
 }>;
 
 export type PlayerPayload = Readonly<{
