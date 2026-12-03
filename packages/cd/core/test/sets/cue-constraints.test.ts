@@ -132,7 +132,7 @@ describe.skipIf(cue === undefined)(
 				deltaId("d2"),
 				[
 					{
-						$typeName: "hobo.cd.v1.ReasonRecord",
+						$typeName: "hobo.cd.ReasonRecord",
 						code: "window-closed",
 						message: "",
 						remediation: "",

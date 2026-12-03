@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.convex.v1;
+package hobo.provider.convex;
 
 // Architecture-guard evidence: protobuf data shapes @hobo/provider-convex
 // reasons about at its boundaries — the published capability-manifest

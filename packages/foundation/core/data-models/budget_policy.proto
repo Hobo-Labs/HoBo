@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.core.budget.v1;
+package hobo.core.budget;
 
 // Authored control data. Usage, quotes, grants and execution state are separate.
 message BudgetPolicyConstraintRecord {

@@ -1,4 +1,4 @@
-import { canonicalManifestHash, type ManifestV1 } from "@hobo/bindles";
+import { canonicalManifestHash, type HoboManifest } from "@hobo/bindles";
 import { canonicalJson } from "@hobo/contracts";
 import type {
 	ActorLeaseHost,
@@ -43,7 +43,7 @@ import type { PlannerRegistry } from "../registry/catalog.js";
 
 export interface DeployCommand {
 	deploymentId: string;
-	bindle: ManifestV1;
+	bindle: HoboManifest;
 	config?: {
 		objective?: string;
 		region?: string;

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Canonical relational schema IR and phased migration plan (ADR-0160). The
 // invariants here are load-bearing for forward-only migrations: HoBo owns the

@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.provider.netlify.v1;
+package hobo.provider.netlify;
 
 // Credential-free observation of the anonymous deployment data plane.
 message NetlifyAnonymousHealthObservationRecord {

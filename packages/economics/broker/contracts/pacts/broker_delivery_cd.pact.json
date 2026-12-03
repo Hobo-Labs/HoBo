@@ -32,7 +32,6 @@
 				"target": "camp:prod"
 			},
 			"expectedTicket": {
-				"engine": "publisher:argo-cd",
 				"reconcilerMode": "publisher",
 				"publisher": "argo-cd",
 				"promotionId": "promo-req-checkout-1",

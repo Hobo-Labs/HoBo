@@ -29,7 +29,7 @@ HoBo collapses a lot of “special testing tools” into one idea: **every bound
 4. **[Effect-aware isolation](/HoBo/testing/effects/)** — pure vs domain-effect harness modes.
 5. **[Dual fixtures](/HoBo/testing/dual-fixtures/)** — pure path vs effect path from the same metadata.
 6. **[Durable EventStore](/HoBo/testing/durability/)** — stream-head CAS, fencing, positions, restart.
-7. **[Migration fixtures](/HoBo/testing/migration/)** — legacy schema → current, fail-closed integrity.
+7. **[Migration fixtures](/HoBo/testing/migration/)** — journal schema creation, fail-closed integrity.
 8. **[Queue, timer, outbox](/HoBo/testing/queue-outbox/)** — lease fences, once-after-restart timers.
 9. **[Deployment rehearsal](/HoBo/testing/deployment/)** — `hobo plan`, local lane, Gatekeeper.
 10. **[Bridge modes](/HoBo/testing/bridge-modes/)** — live/mock/bridge/replay/shadow/fault.

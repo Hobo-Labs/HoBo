@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import {
 	canonicalManifestHash,
-	type ManifestV1,
+	type HoboManifest,
 	parseManifest,
 	serializeManifest,
 } from "@hobo/bindles";
@@ -77,7 +77,7 @@ export interface YardRuntime {
 	readonly hostingBudgetRequired?: boolean;
 	readonly hostingPlanBinding?: (request: {
 		readonly deploymentId: string;
-		readonly bindle: ManifestV1;
+		readonly bindle: HoboManifest;
 		readonly session: YardSession;
 	}) => Promise<PlanBindingAuthority>;
 	readonly delivery?: YardDelivery;
@@ -89,7 +89,7 @@ export interface YardRuntime {
 		down(request: {
 			deploymentId: string;
 			session: YardSession;
-			bindle: ManifestV1;
+			bindle: HoboManifest;
 		}): Promise<DownResult>;
 	};
 }
@@ -254,7 +254,7 @@ export interface DeliverOptions {
 
 export interface YardClient {
 	readonly planAuthoritatively: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: {
 			deploymentId: string;
 			session: YardSession;
@@ -262,11 +262,11 @@ export interface YardClient {
 		},
 	) => Promise<PlanRendered>;
 	readonly plan: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: { deploymentId: string; config?: DeployConfig },
 	) => PlanRendered;
 	readonly up: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: {
 			deploymentId: string;
 			session: YardSession;
@@ -274,15 +274,15 @@ export interface YardClient {
 		},
 	) => Promise<UpResult>;
 	readonly down: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: { deploymentId: string; session: YardSession },
 	) => Promise<DownResult>;
 	readonly deliver: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: DeliverOptions,
 	) => Promise<Readonly<{ result: UpResult; receipt?: DeliveryReceipt }>>;
 	readonly teardown: (
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		options: Readonly<{
 			deploymentId: string;
 			session: YardSession;
@@ -364,7 +364,7 @@ function planConfig(
 // public-contract: plans with the same financial and binding authorities used for admission, without exposing the gateway, event store, broker, or provider effects.
 export async function planHostingAuthoritatively(
 	runtime: YardPreflightRuntime,
-	bindle: ManifestV1,
+	bindle: HoboManifest,
 	{
 		deploymentId,
 		session,
@@ -472,7 +472,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 	};
 
 	function pureplan(
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		deploymentId: string,
 		config?: DeployConfig,
 	): PlanResult {
@@ -718,7 +718,7 @@ type DriverUp = Readonly<{ result: UpResult; receipt: DeliveryReceipt }>;
 type DriverDown = Readonly<{ result: DownResult; receipt: DeliveryReceipt }>;
 
 interface DesiredStateDriver {
-	up(bindle: ManifestV1, options: DeliverOptions): Promise<DriverUp>;
+	up(bindle: HoboManifest, options: DeliverOptions): Promise<DriverUp>;
 	down(
 		options: Readonly<{
 			deploymentId: string;
@@ -918,7 +918,7 @@ function createDesiredStateDriver(delivery: YardDelivery): DesiredStateDriver {
 	}
 
 	async function recordLocal(
-		bindle: ManifestV1,
+		bindle: HoboManifest,
 		bindleName: string,
 		options: DeliverOptions,
 		ctx: CdContext,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { loadExamplesCatalog } from "./catalog.js";
+import { type ExampleCatalogEntry, loadExamplesCatalog } from "./catalog.js";
 import {
 	allYardUiTargetIds,
 	buildYardUiOptions,
@@ -11,7 +11,6 @@ import {
 	mapConcurrent,
 	normalizeBase,
 	pickSourceFocusId,
-	resolveExampleDeployPlan,
 	resolveExampleStationPlan,
 	resolveStageSourceFocusId,
 	resolveStationDeployPlan,
@@ -28,6 +27,22 @@ import {
 import { resolveDemoPolicy } from "./demo-policies.js";
 import type { DeployedStation } from "./station-registry.js";
 import { loadYardDeploySources } from "./yard-deploy-source.js";
+
+function selectedTargetPlan(example: ExampleCatalogEntry) {
+	const selected = defaultSelectedTargetIds(example);
+	const stations: DeployedStation[] = example.topology.yards
+		.filter((yard) => selected.has(yard.targetId))
+		.map((yard) => ({
+			id: `station:test:${yard.targetId}`,
+			targetId: yard.targetId,
+			yardId: yard.id,
+			providerId: yard.providerId,
+			policy: resolveDemoPolicy("local-only"),
+			label: yard.targetId,
+			createdAt: "2026-08-05T00:00:00.000Z",
+		}));
+	return resolveExampleStationPlan(example, stations);
+}
 
 describe("Examples Home Station", () => {
 	it("normalizes the GitHub Pages base before building static URLs", () => {
@@ -118,7 +133,7 @@ describe("Examples Home Station", () => {
 		const plans = Object.fromEntries(
 			catalog.map((example) => [
 				example.id,
-				resolveExampleDeployPlan(example).provision.map(({ target, role }) => [
+				selectedTargetPlan(example).provision.map(({ target, role }) => [
 					target.id,
 					role,
 				]),
@@ -160,7 +175,7 @@ describe("Examples Home Station", () => {
 				"webernetes",
 			].sort(),
 		);
-		const helloCf = resolveExampleDeployPlan(hello).skipped.find(
+		const helloCf = selectedTargetPlan(hello).skipped.find(
 			({ target }) => target.id === "cloudflare",
 		);
 		if (helloCf) expect(helloCf.reason).not.toBe("cannot-host");
@@ -171,7 +186,7 @@ describe("Examples Home Station", () => {
 		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
 		expect(
-			resolveExampleDeployPlan(hello).skipped.filter(
+			selectedTargetPlan(hello).skipped.filter(
 				({ reason }) => reason === "cannot-host",
 			),
 		).toEqual([]);

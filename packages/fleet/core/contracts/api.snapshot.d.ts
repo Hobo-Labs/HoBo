@@ -1,12 +1,12 @@
 export declare const file_fleet: GenFile;
-export type PublicKeyRef = Message<"hobo.fleet.v1.PublicKeyRef"> & {
+export type PublicKeyRef = Message<"hobo.fleet.PublicKeyRef"> & {
     purpose: KeyPurpose;
     keyId: string;
     algorithm: KeyAlgorithm;
     value: string;
 };
 export declare const PublicKeyRefSchema: GenMessage<PublicKeyRef>;
-export type SignedEnvelope = Message<"hobo.fleet.v1.SignedEnvelope"> & {
+export type SignedEnvelope = Message<"hobo.fleet.SignedEnvelope"> & {
     context: string;
     keyId: string;
     algorithm: KeyAlgorithm;
@@ -14,12 +14,12 @@ export type SignedEnvelope = Message<"hobo.fleet.v1.SignedEnvelope"> & {
     signature: Uint8Array;
 };
 export declare const SignedEnvelopeSchema: GenMessage<SignedEnvelope>;
-export type WitnessedEnvelope = Message<"hobo.fleet.v1.WitnessedEnvelope"> & {
+export type WitnessedEnvelope = Message<"hobo.fleet.WitnessedEnvelope"> & {
     authority?: SignedEnvelope | undefined;
     witness?: SignedEnvelope | undefined;
 };
 export declare const WitnessedEnvelopeSchema: GenMessage<WitnessedEnvelope>;
-export type KeyBundle = Message<"hobo.fleet.v1.KeyBundle"> & {
+export type KeyBundle = Message<"hobo.fleet.KeyBundle"> & {
     memberId: string;
     sequence: number;
     keys: PublicKeyRef[];
@@ -27,26 +27,26 @@ export type KeyBundle = Message<"hobo.fleet.v1.KeyBundle"> & {
     notAfter: string;
 };
 export declare const KeyBundleSchema: GenMessage<KeyBundle>;
-export type SealedBox = Message<"hobo.fleet.v1.SealedBox"> & {
+export type SealedBox = Message<"hobo.fleet.SealedBox"> & {
     recipientKeyId: string;
     ephemeralPublicKey: string;
     nonce: Uint8Array;
     ciphertext: Uint8Array;
 };
 export declare const SealedBoxSchema: GenMessage<SealedBox>;
-export type Platform = Message<"hobo.fleet.v1.Platform"> & {
+export type Platform = Message<"hobo.fleet.Platform"> & {
     os: string;
     arch: string;
 };
 export declare const PlatformSchema: GenMessage<Platform>;
-export type Membership = Message<"hobo.fleet.v1.Membership"> & {
+export type Membership = Message<"hobo.fleet.Membership"> & {
     fleet: string;
     name: string;
     roles: Role[];
     joinedAt: string;
 };
 export declare const MembershipSchema: GenMessage<Membership>;
-export type MemberRecord = Message<"hobo.fleet.v1.MemberRecord"> & {
+export type MemberRecord = Message<"hobo.fleet.MemberRecord"> & {
     memberId: string;
     tenant: string;
     kind: MemberKind;
@@ -80,13 +80,13 @@ export type MemberRecord = Message<"hobo.fleet.v1.MemberRecord"> & {
     notAfter: string;
 };
 export declare const MemberRecordSchema: GenMessage<MemberRecord>;
-export type RepositoryRule = Message<"hobo.fleet.v1.RepositoryRule"> & {
+export type RepositoryRule = Message<"hobo.fleet.RepositoryRule"> & {
     repository: string;
     refs: string[];
     workflowDigests: string[];
 };
 export declare const RepositoryRuleSchema: GenMessage<RepositoryRule>;
-export type OidcTrustRule = Message<"hobo.fleet.v1.OidcTrustRule"> & {
+export type OidcTrustRule = Message<"hobo.fleet.OidcTrustRule"> & {
     issuer: string;
     subjectPattern: string;
     requiredClaims: {
@@ -96,13 +96,13 @@ export type OidcTrustRule = Message<"hobo.fleet.v1.OidcTrustRule"> & {
     sponsor: boolean;
 };
 export declare const OidcTrustRuleSchema: GenMessage<OidcTrustRule>;
-export type ResidencyRule = Message<"hobo.fleet.v1.ResidencyRule"> & {
+export type ResidencyRule = Message<"hobo.fleet.ResidencyRule"> & {
     classifications: string[];
     allowedJurisdictions: string[];
     deniedJurisdictions: string[];
 };
 export declare const ResidencyRuleSchema: GenMessage<ResidencyRule>;
-export type FleetPolicy = Message<"hobo.fleet.v1.FleetPolicy"> & {
+export type FleetPolicy = Message<"hobo.fleet.FleetPolicy"> & {
     approval: ApprovalMode;
     allowedKinds: MemberKind[];
     allowedRoles: Role[];
@@ -126,7 +126,7 @@ export type FleetPolicy = Message<"hobo.fleet.v1.FleetPolicy"> & {
     membershipEpochs: boolean;
 };
 export declare const FleetPolicySchema: GenMessage<FleetPolicy>;
-export type FleetRecord = Message<"hobo.fleet.v1.FleetRecord"> & {
+export type FleetRecord = Message<"hobo.fleet.FleetRecord"> & {
     fleetId: string;
     tenant: string;
     owner: string;
@@ -139,7 +139,7 @@ export type FleetRecord = Message<"hobo.fleet.v1.FleetRecord"> & {
     notAfter: string;
 };
 export declare const FleetRecordSchema: GenMessage<FleetRecord>;
-export type TrustRecord = Message<"hobo.fleet.v1.TrustRecord"> & {
+export type TrustRecord = Message<"hobo.fleet.TrustRecord"> & {
     tenant: string;
     sequence: number;
     authorityKeys: PublicKeyRef[];
@@ -150,13 +150,13 @@ export type TrustRecord = Message<"hobo.fleet.v1.TrustRecord"> & {
     issuedAt: string;
 };
 export declare const TrustRecordSchema: GenMessage<TrustRecord>;
-export type AuthorityDiscovery = Message<"hobo.fleet.v1.AuthorityDiscovery"> & {
+export type AuthorityDiscovery = Message<"hobo.fleet.AuthorityDiscovery"> & {
     issuer: string;
     jwksUri: string;
     signInProviders: string[];
 };
 export declare const AuthorityDiscoverySchema: GenMessage<AuthorityDiscovery>;
-export type Discovery = Message<"hobo.fleet.v1.Discovery"> & {
+export type Discovery = Message<"hobo.fleet.Discovery"> & {
     tenant: string;
     issuer: string;
     natsUrls: string[];
@@ -166,7 +166,7 @@ export type Discovery = Message<"hobo.fleet.v1.Discovery"> & {
     minAgentVersion: string;
 };
 export declare const DiscoverySchema: GenMessage<Discovery>;
-export type SignInStart = Message<"hobo.fleet.v1.SignInStart"> & {
+export type SignInStart = Message<"hobo.fleet.SignInStart"> & {
     provider: string;
     tenant: string;
     redirectUri: string;
@@ -178,7 +178,7 @@ export type SignInStart = Message<"hobo.fleet.v1.SignInStart"> & {
     platform?: Platform | undefined;
 };
 export declare const SignInStartSchema: GenMessage<SignInStart>;
-export type SignInChallenge = Message<"hobo.fleet.v1.SignInChallenge"> & {
+export type SignInChallenge = Message<"hobo.fleet.SignInChallenge"> & {
     state: string;
     authorizeUrl: string;
     userCode: string;
@@ -187,13 +187,13 @@ export type SignInChallenge = Message<"hobo.fleet.v1.SignInChallenge"> & {
     intervalSeconds: number;
 };
 export declare const SignInChallengeSchema: GenMessage<SignInChallenge>;
-export type SignInComplete = Message<"hobo.fleet.v1.SignInComplete"> & {
+export type SignInComplete = Message<"hobo.fleet.SignInComplete"> & {
     state: string;
     code: string;
     codeVerifier: string;
 };
 export declare const SignInCompleteSchema: GenMessage<SignInComplete>;
-export type PersonCredential = Message<"hobo.fleet.v1.PersonCredential"> & {
+export type PersonCredential = Message<"hobo.fleet.PersonCredential"> & {
     token: string;
     expiresAt: string;
     refreshUntil: string;
@@ -202,17 +202,17 @@ export type PersonCredential = Message<"hobo.fleet.v1.PersonCredential"> & {
     tags: string[];
 };
 export declare const PersonCredentialSchema: GenMessage<PersonCredential>;
-export type SignInCallback = Message<"hobo.fleet.v1.SignInCallback"> & {
+export type SignInCallback = Message<"hobo.fleet.SignInCallback"> & {
     state: string;
     code: string;
     error: string;
 };
 export declare const SignInCallbackSchema: GenMessage<SignInCallback>;
-export type SignInDeviceCode = Message<"hobo.fleet.v1.SignInDeviceCode"> & {
+export type SignInDeviceCode = Message<"hobo.fleet.SignInDeviceCode"> & {
     userCode: string;
 };
 export declare const SignInDeviceCodeSchema: GenMessage<SignInDeviceCode>;
-export type ApprovalView = Message<"hobo.fleet.v1.ApprovalView"> & {
+export type ApprovalView = Message<"hobo.fleet.ApprovalView"> & {
     state: string;
     principal: string;
     hostName: string;
@@ -223,22 +223,22 @@ export type ApprovalView = Message<"hobo.fleet.v1.ApprovalView"> & {
     expiresAt: string;
 };
 export declare const ApprovalViewSchema: GenMessage<ApprovalView>;
-export type ApprovalDecision = Message<"hobo.fleet.v1.ApprovalDecision"> & {
+export type ApprovalDecision = Message<"hobo.fleet.ApprovalDecision"> & {
     state: string;
     approve: boolean;
 };
 export declare const ApprovalDecisionSchema: GenMessage<ApprovalDecision>;
-export type ApprovalResult = Message<"hobo.fleet.v1.ApprovalResult"> & {
+export type ApprovalResult = Message<"hobo.fleet.ApprovalResult"> & {
     redirectUri: string;
 };
 export declare const ApprovalResultSchema: GenMessage<ApprovalResult>;
-export type SignInPoll = Message<"hobo.fleet.v1.SignInPoll"> & {
+export type SignInPoll = Message<"hobo.fleet.SignInPoll"> & {
     state: string;
 };
 export declare const SignInPollSchema: GenMessage<SignInPoll>;
-export type SignInRefresh = Message<"hobo.fleet.v1.SignInRefresh"> & {};
+export type SignInRefresh = Message<"hobo.fleet.SignInRefresh"> & {};
 export declare const SignInRefreshSchema: GenMessage<SignInRefresh>;
-export type TokenCreateRequest = Message<"hobo.fleet.v1.TokenCreateRequest"> & {
+export type TokenCreateRequest = Message<"hobo.fleet.TokenCreateRequest"> & {
     fleet: string;
     name: string;
     displayName: string;
@@ -247,13 +247,13 @@ export type TokenCreateRequest = Message<"hobo.fleet.v1.TokenCreateRequest"> & {
     ttlSeconds: number;
 };
 export declare const TokenCreateRequestSchema: GenMessage<TokenCreateRequest>;
-export type TokenCreateResponse = Message<"hobo.fleet.v1.TokenCreateResponse"> & {
+export type TokenCreateResponse = Message<"hobo.fleet.TokenCreateResponse"> & {
     token: string;
     tokenHash: string;
     expiresAt: string;
 };
 export declare const TokenCreateResponseSchema: GenMessage<TokenCreateResponse>;
-export type BootstrapTokenRecord = Message<"hobo.fleet.v1.BootstrapTokenRecord"> & {
+export type BootstrapTokenRecord = Message<"hobo.fleet.BootstrapTokenRecord"> & {
     tokenHash: string;
     fleet: string;
     name: string;
@@ -264,11 +264,11 @@ export type BootstrapTokenRecord = Message<"hobo.fleet.v1.BootstrapTokenRecord">
     consumedBy: string;
 };
 export declare const BootstrapTokenRecordSchema: GenMessage<BootstrapTokenRecord>;
-export type TokenList = Message<"hobo.fleet.v1.TokenList"> & {
+export type TokenList = Message<"hobo.fleet.TokenList"> & {
     tokens: BootstrapTokenRecord[];
 };
 export declare const TokenListSchema: GenMessage<TokenList>;
-export type EnrollmentRequest = Message<"hobo.fleet.v1.EnrollmentRequest"> & {
+export type EnrollmentRequest = Message<"hobo.fleet.EnrollmentRequest"> & {
     tenant: string;
     fleet: string;
     name: string;
@@ -297,7 +297,7 @@ export type EnrollmentRequest = Message<"hobo.fleet.v1.EnrollmentRequest"> & {
     heldKey: boolean;
 };
 export declare const EnrollmentRequestSchema: GenMessage<EnrollmentRequest>;
-export type DeclareRequest = Message<"hobo.fleet.v1.DeclareRequest"> & {
+export type DeclareRequest = Message<"hobo.fleet.DeclareRequest"> & {
     tenant: string;
     fleet: string;
     kind: MemberKind;
@@ -308,31 +308,31 @@ export type DeclareRequest = Message<"hobo.fleet.v1.DeclareRequest"> & {
     region: string;
 };
 export declare const DeclareRequestSchema: GenMessage<DeclareRequest>;
-export type OverlayJoin = Message<"hobo.fleet.v1.OverlayJoin"> & {
+export type OverlayJoin = Message<"hobo.fleet.OverlayJoin"> & {
     provider: string;
     credential: string;
     expiresAt: string;
     tags: string[];
 };
 export declare const OverlayJoinSchema: GenMessage<OverlayJoin>;
-export type EnrollmentResponse = Message<"hobo.fleet.v1.EnrollmentResponse"> & {
+export type EnrollmentResponse = Message<"hobo.fleet.EnrollmentResponse"> & {
     memberRecord?: SignedEnvelope | undefined;
     overlayJoins: OverlayJoin[];
     discovery?: Discovery | undefined;
 };
 export declare const EnrollmentResponseSchema: GenMessage<EnrollmentResponse>;
-export type LifecycleRequest = Message<"hobo.fleet.v1.LifecycleRequest"> & {
+export type LifecycleRequest = Message<"hobo.fleet.LifecycleRequest"> & {
     reason: string;
     fleets: string[];
 };
 export declare const LifecycleRequestSchema: GenMessage<LifecycleRequest>;
-export type MembershipRequest = Message<"hobo.fleet.v1.MembershipRequest"> & {
+export type MembershipRequest = Message<"hobo.fleet.MembershipRequest"> & {
     fleet: string;
     name: string;
     roles: Role[];
 };
 export declare const MembershipRequestSchema: GenMessage<MembershipRequest>;
-export type CredentialRequest = Message<"hobo.fleet.v1.CredentialRequest"> & {
+export type CredentialRequest = Message<"hobo.fleet.CredentialRequest"> & {
     generation: number;
     refreshNonce: Uint8Array;
     audiences: string[];
@@ -340,7 +340,7 @@ export type CredentialRequest = Message<"hobo.fleet.v1.CredentialRequest"> & {
     agentVersion: string;
 };
 export declare const CredentialRequestSchema: GenMessage<CredentialRequest>;
-export type SessionTicket = Message<"hobo.fleet.v1.SessionTicket"> & {
+export type SessionTicket = Message<"hobo.fleet.SessionTicket"> & {
     ticketId: string;
     memberId: string;
     tenant: string;
@@ -349,17 +349,17 @@ export type SessionTicket = Message<"hobo.fleet.v1.SessionTicket"> & {
     authorityIncarnation: number;
 };
 export declare const SessionTicketSchema: GenMessage<SessionTicket>;
-export type ConnectProof = Message<"hobo.fleet.v1.ConnectProof"> & {
+export type ConnectProof = Message<"hobo.fleet.ConnectProof"> & {
     ticketId: string;
     nonce: Uint8Array;
 };
 export declare const ConnectProofSchema: GenMessage<ConnectProof>;
-export type ConnectToken = Message<"hobo.fleet.v1.ConnectToken"> & {
+export type ConnectToken = Message<"hobo.fleet.ConnectToken"> & {
     ticket?: SignedEnvelope | undefined;
     proof?: SignedEnvelope | undefined;
 };
 export declare const ConnectTokenSchema: GenMessage<ConnectToken>;
-export type CredentialResponse = Message<"hobo.fleet.v1.CredentialResponse"> & {
+export type CredentialResponse = Message<"hobo.fleet.CredentialResponse"> & {
     svid: string;
     svidExpiresAt: string;
     sessionTicket?: SignedEnvelope | undefined;
@@ -368,35 +368,35 @@ export type CredentialResponse = Message<"hobo.fleet.v1.CredentialResponse"> & {
     trust?: WitnessedEnvelope | undefined;
 };
 export declare const CredentialResponseSchema: GenMessage<CredentialResponse>;
-export type RotationStatement = Message<"hobo.fleet.v1.RotationStatement"> & {
+export type RotationStatement = Message<"hobo.fleet.RotationStatement"> & {
     memberId: string;
     newIdentityJwk: string;
     at: string;
 };
 export declare const RotationStatementSchema: GenMessage<RotationStatement>;
-export type KeyRotationRequest = Message<"hobo.fleet.v1.KeyRotationRequest"> & {
+export type KeyRotationRequest = Message<"hobo.fleet.KeyRotationRequest"> & {
     keyBundle?: SignedEnvelope | undefined;
     rotation?: SignedEnvelope | undefined;
 };
 export declare const KeyRotationRequestSchema: GenMessage<KeyRotationRequest>;
-export type Capacity = Message<"hobo.fleet.v1.Capacity"> & {
+export type Capacity = Message<"hobo.fleet.Capacity"> & {
     freeSlots: number;
     totalSlots?: number | undefined;
     freeMemoryMb?: number | undefined;
     freeDiskMb?: number | undefined;
 };
 export declare const CapacitySchema: GenMessage<Capacity>;
-export type UsageMeasurement = Message<"hobo.fleet.v1.UsageMeasurement"> & {
+export type UsageMeasurement = Message<"hobo.fleet.UsageMeasurement"> & {
     unit: string;
     used: number;
 };
 export declare const UsageMeasurementSchema: GenMessage<UsageMeasurement>;
-export type ReliabilitySamples = Message<"hobo.fleet.v1.ReliabilitySamples"> & {
+export type ReliabilitySamples = Message<"hobo.fleet.ReliabilitySamples"> & {
     delivered: number;
     dropped: number;
 };
 export declare const ReliabilitySamplesSchema: GenMessage<ReliabilitySamples>;
-export type Observation = Message<"hobo.fleet.v1.Observation"> & {
+export type Observation = Message<"hobo.fleet.Observation"> & {
     memberId: string;
     observerId: string;
     fleets: string[];
@@ -420,7 +420,7 @@ export type Observation = Message<"hobo.fleet.v1.Observation"> & {
     refusal: Refusal;
 };
 export declare const ObservationSchema: GenMessage<Observation>;
-export type FleetMemberView = Message<"hobo.fleet.v1.FleetMemberView"> & {
+export type FleetMemberView = Message<"hobo.fleet.FleetMemberView"> & {
     memberId: string;
     name: string;
     displayName: string;
@@ -443,7 +443,7 @@ export type FleetMemberView = Message<"hobo.fleet.v1.FleetMemberView"> & {
     refusal: Refusal;
 };
 export declare const FleetMemberViewSchema: GenMessage<FleetMemberView>;
-export type FleetCapacity = Message<"hobo.fleet.v1.FleetCapacity"> & {
+export type FleetCapacity = Message<"hobo.fleet.FleetCapacity"> & {
     live: number;
     healthy: number;
     totalSlots: number;
@@ -453,7 +453,7 @@ export type FleetCapacity = Message<"hobo.fleet.v1.FleetCapacity"> & {
     maxMemoryMb?: number | undefined;
 };
 export declare const FleetCapacitySchema: GenMessage<FleetCapacity>;
-export type FleetView = Message<"hobo.fleet.v1.FleetView"> & {
+export type FleetView = Message<"hobo.fleet.FleetView"> & {
     fleet: string;
     members: FleetMemberView[];
     capacity?: FleetCapacity | undefined;
@@ -462,7 +462,7 @@ export type FleetView = Message<"hobo.fleet.v1.FleetView"> & {
     notAfter: string;
 };
 export declare const FleetViewSchema: GenMessage<FleetView>;
-export type FleetVerdict = Message<"hobo.fleet.v1.FleetVerdict"> & {
+export type FleetVerdict = Message<"hobo.fleet.FleetVerdict"> & {
     fleet: string;
     label: string;
     state: VerdictState;
@@ -472,7 +472,7 @@ export type FleetVerdict = Message<"hobo.fleet.v1.FleetVerdict"> & {
     expiresAt: string;
 };
 export declare const FleetVerdictSchema: GenMessage<FleetVerdict>;
-export type WorkNeeds = Message<"hobo.fleet.v1.WorkNeeds"> & {
+export type WorkNeeds = Message<"hobo.fleet.WorkNeeds"> & {
     memoryMb?: number | undefined;
     diskMb?: number | undefined;
     platform?: Platform | undefined;
@@ -481,7 +481,7 @@ export type WorkNeeds = Message<"hobo.fleet.v1.WorkNeeds"> & {
     minSandbox: SandboxTier;
 };
 export declare const WorkNeedsSchema: GenMessage<WorkNeeds>;
-export type WorkSubmission = Message<"hobo.fleet.v1.WorkSubmission"> & {
+export type WorkSubmission = Message<"hobo.fleet.WorkSubmission"> & {
     submissionId: string;
     tenant: string;
     fleet: string;
@@ -498,7 +498,7 @@ export type WorkSubmission = Message<"hobo.fleet.v1.WorkSubmission"> & {
     expiresAt: string;
 };
 export declare const WorkSubmissionSchema: GenMessage<WorkSubmission>;
-export type WorkOffer = Message<"hobo.fleet.v1.WorkOffer"> & {
+export type WorkOffer = Message<"hobo.fleet.WorkOffer"> & {
     workKey: string;
     workDigest: string;
     kind: string;
@@ -518,7 +518,7 @@ export type WorkOffer = Message<"hobo.fleet.v1.WorkOffer"> & {
     submission?: SignedEnvelope | undefined;
 };
 export declare const WorkOfferSchema: GenMessage<WorkOffer>;
-export type Claim = Message<"hobo.fleet.v1.Claim"> & {
+export type Claim = Message<"hobo.fleet.Claim"> & {
     workDigest: string;
     fleet: string;
     memberId: string;
@@ -529,7 +529,7 @@ export type Claim = Message<"hobo.fleet.v1.Claim"> & {
     claimedAt: string;
 };
 export declare const ClaimSchema: GenMessage<Claim>;
-export type WorkOrder = Message<"hobo.fleet.v1.WorkOrder"> & {
+export type WorkOrder = Message<"hobo.fleet.WorkOrder"> & {
     orderId: string;
     offer?: WorkOffer | undefined;
     memberId: string;
@@ -543,7 +543,7 @@ export type WorkOrder = Message<"hobo.fleet.v1.WorkOrder"> & {
     expiresAt: string;
 };
 export declare const WorkOrderSchema: GenMessage<WorkOrder>;
-export type WorkReceipt = Message<"hobo.fleet.v1.WorkReceipt"> & {
+export type WorkReceipt = Message<"hobo.fleet.WorkReceipt"> & {
     orderId: string;
     workDigest: string;
     memberId: string;
@@ -557,14 +557,14 @@ export type WorkReceipt = Message<"hobo.fleet.v1.WorkReceipt"> & {
     observedWorkKey: string;
 };
 export declare const WorkReceiptSchema: GenMessage<WorkReceipt>;
-export type WorkLogChunk = Message<"hobo.fleet.v1.WorkLogChunk"> & {
+export type WorkLogChunk = Message<"hobo.fleet.WorkLogChunk"> & {
     orderId: string;
     sequence: number;
     data: Uint8Array;
     last: boolean;
 };
 export declare const WorkLogChunkSchema: GenMessage<WorkLogChunk>;
-export type WorkSubmissionRequest = Message<"hobo.fleet.v1.WorkSubmissionRequest"> & {
+export type WorkSubmissionRequest = Message<"hobo.fleet.WorkSubmissionRequest"> & {
     fleet: string;
     image: string;
     imageDigest: string;
@@ -577,7 +577,7 @@ export type WorkSubmissionRequest = Message<"hobo.fleet.v1.WorkSubmissionRequest
     ttlSeconds: number;
 };
 export declare const WorkSubmissionRequestSchema: GenMessage<WorkSubmissionRequest>;
-export type WorkStatus = Message<"hobo.fleet.v1.WorkStatus"> & {
+export type WorkStatus = Message<"hobo.fleet.WorkStatus"> & {
     submissionId: string;
     workDigest: string;
     memberId: string;
@@ -587,18 +587,18 @@ export type WorkStatus = Message<"hobo.fleet.v1.WorkStatus"> & {
     updatedAt: string;
 };
 export declare const WorkStatusSchema: GenMessage<WorkStatus>;
-export type WorkLogs = Message<"hobo.fleet.v1.WorkLogs"> & {
+export type WorkLogs = Message<"hobo.fleet.WorkLogs"> & {
     chunks: WorkLogChunk[];
     complete: boolean;
 };
 export declare const WorkLogsSchema: GenMessage<WorkLogs>;
-export type ViolationReport = Message<"hobo.fleet.v1.ViolationReport"> & {
+export type ViolationReport = Message<"hobo.fleet.ViolationReport"> & {
     kind: string;
     offer?: SignedEnvelope | undefined;
     claims: SignedEnvelope[];
 };
 export declare const ViolationReportSchema: GenMessage<ViolationReport>;
-export type Assignment = Message<"hobo.fleet.v1.Assignment"> & {
+export type Assignment = Message<"hobo.fleet.Assignment"> & {
     epoch: bigint;
     active?: string | undefined;
     sealed: boolean;
@@ -610,19 +610,19 @@ export type Assignment = Message<"hobo.fleet.v1.Assignment"> & {
     members: string[];
 };
 export declare const AssignmentSchema: GenMessage<Assignment>;
-export type AssignmentLog = Message<"hobo.fleet.v1.AssignmentLog"> & {
+export type AssignmentLog = Message<"hobo.fleet.AssignmentLog"> & {
     format: number;
     entries: Assignment[];
 };
 export declare const AssignmentLogSchema: GenMessage<AssignmentLog>;
-export type SessionParty = Message<"hobo.fleet.v1.SessionParty"> & {
+export type SessionParty = Message<"hobo.fleet.SessionParty"> & {
     memberId: string;
     principal: string;
     transportIdentity: string;
     sealPublicKey: string;
 };
 export declare const SessionPartySchema: GenMessage<SessionParty>;
-export type SessionRequest = Message<"hobo.fleet.v1.SessionRequest"> & {
+export type SessionRequest = Message<"hobo.fleet.SessionRequest"> & {
     peer: string;
     purpose: SessionPurpose;
     orderId: string;
@@ -632,7 +632,7 @@ export type SessionRequest = Message<"hobo.fleet.v1.SessionRequest"> & {
     ttlSeconds: number;
 };
 export declare const SessionRequestSchema: GenMessage<SessionRequest>;
-export type SessionGrant = Message<"hobo.fleet.v1.SessionGrant"> & {
+export type SessionGrant = Message<"hobo.fleet.SessionGrant"> & {
     sessionId: string;
     tenant: string;
     initiator?: SessionParty | undefined;
@@ -645,7 +645,7 @@ export type SessionGrant = Message<"hobo.fleet.v1.SessionGrant"> & {
     expiresAt: string;
 };
 export declare const SessionGrantSchema: GenMessage<SessionGrant>;
-export type SessionClose = Message<"hobo.fleet.v1.SessionClose"> & {
+export type SessionClose = Message<"hobo.fleet.SessionClose"> & {
     sessionId: string;
     memberId: string;
     transport: string;
@@ -654,14 +654,14 @@ export type SessionClose = Message<"hobo.fleet.v1.SessionClose"> & {
     at: string;
 };
 export declare const SessionCloseSchema: GenMessage<SessionClose>;
-export type MemberControl = Message<"hobo.fleet.v1.MemberControl"> & {
+export type MemberControl = Message<"hobo.fleet.MemberControl"> & {
     memberId: string;
     kind: ControlKind;
     reason: string;
     at: string;
 };
 export declare const MemberControlSchema: GenMessage<MemberControl>;
-export type AuditEntry = Message<"hobo.fleet.v1.AuditEntry"> & {
+export type AuditEntry = Message<"hobo.fleet.AuditEntry"> & {
     sequence: number;
     previousHash: string;
     eventType: string;
@@ -673,30 +673,30 @@ export type AuditEntry = Message<"hobo.fleet.v1.AuditEntry"> & {
     subjectSequence: number;
 };
 export declare const AuditEntrySchema: GenMessage<AuditEntry>;
-export type AuditCheckpoint = Message<"hobo.fleet.v1.AuditCheckpoint"> & {
+export type AuditCheckpoint = Message<"hobo.fleet.AuditCheckpoint"> & {
     sequence: number;
     entryHash: string;
     at: string;
     authorityIncarnation: number;
 };
 export declare const AuditCheckpointSchema: GenMessage<AuditCheckpoint>;
-export type AuditEntries = Message<"hobo.fleet.v1.AuditEntries"> & {
+export type AuditEntries = Message<"hobo.fleet.AuditEntries"> & {
     entries: AuditEntry[];
 };
 export declare const AuditEntriesSchema: GenMessage<AuditEntries>;
-export type AuditCheckpoints = Message<"hobo.fleet.v1.AuditCheckpoints"> & {
+export type AuditCheckpoints = Message<"hobo.fleet.AuditCheckpoints"> & {
     checkpoints: WitnessedEnvelope[];
 };
 export declare const AuditCheckpointsSchema: GenMessage<AuditCheckpoints>;
-export type MemberList = Message<"hobo.fleet.v1.MemberList"> & {
+export type MemberList = Message<"hobo.fleet.MemberList"> & {
     members: SignedEnvelope[];
 };
 export declare const MemberListSchema: GenMessage<MemberList>;
-export type FleetList = Message<"hobo.fleet.v1.FleetList"> & {
+export type FleetList = Message<"hobo.fleet.FleetList"> & {
     fleets: SignedEnvelope[];
 };
 export declare const FleetListSchema: GenMessage<FleetList>;
-export type FleetError = Message<"hobo.fleet.v1.FleetError"> & {
+export type FleetError = Message<"hobo.fleet.FleetError"> & {
     code: string;
     message: string;
     detail: {

@@ -181,8 +181,7 @@ export async function runCompensation(
 				resource.state === "Provisioning" ||
 				resource.state === "Destroying" ||
 				(resource.state === "Failed" &&
-					(state.legacy ||
-						resource.hasProvisionedBaseline === true ||
+					(resource.hasProvisionedBaseline === true ||
 						resource.specHash !== undefined)),
 		);
 		return {
@@ -387,7 +386,7 @@ export async function runCompensation(
 	);
 	events = await readHistory();
 	const finished = foldDeploymentTransition(events);
-	if (finished.status !== "closed" || finished.legacy)
+	if (finished.status !== "closed")
 		throw new Error("rollback transition completion could not be confirmed");
 	return { status: "rolled-back", destroyedOrder, events };
 }
