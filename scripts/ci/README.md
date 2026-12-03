@@ -149,9 +149,6 @@ and job-minutes, runs the sweep would flag on a live pool, and the admitted
 share per health state over 10,000 run ids. A pool with no probe job in the
 recording is also replayed with one modelled on a dead pool's real probe
 job in the same probe runs, reported separately as `modeledProbes`.
-On the committed 2026-12-01 `hobo-arc` recording, equal-capacity routing sends
-none of the 9 external-pool batches to a dead pool; the earlier ladder sent 3
-to `hobo-agent37`.
 
 ```sh
 node scripts/ci/routing-replay.mts capture --from 2026-12-01T17:45:14Z \
@@ -448,3 +445,8 @@ shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
 field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.
+
+
+`scripts/test/routing-capacity.property.test.ts` holds fast-check properties for the routing ladder, written against `selfHostedLadder` and `pickEqualCapacityPool` only: a usable pool with an idle runner is never starved, a down or stuck pool never gets a job, the ladder answers "no self-hosted pool" only when none is eligible, shares are proportional to free slots whatever the pool order, and two regressions (the 4b6fabb07 cold-fleet zero-capacity outage and the hobo-arc stuck probe).
+
+Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.
