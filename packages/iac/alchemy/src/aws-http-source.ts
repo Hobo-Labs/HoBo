@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { CryptographyPort } from "@hobo/core/cryptography";
+import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
 import {
 	type EngineBinding,
@@ -10,6 +11,7 @@ import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime/atomic-durable-queue";
+import { inspectAwsBatchJobSubmitter } from "./aws-batch-job.js";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
 import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
 import { type AwsHttpGraph, captureAwsHttpGraph } from "./aws-http-graph.js";
@@ -38,9 +40,11 @@ export interface AwsHttpResolvedDependency {
 		| "secret"
 		| "queue"
 		| "notify"
+		| "job"
 		| "crypto"
 		| "data";
 	readonly physicalName: string;
+	readonly definitionArn?: string;
 	readonly allow: readonly string[];
 }
 export interface AwsHttpSource {
@@ -91,6 +95,7 @@ export function defineAwsHttpSource<Requirements>(options: {
 			| AwsSecretStore
 			| DurableQueue
 			| NotificationPort
+			| JobPort
 			| CryptographyPort
 			| EngineBinding
 		>
@@ -148,11 +153,30 @@ export function defineAwsHttpSource<Requirements>(options: {
 				/[\p{Cc}]/u.test(physicalName)
 			)
 				throw new Error("AWS resource environment is unavailable");
+			let definitionArn: string | undefined;
+			if (binding.kind === "job") {
+				if (!binding.definitionEnvironment)
+					throw new Error("AWS job definition is unavailable");
+				const definition = descriptor(
+					environment,
+					binding.definitionEnvironment,
+				);
+				definitionArn =
+					definition && own(definition, "value") ? definition.value : undefined;
+				if (
+					typeof definitionArn !== "string" ||
+					definitionArn.length === 0 ||
+					definitionArn.length > 1024 ||
+					/[\p{Cc}]/u.test(definitionArn)
+				)
+					throw new Error("AWS job definition is unavailable");
+			}
 			apply(arrayPush, result, [
 				freeze({
 					name: binding.name,
 					kind: binding.kind,
 					physicalName,
+					...(definitionArn === undefined ? {} : { definitionArn }),
 					allow: binding.allow,
 				}),
 			]);
@@ -163,7 +187,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 		const current = readNames();
 		if (current.length !== expected.length) return false;
 		for (let index = 0; index < current.length; index++)
-			if (current[index]?.physicalName !== expected[index]?.physicalName)
+			if (
+				current[index]?.physicalName !== expected[index]?.physicalName ||
+				current[index]?.definitionArn !== expected[index]?.definitionArn
+			)
 				return false;
 		return true;
 	};
@@ -173,7 +200,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 				const current = readNames();
 				if (resolved) {
 					for (let i = 0; i < current.length; i++)
-						if (current[i]?.physicalName !== resolved[i]?.physicalName)
+						if (
+							current[i]?.physicalName !== resolved[i]?.physicalName ||
+							current[i]?.definitionArn !== resolved[i]?.definitionArn
+						)
 							return unavailable();
 				} else {
 					const stores = resolveStores(current);
@@ -215,11 +245,13 @@ export function defineAwsHttpSource<Requirements>(options: {
 										? inspectAwsDynamoKvStore(field.value)
 										: binding.kind === "bucket"
 											? inspectAwsS3Store(field.value)
-											: binding.kind === "notify"
-												? inspectAwsNotificationPublisher(field.value)
-												: binding.kind === "crypto"
-													? inspectAwsKmsCryptography(field.value)
-													: inspectAwsSecretStore(field.value);
+											: binding.kind === "job"
+												? inspectAwsBatchJobSubmitter(field.value)
+												: binding.kind === "notify"
+													? inspectAwsNotificationPublisher(field.value)
+													: binding.kind === "crypto"
+														? inspectAwsKmsCryptography(field.value)
+														: inspectAwsSecretStore(field.value);
 						if (
 							!grant ||
 							(binding.kind === "kv" ||
@@ -231,16 +263,22 @@ export function defineAwsHttpSource<Requirements>(options: {
 								: binding.kind === "bucket"
 									? !("bucketName" in grant) ||
 										grant.bucketName !== binding.physicalName
-									: binding.kind === "notify"
-										? !("topicName" in grant) ||
-											`arn:${grant.partition}:sns:${grant.region}:${grant.accountId}:${grant.topicName}` !==
-												binding.physicalName
-										: binding.kind === "crypto"
-											? !("keyId" in grant) ||
-												`arn:${grant.partition}:kms:${grant.region}:${grant.accountId}:key/${grant.keyId}` !==
+									: binding.kind === "job"
+										? !("queueName" in grant) ||
+											`arn:${grant.partition}:batch:${grant.region}:${grant.accountId}:job-queue/${grant.queueName}` !==
+												binding.physicalName ||
+											`arn:${grant.partition}:batch:${grant.region}:${grant.accountId}:job-definition/${grant.definitionName}:${grant.definitionRevision}` !==
+												binding.definitionArn
+										: binding.kind === "notify"
+											? !("topicName" in grant) ||
+												`arn:${grant.partition}:sns:${grant.region}:${grant.accountId}:${grant.topicName}` !==
 													binding.physicalName
-											: !("secretArn" in grant) ||
-												grant.secretArn !== binding.physicalName)
+											: binding.kind === "crypto"
+												? !("keyId" in grant) ||
+													`arn:${grant.partition}:kms:${grant.region}:${grant.accountId}:key/${grant.keyId}` !==
+														binding.physicalName
+												: !("secretArn" in grant) ||
+													grant.secretArn !== binding.physicalName)
 						)
 							return unavailable();
 					}
@@ -262,7 +300,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 					});
 					const after = readNames();
 					for (let i = 0; i < current.length; i++)
-						if (current[i]?.physicalName !== after[i]?.physicalName)
+						if (
+							current[i]?.physicalName !== after[i]?.physicalName ||
+							current[i]?.definitionArn !== after[i]?.definitionArn
+						)
 							return unavailable();
 					application = candidate;
 					resolved = current;
