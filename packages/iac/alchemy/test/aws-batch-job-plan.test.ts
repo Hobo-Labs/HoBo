@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	ComputeEnvironment,
 	JobDefinition,
@@ -26,10 +27,12 @@ import {
 	usage,
 	workload,
 } from "../../../economics/pricing/test/fixtures.js";
+import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
+import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import {
-	awsBatchJobMappers,
-	withAwsBatchJobs,
-} from "../src/aws-batch-job-mapper.js";
+	awsBatchJobSourceRequirement,
+	awsBoundBatchJobMappers,
+} from "../src/aws-batch-job-source-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -52,19 +55,35 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 	try {
 		const definition = bindle("shop", (b) => ({
 			worker: b
-				.job()
+				.job(() => () => new Response("ok"))
 				.with(sessionReplay({ enabled: false }))
 				.allow("submit"),
 		}));
+		const selected = withAwsBatchJobs(definition, { worker: true });
+		const source = defineAwsBatchJobSource({
+			bindle: selected,
+			jobName: "worker",
+		});
+		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
 		const program = mapBindleToAlchemy(
-			withAwsBatchJobs(definition, { worker: true }),
-			awsBatchJobMappers({
-				image: "public.ecr.aws/example/worker:1",
+			selected,
+			awsBoundBatchJobMappers({
+				image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
 				executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
 				maxvCpus: 4,
+				source,
+				sourcePath,
+				sourceFence: {
+					sourceDigest: `sha256:${"a".repeat(64)}`,
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					proofRef: "host:test",
+					verify: () => true,
+				},
+				verifyImage: () => true,
 			}),
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
+
 		const providers = Layer.effect(
 			Providers,
 			Provider.collection([ComputeEnvironment, JobQueue, JobDefinition]),
@@ -116,12 +135,14 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			composite: {
 				proofRef: "host:test",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
-				sourceRequirements: [],
+				sourceRequirements: [
+					awsBatchJobSourceRequirement("shop", "worker", sourcePath),
+				],
 				verifyEnvironment: () => true,
 				verifyPlan: ({ scope, effects, sourceClaims }) =>
 					scope.length === 3 &&
 					effects.length === 0 &&
-					sourceClaims.length === 0,
+					sourceClaims.length === 1,
 			},
 			financial: {
 				assess: (inventory) => {

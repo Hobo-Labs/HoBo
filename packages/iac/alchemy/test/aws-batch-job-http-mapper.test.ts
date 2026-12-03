@@ -93,3 +93,103 @@ it("maps both Batch identities into the HTTP application environment", async () 
 		),
 	).toEqual(["worker-definition"]);
 });
+
+it("composes the HTTP source with an attested HoBo job source", async () => {
+	const { defineAwsBatchJobSource } = await import(
+		"../src/aws-batch-job-source.js"
+	);
+	const { awsBoundBatchJobMappers } = await import(
+		"../src/aws-batch-job-source-mapper.js"
+	);
+	const { alchemySourceFor } = await import("../src/source-fence.js");
+	const definition = bindle("shop", (b) => {
+		const worker = b
+			.job(() => async () => new Response("job"))
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit");
+		return {
+			worker,
+			web: b
+				.web(() => () => new Response("web"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(worker),
+		};
+	});
+	const selected = withAwsBatchJobs(definition, { worker: true });
+	const jobSource = defineAwsBatchJobSource({
+		bindle: selected,
+		jobName: "worker",
+	});
+	const webSource = defineAwsHttpSource({
+		bindle: selected,
+		applicationName: "web",
+		environment: {},
+		resolveStores: () => ({}),
+		verifyBinding: () => true,
+	});
+	const path = fileURLToPath(import.meta.url);
+	const sourceFence = {
+		sourceDigest: `sha256:${"a".repeat(64)}`,
+		environmentDigest: `sha256:${"b".repeat(64)}`,
+		proofRef: "host:test",
+		verify: () => true,
+	};
+	const jobs = awsBoundBatchJobMappers<unknown>({
+		image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+		executionRoleArn: "arn:aws:iam::000000000000:role/job-execution",
+		maxvCpus: 4,
+		source: jobSource,
+		sourcePath: path,
+		sourceFence,
+		verifyImage: () => true,
+	});
+	const mappers = awsHttpBindleMappers(
+		{
+			source: webSource,
+			main: path,
+			authType: "IamAuth",
+			maxEnvironments: 2,
+			rateLimit: 100,
+			sourceFence,
+			verifySource: () => true,
+		},
+		jobs,
+	);
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(selected, mappers, {
+			assessRequirements: () => ({ status: "supported" }),
+		}).pipe(
+			Effect.provideService(StackContext, {
+				name: "Shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+			Effect.provideService(Stage, "test"),
+			Effect.provideService(AlchemyContext, {
+				dotAlchemy: "/tmp",
+				dev: false,
+				adopt: false,
+			}),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	const jobDefinition = mapped.resources.find(
+		(resource) => resource.Type === "AWS.Batch.JobDefinition",
+	);
+	const web = mapped.primary.web as WebFunction | undefined;
+	if (!jobDefinition || !web?.Props.env)
+		throw new Error("mapped sources missing");
+	expect(alchemySourceFor(jobDefinition)?.claim.sourceKind).toBe(
+		"aws-batch-job",
+	);
+	expect(alchemySourceFor(web)?.claim.sourceKind).toBe("aws-web-function");
+	expect(
+		Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
+	).toEqual(["worker"]);
+	expect(
+		Object.keys(
+			Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0_DEFINITION),
+		),
+	).toEqual(["worker-definition"]);
+});

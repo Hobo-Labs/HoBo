@@ -163,6 +163,7 @@ export function awsBatchJobMappers<Entrypoint, Requirements>(
 						executionRoleArn,
 						platformCapabilities: ["FARGATE"],
 						retryAttempts: 1,
+						timeout: "1 hour",
 					},
 				);
 				return {

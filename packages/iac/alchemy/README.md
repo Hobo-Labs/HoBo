@@ -1491,8 +1491,7 @@ with session replay disabled. The mapper declares an Alchemy Batch compute
 environment, queue and job definition. The host supplies the container image,
 execution role and finite compute capacity; its image reads the base64-encoded
 payload from `HOBO_JOB_PAYLOAD_BASE64`. The image, default VPC, networking,
-execution role, container logs and their charges are host-managed. HoBo job
-entrypoints and a job's own dependencies are rejected.
+execution role, container logs and their charges are host-managed. The basic mapper rejects HoBo job entrypoints and a job's own dependencies.
 
 An AWS HTTP application can declare a dependency on that job and call
 `awsHttpBindings(context).job("worker").submit(...)`. Select the job with
@@ -1502,6 +1501,53 @@ ARN and must return the branded submitter for those exact identities. HoBo
 rechecks both identities and the host's grant for the request's lifetime; an
 in-flight submission becomes unknown if authorization or either identity changes.
 The submitter is unavailable after the HTTP request ends.
+
+For a job with a HoBo entrypoint, `defineAwsBatchJobSource` captures its selected
+Bindle and `awsBoundBatchJobMappers` binds that source to the Alchemy job
+definition. The image must be pinned by SHA-256 and supplied by the host; the
+host's source fence and `verifyImage` must attest that the image runs that exact
+source and its dependency closure. The source accepts `HOBO_JOB_ATTEMPT_ID` and
+canonical `HOBO_JOB_PAYLOAD_BASE64`, invokes the handler once with a POST request
+whose body is the original bytes and whose `hobo-job-attempt` header is the
+attempt identity, and fails the job for an invalid request or non-success
+response. The image's entry module must call `await source.run(process.env)` and
+allow an error to terminate the job. The handler and Batch definition have a
+one-hour bound. This mapping supports one attested job source and no job-owned
+dependencies; the host builds, publishes and prices the image and all related
+resources. It does not automatically create an ECR repository or IAM roles.
+A bounded model checks source and image verification before deployment, valid
+input and one execution; it abstracts the host attestation and runtime.
+
+In the image's entry module:
+
+```ts
+import { defineAwsBatchJobSource } from "@hobo/iac-alchemy/aws/batch-job-source";
+
+export const source = defineAwsBatchJobSource({ bindle: selectedBindle, jobName: "worker" });
+if (process.env.AWS_BATCH_JOB_ID) await source.run(process.env);
+```
+
+In the deployment program, import that source and construct its mapper:
+
+```ts
+import { awsBoundBatchJobMappers } from "@hobo/iac-alchemy/aws/batch-job-source-mapper";
+import { source } from "./job-source.js";
+
+const mappers = awsBoundBatchJobMappers({
+  image: host.immutableImageDigest,
+  executionRoleArn: host.executionRoleArn,
+  maxvCpus: 4,
+  source,
+  sourcePath: host.canonicalSourcePath,
+  sourceFence: host.sourceFence,
+  verifyImage: (claim) => host.verifyImage(claim),
+});
+```
+
+The host supplies its own attestation and must include the job source requirement
+returned by `awsBatchJobSourceRequirement` in the composite plan guard. Pass
+`mappers` to the normal Alchemy mapping and financial planning flow.
+
 
 `createAwsBatchJobSubmitter` scopes submission to a queue and a revision-qualified
 job definition. An accepted result is an AWS job ID, not proof of job completion.
@@ -1516,7 +1562,8 @@ all three resources; an incomplete model is unavailable, while a complete
 quote selects the bounded-budget path and still requires budget evaluation.
 The submission and mapping tests exercise these boundaries. A Moto test creates
 simulated Batch resources from the mapped declarations and checks the submitted
-payload and queue, both directly and through a HoBo HTTP application. It does
-not run the Alchemy resource reconciler or execute the container. The bounded
+payload and queue, both directly and through a HoBo HTTP application. It then
+passes the simulated job environment to the mapped HoBo job source. It does not
+run the Alchemy resource reconciler or execute the container. The bounded
 HTTP job-binding model checks identity and request-lifetime outcomes; it does
 not prove the runtime.
