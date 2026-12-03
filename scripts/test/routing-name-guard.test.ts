@@ -38,7 +38,8 @@ export const ROUTING_NAME_PREFIXES: readonly string[] = Object.freeze([
 const SCOPES = [
 	"scripts",
 	".github",
-	"packages/providers/ci/gh-actions/templates",
+	"packages/providers/ci",
+	"apps/ci",
 	...readdirSync(join(ROOT, "packages"))
 		.filter(
 			(name) =>

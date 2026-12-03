@@ -13,7 +13,10 @@ import { isJsonString } from "../src/json.js";
 import { createReleaseJournal } from "../src/release-journal.js";
 import { syntheticRelayBinding } from "./support/owner-store-stand-in.js";
 
-const RELAY = resolve(import.meta.dirname, "../../../packages/providers/ci/vercel");
+const RELAY = resolve(
+	import.meta.dirname,
+	"../../../packages/providers/ci/vercel",
+);
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PROJECT = "prj_relayTest";
 const homes: string[] = [];

@@ -35,7 +35,8 @@ export type ExistingIntent = {
 	readonly value: ResourceIntent;
 };
 
-const CLOUD_PLACEMENT_TEST = "packages/core/control-plane/test/placement.test.ts";
+const CLOUD_PLACEMENT_TEST =
+	"packages/core/control-plane/test/placement.test.ts";
 const CLOUD_REGISTRY_TEST = "packages/core/control-plane/test/registry.test.ts";
 const CLOUD_BOUNDARY_CONTRACT =
 	"packages/core/control-plane/contracts/consumer/control-plane-boundaries.test.ts";

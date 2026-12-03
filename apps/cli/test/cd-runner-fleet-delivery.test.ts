@@ -462,7 +462,10 @@ describe.skipIf(!existsSync(BIN))(
 			const camps = join(home, "camps-only.json");
 			const hosts = parseRunnerHosts(
 				await readFile(
-					join(REPO, "packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json"),
+					join(
+						REPO,
+						"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+					),
 					"utf8",
 				),
 			);
@@ -598,7 +601,10 @@ async function openFleet(
 	const home = await freshDir();
 	const declared = parseRunnerHosts(
 		await readFile(
-			join(REPO, "packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json"),
+			join(
+				REPO,
+				"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+			),
 			"utf8",
 		),
 	);
@@ -1435,7 +1441,10 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 		const now = () => host.nowMs;
 		const hosts = parseRunnerHosts(
 			await readFile(
-				join(REPO, "packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json"),
+				join(
+					REPO,
+					"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+				),
 				"utf8",
 			),
 		);
