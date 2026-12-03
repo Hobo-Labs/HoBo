@@ -4,7 +4,7 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
-The core-boundary test checks production source and package manifests in core
+The core-boundary test checks production source, contracts, schemas and package manifests in core
 and financial policy packages for Alchemy references, and checks their
 transitive production dependencies within this workspace, including package
 and local path aliases. Unresolved local paths fail the check; external

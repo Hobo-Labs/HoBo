@@ -38,10 +38,12 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 	assert.ok(neutral.includes(join(packages, "runtime", "core")));
 	assert.ok(neutral.includes(join(packages, "data", "core")));
 	const references = neutral.flatMap((directory) => {
-		const source = join(directory, "src");
 		const inspected = [
 			join(directory, "package.json"),
-			...(existsSync(source) ? files(source) : []),
+			...["src", "data-models", "contracts"].flatMap((part) => {
+				const path = join(directory, part);
+				return existsSync(path) ? files(path) : [];
+			}),
 		];
 		return inspected
 			.filter((path) => /alchemy/iu.test(readFileSync(path, "utf8")))
