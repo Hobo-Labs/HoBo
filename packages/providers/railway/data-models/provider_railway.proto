@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.railway.v1;
+package hobo.provider.railway;
 
 // Design-time wire view of everything @hobo/provider-railway hands across its
 // one boundary: the yard placement / Examples deploy plane that asks this

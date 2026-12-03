@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.events.v1;
+package hobo.events;
 
 // Golden-replay corpus + upcaster-totality gate shapes (ADR-0032, data-plane
 // Plan 9-11), promoted from event-body-upcaster-gate. Language-neutral schema

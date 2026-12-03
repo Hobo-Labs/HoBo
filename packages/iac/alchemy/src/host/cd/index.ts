@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import type { SqliteDriver } from "@hobo/storage-sqlite";
+import * as Layer from "effect/Layer";
+import { CdRelease, CdReleaseHandlers } from "../../domain/cd/index.js";
 import {
 	createSqliteDomainPlatform,
 	type SqliteDomainPlatformOptions,
 } from "../sqlite/domain-platform.js";
-import * as Layer from "effect/Layer";
-import { CdRelease, CdReleaseHandlers } from "../../domain/cd/index.js";
 import {
 	type CdCampRealizerService,
 	type CdDeliveryFlowService,

@@ -7,7 +7,7 @@ import {
 	type CollectionContext,
 	type CollectionTarget,
 	collectBindleManifest,
-	type ManifestV1,
+	type HoboManifest,
 	readCadence,
 } from "@hobo/bindles";
 import { isJsonObject, isJsonString, type JsonValue } from "../json.js";
@@ -218,7 +218,7 @@ export async function loadProjectCollectionTarget(
 
 export async function compileProjectManifest(
 	projectDir: string,
-): Promise<ManifestV1 | null> {
+): Promise<HoboManifest | null> {
 	const target = await loadProjectCollectionTarget(projectDir);
 	if (target === null) {
 		return null;

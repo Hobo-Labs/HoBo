@@ -766,7 +766,7 @@ const refusals: readonly Refusal[] = [
 		async run() {
 			const { h, admin } = await setup({
 				residency: {
-					$typeName: "hobo.fleet.v1.ResidencyRule",
+					$typeName: "hobo.fleet.ResidencyRule",
 					classifications: [],
 					allowedJurisdictions: ["eu"],
 					deniedJurisdictions: [],

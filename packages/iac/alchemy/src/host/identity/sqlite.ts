@@ -1,10 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
 import type { SqliteDriver } from "@hobo/storage-sqlite";
-import {
-	createSqliteDomainPlatform,
-	type SqliteDomainPlatformOptions,
-} from "../sqlite/domain-platform.js";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
@@ -22,6 +18,10 @@ import {
 	type OwnerVaultPort,
 	UnauthorizedAuthRequest,
 } from "../../domain/identity/index.js";
+import {
+	createSqliteDomainPlatform,
+	type SqliteDomainPlatformOptions,
+} from "../sqlite/domain-platform.js";
 
 export type OwnerVaultPortService = Layer.Success<
 	ReturnType<typeof OwnerVaultPort.toLayer>
