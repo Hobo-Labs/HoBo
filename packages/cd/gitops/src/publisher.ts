@@ -280,10 +280,6 @@ export interface PublisherRegistry {
 	names(): readonly string[];
 }
 
-/**
- * Publishers by target name. A broker policy's legacy `argo` engine maps to
- * the `argo-cd` target, so it resolves here to the Argo CD publisher.
- */
 export function createPublisherRegistry(
 	publishers: readonly Readonly<{
 		config: PublisherConfig;

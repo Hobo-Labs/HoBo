@@ -53,7 +53,7 @@ CLI argv crosses one parser boundary and becomes the frozen derived type
 a derived type built by `createCodegenReport` (`CodegenReport`, with
 `DriftEntry` and `CueViolation` members and `parseCodegenStatus` for the status
 enum) — parse, don't validate. The report's wire form lives in
-`data-models/hobo/schematools/v1/codegen_report.proto` with CUE constraints in
+`data-models/hobo/schematools/codegen_report.proto` with CUE constraints in
 `data-models/codegen_report.cue`.
 
 ## Position in the event architecture

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import type { JsonValue } from "../json.js";
 import { compileProjectManifest } from "./loader.js";
 
@@ -9,7 +9,7 @@ export const BINDLE_MANIFEST_FILE = "hobo.bindle.json";
 
 export async function loadProjectManifest(
 	projectDir: string,
-): Promise<ManifestV1 | null> {
+): Promise<HoboManifest | null> {
 	const fromArtifact = await loadManifestArtifact(projectDir);
 	if (fromArtifact !== null) {
 		return fromArtifact;
@@ -19,7 +19,7 @@ export async function loadProjectManifest(
 
 async function loadManifestArtifact(
 	projectDir: string,
-): Promise<ManifestV1 | null> {
+): Promise<HoboManifest | null> {
 	let raw: string;
 	try {
 		raw = await readFile(path.join(projectDir, BINDLE_MANIFEST_FILE), "utf8");

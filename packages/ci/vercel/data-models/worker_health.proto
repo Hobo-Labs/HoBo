@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.vercel.v1;
+package hobo.ci.vercel;
 
 // `hobo-ci:<env>:worker-health:<deployment>:<component>` in the relay's cache
 // (ADR-0179 phase 5), in place of a `hobo_ci_worker_health` row: the last

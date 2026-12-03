@@ -3,7 +3,7 @@
 // original. Divergence fails packages/schema-tools/test/envelope-single-source.test.ts.
 syntax = "proto3";
 
-package hobo.runtime_local.v1;
+package hobo.runtime_local;
 
 enum PrincipalKind {
   PRINCIPAL_KIND_UNSPECIFIED = 0;

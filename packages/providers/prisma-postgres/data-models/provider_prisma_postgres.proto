@@ -2,7 +2,7 @@ syntax = "proto3";
 
 import "google/protobuf/struct.proto";
 
-package hobo.provider.prisma_postgres.v1;
+package hobo.provider.prisma_postgres;
 
 // A local TTL cannot close provider-side financial exposure.
 message PrismaDestroyOutcome {

@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.componentize.v1;
+package hobo.componentize;
 
 message ComponentizeScaffoldRecord {
   string package_name = 1;

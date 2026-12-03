@@ -26,6 +26,11 @@
 	},
 	{
 		"rule": 9,
+		"path": "packages/iac/alchemy/src/domain/backend-routing/**",
+		"reason": "The backend-routing Domain model keeps the cost-based choosing types (D5)."
+	},
+	{
+		"rule": 9,
 		"path": "packages/data/postgres/src/fleet/**",
 		"reason": "The Postgres one-active fleet's mechanics (FleetLayout, FleetLayoutInput, FleetReconcileOptions and the rest) name a fleet in the sense of the terms section."
 	},
