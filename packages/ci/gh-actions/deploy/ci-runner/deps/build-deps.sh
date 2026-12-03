@@ -266,14 +266,32 @@ deps_build_supports_registry_cache() {
   help="$(docker build --help 2>/dev/null || true)"
   grep -q -- '--cache-to' <<<"$help"
 }
+deps_buildx_supports_registry_cache() {
+  docker buildx version >/dev/null 2>&1 || return 1
+  local help
+  help="$(docker buildx build --help 2>&1 || true)"
+  grep -q -- '--cache-to' <<<"$help"
+}
+enable_deps_registry_cache() {
+  cache_args=(--cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:buildcache")
+  if [[ "${HOBO_CI_DEPS_EXPORT_BUILDCACHE:-0}" == "1" ]]; then
+    cache_args+=(--cache-to "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:buildcache,mode=min")
+    cache_exported_file="${HOBO_CI_DEPS_BUILDCACHE_EXPORTED_FILE:-}"
+  fi
+}
+use_buildx_docker_output=0
 if deps_uses_containerd_image_store && deps_build_supports_registry_cache; then
   if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
-    cache_args=(--cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:buildcache")
-    if [[ "${HOBO_CI_DEPS_EXPORT_BUILDCACHE:-0}" == "1" ]]; then
-      cache_args+=(--cache-to "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:buildcache,mode=min")
-      cache_exported_file="${HOBO_CI_DEPS_BUILDCACHE_EXPORTED_FILE:-}"
-    fi
+    enable_deps_registry_cache
   fi
+elif deps_uses_containerd_image_store && deps_buildx_supports_registry_cache && [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
+  echo "deps registry cache: docker build lacks --cache-to; using docker buildx build"
+  build_command=(docker buildx build)
+  use_buildx_docker_output=1
+  if buildx_help="$(docker buildx build --help 2>&1)" && grep -q -- '--rewrite-timestamp' <<<"$buildx_help"; then
+    rewrite_args=(--rewrite-timestamp=true)
+  fi
+  enable_deps_registry_cache
 elif ! deps_build_supports_registry_cache; then
   echo "deps registry cache import skipped: docker build lacks --cache-to"
 else
@@ -283,6 +301,8 @@ fi
 output_args=(-t "$candidate")
 if [ "$validate_only" = 1 ]; then
   output_args=(--output type=cacheonly)
+elif [ "$use_buildx_docker_output" = 1 ]; then
+  output_args+=(--output type=docker)
 fi
 echo "Building $candidate (fetch network restricted to lockfile-verified downloads; install offline)"
 node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate" || true
@@ -311,8 +331,9 @@ fi
 
 echo "Verifying the job's offline install is already up to date"
 cp -a "$context/." "$verification/"
-mkdir -p "$verification/scripts/ci"
+mkdir -p "$verification/scripts/ci" "$verification/scripts/lib"
 cp scripts/ci/deps-layer.mts "$verification/scripts/ci/deps-layer.mts"
+cp scripts/lib/workspace-packages.mts "$verification/scripts/lib/workspace-packages.mts"
 tar -C "$verification" -cf - . \
   | docker run --rm -i --network=none \
     "${docker_memory_args[@]}" \

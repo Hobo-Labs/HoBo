@@ -755,7 +755,15 @@ a Boat runner. Off the fleet it runs
 build cache, but the image is not exported and the build cache is not pruned
 (a GitHub-hosted runner is killed exporting or pruning it, and nothing there
 could use it), so the offline-install and
-job-mount contracts run on the fleet only. `build-deps.sh` is part of the
+job-mount contracts run on the fleet only. The publisher's offline contract
+tars `deps-layer.mts` and `scripts/lib/workspace-packages.mts` into the
+verification tree, because `deps-layer.mts` imports that module and a missing
+file fails the contract after a successful image build, before `docker push`.
+When `docker build` lacks `--cache-to` but the default buildx builder can
+import registry cache, `build-deps.sh` uses `docker buildx build` with
+`--output type=docker` so a trunk runner can reuse `hobo-ci-deps:buildcache`
+inside the publisher's 40-minute job cap instead of a cold fetch.
+`build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
 `DEPS_LAYOUT.version`. No gate waits for it.

@@ -286,9 +286,17 @@ describe("CI deps image build contract", () => {
 	it("imports the registry cache and exports it on publisher builds only with containerd", () => {
 		includes(build, "deps_uses_containerd_image_store()");
 		includes(build, "deps_build_supports_registry_cache()");
+		includes(build, "deps_buildx_supports_registry_cache()");
 		includes(build, "docker info --format '{{json .DriverStatus}}'");
 		includes(build, "*io.containerd.snapshotter*");
 		includes(build, "grep -q -- '--cache-to'");
+		includes(build, "docker buildx version");
+		includes(
+			build,
+			"deps registry cache: docker build lacks --cache-to; using docker buildx build",
+		);
+		includes(build, "build_command=(docker buildx build)");
+		includes(build, "output_args+=(--output type=docker)");
 		const detection = build.indexOf(
 			"if deps_uses_containerd_image_store && deps_build_supports_registry_cache; then",
 		);
@@ -331,10 +339,17 @@ describe("CI deps image build contract", () => {
 		includes(build, 'verification="$(mktemp -d)"');
 		includes(build, 'rm -rf "$context" "$verification" "$contract_log"');
 		includes(build, 'cp -a "$context/." "$verification/"');
-		includes(build, 'mkdir -p "$verification/scripts/ci"');
+		includes(
+			build,
+			'mkdir -p "$verification/scripts/ci" "$verification/scripts/lib"',
+		);
 		includes(
 			build,
 			'cp scripts/ci/deps-layer.mts "$verification/scripts/ci/deps-layer.mts"',
+		);
+		includes(
+			build,
+			'cp scripts/lib/workspace-packages.mts "$verification/scripts/lib/workspace-packages.mts"',
 		);
 		includes(build, 'tar -C "$verification" -cf - .');
 		assert.ok(!build.includes('tar -C "$context" -cf - .'));
