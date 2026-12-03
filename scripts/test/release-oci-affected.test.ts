@@ -64,7 +64,7 @@ importers:
         specifier: ^6
         version: 6.0.0(react@19.0.0)
 
-  site:
+  apps/site:
     dependencies:
       astro:
         specifier: ^5
