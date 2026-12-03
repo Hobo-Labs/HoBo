@@ -16,7 +16,8 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 - `scripts/ci/pool-routing.mts` (`poolStanding`, `eligiblePools`, `ticketFor`, `ticketOwner`, `choosePool`, `drawFor`, `normalizeRouteRequest`, `usableSlots`): the pure selection engine, deterministic given the draw.
 - `scripts/ci/route-runner.mts` (`selfHostedLadder`, `observeSelfHostedPools`, `decideAmongPools`, `divertSaturatedPrBatch`, `pickEqualCapacityPool`, the merge-group probe): the adapter that turns queue and runner-page reads into pool observations.
 - `scripts/ci/runner-routing.mts` (`poolHealth`, `takingJobs`, `runningJobs`, `trafficSample`): the observations the adapter feeds the engine.
-- `scripts/test/pool-routing.property.test.ts`, `scripts/test/routing-regressions.property.test.ts`, `scripts/test/equal-capacity-routing.test.ts`
+- `scripts/ci/pool-routing.mts` (`jobEligible`, `eligibleJobs`, `pickJob`, `JOB_MATCHERS`, `starvedWithCapacity`) and `scripts/ci/pick-job.mts`: the job matcher every pool controller calls. It replaces the hand-written jq filters of the box local-runner, `boat-overflow.sh` and the Agent37 controller. The controllers are box-side scripts outside this repository; see Controllers below.
+- `scripts/test/job-matcher.property.test.ts`, `scripts/test/pool-routing.property.test.ts`, `scripts/test/routing-regressions.property.test.ts`, `scripts/test/equal-capacity-routing.test.ts`
 - `scripts/test/fixtures/pool-routing-counterexamples.json`: every TLC counterexample of the mutated models.
 
 ## Run
@@ -27,7 +28,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/verify-state-machine.sh .agents/skills/verify-ci-pool-routing
 ```
 
-It runs the Z3 proof and its mutations (`tests/proof.mts`), the generated properties (`tests/properties.mts`), eleven mutated models whose counterexamples are replayed against the engine (`tests/mutations.mts`), the regression harness (`tests/regressions.mts`), and TLC 1.7.4 on `models/PoolRouting.tla`. Set `TLA2TOOLS`, `BUDGET_Z3_PYTHONPATH` (z3-solver 4.15.4) and Java 11+ as for the other verify skills. `pnpm run verify:state-machines` includes it automatically. Temporal liveness takes about five minutes of CPU, so it is not in PR CI (`verify-state-machine.sh` runs everything under `models/`). Run it on demand with `TLA2TOOLS` set: `node --experimental-strip-types .agents/skills/verify-ci-pool-routing/liveness/run.mts`. There is no scheduled workflow: CI refuses a workflow outside its approved set, so a nightly run needs a job added to `hobo-ci.yml` and its gate plan, which this change does not do. To refresh the counterexample fixture after a model change, run `POOL_ROUTING_WRITE_COUNTEREXAMPLES=1 node --import tsx .agents/skills/verify-ci-pool-routing/tests/mutations.mts`.
+It runs the Z3 proof and its mutations (`tests/proof.mts`), the generated properties (`tests/properties.mts`), twelve mutated models whose counterexamples are replayed against the engine (`tests/mutations.mts`), the regression harness (`tests/regressions.mts`), and TLC 1.7.4 on `models/PoolRouting.tla`. Set `TLA2TOOLS`, `BUDGET_Z3_PYTHONPATH` (z3-solver 4.15.4) and Java 11+ as for the other verify skills. `pnpm run verify:state-machines` includes it automatically. Temporal liveness takes about five minutes of CPU, so it is not in PR CI (`verify-state-machine.sh` runs everything under `models/`). Run it on demand with `TLA2TOOLS` set: `node --experimental-strip-types .agents/skills/verify-ci-pool-routing/liveness/run.mts`. There is no scheduled workflow: CI refuses a workflow outside its approved set, so a nightly run needs a job added to `hobo-ci.yml` and its gate plan, which this change does not do. To refresh the counterexample fixture after a model change, run `POOL_ROUTING_WRITE_COUNTEREXAMPLES=1 node --import tsx .agents/skills/verify-ci-pool-routing/tests/mutations.mts`.
 
 ## What is proven, bounded-checked, and only tested
 
@@ -56,6 +57,7 @@ TLC stops at the first violated invariant, so `tests/mutations.mts` accepts a sh
 | drop-box | TLA | NonzeroChance / SelfHostedWhenCapacity |
 | no-decrement | TLA, Z3 | WithinCapacity |
 | batch-ladder (a saturated PR batch walks a priority ladder) | TLA | BatchIsAuto |
+| matcher-always-empty (a pool's job matcher matches nothing, the local-runner jq quoting bug) | TLA | WorkConservation |
 | drop-box, unproven-zero | TLA liveness (on demand) | EligibleServed |
 | merge-best | Z3 | label merge |
 
@@ -84,14 +86,50 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R15 | #3466 | every merge group went to `ubuntu-24.04` while a quiet fleet sat idle (4b6fabb07) |
 | R16 | #3466 | hobo-trunk, hobo, the box and Agent37 got zero share of a quiet fleet (4b6fabb07) |
 | R17 | HOB-23 | a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by free slots |
+| R19 | HOB-23 | the box local-runner's jq `test()` had unescaped quotes, bash split the command, and every scan matched nothing from 5:34 to 14:46 CST on 2026-12-03 while the pool had free capacity and 148 single-label ubuntu-24.04 jobs waited up to 31 minutes |
+| R20 | HOB-23 | a pool idle with capacity beside eligible queued work raised no alert |
 | R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
+
+## Work conservation and the job matcher
+
+Where a pool's job matcher lived outside the engine, it could silently match nothing. The matcher is now part of the model and the engine.
+
+- Model: `PoolRouting.tla` has an eligible queued job (`qd`), a per-pool controller cycle `Cycle(p)` that launches for the job the pool's matcher (`Matches`) returns, and an idle-cycle counter. `WorkConservation` says a healthy pool with a free slot beside a job it is eligible for never idles more than `StarveTicks = 2` cycles. The mutation `matcher-always-empty` reproduces the local-runner bug and TLC produces a counterexample.
+- Engine: `jobEligible` (label sets, single-label rule, name exclusions, minimum age) and `pickJob` (merge groups first, then oldest) are pure. `starvedWithCapacity` is true when a pool has free slots, eligible jobs exist and it has made no launch for two ticks.
+- CLI: `node --experimental-strip-types scripts/ci/pick-job.mts pick|count --matcher local|boat|agent37-trunk|agent37-hobo [--min-age S]` reads queued jobs as JSON lines from stdin; `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3.
+
+### Controllers
+
+The three controllers are box-side scripts: `/workspace/hob21/local-runner.sh`, `/workspace/shared/hobo/bin/boat-overflow.sh` and `/workspace/shared/hobo/bin/agent37-runner-controller.sh`. They call a copy of the engine at `/workspace/shared/hobo/lib/pool-routing/` (override with `POOL_ROUTING_DIR`); refresh it from `scripts/ci/` after any engine change.
+
+| Controller | What calls the engine | Starvation signal |
+| --- | --- | --- |
+| local-runner | picks the job and counts eligible jobs through the CLI; jq only projects fields | no launch for 2 ticks with a free slot and eligible jobs: logs `STARVED_WITH_CAPACITY`, exits 3; matcher errors twice: exits 4 |
+| agent37 controller | stale demand per class comes from the CLI (`agent37-trunk`, `agent37-hobo`) | an idle armed runner, stale eligible demand and no box wake or create for 2 loops: exits 3 |
+| boat-overflow | not rewritten: its trunk, general and unservable tallies stay in jq. The engine audits it instead: it counts eligible jobs from the same job reads, and when the engine finds eligible jobs while the tally counted none, with room under `MAX_BOAT`, for 2 ticks, the tick exits 3 | as left |
+
+Boat's demand tally is therefore tested for agreement with the engine, not replaced by it.
+
+### Proven, bounded-checked, tested (job matching)
+
+| Claim | Level | Bound or method |
+| --- | --- | --- |
+| a healthy pool with a free slot never idles more than 2 cycles beside an eligible job | TLC, bounded | `WorkConservation` in `PoolRouting.tla`, four pools, one slot, one queued job at a time, 101,250 states |
+| the matcher-always-empty bug is caught | TLC counterexample, replayed on the engine | mutation `matcher-always-empty`; the engine launches in the counterexample state |
+| `pickJob` returns a job exactly when the specification's eligibility predicate holds for some queued job, and picks merge groups first, then the oldest | tested | fast-check, seed 2303, 400 runs, random queues of up to 30 jobs against an independently written predicate |
+| the TypeScript cycle matches the model's `Cycle`, `Enqueue`, `Observe`, `Change` and `Finish` | tested | fast-check action sequences of up to 60 steps; this is conformance of a transcription, not a refinement proof |
+| a job name with quotes, pipes or regex characters cannot make the matcher match nothing | tested | R19, including a bash and CLI run over 148 jobs |
+| the starvation signal fires at capacity, eligible work and two idle ticks | tested | R20 and a property over all three inputs |
+| the shell controllers call the CLI correctly and exit on starvation | not tested automatically | the scripts live outside the repository; `bash -n` only, plus one dry run of boat-overflow that gathered jobs and was cut off by a timeout |
+| the Z3 proof covers the matcher | no | the proof covers selection arithmetic only; the matcher is string and label logic |
 
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
 - The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
-- TLC bounds: four pools, one slot each.
+- TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.
+- The shell controllers are not covered by repository CI.
 - The draw's uniformity is a statistical test, not a proof.
 
 ## Keep in sync

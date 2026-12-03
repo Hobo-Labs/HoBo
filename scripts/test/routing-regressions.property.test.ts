@@ -2,10 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import fc from "fast-check";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	choosePool,
+	JOB_MATCHERS,
 	normalizeRouteRequest,
 	type PoolHealthState,
+	pickJob,
+	type QueuedJob,
+	starvedWithCapacity,
 } from "../ci/pool-routing.mts";
 import {
 	AGENT37_OVERFLOW_RUNNER_LABEL,
@@ -702,5 +710,97 @@ describe("routing regressions, one property per fixed bug", () => {
 			}),
 			{ seed: SEED + 17, numRuns: 40 },
 		);
+	});
+
+	it("R19 HOB-23: a job name with quotes, pipes and regex characters never makes the matcher match nothing (the unescaped jq test() in local-runner.sh)", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-r19-"));
+		try {
+			fc.assert(
+				fc.property(
+					fc
+						.string({ minLength: 1, maxLength: 24 })
+						.filter(
+							(name) =>
+								!JOB_MATCHERS.local.excludeNames.some((fragment) =>
+									name.toLowerCase().includes(fragment.toLowerCase()),
+								),
+						),
+					fc.integer({ min: 45, max: 31 * 60 }),
+					(name, age) => {
+						const job: QueuedJob = {
+							id: 1,
+							name,
+							labels: ["ubuntu-24.04"],
+							createdAtMs: NOW - age * 1000,
+						};
+						assert.equal(pickJob([job], JOB_MATCHERS.local, NOW)?.id, 1);
+					},
+				),
+				{ seed: SEED + 19, numRuns: 200 },
+			);
+			const jobs = Array.from({ length: 148 }, (_, index) =>
+				JSON.stringify({
+					id: index + 1,
+					name: `job "${index}" | emulator? (a|b)`.replace("emulator", "unit"),
+					labels: ["ubuntu-24.04"],
+					created_at: new Date(NOW - 31 * 60 * 1000).toISOString(),
+					event: "pull_request",
+				}),
+			);
+			const file = join(dir, "jobs.ndjson");
+			writeFileSync(file, `${jobs.join("\n")}\n`);
+			const out = execFileSync(
+				"bash",
+				[
+					"-c",
+					`node --import tsx scripts/ci/pick-job.mts pick --matcher local --now-ms ${NOW} < "$1"`,
+					"bash",
+					file,
+				],
+				{ encoding: "utf8" },
+			);
+			assert.notEqual(out.trim(), "", "148 queued jobs and the pick was empty");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("R20 HOB-23: a pool with capacity and eligible queued work for two ticks raises STARVED_WITH_CAPACITY instead of idling silently", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 6 }),
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 2, max: 50 }),
+				(freeSlots, eligibleJobs, ticksWithoutLaunch) => {
+					assert.equal(
+						starvedWithCapacity({
+							freeSlots,
+							eligibleJobs,
+							ticksWithoutLaunch,
+						}),
+						true,
+					);
+				},
+			),
+			{ seed: SEED + 20, numRuns: 100 },
+		);
+		const cli = spawnSync(
+			"node",
+			[
+				"--import",
+				"tsx",
+				"scripts/ci/pick-job.mts",
+				"starved",
+				"--free",
+				"2",
+				"--eligible",
+				"148",
+				"--ticks",
+				"2",
+			],
+			{ encoding: "utf8" },
+		);
+		assert.equal(cli.status, 3);
+		assert.match(cli.stderr, /STARVED_WITH_CAPACITY/u);
 	});
 });

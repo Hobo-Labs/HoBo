@@ -40,12 +40,16 @@ Observations == {"healthy", "unproven-idle", "sampled-in", "sampled-out", "down"
 Modes == {"auto", "boat", "batch"}
 Mutations == {"none", "admit-down", "admit-sampled-out", "unproven-zero",
               "probational-equal", "priority", "boat-pin", "double-count",
-              "off-by-one", "drop-box", "no-decrement", "batch-ladder"}
+              "off-by-one", "drop-box", "no-decrement", "batch-ladder", "matcher-always-empty"}
 
 ASSUME Size \in {3, 4} /\ Cardinality(Pools) = Size /\ Cap \in Nat \ {0} /\ Mutation \in Mutations
 
-VARIABLES obs, free, running
-vars == <<obs, free, running>>
+VARIABLES obs, free, running, qd, idle
+vars == <<obs, free, running, qd, idle>>
+
+\* A pool controller that finds nothing to launch for this many cycles while a
+\* healthy pool has a free slot and an eligible job waits has starved.
+StarveTicks == 2
 
 (* The specification's standing of a pool. *)
 SpecStanding(p) ==
@@ -120,15 +124,19 @@ TypeOK ==
     /\ obs \in [Pools -> Observations]
     /\ free \in [Pools -> Int]
     /\ running \in [Pools -> Int]
+    /\ qd \in 0..1
+    /\ idle \in [Pools -> 0..(StarveTicks + 1)]
 
 Init ==
     /\ obs \in [Pools -> Observations]
     /\ free = [p \in Pools |-> 0]
     /\ running = [p \in Pools |-> 0]
+    /\ qd = 0
+    /\ idle = [p \in Pools |-> 0]
 
 Observe(p, o) ==
     /\ obs' = [obs EXCEPT ![p] = o]
-    /\ UNCHANGED <<free, running>>
+    /\ UNCHANGED <<free, running, qd, idle>>
 
 (* A job arrives and is placed in one atomic Pick: there is no waiting   *)
 (* state. Placement is checked as the invariant Placeable: in every state *)
@@ -139,13 +147,13 @@ Observe(p, o) ==
 Change(p, n) ==
     /\ n \in 0..(Cap - running[p])
     /\ free' = [free EXCEPT ![p] = n]
-    /\ UNCHANGED <<obs, running>>
+    /\ UNCHANGED <<obs, running, qd, idle>>
 
 Finish(p) ==
     /\ running[p] > 0
     /\ running' = [running EXCEPT ![p] = @ - 1]
     /\ free' = [free EXCEPT ![p] = @ + 1]
-    /\ UNCHANGED obs
+    /\ UNCHANGED <<obs, qd, idle>>
 
 Pick(m, t) ==
     LET w == Weight
@@ -157,13 +165,43 @@ Pick(m, t) ==
                /\ free' = IF Mutation = "no-decrement" THEN free
                           ELSE [free EXCEPT ![out] = @ - 1]
           ELSE UNCHANGED <<running, free>>
-    /\ UNCHANGED obs
+    /\ UNCHANGED <<obs, qd, idle>>
+
+(* The job matcher of pool p's controller (scripts/ci/pool-routing.mts     *)
+(* pickJob). The specification matches every queued job that is eligible   *)
+(* for the pool; the engine's matcher may be broken by a mutation, as the  *)
+(* jq filter in local-runner.sh was when its quoting made it match nothing.*)
+SpecMatches(p) == qd > 0
+Matches(p) == IF Mutation = "matcher-always-empty" THEN FALSE ELSE SpecMatches(p)
+
+\* A healthy pool with a free slot beside a queued job it is eligible for.
+Waiting(p) == obs[p] = "healthy" /\ free[p] > 0 /\ SpecMatches(p)
+
+Enqueue ==
+    /\ qd = 0
+    /\ qd' = 1
+    /\ UNCHANGED <<obs, free, running, idle>>
+
+(* One controller cycle of pool p: launch for the matched job when there is *)
+(* one and a slot is free, otherwise count the cycle as idle if work waited.*)
+Cycle(p) ==
+    IF Waiting(p) /\ Matches(p)
+    THEN /\ running' = [running EXCEPT ![p] = @ + 1]
+         /\ free' = [free EXCEPT ![p] = @ - 1]
+         /\ qd' = 0
+         /\ idle' = [idle EXCEPT ![p] = 0]
+         /\ UNCHANGED obs
+    ELSE /\ idle' = [idle EXCEPT ![p] =
+                        IF Waiting(p) THEN IF @ > StarveTicks THEN @ ELSE @ + 1 ELSE 0]
+         /\ UNCHANGED <<obs, free, running, qd>>
 
 Next ==
     \/ \E p \in Pools, o \in Observations : Observe(p, o)
     \/ \E p \in Pools, n \in 0..Cap : Change(p, n)
     \/ \E p \in Pools : Finish(p)
     \/ \E m \in Modes, t \in Tickets : Pick(m, t)
+    \/ Enqueue
+    \/ \E p \in Pools : Cycle(p)
 
 Spec == Init /\ [][Next]_vars
 
@@ -199,6 +237,10 @@ NonzeroChance ==
     LET auto == ChoicesFor("auto") IN
     \A p \in Pools : (SpecStanding(p) = SpecTier /\ free[p] > 0) =>
         \E t \in DOMAIN auto : auto[t] = p
+
+(* Work conservation: a healthy pool with a free slot never sits idle for *)
+(* more than StarveTicks controller cycles beside a job it is eligible for.*)
+WorkConservation == \A p \in Pools : idle[p] <= StarveTicks
 
 (* Placement: a Pick is always enabled and always places the job. *)
 Placeable == Tickets # {} /\ Choices \subseteq Pools \cup {"hosted"}

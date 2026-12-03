@@ -191,3 +191,112 @@ export function drawFor(runId: string, salt = "equal-capacity"): number {
 	}
 	return hash / 0x1_0000_0000;
 }
+
+export type QueuedJob = Readonly<{
+	id?: number | string;
+	name: string;
+	labels: readonly string[];
+	createdAtMs: number;
+	event?: string;
+}>;
+
+export type JobMatcher = Readonly<{
+	labelsAny: readonly string[];
+	excludeLabels?: readonly string[];
+	singleLabelOnly: boolean;
+	excludeNames: readonly string[];
+	minAgeSeconds: number;
+}>;
+
+const SETUP_HEAVY_NAMES = [
+	"emulator",
+	"docker",
+	"OCI image",
+	"container",
+	"Live data engines",
+	"Testcontainers",
+] as const;
+
+export const JOB_MATCHERS = {
+	local: {
+		labelsAny: ["ubuntu-24.04", "boat"],
+		singleLabelOnly: true,
+		excludeNames: SETUP_HEAVY_NAMES,
+		minAgeSeconds: 45,
+	},
+	boat: {
+		labelsAny: ["ubuntu-24.04", "hobo", "hobo-trunk"],
+		singleLabelOnly: false,
+		excludeNames: [],
+		minAgeSeconds: 45,
+	},
+	"agent37-trunk": {
+		labelsAny: ["hobo-trunk", "hobo-agent37", "agent37"],
+		singleLabelOnly: false,
+		excludeNames: [],
+		minAgeSeconds: 120,
+	},
+	"agent37-hobo": {
+		labelsAny: ["hobo"],
+		excludeLabels: ["hobo-trunk", "hobo-agent37", "agent37"],
+		singleLabelOnly: false,
+		excludeNames: [],
+		minAgeSeconds: 120,
+	},
+} as const satisfies Record<string, JobMatcher>;
+
+export function jobEligible(
+	job: QueuedJob,
+	matcher: JobMatcher,
+	nowMs: number,
+): boolean {
+	if (!job.labels.some((label) => matcher.labelsAny.includes(label)))
+		return false;
+	if (job.labels.some((label) => matcher.excludeLabels?.includes(label)))
+		return false;
+	if (matcher.singleLabelOnly && job.labels.length !== 1) return false;
+	const name = job.name.toLowerCase();
+	if (
+		matcher.excludeNames.some((fragment) =>
+			name.includes(fragment.toLowerCase()),
+		)
+	)
+		return false;
+	return nowMs - job.createdAtMs >= matcher.minAgeSeconds * 1000;
+}
+
+export function eligibleJobs(
+	jobs: readonly QueuedJob[],
+	matcher: JobMatcher,
+	nowMs: number,
+): readonly QueuedJob[] {
+	return jobs
+		.filter((job) => jobEligible(job, matcher, nowMs))
+		.slice()
+		.sort((a, b) => {
+			const rank = (job: QueuedJob) => (job.event === "merge_group" ? 0 : 1);
+			return rank(a) - rank(b) || a.createdAtMs - b.createdAtMs;
+		});
+}
+
+export function pickJob(
+	jobs: readonly QueuedJob[],
+	matcher: JobMatcher,
+	nowMs: number,
+): QueuedJob | undefined {
+	return eligibleJobs(jobs, matcher, nowMs)[0];
+}
+
+export const STARVE_TICKS = 2;
+
+export function starvedWithCapacity(input: {
+	freeSlots: number;
+	eligibleJobs: number;
+	ticksWithoutLaunch: number;
+}): boolean {
+	return (
+		usableSlots(input.freeSlots) > 0 &&
+		input.eligibleJobs > 0 &&
+		input.ticksWithoutLaunch >= STARVE_TICKS
+	);
+}

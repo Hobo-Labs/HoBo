@@ -20,6 +20,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -40,6 +47,13 @@
 				"hobo-trunk": 1
 			},
 			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
 				"agent37": 0,
 				"boat": 0,
 				"box": 0,
@@ -68,6 +82,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -88,6 +109,13 @@
 				"hobo-trunk": 1
 			},
 			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
 				"agent37": 0,
 				"boat": 0,
 				"box": 0,
@@ -116,6 +144,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -136,6 +171,13 @@
 				"hobo-trunk": 1
 			},
 			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
 				"agent37": 0,
 				"boat": 0,
 				"box": 0,
@@ -164,6 +206,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -184,6 +233,13 @@
 				"hobo-trunk": 0
 			},
 			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
 				"agent37": 0,
 				"boat": 0,
 				"box": 0,
@@ -212,6 +268,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -232,6 +295,13 @@
 				"hobo-trunk": 0
 			},
 			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
 				"agent37": 0,
 				"boat": 0,
 				"box": 0,
@@ -260,6 +330,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -284,6 +361,13 @@
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
 			}
 		}
 	},
@@ -305,6 +389,44 @@
 			},
 			"running": {
 				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "matcher-always-empty",
+		"violated": "WorkConservation",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 1,
+			"idle": {
+				"agent37": 3,
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts'; find: string; replace: string };
+type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts'; find: string; replace: string };
 type Row = { id: string; pr: string; bug: string; edits: Edit[] };
 
 const unprovenZero: Edit[] = [
@@ -32,6 +32,8 @@ export const REGRESSIONS: Row[] = [
   { id: 'R16', pr: '#3466', bug: 'hobo-trunk, hobo, the box and Agent37 got zero share of a quiet fleet', edits: unprovenZero },
   { id: 'R17', pr: 'HOB-23', bug: 'a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by capacity', edits: [{ file: 'route-runner.mts', find: '\tconst decision = decideAmongPools(\n\t\tpools,\n', replace: '\tconst decision = decideAmongPools(\n\t\tpools.filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)),\n' }] },
   { id: 'R18', pr: '#3466', bug: 'an unreadable runner page (route token lacks permission) scored hobo and hobo-trunk at zero slots', edits: [{ file: 'route-runner.mts', find: 'return queueReadable ? UNREADABLE_RUNNER_PAGE_SLOTS : 0;', replace: 'return 0;' }] },
+  { id: 'R19', pr: 'HOB-23', bug: 'the box local-runner jq filter had unescaped quotes in test(), bash split the command and every scan matched nothing for 9 hours while 148 jobs waited', edits: [{ file: 'pool-routing.mts', find: '\treturn nowMs - job.createdAtMs >= matcher.minAgeSeconds * 1000;', replace: '\treturn false;' }] },
+  { id: 'R20', pr: 'HOB-23', bug: 'a pool idle with capacity beside eligible queued work raised no alert', edits: [{ file: 'pool-routing.mts', find: 'input.ticksWithoutLaunch >= STARVE_TICKS', replace: 'input.ticksWithoutLaunch >= 1e9' }] },
 ];
 
 const repo = path.resolve('.');
@@ -42,7 +44,7 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts', 'test'), { recursive: true });
-  for (const file of ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts'])
+  for (const file of ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts'])
     cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
   cpSync(path.join(repo, 'scripts', 'test', testName), path.join(dir, 'scripts', 'test', testName));
   for (const edit of edits) {

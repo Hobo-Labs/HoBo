@@ -21,8 +21,8 @@ EXTENDS Integers, FiniteSets, Sequences
 
 CONSTANTS Agent37, Boat, Box, Trunk, Size, Cap, Mutation
 
-VARIABLES obs, free, running, pending
-vars == <<obs, free, running, pending>>
+VARIABLES obs, free, running, qd, idle, pending
+vars == <<obs, free, running, qd, idle, pending>>
 
 R == INSTANCE PoolRouting
 
@@ -33,7 +33,7 @@ Init == R!Init /\ pending = FALSE
 Arrive ==
     /\ ~pending
     /\ pending' = TRUE
-    /\ UNCHANGED <<obs, free, running>>
+    /\ UNCHANGED <<obs, free, running, qd, idle>>
 
 Place(m, t) == pending /\ R!Pick(m, t) /\ pending' = FALSE
 
