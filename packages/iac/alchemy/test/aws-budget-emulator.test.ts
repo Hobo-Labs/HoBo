@@ -83,6 +83,10 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
+import {
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -131,12 +135,14 @@ function fixture(
 	resource:
 		| "bucket"
 		| "queue"
+		| "topic-bus"
 		| "document"
 		| "auth"
 		| "notify"
 		| "websocket"
 		| "crypto" = "bucket",
 	documentName = "documents",
+	completePricing = true,
 ) {
 	const server = createServer(awsPlugin, { baseUrl: "http://localhost:4566" });
 	const credentials = {
@@ -319,22 +325,34 @@ function fixture(
 									awsDynamoDocumentTableMappers(),
 									{ assessRequirements: () => ({ status: "supported" }) },
 								)
-							: resource === "queue"
+							: resource === "topic-bus"
 								? mapBindleToAlchemy(
-										withAwsDynamoDurableQueue(
+										withAwsDynamoDurableTopicBus(
 											bindle("shop", (b) => ({
-												objects: b.queue().allow("enqueue", "dequeue"),
+												objects: b.topic().allow("publish", "subscribe"),
+												zdead: b.topic().allow("publish"),
 											})),
-											{ objects: true },
+											["objects", "zdead"],
 										),
-										awsDynamoDurableQueueMappers(),
+										awsDynamoDurableTopicBusMappers(["objects", "zdead"]),
 										{ assessRequirements: () => ({ status: "supported" }) },
 									)
-								: mapBindleToAlchemy(
-										bindle("shop", (b) => ({ objects: b.bucket() })),
-										awsBindleMappers(),
-										{ assessRequirements: () => ({ status: "supported" }) },
-									);
+								: resource === "queue"
+									? mapBindleToAlchemy(
+											withAwsDynamoDurableQueue(
+												bindle("shop", (b) => ({
+													objects: b.queue().allow("enqueue", "dequeue"),
+												})),
+												{ objects: true },
+											),
+											awsDynamoDurableQueueMappers(),
+											{ assessRequirements: () => ({ status: "supported" }) },
+										)
+									: mapBindleToAlchemy(
+											bindle("shop", (b) => ({ objects: b.bucket() })),
+											awsBindleMappers(),
+											{ assessRequirements: () => ({ status: "supported" }) },
+										);
 	const stack = Stack(
 		"Demo",
 		{
@@ -476,12 +494,15 @@ function fixture(
 						modelId: "terms",
 						revision: "1",
 						scenario,
-						bindings: [
-							{
-								resourceId: resource === "document" ? documentName : "objects",
-								candidateIndex: 0,
-							},
-						],
+						bindings: completePricing
+							? [
+									{
+										resourceId:
+											resource === "document" ? documentName : "objects",
+										candidateIndex: 0,
+									},
+								]
+							: [],
 					},
 				}
 			: configuredOptions,
@@ -518,7 +539,9 @@ function fixture(
 								? Api.Type
 								: resource === "notify"
 									? Topic.Type
-									: resource === "queue" || resource === "document"
+									: resource === "queue" ||
+											resource === "topic-bus" ||
+											resource === "document"
 										? Table.Type
 										: resource === "auth"
 											? UserPool.Type
@@ -882,6 +905,139 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 				});
 				expect(f.effects()).toBe(0);
 				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"reserves supplied pricing before creating the shared topic bus table",
+		async () => {
+			const f = fixture(true, false, true, "topic-bus");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(
+					assessment.inventory.resources.map((entry) => entry.resourceId),
+				).toEqual(["objects"]);
+				expect(assessment).toMatchObject({
+					admissionPath: {
+						kind: "bounded-budget",
+						budget: "evaluation-required",
+					},
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.createdTables()).toHaveLength(1);
+				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks an unpriced shared topic bus before any AWS Emulator mutation",
+		async () => {
+			const f = fixture(false, false, true, "topic-bus");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(
+					assessment.inventory.resources.map((entry) => entry.resourceId),
+				).toEqual(["objects"]);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"rejects incomplete pricing for the shared topic bus even when unpriced use is authorized",
+		async () => {
+			const f = fixture(true, true, true, "topic-bus", "documents", false);
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					admissionPath: {
+						kind: "unavailable",
+						code: "TARGET_PRICING_INCOMPLETE",
+					},
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "TARGET_PRICING_INCOMPLETE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records explicit unpriced exposure before creating the shared topic bus",
+		async () => {
+			const f = fixture(false, true, true, "topic-bus");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					admissionPath: {
+						kind: "unpriced-policy",
+						budget: "bypassed-if-authorized",
+					},
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.createdTables()).toHaveLength(1);
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
 			} finally {
 				f.authority.close();
 				f.routeAuthority.close();
