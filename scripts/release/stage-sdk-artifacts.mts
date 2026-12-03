@@ -85,7 +85,7 @@ export function prepareSdkPackageManifest(
 	let prepared: Omit<WorkspaceManifest, "name"> & { name?: string } = manifest;
 	if (manifest.name === "@hobo/runtime") {
 		const { prepareRuntimeGroundingManifest } =
-			require("./vendor-runtime-grounding.mts") as typeof import("./vendor-runtime-grounding.mts");
+			require("../ci/vendor-runtime-grounding.mts") as typeof import("../ci/vendor-runtime-grounding.mts");
 		prepared = prepareRuntimeGroundingManifest(
 			manifest,
 			JSON.parse(
@@ -137,7 +137,7 @@ export function runCliSdkBundleSync(root: string, staging: string): void {
 		process.execPath,
 		[
 			"--experimental-strip-types",
-			join(root, "scripts/ci/run-cli-sdk-bundle.mts"),
+			join(root, "scripts/release/run-cli-sdk-bundle.mts"),
 			root,
 			staging,
 		],
@@ -155,7 +155,7 @@ export function verifyStagedSdkArtifacts(outDir: string): void {
 		process.execPath,
 		[
 			"--experimental-strip-types",
-			join(root, "scripts/ci/verify-cli-sdk-artifacts.mts"),
+			join(root, "scripts/release/verify-cli-sdk-artifacts.mts"),
 			outDir,
 			root,
 		],
@@ -192,7 +192,7 @@ function stageOnePackage(
 	}
 	if (workspaceName === "@hobo/runtime") {
 		const { vendorRuntimeGrounding } =
-			require("./vendor-runtime-grounding.mts") as typeof import("./vendor-runtime-grounding.mts");
+			require("../ci/vendor-runtime-grounding.mts") as typeof import("../ci/vendor-runtime-grounding.mts");
 		vendorRuntimeGrounding({
 			runtimeDir: pkgStaging,
 			groundingDir: join(root, "external/ts-autocode/packages/grounding"),
@@ -436,7 +436,9 @@ function main(): void {
 		return;
 	}
 	if (!outDir) {
-		console.error("usage: node scripts/ci/stage-sdk-artifacts.mts <out-dir>");
+		console.error(
+			"usage: node scripts/release/stage-sdk-artifacts.mts <out-dir>",
+		);
 		process.exit(2);
 	}
 	stageSdkArtifactsDir(outDir);

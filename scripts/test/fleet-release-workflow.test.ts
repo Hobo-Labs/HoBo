@@ -12,7 +12,7 @@ import {
 	serviceImageCandidateTag,
 	serviceImageDockerfile,
 	shipsServiceImages,
-} from "../ci/push-release-service-image.mts";
+} from "../release/push-release-service-image.mts";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
@@ -49,12 +49,12 @@ describe("the release workflow's fleet service images", () => {
 	it("builds each image from its Dockerfile and publishes it as release Freight", () => {
 		assert.match(
 			block,
-			/run: node --no-warnings scripts\/ci\/push-release-service-image\.mts \$\{\{ matrix\.image_id \}\} "\$\{RUNNER_TEMP\}\/hobo-service-digest\.txt"/u,
+			/run: node --no-warnings scripts\/release\/push-release-service-image\.mts \$\{\{ matrix\.image_id \}\} "\$\{RUNNER_TEMP\}\/hobo-service-digest\.txt"/u,
 		);
 		assert.match(block, /HOBO_RELEASE_CD_HOME: /u);
 		assert.match(
 			block,
-			/scripts\/ci\/release-freight-cli\.mts restore .* --digest "\$HOBO_RELEASE_CLI_DIGEST"/u,
+			/scripts\/release\/release-freight-cli\.mts restore .* --digest "\$HOBO_RELEASE_CLI_DIGEST"/u,
 		);
 		assert.doesNotMatch(block, /docker push/u);
 		for (const id of L23_IMAGES) {
@@ -193,7 +193,7 @@ describe("the release workflow's fleet service images", () => {
 					process.execPath,
 					[
 						"--no-warnings",
-						"scripts/ci/push-release-service-image.mts",
+						"scripts/release/push-release-service-image.mts",
 						id,
 						digest,
 					],

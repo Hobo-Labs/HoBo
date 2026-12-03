@@ -2363,7 +2363,7 @@ describe("release-train pin scope", () => {
 			releaseTrainPinOutcome("0.0.0-alpha.400", "0.0.0-alpha.401", scope)
 				.issues[0]?.message,
 		).toBe(
-			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)",
+			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/release/compute-release-version.mts)",
 		);
 		expect(
 			releaseTrainPinOutcome("0.0.0-alpha.401", "0.0.0-alpha.401", {

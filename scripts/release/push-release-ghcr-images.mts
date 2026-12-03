@@ -291,7 +291,7 @@ export function buildReleaseGhcrImages(options: {
 		if (id === "hobo-mcp") {
 			run("node", [
 				"--no-warnings",
-				"scripts/ci/build-release-oci-image.mts",
+				"scripts/release/build-release-oci-image.mts",
 				"hobo-cli",
 				"--keep-candidate",
 			]);
@@ -299,14 +299,14 @@ export function buildReleaseGhcrImages(options: {
 		if (id === "hobo-cli" || id === "hobo-mcp") {
 			run("node", [
 				"--no-warnings",
-				"scripts/ci/build-release-oci-image.mts",
+				"scripts/release/build-release-oci-image.mts",
 				"hobo-sdk",
 				"--keep-candidate",
 			]);
 		}
 		run("node", [
 			"--no-warnings",
-			"scripts/ci/build-release-oci-image.mts",
+			"scripts/release/build-release-oci-image.mts",
 			id,
 			"--keep-candidate",
 		]);
@@ -327,7 +327,7 @@ export function buildReleaseGhcrImages(options: {
 		console.log(`exported ${id} as ${repository}@${layout.digest}`);
 		run("node", [
 			"--no-warnings",
-			"scripts/ci/build-release-oci-image.mts",
+			"scripts/release/build-release-oci-image.mts",
 			id,
 			"--cleanup-only",
 		]);

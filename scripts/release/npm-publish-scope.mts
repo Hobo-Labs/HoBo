@@ -144,7 +144,7 @@ function main(): void {
 	const outPath = process.argv[3];
 	if (!inPath || !outPath) {
 		console.error(
-			"usage: node scripts/ci/npm-publish-scope.mts <package.json> <out/package.json>",
+			"usage: node scripts/release/npm-publish-scope.mts <package.json> <out/package.json>",
 		);
 		process.exit(2);
 	}

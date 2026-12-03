@@ -38,7 +38,7 @@ function main(): void {
 	const destination = process.argv[3];
 	if (!imageRef) {
 		console.error(
-			"usage: node scripts/ci/extract-sdk-artifacts.mts <image-ref> [destination]",
+			"usage: node scripts/release/extract-sdk-artifacts.mts <image-ref> [destination]",
 		);
 		process.exit(2);
 	}

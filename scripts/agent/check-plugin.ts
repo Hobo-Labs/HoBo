@@ -478,7 +478,7 @@ export function releaseTrainPinOutcome(
 		const message =
 			parentVersion !== undefined && required !== versionFromReleaseTrain
 				? `version ${version} does not exactly match ${required}, the next alpha after the parent commit's ${parentVersion} (the release train ${versionFromReleaseTrain} for the checked commit is not newer than the parent), which changes the plugin's inputs; update it`
-				: `version ${version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)`;
+				: `version ${version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit, which changes the plugin's inputs; update it (scripts/release/compute-release-version.mts)`;
 		return {
 			issues: matchesRequired ? [] : [{ file: "plugin.json", message }],
 			notes: [],

@@ -8,7 +8,7 @@ function main(): void {
 	const githubEnv = process.argv.includes("--github-env");
 	if (!ref.trim()) {
 		console.error(
-			"usage: node scripts/ci/resolve-release-version.mts <release-ref> [--github-env]",
+			"usage: node scripts/release/resolve-release-version.mts <release-ref> [--github-env]",
 		);
 		process.exit(2);
 	}

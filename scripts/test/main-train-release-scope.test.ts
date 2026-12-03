@@ -13,7 +13,7 @@ import {
 	isMainTrainReleasePath,
 	lastReleaseTag,
 	releaseScopeBetween,
-} from "../ci/check-release-relevant-push.mts";
+} from "../release/check-release-relevant-push.mts";
 
 const repos: string[] = [];
 afterEach(() => {
@@ -55,12 +55,15 @@ function fixture() {
 	write("docs/baseline.md");
 	const base = commit("base");
 	const runCli = (from: string, to: string) => {
-		const executable = join(dir, "scripts/ci/check-release-relevant-push.mts");
+		const executable = join(
+			dir,
+			"scripts/release/check-release-relevant-push.mts",
+		);
 		mkdirSync(dirname(executable), { recursive: true });
 		writeFileSync(
 			executable,
 			readFileSync(
-				join(import.meta.dirname, "../ci/check-release-relevant-push.mts"),
+				join(import.meta.dirname, "../release/check-release-relevant-push.mts"),
 			),
 		);
 		return spawnSync(
@@ -90,7 +93,7 @@ describe("main train release scope uses its own conservative policy", () => {
 		"external/ts-autocode",
 		"deploy/release-images/oci.json",
 		"release/npm-scope-map.json",
-		"scripts/ci/stage-sdk-artifacts.mts",
+		"scripts/release/stage-sdk-artifacts.mts",
 		"scripts/new-tool.ts",
 		".github/workflows/release-hobo.yml",
 		"pnpm-lock.yaml",

@@ -41,7 +41,7 @@ import {
 	releaseWorkflowGithubAppScopeAllowed,
 	siteTree,
 	startReleasePagesWall,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 
 type TransportRequest = Parameters<ReleaseHttpTransport>[0];
@@ -1096,12 +1096,17 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(job("release-npm")).not.toMatch(/--provenance|npmPublishArgs/u);
 		expect(job("release-publish")).not.toMatch(/docker push/u);
 		const npm = readFileSync(
-			join(import.meta.dirname, "..", "ci", "publish-npm-sdk.mts"),
+			join(import.meta.dirname, "..", "release", "publish-npm-sdk.mts"),
 			"utf8",
 		);
 		expect(npm).not.toMatch(/"publish"|npmPublishArgs|--provenance/u);
 		const oci = readFileSync(
-			join(import.meta.dirname, "..", "ci", "push-release-ghcr-images.mts"),
+			join(
+				import.meta.dirname,
+				"..",
+				"release",
+				"push-release-ghcr-images.mts",
+			),
 			"utf8",
 		);
 		expect(oci).not.toMatch(/"push"|runDockerPushWithRetry/u);

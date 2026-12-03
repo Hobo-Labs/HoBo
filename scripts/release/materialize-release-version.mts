@@ -65,7 +65,7 @@ function main(): void {
 		"node",
 		[
 			"--no-warnings",
-			"scripts/ci/compute-release-version.mts",
+			"scripts/release/compute-release-version.mts",
 			commit,
 			"--github-env",
 		],

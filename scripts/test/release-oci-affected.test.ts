@@ -20,7 +20,7 @@ import {
 	isReleaseOciLayerNoise,
 	type RepoTree,
 	releaseInputGitTree,
-} from "../ci/release-oci-affected.mts";
+} from "../release/release-oci-affected.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -246,7 +246,7 @@ describe("affected release OCI images", () => {
 			[],
 		);
 		expect(
-			affected({ "scripts/ci/release-oci-affected.mts": "// detector\n" }),
+			affected({ "scripts/release/release-oci-affected.mts": "// detector\n" }),
 		).toEqual([]);
 		expect(
 			affected({
@@ -269,13 +269,13 @@ describe("affected release OCI images", () => {
 		).toBe(true);
 		expect(isReleaseOciLayerNoise("scripts/ci/deps-layer.mts")).toBe(true);
 		expect(
-			isReleaseOciLayerNoise("scripts/ci/rewrite-sdk-specifiers.mts"),
+			isReleaseOciLayerNoise("scripts/release/rewrite-sdk-specifiers.mts"),
 		).toBe(false);
-		expect(isReleaseOciLayerNoise("scripts/ci/npm-publish-scope.mts")).toBe(
-			false,
-		);
 		expect(
-			isReleaseOciLayerNoise("scripts/ci/build-release-oci-image.mts"),
+			isReleaseOciLayerNoise("scripts/release/npm-publish-scope.mts"),
+		).toBe(false);
+		expect(
+			isReleaseOciLayerNoise("scripts/release/build-release-oci-image.mts"),
 		).toBe(false);
 	});
 
@@ -301,19 +301,19 @@ describe("affected release OCI images", () => {
 		const base = {
 			...BASE,
 			"release/oci-images.json": json(manifest),
-			"scripts/ci/rewrite-sdk-specifiers.mts": "old rewrite\n",
-			"scripts/ci/npm-publish-scope.mts": "old scope\n",
+			"scripts/release/rewrite-sdk-specifiers.mts": "old rewrite\n",
+			"scripts/release/npm-publish-scope.mts": "old scope\n",
 		};
 		expect(
 			affected(
-				{ "scripts/ci/rewrite-sdk-specifiers.mts": "new rewrite\n" },
+				{ "scripts/release/rewrite-sdk-specifiers.mts": "new rewrite\n" },
 				undefined,
 				base,
 			),
 		).toEqual(["hobo-sdk", "hobo-cli", "hobo-mcp"]);
 		expect(
 			affected(
-				{ "scripts/ci/npm-publish-scope.mts": "new scope\n" },
+				{ "scripts/release/npm-publish-scope.mts": "new scope\n" },
 				undefined,
 				base,
 			),
@@ -422,11 +422,11 @@ describe("affected release OCI images", () => {
 	it.each([
 		"mise.lock",
 		"packages/ci/gh-actions/deploy/ci-runner/Dockerfile",
-		"scripts/ci/build-release-oci-image.mts",
+		"scripts/release/build-release-oci-image.mts",
 		"scripts/lib/release-oci-disk-guard.mts",
 		"scripts/lib/runner-job-disk-prune.mts",
 		"scripts/ci/runner-job-disk-prune.mts",
-		"scripts/ci/sdk-artifact-manifest.mts",
+		"scripts/release/sdk-artifact-manifest.mts",
 		"scripts/lib/turbo-concurrency.ts",
 		"tsconfig.base.json",
 	])("builds every image when the shared layer input %s changes", (path) => {
@@ -474,17 +474,17 @@ describe("affected release OCI images", () => {
 				imageInputs(tree({ ...base, [path]: "changed\n" }), sdkPackages),
 			).map(({ id }) => id);
 		for (const path of [
-			"scripts/ci/sdk-package-list.mts",
-			"scripts/ci/verify-cli-sdk-artifacts.mts",
-			"scripts/ci/cli-sdk-acceptance-child.mts",
-			"scripts/ci/financial-sdk-acceptance-child.mts",
-			"scripts/ci/fixtures/financial-sdk-scenario.json",
-			"scripts/ci/bundle-cli-sdk.mts",
-			"scripts/ci/bundle-cli-declarations.mts",
-			"scripts/ci/run-cli-sdk-bundle.mts",
-			"scripts/ci/bundle-sqlite-sdk.mts",
+			"scripts/release/sdk-package-list.mts",
+			"scripts/release/verify-cli-sdk-artifacts.mts",
+			"scripts/release/cli-sdk-acceptance-child.mts",
+			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/fixtures/financial-sdk-scenario.json",
+			"scripts/release/bundle-cli-sdk.mts",
+			"scripts/release/bundle-cli-declarations.mts",
+			"scripts/release/run-cli-sdk-bundle.mts",
+			"scripts/release/bundle-sqlite-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
-			"scripts/ci/npm-publish-scope.mts",
+			"scripts/release/npm-publish-scope.mts",
 			"release/npm-scope-map.json",
 		]) {
 			expect(isReleaseOciLayerNoise(path), path).toBe(false);

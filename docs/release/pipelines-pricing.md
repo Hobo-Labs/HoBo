@@ -7,7 +7,7 @@ tags: [hobo, release, ci, npm, pricing]
 
 # @hobo/pricing release pipeline
 
-Hermetic **`runs-on: hobo`** workflow **`.github/workflows/release-pricing.yml`** publishes **`@hobo-labs/pricing`** from **`@hobo/pricing`** using **`release/npm-scope-map.json`** and **`scripts/ci/npm-publish-scope.mts`**.
+Hermetic **`runs-on: hobo`** workflow **`.github/workflows/release-pricing.yml`** publishes **`@hobo-labs/pricing`** from **`@hobo/pricing`** using **`release/npm-scope-map.json`** and **`scripts/release/npm-publish-scope.mts`**.
 
 Pull requests run **`npm pack --dry-run` only** (no npm credentials). Tag pushes matching **`pricing-v*.*.*`** run the same build and pack gates, then a **tag-only** publish job that requires **`secrets.NPM_TOKEN`**, runs **`npm publish --access public --provenance`**, and **fails closed** when the token is absent (no skip).
 

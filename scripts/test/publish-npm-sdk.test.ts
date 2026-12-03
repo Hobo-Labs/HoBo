@@ -5,7 +5,7 @@ import {
 	npmWorkflowCredentials,
 	publishNpmSdkArtifacts,
 	SIGSTORE_BUNDLE_MEDIA_TYPE,
-} from "../ci/publish-npm-sdk.mts";
+} from "../release/publish-npm-sdk.mts";
 
 describe("release-hobo release-npm hosted runner contract", () => {
 	it("signs and publishes on ubuntu-24.04 with the job's OIDC identity", async () => {

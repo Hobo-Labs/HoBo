@@ -41,7 +41,7 @@ import {
 	dockerReachable,
 	runDocker,
 	sampleAvailBytes,
-} from "./runner-job-disk-prune.mts";
+} from "../ci/runner-job-disk-prune.mts";
 import {
 	type ReleaseOciStagingLocation,
 	releaseOciStagingLocation,
@@ -665,7 +665,7 @@ function main(): void {
 		(cleanupOnly && flags.length !== 1)
 	) {
 		console.error(
-			"usage: node scripts/ci/build-release-oci-image.mts <image-id> [--skip-build] [--keep-candidate | --cleanup-only]",
+			"usage: node scripts/release/build-release-oci-image.mts <image-id> [--skip-build] [--keep-candidate | --cleanup-only]",
 		);
 		process.exit(2);
 	}

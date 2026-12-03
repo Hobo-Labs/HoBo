@@ -435,7 +435,7 @@ function stageSdk(
 	if (!skipBuild) turboBuild(root, SDK_PACKAGES);
 	run(root, "node", [
 		"--no-warnings",
-		join(root, "scripts/ci/stage-sdk-artifacts.mts"),
+		join(root, "scripts/release/stage-sdk-artifacts.mts"),
 		join(stagingRoot, spec.artifactsPath),
 	]);
 }
@@ -613,7 +613,7 @@ function main(): void {
 	const [imageId, stagingRoot] = process.argv.slice(2);
 	if (!imageId || !stagingRoot) {
 		console.error(
-			"usage: node scripts/ci/stage-release-oci-app.mts <image-id> <staging-root>",
+			"usage: node scripts/release/stage-release-oci-app.mts <image-id> <staging-root>",
 		);
 		process.exit(2);
 	}

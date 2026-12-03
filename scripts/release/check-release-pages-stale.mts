@@ -2,7 +2,7 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadReleasePagesPathFilters } from "../lib/release-hobo-path-filters.mts";
+import { loadReleasePagesPathFilters } from "../lib/release-path-filters.mts";
 import {
 	decidePagesDeploy,
 	githubPagesSource,

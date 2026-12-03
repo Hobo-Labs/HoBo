@@ -83,7 +83,7 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | oci-registry | `hobo.cd/oci.registry` (host), `hobo.cd/oci.auth-realm`, `hobo.cd/oci.username` (non-secret), optional `hobo.cd/oci.tags` | `OCI_IMAGE` artifacts with a `<host>/<repo>@<digest>` coordinate on that host (already there, or every blob in the artifact store: the realizer pushes them on a byte transport), label `hobo.cd/oci.tags`, optional `hobo.cd/oci.mount-from` (a repository on that host to cross-mount blobs from) |
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
 
-GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/ci/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
+GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
@@ -381,7 +381,7 @@ runner, like the npm job: the npm job runs this CLI while it holds the OIDC
 token whose provenance names a GitHub-hosted builder, so no self-hosted runner
 produces code that runs inside the signing job. It packs the `dist/` of every
 package in turbo's build closure with a manifest naming the commit it was
-built from (`scripts/ci/release-freight-cli.mts pack`), and its `digest`
+built from (`scripts/release/release-freight-cli.mts pack`), and its `digest`
 output is that archive's sha256. Every release job that runs `hobo deploy`
 (GHCR publish, npm publish, Pages, the tag and GitHub Release jobs) needs
 `release-hobo-cli` to succeed and restores the archive only when its sha256 is
@@ -424,7 +424,7 @@ publisher: no `npm publish`, no `docker push`.
 
 How each family publishes:
 
-- **npm.** `scripts/ci/publish-npm-sdk.mts` signs each staged tarball's
+- **npm.** `scripts/release/publish-npm-sdk.mts` signs each staged tarball's
   provenance keyless in the `release-npm` job (`@hobo/cd/provenance`
   `signNpmProvenance`: npm's GitHub Actions in-toto statement with the
   tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
@@ -436,7 +436,7 @@ How each family publishes:
   publishing through the realizer. The bundle is not a Freight
   `ProvenanceRef`: a pushed manifest's provenance is unverified by design,
   and the trust gate refuses unverified provenance.
-- **OCI.** `scripts/ci/push-release-ghcr-images.mts` builds the image,
+- **OCI.** `scripts/release/push-release-ghcr-images.mts` builds the image,
   exports it as an OCI layout and records it; the realizer runs on a byte
   transport (`ociLatin1Transport`: binary bodies bypass the UTF-8 host
   transport) and pushes config and layers (monolithic up to 32 MiB, `CATALOG_OCI_CHUNK_BYTES`, chunked

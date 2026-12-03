@@ -20,7 +20,7 @@ import {
 	releaseSource,
 	siteTree,
 	startReleasePagesWall,
-} from "../ci/create-github-release.mts";
+} from "./create-github-release.mts";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
 const SITE_DIR = join(REPO_ROOT, "site");

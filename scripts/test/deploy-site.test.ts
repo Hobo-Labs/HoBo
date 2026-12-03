@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { siteTree } from "../ci/create-github-release.mts";
+import { siteTree } from "../release/create-github-release.mts";
 import { parseDeploySiteArgs } from "../release/deploy-site.mts";
 
 function site(): string {

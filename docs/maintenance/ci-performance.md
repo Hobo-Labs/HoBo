@@ -98,7 +98,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   remains if the safe cleanup cannot recover enough space. An invalid
   `HOBO_CI_RUNNER_DISK_HEADROOM_GB` warns and skips the step. `df` (15s) and `docker` (120s)
   are time-bounded, and a stuck mount or daemon degrades to a warning.
-  Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
+  Release OCI builds (`scripts/release/build-release-oci-image.mts`) check the same 12 GiB headroom
   again before `docker build` and `docker save`, but only on self-hosted runners
   (`RUNNER_ENVIRONMENT=self-hosted`). The steps that run the guard set
   `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in step `env`, the same wiring
@@ -744,7 +744,7 @@ job-mount contracts run on the fleet only. `build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
 `DEPS_LAYOUT.version`. No gate waits for it.
-Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
+Release OCI image inputs (`scripts/release/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
 

@@ -40,7 +40,7 @@ import {
 	releaseSource,
 	releaseWorkflowCredentials,
 	releaseWorkflowGithubAppScopeAllowed,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import {
 	promoteSiteStable,
 	qualifySiteCandidate,
