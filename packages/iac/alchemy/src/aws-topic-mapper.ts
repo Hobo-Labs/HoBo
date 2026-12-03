@@ -35,11 +35,11 @@ export function awsDynamoDurableTopicMappers<Entrypoint, Requirements>(
 ) {
 	const topic: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		resourceTypes: ["AWS.DynamoDB.Table"],
-		operations: [],
+		operations: ["publish"],
 		annotations: ["aws:dynamodb-durable-topic"],
 		bindsEntrypoint: false,
 		limitations: [
-			"Node.js durable topic journal: one dedicated strongly consistent DynamoDB table and a 256-KiB snapshot bound. Topic application bindings are not implemented.",
+			"Node.js durable topic journal: one dedicated strongly consistent DynamoDB table and a 256-KiB snapshot bound. Application binding requires an attested source.",
 			"The host must fence the table, authorize access and reconcile unknown operations.",
 			"Supplied pricing must cover topic storage and requests; individual topic calls do not perform budget admission.",
 		],

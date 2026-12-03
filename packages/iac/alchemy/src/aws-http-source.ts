@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
+import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
@@ -11,6 +12,7 @@ import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime/atomic-durable-queue";
+import { inspectAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
 import { inspectAwsBatchJobSubmitter } from "./aws-batch-job.js";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
 import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
@@ -23,7 +25,10 @@ import {
 } from "./aws-http-runtime.js";
 import { type AwsKvStore, inspectAwsDynamoKvStore } from "./aws-kv.js";
 import { inspectAwsNotificationPublisher } from "./aws-notification.js";
-import { inspectAwsQueueAtomicStore } from "./aws-queue-atomic-store.js";
+import {
+	inspectAwsQueueAtomicStore,
+	inspectAwsTopicAtomicStore,
+} from "./aws-queue-atomic-store.js";
 import { type AwsS3Store, inspectAwsS3Store } from "./aws-s3.js";
 import { type AwsSecretStore, inspectAwsSecretStore } from "./aws-secret.js";
 import type { BindleForAlchemy } from "./bindle.js";
@@ -39,6 +44,7 @@ export interface AwsHttpResolvedDependency {
 		| "bucket"
 		| "secret"
 		| "queue"
+		| "topic"
 		| "notify"
 		| "job"
 		| "crypto"
@@ -94,6 +100,7 @@ export interface AwsHttpSourceOptions<Requirements> {
 			| AwsS3Store
 			| AwsSecretStore
 			| DurableQueue
+			| DurableMessaging
 			| NotificationPort
 			| JobPort
 			| CryptographyPort
@@ -188,15 +195,15 @@ function defineAwsApplicationSource<Requirements>(
 				)
 					throw new Error("AWS job definition is unavailable");
 			}
-			apply(arrayPush, result, [
-				freeze({
-					name: binding.name,
-					kind: binding.kind,
-					physicalName,
-					...(definitionArn === undefined ? {} : { definitionArn }),
-					allow: binding.allow,
-				}),
-			]);
+			const base = {
+				name: binding.name,
+				kind: binding.kind,
+				physicalName,
+				allow: binding.allow,
+			};
+			const captured =
+				definitionArn === undefined ? base : { ...base, definitionArn };
+			apply(arrayPush, result, [freeze(captured)]);
 		}
 		return freeze(result);
 	};
@@ -245,6 +252,10 @@ function defineAwsApplicationSource<Requirements>(
 							binding.kind === "queue"
 								? inspectAtomicDurableQueue(field.value)
 								: undefined;
+						const topic =
+							binding.kind === "topic"
+								? inspectAtomicTopicPublishPort(field.value)
+								: undefined;
 						const document =
 							binding.kind === "data"
 								? inspectAtomicDocumentEngine(field.value)
@@ -258,21 +269,26 @@ function defineAwsApplicationSource<Requirements>(
 									? queue
 										? inspectAwsQueueAtomicStore(queue.store)
 										: undefined
-									: binding.kind === "kv"
-										? inspectAwsDynamoKvStore(field.value)
-										: binding.kind === "bucket"
-											? inspectAwsS3Store(field.value)
-											: binding.kind === "job"
-												? inspectAwsBatchJobSubmitter(field.value)
-												: binding.kind === "notify"
-													? inspectAwsNotificationPublisher(field.value)
-													: binding.kind === "crypto"
-														? inspectAwsKmsCryptography(field.value)
-														: inspectAwsSecretStore(field.value);
+									: binding.kind === "topic"
+										? topic
+											? inspectAwsTopicAtomicStore(topic.store)
+											: undefined
+										: binding.kind === "kv"
+											? inspectAwsDynamoKvStore(field.value)
+											: binding.kind === "bucket"
+												? inspectAwsS3Store(field.value)
+												: binding.kind === "job"
+													? inspectAwsBatchJobSubmitter(field.value)
+													: binding.kind === "notify"
+														? inspectAwsNotificationPublisher(field.value)
+														: binding.kind === "crypto"
+															? inspectAwsKmsCryptography(field.value)
+															: inspectAwsSecretStore(field.value);
 						if (
 							!grant ||
 							(binding.kind === "kv" ||
 							binding.kind === "queue" ||
+							binding.kind === "topic" ||
 							binding.kind === "data"
 								? !("tableName" in grant) ||
 									`arn:${grant.partition}:dynamodb:${grant.region}:${grant.accountId}:table/${grant.tableName}` !==

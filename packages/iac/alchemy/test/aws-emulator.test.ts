@@ -1668,6 +1668,73 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					.topic("events")
 					.publish({ ...input, message: { ...message, subject: "changed" } }),
 			).toEqual({ tag: "rejected", val: "operation-conflict" });
+			const attestedPort = createAtomicTopicPublishPort({
+				store: atomic,
+				scope: { tenant: "tenant", instance: "app" },
+				topic: topicName,
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1_000,
+				authorize: () => true,
+			});
+			const appOperation = durableMessagingOperation(
+				10_000,
+				randomUUID().replaceAll("-", ""),
+			);
+			let retained:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["topic"]>
+				| undefined;
+			let authorized = true;
+			const app = bindle("topic-app", (b) => {
+				const events = b.topic().allow("publish");
+				return {
+					events,
+					web: b
+						.web((context) => async () => {
+							retained = awsHttpBindings(context).topic("events");
+							return Response.json(
+								await retained.publish({
+									operation: appOperation,
+									message: { ...message, id: `app-${randomUUID()}` },
+								}),
+							);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(events),
+				};
+			});
+			const selected = withAwsDynamoDurableTopic(app, { events: true });
+			const environmentValues = { HOBO_RESOURCE_0: String(target.tableArn) };
+			const source = defineAwsHttpSource({
+				bindle: selected,
+				applicationName: "web",
+				environment: environmentValues,
+				resolveStores: () => ({ events: attestedPort }),
+				verifyBinding: (claim) =>
+					authorized &&
+					claim.kind === "topic" &&
+					claim.grant.tableName === target.tableName &&
+					claim.topic === topicName,
+			});
+			const response = await source.fetch(new Request("https://app.test"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				status: "committed",
+				value: { sequence: 2 },
+			});
+			expect(retained).toBeDefined();
+			expect(
+				await retained?.publish({
+					operation: durableMessagingOperation(
+						10_000,
+						randomUUID().replaceAll("-", ""),
+					),
+					message,
+				}),
+			).toMatchObject({ status: "unknown" });
+			authorized = false;
+			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
+				503,
+			);
 		},
 	);
 

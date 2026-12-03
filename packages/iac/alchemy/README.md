@@ -1221,6 +1221,40 @@ The official AWS Emulator also checks priced, denied-unpriced and authorized
 unpriced admission before creating the selected notification topic, and sends
 from an HTTP application through that admitted topic. Provisioning admission
 does not perform a new budget check for each subsequent send.
+An AWS application can opt into bounded durable topic publishing with
+`withAwsDynamoDurableTopic` and `awsDynamoDurableTopicMappers` from
+`@hobo/iac-alchemy/aws/topic-mapper`. This maps the selected topic to a dedicated
+Alchemy DynamoDB table. The host creates `createAwsTopicAtomicStore` from
+`@hobo/iac-alchemy/aws/topic-store` and a matching
+`createAtomicTopicPublishPort` from `@hobo/runtime/atomic-topic-publish-port`,
+then supplies that port to the attested HTTP source resolver. The source checks
+the mapped table ARN, the topic and its semantic digest against the host's
+binding verifier. The publisher is valid only during its request.
+
+```ts
+import { durableMessagingOperation } from "@hobo/core";
+import { awsHttpBindings } from "@hobo/iac-alchemy/aws/http-runtime";
+
+const result = await awsHttpBindings(context).topic("events").publish({
+  operation: durableMessagingOperation(expiryMs, nonce),
+  message: {
+    id: "order-created",
+    subject: "created",
+    payload: new TextEncoder().encode("order 42"),
+    attributes: [],
+  },
+});
+```
+
+Use a fresh, unique nonce for each operation and retain the operation envelope
+for retries. `unknown` means a write may have committed; retry the same request
+with the same unexpired envelope to recover its receipt. The snapshot is bounded
+to 256 KiB, and exhaustion returns `unknown`. The host must fence table access,
+verify authorization and ownership epochs, and reconcile uncertain writes.
+This adapter currently supports topic creation and publishing; subscription,
+consumption, settlement, compaction and event reads are unsupported. A supplied
+pricing model must include the table and its requests; publication does not run
+per-message budget admission.
 The base crypto mapper creates a symmetric Alchemy `AWS.KMS.Key` and rejects
 runtime operations. An explicit KMS selection enables bounded encryption and
 decryption, including application bindings; signing and verification remain

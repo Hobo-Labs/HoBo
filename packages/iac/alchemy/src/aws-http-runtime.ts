@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: host values and application handlers cross a checked runtime boundary. */
 import { types } from "node:util";
+import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
@@ -14,6 +15,7 @@ import {
 	type DurableQueueLimits,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime/atomic-durable-queue";
+import { inspectAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
 import {
 	type BoundaryPending,
 	createBoundaryDeferred,
@@ -40,7 +42,10 @@ import {
 	type AwsNotificationGrant,
 	inspectAwsNotificationPublisher,
 } from "./aws-notification.js";
-import { inspectAwsQueueAtomicStore } from "./aws-queue-atomic-store.js";
+import {
+	inspectAwsQueueAtomicStore,
+	inspectAwsTopicAtomicStore,
+} from "./aws-queue-atomic-store.js";
 import {
 	AwsS3Error,
 	type AwsS3Grant,
@@ -51,6 +56,7 @@ import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
 import { scopeAwsJob } from "./aws-scoped-job.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
 import { scopeAwsQueue } from "./aws-scoped-queue.js";
+import { type AwsTopicPublisher, scopeAwsTopic } from "./aws-scoped-topic.js";
 import {
 	AwsSecretError,
 	type AwsSecretGrant,
@@ -165,6 +171,7 @@ export interface AwsHttpBindings {
 	bucket(name: string): AwsS3Store;
 	secret(name: string): AwsSecretStore;
 	queue(name: string): DurableQueue;
+	topic(name: string): AwsTopicPublisher;
 	notify(name: string): NotificationPort;
 	job(name: string): JobPort;
 	crypto(name: string): CryptographyPort;
@@ -175,6 +182,12 @@ export type AwsHttpEntrypoint = (
 export type AwsHttpBindingClaim = Readonly<
 	{ bindleName: string; applicationName: string; resourceName: string } & (
 		| { kind: "kv"; grant: AwsKvGrant }
+		| {
+				kind: "topic";
+				grant: AwsKvGrant;
+				topic: string;
+				semanticDigest: string;
+		  }
 		| {
 				kind: "data";
 				grant: AwsKvGrant;
@@ -440,6 +453,7 @@ export function createAwsBindleApplication<Requirements>(
 				| AwsS3Store
 				| AwsSecretStore
 				| DurableQueue
+				| DurableMessaging
 				| NotificationPort
 				| JobPort
 				| CryptographyPort
@@ -491,6 +505,7 @@ export function createAwsBindleApplication<Requirements>(
 			| AwsS3Store
 			| AwsSecretStore
 			| DurableQueue
+			| DurableMessaging
 			| NotificationPort
 			| JobPort
 			| CryptographyPort
@@ -512,6 +527,9 @@ export function createAwsBindleApplication<Requirements>(
 		const queue = inspectAtomicDurableQueue(field.value);
 		const queueGrant =
 			queue === undefined ? undefined : inspectAwsQueueAtomicStore(queue.store);
+		const topic = inspectAtomicTopicPublishPort(field.value);
+		const topicGrant =
+			topic === undefined ? undefined : inspectAwsTopicAtomicStore(topic.store);
 		const document = inspectAtomicDocumentEngine(field.value);
 		const documentGrant = document
 			? inspectAwsDynamoDocumentExecutor(document.executor)
@@ -532,85 +550,103 @@ export function createAwsBindleApplication<Requirements>(
 						grant: documentGrant,
 						allow: binding.allow as readonly ("read" | "write")[],
 					})
-				: kv &&
-						binding.kind === "kv" &&
-						samePermissions(binding.allow, kv.allow)
+				: topic &&
+						topicGrant &&
+						binding.kind === "topic" &&
+						samePermissions(binding.allow, ["publish"]) &&
+						apply(arrayIncludes, topicGrant.allow, ["get"]) &&
+						apply(arrayIncludes, topicGrant.allow, ["set"])
 					? Object.freeze({
 							bindleName: graph.bindleName,
 							applicationName,
 							resourceName: name,
-							kind: "kv" as const,
-							grant: kv,
+							kind: "topic" as const,
+							grant: topicGrant,
+							topic: topic.topic,
+							semanticDigest: topic.semanticDigest,
 						})
-					: bucket &&
-							binding.kind === "bucket" &&
-							samePermissions(binding.allow, bucket.allow)
+					: kv &&
+							binding.kind === "kv" &&
+							samePermissions(binding.allow, kv.allow)
 						? Object.freeze({
 								bindleName: graph.bindleName,
 								applicationName,
 								resourceName: name,
-								kind: "bucket" as const,
-								grant: bucket,
+								kind: "kv" as const,
+								grant: kv,
 							})
-						: secret &&
-								binding.kind === "secret" &&
-								samePermissions(binding.allow, secret.allow)
+						: bucket &&
+								binding.kind === "bucket" &&
+								samePermissions(binding.allow, bucket.allow)
 							? Object.freeze({
 									bindleName: graph.bindleName,
 									applicationName,
 									resourceName: name,
-									kind: "secret" as const,
-									grant: secret,
+									kind: "bucket" as const,
+									grant: bucket,
 								})
-							: queue &&
-									queueGrant &&
-									binding.kind === "queue" &&
-									apply(arrayIncludes, queueGrant.allow, ["get"]) &&
-									apply(arrayIncludes, queueGrant.allow, ["set"])
+							: secret &&
+									binding.kind === "secret" &&
+									samePermissions(binding.allow, secret.allow)
 								? Object.freeze({
 										bindleName: graph.bindleName,
 										applicationName,
 										resourceName: name,
-										kind: "queue" as const,
-										grant: queueGrant,
-										limits: queue.limits,
-										allow: binding.allow,
+										kind: "secret" as const,
+										grant: secret,
 									})
-								: job &&
-										binding.kind === "job" &&
-										samePermissions(binding.allow, ["submit"])
+								: queue &&
+										queueGrant &&
+										binding.kind === "queue" &&
+										apply(arrayIncludes, queueGrant.allow, ["get"]) &&
+										apply(arrayIncludes, queueGrant.allow, ["set"])
 									? Object.freeze({
 											bindleName: graph.bindleName,
 											applicationName,
 											resourceName: name,
-											kind: "job" as const,
-											grant: job,
+											kind: "queue" as const,
+											grant: queueGrant,
+											limits: queue.limits,
+											allow: binding.allow,
 										})
-									: notification &&
-											binding.kind === "notify" &&
-											samePermissions(binding.allow, ["send"])
+									: job &&
+											binding.kind === "job" &&
+											samePermissions(binding.allow, ["submit"])
 										? Object.freeze({
 												bindleName: graph.bindleName,
 												applicationName,
 												resourceName: name,
-												kind: "notify" as const,
-												grant: notification,
+												kind: "job" as const,
+												grant: job,
 											})
-										: cryptography &&
-												binding.kind === "crypto" &&
-												samePermissions(binding.allow, cryptography.allow)
+										: notification &&
+												binding.kind === "notify" &&
+												samePermissions(binding.allow, ["send"])
 											? Object.freeze({
 													bindleName: graph.bindleName,
 													applicationName,
 													resourceName: name,
-													kind: "crypto" as const,
-													grant: cryptography,
+													kind: "notify" as const,
+													grant: notification,
 												})
-											: undefined;
+											: cryptography &&
+													binding.kind === "crypto" &&
+													samePermissions(binding.allow, cryptography.allow)
+												? Object.freeze({
+														bindleName: graph.bindleName,
+														applicationName,
+														resourceName: name,
+														kind: "crypto" as const,
+														grant: cryptography,
+													})
+												: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
-			claim.kind === "kv" || claim.kind === "queue" || claim.kind === "data"
+			claim.kind === "kv" ||
+			claim.kind === "queue" ||
+			claim.kind === "topic" ||
+			claim.kind === "data"
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
 				: claim.kind === "bucket"
 					? `bucket|${claim.grant.bucketName}`
@@ -662,6 +698,7 @@ export function createAwsBindleApplication<Requirements>(
 						| "bucket"
 						| "secret"
 						| "queue"
+						| "topic"
 						| "notify"
 						| "job"
 						| "crypto"
@@ -671,6 +708,7 @@ export function createAwsBindleApplication<Requirements>(
 						| AwsS3Store
 						| AwsSecretStore
 						| DurableQueue
+						| AwsTopicPublisher
 						| NotificationPort
 						| JobPort
 						| CryptographyPort
@@ -702,6 +740,15 @@ export function createAwsBindleApplication<Requirements>(
 							store: scopeAwsQueue(store, claim.limits, claim.allow, () =>
 								live(claim),
 							),
+						},
+					]);
+				} else if (claim.kind === "topic") {
+					const store = entry.store as DurableMessaging;
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "topic",
+							store: scopeAwsTopic(store, claim.topic, () => live(claim)),
 						},
 					]);
 				} else if (claim.kind === "job") {
@@ -965,6 +1012,14 @@ export function createAwsBindleApplication<Requirements>(
 					if (!active || item?.kind !== "queue")
 						throw new Error("queue binding is unavailable");
 					return item.store as DurableQueue;
+				},
+				topic(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: AwsTopicPublisher }
+						| undefined;
+					if (!active || item?.kind !== "topic")
+						throw new Error("topic binding is unavailable");
+					return item.store;
 				},
 				job(name: string) {
 					const item = apply(mapGet, scoped, [name]) as

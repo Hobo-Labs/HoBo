@@ -675,8 +675,10 @@ describe("explicit DynamoDB durable queue choice", () => {
 });
 
 describe("explicit DynamoDB durable topic choice", () => {
-	it("maps an unbound topic to a bounded table and reports unimplemented bindings", async () => {
-		const original = bindle("topic-app", (b) => ({ events: b.topic() }));
+	it("maps an explicitly selected topic to a bounded publisher table", async () => {
+		const original = bindle("topic-app", (b) => ({
+			events: b.topic().allow("publish"),
+		}));
 		const selected = withAwsDynamoDurableTopic(original, { events: true });
 		expect(original.resources.events?.annotations).toEqual([]);
 		expect(selected.resources.events?.annotations).toEqual([
@@ -690,8 +692,8 @@ describe("explicit DynamoDB durable topic choice", () => {
 		);
 		expect(support[0]).toMatchObject({
 			resourceTypes: [Table.Type],
-			supportedOperations: [],
-			unsupportedOperations: ["publish"],
+			supportedOperations: ["publish"],
+			unsupportedOperations: [],
 			bindsEntrypoint: false,
 		});
 		const mapped = await Effect.runPromise(
