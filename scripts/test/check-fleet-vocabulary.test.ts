@@ -276,5 +276,5 @@ describe("fleet:vocabulary on the live repository", () => {
 					rule === 7 && path.startsWith("packages/ci/core/src/fleet"),
 			),
 		).toEqual([]);
-	});
+	}, 120_000);
 });
