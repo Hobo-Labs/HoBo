@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.core.job.v1;
+package hobo.core;
 
 message JobSubmitRequestRecord {
   string attempt_id = 1;
