@@ -103,7 +103,9 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
 than five minutes old it dispatches one on the default branch
 (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
 evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. A run is stranded when a job of it has
+per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
+4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
+any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
 external candidate) for ten minutes while no job on that label started in the
 last ten minutes, or for thirty minutes on any swept label. The sweep cancels
