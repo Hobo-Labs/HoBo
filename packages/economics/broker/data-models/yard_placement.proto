@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.broker.yard.v1;
+package hobo.broker.yard;
 
 // Wire contracts for Yard-first placement (artifacts, not topology primitives).
 

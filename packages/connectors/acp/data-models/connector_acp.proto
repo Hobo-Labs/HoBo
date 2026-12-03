@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.connector.acp.v1;
+package hobo.connector.acp;
 
 // Wire records for the production ACP protocol connector
 // (@hobo/connector-acp, HOBO-721). CUE constraints in connector_acp.cue

@@ -103,7 +103,7 @@ export interface HoboBrokerDeps {
 	gateOptions?: GatePlaneOptions;
 	billingPlane?: BillingPlane;
 	pricingAuthority?: BrokerPricingAuthority;
-	trustLegacyEstimates?: boolean;
+	trustCallerEstimates?: boolean;
 	deliveryPlane?: DeliveryPlane;
 	signingKey?: ResolutionSigningKey;
 	environment?: BrokerEnvironment;
@@ -628,7 +628,7 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 						events,
 					);
 				}
-			} else if (deps.trustLegacyEstimates !== true) {
+			} else if (deps.trustCallerEstimates !== true) {
 				return reject(
 					request,
 					[

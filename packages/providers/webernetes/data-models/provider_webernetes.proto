@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.webernetes.v1;
+package hobo.provider.webernetes;
 
 // Design-time wire view of the two boundaries @hobo/provider-webernetes
 // crosses:

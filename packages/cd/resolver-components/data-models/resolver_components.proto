@@ -8,7 +8,7 @@ syntax = "proto3";
 // digests, signed by the registry attestation. Everything here is
 // secret-free: credentials appear only as locators, and the host attaches
 // material to allowlisted requests itself.
-package hobo.resolver_components.v1;
+package hobo.resolver_components;
 
 // One allowlisted egress host. Exact host names only; no wildcards.
 message EgressHostRecord {

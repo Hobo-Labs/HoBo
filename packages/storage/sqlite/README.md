@@ -18,7 +18,7 @@ memory databases and temporary paths, including SQLite memory URIs. Use
 
 ## Schema version
 
-`PRAGMA user_version` tracks schema revisions. Current: **2**.
+`PRAGMA user_version` tracks schema revisions. Current: **1**.
 
 ## Engine profiles
 
