@@ -52,7 +52,10 @@ export function awsBindingEnvironment(
 								: "AWS.SecretsManager.Secret";
 		if (
 			!dependency ||
-			dependency.FQN !== binding.name ||
+			dependency.FQN !==
+				(binding.kind === "topic" && binding.busTopics !== undefined
+					? binding.busTopics[0]
+					: binding.name) ||
 			dependency.Type !== expected
 		)
 			throw new AlchemyIacError(
