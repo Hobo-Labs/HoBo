@@ -32,7 +32,7 @@ import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import {
 	awsBatchJobSourceRequirement,
-	awsBoundBatchJobMappers,
+	awsBoundBatchJobsMappers,
 } from "../src/aws-batch-job-source-mapper.js";
 import type { AwsHttpEntrypoint } from "../src/aws-http-runtime.js";
 import {
@@ -54,7 +54,7 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("includes all mapped Batch resources in financial assessment and rejects missing pricing", async () => {
+it("includes every job and dependency in financial assessment and rejects missing pricing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-batch-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
@@ -68,20 +68,41 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 					.with(sessionReplay({ enabled: false }))
 					.allow("submit")
 					.dependsOn(sessions),
+				reporter: b
+					.job(() => () => new Response("report"))
+					.with(sessionReplay({ enabled: false }))
+					.allow("submit"),
 			};
 		});
 		const selected = withAwsBatchJobs(
 			withAwsDynamoKv(definition, { sessions: true }),
-			{ worker: true },
+			{ worker: true, reporter: true },
 		);
-		const source = defineAwsBatchJobSource({
-			bindle: selected,
-			jobName: "worker",
-			resolveStores: () => ({}),
-			verifyBinding: () => true,
-		});
-
 		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
+		const sourceOptions = (jobName: "worker" | "reporter") => ({
+			image: `public.ecr.aws/example/${jobName}@sha256:${"c".repeat(64)}`,
+			executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
+			jobRoleArn: "arn:aws:iam::123456789012:role/job-access",
+			maxvCpus: 4,
+			source: defineAwsBatchJobSource({
+				bindle: selected,
+				jobName,
+				resolveStores: () => ({}),
+				verifyBinding: () => true,
+			}),
+			sourcePath,
+			sourceFence: {
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:test",
+				verify: () => true,
+			},
+			verifyImage: () => true,
+		});
+		const jobs = awsBoundBatchJobsMappers([
+			sourceOptions("worker"),
+			sourceOptions("reporter"),
+		]);
 		const program = mapBindleToAlchemy(
 			selected,
 			{
@@ -89,21 +110,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 					AwsHttpEntrypoint,
 					typeof selected.requirements
 				>(),
-				job: awsBoundBatchJobMappers({
-					image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
-					executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
-					jobRoleArn: "arn:aws:iam::123456789012:role/job-access",
-					maxvCpus: 4,
-					source,
-					sourcePath,
-					sourceFence: {
-						sourceDigest: `sha256:${"a".repeat(64)}`,
-						environmentDigest: `sha256:${"b".repeat(64)}`,
-						proofRef: "host:test",
-						verify: () => true,
-					},
-					verifyImage: () => true,
-				}).job,
+				job: jobs.job,
 			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
@@ -135,6 +142,9 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			["worker-compute", "AWS.Batch.ComputeEnvironment"],
 			["worker", "AWS.Batch.JobQueue"],
 			["worker-definition", "AWS.Batch.JobDefinition"],
+			["reporter-compute", "AWS.Batch.ComputeEnvironment"],
+			["reporter", "AWS.Batch.JobQueue"],
+			["reporter-definition", "AWS.Batch.JobDefinition"],
 		] as const;
 		const observed: FinancialPlan[] = [];
 		const provider = createAlchemyIacProvider({
@@ -163,12 +173,13 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [
 					awsBatchJobSourceRequirement("shop", "worker", sourcePath),
+					awsBatchJobSourceRequirement("shop", "reporter", sourcePath),
 				],
 				verifyEnvironment: () => true,
 				verifyPlan: ({ scope, effects, sourceClaims }) =>
-					scope.length === 4 &&
+					scope.length === 7 &&
 					effects.length === 0 &&
-					sourceClaims.length === 1,
+					sourceClaims.length === 2,
 			},
 			financial: {
 				assess: (inventory) => {
@@ -191,7 +202,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			action: "apply",
 			stackName: "Demo",
 		});
-		expect(preview.changes).toBe(4);
+		expect(preview.changes).toBe(7);
 		const inventory = observed[0];
 		if (!inventory) throw new Error("financial inventory missing");
 		expect(inventory.resources.map((entry) => entry.resourceId).sort()).toEqual(
