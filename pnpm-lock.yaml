@@ -1605,21 +1605,12 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
-      '@hobo/ci':
-        specifier: workspace:*
-        version: link:../../ci/core
-      '@hobo/connectivity':
-        specifier: workspace:*
-        version: link:../../fleet/connectivity
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
-      '@hobo/dispatcher':
-        specifier: workspace:*
-        version: link:../../economics/dispatcher
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1999,6 +1990,15 @@ importers:
         specifier: 4.1.4
         version: 4.1.4
     devDependencies:
+      '@hobo/connectivity':
+        specifier: workspace:*
+        version: link:../../fleet/connectivity
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../core/stations
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2111,6 +2111,9 @@ importers:
       '@hobo/contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../core/stations
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0

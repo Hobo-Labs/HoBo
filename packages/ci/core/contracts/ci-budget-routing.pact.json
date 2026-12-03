@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "HoboStationsCiBudgetRouting"
+    "name": "HoboCiBudgetRouting"
   },
   "provider": {
     "name": "HoboCiAccountControlApi"

@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
-import {
-	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
-	SIMPLE_TRAFFIC_ROUTING_PROFILE,
-} from "@hobo/connectivity";
 import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
 import { test } from "vitest";
-
 import { createStationOfferingRegistry } from "../src/offering-registry.js";
 
 test("milestone: a data-store intent resolves against a station registration", () => {
@@ -37,22 +32,6 @@ test("milestone: a data-store intent resolves against a station registration", (
 	assert.equal(resolved.provider, "sqlite-local");
 	assert.deepEqual(resolved.strategy, ["sql.relational", "migrate.dual-write"]);
 	assert.equal(resolved.match.kind, "partial");
-});
-
-test("traffic-routing profiles negotiate through the same registry unchanged", () => {
-	const registry = createStationOfferingRegistry({ stationId: "station:prod" });
-	registry.register("traffic-routing", CLOUDFLARE_TRAFFIC_ROUTING_PROFILE);
-	registry.register("traffic-routing", SIMPLE_TRAFFIC_ROUTING_PROFILE);
-
-	const resolved = registry.resolve("traffic-routing", {
-		features: ["lb.weighted", "lb.health"],
-		negotiation: "require",
-	});
-	assert.equal(resolved.kind, "resolved");
-	if (resolved.kind !== "resolved") return;
-	assert.equal(resolved.provider, "cloudflare");
-
-	assert.deepEqual(registry.resourceClasses(), ["traffic-routing"]);
 });
 
 test("resolution fails closed with a remediation naming the resource class", () => {

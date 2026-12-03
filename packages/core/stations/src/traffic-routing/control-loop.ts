@@ -9,12 +9,6 @@ import type {
 } from "@hobo/core";
 import { parseRoutingPlan, parseRoutingPlanId } from "@hobo/core";
 import {
-	type CreditLedgerView,
-	createDispatcherRegistry,
-	type DispatchFact,
-	decideDispatch,
-} from "@hobo/dispatcher";
-import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,
 } from "../_generated/routing_control_pb.js";
@@ -25,6 +19,13 @@ import {
 	executeRoutingCutover,
 	routingHealthObservationReady,
 } from "./cutover.js";
+import type {
+	RoutingDispatch,
+	RoutingDispatchDecision,
+	RoutingDispatchRequest,
+	RoutingFact,
+	RoutingLedgerView,
+} from "./dispatch.js";
 import {
 	applyRoutingObservations,
 	type RoutingObservations,
@@ -63,35 +64,35 @@ export type RoutingControlOutcome =
 			plan: RoutingPlan;
 			applyResult: ApplyResult;
 			selectedBackendId: string;
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>
 	| Readonly<{
 			action: "held";
 			reason: "cooldown" | "flip-limit";
 			selectedBackendId: string;
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>
 	| Readonly<{
 			action: "noop";
 			reason: "incumbent-optimal";
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>
 	| Readonly<{
 			action: "rolled-back";
 			reasons: readonly Reason[];
 			selectedBackendId: string;
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>
 	| Readonly<{
 			action: "reconciliation-required";
 			reasons: readonly Reason[];
 			pendingPlanId: string;
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>
 	| Readonly<{
 			action: "denied";
 			reasons: readonly Reason[];
-			facts: readonly DispatchFact[];
+			facts: readonly RoutingFact[];
 	  }>;
 export interface RoutingControlLoopOptions {
 	topology: RoutingTopology;
@@ -100,8 +101,9 @@ export interface RoutingControlLoopOptions {
 	policyDecision: PolicyDecision;
 	costModel: readonly BackendCostModel[];
 	healthGate?: CutoverHealthGate;
-	ledgerView?: () => CreditLedgerView;
-	recoveryLedgerView?: () => CreditLedgerView;
+	dispatch: RoutingDispatch;
+	ledgerView?: () => RoutingLedgerView;
+	recoveryLedgerView?: () => RoutingLedgerView;
 	beforeApply?: (
 		plan: RoutingPlan,
 		phase: "ramp" | "restore",
@@ -122,7 +124,7 @@ export interface RoutingControlLoopOptions {
 	};
 	units?: number;
 	clock?: () => string;
-	onFact?: (fact: DispatchFact) => void;
+	onFact?: (fact: RoutingFact) => void;
 	initialState?: RoutingControlStateRecord;
 	persistState?: (
 		state: RoutingControlStateRecord,
@@ -235,12 +237,12 @@ export function createRoutingControlLoop(
 		await options.persistState?.(structuredClone(next), previous);
 		state = next;
 	};
-	const emit = (facts: DispatchFact[], fact: DispatchFact) => {
+	const emit = (facts: RoutingFact[], fact: RoutingFact) => {
 		facts.push(fact);
 		options.onFact?.(fact);
 	};
 	const reconciliation = (
-		facts: DispatchFact[],
+		facts: RoutingFact[],
 		message: string,
 	): RoutingControlOutcome => {
 		const reasons = [{ code: "routing-outcome-unknown", message }];
@@ -270,7 +272,7 @@ export function createRoutingControlLoop(
 	async function handle(
 		signal: RoutingControlSignal,
 	): Promise<RoutingControlOutcome> {
-		const facts: DispatchFact[] = [];
+		const facts: RoutingFact[] = [];
 		if (state.pendingPlanId)
 			return reconciliation(
 				facts,
@@ -323,10 +325,10 @@ export function createRoutingControlLoop(
 				seq: 0,
 				accounts: [],
 			};
-		let decision: ReturnType<typeof decideDispatch>;
+		let decision: RoutingDispatchDecision;
 		try {
-			const request: Parameters<typeof decideDispatch>[0] = {
-				registry: createDispatcherRegistry(candidates),
+			const request: RoutingDispatchRequest = {
+				candidates,
 				category: "traffic-backend",
 				dispatchId: `route:${topology.service}:r${state.revision + 1}`,
 				units: options.units ?? 1,
@@ -348,7 +350,7 @@ export function createRoutingControlLoop(
 					request.hysteresis.savingsSince = state.savingsSince;
 				}
 			}
-			decision = decideDispatch(request);
+			decision = options.dispatch(request);
 		} catch (error) {
 			const reasons = [
 				{
@@ -441,8 +443,7 @@ export function createRoutingControlLoop(
 			return { action: "denied", reasons, facts };
 		}
 		const incumbentEligible = decision.ranking.some(
-			(c: { providerId: string; eligible?: boolean }) =>
-				c.providerId === state.incumbentBackendId && c.eligible !== false,
+			(c) => c.providerId === state.incumbentBackendId && c.eligible !== false,
 		);
 		const forced = mandatoryRecovery || !incumbentEligible;
 		const synthesis = synthesizeRoutingPlan({
@@ -683,7 +684,7 @@ export function createRoutingControlLoop(
 		};
 	}
 	async function reconcilePending(): Promise<RoutingControlOutcome> {
-		const facts: DispatchFact[] = [];
+		const facts: RoutingFact[] = [];
 		if (!state.pendingPlanId)
 			return { action: "noop", reason: "incumbent-optimal", facts };
 		let status: Awaited<ReturnType<TrafficRoutingPort["status"]>>;

@@ -7,13 +7,13 @@ import {
 	parseMinAvailabilitySpec,
 	parseTenantId,
 } from "@hobo/core";
-import { test } from "vitest";
-
 import {
 	createRoutingControlLoop,
 	ROUTING_LOOP_EVENTS,
-} from "../src/traffic-routing/control-loop.js";
-import type { RoutingTopology } from "../src/traffic-routing/synthesize.js";
+	type RoutingTopology,
+} from "@hobo/stations";
+import { test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-a");
 
@@ -68,6 +68,7 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 	const port = createSimpleTrafficRouting();
 	const facts: { type: string }[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -119,6 +120,7 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
 		healthGate: () => true,
@@ -162,6 +164,7 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 test("milestone: an unhealthy-backend observation refuses the replan with availability-unsatisfied", async () => {
 	const port = createSimpleTrafficRouting();
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -210,6 +213,7 @@ test("policy deny fails the loop closed before any apply", async () => {
 		},
 	};
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -243,6 +247,7 @@ test("flip limit holds a swap even after cooldown has expired", async () => {
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
 		healthGate: () => true,
