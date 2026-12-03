@@ -294,6 +294,7 @@ jobs:
           node --experimental-strip-types packages/iac/alchemy/model/check-dependency-groups.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-http-job-binding.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-batch-job-source.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-batch-job-sources.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
