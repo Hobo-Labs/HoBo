@@ -20,6 +20,7 @@ export {
 	DISPATCH_EVENTS,
 	DISPATCHER_SCHEMA_VERSION,
 	decideAndReserveDispatch,
+	decideCandidateDispatch,
 	decideDispatch,
 	decidePlacement,
 	parseCreditLedgerView,

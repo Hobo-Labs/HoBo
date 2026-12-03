@@ -22,6 +22,8 @@ stations routing control loop).
   `dispatch.Reservation*` facts.
 - `replayDispatchDecision` replays identical inputs to a byte-identical
   decision fact.
+- `decideCandidateDispatch` registers a request's `candidates` and decides over
+  them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
 - **`decideDispatchV2`** (schema `hobo.dispatcher/v2`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/pricing` quotes; v1
   `decideDispatch` continues to use credit ranking.

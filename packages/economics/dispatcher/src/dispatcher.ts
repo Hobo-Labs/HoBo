@@ -188,6 +188,12 @@ const compareLocale = (left: string, right: string): number =>
 export function decideDispatch(request) {
 	return decideDispatchWithOrdering(request, "code-unit-v1");
 }
+export function decideCandidateDispatch({ candidates, ...request }) {
+	return decideDispatch({
+		...request,
+		registry: createDispatcherRegistry(candidates),
+	});
+}
 function decideDispatchWithOrdering(request, orderingVersion: ReplayOrdering) {
 	const compare =
 		orderingVersion === "legacy-locale" ? compareLocale : compareCodeUnits;
