@@ -101,9 +101,6 @@ const schedule = setTimeout;
 const cancelTimer = clearTimeout;
 const mapGet = Map.prototype.get;
 const mapSet = Map.prototype.set;
-const setHas = Set.prototype.has;
-const setAdd = Set.prototype.add;
-const NativeSet = Set;
 const arrayPush = Array.prototype.push;
 const arrayIncludes = Array.prototype.includes;
 const responseStatus = Object.getOwnPropertyDescriptor(
@@ -187,6 +184,9 @@ export type AwsHttpBindingClaim = Readonly<
 				grant: AwsKvGrant;
 				topic: string;
 				semanticDigest: string;
+				tenant: string;
+				instance: string;
+				busTopics: readonly string[];
 		  }
 		| {
 				kind: "data";
@@ -496,7 +496,7 @@ export function createAwsBindleApplication<Requirements>(
 		Reflect.ownKeys(options.stores).length !== graph.bindings.length
 	)
 		throw new Error("AWS application dependencies are incomplete");
-	const physicalIdentities = new NativeSet<string>();
+	const physicalIdentities = new Map<string, AwsHttpBindingClaim>();
 	const entries: {
 		name: string;
 		claim: AwsHttpBindingClaim;
@@ -553,6 +553,8 @@ export function createAwsBindleApplication<Requirements>(
 				: topic &&
 						topicGrant &&
 						binding.kind === "topic" &&
+						(binding.busTopics === undefined ||
+							(topic.topic === name && samePermissions(binding.busTopics, topic.topics))) &&
 						samePermissions(binding.allow, ["publish"]) &&
 						apply(arrayIncludes, topicGrant.allow, ["get"]) &&
 						apply(arrayIncludes, topicGrant.allow, ["set"])
@@ -564,6 +566,9 @@ export function createAwsBindleApplication<Requirements>(
 							grant: topicGrant,
 							topic: topic.topic,
 							semanticDigest: topic.semanticDigest,
+							tenant: topic.tenant,
+							instance: topic.instance,
+							busTopics: binding.busTopics ?? freeze([]),
 						})
 					: kv &&
 							binding.kind === "kv" &&
@@ -657,9 +662,23 @@ export function createAwsBindleApplication<Requirements>(
 							: claim.kind === "crypto"
 								? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
 								: `secret|${claim.grant.secretArn}`;
-		if (apply(setHas, physicalIdentities, [identity]))
+		const previous: AwsHttpBindingClaim | undefined = apply(mapGet, physicalIdentities, [identity]);
+		if (
+			previous !== undefined &&
+			!(
+				previous.kind === "topic" &&
+				claim.kind === "topic" &&
+				claim.busTopics.length > 0 &&
+				samePermissions(previous.busTopics, claim.busTopics) &&
+				previous.tenant === claim.tenant &&
+				previous.instance === claim.instance &&
+				previous.semanticDigest === claim.semanticDigest &&
+				previous.grant.resourceEpoch === claim.grant.resourceEpoch &&
+				previous.grant.grantEpoch === claim.grant.grantEpoch
+			)
+		)
 			throw new Error("AWS store identities must be unique");
-		apply(setAdd, physicalIdentities, [identity]);
+		apply(mapSet, physicalIdentities, [identity, claim]);
 		apply(arrayPush, entries, [{ name, claim, store: field.value }]);
 	}
 
