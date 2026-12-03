@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type {
 	DurableMessaging,
@@ -19,7 +20,7 @@ import {
 import { runDurableTopicJournalWithStore } from "./durable-topic-journal.js";
 import {
 	DURABLE_TOPIC_REDUCER_LIMITS,
-	reduceDurableTopic,
+	reduceDurableTopicWithDeclaredTopics,
 } from "./durable-topic-reducer.js";
 
 type Claim = Parameters<
@@ -29,6 +30,7 @@ export interface AtomicTopicPublishOptions {
 	readonly store: AtomicTopicStore;
 	readonly scope: { readonly tenant: string; readonly instance: string };
 	readonly semanticDigest: string;
+	readonly topic: string;
 	readonly now: () => number;
 	readonly authorize: (claim: Claim) => boolean;
 }
@@ -37,6 +39,7 @@ export interface AtomicTopicPublishIdentity {
 	readonly tenant: string;
 	readonly instance: string;
 	readonly semanticDigest: string;
+	readonly topic: string;
 }
 const identities = new WeakMap<object, AtomicTopicPublishIdentity>();
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
@@ -54,15 +57,20 @@ export function createAtomicTopicPublishPort(
 		"store",
 		"scope",
 		"semanticDigest",
+		"topic",
 		"now",
 		"authorize",
 	]);
 	const scope = record(config.scope, ["tenant", "instance"]);
 	const tenant = text(scope.tenant, 128);
 	const instance = text(scope.instance, 128);
-	const semanticDigest = text(config.semanticDigest, 71);
+	const sourceDigest = text(config.semanticDigest, 71);
+	const topic = text(config.topic, DURABLE_TOPIC_REDUCER_LIMITS.nameBytes);
+	const semanticDigest = `sha256:${createHash("sha256")
+		.update(JSON.stringify(["atomic-topic/v1", sourceDigest, topic]))
+		.digest("hex")}`;
 	if (
-		!/^sha256:[0-9a-f]{64}$/u.test(semanticDigest) ||
+		!/^sha256:[0-9a-f]{64}$/u.test(sourceDigest) ||
 		typeof config.store !== "object" ||
 		config.store === null ||
 		types.isProxy(config.store) ||
@@ -109,11 +117,12 @@ export function createAtomicTopicPublishPort(
 				now,
 				authorize,
 				(state, timestamp, encoded) =>
-					reduceDurableTopic(
+					reduceDurableTopicWithDeclaredTopics(
 						state,
 						method,
 						JSON.parse(Buffer.from(encoded, "base64").toString("utf8")),
 						timestamp,
+						[topic],
 					),
 			);
 			if (result.status !== "committed") return result;
@@ -137,8 +146,10 @@ export function createAtomicTopicPublishPort(
 				"ensure-topic",
 				(operation) => {
 					const fields = record(input, ["operation", "topic"]);
-					const topic = text(fields.topic, limits.nameBytes);
-					return { payload: { operation, topic }, expected: topic };
+					const target = text(fields.topic, limits.nameBytes);
+					if (target !== topic)
+						throw new TypeError("atomic_topic.topic_mismatch");
+					return { payload: { operation, topic: target }, expected: target };
 				},
 				(value, expected) => {
 					const fields = record(value, ["topic"]);
@@ -153,10 +164,12 @@ export function createAtomicTopicPublishPort(
 				"publish",
 				(operation) => {
 					const fields = record(input, ["operation", "topic", "message"]);
-					const topic = text(fields.topic, limits.nameBytes);
+					const target = text(fields.topic, limits.nameBytes);
+					if (target !== topic)
+						throw new TypeError("atomic_topic.topic_mismatch");
 					const snapshot = message(fields.message, limits);
 					return {
-						payload: { operation, topic, message: snapshot },
+						payload: { operation, topic: target, message: snapshot },
 						expected: snapshot.id,
 					};
 				},
@@ -179,7 +192,7 @@ export function createAtomicTopicPublishPort(
 	});
 	identities.set(
 		port,
-		Object.freeze({ store, tenant, instance, semanticDigest }),
+		Object.freeze({ store, tenant, instance, semanticDigest, topic }),
 	);
 	return port;
 }

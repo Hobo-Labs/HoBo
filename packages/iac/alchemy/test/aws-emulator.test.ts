@@ -1587,6 +1587,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				layer,
 			});
 			await cleanup.delete("topic-state");
+			const topicName = `orders-${randomUUID()}`;
 			let loseReply = false;
 			const port = createAtomicTopicPublishPort({
 				store: {
@@ -1602,10 +1603,10 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				},
 				scope: { tenant: "tenant", instance: "app" },
 				semanticDigest: `sha256:${"c".repeat(64)}`,
+				topic: topicName,
 				now: () => 1_000,
 				authorize: () => true,
 			});
-			const topicName = `orders-${randomUUID()}`;
 			const createOperation = durableMessagingOperation(
 				10_000,
 				randomUUID().replaceAll("-", ""),

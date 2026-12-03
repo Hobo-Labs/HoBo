@@ -12,7 +12,7 @@ import {
 	createDurableMessagingLimitsGrant,
 } from "../src/durable-messaging-host.js";
 
-function fixture() {
+function fixture(topic = "orders") {
 	let revision = 0;
 	let bytes: Uint8Array | undefined;
 	let loseReply = false;
@@ -38,6 +38,7 @@ function fixture() {
 		store,
 		scope: { tenant: "tenant", instance: "app" },
 		semanticDigest: `sha256:${"a".repeat(64)}`,
+		topic,
 		now: () => 1_000,
 		authorize: () => allowed,
 	});
@@ -79,10 +80,33 @@ describe("atomic topic publish port", () => {
 			status: "committed",
 			value: { messageId: "m1", sequence: 1 },
 		});
-		expect(await f.port.publish({ ...input, topic: "elsewhere" })).toEqual({
+		expect(
+			await f.port.publish({
+				...input,
+				message: { ...message, subject: "changed" },
+			}),
+		).toEqual({
 			status: "rejected",
 			code: "operation-conflict",
 		});
+		expect(
+			await f.port.publish({
+				...input,
+				operation: op("3"),
+				topic: "elsewhere",
+			}),
+		).toEqual({ status: "unknown", operation: op("3") });
+		const other = createAtomicTopicPublishPort({
+			store: f.store,
+			scope: { tenant: "tenant", instance: "app" },
+			semanticDigest: `sha256:${"a".repeat(64)}`,
+			topic: "elsewhere",
+			now: () => 1_000,
+			authorize: () => true,
+		});
+		expect(
+			await other.publish({ ...input, operation: op("4"), topic: "elsewhere" }),
+		).toEqual({ status: "unknown", operation: op("4") });
 		f.revoke();
 		expect(await f.port.publish(input)).toEqual({
 			status: "unknown",
@@ -90,7 +114,7 @@ describe("atomic topic publish port", () => {
 		});
 	});
 	it("routes an explicitly bound topic through the portable application host", async () => {
-		const f = fixture();
+		const f = fixture("tenant.orders");
 		await f.port.ensureTopic({ operation: op("1"), topic: "tenant.orders" });
 		const definition = bindle("shop", (b) => {
 			const orders = b.topic().allow("publish");
