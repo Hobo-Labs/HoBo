@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
@@ -12,6 +13,11 @@ import {
 	awsBoundBatchJobMappers,
 	awsBoundBatchJobsMappers,
 } from "../src/aws-batch-job-source-mapper.js";
+import type { AwsHttpEntrypoint } from "../src/aws-http-runtime.js";
+import {
+	awsDynamoKvBindleMappers,
+	withAwsDynamoKv,
+} from "../src/aws-kv-mapper.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -197,4 +203,91 @@ it("binds multiple exact job sources and rejects missing or duplicate sources", 
 		),
 	).toThrow("Every Batch job");
 	expect(() => awsBoundBatchJobsMappers([])).toThrow("between one and 32");
+});
+
+it("maps a job dependency into the attested Batch definition", async () => {
+	const definition = bindle("shop", (b) => {
+		const sessions = b.kv().allow("get");
+		return {
+			sessions,
+			worker: b
+				.job(() => async () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit")
+				.dependsOn(sessions),
+		};
+	});
+	const selected = withAwsBatchJobs(
+		withAwsDynamoKv(definition, { sessions: true }),
+		{ worker: true },
+	);
+	const source = defineAwsBatchJobSource({
+		bindle: selected,
+		jobName: "worker",
+		resolveStores: () => ({}),
+		verifyBinding: () => true,
+	});
+	const path = realpathSync(fileURLToPath(import.meta.url));
+	const options = {
+		image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+		executionRoleArn: "arn:aws:iam::000000000000:role/job-execution",
+		jobRoleArn: "arn:aws:iam::000000000000:role/job-access",
+		maxvCpus: 4,
+		source,
+		sourcePath: path,
+		sourceFence: {
+			sourceDigest: `sha256:${"a".repeat(64)}`,
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			proofRef: "host:test",
+			verify: () => true,
+		},
+		verifyImage: () => true,
+	};
+	const { jobRoleArn, ...withoutRole } = options;
+	expect(() => awsBoundBatchJobMappers(withoutRole)).toThrow(
+		"ENTRYPOINT_UNSUPPORTED",
+	);
+	expect(() =>
+		awsBoundBatchJobMappers({
+			...options,
+			jobRoleArn: "arn:aws:iam::999999999999:role/other",
+		}),
+	).toThrow("ENTRYPOINT_UNSUPPORTED");
+	const jobs = awsBoundBatchJobMappers(options);
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(
+			selected,
+			{
+				...awsDynamoKvBindleMappers<
+					AwsHttpEntrypoint,
+					typeof selected.requirements
+				>(),
+				job: jobs.job,
+			},
+			requirements,
+		).pipe(
+			Effect.provideService(StackContext, {
+				name: "shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	const jobDefinition = mapped.resources.find(
+		(resource) => resource.Type === "AWS.Batch.JobDefinition",
+	);
+	const sessions = mapped.primary.sessions;
+	if (!jobDefinition || !sessions) throw new Error("mapped resources missing");
+	const environment = (
+		jobDefinition.Props as { environment: Record<string, unknown> }
+	).environment;
+	expect(Output.resolveUpstream(environment.HOBO_RESOURCE_0)).toEqual({
+		sessions,
+	});
+	expect((jobDefinition.Props as { jobRoleArn?: string }).jobRoleArn).toBe(
+		jobRoleArn,
+	);
+	expect(alchemySourceFor(jobDefinition)?.claim.applicationName).toBe("worker");
 });

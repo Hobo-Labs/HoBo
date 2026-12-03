@@ -1,12 +1,7 @@
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/aws";
-import {
-	ComputeEnvironment,
-	JobDefinition,
-	JobQueue,
-} from "@alchemy.run/aws/Batch";
-import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
+import { buildAwsBatchJobResources } from "./aws-batch-job-resources.js";
 import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type {
 	AlchemyPrimitiveMapper,
@@ -148,31 +143,10 @@ export function awsBatchJobMappers<Entrypoint, Requirements>(
 				);
 		},
 		build: (input) =>
-			Effect.gen(function* () {
-				const compute = yield* ComputeEnvironment(
-					`${input.declaration.name}-compute`,
-					{ managementType: "MANAGED", type: "FARGATE", maxvCpus },
-				);
-				const primary = yield* JobQueue(input.declaration.name, {
-					computeEnvironments: [compute.computeEnvironmentArn],
-				});
-				const definition = yield* JobDefinition(
-					`${input.declaration.name}-definition`,
-					{
-						image,
-						executionRoleArn,
-						platformCapabilities: ["FARGATE"],
-						vcpus: 0.25,
-						memory: 512,
-						retryAttempts: 1,
-						timeout: "1 hour",
-					},
-				);
-				return {
-					primary,
-					resources: [compute, primary, definition],
-					boundDependencies: [],
-				};
+			buildAwsBatchJobResources(input.declaration.name, {
+				image,
+				executionRoleArn,
+				maxvCpus,
 			}),
 	};
 	return Object.freeze({ ...base, job });

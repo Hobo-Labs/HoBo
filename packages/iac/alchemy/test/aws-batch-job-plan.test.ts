@@ -7,6 +7,7 @@ import {
 	JobDefinition,
 	JobQueue,
 } from "@alchemy.run/aws/Batch";
+import { Table } from "@alchemy.run/aws/DynamoDB";
 import { Providers } from "@alchemy.run/aws/Providers";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -33,6 +34,11 @@ import {
 	awsBatchJobSourceRequirement,
 	awsBoundBatchJobMappers,
 } from "../src/aws-batch-job-source-mapper.js";
+import type { AwsHttpEntrypoint } from "../src/aws-http-runtime.js";
+import {
+	awsDynamoKvBindleMappers,
+	withAwsDynamoKv,
+} from "../src/aws-kv-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -53,45 +59,64 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
 	try {
-		const definition = bindle("shop", (b) => ({
-			worker: b
-				.job(() => () => new Response("ok"))
-				.with(sessionReplay({ enabled: false }))
-				.allow("submit"),
-		}));
-		const selected = withAwsBatchJobs(definition, { worker: true });
+		const definition = bindle("shop", (b) => {
+			const sessions = b.kv().allow("get");
+			return {
+				sessions,
+				worker: b
+					.job(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.allow("submit")
+					.dependsOn(sessions),
+			};
+		});
+		const selected = withAwsBatchJobs(
+			withAwsDynamoKv(definition, { sessions: true }),
+			{ worker: true },
+		);
 		const source = defineAwsBatchJobSource({
 			bindle: selected,
 			jobName: "worker",
+			resolveStores: () => ({}),
+			verifyBinding: () => true,
 		});
+
 		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
 		const program = mapBindleToAlchemy(
 			selected,
-			awsBoundBatchJobMappers({
-				image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
-				executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
-				maxvCpus: 4,
-				source,
-				sourcePath,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifyImage: () => true,
-			}),
+			{
+				...awsDynamoKvBindleMappers<
+					AwsHttpEntrypoint,
+					typeof selected.requirements
+				>(),
+				job: awsBoundBatchJobMappers({
+					image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+					executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
+					jobRoleArn: "arn:aws:iam::123456789012:role/job-access",
+					maxvCpus: 4,
+					source,
+					sourcePath,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifyImage: () => true,
+				}).job,
+			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
 
 		const providers = Layer.effect(
 			Providers,
-			Provider.collection([ComputeEnvironment, JobQueue, JobDefinition]),
+			Provider.collection([ComputeEnvironment, JobQueue, JobDefinition, Table]),
 		).pipe(
 			Layer.provide(
 				Layer.mergeAll(
 					stub(ComputeEnvironment),
 					stub(JobQueue),
+					stub(Table),
 					Provider.succeed(JobDefinition, {
 						reconcile: () =>
 							Effect.die(new Error("unexpected provider effect")),
@@ -106,6 +131,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			program.pipe(Effect.map(() => ({}))),
 		);
 		const entries = [
+			["sessions", "AWS.DynamoDB.Table"],
 			["worker-compute", "AWS.Batch.ComputeEnvironment"],
 			["worker", "AWS.Batch.JobQueue"],
 			["worker-definition", "AWS.Batch.JobDefinition"],
@@ -140,7 +166,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 				],
 				verifyEnvironment: () => true,
 				verifyPlan: ({ scope, effects, sourceClaims }) =>
-					scope.length === 3 &&
+					scope.length === 4 &&
 					effects.length === 0 &&
 					sourceClaims.length === 1,
 			},
@@ -165,7 +191,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			action: "apply",
 			stackName: "Demo",
 		});
-		expect(preview.changes).toBe(3);
+		expect(preview.changes).toBe(4);
 		const inventory = observed[0];
 		if (!inventory) throw new Error("financial inventory missing");
 		expect(inventory.resources.map((entry) => entry.resourceId).sort()).toEqual(
@@ -216,6 +242,19 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 			},
 		}).assess(inventory);
 		expect(incomplete).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+		});
+		const missingDependency = createIacFinancialServices({
+			...base,
+			pricing: {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings: bindings.slice(1),
+			},
+		}).assess(inventory);
+		expect(missingDependency).toMatchObject({
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 		});

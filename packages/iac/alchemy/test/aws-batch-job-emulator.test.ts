@@ -10,10 +10,12 @@ import type {
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import * as Batch from "@distilled.cloud/aws/batch";
+import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
 import * as EC2 from "@distilled.cloud/aws/ec2";
 import * as IAM from "@distilled.cloud/aws/iam";
 import * as Retry from "@distilled.cloud/aws/Retry";
 import { NodeHttpClient } from "@effect/platform-node";
+import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -22,12 +24,21 @@ import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
+import type { BindleRuntimeContext } from "../../../bindles/core/src/types.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import { awsBoundBatchJobMappers } from "../src/aws-batch-job-source-mapper.js";
-import { awsHttpBindings } from "../src/aws-http-runtime.js";
+import {
+	type AwsHttpEntrypoint,
+	awsHttpBindings,
+} from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
+import { createAwsDynamoKvStore } from "../src/aws-kv.js";
+import {
+	awsDynamoKvBindleMappers,
+	withAwsDynamoKv,
+} from "../src/aws-kv-mapper.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -78,42 +89,80 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	);
 	const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 	const roleName = `hobo-batch-${suffix}`;
+	const tableName = `sessions-${suffix}`;
+	const grant = {
+		tableName,
+		accountId,
+		partition: "aws",
+		region: "us-east-1",
+		resourceEpoch: `sha256:${"a".repeat(64)}`,
+		grantEpoch: `sha256:${"b".repeat(64)}`,
+	};
+	const store = createAwsDynamoKvStore({
+		grant: { ...grant, allow: ["get"] },
+		verify: () => true,
+		layer,
+	});
 	let executedBytes: number[] = [];
 	let executedAttempt = "";
-	const entrypoint = () => async (request: Request) => {
-		executedBytes = [...new Uint8Array(await request.arrayBuffer())];
-		executedAttempt = request.headers.get("hobo-job-attempt") ?? "";
-		return new Response(null, { status: 204 });
-	};
-	const definition = bindle("shop", (b) => ({
-		worker: b
-			.job(entrypoint)
-			.with(sessionReplay({ enabled: false }))
-			.allow("submit"),
-	}));
-	const selected = withAwsBatchJobs(definition, { worker: true });
+	let observedSession: number[] = [];
+	const entrypoint =
+		(context: BindleRuntimeContext | undefined) => async (request: Request) => {
+			if (!context) throw new Error("job context unavailable");
+			executedBytes = [...new Uint8Array(await request.arrayBuffer())];
+			executedAttempt = request.headers.get("hobo-job-attempt") ?? "";
+			observedSession = [
+				...((await awsHttpBindings(context).kv("sessions").get("key")) ?? []),
+			];
+			return new Response(null, { status: 204 });
+		};
+	const definition = bindle("shop", (b) => {
+		const sessions = b.kv().allow("get");
+		return {
+			sessions,
+			worker: b
+				.job(entrypoint)
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit")
+				.dependsOn(sessions),
+		};
+	});
+	const selected = withAwsBatchJobs(
+		withAwsDynamoKv(definition, { sessions: true }),
+		{ worker: true },
+	);
 	const jobSource = defineAwsBatchJobSource({
 		bindle: selected,
 		jobName: "worker",
+		resolveStores: () => ({ sessions: store }),
+		verifyBinding: () => true,
 	});
+
 	const sourcePath = realpathSync(fileURLToPath(import.meta.url));
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(
 			selected,
-			awsBoundBatchJobMappers({
-				image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
-				executionRoleArn: `arn:aws:iam::${accountId}:role/${roleName}`,
-				maxvCpus: 4,
-				source: jobSource,
-				sourcePath,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifyImage: () => true,
-			}),
+			{
+				...awsDynamoKvBindleMappers<
+					AwsHttpEntrypoint,
+					typeof selected.requirements
+				>(),
+				job: awsBoundBatchJobMappers({
+					image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+					executionRoleArn: `arn:aws:iam::${accountId}:role/${roleName}`,
+					jobRoleArn: `arn:aws:iam::${accountId}:role/${roleName}`,
+					maxvCpus: 4,
+					source: jobSource,
+					sourcePath,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifyImage: () => true,
+				}).job,
+			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		).pipe(
 			Effect.provideService(StackContext, {
@@ -154,7 +203,25 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	)
 		throw new Error("mapped Batch properties are unresolved");
 
+	if (!definitionProperties.environment)
+		throw new Error("mapped job environment missing");
 	const setup = Effect.gen(function* () {
+		const table = yield* DynamoDB.createTable({
+			TableName: tableName,
+			AttributeDefinitions: [{ AttributeName: "pk", AttributeType: "S" }],
+			KeySchema: [{ AttributeName: "pk", KeyType: "HASH" }],
+			BillingMode: "PAY_PER_REQUEST",
+		});
+		const tableArn = table.TableDescription?.TableArn;
+		if (
+			!tableArn ||
+			tableArn !== `arn:aws:dynamodb:us-east-1:${accountId}:table/${tableName}`
+		)
+			throw new Error("simulator table ARN mismatch");
+		const jobEnvironment = yield* Output.evaluate(
+			definitionProperties.environment,
+			{ sessions: { tableArn } },
+		) as Effect.Effect<Record<string, string>>;
 		const vpcs = yield* EC2.describeVpcs({
 			Filters: [{ Name: "is-default", Values: ["true"] }],
 		});
@@ -215,6 +282,11 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			containerProperties: {
 				image: definitionProperties.image,
 				executionRoleArn: definitionProperties.executionRoleArn,
+				jobRoleArn: definitionProperties.jobRoleArn,
+				environment: Object.entries(jobEnvironment).map(([name, value]) => ({
+					name,
+					value,
+				})),
 				resourceRequirements: [
 					{ type: "VCPU", value: "0.25" },
 					{ type: "MEMORY", value: "512" },
@@ -223,6 +295,24 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		});
 	}).pipe(Retry.none, Effect.provide(layer));
 	await Effect.runPromise(setup);
+	let ready = false;
+	for (let attempt = 0; attempt < 40 && !ready; attempt++) {
+		const table = await Effect.runPromise(
+			DynamoDB.describeTable({ TableName: tableName }).pipe(
+				Retry.none,
+				Effect.provide(layer),
+			),
+		);
+		ready = table.Table?.TableStatus === "ACTIVE";
+		if (!ready) await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+	if (!ready) throw new Error("simulator table did not become active");
+	await Effect.runPromise(
+		DynamoDB.putItem({
+			TableName: tableName,
+			Item: { pk: { S: "key" }, value: { B: new Uint8Array([1, 2]) } },
+		}).pipe(Retry.none, Effect.provide(layer)),
+	);
 	const submitter = createAwsBatchJobSubmitter({
 		grant: {
 			queueName,
@@ -259,11 +349,14 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		value: "AH//",
 	});
 	const app = bindle("shop", (b) => {
+		const sessions = b.kv().allow("get");
 		const worker = b
 			.job(entrypoint)
 			.with(sessionReplay({ enabled: false }))
-			.allow("submit");
+			.allow("submit")
+			.dependsOn(sessions);
 		return {
+			sessions,
 			worker,
 			web: b
 				.web(
@@ -282,7 +375,9 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		};
 	});
 	const source = defineAwsHttpSource({
-		bindle: withAwsBatchJobs(app, { worker: true }),
+		bindle: withAwsBatchJobs(withAwsDynamoKv(app, { sessions: true }), {
+			worker: true,
+		}),
 		applicationName: "web",
 		environment: {
 			HOBO_RESOURCE_0: `arn:aws:batch:us-east-1:${accountId}:job-queue/${queueName}`,
@@ -325,6 +420,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	await jobSource.run(jobEnvironment);
 	expect(executedBytes).toEqual([9, 8, 7]);
 	expect(executedAttempt).toBe("app_attempt_123456");
+	expect(observedSession).toEqual([1, 2]);
 };
 
 (process.env.HOBO_ALCHEMY_MOTO_ENDPOINT ? it : it.skip)(

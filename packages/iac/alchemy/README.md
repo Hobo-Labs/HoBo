@@ -1511,9 +1511,14 @@ canonical `HOBO_JOB_PAYLOAD_BASE64`, invokes the handler once with a POST reques
 whose body is the original bytes and whose `hobo-job-attempt` header is the
 attempt identity, and fails the job for an invalid request or non-success
 response. The image's entry module must call `await source.run(process.env)` and
-allow an error to terminate the job. Each job uses 0.25 vCPU and 512 MiB, and the handler and Batch definition have
-a one-hour bound. This mapping does not bind job-owned dependencies; the host builds, publishes and prices the image and all related
-resources. It does not automatically create an ECR repository or IAM roles.
+allow an error to terminate the job. Each job uses 0.25 vCPU and 512 MiB; the
+handler and Batch definition have a one-hour bound. Jobs can depend on the same
+selected bounded document, KV, S3, secret, queue, job, notification and
+cryptography resources supported by AWS HTTP bindings. The mapper places their
+physical identities in the job definition; the source resolves and verifies the
+host-supplied stores and checks their grants during each operation. The host
+builds, publishes and prices the image and all related resources. It does not
+automatically create an ECR repository or IAM roles.
 A bounded model checks source and image verification before deployment, valid
 input and one execution; it abstracts the host attestation and runtime.
 
@@ -1550,6 +1555,27 @@ with multiple jobs, use `awsBoundBatchJobsMappers([firstOptions, secondOptions])
 with one separately attested source and image for every job, up to 32. Duplicate,
 missing, or mismatched sources are rejected.
 
+A job with dependencies supplies both the store resolver and binding verifier to
+its source. For example, after selecting a DynamoDB KV target for `sessions`:
+
+```ts
+const source = defineAwsBatchJobSource({
+  bindle: selectedBindle,
+  jobName: "worker",
+  resolveStores: (bindings) => host.resolveJobStores(bindings),
+  verifyBinding: (claim) => host.verifyJobBinding(claim),
+});
+
+const jobs = awsBoundBatchJobMappers({ ...host.jobImageOptions, source });
+const mappers = { ...awsDynamoKvBindleMappers(), job: jobs.job };
+```
+
+The image's entry module calls `source.run(process.env)`. The host must supply
+stores with grants for the exact mapped identities, pass a same-account
+`jobRoleArn` in the mapper options, and provision IAM and network access. Revocation during a mutation may leave its outcome unknown. The bounded
+job-dependency model checks the identity and authorization gates around an
+operation; it abstracts the provider and host verifier.
+
 
 `createAwsBatchJobSubmitter` scopes submission to a queue and a revision-qualified
 job definition. An accepted result is an AWS job ID, not proof of job completion.
@@ -1558,13 +1584,17 @@ no automatic retry or deduplication. The host verifies the grant before dispatch
 and before returning a receipt, and must authorize the deployed resources and
 account for every related charge in a supplied pricing model. Per-submission
 budget admission is not performed by this adapter. A financial preview test
-checks that all three mapped resources enter the inventory and that an absent
-pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
-all three resources; an incomplete model is unavailable, while a complete
+checks that all three Batch resources and a mapped KV dependency enter the
+inventory and that an absent pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
+every resource, including dependencies; an incomplete model is unavailable, while a complete
 quote selects the bounded-budget path and still requires budget evaluation.
-The submission and mapping tests exercise these boundaries. Moto and the official AWS simulator tests create
-simulated Batch resources from the mapped declarations and checks the submitted
-payload and queue, both directly and through a HoBo HTTP application. Each then
-passes the simulated job environment to the mapped HoBo job source. A separate official simulator test runs all three Alchemy reconcilers, checks the queue points to the reconciled environment, verifies the registered definition, and submits a payload through those reconciled resources. Neither test executes the container. The bounded
-HTTP job-binding model checks identity changes and request-lifetime outcomes before dispatch and disclosure; it does
-not prove the runtime.
+The submission and mapping tests exercise these boundaries. Moto and the official
+AWS simulator tests create simulated Batch resources from the mapped declarations
+and check the submitted payload and queue, both directly and through a HoBo HTTP
+application. Each passes the simulated job environment to the mapped HoBo job
+source and checks a read from its mapped KV dependency. A separate official
+simulator test runs all three Alchemy reconcilers, checks the queue points to the
+reconciled environment, verifies the registered definition, and submits a payload
+through those resources. Neither test executes the container. The bounded HTTP
+job-binding model checks identity changes and request-lifetime outcomes before
+dispatch and disclosure; it does not prove the runtime.

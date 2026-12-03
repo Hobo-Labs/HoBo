@@ -3,10 +3,12 @@ import { isAbsolute } from "node:path";
 import { types } from "node:util";
 import * as Effect from "effect/Effect";
 import { awsBatchJobMappers } from "./aws-batch-job-mapper.js";
+import { buildAwsBatchJobResources } from "./aws-batch-job-resources.js";
 import {
 	type AwsBatchJobSource,
 	inspectAwsBatchJobSource,
 } from "./aws-batch-job-source.js";
+import { awsBindingEnvironment } from "./aws-binding-environment.js";
 import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
 import type { AlchemyPrimitiveGraph } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
@@ -38,6 +40,7 @@ export function awsBatchJobSourceRequirement(
 export function awsBoundBatchJobMappers<Requirements>(options: {
 	readonly image: string;
 	readonly executionRoleArn: string;
+	readonly jobRoleArn?: string;
 	readonly maxvCpus: number;
 	readonly source: AwsBatchJobSource;
 	readonly sourcePath: string;
@@ -54,7 +57,7 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 		!options ||
 		typeof options !== "object" ||
 		types.isProxy(options) ||
-		Reflect.ownKeys(options).length !== 7
+		![7, 8].includes(Reflect.ownKeys(options).length)
 	)
 		throw new AlchemyIacError(
 			"ENTRYPOINT_UNSUPPORTED",
@@ -76,8 +79,19 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 				"Batch job source options must be own data",
 			);
 	}
+	const roleField = Object.getOwnPropertyDescriptor(options, "jobRoleArn");
+	if (
+		(Reflect.ownKeys(options).length === 8 &&
+			(!roleField?.enumerable || !Object.hasOwn(roleField, "value"))) ||
+		(Reflect.ownKeys(options).length === 7 && roleField)
+	)
+		throw new AlchemyIacError(
+			"ENTRYPOINT_UNSUPPORTED",
+			"Batch job role must be own data",
+		);
 	const { image, executionRoleArn, maxvCpus, source, sourcePath, verifyImage } =
 		options;
+	const jobRoleArn: unknown = roleField?.value;
 	const graph = inspectAwsBatchJobSource(source);
 	const fence = captureAlchemySourceFence(options.sourceFence);
 	if (
@@ -96,6 +110,21 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 		throw new AlchemyIacError(
 			"ENTRYPOINT_UNSUPPORTED",
 			"Batch job requires an attested immutable image and source",
+		);
+	if (
+		(graph.bindings.length > 0 && jobRoleArn === undefined) ||
+		(jobRoleArn !== undefined &&
+			(typeof jobRoleArn !== "string" ||
+				!/^arn:aws(?:-[a-z0-9]+){0,3}:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}(?![\s\S])/u.test(
+					jobRoleArn,
+				) ||
+				typeof executionRoleArn !== "string" ||
+				jobRoleArn.split(":")[1] !== executionRoleArn.split(":")[1] ||
+				jobRoleArn.split(":")[4] !== executionRoleArn.split(":")[4]))
+	)
+		throw new AlchemyIacError(
+			"ENTRYPOINT_UNSUPPORTED",
+			"Batch job dependencies require a valid same-account job role ARN",
 		);
 	const requirement = awsBatchJobSourceRequirement(
 		graph.bindleName,
@@ -138,11 +167,11 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 		...base.job,
 		bindsEntrypoint: true,
 		limitations: [
-			"One attested job source and immutable host-built image; job dependencies are not bound. The host verifies image contents, networking, permissions and pricing.",
+			"One attested job source and immutable host-built image; the host verifies image contents, dependency grants, networking, permissions and pricing.",
 			"Unknown submissions require reconciliation; individual submissions do not perform budget admission.",
 		],
 		validate(input: Parameters<NonNullable<typeof base.job.validate>>[0]) {
-			base.job.validate?.(input);
+			base.job.validate?.({ ...input, dependencyDeclarations: {} });
 			const declared = graph.bindle.resources[graph.applicationName];
 			if (
 				!declared ||
@@ -150,6 +179,13 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 				input.declaration.name !== graph.applicationName ||
 				input.entrypoint !== graph.entrypoint ||
 				JSON.stringify(input.declaration) !== JSON.stringify(declared) ||
+				Object.keys(input.dependencyDeclarations).length !==
+					graph.bindings.length ||
+				graph.bindings.some(
+					(binding) =>
+						JSON.stringify(input.dependencyDeclarations[binding.name]) !==
+						JSON.stringify(graph.bindle.resources[binding.name]),
+				) ||
 				!checkSource()
 			)
 				throw new AlchemyIacError(
@@ -163,7 +199,20 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 					"SOURCE_FENCE_UNVERIFIED",
 					"Batch job image and source are not verified",
 				);
-			return base.job.build(input).pipe(
+			const environment =
+				graph.bindings.length === 0
+					? undefined
+					: awsBindingEnvironment(graph, input);
+			return buildAwsBatchJobResources(
+				input.declaration.name,
+				{
+					image,
+					executionRoleArn,
+					maxvCpus,
+					...(typeof jobRoleArn === "string" ? { jobRoleArn } : {}),
+				},
+				environment,
+			).pipe(
 				Effect.map((mapped) => {
 					const definitions = mapped.resources.filter(
 						(resource) =>
@@ -185,7 +234,11 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 							"SOURCE_FENCE_UNVERIFIED",
 							"Batch job image and source are not verified",
 						);
-					return { ...mapped, boundEntrypoint: graph.entrypoint };
+					return {
+						...mapped,
+						boundDependencies: graph.bindings.map((binding) => binding.name),
+						boundEntrypoint: graph.entrypoint,
+					};
 				}),
 			);
 		},
@@ -266,7 +319,7 @@ export function awsBoundBatchJobsMappers<Requirements>(
 	const job = {
 		...first,
 		limitations: [
-			"Attested job sources and immutable host-built images; job dependencies are not bound. The host verifies image contents, networking, permissions and pricing.",
+			"Attested job sources and immutable host-built images; the host verifies image contents, dependency grants, networking, permissions and pricing.",
 			"Unknown submissions require reconciliation; individual submissions do not perform budget admission.",
 		],
 		validateGraph(graph: AlchemyPrimitiveGraph<Requirements>) {
