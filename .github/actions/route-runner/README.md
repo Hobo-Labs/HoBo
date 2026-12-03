@@ -69,7 +69,7 @@ with idle capacity:
 
    | State | When | Share |
    | --- | --- | --- |
-   | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, or no pickup was timely | 0 |
+   | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, no pickup was timely, or `FAILED_AT_START_LIMIT` (2) jobs failed within `FAILED_AT_START_SECONDS` (60) of starting with no job sustained since, as Boat's jobs do once its plan's sandbox starts are used up | 0 |
    | `degraded` | timely pickups are under 90% of outcomes | the timely fraction |
    | `unproven` | no outcome in the hour and no idle runner on the runner page | 25% |
    | `healthy` | 90% or more timely, or an idle runner on the runner page | 100% |
@@ -87,6 +87,13 @@ with idle capacity:
 4. `ubuntu-24.04`, after the repository is verified public.
 
 A fork never receives a fleet or external label.
+
+In a merge group, the candidate's `boat-refusing.sh` runs before routing and
+reads the `boat` jobs of the last two hours of merge-group runs, newest first. When `FAILED_AT_START_LIMIT`
+(2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
+sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
+pinned to `github`, and the explicit `route: boat` step for the PR impact plan
+and Scripts tests is skipped, so the whole merge group runs on `ubuntu-24.04`.
 
 The queue view reads the three newest `fleet-probe.yml` runs that probed
 something. A probe run whose jobs were all skipped (the `workflow_run` and
