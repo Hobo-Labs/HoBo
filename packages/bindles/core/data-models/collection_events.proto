@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.bindles.v1;
+package hobo.bindles;
 
 // Run-to-collect emits two facts per Bindle collection run. They are the
 // command/event evidence the collection engine (src/collect/) appends: the

@@ -29,8 +29,8 @@ describe("workload product scope", () => {
 		else scenario.baseline.push({ ...first, productRef: "other" });
 		rehashScenario(scenario);
 		const result = quoteScenario(scenario);
-		expect(result.$typeName).toBe("hobo.pricing.v1.PricingRejected");
-		if (result.$typeName !== "hobo.pricing.v1.PricingRejected")
+		expect(result.$typeName).toBe("hobo.pricing.PricingRejected");
+		if (result.$typeName !== "hobo.pricing.PricingRejected")
 			throw new Error("expected a rejected quote");
 		expect(result.code).toBe("INVALID_PRICING_INPUT");
 	});
@@ -41,7 +41,7 @@ describe("workload product scope", () => {
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "4", currency: "USD" } },
 		});
 	});

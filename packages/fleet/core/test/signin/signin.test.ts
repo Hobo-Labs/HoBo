@@ -211,7 +211,7 @@ async function browserToApproval(
 	const started = value(await signIn.start(startRequest(key, challenge)));
 	value(
 		await signIn.callback({
-			$typeName: "hobo.fleet.v1.SignInCallback",
+			$typeName: "hobo.fleet.SignInCallback",
 			state: started.state,
 			code: "user:alice",
 			error: "",
@@ -219,7 +219,7 @@ async function browserToApproval(
 	);
 	const result = value(
 		await signIn.approve({
-			$typeName: "hobo.fleet.v1.ApprovalDecision",
+			$typeName: "hobo.fleet.ApprovalDecision",
 			state: started.state,
 			approve: true,
 		}),
@@ -233,7 +233,7 @@ async function browserToApproval(
 
 function callback(state: string, providerCode: string) {
 	return {
-		$typeName: "hobo.fleet.v1.SignInCallback" as const,
+		$typeName: "hobo.fleet.SignInCallback" as const,
 		state,
 		code: providerCode,
 		error: "",
@@ -242,7 +242,7 @@ function callback(state: string, providerCode: string) {
 
 function complete(state: string, authorityCode: string, verifier: string) {
 	return {
-		$typeName: "hobo.fleet.v1.SignInComplete" as const,
+		$typeName: "hobo.fleet.SignInComplete" as const,
 		state,
 		code: authorityCode,
 		codeVerifier: verifier,
@@ -394,7 +394,7 @@ describe("createSignIn: the browser flow", () => {
 		value(await signIn.callback(callback(started.state, "user:alice")));
 		const result = value(
 			await signIn.approve({
-				$typeName: "hobo.fleet.v1.ApprovalDecision",
+				$typeName: "hobo.fleet.ApprovalDecision",
 				state: started.state,
 				approve: false,
 			}),
@@ -415,7 +415,7 @@ describe("createSignIn: the browser flow", () => {
 		const signIn = w.signIn();
 		const started = value(await signIn.start(startRequest(key, challenge)));
 		const providerError = await signIn.callback({
-			$typeName: "hobo.fleet.v1.SignInCallback",
+			$typeName: "hobo.fleet.SignInCallback",
 			state: started.state,
 			code: "",
 			error: "access_denied",
@@ -536,7 +536,7 @@ describe("createSignIn: each step is used once across two instances on one store
 		);
 
 		const decision = {
-			$typeName: "hobo.fleet.v1.ApprovalDecision" as const,
+			$typeName: "hobo.fleet.ApprovalDecision" as const,
 			state: started.state,
 			approve: true,
 		};
@@ -572,7 +572,7 @@ describe("createSignIn: each step is used once across two instances on one store
 
 describe("createSignIn: the device-code flow", () => {
 	const poll = (state: string) => ({
-		$typeName: "hobo.fleet.v1.SignInPoll" as const,
+		$typeName: "hobo.fleet.SignInPoll" as const,
 		state,
 	});
 
@@ -599,7 +599,7 @@ describe("createSignIn: the device-code flow", () => {
 
 		const entered = value(
 			await browser.device({
-				$typeName: "hobo.fleet.v1.SignInDeviceCode",
+				$typeName: "hobo.fleet.SignInDeviceCode",
 				userCode: started.userCode,
 			}),
 		);
@@ -617,7 +617,7 @@ describe("createSignIn: the device-code flow", () => {
 
 		const result = value(
 			await browser.approve({
-				$typeName: "hobo.fleet.v1.ApprovalDecision",
+				$typeName: "hobo.fleet.ApprovalDecision",
 				state: started.state,
 				approve: true,
 			}),
@@ -658,17 +658,17 @@ describe("createSignIn: the device-code flow", () => {
 		const typed =
 			`${started.userCode.slice(0, 4)}-${started.userCode.slice(4)}`.toLowerCase();
 		const entered = await w.signIn().device({
-			$typeName: "hobo.fleet.v1.SignInDeviceCode",
+			$typeName: "hobo.fleet.SignInDeviceCode",
 			userCode: typed,
 		});
 		expect(code(entered)).toBe("ok");
 		const unknown = await w.signIn().device({
-			$typeName: "hobo.fleet.v1.SignInDeviceCode",
+			$typeName: "hobo.fleet.SignInDeviceCode",
 			userCode: started.userCode === "BBBBBBBB" ? "CCCCCCCC" : "BBBBBBBB",
 		});
 		expect(code(unknown)).toBe("unauthenticated");
 		const malformed = await w.signIn().device({
-			$typeName: "hobo.fleet.v1.SignInDeviceCode",
+			$typeName: "hobo.fleet.SignInDeviceCode",
 			userCode: "AEIOU123",
 		});
 		expect(code(malformed)).toBe("invalid-request");
@@ -688,14 +688,14 @@ describe("createSignIn: the device-code flow", () => {
 		);
 		value(
 			await signIn.device({
-				$typeName: "hobo.fleet.v1.SignInDeviceCode",
+				$typeName: "hobo.fleet.SignInDeviceCode",
 				userCode: started.userCode,
 			}),
 		);
 		value(await signIn.callback(callback(started.state, "user:alice")));
 		value(
 			await signIn.approve({
-				$typeName: "hobo.fleet.v1.ApprovalDecision",
+				$typeName: "hobo.fleet.ApprovalDecision",
 				state: started.state,
 				approve: false,
 			}),

@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.provider.railway.v1;
+package hobo.provider.railway;
 
 // Metadata only: the native billable deployment identity acknowledged by the
 // one journalled dispatch. No credentials or GraphQL bodies are persisted.

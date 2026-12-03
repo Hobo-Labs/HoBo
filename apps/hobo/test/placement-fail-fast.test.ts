@@ -111,10 +111,9 @@ describe("describing a context that does not exist yet", () => {
 		expect((await rejectionWithNoYard("camp-7")).campId).toBe("camp-7");
 	});
 
-	it("reports no provider and no explicit provider pins", async () => {
+	it("reports no provider", async () => {
 		const placement = await rejectionWithNoYard();
 		expect(placement.providerId).toBe("none");
-		expect(placement.explicitProviders).toEqual([]);
 	});
 
 	it("marks the broker uninitialized rather than inventing an id", async () => {

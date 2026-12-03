@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Canonical ActorHost port wire records (ADR-0156). The behavioral host
 // interface (acquire/state/append/read) is TypeScript-only in

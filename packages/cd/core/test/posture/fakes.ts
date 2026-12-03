@@ -277,7 +277,7 @@ export class RecordingAuthorizer implements CdAuthorizer {
 				ok: false as const,
 				reasons: [
 					{
-						$typeName: "hobo.cd.v1.ReasonRecord" as const,
+						$typeName: "hobo.cd.ReasonRecord" as const,
 						code: "authz-denied",
 						message: `${action} denied`,
 						remediation: "ask an administrator for the grant",
@@ -484,7 +484,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 				ok: false,
 				reasons: [
 					{
-						$typeName: "hobo.cd.v1.ReasonRecord",
+						$typeName: "hobo.cd.ReasonRecord",
 						code: "delta-open-conflict",
 						message: "another Delta is open",
 						remediation: "wait",

@@ -115,7 +115,7 @@ function fixtureDeps(fixture: FixtureDocument): RebalanceDeps {
 					(failure) =>
 						({
 							$typeName:
-								"hobo.examples.ci_runner_balancing.v1.HardBlockSignal",
+								"hobo.examples.ci_runner_balancing.HardBlockSignal",
 							providerId: failure.providerId,
 							resource: "",
 							reason: failure.reason,
