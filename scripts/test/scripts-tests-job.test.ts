@@ -228,7 +228,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		const build = step(scripts, BUILD);
 		assert.equal(build.if, "steps.scope.outputs.run == 'true'");
-		assert.equal(build.timeout, 6);
+		assert.equal(build.timeout, 15);
 		assert.match(build.run, /turbo run build\b/u);
 		assert.ok(
 			build.run.includes("--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"),
