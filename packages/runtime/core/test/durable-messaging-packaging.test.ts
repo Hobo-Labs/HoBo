@@ -11,8 +11,8 @@ const execFileAsync = promisify(execFile);
 const runtime = dirname(dirname(fileURLToPath(import.meta.url)));
 const packages = dirname(dirname(runtime));
 const PACKAGE_DIRS = {
-	core: join(packages, "foundation", "core"),
-	wit: join(packages, "wasm", "wit"),
+	core: join(packages, "core", "kernel"),
+	wit: join(packages, "runtime", "wit"),
 	runtime,
 } as const;
 const requireFromRuntime = createRequire(join(runtime, "package.json"));

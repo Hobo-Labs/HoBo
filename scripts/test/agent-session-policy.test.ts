@@ -80,7 +80,7 @@ describe("refusing to stop the process that holds an owner submission", () => {
 		for (const command of [
 			"pkill -f hobo-mcp",
 			"pkill -f 'hobo mcp'",
-			"pkill -9 -f apps/hobo/src/bin/hobo-mcp.ts",
+			"pkill -9 -f apps/cli/src/bin/hobo-mcp.ts",
 			"killall node",
 			"pkill node",
 			"sudo pkill -f tsx",
@@ -103,7 +103,7 @@ describe("refusing to stop the process that holds an owner submission", () => {
 		for (const command of [
 			"pgrep -fl hobo-mcp",
 			"ps aux | grep hobo-mcp",
-			"rg pkill apps/hobo/src/bin/hobo-mcp.ts",
+			"rg pkill apps/cli/src/bin/hobo-mcp.ts",
 			"cat hobo-mcp.log; kill 4242",
 			"pkill -f vitest",
 			"kill %1",

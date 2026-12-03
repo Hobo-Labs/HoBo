@@ -365,7 +365,7 @@ describe("release OCI app staging", () => {
 				"package.json",
 				"node_modules/zod/index.js",
 				".git/config",
-				"apps/hobo/src/index.ts",
+				"apps/cli/src/index.ts",
 				"app-old/dist/index.js",
 			])
 				expect(
@@ -510,7 +510,7 @@ describe("release OCI app staging", () => {
 			existsSync(
 				join(
 					root,
-					"packages/bindles/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+					"packages/core/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
 				),
 			),
 		).toBe(true);

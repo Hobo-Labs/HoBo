@@ -17,8 +17,8 @@ import {
 	type FrontendPlacement,
 } from "@hobo/provider-convex";
 import { provisionConvexBackendViaClawdship } from "./anon-container-hosts/convex-clawdship.mts";
-import { provisionConvexBackendOnCloudflare } from "../../packages/providers/cloudflare/src/convex-backend-container.ts";
-import { parseWranglerTemporaryOutput } from "../../packages/providers/cloudflare/src/wrangler-temporary.ts";
+import { provisionConvexBackendOnCloudflare } from "../../packages/providers/cloud/cloudflare/src/convex-backend-container.ts";
+import { parseWranglerTemporaryOutput } from "../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
 
 const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

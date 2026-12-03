@@ -4,28 +4,28 @@
 
 A developer or agent should be able to describe an app once, then let HoBo place it on a provider, mix of providers, or self-hosted yard without rewriting app code. The design uses **WIT/WASM Component Model interfaces** as the portable membrane, provider adapters as the integration boundary, and an event-sourced control plane as the operating model.
 
-> **Current state:** `@hobo/*` is **not on npm** — do not run `npx hobo` (that name is a different package). Clone this repo, `pnpm install`, and use the composed `@hobo/hobo` binary after a workspace build (`pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`). Active design + executable contract/proof repository with a production `packages/` workspace (package manifests under `packages/` with HoBo.CD; ~400k non-test TypeScript lines under `packages/*/src` excluding generated clients: core, wit, bindles, runtime, runtimes/*, dispatcher, trails, stations, storage-sqlite, storage-postgres, cd, cd-gitops, cd-kube-fleet, resolver-components, broker, connectivity, componentize, conformance, cli, hobo, code, cloud, replay, identity, mcp, contracts, policy, data, events, camps, yards, junctions, control-api, management, iac/*, providers/* (incl. provider-convex), connectors/*, adapters/*, schema-tools, stage-gate, ci-guard, contract-harness, training-pipeline). All **42** canonical `hobo` CLI verbs (`packages/surfaces/cli/src/shell/verbs.ts`) dispatch against the local lane; the product binary is **`@hobo/hobo`** (composition root), while **`@hobo/cli`** provides the shell and command factories. Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `apps/hobo/src/compose.ts`); live Vercel/Cloudflare and `HOBO_PULUMI_LIVE=1` are credential- or engine-gated. `@hobo/componentize` ships a **real jco/`componentize-js` lane** (`createRealComponentize`, opt-in via `HOBO_COMPONENTIZE_REAL=1`, fail-closed when the toolchain is absent) with the **synthetic contract bytes** (`buildWasmContractBytes`) as the offline default floor. Hierarchical DNS-valid naming, optional local named endpoints, overlay/DNS/policy/metering foundations live in `@hobo/connectivity`. **Pre-release:** packages are **not published to npm**.
+> **Current state:** `@hobo/*` is **not on npm** — do not run `npx hobo` (that name is a different package). Clone this repo, `pnpm install`, and use the composed `@hobo/hobo` binary after a workspace build (`pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`). Active design + executable contract/proof repository with a production `packages/` workspace (package manifests under `packages/` with HoBo.CD; ~400k non-test TypeScript lines under `packages/*/src` excluding generated clients: core, wit, bindles, runtime, runtimes/*, dispatcher, trails, stations, storage-sqlite, storage-postgres, cd, cd-gitops, cd-kube-fleet, resolver-components, broker, connectivity, componentize, conformance, cli, hobo, code, cloud, replay, identity, mcp, contracts, policy, data, events, camps, yards, junctions, control-api, management, iac/*, providers/* (incl. provider-convex), connectors/*, adapters/*, schema-tools, stage-gate, ci-guard, contract-harness, training-pipeline). All **42** canonical `hobo` CLI verbs (`packages/core/commands/src/shell/verbs.ts`) dispatch against the local lane; the product binary is **`@hobo/hobo`** (composition root), while **`@hobo/cli`** provides the shell and command factories. Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `apps/cli/src/compose.ts`); live Vercel/Cloudflare and `HOBO_PULUMI_LIVE=1` are credential- or engine-gated. `@hobo/componentize` ships a **real jco/`componentize-js` lane** (`createRealComponentize`, opt-in via `HOBO_COMPONENTIZE_REAL=1`, fail-closed when the toolchain is absent) with the **synthetic contract bytes** (`buildWasmContractBytes`) as the offline default floor. Hierarchical DNS-valid naming, optional local named endpoints, overlay/DNS/policy/metering foundations live in `@hobo/connectivity`. **Pre-release:** packages are **not published to npm**.
 
 **Website:** the landing page, developer docs, and agent docs live at **<https://tyler-r-kendrick.github.io/HoBo/>** — source in [`site/`](./site/README.md), published by pushing the built `site/dist/` to the `gh-pages` branch (no Actions dependency; see the site README for the publish commands).
 
 ## HoBo.CI
 
 [HoBo.CI](./packages/ci/core/README.md) adds allocation-first CI routing as sibling SDK packages.
-The [GitHub Actions service](./packages/ci/gh-actions/README.md) supports `runs-on: hobo`
+The [GitHub Actions service](./packages/providers/ci/gh-actions/README.md) supports `runs-on: hobo`
 with an authenticated account API, durable policy, repository setup PRs, JIT runner
 hosts and Compose/Kubernetes deployment assets. GitHub, Blacksmith, Depot, WarpBuild
 and operator-owned hosts share allocation-first budget routing. Dagger and Cloudflare
 CI implement the same portable pipeline contract. Connected `act` acceptance and an
 actual container lifecycle test verify local execution and deployment; the manual
 HoBo workflow separately verifies real GitHub runner assignment.
-The [Vercel package](./packages/ci/vercel/README.md) also runs Vercel CI-tagged
+The [Vercel package](./packages/providers/ci/vercel/README.md) also runs Vercel CI-tagged
 Turbo checks locally with `pnpm ci:local`; keep hosted CI disabled to avoid
 Vercel CI compute charges.
 
 The AWS and Vercel provider tests also have vendor-emulator coverage. The
-[AWS lane](./packages/providers/aws/README.md#aws-emulator-lane)
+[AWS lane](./packages/providers/cloud/aws/README.md#aws-emulator-lane)
 is opt-in and starts AWS Emulator locally; the
-[Vercel lane](./packages/providers/vercel/README.md#local-vercel-api-emulation)
+[Vercel lane](./packages/providers/cloud/vercel/README.md#local-vercel-api-emulation)
 uses Vercel Labs' API emulator in-process. Each documents the scenarios and
 service limitations it covers.
 
@@ -53,7 +53,7 @@ pipeline graph of Camps under policy and makes each Camp converge by **pull**.
   delivered INFORM → ENFORCE, and continuous posture with OSCAL results.
 
 Operate it with `hobo deploy`, `hobo serve cd` and `hobo incident`
-(`apps/hobo/CD.md`); runbooks are in [`docs/runbooks/cd/`](./docs/runbooks/cd/index.md).
+(`apps/cli/CD.md`); runbooks are in [`docs/runbooks/cd/`](./docs/runbooks/cd/index.md).
 SQLite is the default journal; more than one `hobo serve cd` replica needs
 PostgreSQL 16+ (`@hobo/storage-postgres`). HoBo dogfoods it: HoBo CI's hosted
 relay, runner controllers and self-hosted runner fleets are to be delivered by
@@ -109,8 +109,8 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 
 | Path | What it is |
 |---|---|
-| [`packages/`](./packages/) | The production TypeScript libraries, grouped as `packages/<family>/<member>` (for example `packages/ci/core` is `@hobo/ci` and `packages/ci/vercel` is `@hobo/ci-vercel`; npm names do not follow the directory). Authoritative package ownership and the family list are in [`docs/reference/package-namespaces.md`](./docs/reference/package-namespaces.md). |
-| [`apps/`](./apps/) | Deployable applications: [`apps/hobo`](./apps/hobo/) (`@hobo/hobo`, the `hobo` and `hobo-mcp` binaries) and [`apps/rift`](./apps/rift/) (`@hobo/rift`). |
+| [`packages/`](./packages/) | The production TypeScript libraries, grouped as `packages/<family>/<member>` (for example `packages/ci/core` is `@hobo/ci` and `packages/providers/ci/vercel` is `@hobo/ci-vercel`; npm names do not follow the directory). Authoritative package ownership and the family list are in [`docs/reference/package-namespaces.md`](./docs/reference/package-namespaces.md). |
+| [`apps/`](./apps/) | Deployable applications: [`apps/cli`](./apps/cli/) (`@hobo/hobo`, the `hobo` and `hobo-mcp` binaries) and [`apps/rift`](./apps/rift/) (`@hobo/rift`). |
 | [`tools/`](./tools/) | Internal, never-published workspace tooling (`schema-tools`, `stage-gate`, `ci-guard`, `fuzz`, `agent-skills`, `manifest-round-trip`, `redaction-test-harness`) beside the non-package `pins/`, `oxlint/` and `agent-plugins/` folders. |
 | [`examples/`](./examples/README.md) | Runnable examples (hello-bindle, multi-cloud-shop, ci-runner-balancing, durable-agent, self-host-yard, try-site). |
 | [`scripts/`](./scripts/) | Repo gates and tooling (architecture guard, standards/docs checks, staging cutover demo, codegen). |
@@ -259,12 +259,12 @@ Important rules for agents and humans:
 
 ## Status summary
 
-- **Product implementation:** package manifests under `packages/` (~400k non-test TypeScript LOC under `packages/*/*/src`, excluding generated clients). All **42** canonical `hobo` CLI verbs are registered in `@hobo/cli` and composed by `@hobo/hobo` against the local lane. Default IaC is an **in-memory Pulumi stand-in** (not live cloud apply); see `HONEST SCOPE` in `apps/hobo/src/compose.ts`. Live-cloud lanes are credential- or engine-gated (`VERCEL_TOKEN`, Cloudflare tokens, `HOBO_PULUMI_LIVE=1`).
+- **Product implementation:** package manifests under `packages/` (~400k non-test TypeScript LOC under `packages/*/*/src`, excluding generated clients). All **42** canonical `hobo` CLI verbs are registered in `@hobo/cli` and composed by `@hobo/hobo` against the local lane. Default IaC is an **in-memory Pulumi stand-in** (not live cloud apply); see `HONEST SCOPE` in `apps/cli/src/compose.ts`. Live-cloud lanes are credential- or engine-gated (`VERCEL_TOKEN`, Cloudflare tokens, `HOBO_PULUMI_LIVE=1`).
 - **Pre-release / distribution:** `@hobo/*` packages are **not published to npm** (workspace `0.0.1`). Prefer installing from this monorepo until a publish allowlist and CI-proven release path land.
 - **Componentize honesty:** `@hobo/componentize` has two lanes — the offline default builds **synthetic wasm contract bytes** (`buildWasmContractBytes`), and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed, real component-model binaries validated for wasm magic + component layer).
 - **Migration & upgrade engine:** live executors ship in `@hobo/trails` (upgrade preflight evidence, expand→backfill→contract over a real SQLite store, pooled→siloed zero-loss tenant move, CDC data-dual ports) with the `migration.*` event family pinned in `@hobo/events`' append-only golden-replay corpus + upcaster-totality gate.
 - **Budget-driven routing:** `@hobo/dispatcher` (ADR-0071 deterministic credit/budget selection) + `@hobo/broker` budget signals + the `@hobo/stations` closed routing control loop and progressive cutover saga; rehearse the zero-downtime swap with `pnpm run staging:cutover` (loopback lane green with archived evidence; Vercel/Cloudflare lanes credential-gated fail-closed — [`docs/reference/live-provider-matrix.md`](./docs/reference/live-provider-matrix.md)).
-- **Primary command surface:** product `hobo` binary from [`apps/hobo/`](./apps/hobo/) (`@hobo/hobo`); shell/factories in [`packages/surfaces/cli/`](./packages/surfaces/cli/) (`@hobo/cli`). Verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
+- **Primary command surface:** product `hobo` binary from [`apps/cli/`](./apps/cli/) (`@hobo/hobo`); shell/factories in [`packages/core/commands/`](./packages/core/commands/) (`@hobo/cli`). Verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
 - **Behavior suite:** `pnpm run test:behavior` runs the offline cucumber lane over the shipped acceptance features under `features/`. Live Cloudflare provisioning is explicit: `pnpm run test:behavior -- --profile live-cloudflare`; it requires the local site, Playwright Chromium, network access and authorization to provision a public temporary worker.
 
 ## License

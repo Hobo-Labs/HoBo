@@ -10,18 +10,18 @@ import {
 	InMemoryMachineRegistry,
 	InMemoryRouteJournal,
 } from "../../../packages/ci/core/src/runner-order/testing.js";
-import { loadView } from "../../../packages/ci/dashboard/src/load.js";
-import { parseDashboardLocation } from "../../../packages/ci/dashboard/src/location.js";
-import { DashboardReadApi } from "../../../packages/ci/dashboard/src/read-api.js";
-import { createDashboardRoute } from "../../../packages/ci/dashboard/src/route.js";
-import { DASHBOARD_VIEWS, PROJECT_CONFIG_PATH } from "../../../packages/ci/dashboard/src/views.js";
-import { createReadApi } from "../../../packages/ci/gh-actions/src/read-api.js";
+import { loadView } from "../../../apps/ci-dashboard/src/load.js";
+import { parseDashboardLocation } from "../../../apps/ci-dashboard/src/location.js";
+import { DashboardReadApi } from "../../../apps/ci-dashboard/src/read-api.js";
+import { createDashboardRoute } from "../../../apps/ci-dashboard/src/route.js";
+import { DASHBOARD_VIEWS, PROJECT_CONFIG_PATH } from "../../../apps/ci-dashboard/src/views.js";
+import { createReadApi } from "../../../packages/providers/ci/gh-actions/src/read-api.js";
 import {
 	NOW,
 	type ReadApiFixture,
 	GITHUB_RATE,
 	readApiFixture,
-} from "../../../packages/ci/gh-actions/test/support/read-api-fixture.js";
+} from "../../../packages/providers/ci/gh-actions/test/support/read-api-fixture.js";
 
 const ORIGIN = "https://relay.test";
 const REPOSITORY = "octo/app";

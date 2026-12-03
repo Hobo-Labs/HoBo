@@ -9,7 +9,7 @@ const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url
 const cases=[
   [process.env.BROKER_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker'),'test/request-estimate-presence.test.ts'],
   [process.env.BROKER_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker'),'test/local-host.test.ts'],
-  [process.env.HOBO_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('apps/hobo'),'test/broker-command.test.ts'],
+  [process.env.HOBO_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('apps/cli'),'test/broker-command.test.ts'],
 ];
 for (const [root,test] of cases) {
   const result=spawnSync(process.execPath,[vitest,'run',test,'--root',root,'--config',config,'--maxWorkers=1','--no-file-parallelism'],{stdio:'inherit'});

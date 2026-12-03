@@ -27,10 +27,7 @@ const site = {
 };
 const connect = {
 	path: "connect.css",
-	css: readFileSync(
-		"packages/surfaces/connect-ui/src/client/styles.css",
-		"utf8",
-	),
+	css: readFileSync("packages/ui/connect/src/client/styles.css", "utf8"),
 };
 
 function fixtureRoot(): string {
@@ -48,10 +45,10 @@ test("repository discovery checks the real site and every registered UI palette"
 	assert.deepEqual(
 		listWebUiProjects().map((project) => project.rel),
 		[
-			"packages/ci/dashboard",
+			"apps/ci-dashboard",
+			"packages/core/mcp",
 			"packages/observability/status-page",
-			"packages/surfaces/connect-ui",
-			"packages/surfaces/mcp",
+			"packages/ui/connect",
 			"site",
 		],
 	);
@@ -279,14 +276,14 @@ test("the relevant check selects source-based visual validation for UI changes",
 		"scripts/check-visual-tokens.mts",
 		"scripts/visual-token-contract.json",
 		"test/visual-tokens.test.ts",
-		"packages/surfaces/connect-ui/src/client/styles.css",
-		"packages/surfaces/connect-ui/test/connect-ui-design-lint.test.ts",
-		"packages/surfaces/mcp/src/secret-capture/html.ts",
-		"packages/surfaces/mcp/test/secret-capture-design-lint.test.ts",
+		"packages/ui/connect/src/client/styles.css",
+		"packages/ui/connect/test/connect-ui-design-lint.test.ts",
+		"packages/core/mcp/src/secret-capture/html.ts",
+		"packages/core/mcp/test/secret-capture-design-lint.test.ts",
 		"packages/observability/status-page/src/tokens.ts",
 		"packages/observability/status-page/test/status-page-design-lint.test.ts",
-		"packages/surfaces/connect-ui/package.json",
-		"packages/surfaces/mcp/package.json",
+		"packages/ui/connect/package.json",
+		"packages/core/mcp/package.json",
 		"packages/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
@@ -300,7 +297,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 			file,
 		);
 	assert.ok(
-		!checksFor("packages/foundation/core/src/index.ts").some(
+		!checksFor("packages/core/kernel/src/index.ts").some(
 			(check) => check.args.join(" ") === "run design:lint",
 		),
 	);

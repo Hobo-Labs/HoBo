@@ -4,9 +4,11 @@
   "conventions": [
     {
       "name": "production-package-scaffolding",
-      "description": "Every production package lives at packages/<family>/<member> and follows the HoBo package layout: a package.json + tsconfig.json alongside src/ (implementation), test/ (tests), contracts/ (PACT boundary contracts), and data-models/ (protobuf + CUE constrained types). See AGENTS.md.",
+      "description": "Every production package lives at packages/<family>/<member> (third-party integrations at packages/providers/<kind>/<name>) and follows the HoBo package layout: a package.json + tsconfig.json alongside src/ (implementation), test/ (tests), contracts/ (PACT boundary contracts), and data-models/ (protobuf + CUE constrained types). See AGENTS.md.",
       "paths": [
-        "packages/{family}/{name}"
+        "packages/{family}/{name}",
+        "!packages/providers/{kind}",
+        "packages/providers/{kind}/{name}"
       ],
       "must": {
         "haveType": "directory",

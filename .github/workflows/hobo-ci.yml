@@ -213,7 +213,7 @@ jobs:
       github.event.forced == true ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.toml') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.lock') ||
-      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/ci/gh-actions/deploy/ci-runner/') ||
+      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/providers/ci/gh-actions/deploy/ci-runner/') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci-runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
@@ -250,7 +250,7 @@ jobs:
           # where an early `grep -q` exit would fail the pipeline under pipefail.
           changed="$(git diff --name-only HEAD~1 HEAD)"
           if grep -qE \
-            '^(mise\.(toml|lock)|packages/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
+            '^(mise\.(toml|lock)|packages/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
             <<<"${changed}"; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -294,9 +294,9 @@ jobs:
           --label ci-runner-oci-build --
           bash -lc
           "set -euo pipefail
-          bash -n packages/ci/gh-actions/deploy/ci-runner/build.sh
+          bash -n packages/providers/ci/gh-actions/deploy/ci-runner/build.sh
           pnpm run lint:shell:changed -- --base=HEAD~1
-          bash packages/ci/gh-actions/deploy/ci-runner/build.sh"
+          bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh"
       - name: Upload CI runner image build log
         if: failure() && steps.ci_runner_image_build.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -368,15 +368,15 @@ jobs:
               git fetch --depth=1 origin "$base"
             fi
             changed="$(git diff --name-only "$base" HEAD -- \
-              packages/ci/gh-actions/deploy/ci-runner/deps \
+              packages/providers/ci/gh-actions/deploy/ci-runner/deps \
               scripts/ci/deps-key.mts \
               scripts/ci/deps-layer-buckets.mts \
               scripts/ci/deps-layer.mts \
               scripts/lib/deps-key.mts \
               scripts/lib/ts-source-resolve.mts \
-              packages/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts \
-              packages/ci/gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
-              packages/ci/gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
+              packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts \
+              packages/providers/ci/gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
+              packages/providers/ci/gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
               scripts/test/ci-deps-image-mount.test.ts)"
             if [ -z "$changed" ]; then run=false; fi
           fi
@@ -439,7 +439,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOBO_CI_DEPS_VALIDATE_ONLY: ${{ needs.route.outputs.tier != 'fleet' && '1' || '0' }}
-        run: bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
+        run: bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
       - name: Verify deps image under job mount
         if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true' && (needs.route.outputs.tier == 'fleet' || steps.source.outputs.source != 'build')
         env:
@@ -2409,7 +2409,7 @@ jobs:
               packages/economics/broker/test/budget-fleet-postgres.test.ts \
               packages/data/mongodb/test/live.test.ts \
               packages/data/mongodb/test/cross-engine-live.test.ts \
-              packages/data/trails/test/data-patterns-e2e.test.ts \
+              packages/core/trails/test/data-patterns-e2e.test.ts \
               >> "$GITHUB_OUTPUT"
       - name: Turbo cache
         if: steps.scope.outputs.run == 'true'

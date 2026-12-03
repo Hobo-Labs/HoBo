@@ -56,9 +56,9 @@ candidate. Two claims for the same profile are refused instead.
 ## Round-trip results
 
 The corpus is repository data, read at test time rather than invented:
-36 candidates expanded from `packages/capability/profiles/test/selection.cases.jsonl`,
+36 candidates expanded from `packages/manifest/profiles/test/selection.cases.jsonl`,
 plus the multi-element binding-profile sets and the claim vocabulary committed
-in `packages/capability/recipes/test/golden/*.json`, plus the two real provider rows the
+in `packages/manifest/recipes/test/golden/*.json`, plus the two real provider rows the
 PACT carries (`neon.claimable-postgres/v1` and
 `cloudflare.temporary-hyperdrive/v1`, transcribed from their provider
 packages — the widest row in the repository and the one that implements no
@@ -80,7 +80,7 @@ profile at all).
 ### What does not round-trip — in `@hobo/cloud`, not here
 
 Two selection-relevant facts survive this package's encoding but are **lost by
-`semanticsDigestInput`** (`packages/cloud/core/src/registry/resource-definition-vnext.ts`),
+`semanticsDigestInput`** (`packages/core/control-plane/src/registry/resource-definition-vnext.ts`),
 the projection folded into `profileCatalogHash`. Its doc comment claims
 "Changing any of these changes the digest and therefore the signed resolution
 receipt, which is what makes a winner flip attributable to a catalog change."

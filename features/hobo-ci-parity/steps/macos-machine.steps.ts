@@ -17,28 +17,28 @@ import {
 import {
 	machineRunsOnLabel,
 	registryAdvertSink,
-} from "../../../packages/ci/gh-actions/src/machine-worker/advert.js";
-import { hostExecutor } from "../../../packages/ci/gh-actions/src/machine-worker/executor.js";
-import { githubQueueJobSource } from "../../../packages/ci/gh-actions/src/machine-worker/jobs.js";
+} from "../../../packages/providers/ci/gh-actions/src/machine-worker/advert.js";
+import { hostExecutor } from "../../../packages/providers/ci/gh-actions/src/machine-worker/executor.js";
+import { githubQueueJobSource } from "../../../packages/providers/ci/gh-actions/src/machine-worker/jobs.js";
 import {
 	machineConnectPlan,
 	macosRunnerDownloadFor,
 	pinnedMacosRunnerProgram,
-} from "../../../packages/ci/gh-actions/src/machine-worker/macos/index.js";
+} from "../../../packages/providers/ci/gh-actions/src/machine-worker/macos/index.js";
 import {
 	type FakeHostProcess,
 	fakeHostProcess,
-} from "../../../packages/ci/gh-actions/src/machine-worker/testing.js";
+} from "../../../packages/providers/ci/gh-actions/src/machine-worker/testing.js";
 import {
 	createMachineWorker,
 	type MachineWorker,
-} from "../../../packages/ci/gh-actions/src/machine-worker/worker.js";
-import { GithubSimulator } from "../../../packages/ci/gh-actions/test/support/github-simulator/index.js";
+} from "../../../packages/providers/ci/gh-actions/src/machine-worker/worker.js";
+import { GithubSimulator } from "../../../packages/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
-} from "../../../packages/ci/gh-actions/test/support/machine-connect-simulator.js";
+} from "../../../packages/providers/ci/gh-actions/test/support/machine-connect-simulator.js";
 import { FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
 
 const MACHINE_ID = "m-mac0";

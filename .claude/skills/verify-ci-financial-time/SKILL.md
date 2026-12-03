@@ -12,7 +12,7 @@ description: Verify CI financial observation freshness, funded runtime coverage 
 ## Covered code
 
 - `packages/economics/broker/src/financial-time.ts` validates explicit-offset calendar timestamps, compares exact instants, adds whole milliseconds while retaining finer fractions, and rounds elapsed time up to whole minutes.
-- `packages/ci/core/src/config.ts`, `store.ts`, `routing.ts` and `scheduler.ts` validate financial evidence, retained account/provider observations, rate attestations, runtime coverage and settlement times. `packages/ci/gh-actions/src/hosted-control.ts` and `hosted-relay.ts` apply the checks to hosted observations, pinned free windows and host completion.
+- `packages/ci/core/src/config.ts`, `store.ts`, `routing.ts` and `scheduler.ts` validate financial evidence, retained account/provider observations, rate attestations, runtime coverage and settlement times. `packages/providers/ci/gh-actions/src/hosted-control.ts` and `hosted-relay.ts` apply the checks to hosted observations, pinned free windows and host completion.
 - `packages/economics/broker/test/hosting-evidence-time.test.ts` generates 500 timestamp additions (seed 614511) and 500 elapsed-minute cases (seed 614514) against integer nanoseconds. `packages/ci/core/test/configuration-store.test.ts` generates 100 observation histories (seed 614512), and `routing.test.ts` generates 500 fractional coverage pairs (seed 614513). Native usage finality and hosted relay/control tests exercise actual settlement, duration and no-side-effect refusals.
 
 ## Run
@@ -35,7 +35,7 @@ The Z3 obligations hold over the stated exact-real freshness and ordering guards
 
 Persisted ambiguous, invalid or inconsistent financial observations and completion times now require reconciliation. Accurate clocks and truthful provider evidence remain host responsibilities. A failed or uncertain effect must retain its financial exposure.
 
-For scratch mutations, copy `packages/economics/broker`, `packages/ci/core` or `packages/ci/gh-actions` to a temporary package directory, link its `node_modules`, and set `CI_TIME_BROKER_ROOT`, `CI_TIME_CI_ROOT` or `CI_TIME_HOSTED_ROOT` respectively. Restore the old timestamp comparisons or truncate the new helper's fractional part; the real-code checks must fail. Restore the code and rerun the skill.
+For scratch mutations, copy `packages/economics/broker`, `packages/ci/core` or `packages/providers/ci/gh-actions` to a temporary package directory, link its `node_modules`, and set `CI_TIME_BROKER_ROOT`, `CI_TIME_CI_ROOT` or `CI_TIME_HOSTED_ROOT` respectively. Restore the old timestamp comparisons or truncate the new helper's fractional part; the real-code checks must fail. Restore the code and rerun the skill.
 
 ## Keep in sync
 

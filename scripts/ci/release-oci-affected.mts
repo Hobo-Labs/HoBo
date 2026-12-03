@@ -38,7 +38,7 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci/gh-actions/deploy/ci-runner/",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/",
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([

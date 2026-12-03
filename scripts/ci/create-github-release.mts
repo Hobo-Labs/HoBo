@@ -61,7 +61,7 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const CORE_DIST = join(repoRoot, "packages/foundation/core/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{
@@ -99,11 +99,11 @@ function withLatin1MarkerWhenPresent(
 }
 
 /** The built `hobo` package whose `hobo deploy` composition records and promotes. */
-export const HOBO_CLI_DIST = join(repoRoot, "apps", "hobo", "dist", "index.js");
+export const HOBO_CLI_DIST = join(repoRoot, "apps", "cli", "dist", "index.js");
 const HOBO_CD_RUNTIME_DIST = join(
 	repoRoot,
 	"apps",
-	"hobo",
+	"cli",
 	"dist",
 	"cd-runtime.js",
 );
@@ -111,8 +111,8 @@ const CD_DIST = join(repoRoot, "packages", "cd", "core", "dist", "index.js");
 const BINDLES_DIST = join(
 	repoRoot,
 	"packages",
-	"bindles",
 	"core",
+	"bindles",
 	"dist",
 	"index.js",
 );

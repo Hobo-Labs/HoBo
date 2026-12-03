@@ -79,8 +79,8 @@ describe("stage-sdk-artifacts", () => {
 			"packages/fleet/core",
 			"packages/economics/backend-routing",
 			"packages/data/core",
-			"packages/governance/cedar",
-			"packages/governance/opa",
+			"packages/providers/policy/cedar",
+			"packages/providers/policy/opa",
 			"packages/economics/broker",
 			"packages/economics/dispatcher",
 		]) {
@@ -113,13 +113,17 @@ describe("stage-sdk-artifacts", () => {
 		for (const [name, directory, published] of [
 			[
 				"@hobo/runtime-rivet",
-				"packages/runtime/rivet",
+				"packages/providers/runtime/rivet",
 				"@hobo-labs/runtime-rivet",
 			],
-			["@hobo/iac-alchemy", "packages/iac/alchemy", "@hobo-labs/iac-alchemy"],
+			[
+				"@hobo/iac-alchemy",
+				"packages/providers/iac/alchemy",
+				"@hobo-labs/iac-alchemy",
+			],
 			[
 				"@hobo/alchemy-rivet",
-				"packages/iac/alchemy-rivet",
+				"packages/providers/iac/alchemy-rivet",
 				"@hobo-labs/alchemy-rivet",
 			],
 		] as const) {
@@ -421,7 +425,10 @@ describe("stage-sdk-artifacts", () => {
 			readFileSync(join("packages/runtime/core/package.json"), "utf8"),
 		);
 		const sqlite = JSON.parse(
-			readFileSync(join("packages/storage/sqlite/package.json"), "utf8"),
+			readFileSync(
+				join("packages/data/eventstore-sqlite/package.json"),
+				"utf8",
+			),
 		);
 		const stagedRuntime = prepareSdkPackageManifest(
 			runtime,
@@ -445,7 +452,7 @@ describe("stage-sdk-artifacts", () => {
 		);
 		expect(stagedSqlite.dependencies?.["@hobo/core"]).toBeUndefined();
 		const cli = JSON.parse(
-			readFileSync(join("packages/surfaces/cli/package.json"), "utf8"),
+			readFileSync(join("packages/core/commands/package.json"), "utf8"),
 		);
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");

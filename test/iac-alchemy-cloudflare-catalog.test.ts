@@ -3,18 +3,18 @@ import {
 	bindle,
 	continuity,
 	sessionReplay,
-} from "../packages/bindles/core/dist/index.js";
-import { CATALOG_ROWS } from "../packages/bindles/core/dist/types.js";
-import { mapBindleToAlchemy } from "../packages/iac/alchemy/src/bindle.js";
+} from "../packages/core/bindles/dist/index.js";
+import { CATALOG_ROWS } from "../packages/core/bindles/dist/types.js";
+import { mapBindleToAlchemy } from "../packages/providers/iac/alchemy/src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareViteApp,
 	describeCloudflarePrimitiveSupport,
-} from "../packages/iac/alchemy/src/cloudflare.js";
+} from "../packages/providers/iac/alchemy/src/cloudflare.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
-} from "../packages/iac/alchemy/src/cloudflare-runtime.js";
+} from "../packages/providers/iac/alchemy/src/cloudflare-runtime.js";
 
 const sourceFence = {
 	sourceDigest: `sha256:${"a".repeat(64)}`,

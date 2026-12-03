@@ -7,7 +7,7 @@ via an `ActorHost` single-writer lease + fencing) and `defineProjection`
 Includes a forward-only upcaster registry and deterministic poison-event
 quarantine.
 
-Reuses the `EventEnvelope` and runtime ports from [`@hobo/core`](../../foundation/core);
+Reuses the `EventEnvelope` and runtime ports from [`@hobo/core`](../../core/kernel);
 runs against the real `EventStore` (e.g. `@hobo/runtime-local`) rather than
 reinventing a store.
 

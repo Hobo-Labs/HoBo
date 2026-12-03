@@ -110,16 +110,16 @@ describe("affected-lanes", () => {
 	it("filters a package inside a workspace group, not the whole workspace", () => {
 		const lanes = affectedLanes(
 			[
-				"packages/providers/neon/test/a.test.ts",
-				"packages/iac/pulumi/src/a.ts",
+				"packages/providers/data/neon/test/a.test.ts",
+				"packages/providers/iac/pulumi/src/a.ts",
 			],
 			present,
 		);
 		assert.deepEqual(lanes, {
 			mode: "filtered",
 			filters: [
-				"--filter=./packages/iac/pulumi",
-				"--filter=./packages/providers/neon",
+				"--filter=./packages/providers/data/neon",
+				"--filter=./packages/providers/iac/pulumi",
 			],
 		});
 	});
@@ -139,7 +139,7 @@ describe("affected-lanes", () => {
 	it("resolves the nearest package of a packages/<family>/<member> layout", () => {
 		const familyLayout = packageLaneGlobs(
 			parseWorkspaceGlobs(
-				'packages:\n  - "site"\n  - "packages/*/*"\n  - "apps/*"\n  - "tools/*"\n',
+				'packages:\n  - "site"\n  - "packages/*/*"\n  - "packages/providers/*/*"\n  - "apps/*"\n  - "tools/*"\n',
 			),
 		);
 		const isFile = (path: string) =>
@@ -149,9 +149,9 @@ describe("affected-lanes", () => {
 		assert.deepEqual(
 			affectedLanes(
 				[
-					"packages/ci/vercel/src/a.ts",
+					"packages/providers/ci/vercel/src/a.ts",
 					"packages/ci/core/test/a.test.ts",
-					"apps/hobo/src/main.ts",
+					"apps/cli/src/main.ts",
 					"tools/schema-tools/src/cli.ts",
 					"tools/pins/siblings.json",
 					"tools/oxlint/anti-slop/index.ts",
@@ -163,9 +163,9 @@ describe("affected-lanes", () => {
 			{
 				mode: "filtered",
 				filters: [
-					"--filter=./apps/hobo",
+					"--filter=./apps/cli",
 					"--filter=./packages/ci/core",
-					"--filter=./packages/ci/vercel",
+					"--filter=./packages/providers/ci/vercel",
 					"--filter=./tools/schema-tools",
 				],
 			},
@@ -191,11 +191,11 @@ describe("affected-lanes", () => {
 		);
 		for (const glob of [
 			"packages/ci/*",
-			"packages/connectors/*",
+			"packages/core/*",
 			"packages/runtime/*",
-			"packages/providers/*",
-			"packages/packs/*",
-			"packages/iac/*",
+			"packages/providers/cloud/*",
+			"packages/providers/packs/*",
+			"packages/providers/iac/*",
 			"apps/*",
 			"tools/*",
 			"examples/*",
@@ -207,7 +207,7 @@ describe("affected-lanes", () => {
 	});
 
 	it("a package change is never dropped by an inert sibling", () => {
-		const lanes = affectedLanes(["docs/x.md", "apps/hobo/src/a.ts"], present);
+		const lanes = affectedLanes(["docs/x.md", "apps/cli/src/a.ts"], present);
 		assert.equal(lanes.mode, "filtered");
 	});
 
@@ -219,8 +219,11 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["package.json", "packages/surfaces/cli/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/surfaces/cli"] },
+			lanesWithRoots(
+				["package.json", "packages/core/commands/src/a.ts"],
+				files,
+			),
+			{ mode: "filtered", filters: ["--filter=./packages/core/commands"] },
 		);
 	});
 
@@ -256,8 +259,8 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/surfaces/cli/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/surfaces/cli"] },
+			lanesWithRoots(["turbo.json", "packages/core/commands/src/a.ts"], files),
+			{ mode: "filtered", filters: ["--filter=./packages/core/commands"] },
 		);
 	});
 
@@ -336,13 +339,13 @@ describe("affected-lanes", () => {
 		};
 		assert.deepEqual(lanesWithRoots(["turbo.json"], files), {
 			mode: "filtered",
-			filters: ["--filter=./apps/hobo"],
+			filters: ["--filter=./apps/cli"],
 		});
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/surfaces/cli/src/a.ts"], files),
+			lanesWithRoots(["turbo.json", "packages/core/commands/src/a.ts"], files),
 			{
 				mode: "filtered",
-				filters: ["--filter=./apps/hobo", "--filter=./packages/surfaces/cli"],
+				filters: ["--filter=./apps/cli", "--filter=./packages/core/commands"],
 			},
 		);
 		assert.deepEqual(
@@ -400,7 +403,7 @@ describe("affected-lanes", () => {
 	const branchDiffPaths = [
 		"package.json",
 		"turbo.json",
-		"packages/surfaces/cli/src/a.ts",
+		"packages/core/commands/src/a.ts",
 		"packages/economics/pricing/test/a.test.ts",
 	];
 
@@ -449,8 +452,8 @@ describe("affected-lanes", () => {
 		assert.deepEqual(lanesWithRoots(branchDiffPaths, branchDiffFiles()), {
 			mode: "filtered",
 			filters: [
+				"--filter=./packages/core/commands",
 				"--filter=./packages/economics/pricing",
-				"--filter=./packages/surfaces/cli",
 			],
 		});
 	});
@@ -710,7 +713,12 @@ describe("main-gate scope", () => {
 	it("a scoped turbo run leaves an unrelated package out", () => {
 		const plan = execFileSync(
 			"node_modules/.bin/turbo",
-			["run", "test", "--filter=...{./packages/ci/dagger}", "--dry=json"],
+			[
+				"run",
+				"test",
+				"--filter=...{./packages/providers/ci/dagger}",
+				"--dry=json",
+			],
 			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 		);
 		const tasks = [...plan.matchAll(/"taskId":\s*"([^"]+)"/g)].map(

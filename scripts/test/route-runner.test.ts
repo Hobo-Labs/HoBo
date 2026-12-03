@@ -466,7 +466,7 @@ const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
 			new URL(
-				`../../packages/ci/gh-actions/data-models/fixtures/valid/${name}`,
+				`../../packages/providers/ci/gh-actions/data-models/fixtures/valid/${name}`,
 				import.meta.url,
 			),
 			"utf8",

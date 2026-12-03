@@ -3,7 +3,7 @@
 HoBo CI is a sibling SDK family in the HoBo monorepo:
 
 The product CLI exposes repository setup and run commands through `hobo ci`;
-see [CLI setup and Vercel command parity](../../../apps/hobo/CI.md). This package and the
+see [CLI setup and Vercel command parity](../../../apps/cli/CI.md). This package and the
 Actions client package include public package metadata and MIT licenses so the
 published CLI can resolve its CI dependencies. No registry publication follows
 from changing that metadata.
@@ -11,11 +11,11 @@ from changing that metadata.
 | SDK | State |
 | --- | --- |
 | `@hobo/ci` | Portable pipelines, allocation routing and durable budget reservations |
-| [`@hobo/ci-gh-actions`](../gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
-| [`@hobo/ci-vercel`](../vercel/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
-| [`@hobo/ci-dagger`](../dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
-| [`@hobo/ci-cf`](../cf/README.md) | Implemented native Cloudflare CI adapter |
-| [`@hobo/ci-ado`](../ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
+| [`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
+| [`@hobo/ci-vercel`](../../providers/ci/vercel/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
+| [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
+| [`@hobo/ci-cf`](../../providers/ci/cf/README.md) | Implemented native Cloudflare CI adapter |
+| [`@hobo/ci-ado`](../../providers/ci/ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
 
 `@hobo/ci/app` exports the provider-neutral SDK Bindles for the CI relay and its
 cache, configuration and runner peers. GitHub App and GitHub Actions runner
@@ -113,22 +113,22 @@ existing journal, and an event that names no account has no key in it.
 it: configuration, a lease, an account's leases, pending jobs, quarantined
 deliveries, the journal's head and the two event reads. `SqliteCiStore`
 satisfies it directly; the hosted relay's
-[cache store](../gh-actions/README.md#relay-cache-store) through
+[cache store](../../providers/ci/gh-actions/README.md#relay-cache-store) through
 `observer()`.
 
-The shared store contract (`packages/ci/gh-actions/test/ci-store-contract.test.ts`)
+The shared store contract (`packages/providers/ci/gh-actions/test/ci-store-contract.test.ts`)
 holds the store to this behaviour: exact pages and a cursor that stands still
 while a neighbour journals. It reads the plan of both event reads and drops
 the index to show the read fails without it.
 `test/event-log.test.ts` covers the page arithmetic, ownership at write time
 and a SQLite journal written before the index existed. The relay's MCP server is the consumer: see
-[`@hobo/ci-gh-actions`](../gh-actions/README.md#mcp-server).
+[`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md#mcp-server).
 
 ## Lease stores
 
 `SqliteCiStore` (`@hobo/ci/sqlite`) is the durable lease store: one file, one
 writer, used by `hobo ci serve` and the box worker. The hosted relay keeps no
-durable state; its store is the [cache store](../gh-actions/README.md#relay-cache-store) in
+durable state; its store is the [cache store](../../providers/ci/gh-actions/README.md#relay-cache-store) in
 `@hobo/ci-gh-actions`. The PostgreSQL store (`PostgresCiStore`), its schema and
 migrations were removed in phase 7 of that design. The rules below hold for
 both stores.
@@ -183,7 +183,7 @@ The package root also exports `allocationQuote`, the isolated-retirement
 transition check (`isIsolatedRetirementTransition`) and the webhook envelope
 parser (`parseWebhookEnvelope`, `isWebhookDeliveryId`), so a store outside this
 package, such as the hosted relay's
-[cache store](../gh-actions/README.md#relay-cache-store), applies the same
+[cache store](../../providers/ci/gh-actions/README.md#relay-cache-store), applies the same
 rules as `SqliteCiStore`.
 
 The GitHub Actions target keeps the original workflow and its logs, artifacts,
@@ -530,7 +530,7 @@ journal parses into those types first.
 A re-run is only ever called likely to pass for a runner or network failure.
 A failed test with a timing hint is `flaky` with the outlook left `unknown`.
 `hobo ci signals` and `hobo ci diagnose` print these reports from GitHub's
-own run history ([CLI](../../../apps/hobo/CI.md#signals-and-diagnosis)).
+own run history ([CLI](../../../apps/cli/CI.md#signals-and-diagnosis)).
 
 Insight timestamps are epoch milliseconds. Wait and run durations are absent
 when their required timestamps are missing and are clamped at zero when clocks
@@ -627,7 +627,7 @@ repository and pull request jobs currently require an isolated Sandbox offer.
 
 ## Azure Pipelines and shared workspace execution
 
-[`@hobo/ci-ado`](../ado/README.md) provides local command preflight and generates
+[`@hobo/ci-ado`](../../providers/ci/ado/README.md) provides local command preflight and generates
 Azure DevOps Services YAML for an explicitly named self-hosted Linux agent pool,
 with native Pipeline Artifact publication and downstream download/hash verification.
 It uses the same portable Pipeline
@@ -771,7 +771,7 @@ Probe the production relay (default `https://hobo-ci.vercel.app`):
 node --import tsx scripts/ci/verify-relay-dispatch.mts
 ```
 
-Native Dagger checks use [`.hobo/dagger.json`](../../../.hobo/dagger.json); see [`@hobo/ci-dagger`](../dagger/README.md). Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
+Native Dagger checks use [`.hobo/dagger.json`](../../../.hobo/dagger.json); see [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md). Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
 
 `#Offer` guards every `backend` comparison behind `backend != _|_`: CUE 0.14 rejects references to an absent optional field, so unguarded `if backend == …` clauses broke `cue vet` for offers without a backend.
 

@@ -72,7 +72,7 @@ with bare repeated         sha256:f9bc1245949ca12f026dda5677f16168f36903cf3349bf
 ```
 
 The first value is what twelve committed golden offers under
-`packages/capability/recipes/test/golden/` carry as `profileRegistryDigest`, and it is
+`packages/manifest/recipes/test/golden/` carry as `profileRegistryDigest`, and it is
 what `test/round-trip.test.ts` asserts — after a full trip through the wire.
 The second is measured, not argued: a test pins it, so deleting the wrapper
 fails something that explains itself rather than producing sixty mysterious

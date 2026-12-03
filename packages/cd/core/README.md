@@ -10,7 +10,7 @@ failed over only as a governed saga. Rails are delivered like software (INFORM,
 then ENFORCE) and observed continuously as posture.
 
 - Runbooks: [`docs/runbooks/cd/`](../../../docs/runbooks/cd/index.md)
-- Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/hobo/CD.md`
+- Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
 ## Layout
 

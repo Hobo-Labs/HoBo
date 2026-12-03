@@ -232,7 +232,7 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 <!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 - **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
-- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
+- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/providers/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
 - **Remote actions-runner-controller scale set** — read 2026-11-09 from <https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets>. Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.
 - **Boat CI runner** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Printed as $0.036 per hour for the default 4 vCPU / 8 GB size; 0.036 / 60 = 0.0006. $20/mo plan allows 100 sandboxes at once.
 - **Boat sandbox (API)** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Same machine and rate as the CI runner, started through POST /api/v1/sandboxes. 12 starts a minute, 200 a day on the $20 plan.

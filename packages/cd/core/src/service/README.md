@@ -132,12 +132,12 @@ failover, policy and compliance facts are all journal events, so everything
 the read routes show is also on the stream. A journal failure ends the stream
 with `event: error` (`store-unavailable`).
 
-**Contract.** `packages/surfaces/control-api/contracts/pacts/control-api-cd.pact.json`
+**Contract.** `packages/ui/control-api/contracts/pacts/control-api-cd.pact.json`
 (consumer `@hobo/hobo`, provider `@hobo/control-api`), verified in
 `test/service/pact.test.ts` against the real handler; every response is also
 validated against the schema the OpenAPI document declares for its path and
 status. Envelope and view shapes are constrained in
-`packages/surfaces/control-api/data-models/control_api.{proto,cue}` (`Cd*`).
+`packages/ui/control-api/data-models/control_api.{proto,cue}` (`Cd*`).
 
 ## Typed failures (`SERVICE_FAILURES`)
 

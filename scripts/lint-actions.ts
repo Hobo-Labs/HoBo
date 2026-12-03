@@ -11,7 +11,7 @@ import { verifyPinnedActionSha } from "./lib/verify-action-pins.mts";
 const lintActionsRepoRoot = join(import.meta.dirname, "..");
 const requireFromRepo = createRequire(import.meta.url);
 const yamlModulePath = requireFromRepo.resolve("yaml", {
-	paths: [join(lintActionsRepoRoot, "packages/ci/gh-actions")],
+	paths: [join(lintActionsRepoRoot, "packages/providers/ci/gh-actions")],
 });
 const yamlMod = await import(yamlModulePath);
 const { parseDocument, isScalar, isMap, isSeq, isPair, isNode } = yamlMod;
@@ -392,7 +392,10 @@ function lintRouting(
 
 /** The installable templates: no routing variable, as in the workflows. */
 function lintTemplates(errors: string[], repoRoot: string): void {
-	const templates = join(repoRoot, "packages/ci/gh-actions/templates");
+	const templates = join(
+		repoRoot,
+		"packages/providers/ci/gh-actions/templates",
+	);
 	if (!existsSync(templates)) return;
 	for (const name of readdirSync(templates).sort()) {
 		if (!/\.ya?ml$/.test(name)) continue;
@@ -400,7 +403,12 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 			"\r\n",
 			"\n",
 		);
-		lintRouting(errors, `packages/ci/gh-actions/templates/${name}`, text, true);
+		lintRouting(
+			errors,
+			`packages/providers/ci/gh-actions/templates/${name}`,
+			text,
+			true,
+		);
 	}
 }
 
@@ -417,7 +425,7 @@ const DEPS_IMAGE_RUNS_ON =
 	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
 
 const DEPS_IMAGE_BUILD_SCRIPT =
-	"packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
+	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
 
 /** Whether a job's steps (comments aside) run the deps image build. */
 function buildsDepsImage(block: readonly string[]): boolean {

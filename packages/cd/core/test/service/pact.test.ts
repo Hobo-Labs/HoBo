@@ -31,7 +31,7 @@ type Interaction = {
 };
 
 const PACT_URL = new URL(
-	"../../../../surfaces/control-api/contracts/pacts/control-api-cd.pact.json",
+	"../../../../ui/control-api/contracts/pacts/control-api-cd.pact.json",
 	import.meta.url,
 );
 const pact: {

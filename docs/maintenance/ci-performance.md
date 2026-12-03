@@ -72,7 +72,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   artifacts instead of rebuilding their prerequisites. Each image uses a run-
   and image-specific candidate suffix so shared Docker daemons keep cleanup
   separate. The CLI job has 30 minutes; the other image jobs keep 20.
-- **Parallel isolated containers.** The box worker (`packages/ci/gh-actions/scripts/isolated-worker-daemon.mts`)
+- **Parallel isolated containers.** The box worker (`packages/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts`)
   runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Exact job names
   select light/standard/heavy hard container limits (3072/4096/6144 MiB); active, reserved and warm requests
   must sum within host/cgroup memory minus at least 2048 MiB reserve. On the 15989 MiB box that budget is
@@ -277,7 +277,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   Each shard packs several workspace groups (`scripts/ci/workspace-test-durations.json`, target 180s
   slowest shard when slots allow; weights refreshed from turbo build+test seconds in
   [run 42951579615](https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615) so
-  `packages/surfaces/cli`, `apps/hobo`, and `packages/ci/gh-actions` land on different shards).
+  `packages/core/commands`, `apps/cli`, and `packages/providers/ci/gh-actions` land on different shards).
   While `main-gate` runs S0, unless the push widens the gate (lockfile or root config), workspace
   shards run `dependent-tests` against the last-green main SHA with `turbo run test --affected`,
   `TURBO_SCM_BASE`, and the box-local shared `hobo-turbo-cache` directory (`TURBO_CACHE=local:rw`
@@ -435,7 +435,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
-  vitest config and `packages/data/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
+  vitest config and `packages/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
@@ -484,7 +484,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 
 ## The ci-gh-actions test suite
 
-`packages/ci/gh-actions/vitest.config.ts` runs its test files in two projects. `shared` (everything
+`packages/providers/ci/gh-actions/vitest.config.ts` runs its test files in two projects. `shared` (everything
 but five files) sets `isolate: false`, so the files share their worker's module graph instead of each
 re-importing the `@hobo/*` graph; `restoreMocks: true` undoes a spy a test leaves, and
 `test/setup/no-leaked-handles.ts` fails a file that leaves a timer, server, socket or child process
@@ -526,7 +526,7 @@ processes, each spending seconds loading the CLI before doing any work. The suit
 them, and each of the rest from the built `dist` where TypeScript loading is not what it tests:
 
 - `starter-deployment-end-to-end` runs the packaged `up` → HTTP → `down` lifecycle for one starter
-  (fullstack). The four starter trees are byte-identical, and `packages/surfaces/cli/test/starter-end-to-end.test.ts`
+  (fullstack). The four starter trees are byte-identical, and `packages/core/commands/test/starter-end-to-end.test.ts`
   runs `new → codegen → build → /proof` for all four in-process.
 - `persistent-local-deployment` walks one deployment through serve, reuse, edit and `down`, and
   expires one `--anonymous` deployment. `--temporary` takes the same TTL rule (`wantsAnonymousMode`), and
@@ -572,28 +572,28 @@ three callers also select `scripts/test/read-stdin.test.ts` + `job-scope.test.ts
 `scripts/ci/dependent-tests.mts` plans a changed path outside every package (the root vitest config, a
 shared setup file, a doc) by asking each other package whether its vitest config or a test reaches it.
 It used to skip any package whose `test` script is not plain `vitest run` before asking, so a root
-`vitest.config.ts` change ran `apps/hobo` and missed `packages/surfaces/cli`
+`vitest.config.ts` change ran `apps/cli` and missed `packages/core/commands`
 (`pnpm run build && vitest run`), whose config merges the root one; `test/setup/*` had the same gap.
 Such a package is now asked like any other and runs whole when it is reached, since its script cannot
 take a file list. The same question is now asked of every package that neither changed nor depends on
 one, not only when a path outside every package changed: a package can import another's source by
-relative path without depending on it, as `packages/cloud/stations/test/ci-routing.test.ts` imports
+relative path without depending on it, as `packages/core/stations/test/ci-routing.test.ts` imports
 `../../broker/src/budget-signals.js` without depending on `@hobo/broker`, and a change to the imported
 package used to skip that test. Only a concrete reach counts there.
 
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
-`entry.startsWith("./")` in `packages/foundation/core/src/plugin-manifest.ts` read as reaching every file of
+`entry.startsWith("./")` in `packages/core/kernel/src/plugin-manifest.ts` read as reaching every file of
 `@hobo/core`, so any core change ran 53 whole suites and 53 subsets; a change to
-`packages/foundation/core/src/_generated/actor_host_port_pb.ts`, which no module of core imports, planned 13 whole
+`packages/core/kernel/src/_generated/actor_host_port_pb.ts`, which no module of core imports, planned 13 whole
 suites and 14 subsets when the edge was dropped. Those figures are a measurement of that day's
 workspace, not something a test holds: `scripts/test/dependent-tests.test.ts` pinned the three counts
 and went red on main when three packages the file does not reach were added. The case now counts no
-package. It asserts that no module of `packages/foundation/core/src` reaches the generated file (with the `./`
-edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), that `packages/foundation/core`
-runs whole, and that `packages/economics/broker`, `packages/governance/contracts` and `packages/data/events`, which import
+package. It asserts that no module of `packages/core/kernel/src` reaches the generated file (with the `./`
+edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), that `packages/core/kernel`
+runs whole, and that `packages/economics/broker`, `packages/core/contracts` and `packages/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
 file's root-config cases list by name the packages whose vitest config merges the root one
-(`packages/surfaces/cli`, `apps/hobo`); that list changes when such a package is added, and the failure
+(`packages/core/commands`, `apps/cli`); that list changes when such a package is added, and the failure
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
@@ -624,8 +624,8 @@ entering means importing it or naming one of its files; a directory read does no
 (`join(here, "../../connectivity/contracts/pacts")` reads data the manifest does not shape, so only a
 change under that directory selects the reader). Before this, nothing led from an `@hobo/x` import to
 `packages/x/package.json`; the bare `./` edge hid that for core and cli, and without it a
-`packages/foundation/core/package.json` change planned 13 whole suites and 14 subsets. It now plans 70 and 56, a
-`packages/surfaces/cli/package.json` change 6 and 3, and a `packages/governance/policy/package.json` change 25 and 13
+`packages/core/kernel/package.json` change planned 13 whole suites and 14 subsets. It now plans 70 and 56, a
+`packages/core/commands/package.json` change 6 and 3, and a `packages/core/policy/package.json` change 25 and 13
 (5 and 8 before, when its importers were never selected).
 
 The planner's own time matters: `scripts/test/read-stdin.test.ts` runs it behind a late writer under
@@ -642,8 +642,8 @@ many files name is resolved once, and the comment strip no longer backtracks ove
 40-package fixture, since a time budget would be the same flake again.
 
 `pnpm-lock.yaml` plans the whole workspace only when it is the whole diff. Beside changed package
-paths it widens nothing: the plan is the one those paths give, so `packages/foundation/core/package.json` with
-the lockfile plans what `packages/foundation/core/package.json` alone does. That rule is `affected-lanes.mts`'s
+paths it widens nothing: the plan is the one those paths give, so `packages/core/kernel/package.json` with
+the lockfile plans what `packages/core/kernel/package.json` alone does. That rule is `affected-lanes.mts`'s
 (a lockfile-only diff runs everything; Turbo hashes each package's lockfile resolutions into that package's tasks), and the
 planner takes it unchanged.
 
@@ -652,7 +652,7 @@ with its parent as the base, and prints whole/subset counts. `--before=REF` comp
 planner at REF. `--check` reads a second import graph from the syntax tree
 (`scripts/lib/test-import-specifiers.mts`) and fails if a test whose imports or vitest config reach a
 changed file is not in the current planner's plan; the misses of the planner at `--before` are printed
-and do not fail the run. Run against the old planner, it reports the 41 `packages/surfaces/cli` tests a root
+and do not fail the run. Run against the old planner, it reports the 41 `packages/core/commands` tests a root
 config change missed. The check graph covers import edges only, plus one manifest edge: an import of a
 workspace package by name reaches that package's `package.json` and `tsconfig.json`. Path literals,
 directories and data files a test reads, spawned programs and a tsconfig only a script names are edges
@@ -669,7 +669,7 @@ drift; `tools/schema-tools` already handles them, and the frozen proof cannot be
 
 ## Runner image base digest
 
-`packages/ci/gh-actions/deploy/ci-runner/build.sh` checks the pinned `debian:bookworm-slim` digest with
+`packages/providers/ci/gh-actions/deploy/ci-runner/build.sh` checks the pinned `debian:bookworm-slim` digest with
 `scripts/ci-runner-verify-base-digest.mts` (anonymous Docker Hub registry API, digest compared against the
 `docker-content-digest` header). The digest lives in both `FROM` lines (`base/Dockerfile`, `Dockerfile.monolithic`)
 and in `CI_RUNNER_DEBIAN_BOOKWORM_SLIM` in `scripts/lib/ci-runner-contract.mts`; a Dependabot base-image bump that moves
@@ -886,7 +886,7 @@ step's own shell or loads what the step loads.
   `scripts/test/ci-deps-image-mount.test.ts` under `node --experimental-strip-types` with no
   `pnpm install`. The test imported `storage-admission.ts`, which imports `zod`, so the step ended in
   `ERR_MODULE_NOT_FOUND` before Docker ran. #1792 moved the node:fs job-directory operations to
-  `packages/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts` (node builtins only, re-exported
+  `packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts` (node builtins only, re-exported
   by `storage-admission.ts`), which the test imports. The job's path filter did not list that file, so
   a PR that broke it skipped the job; it now does. The contract test walks the test's import graph,
   refuses a package import anywhere in it, requires every file in it to be in the path filter, and runs
@@ -900,10 +900,10 @@ step's own shell or loads what the step loads.
 Two script tests were wrong about the tree they guard:
 
 - **Single-worker pins are read under `CI`.** `scripts/test/memory-env.test.ts` holds every Vitest
-  config that pins one worker to `capVitestWorkers(1)`. `apps/hobo/vitest.config.ts` set
+  config that pins one worker to `capVitestWorkers(1)`. `apps/cli/vitest.config.ts` set
   `fileParallelism: false` (one worker, whatever `maxWorkers` says) next to
   `capVitestWorkers(process.env.CI ? 2 : undefined)`, which never took effect; it now says
-  `capVitestWorkers(1)`. `packages/surfaces/cli/vitest.config.ts` pins one worker in CI only, a form the test
+  `capVitestWorkers(1)`. `packages/core/commands/vitest.config.ts` pins one worker in CI only, a form the test
   did not recognise while still listing that config as required, so it failed behind the first
   failure. The test now loads the configs with `CI` set and accepts both forms.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
@@ -994,15 +994,15 @@ checks failed on main before anyone saw them:
   hand-kept workflow list that still named `release-code.yml`, which #1772 deleted; it now checks
   every file in `.github/workflows/`. And #1833's live data lane exported `VITEST_MAX_WORKERS`, which
   Vitest lets override every config and the same test forbids in a workflow. The root vitest config
-  and `packages/data/trails`'s now apply `HOBO_TEST_MAX_WORKERS` through `capVitestWorkers` themselves, so
+  and `packages/core/trails`'s now apply `HOBO_TEST_MAX_WORKERS` through `capVitestWorkers` themselves, so
   the lane no longer exports anything.
 
 ## The cli package's test cost
 
-`packages/surfaces/cli`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
+`packages/core/commands`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
 passes over real projects), not sleeping, spawning or waiting on a network. What keeps it down:
 
-- **One module graph per worker.** `packages/surfaces/cli/vitest.config.ts` keeps the root's `isolate: false`.
+- **One module graph per worker.** `packages/core/commands/vitest.config.ts` keeps the root's `isolate: false`.
   Per-file isolation re-imported `src/index`, every `@hobo/*` dependency and the compiler for each of
   the 40-odd files. No file keeps state across files: env changes are restored in `finally`/`afterEach`
   (to the runner's value, not deleted), and every file that registers trainables or imports generated

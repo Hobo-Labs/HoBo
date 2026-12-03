@@ -40,7 +40,7 @@ importers:
 
   external/ts-autocode/packages/grounding: {}
 
-  packages/foundation/core:
+  packages/core/kernel:
     dependencies:
       ts-autocode-grounding:
         specifier: workspace:*
@@ -49,7 +49,7 @@ importers:
         specifier: ^4
         version: 4.4.3
 
-  apps/hobo:
+  apps/cli:
     dependencies:
       '@hobo/schema-tools':
         specifier: workspace:*
@@ -59,7 +59,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/foundation/core
+        version: link:../../packages/core/kernel
       ink:
         specifier: ^6
         version: 6.0.0(react@19.0.0)
@@ -164,13 +164,14 @@ const BASE = {
 	"turbo.json": json(TURBO),
 	"release/oci-images.json": json(MANIFEST),
 	"mise.lock": "node 24\n",
-	"packages/ci/gh-actions/deploy/ci-runner/Dockerfile": "FROM debian\n",
-	"packages/foundation/core/package.json": pkg("@hobo/core"),
-	"packages/foundation/core/src/index.ts": "export {};\n",
-	"packages/foundation/core/test/index.test.ts": "it();\n",
-	"packages/foundation/core/README.md": "# core\n",
-	"apps/hobo/package.json": pkg("@hobo/hobo"),
-	"apps/hobo/src/index.ts": "export {};\n",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
+		"FROM debian\n",
+	"packages/core/kernel/package.json": pkg("@hobo/core"),
+	"packages/core/kernel/src/index.ts": "export {};\n",
+	"packages/core/kernel/test/index.test.ts": "it();\n",
+	"packages/core/kernel/README.md": "# core\n",
+	"apps/cli/package.json": pkg("@hobo/hobo"),
+	"apps/cli/src/index.ts": "export {};\n",
 	"tools/schema-tools/package.json": pkg("@hobo/schema-tools"),
 	"tools/schema-tools/src/index.ts": "export {};\n",
 	"tools/schema-tools/test/index.test.ts": "it();\n",
@@ -250,7 +251,8 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			affected({
-				"packages/ci/gh-actions/deploy/ci-runner/README.md": "# docs\n",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md":
+					"# docs\n",
 			}),
 		).toEqual([]);
 		expect(
@@ -264,7 +266,7 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			isReleaseOciLayerNoise(
-				"packages/ci/gh-actions/deploy/ci-runner/README.md",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md",
 			),
 		).toBe(true);
 		expect(isReleaseOciLayerNoise("scripts/ci/deps-layer.mts")).toBe(true);
@@ -286,7 +288,7 @@ describe("affected release OCI images", () => {
 			}),
 		).toEqual(["hobo-codegen", "hobo-cli", "hobo-mcp"]);
 		expect(
-			affected({ "apps/hobo/src/index.ts": "export const a = 1;\n" }),
+			affected({ "apps/cli/src/index.ts": "export const a = 1;\n" }),
 		).toEqual(["hobo-cli", "hobo-mcp"]);
 		expect(affected({ "site/src/index.astro": "<p>x</p>\n" })).toEqual([
 			"hobo-site",
@@ -322,10 +324,10 @@ describe("affected release OCI images", () => {
 
 	it("ignores package files that are not Turbo build inputs", () => {
 		expect(
-			affected({ "packages/foundation/core/test/index.test.ts": "it(1);\n" }),
+			affected({ "packages/core/kernel/test/index.test.ts": "it(1);\n" }),
 		).toEqual([]);
 		expect(
-			affected({ "packages/foundation/core/README.md": "# changed\n" }),
+			affected({ "packages/core/kernel/README.md": "# changed\n" }),
 		).toEqual([]);
 	});
 
@@ -421,7 +423,7 @@ describe("affected release OCI images", () => {
 
 	it.each([
 		"mise.lock",
-		"packages/ci/gh-actions/deploy/ci-runner/Dockerfile",
+		"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile",
 		"scripts/ci/build-release-oci-image.mts",
 		"scripts/lib/release-oci-disk-guard.mts",
 		"scripts/lib/runner-job-disk-prune.mts",

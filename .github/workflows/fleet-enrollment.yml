@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/ci/core/**"
-      - "packages/ci/gh-actions/**"
+      - "packages/providers/ci/gh-actions/**"
       - "docs/ci/fleet-enrollment*"
       - "test/fleet-enrollment-scorecard.eval.test.ts"
       - "scripts/generate-fleet-enrollment-scorecard.mts"

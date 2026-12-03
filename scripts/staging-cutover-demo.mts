@@ -39,12 +39,12 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../packages/foundation/core/src/index.js";
+} from "../packages/core/kernel/src/index.js";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../packages/cloud/stations/src/index.js";
+} from "../packages/core/stations/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";

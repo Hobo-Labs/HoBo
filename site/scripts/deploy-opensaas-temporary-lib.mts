@@ -3,7 +3,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseWranglerTemporaryOutput } from "../../packages/providers/cloudflare/src/wrangler-temporary.ts";
+import { parseWranglerTemporaryOutput } from "../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
 import { resolveWaspRoot } from "@hobo/wasp";
 import {
 	provisionAnonOpenSaasServer,

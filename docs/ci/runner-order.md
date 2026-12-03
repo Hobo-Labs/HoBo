@@ -172,7 +172,7 @@ reports another job's result has no pattern of its own yet.
 - **Events:** the command `runner.route.Requested` and the event
   `runner.route.Decided` name the boundary a host implements; the decision
   record is the event payload and the read model's row.
-- **PACT:** `apps/hobo/contracts/ci-insights-github.pact.json` pins the
+- **PACT:** `apps/cli/contracts/ci-insights-github.pact.json` pins the
   GitHub reads of the insight commands. The relay's GitHub boundary is pinned
-  by the pacts under `packages/ci/gh-actions/contracts/` (relay answer,
+  by the pacts under `packages/providers/ci/gh-actions/contracts/` (relay answer,
   webhooks, billing, runner labels, read API, MCP tools).

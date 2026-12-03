@@ -8,7 +8,7 @@ it against the real parse boundary.
 
 A candidate row is not an internal type. A catalog publishes rows and the
 Planner consumes them, and
-[`packages/cloud/core/contracts/pacts/resource-definition-catalog.pact.json`](../../../cloud/core/contracts/pacts/resource-definition-catalog.pact.json)
+[`packages/core/control-plane/contracts/pacts/resource-definition-catalog.pact.json`](../../../core/control-plane/contracts/pacts/resource-definition-catalog.pact.json)
 already pins the *response* side of that exchange — `catalogHash`,
 `candidates`, `winner` — naming candidates only by id. What a row actually
 contains is the part this package owns, and until it was written down the

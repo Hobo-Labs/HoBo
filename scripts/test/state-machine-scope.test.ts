@@ -15,12 +15,12 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/hobo", "apps/hobo"],
+	["@hobo/hobo", "apps/cli"],
 	["@hobo/dispatcher", "packages/economics/dispatcher"],
 	["@hobo/ci", "packages/ci/core"],
 	["@hobo/cd", "packages/cd/core"],
 	["@hobo/identity", "packages/identity/core"],
-	["@hobo/storage-sqlite", "packages/storage/sqlite"],
+	["@hobo/storage-sqlite", "packages/data/eventstore-sqlite"],
 	["@hobo/runtime", "packages/runtime/core"],
 ]);
 
@@ -42,7 +42,7 @@ const baseWorkspaces: readonly Workspace[] = [
 		dependencies: [],
 	},
 	{ dir: "packages/economics/broker", name: "@hobo/broker", dependencies: [] },
-	{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
+	{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
 		dir: "packages/providers/provider-x",
@@ -119,17 +119,17 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(memoryTree());
 		assert.ok(!("unscoped" in reached), JSON.stringify(reached));
 		assert.deepEqual([...reached.packages].sort(), [
-			"apps/hobo",
+			"apps/cli",
 			"packages/cd/core",
 			"packages/ci/core",
+			"packages/core/kernel",
 			"packages/data/events",
+			"packages/data/eventstore-sqlite",
 			"packages/economics/broker",
 			"packages/economics/dispatcher",
 			"packages/economics/pricing",
-			"packages/foundation/core",
 			"packages/identity/core",
 			"packages/runtime/core",
-			"packages/storage/sqlite",
 			"packages/wire",
 		]);
 		for (const file of [
@@ -173,7 +173,7 @@ describe("state-machine-scope", () => {
 			"packages/cd/core/src/fanout/schedule.ts",
 			"packages/wire/src/index.ts",
 			"packages/economics/pricing/README.md",
-			"packages/foundation/core/src/index.ts",
+			"packages/core/kernel/src/index.ts",
 			"AGENTS.md",
 		])
 			assert.equal(stateMachineScope([path], memoryTree()).needed, true, path);
