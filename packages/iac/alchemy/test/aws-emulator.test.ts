@@ -825,7 +825,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
 			);
 			expect(httpMapping.primary.web?.Type).toBe(WebFunction.Type);
-			expect(httpMapping.primary.records?.Type).toBe(Table.Type);
+			const httpTable = httpMapping.primary.records;
+			if (!httpTable || httpTable.Type !== Table.Type)
+				throw new Error("HTTP document table mapping missing");
+			expect((await reconcileTable(httpTable, layer)).tableArn).toBe(
+				first.tableArn,
+			);
 			const response = await source.fetch(new Request("https://app.test/"));
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual(firstRecord);

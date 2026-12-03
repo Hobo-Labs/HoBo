@@ -606,5 +606,10 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	expect(mapping.primary.records?.Type).toBe("AWS.DynamoDB.Table");
-	expect(mapping.primary.web?.Type).toBe("AWS.Lambda.WebFunction");
+	const web = mapping.primary.web;
+	if (!web) throw new Error("missing web function");
+	expect(web.Type).toBe("AWS.Lambda.WebFunction");
+	expect(
+		Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
+	).toEqual(["records"]);
 });
