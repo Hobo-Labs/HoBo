@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider_config.v1;
+package hobo.provider_config;
 
 // Evidence for the optional wasi:config/store capability provider (ADR-0142).
 message ConfigProviderBoundary {

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.training_pipeline.v1;
+package hobo.training_pipeline;
 
 // The gated-promotion decision for a training candidate (ADR-0025 / ADR-0125,
 // generated-stack.md Plan 23). A candidate promotes only through the same

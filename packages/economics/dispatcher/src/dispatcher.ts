@@ -182,26 +182,8 @@ export function createDispatcherRegistry(
 
 export type DispatcherRegistry = ReturnType<typeof createDispatcherRegistry>;
 
-type ReplayOrdering = "code-unit-v1" | "legacy-locale";
-const compareLocale = (left: string, right: string): number =>
-	left.localeCompare(right);
 export function decideDispatch(request) {
-	return decideDispatchWithOrdering(request, "code-unit-v1");
-}
-export function decideCandidateDispatch({ candidates, ...request }) {
-	return decideDispatch({
-		...request,
-		registry: createDispatcherRegistry(candidates),
-	});
-}
-function decideDispatchWithOrdering(request, orderingVersion: ReplayOrdering) {
-	const compare =
-		orderingVersion === "legacy-locale" ? compareLocale : compareCodeUnits;
-	let comparedDistinctStrings = false;
-	const compareStrings = (left: string, right: string): number => {
-		if (left !== right) comparedDistinctStrings = true;
-		return compare(left, right);
-	};
+	const compareStrings = compareCodeUnits;
 	assertObject(request, "request");
 	const category = requireCategory(request.category);
 	const objective = requireObjective(request.objective ?? "maximize-credits");
@@ -284,7 +266,6 @@ function decideDispatchWithOrdering(request, orderingVersion: ReplayOrdering) {
 		hysteresis: hysteresis.public,
 		dispatchEvent,
 		replayInput: {
-			orderingVersion: comparedDistinctStrings ? orderingVersion : undefined,
 			category,
 			dispatchId,
 			objective,
@@ -298,6 +279,12 @@ function decideDispatchWithOrdering(request, orderingVersion: ReplayOrdering) {
 			candidates: registry.records.map((record) => clone(record.source)),
 		},
 	};
+}
+export function decideCandidateDispatch({ candidates, ...request }) {
+	return decideDispatch({
+		...request,
+		registry: createDispatcherRegistry(candidates),
+	});
 }
 
 function replayLedgerView(ledgerView: CreditLedgerView): CreditLedgerView {
@@ -1115,19 +1102,10 @@ export function decideAndReserveDispatch(request) {
 
 export function replayDispatchDecision(replayInput) {
 	assertObject(replayInput, "replayInput");
-	const orderingVersion =
-		replayInput.orderingVersion === undefined
-			? "legacy-locale"
-			: replayInput.orderingVersion;
-	if (orderingVersion !== "code-unit-v1" && orderingVersion !== "legacy-locale")
-		throw new TypeError("unknown replay ordering version");
-	return decideDispatchWithOrdering(
-		{
-			...clone(replayInput),
-			registry: createDispatcherRegistry(replayInput.candidates ?? []),
-		},
-		orderingVersion,
-	);
+	return decideDispatch({
+		...clone(replayInput),
+		registry: createDispatcherRegistry(replayInput.candidates ?? []),
+	});
 }
 
 function reservationMatchesReplay(reservation: DispatchReservation): boolean {

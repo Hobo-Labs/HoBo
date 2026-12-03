@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cli.v1;
+package hobo.cli;
 
 // Wire records for the S3-05 agent-docs surface (ai-native-agent-auth.md §6.4 +
 // developer-experience.md). HoBo publishes llms.txt / llms-full.txt / docs.json

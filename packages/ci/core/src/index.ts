@@ -3,7 +3,6 @@ export * from "./_generated/job_retried_pb.js";
 export * from "./_generated/policy_pb.js";
 export * from "./_generated/relay_job_pb.js";
 export * from "./_generated/runner_route_pb.js";
-export { allocationQuote } from "./accounting.js";
 export {
 	memoryAdmitHeadroom,
 	memoryAdmitParallelCount,
@@ -15,6 +14,7 @@ export {
 	createCiBudgetRoutingBridge,
 } from "./ci-routing.js";
 export { parseConfiguration, positiveId } from "./config.js";
+export { allocationQuote } from "./decimal-allocation.js";
 export {
 	accountEventPage,
 	accountOwnsJob,

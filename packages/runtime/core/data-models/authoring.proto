@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.runtime.authoring.v1;
+package hobo.runtime.authoring;
 
 // Records emitted by the S1-14 durable authoring surface (actors, workflow/step,
 // agent, ctx). The event payloads themselves reuse @hobo/core EventEnvelope; the

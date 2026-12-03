@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.auth.adapter.v1;
+package hobo.auth.adapter;
 
 message BetterAuthConfigRecord {
   string contract = 1;

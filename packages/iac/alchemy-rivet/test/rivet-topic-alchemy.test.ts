@@ -92,7 +92,6 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 			leases: false,
 			acknowledgement: false,
 			deadLetter: false,
-			legacyWit: false,
 		});
 	});
 

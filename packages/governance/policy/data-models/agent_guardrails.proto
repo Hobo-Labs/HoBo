@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.policy.v1;
+package hobo.policy;
 
 enum AgentActionClassEffect {
   AGENT_ACTION_CLASS_EFFECT_UNSPECIFIED = 0;

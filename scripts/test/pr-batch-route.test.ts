@@ -732,7 +732,7 @@ describe("PR batch routing", () => {
 			asked.join(","),
 		);
 		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
-		const unverified = await main([], env, {
+		const wallet = await main([], env, {
 			routingConfig: routing("auto"),
 			eventPayload: sameRepositoryPayload,
 			fetch: fleetRunnerQueueFetch(page, [
@@ -740,10 +740,8 @@ describe("PR batch routing", () => {
 				...refusingOnDemand,
 			]),
 		});
-		assert.deepEqual(
-			[unverified.tier, unverified.runner],
-			["github", "ubuntu-24.04"],
-		);
+		assert.deepEqual([wallet.tier, wallet.runner], ["boat", "boat"]);
+		assert.match(wallet.reason, /boat draws on a prepaid wallet/u);
 	});
 
 	const routeTokenFetch = (jobs: readonly JsonValue[]): typeof fetch => {

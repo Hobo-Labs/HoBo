@@ -26,9 +26,9 @@ stations routing control loop).
   them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
   The `station-traffic-routing-*` tests drive that loop, its cutover and
   hardening paths through `@hobo/stations` with this dispatcher injected.
-- **`decideDispatchV2`** (schema `hobo.dispatcher/v2`) ranks registered providers
-  by minimum incremental **billed** amount from `@hobo/pricing` quotes; v1
-  `decideDispatch` continues to use credit ranking.
+- **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
+  by minimum incremental **billed** amount from `@hobo/pricing` quotes;
+  `decideDispatch` uses credit ranking.
 - **`@hobo/dispatcher/domain` (`DispatchRouting`)** provides the EffectTS +
   `@alchemy.run/domain` routing engine (`DispatchAccount` aggregate,
   `DispatchAccountView`, `DispatchRoutingApi`, and `selectDispatchCandidate`)
@@ -42,15 +42,15 @@ stations routing control loop).
   `Domain.verify(DispatchRouting)`, executable `Story.make` BDD specs, and the
   core `BudgetRouting` ceiling/overrun verification.
 
-## Dispatcher v2
+## Quoted dispatch
 
-`decideDispatchV2` and `@hobo/dispatcher/v2` use schema
-`hobo.dispatcher/v2`. For each candidate's `QuoteScenario`, the adapter calls
+`decideQuotedDispatch` and `@hobo/dispatcher/quoted` use schema
+`hobo.dispatcher.quoted/v1`. For each candidate's `QuoteScenario`, the adapter calls
 `@hobo/pricing` and ranks exact `incremental.billed` decimals under the
 `min-incremental-billed` objective. Provider ID breaks equal-cost ties.
 Rejected, stale, partial, unpriced, or cross-currency quotes fail closed and
 never fall back to list price. `DispatchCostQuote` omits the advisory
-`allocatedEffective` field. A fixed-fixture SHA-256 golden pins an existing v1 decision; the numeric safety corrections below can change v1 decisions for edge cases.
+`allocatedEffective` field. A fixed-fixture SHA-256 golden pins a `decideDispatch` decision.
 
 Overflowing available balances are capped at the largest finite number;
 reservations or settlements that cannot be represented leave the ledger and
@@ -62,8 +62,8 @@ Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
 The checks cover the supplied scenario, not an independently verified IaC
-inventory. The v2 dispatcher ranks estimates; it does **not** apply a budget,
-reserve funds or authorize a provider call. Every v2 success and rejection
+inventory. The quoted dispatcher ranks estimates; it does **not** apply a budget,
+reserve funds or authorize a provider call. Every quoted success and rejection
 reports `budget: { evaluation: "not-evaluated", reservation: "not-created" }`;
 successful `dispatch.Decided` facts carry the same disclosure. Budgeted hosting still needs the
 broker's trusted whole-request quote, bound, policy decision and durable hold.
@@ -143,9 +143,7 @@ The attempt permit and operation authorization are capabilities: protect them
 as credentials, keep them out of logs and receipts, and verify the permit with
 the same authority before admitting and starting a provider effect.
 The adapter must atomically consume each permit once before admission; an
-unknown consume acknowledgement cannot be retried. Before upgrading a host from
-an older route authority, stop and fence older executors: legacy permits are
-marked consumed on migration, but an older executable cannot enforce that rule.
+unknown consume acknowledgement cannot be retried.
 
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
@@ -156,9 +154,7 @@ rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
 files on separate machines are independent ledgers; distributed deployments
 must provide a shared transactional implementation of `IacRouteAuthority`.
-Existing route rows created before operation identities must be individually
-bound by an authenticated claim for their original request; new routes for that
-tenant fail closed until every legacy row is bound. Malformed identity inputs
+Malformed identity inputs
 and inconsistent lineage or active-attempt records fail closed. Transaction
 inputs are copied from own data properties before owner or scope checks, so
 accessors cannot redirect a checked write. Provider and billing
@@ -171,8 +167,8 @@ Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
 The checks cover the supplied scenario, not an independently verified IaC
-inventory. The v2 dispatcher ranks estimates; it does **not** apply a budget,
-reserve funds or authorize a provider call. Every v2 success and rejection
+inventory. The quoted dispatcher ranks estimates; it does **not** apply a budget,
+reserve funds or authorize a provider call. Every quoted success and rejection
 reports `budget: { evaluation: "not-evaluated", reservation: "not-created" }`;
 successful `dispatch.Decided` facts carry the same disclosure. Budgeted hosting still needs the
 broker's trusted whole-request quote, bound, policy decision and durable hold.
@@ -249,9 +245,7 @@ new request ID only after an operator has reconciled any uncertain prior work.
 The attempt permit is a capability: protect it as a credential and verify it
 with the same authority before admitting and starting a provider effect.
 The adapter must atomically consume each permit once before admission; an
-unknown consume acknowledgement cannot be retried. Before upgrading a host from
-an older route authority, stop and fence older executors: legacy permits are
-marked consumed on migration, but an older executable cannot enforce that rule.
+unknown consume acknowledgement cannot be retried.
 
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
@@ -262,9 +256,7 @@ rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
 files on separate machines are independent ledgers; distributed deployments
 must provide a shared transactional implementation of `IacRouteAuthority`.
-Existing route rows created before operation identities must be individually
-bound by an authenticated claim for their original request; new routes for that
-tenant fail closed until every legacy row is bound. Malformed identity inputs
+Malformed identity inputs
 and inconsistent lineage or active-attempt records fail closed. Transaction
 inputs are copied from own data properties before owner or scope checks, so
 accessors cannot redirect a checked write. Provider and billing
@@ -287,15 +279,12 @@ whose budget cannot cover that estimate as well as its calculated cost. New
 decision replay inputs retain the estimate; older inputs without it keep their
 original selection behavior.
 
-New dispatcher tie-breaks use ECMAScript string code-unit order rather than the
-host locale, including equal-expiry credit consumption and v2 provider order.
-When a v1 decision compares distinct strings, its replay input records the
-ordering version. Unversioned historical inputs use the former local collation
-for compatibility and need the original locale to reproduce a tied result. A
-legacy reservation that replays to a different provider is quarantined by the
-history check and needs reconciliation. New pricing quotes also use stable
-ordering; explicitly replayed `pricing-rating/v1` quotes retain their original
-locale-sensitive behavior.
+Dispatcher tie-breaks use ECMAScript string code-unit order rather than the
+host locale, including equal-expiry credit consumption and quoted provider order,
+so a replay reproduces the same decision in any locale. A reservation that
+replays to a different provider is quarantined by the history check and needs
+reconciliation. New pricing quotes also use stable ordering; explicitly replayed
+`pricing-rating/v1` quotes retain their original locale-sensitive behavior.
 
 An older helper could reserve a different category when a provider had multiple
 registrations, leaving the intended account without its hold or settlement. The
@@ -357,7 +346,7 @@ release never makes an expired grant eligible again. Expiry only releases a
 reservation: execution owners must stop or fence work before returning its
 remaining financial exposure to the pool.
 
-See [`contracts/`](./contracts) for the v1 and v2 PACT boundaries.
+See [`contracts/`](./contracts) for the credit-ranked and quoted PACT boundaries.
 
 ## Budget verification
 

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import type { EventEnvelope } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
@@ -48,7 +48,7 @@ function fixture(name: string): JsonValue {
 		),
 	);
 }
-function helloBindle(): ManifestV1 {
+function helloBindle(): HoboManifest {
 	return parseManifest(fixture("hello-bindle.manifest.json"));
 }
 function deps(store: RuntimeLocalEventStore): GatewayDeps {

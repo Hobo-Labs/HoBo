@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_local.wrpc.v1;
+package hobo.runtime_local.wrpc;
 
 message InterfacePin {
   string interface_id = 1;

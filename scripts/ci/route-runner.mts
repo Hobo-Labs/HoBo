@@ -1213,7 +1213,7 @@ export const EXTERNAL_PROVIDER_SPEND = {
 	},
 	arc: { basis: "prepaid-host", publicRepositories: true, tier: "external" },
 	jog: { basis: "prepaid-wallet", publicRepositories: false, tier: "external" },
-	boat: { basis: "metered", publicRepositories: true, tier: "boat" },
+	boat: { basis: "prepaid-wallet", publicRepositories: true, tier: "boat" },
 	blacksmith: { basis: "metered", publicRepositories: true, tier: "external" },
 	depot: { basis: "metered", publicRepositories: true, tier: "external" },
 } as const satisfies Readonly<Record<string, ExternalProviderSpend>>;
@@ -2378,13 +2378,13 @@ export async function main(
 			: undefined;
 		if (!spend?.eligible)
 			throw new Error(
-				`The Boat route requires verified prepaid Boat credit (${spend?.why ?? "unverified"}); Boat usage is otherwise billed after the fact`,
+				`The Boat route requires prepaid Boat credit (${spend?.why ?? "unverified"})`,
 			);
 		return report(
 			{
 				tier: "boat",
 				runner: label,
-				reason: `routing is pinned to Boat; ${spend.minutesRemaining} prepaid minute(s) remain`,
+				reason: `routing is pinned to Boat; ${spend.minutesRemaining === undefined ? "Boat draws on plan time and a prepaid wallet" : `${spend.minutesRemaining} prepaid minute(s) remain`}`,
 				slip: { kind: "unasked", why: "pinned" },
 			},
 			env,
