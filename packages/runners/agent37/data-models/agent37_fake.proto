@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider_agent37.v1;
+package hobo.provider_agent37;
 
 message Agent37FakeResources {
   uint32 cpu = 1;

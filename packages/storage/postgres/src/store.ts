@@ -17,7 +17,6 @@ import {
 	type EventInput,
 	type EventPosition,
 	EventStoreError,
-	FENCING_COMPAT,
 	type FoldHandlers,
 	type FoldResult,
 	type JsonValue,
@@ -37,6 +36,7 @@ import {
 	type Subscription,
 	type SubscriptionCheckpoint,
 	type SubscriptionLease,
+	UNFENCED_EPOCH,
 } from "@hobo/core";
 import {
 	type PostgresStoreConfig,
@@ -848,7 +848,7 @@ SELECT EXISTS (
 		stored: bigint,
 		fence: bigint | undefined,
 	): bigint {
-		if (stored > FENCING_COMPAT.UNFENCED_EPOCH) {
+		if (stored > UNFENCED_EPOCH) {
 			if (fence === undefined) throw new MissingFenceError(streamId, stored);
 			if (fence < stored) throw new StaleFenceError(streamId, fence, stored);
 			return fence;

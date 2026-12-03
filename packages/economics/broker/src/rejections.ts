@@ -114,7 +114,7 @@ export const REJECTION_MATRIX: readonly RejectionMatrixRow[] = [
 		code: "estimate-untrusted",
 		plane: "billing",
 		remediation:
-			"provide a trusted quote or explicitly configure a trusted legacy estimate",
+			"provide a trusted quote or explicitly trust the caller's estimate",
 	},
 	{
 		code: "spend-estimate-invalid",

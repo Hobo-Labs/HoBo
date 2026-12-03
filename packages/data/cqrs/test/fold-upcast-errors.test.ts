@@ -496,13 +496,10 @@ describe("recognising a runtime conflict without depending on the runtime", () =
 		expect(isOptimisticConflict(new AggregateConflictError("s", 1))).toBe(true);
 	});
 
-	test("the runtime EventStore's signals are recognised by name", () => {
-		for (const name of [
-			"OptimisticSequenceConflictError",
-			"StaleSequenceError",
-		]) {
-			expect(isOptimisticConflict({ name })).toBe(true);
-		}
+	test("the runtime EventStore's signal is recognised by name", () => {
+		expect(
+			isOptimisticConflict({ name: "OptimisticSequenceConflictError" }),
+		).toBe(true);
 	});
 
 	test("the conflict code is recognised as well as the names", () => {

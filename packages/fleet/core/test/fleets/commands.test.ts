@@ -436,7 +436,7 @@ describe("defineFleet", () => {
 										requiredClaims: {},
 										roles: [],
 										sponsor: false,
-										$typeName: "hobo.fleet.v1.OidcTrustRule",
+										$typeName: "hobo.fleet.OidcTrustRule",
 									},
 								],
 							}),
@@ -542,7 +542,7 @@ describe("fleetView", () => {
 				algorithm: h.authorityKey.signer.algorithm,
 				payload: toBinary(FleetViewSchema, view),
 				signature: await h.authorityKey.signer.sign(new Uint8Array()),
-				$typeName: "hobo.fleet.v1.SignedEnvelope",
+				$typeName: "hobo.fleet.SignedEnvelope",
 			},
 			parseFleetId("build"),
 		);

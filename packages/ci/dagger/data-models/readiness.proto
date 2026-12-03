@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.dagger.v1;
+package hobo.ci.dagger;
 
 // SDK readiness is metadata only; it is never execution authorization.
 message Readiness {

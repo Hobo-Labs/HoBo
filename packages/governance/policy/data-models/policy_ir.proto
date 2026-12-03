@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.policy.v1;
+package hobo.policy;
 
 message PolicySubject {
   string kind = 1;

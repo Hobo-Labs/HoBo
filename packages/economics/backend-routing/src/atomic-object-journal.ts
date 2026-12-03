@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { type AssignmentEntry, parseMemberName } from "@hobo/fleet";
 import { assignmentKey, parseAssignmentEntry } from "@hobo/fleet/assignment";
-import { AtomicObjectJournalStateSchema } from "./_generated/hobo/backend_routing/atomic_journal/v1/atomic_object_journal_pb.js";
+import { AtomicObjectJournalStateSchema } from "./_generated/hobo/backend_routing/atomic_journal/atomic_object_journal_pb.js";
 import type {
 	ImmutableJournalMember,
 	ImmutableJournalSeal,

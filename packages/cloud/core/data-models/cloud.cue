@@ -89,7 +89,6 @@ package hobo
 	providerId:   string & !=""
 	port:         string & !=""
 	specificity:  uint
-	rejected: [...string]
 	ranking: [...#RankedCandidate]
 	rejectedCandidates: [...#RejectedCandidate]
 	tie:          bool
@@ -97,7 +96,6 @@ package hobo
 	objective:    string & !=""
 	region?:      string
 	rationale:    string
-	catalogHash:  string & !=""
 	// ADR-0157 Yard binding authority. Absent means no Yard constrained the
 	// decision, never "any product will do".
 	productId?: string & !=""
