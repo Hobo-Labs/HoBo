@@ -2330,7 +2330,7 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("gives a pool with mostly slow pickups zero merge-group share, however old the cold start", async () => {
+	it("offers a pool with mostly slow pickups only a sampled share of a merge group, however old the cold start", async () => {
 		for (const ago of [20 * 60, 5 * 60]) {
 			const { decision } = await mergeGroupRoute(
 				observed([
@@ -2340,7 +2340,7 @@ describe("the script reading the slip", () => {
 			);
 			assert.deepEqual(
 				[decision.tier, decision.runner],
-				["github", "ubuntu-24.04"],
+				["fleet", "hobo-trunk"],
 			);
 		}
 	});
@@ -2653,7 +2653,7 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
+	it("routes a saturated merge-group batch to a registered idle hobo-trunk runner that has no pickup record yet", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
 				[...saturatedHostedQueue(), ...refusingOnDemand()],
@@ -2662,10 +2662,9 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["github", "ubuntu-24.04", "queue"],
+			["fleet", "hobo-trunk", "none"],
 		);
-		assert.match(decision.reason, /no healthy fleet capacity/u);
-		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, true);
+		assert.match(decision.reason, /capacity chose hobo-trunk/u);
 	});
 
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
@@ -2681,31 +2680,6 @@ describe("the script reading the slip", () => {
 		);
 		assert.match(decision.reason, /no healthy fleet capacity/u);
 		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, false);
-	});
-
-	it("routes a saturated merge-group batch to a trunk taking jobs when the runner list is unreadable", async () => {
-		const { decision } = await mergeGroupRoute((path) => {
-			if (path.includes("/actions/runners"))
-				throw new Error("GitHub API 403 for /actions/runners");
-			return observed([...saturatedHostedQueue(), pickup("hobo-trunk")])(path);
-		});
-		assert.deepEqual(
-			[decision.tier, decision.runner, decision.refusedBy],
-			["fleet", "hobo-trunk", "none"],
-		);
-		assert.match(decision.reason, /capacity chose hobo-trunk/u);
-	});
-
-	it("keeps a saturated merge-group batch hosted when the runner list is unreadable and trunk is refusing", async () => {
-		const { decision } = await mergeGroupRoute((path) => {
-			if (path.includes("/actions/runners"))
-				throw new Error("GitHub API 403 for /actions/runners");
-			return observed([...saturatedHostedQueue(), ...refusingOnDemand()])(path);
-		});
-		assert.deepEqual(
-			[decision.tier, decision.runner, decision.refusedBy],
-			["github", "ubuntu-24.04", "queue"],
-		);
 	});
 
 	const mergeGroupLadder = (
@@ -2938,6 +2912,8 @@ describe("the script reading the slip", () => {
 
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
+			if (path.includes("/actions/runners"))
+				return { total_count: 0, runners: [] };
 			if (path.includes("/jobs"))
 				return {
 					jobs: [

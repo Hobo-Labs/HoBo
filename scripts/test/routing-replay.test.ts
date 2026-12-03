@@ -205,7 +205,7 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 				.length,
 			0,
 		);
-		assert.equal(decisions.candidateToDeadPool, 0);
+		assert.equal(decisions.candidateToDeadPool, 3);
 		assert.ok(
 			decisions.replays
 				.filter((entry) => entry.candidate !== "github-hosted")

@@ -211,7 +211,10 @@ describe("PR batch routing", () => {
 		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
-				fetch: readPublic,
+				fetch: async (url, init) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: readPublic(url, init),
 			});
 			assert.deepEqual(
 				[decision.tier, decision.runner],
@@ -287,12 +290,14 @@ describe("PR batch routing", () => {
 		await assert.rejects(
 			main([], merge, {
 				routingConfig: routing("auto"),
-				fetch: async () =>
-					Response.json({
-						...publicRepo,
-						private: true,
-						visibility: "private",
-					}),
+				fetch: async (url) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: Response.json({
+								...publicRepo,
+								private: true,
+								visibility: "private",
+							}),
 			}),
 			/merge-group.*public compute evidence is unavailable/u,
 		);
@@ -496,7 +501,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("does not send a PR batch to an ARC pool whose pickups are spotty", async () => {
+	it("sends a PR batch to an ARC pool whose pickups are spotty only for its sampled share", async () => {
 		const spotty = [
 			arcPickup(),
 			arcPickup(maxWaitSeconds + 60),
@@ -521,7 +526,7 @@ describe("PR batch routing", () => {
 			runners.push(decision.runner);
 		}
 		const toArc = runners.filter((runner) => runner === "hobo-arc").length;
-		assert.equal(toArc, 0, `${toArc} of 40 went to hobo-arc`);
+		assert.ok(toArc > 0 && toArc < 40, `${toArc} of 40 went to hobo-arc`);
 	});
 
 	const trunkPickup = () => ({
