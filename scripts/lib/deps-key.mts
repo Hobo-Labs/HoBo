@@ -7,6 +7,8 @@ export const DEPS_LAYER_BUCKET_SCRIPT_PATH =
 	"scripts/ci/deps-layer-buckets.mts";
 /** Staged for mount verify (`node scripts/ci/deps-layer.mts link`); not hashed into the deps key. */
 export const DEPS_LAYER_SCRIPT_PATH = "scripts/ci/deps-layer.mts";
+export const DEPS_LAYER_WORKSPACE_PACKAGES_PATH =
+	"scripts/lib/workspace-packages.mts";
 export const DEPS_LAYOUT_RECIPE_PATHS = [
 	"packages/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
 	"packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
@@ -268,6 +270,7 @@ export function depsContextPaths(root: string): string[] {
 		...Object.keys(patchFiles(root)).sort(),
 		DEPS_LAYER_BUCKET_SCRIPT_PATH,
 		DEPS_LAYER_SCRIPT_PATH,
+		DEPS_LAYER_WORKSPACE_PACKAGES_PATH,
 	];
 }
 

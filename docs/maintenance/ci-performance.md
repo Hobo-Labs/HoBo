@@ -759,6 +759,8 @@ job-mount contracts run on the fleet only. The publisher's offline contract
 tars `deps-layer.mts` and `scripts/lib/workspace-packages.mts` into the
 verification tree, because `deps-layer.mts` imports that module and a missing
 file fails the contract after a successful image build, before `docker push`.
+The mount-verify stage (`deps-key.mts --stage`) also copies that imported
+module, so the uid-1000 job-directory contract can run `deps-layer.mts link`.
 When `docker build` lacks `--cache-to` but the default buildx builder can
 import registry cache, `build-deps.sh` uses `docker buildx build` with
 `--output type=docker` so a trunk runner can reuse `hobo-ci-deps:buildcache`

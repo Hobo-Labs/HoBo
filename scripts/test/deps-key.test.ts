@@ -13,6 +13,7 @@ import { describe, it } from "node:test";
 import {
 	DEPS_LAYER_BUCKET_SCRIPT_PATH,
 	DEPS_LAYER_SCRIPT_PATH,
+	DEPS_LAYER_WORKSPACE_PACKAGES_PATH,
 	DEPS_LAYOUT,
 	DEPS_LAYOUT_RECIPE_PATHS,
 	type DepsKeyInputs,
@@ -250,6 +251,7 @@ describe("deps key", () => {
 			[DEPS_LAYOUT_RECIPE_PATHS[1]]: "build and verify\n",
 			[DEPS_LAYOUT_RECIPE_PATHS[2]]: "partition layers\n",
 			"scripts/ci/deps-layer.mts": "link and verify\n",
+			"scripts/lib/workspace-packages.mts": "workspace packages\n",
 			...value.patches,
 			...value.manifests,
 		} satisfies Record<string, string>;
@@ -304,6 +306,11 @@ describe("deps key", () => {
 					name: "deps link and check script",
 					path: "scripts/ci/deps-layer.mts",
 					contents: "changed link and check\n",
+				},
+				{
+					name: "deps link workspace packages module",
+					path: "scripts/lib/workspace-packages.mts",
+					contents: "changed workspace packages\n",
 				},
 				{
 					name: "node mise entry",
@@ -380,8 +387,13 @@ describe("deps key", () => {
 			const files = readDepsContextFiles(root);
 			assert.ok(paths.includes(DEPS_LAYER_SCRIPT_PATH));
 			assert.ok(paths.includes(DEPS_LAYER_BUCKET_SCRIPT_PATH));
+			assert.ok(paths.includes(DEPS_LAYER_WORKSPACE_PACKAGES_PATH));
 			assert.equal(files[DEPS_LAYER_SCRIPT_PATH], "link and verify\n");
 			assert.equal(files[DEPS_LAYER_BUCKET_SCRIPT_PATH], "partition layers\n");
+			assert.equal(
+				files[DEPS_LAYER_WORKSPACE_PACKAGES_PATH],
+				"workspace packages\n",
+			);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

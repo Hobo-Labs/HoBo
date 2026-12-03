@@ -329,10 +329,14 @@ describe("CI deps image build contract", () => {
 		);
 		includes(key, "DEPS_LAYER_BUCKET_SCRIPT_PATH,");
 		includes(key, "DEPS_LAYER_SCRIPT_PATH,");
+		includes(key, "DEPS_LAYER_WORKSPACE_PACKAGES_PATH,");
+		includes(key, "export const DEPS_LAYER_WORKSPACE_PACKAGES_PATH =");
 		const bucket = key.indexOf("DEPS_LAYER_BUCKET_SCRIPT_PATH,");
 		const link = key.lastIndexOf("DEPS_LAYER_SCRIPT_PATH,");
+		const workspace = key.lastIndexOf("DEPS_LAYER_WORKSPACE_PACKAGES_PATH,");
 		assert.ok(bucket > -1);
 		assert.ok(link > bucket);
+		assert.ok(workspace > link);
 	});
 
 	it("stages the link verification script outside the Docker build context", () => {
