@@ -33,7 +33,7 @@ describe("unique-count meter rounding", () => {
 		["floor", "0"],
 	] as const)("applies period %s rounding after unique aggregation", (mode, expected) => {
 		expect(quoteScenario(scenario("period", "5", mode))).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: expected, currency: "USD" } },
 		});
 	});
@@ -49,7 +49,7 @@ describe("unique-count meter rounding", () => {
 		"period",
 	])("allows identity rounding at %s scope", (scope) => {
 		expect(quoteScenario(scenario(scope, "1"))).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "3", currency: "USD" } },
 		});
 	});

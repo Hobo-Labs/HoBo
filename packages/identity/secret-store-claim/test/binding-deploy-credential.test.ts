@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,7 +6,6 @@ import {
 	parseSecretStoreBinding,
 	RELAY_SECRET_PATH,
 	readSecretStoreBinding,
-	readSecretStoreBindingForRepair,
 	SecretStoreBindingSchema,
 } from "../src/index.js";
 
@@ -33,7 +30,7 @@ function bindingJson(
 	});
 }
 
-function legacyBindingJson(): string {
+function credentialFreeBindingJson(): string {
 	return bindingJson({
 		deployProjectId: undefined,
 		deployCredentialIdentityId: undefined,
@@ -58,26 +55,19 @@ describe("deploy credential identity", () => {
 		).toThrow("does not meet its constraints");
 	});
 
-	it("accepts a credential-free binding through strict and repair reads", () => {
-		const legacy = legacyBindingJson();
-		const strict = readSecretStoreBinding(legacy);
-		expect(strict.claimState).toBe("claimed");
-		expect(strict.deployProjectId).toBe("");
-		expect(strict.deployCredentialIdentityId).toBe("");
-		expect(strict.strictParse).toBe(true);
-		const repaired = readSecretStoreBindingForRepair(legacy);
-		expect(repaired.claimState).toBe("claimed");
-		expect(repaired.deployCredentialIdentityId).toBe("");
-		expect("strictParse" in repaired).toBe(false);
-		expect(readSecretStoreBinding(bindingJson()).strictParse).toBe(true);
+	it("accepts a credential-free binding", () => {
+		const binding = readSecretStoreBinding(credentialFreeBindingJson());
+		expect(binding.claimState).toBe("claimed");
+		expect(binding.deployProjectId).toBe("");
+		expect(binding.deployCredentialIdentityId).toBe("");
 	});
 
-	it("re-serializes a repaired binding through the strict read once the reader id and subject are recorded", () => {
-		const repaired = readSecretStoreBindingForRepair(legacyBindingJson());
+	it("re-serializes a credential-free binding through the strict read once the reader id and subject are recorded", () => {
+		const binding = readSecretStoreBinding(credentialFreeBindingJson());
 		const rewritten = formatSecretStoreBinding(
 			parseSecretStoreBinding(
 				create(SecretStoreBindingSchema, {
-					...repaired,
+					...binding,
 					deployProjectId: "deploy-project",
 					deployCredentialIdentityId: "reader-identity",
 					deployOidcSubject:
@@ -91,23 +81,7 @@ describe("deploy credential identity", () => {
 		);
 	});
 
-	it("fails closed on the writer reused as reader even for repair", () => {
-		expect(() =>
-			readSecretStoreBindingForRepair(
-				bindingJson({ deployCredentialIdentityId: "writer-identity" }),
-			),
-		).toThrow("does not meet its constraints");
-	});
-
-	it("fails closed on the relay identity reused as reader even for repair", () => {
-		expect(() =>
-			readSecretStoreBindingForRepair(
-				bindingJson({ deployCredentialIdentityId: "relay-identity" }),
-			),
-		).toThrow("does not meet its constraints");
-	});
-
-	it("accepts earlier half-configured shapes only for repair, never strict reads", () => {
+	it("refuses half-configured deploy credential shapes", () => {
 		for (const fields of [
 			{
 				deployProjectId: "deploy-project",
@@ -115,74 +89,13 @@ describe("deploy credential identity", () => {
 				deployOidcSubject: undefined,
 			},
 			{ deployCredentialIdentityId: undefined },
-		]) {
-			const repaired = readSecretStoreBindingForRepair(bindingJson(fields));
-			expect(repaired.deployCredentialIdentityId).toBe("");
-			expect(() => readSecretStoreBinding(bindingJson(fields))).toThrow(
-				"does not meet its constraints",
-			);
-		}
-	});
-
-	it("refuses a binding that records the reader without the modern shape everywhere, repair included", () => {
-		for (const fields of [
 			{ deployOidcSubject: undefined },
 			{ deployProjectId: undefined },
 			{ deployProjectId: "relay-project" },
-			{ deployCredentialIdentityId: "writer-identity" },
-			{ deployCredentialIdentityId: "relay-identity" },
 		])
-			expect(() =>
-				readSecretStoreBindingForRepair(bindingJson(fields)),
-			).toThrow("does not meet its constraints");
-	});
-
-	it("round-trips a credential-free repair through the strict read", () => {
-		const repaired = readSecretStoreBindingForRepair(legacyBindingJson());
-		expect(readSecretStoreBinding(JSON.stringify(repaired)).strictParse).toBe(
-			true,
-		);
-	});
-});
-
-describe("the repair read's confinement", () => {
-	const repoRoot = path.resolve(import.meta.dirname, "..", "..", "..", "..");
-
-	const SKIPPED_DIRS = new Set([
-		".git",
-		".claude",
-		"dist",
-		"node_modules",
-		"_generated",
-	]);
-	const pluginBundleDir = path.join(repoRoot, "plugins", "hobo", "bin");
-
-	function sourceFiles(dir: string, found: string[] = []): string[] {
-		for (const entry of readdirSync(dir, { withFileTypes: true })) {
-			if (entry.isDirectory()) {
-				const child = path.join(dir, entry.name);
-				if (!SKIPPED_DIRS.has(entry.name) && child !== pluginBundleDir)
-					sourceFiles(child, found);
-			} else if (/\.(?:ts|mts|cts|tsx|js|mjs|cjs|jsx)$/u.test(entry.name))
-				found.push(path.join(dir, entry.name));
-		}
-		return found;
-	}
-
-	it("allows only connect repair, dry-run planning, and read-only hosting evidence outside this package, so an empty reader id cannot reach a deploy credential read", () => {
-		const sources = sourceFiles(repoRoot);
-		const foreign = sources.filter(
-			(file) =>
-				!file.startsWith(
-					path.join(repoRoot, "packages", "identity", "secret-store-claim"),
-				) &&
-				readFileSync(file, "utf8").includes("readSecretStoreBindingForRepair"),
-		);
-		expect(foreign).toEqual([
-			path.join(repoRoot, "apps", "cli", "src", "ci-relay-deploy.ts"),
-			path.join(repoRoot, "apps", "cli", "src", "ci-secret-store-connect.ts"),
-			path.join(repoRoot, "scripts", "ci", "hosting-evidence.mts"),
-		]);
+			expect(() => readSecretStoreBinding(bindingJson(fields))).toThrow(
+				"does not meet its constraints",
+			);
 	});
 });
 
@@ -204,9 +117,9 @@ describe("the deploy credential's project", () => {
 	});
 
 	it("accepts a credential-free binding without a deploy project", () => {
-		const legacy = legacyBindingJson();
-		expect(readSecretStoreBindingForRepair(legacy).deployProjectId).toBe("");
-		expect(readSecretStoreBinding(legacy).deployProjectId).toBe("");
+		expect(
+			readSecretStoreBinding(credentialFreeBindingJson()).deployProjectId,
+		).toBe("");
 	});
 });
 

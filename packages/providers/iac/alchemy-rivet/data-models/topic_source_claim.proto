@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.alchemy_rivet_topic.v1;
+package hobo.alchemy_rivet_topic;
 
 message TopicSourceClaim {
   string resource_id = 1;

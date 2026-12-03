@@ -20,7 +20,7 @@ registry_container="hobo-ci-registry"
 base_image="hobo-ci-runner-base"
 archive_dir=""
 registry_started=0
-cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-${HOBO_CI_WORKER_BUILDER_KEEP_STORAGE:-4GB}}"
+cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 if [[ ! "$cap" =~ ^[0-9]+([.][0-9]+)?[KMGT]B$ ]]; then
   echo "invalid BuildKit cache cap: ${cap}" >&2
   exit 1

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.packs.framework.v1;
+package hobo.packs.framework;
 
 // The durable wire form of an implementation pack: what image digest runs on
 // which architecture, how readiness is proven, what storage is mandatory, what

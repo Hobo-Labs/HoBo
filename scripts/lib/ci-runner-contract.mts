@@ -100,9 +100,6 @@ export const CI_RUNNER_PREFLIGHT_NODE_ARGS = [
 	"scripts/ci-runner-preflight.mts",
 ] as const;
 
-/** @deprecated use CI_RUNNER_BUILD_SCRIPT */
-export const CI_RUNNER_DOCKERFILE = CI_RUNNER_BASE_DOCKERFILE;
-
 /** Version tag derived from toolchain lock + base manifest (reproducible rebuild key). */
 export function ciRunnerImageVersion(root: string): string {
 	// build.sh skips the build when this version is already on the host, so

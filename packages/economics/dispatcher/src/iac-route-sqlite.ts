@@ -185,27 +185,6 @@ export function createSqliteIacRouteAuthority(options: {
 		throw error;
 	}
 
-	database.exec("BEGIN IMMEDIATE");
-	try {
-		const columns = database
-			.prepare("PRAGMA table_info(iac_route_attempts)")
-			.all();
-		if (!columns.some((column) => column.name === "consumed")) {
-			database.exec(
-				"ALTER TABLE iac_route_attempts ADD COLUMN consumed INTEGER NOT NULL DEFAULT 1 CHECK(consumed IN (0,1))",
-			);
-		}
-		database.exec("COMMIT");
-	} catch (error) {
-		try {
-			database.exec("ROLLBACK");
-		} catch {
-			database.close();
-			throw error;
-		}
-		database.close();
-		throw error;
-	}
 	function transaction<T>(run: () => T): T {
 		database.exec("BEGIN IMMEDIATE");
 		try {
@@ -371,20 +350,6 @@ export function createSqliteIacRouteAuthority(options: {
 				} else {
 					if (lineage.length > 0)
 						throw new Error("operation lineage mapping is missing");
-					const legacy = database
-						.prepare("SELECT 1 FROM iac_routes WHERE tenant=? AND request=?")
-						.get(stable.tenantId, stable.requestId);
-					if (legacy === undefined) {
-						const unbound = database
-							.prepare(
-								"SELECT r.request FROM iac_routes r LEFT JOIN iac_route_operations o ON o.tenant=r.tenant AND o.request=r.request LEFT JOIN iac_route_successors s ON s.tenant=r.tenant AND s.predecessor=r.request WHERE r.tenant=? AND o.request IS NULL AND s.predecessor IS NULL LIMIT 1",
-							)
-							.get(stable.tenantId);
-						if (unbound !== undefined)
-							throw new Error(
-								"legacy route identities require authenticated binding",
-							);
-					}
 					database
 						.prepare(
 							"INSERT INTO iac_route_operations(tenant,operation_id,request) VALUES(?,?,?)",

@@ -1,6 +1,6 @@
 # Fleet records
 
-`fleet.proto` (package `hobo.fleet.v1`) holds every record of HoBo Fleet: keys
+`fleet.proto` (package `hobo.fleet`) holds every record of HoBo Fleet: keys
 and signed envelopes, member and fleet records, the trust record and
 discovery, sign-in, enrollment and credentials, observations and fleet views,
 many-active work (offers, claims, orders, receipts, logs), the one-active

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.dispatcher.v1;
+package hobo.dispatcher;
 
 message CreditGrantRecord {
   string credit_id = 1;

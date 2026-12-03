@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Self-hosted data-store assessment: what a registered compute provider has
 // declared (Capability Manifest compute features, Yard catalog profiles) and

@@ -1,5 +1,5 @@
 {
-  "shape": "hobo.manifest.capability.v1.CapabilityRequirement",
+  "shape": "hobo.manifest.capability.CapabilityRequirement",
   "note": "Read by test/round-trip.test.ts. Every interaction listed here has its request body projected onto CapabilityRequirementInput and driven through the wire codec, so a stale entry fails a test rather than rotting quietly.",
   "crossesServiceBoundary": true,
   "consumedBy": [

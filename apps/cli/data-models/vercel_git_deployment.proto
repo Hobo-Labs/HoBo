@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.hobo.vercel.v1;
+package hobo.hobo.vercel;
 
 // What `hobo ci deploy` sends to Vercel for one git-source deployment, as its
 // dry run prints it and its tests pin it.

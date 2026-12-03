@@ -83,7 +83,7 @@ describe("financial balances", () => {
 
 	it("accepts valid zero and positive balances", () => {
 		expect(quoteScenario(scenarioWithBalances())).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 		});
 	});
 
