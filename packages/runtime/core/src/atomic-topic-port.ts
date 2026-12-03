@@ -558,3 +558,116 @@ export function snapshotAtomicTopicPublish(
 		},
 	};
 }
+
+export type AtomicTopicSubscriptionInput = {
+	readonly operation: DurableMessagingOperation;
+	readonly subscription: Omit<
+		Parameters<DurableMessaging["ensureSubscription"]>[0]["subscription"],
+		"topic"
+	>;
+};
+
+export function snapshotAtomicTopicSubscription(
+	input: AtomicTopicSubscriptionInput,
+	topic: string,
+): Parameters<DurableMessaging["ensureSubscription"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, ["operation", "subscription"]);
+	const selected = record(fields.subscription, [
+		"consumerGroup",
+		"deadLetterTopic",
+		"maxDeliveryAttempts",
+		"startAt",
+	]);
+	return Object.freeze({
+		operation,
+		subscription: subscription(
+			{ ...selected, topic },
+			DURABLE_TOPIC_REDUCER_LIMITS,
+		),
+	});
+}
+
+export type AtomicTopicConsumeInput = Omit<
+	Parameters<DurableMessaging["consume"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicConsume(
+	input: AtomicTopicConsumeInput,
+	topic: string,
+): Parameters<DurableMessaging["consume"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"maxMessages",
+		"visibilityTimeoutMs",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return Object.freeze({
+		operation,
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		maxMessages: integer(fields.maxMessages, limits.batchSize, 1),
+		visibilityTimeoutMs: integer(fields.visibilityTimeoutMs, limits.leaseMs, 1),
+	});
+}
+
+export type AtomicTopicAckInput = Omit<
+	Parameters<DurableMessaging["ack"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicAck(
+	input: AtomicTopicAckInput,
+	topic: string,
+): Parameters<DurableMessaging["ack"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"messageId",
+		"sequence",
+		"leaseId",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return Object.freeze({
+		operation,
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		messageId: text(fields.messageId, limits.nameBytes),
+		sequence: integer(fields.sequence, Number.MAX_SAFE_INTEGER, 1),
+		leaseId: text(fields.leaseId, limits.nameBytes),
+	});
+}
+
+export type AtomicTopicNackInput = Omit<
+	Parameters<DurableMessaging["nack"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicNack(
+	input: AtomicTopicNackInput,
+	topic: string,
+): Parameters<DurableMessaging["nack"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"messageId",
+		"sequence",
+		"leaseId",
+		"reason",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return Object.freeze({
+		operation,
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		messageId: text(fields.messageId, limits.nameBytes),
+		sequence: integer(fields.sequence, Number.MAX_SAFE_INTEGER, 1),
+		leaseId: text(fields.leaseId, limits.nameBytes),
+		reason: text(fields.reason, limits.reasonBytes, true, true),
+	});
+}
