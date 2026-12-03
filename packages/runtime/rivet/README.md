@@ -173,7 +173,7 @@ const messaging = createRivetDurableTopicClient({
 ```
 
 The initial topic-log actor reports consumer groups, leases, acknowledgement,
-dead-letter handling and legacy WIT as unsupported. `readRetainedLog` exposes
+and dead-letter handling as unsupported. `readRetainedLog` exposes
 the actor's retained log with explicit cursor and gap results. It does not grant a delivery lease, advance a consumer checkpoint, or
 acknowledge a message; applications and hosts must manage those responsibilities
 separately. The descriptor may also mark actor capabilities the client does not
