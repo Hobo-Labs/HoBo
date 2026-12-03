@@ -30,6 +30,8 @@ import {
 	type ExternalCandidate,
 	externalCandidates,
 	externalPoolProvider,
+	FAILED_AT_START_LIMIT,
+	FAILED_AT_START_SECONDS,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -5332,6 +5334,64 @@ describe("pool health from CI telemetry", () => {
 				health(jobs).stuckWaiting,
 			],
 			["down", 0, 1],
+		);
+	});
+
+	const refused = (ago: number): SeenJob => ({
+		...taken(label, 5, ago + 10),
+		finished: true,
+		failedAtStartMs: NOW - ago * 1000,
+	});
+	const sustained = (ago: number): SeenJob => ({
+		...taken(label, 5, ago),
+		finished: true,
+	});
+
+	it("takes all traffic off a pool whose runners keep failing jobs as they start", () => {
+		const jobs = [
+			sustained(1800),
+			...Array.from({ length: FAILED_AT_START_LIMIT }, (_, index) =>
+				refused(60 + index * 60),
+			),
+		];
+		assert.deepEqual(
+			[
+				health(jobs).state,
+				health(jobs).trafficShare,
+				health(jobs).failedAtStart,
+			],
+			["down", 0, FAILED_AT_START_LIMIT],
+		);
+	});
+
+	it("keeps a pool that refused one start but has sustained a job since", () => {
+		const jobs = [refused(900), refused(600), sustained(120)];
+		assert.equal(health(jobs).state, "healthy");
+		assert.equal(health([sustained(1800), refused(60)]).state, "healthy");
+	});
+
+	it("marks a job that failed within the start window as refused at start", () => {
+		const at = (secondsAgo: number) =>
+			new Date(NOW - secondsAgo * 1000).toISOString();
+		const job = (seconds: number, conclusion: string) => ({
+			run_id: 4,
+			status: "completed",
+			conclusion,
+			labels: ["boat"],
+			runner_name: "ref-1-ci-HoBo-1",
+			created_at: at(1000),
+			started_at: at(900),
+			completed_at: at(900 - seconds),
+		});
+		assert.deepEqual(
+			seenJobs({
+				jobs: [
+					job(5, "failure"),
+					job(FAILED_AT_START_SECONDS + 1, "failure"),
+					job(5, "success"),
+				],
+			}).map((seen) => seen.failedAtStartMs),
+			[NOW - 895 * 1000, undefined, undefined],
 		);
 	});
 
