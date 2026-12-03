@@ -7,7 +7,6 @@ import {
 	CAMP_MIGRATION_CODE,
 	camp,
 	campToShape,
-	parseLegacyCampMappings,
 	withResolvers,
 } from "../src/camp.js";
 
@@ -322,101 +321,6 @@ describe("attachCampToYard", () => {
 			Object.isFrozen(
 				attachCampToYard(camp("prod"), { yardId: "y1", providerId: "aws" }),
 			),
-		).toBe(true);
-	});
-});
-
-describe("parseLegacyCampMappings", () => {
-	it("accepts mappings whose provider equals the yard's", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: { providerId: "aws", selector: "rds" } } as never },
-			"aws",
-		);
-		expect(result.resourceMappings).toHaveLength(1);
-	});
-
-	it("refuses a mapping naming a different provider", () => {
-		expect(
-			codeOf(() =>
-				parseLegacyCampMappings(
-					{ bindings: { db: { providerId: "gcp" } } as never },
-					"aws",
-				),
-			),
-		).toBe(CAMP_MIGRATION_CODE);
-	});
-
-	it("checks defaultProvider as well as bindings", () => {
-		expect(
-			codeOf(() =>
-				parseLegacyCampMappings(
-					{ defaultProvider: { providerId: "gcp" } as never },
-					"aws",
-				),
-			),
-		).toBe(CAMP_MIGRATION_CODE);
-	});
-
-	it("checks tiers as well", () => {
-		expect(
-			codeOf(() =>
-				parseLegacyCampMappings(
-					{ tiers: { data: { providerId: "gcp" } } as never },
-					"aws",
-				),
-			),
-		).toBe(CAMP_MIGRATION_CODE);
-	});
-
-	it("maps a binding to a resource-name selector", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: { providerId: "aws", selector: "rds" } } as never },
-			"aws",
-		);
-		expect(result.resourceMappings[0]?.selector).toEqual({
-			resourceName: "db",
-		});
-	});
-
-	it("maps a tier to a resource-kind selector", () => {
-		const result = parseLegacyCampMappings(
-			{ tiers: { data: { providerId: "aws", selector: "rds" } } as never },
-			"aws",
-		);
-		expect(result.resourceMappings[0]?.selector).toEqual({
-			resourceKind: "data",
-		});
-	});
-
-	it("maps a default provider to an empty selector", () => {
-		const result = parseLegacyCampMappings(
-			{ defaultProvider: { providerId: "aws", selector: "any" } as never },
-			"aws",
-		);
-		expect(result.resourceMappings.at(-1)?.selector).toEqual({});
-	});
-
-	it("omits the default rule when it names no selector", () => {
-		const result = parseLegacyCampMappings(
-			{ defaultProvider: { providerId: "aws" } as never },
-			"aws",
-		);
-		expect(result.resourceMappings).toHaveLength(0);
-	});
-
-	it("returns a deprecation note explaining what was stripped", () => {
-		expect(parseLegacyCampMappings({}, "aws").deprecation).toMatch(
-			/stripped from canonical camp/u,
-		);
-	});
-
-	it("accepts an empty input", () => {
-		expect(parseLegacyCampMappings({}, "aws").resourceMappings).toEqual([]);
-	});
-
-	it("freezes the mappings", () => {
-		expect(
-			Object.isFrozen(parseLegacyCampMappings({}, "aws").resourceMappings),
 		).toBe(true);
 	});
 });

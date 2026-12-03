@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.adapter_hono.v1;
+package hobo.adapter_hono;
 
 // Evidence record for the Hono framework adapter boundary.
 // The adapter maps a Hono app to HoBo's framework-free fetch entrypoint.

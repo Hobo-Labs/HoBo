@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runner.blacksmith.v1;
+package hobo.runner.blacksmith;
 
 // Wire records for the Blacksmith.sh execution-host adapter
 // (@hobo/runner-blacksmith, HOBO-719). CUE constraints in

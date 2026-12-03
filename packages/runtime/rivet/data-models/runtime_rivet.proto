@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_rivet.v1;
+package hobo.runtime_rivet;
 
 // Rivet optional Camp runtime adapter wire records.
 // HoBo remains control-plane authority; Rivet is a data-plane resolver.

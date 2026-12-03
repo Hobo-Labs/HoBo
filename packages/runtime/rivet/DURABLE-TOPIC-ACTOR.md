@@ -5,7 +5,7 @@ actor-local SQLite receipt journal. This is an explicitly partial, asynchronous
 retained log: it supports topic creation, publication, checkpoint-based log
 reads, explicit compaction, and audit reads. It does **not** implement consumer
 groups, leases, acknowledgements, dead-letter delivery, the complete HoBo
-`DurableMessaging` contract, or the legacy topic WIT/Bindle contract. Group
+`DurableMessaging` contract, or the topic WIT/Bindle contract. Group
 operations receive a durable `unsupported` receipt. A log reader owns its own
 checkpoint and effects; compaction can make its next read return a retention
 gap. Consult the frozen `binding.capabilities` instead of inferring support

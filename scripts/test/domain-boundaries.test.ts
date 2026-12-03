@@ -39,7 +39,11 @@ describe("checkDomainBoundaries", () => {
 		assert.ok(report.checkedModels.includes("packages/ci/core"));
 		assert.ok(report.checkedModels.includes("packages/cd/core"));
 		assert.ok(report.checkedModels.includes("packages/iac/alchemy"));
-		assert.ok(report.checkedFiles.some((file) => file.startsWith("packages/iac/alchemy/src/domain/broker/")));
+		assert.ok(
+			report.checkedFiles.some((file) =>
+				file.startsWith("packages/iac/alchemy/src/domain/broker/"),
+			),
+		);
 		assert.ok(report.checkedModels.includes("packages/cloud/stations"));
 	});
 

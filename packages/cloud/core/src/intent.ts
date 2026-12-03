@@ -1,4 +1,4 @@
-import type { ManifestV1 } from "@hobo/bindles";
+import type { HoboManifest } from "@hobo/bindles";
 
 import { isJsonString } from "./json.js";
 import type { ResourceIntent } from "./plan-types.js";
@@ -68,7 +68,7 @@ function isCadence<T>(value: T): value is T & string {
 }
 
 export function lowerManifest(
-	manifest: ManifestV1,
+	manifest: HoboManifest,
 	options: LowerOptions = {},
 ): ResourceIntent[] {
 	const objective = options.objective ?? "min-cost";

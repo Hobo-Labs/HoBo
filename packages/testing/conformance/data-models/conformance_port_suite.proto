@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.conformance.v1;
+package hobo.conformance;
 
 // Protobuf-first records for the @hobo/conformance port-suite harness.
 // Runtime TypeScript types derive from these shapes at the parse boundary.

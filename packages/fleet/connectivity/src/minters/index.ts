@@ -172,7 +172,7 @@ function overlayJoin(
 	return {
 		ok: true,
 		value: {
-			$typeName: "hobo.fleet.v1.OverlayJoin",
+			$typeName: "hobo.fleet.OverlayJoin",
 			provider,
 			credential: key,
 			expiresAt: expires,
