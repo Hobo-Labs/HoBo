@@ -398,6 +398,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const passing = {
 			PLAN_RESULT: "success",
 			FORMAL_RESULT: "success",
+			SMOKE_RESULT: "skipped",
 			VALIDATION_RESULT: "success",
 			WORKSPACE_RESULT: "success",
 			ROUTE_RESULT: "success",
@@ -407,6 +408,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const attestedAll = {
 			PLAN_RESULT: "skipped",
 			FORMAL_RESULT: "success",
+			SMOKE_RESULT: "skipped",
 			VALIDATION_RESULT: "skipped",
 			WORKSPACE_RESULT: "skipped",
 			ROUTE_RESULT: "success",
@@ -477,6 +479,7 @@ describe("the scripts lane is a pull-request gate", () => {
 					AFFECTED_RESULT: "success",
 					SCRIPTS_RESULT: "skipped",
 					FORMAL_RESULT: "success",
+					SMOKE_RESULT: "skipped",
 					ROUTE_RESULT: route,
 					ATTESTED: attested,
 					ATTESTED_JOBS: jobs,

@@ -672,7 +672,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				continue;
 			}
 			if ((lines[start] ?? "") === "  route:") {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}: route`);
+				assert.equal(
+					runsOn,
+					file === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+					`${file}: route`,
+				);
 				assert.match(
 					block,
 					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
@@ -682,7 +686,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (runsOn === "ubuntu-24.04") {
+			if (runsOn === "ubuntu-24.04" || runsOn === "ubuntu-slim") {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,

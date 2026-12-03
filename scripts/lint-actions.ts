@@ -404,8 +404,8 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 	}
 }
 
-/** The one GitHub-hosted machine type; never `ubuntu-latest`. */
 const HOSTED_RUNS_ON = "ubuntu-24.04";
+const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
 /**
  * For the PR-only job that validates a deps image without promoting it. Use
@@ -453,7 +453,8 @@ function isAlwaysHostedJob(
 	block: readonly string[],
 	runsOn: string | undefined,
 ): boolean {
-	const gateRunsOn = runsOn === HOSTED_RUNS_ON;
+	const gateRunsOn =
+		runsOn === HOSTED_RUNS_ON || runsOn === LIGHT_HOSTED_RUNS_ON;
 	if (/^ {2}route:$/.test(jobLine)) {
 		return (
 			gateRunsOn &&

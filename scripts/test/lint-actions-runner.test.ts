@@ -554,6 +554,35 @@ describe("Actions runner policy", () => {
 			0,
 		);
 	});
+	it("lets the route job and action-free gates take the light GitHub-hosted runner, and nothing else", () => {
+		const slim = (text: string) =>
+			text.replace("runs-on: ubuntu-24.04", "runs-on: ubuntu-slim");
+		assert.equal(lintJobs(slim(routeJob)), 0);
+		assert.equal(
+			lintJobs(
+				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo ok\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  build:\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo ok\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-slim\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  route:\n    runs-on: ubuntu-slim\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+			),
+			0,
+		);
+	});
 	it("passes on this repository's own workflows", () => {
 		// Offline: whether a pinned action commit exists is `pnpm run actions:lint`'s
 		// question; the shape of the workflows is this one's.
