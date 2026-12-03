@@ -26,22 +26,17 @@ export type AgentPrincipalCommand =
 export type InfrastructurePhase = "temporary" | "owner-controlled" | "expired";
 export type InfrastructureCommand = "claimOwnership" | "expire";
 
-const HUMAN_SESSION_TRANSITIONS: Readonly<
+const HUMAN_SESSION_TRANSITIONS = {
+	anonymous: { authenticate: "authenticated" },
+	authenticated: { signOut: "anonymous" },
+} satisfies Readonly<
 	Record<
 		HumanSessionPhase,
 		Partial<Record<HumanSessionCommand, HumanSessionPhase>>
 	>
-> = {
-	anonymous: { authenticate: "authenticated" },
-	authenticated: { signOut: "anonymous" },
-};
+>;
 
-const AGENT_PRINCIPAL_TRANSITIONS: Readonly<
-	Record<
-		AgentPrincipalPhase,
-		Partial<Record<AgentPrincipalCommand, AgentPrincipalPhase>>
-	>
-> = {
+const AGENT_PRINCIPAL_TRANSITIONS = {
 	unregistered: { register: "pre-claim" },
 	"pre-claim": { bindToHuman: "human-bound", revoke: "revoked" },
 	"human-bound": { revoke: "revoked" },
@@ -49,18 +44,23 @@ const AGENT_PRINCIPAL_TRANSITIONS: Readonly<
 	// one, which is why the only outgoing command lands back in `pre-claim`
 	// under a fresh registrationRef.
 	revoked: { reRegister: "pre-claim" },
-};
+} satisfies Readonly<
+	Record<
+		AgentPrincipalPhase,
+		Partial<Record<AgentPrincipalCommand, AgentPrincipalPhase>>
+	>
+>;
 
-const INFRASTRUCTURE_TRANSITIONS: Readonly<
+const INFRASTRUCTURE_TRANSITIONS = {
+	temporary: { claimOwnership: "owner-controlled", expire: "expired" },
+	"owner-controlled": {},
+	expired: {},
+} satisfies Readonly<
 	Record<
 		InfrastructurePhase,
 		Partial<Record<InfrastructureCommand, InfrastructurePhase>>
 	>
-> = {
-	temporary: { claimOwnership: "owner-controlled", expire: "expired" },
-	"owner-controlled": {},
-	expired: {},
-};
+>;
 
 function advance<Phase extends string, Command extends string>(
 	table: Readonly<Record<Phase, Partial<Record<Command, Phase>>>>,

@@ -51,7 +51,6 @@ function envelope(stdout: string): {
 	ok: boolean;
 	status: string;
 	code?: string;
-	// biome-ignore lint/suspicious/noExplicitAny: test-only envelope reader.
 	data: JsonObject;
 } {
 	return JSON.parse(stdout);

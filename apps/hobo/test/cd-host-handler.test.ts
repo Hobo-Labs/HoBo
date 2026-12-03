@@ -429,12 +429,10 @@ describe("composeCdHost", () => {
 			const gate = new Promise<void>((resolve) => {
 				releaseGate = resolve;
 			});
-			let entered = 0;
 			const slow: TestRuntime = {
 				...runtime,
 				conductor: () =>
 					fakeReconciler(async () => {
-						entered += 1;
 						await gate;
 						return { reasons: [], status: 0 } as never;
 					}),

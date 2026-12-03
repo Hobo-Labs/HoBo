@@ -25,8 +25,14 @@
  * evidence that Funnel is running. Reporting `enabled: true` on a hint alone
  * would tell an operator their endpoint is public when nothing is listening.
  */
-import { describe, expect, it } from "vitest";
 
+import type {
+	FunnelPublishOptions,
+	MagicDnsSplitConfig,
+	OverlayJoinOptions,
+	UsageEvent,
+} from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import {
 	createTailscaleOverlay,
 	parseTenantTag,
@@ -74,7 +80,7 @@ function runner(table: Record<string, RunResult | undefined> = {}) {
 
 const overlay = (
 	table: Record<string, RunResult | undefined> = {},
-	options: Record<string, unknown> = {},
+	options: Parameters<typeof createTailscaleOverlay>[0] = {},
 ) => {
 	const r = runner({ "status --json": ok(STATUS_JSON), ...table });
 	return {
@@ -83,7 +89,7 @@ const overlay = (
 	};
 };
 
-const join = (overrides: Record<string, unknown> = {}) =>
+const join = (overrides: Partial<OverlayJoinOptions> = {}) =>
 	({
 		tenantId: "t1",
 		hostname: "laptop-1",
@@ -271,10 +277,10 @@ describe("joining", () => {
 	});
 
 	it("meters the join", async () => {
-		const events: unknown[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{},
-			{ metering: { emit: async (e: unknown) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.join(join());
 		expect(events).toHaveLength(1);
 	});
@@ -282,14 +288,12 @@ describe("joining", () => {
 	it("meters a degraded join as not ready", async () => {
 		// Billing and fleet views both read this; recording a degraded join as
 		// ready would overstate the mesh.
-		const events: Record<string, unknown>[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{ "status --json": fail() },
-			{ metering: { emit: async (e: never) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.join(join());
-		expect(
-			(events[0]?.metadata as Record<string, unknown> | undefined)?.ready,
-		).toBe(false);
+		expect(events[0]?.metadata?.ready).toBe(false);
 	});
 });
 
@@ -345,10 +349,10 @@ describe("status and leave", () => {
 	});
 
 	it("meters a leave", async () => {
-		const events: Record<string, unknown>[] = [];
+		const events: UsageEvent[] = [];
 		const o = overlay(
 			{},
-			{ metering: { emit: async (e: never) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		);
 		await o.net.join(join());
 		await o.net.leave();
@@ -358,17 +362,17 @@ describe("status and leave", () => {
 	it("does not meter a leave that never joined", async () => {
 		// An unmatched leave event would show a node departing a mesh it never
 		// entered.
-		const events: unknown[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{},
-			{ metering: { emit: async (e: unknown) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.leave();
 		expect(events).toEqual([]);
 	});
 });
 
 describe("MagicDNS split DNS", () => {
-	const config = (overrides: Record<string, unknown> = {}) =>
+	const config = (overrides: Partial<MagicDnsSplitConfig> = {}) =>
 		({
 			tenantId: "t1",
 			domains: [],
@@ -448,17 +452,17 @@ describe("MagicDNS split DNS", () => {
 	});
 
 	it("meters the configuration", async () => {
-		const events: unknown[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{},
-			{ metering: { emit: async (e: unknown) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.configureMagicDns?.(config());
 		expect(events).toHaveLength(1);
 	});
 });
 
 describe("Funnel", () => {
-	const funnel = (overrides: Record<string, unknown> = {}) =>
+	const funnel = (overrides: Partial<FunnelPublishOptions> = {}) =>
 		({
 			tenantId: "t1",
 			backendUrl: "http://127.0.0.1:8080/",

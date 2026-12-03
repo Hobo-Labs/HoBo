@@ -70,7 +70,7 @@ describe("the three state machines stay independent", () => {
  * refusal is about.
  */
 function expectIllegalTransition(
-	call: () => unknown,
+	call: () => void,
 	machine: string,
 	phase: string,
 	command: string,
@@ -87,7 +87,7 @@ function expectIllegalTransition(
 	).toBeInstanceOf(Error);
 	const error = thrown as Error & {
 		code?: unknown;
-		details?: Record<string, unknown>;
+		details?: Record<string, string>;
 	};
 	expect(error.name).toBe("AuthMdError");
 	expect(error.code).toBe("AUTHMD_REVOKED");

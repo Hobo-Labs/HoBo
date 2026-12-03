@@ -185,10 +185,11 @@ describe("transport guards", () => {
 	});
 
 	it("surfaces a transport failure as AUTHMD_DISCOVERY_FAILED", async () => {
+		const failingFetch: typeof fetch = async () => {
+			throw new Error("connection reset");
+		};
 		const port = {
-			fetchImpl: (async () => {
-				throw new Error("connection reset");
-			}) as unknown as typeof fetch,
+			fetchImpl: failingFetch,
 		};
 
 		await expect(requestBounded(port, METADATA_URL)).rejects.toMatchObject({

@@ -8,13 +8,13 @@ import { checkCodegen, runCodegen } from "../src/codegen.js";
 import { vetReportEnvelope } from "../src/cue.js";
 import { parseCodegenArgv } from "../src/parse.js";
 import { createCodegenReport, reportToJson } from "../src/types.js";
+import { restoreSchemaExtensions } from "./support/temp-workspace.js";
 
 const REPO_ROOT = join(
 	fileURLToPath(new URL("../../../packages/..", import.meta.url)),
 );
-const POC_PACKAGES_SOURCE = join(
-	REPO_ROOT,
-	"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/packages",
+const POC_PACKAGES_SOURCE = fileURLToPath(
+	new URL("./fixtures/codegen-packages", import.meta.url),
 );
 const CODEGEN_INTEGRATION_TIMEOUT_MS = 60_000;
 const REPO_WIDE_CODEGEN_TIMEOUT_MS = 180_000;
@@ -26,6 +26,7 @@ beforeAll(async () => {
 	tempRoot = await mkdtemp(join(tmpdir(), "schema-tools-poc-"));
 	POC_PACKAGES = join(tempRoot, "packages");
 	await cp(POC_PACKAGES_SOURCE, POC_PACKAGES, { recursive: true });
+	await restoreSchemaExtensions(POC_PACKAGES);
 }, CODEGEN_INTEGRATION_TIMEOUT_MS);
 
 afterAll(async () => {
