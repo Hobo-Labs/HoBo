@@ -30,7 +30,7 @@ function probe(jobs: Job[]) {
 		writeFileSync(join(dir, "jobs.json"), JSON.stringify({ jobs }));
 		writeFileSync(
 			join(dir, "gh"),
-			`#!/usr/bin/env bash\ncase "$2" in *'/jobs?'*) cat "${dir}/jobs.json";; *) echo 1;; esac\n`,
+			`#!/usr/bin/env bash\necho "$2" >> "${dir}/calls"\ncase "$2" in *'/jobs?'*) cat "${dir}/jobs.json";; *) echo 1;; esac\n`,
 		);
 		chmodSync(join(dir, "gh"), 0o755);
 		const output = join(dir, "output");
@@ -48,6 +48,7 @@ function probe(jobs: Job[]) {
 		return {
 			refusing: readFileSync(output, "utf8").trim(),
 			stdout: result.stdout,
+			calls: readFileSync(join(dir, "calls"), "utf8").trim().split("\n"),
 		};
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -80,6 +81,14 @@ describe("the merge-group Boat refusal probe", () => {
 		]);
 		assert.equal(refusing, "refusing=true");
 		assert.match(stdout, /2 boat job\(s\) failed within 60s/);
+	});
+
+	it("reads only merge-group runs, where the explicit Boat route runs", () => {
+		const [runs] = probe([]).calls;
+		assert.match(
+			runs ?? "",
+			/^repos\/o\/r\/actions\/runs\?event=merge_group&created=%3E%3D/u,
+		);
 	});
 
 	it("routes to Boat when a job sustained after the refusals", () => {

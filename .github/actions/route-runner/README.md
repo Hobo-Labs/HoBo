@@ -89,7 +89,7 @@ with idle capacity:
 A fork never receives a fleet or external label.
 
 In a merge group, the candidate's `boat-refusing.sh` runs before routing and
-reads the last hour's `boat` jobs, newest first. When `FAILED_AT_START_LIMIT`
+reads the `boat` jobs of the last two hours of merge-group runs, newest first. When `FAILED_AT_START_LIMIT`
 (2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
 sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
 pinned to `github`, and the explicit `route: boat` step for the PR impact plan
