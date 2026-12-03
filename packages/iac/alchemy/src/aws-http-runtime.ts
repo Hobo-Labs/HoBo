@@ -66,6 +66,7 @@ export const AWS_HTTP_MAX_RESPONSE_BYTES = 1_048_576;
 export const AWS_HTTP_MAX_RESPONSE_HEADERS = 128;
 export const AWS_HTTP_MAX_RESPONSE_HEADER_BYTES = 16_384;
 export const AWS_HTTP_DEADLINE_MS = 10_000;
+export const AWS_JOB_DEADLINE_MS = 3_600_000;
 const maxChunks = 1024;
 const NativeResponse = Response;
 const NativeRequest = Request;
@@ -428,24 +429,27 @@ function samePermissions(
 	return true;
 }
 
-export function createAwsBindleApplication<Requirements>(options: {
-	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
-	readonly applicationName: string;
-	readonly stores: Readonly<
-		Record<
-			string,
-			| AwsKvStore
-			| AwsS3Store
-			| AwsSecretStore
-			| DurableQueue
-			| NotificationPort
-			| JobPort
-			| CryptographyPort
-			| EngineBinding
-		>
-	>;
-	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
-}): AwsBindleApplication {
+export function createAwsBindleApplication<Requirements>(
+	options: {
+		readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
+		readonly applicationName: string;
+		readonly stores: Readonly<
+			Record<
+				string,
+				| AwsKvStore
+				| AwsS3Store
+				| AwsSecretStore
+				| DurableQueue
+				| NotificationPort
+				| JobPort
+				| CryptographyPort
+				| EngineBinding
+			>
+		>;
+		readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
+	},
+	rootKind: "http" | "job" = "http",
+): AwsBindleApplication {
 	if (
 		!options ||
 		types.isProxy(options) ||
@@ -471,7 +475,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 	)
 		throw new Error("invalid AWS application options");
 	const { bindle, applicationName, verifyBinding } = options;
-	const graph = captureAwsHttpGraph(bindle, applicationName);
+	const graph = captureAwsHttpGraph(bindle, applicationName, rootKind);
 	const { entrypoint } = graph;
 	if (
 		Object.getOwnPropertySymbols(options.stores).length !== 0 ||
@@ -1080,7 +1084,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			const deadline = createBoundaryDeferred<Response>();
 			const timer = schedule(
 				() => deadline.reject(new Error("deadline")),
-				AWS_HTTP_DEADLINE_MS,
+				rootKind === "job" ? AWS_JOB_DEADLINE_MS : AWS_HTTP_DEADLINE_MS,
 			);
 			observeBoundary(
 				work.promise,

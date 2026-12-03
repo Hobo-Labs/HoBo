@@ -181,6 +181,7 @@ function marker(
 export function captureAwsHttpGraph<Requirements>(
 	bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>,
 	applicationName: string,
+	rootKind: "http" | "job" = "http",
 ): AwsHttpGraph {
 	if (
 		!bindle ||
@@ -233,16 +234,21 @@ export function captureAwsHttpGraph<Requirements>(
 	if (
 		!declaration ||
 		declaration.name !== applicationName ||
-		!apply(
-			arrayIncludes,
-			["web", "api", "service", "ui"],
-			[declaration.kind],
-		) ||
+		!(rootKind === "job"
+			? declaration.kind === "job"
+			: apply(
+					arrayIncludes,
+					["web", "api", "service", "ui"],
+					[declaration.kind],
+				)) ||
 		typeof entrypoint !== "function" ||
 		isProxy(entrypoint)
 	)
 		throw new Error("unsupported AWS HTTP application");
-	if (
+	if (rootKind === "job") {
+		if (marker(declaration) !== "job")
+			throw new Error("unsupported AWS job application");
+	} else if (
 		!isArray(declaration.annotations) ||
 		declaration.annotations.length > 1 ||
 		apply(arraySome, declaration.annotations, [

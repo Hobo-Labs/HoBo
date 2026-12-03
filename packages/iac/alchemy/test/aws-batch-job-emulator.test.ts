@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	ComputeEnvironment,
 	JobDefinition,
@@ -19,10 +21,9 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
-import {
-	awsBatchJobMappers,
-	withAwsBatchJobs,
-} from "../src/aws-batch-job-mapper.js";
+import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
+import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
+import { awsBoundBatchJobMappers } from "../src/aws-batch-job-source-mapper.js";
 import { awsHttpBindings } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import {
@@ -60,19 +61,41 @@ emulator(
 		);
 		const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 		const roleName = `hobo-batch-${suffix}`;
+		let executedBytes: number[] = [];
+		let executedAttempt = "";
+		const entrypoint = () => async (request: Request) => {
+			executedBytes = [...new Uint8Array(await request.arrayBuffer())];
+			executedAttempt = request.headers.get("hobo-job-attempt") ?? "";
+			return new Response(null, { status: 204 });
+		};
 		const definition = bindle("shop", (b) => ({
 			worker: b
-				.job()
+				.job(entrypoint)
 				.with(sessionReplay({ enabled: false }))
 				.allow("submit"),
 		}));
+		const selected = withAwsBatchJobs(definition, { worker: true });
+		const jobSource = defineAwsBatchJobSource({
+			bindle: selected,
+			jobName: "worker",
+		});
+		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(
-				withAwsBatchJobs(definition, { worker: true }),
-				awsBatchJobMappers({
-					image: "public.ecr.aws/example/worker:1",
+				selected,
+				awsBoundBatchJobMappers({
+					image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
 					executionRoleArn: `arn:aws:iam::123456789012:role/${roleName}`,
 					maxvCpus: 4,
+					source: jobSource,
+					sourcePath,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifyImage: () => true,
 				}),
 				{ assessRequirements: () => ({ status: "supported" }) },
 			).pipe(
@@ -106,7 +129,9 @@ emulator(
 			computeProperties.type !== "FARGATE" ||
 			typeof computeProperties.maxvCpus !== "number" ||
 			typeof definitionProperties.image !== "string" ||
-			typeof definitionProperties.executionRoleArn !== "string"
+			typeof definitionProperties.executionRoleArn !== "string" ||
+			definitionProperties.timeout !== "1 hour" ||
+			definitionProperties.retryAttempts !== 1
 		)
 			throw new Error("mapped Batch properties are unresolved");
 
@@ -166,6 +191,8 @@ emulator(
 				jobDefinitionName: definitionName,
 				type: "container",
 				platformCapabilities: ["FARGATE"],
+				timeout: { attemptDurationSeconds: 3600 },
+				retryStrategy: { attempts: 1 },
 				containerProperties: {
 					image: definitionProperties.image,
 					executionRoleArn: definitionProperties.executionRoleArn,
@@ -214,7 +241,7 @@ emulator(
 		});
 		const app = bindle("shop", (b) => {
 			const worker = b
-				.job()
+				.job(entrypoint)
 				.with(sessionReplay({ enabled: false }))
 				.allow("submit");
 			return {
@@ -269,6 +296,16 @@ emulator(
 			name: "HOBO_JOB_PAYLOAD_BASE64",
 			value: "CQgH",
 		});
+		const jobEnvironment = Object.fromEntries(
+			(routedJob.jobs?.[0]?.container?.environment ?? []).flatMap((item) =>
+				item.name === undefined || item.value === undefined
+					? []
+					: [[item.name, item.value]],
+			),
+		);
+		await jobSource.run(jobEnvironment);
+		expect(executedBytes).toEqual([9, 8, 7]);
+		expect(executedAttempt).toBe("app_attempt_123456");
 	},
 	30_000,
 );

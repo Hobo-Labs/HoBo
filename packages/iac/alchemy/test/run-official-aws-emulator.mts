@@ -144,6 +144,8 @@ try {
 			"test/aws-queue-atomic-store.test.ts",
 			"test/aws-batch-job-emulator.test.ts",
 			"test/aws-batch-job-binding.test.ts",
+			"test/aws-batch-job-source.test.ts",
+			"test/aws-batch-job-source-mapper.test.ts",
 			"test/aws-batch-job-http-mapper.test.ts",
 			"test/aws-scoped-job.test.ts",
 			"test/aws-batch-job.test.ts",
