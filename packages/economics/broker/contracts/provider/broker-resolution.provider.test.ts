@@ -43,7 +43,7 @@ const catalog: BrokerCatalog = {
 };
 
 const broker = createBroker({
-	trustLegacyEstimates: true,
+	trustCallerEstimates: true,
 	stationId: "station:test",
 	railHash:
 		"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -66,7 +66,7 @@ const broker = createBroker({
 			budgetUsd: 1000,
 			spendCapUsd: 50,
 		},
-		delivery: { engine: "in-proc", syncMode: "manual" },
+		delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 	},
 	catalog,
 });

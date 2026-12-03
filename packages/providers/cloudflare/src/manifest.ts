@@ -263,7 +263,7 @@ function stableDigest(value: JsonValue): string {
 function digestRef(seed: string) {
 	const digest = `sha256:${fnv1aHex(seed)}`;
 	return {
-		mediaType: "application/vnd.hobo.evidence.v1+json",
+		mediaType: "application/vnd.hobo.evidence+json",
 		uri: `oci://registry.example/hobo/evidence@${digest}`,
 		digest,
 	};

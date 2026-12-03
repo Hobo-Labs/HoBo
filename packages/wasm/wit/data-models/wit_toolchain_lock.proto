@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.wit.v1;
+package hobo.wit;
 
 message GeneratorPin {
   string name = 1;

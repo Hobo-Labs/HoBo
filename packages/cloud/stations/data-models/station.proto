@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.stations.v1;
+package hobo.stations;
 
 // Station is the hard control-plane isolation boundary a Conductor occupies.
 // Not app-topology containment (Bindle ⊂ Camp ⊂ Yard ⊂ Junction).

@@ -52,10 +52,10 @@ const LINT_STEP = "hobo-labs/hobo/checks/lint@v1";
 
 function step(uses: string, inputs: Record<string, string> = {}): RelayJobStep {
 	return {
-		$typeName: "hobo.ci.v1.RelayJobStep",
+		$typeName: "hobo.ci.RelayJobStep",
 		uses,
 		inputs: Object.entries(inputs).map(([name, value]) => ({
-			$typeName: "hobo.ci.v1.RelayJobValue",
+			$typeName: "hobo.ci.RelayJobValue",
 			name,
 			value,
 		})),

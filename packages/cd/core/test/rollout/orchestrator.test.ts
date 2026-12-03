@@ -377,7 +377,7 @@ describe("createRolloutOrchestrator", () => {
 					ok: false,
 					reasons: [
 						{
-							$typeName: "hobo.cd.v1.ReasonRecord",
+							$typeName: "hobo.cd.ReasonRecord",
 							code: "canary-capacity-unavailable",
 							message: "budget.exhausted",
 							remediation: "x",

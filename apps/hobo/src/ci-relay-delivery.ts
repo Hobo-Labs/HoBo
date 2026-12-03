@@ -42,7 +42,7 @@ import { randomUUID } from "node:crypto";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
 	canonicalManifestHash,
-	type ManifestV1,
+	type HoboManifest,
 	parseManifest,
 	serializeManifest,
 } from "@hobo/bindles";
@@ -198,7 +198,7 @@ export type RelayDeliveryInput = Readonly<{
 	 */
 	home: string;
 	yard: Yard;
-	declaration: ManifestV1;
+	declaration: HoboManifest;
 	target: RelayTargetName;
 	source: RelaySourcePin;
 	realization: RelayRealization;

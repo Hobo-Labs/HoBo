@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cloud_providers.v1;
+package hobo.cloud_providers;
 
 // The provider→composition hand-off (ADR-0157).
 //

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.manifest.capability.v1;
+package hobo.manifest.capability;
 
 // The capability requirement manifest: what a Bindle primitive asks for, with
 // no provider, product, region, or account anywhere in it.
