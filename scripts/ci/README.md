@@ -146,6 +146,9 @@ and job-minutes, runs the sweep would flag on a live pool, and the admitted
 share per health state over 10,000 run ids. A pool with no probe job in the
 recording is also replayed with one modelled on a dead pool's real probe
 job in the same probe runs, reported separately as `modeledProbes`.
+On the committed 2026-12-01 `hobo-arc` recording, equal-capacity routing sends
+none of the 9 external-pool batches to a dead pool; the earlier ladder sent 3
+to `hobo-agent37`.
 
 ```sh
 node scripts/ci/routing-replay.mts capture --from 2026-12-01T17:45:14Z \
