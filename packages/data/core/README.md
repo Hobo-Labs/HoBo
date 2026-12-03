@@ -705,3 +705,9 @@ revocation prevents a success response and the outcome is unknown. A read whose
 result cannot be disclosed throws `DocumentRecordReadUnavailable` rather than
 returning an absent record. The bounded `DocumentRecordScope` model checks these
 dispatch and disclosure decisions; it assumes the host verifier is truthful.
+`createBindleDocumentRecordScope` captures the named application's data edges
+and their declared read/write grants, then binds one name to a host-attested
+record port. The verifier must establish that the port belongs to that named
+resource. Other dependency kinds may coexist; missing, duplicated or unsupported
+data edges fail before binding. The bounded `BindleDocumentGrants` model covers
+two names and both operations, assuming truthful port attestation.

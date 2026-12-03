@@ -125,12 +125,31 @@ consistent. An uncertain mutation must be reconciled before retrying. The host
 must own the table keyspace and fence outstanding and outside writers; an AWS
 transport timeout retains its capacity slot until the request settles. The
 engine's record operations are available through this explicit runtime binding;
-use `scopeAtomicDocumentRecords` to enforce the application's read/write grants
-and keep dataset administration and the executor with the host. The Alchemy
+use `createBindleDocumentRecordScope` to derive the application's read/write
+grants from its named Bindle dependency and keep dataset administration and the
+executor with the host. The Alchemy
 data mapper does not yet attach the scoped port to application dependencies.
 The IaC admission reserves the quoted deployment exposure before provisioning;
 individual document reads and writes do not make separate budget-routing decisions
 through this adapter.
+
+```ts
+import { createAtomicDocumentEngine, createBindleDocumentRecordScope } from "@hobo/data-core";
+import { createAwsDynamoDocumentExecutor } from "@hobo/iac-alchemy/aws/document-executor";
+
+// The host supplies the attested table grant, verifier, and AWS Effect layer.
+const executor = createAwsDynamoDocumentExecutor(host.documentExecutorOptions);
+const engine = createAtomicDocumentEngine(executor);
+await engine.datasets.ensureDataset(host.ordersSchema);
+const orders = createBindleDocumentRecordScope(
+  { bindleName: app.name, applicationName: "web", resources: app.resources, edges: app.edges },
+  "orders",
+  engine.records,
+  host.verifyOrdersBinding,
+);
+// Pass orders.records to the application; retain engine and executor in the host.
+```
+
 The bounded `AwsDocumentRetry` model assumes DynamoDB honors a token for retries
 within its documented window; it does not prove AWS behavior or the adapter.
 

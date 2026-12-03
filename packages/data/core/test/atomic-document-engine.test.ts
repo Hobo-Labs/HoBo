@@ -3,7 +3,9 @@ import {
 	type AtomicDocumentChange,
 	type AtomicDocumentExecutor,
 	AtomicDocumentOutcomeUnknown,
+	compileBindleDocumentGrants,
 	createAtomicDocumentEngine,
+	createBindleDocumentRecordScope,
 	DocumentRecordAccessDenied,
 	DocumentRecordReadUnavailable,
 	scopeAtomicDocumentRecords,
@@ -308,5 +310,161 @@ describe("atomic document engine", () => {
 				key: one.key,
 			}),
 		).rejects.toBeInstanceOf(DocumentRecordReadUnavailable);
+	});
+});
+
+describe("provider-neutral Bindle document grants", () => {
+	const graph = {
+		bindleName: "shop",
+		applicationName: "web",
+		resources: {
+			web: {
+				kind: "web",
+				name: "web",
+				declaredAllow: [],
+				dependsOn: ["data", "data", "topic"],
+			},
+			records: {
+				kind: "data",
+				name: "records",
+				declaredAllow: ["read"],
+				dependsOn: [],
+			},
+			audit: {
+				kind: "data",
+				name: "audit",
+				declaredAllow: ["write"],
+				dependsOn: [],
+			},
+			events: {
+				kind: "topic",
+				name: "events",
+				declaredAllow: ["publish"],
+				dependsOn: [],
+			},
+		},
+		edges: [
+			{ from: "web", to: "records" },
+			{ from: "web", to: "audit" },
+			{ from: "web", to: "events" },
+		],
+	};
+	it("binds each named data dependency to its own verified record port", async () => {
+		const records = createAtomicDocumentEngine(memory().executor);
+		const audit = createAtomicDocumentEngine(memory().executor);
+		await records.datasets.ensureDataset(schema);
+		await audit.datasets.ensureDataset(schema);
+		const current = structuredClone(graph);
+		expect(compileBindleDocumentGrants(current)).toEqual([
+			{ resourceName: "audit", allow: ["write"] },
+			{ resourceName: "records", allow: ["read"] },
+		]);
+		const scope = createBindleDocumentRecordScope(
+			current,
+			"audit",
+			audit.records,
+			(claim) =>
+				claim.bindleName === "shop" &&
+				claim.applicationName === "web" &&
+				claim.port === audit.records &&
+				claim.grant.resourceName === "audit" &&
+				claim.request.keys.every((key) => key.tenant === "tenant-a"),
+		);
+		current.resources.audit.declaredAllow[0] = "read";
+		const one = mutation("one", "1");
+		await scope.records.write({ dataset: "orders", mutations: [one] });
+		await expect(
+			scope.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		expect(
+			await records.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).toBeUndefined();
+		expect(
+			await audit.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).toEqual(one.record);
+		const swapped = createBindleDocumentRecordScope(
+			graph,
+			"audit",
+			records.records,
+			(claim) => claim.port === audit.records,
+		);
+		await expect(
+			swapped.records.write({ dataset: "orders", mutations: [one] }),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		expect(
+			await records.records.read({
+				dataset: "orders",
+				tenant: "tenant-a",
+				key: one.key,
+			}),
+		).toBeUndefined();
+	});
+	it("refuses missing, duplicated and unsupported data dependencies", () => {
+		expect(() =>
+			compileBindleDocumentGrants({ ...graph, edges: graph.edges.slice(1) }),
+		).toThrow();
+		expect(() =>
+			compileBindleDocumentGrants({
+				...graph,
+				edges: [...graph.edges, { from: "web", to: "records" }],
+			}),
+		).toThrow();
+		expect(() =>
+			compileBindleDocumentGrants({
+				...graph,
+				resources: {
+					...graph.resources,
+					audit: { ...graph.resources.audit, declaredAllow: ["query"] },
+				},
+			}),
+		).toThrow();
+	});
+	it("captures the same grants when application array helpers change", () => {
+		const sort = Object.getOwnPropertyDescriptor(Array.prototype, "sort");
+		const push = Object.getOwnPropertyDescriptor(Array.prototype, "push");
+		const iterator = Object.getOwnPropertyDescriptor(
+			Array.prototype,
+			Symbol.iterator,
+		);
+		let captured: ReturnType<typeof compileBindleDocumentGrants>;
+		try {
+			Object.defineProperty(Array.prototype, "sort", {
+				configurable: true,
+				writable: true,
+				value: () => [],
+			});
+			Object.defineProperty(Array.prototype, "push", {
+				configurable: true,
+				writable: true,
+				value: () => 0,
+			});
+			Object.defineProperty(Array.prototype, Symbol.iterator, {
+				configurable: true,
+				writable: true,
+				value: function* () {},
+			});
+			captured = compileBindleDocumentGrants(graph);
+		} finally {
+			if (sort) Object.defineProperty(Array.prototype, "sort", sort);
+			if (push) Object.defineProperty(Array.prototype, "push", push);
+			if (iterator)
+				Object.defineProperty(Array.prototype, Symbol.iterator, iterator);
+		}
+		expect(captured).toEqual([
+			{ resourceName: "audit", allow: ["write"] },
+			{ resourceName: "records", allow: ["read"] },
+		]);
 	});
 });

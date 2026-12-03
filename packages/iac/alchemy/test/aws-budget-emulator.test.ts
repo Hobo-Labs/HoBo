@@ -17,10 +17,10 @@ import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
 import {
 	createAtomicDocumentEngine,
+	createBindleDocumentRecordScope,
 	encodeRecordKey,
 	parseCanonicalRecord,
 	parseDatasetSchema,
-	scopeAtomicDocumentRecords,
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
@@ -650,12 +650,25 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 					open: false,
 				});
 				await engine.datasets.ensureDataset(schema);
-				const scoped = scopeAtomicDocumentRecords(engine.records, {
-					allow: ["read", "write"],
-					verify: (claim) =>
-						claim.dataset === "orders" &&
-						claim.keys.every((entry) => entry.tenant === "tenant-a"),
+				const app = bindle("shop", (b) => {
+					const documents = b.data().allow("read", "write");
+					return { documents, web: b.web().dependsOn(documents) };
 				});
+				const scoped = createBindleDocumentRecordScope(
+					{
+						bindleName: app.name,
+						applicationName: "web",
+						resources: app.resources,
+						edges: app.edges,
+					},
+					"documents",
+					engine.records,
+					(claim) =>
+						claim.bindleName === "shop" &&
+						claim.port === engine.records &&
+						claim.request.dataset === "orders" &&
+						claim.request.keys.every((entry) => entry.tenant === "tenant-a"),
+				);
 				const record = parseCanonicalRecord(schema, { id: "order-1" });
 				const key = encodeRecordKey(schema, record);
 				await scoped.records.write({

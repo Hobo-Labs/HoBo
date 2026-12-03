@@ -260,6 +260,7 @@ jobs:
           node --experimental-strip-types packages/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
           node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
           node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
+          node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/foundation/core/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/foundation/core/model/check-notification-submission.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-crypto.mts

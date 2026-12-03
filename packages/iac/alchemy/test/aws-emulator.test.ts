@@ -23,11 +23,11 @@ import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
 import {
 	createAtomicDocumentEngine,
+	createBindleDocumentRecordScope,
 	deleteMutation,
 	encodeRecordKey,
 	parseCanonicalRecord,
 	parseDatasetSchema,
-	scopeAtomicDocumentRecords,
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
@@ -682,12 +682,25 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			const firstKey = encodeRecordKey(schema, firstRecord);
 			const secondKey = encodeRecordKey(schema, secondRecord);
-			const scoped = scopeAtomicDocumentRecords(engine.records, {
-				allow: ["read", "write"],
-				verify: (claim) =>
-					claim.dataset === dataset &&
-					claim.keys.every((entry) => entry.tenant === "tenant-a"),
+			const app = bindle("shop", (b) => {
+				const records = b.data().allow("read", "write");
+				return { records, web: b.web().dependsOn(records) };
 			});
+			const scoped = createBindleDocumentRecordScope(
+				{
+					bindleName: app.name,
+					applicationName: "web",
+					resources: app.resources,
+					edges: app.edges,
+				},
+				"records",
+				engine.records,
+				(claim) =>
+					claim.bindleName === "shop" &&
+					claim.port === engine.records &&
+					claim.request.dataset === dataset &&
+					claim.request.keys.every((entry) => entry.tenant === "tenant-a"),
+			);
 			expect(
 				await scoped.records.write({
 					dataset,

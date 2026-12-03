@@ -559,3 +559,215 @@ export function scopeAtomicDocumentRecords(
 		},
 	});
 }
+
+export interface BindleDocumentGraph {
+	readonly bindleName: string;
+	readonly applicationName: string;
+	readonly resources: Readonly<
+		Record<
+			string,
+			{
+				readonly kind: string;
+				readonly name: string;
+				readonly declaredAllow: readonly string[];
+				readonly dependsOn: readonly string[];
+			}
+		>
+	>;
+	readonly edges: readonly { readonly from: string; readonly to: string }[];
+}
+export interface BindleDocumentGrant {
+	readonly resourceName: string;
+	readonly allow: readonly ("read" | "write")[];
+}
+export interface BindleDocumentClaim {
+	readonly bindleName: string;
+	readonly applicationName: string;
+	readonly grant: BindleDocumentGrant;
+	readonly port: EngineBinding["records"];
+	readonly request: DocumentRecordClaim;
+}
+const graphApply = Reflect.apply;
+const graphTest = RegExp.prototype.test;
+const graphStartsWith = String.prototype.startsWith;
+const graphSort = Array.prototype.sort;
+function graphName(value: unknown): string {
+	if (
+		typeof value !== "string" ||
+		value.length === 0 ||
+		Buffer.byteLength(value, "utf8") > 128 ||
+		graphApply(graphTest, /[\p{Cc}\uD800-\uDFFF]/u, [value])
+	)
+		return invalid("Bindle identity is invalid");
+	return value;
+}
+function graphList(value: unknown, maximum: number): readonly unknown[] {
+	if (
+		!Array.isArray(value) ||
+		types.isProxy(value) ||
+		Object.getPrototypeOf(value) !== Array.prototype ||
+		value.length > maximum ||
+		Reflect.ownKeys(value).length !== value.length + 1
+	)
+		return invalid("Bindle list is invalid");
+	const result: unknown[] = [];
+	for (let i = 0; i < value.length; i++)
+		Object.defineProperty(result, String(i), {
+			value: dataField(value, String(i)),
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	return result;
+}
+
+/** Capture the named document grants for one application, independent of provider. */
+export function compileBindleDocumentGrants(
+	graph: BindleDocumentGraph,
+): readonly BindleDocumentGrant[] {
+	const root = dataRecord(graph);
+	graphName(dataField(root, "bindleName"));
+	const applicationName = graphName(dataField(root, "applicationName"));
+	const resourceMap = dataRecord(dataField(root, "resources"));
+	const keys = Reflect.ownKeys(resourceMap);
+	if (keys.length > 256) return invalid("Bindle resource bound exceeded");
+	const resources: {
+		name: string;
+		kind: string;
+		allow: readonly unknown[];
+		dependsOn: readonly unknown[];
+	}[] = [];
+	for (let i = 0; i < keys.length; i++) {
+		const name = graphName(keys[i]);
+		const item = dataRecord(dataField(resourceMap, name));
+		if (dataField(item, "name") !== name)
+			return invalid("Bindle resource name mismatch");
+		const row = {
+			name,
+			kind: graphName(dataField(item, "kind")),
+			allow: graphList(dataField(item, "declaredAllow"), 256),
+			dependsOn: graphList(dataField(item, "dependsOn"), 256),
+		};
+		Object.defineProperty(resources, String(i), {
+			value: row,
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	}
+	const get = (name: string) => {
+		for (let i = 0; i < resources.length; i++)
+			if (resources[i]?.name === name) return resources[i];
+		return undefined;
+	};
+	const app = get(applicationName);
+	if (!app || app.kind === "data")
+		return invalid("Bindle application is invalid");
+	const selected: string[] = [];
+	const edges = graphList(dataField(root, "edges"), 1024);
+	for (let i = 0; i < edges.length; i++) {
+		const edge = dataRecord(edges[i]);
+		const from = graphName(dataField(edge, "from"));
+		const to = graphName(dataField(edge, "to"));
+		if (from !== applicationName) continue;
+		const target = get(to);
+		if (!target && graphApply(graphStartsWith, to, ["connector:"])) continue;
+		if (!target) return invalid("Bindle dependency is missing");
+		if (target.kind === "data") {
+			for (let j = 0; j < selected.length; j++)
+				if (selected[j] === to)
+					return invalid("Bindle data dependency is duplicated");
+			Object.defineProperty(selected, String(selected.length), {
+				value: to,
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		}
+	}
+	let declared = 0;
+	for (let i = 0; i < app.dependsOn.length; i++)
+		if (graphName(app.dependsOn[i]) === "data") declared++;
+	if (declared !== selected.length)
+		return invalid("Bindle data dependencies do not match");
+	graphApply(graphSort, selected, []);
+	const grants: BindleDocumentGrant[] = [];
+	for (let i = 0; i < selected.length; i++) {
+		const resourceName = selected[i];
+		if (!resourceName) return invalid("Bindle data name is missing");
+		const resource = get(resourceName);
+		if (!resource) return invalid("Bindle data grant is invalid");
+		if (
+			resource.dependsOn.length !== 0 ||
+			resource.allow.length < 1 ||
+			resource.allow.length > 2
+		)
+			return invalid("Bindle data grant is invalid");
+		let canRead = false;
+		let canWrite = false;
+		for (let j = 0; j < resource.allow.length; j++) {
+			if (resource.allow[j] === "read" && !canRead) canRead = true;
+			else if (resource.allow[j] === "write" && !canWrite) canWrite = true;
+			else return invalid("Bindle data operation is unsupported or duplicated");
+		}
+		const allow: ("read" | "write")[] = [];
+		if (canRead)
+			Object.defineProperty(allow, String(allow.length), {
+				value: "read",
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		if (canWrite)
+			Object.defineProperty(allow, String(allow.length), {
+				value: "write",
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		Object.defineProperty(grants, String(i), {
+			value: Object.freeze({ resourceName, allow: Object.freeze(allow) }),
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	}
+	return Object.freeze(grants);
+}
+
+/** Bind one declared document dependency to a host-attested record port. */
+export function createBindleDocumentRecordScope(
+	graph: BindleDocumentGraph,
+	resourceName: string,
+	port: EngineBinding["records"],
+	verify: (claim: BindleDocumentClaim) => boolean,
+): ReturnType<typeof scopeAtomicDocumentRecords> & {
+	readonly grant: BindleDocumentGrant;
+} {
+	const grants = compileBindleDocumentGrants(graph);
+	const resource = graphName(resourceName);
+	let grant: BindleDocumentGrant | undefined;
+	for (let i = 0; i < grants.length; i++)
+		if (grants[i]?.resourceName === resource) grant = grants[i];
+	if (!grant || typeof verify !== "function" || types.isProxy(verify))
+		return invalid("Bindle data binding is invalid");
+	const bindleName = graphName(dataField(dataRecord(graph), "bindleName"));
+	const applicationName = graphName(
+		dataField(dataRecord(graph), "applicationName"),
+	);
+	const captured = grant;
+	const scope = scopeAtomicDocumentRecords(port, {
+		allow: captured.allow,
+		verify: (request) =>
+			verify(
+				Object.freeze({
+					bindleName,
+					applicationName,
+					grant: captured,
+					port,
+					request,
+				}),
+			) === true,
+	});
+	return Object.freeze({ ...scope, grant: captured });
+}
