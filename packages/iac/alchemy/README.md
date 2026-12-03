@@ -1260,7 +1260,10 @@ For a multi-topic bus, use `withAwsDynamoDurableTopicBus` and
 Both take the same complete list of topic resource names; the mapper creates one
 shared table. The host supplies the
 same complete topic set to each atomic port. The table appears once in the
-financial inventory. Shared-bus application bindings are not yet supported.
+financial inventory. An attested HTTP source can bind publishers for the
+selected members; each port must use the same complete topic set, store identity,
+semantic digest, scope and grant epochs. Subscription bindings are not yet
+supported.
 The base crypto mapper creates a symmetric Alchemy `AWS.KMS.Key` and rejects
 runtime operations. An explicit KMS selection enables bounded encryption and
 decryption, including application bindings; signing and verification remain
