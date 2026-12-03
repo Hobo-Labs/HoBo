@@ -169,7 +169,7 @@ describe("revocation", () => {
 			revokeAgentPrincipal({
 				port,
 				// A revoked principal has no legal `revoke` transition.
-				principal: revoked as unknown as ClaimedAgentPrincipal,
+				principal: revoked as never,
 			}),
 		).rejects.toMatchObject({ code: "AUTHMD_REVOKED" });
 	});

@@ -1,4 +1,5 @@
 import type { CapabilityVerdict, ResourceDefinition } from "@hobo/cloud";
+import type { JsonValue } from "@hobo/core";
 
 import {
 	deepFreeze,
@@ -22,7 +23,7 @@ export interface ResourceRealization {
 	regions?: string[];
 	cost?: { sku: string; unit: string; marginalPrice: string };
 	/** Provider-specific realization properties (ha: true, consistency: …). */
-	properties?: Record<string, unknown>;
+	properties?: Record<string, JsonValue>;
 }
 
 export interface DefineResourceSpec {
@@ -42,18 +43,15 @@ export interface DefineResourceSpec {
 export interface SdkResourceDefinition extends ResourceDefinition {
 	readonly schema: string;
 	readonly match: Readonly<Record<string, string>>;
-	readonly properties: Readonly<Record<string, unknown>>;
+	readonly properties: Readonly<Record<string, JsonValue>>;
 }
 
 function providerIdOf(realization: ResourceRealization): string {
-	if (
-		typeof realization.providerId === "string" &&
-		realization.providerId !== ""
-	) {
+	if (realization.providerId !== undefined && realization.providerId !== "") {
 		return realization.providerId;
 	}
 	const definitionId = realization.definitionId;
-	if (typeof definitionId === "string" && definitionId.includes(".")) {
+	if (definitionId?.includes(".")) {
 		const prefix = definitionId.split(".")[0];
 		if (prefix !== undefined && prefix !== "") return prefix;
 	}
@@ -122,7 +120,7 @@ export function defineResource(
 		priority: spec.priority ?? 0,
 		cost,
 		match: { ...(match as Record<string, string>) },
-		properties: { ...(realization.properties ?? {}) },
+		properties: { ...realization.properties },
 		satisfies(req: { port: string; features?: string[] }): CapabilityVerdict {
 			if (req.port !== port) return { kind: "none" };
 			const missing = (req.features ?? []).filter(

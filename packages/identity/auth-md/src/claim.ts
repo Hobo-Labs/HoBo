@@ -14,6 +14,11 @@
 import { authMdError } from "./errors.js";
 import type { HttpPort } from "./http.js";
 import { requestJson } from "./http.js";
+import {
+	authMdJsonNumber,
+	authMdJsonObject,
+	authMdJsonString,
+} from "./json.js";
 import type { SensitiveRef } from "./redaction.js";
 import { createSensitive, discloseSensitive } from "./redaction.js";
 import type { AgentRegistration } from "./registration.js";
@@ -119,15 +124,9 @@ export async function initiateHumanClaim(
 		},
 	});
 
-	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-		throw authMdError(
-			"AUTHMD_METADATA_INVALID",
-			"claim initiation response must be a JSON object",
-		);
-	}
-	const record = raw as Record<string, unknown>;
+	const record = authMdJsonObject(raw, "claim initiation response");
 	const pollToken = record.poll_token;
-	if (typeof pollToken !== "string" || pollToken.length === 0) {
+	if (!authMdJsonString(pollToken) || pollToken.length === 0) {
 		throw authMdError(
 			"AUTHMD_METADATA_INVALID",
 			"claim initiation response carried no poll token",
@@ -146,7 +145,7 @@ export async function initiateHumanClaim(
 		pollEndpoint: parseHttpsUrl(record.poll_endpoint, "poll_endpoint"),
 		expiresAt,
 		intervalSeconds:
-			typeof record.interval_seconds === "number" &&
+			authMdJsonNumber(record.interval_seconds) &&
 			Number.isFinite(record.interval_seconds)
 				? record.interval_seconds
 				: 5,
@@ -185,22 +184,15 @@ export async function pollHumanClaim(
 		},
 	});
 
-	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-		throw authMdError(
-			"AUTHMD_METADATA_INVALID",
-			"claim poll response must be a JSON object",
-		);
-	}
-	const record = raw as Record<string, unknown>;
+	const record = authMdJsonObject(raw, "claim poll response");
 	const status = record.status;
 
 	if (status === "pending") {
 		return {
 			status: "pending",
-			retryAfterSeconds:
-				typeof record.interval_seconds === "number"
-					? record.interval_seconds
-					: options.initiation.intervalSeconds,
+			retryAfterSeconds: authMdJsonNumber(record.interval_seconds)
+				? record.interval_seconds
+				: options.initiation.intervalSeconds,
 		};
 	}
 
@@ -223,12 +215,12 @@ export async function pollHumanClaim(
 	if (status !== "claimed") {
 		throw authMdError(
 			"AUTHMD_METADATA_INVALID",
-			`unrecognized claim status: ${typeof status === "string" ? status : "non-string"}`,
+			`unrecognized claim status: ${authMdJsonString(status) ? status : "non-string"}`,
 		);
 	}
 
 	const humanSubject = record.human_subject;
-	if (typeof humanSubject !== "string" || humanSubject.length === 0) {
+	if (!authMdJsonString(humanSubject) || humanSubject.length === 0) {
 		throw authMdError(
 			"AUTHMD_METADATA_INVALID",
 			"claimed response names no human subject",
@@ -239,9 +231,9 @@ export async function pollHumanClaim(
 	const postClaimScopes = resolveClaimScopes({
 		preClaimScopes: options.registration.preClaimScopes,
 		grantedScopes,
-		...(options.humanAuthorization === undefined
-			? {}
-			: { humanAuthorization: options.humanAuthorization }),
+		...(options.humanAuthorization !== undefined && {
+			humanAuthorization: options.humanAuthorization,
+		}),
 	});
 
 	const claimedAt =
