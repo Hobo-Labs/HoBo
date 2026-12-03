@@ -13,7 +13,6 @@ timestamp: 2026-07-30T00:00:00Z
 ```text
 packages/<name>/{src,test,contracts,data-models}
 apps|site/
-src/draft/<kind>/…          # proofs, not production growth
 docs/reference/             # glossary and contract references
 scripts/                    # repo automation
 .agents/skills + .claude/skills  # mirrored agent skills
@@ -24,8 +23,6 @@ scripts/                    # repo automation
 - Parallel work: edit one package/feature folder
 - Avoid shared global files unless task requires
 - Production packages scaffolded (konsistent)
-- Draft taxonomy with gate-enforced artifacts
-- Promotion freezes draft after lift-and-leave
 
 ## Uncertainty smells
 

@@ -22,7 +22,7 @@ names** (WorkOS auth.md, UI tokens, llms.txt) — do not invent house brands for
 | `docs/agent-tooling.md` | Full coding-agent tooling narrative (repo) | linked from AGENTS |
 | `site/src/styles/global.css` | Implemented visual tokens | `pnpm run design:lint` |
 | `site/public/llms.txt` (+ full dump) | Public agent briefing for the product site | file exists; no internal secrets |
-| Nested `AGENTS.md` | Folder law (`src/draft/**`, etc.) | only when path is in scope |
+| Nested `AGENTS.md` | Folder law (`packages/**/AGENTS.md`, etc.) | only when path is in scope |
 | `docs/reference/**` | Glossary, SDK contracts, package namespaces | `docs:links`, `test:schema` |
 
 Detail: [agents-md.md](agents-md.md) · [auth.md](auth.md) (WorkOS auth.md) · UI `../ux/design-md.md`.

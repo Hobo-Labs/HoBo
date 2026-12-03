@@ -21,7 +21,7 @@ scripts/ / harness/      # deterministic helpers
 
 - Mirror `.agents/skills/<name>` ↔ `.claude/skills/<name>` (byte-identical)  
 - `pnpm run skills:mirror-check`  
-- OKF frontmatter on reference concepts for `repo` / `draft` / `sdlc` / `optimizexp`  
+- OKF frontmatter on reference concepts for `repo` / `sdlc` / `optimizexp`  
 - Codex-valid YAML frontmatter on `SKILL.md`  
 - Progressive disclosure: load references by **branch/section**, not all at once  
 - optimizexp discovery: **never** default primary-bind live egress scripts (`eval:agent:live`)  
@@ -31,7 +31,6 @@ scripts/ / harness/      # deterministic helpers
 | Skill | AX role |
 |---|---|
 | `repo` | Lifecycle, search-before-test, PR hygiene |
-| `draft` | Proof taxonomy + artifact gates |
 | `sdlc` | Full loop; `/sdlc --finish` session land |
 | `optimizexp` | UX/DX/AX measure→reduce→verify |
 | `gh-stack` | Non-interactive stacked PRs |
@@ -55,7 +54,7 @@ scripts/ / harness/      # deterministic helpers
 
 1. Thin SKILL.md; sectioned references (this AX tree is the template).  
 2. Mirror-check in agent:check when skills change.  
-3. code-discovery demotes live scripts; exp-proofs use classification path.  
+3. code-discovery demotes live scripts.  
 4. Keep feature `steps/README.md` primary binding in sync with `feature.json`.  
 5. Authoring: leading words, ladder, no-ops (writing-great-skills vocabulary).  
 

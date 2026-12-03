@@ -10,8 +10,13 @@ const worker = path.join(
 	import.meta.dirname,
 	"browser-wit-production-build-worker.mts",
 );
-const waspDist = path.join(repoRoot, "packages/bindles/wasp/dist/index.js");
-const catalogDepsReady = existsSync(waspDist);
+const catalogDists = [
+	"packages/bindles/core/dist/index.js",
+	"packages/bindles/convex/dist/index.js",
+	"packages/bindles/wasp/dist/index.js",
+	"packages/runtime/core/dist/index.js",
+].map((dist) => path.join(repoRoot, dist));
+const catalogDepsReady = catalogDists.every((dist) => existsSync(dist));
 
 describe("browser WIT production build integration", () => {
 	const runIntegration = catalogDepsReady ? it : it.skip;

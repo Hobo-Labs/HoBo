@@ -34,7 +34,7 @@ import {
 import { RivetJournalError } from "../src/types.js";
 
 /** A config the parse accepts. */
-const config = (overrides: Record<string, unknown> = {}) => ({
+const config = <Overrides extends object>(overrides?: Overrides) => ({
 	campId: "camp-1",
 	tenantId: "tenant-1",
 	svidBindingRef: "spiffe://hobo/station",
@@ -361,7 +361,7 @@ describe("the journal's head and append", () => {
 
 describe("accepting a command", () => {
 	/** Accept one command against a fresh journal. */
-	function accepted(overrides: Record<string, unknown> = {}) {
+	function accepted<Overrides extends object>(overrides?: Overrides) {
 		const journal = createActorLocalJournal();
 		const result = journal.acceptCommand({
 			streamId: "actor-1",
