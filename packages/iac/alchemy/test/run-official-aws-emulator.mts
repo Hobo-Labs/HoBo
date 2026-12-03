@@ -137,6 +137,7 @@ try {
 			vitest,
 			"run",
 			"test/aws-mapping.test.ts",
+			"test/aws-document-executor.test.ts",
 			"test/aws-queue-plan.test.ts",
 			"test/aws-queue-binding.test.ts",
 			"test/aws-scoped-queue.test.ts",

@@ -21,6 +21,14 @@ import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import {
+	createAtomicDocumentEngine,
+	deleteMutation,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
+	upsertMutation,
+} from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
@@ -44,6 +52,7 @@ import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
+import { createAwsDynamoDocumentExecutor } from "../src/aws-document-executor.js";
 import {
 	awsDynamoDocumentTableMappers,
 	withAwsDynamoDocumentTable,
@@ -630,6 +639,87 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(second.tableArn).toBe(first.tableArn);
 			expect(first.partitionKey).toBe("pk");
 			expect(first.billingMode).toBe("PAY_PER_REQUEST");
+			const executor = createAwsDynamoDocumentExecutor({
+				grant: {
+					tableName: first.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set", "delete"],
+				},
+				verify: () => true,
+				layer,
+			});
+			const engine = createAtomicDocumentEngine(executor);
+			const dataset = `orders_${randomUUID().replaceAll("-", "")}`;
+			const schema = parseDatasetSchema({
+				name: dataset,
+				version: 1,
+				fields: [
+					{ name: "id", type: "string", nullable: false },
+					{ name: "qty", type: "int64", nullable: false },
+				],
+				keyFields: ["id"],
+				open: false,
+			});
+			expect(await engine.datasets.ensureDataset(schema)).toEqual({
+				dataset,
+				created: true,
+			});
+			expect(await engine.datasets.ensureDataset(schema)).toEqual({
+				dataset,
+				created: false,
+			});
+			const firstRecord = parseCanonicalRecord(schema, { id: "one", qty: "1" });
+			const secondRecord = parseCanonicalRecord(schema, {
+				id: "two",
+				qty: "2",
+			});
+			const firstKey = encodeRecordKey(schema, firstRecord);
+			const secondKey = encodeRecordKey(schema, secondRecord);
+			expect(
+				await engine.records.write({
+					dataset,
+					mutations: [
+						upsertMutation("tenant-a", firstKey, firstRecord),
+						upsertMutation("tenant-a", secondKey, secondRecord),
+					],
+				}),
+			).toEqual({ applied: 2 });
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: firstKey,
+				}),
+			).toEqual(firstRecord);
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-b",
+					key: firstKey,
+				}),
+			).toBeUndefined();
+			await engine.records.write({
+				dataset,
+				mutations: [deleteMutation("tenant-a", firstKey)],
+			});
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: firstKey,
+				}),
+			).toBeUndefined();
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: secondKey,
+				}),
+			).toEqual(secondRecord);
 		},
 		30_000,
 	);

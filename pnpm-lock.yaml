@@ -2348,6 +2348,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../data/core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../runtime/core

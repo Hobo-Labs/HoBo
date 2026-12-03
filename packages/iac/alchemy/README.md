@@ -114,6 +114,20 @@ maps infrastructure only: data read, write, query, administration and applicatio
 bindings are not yet implemented, and declarations requesting them are rejected.
 The support report identifies all four operations as unsupported.
 
+For an independently bound document engine, `createAwsDynamoDocumentExecutor`
+from `@hobo/iac-alchemy/aws/document-executor` adapts a host-attested DynamoDB
+table to `createAtomicDocumentEngine` from `@hobo/data-core`. Supply the table's
+physical name, owner, region and grant epochs, allow `get`, `set` and `delete`,
+and provide a per-key verifier and AWS Effect layer. Schema creation and record
+batches use DynamoDB transactions with an idempotency token; reads are strongly
+consistent. An uncertain mutation must be reconciled before retrying. The host
+must own the table keyspace and fence outstanding and outside writers; an AWS
+transport timeout retains its capacity slot until the request settles. The
+engine's record operations are available through this explicit runtime binding;
+the Alchemy data mapper does not yet attach them to application dependencies.
+The bounded `AwsDocumentRetry` model assumes DynamoDB honors a token for retries
+within its documented window; it does not prove AWS behavior or the adapter.
+
 AWS DynamoDB supports an explicitly selected, bounded Node.js KV subset. Keep
 its provider choice outside the Bindle: pass the neutral Bindle through
 `withAwsDynamoKv(bindle, { cache: true })` and use

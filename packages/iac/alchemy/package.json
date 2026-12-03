@@ -162,6 +162,10 @@
 			"types": "./dist/aws-document-mapper.d.ts",
 			"default": "./dist/aws-document-mapper.js"
 		},
+		"./aws/document-executor": {
+			"types": "./dist/aws-document-executor.d.ts",
+			"default": "./dist/aws-document-executor.js"
+		},
 		"./aws/s3": {
 			"types": "./dist/aws-s3.d.ts",
 			"default": "./dist/aws-s3.js"
@@ -251,6 +255,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/ci": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/data-core": "workspace:*",
 		"@hobo/runtime": "workspace:*",
 		"@hobo/storage-sqlite": "workspace:*"
 	},
@@ -382,7 +387,7 @@
 		"build": "tsc -p tsconfig.build.json && tsc -p tsconfig.domain-build.json",
 		"typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.domain-build.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.domain-tests.json && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
+		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.domain-tests.json && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.aws-document-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run",
 		"test:aws-emulator": "node --experimental-strip-types test/run-official-aws-emulator.mts",
 		"test:contract:consumer": "vitest run contracts/consumer"
