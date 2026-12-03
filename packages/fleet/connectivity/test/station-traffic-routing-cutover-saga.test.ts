@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
 	parseTenantId,
 	type RoutingPlanId,
 } from "@hobo/core";
-import { test } from "vitest";
-
-import { isJsonObject } from "../src/json.js";
 import {
 	CUTOVER_EVENTS,
 	type CutoverPrecondition,
 	executeRoutingCutover,
 	type RoutingCutoverOptions,
-} from "../src/traffic-routing/cutover.js";
-import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../src/traffic-routing/synthesize.js";
+} from "@hobo/stations";
+import { test } from "vitest";
+
+import { isJsonObject } from "../src/json.js";
+import { createSimpleTrafficRouting } from "../src/traffic-routing/simple.js";
 
 const tenantId = parseTenantId("tenant-a");
 

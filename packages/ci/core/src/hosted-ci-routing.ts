@@ -3,9 +3,9 @@ import {
 	type AccountState,
 	type BudgetSignal,
 	BudgetSignalSchema,
-	ciBudgetSignalUpdate,
-} from "@hobo/ci";
+} from "./_generated/ci_pb.js";
 import type { CiBudgetRoutingOutcome } from "./ci-routing.js";
+import { ciBudgetSignalUpdate } from "./policy.js";
 
 /** Account-scoped v2 relay port. The credential needs observations:write. */
 export interface HostedCiBudgetRoutingClient {

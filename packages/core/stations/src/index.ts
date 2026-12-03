@@ -32,12 +32,6 @@ export {
 	type StationYardCatalogInput,
 } from "./capability-coverage.js";
 export {
-	type CiBudgetRoutingBridge,
-	type CiBudgetRoutingClient,
-	type CiBudgetRoutingOutcome,
-	createCiBudgetRoutingBridge,
-} from "./ci-routing.js";
-export {
 	createStationBindleRuntimeContext,
 	type StationConnectionResolver,
 } from "./connector-context.js";
@@ -50,36 +44,11 @@ export {
 	stationEvent,
 } from "./events.js";
 export {
-	createHostedCiBudgetRoutingBridge,
-	type HostedCiBudgetRoutingClient,
-} from "./hosted-ci-routing.js";
-export {
 	type CreateStationOfferingRegistryOptions,
 	createStationOfferingRegistry,
 	type StationOfferingRegistration,
 	type StationOfferingRegistry,
 } from "./offering-registry.js";
-export {
-	type AuditSink,
-	type CreatePrivilegedAccessGatewayOptions,
-	createBoundaryPamGateway,
-	createJumpServerPamGateway,
-	createNativePamGateway,
-	createPamAuditSink,
-	createPrivilegedAccessGateway,
-	createTeleportPamGateway,
-	PAM_GATEWAY_SCHEMA,
-	PAM_RAIL_CAPABILITY,
-	type PamAuditEvent,
-	type PamKind,
-	type PrivilegedAccessGateway,
-	type PrivilegedAccessGatewayHandle,
-	railEnablesPam,
-	type SessionHandle,
-	type SessionRequest,
-	type SessionTarget,
-	type StationContext,
-} from "./privileged-access-gateway.js";
 export {
 	createBootstrapRail,
 	createRail,
@@ -131,6 +100,15 @@ export {
 	routingMutationResilience,
 	routingObservationResilience,
 } from "./traffic-routing/cutover.js";
+export type {
+	RoutingDispatch,
+	RoutingDispatchCandidate,
+	RoutingDispatchDecision,
+	RoutingDispatchHysteresis,
+	RoutingDispatchRequest,
+	RoutingFact,
+	RoutingLedgerView,
+} from "./traffic-routing/dispatch.js";
 export {
 	applyRoutingObservations,
 	type RoutingBackendObservation,

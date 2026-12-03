@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { create, toBinary, toJsonString } from "@bufbuild/protobuf";
 import {
 	AccountSchema,
+	createHostedCiBudgetRoutingBridge,
 	effectiveCiAccount,
 	LeaseSchema,
 	OfferSchema,
@@ -24,7 +25,6 @@ import {
 } from "@hobo/fleet";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createHostedCiBudgetRoutingBridge } from "../../../../core/stations/src/hosted-ci-routing.js";
 import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";
 import { ControlError } from "../src/account-operations.js";
 import { CiRelayClientError, createCiRelayClient } from "../src/client.js";

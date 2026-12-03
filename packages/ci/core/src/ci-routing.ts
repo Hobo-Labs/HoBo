@@ -6,11 +6,13 @@ import {
 	BudgetRoutingPolicySchema,
 	type BudgetSignal,
 	BudgetSignalSchema,
+} from "./_generated/ci_pb.js";
+import {
 	ciBudgetPolicy,
 	ciBudgetPolicyJson,
 	ciBudgetSignalKey,
 	ciBudgetSignalUpdate,
-} from "@hobo/ci";
+} from "./policy.js";
 
 export interface CiBudgetRoutingClient {
 	getPolicy(): Promise<AccountState>;

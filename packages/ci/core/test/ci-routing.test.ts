@@ -2,23 +2,23 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
-import {
-	type Account,
-	AccountSchema,
-	AccountStateSchema,
-	ConfigurationSchema,
-	route,
-} from "@hobo/ci";
-import { LeaseStore } from "@hobo/ci/store";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type BudgetSignal,
 	foldBudgetSignals,
 } from "../../../economics/broker/src/budget-signals.js";
 import {
+	type Account,
+	AccountSchema,
+	AccountStateSchema,
+	ConfigurationSchema,
+} from "../src/_generated/ci_pb.js";
+import {
 	type CiBudgetRoutingClient,
 	createCiBudgetRoutingBridge,
 } from "../src/ci-routing.js";
+import { route } from "../src/routing.js";
+import { LeaseStore } from "../src/store.js";
 
 const NOW = "2026-10-27T12:00:00Z";
 const POLICY = {
