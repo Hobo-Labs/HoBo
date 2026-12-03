@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.bindles.v1;
+package hobo.bindles;
 
 message Link {
   string import = 1;

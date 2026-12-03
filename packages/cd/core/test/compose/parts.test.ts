@@ -8,8 +8,8 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import {
 	HOBO_CI_COMPONENTS,
-	hoboCiDogfoodSources,
 	hoboCiSource,
+	hoboSelfDeliverySources,
 } from "../../src/compose/ci-bridge.js";
 import { COMPOSE_FAILURES, ComposeError } from "../../src/compose/errors.js";
 import {
@@ -171,7 +171,7 @@ describe("CI bridge and HoBo CI dogfooding seam", () => {
 	});
 
 	it("delivers HoBo's own CI relay and runner fleet as ordinary Freight sources", () => {
-		const sources = hoboCiDogfoodSources({
+		const sources = hoboSelfDeliverySources({
 			ciPipeline: "hobo/hobo",
 			branch: "main",
 		});

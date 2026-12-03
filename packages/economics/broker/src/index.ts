@@ -38,7 +38,6 @@ export {
 export {
 	DELIVERY_SUBMITTED_SCHEMA,
 	deliverySubmittedBody,
-	upcastDeliverySubmitted,
 } from "./delivery.js";
 export {
 	approveEnvironmentFact,
@@ -130,7 +129,6 @@ export {
 	deliveryRouteLabel,
 	type EffectivePlacementPolicy,
 	effectivePlacementPolicy,
-	normalizeDeliveryPolicy,
 	parseBillingPolicy,
 	parseBrokerPolicySet,
 	parseBrokerRequest,
@@ -175,11 +173,6 @@ export {
 	type DeliveryPolicy,
 	type DeliveryPublisher,
 	type DeliveryRouteLabel,
-	LEGACY_ARGO_PUBLISHER,
-	LEGACY_DELIVERY_ENGINES,
-	type LegacyDeliveryEngine,
-	type LegacyDeliveryPolicy,
-	type NeutralDeliveryPolicy,
 	PLACEMENT_OBJECTIVES,
 	type PlacementDecision,
 	type PlacementObjective,

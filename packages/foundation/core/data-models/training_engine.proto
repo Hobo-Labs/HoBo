@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Training-engine port records (ADR-0025 / ADR-0125). The fully-qualified
 // message name is the schema identity; implementation code imports the

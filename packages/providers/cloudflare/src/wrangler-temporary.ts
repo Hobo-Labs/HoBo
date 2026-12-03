@@ -2,13 +2,13 @@ import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TEMPORARY_STATION_TTL_MS } from "@hobo/core";
 
 import {
 	ENVIRONMENT_STATION_WORKER_MODULE,
 	ENVIRONMENT_STATION_WORKER_NAME_PREFIX,
 } from "./station-worker-source.js";
 import type { TemporaryEnvironmentStationResult } from "./temporary-station.js";
-import { TEMPORARY_STATION_TTL_MS } from "./temporary-station.js";
 
 export type WranglerTemporaryDeployInput = {
 	readonly stationId: string;

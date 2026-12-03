@@ -26,7 +26,7 @@ describe("deterministic pricing time order", () => {
 		later.end = "2027-01-01T00:00:00.5Z";
 		rehashScenario(scenario);
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			consumption: [{ sourceId: "Z-early" }],
 			incremental: { effective: { decimal: "0", currency: "USD" } },
 		});
@@ -60,7 +60,7 @@ describe("deterministic pricing time order", () => {
 		});
 		rehashScenario(scenario);
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "40", currency: "USD" } },
 		});
 	});
@@ -111,7 +111,7 @@ describe("deterministic pricing time order", () => {
 		first.observedAt = "2026-01-01T00:00:00Z";
 		second.observedAt = "2026-01-01T00:00:00.1Z";
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "2", currency: "USD" } },
 		});
 	});
@@ -158,7 +158,7 @@ describe("deterministic pricing time order", () => {
 		measurements[0].observedAt = "2026-01-01T00:00:00Z";
 		measurements[1].observedAt = "2026-01-01T00:00:00.000Z";
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "2", currency: "USD" } },
 		});
 	});

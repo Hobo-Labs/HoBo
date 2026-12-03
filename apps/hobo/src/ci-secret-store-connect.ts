@@ -16,8 +16,6 @@ import {
 	type ParsedSecretStoreBinding,
 	parseSecretStoreBinding,
 	RELAY_SECRET_PATH,
-	type RepairSecretStoreBinding,
-	readSecretStoreBindingForRepair,
 	SecretStoreBindingSchema,
 	SecretStoreError,
 	updateDeployIdentityTrust,
@@ -189,18 +187,13 @@ export async function runCiSecretStoreConnect(
 			return refusedConnect(error.code, error.message);
 		throw error;
 	}
-	let existing: ParsedSecretStoreBinding | RepairSecretStoreBinding | undefined;
+	let existing: ParsedSecretStoreBinding | undefined;
 	if (existingText !== undefined)
 		try {
 			existing = parseOwnerStoreBinding(existingText);
 		} catch (error) {
 			if (!(error instanceof SecretStoreBindingRefusal)) throw error;
-			try {
-				existing = readSecretStoreBindingForRepair(existingText);
-			} catch {
-				existing = undefined;
-			}
-			if (existing === undefined && input.values.yes !== true)
+			if (input.values.yes !== true)
 				return refusedConnect(
 					error.code,
 					`${error.message} Pass --yes to replace it.`,

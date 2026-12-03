@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 // Wire records for the provider-connection page's loopback boundary
-package hobo.connectui.v1;
+package hobo.connectui;
 
 import "google/protobuf/struct.proto";
 

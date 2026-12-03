@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.stations.v1;
+package hobo.stations;
 
 // Persisted under one fenced service actor before external effects.
 message RoutingControlStateRecord {

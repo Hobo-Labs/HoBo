@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Data-store catalog entries: a provider profile with its evidence attached.
 // Every claim about a third-party store carries the vendor documentation URL
