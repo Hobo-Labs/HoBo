@@ -116,7 +116,7 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 | [`scripts/`](./scripts/) | Repo gates and tooling (architecture guard, standards/docs checks, staging cutover demo, codegen). |
 | [`docs/`](./docs/index.md) | OKF bundle root for HoBo docs; `index.md` files provide directory listings and concept docs carry OKF frontmatter. |
 | [`docs/reference/`](./docs/reference/glossary.md) | Reference material: glossary, SDK contracts, package namespaces, live provider matrix, resolver-component authoring. |
-| [`AGENTS.md`](./AGENTS.md), [`docs/agent-tooling.md`](./docs/agent-tooling.md) | Repo-level agent instructions and local agent-tooling reference. |
+| [`AGENTS.md`](./AGENTS.md), [`docs/development/agent-tooling.md`](./docs/development/agent-tooling.md) | Repo-level agent instructions and local agent-tooling reference. |
 | [`site/`](./site/README.md) | The GitHub Pages website (landing + developer docs + agent docs): a self-contained Astro project, built locally and pushed to the `gh-pages` branch (no Actions dependency; see the site README). |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`SECURITY.md`](./SECURITY.md), [`SUPPORT.md`](./SUPPORT.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | GitHub community-health docs for contributions, vulnerability reporting, support, and conduct. |
 
@@ -210,7 +210,7 @@ mounted filesystems. The pre-commit hook leaves Git's hook environment (`GIT_IND
 worktree) in place, because its gates must read the index being committed; tests
 that build repositories of their own clear those variables themselves.
 
-The repo pre-commit hook is installed for you: the root `prepare` script points `core.hooksPath` at `.githooks` on install, and the session-start hooks of Claude Code, Codex, Cursor, Gemini and Copilot do it when it is unset (see [`docs/agent-tooling.md`](./docs/agent-tooling.md)). Set it by hand after an install that ran no lifecycle scripts:
+The repo pre-commit hook is installed for you: the root `prepare` script points `core.hooksPath` at `.githooks` on install, and the session-start hooks of Claude Code, Codex, Cursor, Gemini and Copilot do it when it is unset (see [`docs/development/agent-tooling.md`](./docs/development/agent-tooling.md)). Set it by hand after an install that ran no lifecycle scripts:
 
 ```sh
 npm run prepare-hooks
@@ -247,7 +247,7 @@ Core checks are intentionally ordinary Node scripts so they run locally, in CI, 
 
 ## AI agent workflow
 
-This repo is configured for agent/harness-agnostic helper tooling first, with supported shims for Claude Code, Cursor, Codex, and GitHub Copilot CLI where those clients need their own files. Start with [`AGENTS.md`](./AGENTS.md) before editing. Full setup details, devcontainer bootstrap behavior, progressive per-agent setup, cross-agent sync rules, install commands, and data-egress risks are in [`docs/agent-tooling.md`](./docs/agent-tooling.md).
+This repo is configured for agent/harness-agnostic helper tooling first, with supported shims for Claude Code, Cursor, Codex, and GitHub Copilot CLI where those clients need their own files. Start with [`AGENTS.md`](./AGENTS.md) before editing. Full setup details, devcontainer bootstrap behavior, progressive per-agent setup, cross-agent sync rules, install commands, and data-egress risks are in [`docs/development/agent-tooling.md`](./docs/development/agent-tooling.md).
 
 Important rules for agents and humans:
 

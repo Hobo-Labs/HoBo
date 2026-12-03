@@ -9,7 +9,7 @@ Zero-key default (recommended): decline the gbrain MCP server in your agent UI, 
   bash scripts/setup-agent-tools.sh --common-only --no-gbrain
 
 To enable later: install Bun, re-run setup without --no-gbrain, then `gbrain init`.
-Keys + data egress: AUTH.md  |  docs/agent-tooling.md
+Keys + data egress: AUTH.md  |  docs/development/agent-tooling.md
 EOF
   exit 1
 fi

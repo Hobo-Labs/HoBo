@@ -9,7 +9,7 @@ serena MCP: binary not on PATH.
 Install the common zero-key layer:
   bash scripts/setup-agent-tools.sh --common-only --no-gbrain
 
-Ensure $HOME/.local/bin is on PATH. Narrative: docs/agent-tooling.md · table: AGENTS.md
+Ensure $HOME/.local/bin is on PATH. Narrative: docs/development/agent-tooling.md · table: AGENTS.md
 EOF
   exit 1
 fi

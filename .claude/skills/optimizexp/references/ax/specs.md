@@ -19,7 +19,7 @@ names** (WorkOS auth.md, UI tokens, llms.txt) — do not invent house brands for
 | `AUTH.md` / `auth.md` | **WorkOS open protocol** for agent registration (flows, scopes, credentials) — not a HoBo invention | file present; product origins should publish per https://workos.com/auth-md |
 | `AGENTS.md` | Standing agent instruction brief (ecosystem convention) | file exists; linked from CLAUDE.md |
 | `CLAUDE.md` | Claude-oriented include / summary | points at AGENTS / skills |
-| `docs/agent-tooling.md` | Full coding-agent tooling narrative (repo) | linked from AGENTS |
+| `docs/development/agent-tooling.md` | Full coding-agent tooling narrative (repo) | linked from AGENTS |
 | `site/src/styles/global.css` | Implemented visual tokens | `pnpm run design:lint` |
 | `site/public/llms.txt` (+ full dump) | Public agent briefing for the product site | file exists; no internal secrets |
 | Nested `AGENTS.md` | Folder law (`packages/**/AGENTS.md`, etc.) | only when path is in scope |
