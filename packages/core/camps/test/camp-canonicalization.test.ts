@@ -20,8 +20,6 @@ import {
 	CAMP_MIGRATION_CODE,
 	camp,
 	campToShape,
-	parseLegacyCampMappings,
-	providerSelection,
 	withResolvers,
 } from "../src/camp.js";
 import { TOPOLOGY_CONTRACT_VERSION } from "../src/types.js";
@@ -300,29 +298,8 @@ describe("camp() — runtime requirements", () => {
 		).toEqual(["node", "wasm"]);
 	});
 
-	it("accepts a runtime descriptor as a string or an object with an id", () => {
-		expect(
-			camp("prod", { runtime: "wasm" } as never).runtimeRequirements,
-		).toEqual(["wasm"]);
-		expect(
-			camp("prod", { runtime: { id: "node22" } } as never).runtimeRequirements,
-		).toEqual(["node22"]);
-	});
-
-	it("falls back to the literal 'runtime' for a descriptor it cannot read", () => {
-		expect(
-			camp("prod", { runtime: { name: "node" } } as never).runtimeRequirements,
-		).toEqual(["runtime"]);
-		expect(camp("prod", { runtime: 7 } as never).runtimeRequirements).toEqual([
-			"runtime",
-		]);
-	});
-
-	it("ignores a falsy runtime and yields an empty list", () => {
+	it("yields an empty list without runtime requirements", () => {
 		expect(camp("prod").runtimeRequirements).toEqual([]);
-		expect(camp("prod", { runtime: "" } as never).runtimeRequirements).toEqual(
-			[],
-		);
 	});
 });
 
@@ -675,127 +652,5 @@ describe("campToShape", () => {
 		});
 		expect(campToShape(attached).id).toBe("prod");
 		expect(campToShape(attached).logicalId).toBe("eu/eu/prod");
-	});
-});
-
-describe("parseLegacyCampMappings", () => {
-	const sel = (selector?: string, options: Record<string, unknown> = {}) =>
-		providerSelection("aws", selector ?? "default", options);
-
-	it("converts bindings, tiers and a default into rules", () => {
-		const result = parseLegacyCampMappings(
-			{
-				bindings: { db: sel("rds") },
-				tiers: { kv: sel("elasticache") },
-				defaultProvider: sel("fallback"),
-			},
-			"aws",
-		);
-		const selectors = result.resourceMappings.map((rule) => rule.selector);
-		expect(selectors).toEqual([
-			{ resourceName: "db" },
-			{ resourceKind: "kv" },
-			{},
-		]);
-		expect(result.resourceMappings.map((rule) => rule.resolverId)).toEqual([
-			"rds",
-			"elasticache",
-			"fallback",
-		]);
-	});
-
-	it("strips the provider id, keeping only the selector as a resolver", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds") } },
-			"aws",
-		);
-		expect(JSON.stringify(result.resourceMappings)).not.toContain("aws");
-		expect(result.deprecation).toMatch(/stripped from canonical camp/u);
-	});
-
-	it("refuses a mapping whose provider disagrees with the Yard", () => {
-		for (const input of [
-			{ defaultProvider: providerSelection("gcp") },
-			{ tiers: { kv: providerSelection("gcp") } },
-			{ bindings: { db: providerSelection("gcp") } },
-		]) {
-			expectMigrationRefusal(
-				() => parseLegacyCampMappings(input, "aws"),
-				/!= yard provider aws/u,
-			);
-		}
-	});
-
-	it("returns nothing for an empty input", () => {
-		expect(parseLegacyCampMappings({}, "aws").resourceMappings).toEqual([]);
-	});
-
-	it("omits a default rule when the default selection has no selector", () => {
-		const result = parseLegacyCampMappings(
-			{ defaultProvider: { providerId: "aws", selector: "" } as never },
-			"aws",
-		);
-		expect(result.resourceMappings).toEqual([]);
-	});
-
-	it("carries selection options through as JSON properties", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds", { size: "small", nested: { a: 1 } }) } },
-			"aws",
-		);
-		expect(result.resourceMappings[0]?.properties).toEqual({
-			nested: { a: 1 },
-			size: "small",
-		});
-	});
-
-	it("freezes the emitted rule list", () => {
-		expect(
-			Object.isFrozen(
-				parseLegacyCampMappings({ bindings: { db: sel() } }, "aws")
-					.resourceMappings,
-			),
-		).toBe(true);
-	});
-});
-
-describe("providerSelection", () => {
-	it("builds a deeply frozen, key-sorted selection", () => {
-		const selection = providerSelection("aws", "rds", {
-			z: 1,
-			a: { d: 1, c: 2 },
-		});
-		expect(selection.kind).toBe("provider-selection");
-		expect(Object.keys(selection.options)).toEqual(["a", "z"]);
-		expect(Object.keys(selection.options.a as Record<string, unknown>)).toEqual(
-			["c", "d"],
-		);
-		expect(Object.isFrozen(selection)).toBe(true);
-		expect(Object.isFrozen(selection.options)).toBe(true);
-		expect(Object.isFrozen(selection.options.a)).toBe(true);
-	});
-
-	it("defaults the selector and options", () => {
-		const selection = providerSelection("aws");
-		expect(selection.selector).toBe("default");
-		expect(selection.options).toEqual({});
-	});
-
-	it("refuses an empty providerId or selector, and a non-object options", () => {
-		expect(() => providerSelection("")).toThrowError(
-			/providerId must be a non-empty string/u,
-		);
-		expect(() => providerSelection("aws", "")).toThrowError(
-			/selector must be a non-empty string/u,
-		);
-		expect(() => providerSelection("aws", "rds", [] as never)).toThrowError(
-			/options must be an object/u,
-		);
-	});
-
-	it("preserves array option values in order", () => {
-		expect(
-			providerSelection("aws", "rds", { zones: ["c", "a", "b"] }).options.zones,
-		).toEqual(["c", "a", "b"]);
 	});
 });

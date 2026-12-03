@@ -174,7 +174,7 @@ export function decodeSignedEnvelope(bytes: Uint8Array): SignedEnvelope {
 	const fields = fieldsOf(bytes);
 	return {
 		// public-contract: the protobuf type name of hobo.fleet.v1.SignedEnvelope.
-		$typeName: "hobo.fleet.v1.SignedEnvelope",
+		$typeName: "hobo.fleet.SignedEnvelope",
 		context: stringField(fields, 1),
 		keyId: stringField(fields, 2),
 		algorithm: numberField(fields, 3),
@@ -187,7 +187,7 @@ function decodeSessionParty(bytes: Uint8Array): SessionParty {
 	const fields = fieldsOf(bytes);
 	return {
 		// public-contract: the protobuf type name of hobo.fleet.v1.SessionParty.
-		$typeName: "hobo.fleet.v1.SessionParty",
+		$typeName: "hobo.fleet.SessionParty",
 		memberId: stringField(fields, 1),
 		principal: stringField(fields, 2),
 		transportIdentity: stringField(fields, 3),
@@ -205,7 +205,7 @@ export function decodeSessionGrant(bytes: Uint8Array): SessionGrant {
 		}
 	return {
 		// public-contract: the protobuf type name of hobo.fleet.v1.SessionGrant.
-		$typeName: "hobo.fleet.v1.SessionGrant",
+		$typeName: "hobo.fleet.SessionGrant",
 		sessionId: stringField(fields, 1),
 		tenant: stringField(fields, 2),
 		initiator: messageField(fields, 3, decodeSessionParty),

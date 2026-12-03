@@ -1609,7 +1609,7 @@ describe("the script as a whole", () => {
 		}
 	});
 
-	it("refuses a Boat dispatch whose prepaid credit is unverified or spent", async () => {
+	it("routes a Boat dispatch on its prepaid wallet and refuses one whose credit is spent or unreadable", async () => {
 		const dispatch = (observePrepaid?: PrepaidObserver) =>
 			main(
 				["--route", "boat"],
@@ -1622,7 +1622,9 @@ describe("the script as a whole", () => {
 					observePrepaid,
 				},
 			);
-		await assert.rejects(dispatch(), /prepaid Boat credit \(unverified\)/u);
+		const { decision } = await printedBy(() => dispatch());
+		assert.deepEqual([decision.tier, decision.runner], ["boat", "boat"]);
+		assert.match(decision.reason, /plan time and a prepaid wallet/u);
 		await assert.rejects(
 			dispatch(async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW })),
 			/prepaid Boat credit \(exhausted\)/u,
@@ -2740,7 +2742,7 @@ describe("the script reading the slip", () => {
 			const { decision, lines } = await mergeGroupLadder(
 				observed([
 					...saturatedHostedQueue(),
-					pickup("boat"),
+					pickup("depot-ubuntu-24.04"),
 					...refusingOnDemand(),
 				]),
 				observePrepaid,
@@ -3258,7 +3260,7 @@ describe("the script reading the slip", () => {
 			observed([
 				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
 				pickup("blacksmith-2vcpu-ubuntu-2404"),
-				pickup("boat"),
+				pickup("depot-ubuntu-24.04"),
 			]),
 			async (apiUrl) => {
 				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
@@ -3275,7 +3277,7 @@ describe("the script reading the slip", () => {
 						.map((record) => [record.provider, record.why]),
 					[
 						["blacksmith", "unverified"],
-						["boat", "unverified"],
+						["depot", "unverified"],
 					],
 				);
 			},
@@ -5161,7 +5163,7 @@ describe("prepaid-only external capacity", () => {
 				["blacksmith", "blacksmith-2vcpu-ubuntu-2404", "metered"],
 				["depot", "depot-ubuntu-24.04", "metered"],
 				["jog", "jog", "prepaid-wallet"],
-				["boat", "boat", "metered"],
+				["boat", "boat", "prepaid-wallet"],
 			],
 		);
 		parsed.integrations[0].enabled = false;

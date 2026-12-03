@@ -527,7 +527,7 @@ describe("job.retried record", () => {
 
 	it("is the generated protobuf record", () => {
 		const row = testJobRetried();
-		expect(row.$typeName).toBe("hobo.ci.v1.JobRetried");
+		expect(row.$typeName).toBe("hobo.ci.JobRetried");
 		expect(JSON.parse(jobRetriedJson(row))).toMatchObject({
 			type: "job.retried",
 			rerun: "pending",

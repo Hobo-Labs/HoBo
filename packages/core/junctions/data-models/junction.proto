@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.junctions.v1;
+package hobo.junctions;
 
 enum ConnectivityTier {
   CONNECTIVITY_TIER_UNSPECIFIED = 0;

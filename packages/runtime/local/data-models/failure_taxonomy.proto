@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_local.failure.v1;
+package hobo.runtime_local.failure;
 
 // Membrane failure taxonomy (S1-23). The kinds mirror the WIT
 // hobo:runtime `runtime-error` variant exactly; no kind is invented outside it.

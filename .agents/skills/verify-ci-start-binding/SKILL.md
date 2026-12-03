@@ -13,11 +13,11 @@ description: Check transactional CI fleet start-binding, GitHub assignment evide
 
 ## Covered code
 
-- `packages/ci/core/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `parse.ts`, and `state-machine.ts`.
-- `packages/ci/core/test/fleet-v2-store-conformance.test.ts`.
+- `packages/ci/core/src/fleet/{sqlite,postgres}-strict-store.ts`, `parse.ts`, and `state-machine.ts`.
+- `packages/ci/core/test/fleet-store-conformance.test.ts`.
 - `packages/providers/ci/gh-actions/templates/fleet-pre-job-hook.sh` and `packages/providers/ci/gh-actions/test/fleet-start-hook-receipt.test.ts`: context and receipt validation at the hook boundary.
-- `packages/providers/ci/gh-actions/src/fleet-v2/github-assignment.ts`, `src/github.ts`, `src/fleet-v2/start-fence.ts`, and `test/strict-github-assignment.test.ts`: scoped assignment evidence and its comparison with a hook claim.
-- `packages/providers/ci/gh-actions/src/fleet-v2/start-handler.ts`, `src/http-handler.ts`, `src/service.ts`, and their handler, integration, route, and readiness tests.
+- `packages/providers/ci/gh-actions/src/fleet/github-assignment.ts`, `src/github.ts`, `src/fleet/start-fence.ts`, and `test/strict-github-assignment.test.ts`: scoped assignment evidence and its comparison with a hook claim.
+- `packages/providers/ci/gh-actions/src/fleet/start-handler.ts`, `src/http-handler.ts`, `src/service.ts`, and their handler, integration, route, and readiness tests.
 - The lookup, handler, and hook are not wired into the production controller. Live GitHub behavior and end-to-end production execution are not proved here.
 
 ## Run

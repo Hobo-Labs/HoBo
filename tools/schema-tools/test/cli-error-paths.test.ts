@@ -136,8 +136,8 @@ describe("pipeline errors", () => {
 				await writeFile(
 					proto,
 					before.replace(
-						"package hobo.widgets.v1;",
-						'package hobo.widgets.v1;\n\nimport "does_not_exist.proto";',
+						"package hobo.widgets;",
+						'package hobo.widgets;\n\nimport "does_not_exist.proto";',
 					),
 				);
 				const result = await runCli(["--check", "--json"], root);

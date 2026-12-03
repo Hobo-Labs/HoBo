@@ -26,11 +26,11 @@ export type PricingRejectionCode =
 	| "USAGE_LIMIT_EXCEEDED";
 
 export function isQuoteVector(result: QuoteResult): result is QuoteVector {
-	return result.$typeName === "hobo.pricing.v1.QuoteVector";
+	return result.$typeName === "hobo.pricing.QuoteVector";
 }
 
 export function isPricingRejected(
 	result: QuoteResult,
 ): result is PricingRejected {
-	return result.$typeName === "hobo.pricing.v1.PricingRejected";
+	return result.$typeName === "hobo.pricing.PricingRejected";
 }

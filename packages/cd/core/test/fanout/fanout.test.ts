@@ -102,7 +102,7 @@ describe("fan-out: 400 Camps PROGRESSIVE_PER_GROUP with 3 unreachable (§10 WP23
 					reason: "",
 					addedBy: "",
 					addedAt: "",
-					$typeName: "hobo.cd.v1.TaintRecord",
+					$typeName: "hobo.cd.TaintRecord",
 				},
 			]),
 		);

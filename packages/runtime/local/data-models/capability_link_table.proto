@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtimes.v1;
+package hobo.runtimes;
 
 message CapabilityLinkTableRecord {
   string package_name = 1;

@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hobo.backend_routing.v1;
+package hobo.backend_routing;
 
 // The units an allowance, and therefore a measurement, is stated in.
 enum FleetUsageUnit {

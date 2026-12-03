@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.trails.v1;
+package hobo.trails;
 
 // Live migration executor shapes (ADR-0032 §3-5, ADR-0080 §2): the
 // migration.* event family, upgrade preflight records (HOBO-430 M0 /

@@ -38,12 +38,8 @@ import "list"
 	repository?: string & !=""
 }
 
-// Neutral delivery policy (ADR-0182 D14). `engine`, `gitops_repo` and
-// `destination_namespace` are deprecated wire fields: accepted, mapped on
-// parse, never read for routing.
 #DeliveryPolicy: {
 	reconciler_mode?: "conductor" | "agent" | "publisher"
-	engine?:          "argo" | "in-proc"
 	sync_mode:        "auto" | "manual" | *"manual"
 	prune:            bool | *false
 	// Dependent constraint: a publisher is named exactly in publisher mode.
@@ -54,8 +50,6 @@ import "list"
 		publisher?: _|_
 	}
 	publisher?:             #DeliveryPublisher
-	gitops_repo?:           string
-	destination_namespace?: string
 }
 
 #ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "agent37" | "custom"
