@@ -1,4 +1,6 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { JobSubmitRequestRecordSchema } from "../src/_generated/job_submission_pb.js";
 import {
 	JOB_MAX_PAYLOAD_BYTES,
 	JOB_SUBMISSION_CONTRACT,
@@ -8,6 +10,11 @@ import {
 const attemptId = "job_attempt_123456";
 
 describe("job submission requests", () => {
+	it("uses the current core protobuf namespace", () => {
+		expect(create(JobSubmitRequestRecordSchema).$typeName).toBe(
+			"hobo.core.JobSubmitRequestRecord",
+		);
+	});
 	it("captures the payload before the caller can mutate it", () => {
 		const payload = new Uint8Array([0, 127, 255]);
 		const request = parseJobSubmitRequest({ attemptId, payload });
