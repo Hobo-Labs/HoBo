@@ -9,6 +9,9 @@ import {
 
 import {
 	deepFreeze,
+	isBoolean,
+	isNumber,
+	isString,
 	requireNonEmptyString,
 	requireRecord,
 	SdkDeclarationError,
@@ -64,7 +67,7 @@ function matchesClause(
 			: key === "phase"
 				? request.phase
 				: request.context?.[key];
-	if (typeof expected === "string" && expected.startsWith("!")) {
+	if (isString(expected) && expected.startsWith("!")) {
 		return actual !== expected.slice(1);
 	}
 	return actual === expected;
@@ -83,21 +86,19 @@ export function rule(id: string, spec: SdkRuleSpec): SdkPolicyRule {
 		);
 	}
 	const when = requireRecord("rule", "when", record.when);
+	const clauses = new Map<string, WhenClauseValue>();
 	for (const [key, value] of Object.entries(when)) {
-		if (
-			typeof value !== "string" &&
-			typeof value !== "number" &&
-			typeof value !== "boolean"
-		) {
+		if (!isString(value) && !isNumber(value) && !isBoolean(value)) {
 			throw new SdkDeclarationError(
 				"rule",
 				`when.${key}`,
 				"must be a string, number, or boolean",
 			);
 		}
+		clauses.set(key, value);
 	}
 
-	const whenClause = deepFreeze({ ...when } as Record<string, WhenClauseValue>);
+	const whenClause = deepFreeze(Object.fromEntries(clauses));
 	const obligations = [
 		...(spec.obligation !== undefined
 			? [
@@ -129,7 +130,7 @@ export function rule(id: string, spec: SdkRuleSpec): SdkPolicyRule {
 		decide: () => ({
 			effect: effect as PolicyEffect,
 			reason,
-			...(obligations.length > 0 ? { obligations } : {}),
+			...(obligations.length > 0 && { obligations }),
 		}),
 	});
 
@@ -159,8 +160,8 @@ export function policyPack(
 			candidate?.id,
 		);
 		if (
-			typeof candidate.when !== "function" ||
-			typeof candidate.decide !== "function"
+			!(candidate.when instanceof Function) ||
+			!(candidate.decide instanceof Function)
 		) {
 			throw new SdkDeclarationError(
 				"policyPack",

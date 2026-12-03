@@ -71,13 +71,13 @@ try {
 			"OneEffect",
 		],
 		[
-			String.raw`IF binding = payload[c] THEN "committed" ELSE "conflict"`,
-			String.raw`IF binding = payload[c] THEN "committed" ELSE "committed"`,
+			'IF binding = payload[c] THEN "committed" ELSE "conflict"',
+			'IF binding = payload[c] THEN "committed" ELSE "committed"',
 			"BoundResult",
 		],
 		[
-			String.raw`IF binding = payload[c] THEN "committed" ELSE "conflict"`,
-			String.raw`IF binding = payload[c] THEN "conflict" ELSE "conflict"`,
+			'IF binding = payload[c] THEN "committed" ELSE "conflict"',
+			'IF binding = payload[c] THEN "conflict" ELSE "conflict"',
 			"ConflictIsDifferent",
 		],
 		[

@@ -43,6 +43,7 @@ import {
 	createBrokerAwareUpCommandWithMock,
 } from "../src/broker-up-command.js";
 import type { PresentedCredential } from "../src/credential-presenter.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const BROKER = "https://public.example.com";
 
@@ -96,7 +97,7 @@ async function up(
 	command: ReturnType<typeof createBrokerAwareUpCommand>,
 	options: {
 		readonly projectDir: string;
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 	},
 ) {
@@ -107,7 +108,7 @@ async function up(
 			projectDir: options.projectDir,
 			env: options.env ?? {},
 		},
-		flags: { broker: BROKER, ...(options.flags ?? {}) },
+		flags: { broker: BROKER, ...options.flags },
 		args: [],
 		emitProgress: (line: string) => {
 			progressLines.push(line);

@@ -13,7 +13,7 @@ overrides:
   ts-autocode-rewrite: workspace:*
   ts-autocode-training: workspace:*
 
-packageExtensionsChecksum: sha256-b/TJXXcgDK8ojXAjDZDv9QFv2mWc43KzOKo9/Sk/AWk=
+packageExtensionsChecksum: sha256-snG5JeX7UrOLU/81gvSFBKCSPvW5etp3m8nbm1vupAQ=
 
 importers:
 
@@ -4433,1463 +4433,6 @@ importers:
       tsx:
         specifier: ^4.22.4
         version: 4.22.4
-
-  src/draft/epic-proofs/cli-mcp-developer-experience: {}
-
-  src/draft/epic-proofs/contracts-policy-governance: {}
-
-  src/draft/epic-proofs/control-plane-planner-matching-orchestrator: {}
-
-  src/draft/epic-proofs/data-plane-event-sourcing-cqrs-reactivity: {}
-
-  src/draft/epic-proofs/deployment-strategy-saga-orchestrator: {}
-
-  src/draft/epic-proofs/finops-budget-routing-control-plane:
-    dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../../../packages/governance/contracts
-
-  src/draft/epic-proofs/foundations-build-conformance-harness: {}
-
-  src/draft/epic-proofs/gated-live-fix-loop: {}
-
-  src/draft/epic-proofs/generation-pipeline-training-ai-safety: {}
-
-  src/draft/epic-proofs/governance-planes-s6-08: {}
-
-  src/draft/epic-proofs/identity-auth-secrets-cross-app-access-xaa: {}
-
-  src/draft/epic-proofs/mapping-styles-planner-resolution: {}
-
-  src/draft/epic-proofs/networking-connectivity-dns-relay: {}
-
-  src/draft/epic-proofs/operators-sre-crew: {}
-
-  src/draft/epic-proofs/portability-registry-distribution: {}
-
-  src/draft/epic-proofs/progressive-delivery-harness: {}
-
-  src/draft/epic-proofs/providers-iac-build-adapters: {}
-
-  src/draft/epic-proofs/reliability-observability-cost-finops: {}
-
-  src/draft/epic-proofs/s1-10-conformance-trust-boundary: {}
-
-  src/draft/epic-proofs/s2-stage-gate-first-cloud-yard: {}
-
-  src/draft/epic-proofs/s5-stage-gate-forge-extensibility: {}
-
-  src/draft/epic-proofs/sdk-authoring-ifc-bindles: {}
-
-  src/draft/epic-proofs/stage-6-acceptance-gate: {}
-
-  src/draft/epic-proofs/stage-gate-s3-agent-mcp-brokered-deploy: {}
-
-  src/draft/epic-proofs/v1-vibe-example-gap-closure: {}
-
-  src/draft/epic-proofs/wit-component-model-runtime-membrane: {}
-
-  src/draft/exp-proofs/api/control-plane-api-resource-lifecycle-shapes: {}
-
-  src/draft/exp-proofs/api/meta-cloud-broker-rejection-matrix-contract: {}
-
-  src/draft/exp-proofs/api/meta-cloud-broker-scope-contract: {}
-
-  src/draft/exp-proofs/api/organization-workspace-model-contract: {}
-
-  src/draft/exp-proofs/api/per-app-tenant-routing-contract: {}
-
-  src/draft/exp-proofs/api/policy-audit-export-contract: {}
-
-  src/draft/exp-proofs/api/sdk-object-graph-manifest-ir-shapes:
-    devDependencies:
-      tsx:
-        specifier: ^4.22.4
-        version: 4.22.4
-
-  src/draft/exp-proofs/api/sdk-to-cli-golden-path: {}
-
-  src/draft/exp-proofs/api/wrpc-wit-baseline-poc:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/exp-proofs/api/xaa-scope-inference-contract: {}
-
-  src/draft/exp-proofs/ax/cli-mcp-parity-resource-lifecycle-contracts: {}
-
-  src/draft/exp-proofs/ax/role-journey-cli-mcp-transcripts: {}
-
-  src/draft/exp-proofs/cx/ai-generation-launch-posture-contract: {}
-
-  src/draft/exp-proofs/cx/beta-pilot-dogfood-alpha-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/beta-pilot-feedback-contract: {}
-
-  src/draft/exp-proofs/cx/beta-pilot-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/beta-pilot-release-candidate-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/billing-credits-scope-contract: {}
-
-  src/draft/exp-proofs/cx/billing-launch-policy-contract: {}
-
-  src/draft/exp-proofs/cx/capability-review-approval-scope: {}
-
-  src/draft/exp-proofs/cx/compatibility-matrix-scope-contract: {}
-
-  src/draft/exp-proofs/cx/compliance-evidence-pack-scope: {}
-
-  src/draft/exp-proofs/cx/customer-assurance-evidence-packet-contract: {}
-
-  src/draft/exp-proofs/cx/customer-onboarding-scope-acceptance: {}
-
-  src/draft/exp-proofs/cx/customer-onboarding-script-contract: {}
-
-  src/draft/exp-proofs/cx/entitlements-plan-limits-scope: {}
-
-  src/draft/exp-proofs/cx/hosted-broker-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/incident-communications-scope-contract: {}
-
-  src/draft/exp-proofs/cx/known-limitations-register-contract: {}
-
-  src/draft/exp-proofs/cx/launch-blocker-taxonomy-contract: {}
-
-  src/draft/exp-proofs/cx/launch-messaging-claim-register: {}
-
-  src/draft/exp-proofs/cx/launch-site-demo-alpha-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-site-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-site-private-beta-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-site-release-candidate-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-support-dogfood-alpha-evidence: {}
-
-  src/draft/exp-proofs/cx/launch-support-escalation-matrix: {}
-
-  src/draft/exp-proofs/cx/launch-support-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-support-private-beta-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/launch-support-release-candidate-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/legal-privacy-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/legal-privacy-private-beta-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/legal-privacy-release-candidate-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/legal-privacy-terms-readiness-contract: {}
-
-  src/draft/exp-proofs/cx/marketplace-payout-hooks-scope-contract: {}
-
-  src/draft/exp-proofs/cx/marketplace-publisher-trust-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/pre-launch-outcome-contract: {}
-
-  src/draft/exp-proofs/cx/sbom-vulnerability-notice-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/support-debug-tools-scope-contract:
-    devDependencies:
-      '@types/node':
-        specifier: 26.0.1
-        version: 26.0.1
-
-  src/draft/exp-proofs/cx/support-sla-channels-contract: {}
-
-  src/draft/exp-proofs/cx/support-workflow-scope-contract: {}
-
-  src/draft/exp-proofs/cx/tenant-data-lifecycle-contract: {}
-
-  src/draft/exp-proofs/cx/upgrade-migration-scope-contract: {}
-
-  src/draft/exp-proofs/cx/usage-metering-scope-contract: {}
-
-  src/draft/exp-proofs/cx/v1-beta-pilot-private-beta-evidence: {}
-
-  src/draft/exp-proofs/cx/v1-release-notes-dogfood-alpha-evidence: {}
-
-  src/draft/exp-proofs/cx/v1-release-notes-private-beta-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/v1-release-notes-upgrade-guide-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/v1-release-notes-upgrade-guide-release-candidate-evidence-contract: {}
-
-  src/draft/exp-proofs/cx/v1-supported-platform-matrix-contract: {}
-
-  src/draft/exp-proofs/cx/vulnerability-disclosure-launch-blocker-contract: {}
-
-  src/draft/exp-proofs/cx/workspace-activation-telemetry-contract: {}
-
-  src/draft/exp-proofs/dx/app-dev-journey-contract: {}
-
-  src/draft/exp-proofs/dx/artifact-store-scope-contract: {}
-
-  src/draft/exp-proofs/dx/backup-restore-launch-drill-contract: {}
-
-  src/draft/exp-proofs/dx/backup-restore-scope-contract: {}
-
-  src/draft/exp-proofs/dx/bootstrap-installer-scope-contract: {}
-
-  src/draft/exp-proofs/dx/bootstrap-launch-smoke-matrix-contract: {}
-
-  src/draft/exp-proofs/dx/chaos-resilience-tests-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/cli-cloud-yard-path: {}
-
-  src/draft/exp-proofs/dx/cli-deploy-transcript-prototype: {}
-
-  src/draft/exp-proofs/dx/cli-error-refusal-examples: {}
-
-  src/draft/exp-proofs/dx/cli-manage-inspect-logs-drift-prototype: {}
-
-  src/draft/exp-proofs/dx/cli-migration-transcript-prototype: {}
-
-  src/draft/exp-proofs/dx/convex-swaghaus-bindle:
-    dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../../../packages/bindles/core
-      '@hobo/convex':
-        specifier: workspace:*
-        version: link:../../../../../packages/bindles/convex
-
-  src/draft/exp-proofs/dx/data-flywheel-privacy-spike: {}
-
-  src/draft/exp-proofs/dx/default-role-action-matrix-contract: {}
-
-  src/draft/exp-proofs/dx/devops-canary-rollout-journey-contract: {}
-
-  src/draft/exp-proofs/dx/devops-self-host-yard-journey-contract: {}
-
-  src/draft/exp-proofs/dx/docs-portal-scope-contract: {}
-
-  src/draft/exp-proofs/dx/dogfood-yard-acceptance-contract: {}
-
-  src/draft/exp-proofs/dx/dogfood-yard-ga-handoff-evidence-contract: {}
-
-  src/draft/exp-proofs/dx/dogfood-yard-m1-evidence-contract: {}
-
-  src/draft/exp-proofs/dx/dogfood-yard-private-beta-evidence-contract: {}
-
-  src/draft/exp-proofs/dx/dogfood-yard-release-candidate-contract: {}
-
-  src/draft/exp-proofs/dx/drift-reconciliation-scope-contract: {}
-
-  src/draft/exp-proofs/dx/dx-backbone-resource-lifecycle-vibe: {}
-
-  src/draft/exp-proofs/dx/dx-resource-lifecycle-fixture-corpus: {}
-
-  src/draft/exp-proofs/dx/dx-resource-lifecycle-scenario-matrix: {}
-
-  src/draft/exp-proofs/dx/dx-result-refusal-proof-envelopes: {}
-
-  src/draft/exp-proofs/dx/dx-sdk-resilience-scope-contract: {}
-
-  src/draft/exp-proofs/dx/e2e-test-matrix-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/enterprise-deployment-hardening-scope-contract: {}
-
-  src/draft/exp-proofs/dx/environment-lifecycle-scope: {}
-
-  src/draft/exp-proofs/dx/example-apps-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/gitops-ci-journey-contract: {}
-
-  src/draft/exp-proofs/dx/inline-budget-authoring: {}
-
-  src/draft/exp-proofs/dx/launch-demo-golden-path-contract: {}
-
-  src/draft/exp-proofs/dx/launch-performance-capacity-envelope-contract: {}
-
-  src/draft/exp-proofs/dx/org-catalogs-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/package-cache-scope-contract: {}
-
-  src/draft/exp-proofs/dx/performance-load-tests-scope-contract: {}
-
-  src/draft/exp-proofs/dx/provenance-retention-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/release-channels-scope: {}
-
-  src/draft/exp-proofs/dx/resource-garbage-collection-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/resource-lifecycle-quickstart-examples: {}
-
-  src/draft/exp-proofs/dx/secops-policy-audit-journey-contract: {}
-
-  src/draft/exp-proofs/dx/security-verification-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/session-replay-local-path:
-    dependencies:
-      '@hobo/replay':
-        specifier: workspace:*
-        version: link:../../../../../packages/observability/replay
-    devDependencies:
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@26.0.1)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  src/draft/exp-proofs/dx/sre-drift-remediation-journey-contract: {}
-
-  src/draft/exp-proofs/dx/svid-cross-tenant-guard-contract: {}
-
-  src/draft/exp-proofs/dx/teardown-recovery-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/tenant-isolation-quotas-scope: {}
-
-  src/draft/exp-proofs/dx/threat-model-security-review-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/troubleshooting-guides-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/tutorials-walkthroughs-scope-acceptance: {}
-
-  src/draft/exp-proofs/dx/upgrade-test-suite-scope-contract: {}
-
-  src/draft/exp-proofs/dx/v1-critical-path-dependency-map-contract: {}
-
-  src/draft/exp-proofs/dx/v1-e2e-persona-matrix-contract: {}
-
-  src/draft/exp-proofs/ux/accessibility-usability-launch-baseline-contract: {}
-
-  src/draft/exp-proofs/ux/admin-console-scope: {}
-
-  src/draft/exp-proofs/ux/admin-support-breakglass-boundaries: {}
-
-  src/draft/exp-proofs/ux/audit-explorer-scope-contract:
-    devDependencies:
-      '@types/node':
-        specifier: 26.0.1
-        version: 26.0.1
-
-  src/draft/exp-proofs/ux/deployment-dashboard-topology-scope-contract: {}
-
-  src/draft/exp-proofs/ux/full-dashboard-projection-views-contract: {}
-
-  src/draft/exp-proofs/ux/marketplace-ux-scope-contract: {}
-
-  src/draft/exp-proofs/ux/member-rbac-administration-scope: {}
-
-  src/draft/exp-proofs/ux/plan-diff-viewer-scope-acceptance: {}
-
-  src/draft/exp-proofs/ux/publisher-portal-scope-contract: {}
-
-  src/draft/exp-proofs/ux/settings-project-lifecycle-scope: {}
-
-  src/draft/exp-proofs/ux/v1-readiness-dashboard-contract: {}
-
-  src/draft/exp-proofs/ux/vibe-accessibility-usability-checklist: {}
-
-  src/draft/exp-proofs/ux/vibe-clickable-first-run-walkthrough: {}
-
-  src/draft/exp-proofs/ux/vibe-dashboard-freshness-rbac-fixtures: {}
-
-  src/draft/exp-proofs/ux/vibe-deployment-dashboard-mockups: {}
-
-  src/draft/exp-proofs/ux/vibe-docs-portal-ia-states: {}
-
-  src/draft/exp-proofs/ux/vibe-first-customer-pilot-storyboard: {}
-
-  src/draft/exp-proofs/ux/vibe-first-run-activation-rail: {}
-
-  src/draft/exp-proofs/ux/vibe-launch-asset-refresh-plan: {}
-
-  src/draft/exp-proofs/ux/vibe-marketplace-discovery-prototype: {}
-
-  src/draft/exp-proofs/ux/vibe-marketplace-installability-mockups: {}
-
-  src/draft/exp-proofs/ux/vibe-marketplace-trust-copy-states: {}
-
-  src/draft/exp-proofs/ux/vibe-pilot-first-proof-walkthrough: {}
-
-  src/draft/exp-proofs/ux/vibe-plan-annotation-pseudocode: {}
-
-  src/draft/exp-proofs/ux/vibe-plan-diff-review-prototype: {}
-
-  src/draft/exp-proofs/ux/vibe-plan-review-states: {}
-
-  src/draft/exp-proofs/ux/vibe-publisher-portal-review-mockups: {}
-
-  src/draft/exp-proofs/ux/vibe-representative-a11y-usability-checks: {}
-
-  src/draft/exp-proofs/ux/vibe-role-tutorial-outlines: {}
-
-  src/draft/exp-proofs/ux/vibe-snapshop-launch-demo-storyboard: {}
-
-  src/draft/exp-proofs/ux/vibe-support-case-redacted-evidence: {}
-
-  src/draft/exp-proofs/ux/vibe-support-workflow-mockups: {}
-
-  src/draft/exp-proofs/ux/vibe-topology-status-prototype: {}
-
-  src/draft/exp-proofs/ux/vibe-troubleshooting-decision-trees: {}
-
-  src/draft/exp-proofs/ux/vibe-workspace-project-states: {}
-
-  src/draft/exp-proofs/ux/workspace-onboarding-scope-acceptance: {}
-
-  src/draft/projects/otel-office:
-    devDependencies:
-      '@types/node':
-        specifier: 24.13.2
-        version: 24.13.2
-
-  src/draft/projects/s0-03-hobo-core: {}
-
-  src/draft/projects/s1-23-hobo-build: {}
-
-  src/draft/projects/s1-24-conformance-sdk: {}
-
-  src/draft/projects/s2-08-provider-cloudflare: {}
-
-  src/draft/projects/s3-02-hobo-identity:
-    devDependencies:
-      '@types/node':
-        specifier: 26.0.1
-        version: 26.0.1
-
-  src/draft/projects/s6-06-finops-plane: {}
-
-  src/draft/technical-proofs/acme-dns01-cert-issuance-contract: {}
-
-  src/draft/technical-proofs/actor-host-runtime-port-contract: {}
-
-  src/draft/technical-proofs/adopt-in-place-contract: {}
-
-  src/draft/technical-proofs/alertmanager-routing-contract: {}
-
-  src/draft/technical-proofs/anonymous-preview-path-contract: {}
-
-  src/draft/technical-proofs/artifact-repo-port-contract: {}
-
-  src/draft/technical-proofs/auth-flag-readset-contract: {}
-
-  src/draft/technical-proofs/auth-port-rbac-resolution-contract: {}
-
-  src/draft/technical-proofs/author-time-capability-feedback-contract: {}
-
-  src/draft/technical-proofs/autonomous-drift-remediation-contract: {}
-
-  src/draft/technical-proofs/availability-view-contract: {}
-
-  src/draft/technical-proofs/bind-reference-wiring-contract: {}
-
-  src/draft/technical-proofs/bindles-api-freeze-contract: {}
-
-  src/draft/technical-proofs/broker-admin-controls-contract: {}
-
-  src/draft/technical-proofs/broker-environment-publication-contract: {}
-
-  src/draft/technical-proofs/broker-receipt-integrity-contract: {}
-
-  src/draft/technical-proofs/budget-quota-policy-contract: {}
-
-  src/draft/technical-proofs/build-dagger-provider-contract: {}
-
-  src/draft/technical-proofs/build-wasm-provider-contract: {}
-
-  src/draft/technical-proofs/built-in-flag-store-contract: {}
-
-  src/draft/technical-proofs/built-in-opto-training-engine-contract: {}
-
-  src/draft/technical-proofs/built-in-policy-engine-contract: {}
-
-  src/draft/technical-proofs/cache-port-catalog-contract: {}
-
-  src/draft/technical-proofs/camp-eventstore-runtime-port-contract: {}
-
-  src/draft/technical-proofs/camp-mapping-sugar-compiler: {}
-
-  src/draft/technical-proofs/can-deploy-compatibility-gate-contract: {}
-
-  src/draft/technical-proofs/capability-enforcement-contract: {}
-
-  src/draft/technical-proofs/capability-indexed-discovery-contract: {}
-
-  src/draft/technical-proofs/capability-negotiation-contract: {}
-
-  src/draft/technical-proofs/capability-spec-contract: {}
-
-  src/draft/technical-proofs/champion-challenger-promotion-contract: {}
-
-  src/draft/technical-proofs/chaos-experiment-orchestration-contract: {}
-
-  src/draft/technical-proofs/choreographed-compensation-contract: {}
-
-  src/draft/technical-proofs/choreography-saga-engine-contract: {}
-
-  src/draft/technical-proofs/ci-fabric-oidc-e2e-contract: {}
-
-  src/draft/technical-proofs/cli-credential-hardening-contract: {}
-
-  src/draft/technical-proofs/client-optimistic-update-contract: {}
-
-  src/draft/technical-proofs/closure-builder-author-flow-contract: {}
-
-  src/draft/technical-proofs/closure-builder-manifest-lowering-contract: {}
-
-  src/draft/technical-proofs/closure-builder-public-api-contract: {}
-
-  src/draft/technical-proofs/closure-builder-resource-handles-contract: {}
-
-  src/draft/technical-proofs/closure-builder-tooling-contract: {}
-
-  src/draft/technical-proofs/collection-coverage-gate-contract: {}
-
-  src/draft/technical-proofs/compensation-escalation-contract: {}
-
-  src/draft/technical-proofs/component-host-adapter-certification-spike: {}
-
-  src/draft/technical-proofs/component-host-conformance-suite: {}
-
-  src/draft/technical-proofs/component-host-oci-floor-contract: {}
-
-  src/draft/technical-proofs/componentize-artifact-trust-contract: {}
-
-  src/draft/technical-proofs/componentize-js-determinism-spike:
-    dependencies:
-      '@bytecodealliance/componentize-js':
-        specifier: 0.21.0
-        version: 0.21.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-    devDependencies:
-      '@bytecodealliance/preview2-shim':
-        specifier: 0.17.4
-        version: 0.17.4
-
-  src/draft/technical-proofs/conformance-port-suite-contract: {}
-
-  src/draft/technical-proofs/connectivity-cost-feedback-contract: {}
-
-  src/draft/technical-proofs/connectivity-policy-enforcement-contract: {}
-
-  src/draft/technical-proofs/connectivity-tier-ir-contract: {}
-
-  src/draft/technical-proofs/connector-authoring-contract: {}
-
-  src/draft/technical-proofs/connector-runtime-broker-contract: {}
-
-  src/draft/technical-proofs/container-fallback-wiring-parity-contract: {}
-
-  src/draft/technical-proofs/contract-engine-port-contract: {}
-
-  src/draft/technical-proofs/control-plane-action-taxonomy-contract: {}
-
-  src/draft/technical-proofs/control-plane-authz-cache-contract: {}
-
-  src/draft/technical-proofs/control-plane-event-schema-contract:
-    devDependencies:
-      protobufjs:
-        specifier: ^7.6.4
-        version: 7.6.4
-      zod:
-        specifier: ^4.1.13
-        version: 4.4.3
-
-  src/draft/technical-proofs/control-plane-policy-bypass-guard: {}
-
-  src/draft/technical-proofs/convex-swaghaus-deploy-adapter:
-    dependencies:
-      '@hobo/provider-convex':
-        specifier: workspace:*
-        version: link:../../../../packages/providers/convex
-
-  src/draft/technical-proofs/cost-degradation-saga-contract: {}
-
-  src/draft/technical-proofs/cost-routing-eligibility-contract: {}
-
-  src/draft/technical-proofs/cost-signal-contract: {}
-
-  src/draft/technical-proofs/cqrs-command-aggregate-contract:
-    devDependencies:
-      typescript:
-        specifier: 5.9.2
-        version: 5.9.2
-
-  src/draft/technical-proofs/credential-audit-projection-contract: {}
-
-  src/draft/technical-proofs/credit-ledger-view-contract: {}
-
-  src/draft/technical-proofs/crew-event-contract: {}
-
-  src/draft/technical-proofs/cross-camp-bounded-staleness-contract: {}
-
-  src/draft/technical-proofs/cross-camp-flag-state-consistency-contract: {}
-
-  src/draft/technical-proofs/cross-camp-routing-policy-contract: {}
-
-  src/draft/technical-proofs/cross-cloud-equivalence-model: {}
-
-  src/draft/technical-proofs/cross-cloud-junction-mtls-contract: {}
-
-  src/draft/technical-proofs/cross-layer-generated-stack-propagation-contract: {}
-
-  src/draft/technical-proofs/cross-yard-policy-attestation-contract: {}
-
-  src/draft/technical-proofs/crypto-shred-erasure-contract: {}
-
-  src/draft/technical-proofs/curated-catalog-policy-contract: {}
-
-  src/draft/technical-proofs/data-governance-policy-contract: {}
-
-  src/draft/technical-proofs/data-paradigm-authoring-contract: {}
-
-  src/draft/technical-proofs/default-read-surface-contract: {}
-
-  src/draft/technical-proofs/delivery-experiment-adapter-conformance-suite: {}
-
-  src/draft/technical-proofs/delivery-orchestrator-skeleton-contract: {}
-
-  src/draft/technical-proofs/delta-set-apply-reconcile-contract: {}
-
-  src/draft/technical-proofs/deny-ceiling-algebra-poc: {}
-
-  src/draft/technical-proofs/deployment-plan-ir-contract: {}
-
-  src/draft/technical-proofs/deployment-strategy-saga-templates-contract: {}
-
-  src/draft/technical-proofs/deployment-view-saga-graph-contract: {}
-
-  src/draft/technical-proofs/deterministic-replay-engine: {}
-
-  src/draft/technical-proofs/disaster-recovery-failover-contract: {}
-
-  src/draft/technical-proofs/dispatcher-maximize-credits-contract: {}
-
-  src/draft/technical-proofs/dispatcher-reservation-hardening-contract: {}
-
-  src/draft/technical-proofs/distributed-artifact-resolver-contract: {}
-
-  src/draft/technical-proofs/distributed-artifact-version-policy: {}
-
-  src/draft/technical-proofs/dns-validation-gate-threat-model: {}
-
-  src/draft/technical-proofs/dns-validation-rebinding-guard-contract: {}
-
-  src/draft/technical-proofs/document-projection-sink-contract: {}
-
-  src/draft/technical-proofs/domain-cutover-saga-contract: {}
-
-  src/draft/technical-proofs/domain-event-body-contract: {}
-
-  src/draft/technical-proofs/domain-validation-gate-contract: {}
-
-  src/draft/technical-proofs/dr-failover-integrity-contract: {}
-
-  src/draft/technical-proofs/drift-detection-loop-contract: {}
-
-  src/draft/technical-proofs/drift-orphan-sweep-contract: {}
-
-  src/draft/technical-proofs/driver-dispatch-routing-contract: {}
-
-  src/draft/technical-proofs/durable-agent-primitive-contract: {}
-
-  src/draft/technical-proofs/end-user-authorization-policy-contract: {}
-
-  src/draft/technical-proofs/endpoint-monitor-operator-contract: {}
-
-  src/draft/technical-proofs/entitlement-abuse-rate-limit-policy-contract: {}
-
-  src/draft/technical-proofs/error-budget-deploy-gate-contract: {}
-
-  src/draft/technical-proofs/eval-promotion-gate-contract: {}
-
-  src/draft/technical-proofs/evals-training-promotion-gates-poc: {}
-
-  src/draft/technical-proofs/event-body-upcaster-gate: {}
-
-  src/draft/technical-proofs/execution-host-provider-contract: {}
-
-  src/draft/technical-proofs/executor-skeleton-contract: {}
-
-  src/draft/technical-proofs/experiment-statistical-analysis-contract: {}
-
-  src/draft/technical-proofs/failure-taxonomy-safe-fix-classifier: {}
-
-  src/draft/technical-proofs/feature-flag-governance-contract: {}
-
-  src/draft/technical-proofs/federated-policy-pack-conflict-contract: {}
-
-  src/draft/technical-proofs/flag-debt-auto-cleanup-contract: {}
-
-  src/draft/technical-proofs/flag-event-contract: {}
-
-  src/draft/technical-proofs/flag-partition-consistency-contract: {}
-
-  src/draft/technical-proofs/flag-ruleset-sync-contract: {}
-
-  src/draft/technical-proofs/forge-certification-loop-contract: {}
-
-  src/draft/technical-proofs/full-text-search-contract: {}
-
-  src/draft/technical-proofs/gated-autonomous-remediation-contract: {}
-
-  src/draft/technical-proofs/gatekeeper-v1-policy-contracts: {}
-
-  src/draft/technical-proofs/gatekeeper-verify-contract: {}
-
-  src/draft/technical-proofs/gateway-realization-contract: {}
-
-  src/draft/technical-proofs/generateprovider-correctness-spike: {}
-
-  src/draft/technical-proofs/generation-bounded-repair-loop-contract: {}
-
-  src/draft/technical-proofs/generation-certify-stage-contract: {}
-
-  src/draft/technical-proofs/generation-eval-methodology-spike: {}
-
-  src/draft/technical-proofs/generation-llm-fill-contract: {}
-
-  src/draft/technical-proofs/generation-material-sanitization-contract: {}
-
-  src/draft/technical-proofs/generation-pipeline-io-contract: {}
-
-  src/draft/technical-proofs/generation-promotion-policy-gate-contract: {}
-
-  src/draft/technical-proofs/generation-provider-loop-contract: {}
-
-  src/draft/technical-proofs/generation-reference-run-contract: {}
-
-  src/draft/technical-proofs/generation-safety-gate-contract: {}
-
-  src/draft/technical-proofs/generation-scaffold-stage-contract: {}
-
-  src/draft/technical-proofs/generation-validation-stage-contract: {}
-
-  src/draft/technical-proofs/genesis-breakglass-contract: {}
-
-  src/draft/technical-proofs/go-no-go-decision-record-contract: {}
-
-  src/draft/technical-proofs/golden-suite-chaos-verification-contract: {}
-
-  src/draft/technical-proofs/governance-conformance-suite-contract: {}
-
-  src/draft/technical-proofs/graphql-facade-generation-poc: {}
-
-  src/draft/technical-proofs/graphql-facade-runtime-contract: {}
-
-  src/draft/technical-proofs/guardrail-policy-gate-contract: {}
-
-  src/draft/technical-proofs/hobo-612-dev-local-loop-poc: {}
-
-  src/draft/technical-proofs/hobo-add-install-verification-contract: {}
-
-  src/draft/technical-proofs/hobo-async-building-block-ports:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-auth-authoring-surface: {}
-
-  src/draft/technical-proofs/hobo-auth-consumer-contract: {}
-
-  src/draft/technical-proofs/hobo-auth-federate-verify-contract: {}
-
-  src/draft/technical-proofs/hobo-auth-json-contract: {}
-
-  src/draft/technical-proofs/hobo-bindles-resource-catalog: {}
-
-  src/draft/technical-proofs/hobo-build-cli-contract: {}
-
-  src/draft/technical-proofs/hobo-cli-shell-contract: {}
-
-  src/draft/technical-proofs/hobo-code-dsl-contract: {}
-
-  src/draft/technical-proofs/hobo-codegen-cli-contract: {}
-
-  src/draft/technical-proofs/hobo-collect-cli-contract: {}
-
-  src/draft/technical-proofs/hobo-componentize:
-    dependencies:
-      '@bytecodealliance/componentize-js':
-        specifier: 0.21.0
-        version: 0.21.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-    devDependencies:
-      '@bytecodealliance/preview2-shim':
-        specifier: 0.17.4
-        version: 0.17.4
-      vitest:
-        specifier: 4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@26.0.1)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  src/draft/technical-proofs/hobo-componentize-contract: {}
-
-  src/draft/technical-proofs/hobo-config-secret-schema-contract: {}
-
-  src/draft/technical-proofs/hobo-contract-ir: {}
-
-  src/draft/technical-proofs/hobo-core-contract: {}
-
-  src/draft/technical-proofs/hobo-delivery-port:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: ^1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-dev-fidelity-drift-contract: {}
-
-  src/draft/technical-proofs/hobo-dev-loop-contract: {}
-
-  src/draft/technical-proofs/hobo-dns-port-contract: {}
-
-  src/draft/technical-proofs/hobo-doctor-contract: {}
-
-  src/draft/technical-proofs/hobo-down-lifecycle-contract: {}
-
-  src/draft/technical-proofs/hobo-experiment-port:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-feature-flag-port:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-gateway-port: {}
-
-  src/draft/technical-proofs/hobo-inspect-projection-contract: {}
-
-  src/draft/technical-proofs/hobo-jwt-svid-contract: {}
-
-  src/draft/technical-proofs/hobo-login-claim-contract: {}
-
-  src/draft/technical-proofs/hobo-logs-cli-contract: {}
-
-  src/draft/technical-proofs/hobo-manifest-contract: {}
-
-  src/draft/technical-proofs/hobo-mcp-server-contract: {}
-
-  src/draft/technical-proofs/hobo-monorepo-skeleton-contract: {}
-
-  src/draft/technical-proofs/hobo-new-scaffold-contract: {}
-
-  src/draft/technical-proofs/hobo-package-namespace-map: {}
-
-  src/draft/technical-proofs/hobo-plan-preview-contract: {}
-
-  src/draft/technical-proofs/hobo-policy-ir-contract: {}
-
-  src/draft/technical-proofs/hobo-principal-ref-contract: {}
-
-  src/draft/technical-proofs/hobo-projection-port-contract:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-realize-emission-contract: {}
-
-  src/draft/technical-proofs/hobo-relay-contract: {}
-
-  src/draft/technical-proofs/hobo-remediation-action-contract: {}
-
-  src/draft/technical-proofs/hobo-runtime-primitives:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-runtime-ts-primitives: {}
-
-  src/draft/technical-proofs/hobo-sdk-aggregate-wit-contract:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/hobo-up-convergence-contract: {}
-
-  src/draft/technical-proofs/hobo-wit-toolchain-contract:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/host-version-upgrade-contract: {}
-
-  src/draft/technical-proofs/human-approval-generation-gate-contract: {}
-
-  src/draft/technical-proofs/human-operator-console-contract: {}
-
-  src/draft/technical-proofs/iac-cdktf-import-only-contract: {}
-
-  src/draft/technical-proofs/iac-crossplane-backend-contract: {}
-
-  src/draft/technical-proofs/iac-drift-refresh-fidelity-contract: {}
-
-  src/draft/technical-proofs/iac-opentofu-backend-contract: {}
-
-  src/draft/technical-proofs/iac-partial-apply-compensation-contract: {}
-
-  src/draft/technical-proofs/iac-pulumi-backend-contract: {}
-
-  src/draft/technical-proofs/iac-state-model-contract: {}
-
-  src/draft/technical-proofs/id-jag-threat-model-spike: {}
-
-  src/draft/technical-proofs/id-jag-token-exchange-contract: {}
-
-  src/draft/technical-proofs/identity-event-contract: {}
-
-  src/draft/technical-proofs/identity-ocsf-export-contract: {}
-
-  src/draft/technical-proofs/idiom-layer-lowering-contract: {}
-
-  src/draft/technical-proofs/idiom-semantics-annex: {}
-
-  src/draft/technical-proofs/ifc-author-flow-contract: {}
-
-  src/draft/technical-proofs/ifc-handler-trigger-contract: {}
-
-  src/draft/technical-proofs/ifc-handler-trigger-hobo-608: {}
-
-  src/draft/technical-proofs/inbound-xaa-resource-server-contract: {}
-
-  src/draft/technical-proofs/incident-aggregate-contract: {}
-
-  src/draft/technical-proofs/internal-ca-private-acme-contract: {}
-
-  src/draft/technical-proofs/internal-service-discovery-contract: {}
-
-  src/draft/technical-proofs/junction-connectivity-inference-spike: {}
-
-  src/draft/technical-proofs/junction-connectivity-plan-contract: {}
-
-  src/draft/technical-proofs/junction-federated-domain-contract: {}
-
-  src/draft/technical-proofs/junction-registry-federation-contract: {}
-
-  src/draft/technical-proofs/jwt-svid-issuance-contract: {}
-
-  src/draft/technical-proofs/legal-privacy-terms-dogfood-alpha-evidence: {}
-
-  src/draft/technical-proofs/lifecycle-phase-policy-contract: {}
-
-  src/draft/technical-proofs/listing-lifecycle-yank-contract: {}
-
-  src/draft/technical-proofs/live-evals-runtime-contract: {}
-
-  src/draft/technical-proofs/live-fix-gated-candidate-contract: {}
-
-  src/draft/technical-proofs/local-dev-orchestration-contract: {}
-
-  src/draft/technical-proofs/local-dev-test-authoring-contract: {}
-
-  src/draft/technical-proofs/malicious-provider-containment-contract: {}
-
-  src/draft/technical-proofs/manifest-resource-intent-bridge-contract: {}
-
-  src/draft/technical-proofs/matching-engine-skeleton-contract: {}
-
-  src/draft/technical-proofs/matching-specificity-vectors: {}
-
-  src/draft/technical-proofs/materialization-subscription-contract: {}
-
-  src/draft/technical-proofs/mcp-server-hardening-contract: {}
-
-  src/draft/technical-proofs/membrane-deadline-backpressure-contract: {}
-
-  src/draft/technical-proofs/messaging-dapr-kafka:
-    dependencies:
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../../../packages/topology/camps
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../../packages/foundation/core
-      '@hobo/junctions':
-        specifier: workspace:*
-        version: link:../../../../packages/topology/junctions
-      '@hobo/provider-kafka':
-        specifier: workspace:*
-        version: link:../../../../packages/providers/kafka
-      '@hobo/runtime':
-        specifier: workspace:*
-        version: link:../../../../packages/runtime/core
-      '@hobo/runtime-dapr':
-        specifier: workspace:*
-        version: link:../../../../packages/runtime/dapr
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../../packages/topology/yards
-    devDependencies:
-      '@types/node':
-        specifier: '>=24.0.0'
-        version: 24.13.2
-
-  src/draft/technical-proofs/meta-cloud-broker-artifact-contract: {}
-
-  src/draft/technical-proofs/meta-cloud-broker-resolution-contract: {}
-
-  src/draft/technical-proofs/metering-view-projection-contract: {}
-
-  src/draft/technical-proofs/metrics-catalog-pipeline-contract: {}
-
-  src/draft/technical-proofs/mirror-digest-selection-contract: {}
-
-  src/draft/technical-proofs/mtls-by-default-conformance-gate: {}
-
-  src/draft/technical-proofs/mtls-data-path-contract: {}
-
-  src/draft/technical-proofs/multi-cloud-shop-provider-e2e-contract: {}
-
-  src/draft/technical-proofs/multi-region-dr-replay-contract: {}
-
-  src/draft/technical-proofs/native-log-projection-contract: {}
-
-  src/draft/technical-proofs/no-egress-generation-sandbox-contract: {}
-
-  src/draft/technical-proofs/no-privilege-escalation-policy-contract: {}
-
-  src/draft/technical-proofs/non-iac-driver-adapters-contract: {}
-
-  src/draft/technical-proofs/obligation-engine-contract: {}
-
-  src/draft/technical-proofs/observability-cost-guard-contract: {}
-
-  src/draft/technical-proofs/observed-contract-promotion-contract: {}
-
-  src/draft/technical-proofs/oci-artifact-storage-contract: {}
-
-  src/draft/technical-proofs/offline-import-integrity-contract: {}
-
-  src/draft/technical-proofs/oidc-federation-sts-contract: {}
-
-  src/draft/technical-proofs/on-call-escalation-contract: {}
-
-  src/draft/technical-proofs/openexperiment-runtime-data-contract: {}
-
-  src/draft/technical-proofs/openfeature-provider-adapters-contract: {}
-
-  src/draft/technical-proofs/openinference-live-eval-stream-contract: {}
-
-  src/draft/technical-proofs/openinference-trajectory-capture-contract: {}
-
-  src/draft/technical-proofs/operations-manifests-contract: {}
-
-  src/draft/technical-proofs/operator-integration-ports-contract: {}
-
-  src/draft/technical-proofs/orchestrator-choreography-skeleton-contract: {}
-
-  src/draft/technical-proofs/orchestrator-reconciliation-fsm-contract: {}
-
-  src/draft/technical-proofs/otel-traces-pipeline-contract: {}
-
-  src/draft/technical-proofs/outbound-xaa-token-exchange-contract: {}
-
-  src/draft/technical-proofs/pact-contract-harness:
-    devDependencies:
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@26.0.1)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  src/draft/technical-proofs/paginated-query-contract: {}
-
-  src/draft/technical-proofs/paradigm-idiom-packages-contract: {}
-
-  src/draft/technical-proofs/partial-realize-rollback-contract: {}
-
-  src/draft/technical-proofs/persona-operating-profile-contract: {}
-
-  src/draft/technical-proofs/planner-dag-skeleton-contract: {}
-
-  src/draft/technical-proofs/platform-engineer-flow-contract: {}
-
-  src/draft/technical-proofs/poison-event-quarantine-contract: {}
-
-  src/draft/technical-proofs/policy-authoring-waiver-contract: {}
-
-  src/draft/technical-proofs/policy-engine-port-contract: {}
-
-  src/draft/technical-proofs/policy-engine-provider-adapters-contract: {}
-
-  src/draft/technical-proofs/policy-fail-closed-contract: {}
-
-  src/draft/technical-proofs/policy-gated-flag-flips-contract: {}
-
-  src/draft/technical-proofs/policy-pack-federation-contract: {}
-
-  src/draft/technical-proofs/policy-supply-chain-trust-contract: {}
-
-  src/draft/technical-proofs/portability-report-contract: {}
-
-  src/draft/technical-proofs/portability-swap-equivalent-contract: {}
-
-  src/draft/technical-proofs/preview-ephemeral-environments-contract: {}
-
-  src/draft/technical-proofs/product-notification-taxonomy-contract: {}
-
-  src/draft/technical-proofs/projection-consistency-reactivity-contract: {}
-
-  src/draft/technical-proofs/projection-lag-consistency-contract: {}
-
-  src/draft/technical-proofs/projection-rebuild-contract: {}
-
-  src/draft/technical-proofs/projection-sink-change-feed-conformance-contract: {}
-
-  src/draft/technical-proofs/provider-authoring-contract: {}
-
-  src/draft/technical-proofs/provider-aws-contract: {}
-
-  src/draft/technical-proofs/provider-aws-full-capability-catalog-contract: {}
-
-  src/draft/technical-proofs/provider-azure-contract: {}
-
-  src/draft/technical-proofs/provider-capability-conformance-suites: {}
-
-  src/draft/technical-proofs/provider-capability-manifest-contract: {}
-
-  src/draft/technical-proofs/provider-cloudflare-contract: {}
-
-  src/draft/technical-proofs/provider-default-definitions-contract: {}
-
-  src/draft/technical-proofs/provider-fly-contract: {}
-
-  src/draft/technical-proofs/provider-gcp-contract: {}
-
-  src/draft/technical-proofs/provider-hetzner-contract: {}
-
-  src/draft/technical-proofs/provider-kubernetes-contract: {}
-
-  src/draft/technical-proofs/provider-local-zero-infra: {}
-
-  src/draft/technical-proofs/provider-options-pattern-contract: {}
-
-  src/draft/technical-proofs/provider-port-contract: {}
-
-  src/draft/technical-proofs/provider-vercel-contract: {}
-
-  src/draft/technical-proofs/public-status-page-incident-communication-contract: {}
-
-  src/draft/technical-proofs/queue-clock-runtime-port-contract: {}
-
-  src/draft/technical-proofs/raw-driver-escape-hatch-contract: {}
-
-  src/draft/technical-proofs/rbac-role-binding-contract: {}
-
-  src/draft/technical-proofs/reactor-coalescing-fanout-contract: {}
-
-  src/draft/technical-proofs/reactor-skeleton-contract: {}
-
-  src/draft/technical-proofs/reads-your-writes-contract: {}
-
-  src/draft/technical-proofs/region-objective-ranking-contract: {}
-
-  src/draft/technical-proofs/registry-artifact-descriptor-contract: {}
-
-  src/draft/technical-proofs/registry-capability-manifest-ingest-contract: {}
-
-  src/draft/technical-proofs/registry-compromise-guard-contract: {}
-
-  src/draft/technical-proofs/registry-dependency-confusion-guard-contract: {}
-
-  src/draft/technical-proofs/registry-import-contract: {}
-
-  src/draft/technical-proofs/registry-publish-flow-contract: {}
-
-  src/draft/technical-proofs/relational-projection-sink-contract: {}
-
-  src/draft/technical-proofs/release-artifact-provenance-retention-contract: {}
-
-  src/draft/technical-proofs/reliability-sla-rollup-contract: {}
-
-  src/draft/technical-proofs/remediation-safety-gate-contract: {}
-
-  src/draft/technical-proofs/replay-live-equivalence-poc: {}
-
-  src/draft/technical-proofs/repo-view-escape-hatches-contract: {}
-
-  src/draft/technical-proofs/resilience-semantics-annex: {}
-
-  src/draft/technical-proofs/resource-collection-engine-contract: {}
-
-  src/draft/technical-proofs/resource-definition-driver-contract: {}
-
-  src/draft/technical-proofs/resource-definitions-matching-packs-contract: {}
-
-  src/draft/technical-proofs/resource-pack-distribution-contract: {}
-
-  src/draft/technical-proofs/resourceactor-fsm-contract: {}
-
-  src/draft/technical-proofs/resourceactor-reconcile-loop-contract: {}
-
-  src/draft/technical-proofs/rollback-failure-compensation-contract: {}
-
-  src/draft/technical-proofs/run-inspector-projection-contract: {}
-
-  src/draft/technical-proofs/runaway-remediation-guard-contract: {}
-
-  src/draft/technical-proofs/runaway-spend-circuit-breaker-contract: {}
-
-  src/draft/technical-proofs/runbook-contract: {}
-
-  src/draft/technical-proofs/runbook-execution-engine-contract: {}
-
-  src/draft/technical-proofs/runtime-local-component-host: {}
-
-  src/draft/technical-proofs/runtime-local-execution-limits-contract: {}
-
-  src/draft/technical-proofs/runtime-port-conformance-contract: {}
-
-  src/draft/technical-proofs/runtime-postgres-ports:
-    dependencies:
-      pg:
-        specifier: ^8.16.0
-        version: 8.22.0
-      pg-mem:
-        specifier: ^3.0.5
-        version: 3.0.14(kysely@0.29.9)
-
-  src/draft/technical-proofs/s0-04-protobuf-cue-codegen:
-    devDependencies:
-      '@bufbuild/buf':
-        specifier: 1.71.0
-        version: 1.71.0
-      '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
-      '@bufbuild/protoc-gen-es':
-        specifier: 2.12.1
-        version: 2.12.1(@bufbuild/protobuf@2.12.1)
-
-  src/draft/technical-proofs/s1-15-bind-wiring-topology-contract: {}
-
-  src/draft/technical-proofs/s1-17-usage-permissions-coverage-poc: {}
-
-  src/draft/technical-proofs/s1-19-ctx-config-local-resolution: {}
-
-  src/draft/technical-proofs/s1-21-collect-codegen-cli-poc: {}
-
-  src/draft/technical-proofs/s1-stage-gate: {}
-
-  src/draft/technical-proofs/s2-03-cloud-yard-shell-hobo-618: {}
-
-  src/draft/technical-proofs/s2-04-planner-deployment-plan-dag-poc: {}
-
-  src/draft/technical-proofs/s2-06-iac-pulumi-automation-adapter: {}
-
-  src/draft/technical-proofs/s3-05-allow-triple-effects-poc: {}
-
-  src/draft/technical-proofs/s3-07-agent-guardrails-contract: {}
-
-  src/draft/technical-proofs/s3-08-hobo-mcp-server-poc: {}
-
-  src/draft/technical-proofs/s4-03-provider-azure-full-capability-manifest: {}
-
-  src/draft/technical-proofs/s4-08-portability-conformance-lane-contract: {}
-
-  src/draft/technical-proofs/s4-stage-gate-multi-cloud-contract: {}
-
-  src/draft/technical-proofs/s5-02-wit-interface-conformance-coverage: {}
-
-  src/draft/technical-proofs/s5-03-forge-ingestion-contract: {}
-
-  src/draft/technical-proofs/s5-05-forge-signing-registry-certification-contract: {}
-
-  src/draft/technical-proofs/s6-02-control-plane-ha-contract: {}
-
-  src/draft/technical-proofs/s6-05-observability-drift-loop-contract: {}
-
-  src/draft/technical-proofs/s6-09-operator-crew-yard-services-contract: {}
-
-  src/draft/technical-proofs/saga-compensation-engine-contract: {}
-
-  src/draft/technical-proofs/saga-credit-reconciliation-spike: {}
-
-  src/draft/technical-proofs/sandboxed-executors-contract: {}
-
-  src/draft/technical-proofs/sdk-codegen-surface-contract: {}
-
-  src/draft/technical-proofs/sdk-flag-surface-contract: {}
-
-  src/draft/technical-proofs/sdk-idiom-conformance-gate: {}
-
-  src/draft/technical-proofs/search-extension-packages-contract: {}
-
-  src/draft/technical-proofs/secret-zero-genesis-bootstrap-contract: {}
-
-  src/draft/technical-proofs/secretless-config-resolution-contract: {}
-
-  src/draft/technical-proofs/self-host-bootstrap-ordering-spike: {}
-
-  src/draft/technical-proofs/self-host-bootstrap-saga-contract: {}
-
-  src/draft/technical-proofs/session-replay-contracts:
-    dependencies:
-      '@hobo/replay':
-        specifier: workspace:*
-        version: link:../../../../packages/observability/replay
-    devDependencies:
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@26.0.1)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  src/draft/technical-proofs/session-revocation-contract: {}
-
-  src/draft/technical-proofs/shared-cost-attribution-contract: {}
-
-  src/draft/technical-proofs/showback-attribution-contract: {}
-
-  src/draft/technical-proofs/signed-artifact-publish-install-contract: {}
-
-  src/draft/technical-proofs/signed-offline-bundle-contract: {}
-
-  src/draft/technical-proofs/slo-as-code-contract: {}
-
-  src/draft/technical-proofs/slo-computation-engine-contract: {}
-
-  src/draft/technical-proofs/slo-gaming-guard-contract: {}
-
-  src/draft/technical-proofs/slo-gated-rollback-analysis-contract: {}
-
-  src/draft/technical-proofs/slo-promotion-gate-contract: {}
-
-  src/draft/technical-proofs/slo-rollback-decision-correctness-spike: {}
-
-  src/draft/technical-proofs/slsa-provenance-certification-contract: {}
-
-  src/draft/technical-proofs/snapshot-compaction-contract: {}
-
-  src/draft/technical-proofs/snapshot-replay-divergence-contract: {}
-
-  src/draft/technical-proofs/split-horizon-partition-connectivity-contract: {}
-
-  src/draft/technical-proofs/sre-decision-tree-contract: {}
-
-  src/draft/technical-proofs/sre-diagnose-projection-contract: {}
-
-  src/draft/technical-proofs/sre-mttd-mttr-postmortem-contract: {}
-
-  src/draft/technical-proofs/sre-operator-skeleton-contract: {}
-
-  src/draft/technical-proofs/static-key-escape-hatch-contract: {}
-
-  src/draft/technical-proofs/streamer-runtime-port-contract: {}
-
-  src/draft/technical-proofs/structured-log-pipeline-contract: {}
-
-  src/draft/technical-proofs/stub-implementation-generation-contract: {}
-
-  src/draft/technical-proofs/stuck-rollout-convergence-contract: {}
-
-  src/draft/technical-proofs/supervision-child-lifetime-contract: {}
-
-  src/draft/technical-proofs/svid-auto-rotation-contract: {}
-
-  src/draft/technical-proofs/svid-partition-grace-spike: {}
-
-  src/draft/technical-proofs/system-failure-classifier-contract: {}
-
-  src/draft/technical-proofs/tax-currency-receipt-obligations-contract: {}
-
-  src/draft/technical-proofs/telemetry-envelope-contract: {}
-
-  src/draft/technical-proofs/tier-five-public-mtls-contract: {}
-
-  src/draft/technical-proofs/tier-four-overlay-mesh-contract: {}
-
-  src/draft/technical-proofs/tier-one-private-network-contract: {}
-
-  src/draft/technical-proofs/tier-three-private-interconnect-contract: {}
-
-  src/draft/technical-proofs/tier-two-cross-region-network-contract: {}
-
-  src/draft/technical-proofs/token-broker-exchange-contract: {}
-
-  src/draft/technical-proofs/token-broker-ha-cache-contract: {}
-
-  src/draft/technical-proofs/token-broker-skeleton-contract: {}
-
-  src/draft/technical-proofs/token-budget-governance-contract: {}
-
-  src/draft/technical-proofs/token-replay-resistance-contract: {}
-
-  src/draft/technical-proofs/topology-objects-contract: {}
-
-  src/draft/technical-proofs/topology-override-conflict-contract: {}
-
-  src/draft/technical-proofs/trace-context-propagation-contract: {}
-
-  src/draft/technical-proofs/training-data-poisoning-guard-contract: {}
-
-  src/draft/technical-proofs/training-engine-port-contract: {}
-
-  src/draft/technical-proofs/trust-tier-policy-contract: {}
-
-  src/draft/technical-proofs/upgrade-rollback-dry-run-contract: {}
-
-  src/draft/technical-proofs/usage-inferred-permissions-contract: {}
-
-  src/draft/technical-proofs/usage-to-invoice-reconciliation-contract: {}
-
-  src/draft/technical-proofs/v1-cutline-contract: {}
-
-  src/draft/technical-proofs/v1-outcome-activation-rail-contract: {}
-
-  src/draft/technical-proofs/v1-release-notes-upgrade-guide-contract: {}
-
-  src/draft/technical-proofs/version-compat-resolution-semantics: {}
-
-  src/draft/technical-proofs/version-pinning-drift-guard-contract: {}
-
-  src/draft/technical-proofs/vm-microvm-build-providers-contract: {}
-
-  src/draft/technical-proofs/vscode-extension-contract: {}
-
-  src/draft/technical-proofs/wasi-interface-pins: {}
-
-  src/draft/technical-proofs/websocket-preview-wit-contract:
-    devDependencies:
-      '@bytecodealliance/jco':
-        specifier: 1.24.3
-        version: 1.24.3
-
-  src/draft/technical-proofs/websocket-streamer-fanout-contract: {}
-
-  src/draft/technical-proofs/wire-version-negotiation-contract: {}
-
-  src/draft/technical-proofs/wit-port-stub-contract: {}
-
-  src/draft/technical-proofs/workload-attestation-intake-contract: {}
-
-  src/draft/technical-proofs/wrpc-deadline-propagation-contract: {}
-
-  src/draft/technical-proofs/wrpc-in-process-link-contract: {}
-
-  src/draft/technical-proofs/wrpc-lattice-transport-contract: {}
-
-  src/draft/technical-proofs/wrpc-link-layer-contract: {}
-
-  src/draft/technical-proofs/wrpc-membrane-failure-contract: {}
-
-  src/draft/technical-proofs/x509-svid-mtls-contract: {}
-
-  src/draft/technical-proofs/xaa-confused-deputy-guard-contract: {}
-
-  src/draft/technical-proofs/yard-domain-validation-contract: {}
-
-  src/draft/technical-proofs/yard-identity-issuer-contract: {}
-
-  src/draft/technical-proofs/yard-receipt-consumption-contract: {}
-
-  src/draft/technical-proofs/yard-topology-manifest-contract: {}
 
   tools/agent-skills: {}
 
@@ -14090,9 +12633,6 @@ packages:
     resolution: {integrity: sha512-WkrWp9GR4KXfKGYzOLmTuGVi1UWFfws377n9cc55/tb6DuqyF6pcQ5AbiHEshaDpY9v6oaSr2XCDidGmMwdzIA==}
     engines: {node: '>=8'}
 
-  discontinuous-range@1.0.0:
-    resolution: {integrity: sha512-c68LpLbO+7kP/b1Hr1qs8/BJ09F5khZGTxqxZuhzxpmwJKOgRFHJWIb9/KmqnqHhLdO55aOxFH/EGBvUQbL/RQ==}
-
   dlv@1.1.3:
     resolution: {integrity: sha512-+HlytyjlPKnIG8XuRG8WvmBP8xs8P71y+SKKS6ZXWoEgLuePxtDoUEiH7WkdePWrQ5JBpE6aoVqfZfJUQkjXwA==}
 
@@ -14963,9 +13503,6 @@ packages:
     resolution: {integrity: sha512-jObKIik1P2QjPHP5nz5BaOtUlfgS0fWo8IUByNXkM+o+02sJOi94em77GwJKQSJ3gfPHdgzLNrHc1uokV4P/ew==}
     engines: {node: '>= 0.4'}
 
-  functional-red-black-tree@1.0.1:
-    resolution: {integrity: sha512-dsKNQNdj6xA3T+QlADDA7mOSlX0qiMINjn0cgr+eGHGsbSHzTabcIogz2+p/iqP1Xs6EP/sS2SbqH+brGTbq0g==}
-
   functions-have-names@1.2.3:
     resolution: {integrity: sha512-xckBUXyTIqT97tq2x2AMb+g163b5JFysYk0x4qxNFwbfQkmNZoiRHb6sPzI9/QV33WeuvVYBUIiD4NzNIyqaRQ==}
 
@@ -15332,9 +13869,6 @@ packages:
   ignore@7.0.8:
     resolution: {integrity: sha512-YYNsSlXBjMk92SKnkwvB5LOVSa6OznlFUGcsvrFgNJbJCd0M1XKeFVRc8ZByeCqz32FivYNHJVooLmdqrmvp/Q==}
     engines: {node: '>= 4'}
-
-  immutable@4.3.9:
-    resolution: {integrity: sha512-ObHy4YN7ycwZOUCLI1/6svfyAFu7vL8RhAvVu/bh/RZW9EPlOyDaQ9jDQWCtdqzaXUjgXZCW1migtHE7YI7UGQ==}
 
   import-in-the-middle@1.15.0:
     resolution: {integrity: sha512-bpQy+CrsRmYmoPMAE/0G33iwRqwW4ouqdRg8jgbH3aKuCtOc8lxgmYXg2dMM92CRiGP660EtBcymH/eVUpCSaA==}
@@ -15748,10 +14282,6 @@ packages:
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
 
-  json-stable-stringify@1.3.0:
-    resolution: {integrity: sha512-qtYiSSFlwot9XHtF9bD9c7rwKjr+RecWT//ZnPvSmEjpV5mmPOCN4j8UjY5hbjNkOwZ/jQv3J6R1/pL7RwgMsg==}
-    engines: {node: '>= 0.4'}
-
   json-stringify-nice@1.1.4:
     resolution: {integrity: sha512-5Z5RFW63yxReJ7vANgW6eZFGWaQvnPE3WNmZoOJrSkGju2etKA2L5rrOa1sm877TVTFt57A80BH1bArcmlLfPw==}
 
@@ -15771,9 +14301,6 @@ packages:
 
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
-
-  jsonify@0.0.1:
-    resolution: {integrity: sha512-2/Ki0GcmuqSrgFyelQq9M05y7PS0mEwuIzrf3f1fPqkVDVRvZrPZtVSMHxdgo8Aq0sxAOb/cr2aqqA3LeWHVPg==}
 
   jsonlines@0.1.1:
     resolution: {integrity: sha512-ekDrAGso79Cvf+dtm+mL8OBI2bmAOt3gssYs833De/C9NmIpWDWyUO4zPgB5x2/OhY366dkhgfPMYfwZF7yOZA==}
@@ -16361,9 +14888,6 @@ packages:
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
 
-  moment@2.30.1:
-    resolution: {integrity: sha512-uEmtNhbDOrWPFS+hdjFCBfy9f2YoyzRpwcl+DqpC6taX21FzsTLQVbMV/W7PzNSX6x/bhC1zA3c2UQ5NzH6how==}
-
   mongodb-connection-string-url@3.0.2:
     resolution: {integrity: sha512-rMO7CGo/9BFwyZABcKAWL8UJwH/Kc2x0g72uhDWzG48URRax5TCIcJ7Rc3RZqffZzO/Gwff/jyKwCU9TN8gehA==}
 
@@ -16393,9 +14917,6 @@ packages:
         optional: true
       socks:
         optional: true
-
-  moo@0.5.3:
-    resolution: {integrity: sha512-m2fmM2dDm7GZQsY7KK2cme8agi+AAljILjQnof7p1ZMDe6dQ4bdnSMx0cPppudoeNv5hEFQirN6u+O4fDE0IWA==}
 
   mri@1.2.0:
     resolution: {integrity: sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA==}
@@ -16456,10 +14977,6 @@ packages:
 
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
-
-  nearley@2.20.1:
-    resolution: {integrity: sha512-+Mc8UaAebFzgV+KpI5n7DasuuQCHA89dmwm7JXw3TV43ukfNQ9DnBH3Mdb2g/I4Fdxc26pwimBWvjIw0UAILSQ==}
-    hasBin: true
 
   negotiator@0.6.4:
     resolution: {integrity: sha512-myRT3DiWPHqho5PrJaIRyaMv2kgYf0mUVgBNOYMuCH5Ki1yEiQaf/ZJuQ62nvpc44wL5WDbTX7yGJi1Neevw8w==}
@@ -16640,10 +15157,6 @@ packages:
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
     engines: {node: '>=0.10.0'}
-
-  object-hash@2.2.0:
-    resolution: {integrity: sha512-gScRMn0bS5fH+IuwyIFgnh9zBdo4DV+6GhygmWM9HyNJSgS0hScp1f5vjtm7oIIOiT9trXrShAkLFSc2IqKNgw==}
-    engines: {node: '>= 6'}
 
   object-inspect@1.13.4:
     resolution: {integrity: sha512-W67iLl4J2EXEGTbfeHCffrjDfitvLANg0UlX3wFUUSTx92KXRFegMHUVgSqE+wvhAbi4WqjGg9czysTV2Epbew==}
@@ -16992,41 +15505,6 @@ packages:
     resolution: {integrity: sha512-WCtabS6t3c8SkpDBUlb1kjOs7l66xsGdKpIPZsg4wR+B3+u9UAum2odSsF9tnvxg80h4ZxLWMy4pRjOsFIqQpw==}
     engines: {node: '>=4.0.0'}
 
-  pg-mem@3.0.14:
-    resolution: {integrity: sha512-G9m8OD0A+YS083smidSUJddTX2dEDPT8mRMG3sQGNiGfS/mkvAgd9Kf1/onD5633bFN7HcQK/Tn2x7qjBMFRUQ==}
-    peerDependencies:
-      '@mikro-orm/core': '>=4.5.3'
-      '@mikro-orm/postgresql': '>=4.5.3'
-      knex: '>=0.20'
-      kysely: '>=0.26'
-      mikro-orm: '*'
-      pg-promise: '>=10.8.7'
-      pg-server: ^0.1.5
-      postgres: ^3.4.4
-      slonik: '>=23.0.1'
-      typeorm: '>=0.2.29'
-    peerDependenciesMeta:
-      '@mikro-orm/core':
-        optional: true
-      '@mikro-orm/postgresql':
-        optional: true
-      knex:
-        optional: true
-      kysely:
-        optional: true
-      mikro-orm:
-        optional: true
-      pg-promise:
-        optional: true
-      pg-server:
-        optional: true
-      postgres:
-        optional: true
-      slonik:
-        optional: true
-      typeorm:
-        optional: true
-
   pg-pool@3.14.0:
     resolution: {integrity: sha512-gKtPkFdQPU3DksooVLi9LsjZxrsBUZIpa+7aVx+LV5pNh0KzP4Zleud2po+ConrxbuXGBJ6Hfer6hdgpIBpBaw==}
     peerDependencies:
@@ -17050,9 +15528,6 @@ packages:
 
   pgpass@1.0.5:
     resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
-
-  pgsql-ast-parser@12.0.2:
-    resolution: {integrity: sha512-1WWa96Sw6h4uv9GLw98EzH/+xoBTC8j2TwV/AMW3E+Ir/fHOu/jLLbj6kPiz3y2bGISTKNYvKWwHoqvQ5FLuAw==}
 
   piccolore@0.1.3:
     resolution: {integrity: sha512-o8bTeDWjE086iwKrROaDf31K0qC/BENdm15/uH9usSC/uZjJOKb2YGiVHfLY4GhwsERiPI1jmwI2XrA7ACOxVw==}
@@ -17365,15 +15840,8 @@ packages:
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
 
-  railroad-diagrams@1.0.0:
-    resolution: {integrity: sha512-cz93DjNeLY0idrCNOH6PviZGRN9GJhsdm9hpn1YCS879fj4W+x5IFJhhkRZcwVgMmFF7R82UA/7Oh+R8lLZg6A==}
-
   ramda@0.32.0:
     resolution: {integrity: sha512-GQWAHhxhxWBWA8oIBr1XahFVjQ9Fic6MK9ikijfd4TZHfE2+urfk+irVlR5VOn48uwMgM+loRRBJd6Yjsbc0zQ==}
-
-  randexp@0.4.6:
-    resolution: {integrity: sha512-80WNmd9DA0tmZrw9qQa62GPPWfuXJknrmVmLcxvq4uZBdYqb1wYoKTmnlGUchvVWe0XiLupYkBoXVOxz3C8DYQ==}
-    engines: {node: '>=0.12'}
 
   randexp@0.5.3:
     resolution: {integrity: sha512-U+5l2KrcMNOUPYvazA3h5ekF80FHTUG+87SEAmHZmolh1M+i/WyTCxVzmi+tidIa1tM4BSe8g2Y/D3loWDjj+w==}
@@ -17598,10 +16066,6 @@ packages:
   restore-cursor@5.1.0:
     resolution: {integrity: sha512-oMA2dcrw6u0YfxJQXm342bFKX/E4sG9rbTzO9ptUcR/e8A33cHuvStiYOwH7fszkZlZ1z/ta9AAoPk2F4qIOHA==}
     engines: {node: '>=18'}
-
-  ret@0.1.15:
-    resolution: {integrity: sha512-TTlYpa+OL+vMMNG24xSlQGEJ3B/RzEfUlLct7b5G/ytav+wPrplCpVMFuwzXbkecJrb6IYo1iFb0S9v37754mg==}
-    engines: {node: '>=0.12'}
 
   ret@0.2.2:
     resolution: {integrity: sha512-M0b3YWQs7R3Z917WRQy1HHA7Ba7D8hvZg6UE5mLykJxQVE2ju0IXbGlaHPPlkY+WN7wFP+wUMXmBFA0aV6vYGQ==}
@@ -18507,11 +16971,6 @@ packages:
 
   typescript@5.4.5:
     resolution: {integrity: sha512-vcI4UpRgg81oIRUFwR0WSIHKt11nJ7SAVlYNIu+QpqeyXP+gpQJy/Z4+F0aGxSE4MqwjyXvW/TzgkLAx2AGHwQ==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
-  typescript@5.9.2:
-    resolution: {integrity: sha512-CWBzXQrc/qOkhidw1OzBTQuYRbfyxDXJMVJ1XNwUHGROVmuaeiEm3OslpZ1RV96d7SKKjZKrSJu3+t/xlw3R9A==}
     engines: {node: '>=14.17'}
     hasBin: true
 
@@ -21840,7 +20299,7 @@ snapshots:
   '@bytecodealliance/componentize-js@0.19.3':
     dependencies:
       '@bytecodealliance/jco': 1.24.3
-      '@bytecodealliance/preview2-shim': 0.17.4
+      '@bytecodealliance/preview2-shim': 0.17.9
       '@bytecodealliance/wizer': 10.0.0
       es-module-lexer: 1.7.0
       oxc-parser: 0.76.0
@@ -21848,6 +20307,7 @@ snapshots:
   '@bytecodealliance/componentize-js@0.21.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)':
     dependencies:
       '@bytecodealliance/jco': 1.24.3
+      '@bytecodealliance/preview2-shim': 0.17.9
       '@bytecodealliance/weval': 0.4.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)
       '@bytecodealliance/wizer': 10.0.0
       es-module-lexer: 1.7.0
@@ -27196,14 +25656,6 @@ snapshots:
     optionalDependencies:
       vite: 8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
 
-  '@vitest/mocker@4.1.9(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))':
-    dependencies:
-      '@vitest/spy': 4.1.9
-      estree-walker: 3.0.3
-      magic-string: 0.30.21
-    optionalDependencies:
-      vite: 8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1)
-
   '@vitest/pretty-format@3.2.7':
     dependencies:
       tinyrainbow: 2.0.0
@@ -28626,8 +27078,6 @@ snapshots:
     dependencies:
       path-type: 4.0.0
 
-  discontinuous-range@1.0.0: {}
-
   dlv@1.1.3: {}
 
   docker-compose@1.5.0:
@@ -29572,8 +28022,6 @@ snapshots:
       is-callable: 1.2.7
       is-document.all: 1.0.0
 
-  functional-red-black-tree@1.0.1: {}
-
   functions-have-names@1.2.3: {}
 
   gaxios@7.2.0:
@@ -30033,8 +28481,6 @@ snapshots:
 
   ignore@7.0.8: {}
 
-  immutable@4.3.9: {}
-
   import-in-the-middle@1.15.0:
     dependencies:
       acorn: 8.17.0
@@ -30408,14 +28854,6 @@ snapshots:
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
-  json-stable-stringify@1.3.0:
-    dependencies:
-      call-bind: 1.0.9
-      call-bound: 1.0.4
-      isarray: 2.0.5
-      jsonify: 0.0.1
-      object-keys: 1.1.1
-
   json-stringify-nice@1.1.4: {}
 
   json5@2.2.3: {}
@@ -30433,8 +28871,6 @@ snapshots:
       universalify: 2.0.1
     optionalDependencies:
       graceful-fs: 4.2.11
-
-  jsonify@0.0.1: {}
 
   jsonlines@0.1.1: {}
 
@@ -31191,8 +29627,6 @@ snapshots:
 
   module-details-from-path@1.0.4: {}
 
-  moment@2.30.1: {}
-
   mongodb-connection-string-url@3.0.2:
     dependencies:
       '@types/whatwg-url': 11.0.5
@@ -31205,8 +29639,6 @@ snapshots:
       mongodb-connection-string-url: 3.0.2
     optionalDependencies:
       socks: 2.8.9
-
-  moo@0.5.3: {}
 
   mri@1.2.0: {}
 
@@ -31247,13 +29679,6 @@ snapshots:
     optional: true
 
   natural-compare@1.4.0: {}
-
-  nearley@2.20.1:
-    dependencies:
-      commander: 2.20.3
-      moo: 0.5.3
-      railroad-diagrams: 1.0.0
-      randexp: 0.4.6
 
   negotiator@0.6.4: {}
 
@@ -31441,8 +29866,6 @@ snapshots:
   nwsapi@2.2.28: {}
 
   object-assign@4.1.1: {}
-
-  object-hash@2.2.0: {}
 
   object-inspect@1.13.4: {}
 
@@ -31863,18 +30286,6 @@ snapshots:
 
   pg-int8@1.0.1: {}
 
-  pg-mem@3.0.14(kysely@0.29.9):
-    dependencies:
-      functional-red-black-tree: 1.0.1
-      immutable: 4.3.9
-      json-stable-stringify: 1.3.0
-      lru-cache: 6.0.0
-      moment: 2.30.1
-      object-hash: 2.2.0
-      pgsql-ast-parser: 12.0.2
-    optionalDependencies:
-      kysely: 0.29.9
-
   pg-pool@3.14.0(pg@8.22.0):
     dependencies:
       pg: 8.22.0
@@ -31902,11 +30313,6 @@ snapshots:
   pgpass@1.0.5:
     dependencies:
       split2: 4.2.0
-
-  pgsql-ast-parser@12.0.2:
-    dependencies:
-      moo: 0.5.3
-      nearley: 2.20.1
 
   piccolore@0.1.3: {}
 
@@ -32212,14 +30618,7 @@ snapshots:
 
   radix3@1.1.2: {}
 
-  railroad-diagrams@1.0.0: {}
-
   ramda@0.32.0: {}
-
-  randexp@0.4.6:
-    dependencies:
-      discontinuous-range: 1.0.0
-      ret: 0.1.15
 
   randexp@0.5.3:
     dependencies:
@@ -32524,8 +30923,6 @@ snapshots:
     dependencies:
       onetime: 7.0.0
       signal-exit: 4.1.0
-
-  ret@0.1.15: {}
 
   ret@0.2.2: {}
 
@@ -34054,8 +32451,6 @@ snapshots:
 
   typescript@5.4.5: {}
 
-  typescript@5.9.2: {}
-
   typescript@5.9.3: {}
 
   typescript@6.0.3: {}
@@ -34740,37 +33135,6 @@ snapshots:
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
       vite: 8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
-      why-is-node-running: 2.3.0
-    optionalDependencies:
-      '@edge-runtime/vm': 3.2.0
-      '@opentelemetry/api': 1.9.1
-      '@types/node': 26.0.1
-      '@vitest/coverage-v8': 4.1.9(vitest@4.1.9)
-      jsdom: 26.1.0
-    transitivePeerDependencies:
-      - msw
-
-  vitest@4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@26.0.1)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1)):
-    dependencies:
-      '@vitest/expect': 4.1.9
-      '@vitest/mocker': 4.1.9(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-      '@vitest/pretty-format': 4.1.9
-      '@vitest/runner': 4.1.9
-      '@vitest/snapshot': 4.1.9
-      '@vitest/spy': 4.1.9
-      '@vitest/utils': 4.1.9
-      es-module-lexer: 2.2.0
-      expect-type: 1.4.0
-      magic-string: 0.30.21
-      obug: 2.1.3
-      pathe: 2.0.3
-      picomatch: 4.0.7
-      std-env: 4.1.0
-      tinybench: 2.9.0
-      tinyexec: 1.2.4
-      tinyglobby: 0.2.17
-      tinyrainbow: 3.1.0
-      vite: 8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@edge-runtime/vm': 3.2.0

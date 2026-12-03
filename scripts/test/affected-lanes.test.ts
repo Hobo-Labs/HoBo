@@ -38,7 +38,6 @@ describe("affected-lanes", () => {
 			".github/workflows/hobo-ci.yml",
 			".github/actions/setup-pnpm/action.yml",
 			"scripts/dx-preflight.mts",
-			"src/draft/technical-proofs/x/test/a.test.ts",
 		])
 			assert.equal(affectedLanes([path], present).mode, "skip");
 		assert.equal(
@@ -228,8 +227,8 @@ describe("affected-lanes", () => {
 	it("skips a scripts-only package.json change without package paths", () => {
 		const files = {
 			"package.json": {
-				base: JSON.stringify({ scripts: { "test:unit:draft:0": "old" } }),
-				head: JSON.stringify({ scripts: { "test:unit:draft:0": "new" } }),
+				base: JSON.stringify({ scripts: { "test:unit:root:0": "old" } }),
+				head: JSON.stringify({ scripts: { "test:unit:root:0": "new" } }),
 			},
 		};
 		assert.equal(lanesWithRoots(["package.json"], files).mode, "skip");
@@ -411,9 +410,9 @@ describe("affected-lanes", () => {
 	}) {
 		return {
 			"package.json": {
-				base: JSON.stringify({ scripts: { "test:unit:draft:0": "0/4" } }),
+				base: JSON.stringify({ scripts: { "test:unit:root:0": "0/4" } }),
 				head: JSON.stringify({
-					scripts: { "test:unit:draft:0": "0/9", "test:unit:draft:8": "8/9" },
+					scripts: { "test:unit:root:0": "0/9", "test:unit:root:8": "8/9" },
 				}),
 			},
 			"turbo.json": {
@@ -421,15 +420,15 @@ describe("affected-lanes", () => {
 					globalDependencies: globalDependencies?.base,
 					tasks: {
 						build: { dependsOn: ["^build"] },
-						"//#test:unit:draft:0": { inputs: ["src/draft/**"] },
+						"//#test:unit:root:0": { inputs: ["test/**"] },
 					},
 				}),
 				head: JSON.stringify({
 					globalDependencies: globalDependencies?.head,
 					tasks: {
 						build: { dependsOn: ["^build"] },
-						"//#test:unit:draft:0": { inputs: ["src/draft/epic-proofs/**"] },
-						"//#test:unit:draft:8": { inputs: ["src/draft/projects/**"] },
+						"//#test:unit:root:0": { inputs: ["test/a/**"] },
+						"//#test:unit:root:8": { inputs: ["test/b/**"] },
 					},
 				}),
 			},
@@ -483,11 +482,11 @@ describe("affected-lanes", () => {
 });
 
 describe("main-gate scope", () => {
-	it("is affected-only for package, script, doc and proof changes", () => {
+	it("is affected-only for package, script, doc and feature changes", () => {
 		for (const paths of [
 			["packages/ci/core/src/a.ts"],
 			["scripts/run-tests.ts", "docs/a.md"],
-			["src/draft/epic-proofs/x/features/a.feature", "cucumber.yaml"],
+			["features/a.feature", "cucumber.yaml"],
 			[".github/workflows/hobo-ci.yml"],
 			[".github/actions/turbo-cache/action.yml", "docs/ci/performance.md"],
 		])
@@ -700,11 +699,11 @@ describe("main-gate scope", () => {
 		const mainStart = workflow.indexOf("  main-gate:");
 		const main = workflow.slice(
 			mainStart,
-			workflow.indexOf("  artifact-trust:", mainStart),
+			workflow.indexOf("  data-live:", mainStart),
 		);
 		assert.match(
 			main,
-			/- name: Generated-output drift\n\s+if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n\s+timeout-minutes: 8\n\s+run: >-\n\s+pnpm run codegen:check:affected &&\n\s+pnpm exec turbo run test --filter=@hobo-draft\/s0-04-protobuf-cue-codegen --concurrency=100%/u,
+			/- name: Generated-output drift\n\s+if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n\s+timeout-minutes: 8\n\s+run: >-\n\s+pnpm run codegen:check:affected &&\n\s+pnpm exec turbo run test --filter=@hobo\/schema-tools --concurrency=100%/u,
 		);
 	});
 
