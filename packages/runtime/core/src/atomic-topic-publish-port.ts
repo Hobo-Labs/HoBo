@@ -197,3 +197,24 @@ export function createAtomicTopicPublishPort(
 	return port;
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
+
+export type AtomicTopicPublishInput = Omit<
+	Parameters<DurableMessaging["publish"]>[0],
+	"topic"
+>;
+export function snapshotAtomicTopicPublish(
+	input: AtomicTopicPublishInput,
+	topic: string,
+): Parameters<DurableMessaging["publish"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, ["operation", "message"]);
+	const snapshot = message(fields.message, DURABLE_TOPIC_REDUCER_LIMITS);
+	return {
+		operation,
+		topic: text(topic, DURABLE_TOPIC_REDUCER_LIMITS.nameBytes),
+		message: {
+			...snapshot,
+			payload: new Uint8Array(Buffer.from(snapshot.payload, "base64")),
+		},
+	};
+}
