@@ -616,6 +616,23 @@ describe("GitHub reads for the provider ledger", () => {
 		assert.deepEqual(waits, [1000, 2000, 7000, 8000]);
 	});
 
+	it("retries a 200 response whose body stream errors", async () => {
+		const { read, waits, asked } = reader([
+			new Response(
+				new ReadableStream({
+					start(c) {
+						c.error(new TypeError("body failed"));
+					},
+				}),
+				{ status: 200 },
+			),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 2);
+		assert.deepEqual(waits, [1000]);
+	});
+
 	it("fails once the attempts run out, naming the last failure", async () => {
 		const { read, waits } = reader([]);
 		await assert.rejects(

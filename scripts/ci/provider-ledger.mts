@@ -346,10 +346,14 @@ export function githubReader(input: {
 					headers: input.headers,
 					signal: AbortSignal.timeout(20_000),
 				});
+				if (response.ok) {
+					const text = await response.text();
+					return parseJson(text) ?? null;
+				}
 			} catch (error) {
+				response = undefined;
 				failure = error instanceof Error ? error.message : String(error);
 			}
-			if (response?.ok) return parseJson(await response.text()) ?? null;
 			if (response) {
 				failure = `GitHub answered ${response.status}`;
 				if (!retryable(response.status, response.headers))

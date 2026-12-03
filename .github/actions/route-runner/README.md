@@ -127,7 +127,7 @@ this calendar month's (UTC) job minutes on each integration label that sets
 `includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
 to the commit message at `refs/hobo/provider-ledger`. No provider credential is
 read. Each GitHub read is tried up to `READ_ATTEMPTS` (5) times when GitHub
-answers 429 or 5xx or does not answer, waiting 1, 2, 4 and 8 seconds (or the
+answers 429 or 5xx, does not answer, or fails while its response body is being read, waiting 1, 2, 4 and 8 seconds (or the
 longer `Retry-After`, capped at 30 seconds) between attempts. A 403 that
 carries `Retry-After` (GitHub's secondary rate limit) is retried the same way;
 any other client error fails that read at once. A read that fails while the
