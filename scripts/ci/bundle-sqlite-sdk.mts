@@ -19,7 +19,10 @@ export const SQLITE_SDK_BUNDLED_DIRS = {
 	"backend-routing": "packages/economics/backend-routing",
 	fleet: "packages/fleet/core",
 } as const satisfies Readonly<Record<(typeof bundled)[number], string>>;
-const forbiddenProviderDependencies = ["@alchemy.run/domain", "effect"] as const;
+const forbiddenProviderDependencies = [
+	"@alchemy.run/domain",
+	"effect",
+] as const;
 const allowedDependencies = new Set([
 	"@hobo/core",
 	"@hobo/fleet",
