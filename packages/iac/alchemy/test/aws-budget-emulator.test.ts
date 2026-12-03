@@ -476,7 +476,12 @@ function fixture(
 						modelId: "terms",
 						revision: "1",
 						scenario,
-						bindings: [{ resourceId: "objects", candidateIndex: 0 }],
+						bindings: [
+							{
+								resourceId: resource === "document" ? documentName : "objects",
+								candidateIndex: 0,
+							},
+						],
 					},
 				}
 			: configuredOptions,
