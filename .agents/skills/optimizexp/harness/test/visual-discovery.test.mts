@@ -22,7 +22,7 @@ function visualFixture(designLint?: string, withContract = false): string {
 		":root { --ink: #101010; }\n",
 	);
 	if (withContract) {
-		mkdirSync(path.join(root, "scripts"), { recursive: true });
+		mkdirSync(path.join(root, "scripts/checks"), { recursive: true });
 		writeFileSync(path.join(root, "scripts/checks/visual-token-contract.json"), "{}\n");
 	}
 	return root;

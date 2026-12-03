@@ -17,6 +17,7 @@ cases = [
 
 def make_scratch(root):
     (root / 'scripts/test').mkdir(parents=True)
+    (root / 'scripts/dev').mkdir(parents=True)
     (root / 'tools').mkdir()
     shutil.copytree(repo / 'scripts/lib', root / 'scripts/lib')
     shutil.copytree(repo / 'scripts/test/support', root / 'scripts/test/support')

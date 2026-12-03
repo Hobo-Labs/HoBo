@@ -1070,3 +1070,5 @@ with `curl`. A single connection reset from the CDN used to fail the whole image
 the CI deps layer job (seen on 2026-11-11: `curl: (35) Recv failure: Connection reset by peer`).
 Both downloads now retry five times, on any error, three seconds apart; the pinned SHA-256 check
 after each download is unchanged, so a retry can only produce the same verified file.
+
+The optimizexp visual-discovery fixture now creates scripts/checks before writing the token contract, and the verify-dev-bootstrap mutation scratch creates scripts/dev before copying bootstrap.sh, so both harnesses run after the scripts move.
