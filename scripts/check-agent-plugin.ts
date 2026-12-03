@@ -142,6 +142,7 @@ type AttestationCommandResult = {
 	readonly error?: Error | undefined;
 	readonly status: number | null;
 	readonly stdout: string;
+	readonly stderr?: string;
 };
 
 type AttestationCommand = (
@@ -158,8 +159,31 @@ const runAttestationCommand: AttestationCommand = (command, args) => {
 		error: result.error,
 		status: result.status,
 		stdout: result.stdout,
+		stderr: result.stderr ?? undefined,
 	};
 };
+
+function boundedSingleLineReason(value: string | undefined): string {
+	return (value ?? "")
+		.replace(/[\r\n]+/gu, " ")
+		.trim()
+		.slice(0, 300);
+}
+
+function attestationFailureMessage(
+	stderr: string | undefined,
+	error: Error | undefined,
+): string {
+	const fromStderr = boundedSingleLineReason(stderr);
+	const reason =
+		fromStderr.length > 0
+			? fromStderr
+			: boundedSingleLineReason(error?.message);
+	if (reason.length === 0) {
+		return "GitHub artifact attestation verification failed";
+	}
+	return `GitHub artifact attestation verification failed: ${reason}`;
+}
 
 export async function verifyAgentPluginAttestation(
 	expected: AgentPluginAttestationExpectation,
@@ -179,8 +203,6 @@ export async function verifyAgentPluginAttestation(
 		expected.bundlePath,
 		"--repo",
 		repository,
-		"--signer-workflow",
-		signerWorkflow,
 		"--cert-identity",
 		signerUri,
 		"--cert-oidc-issuer",
@@ -191,7 +213,7 @@ export async function verifyAgentPluginAttestation(
 		"json",
 	]);
 	if (verified.error !== undefined || verified.status !== 0) {
-		throw new Error("GitHub artifact attestation verification failed");
+		throw new Error(attestationFailureMessage(verified.stderr, verified.error));
 	}
 	const attestations = VerifiedArtifactAttestations.parse(
 		JSON.parse(verified.stdout),
@@ -401,7 +423,10 @@ export function compareSemverPrecedence(a: string, b: string): number {
 }
 
 export type PluginVersionScope =
-	| { readonly kind: "exact" }
+	| {
+			readonly kind: "exact";
+			readonly parentVersion?: string | undefined;
+	  }
 	| {
 			readonly kind: "landing";
 			readonly parentVersion: string | undefined;
@@ -409,6 +434,21 @@ export type PluginVersionScope =
 	| { readonly kind: "inherited"; readonly base: string };
 
 const EXACT_PLUGIN_VERSION_SCOPE: PluginVersionScope = { kind: "exact" };
+
+function requiredExactReleaseTrainPin(
+	versionFromReleaseTrain: string,
+	parentVersion: string | undefined,
+): string {
+	if (parentVersion === undefined) return versionFromReleaseTrain;
+	const height = /^0\.0\.0-alpha\.(0|[1-9]\d*)$/u.exec(parentVersion)?.[1];
+	if (
+		height === undefined ||
+		compareSemverPrecedence(versionFromReleaseTrain, parentVersion) > 0
+	) {
+		return versionFromReleaseTrain;
+	}
+	return `0.0.0-alpha.${Number(height) + 1}`;
+}
 
 export function releaseTrainPinOutcome(
 	version: string,
@@ -426,17 +466,21 @@ export function releaseTrainPinOutcome(
 			notes: [],
 		};
 	}
-	const exact = compareSemverPrecedence(version, versionFromReleaseTrain) === 0;
+	const matchesTrain =
+		compareSemverPrecedence(version, versionFromReleaseTrain) === 0;
 	if (scope.kind === "exact") {
+		const parentVersion = scope.parentVersion;
+		const required = requiredExactReleaseTrainPin(
+			versionFromReleaseTrain,
+			parentVersion,
+		);
+		const matchesRequired = compareSemverPrecedence(version, required) === 0;
+		const message =
+			parentVersion !== undefined && required !== versionFromReleaseTrain
+				? `version ${version} does not exactly match ${required}, the next alpha after the parent commit's ${parentVersion} (the release train ${versionFromReleaseTrain} for the checked commit is not newer than the parent), which changes the plugin's inputs; update it`
+				: `version ${version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)`;
 		return {
-			issues: exact
-				? []
-				: [
-						{
-							file: "plugin.json",
-							message: `version ${version} does not exactly match the release train ${versionFromReleaseTrain} for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)`,
-						},
-					],
+			issues: matchesRequired ? [] : [{ file: "plugin.json", message }],
 			notes: [],
 		};
 	}
@@ -457,7 +501,7 @@ export function releaseTrainPinOutcome(
 		}
 		return {
 			issues: [],
-			notes: exact
+			notes: matchesTrain
 				? []
 				: [
 						`agent-plugin:check: landing commit changes the plugin's inputs; version ${version} was pinned at the reviewed branch tip and the squashed commit measures ${versionFromReleaseTrain}`,
@@ -466,7 +510,7 @@ export function releaseTrainPinOutcome(
 	}
 	return {
 		issues: [],
-		notes: exact
+		notes: matchesTrain
 			? []
 			: [
 					`agent-plugin:check: plugin inputs are unchanged against ${scope.base}; version ${version} is inherited and not compared with the release train ${versionFromReleaseTrain}`,
@@ -1483,9 +1527,12 @@ async function bundleAttestationIssues(
 	}
 	try {
 		await verifyAttestation({ bundlePath, runId, runAttempt, commitSha });
-	} catch {
+	} catch (error) {
+		const reason = boundedSingleLineReason(
+			error instanceof Error ? error.message : String(error),
+		);
 		return failure(
-			"has no verified GitHub artifact provenance binding its digest to this repository, workflow, commit, run, and attempt; run the isolated agent-plugin-provenance job",
+			`has no verified GitHub artifact provenance binding its digest to this repository, workflow, commit, run, and attempt; run the isolated agent-plugin-provenance job (${reason})`,
 		);
 	}
 	return [];
@@ -1857,6 +1904,100 @@ export function pluginVersionInputsChanged(
 	);
 }
 
+const MAINLINE_REFS: readonly string[] = [
+	"origin/main",
+	"refs/remotes/origin/main",
+	"main",
+];
+
+function resolvedMainlineTips(repoRoot: string): readonly string[] {
+	const tips: string[] = [];
+	const seen = new Set<string>();
+	for (const ref of MAINLINE_REFS) {
+		const tip = gitResolvedCommit(repoRoot, ref);
+		if (tip === undefined || seen.has(tip)) continue;
+		seen.add(tip);
+		tips.push(tip);
+	}
+	return tips;
+}
+
+function isAncestorRevision(
+	repoRoot: string,
+	ancestor: string,
+	descendant: string,
+): boolean {
+	const result = spawnSync(
+		"git",
+		["merge-base", "--is-ancestor", ancestor, descendant],
+		{ cwd: repoRoot },
+	);
+	return result.error === undefined && result.status === 0;
+}
+
+function highestManifestPinAt(
+	repoRoot: string,
+	revisions: readonly string[],
+): string | undefined {
+	let highest: string | undefined;
+	const seen = new Set<string>();
+	for (const revision of revisions) {
+		const resolved = gitResolvedCommit(repoRoot, revision);
+		if (resolved === undefined || seen.has(resolved)) continue;
+		seen.add(resolved);
+		highest = highestSemverPin(
+			highest,
+			pluginManifestVersionAt(repoRoot, resolved),
+		);
+	}
+	return highest;
+}
+
+function exactScopeParentVersion(
+	repoRoot: string,
+	base: string,
+	head: string | undefined,
+): string | undefined {
+	const tips = resolvedMainlineTips(repoRoot);
+	const revisions = [...tips];
+	for (const tip of tips) {
+		const mergeBase = gitStdout(repoRoot, ["merge-base", base, tip])?.trim();
+		if (mergeBase !== undefined && mergeBase.length > 0) {
+			revisions.push(mergeBase);
+		}
+	}
+	const baseResolved = gitResolvedCommit(repoRoot, base);
+	const includeBase =
+		tips.length === 0 ||
+		head !== undefined ||
+		(baseResolved !== undefined &&
+			tips.some(
+				(tip) =>
+					tip === baseResolved ||
+					isAncestorRevision(repoRoot, baseResolved, tip),
+			));
+	if (includeBase && baseResolved !== undefined) revisions.push(baseResolved);
+	return highestManifestPinAt(repoRoot, revisions);
+}
+
+function pluginManifestVersionAt(
+	repoRoot: string,
+	revision: string,
+): string | undefined {
+	const manifest = fileAt(repoRoot, revision, "plugins/hobo/plugin.json");
+	if (manifest === undefined) return undefined;
+	return parsePluginManifest(manifest).value?.version;
+}
+
+function highestSemverPin(
+	left: string | undefined,
+	right: string | undefined,
+): string | undefined {
+	if (left === undefined) return right;
+	if (right === undefined) return left;
+	return compareSemverPrecedence(right, left) > 0 ? right : left;
+}
+
 export function pluginVersionScope(repoRoot: string): PluginVersionScope {
 	const comparison = pluginVersionComparison(repoRoot);
 	if (comparison === undefined) return EXACT_PLUGIN_VERSION_SCOPE;
@@ -1881,19 +2022,30 @@ export function pluginVersionScope(repoRoot: string): PluginVersionScope {
 	) {
 		return { kind: "inherited", base: comparison.base };
 	}
-	if (!comparison.landing) return EXACT_PLUGIN_VERSION_SCOPE;
 	const parentManifest = fileAt(
 		repoRoot,
 		comparison.base,
 		"plugins/hobo/plugin.json",
 	);
-	if (parentManifest === undefined) {
-		return { kind: "landing", parentVersion: undefined };
+	const baseVersion =
+		parentManifest === undefined
+			? undefined
+			: parsePluginManifest(parentManifest).value?.version;
+	if (comparison.landing) {
+		if (parentManifest === undefined) {
+			return { kind: "landing", parentVersion: undefined };
+		}
+		if (baseVersion === undefined) return EXACT_PLUGIN_VERSION_SCOPE;
+		return { kind: "landing", parentVersion: baseVersion };
 	}
-	const parsed = parsePluginManifest(parentManifest).value;
-	return parsed === undefined
+	const parentVersion = exactScopeParentVersion(
+		repoRoot,
+		comparison.base,
+		comparison.head,
+	);
+	return parentVersion === undefined
 		? EXACT_PLUGIN_VERSION_SCOPE
-		: { kind: "landing", parentVersion: parsed.version };
+		: { kind: "exact", parentVersion };
 }
 
 export function releaseTrainSemverForPluginCheck(

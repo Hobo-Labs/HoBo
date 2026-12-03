@@ -10,6 +10,7 @@ import {
 	type PromotionThresholds,
 	PromotionThresholdsSchema,
 } from "./_generated/promotion_decision_pb.js";
+import { isJsonArray, isJsonObject } from "./json.js";
 
 // The champion/challenger promotion gate (ADR-0025 / ADR-0125, IMPL-003).
 // A candidate promotes only through the same three-lens gate as any
@@ -40,7 +41,7 @@ export class PromotionGateParseError extends CoreParseError {
 	}
 }
 
-function fail(path: string, expected: string, received: unknown): never {
+function fail<T>(path: string, expected: string, received: T): never {
 	throw new PromotionGateParseError(path, expected, diagnosticJson(received));
 }
 
@@ -58,7 +59,7 @@ function unitInterval(value: number, path: string): number {
 
 function fromJsonOrFail<T>(
 	schema: Parameters<typeof fromJson>[0],
-	value: unknown,
+	value: JsonValue | undefined,
 	path: string,
 ): T {
 	try {
@@ -69,7 +70,7 @@ function fromJsonOrFail<T>(
 }
 
 function freeze<T>(value: T): T {
-	if (value && typeof value === "object") {
+	if (isJsonObject(value) || isJsonArray(value)) {
 		for (const nested of Object.values(value)) freeze(nested);
 		Object.freeze(value);
 	}
@@ -77,7 +78,7 @@ function freeze<T>(value: T): T {
 }
 
 /** Parses a live-eval / held-out / adversarial rubric score. */
-export function parseEvalResult(value: unknown): EvalResult {
+export function parseEvalResult(value: JsonValue | undefined): EvalResult {
 	const result = fromJsonOrFail<EvalResult>(
 		EvalResultSchema,
 		value,
@@ -92,7 +93,9 @@ export function parseEvalResult(value: unknown): EvalResult {
 }
 
 /** Parses the metric floors and min-samples gate configuration. */
-export function parsePromotionThresholds(value: unknown): PromotionThresholds {
+export function parsePromotionThresholds(
+	value: JsonValue | undefined,
+): PromotionThresholds {
 	const thresholds = fromJsonOrFail<PromotionThresholds>(
 		PromotionThresholdsSchema,
 		value,

@@ -28,6 +28,12 @@ export {
 	type RivetSignedCapability,
 } from "./distributed-auth.js";
 export {
+	createRivetDurableQueueActor,
+	type RivetDurableQueueBinding,
+	type RivetDurableQueueContext,
+	type RivetDurableQueueOptions,
+} from "./durable-queue-actor.js";
+export {
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
 	isRivetDurableTopicBinding,
