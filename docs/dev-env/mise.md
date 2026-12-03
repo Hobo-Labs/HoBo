@@ -150,4 +150,4 @@ bash scripts/dev/bootstrap.sh
 - [mise-action](https://github.com/jdx/mise-action)
 - [mise bootstrap / dotfiles](https://mise.jdx.dev/mise/bootstrap.html)
 
-CI smoke: `.github/workflows/dev-env-smoke.yml` runs on `hobo` runners (docker-out-of-docker), so its clean-container job checks out submodules and tar-streams the checkout into `node:24-bookworm` instead of bind-mounting it.
+CI smoke: `.github/workflows/dev-env-smoke.yml` runs on `hobo` runners (docker-out-of-docker), so its clean-container job checks out submodules and tar-streams the checkout into `node:24-bookworm` instead of bind-mounting it. It runs `ci-runner-preflight` first, so a host whose docker data root is low on space is pruned before the container's install fills it. The preflight's `actions/cache` pin is listed for this workflow in `.github/workflows/actions.lock`.
