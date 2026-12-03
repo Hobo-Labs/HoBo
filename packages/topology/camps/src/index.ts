@@ -5,10 +5,8 @@ export {
 	CAMP_MIGRATION_CODE,
 	camp,
 	campToShape,
-	parseLegacyCampMappings,
 	withResolvers,
 } from "./camp.js";
-export { providerSelection } from "./provider-selection.js";
 export {
 	type ResolvedEnv,
 	resolveLocalBindings,
@@ -22,7 +20,6 @@ export {
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
-	type ProviderSelection,
 	type ResolverPin,
 	type ResourceMappingRule,
 	type ResourceSelector,

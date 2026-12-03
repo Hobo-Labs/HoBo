@@ -8,7 +8,7 @@ const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 let failed=false;
 for (const [root, files] of [
   [pricing,['test/pricing-partial-eligibility.test.ts','test/section-13-coverage.test.ts','test/golden-replay.test.ts','contracts/consumer/quote-boundary.test.ts']],
-  [dispatcher,['test/dispatcher-v2-eligibility.test.ts','test/dispatcher-v2.test.ts']]
+  [dispatcher,['test/quoted-dispatch-eligibility.test.ts','test/quoted-dispatch.test.ts']]
 ]) {
   const result=spawnSync(process.execPath,[vitest,'run',...files,'--root',root,'--config',config,'--maxWorkers=1','--no-file-parallelism'],{stdio:'inherit'});
   if (result.error) throw result.error;

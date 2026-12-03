@@ -440,8 +440,8 @@ export type UpstashResourceDefinition = {
 	readonly semantics: UpstashResourceSemantics;
 };
 
-const LEGACY_PORT = "kv";
-const LEGACY_FEATURES: readonly string[] = [
+const CATALOG_PORT = "kv";
+const CATALOG_FEATURES: readonly string[] = [
 	"ttl",
 	"atomicIncrement",
 	"sortedSets",
@@ -454,8 +454,8 @@ export function createUpstashResourceDefinition(
 	return {
 		id: overrides.definitionId ?? UPSTASH_DEFINITION_ID,
 		providerId: UPSTASH_PROVIDER_ID,
-		port: LEGACY_PORT,
-		features: LEGACY_FEATURES,
+		port: CATALOG_PORT,
+		features: CATALOG_FEATURES,
 		// The no-signup surface does not let the caller pick, and it does not
 		// report one back. Claiming a region we cannot observe would be a
 		// residency fact invented out of nothing.
@@ -465,9 +465,9 @@ export function createUpstashResourceDefinition(
 		// Free on the provider's allowance until it expires or is claimed.
 		cost: { sku: "upstash-temporary-redis", unit: "hour", marginalPrice: "0" },
 		satisfies(req) {
-			if (req.port !== LEGACY_PORT) return { kind: "none" };
+			if (req.port !== CATALOG_PORT) return { kind: "none" };
 			const missing = (req.features ?? []).filter(
-				(feature) => !LEGACY_FEATURES.includes(feature),
+				(feature) => !CATALOG_FEATURES.includes(feature),
 			);
 			return missing.length === 0
 				? { kind: "full" }

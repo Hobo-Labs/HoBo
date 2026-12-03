@@ -91,8 +91,9 @@ export function secretStoreClaims(
 	const read = async (key: string, attempt: number) => {
 		const name = entryName(options.prefix, key, attempt);
 		const claim = await readEntry(key, name);
-		// Older records stored terminal outcomes in the claim entry itself.
-		if (claim === undefined || claim.state !== "in-flight") return claim;
+		if (claim === undefined) return undefined;
+		if (claim.state !== "in-flight")
+			throw new Error(`The provisioning claim in ${store.id} is not valid.`);
 		const terminal = await readEntry(key, `${name}_RESULT`);
 		if (terminal === undefined) return claim;
 		if (terminal.state === "in-flight" || terminal.ref !== claim.ref)

@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/Docs.astro
 title: Schema & migrations
-description: "SQLite user_version, streams/events/effects tables, codecs, legacy migration, and fail-closed integrity checks."
+description: "SQLite user_version, streams/events/effects tables, codecs, schema creation, and fail-closed integrity checks."
 ---
 
 # Schema & migrations
@@ -12,12 +12,11 @@ Default durable journal schema lives in **SQLite storage engine**. Engines may d
 
 | Constant | Meaning |
 |---|---|
-| `SCHEMA_VERSION` | Current (v2) |
-| `LEGACY_SCHEMA_VERSION` | Prior on-disk (v1) |
+| `SCHEMA_VERSION` | Current schema revision (1) |
 
 `PRAGMA user_version` must match code. Opening a **newer** DB with older code → `UNSUPPORTED_SCHEMA_VERSION` (fail closed).
 
-## Core tables (v2 conceptual)
+## Core tables (conceptual)
 
 | Table | Role |
 |---|---|
@@ -40,8 +39,8 @@ Event payloads encode via versioned codecs. Unknown codec → `UNSUPPORTED_CODEC
 ## Migration rules
 
 1. Forward-only migrations; no destructive “fix by deleting the file” in production paths.
-2. Legacy streams get `owner_epoch = 0` until first fenced write.
-3. Integrity checks: contiguous seq, head matches last event, positions monotonic — failures → `STREAM_INTEGRITY` / `MIGRATION_FAILURE`.
+2. Streams start with `owner_epoch = 0` until their first fenced write.
+3. Integrity checks: `PRAGMA integrity_check` and `foreign_key_check` must pass; a schema that cannot be created → `MIGRATION_FAILURE`.
 4. Tests: [Migration fixtures](/HoBo/testing/migration/).
 
 ## What apps must not do

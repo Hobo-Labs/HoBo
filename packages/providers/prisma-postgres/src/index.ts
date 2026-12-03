@@ -134,19 +134,19 @@ export {
 } from "./receipt.js";
 export { createPrismaClaimableResolver } from "./resolver.js";
 export {
+	type CatalogDefinitionFields,
 	createPrismaClaimablePostgresSemantics,
 	createPrismaResourceDefinition,
-	type LegacyDefinitionFields,
 	type PlacementConstraint,
 	PRISMA_ASSOCIATED_RESOURCE_KIND,
 	PRISMA_BOOTSTRAP_STRATEGY_REF,
+	PRISMA_CATALOG_FEATURES,
+	PRISMA_CATALOG_PORT,
 	PRISMA_CLAIM_STRATEGY_REF,
 	PRISMA_CLAIMABLE_POSTGRES_SEMANTICS,
 	PRISMA_COMPILER_REF,
 	PRISMA_EXECUTOR_REF,
 	PRISMA_GUEST_LEASE_TEMPLATE_REF,
-	PRISMA_LEGACY_FEATURES,
-	PRISMA_LEGACY_PORT,
 	PRISMA_PERMISSION_PROFILE_REF,
 	PRISMA_PLACEMENT_CONSTRAINTS,
 	PRISMA_REMEDIATION,

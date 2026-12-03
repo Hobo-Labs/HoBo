@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.cd.gitops.v1;
+package hobo.cd.gitops;
 
 // Wire contracts for @hobo/cd-gitops (ADR-0182 D14). A publisher
 // renders a Set as a GitOps engine document, commits it through a Git host's

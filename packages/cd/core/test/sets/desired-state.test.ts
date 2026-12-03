@@ -24,6 +24,7 @@ import {
 	createDesiredState,
 	DesiredStateError,
 	diffResolvedSets,
+	STATUS_ENVELOPE_SCHEMA,
 	verifyResolvedSet,
 } from "../../src/sets/index.js";
 import { member, toJsonValue } from "../../src/sets/json.js";
@@ -559,14 +560,6 @@ describe("apply", () => {
 		).toEqual(["set-origin-invalid"]);
 		expect(
 			codes(
-				await desired.apply(
-					{ ...input, origin: SetOrigin.LEGACY_FOLD },
-					ctxAt(T0),
-				),
-			),
-		).toEqual(["set-origin-invalid"]);
-		expect(
-			codes(
 				await desired.apply({ ...input, deltaId: deltaId("nope") }, ctxAt(T0)),
 			),
 		).toEqual(["delta-not-found"]);
@@ -850,17 +843,20 @@ describe("status() and the spec/status split", () => {
 		status: ReconcileStatus,
 		at: number,
 	) {
-		return toJson(
-			ReconcileObservationRecordSchema,
-			create(ReconcileObservationRecordSchema, {
-				campId: "prod-aws",
-				setId,
-				reconcilerId: "rec-1",
-				fenceToken: fence,
-				status,
-				observedAt: new Date(at).toISOString(),
-			}),
-		);
+		return {
+			schema: STATUS_ENVELOPE_SCHEMA,
+			observation: toJson(
+				ReconcileObservationRecordSchema,
+				create(ReconcileObservationRecordSchema, {
+					campId: "prod-aws",
+					setId,
+					reconcilerId: "rec-1",
+					fenceToken: fence,
+					status,
+					observedAt: new Date(at).toISOString(),
+				}),
+			),
+		};
 	}
 
 	it("folds the status stream to the latest observation and ignores stale fences", async () => {

@@ -11,7 +11,7 @@
 
 syntax = "proto3";
 
-package hobo.packs.postgres.v1;
+package hobo.packs.postgres;
 
 // The pinned image a deployment actually ran.
 message PostgresImagePinRecord {

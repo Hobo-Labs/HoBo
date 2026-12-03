@@ -48,7 +48,7 @@ describe("exclusive charge groups", () => {
 		["east", "404"],
 	] as const)("selects the one applicable group charge for %s", (region, expected) => {
 		expect(quoteScenario(regional(true, region))).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: expected, currency: "USD" } },
 		});
 	});

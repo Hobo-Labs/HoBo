@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_local.v1;
+package hobo.runtime_local;
 
 enum StreamRunLifecycleStatus {
   STREAM_RUN_LIFECYCLE_STATUS_UNSPECIFIED = 0;

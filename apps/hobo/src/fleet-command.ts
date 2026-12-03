@@ -588,7 +588,7 @@ async function signIn(
 				io,
 				() =>
 					client.value.signInPoll({
-						$typeName: "hobo.fleet.v1.SignInPoll",
+						$typeName: "hobo.fleet.SignInPoll",
 						state: challengeAnswer.state,
 					}),
 				Math.max(1, challengeAnswer.intervalSeconds) * 1000,
@@ -609,7 +609,7 @@ async function signIn(
 				},
 			};
 		return await client.value.signInComplete({
-			$typeName: "hobo.fleet.v1.SignInComplete",
+			$typeName: "hobo.fleet.SignInComplete",
 			state: redirect.state,
 			code: redirect.code,
 			codeVerifier: verifier,
@@ -705,7 +705,7 @@ const enroll: Handler = async (deps, argv) => {
 		proof = { case: "personToken", value: person.value.token };
 	}
 	const request: AgentEnrollRequest = {
-		$typeName: "hobo.fleet.v1.EnrollmentRequest",
+		$typeName: "hobo.fleet.EnrollmentRequest",
 		tenant: tenantOf(deps.io, values),
 		fleet: fleet ?? "",
 		name,

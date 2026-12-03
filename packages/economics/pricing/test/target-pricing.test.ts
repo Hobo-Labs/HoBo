@@ -285,7 +285,7 @@ describe("whole-target pricing contract", () => {
 		});
 		if (model.state.case !== "model") throw new Error("fixture model missing");
 		model.state.value.bindings.push({
-			$typeName: "hobo.pricing.v1.TargetPricingBinding",
+			$typeName: "hobo.pricing.TargetPricingBinding",
 			resourceId: "stack/database",
 			candidateIndex: 0,
 		});
@@ -324,7 +324,7 @@ describe("whole-target pricing contract", () => {
 		});
 		rehashScenario(s);
 		model.state.value.bindings.push({
-			$typeName: "hobo.pricing.v1.TargetPricingBinding",
+			$typeName: "hobo.pricing.TargetPricingBinding",
 			resourceId: "stack/database",
 			candidateIndex: 1,
 		});

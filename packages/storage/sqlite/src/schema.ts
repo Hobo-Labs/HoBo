@@ -1,6 +1,4 @@
-export const SCHEMA_VERSION = 2;
-
-export const LEGACY_SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 1;
 
 export const NATIVE_PRAGMAS = Object.freeze({
 	journal_mode: "WAL",
@@ -11,7 +9,7 @@ export const NATIVE_PRAGMAS = Object.freeze({
 	// recursive_triggers off by default
 });
 
-export const SCHEMA_V2_SQL = `
+export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS streams (
   stream_id        TEXT PRIMARY KEY,
   revision         INTEGER NOT NULL CHECK (revision >= 0),
@@ -165,32 +163,4 @@ CREATE TABLE IF NOT EXISTS actor_leases (
   expires_at           TEXT NOT NULL,
   released             INTEGER NOT NULL DEFAULT 0
 ) STRICT;
-`;
-
-export const LEGACY_V1_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS events (
-  stream_id TEXT NOT NULL,
-  seq INTEGER NOT NULL CHECK (seq > 0),
-  id TEXT NOT NULL UNIQUE,
-  type TEXT NOT NULL,
-  v INTEGER NOT NULL DEFAULT 1,
-  ts TEXT NOT NULL,
-  actor TEXT NOT NULL,
-  tenant TEXT NOT NULL,
-  project TEXT,
-  causation_id TEXT,
-  correlation_id TEXT,
-  lane TEXT,
-  data TEXT NOT NULL,
-  meta TEXT NOT NULL DEFAULT '{}',
-  idempotency_key TEXT,
-  PRIMARY KEY (stream_id, seq),
-  UNIQUE (stream_id, idempotency_key)
-);
-CREATE TABLE IF NOT EXISTS snapshots (
-  stream_id TEXT PRIMARY KEY,
-  seq INTEGER NOT NULL,
-  state TEXT NOT NULL,
-  saved_at TEXT NOT NULL
-);
 `;

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.registry.v1;
+package hobo.registry;
 
 // Wire shapes for the @hobo/registry catalog service:
 // the untrusted bundle manifest the ingest boundary parses, the

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.iac.alchemy.v1;
+package hobo.iac.alchemy;
 
 message ResourceScope {
   string resource_id = 1;
