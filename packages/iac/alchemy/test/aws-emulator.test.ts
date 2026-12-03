@@ -1835,34 +1835,69 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			);
 
 			await cleanup.delete("topic-state");
-			const makeMember = (topic: string, extra: string) => createAtomicTopicPort({
-				store: atomic, scope: { tenant: "tenant", instance: "app" }, topic, additionalTopics: [extra],
-				semanticDigest: "sha256:" + "d".repeat(64), now: () => 1_000, authorize: () => true,
-			});
+			const makeMember = (topic: string, extra: string) =>
+				createAtomicTopicPort({
+					store: atomic,
+					scope: { tenant: "tenant", instance: "app" },
+					topic,
+					additionalTopics: [extra],
+					semanticDigest: "sha256:" + "d".repeat(64),
+					now: () => 1_000,
+					authorize: () => true,
+				});
 			const eventsPort = makeMember("events", "dead");
 			const deadPort = makeMember("dead", "events");
 			const sharedDefinition = bindle("topic-app", (b) => {
 				const events = b.topic().allow("publish");
 				const dead = b.topic().allow("publish");
-				return { events, dead, web: b.web((context) => async () => {
-					const binding = awsHttpBindings(context);
-					const first = await binding.topic("events").publish({ operation: freshOp(), message: { ...message, id: "event-1" } });
-					const second = await binding.topic("dead").publish({ operation: freshOp(), message: { ...message, id: "dead-1" } });
-					return Response.json({ first, second });
-				}).with(sessionReplay({ enabled: false })).dependsOn(events, dead) };
+				return {
+					events,
+					dead,
+					web: b
+						.web((context) => async () => {
+							const binding = awsHttpBindings(context);
+							const first = await binding.topic("events").publish({
+								operation: freshOp(),
+								message: { ...message, id: "event-1" },
+							});
+							const second = await binding.topic("dead").publish({
+								operation: freshOp(),
+								message: { ...message, id: "dead-1" },
+							});
+							return Response.json({ first, second });
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(events, dead),
+				};
 			});
-			const shared = withAwsDynamoDurableTopicBus(sharedDefinition, ["events", "dead"]);
+			const shared = withAwsDynamoDurableTopicBus(sharedDefinition, [
+				"events",
+				"dead",
+			]);
 			const sharedSource = defineAwsHttpSource({
-				bindle: shared, applicationName: "web",
-				environment: { HOBO_RESOURCE_0: String(target.tableArn), HOBO_RESOURCE_1: String(target.tableArn) },
+				bindle: shared,
+				applicationName: "web",
+				environment: {
+					HOBO_RESOURCE_0: String(target.tableArn),
+					HOBO_RESOURCE_1: String(target.tableArn),
+				},
 				resolveStores: () => ({ events: eventsPort, dead: deadPort }),
-				verifyBinding: (claim) => claim.kind === "topic" && claim.grant.tableName === target.tableName,
+				verifyBinding: (claim) =>
+					claim.kind === "topic" && claim.grant.tableName === target.tableName,
 			});
-			const sharedResponse = await sharedSource.fetch(new Request("https://app.test"));
+			const sharedResponse = await sharedSource.fetch(
+				new Request("https://app.test"),
+			);
 			expect(sharedResponse.status).toBe(200);
 			expect(await sharedResponse.json()).toMatchObject({
-				first: { status: "committed", value: { messageId: "event-1", sequence: 1 } },
-				second: { status: "committed", value: { messageId: "dead-1", sequence: 1 } },
+				first: {
+					status: "committed",
+					value: { messageId: "event-1", sequence: 1 },
+				},
+				second: {
+					status: "committed",
+					value: { messageId: "dead-1", sequence: 1 },
+				},
 			});
 		},
 	);

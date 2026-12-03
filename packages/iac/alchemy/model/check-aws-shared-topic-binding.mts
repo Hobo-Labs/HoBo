@@ -23,7 +23,10 @@ const scratch = mkdtempSync(join(tmpdir(), "hobo-aws-shared-topic-model-"));
 
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, source.replaceAll("AwsSharedTopicBinding", name));
+	writeFileSync(
+		`${path}.tla`,
+		source.replaceAll("AwsSharedTopicBinding", name),
+	);
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -58,12 +61,29 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 
 try {
 	check("AwsSharedTopicBinding", model, config);
-	check("AwsSharedTopicBindingWitness", model, `${config}\nINVARIANT WitnessBound\n`, "WitnessBound");
+	check(
+		"AwsSharedTopicBindingWitness",
+		model,
+		`${config}\nINVARIANT WitnessBound\n`,
+		"WitnessBound",
+	);
 	const target = String.raw`/\ ~bound /\ tableMatch /\ semanticsMatch /\ epochsMatch /\ membersMatch /\ topicsMatch`;
-	if (model.split(target).length !== 2) throw new Error("model mutation target changed");
-	for (const [index, guard] of ["tableMatch", "semanticsMatch", "epochsMatch", "membersMatch", "topicsMatch"].entries()) {
+	if (model.split(target).length !== 2)
+		throw new Error("model mutation target changed");
+	for (const [index, guard] of [
+		"tableMatch",
+		"semanticsMatch",
+		"epochsMatch",
+		"membersMatch",
+		"topicsMatch",
+	].entries()) {
 		const removed = target.replace(` /\\ ${guard}`, "");
-		check(`AwsSharedTopicMutation${index}`, model.replace(target, removed), config, "ExactSharedBus");
+		check(
+			`AwsSharedTopicMutation${index}`,
+			model.replace(target, removed),
+			config,
+			"ExactSharedBus",
+		);
 	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

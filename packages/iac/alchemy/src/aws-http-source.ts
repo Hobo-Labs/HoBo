@@ -217,7 +217,8 @@ function defineAwsApplicationSource<Requirements>(
 				const second = result[right];
 				if (
 					second?.busTopics &&
-					JSON.stringify(first.busTopics) === JSON.stringify(second.busTopics) &&
+					JSON.stringify(first.busTopics) ===
+						JSON.stringify(second.busTopics) &&
 					first.physicalName !== second.physicalName
 				)
 					throw new Error("AWS topic bus tables must match");

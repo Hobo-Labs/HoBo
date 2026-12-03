@@ -554,7 +554,8 @@ export function createAwsBindleApplication<Requirements>(
 						topicGrant &&
 						binding.kind === "topic" &&
 						(binding.busTopics === undefined ||
-							(topic.topic === name && samePermissions(binding.busTopics, topic.topics))) &&
+							(topic.topic === name &&
+								samePermissions(binding.busTopics, topic.topics))) &&
 						samePermissions(binding.allow, ["publish"]) &&
 						apply(arrayIncludes, topicGrant.allow, ["get"]) &&
 						apply(arrayIncludes, topicGrant.allow, ["set"])
@@ -662,7 +663,11 @@ export function createAwsBindleApplication<Requirements>(
 							: claim.kind === "crypto"
 								? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
 								: `secret|${claim.grant.secretArn}`;
-		const previous: AwsHttpBindingClaim | undefined = apply(mapGet, physicalIdentities, [identity]);
+		const previous: AwsHttpBindingClaim | undefined = apply(
+			mapGet,
+			physicalIdentities,
+			[identity],
+		);
 		if (
 			previous !== undefined &&
 			!(
