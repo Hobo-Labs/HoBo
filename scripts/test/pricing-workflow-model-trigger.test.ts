@@ -148,8 +148,6 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/iac/alchemy-rivet/model/check-http-topic-bus.mts",
 			"packages/iac/alchemy/model/check-rivet-http-queue.mts",
 			"packages/iac/alchemy/src/index.ts",
-			"test/iac-alchemy-core-boundary.test.ts",
-			"packages/testing/core/src/json.ts",
 			"test/iac-alchemy-integration.test.ts",
 			"packages/iac/alchemy-rivet/src/index.ts",
 			"packages/iac/alchemy-rivet/model/RivetHttpTopicBus.tla",
@@ -210,8 +208,6 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const integrationIndex =
 		pricingSteps?.findIndex((step) =>
 			asText(asObject(step)?.run)?.includes(
-				"test/iac-alchemy-core-boundary.test.ts",
-				"packages/testing/core/src/json.ts",
 				"test/iac-alchemy-integration.test.ts",
 			),
 		) ?? -1;
@@ -225,13 +221,6 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			);
 		}) ?? -1;
 	assert.ok(integrationIndex >= 0, "Alchemy financial integration must run");
-	assert.ok(
-		pricingSteps?.some((step) =>
-			asText(asObject(step)?.run)?.includes(
-				"test/iac-alchemy-core-boundary.test.ts",
-			),
-		),
-	);
 	assert.ok(
 		prerequisitesIndex >= 0 && prerequisitesIndex < integrationIndex,
 		"Alchemy integration prerequisites must build before the test",
@@ -312,4 +301,39 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			),
 			checker,
 		);
+});
+
+it("runs the core provider-boundary check when source or workspace dependencies change", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const events = asObject(workflow.on);
+	for (const event of [
+		asObject(events?.pull_request),
+		asObject(events?.push),
+	]) {
+		const patterns = asList(event?.paths)?.map(asText);
+		assert.ok(patterns?.every((pattern) => pattern !== undefined));
+		for (const path of [
+			"packages/testing/core/src/json.ts",
+			"packages/capability/trust/package.json",
+			"packages/economics/broker/src/iac-target.ts",
+			"apps/hobo/package.json",
+			"tools/schema-tools/package.json",
+			"test/iac-alchemy-core-boundary.test.ts",
+		])
+			assert.ok(
+				patterns.some((pattern) => matchesGlob(path, pattern)),
+				path,
+			);
+	}
+	const jobs = asObject(workflow.jobs);
+	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	assert.ok(
+		steps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(
+				"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
+			),
+		),
+	);
 });

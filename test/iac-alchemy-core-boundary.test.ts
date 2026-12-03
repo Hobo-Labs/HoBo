@@ -1,6 +1,7 @@
+import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { expect, it } from "vitest";
+import { it } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const packages = join(root, "packages");
@@ -16,7 +17,7 @@ function files(directory: string): string[] {
 	});
 }
 
-it("keeps Alchemy references and dependencies outside core and financial policy packages", () => {
+function neutralDirectories(): string[] {
 	const core = readdirSync(packages, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => join(packages, entry.name, "core"))
@@ -27,9 +28,14 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 		join(packages, "economics", "dispatcher"),
 		join(packages, "economics", "pricing"),
 	];
-	expect(neutral).toContain(join(packages, "foundation", "core"));
-	expect(neutral).toContain(join(packages, "runtime", "core"));
-	expect(neutral).toContain(join(packages, "data", "core"));
+	return neutral;
+}
+
+it("keeps Alchemy references and dependencies outside core and financial policy packages", () => {
+	const neutral = neutralDirectories();
+	assert.ok(neutral.includes(join(packages, "foundation", "core")));
+	assert.ok(neutral.includes(join(packages, "runtime", "core")));
+	assert.ok(neutral.includes(join(packages, "data", "core")));
 	const references = neutral.flatMap((directory) => {
 		const source = join(directory, "src");
 		const inspected = [
@@ -40,5 +46,61 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 			.filter((path) => /alchemy/iu.test(readFileSync(path, "utf8")))
 			.map((path) => relative(root, path));
 	});
-	expect(references).toEqual([]);
+	assert.deepEqual(references, []);
+});
+
+type Manifest = {
+	name: string;
+	dependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+	peerDependencies?: Record<string, string>;
+};
+function children(directory: string): string[] {
+	return readdirSync(directory, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => join(directory, entry.name));
+}
+
+it("keeps Alchemy out of the transitive production workspace dependency graph", () => {
+	const candidates = [
+		...children(packages).flatMap(children),
+		...children(join(root, "apps")),
+		...children(join(root, "tools")),
+	].filter((directory) => existsSync(join(directory, "package.json")));
+	const manifests = new Map<string, Manifest>();
+	for (const directory of candidates) {
+		const manifest = JSON.parse(
+			readFileSync(join(directory, "package.json"), "utf8"),
+		) as Manifest;
+		if (manifests.has(manifest.name))
+			throw new Error(`duplicate workspace package: ${manifest.name}`);
+		manifests.set(manifest.name, manifest);
+	}
+	const violations: string[] = [];
+	for (const directory of neutralDirectories()) {
+		const manifest = JSON.parse(
+			readFileSync(join(directory, "package.json"), "utf8"),
+		) as Manifest;
+		const pending: string[][] = [[manifest.name]];
+		const seen = new Set<string>();
+		while (pending.length > 0) {
+			const chain = pending.pop();
+			if (!chain) throw new Error("missing dependency path");
+			const name = chain[chain.length - 1];
+			if (!name || seen.has(name)) continue;
+			seen.add(name);
+			const current = manifests.get(name);
+			if (!current) continue;
+			for (const dependency of Object.keys({
+				...current.dependencies,
+				...current.optionalDependencies,
+				...current.peerDependencies,
+			})) {
+				const path = [...chain, dependency];
+				if (/alchemy/iu.test(dependency)) violations.push(path.join(" -> "));
+				else if (manifests.has(dependency)) pending.push(path);
+			}
+		}
+	}
+	assert.deepEqual(violations, []);
 });
