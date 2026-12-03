@@ -39,6 +39,10 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import {
+	awsDynamoDurableTopicMappers,
+	withAwsDynamoDurableTopic,
+} from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -54,7 +58,7 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("includes every job and dependency in financial assessment and rejects missing pricing", async () => {
+it("includes every job, topic, and dependency in financial assessment and rejects missing pricing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-batch-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
@@ -63,6 +67,7 @@ it("includes every job and dependency in financial assessment and rejects missin
 			const sessions = b.kv().allow("get");
 			return {
 				sessions,
+				events: b.topic(),
 				worker: b
 					.job(() => () => new Response("ok"))
 					.with(sessionReplay({ enabled: false }))
@@ -75,7 +80,10 @@ it("includes every job and dependency in financial assessment and rejects missin
 			};
 		});
 		const selected = withAwsBatchJobs(
-			withAwsDynamoKv(definition, { sessions: true }),
+			withAwsDynamoDurableTopic(
+				withAwsDynamoKv(definition, { sessions: true }),
+				{ events: true },
+			),
 			{ worker: true, reporter: true },
 		);
 		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
@@ -106,10 +114,12 @@ it("includes every job and dependency in financial assessment and rejects missin
 		const program = mapBindleToAlchemy(
 			selected,
 			{
-				...awsDynamoKvBindleMappers<
-					AwsHttpEntrypoint,
-					typeof selected.requirements
-				>(),
+				...awsDynamoDurableTopicMappers(
+					awsDynamoKvBindleMappers<
+						AwsHttpEntrypoint,
+						typeof selected.requirements
+					>(),
+				),
 				job: jobs.job,
 			},
 			{ assessRequirements: () => ({ status: "supported" }) },
@@ -139,6 +149,7 @@ it("includes every job and dependency in financial assessment and rejects missin
 		);
 		const entries = [
 			["sessions", "AWS.DynamoDB.Table"],
+			["events", "AWS.DynamoDB.Table"],
 			["worker-compute", "AWS.Batch.ComputeEnvironment"],
 			["worker", "AWS.Batch.JobQueue"],
 			["worker-definition", "AWS.Batch.JobDefinition"],
@@ -177,7 +188,7 @@ it("includes every job and dependency in financial assessment and rejects missin
 				],
 				verifyEnvironment: () => true,
 				verifyPlan: ({ scope, effects, sourceClaims }) =>
-					scope.length === 7 &&
+					scope.length === 8 &&
 					effects.length === 0 &&
 					sourceClaims.length === 2,
 			},
@@ -202,7 +213,7 @@ it("includes every job and dependency in financial assessment and rejects missin
 			action: "apply",
 			stackName: "Demo",
 		});
-		expect(preview.changes).toBe(7);
+		expect(preview.changes).toBe(8);
 		const inventory = observed[0];
 		if (!inventory) throw new Error("financial inventory missing");
 		expect(inventory.resources.map((entry) => entry.resourceId).sort()).toEqual(
@@ -266,6 +277,19 @@ it("includes every job and dependency in financial assessment and rejects missin
 			},
 		}).assess(inventory);
 		expect(missingDependency).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+		});
+		const missingTopic = createIacFinancialServices({
+			...base,
+			pricing: {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings: bindings.filter((entry) => entry.resourceId !== "events"),
+			},
+		}).assess(inventory);
+		expect(missingTopic).toMatchObject({
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 		});
