@@ -320,6 +320,11 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"packages/economics/broker/src/iac-target.ts",
 			"apps/hobo/package.json",
 			"tools/schema-tools/package.json",
+			"examples/durable-agent/package.json",
+			"site/package.json",
+			"media/package.json",
+			"external/ts-autocode",
+			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",
 		])
 			assert.ok(

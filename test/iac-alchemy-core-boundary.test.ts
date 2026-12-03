@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { it } from "node:test";
+import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const root = resolve(import.meta.dirname, "..");
 const packages = join(root, "packages");
@@ -62,12 +63,38 @@ function children(directory: string): string[] {
 		.map((entry) => join(directory, entry.name));
 }
 
+function workspaceDirectories(patterns: readonly string[]): string[] {
+	return patterns.flatMap((pattern) => {
+		if (
+			!/^(?!.*(?:^|\/)\.\.(?:\/|$))[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*(?:\/\*)?$/u.test(
+				pattern,
+			)
+		)
+			throw new Error(`unsupported workspace pattern: ${pattern}`);
+		const directory = join(
+			root,
+			pattern.endsWith("/*") ? pattern.slice(0, -2) : pattern,
+		);
+		if (pattern.endsWith("/*"))
+			return children(directory).filter((path) =>
+				existsSync(join(path, "package.json")),
+			);
+		if (!existsSync(join(directory, "package.json")))
+			throw new Error(`missing workspace package: ${pattern}`);
+		return [directory];
+	});
+}
+
 it("keeps Alchemy out of the transitive production workspace dependency graph", () => {
-	const candidates = [
-		...children(packages).flatMap(children),
-		...children(join(root, "apps")),
-		...children(join(root, "tools")),
-	].filter((directory) => existsSync(join(directory, "package.json")));
+	const config = workflowDocument(
+		readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
+	);
+	if (
+		!Array.isArray(config.packages) ||
+		!config.packages.every((value) => typeof value === "string")
+	)
+		throw new Error("invalid workspace package patterns");
+	const candidates = workspaceDirectories(config.packages as string[]);
 	const manifests = new Map<string, Manifest>();
 	for (const directory of candidates) {
 		const manifest = JSON.parse(
@@ -202,4 +229,15 @@ it("follows local path aliases and refuses unresolved local dependencies", () =>
 		"core -> local -> adapter -> disguised",
 		"core -> missing -> unresolved local dependency",
 	]);
+});
+
+it("rejects workspace patterns it cannot inspect", () => {
+	assert.throws(
+		() => workspaceDirectories(["../outside"]),
+		/unsupported workspace pattern/,
+	);
+	assert.throws(
+		() => workspaceDirectories(["packages/**"]),
+		/unsupported workspace pattern/,
+	);
 });
