@@ -1496,7 +1496,11 @@ An unknown result may have been accepted; reconcile it before retrying. There is
 no automatic retry or deduplication. The host verifies the grant before dispatch
 and before returning a receipt, and must authorize the deployed resources and
 account for every related charge in a supplied pricing model. Per-submission
-budget admission is not performed by this adapter. The submission and mapping
-tests exercise these boundaries. A Moto test creates simulated Batch resources
+budget admission is not performed by this adapter. A financial preview test
+checks that all three mapped resources enter the inventory and that an absent
+pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
+all three resources; an incomplete model is unavailable, while a complete
+quote selects the bounded-budget path and still requires budget evaluation.
+The submission and mapping tests exercise these boundaries. A Moto test creates simulated Batch resources
 from the mapped declarations and checks the submitted payload and queue; it
 does not run the Alchemy resource reconciler or execute the container.

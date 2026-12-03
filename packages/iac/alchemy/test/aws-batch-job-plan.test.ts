@@ -1,0 +1,215 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	ComputeEnvironment,
+	JobDefinition,
+	JobQueue,
+} from "@alchemy.run/aws/Batch";
+import { Providers } from "@alchemy.run/aws/Providers";
+import { inMemoryState, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
+import * as Provider from "alchemy/Provider";
+import type { ResourceClass, ResourceLike } from "alchemy/Resource";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { expect, it } from "vitest";
+import { bindle } from "../../../bindles/core/src/bindle.js";
+import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "../../../economics/broker/src/iac-financial-services.js";
+import {
+	makeScenario,
+	perUnitCharge,
+	usage,
+	workload,
+} from "../../../economics/pricing/test/fixtures.js";
+import {
+	awsBatchJobMappers,
+	withAwsBatchJobs,
+} from "../src/aws-batch-job-mapper.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+} from "../src/index.js";
+import { testStateOwnership } from "./route-fixture.js";
+
+function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
+	return Provider.succeed(resource, {
+		reconcile: () => Effect.die(new Error("unexpected provider effect")),
+		delete: () => Effect.void,
+	});
+}
+
+it("includes all mapped Batch resources in financial assessment and rejects missing pricing", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-batch-plan-"));
+	const prior = process.env.ALCHEMY_HOME;
+	process.env.ALCHEMY_HOME = join(dir, "auth");
+	try {
+		const definition = bindle("shop", (b) => ({
+			worker: b
+				.job()
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit"),
+		}));
+		const program = mapBindleToAlchemy(
+			withAwsBatchJobs(definition, { worker: true }),
+			awsBatchJobMappers({
+				image: "public.ecr.aws/example/worker:1",
+				executionRoleArn: "arn:aws:iam::123456789012:role/job-execution",
+				maxvCpus: 4,
+			}),
+			{ assessRequirements: () => ({ status: "supported" }) },
+		);
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([ComputeEnvironment, JobQueue, JobDefinition]),
+		).pipe(
+			Layer.provide(
+				Layer.mergeAll(
+					stub(ComputeEnvironment),
+					stub(JobQueue),
+					Provider.succeed(JobDefinition, {
+						reconcile: () =>
+							Effect.die(new Error("unexpected provider effect")),
+						delete: () => Effect.void,
+					}),
+				),
+			),
+		);
+		const stack = Stack(
+			"Demo",
+			{ providers, state: inMemoryState() },
+			program.pipe(Effect.map(() => ({}))),
+		);
+		const entries = [
+			["worker-compute", "AWS.Batch.ComputeEnvironment"],
+			["worker-queue", "AWS.Batch.JobQueue"],
+			["worker-definition", "AWS.Batch.JobDefinition"],
+		] as const;
+		const observed: FinancialPlan[] = [];
+		const provider = createAlchemyIacProvider({
+			stack,
+			stateOwnership: testStateOwnership,
+			runtimeLayer: Alchemist.layer(),
+			runtimeDirectory: join(dir, "runtime"),
+			target: alchemyTarget({
+				targetId: "yard",
+				tenantId: "tenant-a",
+				stackName: "Demo",
+				stage: "test",
+				programResourceId: "app",
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				inventoryEvidenceRef: "inventory:1",
+				resources: entries.map(([resourceId, resourceType]) => ({
+					resourceId,
+					resourceType,
+					providerId: "sandbox",
+					providerAccountRef: "account-a",
+					productId: "sandbox",
+				})),
+			}),
+			composite: {
+				proofRef: "host:test",
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				sourceRequirements: [],
+				verifyEnvironment: () => true,
+				verifyPlan: ({ scope, effects, sourceClaims }) =>
+					scope.length === 3 &&
+					effects.length === 0 &&
+					sourceClaims.length === 0,
+			},
+			financial: {
+				assess: (inventory) => {
+					observed.push(inventory);
+					return { inventory };
+				},
+				admit: async () => {
+					throw new Error("unexpected admission");
+				},
+				revalidate: () => false,
+				uncertain: () => {},
+			},
+		});
+		const preview = await provider.preview({
+			programId: "p",
+			deploymentId: "d",
+			resourceId: "app",
+			provider: "aws",
+			driver: "external",
+			action: "apply",
+			stackName: "Demo",
+		});
+		expect(preview.changes).toBe(3);
+		const inventory = observed[0];
+		if (!inventory) throw new Error("financial inventory missing");
+		expect(inventory.resources.map((entry) => entry.resourceId).sort()).toEqual(
+			entries.map(([id]) => id).sort(),
+		);
+		const financial = createIacFinancialServices({
+			authority: {} as IacFinancialServicesOptions["authority"],
+			now: () => "2026-01-02T00:00:00Z",
+			verifyLiability: () => false,
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+			issueLiability: () => {
+				throw new Error("unexpected liability");
+			},
+		});
+		expect(financial.assess(inventory)).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+		});
+		const base = {
+			authority: {} as IacFinancialServicesOptions["authority"],
+			now: () => "2026-01-02T00:00:00Z",
+			verifyLiability: () => false,
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+			issueLiability: () => {
+				throw new Error("unexpected liability");
+			},
+		};
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: entries.map(() =>
+				workload("agreement-a", [usage("minute", "4", "minute")]),
+			),
+		});
+		const bindings = entries.map(([resourceId], candidateIndex) => ({
+			resourceId,
+			candidateIndex,
+		}));
+		const incomplete = createIacFinancialServices({
+			...base,
+			pricing: {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings: bindings.slice(0, 2),
+			},
+		}).assess(inventory);
+		expect(incomplete).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+		});
+		const priced = createIacFinancialServices({
+			...base,
+			pricing: { modelId: "terms", revision: "1", scenario, bindings },
+		}).assess(inventory);
+		expect(priced).toMatchObject({
+			quote: { ok: true },
+			admissionPath: { kind: "bounded-budget", budget: "evaluation-required" },
+			budget: { evaluation: "not-evaluated" },
+		});
+	} finally {
+		if (prior === undefined) delete process.env.ALCHEMY_HOME;
+		else process.env.ALCHEMY_HOME = prior;
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

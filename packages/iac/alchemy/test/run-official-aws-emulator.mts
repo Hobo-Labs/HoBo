@@ -145,6 +145,7 @@ try {
 			"test/aws-batch-job-emulator.test.ts",
 			"test/aws-batch-job.test.ts",
 			"test/aws-batch-job-mapper.test.ts",
+			"test/aws-batch-job-plan.test.ts",
 			"test/aws-notification.test.ts",
 			"test/aws-notification-binding.test.ts",
 			"test/aws-kv.test.ts",
