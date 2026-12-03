@@ -23,6 +23,9 @@ names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the f
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `packages/providers/ci/vercel` from the repository root, so it registers both.
+The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
+`examples/try-site/apps` from the repository root, so it registers
+`@hobo/example-try-site` and `@hobo/site#test` orders that build first.
 The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
 `scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
 and `packages/fleet*` directories.

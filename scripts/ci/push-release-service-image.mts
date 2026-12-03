@@ -166,7 +166,7 @@ export function buildServiceImage(input: {
 				? "*\n!.dockerignore\n"
 				: "*\n!.dockerignore\n!app/\n!app/**\n",
 		);
-		guardReleaseOciDisk(staging.stagingRoot);
+		guardReleaseOciDisk(staging.stagingRoot, [], [input.toolchain]);
 		run(
 			"docker",
 			serviceImageBuildArgs({

@@ -181,6 +181,13 @@
 				"@hobo/ci-vercel#build"
 			],
 			"why": "names packages/providers/ci/vercel as the owner ceremony project at run time"
+		},
+		{
+			"from": "apps/site/src/lib/examples/catalog.ts",
+			"needs": [
+				"@hobo/example-try-site#build"
+			],
+			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
 		}
 	]
 }

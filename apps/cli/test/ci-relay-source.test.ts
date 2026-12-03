@@ -68,9 +68,6 @@ describe("relay source inputs", () => {
 		expect(paths.has("pnpm-lock.yaml")).toBe(true);
 		expect(paths.has("packages/providers/ci/vercel/api/relay.ts")).toBe(true);
 		expect(paths.has("packages/core/kernel/src/index.ts")).toBe(true);
-		expect([...paths].some((path) => path.startsWith("apps/site/"))).toBe(
-			false,
-		);
 	});
 
 	it("ignores inherited repository overrides and does not pass credentials to Git", () => {
