@@ -27,12 +27,14 @@ import {
 	DEFAULT_OIDC_CLIENT_ID,
 	DEVICE_CODE_GRANT_TYPE,
 	DeviceGrantError,
+	type DeviceGrantOptions,
 	HOBO_OIDC_AUDIENCE_ENV,
 	HOBO_OIDC_CLIENT_ID_ENV,
 	HOBO_OIDC_ISSUER_ENV,
 	resolveOidcIssuerConfig,
 	runDeviceCodeGrant,
 } from "../src/oidc-device-grant.js";
+import type { JsonFixture } from "./support/json-fixture.js";
 
 const ISSUER = "https://issuer.example";
 
@@ -57,7 +59,7 @@ const AUTHORIZATION = {
 	interval: 5,
 };
 
-type Reply = { ok?: boolean; status?: number; json?: unknown };
+type Reply = { ok?: boolean; status?: number; json?: JsonFixture };
 
 /**
  * A fetch stand-in routing by URL: discovery, device authorization, then a
@@ -72,12 +74,12 @@ function issuer(options: {
 }) {
 	const seen: Array<{ url: string; body?: string }> = [];
 	let tokenIndex = 0;
-	const reply = (r: Reply | undefined) => ({
-		ok: r?.ok ?? true,
-		status: r?.status ?? 200,
-		json: async () => (r && Object.hasOwn(r, "json") ? r.json : {}),
-	});
-	const impl = (async (url: string, init?: RequestInit) => {
+	const reply = (r: Reply | undefined) =>
+		new Response(JSON.stringify(r && Object.hasOwn(r, "json") ? r.json : {}), {
+			status: r?.status ?? 200,
+		});
+	const impl: typeof fetch = async (input, init) => {
+		const url = String(input);
 		seen.push({ url, body: init?.body as string | undefined });
 		if (options.throwOn?.(url)) throw new Error("network unreachable");
 		if (url.includes("openid-configuration")) {
@@ -93,7 +95,7 @@ function issuer(options: {
 			return reply(next);
 		}
 		return reply(options.jwks ?? { json: { keys: [] } });
-	}) as unknown as typeof fetch;
+	};
 	return {
 		impl,
 		seen,
@@ -122,7 +124,7 @@ function clock(startMs = 1_000_000) {
 
 async function grantFails(
 	options: Parameters<typeof issuer>[0],
-	overrides: Record<string, unknown> = {},
+	overrides: Partial<DeviceGrantOptions> = {},
 ): Promise<DeviceGrantError> {
 	const time = clock();
 	try {
@@ -374,7 +376,7 @@ describe("device authorization", () => {
 				fetchImpl: issuer({ tokens: [{ json: { access_token: "at" } }] }).impl,
 				sleep: time.sleep,
 				now: time.now,
-			} as never).catch((error: unknown) => error),
+			} as never).catch((error: Error) => error),
 		).resolves.toBeDefined();
 	});
 });

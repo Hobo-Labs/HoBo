@@ -1526,7 +1526,6 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/iac/alchemy",
 		"packages/runners/agent37",
 		"packages/secrets/store-claim",
-		"src/draft/technical-proofs/hobo-auth-authoring-surface",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],

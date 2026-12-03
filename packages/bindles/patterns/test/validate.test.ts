@@ -21,7 +21,9 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import {
+	type PatternManifest,
 	PatternManifestSchema,
+	type PatternRenderReceipt,
 	PatternRenderReceiptSchema,
 } from "../src/_generated/patterns_pb.js";
 import type { PatternCatalog } from "../src/catalog.js";
@@ -32,7 +34,7 @@ import {
 	validateRenderedPattern,
 } from "../src/validate.js";
 
-function pattern(overrides: Record<string, unknown> = {}) {
+function pattern(overrides: Partial<PatternManifest> = {}) {
 	return create(PatternManifestSchema, {
 		id: "bindle.api",
 		version: 1,
@@ -46,7 +48,7 @@ function catalog(...patterns: ReturnType<typeof pattern>[]): PatternCatalog {
 	return { root: "/patterns", digest: "sha256:cat", patterns };
 }
 
-function receipt(overrides: Record<string, unknown> = {}) {
+function receipt(overrides: Partial<PatternRenderReceipt> = {}) {
 	return create(PatternRenderReceiptSchema, {
 		patternId: "bindle.api",
 		llmCalls: 0,

@@ -1,3 +1,4 @@
+import type { JsonObject } from "./json.js";
 /**
  * Session Replay lifecycle events (`replay.*` family).
  * Distinct from auth `session.*` and from control-plane event-log "replay".
@@ -30,7 +31,7 @@ export type ReplayEvent = Readonly<{
 	correlationId: string;
 	causationId: string;
 	/** Heavy rrweb blobs are content-addressed refs — never full streams here. */
-	data: Readonly<Record<string, unknown>>;
+	data: JsonObject;
 }>;
 
 export function createReplayEvent(
@@ -41,7 +42,7 @@ export function createReplayEvent(
 		readonly seq: number;
 		readonly time?: string;
 		readonly causationId?: string;
-		readonly data?: Readonly<Record<string, unknown>>;
+		readonly data?: JsonObject;
 	},
 ): ReplayEvent {
 	const data = input.data ?? {};

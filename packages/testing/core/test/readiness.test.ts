@@ -2,15 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
 	classifyReadinessStatus,
 	READINESS_MAX_DELAY_MS,
-	type ReadinessProbe,
 	TestHarnessError,
 	untilReadyWith,
 } from "../src/index.js";
 
-function scriptedProbe(statuses: readonly (number | Error)[]): {
-	readonly probe: ReadinessProbe;
-	readonly calls: () => number;
-} {
+function scriptedProbe(statuses: readonly (number | Error)[]) {
 	let index = 0;
 	return {
 		probe: async () => {
@@ -23,10 +19,7 @@ function scriptedProbe(statuses: readonly (number | Error)[]): {
 	};
 }
 
-function noSleep(): {
-	readonly sleep: (ms: number) => Promise<void>;
-	readonly delays: number[];
-} {
+function noSleep() {
 	const delays: number[] = [];
 	return {
 		sleep: async (ms: number) => {

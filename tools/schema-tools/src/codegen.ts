@@ -67,10 +67,6 @@ function resolveBufBin(repoRoot: string): string | undefined {
 	} catch {}
 	const candidates = [
 		join(repoRoot, "node_modules", "@bufbuild", "buf", "bin", "buf"),
-		join(
-			repoRoot,
-			"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/node_modules/@bufbuild/buf/bin/buf",
-		),
 	];
 	return candidates.find((candidate) => existsSync(candidate));
 }
@@ -118,10 +114,6 @@ function pluginPathEnv(repoRoot: string): NodeJS.ProcessEnv {
 	const bins = [
 		join(moduleDir, "..", "node_modules", ".bin"),
 		join(repoRoot, "node_modules", ".bin"),
-		join(
-			repoRoot,
-			"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/node_modules/.bin",
-		),
 	];
 	const pathValue = [...bins, process.env.PATH ?? ""].join(delimiter);
 	return { ...process.env, PATH: pathValue };

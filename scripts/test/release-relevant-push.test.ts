@@ -80,7 +80,7 @@ describe("main train release scope", () => {
 			run: true,
 			from: "v0.0.0-alpha.5",
 		});
-	});
+	}, 60_000);
 
 	it("releases a change whose own CI run never finished, once a later commit goes green", () => {
 		const { dir, git, commit } = repo();

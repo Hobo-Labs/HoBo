@@ -22,5 +22,4 @@
 docs
 media
 site
-src/draft
 packages/ci/gh-actions/deploy

@@ -1,22 +1,13 @@
-import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CodegenInvocation } from "./types.js";
-
-const DRAFT_POC_PACKAGES =
-	"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/packages";
 
 function defaultSchemaToolsDir(): string {
 	return resolve(dirname(fileURLToPath(import.meta.url)), "..");
 }
 
 function defaultPackagesRoot(repoRoot: string): string {
-	const production = resolve(repoRoot, "packages");
-	const draft = resolve(repoRoot, DRAFT_POC_PACKAGES);
-	if (existsSync(resolve(repoRoot, "tools", "schema-tools", "package.json")))
-		return production;
-	if (existsSync(draft)) return draft;
-	return production;
+	return resolve(repoRoot, "packages");
 }
 
 export function parseCodegenArgv(

@@ -80,7 +80,7 @@ function registry(): Registry {
 		mediaType: "application/vnd.oci.image.index.v1+json",
 		manifests: [
 			{
-				digest: "sha256:" + "0".repeat(64),
+				digest: `sha256:${"0".repeat(64)}`,
 				platform: { os: "linux", architecture: "s390x" },
 			},
 			{
@@ -134,11 +134,11 @@ describe("parseImageReference", () => {
 			undefined,
 		],
 		[
-			"ghcr.io/hobo/runner:2@sha256:" + "a".repeat(64),
+			`ghcr.io/hobo/runner:2@sha256:${"a".repeat(64)}`,
 			"ghcr.io",
 			"hobo/runner",
 			"2",
-			"sha256:" + "a".repeat(64),
+			`sha256:${"a".repeat(64)}`,
 		],
 		["localhost:5000/tool", "localhost:5000", "tool", "latest", undefined],
 		["hobo/runner", "registry-1.docker.io", "hobo/runner", "latest", undefined],
