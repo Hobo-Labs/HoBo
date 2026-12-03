@@ -27,7 +27,10 @@ import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../bindles/core/src/types.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
-import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
+import {
+	awsJobBindings,
+	defineAwsBatchJobSource,
+} from "../src/aws-batch-job-source.js";
 import { awsBoundBatchJobMappers } from "../src/aws-batch-job-source-mapper.js";
 import {
 	type AwsHttpEntrypoint,
@@ -112,7 +115,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			executedBytes = [...new Uint8Array(await request.arrayBuffer())];
 			executedAttempt = request.headers.get("hobo-job-attempt") ?? "";
 			observedSession = [
-				...((await awsHttpBindings(context).kv("sessions").get("key")) ?? []),
+				...((await awsJobBindings(context).kv("sessions").get("key")) ?? []),
 			];
 			return new Response(null, { status: 204 });
 		};
