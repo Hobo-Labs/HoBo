@@ -1584,8 +1584,8 @@ no automatic retry or deduplication. The host verifies the grant before dispatch
 and before returning a receipt, and must authorize the deployed resources and
 account for every related charge in a supplied pricing model. Per-submission
 budget admission is not performed by this adapter. A financial preview test
-checks that all three Batch resources and a mapped KV dependency enter the
-inventory and that an absent pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
+checks that every Batch resource for two jobs and their mapped KV dependency
+enter the inventory and that an absent pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
 every resource, including dependencies; an incomplete model is unavailable, while a complete
 quote selects the bounded-budget path and still requires budget evaluation.
 The submission and mapping tests exercise these boundaries. Moto and the official
