@@ -29,11 +29,33 @@ describe("stage-sdk-artifacts", () => {
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
 		const cache = mkdtempSync(join(tmpdir(), "hobo-patterns-pack-cache-"));
 		try {
+			// Offline, package-local pack: an empty --cache plus a workspace walk
+			// can stall npm pack on a loaded release runner long enough to miss
+			// the 60s budget (release run 47152384466 job 144422347854).
 			const result = spawnSync(
 				"npm",
-				["pack", "--dry-run", "--json", "--ignore-scripts", "--cache", cache],
-				{ cwd: findPackageDir("@hobo/patterns"), encoding: "utf8" },
+				[
+					"pack",
+					"--dry-run",
+					"--json",
+					"--ignore-scripts",
+					"--offline",
+					"--no-workspaces",
+					"--cache",
+					cache,
+				],
+				{
+					cwd: findPackageDir("@hobo/patterns"),
+					encoding: "utf8",
+					timeout: 45_000,
+				},
 			);
+			expect(
+				result.error,
+				result.error instanceof Error
+					? result.error.message
+					: String(result.stderr),
+			).toBeUndefined();
 			expect(result.status, result.stderr).toBe(0);
 			const files = JSON.parse(result.stdout)[0].files.map(
 				(file: { path: string }) => file.path,

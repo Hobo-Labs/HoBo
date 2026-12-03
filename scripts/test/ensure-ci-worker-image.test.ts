@@ -516,7 +516,12 @@ describe("ensure-ci-worker-image", () => {
 	function resolveDigestWithStub(
 		stub: {
 			manifest?: "present" | "missing" | "unreadable";
-			pull?: "ok" | "fail" | "fail-once" | "stall-once";
+			pull?:
+				| "ok"
+				| "fail"
+				| "fail-once"
+				| "stall-once"
+				| "stall-after-download";
 			login?: "ok" | "fail" | "fail-once";
 			budgetSec?: number;
 			sleep?: "instant" | "short";
@@ -536,7 +541,10 @@ describe("ensure-ci-worker-image", () => {
 			const pullOnce = join(bin, "pull-once");
 			const digest = `sha256:${"d".repeat(64)}`;
 			const inspectOk =
-				pull === "ok" || pull === "fail-once" || pull === "stall-once";
+				pull === "ok" ||
+				pull === "fail-once" ||
+				pull === "stall-once" ||
+				pull === "stall-after-download";
 			writeFileSync(out, "");
 			writeFileSync(calls, "");
 			writeFileSync(
@@ -554,7 +562,16 @@ describe("ensure-ci-worker-image", () => {
 								"  exit 124",
 								"fi",
 							].join("\n")
-						: "",
+						: pull === "stall-after-download"
+							? [
+									`if [ "$1 $2" = "docker pull" ] && [ ! -f "${stalled}" ]; then`,
+									`  : > "${stalled}"`,
+									'  echo "Download complete"',
+									'  echo "Pull complete"',
+									"  exit 124",
+									"fi",
+								].join("\n")
+							: "",
 					'exec "$@"',
 					"",
 				].join("\n"),
@@ -679,6 +696,26 @@ describe("ensure-ci-worker-image", () => {
 		assert.ok(second < first);
 		assert.ok(second > 120);
 		assert.match(resolved.result.stdout, /worker image wait attempt 1/u);
+	});
+
+	it("resumes leftover layers when a resolve-digest tag pull is cut after downloads", () => {
+		const resolved = resolveDigestWithStub({
+			pull: "stall-after-download",
+			budgetSec: 30,
+		});
+		assert.equal(resolved.result.status, 0, resolved.result.stderr);
+		assert.match(resolved.result.stdout, /resuming leftover layers/u);
+		assert.doesNotMatch(resolved.result.stdout, /worker image wait attempt/u);
+		const extractPulls =
+			resolved.calls.match(
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:v`,
+					"gu",
+				),
+			)?.length ?? 0;
+		assert.equal(extractPulls, 1);
+		const ref = `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${resolved.digest}`;
+		assert.match(resolved.output, new RegExp(`^image_ref=${ref}\\n`, "u"));
 	});
 
 	it("resolves when the manifest probe is unreadable but the tag still pulls", () => {

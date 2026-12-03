@@ -152,7 +152,16 @@ function pullLogHasFetchedLayers(logPath: string): boolean {
 type TimedDockerPull = Readonly<{
 	status: number | null;
 	downloaded: boolean;
+	output: string;
 }>;
+
+function readPullLog(logPath: string): string {
+	try {
+		return readFileSync(logPath, "utf8");
+	} catch {
+		return "";
+	}
+}
 
 function runTimedDockerPull(
 	remote: string,
@@ -176,6 +185,7 @@ function runTimedDockerPull(
 		return {
 			status,
 			downloaded: status === 124 && pullLogHasFetchedLayers(logPath),
+			output: readPullLog(logPath),
 		};
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -391,17 +401,17 @@ function probeWorkerPull(
 	remote: string,
 	budgetSec: number,
 ): "pullable" | "missing" | "unknown" {
-	const result = spawnSync(
-		"timeout",
-		[String(budgetSec), "docker", "pull", remote],
-		{ cwd: root, encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] },
-	);
-	if (result.status === 0) return "pullable";
-	return classifyWorkerManifestInspect(
-		result.status,
-		result.stderr ?? "",
-		remote,
-	) === "missing"
+	const pull = runTimedDockerPull(remote, budgetSec);
+	if (pull.status === 0) return "pullable";
+	// Resume leftover layers after a budget-cut pull that already fetched
+	// layers. --resolve-digest used a raw `timeout docker pull` here, so a
+	// 540s extract that was still running was reported as "not pullable yet"
+	// (release run 47152384466 job 144445629590).
+	if (pull.status === 124 && pull.downloaded) {
+		if (resumeLeftoverWorkerLayers(remote)) return "pullable";
+	}
+	return classifyWorkerManifestInspect(pull.status, pull.output, remote) ===
+		"missing"
 		? "missing"
 		: "unknown";
 }
