@@ -180,3 +180,42 @@ it("keeps an in-flight job unknown if the mapped definition changes", async () =
 	});
 	expect((await incoming).status).toBe(503);
 });
+
+it("rejects a response when the job definition changes after final authorization", async () => {
+	const definition = bindle("shop", (b) => {
+		const worker = b
+			.job()
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit");
+		return {
+			worker,
+			web: b
+				.web(() => async () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(worker),
+		};
+	});
+	const environment = {
+		HOBO_RESOURCE_0: queueArn,
+		HOBO_RESOURCE_0_DEFINITION: definitionArn,
+	};
+	let authorizations = 0;
+	const source = defineAwsHttpSource({
+		bindle: withAwsBatchJobs(definition, { worker: true }),
+		applicationName: "web",
+		environment,
+		resolveStores: () => ({ worker: submitter(async () => accepted()) }),
+		verifyBinding: () => {
+			if (++authorizations === 4)
+				queueMicrotask(() => {
+					environment.HOBO_RESOURCE_0_DEFINITION =
+						"arn:aws:batch:us-east-1:000000000000:job-definition/worker:4";
+				});
+			return true;
+		},
+	});
+	expect((await source.fetch(new Request("https://app.test"))).status).toBe(
+		503,
+	);
+	expect(authorizations).toBe(4);
+});

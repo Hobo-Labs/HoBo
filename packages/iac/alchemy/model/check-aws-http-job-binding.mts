@@ -78,7 +78,7 @@ try {
 			config,
 			"ExactBoundDispatch",
 		);
-	const response = String.raw`/\ state = "pending" /\ authorized /\ active`;
+	const response = String.raw`/\ state = "pending" /\ queue = "mapped" /\ definition = "mapped" /\ authorized /\ active`;
 	if (model.split(response).length !== 2)
 		throw new Error("response mutation target changed");
 	check(
@@ -87,6 +87,16 @@ try {
 		config,
 		"NoDisclosureAfterRevocation",
 	);
+	for (const [index, replacement] of [
+		String.raw`/\ state = "pending" /\ definition = "mapped" /\ authorized /\ active`,
+		String.raw`/\ state = "pending" /\ queue = "mapped" /\ authorized /\ active`,
+	].entries())
+		check(
+			`AwsHttpJobResponseIdentityMutation${index}`,
+			model.replace(response, replacement),
+			config,
+			"NoDisclosureAfterRevocation",
+		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

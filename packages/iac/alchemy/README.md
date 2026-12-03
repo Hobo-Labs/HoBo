@@ -1566,5 +1566,5 @@ The submission and mapping tests exercise these boundaries. Moto and the officia
 simulated Batch resources from the mapped declarations and checks the submitted
 payload and queue, both directly and through a HoBo HTTP application. Each then
 passes the simulated job environment to the mapped HoBo job source. A separate official simulator test runs all three Alchemy reconcilers, checks the queue points to the reconciled environment, verifies the registered definition, and submits a payload through those reconciled resources. Neither test executes the container. The bounded
-HTTP job-binding model checks identity and request-lifetime outcomes; it does
+HTTP job-binding model checks identity changes and request-lifetime outcomes before dispatch and disclosure; it does
 not prove the runtime.

@@ -12,12 +12,16 @@ Withdraw == /\ authorized /\ authorized' = FALSE
             /\ UNCHANGED <<queue, definition, active, state, invalidDispatch, invalidDisclosure, outcome>>
 Close == /\ active /\ active' = FALSE
          /\ UNCHANGED <<queue, definition, authorized, state, invalidDispatch, invalidDisclosure, outcome>>
-Accept == /\ state = "pending" /\ authorized /\ active
-          /\ state' = "done" /\ outcome' = "accepted" /\ invalidDisclosure' = (~authorized \/ ~active)
+ChangeQueue == /\ queue = "mapped" /\ queue' = "other"
+               /\ UNCHANGED <<definition, authorized, active, state, invalidDispatch, invalidDisclosure, outcome>>
+ChangeDefinition == /\ definition = "mapped" /\ definition' = "other"
+                    /\ UNCHANGED <<queue, authorized, active, state, invalidDispatch, invalidDisclosure, outcome>>
+Accept == /\ state = "pending" /\ queue = "mapped" /\ definition = "mapped" /\ authorized /\ active
+          /\ state' = "done" /\ outcome' = "accepted" /\ invalidDisclosure' = (queue # "mapped" \/ definition # "mapped" \/ ~authorized \/ ~active)
           /\ UNCHANGED <<queue, definition, authorized, active, invalidDispatch>>
 Uncertain == /\ state = "pending" /\ state' = "done" /\ outcome' = "unknown"
              /\ UNCHANGED <<queue, definition, authorized, active, invalidDispatch, invalidDisclosure>>
-Next == Dispatch \/ Withdraw \/ Close \/ Accept \/ Uncertain
+Next == Dispatch \/ Withdraw \/ Close \/ ChangeQueue \/ ChangeDefinition \/ Accept \/ Uncertain
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ queue \in {"mapped", "other"} /\ definition \in {"mapped", "other"}
           /\ authorized \in BOOLEAN /\ active \in BOOLEAN /\ state \in {"idle", "pending", "done"}
