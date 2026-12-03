@@ -30,7 +30,7 @@ function memoryTree(files: Record<string, string>): Tree {
 				dependencies: [],
 			},
 			{
-				dir: "src/draft/technical-proofs/p",
+				dir: "tools/p",
 				name: "@hobo/p",
 				dependencies: [],
 			},
@@ -53,7 +53,7 @@ const tree = memoryTree({
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
 	"packages/foundation/core/package.json": "{}",
 	"packages/other/package.json": "{}",
-	"src/draft/technical-proofs/p/package.json": "{}",
+	"tools/p/package.json": "{}",
 });
 const entry = ["scripts/ci/entry.mts"];
 
@@ -69,7 +69,7 @@ describe("job-scope", () => {
 		assert.deepEqual([...reached.dirs].sort(), [
 			"packages/foundation/core",
 			"packages/surfaces/cli",
-			"src/draft/technical-proofs/p",
+			"tools/p",
 		]);
 	});
 
@@ -79,7 +79,7 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 			"packages/surfaces/cli/README.md",
 			"packages/foundation/core/src/index.ts",
-			"src/draft/technical-proofs/p/src/sub.ts",
+			"tools/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 	});
@@ -177,10 +177,9 @@ describe("job-scope", () => {
 		);
 		assert.deepEqual(jobs, [
 			[
-				"vitest.config.ts",
-				"src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts",
+				"tools/stage-gate/scripts/check-sign-verify.mts",
+				"tools/stage-gate/scripts/check-tamper-refuse.mts",
 			],
-			["scripts/ci/dev-cold-loop-timing.mts"],
 			[
 				"scripts/ci/data-live-servers.mts",
 				"scripts/ensure-built.mts",
@@ -198,11 +197,10 @@ describe("job-scope", () => {
 			],
 		]);
 		const own = [
-			"src/draft/technical-proofs/componentize-artifact-trust-contract/src/index.ts",
-			"packages/surfaces/cli/src/index.ts",
+			"tools/stage-gate/scripts/signed-artifact/publish-install-contract.ts",
 			"packages/data/mongodb/src/index.ts",
 		];
-		const vitestJobs = [0, 2];
+		const vitestJobs = [1];
 		for (const [index, entries] of jobs.entries()) {
 			const skip = jobScope(["docs/a.md"], entries, fs);
 			assert.equal(skip.run, false, skip.reason);
@@ -244,7 +242,7 @@ describe("job-scope", () => {
 				"--experimental-strip-types",
 				"--no-warnings",
 				"scripts/ci/job-scope.mts",
-				"scripts/ci/dev-cold-loop-timing.mts",
+				"scripts/ci/data-live-servers.mts",
 			],
 			{
 				input: "docs/a.md\n",

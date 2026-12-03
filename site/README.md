@@ -393,6 +393,10 @@ from `examples/try-site/apps/` before Astro writes `site/dist/`; do not hand-edi
 the generated output. The Pages happy path remains entirely static. Remote
 provider bootstrap is disabled unless a trusted out-of-browser executor is
 configured; provider credentials and claim material never enter the page.
+`scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
+production build once `@hobo/bindles`, `@hobo/convex`, `@hobo/wasp` and
+`@hobo/runtime` are all built, because the `examples/try-site/apps/` sources
+import them.
 
 Notes:
 

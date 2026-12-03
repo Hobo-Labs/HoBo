@@ -32,6 +32,13 @@ import type {
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import {
+	isJsonArray,
+	isJsonRecord,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
 
 // public-contract: the ways a request can fail to honour the contract it is replayed against.
 export const PACT_FIDELITY_KINDS = Object.freeze([
@@ -125,10 +132,12 @@ function selectorOf(method: string, path: string): string {
 	return `${method} ${path}`;
 }
 
-function parseSelector(selector: string): {
-	method: string;
-	path: string;
-} {
+export interface PactSelector {
+	readonly method: string;
+	readonly path: string;
+}
+
+function parseSelector(selector: string): PactSelector {
 	const space = selector.indexOf(" ");
 	if (space <= 0) {
 		throw new PactLifecycleError(
@@ -142,18 +151,16 @@ function parseSelector(selector: string): {
 	};
 }
 
-function parseBody(body: string | undefined): unknown {
+function parseBody(body: string | undefined): JsonValue | undefined {
 	if (body === undefined || body.length === 0) return undefined;
 	try {
-		return JSON.parse(body) as unknown;
+		return JSON.parse(body) as JsonValue;
 	} catch {
 		return body;
 	}
 }
 
-function lowerKeys(
-	headers: Readonly<Record<string, string>> | undefined,
-): Readonly<Record<string, string>> {
+function lowerKeys(headers: Readonly<Record<string, string>> | undefined) {
 	const out: Record<string, string> = {};
 	for (const [key, value] of Object.entries(headers ?? {})) {
 		out[key.toLowerCase()] = value;
@@ -196,20 +203,18 @@ function assertFilterConsistency(
 }
 
 /** The records a collection read returns: every object inside any array. */
-function collectionElements(
-	body: unknown,
-): readonly Readonly<Record<string, unknown>>[] {
-	const found: Readonly<Record<string, unknown>>[] = [];
-	const visit = (node: unknown): void => {
-		if (Array.isArray(node)) {
+function collectionElements<T>(body: T): readonly JsonObject[] {
+	const found: JsonObject[] = [];
+	const visit = <N>(node: N): void => {
+		if (isJsonArray(node)) {
 			for (const item of node) {
-				if (typeof item === "object" && item !== null && !Array.isArray(item)) {
-					found.push(item as Record<string, unknown>);
+				if (isJsonRecord(item) && !isJsonArray(item)) {
+					found.push(item);
 				}
 			}
 			return;
 		}
-		if (typeof node === "object" && node !== null) {
+		if (isJsonRecord(node)) {
 			for (const value of Object.values(node)) visit(value);
 		}
 	};
@@ -298,12 +303,8 @@ function assertLifecycle(pact: PactDocument, lifecycle: PactLifecycle): void {
  */
 export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 	return async (input, init) => {
-		const url =
-			typeof input === "string"
-				? input
-				: input instanceof URL
-					? input.toString()
-					: (input as Request).url;
+		const url = input instanceof Request ? input.url : String(input);
+		const requestBody = init?.body;
 		const headers: Record<string, string> = {};
 		new Headers(init?.headers).forEach((value, key) => {
 			headers[key] = value;
@@ -316,7 +317,7 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			headers,
 			timeoutMs: 5_000,
 			maxResponseBytes: 256 * 1024,
-			...(typeof init?.body === "string" ? { body: init.body } : {}),
+			...(isJsonString(requestBody) && { body: requestBody }),
 		});
 		return new Response(response.body, {
 			status: response.status,
@@ -447,7 +448,7 @@ export function pactBackedTransport(
 			status: serving.response.status,
 			headers: {
 				"content-type": "application/json",
-				...(serving.response.headers ?? {}),
+				...serving.response.headers,
 			},
 			body:
 				serving.response.body === undefined
@@ -463,7 +464,7 @@ export function pactBackedTransport(
 			method: request.method as PactRequest["method"],
 			path: `${url.pathname}${url.search}`,
 			headers: request.headers,
-			...(body !== undefined ? { body } : {}),
+			...(body !== undefined && { body }),
 		});
 	};
 
