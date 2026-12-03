@@ -82,6 +82,27 @@ function fixture() {
 	return { state, requests };
 }
 
+type CheckpointJson =
+	| string
+	| number
+	| boolean
+	| null
+	| CheckpointJson[]
+	| { [key: string]: CheckpointJson };
+
+function arrayAt(
+	root: CheckpointJson,
+	path: readonly number[],
+): CheckpointJson[] {
+	let node = root;
+	for (const index of path) {
+		if (!Array.isArray(node)) throw new Error(`no array at ${path}`);
+		node = node[index] ?? null;
+	}
+	if (!Array.isArray(node)) throw new Error(`no array at ${path}`);
+	return node;
+}
+
 describe("atomic queue checkpoint codec", () => {
 	it("preserves live receipts, messages and lease generations while pruning expired receipts", () => {
 		const { state, requests } = fixture();
@@ -199,15 +220,15 @@ describe("atomic queue checkpoint codec", () => {
 		const { state } = fixture();
 		const encoded = encodeAtomicQueueCheckpoint(state, 1007, limits);
 		const source = new TextDecoder().decode(encoded);
-		const mutate = (change: (value: any[]) => void) => {
-			const value = JSON.parse(source);
+		const mutate = (change: (value: CheckpointJson) => void) => {
+			const value = JSON.parse(source) as CheckpointJson;
 			change(value);
 			return new TextEncoder().encode(JSON.stringify(value));
 		};
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					value[3] = 1;
+					arrayAt(value, [])[3] = 1;
 				}),
 				limits,
 			),
@@ -215,7 +236,7 @@ describe("atomic queue checkpoint codec", () => {
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					value[5][0][3] = "CQI=";
+					arrayAt(value, [5, 0])[3] = "CQI=";
 				}),
 				limits,
 			),
@@ -223,7 +244,7 @@ describe("atomic queue checkpoint codec", () => {
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					value[6][0][1][1] = "m999";
+					arrayAt(value, [6, 0, 1])[1] = "m999";
 				}),
 				limits,
 			),
@@ -231,7 +252,7 @@ describe("atomic queue checkpoint codec", () => {
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					value[6].push(value[6][0]);
+					arrayAt(value, [6]).push(arrayAt(value, [6, 0]));
 				}),
 				limits,
 			),
@@ -239,7 +260,7 @@ describe("atomic queue checkpoint codec", () => {
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					value[6][0][0][5] = "CQI=";
+					arrayAt(value, [6, 0, 0])[5] = "CQI=";
 				}),
 				limits,
 			),
@@ -247,11 +268,13 @@ describe("atomic queue checkpoint codec", () => {
 		expect(() =>
 			decodeAtomicQueueCheckpoint(
 				mutate((value) => {
-					const receipt = value[6].find(
-						(entry: unknown[]) =>
-							Array.isArray(entry[0]) && entry[0][0] === "d",
+					const receipt = arrayAt(value, [6]).findIndex(
+						(entry) =>
+							Array.isArray(entry) &&
+							Array.isArray(entry[0]) &&
+							entry[0][0] === "d",
 					);
-					receipt[1][1][0][3] = "CQI=";
+					arrayAt(value, [6, receipt, 1, 1, 0])[3] = "CQI=";
 				}),
 				limits,
 			),

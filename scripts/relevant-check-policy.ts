@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { workspaceForDraftFile } from "./lib/proof-manifest.ts";
 import { turboConcurrencyArg } from "./lib/turbo-concurrency.ts";
 
 export type Check = {
@@ -40,14 +39,6 @@ export type RelevantCheckPolicy = {
 export function workspaceFor(file: string) {
 	const normalized = file.replaceAll("\\", "/");
 	if (normalized.startsWith("site/")) return "site";
-	const draft = normalized.match(
-		/^src\/draft\/(technical-proofs|epic-proofs|projects)\/([^/]+)\//u,
-	);
-	if (draft) return `src/draft/${draft[1]}/${draft[2]}`;
-	const exp = normalized.match(
-		/^src\/draft\/exp-proofs\/(dx|ux|cx|ax|api)\/([^/]+)\//u,
-	);
-	if (exp) return `src/draft/exp-proofs/${exp[1]}/${exp[2]}`;
 	const production = normalized.match(
 		/^(packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
@@ -229,13 +220,6 @@ export function selectRelevantChecks(
 				.filter((value): value is string => Boolean(value)),
 		),
 	].filter(workspacePackageExists);
-	const draftWorkspaces = [
-		...new Set(
-			files
-				.map(workspaceForDraftFile)
-				.filter((value): value is string => Boolean(value)),
-		),
-	].filter(workspacePackageExists);
 	const touched = (prefixes: string[]) =>
 		files.some((file) =>
 			prefixes.some(
@@ -327,9 +311,6 @@ export function selectRelevantChecks(
 		uiDiscoveryManifestChanged;
 	const behaviorChanged =
 		touched(["tests/behavior"]) ||
-		// Feature files and step definitions live inside proof packages
-		// (src/draft/<kind>/<slug>/features/...), so match the path segment,
-		// not a repo-root prefix. The cucumber config is cucumber.yaml.
 		// Catalog starter trees may ship Gherkin fixtures; they are not the
 		// repository behavior lane.
 		files.some(
@@ -677,46 +658,6 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (draftWorkspaces.length > 0) {
-		checks.push({
-			command: "pnpm",
-			args: [
-				"exec",
-				"turbo",
-				"run",
-				"build",
-				...draftWorkspaces.map((workspace) => `--filter=./${workspace}^...`),
-				"--output-logs=new-only",
-				turboConcurrencyArg(),
-			],
-			reason:
-				"build the workspace packages changed proofs import before running their examples",
-			serial: true,
-		});
-		checks.push({
-			command: "pnpm",
-			args: [
-				"run",
-				staged ? "draft:artifacts:staged" : "draft:artifacts",
-				"--",
-				`--base=${options.base}`,
-			],
-			reason:
-				"changed proof packages must satisfy the draft-artifact requirements (grandfathered packages get advisories)",
-		});
-		checks.push({
-			command: "pnpm",
-			args: [
-				"run",
-				staged ? "draft:cascade:staged" : "draft:cascade",
-				"--",
-				`--base=${options.base}`,
-			],
-			reason:
-				"changed technical/exp proofs must cascade into referencing epic/project rollups",
-		});
-	}
-
 	if (files.some((file) => /^\.(claude|agents)\/skills\//u.test(file))) {
 		checks.push({
 			command: "pnpm",
@@ -987,8 +928,6 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				"--filter={./src/draft/epic-proofs/*}^...",
-				"--filter={./src/draft/projects/*}^...",
 				// features/steps/**/*.ts loads on every run and imports these
 				// packages from source; their dependencies resolve through dist/.
 				"--filter=@hobo/conformance^...",
@@ -1001,7 +940,7 @@ export function selectRelevantChecks(
 				"--concurrency=100%",
 			],
 			reason:
-				"behavior steps import the proofs' and root steps' workspace dependencies from dist, which a scoped run has not built",
+				"behavior steps import their workspace dependencies from dist, which a scoped run has not built",
 			serial: true,
 		});
 	}

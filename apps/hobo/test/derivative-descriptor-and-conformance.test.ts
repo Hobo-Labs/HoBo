@@ -39,6 +39,8 @@ import {
 	createDefaultYardRuntime,
 	createDerivativeCommand,
 } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
+import type { JsonFixture } from "./support/json-fixture.js";
 
 let openStores: RuntimeLocalEventStore[] = [];
 
@@ -59,8 +61,17 @@ function runtime(): YardRuntime {
  * `descriptor` is written verbatim, including shapes the parser must refuse —
  * the point of most of these tests is what happens to a bad document.
  */
+function cliContext(cwd: string, projectDir: string | null): CliContext {
+	return {
+		cwd,
+		projectDir,
+		identity: null,
+		clients: { readApi: "local", runtime: "local" },
+	};
+}
+
 async function run(
-	descriptor: unknown,
+	descriptor: JsonFixture,
 	args: readonly string[] = ["read"],
 	options: { readonly rt?: YardRuntime; readonly raw?: string } = {},
 ) {
@@ -78,7 +89,7 @@ async function run(
 			runtime: options.rt ?? runtime(),
 		});
 		return await command.run({
-			context: { cwd: dir, projectDir: dir } as unknown as CliContext,
+			context: cliContext(dir, dir),
 			flags: { cwd: dir } as never,
 			args: [...args],
 			verb: "derivative",
@@ -90,12 +101,12 @@ async function run(
 }
 
 /** The descriptor's parsed upcaster steps, as `read` reports them. */
-async function steps(upcasters: unknown) {
+async function steps(upcasters: JsonFixture) {
 	const result = await run({ name: "fork", version: "1.0.0", upcasters });
 	expect(result.ok).toBe(true);
 	return (
 		result.data as {
-			descriptor: { upcasters: readonly Record<string, unknown>[] };
+			descriptor: { upcasters: readonly JsonObject[] };
 		}
 	).descriptor.upcasters;
 }
@@ -120,7 +131,7 @@ describe("runtime and subcommand gating", () => {
 		// really a composition problem, sending the user to edit a correct file.
 		const command = createDerivativeCommand();
 		const result = await command.run({
-			context: { cwd: "/nonexistent" } as unknown as CliContext,
+			context: cliContext("/nonexistent", null),
 			flags: {} as never,
 			args: ["read"],
 			verb: "derivative",
@@ -322,9 +333,7 @@ describe("upcaster step parsing", () => {
 				version: "1.0.0",
 				upcasters: [{ name: "s", rename: bad }],
 			});
-			if (bad === null || typeof bad !== "object") {
-				expect(result.message).toContain("rename must be an object");
-			}
+			expect(result.message).toContain("rename must be an object");
 		}
 		expect((await steps([{ name: "s", rename: { a: 7 } }]))[0]?.rename).toEqual(
 			{
@@ -401,7 +410,7 @@ describe("upgrade target", () => {
 });
 
 describe("seam conformance, derived by execution", () => {
-	const DESCRIPTOR = (upcasters: unknown[]) => ({
+	const DESCRIPTOR = (upcasters: JsonFixture[]) => ({
 		name: "fork",
 		version: "1.0.0",
 		upgradeTo: "1.1.0",

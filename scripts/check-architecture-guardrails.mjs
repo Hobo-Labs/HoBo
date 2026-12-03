@@ -19,13 +19,6 @@ const IMPLEMENTATION_EXTENSIONS = new Set([
 ]);
 
 const DOC_ONLY_EXTENSIONS = new Set([".md", ".mdx", ".txt"]);
-const DRAFT_PROOF_KINDS = new Set([
-	"technical-proofs",
-	"exp-proofs",
-	"epic-proofs",
-	"projects",
-]);
-
 const SOURCE_EXTENSIONS = new Set([
 	".cjs",
 	".cts",
@@ -197,10 +190,8 @@ export async function checkArchitectureGuardrails({
 	files,
 } = {}) {
 	const normalizedFiles = unique((files ?? []).map(normalizePath));
-	const frozen = frozenPromotedProofRoots(root);
 	const packageRoots = implementationPackageRoots(normalizedFiles).filter(
-		(packageRoot) =>
-			!frozen.has(packageRoot) && isWorkspacePackageRoot(root, packageRoot),
+		(packageRoot) => isWorkspacePackageRoot(root, packageRoot),
 	);
 	const problems = foreignLockfileProblems(normalizedFiles);
 	const { baseline, problems: baselineProblems } = guardrailBaseline(root);
@@ -310,25 +301,6 @@ function guardrailBaseline(root) {
 		}
 	}
 	return { baseline, problems: [] };
-}
-
-function frozenPromotedProofRoots(root) {
-	try {
-		const ledger = JSON.parse(
-			readFileSync(path.join(root, "scripts", "promotions.json"), "utf8"),
-		);
-		return new Set(
-			(ledger.promotions ?? [])
-				.filter((entry) => entry.status === "frozen")
-				.map((entry) => normalizePath(entry.proof))
-				.map((proofPath) => {
-					const parts = proofPath.split("/");
-					return parts.slice(0, 4).join("/");
-				}),
-		);
-	} catch {
-		return new Set();
-	}
 }
 
 export function implementationPackageRoots(files) {
@@ -797,9 +769,7 @@ function changedFiles(args) {
 		baseArg?.slice("--base=".length) ?? process.env.HOBO_ARCHITECTURE_BASE;
 
 	if (args.has("--all")) {
-		return split(
-			git(["ls-files", "packages", "apps", "tools", "examples", "src/draft"]),
-		);
+		return split(git(["ls-files", "packages", "apps", "tools", "examples"]));
 	}
 
 	if (args.has("--staged")) {
@@ -830,28 +800,8 @@ function git(args) {
 function implementationPackageRoot(file) {
 	const parts = normalizePath(file).split("/");
 	const depth = PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
-	if (depth !== undefined) {
-		return parts.length > depth ? parts.slice(0, depth).join("/") : undefined;
-	}
-
-	if (parts[0] !== "src" || parts[1] !== "draft" || !parts[2]) return undefined;
-
-	const isPackageDir = (segment, next) =>
-		segment && !segment.startsWith("_") && next !== undefined;
-
-	if (parts[2] === "exp-proofs" && parts[3] && !parts[3].startsWith("_")) {
-		return isPackageDir(parts[4], parts[5])
-			? parts.slice(0, 5).join("/")
-			: undefined;
-	}
-
-	if (DRAFT_PROOF_KINDS.has(parts[2])) {
-		return isPackageDir(parts[3], parts[4])
-			? parts.slice(0, 4).join("/")
-			: undefined;
-	}
-
-	return undefined;
+	if (depth === undefined) return undefined;
+	return parts.length > depth ? parts.slice(0, depth).join("/") : undefined;
 }
 
 function split(output) {
