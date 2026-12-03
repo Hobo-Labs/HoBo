@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish a keyed deps image without making HoBo CI wait for GHCR.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../../../.." && pwd)"
 cd "$root"
 export GITHUB_TOKEN="${GITHUB_TOKEN:-${GHCR_TOKEN:-}}"
 
