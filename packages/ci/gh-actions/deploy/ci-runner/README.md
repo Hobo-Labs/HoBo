@@ -1,4 +1,4 @@
-# Legacy monolithic runner image
+# Hermetic runner image
 
 The hermetic runner is built in two steps:
 
@@ -11,7 +11,7 @@ Before checking the contract, `.github/actions/ci-runner-preflight` uses the che
 
 Use `bash packages/ci/gh-actions/deploy/ci-runner/build.sh` on the box worker. If the content-keyed `hobo-ci-worker:<version>` is absent locally and `GHCR_TOKEN` is non-empty, the script logs in and pulls `ghcr.io/<owner>/<repo>/hobo-ci-worker:<version>` (repository from lowercased `GITHUB_REPOSITORY`, default `Hobo-Labs/HoBo`). Without a token it skips GHCR and builds natively without prompting. A pulled image becomes `:local` only after the same in-container runner contract as a native build; a pull miss or failed contract falls back to the native build. Every reuse or build removes the OCI layout and temporary archives, uses an ephemeral local registry, prunes BuildKit to `HOBO_CI_WORKER_BUILDER_CACHE_CAP` (default `4GB`), and retains only the current and previous unused `hobo-ci-worker:v*` tags plus `:local` and images used by running containers. `scripts/ci-runner-image-gc.mts` uses only Node builtins and the dependency-free selector, so this cleanup also runs before `pnpm install`. The daemon applies the same retention on its scheduled GC. The base image builds with `BUILDKIT_INLINE_CACHE=1` and, once logged in, `--cache-from ghcr.io/<repo>/hobo-ci-runner-base:buildcache`; only a push to `main` pushes that tag, so a pull request reuses main's base layers but cannot add cache entries to main's build.
 
-On a same-repository pull request that changes the image inputs, HoBo CI's image job builds once and runs `scripts/ci/push-ci-runner-image-ghcr.mts --pull-request`, which pushes only `ghcr.io/<repo>/hobo-ci-worker:pr-<number>-<version>` with the job's `GITHUB_TOKEN`. `scripts/ci/ensure-ci-worker-image.mts --materialize-only` tries `:<version>` and then, on that same pull request, its `pr-<number>-<version>` tag, so jobs that wait on the image job (the cold dev loop) pull it instead of rebuilding. Fork pull requests read neither tag. `:<version>`, `:latest` and the `release-*` tags still come only from main.
+On a same-repository pull request that changes the image inputs, HoBo CI's image job builds once and runs `scripts/ci/push-ci-runner-image-ghcr.mts --pull-request`, which pushes only `ghcr.io/<repo>/hobo-ci-worker:pr-<number>-<version>` with the job's `GITHUB_TOKEN`. `scripts/ci/ensure-ci-worker-image.mts --materialize-only` tries `:<version>` and then, on that same pull request, its `pr-<number>-<version>` tag, so a re-run of the image job pulls it instead of rebuilding. Fork pull requests read neither tag. `:<version>`, `:latest` and the `release-*` tags still come only from main.
 
 ## Lockfile-keyed deps image
 
@@ -50,7 +50,7 @@ if ! docker image inspect "${candidate}" >/dev/null 2>&1; then
 fi
 docker tag "${candidate}" hobo-ci-worker:local
 node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "${version}"
-cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-${HOBO_CI_WORKER_BUILDER_KEEP_STORAGE:-4GB}}"
+cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 docker builder prune -f --keep-storage "$cap"
 ```
 

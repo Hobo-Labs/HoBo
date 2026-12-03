@@ -22,8 +22,7 @@ The implementation is repurposed from QuickDeployAI's
 `monorepo/apps/ci-routing-control-plane` (reactive variable-patching router,
 hysteresis, hard-block classification) and `deployment-watcher`'s CI runner
 failover (infrastructure-failure regexes), re-cut onto HoBo's dispatcher
-vocabulary from the `dispatcher-maximize-credits-contract` and
-`execution-host-provider-contract` draft proofs.
+vocabulary.
 
 ## How a pass works
 
@@ -220,6 +219,5 @@ This is a reference example, not a hosted service with an SLA
 ([example-apps](https://linear.app/quickdeploy-ai/document/example-apps-scope-and-acceptance-archived-ca6e70d1cfb9) proof modes: contract
 tests + reference fixtures + a simulated live lane). It does not implement
 billing (HoBo charges no money, ADR-0064), provider SDK integrations beyond
-declared usage, reservation-CAS double-spend protection
-(`dispatcher-reservation` draft proofs), or Windows/macOS/GPU tracks — those
+declared usage, reservation-CAS double-spend protection, or Windows/macOS/GPU tracks — those
 slot in as additional `RunnerTrack` records.

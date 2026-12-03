@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.manifest_request.v1;
+package hobo.manifest_request;
 
 // A structured capability value is a JSON value narrowed to
 // bool | number | string | list-of-string, so google.protobuf.Value is its

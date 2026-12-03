@@ -8,10 +8,6 @@ import { nodeTestArguments } from "../scripts/lib/node-test-arguments.ts";
 import { isNodeTestFile } from "../scripts/lib/unit-test-selection.ts";
 
 const categoryGlobs = [
-	"src/draft/*/*/contracts/consumer/*test.ts",
-	"src/draft/exp-proofs/*/*/contracts/consumer/*test.ts",
-	"src/draft/*/*/contracts/provider/*test.ts",
-	"src/draft/exp-proofs/*/*/contracts/provider/*test.ts",
 	"packages/runtime/*/contracts/consumer/*test.ts",
 	"packages/runtime/*/contracts/provider/*test.ts",
 ];

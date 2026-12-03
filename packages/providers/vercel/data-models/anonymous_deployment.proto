@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.provider.vercel.v1;
+package hobo.provider.vercel;
 
 // A temporary adapter must supply native ownership and expiry observations.
 // An account-backed CLI result cannot satisfy this contract.

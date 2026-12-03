@@ -21,7 +21,6 @@ export const RIVET_DURABLE_TOPIC_LOG_CAPABILITIES = Object.freeze({
 	leases: false,
 	acknowledgement: false,
 	deadLetter: false,
-	legacyWit: false,
 });
 
 type Attribute = { key: string; value: string };

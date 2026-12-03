@@ -34,10 +34,10 @@ afterEach(async () => {
 });
 
 describe("host runtime packages setup", () => {
-	it("normalizes legacy aliases", () => {
-		expect(normalizeComponentHostKind("isolated-wasm")).toBe("wasm");
-		expect(normalizeComponentHostKind("bare-metal")).toBe("local");
-		expect(normalizeComponentHostKind("runtime-local")).toBe("local");
+	it("refuses retired host spellings", () => {
+		expect(() => normalizeComponentHostKind("isolated-wasm")).toThrow();
+		expect(() => normalizeComponentHostKind("bare-metal")).toThrow();
+		expect(() => normalizeComponentHostKind("runtime-local")).toThrow();
 		expect(COMPONENT_HOST_KINDS).toEqual([
 			"local",
 			"wasm",

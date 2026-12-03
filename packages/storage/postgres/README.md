@@ -78,7 +78,7 @@ models: they catch up through `readAll` by global position under a durable
 subscription lease, and their checkpoint is fenced. Snapshots shorten actor
 rehydration. `read`, `readAll`, `loadSnapshot` and `loadCheckpoint` are the
 read store side and never take locks. The domain event envelope stays in
-`hobo.core.v1`; this package owns only store-local records.
+`hobo.core`; this package owns only store-local records.
 
 Parse, don't validate: configuration, event inputs, append options, lease
 keys, fence tokens and positions each cross one parser (`parsePostgresStoreConfig`,

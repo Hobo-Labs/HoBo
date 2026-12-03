@@ -214,9 +214,11 @@ describe("strict developer target pricing data", () => {
 					enumerable: true,
 					value: scenario,
 				});
-			const [firstCandidate] = scenario.candidate;
-			if (kind === "oversized" && firstCandidate !== undefined)
-				scenario.candidate = Array.from({ length: 1025 }, () => firstCandidate);
+			if (kind === "oversized") {
+				const first = scenario.candidate[0];
+				if (first === undefined) throw new Error("scenario has no candidate");
+				scenario.candidate = Array.from({ length: 1025 }, () => first);
+			}
 			expect(() => targetPricingModel(input), kind).toThrow();
 			expect(called, kind).toBe(false);
 		}
@@ -239,10 +241,10 @@ describe("strict developer target pricing data", () => {
 		)
 			throw new Error("model missing");
 		expect(availability.state.value.scenario.$typeName).toBe(
-			"hobo.pricing.v1.QuoteScenario",
+			"hobo.pricing.QuoteScenario",
 		);
 		expect(availability.state.value.bindings[0]?.$typeName).toBe(
-			"hobo.pricing.v1.TargetPricingBinding",
+			"hobo.pricing.TargetPricingBinding",
 		);
 		expect(quoteTargetPricing(inventory, availability)).toMatchObject({
 			ok: true,

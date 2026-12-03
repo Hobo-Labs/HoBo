@@ -1,8 +1,3 @@
-// SSRF rules promoted from src/draft/technical-proofs/hobo-relay-contract
-// ("relay is not an SSRF or lateral-movement pivot"): a component reaches
-// only registered hosts, never a metadata endpoint, never an address the
-// host did not register (rebinding), and never a private range outside an
-// agent-mode local allowlist.
 import { describe, expect, it } from "vitest";
 import {
 	checkEgress,

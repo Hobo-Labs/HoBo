@@ -2,9 +2,7 @@
 
 Production identity service for HoBo: SPIFFE JWT-SVID issuance from workload
 attestation, OIDC discovery/JWKS verification, scope-narrowing rotation, an
-append-only credential-audit event stream, and a per-deploy token broker. S2-04
-promotes the near-production draft proof
-(`src/draft/projects/s3-02-hobo-identity/`) into `packages/identity/core/`.
+append-only credential-audit event stream, and a per-deploy token broker.
 
 ## What it does
 
@@ -176,7 +174,7 @@ rollout before retrying.
 
 A kill switch keeps its effective percentage at zero. Its `suspendedPercentage`
 records the intended ramp in the definition and change event, including explicit
-changes made while the switch is active. Clearing restores that value; a legacy
+changes made while the switch is active. Clearing restores that value; a
 killed definition without a saved value stays at zero until changed explicitly.
 When replacing a killed definition, set `suspendedPercentage` to the intended
 resume value.

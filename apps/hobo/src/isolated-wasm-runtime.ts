@@ -1,6 +1,5 @@
 /**
  * Isolated-wasm Camp component host — thin wrapper over multi-host serve
- * with `componentHost=wasm` (legacy name: isolated-wasm).
  */
 
 import type { INTERNAL_ROUTER_HOST } from "./bare-metal-host.js";

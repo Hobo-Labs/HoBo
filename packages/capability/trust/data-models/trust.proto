@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.trust.v1;
+package hobo.trust;
 
 // A check outcome. `unknown` is deliberately not a pass: "we did not test it"
 // is never "it works".

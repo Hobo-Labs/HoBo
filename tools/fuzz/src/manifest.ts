@@ -1,6 +1,6 @@
 import {
 	canonicalManifestHash,
-	type ManifestV1,
+	type HoboManifest,
 	parseManifest,
 } from "@hobo/bindles";
 
@@ -77,7 +77,7 @@ export function hashManifest(input: FuzzValue): string {
 	return canonicalManifestHash(parseManifest(input));
 }
 
-export function parseOrReject(input: FuzzValue): ManifestV1 | "rejected" {
+export function parseOrReject(input: FuzzValue): HoboManifest | "rejected" {
 	try {
 		return parseManifest(input);
 	} catch {

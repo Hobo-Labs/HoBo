@@ -101,7 +101,7 @@ describe("tier coverage", () => {
 			],
 		])
 			expect(quoteScenario(scenario(mode, bounds))).toMatchObject({
-				$typeName: "hobo.pricing.v1.QuoteVector",
+				$typeName: "hobo.pricing.QuoteVector",
 				incremental: { billed: { decimal: expected, currency: "USD" } },
 			});
 	});
@@ -122,7 +122,7 @@ describe("tier coverage", () => {
 				),
 			),
 		).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: expected, currency: "USD" } },
 		});
 	});
@@ -133,7 +133,7 @@ describe("tier coverage", () => {
 			{ from: "2", to: "4", price: "2" },
 		];
 		expect(quoteScenario(scenario("graduated", bounds))).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			incremental: { billed: { decimal: "6", currency: "USD" } },
 		});
 		expect(quoteScenario(scenario("volume", bounds))).toMatchObject({

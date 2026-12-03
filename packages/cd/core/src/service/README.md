@@ -117,7 +117,7 @@ deadline; what was still pending is reported as `drain-deadline-exceeded` in
 | `/v1/cd/openapi.json` | OpenAPI 3.1 of these routes (merged into `/v1/openapi.json`) |
 | `/v1/cd/stream` | SSE of every `cd-*` journal fact |
 
-Records are canonical protobuf JSON of `hobo.cd.v1` (camelCase, enum names,
+Records are canonical protobuf JSON of `hobo.cd` (camelCase, enum names,
 64-bit integers as strings) in the feed's envelope, `{ok: true, value}` or
 `{ok: false, reasons: [ReasonRecord]}`. Queries are parsed once into
 `CdReadRoute` (`routes.ts`); bad input is `query-invalid` naming the parameter.

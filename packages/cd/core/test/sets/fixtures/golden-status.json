@@ -1,5 +1,5 @@
 {
-  "description": "Recorded status stream cd-camp-status-prod-aws. Seq 1 is a bare ReconcileObservationRecord body (the legacy shape, still read); seq 2-5 are the { schema, observation } envelope the reconcile transport writes (reconcile.cue #ReconcileStatusEvent), including the resource.DriftDetected companion it appends, which is not a status fact; seq 6 is a stale-fence report from a superseded lease holder; seq 7 names a schema this fold does not know. Pinned; folding it must always yield `expected`.",
+  "description": "Recorded status stream cd-camp-status-prod-aws. Seq 1 is a bare ReconcileObservationRecord body without the envelope schema, which the fold skips; seq 2-5 are the { schema, observation } envelope the reconcile transport writes (reconcile.cue #ReconcileStatusEvent), including the resource.DriftDetected companion it appends, which is not a status fact; seq 6 is a stale-fence report from a superseded lease holder; seq 7 names a schema this fold does not know. Pinned; folding it must always yield `expected`.",
   "campId": "prod-aws",
   "events": [
     {

@@ -32,7 +32,7 @@ Exercise durability through the Camp EventStore and your package tests — not a
 4. Fence: stale token / missing token on fenced stream.
 5. `readAll(after)` positioned catch-up; checkpoint monotonicity.
 6. Commit events + queue/timer/outbox; failure rolls all back.
-7. Migrate legacy schema fixtures; integrity_check; reopen is idempotent.
+7. Create the journal schema; integrity_check; reopen is idempotent.
 8. Close/reopen file (and Worker recreate when testing browser).
 
 ## In-memory QueueClockStore

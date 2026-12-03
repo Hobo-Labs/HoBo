@@ -45,7 +45,7 @@ const fakeReal: RealComponentize = {
 					mediaType: "application/vnd.oci.image.manifest.v1+json",
 					artifactType: component.mediaType,
 					config: {
-						mediaType: "application/vnd.hobo.componentize.config.v1+json",
+						mediaType: "application/vnd.hobo.componentize.config+json",
 						digest: FIXED_DIGEST,
 						size: component.metadata.length,
 					},

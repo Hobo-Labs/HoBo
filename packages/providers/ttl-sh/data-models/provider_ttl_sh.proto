@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.ttl_sh.v1;
+package hobo.provider.ttl_sh;
 
 // Design-time contract artifacts for @hobo/provider-ttl-sh: the data shapes the
 // package reasons about at its boundaries — the parsed image reference, the
