@@ -83,11 +83,11 @@ describe("the merge-group Boat refusal probe", () => {
 		assert.match(stdout, /2 boat job\(s\) failed within 60s/);
 	});
 
-	it("reads only merge-group runs, where the explicit Boat route runs", () => {
+	it("reads only hobo-ci.yml merge-group runs, where the explicit Boat route runs", () => {
 		const [runs] = probe([]).calls;
 		assert.match(
 			runs ?? "",
-			/^repos\/o\/r\/actions\/runs\?event=merge_group&created=%3E%3D/u,
+			/^repos\/o\/r\/actions\/workflows\/hobo-ci\.yml\/runs\?event=merge_group&created=%3E%3D/u,
 		);
 	});
 
