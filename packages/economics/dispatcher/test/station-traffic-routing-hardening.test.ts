@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	parseMinAvailabilitySpec,
@@ -7,19 +8,16 @@ import {
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import { test } from "vitest";
-import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
-import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
-import { createRoutingControlLoop } from "../src/traffic-routing/control-loop.js";
 import {
 	type CutoverHealthGate,
+	createRoutingControlLoop,
 	executeRoutingCutover,
 	type RoutingCutoverOptions,
-} from "../src/traffic-routing/cutover.js";
-import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../src/traffic-routing/synthesize.js";
+} from "@hobo/stations";
+import { test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-hardening");
 const policyDecision = allowDecision("routing-hardening", {

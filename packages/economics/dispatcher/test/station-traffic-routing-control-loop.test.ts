@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	denyDecision,
@@ -6,15 +7,13 @@ import {
 	parseMinAvailabilitySpec,
 	parseTenantId,
 } from "@hobo/core";
-import { test } from "vitest";
-import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
-import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
-
 import {
 	createRoutingControlLoop,
 	ROUTING_LOOP_EVENTS,
-} from "../src/traffic-routing/control-loop.js";
-import type { RoutingTopology } from "../src/traffic-routing/synthesize.js";
+	type RoutingTopology,
+} from "@hobo/stations";
+import { test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-a");
 

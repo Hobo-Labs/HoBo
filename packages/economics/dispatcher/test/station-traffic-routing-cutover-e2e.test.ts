@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -8,19 +9,15 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 } from "@hobo/core";
-import { afterAll, beforeAll, test } from "vitest";
-import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
-import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
-
 import {
+	CUTOVER_EVENTS,
 	createRoutingControlLoop,
 	ROUTING_LOOP_EVENTS,
-} from "../src/traffic-routing/control-loop.js";
-import { CUTOVER_EVENTS } from "../src/traffic-routing/cutover.js";
-import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../src/traffic-routing/synthesize.js";
+} from "@hobo/stations";
+import { afterAll, beforeAll, test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-a");
 
