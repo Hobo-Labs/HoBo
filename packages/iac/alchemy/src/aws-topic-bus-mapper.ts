@@ -1,52 +1,21 @@
-import { types } from "node:util";
 import type { Providers } from "@alchemy.run/aws";
-import { DURABLE_TOPIC_REDUCER_LIMITS } from "@hobo/runtime/durable-topic-reducer";
 import * as Effect from "effect/Effect";
+import { captureAwsTopicBusNames } from "./aws-topic-bus-choice.js";
 import { awsDynamoDurableTopicMappers } from "./aws-topic-mapper.js";
+
+export {
+	awsDynamoDurableTopicBus,
+	withAwsDynamoDurableTopicBus,
+} from "./aws-topic-bus-choice.js";
+
 import type { AlchemyPrimitiveMapper } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 
-/* oxlint-disable anti-slop/no-runtime-typeof */
 export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 	resourceNames: readonly string[],
 	base = awsDynamoDurableTopicMappers<Entrypoint, Requirements>(),
 ) {
-	if (
-		types.isProxy(resourceNames) ||
-		!Array.isArray(resourceNames) ||
-		resourceNames.length < 2 ||
-		resourceNames.length > DURABLE_TOPIC_REDUCER_LIMITS.topics ||
-		Reflect.ownKeys(resourceNames).length !== resourceNames.length + 1
-	)
-		throw new AlchemyIacError(
-			"BINDLE_GRAPH_UNSUPPORTED",
-			"A bounded topic bus requires two or more named topics",
-		);
-	const names: string[] = [];
-	for (let index = 0; index < resourceNames.length; index++) {
-		const field = Object.getOwnPropertyDescriptor(resourceNames, String(index));
-		if (
-			!field ||
-			!Object.hasOwn(field, "value") ||
-			!field.enumerable ||
-			typeof field.value !== "string" ||
-			field.value.length === 0 ||
-			field.value.length > 128 ||
-			/[\p{Cc}\uD800-\uDFFF]/u.test(field.value) ||
-			Buffer.byteLength(field.value) > 128
-		)
-			throw new AlchemyIacError(
-				"BINDLE_GRAPH_UNSUPPORTED",
-				"Invalid topic bus resource name",
-			);
-		names.push(field.value);
-	}
-	names.sort();
-	if (new Set(names).size !== names.length)
-		throw new AlchemyIacError(
-			"BINDLE_GRAPH_UNSUPPORTED",
-			"Duplicate topic bus resource name",
-		);
+	const names = captureAwsTopicBusNames(resourceNames);
 	const owner = names[0];
 	if (owner === undefined)
 		throw new AlchemyIacError(
@@ -55,11 +24,39 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 		);
 	const topic: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		...base.topic,
+		annotations: ["aws:dynamodb-durable-topic-bus"],
 		limitations: [
 			"All selected topics share one bounded DynamoDB journal; application subscription bindings are not implemented.",
 			"The host must fence the shared table, authorize the complete bus and reconcile unknown operations.",
 			"Supplied pricing must cover the shared table and requests; individual topic calls do not perform budget admission.",
 		],
+		validate(input) {
+			if (Object.keys(input.dependencyDeclarations).length !== 0)
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"Topic bus dependencies are not bound",
+				);
+			const annotations = input.declaration.annotations;
+			const annotation = annotations[0];
+			const fields =
+				annotation === undefined
+					? {}
+					: Object.getOwnPropertyDescriptors(annotation.config);
+			if (
+				annotations.length !== 1 ||
+				annotation?.provider !== "aws" ||
+				annotation.option !== "dynamodb-durable-topic-bus" ||
+				Object.keys(fields).length !== 4 ||
+				fields.runtime?.value !== "node-js" ||
+				fields.consistency?.value !== "strong" ||
+				fields.maxSnapshotBytes?.value !== 262_144 ||
+				JSON.stringify(fields.topics?.value) !== JSON.stringify(names)
+			)
+				throw new AlchemyIacError(
+					"PRIMITIVE_UNSUPPORTED",
+					"Topic bus requires the exact explicit shared runtime choice",
+				);
+		},
 		validateGraph(graph) {
 			base.topic.validateGraph?.(graph);
 			const declared = Object.entries(graph.nodes)
@@ -93,5 +90,3 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 	};
 	return Object.freeze({ ...base, topic });
 }
-
-/* oxlint-enable anti-slop/no-runtime-typeof */

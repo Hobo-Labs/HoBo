@@ -100,7 +100,10 @@ import {
 	awsVersionedSecretBindleMappers,
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
-import { awsDynamoDurableTopicBusMappers } from "../src/aws-topic-bus-mapper.js";
+import {
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 
@@ -210,10 +213,7 @@ async function mappedDurableTopic() {
 		events: b.topic().allow("publish"),
 		dead: b.topic().allow("publish"),
 	}));
-	const selected = withAwsDynamoDurableTopic(original, {
-		events: true,
-		dead: true,
-	});
+	const selected = withAwsDynamoDurableTopicBus(original, ["events", "dead"]);
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(
 			selected,

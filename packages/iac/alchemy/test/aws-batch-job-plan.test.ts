@@ -39,11 +39,11 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
-import { awsDynamoDurableTopicBusMappers } from "../src/aws-topic-bus-mapper.js";
 import {
-	awsDynamoDurableTopicMappers,
-	withAwsDynamoDurableTopic,
-} from "../src/aws-topic-mapper.js";
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
+import { awsDynamoDurableTopicMappers } from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	alchemyTarget,
@@ -82,9 +82,9 @@ it("includes every job, shared topic bus, and dependency in financial assessment
 			};
 		});
 		const selected = withAwsBatchJobs(
-			withAwsDynamoDurableTopic(
+			withAwsDynamoDurableTopicBus(
 				withAwsDynamoKv(definition, { sessions: true }),
-				{ events: true, dead: true },
+				["events", "dead"],
 			),
 			{ worker: true, reporter: true },
 		);

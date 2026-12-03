@@ -3,11 +3,11 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
-import { awsDynamoDurableTopicBusMappers } from "../src/aws-topic-bus-mapper.js";
 import {
-	awsDynamoDurableTopicMappers,
-	withAwsDynamoDurableTopic,
-} from "../src/aws-topic-mapper.js";
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
+import { awsDynamoDurableTopicMappers } from "../src/aws-topic-mapper.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -30,10 +30,10 @@ describe("AWS shared topic bus mapping", () => {
 			orders: b.topic().allow("publish"),
 			dead: b.topic().allow("publish"),
 		}));
-		const selected = withAwsDynamoDurableTopic(definition, {
-			orders: true,
-			dead: true,
-		});
+		const selected = withAwsDynamoDurableTopicBus(definition, [
+			"orders",
+			"dead",
+		]);
 		const mappers = awsDynamoDurableTopicBusMappers(["orders", "dead"]);
 		const mapping = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
@@ -61,11 +61,11 @@ describe("AWS shared topic bus mapping", () => {
 			dead: b.topic(),
 			other: b.topic(),
 		}));
-		const selected = withAwsDynamoDurableTopic(definition, {
-			orders: true,
-			dead: true,
-			other: true,
-		});
+		const selected = withAwsDynamoDurableTopicBus(definition, [
+			"orders",
+			"dead",
+			"other",
+		]);
 		expect(() =>
 			mapBindleToAlchemy(
 				selected,
@@ -79,10 +79,10 @@ describe("AWS shared topic bus mapping", () => {
 			orders: b.topic(),
 			dead: b.topic(),
 		}));
-		const selected = withAwsDynamoDurableTopic(definition, {
-			orders: true,
-			dead: true,
-		});
+		const selected = withAwsDynamoDurableTopicBus(definition, [
+			"orders",
+			"dead",
+		]);
 		const base = awsDynamoDurableTopicMappers();
 		const guarded = {
 			...base,
