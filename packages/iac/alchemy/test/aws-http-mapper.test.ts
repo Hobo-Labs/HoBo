@@ -586,6 +586,16 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 			unknown
 		>(),
 	);
+	const dataSupport = describeAlchemyPrimitiveSupport(
+		CATALOG_ROWS,
+		mappers,
+	).find((entry) => entry.kind === "data");
+	expect(dataSupport).toMatchObject({
+		status: "partial",
+		resourceTypes: ["AWS.DynamoDB.Table"],
+		supportedOperations: ["read", "write"],
+		unsupportedOperations: ["query", "admin"],
+	});
 	const mapping = await Effect.runPromise(
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" as const }),
@@ -612,4 +622,32 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 	expect(
 		Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
 	).toEqual(["records"]);
+});
+
+it("rejects HTTP document operations outside the selected mapper profile", async () => {
+	const { withAwsDynamoDocumentTable } = await import(
+		"../src/aws-document-mapper.js"
+	);
+	for (const operation of ["query", "admin"] as const) {
+		const definition = bindle("shop", (b) => {
+			const records = b.data().allow(operation);
+			return {
+				records,
+				web: b
+					.web(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(records),
+			};
+		});
+		const selected = withAwsDynamoDocumentTable(definition, { records: true });
+		expect(() =>
+			defineAwsHttpSource({
+				bindle: selected,
+				applicationName: "web",
+				environment: {},
+				resolveStores: () => ({}),
+				verifyBinding: () => true,
+			}),
+		).toThrow("operation is unsupported");
+	}
 });

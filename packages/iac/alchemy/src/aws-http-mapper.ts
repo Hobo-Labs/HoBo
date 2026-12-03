@@ -220,7 +220,7 @@ export function awsHttpBindleMappers<Requirements>(
 						"HTTP serving only; HoBo UI render and drive operations are not implemented.",
 					]
 				: []),
-			"Node.js HTTP with selected bounded DynamoDB, S3, Secrets Manager, queue, SNS notification and KMS cryptography bindings; the host authenticates source, stores, IAM and pricing.",
+			"Node.js HTTP supports selected bounded document, KV, S3, secret, queue, notification and cryptography bindings; the host authenticates source, stores, IAM and pricing.",
 		],
 		validate,
 		build: (input) =>

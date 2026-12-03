@@ -114,6 +114,21 @@ explicit document runtime supports canonical record reads and atomic writes.
 Query and administration remain unsupported;
 declarations requesting those operations are rejected. The support report
 identifies read and write as supported and query and administration as unsupported.
+To inspect the mapper set actually used by the application:
+
+```ts
+import { CATALOG } from "@hobo/bindles";
+import { describeAwsPrimitiveSupport } from "@hobo/iac-alchemy/aws";
+
+// mappers is the composed document and HTTP mapper set supplied to mapping.
+const dataSupport = describeAwsPrimitiveSupport(CATALOG, mappers)
+  .find((entry) => entry.kind === "data");
+// dataSupport reports a partial mapping: read/write supported, query/admin unsupported.
+```
+
+This describes primitive capability, not financial pricing coverage. Inspect
+`assessment.providerCoverage` and `assessment.admissionPath` separately for
+pricing and budget admission.
 AWS HTTP applications can receive request-scoped record ports via
 `awsHttpBindings(context).data("records")` after selecting this table and
 composing the document and HTTP mappers. `verifyBinding` receives a data claim
