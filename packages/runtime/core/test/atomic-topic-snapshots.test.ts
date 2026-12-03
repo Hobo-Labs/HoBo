@@ -110,4 +110,27 @@ describe("topic subscription request snapshots", () => {
 		const forgedConsume = { ...input, topic: "other" };
 		expect(() => snapshotAtomicTopicConsume(forgedConsume, "orders")).toThrow();
 	});
+
+	it("keeps captured requests immutable if the application replaces Object.freeze", () => {
+		const input = {
+			operation: operation(),
+			subscription: {
+				consumerGroup: "workers",
+				deadLetterTopic: "dead",
+				maxDeliveryAttempts: 1,
+				startAt: "earliest" as const,
+			},
+		};
+		const original = Object.freeze;
+		let captured: ReturnType<typeof snapshotAtomicTopicSubscription>;
+		try {
+			Object.freeze = ((value: unknown) => value) as typeof Object.freeze;
+			captured = snapshotAtomicTopicSubscription(input, "orders");
+		} finally {
+			Object.freeze = original;
+		}
+		expect(Object.isFrozen(captured)).toBe(true);
+		expect(Object.isFrozen(captured.operation)).toBe(true);
+		expect(Object.isFrozen(captured.subscription)).toBe(true);
+	});
 });

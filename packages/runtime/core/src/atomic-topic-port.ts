@@ -567,6 +567,8 @@ export type AtomicTopicSubscriptionInput = {
 	>;
 };
 
+const freezeTopicSnapshot = Object.freeze;
+
 export function snapshotAtomicTopicSubscription(
 	input: AtomicTopicSubscriptionInput,
 	topic: string,
@@ -579,11 +581,10 @@ export function snapshotAtomicTopicSubscription(
 		"maxDeliveryAttempts",
 		"startAt",
 	]);
-	return Object.freeze({
-		operation,
-		subscription: subscription(
-			{ ...selected, topic },
-			DURABLE_TOPIC_REDUCER_LIMITS,
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
+		subscription: freezeTopicSnapshot(
+			subscription({ ...selected, topic }, DURABLE_TOPIC_REDUCER_LIMITS),
 		),
 	});
 }
@@ -605,8 +606,8 @@ export function snapshotAtomicTopicConsume(
 		"visibilityTimeoutMs",
 	]);
 	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
-	return Object.freeze({
-		operation,
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
 		topic: text(topic, limits.nameBytes),
 		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
 		maxMessages: integer(fields.maxMessages, limits.batchSize, 1),
@@ -632,8 +633,8 @@ export function snapshotAtomicTopicAck(
 		"leaseId",
 	]);
 	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
-	return Object.freeze({
-		operation,
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
 		topic: text(topic, limits.nameBytes),
 		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
 		messageId: text(fields.messageId, limits.nameBytes),
@@ -661,8 +662,8 @@ export function snapshotAtomicTopicNack(
 		"reason",
 	]);
 	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
-	return Object.freeze({
-		operation,
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
 		topic: text(topic, limits.nameBytes),
 		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
 		messageId: text(fields.messageId, limits.nameBytes),
