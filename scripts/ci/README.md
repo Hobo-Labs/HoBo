@@ -22,6 +22,8 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 names `packages/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there.
+The Alchemy Rivet queue and bindle messaging live fixtures register their
+`@hobo/runtime` and `@hobo/runtime-rivet` reaches there.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the

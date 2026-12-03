@@ -144,6 +144,7 @@
         "test/designer-council-sdlc.test.ts",
         "test/skill-mirrors.test.ts",
         "test/fleet-enrollment-scorecard.eval.test.ts",
+        "test/iac-alchemy-core-boundary.test.ts",
         "scripts/**",
         "!scripts/test/**",
         "docs/**",

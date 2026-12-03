@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { type CredentialResolver, SetRecordSchema } from "@hobo/cd";
+import type { HttpTransport } from "@hobo/core";
 import {
 	BranchName,
 	CdDeliveryFlow,
@@ -17,7 +18,6 @@ import type {
 	CdDeliveryFlowAdapter,
 	CdDeliveryFlowService,
 } from "@hobo/iac-alchemy/host/cd";
-import type { HttpTransport } from "@hobo/core";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
