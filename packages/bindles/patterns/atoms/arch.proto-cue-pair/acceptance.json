@@ -9,7 +9,7 @@
 	],
 	"expectContains": {
 		"data-models/greeter.proto": [
-			"package hobo.app.greeter.v1",
+			"package hobo.app.greeter",
 			"message Greeting"
 		]
 	}

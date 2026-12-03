@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.vercel.v1;
+package hobo.ci.vercel;
 
 // Ephemeral local execution plan, derived from Turbo's resolved task graph.
 message TurboCiPlan {

@@ -288,19 +288,19 @@ describe("relay inputs", () => {
 	it("keeps known keys with labels, first entry wins", () => {
 		const inputs = relayInputs([
 			{
-				$typeName: "hobo.ci.v1.RunnerRelayInput",
+				$typeName: "hobo.ci.RunnerRelayInput",
 				key: "github",
 				labels: ["a"],
 			},
 			{
-				$typeName: "hobo.ci.v1.RunnerRelayInput",
+				$typeName: "hobo.ci.RunnerRelayInput",
 				key: "github",
 				labels: ["b"],
 			},
-			{ $typeName: "hobo.ci.v1.RunnerRelayInput", key: "bogus", labels: ["c"] },
-			{ $typeName: "hobo.ci.v1.RunnerRelayInput", key: "depot", labels: [] },
+			{ $typeName: "hobo.ci.RunnerRelayInput", key: "bogus", labels: ["c"] },
+			{ $typeName: "hobo.ci.RunnerRelayInput", key: "depot", labels: [] },
 			{
-				$typeName: "hobo.ci.v1.RunnerRelayInput",
+				$typeName: "hobo.ci.RunnerRelayInput",
 				key: "machine",
 				labels: ["self-hosted, Linux"],
 			},

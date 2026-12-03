@@ -71,7 +71,6 @@ export {
 	PAM_GATEWAY_SCHEMA,
 	PAM_RAIL_CAPABILITY,
 	type PamAuditEvent,
-	type PamIsolationClass,
 	type PamKind,
 	type PrivilegedAccessGateway,
 	type PrivilegedAccessGatewayHandle,

@@ -52,9 +52,10 @@ function fixture(revalidateAfterResponse = false) {
 			const guard = async () => {
 				if (rejectGuard) throw new Error("sensitive-admission-detail");
 			};
-			return revalidateAfterResponse
-				? { claim: guard, revalidate: guard }
-				: guard;
+			return {
+				claim: guard,
+				revalidate: revalidateAfterResponse ? guard : async () => {},
+			};
 		},
 	});
 	return {

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.testing.v1;
+package hobo.testing;
 
 // Wire records for the out-of-box app test harness (ADR-0159).
 //
