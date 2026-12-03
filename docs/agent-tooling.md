@@ -54,7 +54,7 @@ OptimizeXP native captures persist the replay command's exit code, mark nonzero 
 
 The mirrored subsystem verification skills pair implementation tests with TLA+
 models and, where applicable, mathematical proofs of abstractions. See the
-[state-machine verification index](state-machines.md) for covered behavior,
+[state-machine verification index](reference/state-machines.md) for covered behavior,
 the audit queue, assumptions, and `pnpm run verify:state-machines`. These checks
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
@@ -713,7 +713,7 @@ The runner does not write batch logs for passing tests. Failed batches keep a bo
 
 ### Fast docs linting
 
-Docs linting follows the same rule as tests: local hooks lint only changed markdown. `pnpm run lint:docs:staged` reads staged paths, skips immediately when no markdown changed, and passes only relevant files into the CLI/design doc linters. It automatically falls back to a full design-doc scan when a shared catalog changes (`docs/cli-verbs.md`, glossary, ADR index, event-family catalog, or traceability), because those files can invalidate references outside the touched file set. Full lint remains available with `pnpm run lint:docs` for CI or broad documentation refactors.
+Docs linting follows the same rule as tests: local hooks lint only changed markdown. `pnpm run lint:docs:staged` reads staged paths, skips immediately when no markdown changed, and passes only relevant files into the CLI/design doc linters. It automatically falls back to a full design-doc scan when a shared catalog changes (`docs/reference/cli-verbs.md`, glossary, ADR index, event-family catalog, or traceability), because those files can invalidate references outside the touched file set. Full lint remains available with `pnpm run lint:docs` for CI or broad documentation refactors.
 
 ### EffectTS, Alchemy Domain, and Rivet hosting & testing
 

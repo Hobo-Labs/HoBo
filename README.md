@@ -138,7 +138,7 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 
 ### If you are reviewing architecture
 
-- CLI verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md)
+- CLI verbs: [`docs/reference/cli-verbs.md`](./docs/reference/cli-verbs.md)
 - SDK contracts: [`docs/reference/sdk-contracts.md`](./docs/reference/sdk-contracts.md)
 - Package namespaces: [`docs/reference/package-namespaces.md`](./docs/reference/package-namespaces.md)
 
@@ -264,7 +264,7 @@ Important rules for agents and humans:
 - **Componentize honesty:** `@hobo/componentize` has two lanes — the offline default builds **synthetic wasm contract bytes** (`buildWasmContractBytes`), and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed, real component-model binaries validated for wasm magic + component layer).
 - **Migration & upgrade engine:** live executors ship in `@hobo/trails` (upgrade preflight evidence, expand→backfill→contract over a real SQLite store, pooled→siloed zero-loss tenant move, CDC data-dual ports) with the `migration.*` event family pinned in `@hobo/events`' append-only golden-replay corpus + upcaster-totality gate.
 - **Budget-driven routing:** `@hobo/dispatcher` (ADR-0071 deterministic credit/budget selection) + `@hobo/broker` budget signals + the `@hobo/stations` closed routing control loop and progressive cutover saga; rehearse the zero-downtime swap with `pnpm run staging:cutover` (loopback lane green with archived evidence; Vercel/Cloudflare lanes credential-gated fail-closed — [`docs/reference/live-provider-matrix.md`](./docs/reference/live-provider-matrix.md)).
-- **Primary command surface:** product `hobo` binary from [`apps/hobo/`](./apps/hobo/) (`@hobo/hobo`); shell/factories in [`packages/surfaces/cli/`](./packages/surfaces/cli/) (`@hobo/cli`). Verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
+- **Primary command surface:** product `hobo` binary from [`apps/hobo/`](./apps/hobo/) (`@hobo/hobo`); shell/factories in [`packages/surfaces/cli/`](./packages/surfaces/cli/) (`@hobo/cli`). Verbs: [`docs/reference/cli-verbs.md`](./docs/reference/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
 - **Behavior suite:** `pnpm run test:behavior` runs the offline cucumber lane over the shipped acceptance features under `features/`. Live Cloudflare provisioning is explicit: `pnpm run test:behavior -- --profile live-cloudflare`; it requires the local site, Playwright Chromium, network access and authorization to provision a public temporary worker.
 
 ## License

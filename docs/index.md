@@ -11,8 +11,8 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 | Area | Start here | Purpose |
 |---|---|---|
 | Reference | [`reference/glossary.md`](./reference/glossary.md) | Glossary, [SDK contracts](./reference/sdk-contracts.md), [package namespaces](./reference/package-namespaces.md), [live provider matrix](./reference/live-provider-matrix.md), and [resolver-component authoring](./reference/resolver-component-authoring.md). |
-| CLI verbs | [`cli-verbs.md`](./cli-verbs.md) | The canonical `hobo` command verbs. |
-| State machines | [`state-machines.md`](./state-machines.md) | Reviewed state-machine slices, executable checks, and bounded models. |
+| CLI verbs | [`reference/cli-verbs.md`](./reference/cli-verbs.md) | The canonical `hobo` command verbs. |
+| State machines | [`reference/state-machines.md`](./reference/state-machines.md) | Reviewed state-machine slices, executable checks, and bounded models. |
 | Agent tooling | [`agent-tooling.md`](./agent-tooling.md) | Local agent-tooling setup, trust boundaries, data-egress notes, and maintenance expectations. |
 | Dev environment | [`dev-env/mise.md`](./dev-env/mise.md) | Pinned toolchain provisioning with mise. |
 | HoBo CI | [`ci/setup-guide.md`](./ci/setup-guide.md) | Connecting a repository, runner order, health monitoring, enrollment and errors. |
