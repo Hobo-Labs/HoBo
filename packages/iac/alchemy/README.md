@@ -6,9 +6,9 @@ corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
 The core-boundary test checks production source and package manifests in core
 and financial policy packages for Alchemy references, and checks their
-named transitive production dependencies within this workspace, including
-package aliases. External packages and local path aliases are not inspected
-transitively.
+transitive production dependencies within this workspace, including package
+and local path aliases. Unresolved local paths fail the check; external
+packages are not inspected transitively.
 
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope

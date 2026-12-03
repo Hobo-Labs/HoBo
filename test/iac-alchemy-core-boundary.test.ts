@@ -51,6 +51,7 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 
 type Manifest = {
 	name: string;
+	directory?: string;
 	dependencies?: Record<string, string>;
 	optionalDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
@@ -74,7 +75,7 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 		) as Manifest;
 		if (manifests.has(manifest.name))
 			throw new Error(`duplicate workspace package: ${manifest.name}`);
-		manifests.set(manifest.name, manifest);
+		manifests.set(manifest.name, { ...manifest, directory });
 	}
 	const roots = neutralDirectories().map((directory) => {
 		const manifest = JSON.parse(
@@ -90,6 +91,15 @@ function alchemyPaths(
 	roots: readonly string[],
 ): string[] {
 	const violations: string[] = [];
+	const directories = new Map<string, string>();
+	for (const manifest of manifests.values()) {
+		if (manifest.directory) {
+			const directory = resolve(manifest.directory);
+			if (directories.has(directory))
+				throw new Error("duplicate workspace directory");
+			directories.set(directory, manifest.name);
+		}
+	}
 	for (const rootName of roots) {
 		const pending: string[][] = [[rootName]];
 		const seen = new Set<string>();
@@ -114,13 +124,28 @@ function alchemyPaths(
 						violations.push(path.join(" -> "));
 						continue;
 					}
+					const local = /^(?:file|link|workspace):(\.{1,2}\/.*|\/.*)$/u.exec(
+						specification,
+					)?.[1];
+					if (local) {
+						const target = current.directory
+							? directories.get(resolve(current.directory, local))
+							: undefined;
+						if (!target)
+							violations.push(
+								[...path, "unresolved local dependency"].join(" -> "),
+							);
+						else pending.push([...path, target]);
+						continue;
+					}
 					if (manifests.has(dependency)) {
 						pending.push(path);
 						continue;
 					}
-					const alias = /^(?:npm|workspace):(@[^/]+\/[^@]+|[^@]+)@[^@]+$/u.exec(
-						specification,
-					)?.[1];
+					const alias =
+						/^(?:npm|workspace):(@[^/]+\/[^@]+|[^@]+)(?:@[^@]+)?$/u.exec(
+							specification,
+						)?.[1];
 					if (alias && manifests.has(alias)) pending.push([...path, alias]);
 				}
 			}
@@ -135,7 +160,7 @@ it("detects direct and aliased transitive provider dependencies through cycles",
 			"core",
 			{
 				name: "core",
-				dependencies: { adapterAlias: "npm:adapter@1" },
+				dependencies: { adapterAlias: "npm:adapter" },
 				peerDependencies: { "@alchemy.run/aws": "1" },
 			},
 		],
@@ -151,5 +176,30 @@ it("detects direct and aliased transitive provider dependencies through cycles",
 	assert.deepEqual(alchemyPaths(manifests, ["core"]).sort(), [
 		"core -> @alchemy.run/aws",
 		"core -> adapterAlias -> adapter -> disguised",
+	]);
+});
+
+it("follows local path aliases and refuses unresolved local dependencies", () => {
+	const manifests = new Map<string, Manifest>([
+		[
+			"core",
+			{
+				name: "core",
+				directory: "/workspace/demo/core",
+				dependencies: { local: "file:../adapter", missing: "link:../missing" },
+			},
+		],
+		[
+			"adapter",
+			{
+				name: "adapter",
+				directory: "/workspace/demo/adapter",
+				dependencies: { disguised: "npm:alchemy@2" },
+			},
+		],
+	]);
+	assert.deepEqual(alchemyPaths(manifests, ["core"]).sort(), [
+		"core -> local -> adapter -> disguised",
+		"core -> missing -> unresolved local dependency",
 	]);
 });
