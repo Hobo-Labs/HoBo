@@ -211,7 +211,10 @@ describe("PR batch routing", () => {
 		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
-				fetch: readPublic,
+				fetch: async (url, init) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: readPublic(url, init),
 			});
 			assert.deepEqual(
 				[decision.tier, decision.runner],
@@ -287,12 +290,14 @@ describe("PR batch routing", () => {
 		await assert.rejects(
 			main([], merge, {
 				routingConfig: routing("auto"),
-				fetch: async () =>
-					Response.json({
-						...publicRepo,
-						private: true,
-						visibility: "private",
-					}),
+				fetch: async (url) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: Response.json({
+								...publicRepo,
+								private: true,
+								visibility: "private",
+							}),
 			}),
 			/merge-group.*public compute evidence is unavailable/u,
 		);

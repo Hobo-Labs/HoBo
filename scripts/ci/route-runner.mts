@@ -1619,6 +1619,18 @@ function idleRunnerCount(runners: FleetPoolRunners | undefined): number {
 	return runners === undefined ? 0 : Math.max(0, runners.online - runners.busy);
 }
 
+export const UNREADABLE_RUNNER_PAGE_SLOTS = 1;
+
+function registeredIdleSlots(
+	runnersPage: JsonValue,
+	runners: FleetPoolRunners | undefined,
+): number {
+	return asObject(runnersPage) !== undefined &&
+		Array.isArray(asObject(runnersPage)?.runners)
+		? idleRunnerCount(runners)
+		: UNREADABLE_RUNNER_PAGE_SLOTS;
+}
+
 export async function selfHostedLadder(input: {
 	read: QueueReader;
 	repository: string;
@@ -1721,15 +1733,16 @@ export async function selfHostedLadder(input: {
 			cpuPercent,
 			label: fleet,
 		});
+		const idle = registeredIdleSlots(runnersPage, poolRunners);
 		const health = admittedHealth(
 			poolHealth(jobs ?? [], fleet, nowMs, input.limits.maxWaitSeconds),
-			idleRunnerCount(poolRunners),
+			idle,
 		);
 		const free =
 			saturation.saturated ||
 			!admittedByShare(health, input.runId ?? String(input.ownRunId), fleet)
 				? 0
-				: idleRunnerCount(poolRunners);
+				: idle;
 		consider(
 			`fleet:${fleet}`,
 			fleet,
@@ -1741,11 +1754,19 @@ export async function selfHostedLadder(input: {
 	}
 	if (input.localLabel) {
 		const local = input.localLabel;
-		const localIdle = idleRunnerCount(fleetPoolRunners(runnersPage, local));
-		const health = admittedHealth(
-			poolHealth(jobs ?? [], local, nowMs, input.limits.maxWaitSeconds),
-			localIdle,
+		const localObserved = poolHealth(
+			jobs ?? [],
+			local,
+			nowMs,
+			input.limits.maxWaitSeconds,
 		);
+		const localRunners = fleetPoolRunners(runnersPage, local);
+		const localIdle = Array.isArray(asObject(runnersPage)?.runners)
+			? idleRunnerCount(localRunners)
+			: localObserved.state === "healthy"
+				? UNREADABLE_RUNNER_PAGE_SLOTS
+				: 0;
+		const health = admittedHealth(localObserved, localIdle);
 		const free = admittedByShare(
 			health,
 			input.runId ?? String(input.ownRunId),
@@ -1766,9 +1787,10 @@ export async function selfHostedLadder(input: {
 		if (peer.label === input.fleetLabel || peer.label === input.localLabel)
 			continue;
 		const poolRunners = fleetPoolRunners(runnersPage, peer.label);
+		const peerIdle = registeredIdleSlots(runnersPage, poolRunners);
 		const health = admittedHealth(
 			poolHealth(jobs ?? [], peer.label, nowMs, input.limits.maxWaitSeconds),
-			idleRunnerCount(poolRunners),
+			peerIdle,
 		);
 		const cpuPercent =
 			peer.tier === "fleet"
@@ -1791,7 +1813,7 @@ export async function selfHostedLadder(input: {
 				peer.label,
 			)
 				? 0
-				: idleRunnerCount(poolRunners);
+				: peerIdle;
 		consider(
 			`${peer.tier}:${peer.label}`,
 			peer.label,

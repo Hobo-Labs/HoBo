@@ -2912,6 +2912,8 @@ describe("the script reading the slip", () => {
 
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
+			if (path.includes("/actions/runners"))
+				return { total_count: 0, runners: [] };
 			if (path.includes("/jobs"))
 				return {
 					jobs: [

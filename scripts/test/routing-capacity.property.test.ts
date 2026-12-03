@@ -125,14 +125,24 @@ const decide = (
 	states: Readonly<Record<string, PoolState>>,
 	idle: Readonly<Record<string, number>>,
 	runId: string,
+	pageReadable = true,
 ) =>
 	selfHostedLadder({
-		read: reader(
-			idle,
-			LABELS.flatMap((label, slot) =>
-				jobsFor(label, states[label] ?? "unproven", slot),
-			),
-		),
+		read: (() => {
+			const read = reader(
+				idle,
+				LABELS.flatMap((label, slot) =>
+					jobsFor(label, states[label] ?? "unproven", slot),
+				),
+			);
+			return pageReadable
+				? read
+				: async (path: string): Promise<JsonValue> => {
+						if (path.includes("/runners"))
+							throw new Error("403 Resource not accessible by integration");
+						return read(path);
+					};
+		})(),
 		repository: "o/r",
 		ownRunId: 99,
 		now: () => NOW,
@@ -236,6 +246,39 @@ describe("routing capacity properties (observable behavior of selfHostedLadder)"
 					assert.equal(decision?.tier, "fleet");
 				},
 			),
+			config,
+		);
+	});
+
+	it("still routes a cold fleet when the route token cannot read the runner list, as in production", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom<PoolState>("unproven", "healthy"),
+				fc.string({ minLength: 1, maxLength: 8 }),
+				async (state, runId) => {
+					const decision = await decide(
+						{ [TRUNK]: state, [BOX]: "down", [ARC.label]: "down" },
+						{},
+						runId,
+						false,
+					);
+					assert.equal(decision?.runner, TRUNK);
+				},
+			),
+			config,
+		);
+	});
+
+	it("never sends a job to a down pool when the runner list is unreadable", async () => {
+		await fc.assert(
+			fc.asyncProperty(scenario, async ({ states, idle, runId }) => {
+				const decision = await decide(states, idle, runId, false);
+				if (decision)
+					assert.ok(
+						usable(states[decision.runner] ?? "unproven"),
+						decision.runner,
+					);
+			}),
 			config,
 		);
 	});

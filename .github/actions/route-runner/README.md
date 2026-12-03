@@ -51,7 +51,11 @@ the evidence; waiting for a pickup record first would starve a quiet fleet).
 `down` and CPU-saturated or prepaid-ineligible pools get zero share. `degraded`
 pools and `unproven` pools with no idle runner on the page are only sampled
 fallbacks: they are drawn, at their traffic share, when no proven pool has a
-free slot. Ties break by a capacity-weighted draw on the run
+free slot. The route job's token lacks `administration: read`, so in production the
+runner list is usually unreadable. Then a fleet or peer pool that is not `down`
+counts one slot (`UNREADABLE_RUNNER_PAGE_SLOTS`) instead of zero, and the local
+box counts one only with a timely pickup on record; stuck, abandoned and
+failed-at-start evidence still takes a pool to zero. Ties break by a capacity-weighted draw on the run
 id (`pickEqualCapacityPool`), independent of input order. Jobs request the
 label the chosen pool actually serves. When no fleet pool has capacity, the
 route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
