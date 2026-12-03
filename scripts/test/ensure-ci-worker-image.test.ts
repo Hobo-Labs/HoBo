@@ -842,6 +842,102 @@ describe("ensure-ci-worker-image", () => {
 			assert.match(
 				readFileSync(calls, "utf8"),
 				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					"u",
+				),
+			);
+		} finally {
+			process.env.PATH = previousPath;
+			if (previousRepo === undefined) delete process.env.GITHUB_REPOSITORY;
+			else process.env.GITHUB_REPOSITORY = previousRepo;
+			if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+			else process.env.GITHUB_TOKEN = previousToken;
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
+
+	it("confirms the digest with the extract budget after a past-deadline resume", () => {
+		const bin = mkdtempSync(join(tmpdir(), "hobo-worker-digest-resume-"));
+		const calls = join(bin, "calls");
+		const marker = join(bin, "tag-cut");
+		const digest = `sha256:${"f".repeat(64)}`;
+		const start = 10_000_000;
+		const budgetSec = 10;
+		const deadline = start + budgetSec * 1000;
+		const now = () => (existsSync(marker) ? deadline : start);
+		writeFileSync(calls, "");
+		writeFileSync(
+			join(bin, "timeout"),
+			[
+				"#!/bin/sh",
+				`echo "timeout $*" >> "${calls}"`,
+				"shift",
+				'exec "$@"',
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		writeFileSync(
+			join(bin, "docker"),
+			[
+				"#!/bin/sh",
+				`echo "docker $*" >> "${calls}"`,
+				'if [ "$1" = login ]; then cat >/dev/null; exit 0; fi',
+				'if [ "$1 $2" = "manifest inspect" ]; then exit 0; fi',
+				'if [ "$1" = pull ]; then',
+				'  case "$2" in',
+				"    *@sha256:*) exit 0 ;;",
+				"  esac",
+				`  if [ ! -f "${marker}" ]; then`,
+				`    : > "${marker}"`,
+				'    echo "Download complete"',
+				'    echo "Pull complete"',
+				"    exit 124",
+				"  fi",
+				"  exit 0",
+				"fi",
+				'if [ "$1 $2" = "image inspect" ]; then',
+				`  printf '%s\\n' '["ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}"]'`,
+				"  exit 0",
+				"fi",
+				"exit 1",
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		const previousPath = process.env.PATH;
+		const previousRepo = process.env.GITHUB_REPOSITORY;
+		const previousToken = process.env.GITHUB_TOKEN;
+		try {
+			process.env.PATH = `${bin}:/usr/bin:/bin`;
+			process.env.GITHUB_REPOSITORY = "Hobo-Labs/HoBo";
+			process.env.GITHUB_TOKEN = "token-for-test";
+			const imageRef = resolveWorkerDigestRefWhenPullable(
+				"Hobo-Labs/HoBo",
+				"vtestversion1",
+				{ budgetSec, now, random: () => 0 },
+			);
+			assert.equal(imageRef, `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}`);
+			const recorded = readFileSync(calls, "utf8");
+			assert.match(
+				recorded,
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:vtestversion1`,
+					"u",
+				),
+			);
+			assert.match(
+				recorded,
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					"u",
+				),
+			);
+			assert.doesNotMatch(
+				recorded,
+				new RegExp(
 					`timeout 1 docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
 					"u",
 				),

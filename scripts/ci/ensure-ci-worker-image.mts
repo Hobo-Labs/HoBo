@@ -403,10 +403,6 @@ function probeWorkerPull(
 ): "pullable" | "missing" | "unknown" {
 	const pull = runTimedDockerPull(remote, budgetSec);
 	if (pull.status === 0) return "pullable";
-	// Resume leftover layers after a budget-cut pull that already fetched
-	// layers. --resolve-digest used a raw `timeout docker pull` here, so a
-	// 540s extract that was still running was reported as "not pullable yet"
-	// (release run 47152384466 job 144445629590).
 	if (pull.status === 124 && pull.downloaded) {
 		if (resumeLeftoverWorkerLayers(remote)) return "pullable";
 	}
@@ -607,13 +603,14 @@ export function resolveWorkerDigestRefWhenPullable(
 			lastLoginFailure = false;
 			try {
 				const imageRef = resolveWorkerDigestRefFromPulledImage(repo, version);
-				const digestBudgetSec = Math.min(
-					WORKER_PUBLISH_PROBE_BUDGET_SEC,
-					Math.max(
-						WORKER_DIGEST_CONFIRM_MIN_SEC,
-						Math.floor((deadline - now()) / 1000),
-					),
-				);
+				const remainingSec = Math.floor((deadline - now()) / 1000);
+				const digestBudgetSec =
+					remainingSec <= 0
+						? WORKER_PULL_EXTRACT_BUDGET_SEC
+						: Math.min(
+								WORKER_PUBLISH_PROBE_BUDGET_SEC,
+								Math.max(WORKER_DIGEST_CONFIRM_MIN_SEC, remainingSec),
+							);
 				if (
 					pullWorkerFromGhcr(imageRef, {
 						attempts: 1,

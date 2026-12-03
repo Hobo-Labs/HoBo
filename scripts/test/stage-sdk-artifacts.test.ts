@@ -29,9 +29,6 @@ describe("stage-sdk-artifacts", () => {
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
 		const cache = mkdtempSync(join(tmpdir(), "hobo-patterns-pack-cache-"));
 		try {
-			// Offline, package-local pack: an empty --cache plus a workspace walk
-			// can stall npm pack on a loaded release runner long enough to miss
-			// the 60s budget (release run 47152384466 job 144422347854).
 			const result = spawnSync(
 				"npm",
 				[
