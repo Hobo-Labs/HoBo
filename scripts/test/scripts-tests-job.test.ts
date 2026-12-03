@@ -150,10 +150,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(scripts.name, "Scripts tests");
 		assert.ok(scripts.needs.includes("route"));
 		assert.ok(scripts.needs.includes("ci-runner-image"));
-		assert.equal(
-			scripts.runsOn,
-			`\${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (${ROUTED.slice(4, -3)}) }}`,
-		);
+		assert.equal(scripts.runsOn, ROUTED);
 		assert.match(scripts.if, /!cancelled\(\)/u);
 		assert.match(scripts.if, /github\.event_name == 'pull_request'/u);
 		assert.match(scripts.if, /github\.event_name == 'merge_group'/u);
@@ -485,5 +482,17 @@ describe("the scripts lane is a pull-request gate", () => {
 			assert.notEqual(run.status, 0);
 			assert.match(run.stderr, /Scripts tests did not succeed/u);
 		}
+	});
+
+	it("does not give merge-group jobs a second Boat route ask", () => {
+		const workflow = readFileSync(
+			new URL("../../.github/workflows/hobo-ci.yml", import.meta.url),
+			"utf8",
+		);
+		assert.equal(workflow.includes("id: merge-group-boat"), false);
+		assert.equal(workflow.includes("merge-group-aux-runner"), false);
+		assert.equal(/\n\s+route: boat\n/u.test(workflow), false);
+		assert.equal(job("pr_gate_plan").runsOn, ROUTED);
+		assert.equal(job("scripts-tests").runsOn, ROUTED);
 	});
 });
