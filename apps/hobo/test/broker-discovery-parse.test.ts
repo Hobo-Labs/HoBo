@@ -33,11 +33,12 @@ import {
 	defaultMockDiscovery,
 	parseBrokerDiscoveryDocument,
 } from "../src/broker-discovery.js";
+import type { JsonFixture, JsonFixtureObject } from "./support/json-fixture.js";
 
 const BROKER = "https://public.example.com";
 
 /** A document that parses, for tests that vary one field at a time. */
-function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function doc(overrides: JsonFixtureObject = {}) {
 	return {
 		schemaVersion: BROKER_DISCOVERY_SCHEMA,
 		brokerId: "broker:public.example.com",
@@ -52,20 +53,22 @@ function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 
 /** A fetch stand-in that answers each URL from a table. */
 function fetchFrom(
-	table: Record<string, { status?: number; body?: unknown; throws?: string }>,
-): { impl: typeof fetch; tried: string[] } {
+	table: Record<
+		string,
+		{ status?: number; body?: JsonFixture; throws?: string }
+	>,
+) {
 	const tried: string[] = [];
-	const impl = (async (url: string) => {
+	const impl: typeof fetch = async (input) => {
+		const url = String(input);
 		tried.push(url);
 		const answer = table[url];
 		if (!answer) throw new Error("connect ECONNREFUSED");
 		if (answer.throws) throw new Error(answer.throws);
-		return {
-			ok: (answer.status ?? 200) < 400,
+		return new Response(JSON.stringify(answer.body ?? null), {
 			status: answer.status ?? 200,
-			json: async () => answer.body,
-		};
-	}) as unknown as typeof fetch;
+		});
+	};
 	return { impl, tried };
 }
 

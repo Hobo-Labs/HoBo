@@ -162,7 +162,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 				"invalid AWS mapper name",
 			);
 		const field = descriptorOf(base, name);
-		if (!field || !field.enumerable || !hasOwn(field, "value"))
+		if (!field?.enumerable || !hasOwn(field, "value"))
 			throw new AlchemyIacError(
 				"PRIMITIVE_UNSUPPORTED",
 				"AWS mappers must be own data",

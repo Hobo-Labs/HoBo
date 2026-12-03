@@ -36,7 +36,7 @@ import {
 
 const V = POLICY_IR_SCHEMA_VERSION;
 
-function request(overrides: Record<string, unknown> = {}) {
+function request<Overrides extends object>(overrides?: Overrides) {
 	return {
 		schemaVersion: V,
 		subject: { kind: "user", id: "u-1" },
@@ -49,7 +49,7 @@ function request(overrides: Record<string, unknown> = {}) {
 
 /** Assert the thrown error is the typed parse error with this code and path. */
 function expectRejection(
-	run: () => unknown,
+	run: () => void,
 	code: string,
 	path?: string,
 ): PolicyIrValidationError {
@@ -614,7 +614,7 @@ describe("canonicalJson", () => {
 });
 
 describe("parseDecision", () => {
-	function decision(overrides: Record<string, unknown> = {}) {
+	function decision<Overrides extends object>(overrides?: Overrides) {
 		return {
 			schemaVersion: V,
 			effect: "allow",

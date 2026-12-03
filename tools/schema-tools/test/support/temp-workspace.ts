@@ -49,7 +49,7 @@ export async function makeTempRepo(
 	return root;
 }
 
-async function restoreSchemaExtensions(root: string): Promise<void> {
+export async function restoreSchemaExtensions(root: string): Promise<void> {
 	const entries = await readdir(root, { withFileTypes: true, recursive: true });
 	for (const entry of entries) {
 		if (!entry.isFile()) continue;

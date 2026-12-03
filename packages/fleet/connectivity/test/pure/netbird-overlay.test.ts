@@ -22,8 +22,15 @@
  * routing to it. The honest answer is a gateway hostname plus an explicit "not
  * enabled".
  */
-import { describe, expect, it } from "vitest";
 
+import type {
+	FunnelPublishOptions,
+	MagicDnsSplitConfig,
+	OverlayJoinOptions,
+	UsageEvent,
+} from "@hobo/core";
+import { describe, expect, it } from "vitest";
+import type { JsonValue } from "../../src/json.js";
 import { createNetbirdOverlay } from "../../src/overlay/netbird.js";
 
 type Peer = { id: string; name?: string; ip?: string; dnsLabel?: string };
@@ -31,9 +38,9 @@ type Peer = { id: string; name?: string; ip?: string; dnsLabel?: string };
 /** A management client with scriptable enrolment and peer listing. */
 function api(
 	overrides: {
-		enroll?: () => unknown;
-		peers?: () => unknown;
-		dns?: () => unknown;
+		enroll?: () => JsonValue;
+		peers?: () => JsonValue;
+		dns?: () => JsonValue;
 	} = {},
 ) {
 	const calls: string[] = [];
@@ -69,7 +76,7 @@ function api(
 
 const overlay = (
 	apiOverrides: Parameters<typeof api>[0] = {},
-	options: Record<string, unknown> = {},
+	options: Parameters<typeof createNetbirdOverlay>[0] = {},
 ) => {
 	const a = api(apiOverrides);
 	return {
@@ -79,7 +86,9 @@ const overlay = (
 };
 
 /** An overlay with no management client configured at all. */
-const unconfigured = (options: Record<string, unknown> = {}) => {
+const unconfigured = (
+	options: Parameters<typeof createNetbirdOverlay>[0] = {},
+) => {
 	const previousUrl = process.env.NETBIRD_MANAGEMENT_URL;
 	const previousHobo = process.env.HOBO_NETBIRD_URL;
 	delete process.env.NETBIRD_MANAGEMENT_URL;
@@ -91,7 +100,7 @@ const unconfigured = (options: Record<string, unknown> = {}) => {
 	return net;
 };
 
-const join = (overrides: Record<string, unknown> = {}) =>
+const join = (overrides: Partial<OverlayJoinOptions> = {}) =>
 	({
 		tenantId: "t1",
 		hostname: "yard-1",
@@ -276,25 +285,21 @@ describe("joining", () => {
 	});
 
 	it("meters the join with its readiness", async () => {
-		const events: Record<string, unknown>[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{},
-			{ metering: { emit: async (e: never) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.join(join());
-		expect(
-			(events[0]?.metadata as Record<string, unknown> | undefined)?.ready,
-		).toBe(true);
+		expect(events[0]?.metadata?.ready).toBe(true);
 	});
 
 	it("meters an incomplete join as not ready", async () => {
-		const events: Record<string, unknown>[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{ enroll: () => ({ enrolled: true, notes: [], peer: undefined }) },
-			{ metering: { emit: async (e: never) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.join(join());
-		expect(
-			(events[0]?.metadata as Record<string, unknown> | undefined)?.ready,
-		).toBe(false);
+		expect(events[0]?.metadata?.ready).toBe(false);
 	});
 });
 
@@ -327,17 +332,17 @@ describe("status and leave", () => {
 	});
 
 	it("does not meter a leave that never joined", async () => {
-		const events: unknown[] = [];
+		const events: UsageEvent[] = [];
 		await overlay(
 			{},
-			{ metering: { emit: async (e: unknown) => events.push(e) } },
+			{ metering: { emit: async (e: UsageEvent) => events.push(e) } },
 		).net.leave();
 		expect(events).toEqual([]);
 	});
 });
 
 describe("DNS nameserver groups", () => {
-	const config = (overrides: Record<string, unknown> = {}) =>
+	const config = (overrides: Partial<MagicDnsSplitConfig> = {}) =>
 		({
 			tenantId: "t1",
 			domains: ["hobo.internal"],
@@ -383,16 +388,16 @@ describe("DNS nameserver groups", () => {
 	});
 
 	it("meters the attempt either way", async () => {
-		const events: unknown[] = [];
+		const events: UsageEvent[] = [];
 		await unconfigured({
-			metering: { emit: async (e: unknown) => events.push(e) },
+			metering: { emit: async (e: UsageEvent) => events.push(e) },
 		}).configureMagicDns?.(config());
 		expect(events).toHaveLength(1);
 	});
 });
 
 describe("Funnel", () => {
-	const funnel = (overrides: Record<string, unknown> = {}) =>
+	const funnel = (overrides: Partial<FunnelPublishOptions> = {}) =>
 		({
 			tenantId: "t1",
 			backendUrl: "http://127.0.0.1:8080/",
