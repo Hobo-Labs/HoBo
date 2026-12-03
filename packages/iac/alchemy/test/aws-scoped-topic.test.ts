@@ -41,7 +41,7 @@ describe("AWS scoped topic publish", () => {
 			captured = request;
 			return { status: "committed", value: { messageId: "m1", sequence: 1 } };
 		});
-		const publisher = scopeAwsTopic(port, "orders", () => true);
+		const publisher = scopeAwsTopic(port, "orders", ["publish"], () => true);
 		const source = input();
 		const result = publisher.publish(source);
 		source.message.payload[0] = 9;
@@ -61,7 +61,7 @@ describe("AWS scoped topic publish", () => {
 			});
 			return { status: "committed", value: { messageId: "m1", sequence: 1 } };
 		});
-		const publisher = scopeAwsTopic(port, "orders", () => live);
+		const publisher = scopeAwsTopic(port, "orders", ["publish"], () => live);
 		const pending = publisher.publish(input());
 		live = false;
 		release?.();
@@ -70,5 +70,153 @@ describe("AWS scoped topic publish", () => {
 			status: "unknown",
 			operation,
 		});
+	});
+});
+
+describe("AWS scoped topic subscriptions", () => {
+	const subscription = () => ({
+		operation,
+		subscription: {
+			consumerGroup: "workers",
+			deadLetterTopic: "dead",
+			maxDeliveryAttempts: 2,
+			startAt: "earliest" as const,
+		},
+	});
+	it("authorizes the exact immutable group and dead-letter destination", async () => {
+		let received:
+			| Parameters<DurableMessaging["ensureSubscription"]>[0]
+			| undefined;
+		let checks = 0;
+		const port: DurableMessaging = {
+			...fixture(async () => ({ status: "rejected", code: "unsupported" })),
+			async ensureSubscription(request) {
+				received = request;
+				return {
+					status: "committed",
+					value: {
+						subscription: request.subscription,
+						firstAvailableSequence: 1,
+						historyTruncated: false,
+					},
+				};
+			},
+		};
+		const scoped = scopeAwsTopic(port, "orders", ["subscribe"], (request) => {
+			checks++;
+			return (
+				request?.kind === "ensure-subscription" &&
+				request.input.subscription.consumerGroup === "workers" &&
+				request.input.subscription.deadLetterTopic === "dead" &&
+				Object.isFrozen(request.input.subscription)
+			);
+		});
+		const original = subscription();
+		const pending = scoped.ensureSubscription(original);
+		original.subscription.consumerGroup = "other";
+		expect(await pending).toMatchObject({ status: "committed" });
+		expect(received?.subscription).toMatchObject({
+			topic: "orders",
+			consumerGroup: "workers",
+			deadLetterTopic: "dead",
+		});
+		expect(checks).toBe(2);
+		expect(await scoped.ensureSubscription(original)).toEqual({
+			status: "unknown",
+			operation,
+		});
+	});
+	it("denies undeclared operations and returns unknown if authorization changes in flight", async () => {
+		let permitted = true;
+		let release: (() => void) | undefined;
+		let calls = 0;
+		const port: DurableMessaging = {
+			...fixture(async () => ({ status: "rejected", code: "unsupported" })),
+			async consume() {
+				calls++;
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return { status: "committed", value: [] };
+			},
+		};
+		const consume = {
+			operation,
+			consumerGroup: "workers",
+			maxMessages: 1,
+			visibilityTimeoutMs: 100,
+		};
+		const denied = scopeAwsTopic(port, "orders", ["publish"], () => true);
+		expect(await denied.consume(consume)).toEqual({
+			status: "unknown",
+			operation,
+		});
+		expect(calls).toBe(0);
+		const scoped = scopeAwsTopic(
+			port,
+			"orders",
+			["subscribe"],
+			(request) => permitted && request?.kind === "consume",
+		);
+		const pending = scoped.consume(consume);
+		permitted = false;
+		release?.();
+		expect(await pending).toEqual({ status: "unknown", operation });
+		expect(calls).toBe(1);
+	});
+	it("checks the captured consumer group for acknowledgements and rejections", async () => {
+		const seen: string[] = [];
+		const port: DurableMessaging = {
+			...fixture(async () => ({ status: "rejected", code: "unsupported" })),
+			async ack(request) {
+				seen.push(`ack:${request.consumerGroup}`);
+				return {
+					status: "committed",
+					value: { messageId: request.messageId, sequence: request.sequence },
+				};
+			},
+			async nack(request) {
+				seen.push(`nack:${request.consumerGroup}`);
+				return {
+					status: "committed",
+					value: {
+						messageId: request.messageId,
+						sequence: request.sequence,
+						disposition: "released",
+					},
+				};
+			},
+		};
+		const scoped = scopeAwsTopic(
+			port,
+			"orders",
+			["subscribe"],
+			(request) =>
+				request !== undefined &&
+				request.kind !== "ensure-subscription" &&
+				request.input.consumerGroup === "workers",
+		);
+		const settlement = {
+			operation,
+			consumerGroup: "workers",
+			messageId: "m1",
+			sequence: 1,
+			leaseId: "lease",
+		};
+		expect(await scoped.ack(settlement)).toMatchObject({ status: "committed" });
+		expect(await scoped.nack({ ...settlement, reason: "retry" })).toMatchObject(
+			{ status: "committed" },
+		);
+		expect(await scoped.ack({ ...settlement, consumerGroup: "other" })).toEqual(
+			{ status: "unknown", operation },
+		);
+		expect(
+			await scoped.nack({
+				...settlement,
+				consumerGroup: "other",
+				reason: "retry",
+			}),
+		).toEqual({ status: "unknown", operation });
+		expect(seen).toEqual(["ack:workers", "nack:workers"]);
 	});
 });

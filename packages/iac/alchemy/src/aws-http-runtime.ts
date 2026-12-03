@@ -56,7 +56,11 @@ import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
 import { scopeAwsJob } from "./aws-scoped-job.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
 import { scopeAwsQueue } from "./aws-scoped-queue.js";
-import { type AwsTopicPublisher, scopeAwsTopic } from "./aws-scoped-topic.js";
+import {
+	type AwsTopicBinding,
+	type AwsTopicSubscriptionRequest,
+	scopeAwsTopic,
+} from "./aws-scoped-topic.js";
 import {
 	AwsSecretError,
 	type AwsSecretGrant,
@@ -168,7 +172,7 @@ export interface AwsHttpBindings {
 	bucket(name: string): AwsS3Store;
 	secret(name: string): AwsSecretStore;
 	queue(name: string): DurableQueue;
-	topic(name: string): AwsTopicPublisher;
+	topic(name: string): AwsTopicBinding;
 	notify(name: string): NotificationPort;
 	job(name: string): JobPort;
 	crypto(name: string): CryptographyPort;
@@ -187,6 +191,8 @@ export type AwsHttpBindingClaim = Readonly<
 				tenant: string;
 				instance: string;
 				busTopics: readonly string[];
+				allow: readonly string[];
+				request?: AwsTopicSubscriptionRequest;
 		  }
 		| {
 				kind: "data";
@@ -556,7 +562,7 @@ export function createAwsBindleApplication<Requirements>(
 						(binding.busTopics === undefined ||
 							(topic.topic === name &&
 								samePermissions(binding.busTopics, topic.topics))) &&
-						samePermissions(binding.allow, ["publish"]) &&
+						binding.allow.length > 0 &&
 						apply(arrayIncludes, topicGrant.allow, ["get"]) &&
 						apply(arrayIncludes, topicGrant.allow, ["set"])
 					? Object.freeze({
@@ -570,6 +576,7 @@ export function createAwsBindleApplication<Requirements>(
 							tenant: topic.tenant,
 							instance: topic.instance,
 							busTopics: binding.busTopics ?? freeze([]),
+							allow: binding.allow,
 						})
 					: kv &&
 							binding.kind === "kv" &&
@@ -732,7 +739,7 @@ export function createAwsBindleApplication<Requirements>(
 						| AwsS3Store
 						| AwsSecretStore
 						| DurableQueue
-						| AwsTopicPublisher
+						| AwsTopicBinding
 						| NotificationPort
 						| JobPort
 						| CryptographyPort
@@ -772,7 +779,17 @@ export function createAwsBindleApplication<Requirements>(
 						entry.name,
 						{
 							kind: "topic",
-							store: scopeAwsTopic(store, claim.topic, () => live(claim)),
+							store: scopeAwsTopic(
+								store,
+								claim.topic,
+								claim.allow,
+								(request) =>
+									request === undefined
+										? live(claim)
+										: active &&
+											verified(freeze({ ...claim, request })) &&
+											active,
+							),
 						},
 					]);
 				} else if (claim.kind === "job") {
@@ -1039,7 +1056,7 @@ export function createAwsBindleApplication<Requirements>(
 				},
 				topic(name: string) {
 					const item = apply(mapGet, scoped, [name]) as
-						| { kind: string; store: AwsTopicPublisher }
+						| { kind: string; store: AwsTopicBinding }
 						| undefined;
 					if (!active || item?.kind !== "topic")
 						throw new Error("topic binding is unavailable");

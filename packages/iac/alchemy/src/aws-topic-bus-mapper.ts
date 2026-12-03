@@ -24,9 +24,10 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 		);
 	const topic: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		...base.topic,
+		operations: ["publish", "subscribe"],
 		annotations: ["aws:dynamodb-durable-topic-bus"],
 		limitations: [
-			"All selected topics share one bounded DynamoDB journal; application subscription bindings are not implemented.",
+			"All selected topics share one bounded DynamoDB journal; subscription grants are checked for each operation.",
 			"The host must fence the shared table, authorize the complete bus and reconcile unknown operations.",
 			"Supplied pricing must cover the shared table and requests; individual topic calls do not perform budget admission.",
 		],

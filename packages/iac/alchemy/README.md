@@ -1251,8 +1251,8 @@ for retries. `unknown` means a write may have committed; retry the same request
 with the same unexpired envelope to recover its receipt. The snapshot is bounded
 to 256 KiB, and exhaustion returns `unknown`. The host must fence table access,
 verify authorization and ownership epochs, and reconcile uncertain writes.
-This adapter currently supports topic creation and publishing; subscription,
-consumption, settlement, compaction and event reads are unsupported. A supplied
+The single-topic mapping supports topic creation and publishing; application
+subscription, consumption, settlement, compaction and event reads are unsupported. A supplied
 pricing model must include the table and its requests; publication does not run
 per-message budget admission.
 For a multi-topic bus, use `withAwsDynamoDurableTopicBus` and
@@ -1262,8 +1262,14 @@ shared table. The host supplies the
 same complete topic set to each atomic port. The table appears once in the
 financial inventory. An attested HTTP source can bind publishers for the
 selected members; each port must use the same complete topic set, store identity,
-semantic digest, scope and grant epochs. Subscription bindings are not yet
-supported.
+semantic digest, scope and grant epochs. For an application that declares
+`subscribe` on a bus member, the binding exposes `ensureSubscription`,
+`consume`, `ack`, and `nack`. The host's `verifyBinding` receives the captured
+request before dispatch and before its result is returned; it must authorize
+the consumer group and, when creating a subscription, the dead-letter topic.
+A denial or authorization change yields `unknown`, so retry the same unexpired
+operation to discover whether a mutation committed. Compaction and event reads
+remain host operations and are not exposed to applications.
 The base crypto mapper creates a symmetric Alchemy `AWS.KMS.Key` and rejects
 runtime operations. An explicit KMS selection enables bounded encryption and
 decryption, including application bindings; signing and verification remain

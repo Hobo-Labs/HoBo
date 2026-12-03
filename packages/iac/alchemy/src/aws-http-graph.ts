@@ -405,7 +405,9 @@ export function captureAwsHttpGraph<Requirements>(
 						: kind === "queue"
 							? ["enqueue", "dequeue"]
 							: kind === "topic"
-								? ["publish"]
+								? busTopics === undefined
+									? ["publish"]
+									: ["publish", "subscribe"]
 								: kind === "job"
 									? ["submit"]
 									: kind === "notify"

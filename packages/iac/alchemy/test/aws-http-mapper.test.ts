@@ -351,9 +351,9 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
 		).toEqual(["events"]);
 	});
-	it("connects every shared topic publisher to one mapped WebFunction table", async () => {
+	it("connects shared topic publishers and subscribers to one mapped WebFunction table", async () => {
 		const definition = bindle("bus-app", (b) => {
-			const orders = b.topic().allow("publish");
+			const orders = b.topic().allow("publish", "subscribe");
 			const dead = b.topic().allow("publish");
 			return {
 				orders,
@@ -392,6 +392,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			},
 			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
 		);
+		expect(
+			describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+				(entry) => entry.kind === "topic",
+			),
+		).toMatchObject({
+			supportedOperations: ["publish", "subscribe"],
+			unsupportedOperations: [],
+		});
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),

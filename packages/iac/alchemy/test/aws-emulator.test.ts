@@ -1848,8 +1848,8 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const eventsPort = makeMember("events", "dead");
 			const deadPort = makeMember("dead", "events");
 			const sharedDefinition = bindle("topic-app", (b) => {
-				const events = b.topic().allow("publish");
-				const dead = b.topic().allow("publish");
+				const events = b.topic().allow("publish", "subscribe");
+				const dead = b.topic().allow("publish", "subscribe");
 				return {
 					events,
 					dead,
@@ -1864,7 +1864,91 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								operation: freshOp(),
 								message: { ...message, id: "dead-1" },
 							});
-							return Response.json({ first, second });
+							const subscribed = await binding
+								.topic("events")
+								.ensureSubscription({
+									operation: freshOp(),
+									subscription: {
+										consumerGroup: "workers",
+										deadLetterTopic: "dead",
+										maxDeliveryAttempts: 1,
+										startAt: "earliest",
+									},
+								});
+							const denied = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "other",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const consumed = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const delivery =
+								consumed.status === "committed" ? consumed.value[0] : undefined;
+							const acknowledged =
+								delivery === undefined
+									? undefined
+									: await binding.topic("events").ack({
+											operation: freshOp(),
+											consumerGroup: "workers",
+											messageId: delivery.message.id,
+											sequence: delivery.sequence,
+											leaseId: delivery.leaseId,
+										});
+							const review = await binding.topic("dead").ensureSubscription({
+								operation: freshOp(),
+								subscription: {
+									consumerGroup: "review",
+									deadLetterTopic: "events",
+									maxDeliveryAttempts: 1,
+									startAt: "latest",
+								},
+							});
+							const publishedAgain = await binding.topic("events").publish({
+								operation: freshOp(),
+								message: { ...message, id: "event-2" },
+							});
+							const retry = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const retryItem =
+								retry.status === "committed" ? retry.value[0] : undefined;
+							const rejected =
+								retryItem === undefined
+									? undefined
+									: await binding.topic("events").nack({
+											operation: freshOp(),
+											consumerGroup: "workers",
+											messageId: retryItem.message.id,
+											sequence: retryItem.sequence,
+											leaseId: retryItem.leaseId,
+											reason: "failed",
+										});
+							const deadDelivery = await binding.topic("dead").consume({
+								operation: freshOp(),
+								consumerGroup: "review",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							return Response.json({
+								first,
+								second,
+								subscribed,
+								denied,
+								consumed,
+								acknowledged,
+								review,
+								publishedAgain,
+								rejected,
+								deadDelivery,
+							});
 						})
 						.with(sessionReplay({ enabled: false }))
 						.dependsOn(events, dead),
@@ -1882,8 +1966,22 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					HOBO_RESOURCE_1: String(target.tableArn),
 				},
 				resolveStores: () => ({ events: eventsPort, dead: deadPort }),
-				verifyBinding: (claim) =>
-					claim.kind === "topic" && claim.grant.tableName === target.tableName,
+				verifyBinding: (claim) => {
+					if (
+						claim.kind !== "topic" ||
+						claim.grant.tableName !== target.tableName
+					)
+						return false;
+					if (claim.request === undefined) return true;
+					const expectedGroup = claim.topic === "events" ? "workers" : "review";
+					const expectedDead = claim.topic === "events" ? "dead" : "events";
+					return claim.request.kind === "ensure-subscription"
+						? claim.request.input.subscription.consumerGroup ===
+								expectedGroup &&
+								claim.request.input.subscription.deadLetterTopic ===
+									expectedDead
+						: claim.request.input.consumerGroup === expectedGroup;
+				},
 			});
 			const sharedResponse = await sharedSource.fetch(
 				new Request("https://app.test"),
@@ -1897,6 +1995,42 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				second: {
 					status: "committed",
 					value: { messageId: "dead-1", sequence: 1 },
+				},
+				subscribed: {
+					status: "committed",
+					value: {
+						subscription: {
+							topic: "events",
+							consumerGroup: "workers",
+							deadLetterTopic: "dead",
+						},
+					},
+				},
+				denied: { status: "unknown" },
+				consumed: {
+					status: "committed",
+					value: [{ message: { id: "event-1" }, sequence: 1 }],
+				},
+				acknowledged: {
+					status: "committed",
+					value: { messageId: "event-1", sequence: 1 },
+				},
+				review: { status: "committed" },
+				publishedAgain: { status: "committed" },
+				rejected: {
+					status: "committed",
+					value: { messageId: "event-2", disposition: "dead-lettered" },
+				},
+				deadDelivery: {
+					status: "committed",
+					value: [
+						{
+							deadLetter: {
+								sourceTopic: "events",
+								originalMessageId: "event-2",
+							},
+						},
+					],
 				},
 			});
 		},
