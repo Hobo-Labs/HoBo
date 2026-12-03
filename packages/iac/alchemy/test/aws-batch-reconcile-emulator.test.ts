@@ -3,15 +3,15 @@ import { readFile } from "node:fs/promises";
 import {
 	ComputeEnvironment,
 	ComputeEnvironmentProvider,
-	JobQueue,
-	JobQueueProvider,
 	JobDefinition,
 	JobDefinitionProvider,
+	JobQueue,
+	JobQueueProvider,
 } from "@alchemy.run/aws/Batch";
-import { DockerLive } from "@alchemy.run/docker/Docker";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
+import { DockerLive } from "@alchemy.run/docker/Docker";
 import * as Batch from "@distilled.cloud/aws/batch";
 import { NodeHttpClient, NodeServices } from "@effect/platform-node";
 import { AlchemyContext } from "alchemy/AlchemyContext";
@@ -28,6 +28,7 @@ import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
+import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import {
 	awsBatchJobMappers,
 	withAwsBatchJobs,
@@ -223,6 +224,40 @@ import {
 					{ type: "MEMORY", value: "512" },
 				]),
 			},
+		});
+
+		const submitter = createAwsBatchJobSubmitter({
+			grant: {
+				queueName: queueOutput.jobQueueName,
+				definitionName: definitionOutput.jobDefinitionName,
+				definitionRevision: String(definitionOutput.revision),
+				accountId: "000000000000",
+				partition: "aws",
+				region: "us-east-1",
+				resourceEpoch: `sha256:${"a".repeat(64)}`,
+				grantEpoch: `sha256:${"b".repeat(64)}`,
+			},
+			verify: () => true,
+			layer,
+		});
+		const submitted = await submitter.submit({
+			attemptId: "reconcile_attempt_1",
+			payload: new Uint8Array([4, 5, 6]),
+		});
+		expect(submitted.status).toBe("accepted");
+		if (submitted.status !== "accepted")
+			throw new Error("job was not accepted");
+		const routed = await run(
+			Batch.describeJobs({ jobs: [submitted.receipt] }) as Effect.Effect<
+				Batch.DescribeJobsResponse,
+				unknown,
+				never
+			>,
+		);
+		expect(routed.jobs?.[0]?.jobQueue).toBe(queueOutput.jobQueueArn);
+		expect(routed.jobs?.[0]?.container?.environment).toContainEqual({
+			name: "HOBO_JOB_PAYLOAD_BASE64",
+			value: "BAUG",
 		});
 
 		const observed = await run(
