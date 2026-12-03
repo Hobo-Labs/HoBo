@@ -766,7 +766,9 @@ inside the publisher's 40-minute job cap instead of a cold fetch.
 `build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
-`DEPS_LAYOUT.version`. No gate waits for it.
+`DEPS_LAYOUT.version`. The publisher host-path edits above only refresh that
+digest (`DEPS_LAYOUT.version` stays 4) because they do not change image
+contents. No gate waits for it.
 Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
