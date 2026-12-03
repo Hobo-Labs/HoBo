@@ -23,12 +23,7 @@ export type ParsedSecretStoreBinding = Readonly<
 	Omit<SecretStoreBinding, "kind" | "claimState" | "$typeName" | "$unknown"> & {
 		kind: SecretStoreKind;
 		claimState: "pending" | "claimed";
-		readonly strictParse: true;
 	}
->;
-
-export type RepairSecretStoreBinding = Readonly<
-	Omit<ParsedSecretStoreBinding, "strictParse">
 >;
 
 const ENDPOINT = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~/-]*)?$/u;
@@ -49,7 +44,6 @@ function claimStateOf(
 function bindingMeetsConstraints(
 	record: SecretStoreBinding,
 	options: { readonly allowLoopback?: boolean },
-	legacy: boolean,
 ): boolean {
 	const deployCredentialIdentityId = record.deployCredentialIdentityId ?? "";
 	const readerUnrecorded = deployCredentialIdentityId === "";
@@ -79,11 +73,7 @@ function bindingMeetsConstraints(
 		(record.vercelTeamId === "" ||
 			/^team_[A-Za-z0-9]{1,64}$/u.test(record.vercelTeamId)) &&
 		/^[a-z0-9][a-z0-9:._-]{0,127}$/u.test(record.claimBundleId) &&
-		((legacy &&
-			readerUnrecorded &&
-			(record.deployOidcSubject === "" ||
-				DEPLOY_SUBJECT.test(record.deployOidcSubject))) ||
-			(!legacy && (validDeploy || validWithoutDeploy)))
+		(validDeploy || validWithoutDeploy)
 	);
 }
 
@@ -91,7 +81,7 @@ function bindingFields(
 	record: SecretStoreBinding,
 	kind: SecretStoreKind,
 	claimState: "pending" | "claimed",
-): RepairSecretStoreBinding {
+): ParsedSecretStoreBinding {
 	return Object.freeze({
 		kind,
 		endpoint: record.endpoint,
@@ -115,19 +105,12 @@ export function parseSecretStoreBinding(
 ): ParsedSecretStoreBinding {
 	const kind = parseSecretStoreKind(record.kind);
 	const claimState = claimStateOf(record);
-	if (
-		claimState === undefined ||
-		!bindingMeetsConstraints(record, options, false)
-	)
+	if (claimState === undefined || !bindingMeetsConstraints(record, options))
 		return secretStoreError(
 			"SECRET_STORE_INVALID",
 			"the secret store binding does not meet its constraints (coordinates only; either no deploy credential, or a deploy project of its own other than the relay's, a deploy credential identity distinct from the relay and writer identities, and the writer's protected-environment deploy subject)",
 		);
-	const parsed: ParsedSecretStoreBinding = {
-		...bindingFields(record, kind, claimState),
-		strictParse: true,
-	};
-	return Object.freeze(parsed);
+	return bindingFields(record, kind, claimState);
 }
 
 export function readSecretStoreBinding(
@@ -144,32 +127,6 @@ export function readSecretStoreBinding(
 		);
 	}
 	return parseSecretStoreBinding(record, options);
-}
-
-export function readSecretStoreBindingForRepair(
-	text: string,
-	options: { readonly allowLoopback?: boolean } = {},
-): RepairSecretStoreBinding {
-	let record: SecretStoreBinding;
-	try {
-		record = fromJsonString(SecretStoreBindingSchema, text);
-	} catch {
-		return secretStoreError(
-			"SECRET_STORE_INVALID",
-			"the secret store binding is not a SecretStoreBinding record",
-		);
-	}
-	const kind = parseSecretStoreKind(record.kind);
-	const claimState = claimStateOf(record);
-	if (
-		claimState === undefined ||
-		!bindingMeetsConstraints(record, options, true)
-	)
-		return secretStoreError(
-			"SECRET_STORE_INVALID",
-			"the secret store binding does not meet its constraints (coordinates only; either no deploy credential, or a deploy project of its own other than the relay's, a deploy credential identity distinct from the relay and writer identities, and the writer's protected-environment deploy subject)",
-		);
-	return bindingFields(record, kind, claimState);
 }
 
 export function formatSecretStoreBinding(

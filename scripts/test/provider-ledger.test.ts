@@ -123,8 +123,8 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 			why: "public-repository",
 		});
 		assert.deepEqual(verdicts.boat, {
-			eligible: false,
-			why: "observer-failed",
+			eligible: true,
+			minutesRemaining: undefined,
 		});
 		assert.deepEqual(ledgerLabels(config), [BLACKSMITH, DEPOT]);
 	});

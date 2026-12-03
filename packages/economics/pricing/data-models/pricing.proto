@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.pricing.v1;
+package hobo.pricing;
 
 message Money {
   string decimal = 1;

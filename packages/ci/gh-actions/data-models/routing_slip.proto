@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.gh_actions.v1;
+package hobo.ci.gh_actions;
 
 // The routing slip (ADR-0181): the box relay's current routing answer for one
 // repository, written as the message of a parentless commit at

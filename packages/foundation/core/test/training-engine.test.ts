@@ -114,7 +114,7 @@ function goldenArtifact() {
 
 test("parses a golden trajectory into the frozen generated type", () => {
 	const trajectory = parseTrajectory(goldenTrajectory());
-	assert.equal(trajectory.$typeName, "hobo.core.v1.Trajectory");
+	assert.equal(trajectory.$typeName, "hobo.core.Trajectory");
 	assert.equal(trajectory.id, "trajectory-1");
 	assert.equal(trajectory.spans.length, 2);
 	assert.ok(Object.isFrozen(trajectory));

@@ -117,7 +117,8 @@ scale-set provider in any environment's policy routes as `arc`
 (`externalPoolProvider`); every other pool routes as `agent37`, and only
 Agent37 pools are offered to the PR batch's `observeAgent37Pool` observer.
 | `jog` | prepaid credits | as above, on private repositories only |
-| `boat`, `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
+| `boat` | plan-included time, then a prepaid wallet | it has idle capacity, unless a balance reader reports it spent |
+| `blacksmith`, `depot` | usage billed after the fact past included minutes | the provider ledger leaves at least one included minute, read within three hours |
 
 The script's own entry point installs the provider ledger as its balance
 reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
@@ -147,8 +148,9 @@ finishes, which can only over-count. The ledger sees this repository only:
 included minutes are per provider account, so another repository using the
 same labels needs headroom left in `includedMinutesPerMonth`. A ledger that has not caught
 up with the month's runs, or found a window with more than the 1,000 runs
-GitHub will list, is written with `observedAtMs: 0`, which reads as stale. An integration with no `includedMinutesPerMonth` (Boat today, which
-has no included minutes) has no evidence and is refused.
+GitHub will list, is written with `observedAtMs: 0`, which reads as stale. A metered integration with no `includedMinutesPerMonth` has no evidence
+and is refused. Boat is not metered: its plan time is spent first and the rest
+comes from a prepaid wallet, so the ledger does not count it.
 
 Integrations are on-demand in the same way, under the same saturation rule:
 their slots are `maxConcurrency` (default 2) minus the jobs waiting for or
@@ -160,7 +162,8 @@ that still has minutes left once a day (05:41 UTC, or `probe: true` on a
 dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
 provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
 `public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)
-needs the same verified balance.
+is refused only when a balance reader reports Boat's credit spent, stale or
+unreadable.
 `scripts/test/runner-integrations-enabled.test.ts` keeps every committed
 integration enabled.
 

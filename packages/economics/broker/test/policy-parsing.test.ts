@@ -3,7 +3,6 @@ import type { JsonObject } from "../src/json.js";
 import {
 	BrokerParseError,
 	effectivePlacementPolicy,
-	normalizeDeliveryPolicy,
 	parseBillingPolicy,
 	parseBrokerPolicySet,
 	parseBrokerRequest,
@@ -152,41 +151,23 @@ describe("billing policies", () => {
 });
 
 describe("delivery policies (neutral, D14)", () => {
-	it("normalizes a legacy in-code literal exactly as the wire parser maps it", () => {
-		expect(
-			normalizeDeliveryPolicy({
-				engine: "argo",
-				syncMode: "auto",
-				prune: true,
-				gitopsRepo: "https://git.example/r",
-				destinationNamespace: "never-read",
-			}),
-		).toEqual(
-			parseDeliveryPolicy({
-				engine: "argo",
-				syncMode: "auto",
-				prune: true,
-				gitopsRepo: "https://git.example/r",
-			}),
-		);
-		const neutral = parseDeliveryPolicy({ reconcilerMode: "agent" });
-		expect(normalizeDeliveryPolicy(neutral)).toBe(neutral);
-	});
-
-	it("refuses an unknown reconciler mode and an unknown legacy engine", () => {
+	it("refuses an unknown reconciler mode", () => {
 		expect(codeOf(() => parseDeliveryPolicy({ reconcilerMode: "push" }))).toBe(
 			"invalid-reconciler-mode",
 		);
-		expect(codeOf(() => parseDeliveryPolicy({ engine: "flux" }))).toBe(
-			"invalid-delivery-engine",
-		);
+	});
+
+	it("defaults the reconciler mode to the in-process conductor", () => {
+		const parsed = parseDeliveryPolicy({});
+		expect(parsed.reconcilerMode).toBe("conductor");
+		expect(parsed.publisher).toBeUndefined();
+		expect(parsed.prune).toBe(false);
 	});
 
 	it("defaults the sync mode to manual", () => {
 		expect(parseDeliveryPolicy({ reconcilerMode: "conductor" }).syncMode).toBe(
 			"manual",
 		);
-		expect(parseDeliveryPolicy({ engine: "in-proc" }).syncMode).toBe("manual");
 	});
 
 	it("refuses an unknown sync mode", () => {
@@ -227,43 +208,6 @@ describe("delivery policies (neutral, D14)", () => {
 			syncMode: "auto",
 			prune: true,
 		});
-	});
-
-	it("maps the legacy argo engine to the argo-cd publisher; destination_namespace is never read", () => {
-		const parsed = parseDeliveryPolicy({
-			engine: "argo",
-			gitops_repo: "git://repo",
-			destination_namespace: "apps",
-			sync_mode: "auto",
-			prune: true,
-		});
-		expect(parsed.reconcilerMode).toBe("publisher");
-		expect(parsed.publisher).toEqual({
-			target: "argo-cd",
-			repository: "git://repo",
-		});
-		expect(JSON.stringify(parsed)).not.toContain("apps");
-		expect(parsed.syncMode).toBe("auto");
-		expect(parsed.prune).toBe(true);
-		expect(parseDeliveryPolicy({ engine: "argo" }).publisher).toEqual({
-			target: "argo-cd",
-		});
-	});
-
-	it("maps the legacy in-proc engine to the in-process conductor", () => {
-		const parsed = parseDeliveryPolicy({ engine: "in-proc" });
-		expect(parsed.reconcilerMode).toBe("conductor");
-		expect(parsed.publisher).toBeUndefined();
-		expect(parsed.prune).toBe(false);
-	});
-
-	it("prefers reconcilerMode when both vocabularies are present (engine is never read)", () => {
-		const parsed = parseDeliveryPolicy({
-			engine: "argo",
-			reconcilerMode: "agent",
-		});
-		expect(parsed.reconcilerMode).toBe("agent");
-		expect(parsed.publisher).toBeUndefined();
 	});
 });
 
@@ -331,7 +275,7 @@ describe("policy sets", () => {
 
 	it("supplies in-proc delivery and a zero billing policy by default", () => {
 		const parsed = parseBrokerPolicySet(set());
-		expect(parsed.delivery.engine).toBe("in-proc");
+		expect(parsed.delivery.reconcilerMode).toBe("conductor");
 		expect(parsed.billing.quotaLimit).toBe(0);
 	});
 });

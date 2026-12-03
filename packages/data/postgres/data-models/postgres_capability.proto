@@ -17,7 +17,7 @@
 
 syntax = "proto3";
 
-package hobo.data.postgres.v1;
+package hobo.data.postgres;
 
 enum PostgresIsolationLevel {
   POSTGRES_ISOLATION_LEVEL_UNSPECIFIED = 0;

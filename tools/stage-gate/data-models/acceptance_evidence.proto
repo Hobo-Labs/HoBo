@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.stage_gate.v1;
+package hobo.stage_gate;
 
 // What the release gate keeps from one ai-bdd run report
 // (.ai-bdd/report/report.json, RunReport schemaVersion 1), ADR-0172.

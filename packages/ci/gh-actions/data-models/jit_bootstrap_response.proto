@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.gh_actions.v1;
+package hobo.ci.gh_actions;
 
 // Single-use secret response. Never journal, cache or log its contents.
 message JitBootstrapResponse {

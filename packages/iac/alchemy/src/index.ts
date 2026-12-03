@@ -979,7 +979,7 @@ function readUnpricedScopeProof(
 			!hasKnownFields(
 				input,
 				unpricedScopeFields,
-				"hobo.broker.yard.v1.IacUnpricedScopeProof",
+				"hobo.broker.yard.IacUnpricedScopeProof",
 			)
 		)
 			return undefined;
@@ -1005,7 +1005,7 @@ function readUnpricedScopeProof(
 			!hasKnownFields(
 				identityInput,
 				identityFields,
-				"hobo.broker.yard.v1.BudgetIdentity",
+				"hobo.broker.yard.BudgetIdentity",
 			)
 		)
 			return undefined;
@@ -1101,7 +1101,7 @@ function readUnpricedPolicyProof(
 			!hasKnownFields(
 				input,
 				unpricedPolicyFields,
-				"hobo.broker.yard.v1.IacUnpricedPolicyProof",
+				"hobo.broker.yard.IacUnpricedPolicyProof",
 			)
 		)
 			return undefined;
@@ -1123,7 +1123,7 @@ function readUnpricedPolicyProof(
 			!hasKnownFields(
 				identityInput,
 				identityFields,
-				"hobo.broker.yard.v1.BudgetIdentity",
+				"hobo.broker.yard.BudgetIdentity",
 			)
 		)
 			return undefined;
@@ -1353,7 +1353,7 @@ function readFinancialDecision(
 			!hasKnownFields(
 				input,
 				financialDecisionFields,
-				"hobo.broker.yard.v1.IacTargetAdmissionDecision",
+				"hobo.broker.yard.IacTargetAdmissionDecision",
 			)
 		)
 			return undefined;
@@ -1403,7 +1403,7 @@ function readFinancialDecision(
 			!hasKnownFields(
 				budgetInput,
 				budgetDisclosureFields,
-				"hobo.broker.yard.v1.IacBudgetDisclosure",
+				"hobo.broker.yard.IacBudgetDisclosure",
 			) ||
 			(inventoryHash !== undefined &&
 				(typeof inventoryHash !== "string" || inventoryHash.length > 200)) ||
@@ -1444,7 +1444,7 @@ function readFinancialDecision(
 				!hasKnownFields(
 					reservationInput,
 					reservationFields,
-					"hobo.broker.yard.v1.BudgetReservation",
+					"hobo.broker.yard.BudgetReservation",
 				)
 			)
 				return undefined;
