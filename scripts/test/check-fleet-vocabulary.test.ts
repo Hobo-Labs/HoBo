@@ -230,6 +230,10 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 3, path: "packages/fleet/core/src/**" },
 			{ rule: 4, path: "packages/fleet/core/data-models/**" },
 			{ rule: 9, path: "packages/economics/backend-routing/src/**" },
+			{
+				rule: 9,
+				path: "packages/iac/alchemy/src/domain/backend-routing/**",
+			},
 			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
 			{
 				rule: 9,
