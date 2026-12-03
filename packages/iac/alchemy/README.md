@@ -1563,6 +1563,6 @@ quote selects the bounded-budget path and still requires budget evaluation.
 The submission and mapping tests exercise these boundaries. Moto and the official AWS simulator tests create
 simulated Batch resources from the mapped declarations and checks the submitted
 payload and queue, both directly and through a HoBo HTTP application. Each then
-passes the simulated job environment to the mapped HoBo job source. A separate official simulator test runs all three Alchemy reconcilers, checks the queue points to the reconciled environment, and checks the registered definition. Neither test executes the container. The bounded
+passes the simulated job environment to the mapped HoBo job source. A separate official simulator test runs all three Alchemy reconcilers, checks the queue points to the reconciled environment, verifies the registered definition, and submits a payload through those reconciled resources. Neither test executes the container. The bounded
 HTTP job-binding model checks identity and request-lifetime outcomes; it does
 not prove the runtime.
