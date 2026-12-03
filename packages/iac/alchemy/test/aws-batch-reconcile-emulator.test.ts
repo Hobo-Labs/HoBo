@@ -5,12 +5,16 @@ import {
 	ComputeEnvironmentProvider,
 	JobQueue,
 	JobQueueProvider,
+	JobDefinition,
+	JobDefinitionProvider,
 } from "@alchemy.run/aws/Batch";
+import { DockerLive } from "@alchemy.run/docker/Docker";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import * as Batch from "@distilled.cloud/aws/batch";
-import { NodeHttpClient } from "@effect/platform-node";
+import { NodeHttpClient, NodeServices } from "@effect/platform-node";
+import { AlchemyContext } from "alchemy/AlchemyContext";
 import { evaluate } from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -34,7 +38,7 @@ import {
 } from "../src/bindle.js";
 
 (process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip)(
-	"reconciles the mapped Batch environment and queue with Alchemy against the official simulator",
+	"reconciles all mapped Batch resources with Alchemy against the official simulator",
 	async () => {
 		const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
 		if (
@@ -83,7 +87,11 @@ import {
 		const queue = mapped.resources.find(
 			(resource) => resource.Type === JobQueue.Type,
 		) as JobQueue | undefined;
-		if (!compute || !queue) throw new Error("mapped resources are missing");
+		const jobDefinition = mapped.resources.find(
+			(resource) => resource.Type === JobDefinition.Type,
+		) as JobDefinition | undefined;
+		if (!compute || !queue || !jobDefinition)
+			throw new Error("mapped resources are missing");
 		const layer = Layer.mergeAll(
 			Endpoint.of(endpoint.origin),
 			Credentials.fromCredentials(credentials, "us-east-1"),
@@ -102,6 +110,13 @@ import {
 					}),
 				}),
 			),
+			NodeServices.layer,
+			DockerLive.pipe(Layer.provide(NodeServices.layer)),
+			Layer.succeed(AlchemyContext, {
+				dotAlchemy: "/tmp",
+				dev: false,
+				adopt: false,
+			}),
 			Layer.succeed(Stack, stack),
 			Layer.succeed(Stage, "test"),
 			Layer.succeed(ResourceContext, {
@@ -167,6 +182,49 @@ import {
 				}),
 			) as Effect.Effect<JobQueue["Attributes"], unknown, never>,
 		);
+		const definitionOutput = await run(
+			Effect.gen(function* () {
+				const provider = yield* Provider.Provider<JobDefinition>(
+					JobDefinition.Type,
+				);
+				return yield* provider.reconcile({
+					id: jobDefinition.LogicalId,
+					fqn: jobDefinition.FQN,
+					instanceId: "12345678901234567890123456789012",
+					session: noopSession,
+					bindings: [],
+					news: jobDefinition.Props,
+					olds: undefined,
+					output: undefined,
+				});
+			}).pipe(
+				Effect.provide(JobDefinitionProvider()),
+				Effect.provideService(ResourceContext, {
+					logicalId: jobDefinition.LogicalId,
+					fqn: jobDefinition.FQN,
+					instanceId: "12345678901234567890123456789012",
+					type: JobDefinition.Type,
+				}),
+			) as Effect.Effect<JobDefinition["Attributes"], unknown, never>,
+		);
+		const observedDefinitions = await run(
+			Batch.describeJobDefinitions({
+				jobDefinitions: [definitionOutput.jobDefinitionArn],
+			}) as Effect.Effect<Batch.DescribeJobDefinitionsResponse, unknown, never>,
+		);
+		expect(observedDefinitions.jobDefinitions?.[0]).toMatchObject({
+			timeout: { attemptDurationSeconds: 3600 },
+			retryStrategy: { attempts: 1 },
+			containerProperties: {
+				image: jobDefinition.Props.image,
+				executionRoleArn: jobDefinition.Props.executionRoleArn,
+				resourceRequirements: expect.arrayContaining([
+					{ type: "VCPU", value: "0.25" },
+					{ type: "MEMORY", value: "512" },
+				]),
+			},
+		});
+
 		const observed = await run(
 			Batch.describeJobQueues({
 				jobQueues: [queueOutput.jobQueueArn],
@@ -176,5 +234,5 @@ import {
 			observed.jobQueues?.[0]?.computeEnvironmentOrder?.[0]?.computeEnvironment,
 		).toBe(computeOutput.computeEnvironmentArn);
 	},
-	30_000,
+	60_000,
 );
