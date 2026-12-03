@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.upstash.v1;
+package hobo.provider.upstash;
 
 message UpstashDestroyOutcome {
   bool destroyed = 1;

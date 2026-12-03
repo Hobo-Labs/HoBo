@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.redaction_test_harness.v1;
+package hobo.redaction_test_harness;
 
 // One growth measurement (`linear-time`): the cost of n and 4n characters, in
 // CPU time.

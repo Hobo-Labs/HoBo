@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.storage_sqlite.v1;
+package hobo.storage_sqlite;
 
 // Boundary records for durable journal wire forms.
 // Domain EventEnvelope remains in hobo.core.v1; this package owns store-local shapes.

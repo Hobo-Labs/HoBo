@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.replay.v1;
+package hobo.replay;
 
 // Session Replay contracts (ADR-0137).
 // Distinct from control-plane auth `session.*` and from event-log "replay".
