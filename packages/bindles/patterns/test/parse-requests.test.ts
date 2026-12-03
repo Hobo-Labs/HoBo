@@ -27,7 +27,7 @@ import {
 	parseRenderRequest,
 } from "../src/parse.js";
 
-function messageOf(thunk: () => unknown): string {
+function messageOf(thunk: () => void): string {
 	try {
 		thunk();
 	} catch (error) {

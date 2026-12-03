@@ -15,6 +15,7 @@
  */
 
 import { TestHarnessError } from "./../errors.js";
+import { isJsonArray, isJsonRecord, isJsonString } from "./../json.js";
 
 /** Environment contract: names the brokered credential, never carries it. */
 export const CAMP_CREDENTIAL_ENV_VAR = "HOBO_TESTING_CAMP_CREDENTIAL_REF"; // public-contract: env-var name the camp lane brokers credentials through
@@ -28,16 +29,12 @@ export interface EphemeralCampTarget {
 	readonly credentialRef: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Parse boundary for the lane's preconditions. Returns a frozen derived
  * domain type or throws; there is no partially-satisfied result.
  */
-export function parseEphemeralCampTarget(
-	yard: unknown,
+export function parseEphemeralCampTarget<Y>(
+	yard: Y,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): EphemeralCampTarget {
 	if (yard === undefined || yard === null) {
@@ -48,10 +45,11 @@ export function parseEphemeralCampTarget(
 		);
 	}
 	if (
-		!isRecord(yard) ||
-		typeof yard.name !== "string" ||
+		!isJsonRecord(yard) ||
+		isJsonArray(yard) ||
+		!isJsonString(yard.name) ||
 		yard.name.length === 0 ||
-		typeof yard.providerId !== "string" ||
+		!isJsonString(yard.providerId) ||
 		yard.providerId.length === 0
 	) {
 		throw new TestHarnessError(

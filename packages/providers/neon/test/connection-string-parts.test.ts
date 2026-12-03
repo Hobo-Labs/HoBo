@@ -36,7 +36,7 @@ import { NeonProviderError } from "../src/errors.js";
 const URI = "postgresql://alice:s3cret@ep-cool-1-pooler.eu.aws.neon.tech/main";
 
 /** The error a call throws, or undefined if it did not throw. */
-function errorOf(run: () => unknown): NeonProviderError | undefined {
+function errorOf(run: () => void): NeonProviderError | undefined {
 	try {
 		run();
 		return undefined;
@@ -240,7 +240,7 @@ describe("password", () => {
 	});
 
 	it("carries no field holding the password itself", () => {
-		const parts = parsePostgresConnectionUri(URI) as Record<string, unknown>;
+		const parts = parsePostgresConnectionUri(URI);
 		expect(JSON.stringify(parts)).not.toContain("s3cret");
 	});
 });

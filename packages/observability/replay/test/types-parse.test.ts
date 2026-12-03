@@ -22,7 +22,7 @@
  * to the default, which for a mask means "off".
  */
 import { describe, expect, it } from "vitest";
-
+import type { JsonObject } from "../src/json.js";
 import {
 	defaultPrivacyPolicy,
 	parsePrivacyPolicy,
@@ -34,7 +34,7 @@ import {
 	ReplayParseError,
 } from "../src/types.js";
 
-const correlation = (overrides: Record<string, unknown> = {}) => ({
+const correlation = (overrides: JsonObject = {}) => ({
 	stationId: "st-1",
 	...overrides,
 });
@@ -338,7 +338,7 @@ describe("the principalRef PII refusal", () => {
 });
 
 describe("parseSessionRecord", () => {
-	const record = (overrides: Record<string, unknown> = {}) => ({
+	const record = (overrides: JsonObject = {}) => ({
 		id: "sess-1",
 		startedAt: "2026-01-01T00:00:00Z",
 		correlation: correlation(),

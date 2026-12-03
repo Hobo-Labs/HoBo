@@ -49,8 +49,7 @@ Probe: `pnpm run doctor` lists launchers; missing optional bins are **warn**.
 1. Single launchers; wire all hosts + setup `mcp add` to the same scripts.  
 2. Fail-closed: missing binary/key → exit 1 + setup/AUTH next steps.  
 3. Document decline path for optional gbrain MCP.  
-4. Exp proofs for MCP under `src/draft/exp-proofs/ax/` when shipping product MCP.  
-5. Keep MCP `$comment` / codex header notes in sync when launchers change.  
+4. Keep MCP `$comment` / codex header notes in sync when launchers change.  
 
 ## Evidence
 
