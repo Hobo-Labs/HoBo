@@ -28,9 +28,10 @@ describe("topic subscription request snapshots", () => {
 			deadLetterTopic: "dead",
 		});
 		expect(Object.isFrozen(snapshot.subscription)).toBe(true);
+		const forgedSubscription = { ...input.subscription, topic: "other" };
 		expect(() =>
 			snapshotAtomicTopicSubscription(
-				{ ...input, subscription: { ...input.subscription, topic: "other" } },
+				{ ...input, subscription: forgedSubscription },
 				"orders",
 			),
 		).toThrow();
@@ -106,8 +107,7 @@ describe("topic subscription request snapshots", () => {
 		expect(() =>
 			snapshotAtomicTopicConsume(new Proxy(input, {}), "orders"),
 		).toThrow();
-		expect(() =>
-			snapshotAtomicTopicConsume({ ...input, topic: "other" }, "orders"),
-		).toThrow();
+		const forgedConsume = { ...input, topic: "other" };
+		expect(() => snapshotAtomicTopicConsume(forgedConsume, "orders")).toThrow();
 	});
 });
