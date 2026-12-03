@@ -1,9 +1,7 @@
 # durable-agent
 
 A HoBo example of a **durable, tool-invoking agent** authored on
-`@hobo/runtime`'s real authoring surface (`agent()` + `createWorkflowEngine()`),
-promoted from the draft proof
-`src/draft/technical-proofs/durable-agent-primitive-contract/examples/durable-agent/`.
+`@hobo/runtime`'s real authoring surface (`agent()` + `createWorkflowEngine()`).
 
 ## The pieces
 
@@ -47,18 +45,14 @@ Everything the tests assert runs on production packages, offline:
   `TokenBroker` port; the agent→broker exchange is pinned by the PACT in
   `contracts/pacts/agent-to-token-broker.pact.json`.
 
-## Honest narrowing (vs. the draft proof)
+## Honest narrowing
 
-The draft proof additionally modeled **signed `auth.json` manifests**, an
-identity registry, SVID-scoped delegation, and a `token.Granted`/`token.Used`/
-`token.Denied` audit log via draft-local modules (`createAgentRuntime`, the
-`hobo-auth-json-contract` proof). Those runtime pieces do not exist in
+Signed `auth.json` manifests, an identity registry, SVID-scoped delegation and
+a `token.Granted`/`token.Used`/`token.Denied` audit log do not exist in
 production packages yet, so this example scopes down to what genuinely runs:
 the production `TokenBroker` here is the engine's default **stub** (it returns
 `stub://<provider>/<scope>` refs and emits no token audit events), and no
-identity envelope is verified. When the identity/broker slices land in
-`@hobo/runtime` / `@hobo/identity`, this example should widen back to the draft
-proof's full flow.
+identity envelope is verified.
 
 ## Run it
 

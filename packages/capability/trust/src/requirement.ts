@@ -6,6 +6,7 @@
  * default here is paid by whoever inherits the deployment.
  */
 import type { ProviderClass } from "@hobo/capability-profiles";
+import { isTextValue } from "./json.js";
 
 export type CreatorAuthorityRequirement =
 	| "must-be-absent"
@@ -99,14 +100,14 @@ export function parseTrustRequirement(
 	}
 	const requiredChecks = [...(input.requiredChecks ?? [])];
 	for (const key of requiredChecks) {
-		if (typeof key !== "string" || key.trim().length === 0) {
+		if (!isTextValue(key) || key.trim().length === 0) {
 			throw new TrustRequirementError(
 				"requiredChecks entries must be non-empty strings",
 			);
 		}
 	}
 
-	return {
+	const parsed: Omit<TrustRequirement, typeof trustRequirementBrand> = {
 		minimumProviderClass: input.minimumProviderClass,
 		requireOfficialBootstrapContract: input.requireOfficialBootstrapContract,
 		requireDocumentedClaimContract: input.requireDocumentedClaimContract,
@@ -122,7 +123,8 @@ export function parseTrustRequirement(
 			a.localeCompare(b),
 		),
 		// The brand is a type-level witness that this value passed the parser.
-	} as unknown as TrustRequirement;
+	};
+	return parsed as TrustRequirement;
 }
 
 /** The requirement HoBo applies when an operator states nothing else. */

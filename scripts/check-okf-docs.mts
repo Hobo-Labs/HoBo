@@ -7,8 +7,6 @@ const bundleRoots = [
 	path.join(root, "docs"),
 	path.join(root, ".agents", "skills", "repo", "references"),
 	path.join(root, ".claude", "skills", "repo", "references"),
-	path.join(root, ".agents", "skills", "draft", "references"),
-	path.join(root, ".claude", "skills", "draft", "references"),
 ];
 const problems: string[] = [];
 

@@ -19,7 +19,7 @@ import path from "node:path";
 import process from "node:process";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const REQUIRED_SKILLS = ["draft", "repo", "sdlc"];
+const REQUIRED_SKILLS = ["repo", "sdlc"];
 
 const VENDORED_SKILLS = new Set(["impeccable"]);
 
