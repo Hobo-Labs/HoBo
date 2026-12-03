@@ -119,7 +119,10 @@ AWS HTTP applications can receive request-scoped record ports via
 composing the document and HTTP mappers. `verifyBinding` receives a data claim
 for the binding and, for each record operation, a `request` with the dataset
 and tenant/key pairs. The host must verify those identities. The scope expires
-when the request finishes; the host retains dataset administration. The bounded `AwsHttpDocumentBinding` model checks table identity, grant and authorization at dispatch, and read/write outcomes after revocation. It abstracts the host verifier and storage provider; it does not prove their behavior.
+when the request finishes; the host retains dataset administration. The bounded
+`AwsHttpDocumentBinding` model checks table identity, grant and authorization at
+dispatch, and read/write outcomes after revocation. It abstracts the host
+verifier and storage provider; it does not prove their behavior.
 
 For an independently bound document engine, `createAwsDynamoDocumentExecutor`
 from `@hobo/iac-alchemy/aws/document-executor` adapts a host-attested DynamoDB
@@ -133,8 +136,8 @@ transport timeout retains its capacity slot until the request settles. The
 engine's record operations are available through this explicit runtime binding;
 use `createBindleDocumentRecordScope` to derive the application's read/write
 grants from its named Bindle dependency and keep dataset administration and the
-executor with the host. The Alchemy
-data mapper does not yet attach the scoped port to application dependencies.
+executor with the host. Alternatively, the AWS HTTP mapper attaches a scoped
+port to a selected application dependency as described above.
 The IaC admission reserves the quoted deployment exposure before provisioning;
 individual document reads and writes do not make separate budget-routing decisions
 through this adapter.
