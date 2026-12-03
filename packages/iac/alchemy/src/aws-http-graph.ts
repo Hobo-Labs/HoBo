@@ -14,6 +14,7 @@ export interface AwsHttpDependency {
 		| "bucket"
 		| "secret"
 		| "queue"
+		| "topic"
 		| "notify"
 		| "job"
 		| "crypto"
@@ -57,7 +58,16 @@ function name(value: unknown): value is string {
 }
 function marker(
 	declaration: PrimitiveDeclaration,
-): "kv" | "bucket" | "secret" | "queue" | "notify" | "job" | "crypto" | "data" {
+):
+	| "kv"
+	| "bucket"
+	| "secret"
+	| "queue"
+	| "topic"
+	| "notify"
+	| "job"
+	| "crypto"
+	| "data" {
 	if (declaration.kind === "job" && declaration.annotations.length === 2) {
 		const replay = declaration.annotations[0];
 		const target = declaration.annotations[1];
@@ -139,6 +149,16 @@ function marker(
 		fields.versionIdentity?.value === "persisted-uuid"
 	)
 		return "secret";
+	if (
+		keys(fields).length === 3 &&
+		declaration.kind === "topic" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-durable-topic" &&
+		fields.runtime?.value === "node-js" &&
+		fields.consistency?.value === "strong" &&
+		fields.maxSnapshotBytes?.value === 262_144
+	)
+		return "topic";
 	if (
 		keys(fields).length === 4 &&
 		declaration.kind === "queue" &&
@@ -338,13 +358,15 @@ export function captureAwsHttpGraph<Requirements>(
 						? ["read", "write", "delete"]
 						: kind === "queue"
 							? ["enqueue", "dequeue"]
-							: kind === "job"
-								? ["submit"]
-								: kind === "notify"
-									? ["send"]
-									: kind === "crypto"
-										? ["encrypt", "decrypt"]
-										: ["put", "access"];
+							: kind === "topic"
+								? ["publish"]
+								: kind === "job"
+									? ["submit"]
+									: kind === "notify"
+										? ["send"]
+										: kind === "crypto"
+											? ["encrypt", "decrypt"]
+											: ["put", "access"];
 		if (
 			apply(arraySome, dependency.declaredAllow, [
 				(operation: string) => !apply(arrayIncludes, allowed, [operation]),
@@ -358,17 +380,20 @@ export function captureAwsHttpGraph<Requirements>(
 			operation++
 		)
 			apply(arrayPush, allow, [dependency.declaredAllow[operation]]);
-		apply(arrayPush, bindings, [
-			freeze({
-				name: resourceName,
-				kind,
-				environment: `HOBO_RESOURCE_${index}`,
-				...(kind === "job"
-					? { definitionEnvironment: `HOBO_RESOURCE_${index}_DEFINITION` }
-					: {}),
-				allow: freeze(allow),
-			}),
-		]);
+		const base = {
+			name: resourceName,
+			kind,
+			environment: `HOBO_RESOURCE_${index}`,
+			allow: freeze(allow),
+		};
+		const captured =
+			kind === "job"
+				? {
+						...base,
+						definitionEnvironment: `HOBO_RESOURCE_${index}_DEFINITION`,
+					}
+				: base;
+		apply(arrayPush, bindings, [freeze(captured)]);
 		apply(arrayPush, kinds, [kind]);
 	}
 	if (!isArray(declaration.dependsOn) || declaration.dependsOn.length > 256)

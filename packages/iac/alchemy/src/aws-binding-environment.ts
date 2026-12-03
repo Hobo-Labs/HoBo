@@ -38,6 +38,7 @@ export function awsBindingEnvironment(
 		const expected =
 			binding.kind === "kv" ||
 			binding.kind === "queue" ||
+			binding.kind === "topic" ||
 			binding.kind === "data"
 				? "AWS.DynamoDB.Table"
 				: binding.kind === "bucket"
@@ -84,6 +85,7 @@ export function awsBindingEnvironment(
 		env[binding.environment] =
 			binding.kind === "kv" ||
 			binding.kind === "queue" ||
+			binding.kind === "topic" ||
 			binding.kind === "data"
 				? (dependency as Table).tableArn
 				: binding.kind === "bucket"
