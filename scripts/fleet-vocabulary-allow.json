@@ -27,7 +27,7 @@
 	{
 		"rule": 9,
 		"path": "packages/iac/alchemy/src/domain/backend-routing/**",
-		"reason": "The backend-routing Domain model keeps the cost-based choosing types (D5)."
+		"reason": "The backend-routing Domain model keeps cost-based choosing's cost types (D5)."
 	},
 	{
 		"rule": 9,
