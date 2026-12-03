@@ -325,7 +325,7 @@ describe("whole-target price ranking", () => {
 		charge.selectors = { region: "east" };
 		ambiguous.inventory.resources.push({ ...resource, resourceId: "worker" });
 		model.bindings.push({
-			$typeName: "hobo.pricing.v1.TargetPricingBinding",
+			$typeName: "hobo.pricing.TargetPricingBinding",
 			resourceId: "worker",
 			candidateIndex: 1,
 		});

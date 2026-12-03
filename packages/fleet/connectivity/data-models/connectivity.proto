@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.connectivity.v1;
+package hobo.connectivity;
 
 // Wire form for tenant-scoped usage metering events.
 message UsageEventRecord {

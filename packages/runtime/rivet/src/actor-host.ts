@@ -73,59 +73,15 @@ const COMMAND_EVENT_METADATA = JSON.stringify({
 });
 
 function foldJournalFacts(
-	journal: ActorLocalJournal,
-	streamId: string,
 	facts: readonly JournalFactRecord[],
 	initialState: JsonValue,
 	fold: (state: JsonValue, event: FoldEvent) => JsonValue,
-	legacyEventPayloads: "command" | "event" | undefined,
 ): JsonValue {
 	let state = initialState;
 	for (const fact of facts) {
-		const payloadText = new TextDecoder().decode(fact.payload);
-		const command =
-			fact.metadataJson === "{}"
-				? journal.loadCommand(streamId, fact.eventId)
-				: undefined;
-		if (
-			legacyEventPayloads !== "event" &&
-			command &&
-			command.commandType === fact.type &&
-			(command.status === "committed" || command.status === "completed")
-		) {
-			let legacyState: JsonValue | undefined;
-			try {
-				const candidate = fold(state, {
-					type: fact.type,
-					payload: parseJsonValue(command.payloadJson),
-				});
-				if (JSON.stringify(candidate) === payloadText) legacyState = candidate;
-			} catch {}
-			if (legacyState !== undefined) {
-				let eventState: JsonValue | undefined;
-				try {
-					eventState = fold(state, {
-						type: fact.type,
-						payload: parseJsonValue(payloadText),
-					});
-				} catch {}
-				if (
-					eventState === undefined ||
-					JSON.stringify(eventState) === payloadText ||
-					legacyEventPayloads === "command"
-				) {
-					state = legacyState;
-					continue;
-				}
-				throw new RivetJournalError(
-					"PARSE",
-					`ambiguous legacy event payload at ${streamId}:${fact.seq}; choose legacyEventPayloads`,
-				);
-			}
-		}
 		state = fold(state, {
 			type: fact.type,
-			payload: parseJsonValue(payloadText),
+			payload: parseJsonValue(new TextDecoder().decode(fact.payload)),
 		});
 	}
 	return state;
@@ -207,7 +163,6 @@ function rejectStaleCommand(
 export function createRivetActorHost(options: {
 	journal: ActorLocalJournal;
 	fidelity?: "local-sqlite";
-	legacyEventPayloads?: "command" | "event" | undefined;
 	tenantId?: string;
 	nowMs?: () => number;
 	leaseTtlMs?: number;
@@ -372,14 +327,7 @@ export function createRivetActorHost(options: {
 				journal.releaseClaim(streamId, claimed.commandId);
 				return undefined;
 			}
-			const state = foldJournalFacts(
-				journal,
-				streamId,
-				facts,
-				initialState,
-				fold,
-				options.legacyEventPayloads,
-			);
+			const state = foldJournalFacts(facts, initialState, fold);
 			const event: FoldEvent = {
 				type: claimed.commandType,
 				payload: parseJsonValue(claimed.payloadJson),

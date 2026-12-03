@@ -248,7 +248,6 @@ describe("Rivet durable topic log actor", () => {
 			leases: false,
 			acknowledgement: false,
 			deadLetter: false,
-			legacyWit: false,
 		});
 		expect(f.actor.limits).toMatchObject({
 			payloadBytes: 8_192,

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.kafka.v1;
+package hobo.provider.kafka;
 
 // Kafka capability provider wire records (ADR-0138).
 // Credentials are secretless refs only — never plaintext material.

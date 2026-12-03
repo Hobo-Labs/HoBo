@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.provider.oci_registry.v1;
+package hobo.provider.oci_registry;
 
 // The oci-registry.image/v1 resource: an image or index at a repository,
 // identified by digest, plus the tags HoBo declares for it. Records only

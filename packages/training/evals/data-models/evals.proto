@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.evals.v1;
+package hobo.evals;
 
 // Wire shapes for the evals rubric + promotion-gate engine (design PLAN-23): schema-versioned rubric records, deterministic
 // scored-run reports (mirroring the conformance report vocabulary), and the

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.browser_wasm.v1;
+package hobo.provider.browser_wasm;
 
 // Design-time contract artifacts for @hobo/provider-browser-wasm: the records
 // this package exchanges when it places a workload inside a browser's
