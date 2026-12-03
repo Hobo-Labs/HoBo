@@ -34,6 +34,7 @@ import {
 	type BrokerAwareLoginCommandDeps,
 	createBrokerAwareLoginCommand,
 } from "../src/login-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const ISSUER = "https://issuer.example";
 const BROKER = "https://public.example.com";
@@ -53,9 +54,15 @@ function home(): string {
 
 const progress: string[] = [];
 
+function failingFetch(message: string): typeof fetch {
+	return async () => {
+		throw new Error(message);
+	};
+}
+
 async function login(
 	options: {
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
 		readonly deps?: BrokerAwareLoginCommandDeps;
@@ -65,11 +72,11 @@ async function login(
 	const dir = options.hoboHome ?? home();
 	const command = createBrokerAwareLoginCommand({
 		env: options.env ?? {},
-		...(options.deps ?? {}),
+		...options.deps,
 	});
 	const result = await command.run({
 		context: { cwd: dir, env: options.env ?? {} } as never,
-		flags: { home: dir, ...(options.flags ?? {}) } as never,
+		flags: { home: dir, ...options.flags } as never,
 		args: [],
 		emitProgress: (line: string) => {
 			progress.push(line);
@@ -175,9 +182,7 @@ describe("device-code lane — fail closed", () => {
 		const { result } = await login({
 			env: { HOBO_OIDC_ISSUER: ISSUER },
 			deps: {
-				fetchImpl: (async () => {
-					throw new Error("network down");
-				}) as unknown as typeof fetch,
+				fetchImpl: failingFetch("network down"),
 				sleep: async () => {},
 				now: () => 0,
 			},
@@ -202,9 +207,7 @@ describe("device-code lane — fail closed", () => {
 		for (const deps of [
 			{},
 			{
-				fetchImpl: (async () => {
-					throw new Error("boom");
-				}) as unknown as typeof fetch,
+				fetchImpl: failingFetch("boom"),
 				sleep: async () => {},
 			},
 		]) {

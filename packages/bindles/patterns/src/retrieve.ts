@@ -16,7 +16,7 @@ import {
 	encodeOntologyVector,
 	encodePatternDocument,
 } from "./encode.js";
-import { parsePatternQuery } from "./parse.js";
+import { type PatternInput, parsePatternQuery } from "./parse.js";
 import {
 	loadIndexVectors,
 	type PatternIndex,
@@ -40,7 +40,7 @@ function compileFts(terms: readonly string[]): string {
 export function searchPatterns(input: {
 	readonly catalog: PatternCatalog;
 	readonly vocabulary: HoboVocabulary;
-	readonly query: unknown;
+	readonly query: PatternInput;
 	readonly ftsAvailable?: boolean;
 	readonly index?: PatternIndex;
 }): PatternSearchReceipt {
@@ -326,7 +326,7 @@ export function compileSafeFtsQuery(terms: readonly string[]): string {
 export function explainPatternMatch(input: {
 	readonly catalog: PatternCatalog;
 	readonly vocabulary: HoboVocabulary;
-	readonly query: unknown;
+	readonly query: PatternInput;
 	readonly patternId: string;
 	readonly index?: PatternIndex;
 }): string {

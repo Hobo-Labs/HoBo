@@ -72,7 +72,7 @@ describe("main full gate workspace sharding", () => {
 
 	it("finishes after the gate, the plan (with its secret scan) and the shards", () => {
 		const finishStart = workflow.indexOf("  main_gate_finish:");
-		const artifact = workflow.indexOf("  artifact-trust:", finishStart);
+		const artifact = workflow.indexOf("  data-live:", finishStart);
 		const finish = workflow.slice(finishStart, artifact);
 		assert.match(
 			finish,

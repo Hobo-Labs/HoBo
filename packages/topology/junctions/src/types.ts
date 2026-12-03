@@ -10,7 +10,6 @@ export const JUNCTION_PLAN_DERIVED_EVENT = "junction.PlanDerived" as const;
 export const JUNCTION_COMPOSED_EVENT = "topology.JunctionComposed" as const;
 
 /**
- * The five-tier connectivity model from the tier-one..tier-five draft proofs.
  * Lower level means a more private path; selection never widens beyond what
  * both member manifests declare.
  */

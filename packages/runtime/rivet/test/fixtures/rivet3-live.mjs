@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { actor, setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import {
@@ -19,6 +20,7 @@ import {
 	initialDistributedJournal,
 	transitionDistributedJournal,
 } from "../../src/distributed-journal.ts";
+import { createRivetDurableQueueActor } from "../../src/durable-queue-actor.ts";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -100,6 +102,29 @@ const counter = actor({
 	state: { n: 0 },
 	actions: { increment: (context) => ++context.state.n },
 });
+const queueLimits = {
+	...DURABLE_QUEUE_MAX_LIMITS,
+	nameBytes: 32,
+	payloadBytes: 64,
+	attributeCount: 2,
+	attributeBytes: 32,
+	batchSize: 2,
+	leaseMs: 100,
+	operationWindowMs: 10_000,
+	retainedMessages: 4,
+	retainedReceipts: 20,
+	deliveryAttempts: 2,
+};
+const durableQueue = createRivetDurableQueueActor({
+	actorName: "durableQueue",
+	queueKey: "jobs",
+	limits: queueLimits,
+	now: () => 1000,
+	maxInFlight: 2,
+	timeoutMs: 5000,
+	authorize: ({ actorKey }) =>
+		actorKey[0] === "tenant" && actorKey[1] === "queue",
+}).actor;
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const verifier = createRivetCapabilityVerifier({
 	issuer: "station",
@@ -159,7 +184,7 @@ const journalUnderTest = actor({
 	},
 });
 const registry = setup({
-	use: { counter, hoboJournal: journalUnderTest },
+	use: { counter, hoboJournal: journalUnderTest, durableQueue },
 	noWelcome: true,
 	endpoint: publicUrl,
 	token,
@@ -180,6 +205,46 @@ try {
 	const handle = client.counter.getOrCreate(["test"]);
 	if ((await handle.increment()) !== 1 || (await handle.increment()) !== 2)
 		throw new Error("Rivet actor state did not advance");
+	const durable = client.durableQueue.getOrCreate(["tenant", "queue"]);
+	const enqueue = {
+		operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+		message: {
+			idempotencyKey: "job",
+			body: new Uint8Array([0, 255, 7]),
+			attributes: [{ key: "kind", value: "example" }],
+		},
+	};
+	if (
+		(await durable.enqueue(enqueue)).tag !== "committed" ||
+		(await durable.enqueue(enqueue)).tag !== "committed"
+	)
+		throw new Error("Rivet SQLite queue did not replay enqueue");
+	const dequeue = {
+		operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+		maxMessages: 1,
+		visibilityTimeoutMs: 10n,
+	};
+	const delivered = await durable.dequeue(dequeue);
+	if (
+		delivered.tag !== "committed" ||
+		delivered.val.length !== 1 ||
+		delivered.val[0].messageId !== "m1" ||
+		delivered.val[0].leaseId !== "l1" ||
+		!(delivered.val[0].body instanceof Uint8Array) ||
+		JSON.stringify(Array.from(delivered.val[0].body)) !== "[0,255,7]" ||
+		JSON.stringify(delivered.val[0].attributes) !==
+			'[{"key":"kind","value":"example"}]'
+	)
+		throw new Error("Rivet SQLite queue delivery mismatch");
+	const queueReplay = await durable.dequeue(dequeue);
+	if (
+		queueReplay.tag !== "committed" ||
+		queueReplay.val[0].leaseId !== delivered.val[0].leaseId
+	)
+		throw new Error("Rivet SQLite queue did not replay dequeue");
+	const denied = client.durableQueue.getOrCreate(["other", "queue"]);
+	if ((await denied.enqueue(enqueue)).tag !== "unknown")
+		throw new Error("Rivet SQLite queue accepted an unauthorized scope");
 	const journal = createRivetDistributedJournal(client.hoboJournal, {
 		tenantId: "tenant",
 		campId: "camp",
