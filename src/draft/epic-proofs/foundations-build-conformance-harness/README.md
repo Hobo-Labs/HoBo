@@ -81,3 +81,7 @@ The `SAFETY:` type-assertion notes restored from main in `component-host-conform
 ## Cascade reconciliation (deleted design-doc references)
 
 `hobo-wit-toolchain-contract` drops references to design documents that were removed from the repository; this rollup's evidence is unchanged.
+
+## Cascade reconciliation (primitives and surfaces)
+
+`hobo-monorepo-skeleton-contract` lists the junctions and registry packages under `packages/primitives/` and the commands, MCP and SDK packages under `packages/surfaces/`, where they now live. This rollup's evidence is unchanged.

@@ -19,7 +19,7 @@ function memoryTree(files: Record<string, string>): Tree {
 		workspaces: [
 			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 			{
-				dir: "packages/core/commands",
+				dir: "packages/surfaces/commands",
 				name: "@hobo/cli",
 				dependencies: ["@hobo/core", "zod"],
 			},
@@ -41,15 +41,15 @@ function memoryTree(files: Record<string, string>): Tree {
 const tree = memoryTree({
 	"scripts/ci/entry.mts": [
 		'import { a } from "./helper.ts";',
-		'import { run } from "../../packages/core/commands/src/run.js";',
+		'import { run } from "../../packages/surfaces/commands/src/run.js";',
 		'export * from "@hobo/p/sub";',
 		'const lazy = await import("node:fs");',
 	].join("\n"),
 	"scripts/ci/helper.ts":
 		'export type { X } from "./types.js";\nexport const a = 1;',
 	"scripts/ci/types.ts": "export type X = string;",
-	"packages/core/commands/package.json": "{}",
-	"packages/core/commands/src/run.ts":
+	"packages/surfaces/commands/package.json": "{}",
+	"packages/surfaces/commands/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
 	"packages/core/kernel/package.json": "{}",
 	"packages/other/package.json": "{}",
@@ -67,8 +67,8 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/core/commands",
 			"packages/core/kernel",
+			"packages/surfaces/commands",
 			"src/draft/technical-proofs/p",
 		]);
 	});
@@ -77,7 +77,7 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
-			"packages/core/commands/README.md",
+			"packages/surfaces/commands/README.md",
 			"packages/core/kernel/src/index.ts",
 			"src/draft/technical-proofs/p/src/sub.ts",
 		])
@@ -194,12 +194,12 @@ describe("job-scope", () => {
 				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
 				"packages/data/mongodb/test/live.test.ts",
 				"packages/data/mongodb/test/cross-engine-live.test.ts",
-				"packages/core/trails/test/data-patterns-e2e.test.ts",
+				"packages/primitives/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [
 			"src/draft/technical-proofs/componentize-artifact-trust-contract/src/index.ts",
-			"packages/core/commands/src/index.ts",
+			"packages/surfaces/commands/src/index.ts",
 			"packages/data/mongodb/src/index.ts",
 		];
 		const vitestJobs = [0, 2];

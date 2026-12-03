@@ -1,6 +1,6 @@
 # HoBo reference examples
 
-Atomic copyable patterns live in [`packages/core/patterns`](../packages/core/patterns/README.md) (`@hobo/patterns`, ADR-0153). `examples/*` stay full apps — they are not the catalog.
+Atomic copyable patterns live in [`packages/primitives/patterns`](../packages/primitives/patterns/README.md) (`@hobo/patterns`, ADR-0153). `examples/*` stay full apps — they are not the catalog.
 
 `examples/*` are HoBo's reference example apps: runnable, production-grade
 packages that make the product story inspectable without becoming a hidden

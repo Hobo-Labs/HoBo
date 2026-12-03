@@ -99,7 +99,7 @@ describe("designer council pure protocol", () => {
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/control-yard/assets/bo/bo-idle.png"], exemption }).required, true);
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/control-yard/src/scenes/yard-scene.ts"], exemption }).required, true);
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/control-yard/public/yard-game.js"], exemption }).required, true);
-		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/core/mcp/src/secret-capture/html.ts"], exemption }).required, true);
+		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/surfaces/mcp/src/secret-capture/html.ts"], exemption }).required, true);
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["apps/cli/src/mcp-store-choice.ts"], exemption }).required, true);
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/providers/cloud/vercel/src/temporary-station.ts"], exemption }).required, true);
 		assert.equal(evaluateDesignRelevance({ changedPaths: ["packages/providers/cloud/lakebed/src/temporary-station.ts"], exemption }).required, true);

@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const cue = cueBinary(process.env, repo);
 const schemaFile = join(
 	repo,
-	"packages/core/commands/data-models/project_codegen.cue",
+	"packages/surfaces/commands/data-models/project_codegen.cue",
 );
 
 describe("executed codegen Protobuf/CUE contracts", () => {

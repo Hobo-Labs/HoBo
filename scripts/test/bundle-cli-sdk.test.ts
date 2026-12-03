@@ -17,15 +17,19 @@ const readJson = async (path: string) =>
 it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenance", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-bundle-"));
 	try {
-		await cp(join(root, "packages/core/commands/dist"), join(temp, "dist"), {
-			recursive: true,
-		});
 		await cp(
-			join(root, "packages/core/commands/LICENSE"),
+			join(root, "packages/surfaces/commands/dist"),
+			join(temp, "dist"),
+			{
+				recursive: true,
+			},
+		);
+		await cp(
+			join(root, "packages/surfaces/commands/LICENSE"),
 			join(temp, "LICENSE"),
 		);
 		const manifest = prepareCliSdkManifest(
-			await readJson(join(root, "packages/core/commands/package.json")),
+			await readJson(join(root, "packages/surfaces/commands/package.json")),
 			root,
 		);
 		await writeFile(
@@ -69,7 +73,10 @@ it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenan
 			assert(files.has(path), `${path} missing from npm pack`);
 			assert.equal(
 				await readFile(join(temp, path), "utf8"),
-				await readFile(join(root, "packages/core/patterns", path), "utf8"),
+				await readFile(
+					join(root, "packages/primitives/patterns", path),
+					"utf8",
+				),
 			);
 		}
 	} finally {
@@ -123,7 +130,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			join(root, "external/ts-autocode/LICENSE"),
 			join(source, "external/ts-autocode/LICENSE"),
 		);
-		const entry = join(source, "packages/core/commands/dist/index.js");
+		const entry = join(source, "packages/surfaces/commands/dist/index.js");
 		const entryOriginal = await readFile(entry, "utf8");
 		await writeFile(entry, `import "unreviewed-dependency";\n${entryOriginal}`);
 		await assert.rejects(
@@ -150,7 +157,10 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			/source contract changed/,
 		);
 		await writeFile(input, inputOriginal);
-		const loader = join(source, "packages/core/commands/dist/cloud/loader.js");
+		const loader = join(
+			source,
+			"packages/surfaces/commands/dist/cloud/loader.js",
+		);
 		const loaderOriginal = await readFile(loader, "utf8");
 		await writeFile(
 			loader,

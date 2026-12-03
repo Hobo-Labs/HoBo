@@ -26,12 +26,6 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
-
-import {
-	createCloudflareTrafficRouting,
-	createSimpleTrafficRouting,
-	createVercelTrafficRouting,
-} from "../packages/fleet/connectivity/src/index.js";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -41,10 +35,15 @@ import {
 	type TrafficRoutingPort,
 } from "../packages/core/kernel/src/index.js";
 import {
+	createCloudflareTrafficRouting,
+	createSimpleTrafficRouting,
+	createVercelTrafficRouting,
+} from "../packages/fleet/connectivity/src/index.js";
+import {
 	createRoutingControlLoop,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../packages/core/stations/src/index.js";
+} from "../packages/primitives/stations/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";

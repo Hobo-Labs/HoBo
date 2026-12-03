@@ -48,7 +48,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/hobo-codegen-cli-contract/src",
-			"promotedTo": "packages/core/commands/src/codegen",
+			"promotedTo": "packages/surfaces/commands/src/codegen",
 			"status": "frozen",
 			"note": "HOBO-152 promotion: project codegen engine typed and split (types/engine/tree/fixture/run-codegen), injectable CodegenEngine; the CLI and build gate no longer dynamic-import the proof (GAPS.md IMPL-004).",
 			"digests": {
@@ -93,7 +93,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/domain-cutover-saga-contract/src",
-			"promotedTo": "packages/core/stations/src/traffic-routing/cutover.ts",
+			"promotedTo": "packages/primitives/stations/src/traffic-routing/cutover.ts",
 			"status": "frozen",
 			"note": "ADR-0134 promotion: DNS-shaped saga re-expressed over TrafficRoutingPort — fail-closed preconditions (validated change, live incumbent via port.status, TTL lowered + waited => effective RTO), rollback hysteresis (consecutive failures), refusal/TtlLowered/Started/RampAdvanced/RoutingChanged/RolledBack event ladder.",
 			"digests": {
@@ -103,7 +103,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/upgrade-rollback-dry-run-contract/src",
-			"promotedTo": "packages/core/trails/src/upgrade-preflight.ts",
+			"promotedTo": "packages/primitives/trails/src/upgrade-preflight.ts",
 			"status": "frozen",
 			"note": "HOBO-499 M1 promotion: typed 11-field compatibility inputs, dry-run contract + four fixtures, rollback-evidence parser, scope-boundary register with fail-closed guard.",
 			"digests": {

@@ -24,8 +24,8 @@ import {
 } from "@hobo/fleet";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createHostedCiBudgetRoutingBridge } from "../../../../core/stations/src/hosted-ci-routing.js";
 import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";
+import { createHostedCiBudgetRoutingBridge } from "../../../../primitives/stations/src/hosted-ci-routing.js";
 import { ControlError } from "../src/account-operations.js";
 import { CiRelayClientError, createCiRelayClient } from "../src/client.js";
 import {

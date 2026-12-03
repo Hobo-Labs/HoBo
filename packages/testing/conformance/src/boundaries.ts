@@ -205,11 +205,11 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/core/camps",
 	"packages/core/yards",
 	"packages/providers/cloud/defaults",
-	"packages/core/junctions",
+	"packages/primitives/junctions",
 	"packages/runtime/core",
 	"packages/runtime/componentize",
 	"packages/testing/conformance",
-	"packages/core/commands",
+	"packages/surfaces/commands",
 	"apps/cli",
 	"packages/core/policy",
 	"packages/economics/pricing",
@@ -217,28 +217,28 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/data/cqrs",
 	"packages/data/events",
 	"packages/identity/core",
-	"packages/core/control-plane",
+	"packages/primitives/control-plane",
 	"packages/fleet/connectivity",
 	"packages/ui/connect",
 	"packages/core/contracts",
 	"packages/economics/broker",
-	"packages/core/mcp",
+	"packages/surfaces/mcp",
 	"packages/training/pipeline",
 	"packages/ui/control-api",
-	"packages/core/management",
+	"packages/surfaces/management",
 	"packages/observability/replay",
-	"packages/core/stations",
+	"packages/primitives/stations",
 	"packages/data/eventstore-sqlite",
 	// The multi-node EventStore on PostgreSQL 16+ (ADR-0182 D16): the same
 	// port as `storage-sqlite`, a different engine.
 	"packages/data/eventstore-postgres",
-	"packages/core/trails",
+	"packages/primitives/trails",
 	"packages/training/evals",
-	"packages/core/patterns",
-	"packages/core/registry",
+	"packages/primitives/patterns",
+	"packages/primitives/registry",
 	"packages/economics/dispatcher",
 	"apps/rift",
-	"packages/core/sdk",
+	"packages/surfaces/sdk",
 	"packages/providers/iac/alchemy-rivet",
 	"packages/training/core",
 	"packages/ui/yard-world",
@@ -420,7 +420,7 @@ export function isDataEnginePackage(path: string): boolean {
  * this is the rule that keeps that from recurring. A test may still import an
  * engine to exercise a live lane — the rule is about runtime edges.
  */
-const ENGINE_NEUTRAL_ORCHESTRATORS = new Set(["packages/core/trails"]);
+const ENGINE_NEUTRAL_ORCHESTRATORS = new Set(["packages/primitives/trails"]);
 
 /**
  * Modules that speak one database's protocol or open one database's files.
@@ -513,66 +513,66 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// implementation rather than a port or a contract. The fix is per-package
 	// and belongs in its own PR; this list should only ever shrink, and every
 	// entry needs a written reason. Do not add to it.
-	"packages/providers/convex->packages/core/sdk",
-	"packages/training/agentv->packages/training/pipeline",
-	"packages/training/ax->packages/runtime/core",
-	"packages/iac/alchemy->packages/runtime/core",
-	"packages/runtime/rivet->packages/runtime/core",
+	"packages/providers/data/convex->packages/surfaces/sdk",
+	"packages/providers/training/agentv->packages/training/pipeline",
+	"packages/providers/training/ax->packages/runtime/core",
+	"packages/providers/iac/alchemy->packages/runtime/core",
+	"packages/providers/runtime/rivet->packages/runtime/core",
 	// The runner tier (#891/#892) composes @hobo/runner-github's shared
 	// execution-host vocabulary (SKU catalog, host registry, dispatch
 	// tracking) rather than reaching it through a core port; runner-github is
 	// functioning as the runner-tier base library. Same future-ADR tiering as
 	// the training/eval providers above; scoped to these EXACT edges.
-	"packages/runners/blacksmith->packages/providers/runners/github",
-	"packages/runners/depot->packages/providers/runners/github",
-	"packages/runners/depot->packages/providers/runners/blacksmith",
+	"packages/providers/runners/blacksmith->packages/providers/runners/github",
+	"packages/providers/runners/depot->packages/providers/runners/github",
+	"packages/providers/runners/depot->packages/providers/runners/blacksmith",
 	// Pre-existing layer-3 reaches, surfaced when the boundary gate stopped
 	// throwing on unregistered packages (it previously crashed before reaching
 	// rule evaluation, so these were never reported). Both are genuine breaches
 	// awaiting the ADR-0156 lift of the selectable-definition and operator-SDK
 	// types into @hobo/core; recorded here rather than left invisible, and
 	// scoped to these EXACT edges so no new one is admitted.
-	"packages/packs/framework->packages/core/control-plane",
+	"packages/providers/packs/framework->packages/primitives/control-plane",
 	// The policy-engine gate-plane adapters lower engine
 	// verdicts onto @hobo/contracts' shared vocabulary (GatekeeperEffect,
 	// PolicyDecisionRequest). The dependency deliberately points
 	// provider->contracts so @hobo/broker can depend on the adapters without a
 	// cycle; contracts is the shared contract layer, not an app package.
-	"packages/governance/opa->packages/core/contracts",
-	"packages/governance/cedar->packages/core/contracts",
+	"packages/providers/policy/opa->packages/core/contracts",
+	"packages/providers/policy/cedar->packages/core/contracts",
 	// provider-convex's @hobo/bindles edge is a devDependency only: the
 	// golden-bindle test asserts no provider selection leaks into bindle
 	// authoring (assertNoBindleProviderSelection). No runtime import exists.
-	"packages/providers/convex->packages/core/bindles",
+	"packages/providers/data/convex->packages/core/bindles",
 	// The OpenBao adapter (#1003) implements @hobo/identity's secrets-manager
 	// port; that port vocabulary lives in identity rather than core, same
 	// future-ADR tiering as the training/eval and runner exceptions above.
-	"packages/secrets/openbao->packages/identity/core",
+	"packages/providers/secrets/openbao->packages/identity/core",
 	// The OpenSesame adapter (ADR-0170) is the second implementer of the same
 	// port, for the same reason: SecretsPort, SecretsAccessResult and the
 	// plaintext-conformance oracle live in identity rather than core. The edge
 	// is one exact, named line; it admits no other adapter, runtime or provider,
 	// and boundaries.test.ts pins the neighbours that stay refused.
-	"packages/secrets/opensesame->packages/identity/core",
+	"packages/providers/secrets/opensesame->packages/identity/core",
 	// The Infisical adapter (ADR-0179) is the third implementer of the same
 	// port, for the same reason; one exact, named line, pinned beside the others
 	// in boundaries.test.ts.
-	"packages/secrets/infisical->packages/identity/core",
+	"packages/providers/secrets/infisical->packages/identity/core",
 	// The 1Password and Bitwarden Secrets Manager adapters (ADR-0179 amendment
 	// "Secrets manager, not Infisical") are the fourth and fifth implementers
 	// of the same port, for the same reason; one exact, named line each,
 	// pinned beside the others in boundaries.test.ts.
-	"packages/secrets/1password->packages/identity/core",
-	"packages/secrets/bitwarden->packages/identity/core",
-	"packages/packs/better-auth->packages/identity/core",
-	"packages/iac/alchemy->packages/providers/packs/better-auth",
-	"packages/iac/alchemy->packages/identity/core",
+	"packages/providers/secrets/1password->packages/identity/core",
+	"packages/providers/secrets/bitwarden->packages/identity/core",
+	"packages/providers/packs/better-auth->packages/identity/core",
+	"packages/providers/iac/alchemy->packages/providers/packs/better-auth",
+	"packages/providers/iac/alchemy->packages/identity/core",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the
 	// authoring surface by design; future connector packages extend this list
 	// until the same future ADR classifies the connector tier.
-	"packages/connectors/firecrawl->packages/core/bindles",
+	"packages/providers/agents/firecrawl->packages/core/bindles",
 	// ADR-0135: the local/browser runtimes compose @hobo/storage-sqlite as the
 	// durable engine behind HoBo-owned ports (schema v2, SqliteJournal). This is
 	// the sanctioned runtime->storage composition, not a port bypass.
@@ -1030,10 +1030,10 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	{ from: "packages/core/camps", to: "packages/core/bindles" },
 	{ from: "packages/core/camps", to: "packages/core/kernel" },
 	{ from: "packages/core/yards", to: "packages/core/camps" },
-	{ from: "packages/core/junctions", to: "packages/core/yards" },
+	{ from: "packages/primitives/junctions", to: "packages/core/yards" },
 	{ from: "packages/runtime/core", to: "packages/core/kernel" },
-	{ from: "packages/core/commands", to: "packages/core/kernel" },
-	{ from: "packages/core/commands", to: "packages/runtime/core" },
+	{ from: "packages/surfaces/commands", to: "packages/core/kernel" },
+	{ from: "packages/surfaces/commands", to: "packages/runtime/core" },
 	{ from: "packages/runtime/componentize", to: "packages/core/kernel" },
 	{ from: "packages/testing/conformance", to: "packages/core/kernel" },
 	{ from: "tools/stage-gate", to: "packages/runtime/componentize" },
@@ -1042,15 +1042,15 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	{ from: "packages/data/events", to: "packages/core/kernel" },
 	{ from: "packages/data/events", to: "packages/data/cqrs" },
 	{ from: "packages/identity/core", to: "packages/core/kernel" },
-	{ from: "packages/core/control-plane", to: "packages/core/kernel" },
-	{ from: "packages/core/control-plane", to: "packages/core/bindles" },
-	{ from: "packages/core/control-plane", to: "packages/data/cqrs" },
-	{ from: "packages/core/control-plane", to: "packages/data/events" },
+	{ from: "packages/primitives/control-plane", to: "packages/core/kernel" },
+	{ from: "packages/primitives/control-plane", to: "packages/core/bindles" },
+	{ from: "packages/primitives/control-plane", to: "packages/data/cqrs" },
+	{ from: "packages/primitives/control-plane", to: "packages/data/events" },
 	{ from: "packages/core/contracts", to: "packages/core/kernel" },
 	{ from: "packages/core/contracts", to: "packages/core/policy" },
-	{ from: "packages/core/mcp", to: "packages/core/kernel" },
-	{ from: "packages/core/mcp", to: "packages/core/commands" },
-	{ from: "packages/core/mcp", to: "packages/identity/core" },
+	{ from: "packages/surfaces/mcp", to: "packages/core/kernel" },
+	{ from: "packages/surfaces/mcp", to: "packages/surfaces/commands" },
+	{ from: "packages/surfaces/mcp", to: "packages/identity/core" },
 	{ from: "packages/testing/conformance", to: "packages/runtime/core" },
 	{ from: "packages/training/pipeline", to: "packages/core/kernel" },
 	{ from: "packages/providers/iac/pulumi", to: "packages/core/kernel" },
@@ -1058,8 +1058,8 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	// @hobo/hobo — the composition root (apps, L3). It composes the L3 sdk/runtime
 	// packages and the L2 adapters; every edge is inward or same-layer, so no
 	// exception is required.
-	{ from: "apps/cli", to: "packages/core/commands" },
-	{ from: "apps/cli", to: "packages/core/control-plane" },
+	{ from: "apps/cli", to: "packages/surfaces/commands" },
+	{ from: "apps/cli", to: "packages/primitives/control-plane" },
 	{ from: "apps/cli", to: "packages/core/contracts" },
 	{ from: "apps/cli", to: "packages/core/bindles" },
 	{ from: "apps/cli", to: "packages/core/kernel" },

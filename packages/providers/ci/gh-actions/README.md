@@ -223,7 +223,7 @@ The explicit `maximize-credits` objective prioritizes usable free allocation.
 The highest active configured threshold wins. Recovery restores the lower or
 normal profile, and an empty offer list pauses new admissions.
 
-[The Station example](../../../core/stations/README.md#ci-budget-routing) shows the wiring.
+[The Station example](../../../primitives/stations/README.md#ci-budget-routing) shows the wiring.
 Signal cycles and crossed state persist with account policy; delayed facts and
 replay cannot undo a newer transition. CAS conflicts are retried by the journal
 consumer, and `reconcile()` applies rule changes to existing signal state.

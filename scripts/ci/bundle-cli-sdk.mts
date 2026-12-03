@@ -77,8 +77,8 @@ const expectedExternal = new Set([
 	"zod",
 ]);
 const expectedComputedImports = [
-	"packages/core/commands/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
-	"packages/core/commands/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
+	"packages/surfaces/commands/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
+	"packages/surfaces/commands/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
 	"packages/runtime/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
 ];
 const licenseHash =
@@ -106,7 +106,7 @@ export function prepareCliSdkManifest(
 	if (!sameEntries(manifest.dependencies ?? {}, expectedDependencies))
 		throw new Error("CLI SDK bundle has unexpected direct dependencies");
 	const patterns = readManifest(
-		join(root, "packages/core/patterns/package.json"),
+		join(root, "packages/primitives/patterns/package.json"),
 	);
 	const training = readManifest(
 		join(root, "external/ts-autocode/packages/training/package.json"),
@@ -206,7 +206,7 @@ export async function bundleCliSdk(
 	const trainingImporter = ts.createSourceFile(
 		"trainables.js",
 		readFileSync(
-			join(root, "packages/core/commands/dist/codegen/trainables.js"),
+			join(root, "packages/surfaces/commands/dist/codegen/trainables.js"),
 			"utf8",
 		),
 		ts.ScriptTarget.Latest,
@@ -244,8 +244,8 @@ export async function bundleCliSdk(
 	const result = await build({
 		absWorkingDir: root,
 		entryPoints: [
-			join(root, "packages/core/commands/dist/index.js"),
-			join(root, "packages/core/commands/dist/argv.js"),
+			join(root, "packages/surfaces/commands/dist/index.js"),
+			join(root, "packages/surfaces/commands/dist/argv.js"),
 		],
 		outdir: join(staging, "dist"),
 		bundle: true,
@@ -263,7 +263,9 @@ export async function bundleCliSdk(
 							return { path: args.path, external: true };
 						if (
 							args.path === "typescript" &&
-							args.importer.startsWith(join(root, "packages/core/patterns/"))
+							args.importer.startsWith(
+								join(root, "packages/primitives/patterns/"),
+							)
 						) {
 							patternsTypeScriptImports++;
 							return { path: "typescript-patterns", external: true };
@@ -280,7 +282,7 @@ export async function bundleCliSdk(
 								args.importer !==
 									join(
 										root,
-										"packages/core/commands/dist/codegen/trainables.js",
+										"packages/surfaces/commands/dist/codegen/trainables.js",
 									) ||
 								args.kind !== "dynamic-import"
 							)
@@ -416,9 +418,9 @@ export async function bundleCliSdk(
 		}
 	}
 	const expectedMetaUrls = [
-		"packages/core/patterns/dist/catalog.js:import.meta.url",
-		"packages/core/patterns/dist/catalog.js:import.meta.url",
-		"packages/core/patterns/dist/vocabulary.js:import.meta.url",
+		"packages/primitives/patterns/dist/catalog.js:import.meta.url",
+		"packages/primitives/patterns/dist/catalog.js:import.meta.url",
+		"packages/primitives/patterns/dist/vocabulary.js:import.meta.url",
 	];
 	if (
 		packages.size !== inputs.size ||
@@ -428,9 +430,13 @@ export async function bundleCliSdk(
 	)
 		throw new Error("CLI bundle source contract changed");
 	for (const name of ["patterns", "atoms", "vocabulary"])
-		cpSync(join(root, "packages/core/patterns", name), join(staging, name), {
-			recursive: true,
-		});
+		cpSync(
+			join(root, "packages/primitives/patterns", name),
+			join(staging, name),
+			{
+				recursive: true,
+			},
+		);
 	for (const template of ["agent", "api", "fullstack", "todo"]) {
 		const file = join(
 			staging,

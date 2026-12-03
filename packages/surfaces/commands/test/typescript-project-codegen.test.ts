@@ -168,7 +168,7 @@ void result; void service; void echoed;
 			await write(root, "package.json", JSON.stringify({ type: "module" }));
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			await symlink(
-				fileURLToPath(new URL("../../bindles", import.meta.url)),
+				fileURLToPath(new URL("../../../core/bindles", import.meta.url)),
 				join(root, "node_modules/@hobo/bindles"),
 				"dir",
 			);

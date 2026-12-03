@@ -510,7 +510,7 @@ describe("release OCI app staging", () => {
 			existsSync(
 				join(
 					root,
-					"packages/core/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+					"packages/primitives/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
 				),
 			),
 		).toBe(true);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import { createHoboCli } from "../../../packages/core/commands/src/index.js";
+import { createHoboCli } from "../../../packages/surfaces/commands/src/index.js";
 import {
 	type MinutesUsage,
 	parseRunnerRouteEvent,

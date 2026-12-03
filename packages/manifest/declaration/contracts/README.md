@@ -8,7 +8,7 @@ boundary this package's shape crosses.
 A declaration manifest is not an internal type. It leaves the Planner's
 lowering stage as a wire record and arrives at matching, which is where a
 provider-shaped field or a region that lost its presence becomes a different
-component's problem. `packages/core/control-plane/contracts/pacts/capability-registry.pact.json`
+component's problem. `packages/primitives/control-plane/contracts/pacts/capability-registry.pact.json`
 and `.../resource-definition-catalog.pact.json` already describe the *response*
 side of that exchange; this one describes the request body, which is the part
 this package owns.

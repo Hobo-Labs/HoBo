@@ -114,7 +114,7 @@ import {
 	READER,
 	rpc,
 } from "../../../packages/providers/ci/gh-actions/test/support/relay-mcp-insights-world.js";
-import { createHoboCli } from "../../../packages/core/commands/src/index.js";
+import { createHoboCli } from "../../../packages/surfaces/commands/src/index.js";
 import { createCiCommand } from "../../../apps/cli/src/ci-command.js";
 import { runCiInit } from "../../../apps/cli/src/ci-init.js";
 import { CI_MACHINE_COMMAND } from "../../../apps/cli/src/ci-machine.js";
@@ -2395,6 +2395,7 @@ Then("every response matches the OpenAPI description", () => {
 		resolve(
 			process.cwd(),
 			"packages",
+			"providers",
 			"ci",
 			"gh-actions",
 			"schema",

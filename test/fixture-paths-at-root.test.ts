@@ -152,15 +152,15 @@ const ALLOWANCES = {
 		literals: { "/nonexistent/hcl-binary": 1 },
 		why: "an executable handed to execFileSync, which must fail to launch (src/terraform-cli-engine.ts:287)",
 	},
-	"packages/core/management/test/projections.test.ts": {
+	"packages/surfaces/management/test/projections.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "projections.ts never reads ctx.hoboHome; resolveDefaultStationId reaches it only to existsSync and read profile.json (src/context.ts:66-71, 198-205), and the write paths (context.ts:171-181, station-ops.ts:57) are not imported by the test",
 	},
-	"packages/core/patterns/test/render-compose-codec.test.ts": {
+	"packages/primitives/patterns/test/render-compose-codec.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "a catalog root that composePatterns does not open; walkNamed only existsSync-checks and reads (src/catalog.ts:16-20)",
 	},
-	"packages/core/patterns/test/sqlite-index-search.test.ts": {
+	"packages/primitives/patterns/test/sqlite-index-search.test.ts": {
 		literals: { "/definitely/not/here.sqlite": 2 },
 		why: "openPatternIndex only existsSync-checks the path, then builds an in-memory index (src/sqlite-index.ts:371-379)",
 	},
@@ -256,7 +256,7 @@ describe("fixture paths at the filesystem root", () => {
 		expect(files.length).toBeGreaterThan(500);
 		expect(files).toContain("apps/cli/test/station-command.test.ts");
 		expect(files).toContain(
-			"packages/core/patterns/test/render-compose-codec.test.ts",
+			"packages/primitives/patterns/test/render-compose-codec.test.ts",
 		);
 		expect(files).toContain("tools/schema-tools/test/discover.test.ts");
 	});
@@ -324,7 +324,7 @@ describe("the literal scan", () => {
 			"apps/cli/test/unlisted.test.ts:7  /nowhere",
 		]);
 		expect(stale).toContain(
-			"packages/core/management/test/projections.test.ts  /nowhere x1",
+			"packages/surfaces/management/test/projections.test.ts  /nowhere x1",
 		);
 		expect(stale).not.toContain(`${file}  /nonexistent x1`);
 	});

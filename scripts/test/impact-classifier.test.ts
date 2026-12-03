@@ -39,9 +39,7 @@ describe("impact-classifier inert rules", () => {
 			code("export const a = 1;\n", "// c\nexport const a = 1;\n"),
 			false,
 		);
-		assert.deepEqual(result.meaningfulPaths, [
-			"packages/core/kernel/src/a.ts",
-		]);
+		assert.deepEqual(result.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 		assert.equal(result.tokenizer, false);
 	});
 
@@ -97,9 +95,7 @@ describe("impact-classifier inert rules", () => {
 				"export function f() {\n return 1;\n}\n",
 			),
 		);
-		assert.deepEqual(result.meaningfulPaths, [
-			"packages/core/kernel/src/a.ts",
-		]);
+		assert.deepEqual(result.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 	});
 
 	it("keeps renames, quote-style changes and unparsable heads meaningful", () => {
@@ -236,14 +232,14 @@ describe("impact-classifier shadow comparison", () => {
 				base: "export const a = 1;\n",
 				head: "// c\nexport const a = 1;\n",
 			},
-			"packages/core/commands/src/b.ts": {
+			"packages/surfaces/commands/src/b.ts": {
 				base: "export const b = 1;\n",
 				head: "export const b = 2;\n",
 			},
 		} satisfies Versions;
 		const classification = classify(files);
 		assert.deepEqual(classification.meaningfulPaths, [
-			"packages/core/commands/src/b.ts",
+			"packages/surfaces/commands/src/b.ts",
 		]);
 		const shadow = shadowLanes(Object.keys(files), classification);
 		assert.deepEqual(shadow.unexplained, []);
@@ -270,8 +266,6 @@ describe("impact-classifier shadow comparison", () => {
 			},
 		);
 		const parsed = JSON.parse(out) as { meaningfulPaths: string[] };
-		assert.deepEqual(parsed.meaningfulPaths, [
-			"packages/core/kernel/src/a.ts",
-		]);
+		assert.deepEqual(parsed.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 	});
 });

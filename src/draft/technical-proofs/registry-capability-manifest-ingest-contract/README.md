@@ -59,7 +59,7 @@ In scope:
 
 Out of scope:
 
-- Production `packages/core/registry/` transport, persistence, or HTTP server.
+- Production `packages/primitives/registry/` transport, persistence, or HTTP server.
 - OCI artifact push/pull (see [`oci-artifact-storage-contract`](../oci-artifact-storage-contract/README.md)).
 - Live provider crawlers or external registry egress.
 

@@ -416,7 +416,14 @@ describe("Actions runner policy", () => {
 		const lintTemplate = (text: string) => {
 			const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
 			try {
-				const dir = join(root, "packages", "ci", "gh-actions", "templates");
+				const dir = join(
+					root,
+					"packages",
+					"providers",
+					"ci",
+					"gh-actions",
+					"templates",
+				);
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(join(dir, "fixture.yml"), text);
 				return spawnSync(

@@ -2319,7 +2319,7 @@ jobs:
         run: >-
           node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
           --filter .
-          --filter "./packages/core/commands..."
+          --filter "./packages/surfaces/commands..."
           --filter "./src/draft/technical-proofs/hobo-612-dev-local-loop-poc..."
           --filter "./src/draft/technical-proofs/hobo-new-scaffold-contract..."
           --filter "ts-autocode-*..."
@@ -2433,7 +2433,7 @@ jobs:
               packages/economics/broker/test/budget-fleet-postgres.test.ts \
               packages/data/mongodb/test/live.test.ts \
               packages/data/mongodb/test/cross-engine-live.test.ts \
-              packages/core/trails/test/data-patterns-e2e.test.ts \
+              packages/primitives/trails/test/data-patterns-e2e.test.ts \
               >> "$GITHUB_OUTPUT"
       - name: Turbo cache
         if: steps.scope.outputs.run == 'true'

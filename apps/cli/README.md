@@ -42,7 +42,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/cli` (`packages/core/commands/src/shell/verbs.ts`).
+Canonical verb list: **42** verbs in `@hobo/cli` (`packages/surfaces/commands/src/shell/verbs.ts`).
 
 ### Owner store session over MCP
 

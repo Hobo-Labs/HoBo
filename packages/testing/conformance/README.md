@@ -301,7 +301,7 @@ without its record. `rule` is closed — `BOUNDARY_RULES` in `src/boundaries.ts`
 The last three rules keep migration orchestration engine-neutral (ADR-0177):
 
 - **Orchestrators import no data engine at runtime.** An orchestrator
-  (`packages/core/trails`) reaches storage through the `@hobo/data-core` ports. A
+  (`packages/primitives/trails`) reaches storage through the `@hobo/data-core` ports. A
   data engine is any `packages/data-<engine>` package, or one of that name
   directly under an adapter tier; `data-core` and its companions are not
   engines.

@@ -14,7 +14,7 @@ function read(relativePath: string): string {
 	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
 }
 
-const PLAN_TYPES = read("packages/core/control-plane/src/plan-types.ts");
+const PLAN_TYPES = read("packages/primitives/control-plane/src/plan-types.ts");
 const OWN_SOURCE = read("packages/manifest/declaration/src/index.ts");
 
 const REEXPORTS_THIS_PACKAGE = /@hobo\/manifest-declaration/u.test(PLAN_TYPES);
@@ -35,12 +35,12 @@ function upstream(name: string): readonly DeclaredField[] | "re-exported" {
 		if (!(error instanceof DeclarationNotFoundError)) throw error;
 		if (REEXPORTS_THIS_PACKAGE) return "re-exported";
 		throw new Error(
-			`packages/core/control-plane/src/plan-types.ts no longer declares ${name} and does not re-export @hobo/manifest-declaration either; the shape has been moved somewhere this test cannot see`,
+			`packages/primitives/control-plane/src/plan-types.ts no longer declares ${name} and does not re-export @hobo/manifest-declaration either; the shape has been moved somewhere this test cannot see`,
 		);
 	}
 }
 
-describe("parity with packages/core/control-plane/src/plan-types.ts", () => {
+describe("parity with packages/primitives/control-plane/src/plan-types.ts", () => {
 	it("reads a non-trivial field list from the upstream file, so the rest is not vacuous", () => {
 		if (REEXPORTS_THIS_PACKAGE) {
 			expect(PLAN_TYPES).toContain("@hobo/manifest-declaration");
@@ -131,7 +131,9 @@ describe("the wire schema covers the declared shape", () => {
 	});
 
 	it("records that cloud.proto still declares region without explicit presence", () => {
-		const cloudProto = read("packages/core/control-plane/data-models/cloud.proto");
+		const cloudProto = read(
+			"packages/primitives/control-plane/data-models/cloud.proto",
+		);
 		const regionLine = /^\s*(optional\s+)?string region = 7;/mu.exec(
 			cloudProto,
 		);

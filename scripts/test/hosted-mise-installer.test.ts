@@ -19,7 +19,10 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const action = ".github/actions/ci-runner-preflight";
 const version = readFileSync(
-	join(repo, "packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt"),
+	join(
+		repo,
+		"packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
+	),
 	"utf8",
 ).trim();
 

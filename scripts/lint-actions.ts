@@ -392,7 +392,10 @@ function lintRouting(
 
 /** The installable templates: no routing variable, as in the workflows. */
 function lintTemplates(errors: string[], repoRoot: string): void {
-	const templates = join(repoRoot, "packages/providers/ci/gh-actions/templates");
+	const templates = join(
+		repoRoot,
+		"packages/providers/ci/gh-actions/templates",
+	);
 	if (!existsSync(templates)) return;
 	for (const name of readdirSync(templates).sort()) {
 		if (!/\.ya?ml$/.test(name)) continue;
@@ -400,7 +403,12 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 			"\r\n",
 			"\n",
 		);
-		lintRouting(errors, `packages/providers/ci/gh-actions/templates/${name}`, text, true);
+		lintRouting(
+			errors,
+			`packages/providers/ci/gh-actions/templates/${name}`,
+			text,
+			true,
+		);
 	}
 }
 

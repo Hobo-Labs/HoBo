@@ -113,8 +113,8 @@ until runtimes are injected):
 
 ```bash
 pnpm exec turbo run build --filter @hobo/cli
-node packages/core/commands/dist/bin/hobo.js --help
-node packages/core/commands/dist/bin/hobo.js new my-app -t api
+node packages/surfaces/commands/dist/bin/hobo.js --help
+node packages/surfaces/commands/dist/bin/hobo.js new my-app -t api
 ```
 
 Product composition (recommended for end-to-end local lane):

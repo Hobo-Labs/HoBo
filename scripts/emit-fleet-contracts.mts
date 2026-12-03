@@ -23,7 +23,10 @@ const FLEET_CONTRACT_PACKAGES: readonly Readonly<{
 		dir: "packages/fleet/connectivity",
 		entries: ["src/overlay-transport.ts", "src/minters/index.ts"],
 	},
-	{ dir: "packages/providers/ci/gh-actions", entries: ["src/fleet-work/index.ts"] },
+	{
+		dir: "packages/providers/ci/gh-actions",
+		entries: ["src/fleet-work/index.ts"],
+	},
 ];
 
 const SNAPSHOT = "contracts/api.snapshot.d.ts";

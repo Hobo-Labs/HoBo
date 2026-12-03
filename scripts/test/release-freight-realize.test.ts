@@ -216,7 +216,9 @@ describe.skipIf(!built)(
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,
-				npm: await import("../../packages/providers/cloud/npm/test/support/world.ts"),
+				npm: await import(
+					"../../packages/providers/cloud/npm/test/support/world.ts"
+				),
 				signer: await import("../../packages/cd/core/src/provenance/signer.ts"),
 				sigstore: await import(
 					"../../packages/cd/core/test/provenance/sigstore-fixture.ts"

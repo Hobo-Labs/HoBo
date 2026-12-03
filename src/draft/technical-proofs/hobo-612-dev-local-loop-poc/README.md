@@ -1,7 +1,7 @@
 # HOBO-612: hobo dev offline local loop draft POC (S1-22)
 
 Independent draft POC for **`hobo dev`** collect → link → run with hot reload, event-sourced
-`.hobo/` state, debounced codegen-in-watch, and fidelity labels. Promotes to `packages/core/commands/`
+`.hobo/` state, debounced codegen-in-watch, and fidelity labels. Promotes to `packages/surfaces/commands/`
 when S1-02, S1-16, S1-18, S1-20, and S0-04 blockers merge.
 
 ## What this proves
@@ -19,7 +19,7 @@ when S1-02, S1-16, S1-18, S1-20, and S0-04 blockers merge.
 
 Behavior derives from `src/draft/technical-proofs/hobo-dev-loop-contract/` (HOBO-122).
 This package splits production-shaped modules (`dev-session`, `dev-state-store`, `watch-codegen`,
-`hot-reload`, `fidelity`, `commands/dev`) ahead of `packages/core/commands/` promotion.
+`hot-reload`, `fidelity`, `commands/dev`) ahead of `packages/surfaces/commands/` promotion.
 
 ## Verification
 
@@ -35,5 +35,5 @@ node --import tsx scripts/ci/dev-cold-loop-timing.mts
 
 ## Promotion path
 
-Target: `packages/core/commands/src/dev/*`, `packages/core/commands/data-models/dev_loop.*`, stage-gate
+Target: `packages/surfaces/commands/src/dev/*`, `packages/surfaces/commands/data-models/dev_loop.*`, stage-gate
 `scripts/ci/dev-cold-loop-timing.mts` (network-disabled CI job).

@@ -269,7 +269,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   Each shard packs several workspace groups (`scripts/ci/workspace-test-durations.json`, target 180s
   slowest shard when slots allow; weights refreshed from turbo build+test seconds in
   [run 42951579615](https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615) so
-  `packages/core/commands`, `apps/cli`, and `packages/providers/ci/gh-actions` land on different shards).
+  `packages/surfaces/commands`, `apps/cli`, and `packages/providers/ci/gh-actions` land on different shards).
   While `main-gate` runs S0, unless the push widens the gate (lockfile or root config), workspace
   shards run `dependent-tests` against the last-green main SHA with `turbo run test --affected`,
   `TURBO_SCM_BASE`, and the box-local shared `hobo-turbo-cache` directory (`TURBO_CACHE=local:rw`
@@ -440,7 +440,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
-  vitest config and `packages/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
+  vitest config and `packages/primitives/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped like `artifact-trust` (below) to the live test files, so a
@@ -533,7 +533,7 @@ processes, each spending seconds loading the CLI before doing any work. The suit
 them, and each of the rest from the built `dist` where TypeScript loading is not what it tests:
 
 - `starter-deployment-end-to-end` runs the packaged `up` → HTTP → `down` lifecycle for one starter
-  (fullstack). The four starter trees are byte-identical, and `packages/core/commands/test/starter-end-to-end.test.ts`
+  (fullstack). The four starter trees are byte-identical, and `packages/surfaces/commands/test/starter-end-to-end.test.ts`
   runs `new → codegen → build → /proof` for all four in-process.
 - `persistent-local-deployment` walks one deployment through serve, reuse, edit and `down`, and
   expires one `--anonymous` deployment. `--temporary` takes the same TTL rule (`wantsAnonymousMode`), and
@@ -579,12 +579,12 @@ three callers also select `scripts/test/read-stdin.test.ts` + `job-scope.test.ts
 `scripts/ci/dependent-tests.mts` plans a changed path outside every package (the root vitest config, a
 shared setup file, a doc) by asking each other package whether its vitest config or a test reaches it.
 It used to skip any package whose `test` script is not plain `vitest run` before asking, so a root
-`vitest.config.ts` change ran `apps/cli` and missed `packages/core/commands`
+`vitest.config.ts` change ran `apps/cli` and missed `packages/surfaces/commands`
 (`pnpm run build && vitest run`), whose config merges the root one; `test/setup/*` had the same gap.
 Such a package is now asked like any other and runs whole when it is reached, since its script cannot
 take a file list. The same question is now asked of every package that neither changed nor depends on
 one, not only when a path outside every package changed: a package can import another's source by
-relative path without depending on it, as `packages/core/stations/test/ci-routing.test.ts` imports
+relative path without depending on it, as `packages/primitives/stations/test/ci-routing.test.ts` imports
 `../../broker/src/budget-signals.js` without depending on `@hobo/broker`, and a change to the imported
 package used to skip that test. Only a concrete reach counts there.
 
@@ -600,7 +600,7 @@ edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), 
 runs whole, and that `packages/economics/broker`, `packages/core/contracts` and `packages/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
 file's root-config cases list by name the packages whose vitest config merges the root one
-(`packages/core/commands`, `apps/cli`); that list changes when such a package is added, and the failure
+(`packages/surfaces/commands`, `apps/cli`); that list changes when such a package is added, and the failure
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
@@ -632,7 +632,7 @@ entering means importing it or naming one of its files; a directory read does no
 change under that directory selects the reader). Before this, nothing led from an `@hobo/x` import to
 `packages/x/package.json`; the bare `./` edge hid that for core and cli, and without it a
 `packages/core/kernel/package.json` change planned 13 whole suites and 14 subsets. It now plans 70 and 56, a
-`packages/core/commands/package.json` change 6 and 3, and a `packages/core/policy/package.json` change 25 and 13
+`packages/surfaces/commands/package.json` change 6 and 3, and a `packages/core/policy/package.json` change 25 and 13
 (5 and 8 before, when its importers were never selected).
 
 The planner's own time matters: `scripts/test/read-stdin.test.ts` runs it behind a late writer under
@@ -659,7 +659,7 @@ with its parent as the base, and prints whole/subset counts. `--before=REF` comp
 planner at REF. `--check` reads a second import graph from the syntax tree
 (`scripts/lib/test-import-specifiers.mts`) and fails if a test whose imports or vitest config reach a
 changed file is not in the current planner's plan; the misses of the planner at `--before` are printed
-and do not fail the run. Run against the old planner, it reports the 41 `packages/core/commands` tests a root
+and do not fail the run. Run against the old planner, it reports the 41 `packages/surfaces/commands` tests a root
 config change missed. The check graph covers import edges only, plus one manifest edge: an import of a
 workspace package by name reaches that package's `package.json` and `tsconfig.json`. Path literals,
 directories and data files a test reads, spawned programs and a tsconfig only a script names are edges
@@ -915,7 +915,7 @@ Two script tests were wrong about the tree they guard:
   config that pins one worker to `capVitestWorkers(1)`. `apps/cli/vitest.config.ts` set
   `fileParallelism: false` (one worker, whatever `maxWorkers` says) next to
   `capVitestWorkers(process.env.CI ? 2 : undefined)`, which never took effect; it now says
-  `capVitestWorkers(1)`. `packages/core/commands/vitest.config.ts` pins one worker in CI only, a form the test
+  `capVitestWorkers(1)`. `packages/surfaces/commands/vitest.config.ts` pins one worker in CI only, a form the test
   did not recognise while still listing that config as required, so it failed behind the first
   failure. The test now loads the configs with `CI` set and accepts both forms.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
@@ -1006,15 +1006,15 @@ checks failed on main before anyone saw them:
   hand-kept workflow list that still named `release-code.yml`, which #1772 deleted; it now checks
   every file in `.github/workflows/`. And #1833's live data lane exported `VITEST_MAX_WORKERS`, which
   Vitest lets override every config and the same test forbids in a workflow. The root vitest config
-  and `packages/core/trails`'s now apply `HOBO_TEST_MAX_WORKERS` through `capVitestWorkers` themselves, so
+  and `packages/primitives/trails`'s now apply `HOBO_TEST_MAX_WORKERS` through `capVitestWorkers` themselves, so
   the lane no longer exports anything.
 
 ## The cli package's test cost
 
-`packages/core/commands`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
+`packages/surfaces/commands`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
 passes over real projects), not sleeping, spawning or waiting on a network. What keeps it down:
 
-- **One module graph per worker.** `packages/core/commands/vitest.config.ts` keeps the root's `isolate: false`.
+- **One module graph per worker.** `packages/surfaces/commands/vitest.config.ts` keeps the root's `isolate: false`.
   Per-file isolation re-imported `src/index`, every `@hobo/*` dependency and the compiler for each of
   the 40-odd files. No file keeps state across files: env changes are restored in `finally`/`afterEach`
   (to the runner's value, not deleted), and every file that registers trainables or imports generated

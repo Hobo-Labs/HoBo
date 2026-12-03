@@ -13,7 +13,7 @@ description: Verify that a required hosting budget cannot be waived by HoBo's lo
 
 - `apps/cli/src/broker-up-command.ts` reads the initial manifest and runtime/flag requirements, dispatches to the Yard, refuses a budgeted fallback after a stub, and rechecks live runtime and flag requirements while preparing local placement and before the start or preview result. The startup path also reloads the manifest from the verified execution copy before placement.
 - `apps/cli/test/local-budget-fallback.test.ts` uses a Bindle whose collection fails but whose definition still loads. It checks refusal, a control that an unbudgeted fallback can reach startup, 32 generated combinations of runtime-required, default-budget, explicit budget and preview inputs (seed 614532), and changes during placement or preview loading. `local-work-binding.test.ts` checks that a budget manifest appearing before the approved copy cannot reach startup. `hosting-remote-admission.test.ts` checks the separate early remote refusal.
-- `packages/core/commands/src/commands/up.ts` and `plan.ts` supply the stub when manifest collection returns no result. The model trusts a non-stub Yard result; it does not prove the Yard's admission.
+- `packages/surfaces/commands/src/commands/up.ts` and `plan.ts` supply the stub when manifest collection returns no result. The model trusts a non-stub Yard result; it does not prove the Yard's admission.
 
 ## Run
 

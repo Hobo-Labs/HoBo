@@ -55,7 +55,7 @@ describe(`PACT ${pact.consumer.name} -> ${pact.provider.name}`, () => {
 			readFileSync(
 				fileURLToPath(
 					new URL(
-						"../../../core/control-plane/test/fixtures/golden-plan.json",
+						"../../../primitives/control-plane/test/fixtures/golden-plan.json",
 						import.meta.url,
 					),
 				),

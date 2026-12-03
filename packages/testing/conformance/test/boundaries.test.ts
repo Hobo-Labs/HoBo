@@ -108,17 +108,17 @@ describe("detectWorkspaceCycles", () => {
 	it("rejects cli/runtime circular dependencies", () => {
 		const result = detectWorkspaceCycles([
 			parseWorkspaceEdge({
-				from: "packages/core/commands",
+				from: "packages/surfaces/commands",
 				to: "packages/runtime/core",
 			}),
 			parseWorkspaceEdge({
 				from: "packages/runtime/core",
-				to: "packages/core/commands",
+				to: "packages/surfaces/commands",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/commands",
+			"workspace dependency cycle: packages/surfaces/commands -> packages/runtime/core -> packages/surfaces/commands",
 		]);
 	});
 });
@@ -389,17 +389,32 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 	});
 
 	it.each([
-		["packages/providers/secrets/opensesame", "packages/providers/secrets/openbao"],
+		[
+			"packages/providers/secrets/opensesame",
+			"packages/providers/secrets/openbao",
+		],
 		["packages/providers/secrets/opensesame", "packages/runtime/local"],
 		["packages/providers/secrets/opensesame", "apps/cli"],
-		["packages/providers/secrets/opensesame", "packages/providers/cloud/vercel"],
+		[
+			"packages/providers/secrets/opensesame",
+			"packages/providers/cloud/vercel",
+		],
 		["packages/providers/secrets/infisical", "packages/providers/ci/vercel"],
 		["packages/providers/secrets/infisical", "apps/cli"],
-		["packages/providers/secrets/infisical", "packages/providers/secrets/openbao"],
+		[
+			"packages/providers/secrets/infisical",
+			"packages/providers/secrets/openbao",
+		],
 		["packages/providers/secrets/1password", "apps/cli"],
-		["packages/providers/secrets/1password", "packages/providers/secrets/infisical"],
+		[
+			"packages/providers/secrets/1password",
+			"packages/providers/secrets/infisical",
+		],
 		["packages/providers/secrets/bitwarden", "packages/providers/ci/vercel"],
-		["packages/providers/secrets/bitwarden", "packages/providers/secrets/1password"],
+		[
+			"packages/providers/secrets/bitwarden",
+			"packages/providers/secrets/1password",
+		],
 	])("%s -> %s is still refused", (from, to) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
@@ -477,7 +492,10 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({ from: "packages/manifest/profiles", to: path }),
-				parseWorkspaceEdge({ from: "packages/core/control-plane", to: path }),
+				parseWorkspaceEdge({
+					from: "packages/primitives/control-plane",
+					to: path,
+				}),
 				parseWorkspaceEdge({
 					from: "packages/providers/cloud/vercel",
 					to: path,
@@ -491,9 +509,14 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 	)("%s still fails closed if it grows a dependency past core", (path) => {
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: path, to: "packages/core/control-plane" }),
+				parseWorkspaceEdge({
+					from: path,
+					to: "packages/primitives/control-plane",
+				}),
 			]).errors,
-		).toEqual([`dependency points outward: ${path} -> packages/core/control-plane`]);
+		).toEqual([
+			`dependency points outward: ${path} -> packages/primitives/control-plane`,
+		]);
 	});
 });
 
@@ -532,7 +555,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		["packages/providers/data/drizzle", false],
 		["packages/data/mysql", false],
 		["packages/data/sqlite/src", false],
-		["packages/core/trails/data-models", false],
+		["packages/primitives/trails/data-models", false],
 		["packages/data-sqlite", false],
 		["examples/data-sqlite", false],
 		["node:sqlite", false],
@@ -577,7 +600,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
+					from: "packages/primitives/trails",
 					to: "packages/data/core",
 				}),
 			]).errors,
@@ -589,10 +612,13 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		]) {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/core/trails", to: engine }),
+					parseWorkspaceEdge({
+						from: "packages/primitives/trails",
+						to: engine,
+					}),
 				]).errors,
 			).toEqual([
-				`orchestrators must not import a data engine at runtime: packages/core/trails -> ${engine}`,
+				`orchestrators must not import a data engine at runtime: packages/primitives/trails -> ${engine}`,
 			]);
 		}
 	});
@@ -601,7 +627,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
+					from: "packages/primitives/trails",
 					to: "packages/data/sqlite",
 					dev: true,
 				}),
@@ -623,12 +649,12 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 	] as const)("a src/ sighting of a devDependency engine is a runtime edge (%s)", (_name, rotate) => {
 		const sightings = [
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
+				from: "packages/primitives/trails",
 				to: "packages/data/sqlite",
 				dev: true,
 			}),
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
+				from: "packages/primitives/trails",
 				to: "packages/data/sqlite",
 			}),
 		];
@@ -636,7 +662,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports(mergeWorkspaceEdges(ordered)).errors,
 		).toEqual([
-			"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
+			"orchestrators must not import a data engine at runtime: packages/primitives/trails -> packages/data/sqlite",
 		]);
 	});
 });
@@ -658,22 +684,26 @@ describe("orchestrators import no database driver and no engine-specific storage
 
 	it.each(
 		FORBIDDEN,
-	)("packages/core/trails -> %s is refused at runtime", (to) => {
+	)("packages/primitives/trails -> %s is refused at runtime", (to) => {
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/trails", to }),
+				parseWorkspaceEdge({ from: "packages/primitives/trails", to }),
 			]).errors,
 		).toEqual([
-			`orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> ${to}`,
+			`orchestrators must not import a database driver or engine-specific storage at runtime: packages/primitives/trails -> ${to}`,
 		]);
 	});
 
 	it.each(
 		FORBIDDEN,
-	)("packages/core/trails -> %s is allowed from tests only", (to) => {
+	)("packages/primitives/trails -> %s is allowed from tests only", (to) => {
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/trails", to, dev: true }),
+				parseWorkspaceEdge({
+					from: "packages/primitives/trails",
+					to,
+					dev: true,
+				}),
 			]).errors,
 		).toEqual([]);
 	});
@@ -683,15 +713,15 @@ describe("orchestrators import no database driver and no engine-specific storage
 			validateBoundaryImports(
 				mergeWorkspaceEdges([
 					parseWorkspaceEdge({
-						from: "packages/core/trails",
+						from: "packages/primitives/trails",
 						to: "pg",
 						dev: true,
 					}),
-					parseWorkspaceEdge({ from: "packages/core/trails", to: "pg" }),
+					parseWorkspaceEdge({ from: "packages/primitives/trails", to: "pg" }),
 				]),
 			).errors,
 		).toEqual([
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> pg",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/primitives/trails -> pg",
 		]);
 	});
 
@@ -854,35 +884,38 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("an orchestrator importing an engine, a driver or engine-specific storage is recorded under its own rule", () => {
 		const result = validateBoundaryImports([
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
+				from: "packages/primitives/trails",
 				to: "packages/data/sqlite",
 			}),
-			parseWorkspaceEdge({ from: "packages/core/trails", to: "node:sqlite" }),
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
+				from: "packages/primitives/trails",
+				to: "node:sqlite",
+			}),
+			parseWorkspaceEdge({
+				from: "packages/primitives/trails",
 				to: "packages/data/eventstore-sqlite",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> node:sqlite",
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> packages/data/eventstore-sqlite",
+			"orchestrators must not import a data engine at runtime: packages/primitives/trails -> packages/data/sqlite",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/primitives/trails -> node:sqlite",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/primitives/trails -> packages/data/eventstore-sqlite",
 		]);
 		expect(result.violations).toEqual([
 			deny(
 				"orchestrator-imports-engine",
-				"packages/core/trails",
+				"packages/primitives/trails",
 				"packages/data/sqlite",
 			),
 			deny(
 				"orchestrator-imports-engine-storage",
-				"packages/core/trails",
+				"packages/primitives/trails",
 				"node:sqlite",
 			),
 			deny(
 				"orchestrator-imports-engine-storage",
-				"packages/core/trails",
+				"packages/primitives/trails",
 				"packages/data/eventstore-sqlite",
 			),
 		]);
@@ -908,11 +941,15 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("a test-only edge is allowed: no line and no record", () => {
 		const result = validateBoundaryImports([
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
+				from: "packages/primitives/trails",
 				to: "packages/data/sqlite",
 				dev: true,
 			}),
-			parseWorkspaceEdge({ from: "packages/core/trails", to: "pg", dev: true }),
+			parseWorkspaceEdge({
+				from: "packages/primitives/trails",
+				to: "pg",
+				dev: true,
+			}),
 			parseWorkspaceEdge({
 				from: "packages/data/postgres",
 				to: "packages/data/sqlite",
@@ -926,24 +963,28 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("a cycle is recorded as the edge that closes it, never with an empty path", () => {
 		const result = detectWorkspaceCycles([
 			parseWorkspaceEdge({
-				from: "packages/core/commands",
+				from: "packages/surfaces/commands",
 				to: "packages/runtime/core",
 			}),
 			parseWorkspaceEdge({
 				from: "packages/runtime/core",
-				to: "packages/core/mcp",
+				to: "packages/surfaces/mcp",
 			}),
 			parseWorkspaceEdge({
-				from: "packages/core/mcp",
-				to: "packages/core/commands",
+				from: "packages/surfaces/mcp",
+				to: "packages/surfaces/commands",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/mcp -> packages/core/commands",
+			"workspace dependency cycle: packages/surfaces/commands -> packages/runtime/core -> packages/surfaces/mcp -> packages/surfaces/commands",
 		]);
 		expect(result.violations).toEqual([
-			deny("workspace-cycle", "packages/core/mcp", "packages/core/commands"),
+			deny(
+				"workspace-cycle",
+				"packages/surfaces/mcp",
+				"packages/surfaces/commands",
+			),
 		]);
 	});
 
@@ -957,13 +998,13 @@ describe("every refusal is a record under the rule that raised it", () => {
 		const edges = [
 			unclassified,
 			...[
-				["packages/core/kernel", "packages/core/commands"],
+				["packages/core/kernel", "packages/surfaces/commands"],
 				["packages/providers/cloud/aws", "packages/providers/cloud/azure"],
-				["packages/core/trails", "packages/data/mongodb"],
-				["packages/core/trails", "mongodb"],
+				["packages/primitives/trails", "packages/data/mongodb"],
+				["packages/primitives/trails", "mongodb"],
 				["packages/data/mongodb", "packages/data/postgres"],
-				["packages/core/commands", "packages/runtime/core"],
-				["packages/runtime/core", "packages/core/commands"],
+				["packages/surfaces/commands", "packages/runtime/core"],
+				["packages/runtime/core", "packages/surfaces/commands"],
 			].map(([from, to]) => parseWorkspaceEdge({ from, to })),
 		];
 		const boundary = validateBoundaryImports(edges);

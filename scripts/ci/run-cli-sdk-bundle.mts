@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 import { bundleCliDeclarations } from "./bundle-cli-declarations.mts";
 import { bundleCliSdk, prepareCliSdkManifest } from "./bundle-cli-sdk.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 import { rewriteStagedSdkDirectory } from "./rewrite-sdk-specifiers.mts";
-import { packageDirsByName } from "../lib/workspace-packages.mts";
 
 const workspacePackages = [
 	"backend-routing",
@@ -78,7 +78,8 @@ function declarationFiles(dir: string): string[] {
 
 export function resetCliSdkDist(root: string, staging: string): void {
 	if (
-		realpathSync(join(root, "packages/core/commands")) === realpathSync(staging)
+		realpathSync(join(root, "packages/surfaces/commands")) ===
+		realpathSync(staging)
 	)
 		throw new Error("CLI SDK staging must not be the source package");
 	rmSync(join(staging, "dist"), { recursive: true, force: true });
@@ -91,7 +92,7 @@ export async function runCliSdkBundle(
 	root = resolve(root);
 	staging = resolve(staging);
 	const sourceManifest = JSON.parse(
-		readFileSync(join(root, "packages/core/commands/package.json"), "utf8"),
+		readFileSync(join(root, "packages/surfaces/commands/package.json"), "utf8"),
 	);
 	const prepared = prepareCliSdkManifest(sourceManifest, root);
 	const dependencies = Object.keys(prepared.dependencies ?? {}).sort();
@@ -135,7 +136,7 @@ export async function runCliSdkBundle(
 	resetCliSdkDist(root, staging);
 	await bundleCliSdk(staging, root);
 	bundleCliDeclarations({
-		cliDist: join(root, "packages/core/commands/dist"),
+		cliDist: join(root, "packages/surfaces/commands/dist"),
 		packages,
 		publicImports: dependencies
 			.filter((name) => name !== "@types/node")

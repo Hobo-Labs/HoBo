@@ -2,7 +2,7 @@
 
 HOBO-118 proof for `hobo new <name> [-t todo|api|agent|fullstack]`.
 
-> **Promotion (S1-20 / HOBO-610):** scaffold behavior is implemented in production package [`packages/core/commands`](../../../../packages/core/commands/) (`src/commands/new.ts`, `src/templates/`). This proof remains the contract reference for offline template constraints.
+> **Promotion (S1-20 / HOBO-610):** scaffold behavior is implemented in production package [`packages/surfaces/commands`](../../../../packages/surfaces/commands/) (`src/commands/new.ts`, `src/templates/`). This proof remains the contract reference for offline template constraints.
 
 ## What This Proves
 

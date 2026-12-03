@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
 const checks = [
   [process.env.BUILD_EPOCH_COMPONENT_ROOT ?? path.resolve('packages/runtime/componentize'), 'test/source-date-epoch.test.ts', '../models/component-vitest.config.mts'],
-  [process.env.BUILD_EPOCH_CLI_ROOT ?? path.resolve('packages/core/commands'), 'test/container-build.test.ts', '../models/cli-vitest.config.mts'],
+  [process.env.BUILD_EPOCH_CLI_ROOT ?? path.resolve('packages/surfaces/commands'), 'test/container-build.test.ts', '../models/cli-vitest.config.mts'],
 ];
 for (const [root, test, config] of checks) {
   const result = spawnSync(process.execPath, [vitest, 'run', test, '--root', root, '--config', fileURLToPath(new URL(config, import.meta.url)), '--maxWorkers=1', '--no-file-parallelism'], { stdio: 'inherit' });

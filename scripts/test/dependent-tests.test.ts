@@ -1521,7 +1521,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
-		"packages/core/commands",
+		"packages/surfaces/commands",
 		"apps/cli",
 		"packages/providers/iac/alchemy",
 		"packages/providers/runners/agent37",
@@ -1545,14 +1545,14 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	it("runs a test that imports another package's source by relative path", () => {
 		assert.ok(
 			plan("packages/economics/broker/src/budget-signals.ts").subsets[
-				"packages/core/stations"
+				"packages/primitives/stations"
 			]?.includes("test/ci-routing.test.ts"),
 		);
 	});
 
 	for (const dir of [
 		"packages/core/kernel",
-		"packages/core/commands",
+		"packages/surfaces/commands",
 		"packages/core/policy",
 	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
@@ -1579,8 +1579,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		const leaf =
-			"packages/core/kernel/src/_generated/actor_host_port_pb.ts";
+		const leaf = "packages/core/kernel/src/_generated/actor_host_port_pb.ts";
 		const repo = (tree ??= readRepo());
 		assert.ok(
 			repo.files.has(leaf),

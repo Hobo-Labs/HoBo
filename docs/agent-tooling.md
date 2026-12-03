@@ -237,7 +237,7 @@ visual review and implementation across Claude Code, Codex, Cursor, and Copilot.
 without being asked. `design:lint` invokes `scripts/check-visual-tokens.mts`;
 the root `test/visual-tokens.test.ts` suite pins that wiring. Rendered-surface
 design lint lives beside each owning package:
-`packages/core/mcp/test/secret-capture-design-lint.test.ts`,
+`packages/surfaces/mcp/test/secret-capture-design-lint.test.ts`,
 `packages/ui/connect/test/connect-ui-design-lint.test.ts`,
 `packages/observability/status-page/test/status-page-design-lint.test.ts`, and
 `apps/ci-dashboard/test/design-lint.test.ts`. See `AGENTS.md`

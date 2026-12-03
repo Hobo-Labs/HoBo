@@ -56,3 +56,7 @@ existing Pact fixture and executable feature.
 ## Cascade reconciliation (package family layout)
 
 The README path updates in `multi-region-dr-replay-contract`, `s1-19-ctx-config-local-resolution`, `s6-09-operator-crew-yard-services-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.
+
+## Cascade reconciliation (primitives and surfaces)
+
+The README path updates in `multi-region-dr-replay-contract` and `s6-09-operator-crew-yard-services-contract` follow the move of the control plane to `packages/primitives/control-plane` and of the SDK to `packages/surfaces/sdk`. This rollup's evidence is unchanged.

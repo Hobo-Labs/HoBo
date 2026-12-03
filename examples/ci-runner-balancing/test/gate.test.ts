@@ -6,7 +6,7 @@ describe("gateSuite", () => {
 	it("mirrors the pr-gate lanes: agent:check, turbo affected, build:packages", () => {
 		const suite = gateSuite({
 			base: "origin/main",
-			changedPackageDirs: ["surfaces/cli"],
+			changedPackageDirs: ["surfaces/commands"],
 			changedExampleDirs: ["ci-runner-balancing"],
 		});
 		expect(suite.map((gate) => gate.id)).toStrictEqual([
@@ -15,7 +15,7 @@ describe("gateSuite", () => {
 			"build-packages",
 		]);
 		const turbo = suite[1];
-		expect(turbo?.args).toContain("--filter=./packages/core/commands");
+		expect(turbo?.args).toContain("--filter=./packages/surfaces/commands");
 		expect(turbo?.args).toContain("--filter=./examples/ci-runner-balancing");
 	});
 
@@ -47,17 +47,17 @@ describe("changedDirs", () => {
 		).toStrictEqual(["ci-runner-balancing", "hello-bindle"]);
 	});
 
-	it("derives family/member dirs under packages", () => {
+	it("derives family/member and providers/kind/name dirs under packages", () => {
 		expect(
 			changedDirs(
 				[
-					"packages/core/commands/src/index.ts",
+					"packages/surfaces/commands/src/index.ts",
 					"packages/providers/ci/vercel/README.md",
-					"packages/core/commands/test/a.test.ts",
+					"packages/surfaces/commands/test/a.test.ts",
 				],
 				"packages",
 			),
-		).toStrictEqual(["ci/vercel", "surfaces/cli"]);
+		).toStrictEqual(["providers/ci/vercel", "surfaces/commands"]);
 	});
 });
 

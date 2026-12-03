@@ -4,6 +4,8 @@ packages:
   - "packages/cd/*"
   - "packages/ci/*"
   - "packages/core/*"
+  - "packages/primitives/*"
+  - "packages/surfaces/*"
   - "packages/data/*"
   - "packages/economics/*"
   - "packages/fleet/*"

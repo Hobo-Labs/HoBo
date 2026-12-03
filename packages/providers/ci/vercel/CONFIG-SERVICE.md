@@ -195,7 +195,7 @@ owner handles no secret value on the default path:
   (`VALKEY_URL`, a `TURSO_AUTH_TOKEN` the Marketplace does not manage) is
   ever typed by a person, into the HoBo MCP App (`capture_secret` on
   `hobo-mcp`), never into the chat; it goes sealed from the form to the MCP
-  server to the store. See [`@hobo/mcp`](../../../core/mcp/README.md#secret-capture-mcp-app).
+  server to the store. See [`@hobo/mcp`](../../../surfaces/mcp/README.md#secret-capture-mcp-app).
 - **Verifying**, by identity name: `hobo ci secret-store verify --identity
   reader` checks that `hobo-ci-deploy-reader` reads `VERCEL_TOKEN` without
   logging it, has exactly Viewer, and receives HTTP **403** for relay-folder

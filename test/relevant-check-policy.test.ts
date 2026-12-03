@@ -270,7 +270,7 @@ test("staged relevant checks pass staged mode to standards", () => {
 
 test("all changed scopes select the shared source policy with the correct snapshot", () => {
 	for (const files of [
-		["packages/core/commands/src/index.ts"],
+		["packages/surfaces/commands/src/index.ts"],
 		["docs/usage.md"],
 	]) {
 		const committed = plan(files).checks.find(
@@ -627,12 +627,9 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 });
 
 test("production package source changes select architecture guard and workspace tests", () => {
-	const { checks, workspaces } = plan(
-		["packages/core/kernel/src/index.ts"],
-		{
-			workspacePackageExists: () => true,
-		},
-	);
+	const { checks, workspaces } = plan(["packages/core/kernel/src/index.ts"], {
+		workspacePackageExists: () => true,
+	});
 
 	assert.deepEqual(workspaces, ["packages/core/kernel"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
@@ -667,7 +664,7 @@ test("narrow staged workspace tests build their package and dependencies first",
 
 test("staged tests preserve package-specific test and pretest commands", () => {
 	for (const workspace of [
-		"packages/core/commands",
+		"packages/surfaces/commands",
 		"packages/economics/broker",
 	]) {
 		const { checks } = plan([`${workspace}/test/example.test.ts`], {
@@ -807,14 +804,14 @@ test("the behavior lane also builds what the root step definitions import", () =
 
 test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
 	const { checks } = plan([
-		"packages/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
+		"packages/primitives/patterns/patterns/starter/cli/todo/project/features/visual.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 });
 
 test("OptimizeXP evidence features use their own gate, not the root behavior lane", () => {
 	const { checks } = plan([
-		"packages/core/commands/.optimizexp/features/new-project/new-project.feature",
+		"packages/surfaces/commands/.optimizexp/features/new-project/new-project.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 	assert.ok(
@@ -898,7 +895,7 @@ test("global .optimizexp changes select the optimizexp drift lane", () => {
 
 test("project-local persona/feature changes select the optimizexp drift lane", () => {
 	const { checks } = plan([
-		"packages/core/commands/.optimizexp/features/new-project/README.md",
+		"packages/surfaces/commands/.optimizexp/features/new-project/README.md",
 	]);
 	assert.ok(checks.some(isOptimizexpLane));
 });
@@ -1179,9 +1176,7 @@ test("a state-machine relevance input selects the scope tests", () => {
 
 test("unrelated changes do not select the stdin reader tests", () => {
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(
-			isReadStdinTest,
-		),
+		!plan(["packages/core/kernel/src/index.ts"]).checks.some(isReadStdinTest),
 	);
 });
 
@@ -1232,7 +1227,7 @@ test("unrelated changes do not select the ts-autocode consumer-surface test", ()
 
 test("a package source or test file that imports ts-autocode selects the consumer-surface test", () => {
 	const importing = new Set([
-		"packages/core/commands/src/codegen/text.ts",
+		"packages/surfaces/commands/src/codegen/text.ts",
 		"packages/runtime/core/test/define-grounding.test.ts",
 	]);
 	const importsTsAutocode = (file: string) => importing.has(file);
@@ -1243,12 +1238,15 @@ test("a package source or test file that imports ts-autocode selects the consume
 		);
 	}
 	assert.ok(
-		!plan(["packages/core/commands/src/codegen/tree.ts"], {
+		!plan(["packages/surfaces/commands/src/codegen/tree.ts"], {
 			importsTsAutocode,
 		}).checks.some(isTsAutocodeSurfaceTest),
 	);
 	// Only TypeScript under packages/ is read: the surface test scans nothing else.
-	for (const file of ["site/src/lib/x.ts", "packages/core/commands/README.md"]) {
+	for (const file of [
+		"site/src/lib/x.ts",
+		"packages/surfaces/commands/README.md",
+	]) {
 		assert.ok(
 			!plan([file], { importsTsAutocode: () => true }).checks.some(
 				isTsAutocodeSurfaceTest,
@@ -1278,13 +1276,13 @@ test("a ts-autocode specifier in any quote, a template literal's included, names
 
 test("by default the policy reads a changed package file for a ts-autocode import", () => {
 	assert.ok(
-		plan(["packages/core/commands/src/codegen/trainables.ts"]).checks.some(
+		plan(["packages/surfaces/commands/src/codegen/trainables.ts"]).checks.some(
 			isTsAutocodeSurfaceTest,
 		),
 	);
 	for (const file of [
 		"packages/core/kernel/src/index.ts",
-		"packages/core/commands/src/codegen/no-such-file.ts",
+		"packages/surfaces/commands/src/codegen/no-such-file.ts",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
 	}
@@ -1412,7 +1410,7 @@ test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () =
 test("UI discovery manifest changes select the visual-token gate", () => {
 	for (const file of [
 		"packages/ui/connect/package.json",
-		"packages/core/mcp/package.json",
+		"packages/surfaces/mcp/package.json",
 		"packages/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",

@@ -42,7 +42,10 @@ function check(name: string, directory: string, stateDirectory: string) {
 }
 
 try {
-	const transitionDirectory = join(root, "packages/core/control-plane/model");
+	const transitionDirectory = join(
+		root,
+		"packages/primitives/control-plane/model",
+	);
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
 		"utf8",

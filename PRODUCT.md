@@ -50,7 +50,7 @@ lowest-common-denominator abstraction that hides the provider.
 ## Operating Context
 
 - One CLI: `hobo` (control plane, canonical verb set in
-  `packages/core/commands/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
+  `packages/surfaces/commands/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
   as MCP tools.
 - The website is landing page + developer docs + agent docs, built from `site/`
   and published to the `gh-pages` branch — deliberately **no GitHub Actions

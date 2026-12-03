@@ -28,7 +28,7 @@ backend selection.
 
 Contract POC only. No real Firecracker microVMs, container runtimes, Pulumi
 Automation API calls, componentize builds, brokered SVID tokens, or production
-`packages/core/control-plane/src/executors/` code. Those belong to S2-05, S2-06, and later
+`packages/primitives/control-plane/src/executors/` code. Those belong to S2-05, S2-06, and later
 identity slices.
 
 ## Check

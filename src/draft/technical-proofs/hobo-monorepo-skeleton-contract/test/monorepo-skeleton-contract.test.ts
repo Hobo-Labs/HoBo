@@ -30,11 +30,11 @@ test("boundary lint fails a deliberate cross-adapter import fixture", () => {
 
 test("cycle check rejects circular workspace dependencies", () => {
   const result = detectWorkspaceCycles([
-    { from: "packages/core/commands", to: "packages/runtime/core" },
-    { from: "packages/runtime/core", to: "packages/core/commands" },
+    { from: "packages/surfaces/commands", to: "packages/runtime/core" },
+    { from: "packages/runtime/core", to: "packages/surfaces/commands" },
   ]);
 
   assert.deepEqual(result.errors, [
-    "workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/commands",
+    "workspace dependency cycle: packages/surfaces/commands -> packages/runtime/core -> packages/surfaces/commands",
   ]);
 });

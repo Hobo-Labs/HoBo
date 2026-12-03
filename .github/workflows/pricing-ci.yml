@@ -6,7 +6,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
-      - "packages/core/control-plane/**"
+      - "packages/primitives/control-plane/**"
       - "packages/core/kernel/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
@@ -34,7 +34,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
-      - "packages/core/control-plane/**"
+      - "packages/primitives/control-plane/**"
       - "packages/core/kernel/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"

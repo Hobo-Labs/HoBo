@@ -1,7 +1,7 @@
 # @hobo/junctions
 
 Production home of `junction()`, the federation primitive that connects
-[Yards](../yards) across clouds. A junction takes member Yards — just the
+[Yards](../../core/yards) across clouds. A junction takes member Yards — just the
 members — and derives the cross-cloud connectivity plane from what their
 manifests declare: a peering tier per member pair, a federated DNS plan, and
 the federation records (fleet trust records, signed policy packs, signed

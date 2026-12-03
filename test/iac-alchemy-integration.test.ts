@@ -761,14 +761,20 @@ describe("Alchemy IaC provider against the real library", () => {
 
 	it("uses the RivetKit major required by the external Rivet provider", () => {
 		const require = createRequire(
-			new URL("../packages/providers/iac/alchemy/package.json", import.meta.url),
+			new URL(
+				"../packages/providers/iac/alchemy/package.json",
+				import.meta.url,
+			),
 		);
 		const rivet = JSON.parse(
 			readFileSync(require.resolve("@alchemy.run/rivet/package.json"), "utf8"),
 		);
 		const runtime = JSON.parse(
 			readFileSync(
-				new URL("../packages/providers/runtime/rivet/package.json", import.meta.url),
+				new URL(
+					"../packages/providers/runtime/rivet/package.json",
+					import.meta.url,
+				),
 				"utf8",
 			),
 		);

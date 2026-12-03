@@ -324,7 +324,9 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(result.state, "breach");
 		assert.match(result.summary, /^the relay serves fb885802b700, behind main/);
 		assert.match(result.summary, /hobo ci deploy/);
-		assert.deepEqual(result.evidence, ["packages/providers/ci/vercel/src/entry.ts"]);
+		assert.deepEqual(result.evidence, [
+			"packages/providers/ci/vercel/src/entry.ts",
+		]);
 	});
 
 	it("the clear window breaches nothing; the breach window breaches every signal", () => {

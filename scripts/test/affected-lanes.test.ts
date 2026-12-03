@@ -220,8 +220,11 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["package.json", "packages/core/commands/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/core/commands"] },
+			lanesWithRoots(
+				["package.json", "packages/surfaces/commands/src/a.ts"],
+				files,
+			),
+			{ mode: "filtered", filters: ["--filter=./packages/surfaces/commands"] },
 		);
 	});
 
@@ -257,8 +260,11 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/core/commands/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/core/commands"] },
+			lanesWithRoots(
+				["turbo.json", "packages/surfaces/commands/src/a.ts"],
+				files,
+			),
+			{ mode: "filtered", filters: ["--filter=./packages/surfaces/commands"] },
 		);
 	});
 
@@ -340,10 +346,16 @@ describe("affected-lanes", () => {
 			filters: ["--filter=./apps/cli"],
 		});
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/core/commands/src/a.ts"], files),
+			lanesWithRoots(
+				["turbo.json", "packages/surfaces/commands/src/a.ts"],
+				files,
+			),
 			{
 				mode: "filtered",
-				filters: ["--filter=./apps/cli", "--filter=./packages/core/commands"],
+				filters: [
+					"--filter=./apps/cli",
+					"--filter=./packages/surfaces/commands",
+				],
 			},
 		);
 		assert.deepEqual(
@@ -401,7 +413,7 @@ describe("affected-lanes", () => {
 	const branchDiffPaths = [
 		"package.json",
 		"turbo.json",
-		"packages/core/commands/src/a.ts",
+		"packages/surfaces/commands/src/a.ts",
 		"packages/economics/pricing/test/a.test.ts",
 	];
 
@@ -450,8 +462,8 @@ describe("affected-lanes", () => {
 		assert.deepEqual(lanesWithRoots(branchDiffPaths, branchDiffFiles()), {
 			mode: "filtered",
 			filters: [
-				"--filter=./packages/core/commands",
 				"--filter=./packages/economics/pricing",
+				"--filter=./packages/surfaces/commands",
 			],
 		});
 	});
@@ -711,7 +723,12 @@ describe("main-gate scope", () => {
 	it("a scoped turbo run leaves an unrelated package out", () => {
 		const plan = execFileSync(
 			"node_modules/.bin/turbo",
-			["run", "test", "--filter=...{./packages/providers/ci/dagger}", "--dry=json"],
+			[
+				"run",
+				"test",
+				"--filter=...{./packages/providers/ci/dagger}",
+				"--dry=json",
+			],
 			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 		);
 		const tasks = [...plan.matchAll(/"taskId":\s*"([^"]+)"/g)].map(

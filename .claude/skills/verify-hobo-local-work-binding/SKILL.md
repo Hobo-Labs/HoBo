@@ -12,7 +12,7 @@ description: Verify that HoBo's local placement and worker execute the exact pro
 ## Covered code
 
 - `apps/cli/src/local-deployment-fingerprint.ts` selects project inputs, hashes their path, bytes and read/execute mode, creates the content-addressed execution copy, checks the copy's digest and removes write bits from copied files on filesystems that enforce them.
-- `packages/core/commands/src/cloud/loader.ts` accepts an explicit importer so a verified TypeScript copy created after process startup is loaded deliberately; `runtime-created-loader.test.ts` checks that path and fail-closed importer errors.
+- `packages/surfaces/commands/src/cloud/loader.ts` accepts an explicit importer so a verified TypeScript copy created after process startup is loaded deliberately; `runtime-created-loader.test.ts` checks that path and fail-closed importer errors.
 - `apps/cli/src/broker-up-command.ts` captures the initial digest before importing the Bindle, materializes and loads the execution copy, binds its digest into placement, and rechecks source and copied inputs around placement and startup.
 - `apps/cli/src/broker-runtime.ts` puts a supplied project digest in the Yard request and returns that binding with the resolved placement.
 - `apps/cli/src/local-deployment.ts` snapshots caller options, verifies the expected source digest, materializes the approved copy and starts the worker in that copy.

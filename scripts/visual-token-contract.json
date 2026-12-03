@@ -40,8 +40,8 @@
 		]
 	},
 	"mcp": {
-		"project": "packages/core/mcp",
-		"palette": "packages/core/mcp/src/secret-capture/html.ts",
+		"project": "packages/surfaces/mcp",
+		"palette": "packages/surfaces/mcp/src/secret-capture/html.ts",
 		"format": "style-template",
 		"tokens": {
 			"lightPaper": "#ffffff",

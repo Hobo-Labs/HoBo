@@ -85,7 +85,7 @@ describe("main train release scope uses its own conservative policy", () => {
 		"packages/core/kernel/src/index.ts",
 		"packages/runtime/core/src/index.ts",
 		"packages/providers/cloud/github/src/index.ts",
-		"packages/core/commands/README.md",
+		"packages/surfaces/commands/README.md",
 		"site/src/index.astro",
 		"external/ts-autocode",
 		"deploy/release-images/oci.json",

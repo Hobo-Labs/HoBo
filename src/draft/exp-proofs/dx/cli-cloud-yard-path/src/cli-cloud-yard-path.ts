@@ -538,9 +538,9 @@ export function createCliCloudYardPathRecord(): CliCloudYardPathRecord {
     ],
     gatewayRoutes: [...GATEWAY_ROUTES],
     scopeOut: [
-      "No production packages/core/commands binary.",
+      "No production packages/surfaces/commands binary.",
       "No live Yard process or real cloud provider.",
-      "No merged packages/core/control-plane Gateway implementation.",
+      "No merged packages/primitives/control-plane Gateway implementation.",
       "No real OIDC login or credential storage.",
     ],
   });

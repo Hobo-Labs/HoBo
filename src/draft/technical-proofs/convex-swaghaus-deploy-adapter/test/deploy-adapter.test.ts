@@ -202,7 +202,7 @@ describe("documented event architecture stays truthful", () => {
 			"utf8",
 		);
 		const catalog = readFileSync(
-			path.join(repoRoot, "packages/core/control-plane/src/events.ts"),
+			path.join(repoRoot, "packages/primitives/control-plane/src/events.ts"),
 			"utf8",
 		);
 		const named = [

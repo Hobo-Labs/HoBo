@@ -19,7 +19,7 @@ import {
 	ROUTING_LOOP_EVENTS,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../../../../../../packages/core/stations/src/index.js";
+} from "../../../../../../packages/primitives/stations/src/index.js";
 
 const tenantId = parseTenantId("tenant-a");
 

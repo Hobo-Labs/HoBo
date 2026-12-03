@@ -4,7 +4,7 @@ Independent POC for HOBO-635. Pins the M1 `CredentialAudit` projection from
 [Plan 05](../../../docs/design/reliability-observability-cost.md#plan-05) and
 the NFR-018 / TR-052 never-compacted audit retention floor from
 [ADR-0023](../../../docs/design/adr/02-identity-security.md#adr-0023) without
-implementing production `packages/core/control-plane/` wiring, SIEM export, or live Gateway/MCP
+implementing production `packages/primitives/control-plane/` wiring, SIEM export, or live Gateway/MCP
 servers.
 
 ## Contract Surface
@@ -41,7 +41,7 @@ Included:
 
 Excluded:
 
-- Production `packages/core/control-plane/` projector runtime.
+- Production `packages/primitives/control-plane/` projector runtime.
 - Live Gateway or MCP server wiring.
 - OCSF/SIEM export (see `identity-ocsf-export-contract`).
 - Token broker exchange (see S3-03 / HOBO-629).

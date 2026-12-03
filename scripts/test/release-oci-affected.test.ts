@@ -175,7 +175,8 @@ const BASE = {
 	"turbo.json": json(TURBO),
 	"release/oci-images.json": json(MANIFEST),
 	"mise.lock": "node 24\n",
-	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile": "FROM debian\n",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
+		"FROM debian\n",
 	"packages/core/kernel/package.json": pkg("@hobo/core"),
 	"packages/core/kernel/src/index.ts": "export {};\n",
 	"packages/core/kernel/test/index.test.ts": "it();\n",
@@ -262,7 +263,8 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			affected({
-				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md": "# docs\n",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md":
+					"# docs\n",
 			}),
 		).toEqual([]);
 		expect(

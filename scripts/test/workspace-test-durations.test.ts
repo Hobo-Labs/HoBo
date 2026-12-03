@@ -47,7 +47,9 @@ describe("workspace test duration balancing", () => {
 		const plan: TestPlan = {
 			mode: "scoped",
 			full: ["apps/cli", "packages/core/kernel", "packages/ci/core"],
-			subsets: new Map([["packages/providers/ci/gh-actions", ["test/x.test.ts"]]]),
+			subsets: new Map([
+				["packages/providers/ci/gh-actions", ["test/x.test.ts"]],
+			]),
 			skipped: [],
 		};
 		const durations = loadWorkspaceDurations();
@@ -99,7 +101,7 @@ describe("workspace test duration balancing", () => {
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		const parts = partitionUnitsByWeight(units, durations, 4);
 		const heavy = [
-			"packages/core/commands",
+			"packages/surfaces/commands",
 			"apps/cli",
 			"packages/providers/ci/gh-actions",
 		];

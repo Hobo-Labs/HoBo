@@ -67,9 +67,9 @@ function pinnedDigests(source: string): ReadonlyMap<string, string> {
 }
 
 const PINNING_FILES = [
-	"packages/core/control-plane/test/planner.test.ts",
-	"packages/core/control-plane/test/gateway.test.ts",
-	"packages/core/control-plane/test/placement.test.ts",
+	"packages/primitives/control-plane/test/planner.test.ts",
+	"packages/primitives/control-plane/test/gateway.test.ts",
+	"packages/primitives/control-plane/test/placement.test.ts",
 	"packages/manifest/plan/test/round-trip.test.ts",
 ] as const;
 
@@ -97,7 +97,9 @@ describe("the golden plan digest, against every file that pins it", () => {
 	});
 
 	it("and @hobo/manifest-plan reproduces it from @hobo/cloud's committed fixture", () => {
-		const raw = readJson("packages/core/control-plane/test/fixtures/golden-plan.json");
+		const raw = readJson(
+			"packages/primitives/control-plane/test/fixtures/golden-plan.json",
+		);
 		const parsed = parseDeploymentPlan(raw);
 		expect(hashDeploymentPlan(parsed)).toBe(pins[0]?.[1]);
 		// Byte-identical, not merely equal: a lost field, a materialised absent
@@ -148,7 +150,7 @@ type ManifestResource = {
  */
 function lowerToIntents(): readonly ReturnType<typeof parseResourceIntent>[] {
 	const manifest = readJson(
-		"packages/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+		"packages/primitives/control-plane/test/fixtures/hello-bindle.manifest.json",
 	) as { readonly resources: Readonly<Record<string, ManifestResource>> };
 	return Object.entries(manifest.resources).map(([name, resource]) =>
 		parseResourceIntent({
@@ -166,7 +168,9 @@ function lowerToIntents(): readonly ReturnType<typeof parseResourceIntent>[] {
 describe("the declaration and the plan describe the same graph", () => {
 	const intents = lowerToIntents();
 	const plan = parseDeploymentPlan(
-		readJson("packages/core/control-plane/test/fixtures/golden-plan.json"),
+		readJson(
+			"packages/primitives/control-plane/test/fixtures/golden-plan.json",
+		),
 	);
 
 	it("every resource in the manifest parses as a ResourceIntent", () => {

@@ -335,7 +335,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/bindles\/patterns\/patterns\//u.test(file) &&
+				!/(^|\/)packages\/primitives\/patterns\/patterns\//u.test(file) &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
@@ -976,8 +976,9 @@ export function selectRelevantChecks(
 		/^features\/hobo-ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
-		/^packages\/ci\/(core|gh-actions|dashboard)\/(src|test\/support)\//u,
-		/^apps\/hobo\/(src\/ci-|test\/support\/ci-)/u,
+		/^packages\/(ci\/core|providers\/ci\/gh-actions)\/(src|test\/support)\//u,
+		/^apps\/ci-dashboard\/(src|test\/support)\//u,
+		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || parityChanged) {
 		checks.push({
@@ -1025,7 +1026,7 @@ export function selectRelevantChecks(
 			reason: "visual/story state changed",
 		});
 	const propertyOracleChanged = touchedAny([
-		/^packages\/bindles\/core\/src\/manifest\//u,
+		/^packages\/core\/bindles\/src\/manifest\//u,
 		/^packages\/surfaces\/control-api\/src\//u,
 	]);
 	if (propertyOracleChanged && !workspaces.includes("tools/fuzz")) {

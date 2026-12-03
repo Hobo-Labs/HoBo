@@ -36,10 +36,21 @@ const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
 	["tools", 2],
 ]);
 
+const NESTED_PACKAGE_FAMILIES: ReadonlyMap<string, number> = new Map([
+	["packages/providers", 4],
+]);
+
+function catalogSourceDepth(segments: readonly string[]): number | undefined {
+	return (
+		NESTED_PACKAGE_FAMILIES.get(segments.slice(0, 2).join("/")) ??
+		CATALOG_SOURCE_DEPTH.get(segments[0] ?? "")
+	);
+}
+
 export function isCatalogSource(path: string): boolean {
 	const segments = path.split("/");
 	const name = segments.at(-1) ?? "";
-	const depth = CATALOG_SOURCE_DEPTH.get(segments[0] ?? "");
+	const depth = catalogSourceDepth(segments);
 	return (
 		depth !== undefined &&
 		segments.length > depth + 1 &&
@@ -61,14 +72,17 @@ function packageSourceRoots(root: string): string[] {
 					.map((entry) => join(directory, entry.name))
 					.sort()
 			: [];
-	return [...CATALOG_SOURCE_DEPTH].flatMap(([parent, depth]) => {
+	const sourceRoots = (parent: string, depth: number): string[] => {
 		let directories = [join(root, parent)];
-		for (let level = 1; level < depth; level++)
+		for (let level = parent.split("/").length; level < depth; level++)
 			directories = directories.flatMap(childDirectories);
 		return directories
 			.map((directory) => join(directory, "src"))
 			.filter((src) => existsSync(src));
-	});
+	};
+	return [...CATALOG_SOURCE_DEPTH, ...NESTED_PACKAGE_FAMILIES].flatMap(
+		([parent, depth]) => sourceRoots(parent, depth),
+	);
 }
 
 export function readSources(root: string): ReadonlyMap<string, string> {

@@ -897,7 +897,7 @@ form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`). `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
-[`@hobo/mcp`](../../packages/core/mcp/README.md#secret-capture-mcp-app).
+[`@hobo/mcp`](../../packages/surfaces/mcp/README.md#secret-capture-mcp-app).
 
 ## Create the hosted relay's GitHub App
 

@@ -50,7 +50,7 @@ pnpm --prefix src/draft/epic-proofs/stage-gate-s3-agent-mcp-brokered-deploy run 
 
 **In:** deterministic J2 drill, adversarial guards, architecture evidence (protobuf/CUE/Pact).
 
-**Out:** production `packages/core/mcp/`, live S2 cloud, credentialed CI lane wiring (S3-01 acceptance record attachment).
+**Out:** production `packages/surfaces/mcp/`, live S2 cloud, credentialed CI lane wiring (S3-01 acceptance record attachment).
 
 ## Architecture evidence
 

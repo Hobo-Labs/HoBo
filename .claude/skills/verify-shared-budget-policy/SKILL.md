@@ -17,7 +17,7 @@ description: Verify the shared policy feasibility boundary used by HoBo CI and h
 - `packages/core/kernel/src/ports/budget-policy.ts` (`parseBudgetPolicy`, `evaluateBudgetPolicy`)
 - `packages/core/kernel/test/budget-policy.property.test.ts` and `budget-policy-schema.test.ts`
 - `packages/core/kernel/data-models/budget_policy.proto` and related CUE contracts
-- Consumers include `packages/ci/core/src/routing.ts`, `packages/ci/core/src/shared-budget.ts`, and `packages/core/control-plane/src/planner/hosting-budget.ts`. The CI bridge window checks are covered separately by `verify-ci-budget-window`.
+- Consumers include `packages/ci/core/src/routing.ts`, `packages/ci/core/src/shared-budget.ts`, and `packages/primitives/control-plane/src/planner/hosting-budget.ts`. The CI bridge window checks are covered separately by `verify-ci-budget-window`.
 
 ## Run
 

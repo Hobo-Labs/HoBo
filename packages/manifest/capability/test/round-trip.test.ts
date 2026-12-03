@@ -112,16 +112,17 @@ const PACT_INVENTORY = JSON.parse(
 ) as { consumedBy: readonly { pact: string }[] };
 
 const FIXTURES: readonly Fixture[] = [
+	...fixturesFromJsonl("packages/manifest/profiles/test/selection.cases.jsonl"),
 	...fixturesFromJsonl(
-		"packages/manifest/profiles/test/selection.cases.jsonl",
+		"packages/primitives/control-plane/test/profile-matching.cases.jsonl",
 	),
-	...fixturesFromJsonl("packages/core/control-plane/test/profile-matching.cases.jsonl"),
 	...PACT_INVENTORY.consumedBy.flatMap((entry) => fixturesFromPact(entry.pact)),
 ];
 
 describe("capability requirement round trip over existing repo fixtures", () => {
 	it("harvests every requirement the four source files carry", () => {
 		expect(FIXTURES.map((fixture) => fixture.origin).sort()).toEqual([
+			"packages/data/postgres/contracts/pacts/postgres-conformance.pact.json (a relational-but-not-Postgres product is rejected rather than ranked lower)",
 			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a PostgreSQL requirement resolves to a conformant Postgres product)",
 			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a SQLite-class product never satisfies a PostgreSQL requirement)",
 			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (stale conformance evidence fails closed instead of ranking lower)",
@@ -152,8 +153,7 @@ describe("capability requirement round trip over existing repo fixtures", () => 
 			"packages/manifest/profiles/test/selection.cases.jsonl:61 (rejects an unsatisfied guarantee)",
 			"packages/manifest/profiles/test/selection.cases.jsonl:62 (admits a satisfied guarantee)",
 			"packages/manifest/profiles/test/selection.cases.jsonl:65 (rejects a candidate missing a required migration profile)",
-			"packages/core/control-plane/test/profile-matching.cases.jsonl:4 (satisfies a relational requirement through the refinement graph)",
-			"packages/data/postgres/contracts/pacts/postgres-conformance.pact.json (a relational-but-not-Postgres product is rejected rather than ranked lower)",
+			"packages/primitives/control-plane/test/profile-matching.cases.jsonl:4 (satisfies a relational requirement through the refinement graph)",
 		]);
 	});
 

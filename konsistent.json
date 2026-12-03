@@ -6,7 +6,26 @@
       "name": "production-package-scaffolding",
       "description": "Every production package lives at packages/<family>/<member> and follows the HoBo package layout: a package.json + tsconfig.json alongside src/ (implementation), test/ (tests), contracts/ (PACT boundary contracts), and data-models/ (protobuf + CUE constrained types). See AGENTS.md.",
       "paths": [
-        "packages/{family}/{name}"
+        "packages/{family}/{name}",
+        "!packages/providers/{kind}"
+      ],
+      "must": {
+        "haveType": "directory",
+        "haveFiles": [
+          "package.json",
+          "tsconfig.json",
+          "src",
+          "test",
+          "contracts",
+          "data-models"
+        ]
+      }
+    },
+    {
+      "name": "provider-package-scaffolding",
+      "description": "Provider adapter packages live at packages/providers/<kind>/<name> and follow the same HoBo package layout as packages/<family>/<member>.",
+      "paths": [
+        "packages/providers/{kind}/{name}"
       ],
       "must": {
         "haveType": "directory",

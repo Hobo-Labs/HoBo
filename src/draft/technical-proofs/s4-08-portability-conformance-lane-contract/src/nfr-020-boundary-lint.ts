@@ -42,7 +42,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
   "packages/runtime/core",
   "packages/runtime/componentize",
   "packages/testing/conformance",
-  "packages/core/commands",
+  "packages/surfaces/commands",
 ]);
 
 function isWorkspacePath(path: string): boolean {

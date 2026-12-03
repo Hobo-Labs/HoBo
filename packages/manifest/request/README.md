@@ -80,7 +80,7 @@ profile at all).
 ### What does not round-trip — in `@hobo/cloud`, not here
 
 Two selection-relevant facts survive this package's encoding but are **lost by
-`semanticsDigestInput`** (`packages/core/control-plane/src/registry/resource-definition-vnext.ts`),
+`semanticsDigestInput`** (`packages/primitives/control-plane/src/registry/resource-definition-vnext.ts`),
 the projection folded into `profileCatalogHash`. Its doc comment claims
 "Changing any of these changes the digest and therefore the signed resolution
 receipt, which is what makes a winner flip attributable to a catalog change."

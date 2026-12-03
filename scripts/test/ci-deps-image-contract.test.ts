@@ -38,7 +38,9 @@ const dockerfile = read(
 const build = read(
 	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 );
-const toolchainBuild = read("packages/providers/ci/gh-actions/deploy/ci-runner/build.sh");
+const toolchainBuild = read(
+	"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
+);
 
 function includes(text: string, expected: string): void {
 	assert.ok(text.includes(expected), `missing: ${expected}`);

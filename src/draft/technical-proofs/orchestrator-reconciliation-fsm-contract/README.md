@@ -17,7 +17,7 @@ without waiting for S2-04 Planner production code.
 
 ## Out of scope
 
-- Production `packages/core/control-plane/src/orchestrator/` (blocked on S2-04 merge)
+- Production `packages/primitives/control-plane/src/orchestrator/` (blocked on S2-04 merge)
 - Live EventStore, real Pulumi/Terraform executors, drift refresh loop
 - Planner IR ingestion (uses local fixture DeploymentPlan)
 
@@ -40,5 +40,5 @@ pnpm run test:file src/draft/technical-proofs/orchestrator-reconciliation-fsm-co
 
 ## Promotion path
 
-When S2-04 Planner merges, promote this POC into `packages/core/control-plane/src/orchestrator/` with
+When S2-04 Planner merges, promote this POC into `packages/primitives/control-plane/src/orchestrator/` with
 protobuf/CUE contracts lifted from the draft package.

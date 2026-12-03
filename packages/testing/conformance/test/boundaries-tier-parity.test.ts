@@ -21,8 +21,16 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/providers/secrets/bitwarden",
 		"adapter:2",
 	],
-	["packages/adapters/adapter-drizzle", "packages/providers/data/drizzle", "adapter:2"],
-	["packages/adapters/adapter-hono", "packages/providers/bindles/hono", "adapter:2"],
+	[
+		"packages/adapters/adapter-drizzle",
+		"packages/providers/data/drizzle",
+		"adapter:2",
+	],
+	[
+		"packages/adapters/adapter-hono",
+		"packages/providers/bindles/hono",
+		"adapter:2",
+	],
 	[
 		"packages/adapters/adapter-infisical",
 		"packages/providers/secrets/infisical",
@@ -55,11 +63,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/broker", "packages/economics/broker", "package:3"],
 	["packages/camps", "packages/core/camps", "package:3"],
 	["packages/capability-matrix", "packages/manifest/matrix", "package:3"],
-	[
-		"packages/capability-profiles",
-		"packages/manifest/profiles",
-		"contract:1",
-	],
+	["packages/capability-profiles", "packages/manifest/profiles", "contract:1"],
 	["packages/cd", "packages/cd/core", "package:3"],
 	["packages/cd-argocd", "packages/providers/cd/argocd", "package:3"],
 	["packages/cd-gitops", "packages/cd/gitops", "package:3"],
@@ -75,8 +79,8 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/ci-guard", "tools/ci-guard", "tooling:5"],
 	["packages/ci-vercel", "packages/providers/ci/vercel", "package:3"],
 	["packages/claims", "packages/core/claims", "contract:1"],
-	["packages/cli", "packages/core/commands", "package:3"],
-	["packages/cloud", "packages/core/control-plane", "package:3"],
+	["packages/cli", "packages/surfaces/commands", "package:3"],
+	["packages/cloud", "packages/primitives/control-plane", "package:3"],
 	[
 		"packages/cloud-providers",
 		"packages/providers/cloud/defaults",
@@ -86,19 +90,51 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/conformance", "packages/testing/conformance", "package:3"],
 	["packages/connect-ui", "packages/ui/connect", "package:3"],
 	["packages/connectivity", "packages/fleet/connectivity", "package:3"],
-	["packages/connectors/connector-acp", "packages/providers/agents/acp", "adapter:2"],
+	[
+		"packages/connectors/connector-acp",
+		"packages/providers/agents/acp",
+		"adapter:2",
+	],
 	[
 		"packages/connectors/connector-firecrawl",
 		"packages/providers/agents/firecrawl",
 		"adapter:2",
 	],
-	["packages/connectors/swe-claude", "packages/providers/agents/claude", "adapter:2"],
-	["packages/connectors/swe-codex", "packages/providers/agents/codex", "adapter:2"],
-	["packages/connectors/swe-copilot", "packages/providers/agents/copilot", "adapter:2"],
-	["packages/connectors/swe-cursor", "packages/providers/agents/cursor", "adapter:2"],
-	["packages/connectors/swe-gemini", "packages/providers/agents/gemini", "adapter:2"],
-	["packages/connectors/swe-grok", "packages/providers/agents/grok", "adapter:2"],
-	["packages/connectors/swe-shared", "packages/providers/agents/swe-shared", "adapter:2"],
+	[
+		"packages/connectors/swe-claude",
+		"packages/providers/agents/claude",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-codex",
+		"packages/providers/agents/codex",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-copilot",
+		"packages/providers/agents/copilot",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-cursor",
+		"packages/providers/agents/cursor",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-gemini",
+		"packages/providers/agents/gemini",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-grok",
+		"packages/providers/agents/grok",
+		"adapter:2",
+	],
+	[
+		"packages/connectors/swe-shared",
+		"packages/providers/agents/swe-shared",
+		"adapter:2",
+	],
 	[
 		"packages/contract-harness",
 		"packages/testing/contract-harness",
@@ -131,17 +167,21 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/hobo-cd", "apps/cd", "package:3"],
 	["packages/hobo-ci", "apps/ci", "package:3"],
 	["packages/iac/iac-alchemy", "packages/providers/iac/alchemy", "adapter:2"],
-	["packages/iac/iac-crossplane", "packages/providers/iac/crossplane", "adapter:2"],
-	["packages/iac/iac-pulumi", "packages/providers/iac/pulumi", "adapter:2"],
-	["packages/iac/iac-terraform", "packages/providers/iac/terraform", "adapter:2"],
-	["packages/identity", "packages/identity/core", "package:3"],
-	["packages/junctions", "packages/core/junctions", "package:3"],
 	[
-		"packages/kv-redis-compatible",
-		"packages/data/kv",
-		"contract:1",
+		"packages/iac/iac-crossplane",
+		"packages/providers/iac/crossplane",
+		"adapter:2",
 	],
-	["packages/management", "packages/core/management", "package:3"],
+	["packages/iac/iac-pulumi", "packages/providers/iac/pulumi", "adapter:2"],
+	[
+		"packages/iac/iac-terraform",
+		"packages/providers/iac/terraform",
+		"adapter:2",
+	],
+	["packages/identity", "packages/identity/core", "package:3"],
+	["packages/junctions", "packages/primitives/junctions", "package:3"],
+	["packages/kv-redis-compatible", "packages/data/kv", "contract:1"],
+	["packages/management", "packages/surfaces/management", "package:3"],
 	[
 		"packages/manifest-capability",
 		"packages/manifest/capability",
@@ -155,28 +195,32 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/manifest-plan", "packages/manifest/plan", "contract:1"],
 	["packages/manifest-request", "packages/manifest/request", "contract:1"],
 	["packages/manifest-round-trip", "tools/manifest-round-trip", "tooling:5"],
-	["packages/mcp", "packages/core/mcp", "package:3"],
+	["packages/mcp", "packages/surfaces/mcp", "package:3"],
 	[
 		"packages/packs/pack-better-auth",
 		"packages/providers/packs/better-auth",
 		"adapter:2",
 	],
-	["packages/packs/pack-framework", "packages/providers/packs/framework", "adapter:2"],
+	[
+		"packages/packs/pack-framework",
+		"packages/providers/packs/framework",
+		"adapter:2",
+	],
 	[
 		"packages/packs/pack-postgres-oci",
 		"packages/providers/packs/postgres-oci",
 		"adapter:2",
 	],
-	["packages/packs/pack-valkey-oci", "packages/providers/packs/valkey-oci", "adapter:2"],
-	["packages/patterns", "packages/core/patterns", "package:3"],
+	[
+		"packages/packs/pack-valkey-oci",
+		"packages/providers/packs/valkey-oci",
+		"adapter:2",
+	],
+	["packages/patterns", "packages/primitives/patterns", "package:3"],
 	["packages/policy", "packages/core/policy", "package:3"],
 	["packages/pricing", "packages/economics/pricing", "package:3"],
 	["packages/provider-manifest", "packages/manifest/provider", "package:3"],
-	[
-		"packages/provider-redaction",
-		"packages/core/redaction",
-		"contract:1",
-	],
+	["packages/provider-redaction", "packages/core/redaction", "contract:1"],
 	[
 		"packages/providers/provider-agent37",
 		"packages/providers/runners/agent37",
@@ -187,8 +231,16 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/providers/training/agentv",
 		"adapter:2",
 	],
-	["packages/providers/provider-aws", "packages/providers/cloud/aws", "adapter:2"],
-	["packages/providers/provider-ax", "packages/providers/training/ax", "adapter:2"],
+	[
+		"packages/providers/provider-aws",
+		"packages/providers/cloud/aws",
+		"adapter:2",
+	],
+	[
+		"packages/providers/provider-ax",
+		"packages/providers/training/ax",
+		"adapter:2",
+	],
 	[
 		"packages/providers/provider-azure",
 		"packages/providers/cloud/azure",
@@ -224,8 +276,16 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/providers/cloud/digitalocean",
 		"adapter:2",
 	],
-	["packages/providers/provider-flux", "packages/providers/cloud/flux", "adapter:2"],
-	["packages/providers/provider-gcp", "packages/providers/cloud/gcp", "adapter:2"],
+	[
+		"packages/providers/provider-flux",
+		"packages/providers/cloud/flux",
+		"adapter:2",
+	],
+	[
+		"packages/providers/provider-gcp",
+		"packages/providers/cloud/gcp",
+		"adapter:2",
+	],
 	[
 		"packages/providers/provider-github",
 		"packages/providers/cloud/github",
@@ -261,19 +321,31 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/providers/cloud/local",
 		"adapter:2",
 	],
-	["packages/providers/provider-neon", "packages/providers/data/neon", "adapter:2"],
+	[
+		"packages/providers/provider-neon",
+		"packages/providers/data/neon",
+		"adapter:2",
+	],
 	[
 		"packages/providers/provider-netlify",
 		"packages/providers/cloud/netlify",
 		"adapter:2",
 	],
-	["packages/providers/provider-npm", "packages/providers/cloud/npm", "adapter:2"],
+	[
+		"packages/providers/provider-npm",
+		"packages/providers/cloud/npm",
+		"adapter:2",
+	],
 	[
 		"packages/providers/provider-oci-registry",
 		"packages/providers/cloud/oci-registry",
 		"adapter:2",
 	],
-	["packages/providers/provider-opa", "packages/providers/policy/opa", "adapter:2"],
+	[
+		"packages/providers/provider-opa",
+		"packages/providers/policy/opa",
+		"adapter:2",
+	],
 	[
 		"packages/providers/provider-prisma-postgres",
 		"packages/providers/data/prisma-postgres",
@@ -319,8 +391,16 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/providers/runners/blacksmith",
 		"adapter:2",
 	],
-	["packages/providers/runner-depot", "packages/providers/runners/depot", "adapter:2"],
-	["packages/providers/runner-github", "packages/providers/runners/github", "adapter:2"],
+	[
+		"packages/providers/runner-depot",
+		"packages/providers/runners/depot",
+		"adapter:2",
+	],
+	[
+		"packages/providers/runner-github",
+		"packages/providers/runners/github",
+		"adapter:2",
+	],
 	["packages/r2-object", "packages/data/object-r2", "contract:1"],
 	["packages/recipes", "packages/manifest/recipes", "package:3"],
 	[
@@ -328,7 +408,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"tools/redaction-test-harness",
 		"tooling:5",
 	],
-	["packages/registry", "packages/core/registry", "package:3"],
+	["packages/registry", "packages/primitives/registry", "package:3"],
 	["packages/replay", "packages/observability/replay", "package:3"],
 	[
 		"packages/resolver-components",
@@ -342,27 +422,47 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/runtime/browser",
 		"adapter:2",
 	],
-	["packages/runtimes/runtime-celld", "packages/providers/runtime/celld", "adapter:2"],
+	[
+		"packages/runtimes/runtime-celld",
+		"packages/providers/runtime/celld",
+		"adapter:2",
+	],
 	[
 		"packages/runtimes/runtime-cloud-native",
 		"packages/runtime/cloud-native",
 		"adapter:2",
 	],
-	["packages/runtimes/runtime-dapr", "packages/providers/runtime/dapr", "adapter:2"],
+	[
+		"packages/runtimes/runtime-dapr",
+		"packages/providers/runtime/dapr",
+		"adapter:2",
+	],
 	["packages/runtimes/runtime-local", "packages/runtime/local", "adapter:2"],
 	["packages/runtimes/runtime-oci", "packages/runtime/oci", "adapter:2"],
-	["packages/runtimes/runtime-rivet", "packages/providers/runtime/rivet", "adapter:2"],
+	[
+		"packages/runtimes/runtime-rivet",
+		"packages/providers/runtime/rivet",
+		"adapter:2",
+	],
 	["packages/runtimes/runtime-wasm", "packages/runtime/wasm", "adapter:2"],
 	["packages/schema-tools", "tools/schema-tools", "tooling:5"],
-	["packages/sdk", "packages/core/sdk", "package:3"],
-	["packages/secret-store-claim", "packages/identity/secret-store-claim", "package:3"],
+	["packages/sdk", "packages/surfaces/sdk", "package:3"],
+	[
+		"packages/secret-store-claim",
+		"packages/identity/secret-store-claim",
+		"package:3",
+	],
 	["packages/stage-gate", "tools/stage-gate", "tooling:5"],
-	["packages/stations", "packages/core/stations", "package:3"],
+	["packages/stations", "packages/primitives/stations", "package:3"],
 	["packages/status-page", "packages/observability/status-page", "package:3"],
-	["packages/storage-postgres", "packages/data/eventstore-postgres", "package:3"],
+	[
+		"packages/storage-postgres",
+		"packages/data/eventstore-postgres",
+		"package:3",
+	],
 	["packages/storage-sqlite", "packages/data/eventstore-sqlite", "package:3"],
 	["packages/testing", "packages/testing/core", "package:3"],
-	["packages/trails", "packages/core/trails", "package:3"],
+	["packages/trails", "packages/primitives/trails", "package:3"],
 	["packages/training", "packages/training/core", "package:3"],
 	["packages/training-pipeline", "packages/training/pipeline", "package:3"],
 	["packages/trust", "packages/manifest/trust", "contract:1"],
@@ -400,17 +500,21 @@ describe("apps and tools", () => {
 		const dev = validateBoundaryImports([
 			{ from: "packages/core/kernel", to: "tools/fuzz", dev: true },
 			{ from: "packages/providers/cloud/aws", to: "tools/fuzz", dev: true },
-			{ from: "packages/core/commands", to: "tools/schema-tools", dev: true },
+			{
+				from: "packages/surfaces/commands",
+				to: "tools/schema-tools",
+				dev: true,
+			},
 			{ from: "apps/cli", to: "tools/stage-gate", dev: true },
 		]);
 		expect(dev.errors).toEqual([]);
 
 		const runtime = validateBoundaryImports([
-			{ from: "packages/core/commands", to: "tools/schema-tools" },
+			{ from: "packages/surfaces/commands", to: "tools/schema-tools" },
 			{ from: "tools/fuzz", to: "tools/schema-tools" },
 		]);
 		expect(runtime.errors).toEqual([
-			"tooling may be only a devDependency target: packages/core/commands -> tools/schema-tools",
+			"tooling may be only a devDependency target: packages/surfaces/commands -> tools/schema-tools",
 			"tooling may be only a devDependency target: tools/fuzz -> tools/schema-tools",
 		]);
 		expect(runtime.violations.map((violation) => violation.rule)).toEqual([
@@ -423,7 +527,7 @@ describe("apps and tools", () => {
 		const issues = validateBoundaryImports([
 			{ from: "tools/schema-tools", to: "packages/core/kernel" },
 			{ from: "tools/stage-gate", to: "packages/runtime/componentize" },
-			{ from: "apps/cli", to: "packages/core/commands" },
+			{ from: "apps/cli", to: "packages/surfaces/commands" },
 			{ from: "apps/cli", to: "packages/providers/cloud/cloudflare" },
 		]);
 		expect(issues.errors).toEqual([]);

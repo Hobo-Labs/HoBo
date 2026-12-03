@@ -39,7 +39,7 @@ function mergeInputWithoutConsensus() {
 test("visual surfaces require designer consensus", () => {
 	for (const changedPath of [
 		"apps/web/src/onboarding.tsx",
-		"packages/core/commands/src/tui/app.tsx",
+		"packages/surfaces/commands/src/tui/app.tsx",
 	]) {
 		const result = evaluateDesignRelevance({
 			changedPaths: [changedPath],
@@ -57,8 +57,8 @@ test("visual surfaces require designer consensus", () => {
 
 test("nonvisual public paths need a justified no-visual-design-change exemption", () => {
 	for (const changedPath of [
-		"packages/core/commands/src/commands/deploy.ts",
-		"packages/core/sdk/src/public-api.ts",
+		"packages/surfaces/commands/src/commands/deploy.ts",
+		"packages/surfaces/sdk/src/public-api.ts",
 		"docs/tutorials/first-deploy.md",
 		"examples/hello-hobo/README.md",
 		".optimizexp/features/deploy-journey/feature.json",
@@ -181,7 +181,7 @@ test("a lower-layer merge that changes an upper effective diff invalidates appro
 		subject: { kind: "pull-request" as const, number: 123 },
 		baseSha: digest("1"),
 		headSha: digest("2"),
-		changedPaths: ["packages/core/commands/src/help.ts"],
+		changedPaths: ["packages/surfaces/commands/src/help.ts"],
 		normalizedDiffHash: digest("3"),
 		acceptanceDigest: digest("4"),
 		evidenceDigest: digest("5"),

@@ -47,4 +47,4 @@ npm --prefix src/draft/technical-proofs/s2-03-cloud-yard-shell-hobo-618 test
 
 - Real `@hobo/runtime-postgres` durability (HOBO-617)
 - Stage-2 acceptance record merge (HOBO-616)
-- Production `packages/core/control-plane/` layout and `hobo yard up` CLI wiring
+- Production `packages/primitives/control-plane/` layout and `hobo yard up` CLI wiring
