@@ -158,7 +158,7 @@ export function createAwsDynamoDocumentExecutor(
 					},
 				],
 			}).pipe(
-				Effect.map(() => true),
+				Effect.as(true),
 				Effect.catchTag("TransactionCanceledException", (error) => {
 					const reasons: unknown = error.CancellationReasons;
 					if (
