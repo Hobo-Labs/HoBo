@@ -3845,7 +3845,7 @@ HoBo collapses a lot of “special testing tools” into one idea: **every bound
 4. **[Effect-aware isolation](/HoBo/testing/effects/)** — pure vs domain-effect harness modes.
 5. **[Dual fixtures](/HoBo/testing/dual-fixtures/)** — pure path vs effect path from the same metadata.
 6. **[Durable EventStore](/HoBo/testing/durability/)** — stream-head CAS, fencing, positions, restart.
-7. **[Migration fixtures](/HoBo/testing/migration/)** — legacy schema → current, fail-closed integrity.
+7. **[Migration fixtures](/HoBo/testing/migration/)** — journal schema creation, fail-closed integrity.
 8. **[Queue, timer, outbox](/HoBo/testing/queue-outbox/)** — lease fences, once-after-restart timers.
 9. **[Deployment rehearsal](/HoBo/testing/deployment/)** — `hobo plan`, local lane, Gatekeeper.
 10. **[Bridge modes](/HoBo/testing/bridge-modes/)** — live/mock/bridge/replay/shadow/fault.
@@ -4176,7 +4176,7 @@ Exercise durability through the Camp EventStore and your package tests — not a
 4. Fence: stale token / missing token on fenced stream.
 5. `readAll(after)` positioned catch-up; checkpoint monotonicity.
 6. Commit events + queue/timer/outbox; failure rolls all back.
-7. Migrate legacy schema fixtures; integrity_check; reopen is idempotent.
+7. Create the journal schema; integrity_check; reopen is idempotent.
 8. Close/reopen file (and Worker recreate when testing browser).
 
 ## In-memory QueueClockStore
@@ -4205,7 +4205,7 @@ Migrations are product features — test them as such.
 
 | Class | Prove |
 |---|---|
-| **Journal schema** | v1 → v2 user_version; integrity checks; fail closed |
+| **Journal schema** | user_version stamp; integrity checks; fail closed |
 | **Event upcast** | Old body bytes → current fold state |
 | **Identity continuous** | Dual principal fixtures offline |
 | **Trail recipes** | `can-trail`, plan evidence, golden oracles |
@@ -4215,7 +4215,6 @@ Migrations are product features — test them as such.
 
 | Failure | Expected |
 |---|---|
-| Noncontiguous seq after migrate | `STREAM_INTEGRITY` / migrate fail |
 | Opening newer DB with older code | `UNSUPPORTED_SCHEMA_VERSION` |
 | Snapshot ahead of head | `SNAPSHOT_AHEAD` |
 | Trail gate fail | No partial cutover mute |
@@ -4766,7 +4765,7 @@ Revision and `owner_epoch` live on a **streams** head row. Append algorithm:
 7. CAS-update head
 8. Commit → then live wake-ups
 
-Legacy streams migrate with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
+New streams start with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
 
 ## Transactional effects
 
@@ -4801,12 +4800,11 @@ Default durable journal schema lives in **SQLite storage engine**. Engines may d
 
 | Constant | Meaning |
 |---|---|
-| `SCHEMA_VERSION` | Current (v2) |
-| `LEGACY_SCHEMA_VERSION` | Prior on-disk (v1) |
+| `SCHEMA_VERSION` | Current schema revision (1) |
 
 `PRAGMA user_version` must match code. Opening a **newer** DB with older code → `UNSUPPORTED_SCHEMA_VERSION` (fail closed).
 
-## Core tables (v2 conceptual)
+## Core tables (conceptual)
 
 | Table | Role |
 |---|---|
@@ -4829,8 +4827,8 @@ Event payloads encode via versioned codecs. Unknown codec → `UNSUPPORTED_CODEC
 ## Migration rules
 
 1. Forward-only migrations; no destructive “fix by deleting the file” in production paths.
-2. Legacy streams get `owner_epoch = 0` until first fenced write.
-3. Integrity checks: contiguous seq, head matches last event, positions monotonic — failures → `STREAM_INTEGRITY` / `MIGRATION_FAILURE`.
+2. Streams start with `owner_epoch = 0` until their first fenced write.
+3. Integrity checks: `PRAGMA integrity_check` and `foreign_key_check` must pass; a schema that cannot be created → `MIGRATION_FAILURE`.
 4. Tests: [Migration fixtures](/HoBo/testing/migration/).
 
 ## What apps must not do
@@ -5060,7 +5058,7 @@ When an aggregate is fenced:
  - lower → `STALE_FENCE`
  - missing on fenced stream → `MISSING_FENCE`
 
-Legacy streams start with `owner_epoch = 0` (unfenced). First fenced append enters fenced mode permanently.
+New streams start with `owner_epoch = 0` (unfenced). First fenced append enters fenced mode permanently.
 
 ## Error policy
 
@@ -6436,10 +6434,12 @@ A production-shaped config:
 	"requiredConnectorKinds": ["github-app", "cloudflare"],
 	"policyEngine": { "kind": "opa", "endpoint": "http://opa.policy.svc:8181" },
 	"delivery": {
-		"engine": "argo",
-		"syncMode": "auto",
-		"gitopsRepo": "https://git.acme.dev/hobo-receipts",
-		"destinationNamespace": "hobo-prod"
+		"reconcilerMode": "publisher",
+		"publisher": {
+			"target": "argo-cd",
+			"repository": "https://git.acme.dev/hobo-receipts"
+		},
+		"syncMode": "auto"
 	}
 }
 ```
