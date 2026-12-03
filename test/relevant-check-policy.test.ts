@@ -115,7 +115,6 @@ test("the scripts lane is not selected for other paths, a staged commit, or CI",
 	for (const file of [
 		"packages/ci/core/src/index.ts",
 		"docs/ci/performance.md",
-		"src/draft/technical-proofs/hobo-auth-authoring-surface/src/index.ts",
 		"scriptsx/example.ts",
 		"testing/example.ts",
 	])
@@ -369,82 +368,12 @@ test("docs-only changes do not select the konsistent structural lane", () => {
 	assert.equal(checks.some(konsistentCheck), false);
 });
 
-test("draft aggregate folders without package metadata do not select workspace tests", () => {
-	const { checks, workspaces } = plan(["src/draft/epic-proofs/AGENTS.md"], {
-		workspacePackageExists: () => false,
-	});
-
-	assert.deepEqual(workspaces, []);
-	assert.equal(
-		checks.some((check) => check.args.includes("./src/draft/epic-proofs")),
-		false,
-	);
-});
-
-test("draft package files select workspace tests when package metadata exists", () => {
+test("move-only package files can be excluded from workspace tests", () => {
 	const { checks, workspaces } = plan(
-		["src/draft/technical-proofs/example-proof/src/index.ts"],
+		["packages/example/example-proof/src/index.ts"],
 		{
 			workspacePackageExists: (workspace: string) =>
-				workspace === "src/draft/technical-proofs/example-proof",
-		},
-	);
-
-	assert.deepEqual(workspaces, ["src/draft/technical-proofs/example-proof"]);
-	assert.equal(
-		turboTestSelects(checks, "src/draft/technical-proofs/example-proof"),
-		true,
-	);
-});
-
-test("draft package README-only changes do not select workspace tests", () => {
-	const { checks, workspaces } = plan(
-		["src/draft/technical-proofs/example-proof/README.md"],
-		{
-			workspacePackageExists: (workspace: string) =>
-				workspace === "src/draft/technical-proofs/example-proof",
-		},
-	);
-
-	assert.deepEqual(workspaces, []);
-	assert.equal(
-		checks.some((check) =>
-			check.args.includes("./src/draft/technical-proofs/example-proof"),
-		),
-		false,
-	);
-});
-
-test("proof.json-only changes select draft artifact and cascade gates without workspace tests", () => {
-	const workspace = "src/draft/technical-proofs/example-proof";
-	const { checks, workspaces } = plan([`${workspace}/proof.json`], {
-		workspacePackageExists: (candidate: string) => candidate === workspace,
-	});
-
-	assert.deepEqual(workspaces, []);
-	assert.equal(checks.some(isWorkspaceTurboTest), false);
-	assert.equal(
-		checks.some(
-			(check) =>
-				check.args.join(" ") === "run draft:artifacts -- --base=origin/main",
-		),
-		true,
-	);
-	assert.equal(
-		checks.some(
-			(check) =>
-				check.args.join(" ") === "run draft:cascade -- --base=origin/main",
-		),
-		true,
-	);
-});
-
-test("move-only draft package files can be excluded from workspace tests", () => {
-	const { checks, workspaces } = plan(
-		["src/draft/technical-proofs/example-proof/src/index.ts"],
-		{
-			workspacePackageExists: (workspace: string) =>
-				workspace === "src/draft/technical-proofs/example-proof",
+				workspace === "packages/example/example-proof",
 			workspaceTestFiles: [],
 		},
 	);
@@ -452,15 +381,15 @@ test("move-only draft package files can be excluded from workspace tests", () =>
 	assert.deepEqual(workspaces, []);
 	assert.equal(
 		checks.some((check) =>
-			check.args.includes("./src/draft/technical-proofs/example-proof"),
+			check.args.includes("./packages/example/example-proof"),
 		),
 		false,
 	);
 });
 
-test("draft Pact changes stay on workspace tests instead of selecting global contract sweep", () => {
+test("package Pact changes stay on workspace tests instead of selecting global contract sweep", () => {
 	const { checks } = plan([
-		"src/draft/technical-proofs/broker-receipt-integrity-contract/architecture/pacts/broker_receipt_integrity.pact.json",
+		"packages/economics/broker/contracts/pacts/broker_receipt_integrity.pact.json",
 	]);
 
 	assert.equal(checks.some(isGlobalContract), false);
@@ -509,10 +438,10 @@ test("root schema final validation can opt into broad contract sweeps", () => {
 	assert.equal(checks.some(isGlobalContractProvider), true);
 });
 
-test("oversized draft workspace selections batch into one Turbo run instead of a global unit sweep", () => {
+test("oversized workspace selections batch into one Turbo run instead of a global unit sweep", () => {
 	const files = Array.from({ length: 520 }, (_, index) => {
-		const slug = `very-long-draft-proof-package-name-${index.toString().padStart(4, "0")}-with-contract-fixtures-and-tests`;
-		return `src/draft/technical-proofs/${slug}/test/proof.test.ts`;
+		const slug = `very-long-package-name-${index.toString().padStart(4, "0")}-with-contract-fixtures-and-tests`;
+		return `packages/example/${slug}/test/package.test.ts`;
 	});
 	const { checks, workspaces } = plan(files, {
 		workspacePackageExists: () => true,
@@ -529,52 +458,10 @@ test("oversized draft workspace selections batch into one Turbo run instead of a
 	assert.equal(filters.length, 520);
 });
 
-test("draft package tests are delegated to Turbo with a path filter", () => {
-	const { checks } = plan([
-		"src/draft/technical-proofs/provider-authoring-contract/src/provider-authoring-contract.ts",
-	]);
+test("package tests are delegated to Turbo with a path filter", () => {
+	const { checks } = plan(["packages/economics/broker/src/index.ts"]);
 
-	assert.equal(
-		turboTestSelects(
-			checks,
-			"src/draft/technical-proofs/provider-authoring-contract",
-		),
-		true,
-	);
-});
-
-test("experience-proof packages resolve through their type subfolder", () => {
-	const workspace = "src/draft/exp-proofs/dx/app-dev-journey-contract";
-	const { checks, workspaces } = plan([`${workspace}/src/app-dev-journey.ts`], {
-		workspacePackageExists: (candidate: string) => candidate === workspace,
-	});
-
-	assert.deepEqual(workspaces, [workspace]);
-	assert.equal(turboTestSelects(checks, workspace), true);
-});
-
-test("legacy two-level exp-proof paths no longer resolve to a workspace", () => {
-	const { checks, workspaces } = plan(
-		["src/draft/exp-proofs/app-dev-journey-contract/src/app-dev-journey.ts"],
-		{ workspacePackageExists: () => true },
-	);
-
-	assert.deepEqual(workspaces, []);
-	assert.equal(checks.some(isWorkspaceTurboTest), false);
-});
-
-test("exp-proof schema changes under type subfolders stay on workspace tests", () => {
-	const workspace = "src/draft/exp-proofs/ux/vibe-workspace-project-states";
-	const { checks } = plan(
-		[`${workspace}/architecture/vibe_workspace_project_states.cue`],
-		{ workspacePackageExists: (candidate: string) => candidate === workspace },
-	);
-
-	assert.equal(
-		checks.some((check) => check.args.join(" ") === "run test:schema"),
-		false,
-	);
-	assert.equal(checks.some(isWorkspaceTurboTest), true);
+	assert.equal(turboTestSelects(checks, "packages/economics/broker"), true);
 });
 
 test("case-collision helper reports tracked paths that differ only by case", () => {
@@ -763,27 +650,23 @@ function isBehaviorLane(check: Check) {
 	);
 }
 
-test("editing an epic-proof feature file trips the behavior lane", () => {
-	const { checks } = plan([
-		"src/draft/epic-proofs/finops-budget-routing-control-plane/features/finops-budget-routing-control-plane.feature",
-	]);
+test("editing a feature file trips the behavior lane", () => {
+	const { checks } = plan(["features/hobo-cd-fleet.feature"]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("editing a step definition trips the behavior lane", () => {
-	const { checks } = plan([
-		"src/draft/epic-proofs/finops-budget-routing-control-plane/features/steps/steps.ts",
-	]);
+	const { checks } = plan(["features/steps/steps.ts"]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
-test("the behavior lane builds the proofs' dependencies first, serially", () => {
+test("the behavior lane builds its dependencies first, serially", () => {
 	const { checks } = plan(["cucumber.yaml"]);
 	assert.ok(checks.some(isBehaviorLane));
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
+			check.args.includes("--filter=@hobo/conformance^..."),
 	);
 	assert.equal(build?.serial, true);
 });
@@ -796,7 +679,7 @@ test("the behavior lane also builds what the root step definitions import", () =
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
+			check.args.includes("--filter=@hobo/conformance^..."),
 	);
 	assert.ok(build?.args.includes("--filter=@hobo/conformance^..."));
 	assert.ok(
@@ -843,7 +726,7 @@ function behaviorBuild(checks: readonly Check[]) {
 	return checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
+			check.args.includes("--filter=@hobo/conformance^..."),
 	);
 }
 

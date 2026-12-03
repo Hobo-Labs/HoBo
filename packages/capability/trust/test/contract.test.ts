@@ -25,6 +25,7 @@ import {
 	type TrustReasonCode,
 	type TrustRequirement,
 } from "../src/index.js";
+import { isTextValue } from "../src/json.js";
 
 type Json =
 	| string
@@ -161,8 +162,8 @@ function verifierFor(name: string | undefined): EvidenceVerifier | undefined {
 }
 
 /** `sha256:*` is a shape assertion; everything else is exact. */
-function matches(expected: Json, actual: unknown, path: string): void {
-	if (typeof expected === "string" && expected.endsWith("*")) {
+function matches(expected: Json, actual: Json | undefined, path: string): void {
+	if (isTextValue(expected) && expected.endsWith("*")) {
 		expect(String(actual), path).toMatch(
 			new RegExp(
 				`^${expected.slice(0, -1).replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&")}`,
@@ -173,19 +174,19 @@ function matches(expected: Json, actual: unknown, path: string): void {
 	}
 	if (Array.isArray(expected)) {
 		expect(Array.isArray(actual), path).toBe(true);
-		const rows = actual as readonly unknown[];
+		const rows = actual as readonly Json[];
 		expect(rows.length, path).toBe(expected.length);
 		expected.forEach((entry, index) => {
 			matches(entry, rows[index], `${path}[${index}]`);
 		});
 		return;
 	}
-	if (expected !== null && typeof expected === "object") {
+	if (expected !== null && Object(expected) === expected) {
 		const record = expected as { readonly [k: string]: Json };
 		for (const key of Object.keys(record)) {
 			matches(
 				record[key] as Json,
-				(actual as { readonly [k: string]: unknown })[key],
+				(actual as { readonly [k: string]: Json })[key],
 				`${path}.${key}`,
 			);
 		}
@@ -194,10 +195,12 @@ function matches(expected: Json, actual: unknown, path: string): void {
 	expect(actual, path).toEqual(expected);
 }
 
-function respond(interaction: Interaction): {
+interface Reply {
 	readonly status: number;
-	readonly body: unknown;
-} {
+	readonly body: Json;
+}
+
+function respond(interaction: Interaction): Reply {
 	const { path, body } = interaction.request;
 	const requirement = requirementFor(body.requirement);
 	const verifier = verifierFor(body.verifier);
@@ -210,7 +213,7 @@ function respond(interaction: Interaction): {
 			})),
 			requirement,
 			nowMs: NOW,
-			...(verifier !== undefined ? { verifier } : {}),
+			...(verifier !== undefined && { verifier }),
 		});
 		return {
 			status: bundle.selectable ? 200 : 409,

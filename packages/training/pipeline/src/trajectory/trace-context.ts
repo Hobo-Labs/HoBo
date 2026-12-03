@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { CoreParseError, diagnosticJson } from "@hobo/core";
+import { isJsonString } from "../json.js";
 
 // W3C trace-context (traceparent) parse/format for trajectory capture
 // (IMPL-003 trajectory-capture slice; trace-context-propagation-contract
@@ -39,7 +40,7 @@ export interface TraceContext {
 	readonly flags: string;
 }
 
-function fail(path: string, expected: string, received: unknown): never {
+function fail<T>(path: string, expected: string, received: T): never {
 	throw new TrajectoryCaptureParseError(
 		path,
 		expected,
@@ -48,8 +49,8 @@ function fail(path: string, expected: string, received: unknown): never {
 }
 
 /** Parses a W3C traceparent header value into its trace context parts. */
-export function parseTraceContext(value: unknown): TraceContext {
-	if (typeof value !== "string") {
+export function parseTraceContext(value: JsonValue | undefined): TraceContext {
+	if (!isJsonString(value)) {
 		fail("traceparent", "W3C traceparent string", value);
 	}
 	const match = TRACEPARENT_PATTERN.exec(value);
@@ -60,12 +61,7 @@ export function parseTraceContext(value: unknown): TraceContext {
 			value,
 		);
 	}
-	const [, traceId, spanId, flags] = match as unknown as [
-		string,
-		string,
-		string,
-		string,
-	];
+	const [, traceId = "", spanId = "", flags = ""] = match;
 	if (traceId === ZERO_TRACE_ID) {
 		fail("traceparent.traceId", "non-zero trace id", traceId);
 	}

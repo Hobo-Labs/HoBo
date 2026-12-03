@@ -99,9 +99,6 @@ export const COST_FACTS = {
 	{ sku: string; unit: string; marginalPrice: string; included: number }
 >;
 
-// The per-category execution-host manifest the Dispatcher validates and ranks
-// with (draft-proof schema promoted verbatim: exactly ONE execution-host port
-// per manifest, cost facts pinned to the category SKU).
 export function executionHostManifest(
 	category: ExecutionHostCategory,
 	options: { providerId?: string } = {},
