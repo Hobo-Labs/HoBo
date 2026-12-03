@@ -315,10 +315,11 @@ function releaseOciDiskWritePath(preferred: string | undefined): string {
 export function guardReleaseOciDisk(
 	writePath?: string,
 	requiredImageRefs: readonly string[] = [],
+	toolchainImageRefs: readonly string[] = [],
 ): void {
 	ensureReleaseOciDiskHeadroom(
 		process.env,
-		process.cwd(),
+		root,
 		{
 			sample: sampleAvailBytes,
 			docker: runDocker,
@@ -331,7 +332,7 @@ export function guardReleaseOciDisk(
 				process.stderr.write(`::warning::${message}\n`);
 			},
 		},
-		{ requiredImageRefs },
+		{ requiredImageRefs, toolchainImageRefs },
 	);
 }
 
@@ -397,7 +398,7 @@ export function buildReleaseImage(options: {
 		if (image.id === "hobo-mcp") {
 			requiredImageRefs.push(releaseImageCandidateRef("hobo-cli"));
 		}
-		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs);
+		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs, [toolchain]);
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		run(
