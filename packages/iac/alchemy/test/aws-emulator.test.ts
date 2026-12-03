@@ -32,7 +32,7 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
-import { createAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
+import { createAtomicTopicPort } from "@hobo/runtime/atomic-topic-port";
 import {
 	createBindleTopicWitHost,
 	createDurableMessagingLifecycle,
@@ -1588,8 +1588,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			await cleanup.delete("topic-state");
 			const topicName = `orders-${randomUUID()}`;
+			const deadName = `dead-${randomUUID()}`;
 			let loseReply = false;
-			const port = createAtomicTopicPublishPort({
+			const port = createAtomicTopicPort({
 				store: {
 					load: atomic.load,
 					async compareAndSwap(revision, bytes) {
@@ -1604,6 +1605,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				scope: { tenant: "tenant", instance: "app" },
 				semanticDigest: `sha256:${"c".repeat(64)}`,
 				topic: topicName,
+				additionalTopics: [deadName],
 				now: () => 1_000,
 				authorize: () => true,
 			});
@@ -1668,10 +1670,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					.topic("events")
 					.publish({ ...input, message: { ...message, subject: "changed" } }),
 			).toEqual({ tag: "rejected", val: "operation-conflict" });
-			const attestedPort = createAtomicTopicPublishPort({
+			const attestedPort = createAtomicTopicPort({
 				store: atomic,
 				scope: { tenant: "tenant", instance: "app" },
 				topic: topicName,
+				additionalTopics: [deadName],
 				semanticDigest: `sha256:${"c".repeat(64)}`,
 				now: () => 1_000,
 				authorize: () => true,
@@ -1731,6 +1734,91 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					message,
 				}),
 			).toMatchObject({ status: "unknown" });
+			const freshOp = () =>
+				durableMessagingOperation(10_000, randomUUID().replaceAll("-", ""));
+			expect(
+				await attestedPort.ensureSubscription({
+					operation: freshOp(),
+					subscription: {
+						topic: topicName,
+						consumerGroup: "worker",
+						deadLetterTopic: deadName,
+						maxDeliveryAttempts: 1,
+						startAt: "latest",
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			const busMessage = { ...message, id: `bus-${randomUUID()}` };
+			expect(
+				await attestedPort.publish({
+					operation: freshOp(),
+					topic: topicName,
+					message: busMessage,
+				}),
+			).toMatchObject({ status: "committed" });
+			const delivery = await attestedPort.consume({
+				operation: freshOp(),
+				topic: topicName,
+				consumerGroup: "worker",
+				maxMessages: 1,
+				visibilityTimeoutMs: 100,
+			});
+			if (delivery.status !== "committed" || !delivery.value[0])
+				throw new Error("delivery missing");
+			const item = delivery.value[0];
+			const settle = {
+				operation: freshOp(),
+				topic: topicName,
+				consumerGroup: "worker",
+				messageId: item.message.id,
+				sequence: item.sequence,
+				leaseId: item.leaseId,
+				reason: "failed",
+			};
+			expect(await attestedPort.nack(settle)).toMatchObject({
+				status: "committed",
+				value: { disposition: "dead-lettered" },
+			});
+			const dead = createAtomicTopicPort({
+				store: atomic,
+				scope: { tenant: "tenant", instance: "app" },
+				topic: deadName,
+				additionalTopics: [topicName],
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1_000,
+				authorize: () => true,
+			});
+			expect(
+				await dead.ensureSubscription({
+					operation: freshOp(),
+					subscription: {
+						topic: deadName,
+						consumerGroup: "review",
+						deadLetterTopic: topicName,
+						maxDeliveryAttempts: 1,
+						startAt: "earliest",
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			expect(
+				await dead.consume({
+					operation: freshOp(),
+					topic: deadName,
+					consumerGroup: "review",
+					maxMessages: 1,
+					visibilityTimeoutMs: 100,
+				}),
+			).toMatchObject({
+				status: "committed",
+				value: [
+					{
+						deadLetter: {
+							sourceTopic: topicName,
+							originalMessageId: busMessage.id,
+						},
+					},
+				],
+			});
 			authorized = false;
 			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
 				503,

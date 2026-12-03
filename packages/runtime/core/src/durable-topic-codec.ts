@@ -3,6 +3,7 @@ import { types } from "node:util";
 import {
 	type DurableMessagingLimits,
 	type DurableMessagingOperation,
+	type DurableMessagingSubscription,
 	parseDurableMessagingOperation,
 } from "@hobo/core";
 
@@ -205,4 +206,168 @@ export function permanentlyMalformedOperation(value: unknown): boolean {
 		return false;
 	}
 }
+export function subscription(
+	value: unknown,
+	cap: DurableMessagingLimits,
+): DurableMessagingSubscription {
+	const d = record(value, [
+		"topic",
+		"consumerGroup",
+		"deadLetterTopic",
+		"maxDeliveryAttempts",
+		"startAt",
+	]);
+	const topic = text(d.topic, cap.nameBytes);
+	const deadLetterTopic = text(d.deadLetterTopic, cap.nameBytes);
+	if (
+		topic === deadLetterTopic ||
+		(d.startAt !== "earliest" && d.startAt !== "latest")
+	)
+		return invalid();
+	return Object.freeze({
+		topic,
+		consumerGroup: text(d.consumerGroup, cap.nameBytes),
+		deadLetterTopic,
+		maxDeliveryAttempts: integer(
+			d.maxDeliveryAttempts,
+			cap.deliveryAttempts,
+			1,
+		),
+		startAt: d.startAt,
+	});
+}
+
+export function decodedMessage(value: unknown, cap: DurableMessagingLimits) {
+	const d = record(value, ["id", "subject", "payload", "attributes"]);
+	const payload = text(
+		d.payload,
+		Math.ceil(cap.payloadBytes / 3) * 4,
+		true,
+		true,
+	);
+	if (
+		!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(
+			payload,
+		)
+	)
+		return invalid();
+	const binary = Buffer.from(payload, "base64");
+	if (binary.length > cap.payloadBytes || binary.toString("base64") !== payload)
+		return invalid();
+	const captured = message(
+		{
+			id: d.id,
+			subject: d.subject,
+			payload: new Uint8Array(binary),
+			attributes: d.attributes,
+		},
+		cap,
+	);
+	return { ...captured, payload: new Uint8Array(binary) };
+}
+
+export function deliveries(
+	value: unknown,
+	topic: string,
+	group: string,
+	maximum: number,
+	cap: DurableMessagingLimits,
+) {
+	const ids = new Set<string>();
+	const sequences = new Set<number>();
+	const leases = new Set<string>();
+	return array(value, maximum).map((item) => {
+		const d = record(
+			item,
+			[
+				"message",
+				"sequence",
+				"topic",
+				"consumerGroup",
+				"leaseId",
+				"leaseExpiresAtMs",
+				"deliveryAttempt",
+			],
+			["deadLetter"],
+		);
+		const msg = decodedMessage(d.message, cap);
+		const sequence = integer(d.sequence, Number.MAX_SAFE_INTEGER, 1);
+		const leaseId = text(d.leaseId, cap.nameBytes);
+		if (
+			d.topic !== topic ||
+			d.consumerGroup !== group ||
+			ids.has(msg.id) ||
+			sequences.has(sequence) ||
+			leases.has(leaseId)
+		)
+			return invalid();
+		ids.add(msg.id);
+		sequences.add(sequence);
+		leases.add(leaseId);
+		let deadLetter:
+			| {
+					sourceTopic: string;
+					consumerGroup: string;
+					originalMessageId: string;
+					originalSequence: number;
+					deliveryAttempt: number;
+					cause: { kind: "lease-expired" } | { kind: "nack"; reason: string };
+			  }
+			| undefined;
+		if (d.deadLetter !== undefined) {
+			const origin = record(d.deadLetter, [
+				"sourceTopic",
+				"consumerGroup",
+				"originalMessageId",
+				"originalSequence",
+				"deliveryAttempt",
+				"cause",
+			]);
+			const sourceTopic = text(origin.sourceTopic, cap.nameBytes);
+			if (sourceTopic === topic) return invalid();
+			const cause = record(origin.cause, ["kind"], ["reason"]);
+			let parsedCause:
+				| { kind: "lease-expired" }
+				| { kind: "nack"; reason: string };
+			if (cause.kind === "lease-expired") {
+				record(origin.cause, ["kind"]);
+				parsedCause = { kind: "lease-expired" };
+			} else if (cause.kind === "nack") {
+				const raw = record(origin.cause, ["kind", "reason"]);
+				parsedCause = {
+					kind: "nack",
+					reason: text(raw.reason, cap.reasonBytes, true, true),
+				};
+			} else return invalid();
+			deadLetter = {
+				sourceTopic,
+				consumerGroup: text(origin.consumerGroup, cap.nameBytes),
+				originalMessageId: text(origin.originalMessageId, cap.nameBytes),
+				originalSequence: integer(
+					origin.originalSequence,
+					Number.MAX_SAFE_INTEGER,
+					1,
+				),
+				deliveryAttempt: integer(
+					origin.deliveryAttempt,
+					cap.deliveryAttempts,
+					1,
+				),
+				cause: parsedCause,
+			};
+		}
+		const delivery = {
+			message: msg,
+			sequence,
+			topic,
+			consumerGroup: group,
+			leaseId,
+			leaseExpiresAtMs: integer(d.leaseExpiresAtMs, Number.MAX_SAFE_INTEGER, 1),
+			deliveryAttempt: integer(d.deliveryAttempt, cap.deliveryAttempts, 1),
+		};
+		if (deadLetter === undefined) return delivery;
+		return { ...delivery, deadLetter };
+	});
+}
+
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */

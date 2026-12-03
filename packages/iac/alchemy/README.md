@@ -1226,7 +1226,7 @@ An AWS application can opt into bounded durable topic publishing with
 `@hobo/iac-alchemy/aws/topic-mapper`. This maps the selected topic to a dedicated
 Alchemy DynamoDB table. The host creates `createAwsTopicAtomicStore` from
 `@hobo/iac-alchemy/aws/topic-store` and a matching
-`createAtomicTopicPublishPort` from `@hobo/runtime/atomic-topic-publish-port`,
+`createAtomicTopicPort` from `@hobo/runtime/atomic-topic-port`,
 then supplies that port to the attested HTTP source resolver. The source checks
 the mapped table ARN, the topic and its semantic digest against the host's
 binding verifier. The publisher is valid only during its request.

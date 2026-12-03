@@ -15,7 +15,7 @@ import {
 	type DurableQueueLimits,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime/atomic-durable-queue";
-import { inspectAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
+import { inspectAtomicTopicPort } from "@hobo/runtime/atomic-topic-port";
 import {
 	type BoundaryPending,
 	createBoundaryDeferred,
@@ -527,7 +527,7 @@ export function createAwsBindleApplication<Requirements>(
 		const queue = inspectAtomicDurableQueue(field.value);
 		const queueGrant =
 			queue === undefined ? undefined : inspectAwsQueueAtomicStore(queue.store);
-		const topic = inspectAtomicTopicPublishPort(field.value);
+		const topic = inspectAtomicTopicPort(field.value);
 		const topicGrant =
 			topic === undefined ? undefined : inspectAwsTopicAtomicStore(topic.store);
 		const document = inspectAtomicDocumentEngine(field.value);

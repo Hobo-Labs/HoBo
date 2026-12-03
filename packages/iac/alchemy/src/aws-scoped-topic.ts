@@ -2,7 +2,7 @@ import type { DurableMessaging } from "@hobo/core";
 import {
 	type AtomicTopicPublishInput,
 	snapshotAtomicTopicPublish,
-} from "@hobo/runtime/atomic-topic-publish-port";
+} from "@hobo/runtime/atomic-topic-port";
 
 export interface AwsTopicPublisher {
 	publish(

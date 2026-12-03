@@ -12,7 +12,7 @@ import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime/atomic-durable-queue";
-import { inspectAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
+import { inspectAtomicTopicPort } from "@hobo/runtime/atomic-topic-port";
 import { inspectAwsBatchJobSubmitter } from "./aws-batch-job.js";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
 import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
@@ -254,7 +254,7 @@ function defineAwsApplicationSource<Requirements>(
 								: undefined;
 						const topic =
 							binding.kind === "topic"
-								? inspectAtomicTopicPublishPort(field.value)
+								? inspectAtomicTopicPort(field.value)
 								: undefined;
 						const document =
 							binding.kind === "data"

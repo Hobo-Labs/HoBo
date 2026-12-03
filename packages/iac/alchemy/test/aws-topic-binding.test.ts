@@ -1,6 +1,6 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import { createAtomicTopicPublishPort } from "@hobo/runtime/atomic-topic-publish-port";
+import { createAtomicTopicPort } from "@hobo/runtime/atomic-topic-port";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -52,7 +52,7 @@ it("accepts only the attested topic publisher for the exact mapped table", async
 		layer,
 	};
 	const makePort = (store = createAwsTopicAtomicStore(options)) =>
-		createAtomicTopicPublishPort({
+		createAtomicTopicPort({
 			store,
 			scope: { tenant: "tenant", instance: "app" },
 			topic: "orders",
