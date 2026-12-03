@@ -12,6 +12,9 @@ import {
 	snapshotAtomicTopicSubscription,
 } from "@hobo/runtime/atomic-topic-port";
 
+const apply = Reflect.apply;
+const includes = Array.prototype.includes;
+
 export type AwsTopicSubscriptionRequest = Readonly<
 	| {
 			kind: "ensure-subscription";
@@ -46,7 +49,7 @@ export function scopeAwsTopic(
 		request?: AwsTopicSubscriptionRequest,
 	) => {
 		try {
-			return allow.includes(operation) && live(request) === true;
+			return apply(includes, allow, [operation]) && live(request) === true;
 		} catch {
 			return false;
 		}

@@ -164,6 +164,31 @@ describe("AWS scoped topic subscriptions", () => {
 		expect(await pending).toEqual({ status: "unknown", operation });
 		expect(calls).toBe(1);
 	});
+	it("does not let an application replace the permission membership check", async () => {
+		let calls = 0;
+		const port: DurableMessaging = {
+			...fixture(async () => ({ status: "rejected", code: "unsupported" })),
+			async consume() {
+				calls++;
+				return { status: "committed", value: [] };
+			},
+		};
+		const scoped = scopeAwsTopic(port, "orders", ["publish"], () => true);
+		const original = Array.prototype.includes;
+		try {
+			Array.prototype.includes = () => true;
+			const result = await scoped.consume({
+				operation,
+				consumerGroup: "workers",
+				maxMessages: 1,
+				visibilityTimeoutMs: 100,
+			});
+			expect(result).toEqual({ status: "unknown", operation });
+			expect(calls).toBe(0);
+		} finally {
+			Array.prototype.includes = original;
+		}
+	});
 	it("checks the captured consumer group for acknowledgements and rejections", async () => {
 		const seen: string[] = [];
 		const port: DurableMessaging = {
