@@ -9,6 +9,7 @@ import {
 	describePoolHealth,
 	main,
 	poolHealth,
+	PROBE_WORKFLOW_PATH,
 	type RouteDecision,
 	type SeenJob,
 } from "../ci/route-runner.mts";
@@ -388,5 +389,50 @@ describe("a pinned Boat route reads pool health", () => {
 			[github.decision.tier, github.decision.runner],
 			["github", "ubuntu-24.04"],
 		);
+	});
+
+	it("keeps the first route on hobo-trunk when the Boat ask finds two jobs that failed within 60s", async () => {
+		const jobs = [timely("hobo-trunk"), ...boatDown];
+		const fetchImpl: typeof fetch = async (url) => {
+			const path = String(url);
+			if (path.includes("/jobs")) return Response.json({ jobs });
+			return Response.json({
+				workflow_runs: [
+					{
+						id: 40,
+						path: PROBE_WORKFLOW_PATH,
+						status: "completed",
+						conclusion: "success",
+						created_at: at(70),
+						updated_at: at(50),
+					},
+				],
+			});
+		};
+		const env: NodeJS.ProcessEnv = {
+			GITHUB_EVENT_NAME: "merge_group",
+			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+			GITHUB_RUN_ID: "7",
+			GITHUB_API_URL: "https://api.github.com",
+			GITHUB_TOKEN: "token",
+			GITHUB_WORKFLOW_REF:
+				"Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/gh-readonly-queue/main",
+		};
+		const io = {
+			routingConfig: COMMITTED,
+			now: () => NOW,
+			fetch: fetchImpl,
+		};
+		const first = await printedBy(() => main([], env, io));
+		assert.equal(first.tier, "fleet");
+		assert.equal(first.runner, "hobo-trunk");
+		assert.match(first.reason, /positive pickup evidence/u);
+		const second = await printedBy(() =>
+			main(["--route", "boat", "--include-own-run", "true"], env, io),
+		);
+		assert.equal(second.runner, "");
+		assert.equal(second.tier, "github");
+		assert.notEqual(second.runner, "boat");
+		assert.notEqual(second.tier, "boat");
 	});
 });

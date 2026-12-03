@@ -93,9 +93,10 @@ reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 A pinned Boat route (`--route boat`) reads that label's pool health before it
 pins. The pool is left unused, with an empty `runner` and tier `github`, when
 it is down, and on a merge group unless it is healthy. Merge-group jobs then
-fall back to `ubuntu-24.04` because `merge-group-aux-runner` is empty, and
-`HOBO_CI_BOAT_DISPATCH` stays false. A merge group whose queue cannot be read
-does the same. Any other event keeps the Boat pin when the pool is healthy,
+use the routed runner (`hobo-trunk` or another healthy pool) because
+`merge-group-aux-runner` is empty, and `ubuntu-24.04` only when the route
+gave none. `HOBO_CI_BOAT_DISPATCH` stays false. A merge group whose queue
+cannot be read does the same. Any other event keeps the Boat pin when the pool is healthy,
 unproven, or degraded, and when the health cannot be read. A Boat job that has
 already waited `maxWaitSeconds` without a pickup is `stuckWaiting`, which marks
 the pool down.

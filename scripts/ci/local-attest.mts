@@ -1029,6 +1029,7 @@ export function localContext(state: {
 			return (
 				state.jobOutputs.get(needOutput[1] ?? "")?.[needOutput[2] ?? ""] ?? ""
 			);
+		if (path === "needs.route.outputs.runner") return "";
 		throw new ExpressionError(`${path} has no value in a local run`);
 	};
 }
