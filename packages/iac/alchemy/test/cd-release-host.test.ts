@@ -4,7 +4,6 @@ import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import { NodeHttpServer } from "@effect/platform-node";
-import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpServer from "effect/http/HttpServer";
@@ -45,6 +44,7 @@ import {
 	createCdReleaseSqliteLayer,
 } from "../src/host/cd/index.js";
 import { startLocalRivetTestEngine } from "./support/cd-rivet-test-engine.js";
+import { createNodeSqliteDriver } from "./support/node-sqlite-driver.js";
 
 const tempDirs: string[] = [];
 

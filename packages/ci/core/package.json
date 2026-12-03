@@ -80,10 +80,6 @@
       "types": "./dist/workspace-backend.d.ts",
       "default": "./dist/workspace-backend.js"
     },
-    "./cluster/ids": {
-      "types": "./dist/cluster/ids.d.ts",
-      "default": "./dist/cluster/ids.js"
-    },
     "./cluster": {
       "types": "./dist/cluster/index.d.ts",
       "default": "./dist/cluster/index.js"

@@ -93,7 +93,9 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 		];
 		const files = [
 			...neutralCore,
-			...collectTypeScriptFiles(join(PACKAGES_DIR, "iac/alchemy/src/domain/ci")),
+			...collectTypeScriptFiles(
+				join(PACKAGES_DIR, "iac/alchemy/src/domain/ci"),
+			),
 			...collectTypeScriptFiles(join(PACKAGES_DIR, "iac/alchemy/src/host/ci")),
 		];
 		expect(files.length).toBeGreaterThan(0);

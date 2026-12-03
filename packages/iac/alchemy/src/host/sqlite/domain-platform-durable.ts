@@ -11,7 +11,7 @@ import {
 	asText,
 	type SqliteDriver,
 	type SqliteRunResult,
-} from "@hobo/storage-sqlite";
+} from "./driver.js";
 
 // public-contract: SQLite DDL for durable domain side tables (outbox, schedules, workflow timers).
 export const SQLITE_DOMAIN_DURABLE_SCHEMA_SQL = `

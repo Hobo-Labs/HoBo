@@ -2342,9 +2342,6 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/ci':
-        specifier: workspace:*
-        version: link:../../ci/core
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
@@ -2354,9 +2351,6 @@ importers:
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../runtime/core
-      '@hobo/storage-sqlite':
-        specifier: workspace:*
-        version: link:../../storage/sqlite
     devDependencies:
       '@alchemy.run/aws':
         specifier: 2.0.0-beta.87
