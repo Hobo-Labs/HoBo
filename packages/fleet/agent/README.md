@@ -5,7 +5,7 @@ drivers, the per-order egress proxy, host capacity and service installers. A
 library; it has no binary. `hobo fleet run` and the box worker compose it with
 `createFleetAgent` from `@hobo/fleet/agent`.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 

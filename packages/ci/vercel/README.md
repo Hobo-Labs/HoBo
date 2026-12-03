@@ -1331,7 +1331,7 @@ transport). Routing reads each runner's own `Observation` as a member of fleet `
 `@hobo/fleet/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
-[fleet runbooks](../../../docs/maintenance/fleet/index.md).
+[fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
 `HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` are retired keys: their `RelayRuntimeConfig` fields are

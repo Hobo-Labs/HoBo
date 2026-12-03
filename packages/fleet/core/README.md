@@ -17,7 +17,7 @@ a trust boundary, records are signed and credentials issued. In **local mode**
 with the same records and state machine and nothing signed; the hosted relay's
 cache fleet uses it.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 The package manifest lists `vitest`, `fast-check`, and `@types/node` under
 `devDependencies`; `pnpm install --frozen-lockfile` at the repo root must stay

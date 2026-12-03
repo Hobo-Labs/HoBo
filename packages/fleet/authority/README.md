@@ -5,7 +5,7 @@ the composition of the recorder and registry projection, operations (key
 ceremony, rotation, backup, restore), the status feed and the witness. Its
 composition roots are `hobo-fleet-authority` and `hobo-fleet-witness`.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 

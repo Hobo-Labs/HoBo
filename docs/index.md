@@ -24,8 +24,8 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 | Directory | Purpose |
 |---|---|
 | [`runbooks/cd/`](./runbooks/cd/index.md) | HoBo.CD operator runbooks, assembled from each `@hobo/cd` module's Runbook section. |
-| [`maintenance/fleet/`](./maintenance/fleet/index.md) | Fleet operator procedures and outage runbooks. |
-| [`maintenance/ci-performance.md`](./maintenance/ci-performance.md) | Operating the self-hosted CI box. |
+| [`runbooks/fleet/`](./runbooks/fleet/index.md) | Fleet operator procedures and outage runbooks. |
+| [`ci/performance.md`](./ci/performance.md) | Operating the self-hosted CI box. |
 
 ## Maintenance checklist
 
