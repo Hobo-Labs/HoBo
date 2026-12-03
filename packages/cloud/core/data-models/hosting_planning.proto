@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.cloud.hosting.v1;
+package hobo.cloud.hosting;
 import "google/protobuf/struct.proto";
 
 // Pinned planning evidence. Monetary quantities are integer micro-units of currency.

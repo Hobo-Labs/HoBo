@@ -54,7 +54,7 @@ Revision and `owner_epoch` live on a **streams** head row. Append algorithm:
 7. CAS-update head
 8. Commit → then live wake-ups
 
-Legacy streams migrate with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
+New streams start with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
 
 ## Transactional effects
 

@@ -270,7 +270,7 @@ function verifyFleetEnvelopeSignature(
 	if (parts.length !== 2) return false;
 	const [encodedPayload = "", encodedSignature = ""] = parts;
 	const envelope: SignedEnvelope = {
-		$typeName: "hobo.fleet.v1.SignedEnvelope",
+		$typeName: "hobo.fleet.SignedEnvelope",
 		context: HOST_ATTESTATION_CONTEXT,
 		keyId: signature.keyId,
 		algorithm,
@@ -278,7 +278,7 @@ function verifyFleetEnvelopeSignature(
 		signature: new Uint8Array(Buffer.from(encodedSignature, "base64url")),
 	};
 	const ref: PublicKeyRef = {
-		$typeName: "hobo.fleet.v1.PublicKeyRef",
+		$typeName: "hobo.fleet.PublicKeyRef",
 		purpose: KeyPurpose.SIGN,
 		keyId: key.keyId,
 		algorithm,

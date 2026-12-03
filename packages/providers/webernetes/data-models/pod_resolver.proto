@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.provider.webernetes.v1;
+package hobo.provider.webernetes;
 
 // What the webernetes.pod/v1 resolver reports from the local
 // station host and one HTTP probe. No claim URL (a capability), no credential.

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.conformance.v1;
+package hobo.conformance;
 
 message ConformanceCheckResult {
   string check_id = 1;

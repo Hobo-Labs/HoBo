@@ -1,4 +1,4 @@
-import type { ManifestV1 } from "@hobo/bindles";
+import type { HoboManifest } from "@hobo/bindles";
 import type {
 	HostingPlanCommitment,
 	HostingPlanningInput,
@@ -15,7 +15,7 @@ export interface SharedHostingBudgetAuthority {
 	readonly resolve?: (request: {
 		budgetId: string;
 		tenantId: string;
-		bindle: ManifestV1;
+		bindle: HoboManifest;
 		objective: string;
 		intent?: "deploy" | "decommission";
 		sourcePlanId?: string;

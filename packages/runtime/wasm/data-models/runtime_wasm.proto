@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_wasm.v1;
+package hobo.runtime_wasm;
 
 // Isolation boundary metadata for a wasm Camp host placement.
 message WasmIsolationInfo {

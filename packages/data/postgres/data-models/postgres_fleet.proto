@@ -6,7 +6,7 @@
 
 syntax = "proto3";
 
-package hobo.data.postgres.fleet.v1;
+package hobo.data.postgres.fleet;
 
 // One copied table of a standby: how many rows, and what they hash to.
 message PostgresFleetReplicatedTable {
