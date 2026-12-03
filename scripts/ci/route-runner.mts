@@ -1836,6 +1836,22 @@ export async function divertSaturatedPrBatch(input: {
 			return undefined;
 		}
 	};
+	const pickupEvidence = async (label: string) => {
+		const nowMs = input.now();
+		const view = await observeQueue({
+			read: input.read,
+			repository: input.repository,
+			ownRunId: input.ownRunId,
+			labels: [label],
+			limits: input.limits,
+			nowMs,
+			slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
+		});
+		const load = labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS);
+		return takingJobs(load, input.limits)
+			? describeLoad(label, load, RECENT_PICKUP_SECONDS)
+			: undefined;
+	};
 	const tryPrBatchFleetDivert = async (): Promise<
 		RouteDecision | undefined
 	> => {
@@ -1855,6 +1871,16 @@ export async function divertSaturatedPrBatch(input: {
 						reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet} (${observation.saturation.summary})`,
 						refusedBy: "none",
 					};
+				if (observation.poolRunners === undefined) {
+					const evidence = await pickupEvidence(fleet);
+					if (evidence !== undefined)
+						return {
+							tier: "fleet",
+							runner: fleet,
+							reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet}: the runner list is unreadable to the workflow token, and ${evidence}`,
+							refusedBy: "none",
+						};
+				}
 				return undefined;
 			}
 			if (
