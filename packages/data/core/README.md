@@ -677,3 +677,21 @@ unauthenticated PostgreSQL and MongoDB connections, and are for disposable
 test data. The suite creates and removes databases and tables. Existing
 `HOBO_TEST_POSTGRES_URL` and `HOBO_TEST_MONGODB_URL` values override the local
 defaults, so point them only at dedicated test servers.
+
+## Atomic document engine
+
+`createAtomicDocumentEngine` implements the canonical dataset and record SPI
+on an injected transactional document keyspace. A batch is validated and
+captured before any asynchronous lookup, and committed in one executor
+transaction. Keys include the dataset, tenant and canonical record key. Batches
+are limited to 100 mutations and 3 MiB of encoded values; individual records
+and schemas are limited to 256 KiB. The executor must supply linearizable reads,
+atomic insert-if-absent and atomic transactions, and must own the keyspace.
+It must also bound transport concurrency and deadlines and fence outside writers.
+
+A failed mutation reports `AtomicDocumentOutcomeUnknown`: it may have taken
+effect and requires reconciliation before retry. No snapshot, query, change
+capture, fence or migration port is claimed. The finite `AtomicDocumentEngine`
+model checks two-record atomicity, captured inputs and unknown outcomes before
+and after dispatch, assuming the executor meets its contract. The model does not
+prove this implementation or any concrete provider.

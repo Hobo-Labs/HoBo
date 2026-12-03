@@ -1,3 +1,4 @@
+export * from "./atomic-document-engine.js";
 export * from "./canonical.js";
 export * from "./conformance.js";
 export * from "./crash-injection.js";
