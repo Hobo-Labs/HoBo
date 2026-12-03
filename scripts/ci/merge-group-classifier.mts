@@ -201,6 +201,12 @@ export function classifyMergeGroup(facts: MergeGroupFacts): MergeGroupPath {
 			`the group's change is workspace-wide: ${groupLanes.reason}`,
 		);
 	const drift = normalised(facts.drift.paths);
+	const changedManifest = group.find((path) => path.endsWith("/package.json"));
+	if (changedManifest !== undefined && drift.length > 0)
+		return fullRun(
+			"dependency-overlap",
+			`the group changes ${changedManifest}, so its dependency edges may be new since the tested base`,
+		);
 	if (drift.length === 0)
 		return {
 			path: "fast",

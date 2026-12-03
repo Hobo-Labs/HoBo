@@ -269,6 +269,18 @@ describe("the merge-group classifier's full re-run", () => {
 		}
 	});
 
+	it("reruns when the group changes a package manifest and main has moved", () => {
+		const reason = assertFull(
+			classify([`${APP}/package.json`], [`${TOOL}/src/a.ts`]),
+			"dependency-overlap",
+		);
+		assert.match(reason, /package\.json/u);
+		assert.equal(
+			classify([`${APP}/package.json`], [], { driftCommits: 0 }).path,
+			"fast",
+		);
+	});
+
 	it("follows site and other workspace members outside the package lanes", () => {
 		assertFull(
 			classify(["site/src/page.astro"], [`${STORE}/src/a.ts`]),
