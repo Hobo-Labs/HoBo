@@ -124,6 +124,7 @@ describe("topic subscription request snapshots", () => {
 		const original = Object.freeze;
 		let captured: ReturnType<typeof snapshotAtomicTopicSubscription>;
 		try {
+			// oxlint-disable-next-line anti-slop/no-unknown-parameters -- This test replaces a generic JavaScript intrinsic.
 			Object.freeze = ((value: unknown) => value) as typeof Object.freeze;
 			captured = snapshotAtomicTopicSubscription(input, "orders");
 		} finally {
@@ -132,5 +133,28 @@ describe("topic subscription request snapshots", () => {
 		expect(Object.isFrozen(captured)).toBe(true);
 		expect(Object.isFrozen(captured.operation)).toBe(true);
 		expect(Object.isFrozen(captured.subscription)).toBe(true);
+	});
+
+	it("rejects unexpected request fields if the application replaces Array.includes", () => {
+		const original = Array.prototype.includes;
+		const input = {
+			operation: operation(),
+			consumerGroup: "workers",
+			maxMessages: 1,
+			visibilityTimeoutMs: 100,
+			topic: "forged",
+		};
+		let rejected = false;
+		try {
+			Array.prototype.includes = () => true;
+			try {
+				snapshotAtomicTopicConsume(input, "orders");
+			} catch {
+				rejected = true;
+			}
+		} finally {
+			Array.prototype.includes = original;
+		}
+		expect(rejected).toBe(true);
 	});
 });

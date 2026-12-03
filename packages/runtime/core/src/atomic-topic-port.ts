@@ -58,6 +58,8 @@ export interface AtomicTopicPortIdentity {
 	readonly topics: readonly string[];
 }
 const identities = new WeakMap<object, AtomicTopicPortIdentity>();
+const arrayIncludes = Array.prototype.includes;
+const apply = Reflect.apply;
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
 export function inspectAtomicTopicPort(
 	value: unknown,
@@ -225,7 +227,7 @@ export function createAtomicTopicPort(
 					const expected = subscription(fields.subscription, limits);
 					if (
 						expected.topic !== topic ||
-						!topics.includes(expected.deadLetterTopic)
+						!apply(arrayIncludes, topics, [expected.deadLetterTopic])
 					)
 						throw new TypeError("atomic_topic.topic_mismatch");
 					return { payload: { operation, subscription: expected }, expected };
