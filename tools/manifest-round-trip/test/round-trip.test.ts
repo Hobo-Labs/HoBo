@@ -97,7 +97,9 @@ describe("the golden plan digest, against every file that pins it", () => {
 	});
 
 	it("and @hobo/manifest-plan reproduces it from @hobo/cloud's committed fixture", () => {
-		const raw = readJson("packages/core/control-plane/test/fixtures/golden-plan.json");
+		const raw = readJson(
+			"packages/core/control-plane/test/fixtures/golden-plan.json",
+		);
 		const parsed = parseDeploymentPlan(raw);
 		expect(hashDeploymentPlan(parsed)).toBe(pins[0]?.[1]);
 		// Byte-identical, not merely equal: a lost field, a materialised absent

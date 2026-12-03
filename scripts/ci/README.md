@@ -21,7 +21,11 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
 names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
-`@hobo/camps` are registered there.
+`@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
+`packages/providers/ci/vercel` from the repository root, so it registers both.
+The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
+`scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
+and `packages/fleet*` directories.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the

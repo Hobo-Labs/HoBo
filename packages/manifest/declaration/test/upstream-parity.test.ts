@@ -131,7 +131,9 @@ describe("the wire schema covers the declared shape", () => {
 	});
 
 	it("records that cloud.proto still declares region without explicit presence", () => {
-		const cloudProto = read("packages/core/control-plane/data-models/cloud.proto");
+		const cloudProto = read(
+			"packages/core/control-plane/data-models/cloud.proto",
+		);
 		const regionLine = /^\s*(optional\s+)?string region = 7;/mu.exec(
 			cloudProto,
 		);
