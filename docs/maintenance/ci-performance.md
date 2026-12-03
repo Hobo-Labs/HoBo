@@ -985,6 +985,9 @@ checks failed on main before anyone saw them:
   An install flag is one of the things the rule names, so `DEPS_LAYOUT.version` is 2 and the digest
   is new: the deps key changes once and the image is rebuilt with the new recipe. The scripts lane
   only became a pull-request gate with #1962, which is how the stale digest was caught.
+  The scripts regroup moved the bucket script to `scripts/ci/deps-layer-buckets.mts` and changed
+  the script paths `build-deps.sh` stages. Those are payload paths, so `DEPS_LAYOUT.version` is 5
+  and the digest is new.
 - **Main shard planning vs Turbo affected.** The import-walk planner can list dependents Turbo
   would not schedule under `--affected`. `plan-main-workspace-shards.mts` and the shard CLI now
   intersect scoped plans with `turbo run test --affected --dry=json` at `TURBO_SCM_BASE` before

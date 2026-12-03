@@ -14,9 +14,9 @@ export const DEPS_LAYOUT_RECIPE_PATHS = [
 ] as const;
 /** Bump version when a recipe edit changes image contents or paths (payload paths, install flags, rebuilt packages, or bucket assignment); otherwise update only recipeSha256. */
 export const DEPS_LAYOUT = {
-	version: 4,
+	version: 5,
 	recipeSha256:
-		"29b29b8454f317faf7f7637bd1a3a93caa0691d76585f1507b6de0112e9a1fe1",
+		"6c489f717dede9b56b5e1eb0f041035d952504a2ec1d1c5fa3bb94c4c1320378",
 } as const;
 
 export type DepsKeyInputs = Readonly<{
