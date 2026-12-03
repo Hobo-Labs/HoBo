@@ -89,11 +89,20 @@ with idle capacity:
 A fork never receives a fleet or external label.
 
 In a merge group, the candidate's `boat-refusing.sh` runs before routing and
-reads the `boat` jobs of the last two hours of merge-group runs, newest first. When `FAILED_AT_START_LIMIT`
-(2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
-sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
-pinned to `github`, and the explicit `route: boat` step for the PR impact plan
-and Scripts tests is skipped, so the whole merge group runs on `ubuntu-24.04`.
+reads the `boat` jobs of the newest 40 `hobo-ci.yml` merge-group runs from the
+last day, newest first. Boat is treated as refusing when either holds with no
+job sustained since:
+
+- a job failed at its `Set up runner` step (Boat refused the start). When that
+  job's log names when new starts open again (`start again at HH:MM UTC`, as
+  Boat's daily sandbox-start quota says), Boat stays refused until then;
+  without a time, one such refusal in the last two hours is enough.
+- `FAILED_AT_START_LIMIT` (2) jobs in the last two hours failed within
+  `FAILED_AT_START_SECONDS` (60) of starting.
+
+It then prints a `hobo-ci-boat-refusing` notice, the route step is pinned to
+`github`, and the explicit `route: boat` step for the PR impact plan and
+Scripts tests is skipped, so the whole merge group runs on `ubuntu-24.04`.
 
 The queue view reads the three newest `fleet-probe.yml` runs that probed
 something. A probe run whose jobs were all skipped (the `workflow_run` and

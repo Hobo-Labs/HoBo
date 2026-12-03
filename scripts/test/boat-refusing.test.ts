@@ -22,15 +22,18 @@ type Job = {
 	started_at: string;
 	completed_at: string | null;
 	conclusion: string | null;
+	id?: number;
+	steps?: { name: string; conclusion: string | null }[];
 };
 
-function probe(jobs: Job[]) {
+function probe(jobs: Job[], log = "") {
 	const dir = mkdtempSync(join(tmpdir(), "boat-refusing-"));
 	try {
 		writeFileSync(join(dir, "jobs.json"), JSON.stringify({ jobs }));
+		writeFileSync(join(dir, "job.log"), log);
 		writeFileSync(
 			join(dir, "gh"),
-			`#!/usr/bin/env bash\necho "$2" >> "${dir}/calls"\ncase "$2" in *'/jobs?'*) cat "${dir}/jobs.json";; *) echo 1;; esac\n`,
+			`#!/usr/bin/env bash\necho "$2" >> "${dir}/calls"\ncase "$2" in *'/jobs?'*) cat "${dir}/jobs.json";; *'/logs') cat "${dir}/job.log";; *) echo 1;; esac\n`,
 		);
 		chmodSync(join(dir, "gh"), 0o755);
 		const output = join(dir, "output");
@@ -72,7 +75,44 @@ const sustained = (at: number): Job => ({
 	conclusion: "success",
 });
 
+const clock = (secondsFromNow: number) =>
+	new Date(Date.now() + secondsFromNow * 1000).toISOString().slice(11, 16);
+const refusedAtSetup = (at: number): Job => ({
+	...refused(at),
+	id: 7,
+	steps: [
+		{ name: "Set up job", conclusion: "success" },
+		{ name: "Set up runner", conclusion: "failure" },
+	],
+});
+const quotaLog = (reset: string) =>
+	`##[error]You used all 200 sandbox starts included in the last 24 hours.\nNew ones can start again at ${reset} UTC.\n`;
+
 describe("the merge-group Boat refusal probe", () => {
+	it("keeps merge-group jobs off Boat until the start quota named by a runner-setup refusal resets", () => {
+		const { refusing, stdout, calls } = probe(
+			[refusedAtSetup(300), sustained(2000)],
+			quotaLog(clock(7200)),
+		);
+		assert.equal(refusing, "refusing=true");
+		assert.match(stdout, /accepts new starts again at/);
+		assert.ok(calls.includes("repos/o/r/actions/jobs/7/logs"));
+	});
+
+	it("routes to Boat again once the named quota reset has passed", () => {
+		assert.equal(
+			probe([refusedAtSetup(3 * 3600)], quotaLog(clock(-3600))).refusing,
+			"refusing=false",
+		);
+	});
+
+	it("keeps merge-group jobs off Boat after one recent runner-setup refusal without a reset time", () => {
+		assert.equal(
+			probe([refusedAtSetup(300), sustained(2000)]).refusing,
+			"refusing=true",
+		);
+	});
+
 	it("keeps merge-group jobs off Boat after two jobs failed at start since the last sustained one", () => {
 		const { refusing, stdout } = probe([
 			refused(300),
@@ -83,11 +123,11 @@ describe("the merge-group Boat refusal probe", () => {
 		assert.match(stdout, /2 boat job\(s\) failed within 60s/);
 	});
 
-	it("reads only merge-group runs, where the explicit Boat route runs", () => {
+	it("reads only HoBo CI merge-group runs, where the explicit Boat route runs", () => {
 		const [runs] = probe([]).calls;
 		assert.match(
 			runs ?? "",
-			/^repos\/o\/r\/actions\/runs\?event=merge_group&created=%3E%3D/u,
+			/^repos\/o\/r\/actions\/workflows\/hobo-ci\.yml\/runs\?event=merge_group&created=%3E%3D/u,
 		);
 	});
 
