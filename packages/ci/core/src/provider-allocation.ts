@@ -1,4 +1,4 @@
-import { divideDecimalAtMost } from "./accounting.js";
+import { divideDecimalAtMost } from "./decimal-allocation.js";
 
 export function providerFreeRunnerMinutes(input: {
 	provider: "blacksmith" | "depot";

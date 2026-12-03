@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.gh_actions.v1;
+package hobo.ci.gh_actions;
 
 message RelayOwnerDeviceAuthorization {
   string device_code = 1 [json_name = "device_code"];

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.hetzner.v1;
+package hobo.provider.hetzner;
 
 // Wire records for the Hetzner CloudProvider (@hobo/provider-hetzner). CUE
 // constraints in provider_hetzner.cue bound every type declared here;

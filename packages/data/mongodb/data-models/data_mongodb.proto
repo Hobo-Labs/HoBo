@@ -19,7 +19,7 @@
 
 syntax = "proto3";
 
-package hobo.data.mongodb.v1;
+package hobo.data.mongodb;
 
 import "google/protobuf/struct.proto";
 

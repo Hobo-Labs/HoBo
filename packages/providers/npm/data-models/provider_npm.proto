@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.npm.v1;
+package hobo.provider.npm;
 
 // Design-time wire view of what @hobo/provider-npm exchanges across the
 // ResourceResolver port for the `npm.package-version/v1` product: the desired

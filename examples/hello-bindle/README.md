@@ -18,7 +18,7 @@ outputs say **howdy** (not the process defaults) — proof the camp is running t
 
 | File | Role |
 |------|------|
-| `src/api.ts` | Hono `GET /hello` (also compiled to wasm for isolated-wasm) |
+| `src/api.ts` | Hono `GET /hello` (also compiled to wasm for the `wasm` component host) |
 | `src/webapp.ts` | Hono `GET /` → calls api via `services__api__http__0` |
 | `src/bindle.ts` | Topology + `env()` injection (api private, web public) |
 | `test/` | Golden definition + collected `hobo.manifest/v1`, plus handler smoke |
@@ -27,7 +27,7 @@ outputs say **howdy** (not the process defaults) — proof the camp is running t
 Barebones on purpose: no `contracts/`, `data-models/`, `deploy/`, or fixture trees in this example.
 Generated wasm/sandbox outputs live under `$HOBO_HOME` (default `~/.hobo`) or a project-local `.hobo/` (gitignored) — never committed.
 
-No separate wasm guest file — `hobo` bundles `src/api.ts` into a wasi:http component when `componentHost=isolated-wasm`.
+No separate wasm guest file — `hobo` bundles `src/api.ts` into a wasi:http component when `componentHost=wasm`.
 Cloud/Vercel deploy defaults ship as package fixtures under `apps/hobo/fixtures/deploy/`.
 
 ## Run

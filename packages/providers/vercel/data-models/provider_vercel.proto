@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.vercel.v1;
+package hobo.provider.vercel;
 
 // The records `vercel.sponsored-project-transfer/v1` (ADR-0151) exchanges: what
 // the Vercel REST boundary returns, what this package hands to the shared

@@ -15,7 +15,7 @@ export function parseChangeWindow(
 		return refuse(
 			WINDOW_REASON.invalid,
 			"a change window document must be a JSON object",
-			"Write the window as protobuf JSON (hobo.cd.v1.ChangeWindowRecord).",
+			"Write the window as protobuf JSON (hobo.cd.ChangeWindowRecord).",
 		);
 	let record: ChangeWindowRecord;
 	try {

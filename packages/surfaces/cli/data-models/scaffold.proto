@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cli.v1;
+package hobo.cli;
 
 message ScaffoldRequest {
   string name = 1;

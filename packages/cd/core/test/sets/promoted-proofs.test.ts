@@ -190,7 +190,7 @@ describe("hobo-50-deployment-set-delta", () => {
 				baseSetId: v1.setId,
 				changes: [
 					{
-						$typeName: "hobo.cd.v1.ResourceChange",
+						$typeName: "hobo.cd.ResourceChange",
 						resource: "shop.ghost",
 						kind: ChangeKind.REMOVE,
 						provider: "",
