@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.github.v1;
+package hobo.provider.github;
 
 // Design-time wire view of what @hobo/provider-github exchanges across the
 // ResourceResolver port for the `github.pages-site/v1` product: the desired

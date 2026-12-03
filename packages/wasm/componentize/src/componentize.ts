@@ -240,7 +240,7 @@ export function buildOciDescriptor(component: WasmComponentArtifact) {
 			mediaType: "application/vnd.oci.image.manifest.v1+json",
 			artifactType: COMPONENT_MEDIA_TYPE,
 			config: {
-				mediaType: "application/vnd.hobo.componentize.config.v1+json",
+				mediaType: "application/vnd.hobo.componentize.config+json",
 				digest: sha256Text(component.metadata),
 				size: Buffer.byteLength(component.metadata),
 			},

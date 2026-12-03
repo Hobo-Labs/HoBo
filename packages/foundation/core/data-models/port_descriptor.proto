@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 enum PortKind {
   PORT_KIND_UNSPECIFIED = 0;

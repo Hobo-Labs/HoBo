@@ -48,11 +48,11 @@ describe("Rail delivery object (D20)", () => {
 		expect(parsed.contentHash).toBe(rail.contentHash);
 	});
 
-	it("legacy Rails parse unchanged (no delivery key, same digest)", () => {
-		const legacy = {
+	it("a Rail without a delivery key parses unchanged with the same digest", () => {
+		const stored = {
 			schemaVersion: "hobo.rail/v1",
-			id: "rail-legacy",
-			name: "legacy",
+			id: "rail-stored",
+			name: "stored",
 			version: "1.0.0",
 			contentHash:
 				"sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -61,7 +61,11 @@ describe("Rail delivery object (D20)", () => {
 			isBootstrap: false,
 			policyPacks: ["pack-a"],
 			policyEngine: { kind: "ts" },
-			deliveryPolicy: { engine: "in-proc", syncMode: "auto", prune: false },
+			deliveryPolicy: {
+				reconcilerMode: "conductor",
+				syncMode: "auto",
+				prune: false,
+			},
 			requiredConnectorKinds: [],
 			approvedProviders: ["local"],
 			obligationDefaults: [],
@@ -69,16 +73,16 @@ describe("Rail delivery object (D20)", () => {
 			metadata: {},
 			publishedAt: "2026-01-01T00:00:00.000Z",
 		};
-		const parsed = parseRail(legacy);
+		const parsed = parseRail(stored);
 		expect("delivery" in parsed).toBe(false);
-		expect(parsed.contentHash).toBe(legacy.contentHash);
-		expect(parsed.id).toBe("rail-legacy");
+		expect(parsed.contentHash).toBe(stored.contentHash);
+		expect(parsed.id).toBe("rail-stored");
 		expect(parsed.policyPacks).toEqual(["pack-a"]);
 		expect(parsed.activationStatus).toBe("active");
-		expect(parsed.publishedAt).toBe(legacy.publishedAt);
+		expect(parsed.publishedAt).toBe(stored.publishedAt);
 	});
 
-	it("a Rail created without delivery keeps the pre-WP16 canonical body (no delivery key)", () => {
+	it("a Rail created without delivery has no delivery key", () => {
 		const rail = createRail(base);
 		expect("delivery" in rail).toBe(false);
 	});
@@ -99,28 +103,6 @@ describe("neutral delivery policy (D14)", () => {
 			prune: false,
 		});
 		expect(JSON.stringify(rail.deliveryPolicy)).not.toMatch(/argo|in-proc/);
-	});
-
-	it("maps a legacy argo engine to the argo-cd GitOps publisher", () => {
-		expect(
-			neutralRailDeliveryPolicy({
-				engine: "argo",
-				syncMode: "manual",
-				prune: true,
-			}),
-		).toEqual({
-			reconcilerMode: "publisher",
-			publisher: "argo-cd",
-			syncMode: "manual",
-			prune: true,
-		});
-		expect(
-			neutralRailDeliveryPolicy({
-				engine: "in-proc",
-				syncMode: "auto",
-				prune: false,
-			}),
-		).toEqual({ reconcilerMode: "conductor", syncMode: "auto", prune: false });
 	});
 
 	it("keeps a neutral policy as-is and refuses an unknown mode", () => {
@@ -145,15 +127,14 @@ describe("neutral delivery policy (D14)", () => {
 		).toThrow(/publisher/);
 	});
 
-	it("imports a broker document's argo engine as a publisher", () => {
+	it("imports a broker document's publisher delivery policy", () => {
 		const rail = railFromBrokerConfig("station-a", {
 			brokerId: "acme",
 			delivery: {
-				engine: "argo",
+				reconcilerMode: "publisher",
+				publisher: { target: "argo-cd", repository: "https://git.example/r" },
 				syncMode: "manual",
 				prune: true,
-				gitopsRepo: "https://git.example/r",
-				destinationNamespace: "ns",
 			},
 		});
 		expect(rail.deliveryPolicy).toEqual({
@@ -162,6 +143,5 @@ describe("neutral delivery policy (D14)", () => {
 			syncMode: "manual",
 			prune: true,
 		});
-		expect(JSON.stringify(rail)).not.toContain('"ns"');
 	});
 });

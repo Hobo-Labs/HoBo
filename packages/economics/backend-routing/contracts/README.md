@@ -10,7 +10,7 @@ relay's cache fleet), `decideFleet` a database fleet (`@hobo/data-postgres`).
 
 Each interaction is one question: the request path names the function, the
 body the active member, the configured members and their observations (health
-as the `hobo.fleet.v1.Health` value name); the response is the action, its
+as the `hobo.fleet.Health` value name); the response is the action, its
 target and loss window, its reasons and, where pinned, a standby's reasons.
 Two details are load-bearing: a member's health and its reasons come from
 `eligibleForActive`, so the reason strings are `@hobo/fleet`'s; and a database
