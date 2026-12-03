@@ -212,7 +212,7 @@ describe("semantics block", () => {
 	});
 });
 
-describe("legacy definition half", () => {
+describe("catalog definition fields", () => {
 	it("still matches through the port/feature path", () => {
 		const definition = createPrismaResourceDefinition();
 		expect(definition.satisfies({ port: "data" })).toEqual({ kind: "full" });

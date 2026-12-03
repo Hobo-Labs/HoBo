@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.kubernetes.v1;
+package hobo.provider.kubernetes;
 
 // Design-time contract artifacts for @hobo/provider-kubernetes: the records
 // this package exchanges with a Kubernetes API server when it places a

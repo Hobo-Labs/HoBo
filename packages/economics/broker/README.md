@@ -623,8 +623,8 @@ reconciliation. It verifies the returned and stored execution claim against
 the approved quote and rechecks the stored claim at the provider boundary. A
 failure to verify the uncertainty record is also reported.
 
-On upgrade, existing claims are conservatively fenced and already-open older
-writers are refused by SQLite write guards. Limits and baseline remain fixed;
+Writers outside the authority are refused by SQLite write guards. Limits and
+baseline remain fixed;
 all writers must use the same database. Out-of-band Yards, incomplete baseline
 entries, inaccurate readiness attestations, lost database files and deleted Yard
 reconciliation remain outside this authority's guarantees.
@@ -685,17 +685,6 @@ stateDiagram-v2
   s0 --> s2: claim execution for one caller
   s2 --> s3: call the provider
   s3 --> s4: verify readiness
-```
-
-The migration projection hides 12 same-state steps and treats the SQLite
-upgrade as atomic. Wrong-scope attempts cannot modify the store.
-
-```mermaid
-stateDiagram-v2
-  s0: Legacy quota store
-  s1: Existing claims fenced, old writers refused
-  [*] --> s0
-  s0 --> s1: fence existing claims and require the new protocol
 ```
 
 The bounded quota projection follows one of three requests and hides 23
@@ -1295,7 +1284,7 @@ issuing another receipt. Only a hold created by the current resolution is
 released after placement fails. Custom billing planes should return
 `reservationCreated` so the broker can distinguish new holds from replays.
 
-This legacy preflight trusts its reader, estimates, and unused-funds
+This in-memory preflight trusts its reader, estimates, and unused-funds
 confirmation. Its holds and observation checkpoint are in memory, so restart
 loses them; multiple instances do not coordinate. It cannot detect facts that
 were already missing on the first read. It is not the durable financial authority
@@ -1359,7 +1348,7 @@ Catalog entries still require a provider, distinct definition ID, SKU, unit and
 nonnegative price in the pricing package's decimal syntax. Exponent notation
 and leading-zero spellings accepted by the former floating-point parser need
 migration. Different marginal units are allowed when comparing complete USD
-quotes. `trustLegacyEstimates: true` explicitly restores trust in the caller's
+quotes. `trustCallerEstimates: true` explicitly trusts the caller's
 estimate and marginal-price ordering, which requires matching units and cannot
 establish the cheapest complete plan. Guest requests reject until consent and
 claim evidence are integrated into admission.
@@ -1411,7 +1400,7 @@ stateDiagram-v2
 ```
 
 The [catalog ordering skill](../../../.agents/skills/verify-broker-catalog-ordering/SKILL.md)
-checks 256 abstract two-candidate states for legacy estimate ordering. This
+checks 256 abstract two-candidate states for caller estimate ordering. This
 view hides 128 same-label steps; it does not compare complete plan quotes or
 establish currency completeness.
 
@@ -1514,8 +1503,8 @@ same-label steps and treats the host attestation as a trusted predicate.
 ```mermaid
 stateDiagram-v2
   s0: Pricing evidence is invalid
-  s1: Legacy estimate has no trust
-  s2: Legacy estimate is explicitly trusted
+  s1: Caller estimate has no trust
+  s2: Caller estimate is explicitly trusted
   s3: Quote has no host attestation
   s4: Quote is attested by the host
   s5: Quote changed during attestation
@@ -1656,7 +1645,7 @@ families:
   (structured per-plane reasons), with the Gatekeeper's `policy.Decided` /
   `gatekeeper.Decided` facts appended to the same stream for replay.
 - `broker.ScaleRequested` — spin up/down/zero directives.
-- `broker.DeliverySubmitted` — delivery-plane handoff. Body schema `hobo.broker.delivery-submitted/v2` (reconciler mode, publisher, promotion id); persisted v1 bodies (`engine: argo | in-proc`) are lifted by `upcastDeliverySubmitted` (golden corpus `test/fixtures/delivery-submitted/`).
+- `broker.DeliverySubmitted` — delivery-plane handoff. Body schema `hobo.broker.delivery-submitted/v1` (reconciler mode, publisher, promotion id).
 - `connector.Registered` / `connector.Disabled` — connector registry facts.
 
 Query surfaces are event-driven: `foldBrokerDecisions` and
@@ -1710,11 +1699,10 @@ namespace:
 |---|---|
 | `reconciler_mode` | `conductor` (in-process), `agent` (pull agent) or `publisher` (a `@hobo/cd-gitops` publisher). |
 | `publisher` | `{ target: argo-cd \| flux, repository? }`, exactly in `publisher` mode. |
-| `sync_mode`, `prune` | Unchanged. |
-| `engine`, `gitops_repo`, `destination_namespace` | Deprecated wire fields. `engine: argo` maps to the `argo-cd` publisher (its `gitops_repo` becomes `publisher.repository`); `engine: in-proc` maps to `conductor`. `destination_namespace` is never read. |
+| `sync_mode`, `prune` | Sync mode (`auto` or `manual`, default `manual`) and whether removed resources are pruned. |
 
-`DeliveryPolicy.engine` / `DeliveryTicket.engine` survive only as a display
-label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
+An absent `reconciler_mode` means `conductor`. `deliveryRouteLabel` renders a
+policy as a display label (`in-proc`, `agent`, `publisher:<target>`).
 
 ## Runbook
 
@@ -1723,8 +1711,6 @@ label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
 | `delivery-plane-unwired` | The policy routes through an agent or publisher but the broker was built without the CD plane. | Compose `createReconcilerDeliveryPlane({ requestPromotion })` (the CD host does this), or set `reconciler_mode: conductor` for local runs. |
 | `delivery-refused` | CD refused the promotion (window, lineage, gate, policy). | Inspect the reasons and reconcile the claimed attempt before authorizing another one. |
 | `delivery-transport-failed` | The request or response failed in transit. | Reconcile with CD; the promotion may have been accepted before the response was lost. |
-| `delivery-fact-unknown` on replay | A persisted `broker.DeliverySubmitted` body has a shape the upcaster does not know. | Add the shape and a golden corpus entry before replaying. |
-| A legacy policy still says `engine: argo` | Pre-D14 configuration. | It keeps working through the `argo-cd` publisher; migrate to `reconciler_mode: publisher` + `publisher.target: argo-cd`. |
 
 ## Budget authority verification
 

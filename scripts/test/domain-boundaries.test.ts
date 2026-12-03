@@ -39,8 +39,16 @@ describe("checkDomainBoundaries", () => {
 		assert.ok(report.checkedModels.includes("packages/ci/core"));
 		assert.ok(report.checkedModels.includes("packages/cd/core"));
 		assert.ok(report.checkedModels.includes("packages/iac/alchemy"));
-		assert.ok(report.checkedFiles.some((file) => file.startsWith("packages/iac/alchemy/src/domain/broker/")));
-		assert.ok(report.checkedFiles.some((file) => file.startsWith("packages/iac/alchemy/src/domain/stations/")));
+		assert.ok(
+			report.checkedFiles.some((file) =>
+				file.startsWith("packages/iac/alchemy/src/domain/broker/"),
+			),
+		);
+		assert.ok(
+			report.checkedFiles.some((file) =>
+				file.startsWith("packages/iac/alchemy/src/domain/stations/"),
+			),
+		);
 	});
 
 	it("fails closed when a domain module imports raw I/O packages", () => {

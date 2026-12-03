@@ -498,7 +498,6 @@ export {
 	EventStoreError,
 	EventStoreParseError,
 	eventPositionToText,
-	FENCING_COMPAT,
 	fenceTokenToText,
 	isOptimisticConflict as isEventStoreOptimisticConflict,
 	isStaleFence,
@@ -513,6 +512,7 @@ export {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
+	UNFENCED_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "./ports/eventstore.js";
 export { createBoundedFetchTransport } from "./ports/fetch-http-transport.js";

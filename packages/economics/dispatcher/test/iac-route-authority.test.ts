@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createDirectRoutePort,
@@ -744,61 +743,6 @@ describe("durable shared IaC route claims", () => {
 		if (oldPermit === undefined) throw new Error("permit missing");
 		expect(await first.authority.verifyAttempt(oldPermit)).toBe(false);
 		expect(await second.authority.consumeAttempt(oldPermit)).toBe(false);
-	});
-
-	it("upgrades old running attempts without reauthorizing their capabilities", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-route-upgrade-"));
-		directories.push(directory);
-		const path = join(directory, "routes.sqlite");
-		const db = new DatabaseSync(path);
-		db.exec(`CREATE TABLE iac_routes(tenant TEXT NOT NULL,request TEXT NOT NULL,claim_token TEXT NOT NULL,phase TEXT NOT NULL,active_attempt TEXT,target TEXT,outcome TEXT,PRIMARY KEY(tenant,request));
-		CREATE TABLE iac_route_attempts(tenant TEXT NOT NULL,request TEXT NOT NULL,attempt TEXT NOT NULL,target TEXT NOT NULL,inventory_hash TEXT NOT NULL,ordinal INTEGER NOT NULL,status TEXT NOT NULL,PRIMARY KEY(tenant,request,attempt),UNIQUE(tenant,request,ordinal));`);
-		const permit = {
-			tenantId: "tenant",
-			requestId: "old",
-			targetId: "a",
-			operationId: operationFor("old").operationId,
-			inventoryHash: hash,
-			attemptId: "A".repeat(43),
-		};
-		db.prepare("INSERT INTO iac_routes VALUES(?,?,?,'running',?,?,NULL)").run(
-			"tenant",
-			"old",
-			"B".repeat(43),
-			permit.attemptId,
-			"a",
-		);
-		db.prepare(
-			"INSERT INTO iac_route_attempts VALUES(?,?,?,?,?,1,'running')",
-		).run("tenant", "old", permit.attemptId, "a", hash);
-		db.close();
-		const { authority } = connect(path);
-		expect(await authority.verifyAttempt(permit)).toBe(false);
-		expect(
-			(
-				await authority.claim({
-					tenantId: "tenant",
-					requestId: "old",
-					...operationFor("old"),
-				})
-			).status,
-		).toBe("existing");
-		expect(await authority.verifyAttempt(permit)).toBe(true);
-		expect(await authority.consumeAttempt(permit)).toBe(false);
-		const fresh = await runIacRoute({
-			authority,
-			tenantId: "tenant",
-			requestId: "new",
-			run: async (route) => {
-				const created = await route.beginAttempt({
-					targetId: "b",
-					inventoryHash: hash,
-				});
-				expect(await authority.consumeAttempt(created)).toBe(true);
-				return { value: "ok", outcome: { status: "selected", targetId: "b" } };
-			},
-		});
-		expect(fresh.status).toBe("executed");
 	});
 
 	it.each([

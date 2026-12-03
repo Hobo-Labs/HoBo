@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.manifest.declaration.v1;
+package hobo.manifest.declaration;
 
 // The declaration manifest: one provider-neutral ResourceIntent node, lowered
 // from a `hobo.manifest/v1` resource before any provider, product, SKU or

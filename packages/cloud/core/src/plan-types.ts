@@ -62,16 +62,12 @@ export interface MatchDecided {
 	providerId: string;
 	port: string;
 	specificity: number;
-	/** @deprecated flat ids; read `rejectedCandidates` (reasons included). */
-	rejected: string[];
 	rejectedCandidates: RejectedCandidate[];
 	ranking: RankedCandidate[];
 	tie: boolean;
 	objective: string;
 	region?: string;
 	rationale: string;
-	/** @deprecated alias of `catalogContentHash`. */
-	catalogHash: string;
 	catalogContentHash: string;
 	productId?: string;
 	appliedRows?: readonly string[];
