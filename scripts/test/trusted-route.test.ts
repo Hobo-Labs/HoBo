@@ -43,6 +43,7 @@ describe("base-controlled attestation verification", () => {
 				".hobo/ci.json",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
+				"scripts/ci/pool-routing.mts",
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",
 			])
@@ -79,6 +80,7 @@ describe("base-controlled attestation verification", () => {
 				".hobo/ci.json",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
+				"scripts/ci/pool-routing.mts",
 			])
 				assert.ok(sparse.split(/\s+/u).includes(path), path);
 			assert.equal(
@@ -188,6 +190,7 @@ describe("base-controlled attestation verification", () => {
 			for (const path of [
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
+				"scripts/ci/pool-routing.mts",
 			]) {
 				const dest = join(trusted, path);
 				mkdirSync(join(dest, ".."), { recursive: true });

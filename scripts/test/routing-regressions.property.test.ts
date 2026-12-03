@@ -1,0 +1,706 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import fc from "fast-check";
+import {
+	choosePool,
+	normalizeRouteRequest,
+	type PoolHealthState,
+} from "../ci/pool-routing.mts";
+import {
+	AGENT37_OVERFLOW_RUNNER_LABEL,
+	divertSaturatedPrBatch,
+	type ExternalCandidate,
+	FAILED_AT_START_LIMIT,
+	type JsonValue,
+	labelLoad,
+	PREPAID_EVIDENCE_MAX_AGE_MS,
+	poolHealth,
+	prepaidVerdict,
+	refusingJobs,
+	runningJobs,
+	type SeenJob,
+	STALE_WAIT_SECONDS,
+	selfHostedLadder,
+	takingJobs,
+} from "../ci/route-runner.mts";
+import { judgeRoutingSlip } from "../ci/runner-routing.mts";
+
+const SEED = 2303;
+const RUNS = 200;
+const NOW = Date.parse("2026-12-03T16:00:00Z");
+const LIMITS = { maxWaitSeconds: 120, maxQueued: 4 };
+const LABEL = "hobo-trunk";
+const HEALTHS: readonly PoolHealthState[] = [
+	"healthy",
+	"degraded",
+	"unproven",
+	"down",
+];
+
+const loadArb = fc.record({
+	queued: fc.integer({ min: 0, max: 40 }),
+	oldestWaitSeconds: fc.integer({ min: 0, max: 7200 }),
+	recentPickups: fc.integer({ min: 0, max: 20 }),
+	slowestRecentPickupSeconds: fc.integer({ min: 0, max: 7200 }),
+});
+
+const jobArb: fc.Arbitrary<SeenJob> = fc
+	.record({
+		createdAgo: fc.integer({ min: 0, max: 2 * 24 * 3600 }),
+		startedAfter: fc.option(fc.integer({ min: 0, max: 3600 }), {
+			nil: undefined,
+		}),
+		finished: fc.boolean(),
+		failedAtStart: fc.boolean(),
+	})
+	.map(({ createdAgo, startedAfter, finished, failedAtStart }) => {
+		const createdAtMs = NOW - createdAgo * 1000;
+		const startedAtMs =
+			startedAfter === undefined
+				? undefined
+				: Math.min(NOW, createdAtMs + startedAfter * 1000);
+		const queued: SeenJob = { runId: 1, labels: [LABEL], createdAtMs };
+		if (startedAtMs === undefined) return queued;
+		const started: SeenJob = { ...queued, startedAtMs };
+		const ended: SeenJob = finished ? { ...started, finished: true } : started;
+		return failedAtStart ? { ...ended, failedAtStartMs: startedAtMs } : ended;
+	});
+
+const runnerPage = (
+	...entries: readonly { label: string; idle: number }[]
+): JsonValue => {
+	const runners: JsonValue[] = [];
+	for (const entry of entries)
+		for (let index = 0; index < entry.idle; index += 1)
+			runners.push({
+				id: runners.length + 1,
+				status: "online",
+				busy: false,
+				labels: [{ name: entry.label }],
+			});
+	return { total_count: runners.length, runners };
+};
+
+const timelyJobs = (labels: readonly string[], runId = 21): JsonValue[] =>
+	labels.flatMap((label, at) =>
+		[0, 1].map((index) => ({
+			id: runId * 100 + at * 2 + index,
+			run_id: runId,
+			labels: [label],
+			runner_name: `${label}-runner`,
+			created_at: new Date(NOW - 180_000).toISOString(),
+			started_at: new Date(NOW - 175_000).toISOString(),
+			completed_at: new Date(NOW - 60_000).toISOString(),
+			status: "completed",
+			conclusion: "success",
+		})),
+	);
+
+const readQueue = (page: JsonValue, jobs: readonly JsonValue[]) => {
+	const runIds = [
+		...new Set(jobs.map((job) => (job as { run_id: number }).run_id)),
+	];
+	const runs = runIds.map((id) => ({
+		id,
+		status: "completed",
+		conclusion: "success",
+		created_at: new Date(NOW - 180_000).toISOString(),
+		updated_at: new Date(NOW - 60_000).toISOString(),
+	}));
+	return async (path: string): Promise<JsonValue> => {
+		if (path.includes("/runners")) return page;
+		const match = path.match(/\/runs\/(\d+)\/jobs/u);
+		if (match)
+			return {
+				jobs: jobs.filter(
+					(job) => (job as { run_id: number }).run_id === Number(match[1]),
+				),
+			};
+		return { workflow_runs: runs };
+	};
+};
+
+const external = (
+	label: string,
+	tier: ExternalCandidate["tier"] = "external",
+): ExternalCandidate => ({
+	id: `ci:${label}`,
+	provider: "arc",
+	label,
+	tier,
+	basis: "prepaid-host",
+	publicRepositories: true,
+});
+
+describe("routing regressions, one property per fixed bug", () => {
+	it("R01 #1824: a pool no runner was seen taking a job from is never taking jobs", () => {
+		fc.assert(
+			fc.property(loadArb, (load) => {
+				if (load.recentPickups === 0)
+					assert.equal(takingJobs(load, LIMITS), false);
+			}),
+			{ seed: SEED, numRuns: RUNS },
+		);
+	});
+
+	it("R02 #1824: a pickup slower than the limit refuses the pool", () => {
+		fc.assert(
+			fc.property(loadArb, (load) => {
+				if (load.slowestRecentPickupSeconds >= LIMITS.maxWaitSeconds)
+					assert.equal(refusingJobs(load, LIMITS), true);
+			}),
+			{ seed: SEED + 1, numRuns: RUNS },
+		);
+	});
+
+	it("R03 #1987: a job waiting past the limit refuses the pool, however few are queued", () => {
+		fc.assert(
+			fc.property(loadArb, (load) => {
+				if (load.oldestWaitSeconds >= LIMITS.maxWaitSeconds)
+					assert.equal(refusingJobs({ ...load, queued: 1 }, LIMITS), true);
+			}),
+			{ seed: SEED + 2, numRuns: RUNS },
+		);
+	});
+
+	it("R04 #1804: a job held past the stale horizon is not counted as waiting", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: STALE_WAIT_SECONDS, max: 30 * 24 * 3600 }),
+				(ago) => {
+					const job: SeenJob = {
+						runId: 1,
+						labels: [LABEL],
+						createdAtMs: NOW - ago * 1000,
+					};
+					const load = labelLoad([job], LABEL, NOW);
+					assert.equal(load.queued, 0);
+					assert.equal(load.oldestWaitSeconds, 0);
+					assert.equal(
+						poolHealth([job], LABEL, NOW, LIMITS.maxWaitSeconds).stuckWaiting,
+						0,
+					);
+				},
+			),
+			{ seed: SEED + 3, numRuns: RUNS },
+		);
+	});
+
+	it("R05 #3363: a finished job is never counted as running (no phantom in-flight drain)", () => {
+		fc.assert(
+			fc.property(fc.array(jobArb, { maxLength: 12 }), (jobs) => {
+				const want = jobs.filter(
+					(job) => job.startedAtMs !== undefined && job.finished !== true,
+				).length;
+				assert.equal(runningJobs(jobs, LABEL), want);
+			}),
+			{ seed: SEED + 4, numRuns: RUNS },
+		);
+	});
+
+	it("R06 #3369: a pool with a job stuck past the limit is down", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: LIMITS.maxWaitSeconds, max: STALE_WAIT_SECONDS - 1 }),
+				fc.array(jobArb, { maxLength: 6 }),
+				(wait, others) => {
+					const stuck: SeenJob = {
+						runId: 2,
+						labels: [LABEL],
+						createdAtMs: NOW - wait * 1000,
+					};
+					assert.equal(
+						poolHealth([...others, stuck], LABEL, NOW, LIMITS.maxWaitSeconds)
+							.state,
+						"down",
+					);
+				},
+			),
+			{ seed: SEED + 5, numRuns: RUNS },
+		);
+	});
+
+	it("R07 #3391: a pool whose runners failed at start twice since its last sustained job is down (Boat ref-* setup failures)", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: FAILED_AT_START_LIMIT, max: 6 }),
+				fc.integer({ min: 0, max: 4 }),
+				(failures, timely) => {
+					const jobs: SeenJob[] = [];
+					for (let index = 0; index < timely; index += 1)
+						jobs.push({
+							runId: 3,
+							labels: [LABEL],
+							createdAtMs: NOW - 900_000,
+							startedAtMs: NOW - 899_000,
+							finished: true,
+						});
+					for (let index = 0; index < failures; index += 1)
+						jobs.push({
+							runId: 4,
+							labels: [LABEL],
+							createdAtMs: NOW - 60_000,
+							startedAtMs: NOW - 59_000 + index,
+							finished: true,
+							failedAtStartMs: NOW - 50_000 + index,
+						});
+					assert.equal(
+						poolHealth(jobs, LABEL, NOW, LIMITS.maxWaitSeconds).state,
+						"down",
+					);
+				},
+			),
+			{ seed: SEED + 6, numRuns: RUNS },
+		);
+	});
+
+	it("R08 #3391: a down pool is never chosen, however many idle runners it lists (Boat ref-* runners that fail at setup)", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 8 }),
+				fc.integer({ min: 2, max: 4 }),
+				fc.string(),
+				async (idle, failures, runId) => {
+					const failed: JsonValue[] = Array.from(
+						{ length: failures },
+						(_, index) => ({
+							id: 900 + index,
+							run_id: 90,
+							labels: ["boat"],
+							runner_name: "boat-ref-1",
+							created_at: new Date(NOW - 50_000).toISOString(),
+							started_at: new Date(NOW - 49_000).toISOString(),
+							completed_at: new Date(NOW - 40_000).toISOString(),
+							status: "completed",
+							conclusion: "failure",
+						}),
+					);
+					const decision = await selfHostedLadder({
+						read: readQueue(runnerPage({ label: "boat", idle }), failed),
+						repository: "o/r",
+						ownRunId: 99,
+						now: () => NOW,
+						fleetLabel: undefined,
+						candidates: [external("boat", "boat")],
+						limits: LIMITS,
+						publicRepository: true,
+						runId,
+						admitOnDemand: true,
+					});
+					assert.equal(decision, undefined);
+				},
+			),
+			{ seed: SEED + 7, numRuns: 60 },
+		);
+	});
+
+	it("R09 4b6fabb07: a route or pin of boat is auto, and an unhealthy Boat is never chosen (merge groups pinned to failing Boat ref-* runners)", () => {
+		assert.equal(normalizeRouteRequest("boat"), "auto");
+		fc.assert(
+			fc.property(
+				fc.constantFrom(...HEALTHS.filter((h) => h !== "healthy")),
+				fc.integer({ min: 1, max: 9 }),
+				fc.integer({ min: 0, max: 3 }),
+				fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
+				(health, boatSlots, trunkSlots, draw) => {
+					const choice = choosePool(
+						[
+							{
+								id: "integration:boat",
+								label: "boat",
+								tier: "boat",
+								health,
+								freeSlots: boatSlots,
+								reason: "",
+							},
+							{
+								id: "fleet:hobo-trunk",
+								label: "hobo-trunk",
+								tier: "fleet",
+								health: "healthy",
+								freeSlots: trunkSlots,
+								reason: "",
+							},
+						],
+						draw,
+					);
+					assert.ok(choice.kind === "hosted" || choice.pool.label !== "boat");
+				},
+			),
+			{ seed: SEED + 8, numRuns: RUNS },
+		);
+	});
+
+	it("R10 #3358: never GitHub-hosted while a pool has capacity, and a proven pool first", async () => {
+		const labels = ["arc-a", "arc-b", "hobo-agent37"] as const;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.subarray([...labels], { minLength: 1 }),
+				fc.array(fc.integer({ min: 0, max: 3 }), {
+					minLength: 3,
+					maxLength: 3,
+				}),
+				fc.string(),
+				async (healthy, idle, runId) => {
+					const page = runnerPage(
+						...labels.map((label, i) => ({ label, idle: idle[i] ?? 0 })),
+					);
+					const decision = await selfHostedLadder({
+						read: readQueue(page, timelyJobs(healthy)),
+						repository: "o/r",
+						ownRunId: 99,
+						now: () => NOW,
+						fleetLabel: undefined,
+						candidates: labels.map((label) => external(label)),
+						limits: LIMITS,
+						publicRepository: true,
+						runId,
+						admitOnDemand: true,
+					});
+					assert.notEqual(decision, undefined);
+					const proven = labels.filter(
+						(label, i) => healthy.includes(label) || (idle[i] ?? 0) > 0,
+					);
+					if (decision)
+						assert.ok(
+							proven.includes(decision.runner as (typeof labels)[number]),
+						);
+				},
+			),
+			{ seed: SEED + 9, numRuns: 60 },
+		);
+	});
+
+	it("R11 #3358: stale or exhausted prepaid evidence never admits a metered pool", async () => {
+		const candidate: ExternalCandidate = {
+			...external("boat", "boat"),
+			basis: "prepaid-wallet",
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 0, max: 10_000 }),
+				fc.integer({ min: 0, max: 24 * 3600 * 1000 }),
+				async (minutesRemaining, age) => {
+					const verdict = await prepaidVerdict(candidate, {
+						observe: async () => ({
+							minutesRemaining,
+							observedAtMs: NOW - age,
+						}),
+						now: () => NOW,
+						publicRepository: true,
+					});
+					if (age > PREPAID_EVIDENCE_MAX_AGE_MS || minutesRemaining < 1)
+						assert.equal(verdict.eligible, false);
+				},
+			),
+			{ seed: SEED + 10, numRuns: RUNS },
+		);
+	});
+
+	it("R12 #1972: an expired routing slip never decides (the slip-expired fallback)", () => {
+		const text = readFileSync(
+			"packages/ci/gh-actions/data-models/fixtures/valid/routing-slip.json",
+			"utf8",
+		);
+		const issued = Date.parse("2026-11-13T16:00:00.000Z");
+		const labels = new Set([
+			"hobo",
+			"hobo-trunk",
+			"hobo-local-host",
+			"ubuntu-24.04",
+		]);
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 0, max: 30 * 24 * 3600 * 1000 }),
+				(after) => {
+					const judgement = judgeRoutingSlip(text, {
+						repository: "Hobo-Labs/HoBo",
+						nowMs: issued + 600_000 + after,
+						labels,
+					});
+					assert.equal(judgement.ok, false);
+					if (!judgement.ok) assert.equal(judgement.why, "expired");
+				},
+			),
+			{ seed: SEED + 11, numRuns: RUNS },
+		);
+	});
+
+	it("R13 HOB-23: a label observed twice counts once, so no pool's share doubles", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 6 }),
+				fc.integer({ min: 1, max: 6 }),
+				(boat, trunk) => {
+					const observations = [
+						{
+							id: "integration:boat",
+							label: "boat",
+							tier: "boat",
+							health: "healthy" as const,
+							freeSlots: boat,
+							reason: "",
+						},
+						{
+							id: "fleet:boat",
+							label: "boat",
+							tier: "fleet",
+							health: "healthy" as const,
+							freeSlots: boat,
+							reason: "",
+						},
+						{
+							id: "fleet:hobo-trunk",
+							label: "hobo-trunk",
+							tier: "fleet",
+							health: "healthy" as const,
+							freeSlots: trunk,
+							reason: "",
+						},
+					];
+					const total = boat + trunk;
+					let boatTickets = 0;
+					for (let ticket = 0; ticket < total; ticket += 1) {
+						const choice = choosePool(observations, (ticket + 0.5) / total);
+						assert.equal(choice.totalFreeSlots, total);
+						if (choice.kind === "pool" && choice.pool.label === "boat")
+							boatTickets += 1;
+					}
+					assert.equal(boatTickets, boat);
+				},
+			),
+			{ seed: SEED + 12, numRuns: RUNS },
+		);
+	});
+
+	it("R14 HOB-23: a healthy pool listed both as a fleet peer and as an external candidate is not double-weighted by the ladder", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 4 }),
+				fc.integer({ min: 1, max: 4 }),
+				async (agent, trunk) => {
+					const page = runnerPage(
+						{ label: "hobo-agent37", idle: agent },
+						{ label: LABEL, idle: trunk },
+					);
+					const read = readQueue(page, timelyJobs(["hobo-agent37", LABEL]));
+					let agentPicks = 0;
+					const runs = 400;
+					for (let index = 0; index < runs; index += 1) {
+						const decision = await selfHostedLadder({
+							read,
+							repository: "o/r",
+							ownRunId: 99,
+							now: () => NOW,
+							fleetLabel: LABEL,
+							peerPools: [{ label: "hobo-agent37", tier: "agent37" }],
+							candidates: [external("hobo-agent37", "agent37")],
+							limits: LIMITS,
+							publicRepository: true,
+							runId: `share-${index}`,
+							admitOnDemand: true,
+						});
+						assert.match(
+							decision?.reason ?? "",
+							new RegExp(`of ${agent + trunk} free slot`, "u"),
+						);
+						if (decision?.runner === "hobo-agent37") agentPicks += 1;
+					}
+					assert.ok(
+						Math.abs(agentPicks / runs - agent / (agent + trunk)) < 0.12,
+					);
+				},
+			),
+			{ seed: SEED + 13, numRuns: 8 },
+		);
+	});
+
+	const coldFleet = (runId: string, idle: Readonly<Record<string, number>>) =>
+		selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					...Object.entries(idle).map(([label, count]) => ({
+						label,
+						idle: count,
+					})),
+				),
+				[],
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: LABEL,
+			localLabel: "hobo-local-host",
+			peerPools: [
+				{ label: "hobo", tier: "fleet" },
+				{ label: "hobo-agent37", tier: "agent37" },
+			],
+			candidates: [external("boat", "boat")],
+			limits: LIMITS,
+			publicRepository: true,
+			runId,
+			admitOnDemand: true,
+		});
+
+	it("R15 #3466 (4b6fabb07): never all GitHub-hosted while a quiet fleet has idle registered runners (merge groups all on ubuntu-24.04)", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.record({
+					[LABEL]: fc.integer({ min: 0, max: 3 }),
+					"hobo-local-host": fc.integer({ min: 0, max: 3 }),
+					hobo: fc.integer({ min: 0, max: 3 }),
+					"hobo-agent37": fc.integer({ min: 0, max: 3 }),
+				}),
+				fc.string(),
+				async (idle, runId) => {
+					fc.pre(Object.values(idle).some((count) => count > 0));
+					const decision = await coldFleet(runId, idle);
+					assert.notEqual(
+						decision,
+						undefined,
+						"a quiet fleet with idle runners went to GitHub-hosted",
+					);
+					assert.ok(
+						((idle as Record<string, number>)[decision?.runner ?? ""] ?? 0) > 0,
+						`${decision?.runner} has no idle runner`,
+					);
+				},
+			),
+			{ seed: SEED + 14, numRuns: 80 },
+		);
+	});
+
+	it("R16 #3466 (4b6fabb07): hobo-trunk and the local box each get a share of a quiet fleet", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 3 }),
+				async (trunk, box) => {
+					const seen = new Map<string, number>();
+					const runs = 300;
+					for (let index = 0; index < runs; index += 1) {
+						const decision = await coldFleet(`cold-${index}`, {
+							[LABEL]: trunk,
+							"hobo-local-host": box,
+						});
+						seen.set(
+							decision?.runner ?? "hosted",
+							(seen.get(decision?.runner ?? "hosted") ?? 0) + 1,
+						);
+					}
+					assert.equal(seen.get("hosted"), undefined);
+					for (const [label, slots] of [
+						[LABEL, trunk],
+						["hobo-local-host", box],
+					] as const) {
+						const share = (seen.get(label) ?? 0) / runs;
+						assert.ok(share > 0, `${label} got no share`);
+						assert.ok(
+							Math.abs(share - slots / (trunk + box)) < 0.12,
+							`${label}: ${share}`,
+						);
+					}
+				},
+			),
+			{ seed: SEED + 15, numRuns: 6 },
+		);
+	});
+
+	it("R17 HOB-23: a saturated PR batch's diversion has no priority order; every idle pool gets a share", async () => {
+		const labels = {
+			fleet: "hobo",
+			trunk: LABEL,
+			local: "hobo-local-host",
+			github: "ubuntu-24.04",
+			box: "hobo-box",
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 3 }),
+				async (hobo, overflow, boat) => {
+					const read = readQueue(
+						runnerPage(
+							{ label: "hobo", idle: hobo },
+							{ label: AGENT37_OVERFLOW_RUNNER_LABEL, idle: overflow },
+							{ label: "boat", idle: boat },
+						),
+						[],
+					);
+					const seen = new Map<string, number>();
+					const runs = 240;
+					for (let index = 0; index < runs; index += 1) {
+						const decision = await divertSaturatedPrBatch({
+							read,
+							repository: "o/r",
+							ownRunId: 99,
+							labels,
+							fleetLabel: "hobo",
+							localEnrolled: false,
+							trunkLend: false,
+							limits: LIMITS,
+							now: () => NOW,
+							sleep: async () => {},
+							candidates: [external("boat", "boat")],
+							publicRepository: true,
+							runId: `batch-${index}`,
+						});
+						const runner = decision?.runner ?? "hosted";
+						seen.set(runner, (seen.get(runner) ?? 0) + 1);
+					}
+					const total = hobo + overflow + boat;
+					for (const [label, slots] of [
+						["hobo", hobo],
+						[AGENT37_OVERFLOW_RUNNER_LABEL, overflow],
+						["boat", boat],
+					] as const) {
+						const share = (seen.get(label) ?? 0) / runs;
+						assert.ok(
+							share > 0,
+							`${label} got no share: ${JSON.stringify([...seen])}`,
+						);
+						assert.ok(
+							Math.abs(share - slots / total) < 0.15,
+							`${label}: ${share} vs ${slots / total}`,
+						);
+					}
+					assert.equal(seen.get("hosted"), undefined);
+				},
+			),
+			{ seed: SEED + 16, numRuns: 8 },
+		);
+	});
+
+	it("R18 4b6fabb07: an unreadable runner page never zeroes the pools; hobo and hobo-trunk still take jobs", async () => {
+		const unauthorized = async (path: string): Promise<JsonValue> => {
+			if (path.includes("/runners"))
+				throw new Error("403 Resource not accessible");
+			return readQueue(runnerPage(), timelyJobs([LABEL, "hobo"]))(path);
+		};
+		await fc.assert(
+			fc.asyncProperty(fc.string(), async (runId) => {
+				const decision = await selfHostedLadder({
+					read: unauthorized,
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: LABEL,
+					peerPools: [{ label: "hobo", tier: "fleet" }],
+					candidates: [],
+					limits: LIMITS,
+					publicRepository: true,
+					runId,
+					admitOnDemand: true,
+				});
+				assert.ok(
+					decision !== undefined,
+					"went GitHub-hosted with healthy pools",
+				);
+				assert.ok([LABEL, "hobo"].includes(decision.runner));
+			}),
+			{ seed: SEED + 17, numRuns: 40 },
+		);
+	});
+});

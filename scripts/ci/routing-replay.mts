@@ -1076,13 +1076,23 @@ export function capture(input: {
 
 export async function baselineLadder(ref: string): Promise<Ladder> {
 	const dir = mkdtempSync(join(tmpdir(), "routing-baseline-"));
-	for (const file of ["route-runner.mts", "runner-routing.mts"])
-		writeFileSync(
-			join(dir, file),
-			execFileSync("git", ["show", `${ref}:scripts/ci/${file}`], {
+	for (const file of [
+		"route-runner.mts",
+		"runner-routing.mts",
+		"pool-routing.mts",
+	]) {
+		let text: string;
+		try {
+			text = execFileSync("git", ["show", `${ref}:scripts/ci/${file}`], {
 				encoding: "utf8",
-			}),
-		);
+				stdio: ["ignore", "pipe", "ignore"],
+			});
+		} catch (error) {
+			if (file === "pool-routing.mts") continue;
+			throw error;
+		}
+		writeFileSync(join(dir, file), text);
+	}
 	const module: { selfHostedLadder: Ladder } = await import(
 		pathToFileURL(join(dir, "route-runner.mts")).href
 	);

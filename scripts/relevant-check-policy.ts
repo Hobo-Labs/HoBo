@@ -167,8 +167,8 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	"scripts/ci/github-status-permission.mts",
 	"scripts/ci/github-merge-group.mts",
 	"scripts/ci/route-runner.mts",
-	// The route script loads it, so it is on the attested path too.
 	"scripts/ci/runner-routing.mts",
+	"scripts/ci/pool-routing.mts",
 	"scripts/lib/workflow-job-steps.mts",
 	"scripts/lint-actions.ts",
 	...SIGNED_LOCAL_RUN_TESTS,
@@ -184,6 +184,7 @@ const RUNNER_SPEND_GUARDED = new Set([
 	".hobo/ci.json",
 	"scripts/ci/route-runner.mts",
 	"scripts/ci/runner-routing.mts",
+	"scripts/ci/pool-routing.mts",
 	...RUNNER_SPEND_TESTS,
 ]);
 

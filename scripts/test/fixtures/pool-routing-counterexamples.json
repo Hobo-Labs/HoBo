@@ -1,0 +1,314 @@
+[
+	{
+		"mutation": "admit-down",
+		"violated": "NeverExcluded",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "down"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "admit-sampled-out",
+		"violated": "NeverExcluded",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "degraded-out"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "admit-sampled-out",
+		"violated": "NeverExcluded",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "unproven-out"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "unproven-zero",
+		"violated": "ProvenFirst",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "unproven-idle"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "probational-equal",
+		"violated": "ProvenFirst",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "degraded-in"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "probational-equal",
+		"violated": "ProvenFirst",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "unproven-in"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 1
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "priority",
+		"violated": "ProportionalShare",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 1,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "boat-pin",
+		"violated": "ProvenFirst",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "double-count",
+		"violated": "ProportionalShare",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 1,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "off-by-one",
+		"violated": "PickedFreeSlot",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 1,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "drop-box",
+		"violated": "ProvenFirst",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 1,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "no-decrement",
+		"violated": "WithinCapacity",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "batch-ladder",
+		"violated": "BatchIsAuto",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 1,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	}
+]

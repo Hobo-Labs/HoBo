@@ -49,6 +49,7 @@ jobs:
             .github/actions/route-runner
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
       - id: route
         uses: $/.github/actions/route-runner

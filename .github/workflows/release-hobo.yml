@@ -329,6 +329,7 @@ jobs:
             .github/workflows/release-hobo.yml
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -345,6 +346,7 @@ jobs:
             scripts/ci/route-runner.mts
             packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
       - id: route

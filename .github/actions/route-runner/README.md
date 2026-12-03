@@ -177,13 +177,15 @@ integration enabled.
 ## Nothing installed
 
 The script runs from a sparse checkout with Node only. It imports
-`scripts/ci/runner-routing.mts` and nothing else, and no package source, so a
+`scripts/ci/runner-routing.mts` and the pool-routing engine
+`scripts/ci/pool-routing.mts` and nothing else, and no package source, so a
 rename inside a package cannot stop it. Every routed workflow checks out:
 
 ```text
 .github/actions/route-runner
 scripts/ci/route-runner.mts
 scripts/ci/runner-routing.mts
+scripts/ci/pool-routing.mts
 .hobo/ci.json
 ```
 

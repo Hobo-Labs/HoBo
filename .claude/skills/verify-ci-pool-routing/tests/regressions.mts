@@ -1,0 +1,97 @@
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts'; find: string; replace: string };
+type Row = { id: string; pr: string; bug: string; edits: Edit[] };
+
+const unprovenZero: Edit[] = [
+  { file: 'pool-routing.mts', find: '\t\tobservation.health === "unproven" &&\n\t\tusableSlots(observation.idleOnPage ?? 0) > 0\n\t)\n\t\treturn "proven";', replace: '\t\tfalse\n\t)\n\t\treturn "proven";' },
+  { file: 'pool-routing.mts', find: '\treturn Number.isFinite(share) &&', replace: '\tif (observation.health === "unproven") return "excluded";\n\treturn Number.isFinite(share) &&' },
+];
+const byId: Edit[] = [
+  { file: 'pool-routing.mts', find: '\t\tconst seen = merged.get(observation.label);\n\t\tmerged.set(\n\t\t\tobservation.label,', replace: '\t\tconst seen = merged.get(observation.id);\n\t\tmerged.set(\n\t\t\tobservation.id,' },
+];
+
+export const REGRESSIONS: Row[] = [
+  { id: 'R01', pr: '#1824', bug: 'runs sent to a fleet no runner was seen taking a job from', edits: [{ file: 'route-runner.mts', find: 'return load.recentPickups > 0 && !refusingJobs(load, limits);', replace: 'return !refusingJobs(load, limits);' }] },
+  { id: 'R02', pr: '#1824', bug: 'a fleet that took minutes to pick a job up still looked available', edits: [{ file: 'route-runner.mts', find: '\t\tload.slowestRecentPickupSeconds >= limits.maxWaitSeconds ||\n', replace: '' }] },
+  { id: 'R03', pr: '#1987', bug: 'no fallback when the fleet stopped taking jobs but few were queued', edits: [{ file: 'route-runner.mts', find: '\t\tload.oldestWaitSeconds >= limits.maxWaitSeconds ||\n', replace: '' }] },
+  { id: 'R04', pr: '#1804', bug: 'stale held jobs (queued for days) kept a label refused forever', edits: [{ file: 'route-runner.mts', find: '\t\t.filter((wait) => wait < STALE_WAIT_SECONDS);', replace: '\t\t.filter(() => true);' }] },
+  { id: 'R05', pr: '#3363', bug: 'phantom in-flight drains: finished jobs counted as running, so pools looked full', edits: [{ file: 'route-runner.mts', find: '\t\t\tjob.startedAtMs !== undefined &&\n\t\t\tjob.finished !== true,\n\t).length;', replace: '\t\t\tjob.startedAtMs !== undefined,\n\t).length;' }] },
+  { id: 'R06', pr: '#3369', bug: 'runs kept going to a pool with a job stranded past the limit', edits: [{ file: 'route-runner.mts', find: 'if (stuckWaiting > 0 || abandonedSinceLastPickup)', replace: 'if (abandonedSinceLastPickup)' }] },
+  { id: 'R07', pr: '#3391', bug: 'merge groups routed to Boat ref-* runners that failed at setup, and were evicted', edits: [{ file: 'route-runner.mts', find: 'if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT)', replace: 'if (refusedSinceLastSustained >= Number.MAX_SAFE_INTEGER)' }] },
+  { id: 'R08', pr: '#3391', bug: 'idle Boat ref-* runners that failed at setup kept being chosen', edits: [{ file: 'pool-routing.mts', find: 'if (observation.health === "down") return "excluded";', replace: 'if (observation.health === "down") return (observation.idleOnPage ?? 0) > 0 ? "proven" : "excluded";' }] },
+  { id: 'R09', pr: '4b6fabb07', bug: 'merge groups pinned to failing Boat by a boat route or pin', edits: [{ file: 'pool-routing.mts', find: 'return mode === "boat" ? "auto" : (mode as Exclude<Mode, "boat">);', replace: 'return mode as Exclude<Mode, "boat">;' }] },
+  { id: 'R10', pr: '#3358', bug: 'GitHub-hosted fallback while prepaid self-hosted capacity sat idle', edits: [{ file: 'route-runner.mts', find: '\tfor (const candidate of input.candidates) {\n\t\tconst load = labelLoad(', replace: '\tfor (const candidate of [] as ExternalCandidate[]) {\n\t\tconst load = labelLoad(' }] },
+  { id: 'R11', pr: '#3358', bug: 'stale prepaid wallet evidence admitted a metered pool', edits: [{ file: 'route-runner.mts', find: '\t\tobservedAtMs > nowMs ||\n\t\tnowMs - observedAtMs > PREPAID_EVIDENCE_MAX_AGE_MS\n', replace: '\t\tobservedAtMs > nowMs\n' }] },
+  { id: 'R12', pr: '#1972', bug: 'an expired routing slip still decided the route (slip-expired fallback)', edits: [{ file: 'runner-routing.mts', find: 'if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)', replace: 'if (expiresAtMs <= issuedAtMs)' }] },
+  { id: 'R13', pr: 'HOB-23', bug: 'a label observed twice doubled its share (found by the PoolRouting model)', edits: byId },
+  { id: 'R14', pr: 'HOB-23', bug: 'a pool listed as both peer and external candidate doubled its share in the ladder', edits: byId },
+  { id: 'R15', pr: '#3466', bug: 'every merge group went to ubuntu-24.04 while a quiet fleet sat idle', edits: unprovenZero },
+  { id: 'R16', pr: '#3466', bug: 'hobo-trunk, hobo, the box and Agent37 got zero share of a quiet fleet', edits: unprovenZero },
+  { id: 'R17', pr: 'HOB-23', bug: 'a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by capacity', edits: [{ file: 'route-runner.mts', find: '\tconst decision = decideAmongPools(\n\t\tpools,\n', replace: '\tconst decision = decideAmongPools(\n\t\tpools.filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)),\n' }] },
+  { id: 'R18', pr: '#3466', bug: 'an unreadable runner page (route token lacks permission) scored hobo and hobo-trunk at zero slots', edits: [{ file: 'route-runner.mts', find: 'return queueReadable ? UNREADABLE_RUNNER_PAGE_SLOTS : 0;', replace: 'return 0;' }] },
+];
+
+const repo = path.resolve('.');
+const scratch = path.join(repo, '.cache', 'hobo-pool-routing-regressions');
+const testName = 'routing-regressions.property.test.ts';
+
+function copyTree(dir: string, edits: readonly Edit[]) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
+  mkdirSync(path.join(dir, 'scripts', 'test'), { recursive: true });
+  for (const file of ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts'])
+    cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
+  cpSync(path.join(repo, 'scripts', 'test', testName), path.join(dir, 'scripts', 'test', testName));
+  for (const edit of edits) {
+    const target = path.join(dir, 'scripts', 'ci', edit.file);
+    const text = readFileSync(target, 'utf8');
+    const at = text.indexOf(edit.find);
+    if (at === -1 || text.indexOf(edit.find, at + 1) !== -1)
+      throw new Error(`mutation anchor must occur exactly once in ${edit.file}: ${JSON.stringify(edit.find)}`);
+    writeFileSync(target, text.replace(edit.find, edit.replace));
+  }
+}
+
+function run(dir: string, pattern?: string) {
+  const args = ['--disable-warning=ExperimentalWarning', '--import', 'tsx', '--test-reporter=spec'];
+  if (pattern) args.push(`--test-name-pattern=^${pattern} `);
+  args.push(path.join(dir, 'scripts', 'test', testName));
+  return spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+let failed = false;
+try {
+  const baseline = path.join(scratch, 'baseline');
+  copyTree(baseline, []);
+  const clean = run(baseline);
+  if (clean.status !== 0 || !/ℹ fail 0/u.test(clean.stdout) || !/ℹ pass [1-9]/u.test(clean.stdout)) {
+    failed = true;
+    console.log(`FAIL the regression properties do not all pass on the current code\n${clean.stdout.slice(-4000)}`);
+  }
+  const names = new Set([...readFileSync(path.join(repo, 'scripts', 'test', testName), 'utf8').matchAll(/it\("(R\d\d) /gu)].map((m) => m[1]));
+  for (const row of REGRESSIONS) {
+    if (!names.has(row.id)) {
+      failed = true;
+      console.log(`FAIL ${row.id}: no property with that id`);
+      continue;
+    }
+    const dir = path.join(scratch, row.id);
+    copyTree(dir, row.edits);
+    const mutant = run(dir, row.id);
+    const ran = new RegExp(`✖ ${row.id} `, 'u').test(mutant.stdout) && /ℹ pass 0/u.test(mutant.stdout) && /ℹ fail 1\b/u.test(mutant.stdout);
+    if (mutant.status === 0 || !ran) {
+      failed = true;
+      console.log(`FAIL ${row.id} (${row.pr}): the property ${ran ? 'still passes' : 'did not run'} with the fix reverted`);
+    } else console.log(`PASS ${row.id} (${row.pr}): fails with the fix reverted — ${row.bug}`);
+  }
+  for (const id of names) if (!REGRESSIONS.some((row) => row.id === id)) {
+    failed = true;
+    console.log(`FAIL ${id}: a property without a pre-fix mutation`);
+  }
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
+if (failed) process.exit(1);
