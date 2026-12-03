@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.recipes.v1;
+package hobo.recipes;
 
 // A SolutionRecipe selects provider topology for a provider-neutral Bindle.
 // The Bindle never names a provider; the recipe does, and only here.

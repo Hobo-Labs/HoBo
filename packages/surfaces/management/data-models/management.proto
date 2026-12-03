@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.management.v1;
+package hobo.management;
 
 // Wire shapes for the shared management surface (control API + CLI + MCP).
 // Domain types are constructed in TypeScript via parse-don't-validate.

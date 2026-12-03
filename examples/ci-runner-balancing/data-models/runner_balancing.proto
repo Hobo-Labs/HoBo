@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.examples.ci_runner_balancing.v1;
+package hobo.examples.ci_runner_balancing;
 
 // Records for the ci-runner-balancing reference example: a credit-aware
 // dispatcher that routes CI jobs across GitHub-hosted, self-hosted, and

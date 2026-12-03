@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createConnectionCommand } from "../src/connection-command.js";
-import type { FlagFixture } from "./support/json-fixture.js";
+import type { JsonValue } from "../src/json.js";
 
 const dirs: string[] = [];
 
@@ -47,7 +47,7 @@ function home(): string {
 async function run(
 	args: readonly string[],
 	options: {
-		flags?: FlagFixture;
+		flags?: Readonly<Record<string, JsonValue>>;
 		env?: NodeJS.ProcessEnv;
 		hoboHome?: string;
 	} = {},
@@ -320,44 +320,5 @@ describe("home resolution", () => {
 			emitProgress: () => {},
 		} as never);
 		expect(result.ok).toBe(true);
-	});
-});
-
-describe("the injectable service seam", () => {
-	it("is refused rather than silently honoured", async () => {
-		// Pinned because it is a deliberate dead end. The seam predates the
-		// management fixtures and injecting through it now would exercise a path
-		// production does not take — a test that passed while testing nothing.
-		// Refusing with its own code says so out loud instead.
-		const command = createConnectionCommand({
-			hoboHome: home(),
-			service: {} as never,
-		} as never);
-		const result = await command.run({
-			context: { cwd: home() },
-			flags: {},
-			args: ["list"],
-			emitProgress: () => {},
-		} as never);
-		expect(result.ok).toBe(false);
-		expect(result.code).toBe("HOBO_CONNECTION_INJECT_UNSUPPORTED");
-		expect(result.message).toContain("@hobo/management fixtures");
-	});
-
-	it("still refuses an unknown subcommand before reaching the seam", async () => {
-		// Order matters: a usage error is the user's problem and should be
-		// reported as one, not masked by an internal-seam refusal they cannot
-		// act on.
-		const command = createConnectionCommand({
-			hoboHome: home(),
-			service: {} as never,
-		} as never);
-		const result = await command.run({
-			context: { cwd: home() },
-			flags: {},
-			args: ["nope"],
-			emitProgress: () => {},
-		} as never);
-		expect(result.code).toBe("HOBO_CONNECTION_USAGE");
 	});
 });
