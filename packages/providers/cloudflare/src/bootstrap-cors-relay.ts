@@ -1,3 +1,4 @@
+import { TEMPORARY_STATION_TTL_MS } from "@hobo/core";
 import {
 	assertCorsRelayIsAnonymousOnly,
 	CORS_RELAY_SCRIPT_NAME,
@@ -6,7 +7,6 @@ import {
 import {
 	createCloudflareTemporaryAccountTransport,
 	solveAndProvisionAccount,
-	TEMPORARY_STATION_TTL_MS,
 	type TemporaryAccountTransport,
 } from "./temporary-station.js";
 

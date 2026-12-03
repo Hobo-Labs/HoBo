@@ -76,7 +76,6 @@ export function createBindlesPublicApiSnapshot(
 		"assertNoBindleProviderSelection",
 		"BINDLE_PROVIDER_SELECTION_FORBIDDEN",
 		"BINDLE_PROVIDER_SELECTION_REMEDIATION",
-		"collectExplicitProviderPins",
 		"emptyBindleRequirements",
 		"hashBindleRequirements",
 		"isPlatformAnnotation",
@@ -234,17 +233,18 @@ export function createBindlesPublicApiSnapshot(
 			{
 				name: "parseManifest",
 				kind: "manifest-parser",
-				signature: "parseManifest(input: JsonValue): ManifestV1",
+				signature: "parseManifest(input: JsonValue): HoboManifest",
 			},
 			{
 				name: "serializeManifest",
 				kind: "manifest-serializer",
-				signature: "serializeManifest(manifest: ManifestV1): string",
+				signature: "serializeManifest(manifest: HoboManifest): string",
 			},
 			{
 				name: "canonicalManifestHash",
 				kind: "manifest-hasher",
-				signature: "canonicalManifestHash(manifest: ManifestV1): ManifestHash",
+				signature:
+					"canonicalManifestHash(manifest: HoboManifest): ManifestHash",
 			},
 			{
 				name: "parseManifestReference",
@@ -260,7 +260,7 @@ export function createBindlesPublicApiSnapshot(
 				name: "aspireFallbackEnv",
 				kind: "manifest-helper",
 				signature:
-					"aspireFallbackEnv(manifest: ManifestV1): Record<string, string[]>",
+					"aspireFallbackEnv(manifest: HoboManifest): Record<string, string[]>",
 			},
 			{
 				name: "addContainer",
@@ -307,7 +307,7 @@ export function createBindlesPublicApiSnapshot(
 				name: "manifestFromWiring",
 				kind: "collect-helper",
 				signature:
-					"manifestFromWiring(wiring: WiringManifest, componentHost: ComponentHostDescriptor): ManifestV1",
+					"manifestFromWiring(wiring: WiringManifest, componentHost: ComponentHostDescriptor): HoboManifest",
 			},
 			{
 				name: "createCollectionEvents",

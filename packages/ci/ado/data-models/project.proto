@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.ado.v1;
+package hobo.ci.ado;
 
 // Authoring only: no credentials, balances, agent installation or pipeline registration.
 message AdoProject {

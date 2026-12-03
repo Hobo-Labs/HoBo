@@ -2,7 +2,7 @@ syntax = "proto3";
 
 // Wire records for the CD project's Vercel connection and junction. No record
 // carries a credential value.
-package hobo.hobo_cd.v1;
+package hobo.hobo_cd;
 
 // What `hobo cd up` needs to connect Vercel (the owner's environment).
 message VercelConnectionConfig {

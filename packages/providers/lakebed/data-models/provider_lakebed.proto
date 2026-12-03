@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.lakebed.v1;
+package hobo.provider.lakebed;
 
 // Wire records for the Lakebed deploy-target CloudProvider
 // (@hobo/provider-lakebed, ADR-0127). CUE constraints in provider_lakebed.cue

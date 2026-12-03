@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.iac.terraform.v1;
+package hobo.iac.terraform;
 
 // Wire records for the HCL-lane IaC adapter (@hobo/iac-terraform). CUE
 // constraints in iac_terraform.cue bound every type declared here; the runtime

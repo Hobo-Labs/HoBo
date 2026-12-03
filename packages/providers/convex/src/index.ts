@@ -82,7 +82,6 @@ export {
 	CONVEX_LOCAL_BACKEND_LINUX_X64_BIN_BYTES,
 	CONVEX_LOCAL_BACKEND_LINUX_X64_ZIP_BYTES,
 	ConvexAnonBackendError,
-	ConvexInstanodeAnonError,
 	formatAnonConvexBackendUnavailableMessage,
 	OPENPOUCH_ANON_MEMORY_MAX_BYTES,
 	type ProvisionConvexBackendAnonymousInput,

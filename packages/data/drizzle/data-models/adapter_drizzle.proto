@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.adapter_drizzle.v1;
+package hobo.adapter_drizzle;
 
 // Wire form of what the drizzle adapter reports about itself.
 //
