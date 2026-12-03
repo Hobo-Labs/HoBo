@@ -1391,9 +1391,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
-      '@hobo/fleet':
-        specifier: workspace:*
-        version: link:../../fleet/core
       '@hobo/yards':
         specifier: workspace:*
         version: link:../yards
