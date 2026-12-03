@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.local.v1;
+package hobo.provider.local;
 
 // Design-time contract artifacts for @hobo/provider-local: the records this
 // definitions-only package publishes beside the vNext semantics blocks it

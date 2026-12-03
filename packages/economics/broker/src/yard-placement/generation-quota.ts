@@ -179,11 +179,7 @@ export function createSqliteYardGenerationQuotaAuthority(options: {
 		maxYardsPerTenant,
 		yards: baseline,
 	};
-	const legacyBaselineHash = contentHashOf(baselineDescriptor);
-	const baselineHash = contentHashOf({
-		version: 2,
-		baseline: baselineDescriptor,
-	});
+	const baselineHash = contentHashOf(baselineDescriptor);
 	const verifyReady = options.verifyReady;
 	const database = new DatabaseSync(options.path);
 	function transaction<T>(operation: () => T): T {
@@ -227,8 +223,7 @@ export function createSqliteYardGenerationQuotaAuthority(options: {
 			if (
 				meta &&
 				(meta.scope_id !== options.scopeId ||
-					(meta.baseline_hash !== legacyBaselineHash &&
-						meta.baseline_hash !== baselineHash))
+					meta.baseline_hash !== baselineHash)
 			)
 				throw new YardGenerationQuotaDeniedError(
 					"conflict",
@@ -243,19 +238,7 @@ export function createSqliteYardGenerationQuotaAuthority(options: {
 					.get()
 			)
 				throw new Error("unexpected persistent generation quota write permit");
-			if (meta) {
-				if (meta.baseline_hash === legacyBaselineHash) {
-					database.exec(
-						"INSERT OR IGNORE INTO generation_quota_execution(idempotency_key) SELECT idempotency_key FROM generation_quota_claims",
-					);
-					database
-						.prepare(
-							"UPDATE generation_quota_meta SET baseline_hash=? WHERE id=1",
-						)
-						.run(baselineHash);
-				}
-				return;
-			}
+			if (meta) return;
 			database
 				.prepare(
 					"INSERT INTO generation_quota_meta(id,scope_id,baseline_hash) VALUES(1,?,?)",

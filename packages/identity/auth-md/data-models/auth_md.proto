@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.authmd.v1;
+package hobo.authmd;
 
 // Wire forms for the auth.md agent-principal plane. Public records are refs-only:
 // assertions, tokens, and private keys use opaque locators. The explicitly named

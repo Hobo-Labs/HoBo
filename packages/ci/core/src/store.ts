@@ -16,7 +16,7 @@ import {
 } from "@hobo/broker";
 import type { BudgetPolicyEvaluationContext } from "@hobo/core";
 import { z } from "zod";
-import { allocationQuote } from "./accounting.js";
+import { allocationQuote } from "./decimal-allocation.js";
 import {
 	accountEventPage,
 	type EventCursor,

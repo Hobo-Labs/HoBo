@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.cloud.v1;
+package hobo.cloud;
 
 // Wire records for the Yard control-plane kernel (S2-01) and the Planner
 // (S2-02). These are the protobuf definitions of the provider-neutral planner
@@ -106,11 +106,9 @@ message MatchDecided {
   string provider_id = 4;
   string port = 5;
   uint32 specificity = 6;
-  repeated string rejected = 7;    // deprecated alias of rejected_candidates ids
   string objective = 8;
   string region = 9;
   string rationale = 10;
-  string catalog_hash = 11;        // deprecated alias of catalog_content_hash
   repeated RankedCandidate ranking = 12;
   repeated RejectedCandidate rejected_candidates = 13;
   bool tie = 14;

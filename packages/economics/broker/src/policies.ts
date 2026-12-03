@@ -18,9 +18,6 @@ import {
 	type DeliveryPolicy,
 	type DeliveryPublisher,
 	type DeliveryRouteLabel,
-	LEGACY_ARGO_PUBLISHER,
-	LEGACY_DELIVERY_ENGINES,
-	type NeutralDeliveryPolicy,
 	PLACEMENT_OBJECTIVES,
 	type PlacementObjective,
 	type PlacementPolicy,
@@ -213,7 +210,7 @@ function parseDeliveryPublisher(
 
 export function parseDeliveryPolicy(
 	input: JsonValue | undefined,
-): NeutralDeliveryPolicy {
+): DeliveryPolicy {
 	const raw = asRecord(input, "invalid-delivery-policy");
 	const syncMode = (raw.syncMode ?? raw.sync_mode ?? "manual") as string;
 	if (syncMode !== "auto" && syncMode !== "manual") {
@@ -223,74 +220,33 @@ export function parseDeliveryPolicy(
 		);
 	}
 	const prune = raw.prune === true;
-	const modeRaw = raw.reconcilerMode ?? raw.reconciler_mode;
-	let reconcilerMode: ReconcilerModeName;
-	let publisher: DeliveryPublisher | undefined;
-	if (modeRaw !== undefined) {
-		const mode = RECONCILER_MODES.find((m) => m === modeRaw);
-		if (mode === undefined) {
-			throw new BrokerParseError(
-				"invalid-reconciler-mode",
-				`invalid-reconciler-mode: ${String(modeRaw)} is not ${RECONCILER_MODES.join("|")}`,
-			);
-		}
-		reconcilerMode = mode;
-		publisher = parseDeliveryPublisher(raw.publisher);
-		if (mode === "publisher" && publisher === undefined) {
-			throw new BrokerParseError(
-				"publisher-required",
-				"publisher-required: reconcilerMode publisher needs publisher.target (argo-cd | flux)",
-			);
-		}
-		if (mode !== "publisher" && publisher !== undefined) {
-			throw new BrokerParseError(
-				"publisher-mode-mismatch",
-				`publisher-mode-mismatch: a publisher is only valid with reconcilerMode publisher, not ${mode}`,
-			);
-		}
-	} else {
-		const engine = requireString(
-			raw.engine ?? "in-proc",
-			"invalid-delivery-policy",
-			"engine",
+	const modeRaw = raw.reconcilerMode ?? raw.reconciler_mode ?? "conductor";
+	const reconcilerMode = RECONCILER_MODES.find((m) => m === modeRaw);
+	if (reconcilerMode === undefined) {
+		throw new BrokerParseError(
+			"invalid-reconciler-mode",
+			`invalid-reconciler-mode: ${String(modeRaw)} is not ${RECONCILER_MODES.join("|")}`,
 		);
-		if (engine === "argo") {
-			const repository = optionalString(raw.gitopsRepo ?? raw.gitops_repo);
-			reconcilerMode = "publisher";
-			publisher = {
-				target: LEGACY_ARGO_PUBLISHER,
-				...(repository !== undefined ? { repository } : undefined),
-			};
-		} else if (engine === "in-proc") {
-			reconcilerMode = "conductor";
-		} else {
-			throw new BrokerParseError(
-				"invalid-delivery-engine",
-				`invalid-delivery-engine: ${engine} is not ${LEGACY_DELIVERY_ENGINES.join("|")} (deprecated; use reconcilerMode)`,
-			);
-		}
+	}
+	const publisher = parseDeliveryPublisher(raw.publisher);
+	if (reconcilerMode === "publisher" && publisher === undefined) {
+		throw new BrokerParseError(
+			"publisher-required",
+			"publisher-required: reconcilerMode publisher needs publisher.target (argo-cd | flux)",
+		);
+	}
+	if (reconcilerMode !== "publisher" && publisher !== undefined) {
+		throw new BrokerParseError(
+			"publisher-mode-mismatch",
+			`publisher-mode-mismatch: a publisher is only valid with reconcilerMode publisher, not ${reconcilerMode}`,
+		);
 	}
 	return {
 		reconcilerMode,
 		...(publisher !== undefined ? { publisher } : undefined),
 		syncMode,
 		prune,
-		engine: deliveryRouteLabel(reconcilerMode, publisher),
 	};
-}
-
-export function normalizeDeliveryPolicy(
-	policy: DeliveryPolicy,
-): NeutralDeliveryPolicy {
-	if ("reconcilerMode" in policy) return policy;
-	return parseDeliveryPolicy({
-		engine: policy.engine,
-		syncMode: policy.syncMode,
-		prune: policy.prune,
-		...(policy.gitopsRepo !== undefined
-			? { gitopsRepo: policy.gitopsRepo }
-			: undefined),
-	});
 }
 
 export function parseBrokerPolicySet(

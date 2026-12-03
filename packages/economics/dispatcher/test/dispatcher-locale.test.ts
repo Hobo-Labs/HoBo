@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { replayDispatchDecision } from "../src/dispatcher.js";
 import { compareCodeUnits } from "../src/order.js";
 
 function evaluate(locale: string, serializedReplay?: string, reverse = false) {
@@ -23,7 +22,7 @@ function evaluate(locale: string, serializedReplay?: string, reverse = false) {
 	return JSON.parse(child.stdout);
 }
 
-it("keeps new dispatch, replay, v2 ordering and credit consumption stable across locales", () => {
+it("keeps new dispatch, replay, quoted ordering and credit consumption stable across locales", () => {
 	const english = evaluate("en_US.UTF-8");
 	const swedish = evaluate("sv_SE.UTF-8", undefined, true);
 	const crossLocaleReplay = evaluate(
@@ -36,25 +35,14 @@ it("keeps new dispatch, replay, v2 ordering and credit consumption stable across
 	expect(english.replayEvent).toEqual(english.event);
 	expect(swedish.replayEvent).toEqual(swedish.event);
 	expect(crossLocaleReplay.replayEvent).toEqual(english.event);
-	expect(english.orderingVersion).toBe("code-unit-v1");
-	expect(swedish.orderingVersion).toBe("code-unit-v1");
 	expect(english.event.data.selectedProvider).toBe("z");
-	expect(swedish.v2Selected).toBe("z");
-	expect(english.v2Order).toEqual(swedish.v2Order);
+	expect(swedish.quotedSelected).toBe("z");
+	expect(english.quotedOrder).toEqual(swedish.quotedOrder);
 	expect(english.rejectedOrder).toEqual(["z", "ä"]);
 	expect(swedish.rejectedOrder).toEqual(english.rejectedOrder);
 	expect(english.consumed).toEqual(["z"]);
 	expect(swedish.consumed).toEqual(english.consumed);
-	expect(english.legacySelected).toBe("ä");
-	expect(swedish.legacySelected).toBe("z");
 }, 30_000);
-
-it("rejects an unknown or malformed replay ordering version", () => {
-	for (const orderingVersion of ["future", null, 1])
-		expect(() => replayDispatchDecision({ orderingVersion })).toThrow(
-			/ordering version/,
-		);
-});
 
 it("orders arbitrary UTF-16 strings consistently and transitively", () => {
 	const string = fc

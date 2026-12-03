@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.azure.v1;
+package hobo.provider.azure;
 
 // Wire records for the Azure CloudProvider (@hobo/provider-azure). CUE
 // constraints in provider_azure.cue bound every type declared here; the
