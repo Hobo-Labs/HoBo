@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.dagger.v1;
+package hobo.ci.dagger;
 
 // Native Dagger CI checks on operator-owned infrastructure. No Cloud selector.
 message CheckConfig {

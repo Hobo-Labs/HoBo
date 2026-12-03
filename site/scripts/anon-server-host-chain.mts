@@ -1,7 +1,5 @@
 import { type JsonObject } from "../src/lib/json-inspect.js";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { rm } from "node:fs/promises";
 
 import {
 	isRateLimitMessage,
@@ -41,59 +39,8 @@ export type AnonServerHostResult =
 	  }
 	| (CloudflareTempNeonServerResult & { readonly fallbackFrom?: string });
 
-/** @deprecated use per-host cooldown under HOBO_ANON_HOST_COOLDOWN_DIR */
-export const OPENPOUCH_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-
-export function openpouchCooldownPath(): string {
-	return (
-		process.env.HOBO_OPENPOUCH_COOLDOWN_FILE?.trim() ||
-		path.join(tmpdir(), "hobo-openpouch-cooldown.json")
-	);
-}
-
-export type OpenpouchCooldown = {
-	readonly until: number;
-	readonly reason: string;
-	readonly at: string;
-};
-
 export function isOpenpouchRateLimitMessage(message: string): boolean {
 	return isRateLimitMessage(message);
-}
-
-export async function readOpenpouchCooldown(
-	filePath = openpouchCooldownPath(),
-): Promise<OpenpouchCooldown | null> {
-	try {
-		const raw = await readFile(filePath, "utf8");
-		const parsed = JSON.parse(raw) as Partial<OpenpouchCooldown>;
-		if (Object.prototype.toString.call(parsed.until) !== "[object Number]" || parsed.until <= Date.now()) {
-			return null;
-		}
-		return {
-			until: parsed.until,
-			reason: Object.prototype.toString.call(parsed.reason) === "[object String]" ? parsed.reason : "cooldown",
-			at: Object.prototype.toString.call(parsed.at) === "[object String]" ? parsed.at : new Date().toISOString(),
-		};
-	} catch {
-		return null;
-	}
-}
-
-export async function writeOpenpouchCooldown(
-	reason: string,
-	ms = OPENPOUCH_COOLDOWN_MS,
-	filePath = openpouchCooldownPath(),
-): Promise<OpenpouchCooldown> {
-	const payload: OpenpouchCooldown = {
-		until: Date.now() + ms,
-		reason: reason.slice(0, 400),
-		at: new Date().toISOString(),
-	};
-	await mkdir(path.dirname(filePath), { recursive: true });
-	await writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`);
-	await writeHostCooldown("openpouch-http", reason, ms);
-	return payload;
 }
 
 function debugLog(
@@ -211,7 +158,6 @@ export async function provisionAnonOpenSaasServer(
 	const forceCf = prefer === "cloudflare";
 	const forceOpenpouch = prefer === "openpouch";
 	const forceClawdship = prefer === "clawdship";
-	const legacyCooldown = forceCf ? null : await readOpenpouchCooldown();
 	const openpouchHostCooldown = forceCf
 		? null
 		: await readHostCooldown("openpouch-http");
@@ -225,14 +171,14 @@ export async function provisionAnonOpenSaasServer(
 		forceCf,
 		forceOpenpouch,
 		forceClawdship,
-		openpouchCooldown: Boolean(legacyCooldown || openpouchHostCooldown),
+		openpouchCooldown: Boolean(openpouchHostCooldown),
 		clawdshipCooldown: Boolean(clawdshipCooldown),
 	});
 
 	const skipOpenpouch =
 		forceCf ||
 		forceClawdship ||
-		Boolean(legacyCooldown || openpouchHostCooldown);
+		Boolean(openpouchHostCooldown);
 
 	if (!skipOpenpouch) {
 		try {
@@ -262,7 +208,7 @@ export async function provisionAnonOpenSaasServer(
 			const message = error instanceof Error ? error.message : String(error);
 			const rateLimited = isOpenpouchRateLimitMessage(message);
 			if (rateLimited) {
-				const written = await writeOpenpouchCooldown(message);
+				const written = await writeHostCooldown("openpouch-http", message);
 				debugLog(
 					"A",
 					"anon-server-host-chain.mts:cooldown",
@@ -286,13 +232,13 @@ export async function provisionAnonOpenSaasServer(
 					: new OpenpouchAnonServerError(message);
 			}
 		}
-	} else if (legacyCooldown || openpouchHostCooldown) {
+	} else if (openpouchHostCooldown) {
 		debugLog(
 			"A",
 			"anon-server-host-chain.mts:skip-openpouch",
 			"skip OpenPouch (cooldown)",
 			{
-				until: (legacyCooldown ?? openpouchHostCooldown)?.until ?? null,
+				until: openpouchHostCooldown?.until ?? null,
 			},
 		);
 	}

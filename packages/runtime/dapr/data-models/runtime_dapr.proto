@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_dapr.v1;
+package hobo.runtime_dapr;
 
 // Dapr optional Camp runtime adapter wire records (ADR-0138).
 // HoBo remains control-plane authority; Dapr is data-plane realization.

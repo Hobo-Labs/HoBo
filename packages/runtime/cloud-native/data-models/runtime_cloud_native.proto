@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_cloud_native.v1;
+package hobo.runtime_cloud_native;
 
 message CloudNativeIsolationInfo {
   string isolate_boundary = 1; // "cloud_native"

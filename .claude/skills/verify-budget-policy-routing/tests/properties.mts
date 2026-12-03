@@ -20,7 +20,7 @@ const args = [
 	"test/budget-category-scope.test.ts",
 	"test/budget-estimate-routing.test.ts",
 	"test/dispatcher-locale.test.ts",
-	"test/dispatcher-v1-byte-identical.test.ts",
+	"test/dispatcher-byte-identical.test.ts",
 	"--root",
 	root,
 	"--config",

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.hostinger.v1;
+package hobo.provider.hostinger;
 
 // Wire records for the Hostinger CloudProvider (@hobo/provider-hostinger).
 // CUE constraints in provider_hostinger.cue bound every type declared here;

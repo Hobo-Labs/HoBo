@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.hosting.financial.v1;
+package hobo.hosting.financial;
 
 // External generated records are canonical protobuf JSON, decoded with their
 // owning core/cloud schemas. Their structures are deliberately not duplicated.
