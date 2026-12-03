@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { PatternManifest } from "./_generated/patterns_pb.js";
+import { isJsonString } from "./json.js";
 import {
 	cosineSimilarity,
 	decodeVectorBlob,
@@ -21,8 +22,8 @@ export function encodeOntologyVector(
 	const values = new Float32Array(vocabulary.features.length);
 	const index = new Map(vocabulary.features.map((id, i) => [id, i]));
 	for (const feature of features) {
-		const id = typeof feature === "string" ? feature : feature.id;
-		const weight = typeof feature === "string" ? 1 : feature.weight;
+		const id = isJsonString(feature) ? feature : feature.id;
+		const weight = isJsonString(feature) ? 1 : feature.weight;
 		const at = index.get(id);
 		if (at === undefined) continue;
 		if (!Number.isFinite(weight) || weight < 0) {

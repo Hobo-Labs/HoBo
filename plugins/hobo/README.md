@@ -41,6 +41,16 @@ height by one to account for the commit that has not been made yet,
 and an in-progress merge expects one more than the higher of `HEAD` and
 `MERGE_HEAD`, the height the merge commit will have.
 
+A pull request that changes plugin inputs pins the release train at its
+branch tip. When that train is not newer than the current mainline tip pin
+(the highest `plugin.json` version on `origin/main` or `main`, including pins
+that landed after the branch forked), the required version is the next alpha
+after that tip. Local pre-commit uses that same mainline tip, not the branch's
+own pin and not only the fork-point merge-base, so the hook and pull-request
+CI require the same version. That pin is newer than the mainline tip, so it
+passes the landing rule unless main's pin moves again before the pull request
+lands.
+
 A landing commit — a merge-group checkout the queue squashed into a single
 parent, or a `push`, `schedule`, or `workflow_dispatch` run — has a height the
 author did not choose. When it touches the inputs, its version must be newer
@@ -93,8 +103,11 @@ it is never exported through `GITHUB_ENV`. The signed subject is the sha256 of
 and secrets, not attestation bytes.
 
 `agent-plugin:check` runs `gh attestation verify` against GitHub's current
-attestation API with the HoBo repository, `.github/workflows/hobo-ci.yml` signer,
-and `GITHUB_SHA` source digest pinned. It then requires the verified
+attestation API with the HoBo repository, the exact `--cert-identity` of
+`.github/workflows/hobo-ci.yml@refs/heads/main`, and the `GITHUB_SHA` source
+digest pinned. It passes no `--signer-workflow`, because `gh` rejects that flag
+alongside `--cert-identity`, and a failed verify reports `gh`'s own reason in
+the gate issue. It then requires the verified
 certificate's `buildSignerURI` to identify that workflow at `refs/heads/main`,
 its `buildSignerDigest` to equal the checked commit, and its `runInvocationURI`
 extension (the field `gh attestation verify --format json` emits) to match
