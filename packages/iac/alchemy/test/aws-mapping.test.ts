@@ -46,6 +46,11 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopic,
+	awsDynamoDurableTopicMappers,
+	withAwsDynamoDurableTopic,
+} from "../src/aws-topic-mapper.js";
+import {
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
@@ -666,5 +671,50 @@ describe("explicit DynamoDB durable queue choice", () => {
 				requirements,
 			),
 		).toThrow("dependencies are not bound");
+	});
+});
+
+describe("explicit DynamoDB durable topic choice", () => {
+	it("maps an unbound topic to a bounded table and reports unimplemented bindings", async () => {
+		const original = bindle("topic-app", (b) => ({ events: b.topic() }));
+		const selected = withAwsDynamoDurableTopic(original, { events: true });
+		expect(original.resources.events?.annotations).toEqual([]);
+		expect(selected.resources.events?.annotations).toEqual([
+			awsDynamoDurableTopic(),
+		]);
+		expect(awsDynamoDurableTopic().config.maxSnapshotBytes).toBe(262_144);
+		const mappers = awsDynamoDurableTopicMappers();
+		const support = describeAlchemyPrimitiveSupport(
+			[{ factory: "topic", allowVerbs: ["publish"] }],
+			mappers,
+		);
+		expect(support[0]).toMatchObject({
+			resourceTypes: [Table.Type],
+			supportedOperations: [],
+			unsupportedOperations: ["publish"],
+			bindsEntrypoint: false,
+		});
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, requirements).pipe(
+				Effect.provideService(StackContext, {
+					name: "Topics",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.events?.Type).toBe(Table.Type);
+		expect(mapped.primary.events?.Props).toMatchObject({
+			partitionKey: "pk",
+			billingMode: "PAY_PER_REQUEST",
+		});
+		expect(() => mapBindleToAlchemy(original, mappers, requirements)).toThrow(
+			"DynamoDB topic requires",
+		);
+		expect(() =>
+			withAwsDynamoDurableTopic(original, { missing: true }),
+		).toThrow("unknown resource");
 	});
 });

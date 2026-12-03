@@ -214,6 +214,14 @@
 			"types": "./dist/aws-notification.d.ts",
 			"default": "./dist/aws-notification.js"
 		},
+		"./aws/topic-store": {
+			"types": "./dist/aws-topic-atomic-store.d.ts",
+			"default": "./dist/aws-topic-atomic-store.js"
+		},
+		"./aws/topic-mapper": {
+			"types": "./dist/aws-topic-mapper.d.ts",
+			"default": "./dist/aws-topic-mapper.js"
+		},
 		"./aws/queue-store": {
 			"types": "./dist/aws-queue-atomic-store.d.ts",
 			"default": "./dist/aws-queue-atomic-store.js"

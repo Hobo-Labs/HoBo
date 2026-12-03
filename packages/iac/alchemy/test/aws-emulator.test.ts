@@ -21,6 +21,7 @@ import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
 	createBindleDocumentRecordScope,
@@ -31,6 +32,9 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { createAtomicDurableTopicJournalStore } from "@hobo/runtime/atomic-topic-journal";
+import { runDurableTopicJournalWithStore } from "@hobo/runtime/durable-topic-journal";
+import { reduceDurableTopic } from "@hobo/runtime/durable-topic-reducer";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -75,7 +79,10 @@ import {
 	awsSnsNotificationMappers,
 	withAwsSnsNotification,
 } from "../src/aws-notification-mapper.js";
-import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
+import {
+	createAwsQueueAtomicStore,
+	createAwsTopicAtomicStore,
+} from "../src/aws-queue-atomic-store.js";
 import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
@@ -90,6 +97,10 @@ import {
 	awsVersionedSecretBindleMappers,
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
+import {
+	awsDynamoDurableTopicMappers,
+	withAwsDynamoDurableTopic,
+} from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 
 const credentials = {
@@ -190,6 +201,28 @@ async function mappedDurableQueue() {
 	const table = mapped.primary.jobs;
 	if (!table || table.Type !== Table.Type)
 		throw Error("queue table mapping missing");
+	return { table };
+}
+
+async function mappedDurableTopic() {
+	const original = bindle("topic-app", (b) => ({ events: b.topic() }));
+	const selected = withAwsDynamoDurableTopic(original, { events: true });
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(selected, awsDynamoDurableTopicMappers(), {
+			assessRequirements: () => ({ status: "supported" as const }),
+		}).pipe(
+			Effect.provideService(StackContext, {
+				name: "topic-app",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+	);
+	const table = mapped.primary.events;
+	if (!table || table.Type !== Table.Type)
+		throw Error("topic table mapping missing");
 	return { table };
 }
 
@@ -1503,6 +1536,98 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			);
 		},
 	);
+	official(
+		"reconciles a mapped durable topic journal and recovers an uncertain publish",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca, servername: "localhost" },
+				}),
+			);
+			const { table } = await mappedDurableTopic();
+			const target = await reconcileTable(table, layer);
+			const atomic = createAwsTopicAtomicStore({
+				grant: {
+					tableName: target.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set"],
+				},
+				verify: () => true,
+				layer,
+			});
+			let loseReply = false;
+			const store = createAtomicDurableTopicJournalStore({
+				load: atomic.load,
+				async compareAndSwap(revision, bytes) {
+					const result = await atomic.compareAndSwap(revision, bytes);
+					if (loseReply && result.status === "committed") {
+						loseReply = false;
+						return { status: "unknown" };
+					}
+					return result;
+				},
+			});
+			const apply = (id: string, method: string, request: object) =>
+				runDurableTopicJournalWithStore(
+					store,
+					{
+						operation: durableMessagingOperation(10_000, id.padStart(16, "0")),
+						scope: { tenant: "tenant", instance: "app" },
+						semanticDigest: `sha256:${"c".repeat(64)}`,
+						method,
+						request: new TextEncoder().encode(JSON.stringify(request)),
+					},
+					() => 1_000,
+					() => true,
+					(state, now, encoded) =>
+						reduceDurableTopic(
+							state,
+							method,
+							JSON.parse(Buffer.from(encoded, "base64").toString()),
+							now,
+						),
+				);
+			expect(
+				await apply("1", "ensure-topic", { operation: {}, topic: "orders" }),
+			).toMatchObject({ status: "committed" });
+			const message = {
+				operation: {},
+				topic: "orders",
+				message: {
+					id: "m1",
+					subject: "created",
+					payload: "AA==",
+					attributes: [],
+				},
+			};
+			loseReply = true;
+			expect(await apply("2", "publish", message)).toMatchObject({
+				status: "unknown",
+			});
+			expect(await apply("2", "publish", message)).toEqual({
+				status: "committed",
+				value: '{"messageId":"m1","sequence":1}',
+			});
+			expect(
+				await apply("2", "publish", { ...message, topic: "other" }),
+			).toEqual({ status: "rejected", code: "operation-conflict" });
+		},
+	);
+
 	official(
 		"reconciles the mapped DynamoDB table through the official AWS Emulator",
 		async () => {
