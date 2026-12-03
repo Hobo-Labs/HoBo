@@ -175,8 +175,8 @@ const BASE = {
 	"tools/schema-tools/package.json": pkg("@hobo/schema-tools"),
 	"tools/schema-tools/src/index.ts": "export {};\n",
 	"tools/schema-tools/test/index.test.ts": "it();\n",
-	"site/package.json": pkg("hobo-site"),
-	"site/src/index.astro": "<p/>\n",
+	"apps/site/package.json": pkg("hobo-site"),
+	"apps/site/src/index.astro": "<p/>\n",
 	"examples/try-site/yards.json": "{}\n",
 	"deploy/release/images/hobo-cli/Dockerfile": "FROM toolchain\n",
 	"deploy/release/images/hobo-codegen/Dockerfile": "FROM toolchain\n",
@@ -290,7 +290,7 @@ describe("affected release OCI images", () => {
 		expect(
 			affected({ "apps/cli/src/index.ts": "export const a = 1;\n" }),
 		).toEqual(["hobo-cli", "hobo-mcp"]);
-		expect(affected({ "site/src/index.astro": "<p>x</p>\n" })).toEqual([
+		expect(affected({ "apps/site/src/index.astro": "<p>x</p>\n" })).toEqual([
 			"hobo-site",
 		]);
 	});

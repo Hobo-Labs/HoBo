@@ -34,7 +34,7 @@ const NEVER_SCANNED = [
 	"scripts/test/check-fleet-vocabulary.test.ts",
 	"scripts/test/fixtures/fleet-vocabulary/**",
 	"docs/**",
-	"site/**",
+	"apps/site/**",
 ] as const;
 
 const SKIPPED_DIRECTORIES = new Set([

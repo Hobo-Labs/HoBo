@@ -63,8 +63,8 @@ CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp proc
 
 Local yards still use the Postgres OCI image via compose/bridge.
 
-One-shot e2e: `node --import tsx site/scripts/retry-opensaas-e2e.mts`
-(validate: `site/scripts/validate-opensaas-temporary-e2e.mts`).
+One-shot e2e: `node --import tsx apps/site/scripts/retry-opensaas-e2e.mts`
+(validate: `apps/site/scripts/validate-opensaas-temporary-e2e.mts`).
 
 ## Local
 

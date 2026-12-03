@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { BitwardenClient as ShimmedBitwardenClient } from "../../../plugins/hobo/src/bitwarden-sdk-napi.mts";
+import { BitwardenClient as ShimmedBitwardenClient } from "../../agent-plugin/src/bitwarden-sdk-napi.mts";
 
 const repoRoot = fileURLToPath(
 	new URL("../../../packages/..", import.meta.url),
 );
-const bundle = path.join(repoRoot, "plugins/hobo/bin/hobo-mcp.mjs");
+const bundle = path.join(repoRoot, "apps/agent-plugin/bin/hobo-mcp.mjs");
 
 const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
@@ -64,7 +64,7 @@ function ensureBundle(): void {
 }
 
 describe("agent plugin bundle", { timeout: 300_000 }, () => {
-	it("serves MCP from plugins/hobo/bin/hobo-mcp.mjs", async () => {
+	it("serves MCP from apps/agent-plugin/bin/hobo-mcp.mjs", async () => {
 		ensureBundle();
 		const stateDir = mkdtempSync(path.join(tmpdir(), "hobo-plugin-bundle-"));
 		const child = spawn(process.execPath, [bundle], {

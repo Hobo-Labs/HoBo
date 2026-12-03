@@ -39,7 +39,10 @@ import {
 } from "../src/ci-relay-delivery.js";
 import { loadRelayJoinedYards, loadRelayYard } from "../src/ci-relay-yard.js";
 
-const RELAY_DIR = resolve(import.meta.dirname, "../../../packages/providers/ci/vercel");
+const RELAY_DIR = resolve(
+	import.meta.dirname,
+	"../../../packages/providers/ci/vercel",
+);
 const PREVIEW = "https://relay-preview.example.test";
 const PRODUCTION = "https://relay.example.test";
 const SHA = "1".repeat(40);

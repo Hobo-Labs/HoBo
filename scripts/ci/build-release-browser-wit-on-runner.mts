@@ -13,6 +13,7 @@ const root = path.join(import.meta.dirname, "..", "..");
 
 const SITE_RUNTIME_OUTPUT = path.join(
 	root,
+	"apps",
 	"site",
 	"public",
 	"examples",

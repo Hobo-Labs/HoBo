@@ -15,7 +15,7 @@
     "packages",
     "apps",
     "tools",
-    "site",
+    "apps/site",
     "evals",
     ".stryker-tmp",
     ".coverage",

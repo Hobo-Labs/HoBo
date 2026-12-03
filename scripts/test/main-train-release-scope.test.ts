@@ -86,7 +86,7 @@ describe("main train release scope uses its own conservative policy", () => {
 		"packages/runtime/core/src/index.ts",
 		"packages/providers/cloud/github/src/index.ts",
 		"packages/core/commands/README.md",
-		"site/src/index.astro",
+		"apps/site/src/index.astro",
 		"external/ts-autocode",
 		"deploy/release/images/oci.json",
 		"deploy/release/npm-scope-map.json",
@@ -113,7 +113,7 @@ describe("main train release scope uses its own conservative policy", () => {
 		const f = fixture();
 		f.write(
 			".github/workflows/release-hobo.yml",
-			'on:\n  pull_request:\n    paths:\n      - "site/**"\n',
+			'on:\n  pull_request:\n    paths:\n      - "apps/site/**"\n',
 		);
 		const before = f.commit("narrow PR filters");
 		f.write("packages/core/kernel/src/index.ts");

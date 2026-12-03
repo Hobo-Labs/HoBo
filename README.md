@@ -6,7 +6,7 @@ A developer or agent should be able to describe an app once, then let HoBo place
 
 > **Current state:** `@hobo/*` is **not on npm** — do not run `npx hobo` (that name is a different package). Clone this repo, `pnpm install`, and use the composed `@hobo/hobo` binary after a workspace build (`pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`). Active design + executable contract/proof repository with a production `packages/` workspace (package manifests under `packages/` with HoBo.CD; ~400k non-test TypeScript lines under `packages/*/src` excluding generated clients: core, wit, bindles, runtime, runtimes/*, dispatcher, trails, stations, storage-sqlite, storage-postgres, cd, cd-gitops, cd-kube-fleet, resolver-components, broker, connectivity, componentize, conformance, cli, hobo, code, cloud, replay, identity, mcp, contracts, policy, data, events, camps, yards, junctions, control-api, management, iac/*, providers/* (incl. provider-convex), connectors/*, adapters/*, schema-tools, stage-gate, ci-guard, contract-harness, training-pipeline). All **42** canonical `hobo` CLI verbs (`packages/core/commands/src/shell/verbs.ts`) dispatch against the local lane; the product binary is **`@hobo/hobo`** (composition root), while **`@hobo/cli`** provides the shell and command factories. Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `apps/cli/src/compose.ts`); live Vercel/Cloudflare and `HOBO_PULUMI_LIVE=1` are credential- or engine-gated. `@hobo/componentize` ships a **real jco/`componentize-js` lane** (`createRealComponentize`, opt-in via `HOBO_COMPONENTIZE_REAL=1`, fail-closed when the toolchain is absent) with the **synthetic contract bytes** (`buildWasmContractBytes`) as the offline default floor. Hierarchical DNS-valid naming, optional local named endpoints, overlay/DNS/policy/metering foundations live in `@hobo/connectivity`. **Pre-release:** packages are **not published to npm**.
 
-**Website:** the landing page, developer docs, and agent docs live at **<https://tyler-r-kendrick.github.io/HoBo/>** — source in [`site/`](./site/README.md), published by pushing the built `site/dist/` to the `gh-pages` branch (no Actions dependency; see the site README for the publish commands).
+**Website:** the landing page, developer docs, and agent docs live at **<https://tyler-r-kendrick.github.io/HoBo/>** — source in [`apps/site/`](./apps/site/README.md), published by pushing the built `apps/site/dist/` to the `gh-pages` branch (no Actions dependency; see the site README for the publish commands).
 
 ## HoBo.CI
 
@@ -110,14 +110,15 @@ Canonical terminology lives in [`docs/reference/glossary.md`](./docs/reference/g
 | Path | What it is |
 |---|---|
 | [`packages/`](./packages/) | The production TypeScript libraries, grouped as `packages/<family>/<member>` (for example `packages/ci/core` is `@hobo/ci` and `packages/providers/ci/vercel` is `@hobo/ci-vercel`; npm names do not follow the directory). Authoritative package ownership and the family list are in [`docs/reference/package-namespaces.md`](./docs/reference/package-namespaces.md). |
-| [`apps/`](./apps/) | Deployable applications: [`apps/cli`](./apps/cli/) (`@hobo/hobo`, the `hobo` and `hobo-mcp` binaries) and [`apps/rift`](./apps/rift/) (`@hobo/rift`). |
-| [`tools/`](./tools/) | Internal, never-published workspace tooling (`schema-tools`, `stage-gate`, `ci-guard`, `fuzz`, `agent-skills`, `manifest-round-trip`, `redaction-test-harness`) beside the non-package `pins/`, `oxlint/` and `agent-plugins/` folders. |
+| [`apps/`](./apps/) | Deployable applications: [`apps/cli`](./apps/cli/) (`@hobo/hobo`, the `hobo` and `hobo-mcp` binaries), [`apps/rift`](./apps/rift/) (`@hobo/rift`), the GitHub Pages website [`apps/site`](./apps/site/README.md) (a self-contained Astro project pushed to the `gh-pages` branch), and the portable agent plugin [`apps/agent-plugin`](./apps/agent-plugin/README.md) (plugin id `hobo`). |
+| [`tools/`](./tools/) | Internal, never-published workspace tooling (`schema-tools`, `stage-gate`, `ci-guard`, `fuzz`, `agent-skills`, `manifest-round-trip`, `redaction-test-harness`) beside the non-package `pins/`, `oxlint/`, `ast-grep/` and `agent-plugins/` folders. |
+| [`test/`](./test/) | Root test infrastructure: repo-level tests, the cucumber BDD suites in `test/features` (`pnpm run test:behavior`) and the mutation-lane configs in `test/mutation`. |
+| [`deploy/`](./deploy/) | Deployment assets: the fleet's compose and Kubernetes manifests (`deploy/fleet`) and the release train (`deploy/release`: delivery topology, npm scope map, OCI image manifest and Dockerfiles). |
 | [`examples/`](./examples/README.md) | Runnable examples (hello-bindle, multi-cloud-shop, ci-runner-balancing, durable-agent, self-host-yard, try-site). |
 | [`scripts/`](./scripts/) | Repo gates and tooling (architecture guard, standards/docs checks, staging cutover demo, codegen). |
 | [`docs/`](./docs/index.md) | OKF bundle root for HoBo docs; `index.md` files provide directory listings and concept docs carry OKF frontmatter. |
 | [`docs/reference/`](./docs/reference/glossary.md) | Reference material: glossary, SDK contracts, package namespaces, live provider matrix, resolver-component authoring. |
 | [`AGENTS.md`](./AGENTS.md), [`docs/agent-tooling.md`](./docs/agent-tooling.md) | Repo-level agent instructions and local agent-tooling reference. |
-| [`site/`](./site/README.md) | The GitHub Pages website (landing + developer docs + agent docs): a self-contained Astro project, built locally and pushed to the `gh-pages` branch (no Actions dependency; see the site README). |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`SECURITY.md`](./SECURITY.md), [`SUPPORT.md`](./SUPPORT.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | GitHub community-health docs for contributions, vulnerability reporting, support, and conduct. |
 
 ## Suggested reading paths
@@ -241,7 +242,7 @@ Run the verification lanes locally:
 - `pnpm run verify:extended` adds coverage, mutation, property, and fuzz testing.
 
 
-The website is published from **`v*.*.*` release tags** via the `release-pages` job in [`.github/workflows/release-hobo.yml`](./.github/workflows/release-hobo.yml) (Astro build → `gh-pages` branch). Manual fallback commands remain in [`site/README.md`](./site/README.md).
+The website is published from **`v*.*.*` release tags** via the `release-pages` job in [`.github/workflows/release-hobo.yml`](./.github/workflows/release-hobo.yml) (Astro build → `gh-pages` branch). Manual fallback commands remain in [`apps/site/README.md`](./apps/site/README.md).
 
 Core checks are intentionally ordinary Node scripts so they run locally, in CI, and inside agent sessions. `docs:coverage` also checks that required GitHub community-health and maintenance docs stay present.
 

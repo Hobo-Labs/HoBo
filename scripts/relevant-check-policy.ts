@@ -38,7 +38,6 @@ export type RelevantCheckPolicy = {
 
 export function workspaceFor(file: string) {
 	const normalized = file.replaceAll("\\", "/");
-	if (normalized.startsWith("site/")) return "site";
 	const production = normalized.match(
 		/^(packages\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
@@ -262,7 +261,6 @@ export function selectRelevantChecks(
 		"apps",
 		"tools",
 		"examples",
-		"site",
 	]);
 	const docsChanged =
 		touched(["docs"]) ||
@@ -287,7 +285,7 @@ export function selectRelevantChecks(
 			!workspaceFor(file),
 	);
 	const uiChanged =
-		touched(["apps/web", "packages/ui", "site"]) ||
+		touched(["apps/web", "packages/ui", "apps/site"]) ||
 		touchedAny([
 			/\.(tsx|jsx|css|astro)$/u,
 			/^scripts\/check-visual-tokens\.mts$/u,
@@ -305,7 +303,7 @@ export function selectRelevantChecks(
 			/^packages\/observability\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
 			/(?:^|\/)(?:palette|visual-tokens?|themes?)(?:\.[^/]+)?$/u,
 			/(?:^|\/)DESIGN\.md$/u,
-			/^site\/(src\/styles|src\/components|src\/layouts)\//u,
+			/^apps\/site\/(src\/styles|src\/components|src\/layouts)\//u,
 		]) ||
 		uiChanged ||
 		uiDiscoveryManifestChanged;
@@ -642,7 +640,7 @@ export function selectRelevantChecks(
 			});
 	}
 
-	if (workspaces.includes("site")) {
+	if (workspaces.includes("apps/site")) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -650,7 +648,7 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"typecheck",
-				"--filter=./site",
+				"--filter=./apps/site",
 				"--output-logs=new-only",
 				turboConcurrencyArg(),
 			],
@@ -669,7 +667,7 @@ export function selectRelevantChecks(
 
 	const agentPluginBundleInputs = files.some(
 		(file) =>
-			/^plugins\/hobo\/(bin|fixtures|src)\//u.test(file) ||
+			/^apps\/agent-plugin\/(bin|fixtures|src)\//u.test(file) ||
 			file.startsWith("apps/cli/src/") ||
 			file.startsWith("apps/ci/src/") ||
 			file === "scripts/build-agent-plugin.mts",
@@ -709,7 +707,7 @@ export function selectRelevantChecks(
 	}
 	const agentPluginChanged = files.some(
 		(file) =>
-			file.startsWith("plugins/hobo/") ||
+			file.startsWith("apps/agent-plugin/") ||
 			file === "scripts/check-agent-plugin.ts" ||
 			file === "scripts/lib/nbgv-release-version.mts" ||
 			file === "scripts/build-agent-plugin.mts" ||
@@ -729,7 +727,7 @@ export function selectRelevantChecks(
 			command: "pnpm",
 			args: ["run", "agent-plugin:check"],
 			reason:
-				"the plugins/hobo manifest, MCP wiring, synced skills, agent-tooling extract, and release-train version pin must satisfy Agent Plugins 1.0.0",
+				"the apps/agent-plugin manifest, MCP wiring, synced skills, agent-tooling extract, and release-train version pin must satisfy Agent Plugins 1.0.0",
 			serial: agentPluginBundleInputs,
 		});
 	}

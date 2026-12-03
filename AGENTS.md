@@ -262,12 +262,12 @@ Three tiers, and the boundary between them is *review*, not convenience:
 |---|---|---|---|
 | Run | `media/runs/<run-id>/` | **no** (`.gitignore: runs/`) | raw generator output, prompts, provider payloads. Reproducible; large. |
 | Reference | `media/public/reference/` | yes | reviewed art you generate *from* — turnarounds, model sheets, meshes. Never served by the site. |
-| Shipped | `site/public/parallax/` | yes | what the live site loads. Normalised to the sheet contract. |
+| Shipped | `apps/site/public/parallax/` | yes | what the live site loads. Normalised to the sheet contract. |
 
 Promote **upward only, and only after review.** Never commit a run folder, and
-never let generator output reach `site/` without passing the character lock in
-`site/public/parallax/README.md`. The repo already carries one folder of
-off-model sheets (`site/public/bo-actions/`, 1.28 MB, unreferenced) from
+never let generator output reach `apps/site/` without passing the character lock in
+`apps/site/public/parallax/README.md`. The repo already carries one folder of
+off-model sheets (`apps/site/public/bo-actions/`, 1.28 MB, unreferenced) from
 skipping that step; do not add a second.
 
 ### Visualise before promoting — and look at it
@@ -792,7 +792,7 @@ files.
 one root config. **They are single-target tools, not a full-repo gate.** Run bare
 over the whole worktree, the root config puts every package's suites in one
 process with `isolate: false`, so suites that pass alone interfere with each
-other — `site/src/lib/examples` and `packages/runtime/componentize` both pass
+other — `apps/site/src/lib/examples` and `packages/runtime/componentize` both pass
 under their own configs and fail in a shared run. A red bare-root run is not by itself evidence of a regression;
 reproduce under the owning package before believing it.
 

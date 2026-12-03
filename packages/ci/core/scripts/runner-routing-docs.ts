@@ -34,7 +34,7 @@ const BOX_SLOTS = 3;
 
 const PAGES = join(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../site/src/pages",
+	"../../../../apps/site/src/pages",
 );
 
 function policy(limitMicros: number): BudgetPolicy {

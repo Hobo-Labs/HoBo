@@ -36,8 +36,16 @@ describe("Vercel source delivery", () => {
 			source: {
 				commit: COMMIT,
 				files: [
-					{ path: "packages/providers/ci/vercel/a.txt", mode: "100644", content },
-					{ path: "packages/providers/ci/vercel/b.txt", mode: "100755", content },
+					{
+						path: "packages/providers/ci/vercel/a.txt",
+						mode: "100644",
+						content,
+					},
+					{
+						path: "packages/providers/ci/vercel/b.txt",
+						mode: "100755",
+						content,
+					},
 				],
 			},
 			target: "production",

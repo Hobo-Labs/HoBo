@@ -23,7 +23,7 @@ setDefaultTimeout(STEP_TIMEOUT_MS);
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const SCRIPT = path.join(
 	REPO_ROOT,
-	"site/scripts/examples-console-regression.mts",
+	"apps/site/scripts/examples-console-regression.mts",
 );
 const BASE_URL = process.env.EXAMPLES_BASE_URL ?? "http://127.0.0.1:4321/HoBo/";
 const HEALTH_URL = new URL("api/cf-temp", BASE_URL).toString();

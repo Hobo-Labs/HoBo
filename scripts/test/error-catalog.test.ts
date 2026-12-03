@@ -342,7 +342,7 @@ describe("S05 agent skills and setup guide", () => {
 
 	it("the setup guide goes from nothing to a first routed job", () => {
 		const text = readFileSync(
-			join(repoRoot, "site/public/ci/setup.md"),
+			join(repoRoot, "apps/site/public/ci/setup.md"),
 			"utf8",
 		);
 		for (const needle of [

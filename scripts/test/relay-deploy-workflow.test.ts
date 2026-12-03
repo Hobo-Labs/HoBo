@@ -69,7 +69,7 @@ describe("the relay's inputs", () => {
 			false,
 		);
 		assert.equal(
-			touchesRelay(["docs/design/index.md", "site/src/x.ts"], inputDirs),
+			touchesRelay(["docs/design/index.md", "apps/site/src/x.ts"], inputDirs),
 			false,
 		);
 		assert.equal(

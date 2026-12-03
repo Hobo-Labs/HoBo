@@ -22,7 +22,6 @@ env:
     apps
     tools
     deploy
-    site
     external
     media
     examples

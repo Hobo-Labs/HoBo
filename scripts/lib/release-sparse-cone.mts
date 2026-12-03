@@ -99,7 +99,6 @@ const HOBO_RELEASE_DIR_CONES = [
 	"apps",
 	"tools",
 	"deploy",
-	"site",
 	"external",
 ] as const;
 
@@ -130,7 +129,6 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
 		".github",
 		"scripts",
-		"site",
 		"packages",
 		"apps",
 		"tools",
@@ -276,8 +274,8 @@ export function requiredPathsForHoboReleasePages(
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
 		...depsContextPaths(repoRoot),
-		"site/package.json",
-		"site/scripts/build-browser-wit-runtime.mts",
+		"apps/site/package.json",
+		"apps/site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
 		"examples/browser-runtime/wit/station.wit",
 		"packages/runtime/wasm/package.json",

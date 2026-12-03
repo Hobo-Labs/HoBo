@@ -24,7 +24,7 @@
   "ignorePatterns": [
     "examples/wasp-opensaas/app",
     "external",
-    "site",
+    "apps/site",
     "evals",
     ".stryker-tmp",
     ".coverage",

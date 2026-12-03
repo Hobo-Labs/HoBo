@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("check-site-nav", () => {
-	it("exits 0 and reports zero missing nav pages against real site/src/nav.ts", () => {
+	it("exits 0 and reports zero missing nav pages against real apps/site/src/nav.ts", () => {
 		const result = spawnSync(
 			process.execPath,
 			["--import", "tsx", join(root, "scripts/check-site-nav.mts")],

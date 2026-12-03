@@ -1,5 +1,4 @@
 packages:
-  - "site"
   - "media"
   - "packages/cd/*"
   - "packages/ci/*"

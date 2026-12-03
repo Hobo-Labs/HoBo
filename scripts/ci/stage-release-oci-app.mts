@@ -447,7 +447,7 @@ function stageSite(
 	skipBuild: boolean,
 ): void {
 	if (!skipBuild) turboBuild(root, ["hobo-site..."]);
-	const siteDist = join(root, "site/dist");
+	const siteDist = join(root, "apps/site/dist");
 	if (!existsSync(siteDist)) {
 		throw new Error(
 			`site build output missing: ${siteDist}; run the full hobo-site Turbo build before staging`,

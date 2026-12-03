@@ -556,7 +556,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		checks: [
 			"pnpm exec turbo run test --filter @hobo/ci",
 			"test ! -d packages/ci/core/src/mesh && test ! -d packages/ci/core/src/fleet",
-			"node --import tsx packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- site/src/pages/ci",
+			"node --import tsx packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
 		],
 		threshold: "All pass; regenerating the two site pages leaves no diff",
 		assumptions: [],

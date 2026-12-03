@@ -179,14 +179,18 @@ function relocationRelink(before: string, after: string): boolean {
 	return changed;
 }
 
-function removalOrRelocationRelink(args: string[], file: string): boolean {
+function removalOrRelocationRelink(
+	args: string[],
+	...files: string[]
+): boolean {
 	const patch = git([
 		...args,
+		"--find-renames",
 		"--no-color",
 		"--no-ext-diff",
 		"--unified=0",
 		"--",
-		file,
+		...files,
 	]);
 	const removed: string[] = [];
 	const added: string[] = [];
@@ -602,6 +606,15 @@ export function documentViolation(
 		: undefined;
 }
 
+function movedWithoutNewContent(
+	args: string[],
+	renamed: ReadonlyMap<string, string>,
+	file: string,
+): boolean {
+	const source = renamed.get(file);
+	return source !== undefined && removalOrRelocationRelink(args, source, file);
+}
+
 export function checkSourcePolicy(mode: Mode): Violation[] {
 	const args = diffArgs(mode);
 	const untracked = untrackedFiles(mode);
@@ -627,6 +640,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 					modified.has(file) &&
 					(deletionOnly || removalOrRelocationRelink(args, file))
 				) &&
+				!movedWithoutNewContent(args, renamed, file) &&
 				parents.every((parent) => parent.files.has(file))) ||
 			/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(sourceFile)
 		) {

@@ -7,7 +7,7 @@ up needs no account.
 
 `src/` has no `fetch`, no `process.env`, and no filesystem access. The single
 seam is `LocalTempTransport`, injected by whoever hosts the station — in this
-repo, the Examples dev server (`site/scripts/vite-temporary-station-api.mts`),
+repo, the Examples dev server (`apps/site/scripts/vite-temporary-station-api.mts`),
 which answers same-origin at `/api/anon/host/<id>/`.
 An unconfigured transport refuses before producing a station result. The provider
 does not invent a `.hobo.localhost` URL and present it as a running host. Consumers

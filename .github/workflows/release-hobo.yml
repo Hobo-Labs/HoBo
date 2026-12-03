@@ -24,7 +24,7 @@ on:
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
-      - "site/**"
+      - "apps/site/**"
       - "scripts/ci/*release*"
       - "scripts/ci/npm-publish-scope.mts"
       - "scripts/ci/stage-sdk-artifacts.mts"
@@ -126,7 +126,7 @@ on:
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
-      - "site/**"
+      - "apps/site/**"
       - "scripts/ci/*release*"
       - "scripts/ci/npm-publish-scope.mts"
       - "scripts/ci/stage-sdk-artifacts.mts"
@@ -217,7 +217,7 @@ on:
         type: string
         required: false
       publish_pages:
-        description: "Publish site/ to GitHub Pages from main now (run from main only; never puts an older commit back)"
+        description: "Publish apps/site/ to GitHub Pages from main now (run from main only; never puts an older commit back)"
         type: boolean
         default: false
 
@@ -247,8 +247,6 @@ env:
     apps
     tools
     deploy
-    deploy/release
-    site
     external
     media
     examples
@@ -265,7 +263,6 @@ env:
   RELEASE_PAGES_SPARSE_PATHS: |
     .github
     scripts
-    site
     packages
     apps
     tools
@@ -1918,9 +1915,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f media/dist/index.html
-          test -f site/dist/.nojekyll
-          mkdir -p site/dist/media
-          cp -a media/dist/. site/dist/media/
+          test -f apps/site/dist/.nojekyll
+          mkdir -p apps/site/dist/media
+          cp -a media/dist/. apps/site/dist/media/
       - name: Download the built hobo CLI
         if: steps.fresh.outputs.deploy == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -1951,7 +1948,7 @@ jobs:
           HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
         run: |
           set -euo pipefail
-          node --no-warnings scripts/deploy-site.mts --release-freight site/dist --candidate-only
+          node --no-warnings scripts/deploy-site.mts --release-freight apps/site/dist --candidate-only
           echo "promoted=true" >> "$GITHUB_OUTPUT"
       - name: Upload the Pages Freight journal
         if: steps.promote.outputs.promoted == 'true'

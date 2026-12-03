@@ -23,7 +23,7 @@ import contract from "../scripts/visual-token-contract.json" with {
 
 const site = {
 	path: "site.css",
-	css: readFileSync("site/src/styles/global.css", "utf8"),
+	css: readFileSync("apps/site/src/styles/global.css", "utf8"),
 };
 const connect = {
 	path: "connect.css",
@@ -46,10 +46,10 @@ test("repository discovery checks the real site and every registered UI palette"
 		listWebUiProjects().map((project) => project.rel),
 		[
 			"apps/ci-dashboard",
+			"apps/site",
 			"packages/core/mcp",
 			"packages/observability/status-page",
 			"packages/ui/connect",
-			"site",
 		],
 	);
 	assert.deepEqual(checkRepositoryVisualTokens(), []);
@@ -229,10 +229,10 @@ test("an unreadable palette fails closed", () => {
 test("an empty palette fails closed", () => {
 	const root = fixtureRoot();
 	try {
-		mkdirSync(join(root, "site/src/styles"), { recursive: true });
-		writeFileSync(join(root, "site/src/styles/global.css"), "");
+		mkdirSync(join(root, "apps/site/src/styles"), { recursive: true });
+		writeFileSync(join(root, "apps/site/src/styles/global.css"), "");
 		assert.deepEqual(checkRepositoryVisualTokens(root), [
-			"site/src/styles/global.css: palette is empty",
+			"apps/site/src/styles/global.css: palette is empty",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -271,8 +271,8 @@ test("the relevant check selects source-based visual validation for UI changes",
 	const checksFor = (file: string) =>
 		selectRelevantChecks({ files: [file], base: "origin/main" }).checks;
 	const visualFiles = [
-		"site/src/styles/global.css",
-		"site/DESIGN.md",
+		"apps/site/src/styles/global.css",
+		"apps/site/DESIGN.md",
 		"scripts/check-visual-tokens.mts",
 		"scripts/visual-token-contract.json",
 		"test/visual-tokens.test.ts",

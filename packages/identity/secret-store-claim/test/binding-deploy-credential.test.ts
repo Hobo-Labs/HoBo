@@ -155,7 +155,7 @@ describe("the repair read's confinement", () => {
 		"node_modules",
 		"_generated",
 	]);
-	const pluginBundleDir = path.join(repoRoot, "plugins", "hobo", "bin");
+	const pluginBundleDir = path.join(repoRoot, "apps", "agent-plugin", "bin");
 
 	function sourceFiles(dir: string, found: string[] = []): string[] {
 		for (const entry of readdirSync(dir, { withFileTypes: true })) {

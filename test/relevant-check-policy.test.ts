@@ -585,19 +585,22 @@ test("try-site app definitions select their workspace tests", () => {
 });
 
 test("site source changes select its workspace tests and typecheck", () => {
-	const { checks, workspaces } = plan(["site/src/lib/examples/controller.ts"], {
-		workspacePackageExists: () => true,
-	});
+	const { checks, workspaces } = plan(
+		["apps/site/src/lib/examples/controller.ts"],
+		{
+			workspacePackageExists: () => true,
+		},
+	);
 
-	assert.deepEqual(workspaces, ["site"]);
+	assert.deepEqual(workspaces, ["apps/site"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
-	assert.equal(turboTestSelects(checks, "site"), true);
+	assert.equal(turboTestSelects(checks, "apps/site"), true);
 	assert.equal(
 		checks.some(
 			(check) =>
 				check.command === "pnpm" &&
 				check.args.join(" ") ===
-					"exec turbo run typecheck --filter=./site --output-logs=new-only --concurrency=100%",
+					"exec turbo run typecheck --filter=./apps/site --output-logs=new-only --concurrency=100%",
 		),
 		true,
 	);
@@ -833,10 +836,10 @@ test("any skill-tree edit selects the byte-identical mirror gate", () => {
 
 test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
 	for (const file of [
-		"plugins/hobo/plugin.json",
-		"plugins/hobo/mcp.json",
-		"plugins/hobo/skills/hobo-setup/SKILL.md",
-		"plugins/hobo/skills/hobo-setup/references/agent-tooling.md",
+		"apps/agent-plugin/plugin.json",
+		"apps/agent-plugin/mcp.json",
+		"apps/agent-plugin/skills/hobo-setup/SKILL.md",
+		"apps/agent-plugin/skills/hobo-setup/references/agent-tooling.md",
 		"tools/agent-plugins/schemas/1.0.0/plugin.schema.json",
 		"tools/agent-plugins/schemas/1.0.0/MANIFEST.sha256",
 		"scripts/check-agent-plugin.ts",
@@ -863,7 +866,7 @@ test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
 });
 
 test("main CI skips the relevant-mode plugin check covered by the attestation step", () => {
-	const { checks } = plan(["plugins/hobo/plugin.json"], {
+	const { checks } = plan(["apps/agent-plugin/plugin.json"], {
 		pluginCheckCoveredExternally: true,
 	});
 	assert.ok(
@@ -895,7 +898,7 @@ test("unrelated docs, config, or skill edits do not select the Agent Plugins gat
 
 test("bundle-input changes select the plugin bundle build and smoke test", () => {
 	for (const file of [
-		"plugins/hobo/src/bitwarden-sdk-napi.mts",
+		"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
 		"scripts/build-agent-plugin.mts",
 	]) {
 		const { checks } = plan([file], { staged: true });
@@ -917,7 +920,7 @@ test("bundle-input changes select the plugin bundle build and smoke test", () =>
 
 test("plugin bundle test still runs when apps/cli co-changes", () => {
 	const { checks } = plan(
-		["apps/cli/src/foo.ts", "plugins/hobo/src/bitwarden-sdk-napi.mts"],
+		["apps/cli/src/foo.ts", "apps/agent-plugin/src/bitwarden-sdk-napi.mts"],
 		{ staged: true },
 	);
 	assert.ok(
@@ -1127,7 +1130,7 @@ test("a package source or test file that imports ts-autocode selects the consume
 	);
 	// Only TypeScript under packages/ is read: the surface test scans nothing else.
 	for (const file of [
-		"site/src/lib/x.ts",
+		"apps/site/src/lib/x.ts",
 		"packages/core/commands/README.md",
 	]) {
 		assert.ok(

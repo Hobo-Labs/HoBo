@@ -102,7 +102,7 @@ export const ANON_CONVEX_BACKEND_REJECTIONS: readonly AnonBackendRejection[] = [
 		host: "clawdship",
 		verdict: "rejected",
 		reason:
-			"Competitor adapter implemented (site/scripts/anon-container-hosts); " +
+			"Competitor adapter implemented (apps/site/scripts/anon-container-hosts); " +
 			"default matrix still fail-closed until live Convex OCI RAM proven — " +
 			"opt-in HOBO_CONVEX_OCI_HOST=clawdship",
 	},

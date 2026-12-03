@@ -27,7 +27,10 @@ const PACKAGE = join(import.meta.dirname, "..");
 const REPO = join(PACKAGE, "..", "..");
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
 const RELAY_YARD = join(REPO, "packages/providers/ci/vercel/deploy/yard.ts");
-const RELAY_DELIVERY = join(REPO, "packages/providers/ci/vercel/deploy/delivery.ts");
+const RELAY_DELIVERY = join(
+	REPO,
+	"packages/providers/ci/vercel/deploy/delivery.ts",
+);
 const RELEASE_DELIVERY = join(REPO, "deploy/release/train.delivery.ts");
 const RUNNER_FLEET = join(
 	REPO,

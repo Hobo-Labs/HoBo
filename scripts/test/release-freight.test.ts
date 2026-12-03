@@ -1135,7 +1135,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	it("publishes Pages only through the realizer: no gh-pages push action", () => {
 		const block = job("release-pages");
 		expect(block).toContain(
-			"deploy-site.mts --release-freight site/dist --candidate-only",
+			"deploy-site.mts --release-freight apps/site/dist --candidate-only",
 		);
 		expect(block).not.toContain("--stable-only");
 		expect(block).not.toContain("peaceiris/actions-gh-pages");

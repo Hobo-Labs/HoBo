@@ -34,7 +34,7 @@ workspace package directory: `packages/*/*`, `apps/*` or `tools/*`.
 | 9 | An exported name starting with `Fleet`, `fleet` or `FLEET_` | `<pkg>/src/**`, `scripts/**`, except `packages/fleet/**` | see the allowlist file |
 
 The guard, its allowlist, its test and everything in this directory are never
-scanned, nor is anything under `docs/` or `site/`. An allowlist entry is
+scanned, nor is anything under `docs/` or `apps/site/`. An allowlist entry is
 `{ rule, path, reason }`; adding one is a coordinator amendment. The
 guard's test lists every entry, so a new entry is added there too.
 

@@ -13,7 +13,7 @@
 	"packages/ci/core": 12,
 	"packages/providers/ci/cf": 11,
 	"packages/providers/ci/dagger": 11,
-	"site": 37,
+	"apps/site": 37,
 	"packages/data/core": 10,
 	"packages/manifest/provider": 10,
 	"packages/runtime/local": 9,

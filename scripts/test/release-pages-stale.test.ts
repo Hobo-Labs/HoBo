@@ -114,7 +114,7 @@ describe("decidePagesDeploy", () => {
 			source: source(
 				`deploy: ${deployed}`,
 				ahead([
-					"site/src/pages/index.astro",
+					"apps/site/src/pages/index.astro",
 					"packages/ci/core/src/journal.ts",
 				]),
 			),
@@ -140,7 +140,7 @@ describe("decidePagesDeploy", () => {
 		"docs/ci/performance.md",
 		"packages/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
-		"site/src/pages/index.astro",
+		"apps/site/src/pages/index.astro",
 		"version.json",
 	])("publishes changes in the Pages build inputs: %s", async (path) => {
 		const decision = await decidePagesDeploy({
@@ -480,7 +480,10 @@ describe("githubPagesSource", () => {
 						status: "ahead",
 						ahead_by: 2,
 						files: [
-							{ filename: "docs/new.md", previous_filename: "site/old.md" },
+							{
+								filename: "docs/new.md",
+								previous_filename: "apps/site/old.md",
+							},
 						],
 					},
 				},
@@ -490,7 +493,7 @@ describe("githubPagesSource", () => {
 		const pages = githubPagesSource({ repository, token: "t", request });
 		expect(await pages.compare(deployed, head)).toEqual({
 			status: "ahead",
-			files: ["docs/new.md", "site/old.md"],
+			files: ["docs/new.md", "apps/site/old.md"],
 			truncated: false,
 		});
 		expect(await pages.compare(deployed, head)).toMatchObject({
@@ -942,8 +945,8 @@ describe("release-hobo pages jobs", () => {
 		};
 		for (const marker of [
 			"pnpm --filter hobo-site run build",
-			"cp -a media/dist/. site/dist/media/",
-			"deploy-site.mts --release-freight site/dist",
+			"cp -a media/dist/. apps/site/dist/media/",
+			"deploy-site.mts --release-freight apps/site/dist",
 		])
 			expect(
 				step(marker),
@@ -1008,8 +1011,10 @@ describe("release-hobo pages jobs", () => {
 		const pages = job("release-pages");
 		const site = pages.indexOf("pnpm --filter hobo-site run build");
 		const media = pages.indexOf("pnpm --filter hobo-media run build");
-		const nest = pages.indexOf("cp -a media/dist/. site/dist/media/");
-		const deploy = pages.indexOf("deploy-site.mts --release-freight site/dist");
+		const nest = pages.indexOf("cp -a media/dist/. apps/site/dist/media/");
+		const deploy = pages.indexOf(
+			"deploy-site.mts --release-freight apps/site/dist",
+		);
 		expect(site).toBeGreaterThan(-1);
 		expect(media).toBeGreaterThan(site);
 		expect(nest).toBeGreaterThan(media);

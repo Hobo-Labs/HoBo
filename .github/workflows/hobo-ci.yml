@@ -481,7 +481,7 @@ jobs:
       - name: Publish bundle provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
-          subject-path: plugins/hobo/bin/hobo-mcp.mjs
+          subject-path: apps/agent-plugin/bin/hobo-mcp.mjs
 
   pr_gate_plan:
     name: PR impact plan
@@ -1712,9 +1712,7 @@ jobs:
         examples
         external
         packages
-        plugins
         scripts
-        site
         test
         tools
         mise.toml

@@ -23,7 +23,7 @@ import {
 } from "./ci/create-github-release.mts";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
-const SITE_DIR = join(REPO_ROOT, "site");
+const SITE_DIR = join(REPO_ROOT, "apps", "site");
 const DIST_DIR = join(SITE_DIR, "dist");
 const MEDIA_DIR = join(REPO_ROOT, "media");
 const MEDIA_DIST = join(MEDIA_DIR, "dist");
@@ -45,10 +45,10 @@ function git(args: readonly string[], cwd = REPO_ROOT): string {
 }
 
 function assertClean(): string {
-	const dirty = git(["status", "--porcelain", "--", "site", "media"]);
+	const dirty = git(["status", "--porcelain", "--", "apps/site", "media"]);
 	if (dirty.length > 0) {
 		throw new Error(
-			`site/ or media/ has uncommitted changes; publish only what is committed so the deploy commit's "@ <sha>" is true:\n${dirty}`,
+			`apps/site/ or media/ has uncommitted changes; publish only what is committed so the deploy commit's "@ <sha>" is true:\n${dirty}`,
 		);
 	}
 	return git(["rev-parse", "HEAD"]);

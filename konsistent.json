@@ -28,6 +28,8 @@
       "paths": [
         "apps/{name}",
         "tools/{name}",
+        "!apps/agent-plugin",
+        "!apps/site",
         "!tools/agent-plugins",
         "!tools/ast-grep",
         "!tools/oxlint",

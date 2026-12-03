@@ -34,7 +34,7 @@ import { createInfisicalCaptureConnector } from "../../src/mcp-secret-capture.js
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, "../..");
 const specs = path.join(packageDir, "test/bombadil");
-const site = path.resolve(packageDir, "../../site/public");
+const site = path.resolve(packageDir, "../site/public");
 const bombadilCli = path.join(
 	packageDir,
 	"node_modules/@antithesishq/bombadil/bin/bombadil.js",

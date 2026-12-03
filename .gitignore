@@ -137,10 +137,10 @@ reports/mutation/
 
 # Agent Plugins build outputs (pnpm run agent-plugin:build): the bundled MCP
 # server is tens of megabytes and regenerated from apps/cli sources.
-plugins/hobo/bin/
-plugins/hobo/fixtures/
-plugins/hobo/.agent-plugin-build.lock
-plugins/hobo/.agent-plugin-nonpublishing.json
+apps/agent-plugin/bin/
+apps/agent-plugin/fixtures/
+apps/agent-plugin/.agent-plugin-build.lock
+apps/agent-plugin/.agent-plugin-nonpublishing.json
 # fleet:verify run report (CI uploads it as an artifact)
 /fleet-verification.json
 **/deploy/secret-store.binding.json

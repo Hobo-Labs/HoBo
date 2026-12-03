@@ -659,8 +659,8 @@ f: /* TODO: remove block */`;
 			["notes/decision.md", "---\ntype: Architecture Decision Record\n---\n"],
 			[".impeccable/design.json", "{}"],
 			[".impeccable/surfaces/example.json", "{}"],
-			["site/.impeccable/surfaces/example.md", "# Example"],
-			["site/.impeccable/surfaces/example.json", "{}"],
+			["apps/site/.impeccable/surfaces/example.md", "# Example"],
+			["apps/site/.impeccable/surfaces/example.json", "{}"],
 			[".impeccable/critique/example.md", "# Example"],
 			[".sdlc/example/sdlc-state.md", "# State"],
 		] as const)
@@ -711,7 +711,7 @@ f: /* TODO: remove block */`;
 			".optimizexp/backlog/experiments.json",
 			"packages/demo/.optimizexp/features/example/SEED.md",
 			"packages/demo/.optimizexp/experience-catalog.json",
-			"site/.impeccable/critique/example.md",
+			"apps/site/.impeccable/critique/example.md",
 			"packages/demo/.sdlc/example/state.md",
 		];
 		for (const artifact of artifacts) write(repo, artifact, "{}\n");
@@ -854,7 +854,7 @@ f: /* TODO: remove block */`;
 		);
 		write(repo, ".impeccable/design.json", "{}\n");
 		write(repo, ".impeccable/surfaces/example.json", "{}\n");
-		write(repo, "site/.impeccable/surfaces/nested/widget.txt", "notes\n");
+		write(repo, "apps/site/.impeccable/surfaces/nested/widget.txt", "notes\n");
 		git(repo, "add", "--all");
 		const result = guard(repo, "--staged");
 		assert.equal(result.status, 1, result.stderr);
@@ -915,6 +915,33 @@ f: /* TODO: remove block */`;
 		const added = guard(repo, "--staged");
 		assert.equal(added.status, 1, added.stderr);
 		assert.match(added.stderr, /docs\/design\/index\.md/u);
+	});
+
+	it("allows moving an existing design document but not adding to it", () => {
+		const repo = fixture();
+		write(repo, "site/architecture/index.md", "# Architecture\n");
+		git(repo, "add", "site/architecture/index.md");
+		git(
+			repo,
+			"-c",
+			"user.name=fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"commit",
+			"--quiet",
+			"--no-verify",
+			"-m",
+			"architecture page",
+		);
+		mkdirSync(join(repo, "apps"), { recursive: true });
+		git(repo, "mv", "site", "apps/site");
+		const moved = guard(repo, "--staged");
+		assert.equal(moved.status, 0, moved.stderr);
+		write(repo, "apps/site/architecture/index.md", "# Architecture\n\nMore.\n");
+		git(repo, "add", "apps/site/architecture/index.md");
+		const extended = guard(repo, "--staged");
+		assert.equal(extended.status, 1, extended.stderr);
+		assert.match(extended.stderr, /apps\/site\/architecture\/index\.md/u);
 	});
 
 	it("allows unchanged comments in renamed files but rejects new ones", () => {

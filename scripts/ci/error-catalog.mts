@@ -533,7 +533,7 @@ export function renderCatalog(entries: readonly CatalogEntry[]): string {
 		"",
 		"Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, mirrored in",
 		"`.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide",
-		"for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/public/ci/setup.md).",
+		"for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).",
 		"",
 		`${sorted.length} codes.`,
 		"",

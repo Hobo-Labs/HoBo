@@ -1,7 +1,7 @@
 {
 	"site": {
-		"project": "site",
-		"palette": "site/src/styles/global.css",
+		"project": "apps/site",
+		"palette": "apps/site/src/styles/global.css",
 		"format": "css",
 		"contrast": [
 			{ "foreground": "--text", "background": "--bg" },

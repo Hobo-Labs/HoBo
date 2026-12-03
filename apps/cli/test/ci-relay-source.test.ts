@@ -47,22 +47,30 @@ describe("relay source inputs", () => {
 	it("matches the repository's existing pnpm workspace dependency graph", () => {
 		const lock = readFileSync(resolve(root, "pnpm-lock.yaml"), "utf8");
 		const expected = [
-			...importerClosure(parseLockfile(lock), [".", "packages/providers/ci/vercel"]),
+			...importerClosure(parseLockfile(lock), [
+				".",
+				"packages/providers/ci/vercel",
+			]),
 		].sort();
-		expect(pnpmWorkspaceClosure(lock, [".", "packages/providers/ci/vercel"])).toEqual(
-			expected,
-		);
+		expect(
+			pnpmWorkspaceClosure(lock, [".", "packages/providers/ci/vercel"]),
+		).toEqual(expected);
 	});
 
 	it("collects the pinned tree when invoked from inside the relay package", () => {
 		const sha = stagedCommit();
-		const source = readRelaySource(resolve(root, "packages/providers/ci/vercel"), sha);
+		const source = readRelaySource(
+			resolve(root, "packages/providers/ci/vercel"),
+			sha,
+		);
 		const paths = new Set(source.files.map((file) => file.path));
 		expect(source.commit).toBe(sha);
 		expect(paths.has("pnpm-lock.yaml")).toBe(true);
 		expect(paths.has("packages/providers/ci/vercel/api/relay.ts")).toBe(true);
 		expect(paths.has("packages/core/kernel/src/index.ts")).toBe(true);
-		expect([...paths].some((path) => path.startsWith("site/"))).toBe(false);
+		expect([...paths].some((path) => path.startsWith("apps/site/"))).toBe(
+			false,
+		);
 	});
 
 	it("ignores inherited repository overrides and does not pass credentials to Git", () => {
@@ -80,7 +88,8 @@ describe("relay source inputs", () => {
 			expect(env.GITHUB_TOKEN).toBeUndefined();
 			expect(env.GIT_ALLOW_PROTOCOL).toBe("");
 			expect(
-				readRelaySource(resolve(root, "packages/providers/ci/vercel"), sha).commit,
+				readRelaySource(resolve(root, "packages/providers/ci/vercel"), sha)
+					.commit,
 			).toBe(sha);
 		} finally {
 			if (previousCommonDir === undefined) delete process.env.GIT_COMMON_DIR;

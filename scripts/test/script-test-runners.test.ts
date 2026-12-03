@@ -228,7 +228,7 @@ test("fixture ${index}", async () => {
 
 	it("selects agent-plugin:check when the portable plugin surface changes", () => {
 		const { checks } = selectRelevantChecks({
-			files: ["plugins/hobo/skills/hobo-deploy/SKILL.md"],
+			files: ["apps/agent-plugin/skills/hobo-deploy/SKILL.md"],
 			base: "origin/main",
 		});
 		assert.ok(

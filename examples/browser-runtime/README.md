@@ -8,13 +8,13 @@ runtime, KV and queue state is component-local memory; no host capability import
 or remote-provider binding is claimed.
 
 ```bash
-node --import tsx site/scripts/build-browser-wit-runtime.mts
+node --import tsx apps/site/scripts/build-browser-wit-runtime.mts
 ```
 
 The build uses the pinned `componentize-js` and jco installations already owned
 by `@hobo/runtime-wasm`, passes the sandbox `station.wit` **inline as `witWorld`**
 (not as a `witPath` file read inside componentize-js), bundles jco's browser shims,
-and writes generated assets to `site/public/examples/runtime/`. It does not consume
+and writes generated assets to `apps/site/public/examples/runtime/`. It does not consume
 the synthetic contract bytes from `@hobo/componentize`. Component bytes from
 `componentize-js` are not byte-reproducible; the generated manifest records the
 exact build digest and source digest used by the page.
@@ -25,7 +25,7 @@ Only `ready` or `error` lifecycle status crosses back to the Home Station.
 Neither application operations nor credentials cross that channel.
 
 The WIT world is the executable contract for this in-document component boundary.
-`site/data-models/browser_station.proto` is its generated TypeScript record source,
+`apps/site/data-models/browser_station.proto` is its generated TypeScript record source,
 `browser_station.cue` pins request/response constraints, and the runtime contract
 test reconciles those views. Catalog/runtime parsers refine every repository and
 fetched JSON value before use. PACT remains reserved for a future service transport;
