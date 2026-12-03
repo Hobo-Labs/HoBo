@@ -51,6 +51,7 @@ export interface AwsHttpResolvedDependency {
 		| "data";
 	readonly physicalName: string;
 	readonly definitionArn?: string;
+	readonly busTopics?: readonly string[];
 	readonly allow: readonly string[];
 }
 export interface AwsHttpSource {
@@ -202,8 +203,25 @@ function defineAwsApplicationSource<Requirements>(
 				allow: binding.allow,
 			};
 			const captured =
-				definitionArn === undefined ? base : { ...base, definitionArn };
+				definitionArn !== undefined
+					? { ...base, definitionArn }
+					: binding.busTopics !== undefined
+						? { ...base, busTopics: binding.busTopics }
+						: base;
 			apply(arrayPush, result, [freeze(captured)]);
+		}
+		for (let left = 0; left < result.length; left++) {
+			const first = result[left];
+			if (!first?.busTopics) continue;
+			for (let right = left + 1; right < result.length; right++) {
+				const second = result[right];
+				if (
+					second?.busTopics &&
+					JSON.stringify(first.busTopics) === JSON.stringify(second.busTopics) &&
+					first.physicalName !== second.physicalName
+				)
+					throw new Error("AWS topic bus tables must match");
+			}
 		}
 		return freeze(result);
 	};
