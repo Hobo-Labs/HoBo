@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.vercel_blob.v1;
+package hobo.provider.vercel_blob;
 
 // The Vercel Blob binding of the ephemeral-state port. The port's own records
 // (entries, leases, ring windows) are hobo.core.v1 in

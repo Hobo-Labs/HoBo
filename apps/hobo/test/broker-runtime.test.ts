@@ -2,13 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertNoBindleProviderSelection } from "@hobo/bindles";
 import { loadBindleDefinition } from "@hobo/cli";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
-	collectExplicitProviderPins,
 	ensureEmbeddedBroker,
 	resolveBindlePlacement,
 	WASM_SANDBOX_PROVIDER_ID,
@@ -43,7 +43,7 @@ describe("embedded broker-runtime", () => {
 		};
 		expect(envelope.ok, init.stdout).toBe(true);
 		expect(envelope.data.broker.brokerId).toMatch(/^broker:local\//);
-		expect(["wasm", "isolated-wasm", "local"]).toContain(
+		expect(["wasm", "local"]).toContain(
 			envelope.data.broker.preferredComponentHost,
 		);
 		expect(envelope.data.config.componentHost).toBe(
@@ -54,9 +54,9 @@ describe("embedded broker-runtime", () => {
 	it("hello-bindle has no provider pins (defaults only)", async () => {
 		const definition = await loadBindleDefinition(helloBindleDir);
 		expect(definition).not.toBeNull();
-		expect(collectExplicitProviderPins(must(definition, "definition"))).toEqual(
-			[],
-		);
+		expect(() =>
+			assertNoBindleProviderSelection(must(definition, "definition")),
+		).not.toThrow();
 	});
 
 	it("places hello-bindle via yard-first broker and selects camp inside yard", async () => {

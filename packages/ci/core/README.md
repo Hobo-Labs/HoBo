@@ -30,10 +30,8 @@ it through a Junction; the Bindles do not choose a provider or authorize a
 deployment. The repair schedule's declared cadence publishes to the relay's
 repair queue, not a separate endpoint.
 
-The legacy allocation and sandbox quote implementations live behind
-`@hobo/pricing/legacy`. The original `src/accounting.ts` and
-`src/sandbox-pricing.ts` imports remain as thin re-exports, preserving the CI
-public API and existing reservation/settlement behavior.
+Exact decimal allocation lives in `src/decimal-allocation.ts` and sandbox
+quotes in `src/sandbox-pricing.ts`.
 
 A Sandbox offer requires a trusted current rate card for CPU, provisioned
 memory, creation, network, proxy, bootstrap and any host charges. The quote reserves
@@ -178,7 +176,7 @@ cannot reuse the same credits. Missing allowance evidence counts as zero free
 units. An observation is only as reliable as its publisher; this accounting
 alone does not verify vendor entitlements or billed usage. Exact decimal
 allocation helpers (`allocationQuote`, `divideDecimalAtMost`) are implemented in
-`@hobo/pricing/legacy` and re-exported from this package for compatibility.
+`src/decimal-allocation.ts`.
 The package root also exports `allocationQuote`, the isolated-retirement
 transition check (`isIsolatedRetirementTransition`) and the webhook envelope
 parser (`parseWebhookEnvelope`, `isWebhookDeliveryId`), so a store outside this
@@ -678,7 +676,7 @@ deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
 | `sdk` | `hobo-sdk` | `sdk/tarball` | `PACKAGE` (npm) |
 | `site` | `hobo-site` | `site/bundle` | `STATIC_ASSETS` |
 
-The relay and runner-fleet rows are the Bindles and paths `hoboCiDogfoodSources`
+The relay and runner-fleet rows are the Bindles and paths `hoboSelfDeliverySources`
 in `@hobo/cd` subscribes to. For each deliverable a build emits three CI
 outputs (`ciFreightOutputs`):
 
@@ -994,7 +992,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 - **Aggregates**: `StationFleet` balances traffic across `local`, `hostinger`, `agent37`, `boat`, and `github` runner tiers by role, lowest utilization ratio, lowest cost per minute, and deterministic tier priority while enforcing station and payer budget ceilings (`BudgetCeilingExceeded`, `BudgetCeilingBelowExposure`); `JobDispatch` enforces immutable start-binding (`StartBindingConflict`) and queue expiry through typed command/event transitions.
 - **Saga & External System**: `DispatchJob` executes multi-tier failover across tiers through the `RunnerBackend` `Domain.ExternalSystem` with compensation-safe slot release (`ReleaseBalancedSlot`) on provisioning or bind failures.
 - **Views & API**: `StationCapacityView`, discriminated `RoutingAuditView` (`Unobserved | Queued | Bound | Completed | Failed | Expired`), and `CiFleetApi` expose materialized views and projections, snapshots, and read store queries alongside in-process and HTTP command dispatch.
-- **Superseded persistence removed**: `PostgresStrictFleetStore` and its Testcontainers harness were removed from `fleet-v2` in favor of the `CiFleet` domain model.
+- **Superseded persistence removed**: `PostgresStrictFleetStore` and its Testcontainers harness were removed from `fleet` in favor of the `CiFleet` domain model.
 
 ## Portable & Rivet Hosting (`@hobo/iac-alchemy/host/ci`)
 

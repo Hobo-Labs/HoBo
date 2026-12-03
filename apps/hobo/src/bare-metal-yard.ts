@@ -35,26 +35,18 @@ export const COMPONENT_HOST_KINDS = [
 	"cloud-native",
 ] as const;
 export type ComponentHostKind = (typeof COMPONENT_HOST_KINDS)[number];
-/** @deprecated use COMPONENT_HOST_KINDS */
-export const LOCAL_HOST_KINDS = COMPONENT_HOST_KINDS;
-/** @deprecated use ComponentHostKind */
-export type LocalHostKind = ComponentHostKind;
 // public-contract: default component-host kind when `--host` is not given.
 export const DEFAULT_COMPONENT_HOST: ComponentHostKind = "local";
-/** @deprecated use DEFAULT_COMPONENT_HOST */
-export const DEFAULT_LOCAL_HOST = DEFAULT_COMPONENT_HOST;
 
 export function normalizeComponentHostKind(
 	raw: JsonValue | undefined,
 ): ComponentHostKind {
 	if (raw === undefined || raw === null) return DEFAULT_COMPONENT_HOST;
-	if (raw === "bare-metal" || raw === "runtime-local") return "local";
-	if (raw === "isolated-wasm") return "wasm";
 	if ((COMPONENT_HOST_KINDS as readonly string[]).includes(String(raw))) {
 		return raw as ComponentHostKind;
 	}
 	throw new TypeError(
-		`yard config componentHost must be one of ${COMPONENT_HOST_KINDS.join("|")} (aliases: isolated-wasm→wasm, bare-metal|runtime-local→local) (got ${String(raw)})`,
+		`yard config componentHost must be one of ${COMPONENT_HOST_KINDS.join("|")} (got ${String(raw)})`,
 	);
 }
 
@@ -66,8 +58,6 @@ export interface BareMetalYardConfig {
 	readonly providerId: typeof BARE_METAL_PROVIDER_ID;
 	readonly defaultPort: number;
 	readonly componentHost: ComponentHostKind;
-	/** @deprecated alias of componentHost — still serialized for older configs */
-	readonly host: ComponentHostKind;
 }
 
 export interface BareMetalYard {
@@ -116,9 +106,7 @@ export function parseBareMetalYardConfig(
 		isJsonNumber(raw.defaultPort) && Number.isInteger(raw.defaultPort)
 			? raw.defaultPort
 			: DEFAULT_DEV_PORT;
-	const componentHost = normalizeComponentHostKind(
-		raw.componentHost ?? raw.host,
-	);
+	const componentHost = normalizeComponentHostKind(raw.componentHost);
 	return {
 		schemaVersion: BARE_METAL_YARD_SCHEMA,
 		kind: BARE_METAL_YARD_KIND,
@@ -127,7 +115,6 @@ export function parseBareMetalYardConfig(
 		providerId: BARE_METAL_PROVIDER_ID,
 		defaultPort,
 		componentHost,
-		host: componentHost,
 	};
 }
 
@@ -138,14 +125,12 @@ export function scaffoldBareMetalYardConfig(
 		readonly dataDir?: string;
 		readonly defaultPort?: number;
 		readonly componentHost?: ComponentHostKind;
-		/** @deprecated use componentHost */
-		readonly host?: ComponentHostKind;
 	} = {},
 ): BareMetalYardConfig {
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
 	const name = options.name ?? DEFAULT_BARE_METAL_YARD_NAME;
 	const componentHost = normalizeComponentHostKind(
-		options.componentHost ?? options.host ?? DEFAULT_COMPONENT_HOST,
+		options.componentHost ?? DEFAULT_COMPONENT_HOST,
 	);
 	return {
 		schemaVersion: BARE_METAL_YARD_SCHEMA,
@@ -155,7 +140,6 @@ export function scaffoldBareMetalYardConfig(
 		providerId: BARE_METAL_PROVIDER_ID,
 		defaultPort: options.defaultPort ?? DEFAULT_DEV_PORT,
 		componentHost,
-		host: componentHost,
 	};
 }
 
@@ -166,8 +150,6 @@ export function initBareMetalYard(
 		readonly dataDir?: string;
 		readonly defaultPort?: number;
 		readonly componentHost?: ComponentHostKind;
-		/** @deprecated use componentHost */
-		readonly host?: ComponentHostKind;
 		readonly force?: boolean;
 	} = {},
 ) {
@@ -189,9 +171,7 @@ export function initBareMetalYard(
 			: undefined),
 		...(options.componentHost !== undefined
 			? { componentHost: options.componentHost }
-			: options.host !== undefined
-				? { componentHost: options.host }
-				: undefined),
+			: undefined),
 	});
 	mkdirSync(hoboHome, { recursive: true });
 	mkdirSync(config.dataDir, { recursive: true });
