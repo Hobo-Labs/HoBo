@@ -149,12 +149,34 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 		provider.kind === "github" ||
 		provider.kind === "agent37" ||
 		(provider.kind === "kubernetes" && provider.scaleSet !== undefined);
-	const emptyQueue = async (path: string): Promise<JsonValue> =>
-		path.includes("/actions/runners")
-			? { total_count: 0, runners: [] }
-			: path.includes("/jobs")
-				? { total_count: 0, jobs: [] }
-				: { total_count: 0, workflow_runs: [] };
+	const healthyOnDemandQueue = (label: string) => {
+		const jobs: JsonValue[] = [1, 2].map((index) => ({
+			run_id: 40,
+			status: "completed",
+			conclusion: "success",
+			labels: [label],
+			runner_name: `${label}-runner-${index}`,
+			created_at: new Date(NOW - 180_000).toISOString(),
+			started_at: new Date(NOW - 175_000).toISOString(),
+			completed_at: new Date(NOW - 60_000).toISOString(),
+		}));
+		return async (path: string): Promise<JsonValue> =>
+			path.includes("/actions/runners")
+				? { total_count: 0, runners: [] }
+				: path.includes("/jobs")
+					? { jobs }
+					: {
+							workflow_runs: [
+								{
+									id: 40,
+									path: ".github/workflows/hobo-ci.yml",
+									status: "in_progress",
+									created_at: new Date(NOW - 180_000).toISOString(),
+									updated_at: new Date(NOW - 60_000).toISOString(),
+								},
+							],
+						};
+	};
 
 	it("keeps every policy provider enabled", () => {
 		assert.deepEqual(
@@ -187,7 +209,7 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 				runners.add(
 					(
 						await selfHostedLadder({
-							read: emptyQueue,
+							read: healthyOnDemandQueue(candidate.label),
 							repository: "Hobo-Labs/HoBo",
 							ownRunId,
 							now: () => NOW,
@@ -482,10 +504,38 @@ describe("on-demand provider capacity", () => {
 	const runnersPage = { total_count: 0, runners: [] };
 	const runsPage = (runs: JsonValue[]) => ({ workflow_runs: runs });
 
-	const ladder = (observe: Parameters<typeof prepaidVerdict>[1]["observe"]) =>
+	const depotJobs: JsonValue[] = [1, 2].map((index) => ({
+		run_id: 40,
+		status: "completed",
+		conclusion: "success",
+		labels: [DEPOT],
+		runner_name: `depot-runner-${index}`,
+		created_at: new Date(NOW - 180_000).toISOString(),
+		started_at: new Date(NOW - 175_000).toISOString(),
+		completed_at: new Date(NOW - 60_000).toISOString(),
+	}));
+	const depotRuns = runsPage([
+		{
+			id: 40,
+			path: ".github/workflows/hobo-ci.yml",
+			status: "in_progress",
+			created_at: new Date(NOW - 180_000).toISOString(),
+			updated_at: new Date(NOW - 60_000).toISOString(),
+		},
+	]);
+	const ladder = (
+		observe: Parameters<typeof prepaidVerdict>[1]["observe"],
+		jobs: readonly JsonValue[] = [],
+	) =>
 		selfHostedLadder({
 			read: async (path) =>
-				path.includes("/runners") ? runnersPage : runsPage([]),
+				path.includes("/runners")
+					? runnersPage
+					: path.includes("/jobs")
+						? { jobs }
+						: jobs.length === 0
+							? runsPage([])
+							: depotRuns,
 			repository: "o/r",
 			ownRunId: 99,
 			now: () => NOW,
@@ -506,6 +556,7 @@ describe("on-demand provider capacity", () => {
 						[DEPOT]: { minutes: 10, lastPickupAtMs: NOW - 3_600_000 },
 					}),
 			}),
+			depotJobs,
 		);
 		assert.equal(decision?.runner, DEPOT);
 		assert.equal(decision?.tier, "external");
