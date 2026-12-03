@@ -13,6 +13,7 @@ import {
 	createAwsQueueAtomicStore,
 	createAwsTopicAtomicStore,
 } from "../src/aws-queue-atomic-store.js";
+import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 
 it("accepts only the attested topic publisher for the exact mapped table", async () => {
@@ -105,4 +106,33 @@ it("accepts only the attested topic publisher for the exact mapped table", async
 				claim.kind === "topic" && claim.topic === "wrong",
 		}),
 	).toThrow("not authorized");
+});
+
+it("permits only matching members of the same attested shared bus", async () => {
+	const definition = bindle("bus-app", (b) => {
+		const orders = b.topic().allow("publish");
+		const dead = b.topic().allow("publish");
+		return { orders, dead, web: b.web(() => () => new Response("ok")).with(sessionReplay({ enabled: false })).dependsOn(orders, dead) };
+	});
+	const selected = withAwsDynamoDurableTopicBus(definition, ["orders", "dead"]);
+	const layer = Layer.mergeAll(Endpoint.of("http://localhost:4566"), Credentials.fromCredentials({ accessKeyId: Redacted.make("local"), secretAccessKey: Redacted.make("local") }, "us-east-1"), FetchHttpClient.layer);
+	const grant = { tableName: "dead", accountId: "000000000000", partition: "aws", region: "us-east-1", resourceEpoch: "sha256:" + "a".repeat(64), grantEpoch: "sha256:" + "b".repeat(64), allow: ["get", "set"] as const };
+	const make = (topic: string, extra: string, digest = "c", overrides = {}, tenant = "tenant") => createAtomicTopicPort({
+		store: createAwsTopicAtomicStore({ grant: { ...grant, ...overrides }, verify: () => true, layer }),
+		scope: { tenant, instance: "app" }, topic, additionalTopics: [extra], semanticDigest: "sha256:" + digest.repeat(64), now: () => 1_000, authorize: () => true,
+	});
+	const orders = make("orders", "dead");
+	const dead = make("dead", "orders");
+	const arn = "arn:aws:dynamodb:us-east-1:000000000000:table/dead";
+	const source = (values: { orders: typeof orders; dead: typeof dead }, environment = { HOBO_RESOURCE_0: arn, HOBO_RESOURCE_1: arn }) => defineAwsHttpSource({
+		bindle: selected, applicationName: "web", environment, resolveStores: () => values, verifyBinding: () => true,
+	});
+	const request = () => new Request("https://app.test");
+	expect((await source({ orders, dead }).fetch(request())).status).toBe(200);
+	expect((await source({ orders, dead: orders }).fetch(request())).status).toBe(503);
+	expect((await source({ orders, dead: make("dead", "orders", "c", {}, "other-tenant") }).fetch(request())).status).toBe(503);
+	expect((await source({ orders, dead: make("dead", "other") }).fetch(request())).status).toBe(503);
+	expect((await source({ orders, dead: make("dead", "orders", "d") }).fetch(request())).status).toBe(503);
+	expect((await source({ orders, dead: make("dead", "orders", "c", { grantEpoch: "sha256:" + "f".repeat(64) }) }).fetch(request())).status).toBe(503);
+	expect((await source({ orders, dead }, { HOBO_RESOURCE_0: arn, HOBO_RESOURCE_1: "arn:aws:dynamodb:us-east-1:000000000000:table/other" }).fetch(request())).status).toBe(503);
 });
