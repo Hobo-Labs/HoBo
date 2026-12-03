@@ -63,7 +63,7 @@ the catalog.
   parameters named by array indexes. Kind and tag feature
   lookup goes through `Map`s, so prototype keys (`"constructor"`, `"__proto__"`)
   resolve to no feature instead of an inherited value.
-- `planPatternApplication` and `applyPatternPlan` take params of any value
+- `planPatternApplication` and `applyPatternPlan` take params of any JSON value
   type. A string, number or boolean is coerced with `String()`, as
   `parseApplicationRequest` does; anything else is refused with
   `param <name> must be a scalar`.

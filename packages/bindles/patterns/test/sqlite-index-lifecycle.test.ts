@@ -83,7 +83,7 @@ describe("buildPatternIndex in memory", () => {
 		// The honesty property. Search quality differs sharply between the two
 		// paths, and a caller comparing results across machines needs to know
 		// which ran rather than concluding the catalog changed.
-		expect(typeof buildPatternIndex({ catalog, vocabulary }).ftsAvailable).toBe(
+		expect(buildPatternIndex({ catalog, vocabulary }).ftsAvailable).toBeTypeOf(
 			"boolean",
 		);
 	});
@@ -178,7 +178,7 @@ describe("openPatternIndex", () => {
 		buildPatternIndex({ catalog, vocabulary, path });
 		const index = openPatternIndex({ path, catalog, vocabulary });
 		expect(index.driver).toBeDefined();
-		expect(typeof index.ftsAvailable).toBe("boolean");
+		expect(index.ftsAvailable).toBeTypeOf("boolean");
 	});
 
 	it("falls back to an in-memory build when the file is absent", () => {

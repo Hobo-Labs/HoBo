@@ -33,7 +33,9 @@ function tempDir(): string {
 
 const STATION = "station:local";
 
-function service(overrides: Record<string, unknown> = {}) {
+function service(
+	overrides: Partial<Parameters<typeof createReplayService>[0]> = {},
+) {
 	return createReplayService({
 		stationId: STATION,
 		memory: true,

@@ -32,7 +32,7 @@ import {
 
 const PIN = "wasi:http/incoming-handler@0.2.0@stable";
 
-const lock = (overrides: Record<string, unknown> = {}) => ({
+const lock = <Overrides extends object>(overrides?: Overrides) => ({
 	schema: "hobo.wit-toolchain-lock/v1",
 	package: "hobo:sdk@0.1.0",
 	canonical_generator: {
