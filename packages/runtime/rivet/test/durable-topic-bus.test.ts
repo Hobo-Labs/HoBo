@@ -424,7 +424,6 @@ describe("Rivet durable topic bus using a SQLite actor fixture", () => {
 			leases: true,
 			acknowledgement: true,
 			deadLetter: true,
-			legacyWit: false,
 		});
 		expect(
 			(

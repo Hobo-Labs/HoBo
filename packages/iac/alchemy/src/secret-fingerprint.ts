@@ -250,7 +250,7 @@ export function fingerprintAlchemyRedacted(
 		)
 			throw new Error("invalid secret");
 		const prefix = JSON.stringify([
-			"hobo.alchemy.redacted.v1",
+			"hobo.alchemy.redacted",
 			context.scope.tenantId,
 			context.scope.targetId,
 			context.scope.stackName,

@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.fleet.v1;
+package hobo.ci.fleet;
 
 message CiFleetHost {
   string provider = 1;

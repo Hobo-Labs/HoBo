@@ -3,7 +3,7 @@ syntax = "proto3";
 // Wire/data-shape definitions for HoBo status pages (ADR-0077 / Plan 49).
 // Extends the HOBO-497 public status-page contract with scopes, component
 // statuses, bounded uptime history, and the statuspage.* audit events.
-package hobo.statuspage.v1;
+package hobo.statuspage;
 
 // The availability slice a page projects.
 enum StatusScopeKind {

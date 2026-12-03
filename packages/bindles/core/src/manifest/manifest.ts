@@ -18,7 +18,7 @@ const RESOURCE_PLACEHOLDER =
 	/^\$\{resources\.([A-Za-z][A-Za-z0-9_-]*)\.([A-Za-z][A-Za-z0-9_-]*)#([A-Za-z][A-Za-z0-9_-]*)\.outputs\.([A-Za-z][A-Za-z0-9_.-]*)\}$/;
 const CONTEXT_PLACEHOLDER = /^\$\{context\.([A-Za-z][A-Za-z0-9_.-]*)\}$/;
 
-const manifestV1Brand = Symbol("ManifestV1");
+const manifestBrand = Symbol("HoboManifest");
 
 export type ManifestHash = `sha256:${string}`;
 
@@ -38,8 +38,8 @@ export type OutputPlaceholder =
 			readonly contextPath: string;
 	  };
 
-export type ManifestV1 = {
-	readonly brand: typeof manifestV1Brand;
+export type HoboManifest = {
+	readonly brand: typeof manifestBrand;
 	readonly value: Readonly<ManifestRecord>;
 };
 
@@ -93,16 +93,16 @@ export class ManifestParseError extends Error {
 	}
 }
 
-export function parseManifest<T>(input: T): ManifestV1 {
+export function parseManifest<T>(input: T): HoboManifest {
 	const record = parseManifestRecord(cloneAsJson(input));
 	return brandManifest(record);
 }
 
-export function serializeManifest(manifest: ManifestV1): string {
+export function serializeManifest(manifest: HoboManifest): string {
 	return JSON.stringify(sortKeys(manifest.value));
 }
 
-export function canonicalManifestHash(manifest: ManifestV1): ManifestHash {
+export function canonicalManifestHash(manifest: HoboManifest): ManifestHash {
 	const canonical = serializeManifest(manifest);
 	return `sha256:${createHash("sha256").update(canonical).digest("hex")}`;
 }
@@ -155,7 +155,7 @@ export interface AspireFallbackEnv {
 	[id: string]: string[];
 }
 
-export function aspireFallbackEnv(manifest: ManifestV1): AspireFallbackEnv {
+export function aspireFallbackEnv(manifest: HoboManifest): AspireFallbackEnv {
 	const aspireEnv: AspireFallbackEnv = {};
 
 	for (const [id, resource] of Object.entries(manifest.value.resources)) {
@@ -440,9 +440,9 @@ function sortKeys<T>(value: T): JsonValue {
 	);
 }
 
-function brandManifest(record: ManifestRecord): ManifestV1 {
+function brandManifest(record: ManifestRecord): HoboManifest {
 	return {
-		brand: manifestV1Brand,
+		brand: manifestBrand,
 		value: Object.freeze(structuredClone(record)) as ManifestRecord,
 	};
 }

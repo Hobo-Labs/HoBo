@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.widgets.v1;
+package hobo.widgets;
 
 message Widget {
   string id = 1;

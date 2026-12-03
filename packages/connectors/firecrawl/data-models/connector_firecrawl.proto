@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.connector_firecrawl.v1;
+package hobo.connector_firecrawl;
 
 // Wire shape of the Firecrawl connector declaration (#1052): the opaque
 // symbol's registered definition. Design-time contract artifact — the
