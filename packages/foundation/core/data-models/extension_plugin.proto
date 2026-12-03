@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // hobo.plugin/v1 wire records (ADR-0156): the plugin manifest a package
 // declares under its package.json "hobo" key, plus registry duplicate

@@ -11,10 +11,10 @@ import {
 	parseOutbox,
 	parseRunnerSlot,
 	SqliteStrictFleetStore,
-} from "@hobo/ci/fleet-v2";
+} from "@hobo/ci/fleet";
 import { expect, it } from "vitest";
-import { createStrictGithubAssignmentLookup } from "../src/fleet-v2/github-assignment.js";
-import { createStartFenceHandler } from "../src/fleet-v2/start-handler.js";
+import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
+import { createStartFenceHandler } from "../src/fleet/start-handler.js";
 import { createRelayHandler } from "../src/http-handler.js";
 
 const now = "2026-11-03T00:00:00Z";

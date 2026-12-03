@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.wasp.v1;
+package hobo.wasp;
 
 // Design-time wire view of what @hobo/wasp exchanges across its one boundary:
 // a Wasp / Open SaaS application source tree.

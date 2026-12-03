@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.agent.v1;
+package hobo.ci.agent;
 
 // The authored `agent` block of `.hobo/ci.json`. It holds references only: a
 // credential is named (`env:NAME`, `github-secret:NAME`), never written here.

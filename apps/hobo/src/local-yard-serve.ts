@@ -442,7 +442,3 @@ export async function serveBindleOnLocalYard(options: {
 		},
 	};
 }
-
-/** @deprecated alias — prefer serveBindleOnLocalYard */
-export const serveProjectOnLocalCamp = serveBindleOnLocalYard;
-export type LocalCampServeResult = LocalYardServeResult;

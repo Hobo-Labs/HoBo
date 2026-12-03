@@ -11,7 +11,7 @@
 
 syntax = "proto3";
 
-package hobo.data.sqlite.v1;
+package hobo.data.sqlite;
 
 message SqliteEngineOptions {
   // Store file path, or ":memory:". A file is required for the schema port.

@@ -116,7 +116,7 @@ describe("workload selectors and shared agreements", () => {
 				const result = quoteScenario(scenario);
 				if (left === undefined || right === undefined)
 					expect(result).toMatchObject({ code: "RATE_CARD_NOT_FOUND" });
-				else expect(result.$typeName).toBe("hobo.pricing.v1.QuoteVector");
+				else expect(result.$typeName).toBe("hobo.pricing.QuoteVector");
 			}
 		}
 	});

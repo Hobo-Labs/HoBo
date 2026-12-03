@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Provider-neutral wire records for ADR-0143 TrafficRouting plans and results.
 message TrafficRoutingBackendRecord {

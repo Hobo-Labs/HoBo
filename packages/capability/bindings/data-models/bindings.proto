@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.bindings.v1;
+package hobo.bindings;
 
 // Portable capability bindings. A binding is what a workload consumes; it is
 // produced by whatever provisioned the capability and is deliberately

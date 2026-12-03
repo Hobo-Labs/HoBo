@@ -13,7 +13,7 @@
 
 syntax = "proto3";
 
-package hobo.kv.redis_compatible.v1;
+package hobo.kv.redis_compatible;
 
 // The six areas the suite is closed over. Delivery is deliberately not one of
 // them: no case in this suite is evidence for a queue or topic profile.
