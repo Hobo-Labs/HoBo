@@ -11,7 +11,7 @@ import {
 	createSqliteDomainPlatform,
 	initSqliteDomainTables,
 } from "../src/host/sqlite/domain-platform.js";
-import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
+import { createNodeSqliteDriver } from "./support/node-sqlite-driver.js";
 
 const CounterId = Schema.String.pipe(Schema.brand("CounterId"));
 
@@ -97,7 +97,9 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 						new IncrementCounter({ delta: 7 }),
 						{ commandId: "cmd-2" },
 					);
-					const snapshot = Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
+					const snapshot = Option.getOrThrow(
+						yield* views.get(CounterAggregate.ref(counterId)),
+					);
 					return { r1, r2, snapshot };
 				}).pipe(Effect.provide(firstLayer)),
 			);
@@ -127,7 +129,9 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 						new IncrementCounter({ delta: 3 }),
 						{ commandId: "cmd-3" },
 					);
-					const snapshot = Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
+					const snapshot = Option.getOrThrow(
+						yield* views.get(CounterAggregate.ref(counterId)),
+					);
 					return { duplicate, r3, snapshot };
 				}).pipe(Effect.provide(reopenedLayer)),
 			);
@@ -191,7 +195,9 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 					yield* counters.send(counterId, new IncrementCounter({ delta: 0 }), {
 						commandId: "drain-boot-touch",
 					});
-					return Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
+					return Option.getOrThrow(
+						yield* views.get(CounterAggregate.ref(counterId)),
+					);
 				}).pipe(Effect.provide(layer)),
 			);
 			expect(snapshot).toEqual({ total: 3, updates: 2 });
@@ -268,7 +274,9 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 				Effect.gen(function* () {
 					yield* Effect.sleep("500 millis");
 					const views = yield* CounterSummaryView;
-					return Option.getOrThrow(yield* views.get(CounterAggregate.ref(counterId)));
+					return Option.getOrThrow(
+						yield* views.get(CounterAggregate.ref(counterId)),
+					);
 				}).pipe(Effect.provide(reopenedLayer)),
 			);
 			expect(snapshot).toEqual({ total: 9, updates: 1 });

@@ -8,7 +8,8 @@ The core-boundary test checks production source, contracts, schemas and package 
 and financial policy packages for Alchemy references, and checks their
 transitive production dependencies within this workspace, including package
 and local path aliases. Unresolved local paths fail the check; external
-packages are not inspected transitively.
+packages are not inspected transitively. It runs in root unit-test shard 0
+(`//#test:unit:root:0`).
 
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
@@ -1518,7 +1519,9 @@ The CD release model and portable hosts are available from `@hobo/iac-alchemy/do
 
 `@hobo/iac-alchemy/host/sqlite` exposes `createSqliteDomainPlatform` and
 `initSqliteDomainTables`, implementing `@alchemy.run/domain/Platform` on top of
-any `SqliteDriver`. Aggregates, ordered event logs, idempotent command receipts,
+any driver that satisfies the `SqliteDriver` port in `host/sqlite/driver.ts`,
+such as one from `@hobo/storage-sqlite`; the adapter does not depend on that
+package. Aggregates, ordered event logs, idempotent command receipts,
 materialized views, policy dedupe records, projection checkpoints, a
 transactional domain outbox, persisted aggregate schedules, and workflow
 timer/pending-run metadata persist in SQLite tables across full process

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unknown-returns, anti-slop/no-object-parameters, anti-slop/no-unknown-parameters -- This provider boundary validates host-supplied operations. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unknown-returns, anti-slop/no-object-parameters, anti-slop/no-unknown-parameters */
 
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
@@ -89,7 +89,6 @@ function checkedValue(value: unknown): string {
 	return value;
 }
 
-/** DynamoDB-backed atomic keyspace for the provider-neutral document engine. */
 export function createAwsDynamoDocumentExecutor(
 	options: KvOptions,
 ): AtomicDocumentExecutor {

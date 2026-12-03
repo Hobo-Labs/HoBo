@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { it } from "node:test";
+import { z } from "zod";
 import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -91,12 +92,9 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 	const config = workflowDocument(
 		readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
 	);
-	if (
-		!Array.isArray(config.packages) ||
-		!config.packages.every((value) => typeof value === "string")
-	)
-		throw new Error("invalid workspace package patterns");
-	const candidates = workspaceDirectories(config.packages as string[]);
+	const patterns = z.array(z.string()).safeParse(config.packages);
+	if (!patterns.success) throw new Error("invalid workspace package patterns");
+	const candidates = workspaceDirectories(patterns.data);
 	const manifests = new Map<string, Manifest>();
 	for (const directory of candidates) {
 		const manifest = JSON.parse(

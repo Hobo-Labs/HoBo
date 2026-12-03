@@ -35,6 +35,10 @@ expected revisions, fence tokens) and become derived types — branded positions
 and fenced append requests — so `SqliteJournal` internals operate on parsed
 values, not raw DTOs.
 
+`SqliteJournal` is also the read side's snapshot store: it implements
+`SqliteSnapshotStore` (`snapshot` and `loadSnapshot`), and a snapshot may not
+run ahead of its stream head.
+
 ## Durable event IDs
 
 Journal ULIDs are seeded from the durable event count on open. Allocation also

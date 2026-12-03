@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- The fixture captures AWS request JSON. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import {

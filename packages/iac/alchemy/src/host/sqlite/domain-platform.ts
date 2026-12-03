@@ -37,18 +37,18 @@ import { WorkflowEngine } from "effect/workflow";
 import {
 	asInMemoryWorkflowHost,
 	assertSqlitePersisted,
+	createDomainOutbox,
+	createDomainScheduleStore,
+	createSqliteBackedWorkflowEngine,
 	type DomainOutbox,
 	DomainPersistenceError,
 	type DomainScheduleStore,
 	initSqliteDomainDurableTables,
-	createDomainOutbox,
-	createDomainScheduleStore,
-	createSqliteBackedWorkflowEngine,
 	type PersistedScheduleRecord,
 	type SqliteWorkflowHost,
 	scheduleDueMillis,
 } from "./domain-platform-durable.js";
-import { asNumber, asText, type SqliteDriver } from "@hobo/storage-sqlite";
+import { asNumber, asText, type SqliteDriver } from "./driver.js";
 
 export { DomainPersistenceError };
 

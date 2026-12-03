@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof -- Mapper options cross the provider boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
 import {

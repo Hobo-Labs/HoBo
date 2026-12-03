@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof -- This adapter validates externally supplied structural options. */
+/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
 import {

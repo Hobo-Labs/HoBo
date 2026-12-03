@@ -62,6 +62,14 @@
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
 		},
 		{
+			"from": "packages/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live bindle messaging fixture"
+		},
+		{
 			"from": "packages/iac/alchemy-rivet/test/rivet-queue-live.mjs",
 			"needs": [
 				"@hobo/runtime#build",

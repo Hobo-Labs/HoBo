@@ -2,13 +2,13 @@ import * as TestRunner from "effect/cluster/TestRunner";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+import { PositiveMinutes } from "../src/cluster/ids.js";
 import {
 	createFleetHealthSweepCron,
 	createFleetLeaseReaperSingleton,
 	StationFleetCoordinator,
 	StationFleetCoordinatorLive,
 } from "../src/cluster/index.js";
-import { PositiveMinutes } from "../src/cluster/ids.js";
 
 const clusterTestLayer = StationFleetCoordinatorLive.pipe(
 	Layer.provideMerge(TestRunner.layer),
