@@ -8,13 +8,14 @@ import {
 	SearchDecision,
 } from "./_generated/patterns_pb.js";
 import type { PatternCatalog } from "./catalog.js";
+import type { JsonValue } from "./json.js";
 import { PatternParseError } from "./parse.js";
 import { renderPattern } from "./render.js";
 import { searchPatterns } from "./retrieve.js";
 import type { HoboVocabulary } from "./vocabulary.js";
 import { mergeYardTopology } from "./yard-merge.js";
 
-export function composePatterns<P>(input: {
+export function composePatterns<P extends JsonValue>(input: {
 	readonly catalog: PatternCatalog;
 	readonly vocabulary: HoboVocabulary;
 	readonly query: string;

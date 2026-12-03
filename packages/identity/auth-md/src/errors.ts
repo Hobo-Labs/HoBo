@@ -21,11 +21,10 @@ export const AUTHMD_ERROR_CODES = [
 
 export type AuthMdErrorCode = (typeof AUTHMD_ERROR_CODES)[number];
 
-export function isAuthMdErrorCode(value: unknown): value is AuthMdErrorCode {
-	return (
-		typeof value === "string" &&
-		(AUTHMD_ERROR_CODES as readonly string[]).includes(value)
-	);
+const AUTHMD_ERROR_CODE_SET: ReadonlySet<string> = new Set(AUTHMD_ERROR_CODES);
+
+export function isAuthMdErrorCode<T>(value: T): value is T & AuthMdErrorCode {
+	return AUTHMD_ERROR_CODE_SET.has(String(value)) && String(value) === value;
 }
 
 export interface AuthMdErrorJson {
@@ -64,7 +63,7 @@ export class AuthMdError extends Error {
 	}
 }
 
-export function isAuthMdError(value: unknown): value is AuthMdError {
+export function isAuthMdError<T>(value: T): value is T & AuthMdError {
 	return value instanceof AuthMdError;
 }
 

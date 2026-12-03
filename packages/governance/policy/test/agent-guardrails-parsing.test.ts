@@ -21,10 +21,11 @@ import {
 	rebuildAgentGuardrailState,
 } from "../src/agent-guardrails.js";
 import { POLICY_IR_SCHEMA_VERSION } from "../src/policy-ir.js";
+import type { JsonFixtureObject } from "./support/json-fixture.js";
 
 const AGENT_ID = "tenant-a/agent-deploy";
 
-function req(overrides: Record<string, unknown> = {}) {
+function req(overrides: JsonFixtureObject = {}) {
 	return {
 		schemaVersion: POLICY_IR_SCHEMA_VERSION,
 		subject: {
@@ -40,7 +41,7 @@ function req(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-function policy(overrides: Record<string, unknown> = {}) {
+function policy(overrides: JsonFixtureObject = {}) {
 	return {
 		agentId: AGENT_ID,
 		actionClasses: {
@@ -595,7 +596,7 @@ describe("evaluateAgentGuardrail — action class gate", () => {
 });
 
 describe("evaluateAgentGuardrail — destroy protection", () => {
-	const destroyReq = (context: Record<string, unknown> = {}) =>
+	const destroyReq = (context: JsonFixtureObject = {}) =>
 		req({
 			action: "hobo:resource.delete",
 			context: { costEstimateUsd: 0, ...context },
@@ -619,9 +620,7 @@ describe("evaluateAgentGuardrail — destroy protection", () => {
 	});
 
 	it("accepts a grant from the policy, from context.destroyGrant, or context.destroyGranted", () => {
-		const cases: Array<
-			[string, Record<string, unknown>, Record<string, unknown>]
-		> = [
+		const cases: Array<[string, JsonFixtureObject, JsonFixtureObject]> = [
 			["policy grant", { destroyGrant: { granted: true, grantId: "g-1" } }, {}],
 			["context grant object", {}, { destroyGrant: { granted: true } }],
 			["context boolean", {}, { destroyGranted: true }],
@@ -902,7 +901,7 @@ describe("evaluateAgentGuardrail — emitted evidence", () => {
 });
 
 describe("rebuildAgentGuardrailState", () => {
-	const decided = (data: Record<string, unknown>) => ({
+	const decided = (data: JsonFixtureObject) => ({
 		type: "policy.Decided",
 		seq: 1,
 		data,
