@@ -1560,10 +1560,9 @@ checks that all three mapped resources enter the inventory and that an absent
 pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
 all three resources; an incomplete model is unavailable, while a complete
 quote selects the bounded-budget path and still requires budget evaluation.
-The submission and mapping tests exercise these boundaries. A Moto test creates
+The submission and mapping tests exercise these boundaries. Moto and the official AWS simulator tests create
 simulated Batch resources from the mapped declarations and checks the submitted
-payload and queue, both directly and through a HoBo HTTP application. It then
-passes the simulated job environment to the mapped HoBo job source. It does not
-run the Alchemy resource reconciler or execute the container. The bounded
+payload and queue, both directly and through a HoBo HTTP application. Each then
+passes the simulated job environment to the mapped HoBo job source. Neither runs the Alchemy resource reconciler or executes the container. The bounded
 HTTP job-binding model checks identity and request-lifetime outcomes; it does
 not prove the runtime.
