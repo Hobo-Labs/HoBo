@@ -753,7 +753,8 @@ Java 21 with `actions/setup-java` v6.3.0
 (`d1374f8ac74474200d16ef8ecee22c7ae7a51880`), pinned in both workflows,
 `actions.lock` and `scripts/action-pin-allowlist.json`. Secrets are scanned with Betterleaks (pinned
 in `mise.toml`, config `.betterleaks.toml`): staged changes in the pre-commit
-hook (`pnpm run secrets:staged`), history in the main gate.
+hook (`pnpm run secrets:staged`), history in the main gate, which starts from the
+last scanned `main` commit recorded in `.github/betterleaks-main-baseline.sha`.
 
 One-time org transfer steps:
 
