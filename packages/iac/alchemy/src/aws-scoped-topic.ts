@@ -14,6 +14,7 @@ import {
 
 const apply = Reflect.apply;
 const includes = Array.prototype.includes;
+const freeze = Object.freeze;
 
 export type AwsTopicSubscriptionRequest = Readonly<
 	| {
@@ -69,7 +70,7 @@ export function scopeAwsTopic(
 			return unknown();
 		}
 	};
-	return Object.freeze({
+	return freeze({
 		async publish(input: AtomicTopicPublishInput) {
 			const snapshot = snapshotAtomicTopicPublish(input, topic);
 			return invoke(snapshot.operation, "publish", undefined, () =>
@@ -78,7 +79,7 @@ export function scopeAwsTopic(
 		},
 		async ensureSubscription(input: AtomicTopicSubscriptionInput) {
 			const snapshot = snapshotAtomicTopicSubscription(input, topic);
-			const request = Object.freeze({
+			const request = freeze({
 				kind: "ensure-subscription" as const,
 				input: snapshot,
 			});
@@ -88,7 +89,7 @@ export function scopeAwsTopic(
 		},
 		async consume(input: AtomicTopicConsumeInput) {
 			const snapshot = snapshotAtomicTopicConsume(input, topic);
-			const request = Object.freeze({
+			const request = freeze({
 				kind: "consume" as const,
 				input: snapshot,
 			});
@@ -98,14 +99,14 @@ export function scopeAwsTopic(
 		},
 		async ack(input: AtomicTopicAckInput) {
 			const snapshot = snapshotAtomicTopicAck(input, topic);
-			const request = Object.freeze({ kind: "ack" as const, input: snapshot });
+			const request = freeze({ kind: "ack" as const, input: snapshot });
 			return invoke(snapshot.operation, "subscribe", request, () =>
 				port.ack(snapshot),
 			);
 		},
 		async nack(input: AtomicTopicNackInput) {
 			const snapshot = snapshotAtomicTopicNack(input, topic);
-			const request = Object.freeze({ kind: "nack" as const, input: snapshot });
+			const request = freeze({ kind: "nack" as const, input: snapshot });
 			return invoke(snapshot.operation, "subscribe", request, () =>
 				port.nack(snapshot),
 			);

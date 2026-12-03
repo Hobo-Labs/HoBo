@@ -189,6 +189,43 @@ describe("AWS scoped topic subscriptions", () => {
 			Array.prototype.includes = original;
 		}
 	});
+	it("freezes the authorization claim even if an application replaces Object.freeze", async () => {
+		let dispatches = 0;
+		const port: DurableMessaging = {
+			...fixture(async () => ({ status: "rejected", code: "unsupported" })),
+			async ensureSubscription(request) {
+				dispatches++;
+				return {
+					status: "committed",
+					value: {
+						subscription: request.subscription,
+						firstAvailableSequence: 1,
+						historyTruncated: false,
+					},
+				};
+			},
+		};
+		const scoped = scopeAwsTopic(
+			port,
+			"orders",
+			["subscribe"],
+			(request) =>
+				request?.kind === "ensure-subscription" &&
+				Object.isFrozen(request) &&
+				Object.isFrozen(request.input) &&
+				Object.isFrozen(request.input.subscription),
+		);
+		const original = Object.freeze;
+		let pending: ReturnType<typeof scoped.ensureSubscription>;
+		try {
+			Object.freeze = ((value: unknown) => value) as typeof Object.freeze;
+			pending = scoped.ensureSubscription(subscription());
+		} finally {
+			Object.freeze = original;
+		}
+		expect(await pending).toMatchObject({ status: "committed" });
+		expect(dispatches).toBe(1);
+	});
 	it("checks the captured consumer group for acknowledgements and rejections", async () => {
 		const seen: string[] = [];
 		const port: DurableMessaging = {
