@@ -22,8 +22,7 @@ controllers — selected by Matching whenever a Camp's substrate is Kubernetes.
 ## Cluster lanes
 
 - **In-memory** (`createInMemoryCrossplaneCluster`) — offline fixture
-  default with stuck-claim and mutation seams (promoted from the HOBO-188
-  draft proof).
+  default with stuck-claim and mutation seams.
 - **kubectl** (`createKubectlCrossplaneCluster`) — the REAL lane over a live
   kind/k3d (or any) cluster with Crossplane installed. Claim GVK is
   configurable per platform XRD (default `hobo.dev/v1alpha1 HoboResourceClaim`);

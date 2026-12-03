@@ -31,7 +31,6 @@ export const S0_DIRECTORY_CONES = [
 	"release",
 	"scripts",
 	"site",
-	"src",
 	"test",
 	"tools",
 ] as const;

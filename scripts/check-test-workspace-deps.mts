@@ -94,7 +94,7 @@ const ORDERING_FIELDS = [
 	"optionalDependencies",
 ] as const;
 
-const SCOPES = ["packages/", "apps/", "tools/", "examples/", "src/draft/"];
+const SCOPES = ["packages/", "apps/", "tools/", "examples/"];
 const CONTRACT_TASKS = [
 	["contracts/consumer/", "test:contract:consumer"],
 	["contracts/provider/", "test:contract:provider"],

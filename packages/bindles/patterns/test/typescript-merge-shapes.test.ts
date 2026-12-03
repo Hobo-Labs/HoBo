@@ -13,16 +13,17 @@
  * resource missing from the returned object, an import list that lost a name —
  * none of these throw at apply time. They surface much later, somewhere else.
  */
+
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
 import {
 	applyPatternPlan,
 	loadPatternCatalog,
 	PatternParseError,
 } from "../src/index.js";
+import type { JsonValue } from "../src/json.js";
 
 const catalog = loadPatternCatalog();
 
@@ -41,7 +42,7 @@ const read = (dir: string) =>
 function apply(
 	dir: string,
 	patternId = "bindle.resource.api",
-	params: Record<string, unknown> = { resourceName: "shop" },
+	params: Record<string, JsonValue> = { resourceName: "shop" },
 ) {
 	runCounter += 1;
 	return applyPatternPlan({

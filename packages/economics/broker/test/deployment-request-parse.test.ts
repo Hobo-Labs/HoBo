@@ -282,7 +282,7 @@ describe("buildDeploymentRequestFromParts", () => {
 	});
 
 	it("declares local component hosts for a local deploy", () => {
-		expect([...build().yard["requestedLayout"].componentHosts].sort()).toEqual([
+		expect([...build().yard.requestedLayout.componentHosts].sort()).toEqual([
 			"local",
 			"oci",
 			"wasm",
@@ -290,7 +290,7 @@ describe("buildDeploymentRequestFromParts", () => {
 	});
 
 	it("sorts the component hosts, so the shape hashes deterministically", () => {
-		const hosts = [...build().yard["requestedLayout"].componentHosts];
+		const hosts = [...build().yard.requestedLayout.componentHosts];
 		expect(hosts).toEqual([...hosts].sort());
 	});
 
@@ -299,13 +299,13 @@ describe("buildDeploymentRequestFromParts", () => {
 		"@hobo/provider-local-host",
 	])("treats %s as local", (providerId) => {
 		expect(
-			build({ providerId }).yard["requestedLayout"].componentHosts.length,
+			build({ providerId }).yard.requestedLayout.componentHosts.length,
 		).toBeGreaterThan(0);
 	});
 
 	it("declares no component hosts for a cloud provider", () => {
 		expect(
-			build({ providerId: "aws" }).yard["requestedLayout"].componentHosts,
+			build({ providerId: "aws" }).yard.requestedLayout.componentHosts,
 		).toEqual([]);
 	});
 
