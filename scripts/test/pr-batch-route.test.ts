@@ -211,7 +211,10 @@ describe("PR batch routing", () => {
 		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
-				fetch: readPublic,
+				fetch: async (url, init) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: readPublic(url, init),
 			});
 			assert.deepEqual(
 				[decision.tier, decision.runner],
@@ -287,12 +290,14 @@ describe("PR batch routing", () => {
 		await assert.rejects(
 			main([], merge, {
 				routingConfig: routing("auto"),
-				fetch: async () =>
-					Response.json({
-						...publicRepo,
-						private: true,
-						visibility: "private",
-					}),
+				fetch: async (url) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: Response.json({
+								...publicRepo,
+								private: true,
+								visibility: "private",
+							}),
 			}),
 			/merge-group.*public compute evidence is unavailable/u,
 		);
@@ -496,7 +501,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("does not send a PR batch to an ARC pool whose pickups are spotty", async () => {
+	it("sends a PR batch to an ARC pool whose pickups are spotty only for its sampled share", async () => {
 		const spotty = [
 			arcPickup(),
 			arcPickup(maxWaitSeconds + 60),
@@ -521,7 +526,7 @@ describe("PR batch routing", () => {
 			runners.push(decision.runner);
 		}
 		const toArc = runners.filter((runner) => runner === "hobo-arc").length;
-		assert.equal(toArc, 0, `${toArc} of 40 went to hobo-arc`);
+		assert.ok(toArc > 0 && toArc < 40, `${toArc} of 40 went to hobo-arc`);
 	});
 
 	const trunkPickup = () => ({
@@ -851,6 +856,52 @@ describe("PR batch routing", () => {
 		);
 	});
 
+	it("diverts a saturated same-repository PR batch to hobo on pickup evidence when the route token cannot read the runner list", async () => {
+		const pickedUpHobo: JsonValue = {
+			run_id: 40,
+			status: "in_progress",
+			labels: ["hobo"],
+			runner_name: "hobo-runner-1",
+			created_at: new Date(Date.now() - 65_000).toISOString(),
+			started_at: new Date(Date.now() - 60_000).toISOString(),
+		};
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: routeTokenFetch([...issue2943HostedJobs, pickedUpHobo]),
+		});
+		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
+		assert.match(
+			decision.reason,
+			/GitHub-hosted runners have no idle capacity/u,
+		);
+		assert.match(
+			decision.reason,
+			/the runner list is unreadable to the workflow token/u,
+		);
+	});
+
+	it("keeps a saturated PR batch off hobo when the unreadable pool has not been seen to pick a job up", async () => {
+		const waitingHobo: JsonValue = {
+			run_id: 40,
+			status: "queued",
+			labels: ["hobo"],
+			created_at: new Date(
+				Date.now() - (maxWaitSeconds + 30) * 1000,
+			).toISOString(),
+		};
+		const decision = await main([], env, {
+			routingConfig: routing("auto"),
+			eventPayload: sameRepositoryPayload,
+			fetch: routeTokenFetch([
+				...issue2943HostedJobs,
+				waitingHobo,
+				...refusingOnDemand,
+			]),
+		});
+		assert.notEqual(decision.runner, "hobo");
+	});
+
 	it("counts jobs already waiting for the on-demand pool against its free slots", async () => {
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
@@ -929,7 +980,7 @@ describe("PR batch routing", () => {
 				return routeTokenFetch(issue2943HostedJobs)(url);
 			},
 		});
-		assert.equal(runListReads, 2);
+		assert.equal(runListReads, 3);
 		assert.deepEqual(
 			[decision.tier, decision.runner],
 			["github", "ubuntu-24.04"],
