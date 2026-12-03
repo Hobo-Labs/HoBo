@@ -252,7 +252,7 @@ export class MapArtifactVerifier implements ArtifactVerifier {
 
 function reason(code: string, message: string, subject: string): ReasonRecord {
 	return {
-		$typeName: "hobo.cd.v1.ReasonRecord",
+		$typeName: "hobo.cd.ReasonRecord",
 		code,
 		message,
 		remediation: "fix the fixture",

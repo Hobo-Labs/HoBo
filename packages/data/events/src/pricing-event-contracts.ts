@@ -10,7 +10,7 @@ const SAMPLE_HASH =
 	"sha256:e7d6d1ded5ea96d08b47239a7f52e9ce0d6436c9f15ce4fc151e9b51a7f33c56";
 const SAMPLE_AT = "2026-06-27T00:00:00.000Z";
 
-function pricingV1Contract(
+function pricingEventContract(
 	type: string,
 	fields: Parameters<typeof eventSchema>[2],
 	sampleBody: Record<string, string>,
@@ -29,7 +29,7 @@ function pricingV1Contract(
 
 export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 	Object.freeze([
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.RateCardPublished",
 			[
 				stringField("eventId", 1),
@@ -44,7 +44,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				catalogHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.ProviderAgreementObserved",
 			[
 				stringField("eventId", 1),
@@ -59,7 +59,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				stateHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.GrantObserved",
 			[
 				stringField("eventId", 1),
@@ -74,7 +74,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				kind: "allowance",
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.CommitmentObserved",
 			[
 				stringField("eventId", 1),
@@ -89,7 +89,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				stateHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.QuoteCreated",
 			[
 				stringField("eventId", 1),
@@ -102,7 +102,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				quoteHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.ReservationCreated",
 			[
 				stringField("eventId", 1),
@@ -117,7 +117,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				quoteHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.ReservationReleased",
 			[
 				stringField("eventId", 1),
@@ -132,7 +132,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				quoteHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.ActualChargeObserved",
 			[
 				stringField("eventId", 1),
@@ -147,7 +147,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				stateHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.ReconciliationRecorded",
 			[
 				stringField("eventId", 1),
@@ -162,7 +162,7 @@ export const PRICING_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				quoteHash: SAMPLE_HASH,
 			},
 		),
-		pricingV1Contract(
+		pricingEventContract(
 			"pricing.CatalogRegistered",
 			[
 				stringField("eventId", 1),

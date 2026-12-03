@@ -45,7 +45,7 @@ type Command = Readonly<{
 	timeMs: number;
 	arguments: Packed;
 }>;
-type Materialized = {
+type MaterializedView = {
 	readonly journal: SqliteJournal;
 	readonly setTime: (timeMs: number) => void;
 	readonly close: () => void;
@@ -288,7 +288,10 @@ function parseCommand(text: string): Command {
 	// SAFETY: the envelope was narrowed above. unpack performs the recursive validation.
 	return value as Command;
 }
-async function apply(state: Materialized, command: Command): Promise<unknown> {
+async function apply(
+	state: MaterializedView,
+	command: Command,
+): Promise<unknown> {
 	if (command.policyDigest !== state.policyDigest)
 		throw new Error("quorum claim policy changed");
 	if (command.timeMs < state.lastTimeMs)
@@ -467,12 +470,11 @@ async function apply(state: Materialized, command: Command): Promise<unknown> {
 function createMaterialized(
 	policyDigest: string,
 	protectedPrefixes: readonly string[],
-): Materialized {
+): MaterializedView {
 	let timeMs = 0;
 	const driver = createMemoryNodeSqliteDriver();
 	const journal = new SqliteJournal(driver, {
 		clock: { now: () => new Date(timeMs).toISOString() },
-		now: new Date(0).toISOString(),
 	});
 	return {
 		journal,
@@ -567,7 +569,7 @@ export function createQuorumEventStore(
 	async function replay(
 		entries: readonly ImmutableJournalEntry[],
 		captureId?: string,
-	): Promise<{ state: Materialized; captured: unknown }> {
+	): Promise<{ state: MaterializedView; captured: unknown }> {
 		if (
 			entries.length > options.maxReplayEntries ||
 			entries.reduce(

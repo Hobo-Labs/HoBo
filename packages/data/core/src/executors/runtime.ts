@@ -149,8 +149,6 @@ export interface DriveHooks {
 }
 
 export function decidedFenceToken(decided: JsonObject, held: string): string {
-	const legacy = decided.fenceToken;
-	if (isJsonString(legacy)) return legacy;
 	if (fenceTokenDigest(held) !== decided.fenceTokenDigest) {
 		throw new DataCoreError(
 			"FENCE_TOKEN_MISMATCH",

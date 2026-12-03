@@ -126,7 +126,10 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			await readFile(join(dirs["storage-sqlite"]!, "package.json"), "utf8"),
 		);
 		assert.deepEqual(stagedManifest.exports, originalManifest.exports);
-		assert.equal(stagedManifest.peerDependencies?.["@alchemy.run/domain"], undefined);
+		assert.equal(
+			stagedManifest.peerDependencies?.["@alchemy.run/domain"],
+			undefined,
+		);
 		assert.equal(stagedManifest.peerDependencies?.effect, undefined);
 		assert.equal(stagedManifest.dependencies["@alchemy.run/domain"], undefined);
 		assert.equal(stagedManifest.dependencies.effect, undefined);
