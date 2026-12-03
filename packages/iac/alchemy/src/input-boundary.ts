@@ -108,7 +108,7 @@ function boundedName(value: unknown): value is string {
 
 export function captureAlchemyTarget(input: unknown): Target {
 	try {
-		const data = dataRecord(input, TARGET_KEYS, "hobo.iac.alchemy.v1.Target");
+		const data = dataRecord(input, TARGET_KEYS, "hobo.iac.alchemy.Target");
 		if (data === undefined) throw new Error("invalid target");
 		const {
 			targetId,
@@ -137,7 +137,7 @@ export function captureAlchemyTarget(input: unknown): Target {
 			const scope = dataRecord(
 				row,
 				SCOPE_KEYS,
-				"hobo.iac.alchemy.v1.ResourceScope",
+				"hobo.iac.alchemy.ResourceScope",
 			);
 			if (scope === undefined) throw new Error("invalid resource scope");
 			const {

@@ -62,21 +62,26 @@ symlinkSync(
 );
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
-const LEGACY_OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
-keepInOwnerStore(LEGACY_OWNER_STORE, syntheticRelayBinding("legacy"));
+const CREDENTIAL_FREE_OWNER_STORE = mkdtempSync(
+	join(tmpdir(), "hobo-owner-store-"),
+);
+keepInOwnerStore(
+	CREDENTIAL_FREE_OWNER_STORE,
+	syntheticRelayBinding("credential-free"),
+);
 const EMPTY_OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 
-const legacyFixtureDir = mkdtempSync(
-	join(RELAY_DIR, "..", ".ci-relay-legacy-fixture-"),
+const credentialFreeFixtureDir = mkdtempSync(
+	join(RELAY_DIR, "..", ".ci-relay-credential-free-fixture-"),
 );
-cpSync(RELAY_DIR, legacyFixtureDir, {
+cpSync(RELAY_DIR, credentialFreeFixtureDir, {
 	recursive: true,
 	filter: (source) => !source.includes("node_modules"),
 });
-rmSync(join(legacyFixtureDir, "package.json"), { force: true });
+rmSync(join(credentialFreeFixtureDir, "package.json"), { force: true });
 symlinkSync(
 	join(RELAY_DIR, "node_modules"),
-	join(legacyFixtureDir, "node_modules"),
+	join(credentialFreeFixtureDir, "node_modules"),
 );
 
 const fixture = (name: string) =>
@@ -173,8 +178,8 @@ async function deploy(
 							ownerEntries: () =>
 								ownerStoreEntries(
 									options.ownerStore ??
-										(options.cwd === legacyFixtureDir
-											? LEGACY_OWNER_STORE
+										(options.cwd === credentialFreeFixtureDir
+											? CREDENTIAL_FREE_OWNER_STORE
 											: options.cwd === RELAY_DIR
 												? EMPTY_OWNER_STORE
 												: OWNER_STORE),
@@ -227,8 +232,12 @@ function freshHome(): string {
 afterAll(() => {
 	for (const home of homes) rmSync(home, { recursive: true, force: true });
 	rmSync(relayFixtureDir, { recursive: true, force: true });
-	rmSync(legacyFixtureDir, { recursive: true, force: true });
-	for (const store of [OWNER_STORE, LEGACY_OWNER_STORE, EMPTY_OWNER_STORE])
+	rmSync(credentialFreeFixtureDir, { recursive: true, force: true });
+	for (const store of [
+		OWNER_STORE,
+		CREDENTIAL_FREE_OWNER_STORE,
+		EMPTY_OWNER_STORE,
+	])
 		rmSync(store, { recursive: true, force: true });
 });
 
@@ -499,7 +508,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		const { fetch, sent } = unreachable();
 		const ran = await deploy([...RELAY, ...SETTING], {
 			fetch,
-			cwd: legacyFixtureDir,
+			cwd: credentialFreeFixtureDir,
 		});
 		expect(ran.exitCode).toBe(1);
 		expect(ran.envelope).toMatchObject({

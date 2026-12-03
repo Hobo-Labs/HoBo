@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.cloudflare.v1;
+package hobo.provider.cloudflare;
 
 message EquivalenceMapping {
   string class = 1;

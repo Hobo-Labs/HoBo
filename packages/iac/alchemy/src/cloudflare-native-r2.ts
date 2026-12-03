@@ -40,8 +40,6 @@ export interface CloudflareR2BucketClaim {
 	readonly resourceName: string;
 	readonly bucketEpoch: string;
 	readonly resourceId: string;
-
-	readonly legacyResourceId: string;
 }
 
 export interface CloudflareR2GrantClaim {
@@ -84,7 +82,6 @@ export function cloudflareR2BucketClaim(
 		resourceName,
 		bucketEpoch,
 		resourceId: `hobo-r2bucket-${id}`,
-		legacyResourceId: resourceName,
 	});
 }
 

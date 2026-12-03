@@ -137,7 +137,7 @@ export function withSecretRefExecution(
 		if (opened === undefined)
 			throw new SecretRefExecutionError(
 				"HOBO_SECRET_REF_STORE_UNAVAILABLE",
-				`${program.resourceId} is placed on ${program.provider}, and the owner's secret store did not open; select the project and sign in to the store named by its committed .hobo/secret-store.json, then run again.`,
+				`${program.resourceId} is placed on ${program.provider}, and the owner's secret store did not open; select the project and sign in to the store named by its locator, then run again.`,
 			);
 		if (opened.id !== wanted)
 			throw new SecretRefExecutionError(

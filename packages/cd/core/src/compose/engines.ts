@@ -13,10 +13,6 @@ export const CD_ENGINE_KIND = Object.freeze({
 
 export type CdEngineKind = (typeof CD_ENGINE_KIND)[keyof typeof CD_ENGINE_KIND];
 
-export const LEGACY_PUBLISHER_TARGET: ReadonlyMap<string, string> = new Map([
-	["argo", "argo-cd"],
-]);
-
 export type CdEngineRegistration =
 	| Readonly<{
 			name: string;
@@ -45,17 +41,13 @@ export interface CdEngineRegistry {
 	kind(name: string): CdEngineKind | undefined;
 }
 
-function resolveTargetName(name: string): string {
-	return LEGACY_PUBLISHER_TARGET.get(name) ?? name;
-}
-
-function engineUnknown(name: string, resolved: string): Refusal {
+function engineUnknown(name: string): Refusal {
 	return {
 		ok: false,
 		reasons: [
 			composeReason(
 				"compose-engine-unknown",
-				`no CD engine registered as ${name}${resolved === name ? "" : ` (resolved from legacy alias to ${resolved})`}`,
+				`no CD engine registered as ${name}`,
 				name,
 			),
 		],
@@ -110,7 +102,7 @@ export function createCdEngineRegistry(
 ): CdEngineRegistry {
 	const byName = new Map<string, CdEngineRecord>();
 	for (const entry of registrations) {
-		const name = resolveTargetName(entry.name);
+		const name = entry.name;
 		if (byName.has(name)) {
 			throw new Error(`duplicate CD engine registration: ${name}`);
 		}
@@ -118,32 +110,29 @@ export function createCdEngineRegistry(
 	}
 	return Object.freeze({
 		get(name: string): Outcome<CdEngineRecord> {
-			const resolved = resolveTargetName(name);
-			const record = byName.get(resolved);
+			const record = byName.get(name);
 			if (record) return { ok: true as const, value: record };
-			return engineUnknown(name, resolved);
+			return engineUnknown(name);
 		},
 		publisher(name: string): Outcome<PublisherPort> {
-			const resolved = resolveTargetName(name);
-			const record = byName.get(resolved);
+			const record = byName.get(name);
 			if (record?.publisher)
 				return { ok: true as const, value: record.publisher };
-			if (record) return engineNotPublisher(resolved);
-			return engineUnknown(name, resolved);
+			if (record) return engineNotPublisher(name);
+			return engineUnknown(name);
 		},
 		clusterSync(name: string): Outcome<ClusterSyncPort> {
-			const resolved = resolveTargetName(name);
-			const record = byName.get(resolved);
+			const record = byName.get(name);
 			if (record?.clusterSync)
 				return { ok: true as const, value: record.clusterSync };
-			if (record) return engineNotClusterSync(resolved);
-			return engineUnknown(name, resolved);
+			if (record) return engineNotClusterSync(name);
+			return engineUnknown(name);
 		},
 		names() {
 			return [...byName.keys()].sort();
 		},
 		kind(name: string) {
-			return byName.get(resolveTargetName(name))?.kind;
+			return byName.get(name)?.kind;
 		},
 	});
 }

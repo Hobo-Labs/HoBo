@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime.replay.v1;
+package hobo.runtime.replay;
 
 message SeqVectorEntry {
   string stream_id = 1;

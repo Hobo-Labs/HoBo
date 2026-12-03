@@ -11,8 +11,8 @@ import {
 	parseOfferAdmission,
 	parseOutbox,
 	parseRunnerSlot,
-} from "../src/fleet-v2/parse.js";
-import { SqliteStrictFleetStore } from "../src/fleet-v2/sqlite-strict-store.js";
+} from "../src/fleet/parse.js";
+import { SqliteStrictFleetStore } from "../src/fleet/sqlite-strict-store.js";
 
 const NOW = "2026-11-03T00:00:00Z";
 const HASH = {

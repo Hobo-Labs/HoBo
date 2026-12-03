@@ -35,7 +35,7 @@ describe("trusted quote provenance and liability", () => {
 		);
 	});
 
-	it("requires explicit trust before using a raw legacy estimate", () => {
+	it("requires explicit trust before using a raw caller estimate", () => {
 		expect(
 			authorizeBillingSpend({ spendEstimateUsd: 0, billing }),
 		).toMatchObject({ ok: false, reasons: [{ code: "estimate-untrusted" }] });

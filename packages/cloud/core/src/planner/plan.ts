@@ -1,4 +1,4 @@
-import type { ManifestV1 } from "@hobo/bindles";
+import type { HoboManifest } from "@hobo/bindles";
 import type {
 	CapabilityProfileRegistry,
 	CapabilityRequirement,
@@ -134,7 +134,7 @@ function dependencyOrder(intents: ResourceIntent[]): string[] | undefined {
 }
 
 export function plan(
-	bindle: ManifestV1,
+	bindle: HoboManifest,
 	config: PlanConfig,
 	registry: PlannerRegistry,
 ): PlanResult {
