@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.ci_fabric.v1;
+package hobo.ci_fabric;
 
 message PullRequestGate {
   bool blocks_pull_request = 1;

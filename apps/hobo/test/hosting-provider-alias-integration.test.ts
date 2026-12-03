@@ -529,7 +529,7 @@ async function fixture(
 		return {
 			plan,
 			operation: {
-				$typeName: "hobo.cloud.hosting.v1.HostingTransitionOperation",
+				$typeName: "hobo.cloud.hosting.HostingTransitionOperation",
 				operationId: `transition/${Action[action]}`,
 				operationDigest: digest(`operation:${action}`),
 				action,

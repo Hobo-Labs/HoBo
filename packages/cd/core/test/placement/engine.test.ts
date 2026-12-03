@@ -146,7 +146,7 @@ describe("PlacementEngine.define and reportScores (D15, D20)", () => {
 				],
 				groups: [
 					{
-						$typeName: "hobo.cd.v1.PlacementGroupRecord",
+						$typeName: "hobo.cd.PlacementGroupRecord",
 						name: "pilot",
 						selector: create(SelectorRecordSchema, { bindles: ["shop"] }),
 						maxSize: 0,

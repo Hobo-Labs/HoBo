@@ -66,7 +66,7 @@ function repo(options: { withPackage?: boolean; withTemplate?: boolean } = {}) {
 			join(dataModels, "order.proto"),
 			[
 				'syntax = "proto3";',
-				"package hobo.orders.v1;",
+				"package hobo.orders;",
 				"message OrderLine { string sku = 1; }",
 				"",
 			].join("\n"),
@@ -254,7 +254,7 @@ describe("surfacing what actually failed", () => {
 		const root = repo();
 		writeFileSync(
 			join(root, "packages", "orders", "data-models", "broken.proto"),
-			'syntax = "proto3";\npackage hobo.orders.v1;\nmessage { }\n',
+			'syntax = "proto3";\npackage hobo.orders;\nmessage { }\n',
 		);
 		const result = await runCli([], root);
 		expect(result.exitCode).toBe(1);
@@ -314,7 +314,7 @@ describe("surfacing what actually failed", () => {
 		mkdirSync(nested, { recursive: true });
 		writeFileSync(
 			join(nested, "shipment.proto"),
-			'syntax = "proto3";\npackage hobo.orders.v2;\nmessage Shipment { string id = 1; }\n',
+			'syntax = "proto3";\npackage hobo.orders;\nmessage Shipment { string id = 1; }\n',
 		);
 		expect((await runCli([], root)).exitCode).toBe(0);
 	});

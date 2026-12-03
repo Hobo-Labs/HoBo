@@ -13,10 +13,12 @@ it("builds every adapter source in one of the bounded TypeScript projects", () =
 		return parsed.fileNames.sort();
 	};
 	const original = files("tsconfig.json");
-	const split = [...new Set([
-		...files("tsconfig.build.json"),
-		...files("tsconfig.domain-build.json"),
-	])].sort();
+	const split = [
+		...new Set([
+			...files("tsconfig.build.json"),
+			...files("tsconfig.domain-build.json"),
+		]),
+	].sort();
 	expect(original.length).toBeGreaterThan(0);
 	expect(split).toEqual(original);
 });

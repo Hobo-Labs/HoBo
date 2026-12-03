@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.ci.vercel.v1;
+package hobo.ci.vercel;
 
 // What each of the hosted relay's cache backends costs and allows, and the
 // marks the relay switches at (ADR-0179 phase 4c). The JSON form is the value

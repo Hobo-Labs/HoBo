@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.conformance.anonymous.v1;
+package hobo.conformance.anonymous;
 
 // The anonymous/claimable conformance dimension: what a suite decided about a
 // product's bootstrap, claim, binding, and migration behavior, and the signed

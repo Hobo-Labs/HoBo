@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // The direct-provider-API deployment path: one convergent resolver per
 // product, talking to a provider REST API over a guarded HTTPS transport,
