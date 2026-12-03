@@ -84,10 +84,15 @@ export function buildHoboVocabulary(
 	};
 }
 
+export type NormalizedPatternQuery = {
+	readonly terms: readonly string[];
+	readonly features: readonly string[];
+};
+
 export function normalizePatternQuery(
 	query: string,
 	vocabulary: HoboVocabulary,
-): { readonly terms: readonly string[]; readonly features: readonly string[] } {
+): NormalizedPatternQuery {
 	const terms = query
 		.toLowerCase()
 		.replace(/[^a-z0-9:./+-]+/gu, " ")

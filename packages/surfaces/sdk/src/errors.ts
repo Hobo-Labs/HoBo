@@ -12,8 +12,16 @@ export class SdkDeclarationError extends TypeError {
 
 const tagOf = Object.prototype.toString;
 
-function isString<T>(value: T): value is T & string {
+export function isString<T>(value: T): value is T & string {
 	return tagOf.call(value) === "[object String]";
+}
+
+export function isNumber<T>(value: T): value is T & number {
+	return tagOf.call(value) === "[object Number]";
+}
+
+export function isBoolean<T>(value: T): value is T & boolean {
+	return value === true || value === false;
 }
 
 function isObjectRecord<T>(value: T): value is T & object {

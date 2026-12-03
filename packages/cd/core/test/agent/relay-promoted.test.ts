@@ -1,16 +1,3 @@
-// Promoted from src/draft/technical-proofs/hobo-relay-contract (auth, SSRF and
-// deny-by-default only). The proof's reverse tunnel is
-// replaced by pull over the delivery feed (C10); its rules carry over:
-//
-//   proof rule                                   → package rule
-//   register/attach are governed deny-by-default → token issue, both grants and revoke are governed; a denied or
-//                                                  proposal-only principal is refused; an unenrolled caller is refused
-//   outbound-only TCP 443, no inbound listener   → agent egress is https to one Station origin; no agent listener;
-//                                                  the Station never dials the agent
-//   unauthenticated/expired SVIDs cannot attach  → missing/expired/foreign SVIDs are refused at the feed
-//   metadata endpoint / rebinding / forward-proxy → metadata and link-local origins refused; only `/v1/cd/` on the
-//                                                  configured host; no redirects; percent-encoded separators refused
-//   credential material never in work frames     → feed frames and the journal never carry target credentials
 import type { HttpTransport, TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { ReconcilerMode } from "../../src/_generated/cd_pb.js";

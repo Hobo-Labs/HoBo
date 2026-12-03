@@ -28,14 +28,20 @@ import {
 	type WaspSourceReader,
 	waspAnnotation,
 } from "../src/index.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "../src/json.js";
 
 type PactMessage = {
 	readonly description: string;
 	readonly request: {
 		readonly type: string;
-		readonly body: Record<string, unknown>;
+		readonly body: JsonObject;
 	};
-	readonly response: { readonly body: Record<string, unknown> };
+	readonly response: { readonly body: JsonObject };
 	readonly providerStates?: readonly { readonly name: string }[];
 };
 
@@ -46,15 +52,15 @@ type PactFile = {
 };
 
 function loadPact(): PactFile {
-	const decoded: unknown = JSON.parse(
+	const decoded = JSON.parse(
 		readFileSync(
 			fileURLToPath(
 				new URL("../contracts/wasp-app-source-tree.pact.json", import.meta.url),
 			),
 			"utf8",
 		),
-	);
-	if (typeof decoded !== "object" || decoded === null) {
+	) as JsonValue;
+	if (!isJsonObject(decoded)) {
 		throw new Error("the pact file is not a JSON object");
 	}
 	const candidate = decoded as Partial<PactFile>;
@@ -129,7 +135,7 @@ describe("the pact file itself", () => {
 		// anyone to take that on faith.
 		for (const entry of pact.interactions) {
 			const text = entry.response.body.text;
-			if (typeof text !== "string") continue;
+			if (!isJsonString(text)) continue;
 			for (const line of text.split("\n")) {
 				const [, value] = line.split("=", 2);
 				if (value === undefined || value.length === 0) continue;
@@ -238,7 +244,7 @@ describe("refusals, verified against the pact", () => {
 				reader: openSaasReader(),
 			}),
 		).rejects.toSatisfy(
-			(error: unknown) =>
+			(error: Error) =>
 				error instanceof WaspInputRejectedError &&
 				error.code === expected.code &&
 				error.field === expected.field,

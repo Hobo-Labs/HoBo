@@ -230,6 +230,9 @@ const MINIMAL_DESCRIPTOR = toCapabilityProfileDescriptorWire(
 	) as (typeof STANDARD_CAPABILITY_PROFILES)[number],
 );
 
+const fieldsOf = <Node extends object>(node: Node | undefined) =>
+	Object.keys(node ?? {}).sort();
+
 /**
  * Message name -> the encoded node whose keys it must describe.
  *
@@ -237,42 +240,45 @@ const MINIMAL_DESCRIPTOR = toCapabilityProfileDescriptorWire(
  * encoder. `RequirementValue` is absent here because a oneof node holds one
  * arm at a time and is checked separately.
  */
-const MAXIMAL_NODES: Readonly<Record<string, unknown>> = {
-	CapabilityRequirement: MAXIMAL_REQUIREMENT,
-	ProfileConstraint: MAXIMAL_REQUIREMENT.required_profiles[0],
-	WeightedPreference: MAXIMAL_REQUIREMENT.preferred_profiles[0],
-	RuntimeRequirement: MAXIMAL_REQUIREMENT.runtime,
-	RealizationAllowance: MAXIMAL_REQUIREMENT.realization,
-	StructuredFeatureRequirement: MAXIMAL_REQUIREMENT.features[0],
-	StructuredGuaranteeRequirement: MAXIMAL_REQUIREMENT.guarantees[0],
-	PortabilityRequirement: MAXIMAL_REQUIREMENT.portability,
-	StringList: MAXIMAL_DESCRIPTOR.conflicts_with,
-	CapabilityProfileDescriptor: MAXIMAL_DESCRIPTOR,
-	FeatureDescriptor: MAXIMAL_DESCRIPTOR.features[0],
-	GuaranteeDescriptor: MAXIMAL_DESCRIPTOR.guarantees[0],
-	EvidenceSourceRef: MAXIMAL_DESCRIPTOR.source_refs[0],
-	CapabilityProfileCatalog: toCapabilityProfileCatalogWire([]),
-};
+const MAXIMAL_FIELDS = new Map<string, readonly string[]>([
+	["CapabilityRequirement", fieldsOf(MAXIMAL_REQUIREMENT)],
+	["ProfileConstraint", fieldsOf(MAXIMAL_REQUIREMENT.required_profiles[0])],
+	["WeightedPreference", fieldsOf(MAXIMAL_REQUIREMENT.preferred_profiles[0])],
+	["RuntimeRequirement", fieldsOf(MAXIMAL_REQUIREMENT.runtime)],
+	["RealizationAllowance", fieldsOf(MAXIMAL_REQUIREMENT.realization)],
+	["StructuredFeatureRequirement", fieldsOf(MAXIMAL_REQUIREMENT.features[0])],
+	[
+		"StructuredGuaranteeRequirement",
+		fieldsOf(MAXIMAL_REQUIREMENT.guarantees[0]),
+	],
+	["PortabilityRequirement", fieldsOf(MAXIMAL_REQUIREMENT.portability)],
+	["StringList", fieldsOf(MAXIMAL_DESCRIPTOR.conflicts_with)],
+	["CapabilityProfileDescriptor", fieldsOf(MAXIMAL_DESCRIPTOR)],
+	["FeatureDescriptor", fieldsOf(MAXIMAL_DESCRIPTOR.features[0])],
+	["GuaranteeDescriptor", fieldsOf(MAXIMAL_DESCRIPTOR.guarantees[0])],
+	["EvidenceSourceRef", fieldsOf(MAXIMAL_DESCRIPTOR.source_refs[0])],
+	["CapabilityProfileCatalog", fieldsOf(toCapabilityProfileCatalogWire([]))],
+]);
 
-const MINIMAL_NODES: Readonly<Record<string, unknown>> = {
-	CapabilityRequirement: MINIMAL_REQUIREMENT,
-	ProfileConstraint: MINIMAL_REQUIREMENT.required_profiles[0],
-	WeightedPreference: MINIMAL_REQUIREMENT.preferred_profiles[0],
-	RuntimeRequirement: MINIMAL_REQUIREMENT.runtime,
-	RealizationAllowance: MINIMAL_REQUIREMENT.realization,
-	StructuredFeatureRequirement: MINIMAL_REQUIREMENT.features[0],
-	StructuredGuaranteeRequirement: MINIMAL_REQUIREMENT.guarantees[0],
-	PortabilityRequirement: MINIMAL_REQUIREMENT.portability,
-	StringList: MAXIMAL_DESCRIPTOR.conflicts_with,
-	CapabilityProfileDescriptor: MINIMAL_DESCRIPTOR,
-	FeatureDescriptor: MINIMAL_DESCRIPTOR.features[0],
-	GuaranteeDescriptor: MINIMAL_DESCRIPTOR.guarantees[0],
-	EvidenceSourceRef: MINIMAL_DESCRIPTOR.source_refs[0],
-	CapabilityProfileCatalog: toCapabilityProfileCatalogWire([]),
-};
-
-const keysOf = (node: unknown): readonly string[] =>
-	Object.keys(node as Record<string, unknown>).sort();
+const MINIMAL_FIELDS = new Map<string, readonly string[]>([
+	["CapabilityRequirement", fieldsOf(MINIMAL_REQUIREMENT)],
+	["ProfileConstraint", fieldsOf(MINIMAL_REQUIREMENT.required_profiles[0])],
+	["WeightedPreference", fieldsOf(MINIMAL_REQUIREMENT.preferred_profiles[0])],
+	["RuntimeRequirement", fieldsOf(MINIMAL_REQUIREMENT.runtime)],
+	["RealizationAllowance", fieldsOf(MINIMAL_REQUIREMENT.realization)],
+	["StructuredFeatureRequirement", fieldsOf(MINIMAL_REQUIREMENT.features[0])],
+	[
+		"StructuredGuaranteeRequirement",
+		fieldsOf(MINIMAL_REQUIREMENT.guarantees[0]),
+	],
+	["PortabilityRequirement", fieldsOf(MINIMAL_REQUIREMENT.portability)],
+	["StringList", fieldsOf(MAXIMAL_DESCRIPTOR.conflicts_with)],
+	["CapabilityProfileDescriptor", fieldsOf(MINIMAL_DESCRIPTOR)],
+	["FeatureDescriptor", fieldsOf(MINIMAL_DESCRIPTOR.features[0])],
+	["GuaranteeDescriptor", fieldsOf(MINIMAL_DESCRIPTOR.guarantees[0])],
+	["EvidenceSourceRef", fieldsOf(MINIMAL_DESCRIPTOR.source_refs[0])],
+	["CapabilityProfileCatalog", fieldsOf(toCapabilityProfileCatalogWire([]))],
+]);
 
 describe("the .proto files describe the wire the encoder emits", () => {
 	it("still has a genuinely minimal descriptor to contrast against", () => {
@@ -294,17 +300,17 @@ describe("the .proto files describe the wire the encoder emits", () => {
 
 	it("parses both schema files rather than silently finding nothing", () => {
 		expect([...PROTO.keys()].sort()).toEqual(
-			[...Object.keys(MAXIMAL_NODES), "RequirementValue"].sort(),
+			[...MAXIMAL_FIELDS.keys(), "RequirementValue"].sort(),
 		);
 	});
 
-	it.each(
-		Object.keys(MAXIMAL_NODES),
-	)("message %s names exactly the fields the encoder writes", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("message %s names exactly the fields the encoder writes", (message) => {
 		const declared = (PROTO.get(message) ?? [])
 			.map((field) => field.name)
 			.sort();
-		expect(declared).toEqual(keysOf(MAXIMAL_NODES[message]));
+		expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
 	});
 
 	it("declares every RequirementValue arm the encoder can produce", () => {
@@ -334,9 +340,7 @@ describe("the .proto files describe the wire the encoder emits", () => {
 					],
 				}),
 			);
-			for (const key of Object.keys(
-				wire.features[0]?.value as Record<string, unknown>,
-			)) {
+			for (const key of fieldsOf(wire.features[0]?.value)) {
 				emitted.add(key);
 			}
 		}
@@ -346,29 +350,29 @@ describe("the .proto files describe the wire the encoder emits", () => {
 
 describe("the .cue files describe the same wire, with optionality", () => {
 	it("parses definitions for every message", () => {
-		for (const message of Object.keys(MAXIMAL_NODES)) {
+		for (const message of MAXIMAL_FIELDS.keys()) {
 			expect(CUE.has(message), `#${message} is missing from the CUE`).toBe(
 				true,
 			);
 		}
 	});
 
-	it.each(
-		Object.keys(MAXIMAL_NODES),
-	)("#%s names exactly the fields the encoder writes", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("#%s names exactly the fields the encoder writes", (message) => {
 		const declared = (CUE.get(message) ?? []).map((field) => field.name).sort();
-		expect(declared).toEqual(keysOf(MAXIMAL_NODES[message]));
+		expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
 	});
 
-	it.each(
-		Object.keys(MAXIMAL_NODES),
-	)("#%s marks optional exactly the fields a minimal encoding omits", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("#%s marks optional exactly the fields a minimal encoding omits", (message) => {
 		const optionalInCue = (CUE.get(message) ?? [])
 			.filter((field) => field.optional)
 			.map((field) => field.name)
 			.sort();
-		const maximal = new Set(keysOf(MAXIMAL_NODES[message]));
-		const minimal = new Set(keysOf(MINIMAL_NODES[message]));
+		const maximal = new Set(MAXIMAL_FIELDS.get(message));
+		const minimal = new Set(MINIMAL_FIELDS.get(message));
 		const omittedWhenMinimal = [...maximal]
 			.filter((key) => !minimal.has(key))
 			.sort();
@@ -383,9 +387,9 @@ describe("every optional field is given explicit presence in proto3", () => {
 	 * `repeated` here would decode absent as empty, which is a different value
 	 * and a different digest.
 	 */
-	it.each(
-		Object.keys(MAXIMAL_NODES),
-	)("message %s gives presence to every optional field", (message) => {
+	it.each([
+		...MAXIMAL_FIELDS.keys(),
+	])("message %s gives presence to every optional field", (message) => {
 		const fields = PROTO.get(message) ?? [];
 		const optionalNames = new Set(
 			(CUE.get(message) ?? [])
