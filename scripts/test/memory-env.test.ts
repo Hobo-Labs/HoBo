@@ -89,7 +89,6 @@ describe("job memory environment", () => {
 				"packages/secrets/opensesame/vitest.real.config.ts",
 				"packages/surfaces/cli/vitest.config.ts",
 				"apps/hobo/vitest.ci-e2e.config.ts",
-				"src/draft/technical-proofs/hobo-componentize/vitest.config.ts",
 			]),
 		);
 		for (const path of [

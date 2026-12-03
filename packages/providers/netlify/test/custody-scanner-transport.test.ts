@@ -39,9 +39,11 @@ const SCOPE: SecretCustodyScope = {
 	purpose: "anonymous-claim-url",
 };
 
+type CyclicReceipt = { token: string; self?: CyclicReceipt };
+
 const LOCATOR = "hobo-secret://vault/netlify/site-abc123";
 
-function codeOf(error: unknown): string | undefined {
+function codeOf<Failure>(error: Failure): string | undefined {
 	return (error as { code?: string }).code;
 }
 
@@ -316,7 +318,7 @@ describe("scanForCredentialMaterial", () => {
 	it("survives a cycle rather than recursing forever", () => {
 		// Receipts get assembled from graphs that can contain back-references. A
 		// scanner that hung on one would take the whole deploy with it.
-		const node: Record<string, unknown> = { token: "nfp_abcdefgh12345678" };
+		const node: CyclicReceipt = { token: "nfp_abcdefgh12345678" };
 		node.self = node;
 		expect(scanForCredentialMaterial(node)).toHaveLength(1);
 	});

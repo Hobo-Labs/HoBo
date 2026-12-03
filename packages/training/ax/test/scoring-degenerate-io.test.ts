@@ -24,18 +24,14 @@ import { parseTrainingArtifactProgram } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import { createAxTrainingEngine } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 import { mockModel, optimizeRequest, trajectory } from "./helpers.js";
 
 const engine = () =>
 	createAxTrainingEngine({ ai: mockModel("access"), maxMetricCalls: 4 });
 
 /** A trajectory whose root span records the given input and output objects. */
-function io(
-	id: string,
-	input: Record<string, unknown>,
-	output: Record<string, unknown>,
-	reward = 0.95,
-) {
+function io(id: string, input: JsonObject, output: JsonObject, reward = 0.95) {
 	const base = trajectory(id, "subject", "category", reward);
 	return {
 		...base,
@@ -46,7 +42,7 @@ function io(
 				outputsJson: JSON.stringify(output),
 			},
 		],
-	} as unknown as ReturnType<typeof trajectory>;
+	} as ReturnType<typeof trajectory>;
 }
 
 /**

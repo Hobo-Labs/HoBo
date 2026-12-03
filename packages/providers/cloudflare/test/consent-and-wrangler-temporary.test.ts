@@ -50,7 +50,7 @@ const VALID = {
 };
 
 /** The reason code a `CONSENT_REQUIRED` refusal carries in its details. */
-function reasonOf(run: () => unknown): string {
+function reasonOf(run: () => void): string {
 	try {
 		run();
 	} catch (error) {

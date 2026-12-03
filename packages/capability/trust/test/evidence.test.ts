@@ -65,8 +65,7 @@ describe("parseTrustEvidence", () => {
 		expect(() =>
 			parseTrustEvidence({
 				...baseInput(),
-				schemaVersion:
-					"hobo.trust-evidence/v2" as unknown as "hobo.trust-evidence/v1",
+				schemaVersion: "hobo.trust-evidence/v2" as never,
 			}),
 		).toThrow(TrustEvidenceError);
 	});
@@ -97,7 +96,7 @@ describe("parseTrustEvidence", () => {
 		expect(() =>
 			parseTrustEvidence(
 				baseInput({
-					checks: { "conformance.suite": "probably" as unknown as "pass" },
+					checks: { "conformance.suite": "probably" as never },
 				}),
 			),
 		).toThrow(TrustEvidenceError);

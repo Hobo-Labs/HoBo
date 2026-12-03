@@ -20,3 +20,11 @@ export function isJsonObject<T>(value: T): value is T & JsonObject {
 export function isJsonArray<T>(value: T): value is T & JsonValue[] {
 	return Array.isArray(value);
 }
+
+export function isJsonNumber<T>(value: T): value is T & number {
+	return Object(value) !== value && Object(value) instanceof Number;
+}
+
+export function isJsonBoolean<T>(value: T): value is T & boolean {
+	return value === true || value === false;
+}

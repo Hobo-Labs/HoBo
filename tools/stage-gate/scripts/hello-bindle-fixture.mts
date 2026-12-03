@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,13 +18,9 @@ export function resolveSourceDateEpoch(): string {
 }
 
 export function resolveHelloBindleRoot(): string {
-	const production = join(REPO_ROOT, "examples/hello-bindle");
-	if (existsSync(join(production, "src/service.ts"))) {
-		return production;
-	}
 	return join(
 		REPO_ROOT,
-		"src/draft/technical-proofs/hobo-componentize-contract/examples/hello-bindle",
+		"packages/wasm/componentize/test/fixtures/hello-bindle",
 	);
 }
 

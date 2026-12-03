@@ -481,7 +481,6 @@ const RELEASE_INPUT_PATHSPECS = [
 	"media/",
 	"examples/",
 	"external/",
-	"src/",
 	"release/",
 	"deploy/",
 	"scripts/",

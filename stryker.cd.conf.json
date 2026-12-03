@@ -25,7 +25,6 @@
     "examples/wasp-opensaas/app",
     "external",
     "site",
-    "src/draft",
     "evals",
     ".stryker-tmp",
     ".coverage",

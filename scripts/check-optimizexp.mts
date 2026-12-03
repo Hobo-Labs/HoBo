@@ -68,7 +68,7 @@ function projectDirs(parents: readonly string[]): string[] {
 function featureDirs(): string[] {
 	const roots = [
 		".optimizexp/features",
-		...projectDirs(["site", "examples", "src/draft/projects"])
+		...projectDirs(["site", "examples"])
 			.map((project) => path.join(project, ".optimizexp/features"))
 			.filter((rel) => existsSync(path.join(root, rel))),
 	];

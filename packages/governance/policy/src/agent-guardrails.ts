@@ -483,7 +483,7 @@ function normalizeApproval(value) {
 	};
 }
 
-function readAgentSpend(meteringView, agentId) {
+function readAgentSpend(meteringView: MeteringView, agentId: string): number {
 	const key = `agent:${agentId}`;
 	const entry = meteringView.scopeCosts[key];
 	if (isJsonNumber(entry)) {
@@ -492,7 +492,7 @@ function readAgentSpend(meteringView, agentId) {
 	if (!isJsonObject(entry)) {
 		return 0;
 	}
-	const cost = entry["cost"];
+	const cost = entry.cost;
 	return isJsonNumber(cost) ? roundUsd(cost) : 0;
 }
 

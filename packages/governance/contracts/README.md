@@ -30,7 +30,7 @@ import {
 const prev = createBoundaryContract({ version: "1.2.0" });
 const next = createBoundaryContract({
   version: "3.0.0",
-  requiredShape: { format: "json-schema", requiredFields: ["id"], providedFields: ["id"] },
+  requiredLayout: { format: "json-schema", requiredFields: ["id"], providedFields: ["id"] },
 });
 checkCompatibility(prev, next); // -> { kind: "breaking", reasons: [...] }
 
