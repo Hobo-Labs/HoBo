@@ -173,6 +173,14 @@
 				"@hobo/ci-vercel#build"
 			],
 			"why": "names packages/ci/vercel as the owner ceremony project at run time"
+		},
+		{
+			"from": "packages/iac/alchemy-rivet/test/rivet-queue-live.mjs",
+			"needs": [
+				"@hobo/runtime#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "hashes the built Rivet queue actor and runtime core sources reached through computed paths to key its live actor build"
 		}
 	]
 }
