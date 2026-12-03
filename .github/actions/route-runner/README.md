@@ -88,12 +88,12 @@ with idle capacity:
 
 A fork never receives a fleet or external label.
 
-A merge group's PR impact plan and Scripts tests take the explicit `route: boat`
-step, which checks only the prepaid budget. Before it, the candidate's
-`boat-refusing.sh` reads the last hour's `boat` jobs, newest first; when
-`FAILED_AT_START_LIMIT` (2) of them failed within `FAILED_AT_START_SECONDS` (60)
-of starting with no job sustained since, it prints a `hobo-ci-boat-refusing`
-notice and the step is skipped, so those jobs run on `ubuntu-24.04`.
+In a merge group, the candidate's `boat-refusing.sh` runs before routing and
+reads the last hour's `boat` jobs, newest first. When `FAILED_AT_START_LIMIT`
+(2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
+sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
+pinned to `github`, and the explicit `route: boat` step for the PR impact plan
+and Scripts tests is skipped, so the whole merge group runs on `ubuntu-24.04`.
 
 The queue view reads the three newest `fleet-probe.yml` runs that probed
 something. A probe run whose jobs were all skipped (the `workflow_run` and
