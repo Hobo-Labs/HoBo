@@ -88,7 +88,7 @@ it("includes all mapped Batch resources in financial assessment and rejects miss
 		);
 		const entries = [
 			["worker-compute", "AWS.Batch.ComputeEnvironment"],
-			["worker-queue", "AWS.Batch.JobQueue"],
+			["worker", "AWS.Batch.JobQueue"],
 			["worker-definition", "AWS.Batch.JobDefinition"],
 		] as const;
 		const observed: FinancialPlan[] = [];

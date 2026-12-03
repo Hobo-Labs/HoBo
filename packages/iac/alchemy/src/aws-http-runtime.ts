@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: host values and application handlers cross a checked runtime boundary. */
 import { types } from "node:util";
 import type { CryptographyPort } from "@hobo/core/cryptography";
+import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
 import {
 	type DocumentRecordClaim,
@@ -19,6 +20,10 @@ import {
 	observeBoundary,
 	raceBoundary,
 } from "./async-boundary.js";
+import {
+	type AwsBatchJobGrant,
+	inspectAwsBatchJobSubmitter,
+} from "./aws-batch-job.js";
 import {
 	type AwsKmsGrant,
 	inspectAwsKmsCryptography,
@@ -43,6 +48,7 @@ import {
 	inspectAwsS3Store,
 } from "./aws-s3.js";
 import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
+import { scopeAwsJob } from "./aws-scoped-job.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
 import { scopeAwsQueue } from "./aws-scoped-queue.js";
 import {
@@ -159,6 +165,7 @@ export interface AwsHttpBindings {
 	secret(name: string): AwsSecretStore;
 	queue(name: string): DurableQueue;
 	notify(name: string): NotificationPort;
+	job(name: string): JobPort;
 	crypto(name: string): CryptographyPort;
 }
 export type AwsHttpEntrypoint = (
@@ -176,6 +183,7 @@ export type AwsHttpBindingClaim = Readonly<
 		| { kind: "bucket"; grant: AwsS3Grant }
 		| { kind: "secret"; grant: AwsSecretGrant }
 		| { kind: "notify"; grant: AwsNotificationGrant }
+		| { kind: "job"; grant: AwsBatchJobGrant }
 		| { kind: "crypto"; grant: AwsKmsGrant }
 		| {
 				kind: "queue";
@@ -431,6 +439,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| AwsSecretStore
 			| DurableQueue
 			| NotificationPort
+			| JobPort
 			| CryptographyPort
 			| EngineBinding
 		>
@@ -479,6 +488,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| AwsSecretStore
 			| DurableQueue
 			| NotificationPort
+			| JobPort
 			| CryptographyPort
 			| EngineBinding;
 	}[] = [];
@@ -493,6 +503,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 		const bucket = inspectAwsS3Store(field.value);
 		const secret = inspectAwsSecretStore(field.value);
 		const notification = inspectAwsNotificationPublisher(field.value);
+		const job = inspectAwsBatchJobSubmitter(field.value);
 		const cryptography = inspectAwsKmsCryptography(field.value);
 		const queue = inspectAtomicDurableQueue(field.value);
 		const queueGrant =
@@ -561,27 +572,37 @@ export function createAwsBindleApplication<Requirements>(options: {
 										limits: queue.limits,
 										allow: binding.allow,
 									})
-								: notification &&
-										binding.kind === "notify" &&
-										samePermissions(binding.allow, ["send"])
+								: job &&
+										binding.kind === "job" &&
+										samePermissions(binding.allow, ["submit"])
 									? Object.freeze({
 											bindleName: graph.bindleName,
 											applicationName,
 											resourceName: name,
-											kind: "notify" as const,
-											grant: notification,
+											kind: "job" as const,
+											grant: job,
 										})
-									: cryptography &&
-											binding.kind === "crypto" &&
-											samePermissions(binding.allow, cryptography.allow)
+									: notification &&
+											binding.kind === "notify" &&
+											samePermissions(binding.allow, ["send"])
 										? Object.freeze({
 												bindleName: graph.bindleName,
 												applicationName,
 												resourceName: name,
-												kind: "crypto" as const,
-												grant: cryptography,
+												kind: "notify" as const,
+												grant: notification,
 											})
-										: undefined;
+										: cryptography &&
+												binding.kind === "crypto" &&
+												samePermissions(binding.allow, cryptography.allow)
+											? Object.freeze({
+													bindleName: graph.bindleName,
+													applicationName,
+													resourceName: name,
+													kind: "crypto" as const,
+													grant: cryptography,
+												})
+											: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
@@ -589,11 +610,13 @@ export function createAwsBindleApplication<Requirements>(options: {
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
 				: claim.kind === "bucket"
 					? `bucket|${claim.grant.bucketName}`
-					: claim.kind === "notify"
-						? `sns|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.topicName}`
-						: claim.kind === "crypto"
-							? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
-							: `secret|${claim.grant.secretArn}`;
+					: claim.kind === "job"
+						? `batch|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.queueName}`
+						: claim.kind === "notify"
+							? `sns|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.topicName}`
+							: claim.kind === "crypto"
+								? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
+								: `secret|${claim.grant.secretArn}`;
 		if (apply(setHas, physicalIdentities, [identity]))
 			throw new Error("AWS store identities must be unique");
 		apply(setAdd, physicalIdentities, [identity]);
@@ -636,6 +659,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| "secret"
 						| "queue"
 						| "notify"
+						| "job"
 						| "crypto"
 						| "data";
 					store:
@@ -644,6 +668,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| AwsSecretStore
 						| DurableQueue
 						| NotificationPort
+						| JobPort
 						| CryptographyPort
 						| EngineBinding["records"];
 				}
@@ -674,6 +699,12 @@ export function createAwsBindleApplication<Requirements>(options: {
 								live(claim),
 							),
 						},
+					]);
+				} else if (claim.kind === "job") {
+					const store = entry.store as JobPort;
+					apply(mapSet, scoped, [
+						entry.name,
+						{ kind: "job", store: scopeAwsJob(store, () => live(claim)) },
 					]);
 				} else if (claim.kind === "notify") {
 					const store = entry.store as NotificationPort;
@@ -862,6 +893,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -869,6 +901,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);
@@ -887,6 +920,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -894,6 +928,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);
@@ -911,6 +946,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -918,12 +954,21 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);
 					if (!active || item?.kind !== "queue")
 						throw new Error("queue binding is unavailable");
 					return item.store as DurableQueue;
+				},
+				job(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: JobPort }
+						| undefined;
+					if (!active || item?.kind !== "job")
+						throw new Error("job binding is unavailable");
+					return item.store;
 				},
 				notify(name: string) {
 					const item:
@@ -934,6 +979,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -941,6 +987,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);
@@ -957,6 +1004,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -964,6 +1012,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);
@@ -980,6 +1029,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| "secret"
 									| "queue"
 									| "notify"
+									| "job"
 									| "crypto";
 								store:
 									| AwsKvStore
@@ -987,6 +1037,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsSecretStore
 									| DurableQueue
 									| NotificationPort
+									| JobPort
 									| CryptographyPort;
 						  }
 						| undefined = apply(mapGet, scoped, [name]);

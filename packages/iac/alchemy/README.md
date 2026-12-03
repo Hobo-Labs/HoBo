@@ -1491,8 +1491,17 @@ with session replay disabled. The mapper declares an Alchemy Batch compute
 environment, queue and job definition. The host supplies the container image,
 execution role and finite compute capacity; its image reads the base64-encoded
 payload from `HOBO_JOB_PAYLOAD_BASE64`. The image, default VPC, networking,
-execution role, container logs and their charges are host-managed. Bound HoBo
-job entrypoints and dependencies are rejected.
+execution role, container logs and their charges are host-managed. HoBo job
+entrypoints and a job's own dependencies are rejected.
+
+An AWS HTTP application can declare a dependency on that job and call
+`awsHttpBindings(context).job("worker").submit(...)`. Select the job with
+`withAwsBatchJobs` and compose `awsBatchJobMappers` into the HTTP mappers. The
+host's source resolver receives the queue ARN and revision-qualified definition
+ARN and must return the branded submitter for those exact identities. HoBo
+rechecks both identities and the host's grant for the request's lifetime; an
+in-flight submission becomes unknown if authorization or either identity changes.
+The submitter is unavailable after the HTTP request ends.
 
 `createAwsBatchJobSubmitter` scopes submission to a queue and a revision-qualified
 job definition. An accepted result is an AWS job ID, not proof of job completion.
@@ -1505,6 +1514,9 @@ checks that all three mapped resources enter the inventory and that an absent
 pricing model produces `PRICING_MODEL_UNAVAILABLE`. A supplied model must cover
 all three resources; an incomplete model is unavailable, while a complete
 quote selects the bounded-budget path and still requires budget evaluation.
-The submission and mapping tests exercise these boundaries. A Moto test creates simulated Batch resources
-from the mapped declarations and checks the submitted payload and queue; it
-does not run the Alchemy resource reconciler or execute the container.
+The submission and mapping tests exercise these boundaries. A Moto test creates
+simulated Batch resources from the mapped declarations and checks the submitted
+payload and queue, both directly and through a HoBo HTTP application. It does
+not run the Alchemy resource reconciler or execute the container. The bounded
+HTTP job-binding model checks identity and request-lifetime outcomes; it does
+not prove the runtime.

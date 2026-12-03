@@ -23,6 +23,8 @@ import {
 	awsBatchJobMappers,
 	withAwsBatchJobs,
 } from "../src/aws-batch-job-mapper.js";
+import { awsHttpBindings } from "../src/aws-http-runtime.js";
+import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -209,6 +211,63 @@ emulator(
 		expect(described.jobs?.[0]?.container?.environment).toContainEqual({
 			name: "HOBO_JOB_PAYLOAD_BASE64",
 			value: "AH//",
+		});
+		const app = bindle("shop", (b) => {
+			const worker = b
+				.job()
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit");
+			return {
+				worker,
+				web: b
+					.web(
+						(context) => async () =>
+							Response.json(
+								await awsHttpBindings(context)
+									.job("worker")
+									.submit({
+										attemptId: "app_attempt_123456",
+										payload: new Uint8Array([9, 8, 7]),
+									}),
+							),
+					)
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(worker),
+			};
+		});
+		const source = defineAwsHttpSource({
+			bindle: withAwsBatchJobs(app, { worker: true }),
+			applicationName: "web",
+			environment: {
+				HOBO_RESOURCE_0: `arn:aws:batch:us-east-1:123456789012:job-queue/${queueName}`,
+				HOBO_RESOURCE_0_DEFINITION: `arn:aws:batch:us-east-1:123456789012:job-definition/${definitionName}:1`,
+			},
+			resolveStores: () => ({ worker: submitter }),
+			verifyBinding: () => true,
+		});
+		const response = await source.fetch(new Request("https://app.test"));
+		expect(response.status).toBe(200);
+		const routed = (await response.json()) as {
+			status: string;
+			attemptId: string;
+			receipt: string;
+		};
+		expect(routed).toMatchObject({
+			status: "accepted",
+			attemptId: "app_attempt_123456",
+		});
+		const routedJob = await Effect.runPromise(
+			Batch.describeJobs({ jobs: [routed.receipt] }).pipe(
+				Retry.none,
+				Effect.provide(layer),
+			),
+		);
+		expect(routedJob.jobs?.[0]?.jobQueue).toBe(
+			`arn:aws:batch:us-east-1:123456789012:job-queue/${queueName}`,
+		);
+		expect(routedJob.jobs?.[0]?.container?.environment).toContainEqual({
+			name: "HOBO_JOB_PAYLOAD_BASE64",
+			value: "CQgH",
 		});
 	},
 	30_000,
