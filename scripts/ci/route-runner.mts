@@ -175,6 +175,8 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
  * among the unfinished runs this reads.
  */
 export const MAX_FINISHED_LOOKUPS = 3;
+export const FAILED_AT_START_SECONDS = 60;
+export const FAILED_AT_START_LIMIT = 2;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
 export type SeenJob = Readonly<{
@@ -184,6 +186,7 @@ export type SeenJob = Readonly<{
 	startedAtMs?: number;
 	finished?: true;
 	abandonedAtMs?: number;
+	failedAtStartMs?: number;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -299,6 +302,7 @@ export type PoolHealth = Readonly<{
 	slowPickups: number;
 	abandoned: number;
 	stuckWaiting: number;
+	failedAtStart: number;
 }>;
 
 export const UNPROVEN_POOL_TRAFFIC_SHARE = 0.25;
@@ -345,12 +349,34 @@ export function poolHealth(
 				: latest,
 		Number.NEGATIVE_INFINITY,
 	);
+	const failedAtStartAt = asking.flatMap((job) =>
+		job.failedAtStartMs !== undefined &&
+		seconds(job.failedAtStartMs, nowMs) <= windowSeconds
+			? [job.failedAtStartMs]
+			: [],
+	);
+	const lastSustainedAtMs = asking.reduce(
+		(latest, job) =>
+			job.startedAtMs !== undefined &&
+			job.failedAtStartMs === undefined &&
+			(job.finished === true ||
+				seconds(job.startedAtMs, nowMs) > FAILED_AT_START_SECONDS)
+				? Math.max(latest, job.startedAtMs)
+				: latest,
+		Number.NEGATIVE_INFINITY,
+	);
 	const counts = {
 		timelyPickups,
 		slowPickups,
 		abandoned: abandonedAt.length,
 		stuckWaiting,
+		failedAtStart: failedAtStartAt.length,
 	};
+	const refusedSinceLastSustained = failedAtStartAt.filter(
+		(at) => at > lastSustainedAtMs,
+	).length;
+	if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT)
+		return { state: "down", trafficShare: 0, ...counts };
 	const abandonedSinceLastPickup = abandonedAt.some(
 		(at) => at > lastTimelyPickupAtMs,
 	);
@@ -380,7 +406,7 @@ export function trafficSample(runId: string, label: string): number {
 }
 
 export function describePoolHealth(label: string, health: PoolHealth): string {
-	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit)`;
+	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -688,10 +714,22 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		)
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
+		if (asText(job.status) !== "completed")
+			return [{ runId, labels, createdAtMs, startedAtMs }];
 		return [
-			asText(job.status) === "completed"
-				? { runId, labels, createdAtMs, startedAtMs, finished: true }
-				: { runId, labels, createdAtMs, startedAtMs },
+			asText(job.conclusion) === "failure" &&
+			!Number.isNaN(completedAtMs) &&
+			completedAtMs >= startedAtMs &&
+			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
+				? {
+						runId,
+						labels,
+						createdAtMs,
+						startedAtMs,
+						finished: true,
+						failedAtStartMs: completedAtMs,
+					}
+				: { runId, labels, createdAtMs, startedAtMs, finished: true },
 		];
 	});
 }
@@ -1672,6 +1710,7 @@ export async function selfHostedLadder(input: {
 						slowPickups: health.slowPickups,
 						abandoned: health.abandoned,
 						stuckWaiting: health.stuckWaiting,
+						failedAtStart: health.failedAtStart,
 						admitted,
 					}),
 				)}`,
