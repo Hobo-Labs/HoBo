@@ -110,9 +110,18 @@ function alchemyPaths(
 					section ?? {},
 				)) {
 					const path = [...chain, dependency];
-					if (/alchemy/iu.test(dependency) || /alchemy/iu.test(specification))
+					if (/alchemy/iu.test(dependency) || /alchemy/iu.test(specification)) {
 						violations.push(path.join(" -> "));
-					else if (manifests.has(dependency)) pending.push(path);
+						continue;
+					}
+					if (manifests.has(dependency)) {
+						pending.push(path);
+						continue;
+					}
+					const alias = /^(?:npm|workspace):(@[^/]+\/[^@]+|[^@]+)@[^@]+$/u.exec(
+						specification,
+					)?.[1];
+					if (alias && manifests.has(alias)) pending.push([...path, alias]);
 				}
 			}
 		}
@@ -126,7 +135,7 @@ it("detects direct and aliased transitive provider dependencies through cycles",
 			"core",
 			{
 				name: "core",
-				dependencies: { adapter: "workspace:*" },
+				dependencies: { adapterAlias: "npm:adapter@1" },
 				peerDependencies: { "@alchemy.run/aws": "1" },
 			},
 		],
@@ -141,6 +150,6 @@ it("detects direct and aliased transitive provider dependencies through cycles",
 	]);
 	assert.deepEqual(alchemyPaths(manifests, ["core"]).sort(), [
 		"core -> @alchemy.run/aws",
-		"core -> adapter -> disguised",
+		"core -> adapterAlias -> adapter -> disguised",
 	]);
 });
