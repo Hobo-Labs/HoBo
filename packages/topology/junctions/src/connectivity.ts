@@ -67,10 +67,10 @@ export function selectConnectivityTier(
 	return "public-mtls";
 }
 
-export function deriveConnectivityPlan(
+export function deriveConnectivityPlan<Trust = unknown>(
 	definition: JunctionDefinition,
-	options: Readonly<{ trust?: YardTrustRecords }> = {},
-): JunctionConnectivityPlan {
+	options: Readonly<{ trust?: YardTrustRecords<Trust> }> = {},
+): JunctionConnectivityPlan<Trust> {
 	const members = definition.members;
 	const edges: PeeringEdge[] = [];
 	const halvesByYard: Record<string, ConnectivityHalf[]> = Object.fromEntries(
@@ -197,10 +197,10 @@ function residencyDemandFailure(
 	return undefined;
 }
 
-export function planForYard(
-	plan: JunctionConnectivityPlan,
+export function planForYard<Trust = unknown>(
+	plan: JunctionConnectivityPlan<Trust>,
 	yardName: string,
-): YardConnectivityHalfPlan {
+): YardConnectivityHalfPlan<Trust> {
 	if (!plan.members.includes(yardName)) {
 		throw new JunctionParseError(
 			"junction.plan.unknown-yard",
