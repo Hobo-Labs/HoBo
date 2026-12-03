@@ -10,7 +10,7 @@ function files(directory: string): string[] {
 		const path = join(directory, entry.name);
 		if (entry.isDirectory()) return files(path);
 		return entry.isFile() &&
-			/\.(?:[cm]?[jt]sx?|proto|cue|wit)$/u.test(entry.name)
+			/\.(?:[cm]?[jt]sx?|proto|cue|wit|json|sql|rs|py|go)$/u.test(entry.name)
 			? [path]
 			: [];
 	});
