@@ -2333,8 +2333,8 @@ jobs:
           cd "$work"
           tar -x
           pnpm --filter "ts-autocode-*" run build
-          pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only
-          pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
+          pnpm exec turbo run build --filter=@hobo/commands^... --output-logs=errors-only
+          pnpm --filter @hobo/commands exec vitest run test/dev-verb.test.ts'
               exit 0
             fi
           fi
@@ -2350,7 +2350,7 @@ jobs:
           sudo --preserve-env unshare --net -- bash -c \
             'ip link set lo up && cd "$1" && exec sudo --preserve-env -u "#$2" env "PATH=$3" bash -c "$4"' \
             cold "$work" "$(id -u)" "$PATH" \
-            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only; pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
+            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; pnpm exec turbo run build --filter=@hobo/commands^... --output-logs=errors-only; pnpm --filter @hobo/commands exec vitest run test/dev-verb.test.ts'
 
   data-live:
     # The data engines against real servers: the conformance kit, change

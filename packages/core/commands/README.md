@@ -260,6 +260,9 @@ The tests execute the product paths, not only emitted string comparisons:
   codegen, check, stub and build freshness selection.
 - `starter-end-to-end.test.ts`: all four starters through scaffold, codegen,
   build and actual handler execution in plain Node.
+- `dev-verb.test.ts`: `hobo dev` boot and serve. HoBo CI's cold dev loop runs
+  it offline through `pnpm --filter @hobo/commands` after building this
+  package's dependencies.
 - `apps/cli/test/starter-deployment-end-to-end.test.ts`: all four starters
   through actual product deployment, HTTP requests and teardown after source
   removal.
