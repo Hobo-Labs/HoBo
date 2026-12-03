@@ -143,6 +143,7 @@ try {
 			"test/aws-scoped-queue.test.ts",
 			"test/aws-queue-atomic-store.test.ts",
 			"test/aws-batch-job-emulator.test.ts",
+			"test/aws-batch-reconcile-emulator.test.ts",
 			"test/aws-batch-job-binding.test.ts",
 			"test/aws-batch-job-source.test.ts",
 			"test/aws-batch-job-source-mapper.test.ts",
