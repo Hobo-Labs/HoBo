@@ -24,6 +24,10 @@
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"
 		},
+		"./atomic-topic-publish-port": {
+			"types": "./dist/atomic-topic-publish-port.d.ts",
+			"default": "./dist/atomic-topic-publish-port.js"
+		},
 		"./atomic-topic-journal": {
 			"types": "./dist/atomic-topic-journal.d.ts",
 			"default": "./dist/atomic-topic-journal.js"
