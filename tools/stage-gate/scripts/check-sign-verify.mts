@@ -10,9 +10,7 @@ const {
 	createTrustBoundary,
 	publishSignedArtifact,
 	verifyInstallCandidate,
-} = await import(
-	"../../../src/draft/technical-proofs/signed-artifact-publish-install-contract/src/publish-install-contract.ts"
-);
+} = await import("./signed-artifact/publish-install-contract.ts");
 
 const signingKey = createFixtureSigningKey({
 	keyId: "hobo-stage-gate-fixture",

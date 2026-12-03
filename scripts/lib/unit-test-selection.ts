@@ -4,28 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 
 export const ROOT_VITEST_SHARDS = 4;
-export const DRAFT_VITEST_SHARDS = 9;
 
-export const legacyUnitPatterns = [
-	"test/*test.ts",
-	"test/*test.mjs",
-	"src/draft/*/*/test/*test.ts",
-	"src/draft/exp-proofs/*/*/test/*test.ts",
-	"src/draft/*/*/test/*test.mjs",
-	"src/draft/exp-proofs/*/*/test/*test.mjs",
-	"src/draft/*/*/tests/*test.ts",
-	"src/draft/exp-proofs/*/*/tests/*test.ts",
-	"src/draft/*/*/tests/*test.mjs",
-	"src/draft/exp-proofs/*/*/tests/*test.mjs",
-];
-
-const rootUnitPatterns = ["test/*test.ts", "test/*test.mjs"];
-export const draftUnitPatterns = legacyUnitPatterns.filter((pattern) =>
-	pattern.startsWith("src/draft/"),
-);
-const frozenLiveRepoTests = new Set([
-	"src/draft/technical-proofs/s0-04-protobuf-cue-codegen/packages/schema-tools/test/codegen-pipeline.test.ts",
-]);
+export const rootUnitPatterns = ["test/*test.ts", "test/*test.mjs"];
 
 export interface TestShard {
 	index: number;
@@ -115,22 +95,8 @@ export function isNodeTestFile(file: string): boolean {
 	return isNodeTestSource(readFileSync(file, "utf8"), file);
 }
 
-function selectVitestFiles(patterns: string[]): string[] {
-	return gitLsFiles(patterns).filter(
-		(file) => !frozenLiveRepoTests.has(file) && !isNodeTestFile(file),
-	);
-}
-
 export function rootUnitTestFiles(): string[] {
 	return gitLsFiles(rootUnitPatterns);
-}
-
-export function draftUnitTestFiles(): string[] {
-	return selectVitestFiles(draftUnitPatterns);
-}
-
-export function legacyUnitTestFiles(): string[] {
-	return [...rootUnitTestFiles(), ...draftUnitTestFiles()];
 }
 
 export function readShard(args: string[]): TestShard | undefined {
@@ -158,38 +124,7 @@ export function selectShard(files: string[], shard: TestShard): string[] {
 	return files.filter((file) => shardIndex(file, shard.count) === shard.index);
 }
 
-export function draftProofDirectory(file: string): string {
-	const directory =
-		/^(src\/draft\/exp-proofs\/[^/]+\/[^/]+|src\/draft\/[^/]+\/[^/]+)\/tests?\//.exec(
-			file,
-		)?.[1];
-	if (directory === undefined) {
-		throw new Error(`draft test is not in a proof package: ${file}`);
-	}
-	return directory;
-}
-
-export function selectDraftShard(files: string[], shard: TestShard): string[] {
-	if (
-		shard.index < 0 ||
-		shard.index >= shard.count ||
-		shard.count !== DRAFT_VITEST_SHARDS
-	) {
-		throw new Error(`invalid draft shard ${shard.index}/${shard.count}`);
-	}
-	return files.filter(
-		(file) =>
-			shardIndex(draftProofDirectory(file), shard.count) === shard.index,
-	);
-}
-
-export const rootUnitTaskNames = [
-	...Array.from(
-		{ length: ROOT_VITEST_SHARDS },
-		(_, index) => `//#test:unit:root:${index}`,
-	),
-	...Array.from(
-		{ length: DRAFT_VITEST_SHARDS },
-		(_, index) => `//#test:unit:draft:${index}`,
-	),
-];
+export const rootUnitTaskNames = Array.from(
+	{ length: ROOT_VITEST_SHARDS },
+	(_, index) => `//#test:unit:root:${index}`,
+);

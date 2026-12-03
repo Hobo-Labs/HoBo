@@ -25,6 +25,5 @@
 	"packages/surfaces/mcp": 35,
 	"packages/runtime-local": 32,
 	"examples/self-host-yard": 45,
-	"test": 25,
-	"src/draft/technical-proofs/hobo-componentize": 50
+	"test": 25
 }

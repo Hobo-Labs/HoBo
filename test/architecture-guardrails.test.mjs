@@ -46,7 +46,7 @@ const oldArchitectureProse = [
 async function writeCompliantDraftModels(root) {
 	await write(
 		root,
-		"src/draft/technical-proofs/demo-contract/contracts/pacts/demo-boundary.pact.json",
+		"packages/family/demo-contract/contracts/pacts/demo-boundary.pact.json",
 		JSON.stringify({
 			consumer: { name: "demo-consumer" },
 			provider: { name: "demo-provider" },
@@ -55,12 +55,12 @@ async function writeCompliantDraftModels(root) {
 	);
 	await write(
 		root,
-		"src/draft/technical-proofs/demo-contract/proto/demo.proto",
+		"packages/family/demo-contract/data-models/demo.proto",
 		'syntax = "proto3";\nmessage Demo {}\n',
 	);
 	await write(
 		root,
-		"src/draft/technical-proofs/demo-contract/proto/demo.cue",
+		"packages/family/demo-contract/data-models/demo.cue",
 		"Demo: {}\n",
 	);
 }
@@ -81,13 +81,13 @@ test("architecture guard rejects implementation packages without contract and st
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"packages/family/demo-contract/src/demo.ts",
 			rawInputWithEventStoreSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+			files: ["packages/family/demo-contract/src/demo.ts"],
 		});
 
 		assert.deepEqual(
@@ -98,6 +98,8 @@ test("architecture guard rejects implementation packages without contract and st
 				"missing-cue-constraints",
 				"missing-parse-derived-type",
 				"missing-event-architecture",
+				"missing-data-models-folder",
+				"missing-contracts-pact",
 			],
 		);
 	});
@@ -107,12 +109,12 @@ test("architecture guard accepts packages with PACT, protobuf, CUE, parsed types
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.mjs",
+			"packages/family/demo-contract/src/demo.mjs",
 			"export const ok = true;\n",
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/contracts/pacts/demo-boundary.pact.json",
+			"packages/family/demo-contract/contracts/pacts/demo-boundary.pact.json",
 			JSON.stringify({
 				consumer: { name: "demo-consumer" },
 				provider: { name: "demo-provider" },
@@ -121,23 +123,23 @@ test("architecture guard accepts packages with PACT, protobuf, CUE, parsed types
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.proto",
+			"packages/family/demo-contract/data-models/demo.proto",
 			'syntax = "proto3";\nmessage Demo {}\n',
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.cue",
+			"packages/family/demo-contract/data-models/demo.cue",
 			"Demo: {}\n",
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
+			"packages/family/demo-contract/src/demo-store.ts",
 			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.mjs"],
+			files: ["packages/family/demo-contract/src/demo.mjs"],
 		});
 
 		assert.deepEqual(result.problems, []);
@@ -148,12 +150,12 @@ test("architecture guard requires CUE constraints for every protobuf type", asyn
 	await withFixture(async (root) => {
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.mjs",
+			"packages/family/demo-contract/src/demo.mjs",
 			"export const ok = true;\n",
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/contracts/pacts/demo-boundary.pact.json",
+			"packages/family/demo-contract/contracts/pacts/demo-boundary.pact.json",
 			JSON.stringify({
 				consumer: { name: "demo-consumer" },
 				provider: { name: "demo-provider" },
@@ -162,23 +164,23 @@ test("architecture guard requires CUE constraints for every protobuf type", asyn
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.proto",
+			"packages/family/demo-contract/data-models/demo.proto",
 			'syntax = "proto3";\nmessage Demo {}\nenum DemoState { DEMO_STATE_UNSPECIFIED = 0; }\n',
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.cue",
+			"packages/family/demo-contract/data-models/demo.cue",
 			"Demo: {}\n",
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
+			"packages/family/demo-contract/src/demo-store.ts",
 			architectureEvidenceSource,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.mjs"],
+			files: ["packages/family/demo-contract/src/demo.mjs"],
 		});
 
 		assert.deepEqual(
@@ -193,7 +195,7 @@ test("architecture guard does not accept Markdown prose, comments, or string lit
 		await writeCompliantDraftModels(root);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"packages/family/demo-contract/src/demo.ts",
 			[
 				rawInputWithEventStoreSource,
 				'export const note = "parseDemo decodes into a projection";',
@@ -203,13 +205,13 @@ test("architecture guard does not accept Markdown prose, comments, or string lit
 		);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/architecture.md",
+			"packages/family/demo-contract/architecture.md",
 			oldArchitectureProse,
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+			files: ["packages/family/demo-contract/src/demo.ts"],
 		});
 
 		assert.deepEqual(
@@ -224,13 +226,13 @@ test("architecture guard only asks for parsers and read sides where code takes r
 		await writeCompliantDraftModels(root);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"packages/family/demo-contract/src/demo.ts",
 			"export const total = (values: readonly number[]) => values.length;\n",
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+			files: ["packages/family/demo-contract/src/demo.ts"],
 		});
 
 		assert.deepEqual(result.problems, []);
@@ -242,25 +244,21 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 		await writeCompliantDraftModels(root);
 		await write(
 			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.ts",
+			"packages/family/demo-contract/src/demo.ts",
 			"export const load = (input: unknown) => input;\n",
 		);
 		await write(
 			root,
 			"scripts/architecture-guardrails-baseline.json",
 			JSON.stringify({
-				"missing-parse-derived-type": [
-					"src/draft/technical-proofs/demo-contract",
-				],
-				"missing-event-architecture": [
-					"src/draft/technical-proofs/demo-contract",
-				],
+				"missing-parse-derived-type": ["packages/family/demo-contract"],
+				"missing-event-architecture": ["packages/family/demo-contract"],
 			}),
 		);
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.ts"],
+			files: ["packages/family/demo-contract/src/demo.ts"],
 		});
 
 		assert.deepEqual(
@@ -268,14 +266,14 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 			[
 				[
 					"stale-guardrail-baseline",
-					"missing-event-architecture now passes; remove src/draft/technical-proofs/demo-contract from scripts/architecture-guardrails-baseline.json.",
+					"missing-event-architecture now passes; remove packages/family/demo-contract from scripts/architecture-guardrails-baseline.json.",
 				],
 			],
 		);
 	});
 });
 
-const demoSourcePath = "src/draft/technical-proofs/demo-contract/src/demo.ts";
+const demoSourcePath = "packages/family/demo-contract/src/demo.ts";
 
 async function problemCodesFor(source, extraFiles = {}) {
 	return withFixture(async (root) => {
@@ -418,7 +416,7 @@ test("architecture guard does not accept event store words without declared even
 	);
 });
 
-const otherProof = "src/draft/technical-proofs/other-contract";
+const otherProof = "packages/family/other-contract";
 
 test("architecture guard reports baseline roots that no longer exist on unrelated changes", async () => {
 	assert.deepEqual(
@@ -460,17 +458,13 @@ test.each([
 	);
 });
 
-test("architecture guard ignores docs-only draft package edits", async () => {
+test("architecture guard ignores docs-only package edits", async () => {
 	await withFixture(async (root) => {
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/README.md",
-			"# Demo\n",
-		);
+		await write(root, "packages/family/demo-contract/README.md", "# Demo\n");
 
 		const result = await checkArchitectureGuardrails({
 			root,
-			files: ["src/draft/technical-proofs/demo-contract/README.md"],
+			files: ["packages/family/demo-contract/README.md"],
 		});
 
 		assert.deepEqual(result.problems, []);
@@ -583,59 +577,14 @@ test("architecture guard accepts compliant production packages", async () => {
 	});
 });
 
-test("architecture guard does not apply production-only checks to draft packages", async () => {
-	await withFixture(async (root) => {
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/src/demo.mjs",
-			"export const ok = true;\n",
-		);
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/contracts/pacts/demo-boundary.pact.json",
-			JSON.stringify({
-				consumer: { name: "demo-consumer" },
-				provider: { name: "demo-provider" },
-				interactions: [],
-			}),
-		);
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.proto",
-			'syntax = "proto3";\nmessage Demo {}\n',
-		);
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/proto/demo.cue",
-			"Demo: {}\n",
-		);
-		await write(
-			root,
-			"src/draft/technical-proofs/demo-contract/src/demo-store.ts",
-			architectureEvidenceSource,
-		);
-
-		const result = await checkArchitectureGuardrails({
-			root,
-			files: ["src/draft/technical-proofs/demo-contract/src/demo.mjs"],
-		});
-
-		const codes = result.problems.map((problem) => problem.code);
-		assert.equal(codes.includes("missing-data-models-folder"), false);
-		assert.equal(codes.includes("misplaced-data-model"), false);
-		assert.equal(codes.includes("missing-contracts-pact"), false);
-		assert.deepEqual(result.problems, []);
-	});
-});
-
 test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the tree", async () => {
 	await withFixture(async (root) => {
 		const result = await checkArchitectureGuardrails({
 			root,
 			files: [
-				"src/draft/technical-proofs/demo-contract/package-lock.json",
+				"packages/family/demo-contract/package-lock.json",
 				"packages/foundation/core/yarn.lock",
-				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
+				"packages/family/demo-contract/pnpm-lock.yaml",
 				"pnpm-lock.yaml",
 			],
 		});
@@ -645,9 +594,9 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 				.filter((problem) => problem.code === "single-lockfile")
 				.map((problem) => problem.packageRoot),
 			[
-				"src/draft/technical-proofs/demo-contract/package-lock.json",
+				"packages/family/demo-contract/package-lock.json",
 				"packages/foundation/core/yarn.lock",
-				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
+				"packages/family/demo-contract/pnpm-lock.yaml",
 			],
 		);
 	});

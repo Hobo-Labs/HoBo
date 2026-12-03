@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-
+import { isJsonObject, type JsonObject } from "../../src/json.js";
 import {
 	parseStageGateRecord,
 	serializeStageGateRecord,
@@ -50,7 +50,7 @@ describe("stage-gate record consumer pact", () => {
 	const pact = JSON.parse(readFileSync(pactPath, "utf8")) as {
 		interactions: Array<{
 			description: string;
-			response: { status: number; body: Record<string, unknown> };
+			response: { status: number; body: JsonObject };
 		}>;
 	};
 
@@ -64,12 +64,10 @@ describe("stage-gate record consumer pact", () => {
 		);
 		expect(record.gateId).toBe(passedInteraction?.response.body.gate_id);
 		expect(record.status).toBe(passedInteraction?.response.body.status);
+		const signature = passedInteraction?.response.body.signature;
+		expect(isJsonObject(signature)).toBe(true);
 		expect(record.signature.verified).toBe(
-			(
-				passedInteraction?.response.body.signature as {
-					verified: boolean;
-				}
-			).verified,
+			isJsonObject(signature) ? signature.verified : undefined,
 		);
 	});
 

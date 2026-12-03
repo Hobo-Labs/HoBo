@@ -1,4 +1,12 @@
 declare module "@hobo/sdk" {
+	export type HoboJson =
+		| string
+		| number
+		| boolean
+		| null
+		| HoboJson[]
+		| { [key: string]: HoboJson };
+
 	export interface HoboOptions {
 		name: string;
 		template: "todo" | "api" | "agent" | "fullstack";
@@ -10,7 +18,7 @@ declare module "@hobo/sdk" {
 
 	export interface HoboResponse {
 		status: number;
-		body: Record<string, unknown>;
+		body: { [key: string]: HoboJson };
 	}
 
 	export interface HoboResource<TStore> {

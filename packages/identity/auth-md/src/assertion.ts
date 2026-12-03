@@ -11,6 +11,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { authMdError } from "./errors.js";
+import {
+	type AuthMdJsonObject,
+	type AuthMdJsonValue,
+	authMdJsonString,
+	isAuthMdJsonObject,
+	parseAuthMdJson,
+} from "./json.js";
 import type { MaterialLocator, SensitiveRef } from "./redaction.js";
 import { createSensitive, discloseSensitive } from "./redaction.js";
 import { materialHandle } from "./registration.js";
@@ -43,7 +50,7 @@ export interface AssertionExpectation {
 export type AssertionVerifierResult =
 	| {
 			readonly status: "verified";
-			readonly claims: Readonly<Record<string, unknown>>;
+			readonly claims: AuthMdJsonObject;
 	  }
 	| { readonly status: "rejected"; readonly reason: string };
 
@@ -110,10 +117,7 @@ export async function verifyIdentityAssertion(input: {
 	}
 
 	const audience = claims.aud;
-	if (
-		typeof audience !== "string" ||
-		audience !== expectation.binding.audience
-	) {
+	if (audience !== expectation.binding.audience) {
 		throw authMdError(
 			"AUTHMD_ASSERTION_INVALID",
 			"assertion audience does not match the bound audience",
@@ -122,7 +126,7 @@ export async function verifyIdentityAssertion(input: {
 	}
 
 	const subject = claims.sub;
-	if (typeof subject !== "string" || subject.length === 0) {
+	if (!authMdJsonString(subject) || subject.length === 0) {
 		throw authMdError("AUTHMD_ASSERTION_INVALID", "assertion has no subject");
 	}
 
@@ -197,17 +201,17 @@ export function createFixtureAssertionVerifier(options: {
 	return {
 		id: options.id ?? "assertion-verifier:fixture",
 		async verify({ assertion }) {
-			let envelope: { payload?: unknown; signature?: unknown };
+			let envelope: AuthMdJsonValue;
 			try {
-				envelope = JSON.parse(discloseSensitive(assertion)) as {
-					payload?: unknown;
-					signature?: unknown;
-				};
+				envelope = parseAuthMdJson(discloseSensitive(assertion));
 			} catch {
 				return { status: "rejected", reason: "malformed assertion envelope" };
 			}
+			if (!isAuthMdJsonObject(envelope)) {
+				return { status: "rejected", reason: "malformed assertion envelope" };
+			}
 			const { payload, signature } = envelope;
-			if (typeof payload !== "string" || typeof signature !== "string") {
+			if (!authMdJsonString(payload) || !authMdJsonString(signature)) {
 				return { status: "rejected", reason: "malformed assertion envelope" };
 			}
 			const expected = createHmac("sha256", options.signingKey)
@@ -222,10 +226,9 @@ export function createFixtureAssertionVerifier(options: {
 				return { status: "rejected", reason: "signature mismatch" };
 			}
 			try {
-				return {
-					status: "verified",
-					claims: JSON.parse(payload) as Readonly<Record<string, unknown>>,
-				};
+				const claims = parseAuthMdJson(payload);
+				if (isAuthMdJsonObject(claims)) return { status: "verified", claims };
+				return { status: "rejected", reason: "malformed assertion claims" };
 			} catch {
 				return { status: "rejected", reason: "malformed assertion claims" };
 			}
