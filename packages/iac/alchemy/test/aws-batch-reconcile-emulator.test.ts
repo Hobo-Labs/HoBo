@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import {
+	ComputeEnvironment,
+	ComputeEnvironmentProvider,
+	JobQueue,
+	JobQueueProvider,
+} from "@alchemy.run/aws/Batch";
+import * as Credentials from "@alchemy.run/aws/Credentials";
+import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import { AWSEnvironment } from "@alchemy.run/aws/Environment";
+import * as Batch from "@distilled.cloud/aws/batch";
+import { NodeHttpClient } from "@effect/platform-node";
+import { evaluate } from "alchemy/Output";
+import * as Provider from "alchemy/Provider";
+import { noopSession } from "alchemy/Report";
+import { ResourceContext } from "alchemy/ResourceContext";
+import { Stack } from "alchemy/Stack";
+import { StackContext } from "alchemy/StackContext";
+import { Stage } from "alchemy/Stage";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { expect, it } from "vitest";
+import { bindle } from "../../../bindles/core/src/bindle.js";
+import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
+import {
+	awsBatchJobMappers,
+	withAwsBatchJobs,
+} from "../src/aws-batch-job-mapper.js";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "../src/bindle.js";
+
+(process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip)(
+	"reconciles the mapped Batch environment and queue with Alchemy against the official simulator",
+	async () => {
+		const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+		if (
+			endpoint.protocol !== "https:" ||
+			!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+		)
+			throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+		const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+		if (!caPath) throw new Error("AWS Emulator CA is required");
+		const ca = await readFile(caPath);
+		const credentials = {
+			accessKeyId: Redacted.make("local"),
+			secretAccessKey: Redacted.make("local"),
+		};
+		const name = `hobo-batch-${randomUUID().slice(0, 8)}`;
+		const stack = {
+			name,
+			stage: "test",
+			resources: {},
+			bindings: {},
+			actions: {},
+		};
+		const definition = bindle(name, (b) => ({
+			worker: b
+				.job()
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit"),
+		}));
+		const selected = withAwsBatchJobs(definition, { worker: true });
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				selected,
+				awsBatchJobMappers({
+					image: "public.ecr.aws/example/worker:1",
+					executionRoleArn: "arn:aws:iam::000000000000:role/worker",
+					maxvCpus: 4,
+				}),
+				{ assessRequirements: () => ({ status: "supported" }) },
+			).pipe(
+				Effect.provideService(StackContext, stack),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		const compute = mapped.resources.find(
+			(resource) => resource.Type === ComputeEnvironment.Type,
+		) as ComputeEnvironment | undefined;
+		const queue = mapped.resources.find(
+			(resource) => resource.Type === JobQueue.Type,
+		) as JobQueue | undefined;
+		if (!compute || !queue) throw new Error("mapped resources are missing");
+		const layer = Layer.mergeAll(
+			Endpoint.of(endpoint.origin),
+			Credentials.fromCredentials(credentials, "us-east-1"),
+			NodeHttpClient.layerUndiciOptions({
+				connect: { ca, servername: "localhost" },
+			}),
+			Layer.succeed(
+				AWSEnvironment,
+				Effect.succeed({
+					accountId: "000000000000",
+					region: "us-east-1",
+					credentials: Effect.succeed({
+						...credentials,
+						region: "us-east-1",
+						sessionToken: undefined,
+					}),
+				}),
+			),
+			Layer.succeed(Stack, stack),
+			Layer.succeed(Stage, "test"),
+			Layer.succeed(ResourceContext, {
+				logicalId: compute.LogicalId,
+				fqn: compute.FQN,
+				instanceId: "12345678901234567890123456789012",
+				type: ComputeEnvironment.Type,
+			}),
+		);
+		const run = <T>(effect: Effect.Effect<T, unknown, never>) =>
+			Effect.runPromise(Effect.provide(effect, layer));
+		const computeOutput = await run(
+			Effect.gen(function* () {
+				const provider = yield* Provider.Provider<ComputeEnvironment>(
+					ComputeEnvironment.Type,
+				);
+				return yield* provider.reconcile({
+					id: compute.LogicalId,
+					fqn: compute.FQN,
+					instanceId: "12345678901234567890123456789012",
+					session: noopSession,
+					bindings: [],
+					news: compute.Props,
+					olds: undefined,
+					output: undefined,
+				});
+			}).pipe(Effect.provide(ComputeEnvironmentProvider())) as Effect.Effect<
+				ComputeEnvironment["Attributes"],
+				unknown,
+				never
+			>,
+		);
+		const queueProps = await run(
+			evaluate(queue.Props, { [compute.FQN]: computeOutput }) as Effect.Effect<
+				JobQueue["Props"],
+				unknown,
+				never
+			>,
+		);
+		expect(queueProps.computeEnvironments).toEqual([
+			computeOutput.computeEnvironmentArn,
+		]);
+		const queueOutput = await run(
+			Effect.gen(function* () {
+				const provider = yield* Provider.Provider<JobQueue>(JobQueue.Type);
+				return yield* provider.reconcile({
+					id: queue.LogicalId,
+					fqn: queue.FQN,
+					instanceId: "12345678901234567890123456789012",
+					session: noopSession,
+					bindings: [],
+					news: queueProps,
+					olds: undefined,
+					output: undefined,
+				});
+			}).pipe(
+				Effect.provide(JobQueueProvider()),
+				Effect.provideService(ResourceContext, {
+					logicalId: queue.LogicalId,
+					fqn: queue.FQN,
+					instanceId: "12345678901234567890123456789012",
+					type: JobQueue.Type,
+				}),
+			) as Effect.Effect<JobQueue["Attributes"], unknown, never>,
+		);
+		const observed = await run(
+			Batch.describeJobQueues({
+				jobQueues: [queueOutput.jobQueueArn],
+			}) as Effect.Effect<Batch.DescribeJobQueuesResponse, unknown, never>,
+		);
+		expect(
+			observed.jobQueues?.[0]?.computeEnvironmentOrder?.[0]?.computeEnvironment,
+		).toBe(computeOutput.computeEnvironmentArn);
+	},
+	30_000,
+);
