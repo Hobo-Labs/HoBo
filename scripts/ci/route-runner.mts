@@ -405,6 +405,25 @@ export function trafficSample(runId: string, label: string): number {
 	return hash / 0x1_0000_0000;
 }
 
+export function admittedHealth(
+	observed: PoolHealth,
+	idleOnPage: number,
+): PoolHealth {
+	return idleOnPage > 0 && observed.state === "unproven"
+		? { ...observed, state: "healthy", trafficShare: 1 }
+		: observed;
+}
+
+export function admittedByShare(
+	health: PoolHealth,
+	runId: string,
+	label: string,
+): boolean {
+	return (
+		health.trafficShare > 0 && trafficSample(runId, label) < health.trafficShare
+	);
+}
+
 export function describePoolHealth(label: string, health: PoolHealth): string {
 	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
 }
@@ -1458,6 +1477,7 @@ export type EqualCapacityPool = Readonly<{
 	tier: RouteTier;
 	freeSlots: number;
 	reason: string;
+	probational?: boolean;
 }>;
 
 export function pickEqualCapacityPool(
@@ -1684,8 +1704,10 @@ export async function selfHostedLadder(input: {
 		tier: RouteTier,
 		freeSlots: number,
 		reason: string,
+		probational = false,
 	) => {
-		if (freeSlots > 0) pools.push({ id, label, tier, freeSlots, reason });
+		if (freeSlots > 0)
+			pools.push({ id, label, tier, freeSlots, reason, probational });
 	};
 	if (input.fleetLabel) {
 		const fleet = input.fleetLabel;
@@ -1699,14 +1721,13 @@ export async function selfHostedLadder(input: {
 			cpuPercent,
 			label: fleet,
 		});
-		const health = poolHealth(
-			jobs ?? [],
-			fleet,
-			nowMs,
-			input.limits.maxWaitSeconds,
+		const health = admittedHealth(
+			poolHealth(jobs ?? [], fleet, nowMs, input.limits.maxWaitSeconds),
+			idleRunnerCount(poolRunners),
 		);
 		const free =
-			saturation.saturated || health.state !== "healthy"
+			saturation.saturated ||
+			!admittedByShare(health, input.runId ?? String(input.ownRunId), fleet)
 				? 0
 				: idleRunnerCount(poolRunners);
 		consider(
@@ -1715,38 +1736,40 @@ export async function selfHostedLadder(input: {
 			"fleet",
 			free,
 			`${fleet} has ${free} idle runner(s)`,
+			health.state !== "healthy",
 		);
 	}
 	if (input.localLabel) {
 		const local = input.localLabel;
-		const health = poolHealth(
-			jobs ?? [],
-			local,
-			nowMs,
-			input.limits.maxWaitSeconds,
+		const localIdle = idleRunnerCount(fleetPoolRunners(runnersPage, local));
+		const health = admittedHealth(
+			poolHealth(jobs ?? [], local, nowMs, input.limits.maxWaitSeconds),
+			localIdle,
 		);
-		const free =
-			health.state !== "healthy"
-				? 0
-				: idleRunnerCount(fleetPoolRunners(runnersPage, local));
+		const free = admittedByShare(
+			health,
+			input.runId ?? String(input.ownRunId),
+			local,
+		)
+			? localIdle
+			: 0;
 		consider(
 			`local:${local}`,
 			local,
 			"local",
 			free,
 			`${local} has ${free} idle runner(s)`,
+			health.state !== "healthy",
 		);
 	}
 	for (const peer of input.peerPools ?? []) {
 		if (peer.label === input.fleetLabel || peer.label === input.localLabel)
 			continue;
-		const health = poolHealth(
-			jobs ?? [],
-			peer.label,
-			nowMs,
-			input.limits.maxWaitSeconds,
-		);
 		const poolRunners = fleetPoolRunners(runnersPage, peer.label);
+		const health = admittedHealth(
+			poolHealth(jobs ?? [], peer.label, nowMs, input.limits.maxWaitSeconds),
+			idleRunnerCount(poolRunners),
+		);
 		const cpuPercent =
 			peer.tier === "fleet"
 				? await readNodeCpuPercent(input.read, input.repository).catch(
@@ -1761,7 +1784,12 @@ export async function selfHostedLadder(input: {
 				label: peer.label,
 			}).saturated;
 		const free =
-			saturated || health.state !== "healthy"
+			saturated ||
+			!admittedByShare(
+				health,
+				input.runId ?? String(input.ownRunId),
+				peer.label,
+			)
 				? 0
 				: idleRunnerCount(poolRunners);
 		consider(
@@ -1770,6 +1798,7 @@ export async function selfHostedLadder(input: {
 			peer.tier,
 			free,
 			`${peer.label} has ${free} idle runner(s)`,
+			health.state !== "healthy",
 		);
 	}
 	const refuse = (candidate: ExternalCandidate, why: string) =>
@@ -1795,11 +1824,19 @@ export async function selfHostedLadder(input: {
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
 		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
-		const health = poolHealth(
-			jobs ?? [],
+		const health = admittedHealth(
+			poolHealth(
+				jobs ?? [],
+				candidate.label,
+				nowMs,
+				input.limits.maxWaitSeconds,
+			),
+			onPage,
+		);
+		const admitted = admittedByShare(
+			health,
+			input.runId ?? String(input.ownRunId),
 			candidate.label,
-			nowMs,
-			input.limits.maxWaitSeconds,
 		);
 		if (health.state !== "healthy") {
 			console.log(
@@ -1816,13 +1853,12 @@ export async function selfHostedLadder(input: {
 						abandoned: health.abandoned,
 						stuckWaiting: health.stuckWaiting,
 						failedAtStart: health.failedAtStart,
-						admitted: false,
+						admitted,
 					}),
 				)}`,
 			);
-			continue;
 		}
-		if (idleRunners === 0) continue;
+		if (!admitted || idleRunners === 0) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
 			now: input.now,
@@ -1855,10 +1891,12 @@ export async function selfHostedLadder(input: {
 			candidate.tier,
 			idleRunners,
 			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
+			health.state !== "healthy",
 		);
 	}
+	const proven = pools.filter((pool) => pool.probational !== true);
 	const chosen = pickEqualCapacityPool(
-		pools,
+		proven.length > 0 ? proven : pools,
 		input.runId ?? String(input.ownRunId),
 	);
 	if (!chosen) return undefined;

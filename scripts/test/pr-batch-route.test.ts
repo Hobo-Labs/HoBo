@@ -496,7 +496,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("does not send a PR batch to an ARC pool whose pickups are spotty", async () => {
+	it("sends a PR batch to an ARC pool whose pickups are spotty only for its sampled share", async () => {
 		const spotty = [
 			arcPickup(),
 			arcPickup(maxWaitSeconds + 60),
@@ -521,7 +521,7 @@ describe("PR batch routing", () => {
 			runners.push(decision.runner);
 		}
 		const toArc = runners.filter((runner) => runner === "hobo-arc").length;
-		assert.equal(toArc, 0, `${toArc} of 40 went to hobo-arc`);
+		assert.ok(toArc > 0 && toArc < 40, `${toArc} of 40 went to hobo-arc`);
 	});
 
 	const trunkPickup = () => ({
