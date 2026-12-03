@@ -100,10 +100,8 @@ import {
 	awsVersionedSecretBindleMappers,
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
-import {
-	awsDynamoDurableTopicMappers,
-	withAwsDynamoDurableTopic,
-} from "../src/aws-topic-mapper.js";
+import { awsDynamoDurableTopicBusMappers } from "../src/aws-topic-bus-mapper.js";
+import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 
 const credentials = {
@@ -208,12 +206,22 @@ async function mappedDurableQueue() {
 }
 
 async function mappedDurableTopic() {
-	const original = bindle("topic-app", (b) => ({ events: b.topic() }));
-	const selected = withAwsDynamoDurableTopic(original, { events: true });
+	const original = bindle("topic-app", (b) => ({
+		events: b.topic().allow("publish"),
+		dead: b.topic().allow("publish"),
+	}));
+	const selected = withAwsDynamoDurableTopic(original, {
+		events: true,
+		dead: true,
+	});
 	const mapped = await Effect.runPromise(
-		mapBindleToAlchemy(selected, awsDynamoDurableTopicMappers(), {
-			assessRequirements: () => ({ status: "supported" as const }),
-		}).pipe(
+		mapBindleToAlchemy(
+			selected,
+			awsDynamoDurableTopicBusMappers(["events", "dead"]),
+			{
+				assessRequirements: () => ({ status: "supported" as const }),
+			},
+		).pipe(
 			Effect.provideService(StackContext, {
 				name: "topic-app",
 				stage: "test",
@@ -224,6 +232,8 @@ async function mappedDurableTopic() {
 		) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
 	);
 	const table = mapped.primary.events;
+	if (mapped.resources.length !== 1 || table !== mapped.primary.dead)
+		throw Error("shared topic table mismatch");
 	if (!table || table.Type !== Table.Type)
 		throw Error("topic table mapping missing");
 	return { table };

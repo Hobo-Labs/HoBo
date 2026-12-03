@@ -1255,6 +1255,11 @@ This adapter currently supports topic creation and publishing; subscription,
 consumption, settlement, compaction and event reads are unsupported. A supplied
 pricing model must include the table and its requests; publication does not run
 per-message budget admission.
+For a multi-topic bus, `awsDynamoDurableTopicBusMappers` from
+`@hobo/iac-alchemy/aws/topic-bus-mapper` takes the complete list of selected
+topic resource names and maps them to one shared table. The host supplies the
+same complete topic set to each atomic port. The table appears once in the
+financial inventory. Shared-bus application bindings are not yet supported.
 The base crypto mapper creates a symmetric Alchemy `AWS.KMS.Key` and rejects
 runtime operations. An explicit KMS selection enables bounded encryption and
 decryption, including application bindings; signing and verification remain

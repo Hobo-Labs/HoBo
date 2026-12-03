@@ -39,6 +39,7 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import { awsDynamoDurableTopicBusMappers } from "../src/aws-topic-bus-mapper.js";
 import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
@@ -58,7 +59,7 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("includes every job, topic, and dependency in financial assessment and rejects missing pricing", async () => {
+it("includes every job, shared topic bus, and dependency in financial assessment and rejects missing pricing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-batch-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
@@ -68,6 +69,7 @@ it("includes every job, topic, and dependency in financial assessment and reject
 			return {
 				sessions,
 				events: b.topic(),
+				dead: b.topic(),
 				worker: b
 					.job(() => () => new Response("ok"))
 					.with(sessionReplay({ enabled: false }))
@@ -82,7 +84,7 @@ it("includes every job, topic, and dependency in financial assessment and reject
 		const selected = withAwsBatchJobs(
 			withAwsDynamoDurableTopic(
 				withAwsDynamoKv(definition, { sessions: true }),
-				{ events: true },
+				{ events: true, dead: true },
 			),
 			{ worker: true, reporter: true },
 		);
@@ -114,11 +116,14 @@ it("includes every job, topic, and dependency in financial assessment and reject
 		const program = mapBindleToAlchemy(
 			selected,
 			{
-				...awsDynamoDurableTopicMappers(
-					awsDynamoKvBindleMappers<
-						AwsHttpEntrypoint,
-						typeof selected.requirements
-					>(),
+				...awsDynamoDurableTopicBusMappers(
+					["events", "dead"],
+					awsDynamoDurableTopicMappers(
+						awsDynamoKvBindleMappers<
+							AwsHttpEntrypoint,
+							typeof selected.requirements
+						>(),
+					),
 				),
 				job: jobs.job,
 			},
@@ -149,7 +154,7 @@ it("includes every job, topic, and dependency in financial assessment and reject
 		);
 		const entries = [
 			["sessions", "AWS.DynamoDB.Table"],
-			["events", "AWS.DynamoDB.Table"],
+			["dead", "AWS.DynamoDB.Table"],
 			["worker-compute", "AWS.Batch.ComputeEnvironment"],
 			["worker", "AWS.Batch.JobQueue"],
 			["worker-definition", "AWS.Batch.JobDefinition"],
@@ -286,7 +291,7 @@ it("includes every job, topic, and dependency in financial assessment and reject
 				modelId: "terms",
 				revision: "1",
 				scenario,
-				bindings: bindings.filter((entry) => entry.resourceId !== "events"),
+				bindings: bindings.filter((entry) => entry.resourceId !== "dead"),
 			},
 		}).assess(inventory);
 		expect(missingTopic).toMatchObject({
