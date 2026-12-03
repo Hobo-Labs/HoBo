@@ -72,7 +72,7 @@ function parseArgs(argv: string[]): CliArgs {
 	return parsed;
 }
 
-void main().catch((error: unknown) => {
+void main().catch((error: Error) => {
 	console.error(error instanceof Error ? error.message : String(error));
 	process.exit(1);
 });

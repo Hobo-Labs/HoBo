@@ -11,7 +11,6 @@ const REQUIRED_FILES = [
 	"AGENTS.md",
 	"docs/index.md",
 	"docs/agent-tooling.md",
-	"src/draft/README.md",
 	".github/pull_request_template.md",
 ];
 

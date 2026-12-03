@@ -477,8 +477,7 @@ export function createAtomicDurableQueue(
 					const revision = identityDescriptor(options, "revision");
 					const observed = identityDescriptor(options, "observedAtMs");
 					if (
-						!cursor ||
-						!cursor.enumerable ||
+						!cursor?.enumerable ||
 						!identityHasOwn(cursor, "value") ||
 						typeof cursor.value !== "string" ||
 						cursor.value.length > limits.nameBytes ||

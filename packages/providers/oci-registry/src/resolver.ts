@@ -447,7 +447,7 @@ export function createOciRegistryResolvers(
 		  }
 		| undefined
 	> {
-		const response = await session.send({
+		let response = await session.send({
 			method: "GET",
 			path: `/v2/${repository}/manifests/${reference}`,
 			scopes,
@@ -455,6 +455,12 @@ export function createOciRegistryResolvers(
 			maxResponseBytes: MAX_MANIFEST_BYTES,
 		});
 		if (response.status === 404) return undefined;
+		const manifestRedirect = header(response, REDIRECT_HEADER);
+		if (manifestRedirect !== undefined)
+			response = await session.followBlobRedirect(
+				manifestRedirect,
+				MAX_MANIFEST_BYTES,
+			);
 		if (response.status !== 200)
 			unexpected(response, "GET", `GET manifest ${reference}`);
 		const bytes = decodeBody(response.body, encoding);
@@ -904,13 +910,19 @@ export function createOciRegistryResolvers(
 		const source = copy.source;
 		if (!source) return [];
 		const scopes = pull(source.repository);
-		const response = await source.session.send({
+		let response = await source.session.send({
 			method: "GET",
 			path: `/v2/${source.repository}/referrers/${digest}`,
 			scopes,
 			headers: { accept: OCI_IMAGE_INDEX },
 			maxResponseBytes: MAX_MANIFEST_BYTES,
 		});
+		const referrersRedirect = header(response, REDIRECT_HEADER);
+		if (referrersRedirect !== undefined)
+			response = await source.session.followBlobRedirect(
+				referrersRedirect,
+				MAX_MANIFEST_BYTES,
+			);
 		if (response.status === 200) return parseReferrers(textOf(response.body));
 		if (response.status !== 404)
 			unexpected(response, "GET", `GET referrers of ${digest}`);
@@ -928,13 +940,19 @@ export function createOciRegistryResolvers(
 		subject: string,
 		expected: readonly string[],
 	): Promise<boolean> {
-		const response = await copy.target.send({
+		let response = await copy.target.send({
 			method: "GET",
 			path: `/v2/${copy.repository}/referrers/${subject}`,
 			scopes: push(copy.repository),
 			headers: { accept: OCI_IMAGE_INDEX },
 			maxResponseBytes: MAX_MANIFEST_BYTES,
 		});
+		const referrersRedirect = header(response, REDIRECT_HEADER);
+		if (referrersRedirect !== undefined)
+			response = await copy.target.followBlobRedirect(
+				referrersRedirect,
+				MAX_MANIFEST_BYTES,
+			);
 		if (response.status === 404) return false;
 		if (response.status !== 200)
 			unexpected(response, "GET", `GET referrers of ${subject}`);

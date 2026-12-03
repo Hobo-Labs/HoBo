@@ -24,14 +24,12 @@ timestamp: 2026-07-30T00:00:00Z
 - `site/src/styles/global.css` — implemented site tokens
 - `scripts/visual-token-contract.json` — independent reviewed palette contract
 - `design-md` skill — always-on visual review and executable checks
-- Exp proofs under `src/draft/exp-proofs/ux/`
 
 ## Friction / uncertainty checks
 
 - Can a designer or agent change a token without hunting three files?
 - Do component names match docs vocabulary?
 - Are WCAG contrast failures gated (`design:lint`) or advisory-only?
-- Do mockups in draft proofs use **real visuals** (gate) or placeholder modules?
 
 ## Harms checks
 

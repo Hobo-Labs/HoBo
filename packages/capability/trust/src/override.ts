@@ -136,9 +136,7 @@ export function applyOperatorOverride(
 		grantedAtMs: override.grantedAtMs,
 		expiresAtMs: override.expiresAtMs,
 		waivedCodes: waived,
-		...(override.ticketRef !== undefined
-			? { ticketRef: override.ticketRef }
-			: {}),
+		...(override.ticketRef !== undefined && { ticketRef: override.ticketRef }),
 		active,
 		unwaivedCodes,
 	};

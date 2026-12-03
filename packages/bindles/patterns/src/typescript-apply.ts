@@ -12,6 +12,7 @@ import {
 	ReceiptStatus,
 } from "./_generated/patterns_pb.js";
 import type { PatternCatalog } from "./catalog.js";
+import type { JsonValue } from "./json.js";
 import { PatternParseError, parseApplicationRequest } from "./parse.js";
 import { renderPattern } from "./render.js";
 import { mergeYardTopology } from "./yard-merge.js";
@@ -391,7 +392,7 @@ function applyStructural(previous: string, snippet: string): string {
 	return next;
 }
 
-export function planPatternApplication<P>(input: {
+export function planPatternApplication<P extends JsonValue>(input: {
 	readonly catalog: PatternCatalog;
 	readonly patternId: string;
 	readonly isolationRoot: string;
@@ -436,7 +437,7 @@ export function planPatternApplication<P>(input: {
 	});
 }
 
-export function applyPatternPlan<P>(input: {
+export function applyPatternPlan<P extends JsonValue>(input: {
 	readonly catalog: PatternCatalog;
 	readonly patternId: string;
 	readonly isolationRoot: string;

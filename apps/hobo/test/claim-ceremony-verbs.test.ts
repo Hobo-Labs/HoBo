@@ -153,15 +153,15 @@ async function ceremony(
 			runtime,
 			env: options.env ?? {},
 			now: () => options.now ?? NOW,
-			...(options.withBundle === false
-				? {}
-				: { bundle: bundle(deploymentRef, items) }),
-			...(options.verifyOwnership === undefined
-				? {}
-				: { verifyOwnership: options.verifyOwnership }),
+			...(options.withBundle !== false && {
+				bundle: bundle(deploymentRef, items),
+			}),
+			...(options.verifyOwnership !== undefined && {
+				verifyOwnership: options.verifyOwnership,
+			}),
 		},
 	});
-	return { result: result as Record<string, unknown>, cwd, deploymentRef };
+	return { result, cwd, deploymentRef };
 }
 
 describe("the runtime requirement", () => {
@@ -200,9 +200,7 @@ describe("the runtime requirement", () => {
 			context: { cwd: ".", identity: null, clients: {} } as never,
 			deps: {},
 		});
-		expect((result.data as Record<string, unknown>).subcommand).toBe(
-			"finalize",
-		);
+		expect(result.data?.subcommand).toBe("finalize");
 	});
 });
 
@@ -219,9 +217,7 @@ describe("the bundle precondition", () => {
 		const { result, deploymentRef } = await ceremony("status", [], {
 			withBundle: false,
 		});
-		expect((result.data as Record<string, unknown>).deploymentRef).toBe(
-			deploymentRef,
-		);
+		expect(result.data?.deploymentRef).toBe(deploymentRef);
 	});
 
 	it("points at the offer flow that creates one", async () => {
@@ -331,9 +327,7 @@ describe("open", () => {
 			seedAction: true,
 		});
 		expect(result.ok).toBe(true);
-		expect(
-			String((result.data as Record<string, unknown>).actionUrl),
-		).toContain("console.neon.tech");
+		expect(String(result.data?.actionUrl)).toContain("console.neon.tech");
 	});
 
 	it("tells the operator to run finalize afterwards", async () => {
@@ -360,14 +354,14 @@ describe("open", () => {
 		const { result } = await ceremony("open", ["item-db"], {
 			seedAction: true,
 		});
-		expect((result.data as Record<string, unknown>).lifecycle).toBeDefined();
+		expect(result.data?.lifecycle).toBeDefined();
 	});
 
 	it("carries the deadline through so the operator sees their clock", async () => {
 		const { result } = await ceremony("open", ["item-db"], {
 			seedAction: true,
 		});
-		expect((result.data as Record<string, unknown>).deadline).toBe(FAR_FUTURE);
+		expect(result.data?.deadline).toBe(FAR_FUTURE);
 	});
 
 	it("reports a null deadline rather than omitting the field", async () => {
@@ -377,7 +371,7 @@ describe("open", () => {
 			items: [item({ deadline: undefined })],
 			seedAction: true,
 		});
-		expect((result.data as Record<string, unknown>).deadline).toBeNull();
+		expect(result.data?.deadline).toBeNull();
 	});
 
 	it("refuses an item with no pending action", async () => {
@@ -460,7 +454,7 @@ describe("open", () => {
 		const { result } = await ceremony("open", ["item-nope"], {
 			seedAction: true,
 		});
-		expect((result.data as Record<string, unknown>).itemId).toBe("item-nope");
+		expect(result.data?.itemId).toBe("item-nope");
 	});
 
 	it("refuses the replay of an already-redeemed action", async () => {
@@ -582,9 +576,10 @@ describe("finalize", () => {
 			],
 			verifyOwnership: verified,
 		});
-		expect(
-			(result.data as Record<string, unknown>).outstandingObligations,
-		).toEqual(["rotate-binding", "revoke-bootstrap-authority"]);
+		expect(result.data?.outstandingObligations).toEqual([
+			"rotate-binding",
+			"revoke-bootstrap-authority",
+		]);
 	});
 
 	it("turns each obligation into a remediation line", async () => {
@@ -776,9 +771,7 @@ describe("project directory resolution", () => {
 		const { result, deploymentRef } = await ceremony("status", [], {
 			withBundle: false,
 		});
-		expect((result.data as Record<string, unknown>).deploymentRef).toBe(
-			deploymentRef,
-		);
+		expect(result.data?.deploymentRef).toBe(deploymentRef);
 	});
 
 	it("falls back to the --cwd flag when the context has no project dir", async () => {
@@ -796,9 +789,7 @@ describe("project directory resolution", () => {
 			} as never,
 			deps: { runtime, env: {}, now: () => NOW },
 		});
-		expect((result.data as Record<string, unknown>).deploymentRef).toBe(
-			deploymentIdFor(projectDir),
-		);
+		expect(result.data?.deploymentRef).toBe(deploymentIdFor(projectDir));
 	});
 
 	it("falls back to the shell cwd when neither is given", async () => {
@@ -812,8 +803,6 @@ describe("project directory resolution", () => {
 			context: { cwd, identity: null, clients: {} } as never,
 			deps: { runtime, env: {}, now: () => NOW },
 		});
-		expect((result.data as Record<string, unknown>).deploymentRef).toBe(
-			deploymentIdFor(cwd),
-		);
+		expect(result.data?.deploymentRef).toBe(deploymentIdFor(cwd));
 	});
 });

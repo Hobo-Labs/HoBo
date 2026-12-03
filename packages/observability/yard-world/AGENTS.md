@@ -1,7 +1,7 @@
 # @hobo/yard-world — agent notes
 
 - **What it is:** the pure yard-world model (OTel signals → HoBo primitives as
-  an animated tile world). Promoted from `src/draft/projects/otel-office/`.
+  an animated tile world).
 - **Zero runtime deps.** Do not add dependencies — not even other `@hobo/*`
   packages. Dev deps (`vitest`, `@types/node`) only.
 - **No I/O in the core.** Everything exported from `src/index.ts` must stay

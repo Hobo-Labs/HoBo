@@ -10,6 +10,13 @@ import {
 	type PatternRenderReceipt,
 } from "./_generated/patterns_pb.js";
 import type { PatternCatalog } from "./catalog.js";
+import {
+	isJsonArray,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
 import { PatternParseError } from "./parse.js";
 import { searchPatterns } from "./retrieve.js";
 import type { HoboVocabulary } from "./vocabulary.js";
@@ -166,22 +173,17 @@ export function parseEvalCases(raw: string): PatternEvalCase[] {
 		.split("\n")
 		.filter(Boolean)
 		.map((line) => {
-			const rec = JSON.parse(line) as {
-				id?: unknown;
-				query?: unknown;
-				expectedIds?: unknown;
-				expectAbstain?: unknown;
-			};
-			if (typeof rec.id !== "string" || typeof rec.query !== "string") {
+			const parsed = JSON.parse(line) as JsonValue;
+			const rec: JsonObject = isJsonObject(parsed) ? parsed : {};
+			const { id, query, expectedIds } = rec;
+			if (!isJsonString(id) || !isJsonString(query)) {
 				throw new PatternParseError("eval case needs id and query");
 			}
 			return create(PatternEvalCaseSchema, {
-				id: rec.id,
-				query: rec.query,
-				expectedIds: Array.isArray(rec.expectedIds)
-					? rec.expectedIds.filter(
-							(item): item is string => typeof item === "string",
-						)
+				id,
+				query,
+				expectedIds: isJsonArray(expectedIds)
+					? expectedIds.filter((item) => isJsonString(item))
 					: [],
 				expectAbstain: rec.expectAbstain === true,
 			});
