@@ -155,7 +155,7 @@ jobs:
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
           token: ${{ github.token }}
-          route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'github') || 'auto' }}
+          route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'fleet') || 'auto' }}
           attest: ${{ inputs.boat_queue_probe && 'false' || 'true' }}
       - id: merge-group-boat
         if: github.event_name == 'merge_group' && steps.boat-refusing.outputs.refusing != 'true'

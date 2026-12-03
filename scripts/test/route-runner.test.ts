@@ -5110,7 +5110,7 @@ describe("the workflows that route", () => {
 		);
 		assert.match(
 			ci,
-			/\n\s+- id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ inputs\.route \|\| \(steps\.boat-refusing\.outputs\.refusing == 'true' && 'github'\) \|\| 'auto' \}\}/,
+			/\n\s+- id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ inputs\.route \|\| \(steps\.boat-refusing\.outputs\.refusing == 'true' && 'fleet'\) \|\| 'auto' \}\}/,
 		);
 		assert.match(
 			ci,

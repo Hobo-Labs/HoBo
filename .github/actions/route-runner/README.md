@@ -94,8 +94,9 @@ reads the `boat` jobs of the last 40 `hobo-ci.yml` merge-group runs from the pas
 pinned queue keeps its evidence until Boat recovers. When `FAILED_AT_START_LIMIT`
 (2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
 sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
-pinned to `github`, and the explicit `route: boat` step for the PR impact plan
-and Scripts tests is skipped, so the whole merge group runs on `ubuntu-24.04`.
+pinned to `fleet`, and the explicit `route: boat` step for the PR impact plan
+and Scripts tests is skipped, so the whole merge group runs on the prepaid fleet,
+or on `ubuntu-24.04` when the fleet route cannot verify a runner.
 
 The queue view reads the three newest `fleet-probe.yml` runs that probed
 something. A probe run whose jobs were all skipped (the `workflow_run` and
