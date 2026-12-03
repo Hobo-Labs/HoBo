@@ -126,15 +126,8 @@ describe("the merge-group classifier's fast path", () => {
 		);
 	});
 
-	it("keeps root code and package code apart", () => {
-		assert.equal(
-			classify(["scripts/ci/example.mts"], [`${APP}/src/a.ts`]).path,
-			"fast",
-		);
-		assert.equal(
-			classify([`${APP}/src/a.ts`], ["test/example.test.ts"]).path,
-			"fast",
-		);
+	it("does not treat root-only changes on both sides of unrelated code as dependent", () => {
+		assert.equal(classify(["docs/a.md"], [`${APP}/src/a.ts`]).path, "fast");
 	});
 
 	it("accepts drift up to the limit and a scripts-only root manifest change", () => {
@@ -261,6 +254,19 @@ describe("the merge-group classifier's full re-run", () => {
 			"dependency-overlap",
 		);
 		assert.match(reason, new RegExp(ROOT_NODE, "u"));
+	});
+
+	it("re-runs everything when root code and package code change on opposite sides", () => {
+		for (const [group, drift] of [
+			[["scripts/ci/example.mts"], [`${APP}/src/a.ts`]],
+			[[`${APP}/src/a.ts`], ["test/example.test.ts"]],
+			[["test/cli-docs.test.ts"], [`${APP}/src/verbs.ts`]],
+			[[`${STORE}/src/a.ts`], ["scripts/ensure-built.mts"]],
+			[[`${STORE}/src/a.ts`], ["vitest.config.ts"]],
+		] as const) {
+			const reason = assertFull(classify(group, drift), "dependency-overlap");
+			assert.match(reason, /root code/u);
+		}
 	});
 
 	it("follows site and other workspace members outside the package lanes", () => {

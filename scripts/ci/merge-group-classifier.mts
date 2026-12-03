@@ -63,6 +63,14 @@ const INERT_OUTSIDE_PACKAGES: readonly RegExp[] = [
 	/^LICENSE[^/]*$/u,
 ];
 
+const SCOPED_ROOT_FILES: readonly RegExp[] = [
+	/^pnpm-lock\.yaml$/u,
+	/^package\.json$/u,
+	/^turbo\.json$/u,
+	/^mise\.(?:toml|lock)$/u,
+	/^\.github\//u,
+];
+
 const DEPENDENCY_FIELDS = [
 	"dependencies",
 	"devDependencies",
@@ -148,6 +156,22 @@ function laneDirs(lanes: ReturnType<typeof affectedLanes>): readonly string[] {
 		: [];
 }
 
+function changesRootCode(
+	paths: readonly string[],
+	graph: WorkspaceGraph,
+): boolean {
+	return paths.some(
+		(path) =>
+			graph.packageOf(path) === undefined &&
+			!INERT_OUTSIDE_PACKAGES.some((pattern) => pattern.test(path)) &&
+			!SCOPED_ROOT_FILES.some((pattern) => pattern.test(path)),
+	);
+}
+
+function reachesPackage(reach: ReadonlySet<string>): boolean {
+	return [...reach].some((node) => node !== ROOT_NODE);
+}
+
 export function classifyMergeGroup(facts: MergeGroupFacts): MergeGroupPath {
 	if (!facts.group.complete || !facts.drift.complete)
 		return fullRun(
@@ -205,6 +229,14 @@ export function classifyMergeGroup(facts: MergeGroupFacts): MergeGroupPath {
 			affectedLanes(drift, facts.graph.exists, undefined, facts.driftRootFile),
 		),
 	);
+	if (
+		(changesRootCode(group, facts.graph) && reachesPackage(driftReach)) ||
+		(changesRootCode(drift, facts.graph) && reachesPackage(groupReach))
+	)
+		return fullRun(
+			"dependency-overlap",
+			"root code (scripts, tests or config) changed on one side and packages on the other, and root code imports and runs package code",
+		);
 	const overlap = [...groupReach].filter((node) => driftReach.has(node)).sort();
 	if (overlap.length > 0)
 		return fullRun(

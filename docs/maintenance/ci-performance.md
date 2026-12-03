@@ -340,7 +340,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `.pnpmfile.cjs`, `patches/`, `external/`, `.gitmodules` or `tools/pins/`, or the main gate's scope
   for the drift is repo-wide (it reads the root `package.json`, `turbo.json`, `mise.toml` and
   `mise.lock` at both commits, so a change to an unrelated script or tool pin stays affected-only); or a workspace package the group reaches (the changed package and its
-  transitive dependents) is also reached by the drift. Otherwise it chooses the fast path:
+  transitive dependents) is also reached by the drift; or root code (scripts, tests or config outside every package, which package `pretest` hooks and root tests import and run) changed on one side while any package changed on the other. Otherwise it chooses the fast path:
   `pr-fabric-green` is `true`, the heavy gate jobs are skipped as for an exact-tree match, and the new
   non-required **Merge group smoke** job installs from the pnpm store and deps layer, then runs
   `turbo run build typecheck` for the packages `affected-lanes.mts` selects from the group diff. The
