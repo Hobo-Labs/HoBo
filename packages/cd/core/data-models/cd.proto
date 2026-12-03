@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.cd.v1;
+package hobo.cd;
 
 // Frozen contract. Records reference each other by string id.
 // Constraints live in the per-module *.cue files beside this file.
@@ -252,7 +252,6 @@ enum SetOrigin {
   SET_ORIGIN_ROLLBACK = 3;
   SET_ORIGIN_DRIFT_ADOPTION = 4;
   SET_ORIGIN_TEARDOWN = 5;
-  SET_ORIGIN_LEGACY_FOLD = 6;
   SET_ORIGIN_PREVIEW = 7;
   SET_ORIGIN_CONFIG = 8;
   SET_ORIGIN_TOPOLOGY = 9;

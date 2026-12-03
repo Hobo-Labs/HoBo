@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.gh_actions.v1;
+package hobo.ci.gh_actions;
 
 // Bound by the authenticated HoBo control plane, never by request JSON alone.
 message OnboardingPrincipal {

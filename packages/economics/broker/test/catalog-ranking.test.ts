@@ -30,11 +30,10 @@ const policies = {
 		spendCapUsd: 10,
 	},
 	delivery: {
-		engine: "argo",
+		reconcilerMode: "publisher",
+		publisher: { target: "argo-cd", repository: "https://example.test/repo" },
 		syncMode: "auto",
 		prune: false,
-		gitopsRepo: "https://example.test/repo",
-		destinationNamespace: "default",
 	},
 };
 const request = {
@@ -67,7 +66,7 @@ function brokerFor(definitions: BrokerCatalogDefinition[]) {
 	return createBroker({
 		...common,
 		catalog: { catalogHash: "sha256:catalog", definitions: () => definitions },
-		trustLegacyEstimates: true,
+		trustCallerEstimates: true,
 	});
 }
 
@@ -265,7 +264,7 @@ describe("broker catalog price ordering", () => {
 					},
 				],
 			},
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		expect(
 			(await broker.resolve(request)).receipt?.placements[0]?.providerId,

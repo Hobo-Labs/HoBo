@@ -8,7 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { create, fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
-import type { ManifestV1 } from "@hobo/bindles";
+import type { HoboManifest } from "@hobo/bindles";
 import {
 	CD_EVENTS,
 	CD_STREAMS,
@@ -45,7 +45,7 @@ const PRODUCTION = "https://relay.example.test";
 const SHA = "1".repeat(40);
 
 let yard: Yard;
-let declaration: ManifestV1;
+let declaration: HoboManifest;
 let records: DeliveryModule;
 let unconfigured: DeliveryModule;
 

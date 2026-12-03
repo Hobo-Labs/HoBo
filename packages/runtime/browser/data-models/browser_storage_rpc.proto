@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_browser.v1;
+package hobo.runtime_browser;
 
 // Typed Worker RPC envelope for browser SQLite storage.
 // No SQL, file paths, or SQLite handles appear on this boundary.

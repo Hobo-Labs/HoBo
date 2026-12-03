@@ -481,8 +481,8 @@ describe("hobo ci secret-store connect, re-run against an existing store", () =>
 	});
 });
 
-describe("hobo ci secret-store connect, a binding recorded before the deploy credential identity existed", () => {
-	function legacyBinding() {
+describe("hobo ci secret-store connect, a credential-free binding", () => {
+	function credentialFreeBinding() {
 		mkdirSync(path.join(cwd, "owner-store"), { recursive: true });
 		writeFileSync(
 			path.join(cwd, OWNER_STORE_BINDING),
@@ -501,8 +501,8 @@ describe("hobo ci secret-store connect, a binding recorded before the deploy cre
 		);
 	}
 
-	it("keeps the legacy binding credential-free while repairing the writer trust", async () => {
-		legacyBinding();
+	it("keeps the binding credential-free while repairing the writer trust", async () => {
+		credentialFreeBinding();
 		const result = await runCiSecretStore(
 			input("connect", { repo: "Hobo-Labs/HoBo" }, {}, github().fetch),
 		);
@@ -519,8 +519,8 @@ describe("hobo ci secret-store connect, a binding recorded before the deploy cre
 		expect(binding.deployOidcSubject).toBe(IMMUTABLE_SUB);
 	});
 
-	it("records the reader and both identities' repaired trust on the legacy binding", async () => {
-		legacyBinding();
+	it("records the reader and both identities' repaired trust on the binding", async () => {
+		credentialFreeBinding();
 		const infisical = withInfisicalPatch(github().fetch);
 		const result = await runCiSecretStore(
 			input(

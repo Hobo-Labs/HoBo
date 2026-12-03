@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Typed realization output contract (schema hobo.realization-result/v1):
 // what a realization engine — an IaC program or a provider recipe/driver

@@ -96,13 +96,16 @@ function fixture(
 					now: instant,
 				});
 			}
-			return async () => {
-				broker.claimExecution({
-					reservationId: id,
-					requestDigest: id,
-					executionDigest: id,
-					expectedSeq: heldSeq,
-				});
+			return {
+				claim: async () => {
+					broker.claimExecution({
+						reservationId: id,
+						requestDigest: id,
+						executionDigest: id,
+						expectedSeq: heldSeq,
+					});
+				},
+				revalidate: async () => {},
 			};
 		},
 		transport: async () => {
