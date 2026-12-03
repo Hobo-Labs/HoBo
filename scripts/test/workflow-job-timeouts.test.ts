@@ -34,6 +34,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
+		"hobo-ci.yml:dev-cold-loop-gate",
+		{
+			minutes: 35,
+			why: "Without src/draft the cold loop runs the CLI's dev-verb test, so the isolated run installs the workspace and builds @hobo/cli's dependencies offline before the 60-second boot it times; 20 minutes left no room for that build on a cold hobo-trunk pod",
+		},
+	],
+	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,

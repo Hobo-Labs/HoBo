@@ -137,7 +137,7 @@ export function createFetchReadinessProbe(
 ): ReadinessProbe {
 	return async (url: string): Promise<ReadinessResponse> => {
 		const impl = fetchImpl ?? globalThis.fetch;
-		if (typeof impl !== "function") {
+		if (!(impl instanceof Function)) {
 			throw new Error("no global fetch available for readiness probing");
 		}
 		const response = await impl(url, { method: "GET" });

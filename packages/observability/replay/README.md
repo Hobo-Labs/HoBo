@@ -139,5 +139,3 @@ real modules + dual fixtures).
 ## Related
 
 - ADR-0137 (Session Replay)
-- Experience proof: `src/draft/exp-proofs/dx/session-replay-local-path`
-- Technical proof: `src/draft/technical-proofs/session-replay-contracts`

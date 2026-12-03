@@ -6,7 +6,7 @@ export type AuthMdJsonValue =
 	| string
 	| number
 	| boolean
-	| AuthMdJsonValue[]
+	| readonly AuthMdJsonValue[]
 	| { readonly [key: string]: AuthMdJsonValue };
 export type AuthMdJsonObject = { readonly [key: string]: AuthMdJsonValue };
 
@@ -22,6 +22,12 @@ export function authMdJsonObject<T>(value: T, label: string): AuthMdJsonObject {
 		);
 	// SAFETY: the JSON object boundary is checked here; field parsers validate its contents.
 	return value as AuthMdJsonObject;
+}
+export function isAuthMdJsonObject<T>(value: T): value is T & AuthMdJsonObject {
+	return Object.prototype.toString.call(value) === "[object Object]";
+}
+export function authMdJsonNumber<T>(value: T): value is T & number {
+	return Object.prototype.toString.call(value) === "[object Number]";
 }
 export function authMdJsonString<T>(value: T): value is T & string {
 	return Object.prototype.toString.call(value) === "[object String]";
