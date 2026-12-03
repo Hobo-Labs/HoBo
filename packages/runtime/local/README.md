@@ -110,10 +110,9 @@ pnpm --filter @hobo/runtime-local test
 
 ## Provenance
 
-Promoted from `src/draft/technical-proofs/runtime-local-component-host` in S1-02
-(HOBO-591). wRPC link layer promoted in S1-03 (HOBO-592 / PR #784). Capability
-enforcement promoted from `src/draft/technical-proofs/capability-enforcement-contract`
-in S1-04 (HOBO-593). Binding resolver adapter added in S1-15 (HOBO-605).
+Component host landed in S1-02 (HOBO-591). wRPC link layer added in S1-03
+(HOBO-592 / PR #784). Capability enforcement added in S1-04 (HOBO-593). Binding
+resolver adapter added in S1-15 (HOBO-605).
 
 ## Durable EventStore reopen coverage
 

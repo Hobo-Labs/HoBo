@@ -268,7 +268,7 @@ describe("the happy path", () => {
 });
 
 describe("failures never leave the destination authoritative", () => {
-	const failureEvents: Array<[string, Record<string, unknown>]> = [
+	const failureEvents: Array<[string, StrongClaimEvent]> = [
 		["import", { type: "claim.ImportFailed", reason: "disk full" }],
 		[
 			"verification",

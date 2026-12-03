@@ -194,10 +194,9 @@ describe("rendering a resource to HCL JSON", () => {
 			{ name: "hello", type: "hobo:trivial/greeting" } as never,
 			{ accountId: "acct" },
 		);
-		// SAFETY: the shape asserted immediately above.
-		const input = (doc.resource as never as Record<string, never>)
-			.terraform_data.hello.input;
-		expect(input).toMatchObject({ message: "hello-hello" });
+		expect(doc.resource).toMatchObject({
+			terraform_data: { hello: { input: { message: "hello-hello" } } },
+		});
 	});
 
 	it("keeps an explicit greeting message", () => {
@@ -209,9 +208,9 @@ describe("rendering a resource to HCL JSON", () => {
 			} as never,
 			{ accountId: "acct" },
 		);
-		const input = (doc.resource as never as Record<string, never>)
-			.terraform_data.hello.input;
-		expect(input).toMatchObject({ message: "custom" });
+		expect(doc.resource).toMatchObject({
+			terraform_data: { hello: { input: { message: "custom" } } },
+		});
 	});
 
 	it("pins the cloudflare provider for a cloudflare resource", () => {

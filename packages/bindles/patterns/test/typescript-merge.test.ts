@@ -27,16 +27,17 @@
  * a receipt claiming success while the file lost a comment is exactly the bug
  * these tests exist to catch.
  */
+
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
 import {
 	applyPatternPlan,
 	loadPatternCatalog,
 	PatternParseError,
 } from "../src/index.js";
+import type { JsonValue } from "../src/json.js";
 
 const catalog = loadPatternCatalog();
 
@@ -63,7 +64,7 @@ let runCounter = 0;
 function apply(
 	dir: string,
 	patternId: string,
-	params: Record<string, unknown> = {},
+	params: Record<string, JsonValue> = {},
 ) {
 	runCounter += 1;
 	return applyPatternPlan({

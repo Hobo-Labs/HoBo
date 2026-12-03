@@ -12,7 +12,6 @@ export type ProjectKind =
 	| "site"
 	| "package"
 	| "example"
-	| "draft-project"
 	| "app";
 
 export type ProjectRef = {
@@ -130,19 +129,6 @@ export function listProjects(root = repoRoot()): ProjectRef[] {
 			path: rel,
 			kind: "example",
 			label: `example:${name}`,
-			packageName: readPkgName(path.join(root, rel)),
-		});
-	}
-
-	// src/draft/projects/*
-	for (const name of listDirs(path.join(root, "src/draft/projects"))) {
-		if (name.startsWith("_")) continue;
-		const rel = path.join("src/draft/projects", name);
-		add({
-			id: slugify(name),
-			path: rel,
-			kind: "draft-project",
-			label: `draft-project:${name}`,
 			packageName: readPkgName(path.join(root, rel)),
 		});
 	}

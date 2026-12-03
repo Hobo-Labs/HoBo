@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-
+import type { JsonObject } from "../src/json.js";
 import {
 	createCommandInvocation,
 	resolveCommandExecutable,
@@ -539,7 +539,7 @@ describe("runStageGate — evidence extraction", () => {
 });
 
 describe("runStageGate — artifact and signature evidence", () => {
-	const emit = (checkId: string, payload: Record<string, unknown>) =>
+	const emit = (checkId: string, payload: JsonObject) =>
 		nodeCheck(
 			checkId,
 			`console.log(${JSON.stringify(JSON.stringify(payload))})`,
@@ -785,10 +785,7 @@ describe("runStageGate — outFile", () => {
 			gate([nodeCheck("ok", 'console.log("fine")')]),
 			{ cwd: dir, outFile },
 		);
-		const written = JSON.parse(readFileSync(outFile, "utf8")) as Record<
-			string,
-			unknown
-		>;
+		const written = JSON.parse(readFileSync(outFile, "utf8")) as JsonObject;
 		// CI writes this to an artifact path that does not exist yet. Requiring
 		// the caller to mkdir first would make the common invocation fail.
 		expect(written.gate_id).toBe("gate-test");

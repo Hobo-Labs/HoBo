@@ -25,6 +25,7 @@ import {
 	ParameterKind,
 	type PatternManifest,
 	PatternManifestSchema,
+	type PatternParameter,
 	ReceiptStatus,
 	RenderingKind,
 	SearchDecision,
@@ -46,7 +47,7 @@ import {
 } from "../src/vector-codec.js";
 import { buildHoboVocabulary } from "../src/vocabulary.js";
 
-function param(overrides: Record<string, unknown>) {
+function param(overrides: Partial<PatternParameter>) {
 	return {
 		name: "value",
 		kind: ParameterKind.FREE_TEXT,
@@ -57,7 +58,7 @@ function param(overrides: Record<string, unknown>) {
 	};
 }
 
-function manifest(overrides: Record<string, unknown> = {}): PatternManifest {
+function manifest(overrides: Partial<PatternManifest> = {}): PatternManifest {
 	return create(PatternManifestSchema, {
 		id: "test.pattern",
 		version: "1.0.0",

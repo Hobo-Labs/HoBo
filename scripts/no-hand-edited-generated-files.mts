@@ -21,9 +21,6 @@ const generator = files.some(
 			file,
 		) ||
 		/^packages\/ci\/vercel\/offers\/[^/]+\.provider\.yaml$/.test(file) ||
-		/^src\/draft\/technical-proofs\/s0-04-protobuf-cue-codegen\/packages\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(
-			file,
-		) ||
 		/^tools\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(file) ||
 		/^packages\/wasm\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
 			file,

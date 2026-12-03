@@ -54,7 +54,10 @@ function contextWith(
 }
 
 function hostNamed(name: string): ActorHost {
-	return { name } as unknown as ActorHost;
+	const unused = (): never => {
+		throw new Error(`the ${name} host only marks a placement`);
+	};
+	return { acquire: unused, state: unused };
 }
 
 describe("capability namespacing helpers", () => {

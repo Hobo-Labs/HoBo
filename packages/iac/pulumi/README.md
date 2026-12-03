@@ -1,9 +1,7 @@
 # @hobo/iac-pulumi
 
 Production Infrastructure-as-Code backend for HoBo built on the Pulumi Automation
-API. S2-05 promotes the near-production draft proof
-(`src/draft/technical-proofs/s2-06-iac-pulumi-automation-adapter/`) into
-`packages/iac/pulumi/`.
+API.
 
 The adapter satisfies the `IacProvider` port with a per-resource stack model:
 each resource in an `IacProgram` gets its own Pulumi stack
