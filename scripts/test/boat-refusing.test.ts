@@ -24,7 +24,7 @@ type Job = {
 	conclusion: string | null;
 };
 
-function probe(jobs: Job[]): { refusing: string; stdout: string } {
+function probe(jobs: Job[]) {
 	const dir = mkdtempSync(join(tmpdir(), "boat-refusing-"));
 	try {
 		writeFileSync(join(dir, "jobs.json"), JSON.stringify({ jobs }));
