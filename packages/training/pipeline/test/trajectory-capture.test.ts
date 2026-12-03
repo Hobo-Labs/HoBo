@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
+import type { JsonValue } from "@hobo/core";
 import { test } from "vitest";
-
 import type { SpanIdGenerator } from "../src/index.js";
 import {
 	createInMemorySpanExporter,
@@ -34,9 +34,9 @@ function sequentialClock(
 function capture(options: { traceparent?: string } = {}) {
 	const exporter = createInMemorySpanExporter();
 	const trajectoryCapture = createTrajectoryCapture({
-		...(options.traceparent === undefined
-			? {}
-			: { traceparent: options.traceparent }),
+		...(options.traceparent !== undefined && {
+			traceparent: options.traceparent,
+		}),
 		exporter,
 		idGenerator: sequentialIds(),
 		now: sequentialClock(),
@@ -153,7 +153,7 @@ test("rejects an invalid inbound traceparent with a typed error", () => {
 test("rejects unknown span kinds, empty names, and closed parents", () => {
 	const { capture: c } = capture();
 	assert.throws(
-		() => c.startSpan("bad.kind", { kind: "SERVER" as unknown as "AGENT" }),
+		() => c.startSpan("bad.kind", { kind: "SERVER" as never }),
 		TrajectoryCaptureParseError,
 	);
 	assert.throws(
@@ -205,7 +205,7 @@ test("parseCapturedSpan rejects unfinished spans and bad timestamps", () => {
 	};
 	assert.equal(parseCapturedSpan(valid).spanId, "00f067aa0ba902b7");
 
-	const cases: Record<string, unknown>[] = [
+	const cases: Array<Record<string, JsonValue | undefined>> = [
 		{ ...valid, endTime: undefined }, // unfinished
 		{ ...valid, endTime: "" }, // unfinished
 		{ ...valid, startTime: "1969-12-31T23:59:59.000Z" }, // pre-epoch
@@ -220,9 +220,9 @@ test("parseCapturedSpan rejects unfinished spans and bad timestamps", () => {
 	for (const record of cases) {
 		assert.throws(
 			() => parseCapturedSpan(record),
-			(error: unknown) =>
-				error instanceof TrajectoryCaptureParseError &&
-				error.code === "HOBO_TRAINING_TRAJECTORY_PARSE",
+			(cause: unknown) =>
+				cause instanceof TrajectoryCaptureParseError &&
+				cause.code === "HOBO_TRAINING_TRAJECTORY_PARSE",
 			`expected typed parse error for ${JSON.stringify(record)}`,
 		);
 	}

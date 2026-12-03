@@ -157,12 +157,7 @@ export function createSecretFreeStatus(input: {
  * Assert a projection/event payload contains no plaintext secrets.
  * Throws if a known secret pattern is found in string leaves.
  */
-// `unknown`, not `JsonValue`: this walks a structure type-testing as it goes
-// (`isJsonString`, `isJsonObject`, …), so it is written against untyped input
-// already. Demanding `JsonValue` only made every caller launder a domain record
-// into a JSON view before it could be *checked for secrets* -- work done purely
-// to satisfy the checker, on the path where getting it wrong leaks a credential.
-export function assertSecretFree(value: unknown, path = "$"): void {
+export function assertSecretFree<Value>(value: Value, path = "$"): void {
 	if (isJsonString(value)) {
 		if (PLAINTEXT_SECRET_PATTERN.test(value)) {
 			throw Object.assign(
@@ -179,8 +174,7 @@ export function assertSecretFree(value: unknown, path = "$"): void {
 		return;
 	}
 	if (value && isJsonObject(value)) {
-		// SAFETY: `for (const [k, v] of Object.entries(value as JsonObject)) {` is required at this I/O or test boundary.
-		for (const [k, v] of Object.entries(value as JsonObject)) {
+		for (const [k, v] of Object.entries(value)) {
 			// Opaque identifiers (credentialId, grantId, …) are references, not secrets.
 			const opaqueId = /(?:Id|Ref|Hash|Digest)$/.test(k);
 			if (

@@ -27,14 +27,18 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IdentityMigrationService } from "@hobo/identity";
+import {
+	IDENTITY_MIGRATION_SCHEMA,
+	type IdentityMigrationRecord,
+	type IdentityMigrationService,
+} from "@hobo/identity";
 import { afterEach, describe, expect, it } from "vitest";
-
 import { HOBO_PROFILE_SCHEMA, saveHoboProfile } from "../src/hobo-profile.js";
 import {
 	createIdentityCommand,
 	persistMigrationEvents,
 } from "../src/identity-command.js";
+import type { FlagFixture } from "./support/json-fixture.js";
 
 const dirs: string[] = [];
 
@@ -51,20 +55,45 @@ function home(): string {
 
 const progress: string[] = [];
 
+function migrationRecord(
+	overrides: Partial<IdentityMigrationRecord>,
+): IdentityMigrationRecord {
+	return {
+		schemaVersion: IDENTITY_MIGRATION_SCHEMA,
+		id: "mig-1",
+		tenant: "acme",
+		state: "ramping",
+		reason: "adapter-change",
+		mode: "jit",
+		sourceAdapter: "source",
+		targetAdapter: "target",
+		mappingSpecHash: "sha256:mapping",
+		cohortFlagId: "flag:cohort",
+		rampPercent: 25,
+		linkedPrincipals: 0,
+		failedChecks: 0,
+		links: {},
+		createdAt: "2026-01-01T00:00:00.000Z",
+		updatedAt: "2026-01-01T00:00:00.000Z",
+		seq: 1,
+		...overrides,
+	};
+}
+
 async function run(
 	args: readonly string[] = [],
 	options: {
-		readonly flags?: Record<string, unknown>;
+		readonly flags?: FlagFixture;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
-		readonly service?: IdentityMigrationService | null;
+		readonly service?: Pick<IdentityMigrationService, "snapshot"> | null;
 	} = {},
 ) {
 	progress.length = 0;
 	return createIdentityCommand({
 		env: options.env ?? {},
 		hoboHome: options.hoboHome ?? home(),
-		...("service" in options ? { service: options.service } : {}),
+		...("service" in options && { service: options.service }),
 	}).run({
 		context: { cwd: "/" } as never,
 		flags: (options.flags ?? {}) as never,
@@ -119,10 +148,7 @@ describe("tenant resolution", () => {
 				issuedAt: "2026-01-01T00:00:00.000Z",
 			},
 		});
-		const tenantOf = async (
-			flags: Record<string, unknown>,
-			env: NodeJS.ProcessEnv,
-		) =>
+		const tenantOf = async (flags: FlagFixture, env: NodeJS.ProcessEnv) =>
 			(
 				(await run(["inspect", "missing"], { hoboHome: dir, flags, env }))
 					.data as { tenant: string }
@@ -197,7 +223,7 @@ describe("status with nothing in flight", () => {
 		).dualFixtures;
 		expect(fixtures.sourceAdapter).toBeTruthy();
 		expect(fixtures.targetAdapter).not.toBe(fixtures.sourceAdapter);
-		expect(typeof fixtures.dualOracleOk).toBe("boolean");
+		expect([true, false]).toContain(fixtures.dualOracleOk);
 		expect(fixtures.fidelity).toBeDefined();
 	});
 
@@ -231,12 +257,7 @@ describe("status with nothing in flight", () => {
 });
 
 describe("status with a migration in flight", () => {
-	const record = {
-		id: "mig-1",
-		state: "ramping",
-		rampPercent: 25,
-		failedChecks: 0,
-	};
+	const record = migrationRecord({ failedChecks: 0 });
 
 	it("reports the migration's state and ramp as the command's own status", async () => {
 		// `ok` says the observation succeeded; `status` says what the migration
@@ -245,7 +266,7 @@ describe("status with a migration in flight", () => {
 		const result = await run(["status"], {
 			service: {
 				snapshot: () => record,
-			} as unknown as IdentityMigrationService,
+			},
 		});
 		expect(result.ok).toBe(true);
 		expect(result.code).toBe("HOBO_IDENTITY_MIGRATION_ACTIVE");
@@ -259,7 +280,7 @@ describe("status with a migration in flight", () => {
 		const result = await run(["status"], {
 			service: {
 				snapshot: () => null,
-			} as unknown as IdentityMigrationService,
+			},
 		});
 		expect(result.status).toBe("idle");
 	});
@@ -275,15 +296,10 @@ describe("status with a migration in flight", () => {
 });
 
 describe("inspect", () => {
-	const record = {
-		id: "mig-1",
-		state: "ramping",
-		rampPercent: 25,
-		failedChecks: 2,
-	};
+	const record = migrationRecord({ failedChecks: 2 });
 	const service = {
 		snapshot: () => record,
-	} as unknown as IdentityMigrationService;
+	};
 
 	it("requires a migration id", async () => {
 		// Defaulting to "the one migration" would make a mistyped command report

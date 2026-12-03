@@ -34,7 +34,7 @@ import {
 } from "../src/config.js";
 
 /** A config document that parses, for tests that vary one field. */
-function doc(overrides: Record<string, unknown> = {}) {
+function doc<Overrides extends object>(overrides?: Overrides) {
 	return { tenantId: "acme", campId: "camp-1", appId: "orders", ...overrides };
 }
 

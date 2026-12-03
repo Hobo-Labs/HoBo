@@ -23,7 +23,6 @@ timestamp: 2026-07-30T00:00:00Z
 - `pnpm run test:unit|test:schema|test:contract:*|test:behavior`
 - `pnpm agent:check` impact policy
 - No default E2E against live services
-- Draft: `proof.json`, executed examples, cucumber for epics
 
 ## Friction smells
 

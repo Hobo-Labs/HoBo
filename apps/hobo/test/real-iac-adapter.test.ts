@@ -68,7 +68,6 @@ interface Envelope {
 	ok: boolean;
 	status: string;
 	code?: string;
-	// biome-ignore lint/suspicious/noExplicitAny: test-only envelope reader.
 	data: JsonObject;
 }
 

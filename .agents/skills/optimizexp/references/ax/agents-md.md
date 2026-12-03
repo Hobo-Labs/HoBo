@@ -19,7 +19,7 @@ competes with task context.
 
 1. **Stable rules first**, narrative last.  
 2. Point to skills/references instead of pasting full procedures.  
-3. Nested `AGENTS.md` only for folder-specific law (e.g. `src/draft/**`).  
+3. Nested `AGENTS.md` only for folder-specific law (e.g. `packages/<family>/<member>/AGENTS.md`).  
 4. Caveman / always-on modes explicitly scoped and disable-documented.  
 5. No secrets; keys only as env var **names** (AUTH.md for tables).  
 6. Agent tooling table stays current with `docs/agent-tooling.md` and doctor.  
@@ -28,7 +28,7 @@ competes with task context.
 
 - Root `AGENTS.md` — architecture rules, agent tooling table, performance ladder  
 - `CLAUDE.md` — may compose `@` includes  
-- Draft-layer `src/draft/**/AGENTS.md`  
+- Package-level `packages/**/AGENTS.md`  
 
 ## Friction / uncertainty smells
 

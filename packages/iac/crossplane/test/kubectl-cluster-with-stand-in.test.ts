@@ -69,7 +69,10 @@ function fakeKubectl(body: string): string {
 	return bin;
 }
 
-function cluster(body: string, options: Record<string, unknown> = {}) {
+function cluster(
+	body: string,
+	options: Partial<Parameters<typeof createKubectlCrossplaneCluster>[0]> = {},
+) {
 	return createKubectlCrossplaneCluster({
 		kubectlBin: fakeKubectl(body),
 		// The stand-in is a node script, so its shebang needs node on PATH.

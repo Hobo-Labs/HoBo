@@ -51,7 +51,7 @@ The test exercises framework-mounted previews and capture fallback in a browser.
 
 ## Documentation rule
 
-Docs must move with code. If you touch code, draft packages, tests, scripts, workflows, package metadata, hooks, or agent tooling, update the closest relevant documentation in the same pull request.
+Docs must move with code. If you touch code, tests, scripts, workflows, package metadata, hooks, or agent tooling, update the closest relevant documentation in the same pull request.
 
 Use this checklist:
 
