@@ -111,14 +111,16 @@ esac
 	writeFileSync(output, "");
 	const curlLog = join(root, "curl.log");
 	const used = join(root, "used.log");
-	const run = (installPath = target) =>
+	const run = (installPath = target, runnerEnvironment = "github-hosted") =>
 		spawnSync("bash", [join(actionDir, "hosted-toolchain.sh")], {
 			cwd: root,
 			encoding: "utf8",
 			env: {
 				...process.env,
 				PATH: `${bin}:/usr/bin:/bin`,
-				RUNNER_ENVIRONMENT: "github-hosted",
+				HOME: join(root, "home"),
+				RUNNER_ENVIRONMENT: runnerEnvironment,
+				HOBO_CI_BOAT_DISPATCH: "",
 				GITHUB_PATH: output,
 				MISE_INSTALL_PATH: installPath,
 				MISE_INSTALL_ATTEMPTS: "1",
@@ -128,7 +130,17 @@ esac
 				HOBO_MISE_TEST_USED: used,
 			},
 		});
-	return { root, installer, versionPath, target, output, curlLog, used, run };
+	return {
+		root,
+		installer,
+		versionPath,
+		target,
+		output,
+		curlLog,
+		used,
+		preinstalled,
+		run,
+	};
 }
 
 describe("hosted mise bootstrap", () => {
@@ -146,6 +158,39 @@ describe("hosted mise bootstrap", () => {
 					`https://mise.jdx.dev/v${version}/install.sh`,
 				),
 			);
+		} finally {
+			rmSync(f.root, { recursive: true, force: true });
+		}
+	});
+
+	it("installs the pinned mise on a self-hosted runner whose image has none", () => {
+		const f = fixture();
+		try {
+			rmSync(f.preinstalled);
+			const result = f.run(f.target, "self-hosted");
+			assert.equal(result.status, 0, result.stderr);
+			assert.ok(existsSync(f.target));
+			assert.ok(
+				readFileSync(f.output, "utf8").split("\n").includes(dirname(f.target)),
+			);
+			assert.ok(
+				readFileSync(f.curlLog, "utf8").includes(
+					`https://mise.jdx.dev/v${version}/install.sh`,
+				),
+			);
+		} finally {
+			rmSync(f.root, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves a self-hosted runner that already has mise alone", () => {
+		const f = fixture();
+		try {
+			const result = f.run(f.target, "self-hosted");
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(existsSync(f.target), false);
+			assert.equal(existsSync(f.curlLog), false);
+			assert.equal(readFileSync(f.output, "utf8"), "");
 		} finally {
 			rmSync(f.root, { recursive: true, force: true });
 		}

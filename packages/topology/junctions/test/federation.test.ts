@@ -1,8 +1,7 @@
-import type { WitnessedEnvelope } from "@hobo/fleet";
-import { createTestAuthority } from "@hobo/fleet/testing";
 import { describe, expect, it } from "vitest";
 
 import {
+	type AcceptTrust,
 	acceptFederatedTrust,
 	deriveConnectivityPlan,
 	deriveFederationPlan,
@@ -11,18 +10,40 @@ import {
 } from "../src/index.js";
 import { makeYard } from "./helpers.js";
 
-async function trustOf(): Promise<WitnessedEnvelope> {
-	const authority = await createTestAuthority(() => Date.now());
-	return authority.trust;
+type WitnessedTrust = Readonly<{ authority: string; sequence: number }>;
+type PinnedTrust = Readonly<{ authority: string; sequence: number }>;
+
+let issued = 0;
+
+function trustOf(): WitnessedTrust {
+	issued += 1;
+	return { authority: `authority-${issued}`, sequence: 1 };
 }
+
+const acceptBySequence: AcceptTrust<WitnessedTrust, PinnedTrust> = (
+	pinned,
+	next,
+) => {
+	if (pinned !== undefined && next.authority !== pinned.authority)
+		return {
+			ok: false,
+			error: { code: "proof-invalid", message: "another authority" },
+		};
+	if (pinned !== undefined && next.sequence <= pinned.sequence)
+		return {
+			ok: false,
+			error: { code: "proof-invalid", message: "sequence not above pinned" },
+		};
+	return { ok: true, value: { ...next } };
+};
 
 describe("deriveFederationPlan()", () => {
 	const definition = junction("fed", {
 		yards: [makeYard("a", "aws"), makeYard("b", "azure"), makeYard("c", "gcp")],
 	});
 
-	it("exchanges each member Yard's fleet trust record with every other member", async () => {
-		const trust = { a: await trustOf(), b: await trustOf() };
+	it("exchanges each member Yard's fleet trust record with every other member", () => {
+		const trust = { a: trustOf(), b: trustOf() };
 		const plan = deriveFederationPlan(definition, trust);
 
 		expect(plan.trustExchanges).toHaveLength(6);
@@ -83,8 +104,8 @@ describe("deriveFederationPlan()", () => {
 		});
 	});
 
-	it("carries the trust records through the connectivity plan and each Yard's half", async () => {
-		const trust = { a: await trustOf() };
+	it("carries the trust records through the connectivity plan and each Yard's half", () => {
+		const trust = { a: trustOf() };
 		const plan = deriveConnectivityPlan(definition, { trust });
 		const half = planForYard(plan, "b");
 		const fromA = half.trustExchanges.find((entry) => entry.fromYard === "a");
@@ -98,72 +119,61 @@ describe("acceptFederatedTrust()", () => {
 		yards: [makeYard("a", "aws"), makeYard("b", "azure")],
 	});
 
-	it("pins a peer Yard's witnessed trust record on first sight", async () => {
-		const plan = deriveFederationPlan(definition, { a: await trustOf() });
+	function exchangeFromA(trust: WitnessedTrust) {
+		const plan = deriveFederationPlan(definition, { a: trust });
 		const exchange = plan.trustExchanges.find(
 			(entry) => entry.fromYard === "a",
 		);
 		if (exchange === undefined) throw new Error("no exchange from a");
+		return exchange;
+	}
 
-		const accepted = acceptFederatedTrust(exchange, undefined);
+	it("pins a peer Yard's trust record through the injected rule on first sight", () => {
+		const trust = trustOf();
+		const seen: Array<[PinnedTrust | undefined, WitnessedTrust]> = [];
 
-		expect(accepted.ok).toBe(true);
-		if (accepted.ok) {
-			expect(accepted.value.tenant).toBe("test");
-			expect(accepted.value.sequence).toBe(1);
-		}
+		const accepted = acceptFederatedTrust(
+			exchangeFromA(trust),
+			undefined,
+			(pinned: PinnedTrust | undefined, next: WitnessedTrust) => {
+				seen.push([pinned, next]);
+				return acceptBySequence(pinned, next);
+			},
+		);
+
+		expect(seen).toEqual([[undefined, trust]]);
+		expect(accepted).toEqual({ ok: true, value: trust });
 	});
 
-	it("refuses an exchange whose Yard has not published a trust record", () => {
-		const plan = deriveFederationPlan(definition);
+	it("refuses an exchange whose Yard has not published a trust record without consulting the rule", () => {
+		const plan = deriveFederationPlan<WitnessedTrust>(definition);
 		const exchange = plan.trustExchanges[0];
 		if (exchange === undefined) throw new Error("no exchange");
 
-		const refused = acceptFederatedTrust(exchange, undefined);
+		const refused = acceptFederatedTrust(exchange, undefined, () => {
+			throw new Error("rule consulted without a trust record");
+		});
 
 		expect(refused).toMatchObject({
 			ok: false,
-			error: { code: "invalid-request" },
+			error: { code: "invalid-request", detail: { check: "trust" } },
 		});
 	});
 
-	it("refuses a record that does not follow the pinned one (same sequence)", async () => {
-		const first = await trustOf();
-		const plan = deriveFederationPlan(definition, { a: first });
-		const exchange = plan.trustExchanges.find(
-			(entry) => entry.fromYard === "a",
-		);
-		if (exchange === undefined) throw new Error("no exchange from a");
-		const pinned = acceptFederatedTrust(exchange, undefined);
+	it("returns the injected rule's refusal for a record that does not follow the pinned one", () => {
+		const exchange = exchangeFromA(trustOf());
+		const pinned = acceptFederatedTrust(exchange, undefined, acceptBySequence);
 		if (!pinned.ok) throw new Error("first sight refused");
 
-		const again = acceptFederatedTrust(exchange, pinned.value);
+		const again = acceptFederatedTrust(
+			exchange,
+			pinned.value,
+			acceptBySequence,
+		);
 
 		expect(again).toMatchObject({
 			ok: false,
 			error: { code: "proof-invalid" },
 		});
-	});
-
-	it("refuses a record signed by another authority than the pinned one", async () => {
-		const pinnedPlan = deriveFederationPlan(definition, { a: await trustOf() });
-		const pinnedExchange = pinnedPlan.trustExchanges.find(
-			(entry) => entry.fromYard === "a",
-		);
-		if (pinnedExchange === undefined) throw new Error("no exchange from a");
-		const pinned = acceptFederatedTrust(pinnedExchange, undefined);
-		if (!pinned.ok) throw new Error("first sight refused");
-		const forged = deriveFederationPlan(definition, { a: await trustOf() });
-		const forgedExchange = forged.trustExchanges.find(
-			(entry) => entry.fromYard === "a",
-		);
-		if (forgedExchange === undefined) throw new Error("no exchange from a");
-
-		const refused = acceptFederatedTrust(forgedExchange, {
-			...pinned.value,
-			sequence: 0,
-		});
-
-		expect(refused.ok).toBe(false);
 	});
 });
