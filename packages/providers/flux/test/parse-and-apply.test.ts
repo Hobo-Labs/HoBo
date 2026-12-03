@@ -39,7 +39,7 @@ import {
 } from "../src/parse.js";
 
 /** A spec that parses, for tests that vary one field at a time. */
-function doc(overrides: Record<string, unknown> = {}) {
+function doc<Overrides extends object>(overrides?: Overrides) {
 	return {
 		source: "oci",
 		tier: "paid-multi-instance",
@@ -65,7 +65,7 @@ function productionSpec(
 }
 
 /** The code of the error a call throws, or undefined if it did not throw. */
-function codeOf(run: () => unknown): string | undefined {
+function codeOf(run: () => void): string | undefined {
 	try {
 		run();
 		return undefined;

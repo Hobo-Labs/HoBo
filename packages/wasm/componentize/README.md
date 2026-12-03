@@ -21,6 +21,8 @@ TypeScript through the pinned jco/`componentize-js` toolchain. Toolchain version
 pins in `PINNED_TOOLCHAIN` document intended real-pipeline targets; the real
 pipeline remains deferred (ship remediation residual **H-E3b**).
 
+The optional real path (`createRealComponentize`) runs `componentize-js` 0.21, whose splicer needs `@bytecodealliance/preview2-shim` 0.17. `pnpm-workspace.yaml` declares that dependency through `packageExtensions`, because the package does not, and a hoisted 0.31 shim cannot see the `wit` folder the run writes under the temporary directory.
+
 Do not market `@hobo/componentize` output as a portable production WASM membrane
 until a real componentize path lands.
 

@@ -20,14 +20,6 @@
  *   credential.
  *
  * A second 401 is a refusal, never a loop.
- *
- * Redirects: the guard refuses to follow a 3xx, and that stays true. Blob GETs
- * are the one place the distribution spec documents a redirect (to a CDN or an
- * object store), so the session rewrites a 3xx `Location` into a private header
- * that the guard does not inspect, and the blob reader decides whether to
- * follow it. It follows only to an allowlisted host, once, with no
- * `authorization` header. Every other caller treats a 3xx as an unexpected
- * status.
  */
 import {
 	guardTransport,
@@ -92,6 +84,8 @@ export interface SessionRequest {
 /** Private header carrying a captured 3xx `Location`; never sent to a peer. */
 // public-contract: shared by session.ts and resolver.ts; never on the wire.
 export const REDIRECT_HEADER = "x-hobo-oci-redirect-location";
+
+export const MAX_BLOB_REDIRECT_HOPS = 3;
 
 const PRINTABLE_SECRET = /^[!-~]{1,8192}$/u;
 const PRINTABLE_USERNAME = /^[!-9;-~]{1,512}$/u;
@@ -166,7 +160,6 @@ function captureRedirects(inner: HttpTransport): HttpTransport {
 export interface RegistrySession {
 	readonly host: string;
 	send(request: SessionRequest): Promise<TransportResponse>;
-	/** Follow a captured blob redirect once, unauthenticated, to an allowlisted host. */
 	followBlobRedirect(
 		location: string,
 		maxResponseBytes: number,
@@ -338,37 +331,59 @@ export function openSession(options: {
 			return second;
 		},
 		async followBlobRedirect(location, maxResponseBytes) {
-			let url: URL;
-			try {
-				url = new URL(location, `https://${host}`);
-			} catch {
-				return rejected(
-					`registry ${host} redirected a blob read to an unparseable location`,
-				);
-			}
-			if (
-				url.protocol !== "https:" ||
-				!(endpoint.blobRedirectHosts ?? []).includes(url.hostname)
-			)
-				rejected(
-					`registry ${host} redirected a blob read to ${url.hostname}, which is not an allowlisted blob host`,
-					"add the storage host to the endpoint's blobRedirectHosts after confirming the registry operator serves blobs from it",
-				);
-			const storage = guardTransport(options.transport, {
-				allowedHosts: [url.hostname],
+			const allowlisted = [...(endpoint.blobRedirectHosts ?? [])];
+			const storage = guardTransport(captureRedirects(options.transport), {
+				allowedHosts: allowlisted.length ? allowlisted : [host],
 				allowedPathPrefixes: ["/"],
 				maxTimeoutMs: limits.timeoutMs,
 				maxResponseBytes: limits.maxResponseBytes,
 			});
-			// No authorization header: a presigned URL carries its own grant, and the
-			// registry credential must never reach the storage host.
-			return storage({
-				method: "GET",
-				url: url.toString(),
-				headers: {},
-				timeoutMs: limits.timeoutMs,
-				maxResponseBytes,
-			});
+			let current = location;
+			let base = `https://${host}/`;
+			for (let hop = 0; hop < MAX_BLOB_REDIRECT_HOPS; hop++) {
+				let url: URL;
+				try {
+					url = new URL(current, base);
+				} catch {
+					return rejected(
+						`registry ${host} redirected a blob read to an unparseable location`,
+					);
+				}
+				if (url.protocol !== "https:")
+					rejected(
+						`registry ${host} redirected a blob read to ${url.protocol}//${url.hostname}, which is not HTTPS`,
+					);
+				if (!allowlisted.includes(url.hostname))
+					rejected(
+						`registry ${host} redirected a blob read to ${url.hostname}, which is not an allowlisted blob host`,
+						"add the storage host to the endpoint's blobRedirectHosts after confirming the registry operator serves blobs from it",
+					);
+				const response = await storage({
+					method: "GET",
+					url: url.toString(),
+					headers: {},
+					timeoutMs: limits.timeoutMs,
+					maxResponseBytes,
+				});
+				if (response.status >= 200 && response.status < 300) return response;
+				const next = header(response, REDIRECT_HEADER);
+				if (
+					response.status < 300 ||
+					response.status >= 400 ||
+					next === undefined
+				)
+					return response;
+				base = url.toString();
+				current = next;
+			}
+			let redirectHost = "an unparseable location";
+			try {
+				const nextHost = new URL(current, base).hostname;
+				if (nextHost) redirectHost = nextHost;
+			} catch {}
+			return rejected(
+				`registry ${host} exceeded the blob redirect hop limit (${MAX_BLOB_REDIRECT_HOPS}) redirecting to ${redirectHost}`,
+			);
 		},
 	};
 }
