@@ -68,9 +68,9 @@ async function poisonedStream(
 		],
 		{
 			...APPEND,
-			...(options.correlationId !== undefined
-				? { correlationId: options.correlationId }
-				: {}),
+			...(options.correlationId !== undefined && {
+				correlationId: options.correlationId,
+			}),
 		},
 	);
 	return store;
@@ -83,7 +83,7 @@ const HANDLERS = {
 	) => {
 		// SAFETY: the fixture writes exactly this shape.
 		const data = (event as { data: { title?: string } }).data;
-		if (typeof data.title !== "string") throw new Error("title is required");
+		if (data.title === undefined) throw new Error("title is required");
 		return { ...state, title: data.title };
 	},
 	"ticket.Commented": (state: { title: string; comments: number }) => ({
@@ -248,7 +248,7 @@ describe("folding the same stream twice", () => {
 });
 
 describe("handlers the fold refuses", () => {
-	const foldWith = (handlers: unknown) =>
+	const foldWith = <Handlers>(handlers: Handlers) =>
 		storeForTest().fold("ticket:1", {
 			initialState: {},
 			handlers: handlers as never,
@@ -347,7 +347,7 @@ describe("what a handler is handed", () => {
 			handlers: {
 				"ticket.Commented": (state: null, event: never) => {
 					// SAFETY: the fold hands the handler its envelope.
-					(event as { data: Record<string, unknown> }).data.text = "clobbered";
+					(event as { data: { text: string } }).data.text = "clobbered";
 					return state;
 				},
 			} as never,

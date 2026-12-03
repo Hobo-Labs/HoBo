@@ -1,6 +1,6 @@
 import * as GitHub from "@alchemy.run/github";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
+import type * as Redacted from "effect/Redacted";
 
 const REFUSED_GITHUB_SECRET_RESOURCES = new Set([
 	"Secret",

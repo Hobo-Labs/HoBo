@@ -12,6 +12,12 @@ import {
 } from "./browser-bootstrap.js";
 import { createReplayEvent, REPLAY_EVENTS } from "./events.js";
 import {
+	isJsonNumber,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
+import {
 	evaluateRecordingPolicy,
 	REPLAY_ENV_KILL,
 	REPLAY_FLAG_KEY,
@@ -53,7 +59,7 @@ export type SessionReplayAnnotationConfig = Readonly<{
 export type BindleAnnotationLike = Readonly<{
 	provider: string;
 	option: string;
-	config: Readonly<Record<string, unknown>>;
+	config: JsonObject;
 }>;
 
 export type BindleResourceLike = Readonly<{
@@ -103,9 +109,7 @@ export function sessionReplayAnnotation(
 		option: SESSION_REPLAY_OPTION,
 		config: Object.freeze({
 			enabled: config.enabled !== false,
-			...(config.sampleRate !== undefined
-				? { sampleRate: config.sampleRate }
-				: {}),
+			...(config.sampleRate !== undefined && { sampleRate: config.sampleRate }),
 		}),
 	});
 }
@@ -117,11 +121,12 @@ export function readSessionReplayAnnotation(
 		if (a.option !== SESSION_REPLAY_OPTION) continue;
 		const enabled =
 			a.config.enabled === undefined ? true : a.config.enabled !== false;
-		const sampleRate =
-			typeof a.config.sampleRate === "number" ? a.config.sampleRate : undefined;
+		const sampleRate = isJsonNumber(a.config.sampleRate)
+			? a.config.sampleRate
+			: undefined;
 		return Object.freeze({
 			enabled,
-			...(sampleRate !== undefined ? { sampleRate } : {}),
+			...(sampleRate !== undefined && { sampleRate }),
 		});
 	}
 	return undefined;
@@ -224,7 +229,7 @@ export function wrapBindleWebHandler(
 	const policy = evaluateRecordingPolicy({
 		env,
 		isolationClass: options.isolationClass ?? env.HOBO_ENV ?? "local-dev",
-		...(options.enabled !== undefined ? { flagEnabled: options.enabled } : {}),
+		...(options.enabled !== undefined && { flagEnabled: options.enabled }),
 	});
 	const enabled = options.enabled ?? policy.enabled;
 	const store = options.store ?? createMemoryDualFixtures();
@@ -316,10 +321,8 @@ export function applySessionReplayToEntrypoints<
 		const surface = wrapBindleWebHandler(entry.handler, {
 			bindleName: definition.name,
 			resourceName: entry.name,
-			...(options.stationId !== undefined
-				? { stationId: options.stationId }
-				: {}),
-			...(options.env !== undefined ? { env: options.env } : {}),
+			...(options.stationId !== undefined && { stationId: options.stationId }),
+			...(options.env !== undefined && { env: options.env }),
 			store,
 			enabled: plan.enabled,
 		});
@@ -348,7 +351,7 @@ async function handleReplayControlPlane(
 	},
 ): Promise<Response> {
 	const sub = url.pathname.slice(SESSION_REPLAY_PATH_PREFIX.length) || "/";
-	const json = (status: number, body: unknown) =>
+	const json = (status: number, body: JsonValue) =>
 		new Response(JSON.stringify(body), {
 			status,
 			headers: { "content-type": "application/json" },
@@ -389,10 +392,10 @@ async function handleReplayControlPlane(
 			return json(400, { ok: false, code: "REPLAY_BAD_JSON" });
 		}
 		const sessionId =
-			typeof body.sessionId === "string" && body.sessionId.length > 0
+			isJsonString(body.sessionId) && body.sessionId.length > 0
 				? body.sessionId
 				: `sess-${ctx.bindleName}-auto`;
-		const seq = typeof body.seq === "number" ? body.seq : 0;
+		const seq = isJsonNumber(body.seq) ? body.seq : 0;
 		const events = maskRrwebEvents(
 			Array.isArray(body.events) ? body.events : [],
 			ctx.privacy,

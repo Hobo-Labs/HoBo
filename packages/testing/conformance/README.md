@@ -11,7 +11,6 @@ Run the package lint with `pnpm --filter @hobo/conformance lint`.
 
 - Golden-IR equivalence + replay (ADR-0072)
 - SDK semantics annex lane (ADR-0093)
-- `src/draft/technical-proofs/conformance-port-suite-contract/` — reference semantics (HOBO-5)
 
 ## Public API
 
