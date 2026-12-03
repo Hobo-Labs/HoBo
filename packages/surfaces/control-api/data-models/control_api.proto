@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.control_api.v1;
+package hobo.control_api;
 
 // Control API wire envelopes. Domain payloads come from hobo.management.v1.
 

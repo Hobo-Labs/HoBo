@@ -11,7 +11,7 @@ import {
 	messageDesc,
 } from "@bufbuild/protobuf/codegenv2";
 
-type TodayWireEntry = Message<"hobo.backend_fleet.v1.FleetAssignment"> & {
+type TodayWireEntry = Message<"hobo.backend_fleet.FleetAssignment"> & {
 	epoch: bigint;
 	active?: string | undefined;
 	sealed: boolean;
@@ -21,7 +21,7 @@ type TodayWireEntry = Message<"hobo.backend_fleet.v1.FleetAssignment"> & {
 	decidedAtMs: bigint;
 	decidedBy: string;
 };
-type TodayWireLog = Message<"hobo.backend_fleet.v1.FleetAssignmentLog"> & {
+type TodayWireLog = Message<"hobo.backend_fleet.FleetAssignmentLog"> & {
 	format: number;
 	entries: TodayWireEntry[];
 };

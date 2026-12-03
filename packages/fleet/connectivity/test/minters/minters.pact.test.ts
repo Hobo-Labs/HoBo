@@ -51,7 +51,7 @@ describe("TailscaleAuthKeysApi consumer contract", () => {
 		expect(outcome).toEqual({
 			ok: true,
 			value: {
-				$typeName: "hobo.fleet.v1.OverlayJoin",
+				$typeName: "hobo.fleet.OverlayJoin",
 				provider: "tailscale",
 				credential: "tskey-auth-kPACT1CNTRL-pactpactpactpactpactpact",
 				expiresAt: "2026-11-13T10:10:00Z",
@@ -99,7 +99,7 @@ describe("NetbirdSetupKeysApi consumer contract", () => {
 		expect(outcome).toEqual({
 			ok: true,
 			value: {
-				$typeName: "hobo.fleet.v1.OverlayJoin",
+				$typeName: "hobo.fleet.OverlayJoin",
 				provider: "netbird",
 				credential: "A616097E-FCF0-48FA-9354-CA4A61142761",
 				expiresAt: "2026-11-14T10:00:00Z",

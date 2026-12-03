@@ -29,6 +29,6 @@ describe("cd engine registry bridge", () => {
 		const registry = createCdEngineRegistryFromGitops([
 			{ name: "argo-cd", port: port("argo-cd") },
 		]);
-		expect(registry.publisher("argo").ok).toBe(true);
+		expect(registry.publisher("argo-cd").ok).toBe(true);
 	});
 });

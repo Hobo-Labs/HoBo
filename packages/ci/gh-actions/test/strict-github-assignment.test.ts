@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { createStrictGithubAssignmentLookup } from "../src/fleet-v2/github-assignment.js";
-import { authorizeStartFence } from "../src/fleet-v2/start-fence.js";
+import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
+import { authorizeStartFence } from "../src/fleet/start-fence.js";
 
 const scope = {
 	installationId: 10,

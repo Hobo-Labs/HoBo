@@ -81,7 +81,7 @@ function fixture() {
 }
 
 describe("Alchemy Rivet durable topic bus resource", () => {
-	it("exposes the actor's asynchronous bus profile", () => {
+	it("exposes the actor's bus profile", () => {
 		const { binding } = fixture();
 		expect(binding.capabilities).toEqual(RIVET_DURABLE_TOPIC_BUS_CAPABILITIES);
 		expect(binding.capabilities).toMatchObject({

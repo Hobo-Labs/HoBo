@@ -428,11 +428,10 @@ export class OpenDeliveryEngine implements DeliveryPort {
 		const frozen = freezePolicy(policy);
 		const id = `rollout_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
 		const stage0 = first(frozen.stages);
-		// Degenerate percent-ramp start keeps the pre-staged behavior byte-for-byte.
-		const legacyStart = !isGrouped(stage0) && stage0.approval !== true;
-		const startPercent = legacyStart ? clamp(stage0.percent) : 0;
+		const percentStart = !isGrouped(stage0) && stage0.approval !== true;
+		const startPercent = percentStart ? clamp(stage0.percent) : 0;
 		const startWeight =
-			legacyStart && frozen.traffic === "gateway-weighted"
+			percentStart && frozen.traffic === "gateway-weighted"
 				? clamp(frozen.gatewayWeightPercent ?? stage0.percent)
 				: 0;
 		this.transition(ROLLOUT_EVENTS.Started, {
@@ -443,7 +442,7 @@ export class OpenDeliveryEngine implements DeliveryPort {
 			gatewayWeightPercent: startWeight,
 			policy: frozen,
 		});
-		if (legacyStart) {
+		if (percentStart) {
 			this.applyFlagPercent(frozen.flag, startPercent);
 			return this.require(id);
 		}

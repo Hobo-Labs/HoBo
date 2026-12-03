@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ManifestV1 } from "@hobo/bindles";
+import type { HoboManifest } from "@hobo/bindles";
 import { canonicalJson } from "@hobo/contracts";
 import {
 	type BudgetPolicy,
@@ -106,7 +106,7 @@ interface ManifestHostingPolicy {
 }
 
 export function manifestHostingPolicy(
-	manifest: ManifestV1,
+	manifest: HoboManifest,
 ): ManifestHostingPolicy {
 	let required = false;
 	let hardLimitMicros: number | undefined;

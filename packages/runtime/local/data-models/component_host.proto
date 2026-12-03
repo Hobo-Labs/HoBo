@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime_local.v1;
+package hobo.runtime_local;
 
 enum BoundaryMode {
   BOUNDARY_MODE_UNSPECIFIED = 0;
