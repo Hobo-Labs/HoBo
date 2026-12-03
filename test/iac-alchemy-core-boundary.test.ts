@@ -76,12 +76,22 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 			throw new Error(`duplicate workspace package: ${manifest.name}`);
 		manifests.set(manifest.name, manifest);
 	}
-	const violations: string[] = [];
-	for (const directory of neutralDirectories()) {
+	const roots = neutralDirectories().map((directory) => {
 		const manifest = JSON.parse(
 			readFileSync(join(directory, "package.json"), "utf8"),
 		) as Manifest;
-		const pending: string[][] = [[manifest.name]];
+		return manifest.name;
+	});
+	assert.deepEqual(alchemyPaths(manifests, roots), []);
+});
+
+function alchemyPaths(
+	manifests: ReadonlyMap<string, Manifest>,
+	roots: readonly string[],
+): string[] {
+	const violations: string[] = [];
+	for (const rootName of roots) {
+		const pending: string[][] = [[rootName]];
 		const seen = new Set<string>();
 		while (pending.length > 0) {
 			const chain = pending.pop();
@@ -91,16 +101,46 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 			seen.add(name);
 			const current = manifests.get(name);
 			if (!current) continue;
-			for (const dependency of Object.keys({
-				...current.dependencies,
-				...current.optionalDependencies,
-				...current.peerDependencies,
-			})) {
-				const path = [...chain, dependency];
-				if (/alchemy/iu.test(dependency)) violations.push(path.join(" -> "));
-				else if (manifests.has(dependency)) pending.push(path);
+			for (const section of [
+				current.dependencies,
+				current.optionalDependencies,
+				current.peerDependencies,
+			]) {
+				for (const [dependency, specification] of Object.entries(
+					section ?? {},
+				)) {
+					const path = [...chain, dependency];
+					if (/alchemy/iu.test(dependency) || /alchemy/iu.test(specification))
+						violations.push(path.join(" -> "));
+					else if (manifests.has(dependency)) pending.push(path);
+				}
 			}
 		}
 	}
-	assert.deepEqual(violations, []);
+	return violations;
+}
+
+it("detects direct and aliased transitive provider dependencies through cycles", () => {
+	const manifests = new Map<string, Manifest>([
+		[
+			"core",
+			{
+				name: "core",
+				dependencies: { adapter: "workspace:*" },
+				peerDependencies: { "@alchemy.run/aws": "1" },
+			},
+		],
+		[
+			"adapter",
+			{
+				name: "adapter",
+				dependencies: { core: "workspace:*", disguised: "npm:alchemy@2" },
+				peerDependencies: { disguised: "1" },
+			},
+		],
+	]);
+	assert.deepEqual(alchemyPaths(manifests, ["core"]).sort(), [
+		"core -> @alchemy.run/aws",
+		"core -> adapter -> disguised",
+	]);
 });
