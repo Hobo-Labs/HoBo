@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -8,18 +9,15 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 } from "@hobo/core";
-import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
-import { afterAll, beforeAll, test } from "vitest";
-
 import {
+	CUTOVER_EVENTS,
 	createRoutingControlLoop,
 	ROUTING_LOOP_EVENTS,
-} from "../src/traffic-routing/control-loop.js";
-import { CUTOVER_EVENTS } from "../src/traffic-routing/cutover.js";
-import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../src/traffic-routing/synthesize.js";
+} from "@hobo/stations";
+import { afterAll, beforeAll, test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-a");
 
@@ -199,6 +197,7 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},
@@ -285,6 +284,7 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},

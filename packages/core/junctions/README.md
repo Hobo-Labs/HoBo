@@ -12,9 +12,12 @@ own half.
 of HoBo Fleet trust records: each `TrustAnchorExchange` carries the
 issuing Yard's witnessed `TrustRecord` envelope (`null` until that Yard has
 published one; pass them as `deriveConnectivityPlan(definition, { trust })`).
-The receiving Yard pins it with `acceptFederatedTrust(exchange, pinned)`, which
-applies the fleet's own rule (`acceptTrust`): both signatures on first sight,
+The receiving Yard pins it with
+`acceptFederatedTrust(exchange, pinned, acceptTrust)`, passing the fleet's own
+rule (`acceptTrust` from `@hobo/fleet-core/keys`): both signatures on first sight,
 then only a record that follows the pinned one. There is no second trust format.
+The junction refuses an exchange without a published record itself and leaves
+every other check to the injected rule, so it does not depend on the fleet.
 
 ## Honest scope
 

@@ -30,6 +30,9 @@ const result = await routing.apply(parseRoutingPlan({
 // result.realized === "full"
 ```
 
+The `station-*` tests run Station routing cutover sagas and offering negotiation
+from `@hobo/stations` against this simple adapter and the built-in profiles.
+
 | Adapter | Offerings (declared) | V1 realization |
 |---------|----------------------|----------------|
 | Simple | `inprocess.weighted` | Offline baseline; deterministic static weighted selection |

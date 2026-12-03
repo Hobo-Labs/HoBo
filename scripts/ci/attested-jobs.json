@@ -11,7 +11,7 @@
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
 			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}",
+				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}",
 				"GITHUB_EVENT_MERGE_GROUP_BASE_SHA": "${{ github.event.merge_group.base_sha }}",
 				"PROVEN_BASE": "${{ needs.route.outputs.proven-base }}",
 				"PROVEN_TREE": "${{ needs.route.outputs.proven-tree }}",
@@ -638,7 +638,7 @@
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
 			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}"
+				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}"
 			},
 			"outputs": {},
 			"steps": [

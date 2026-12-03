@@ -1544,7 +1544,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	it("runs a test that imports another package's source by relative path", () => {
 		assert.ok(
 			plan("packages/economics/broker/src/budget-signals.ts").subsets[
-				"packages/core/stations"
+				"packages/ci/core"
 			]?.includes("test/ci-routing.test.ts"),
 		);
 	});

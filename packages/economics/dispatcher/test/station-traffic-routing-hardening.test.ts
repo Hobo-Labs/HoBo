@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	allowDecision,
 	parseMinAvailabilitySpec,
@@ -7,18 +8,16 @@ import {
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
-import { test } from "vitest";
-import { createRoutingControlLoop } from "../src/traffic-routing/control-loop.js";
 import {
 	type CutoverHealthGate,
+	createRoutingControlLoop,
 	executeRoutingCutover,
 	type RoutingCutoverOptions,
-} from "../src/traffic-routing/cutover.js";
-import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../src/traffic-routing/synthesize.js";
+} from "@hobo/stations";
+import { test } from "vitest";
+import { decideCandidateDispatch } from "../src/dispatcher.js";
 
 const tenantId = parseTenantId("tenant-hardening");
 const policyDecision = allowDecision("routing-hardening", {
@@ -80,6 +79,7 @@ const supervisor = () => ({
 });
 const loopOptions = () => ({
 	...supervisor(),
+	dispatch: decideCandidateDispatch,
 	topology,
 	policyDecision,
 	costModel,
@@ -580,6 +580,7 @@ test("single-writer and undeclared topologies cannot price-reroute", async () =>
 test("budget shifts require durable financial supervisor capabilities", async () => {
 	const { plans, port } = trackingPort();
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		topology,
 		policyDecision,
 		costModel,

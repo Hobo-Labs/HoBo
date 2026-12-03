@@ -1,6 +1,6 @@
-import type { Outcome, TrustRecord } from "@hobo/fleet-core";
-import { acceptTrust } from "@hobo/fleet-core/keys";
 import type {
+	AcceptTrust,
+	FederatedTrustOutcome,
 	JunctionDefinition,
 	JunctionFederationPlan,
 	PolicyPackDistribution,
@@ -9,13 +9,13 @@ import type {
 	YardTrustRecords,
 } from "./types.js";
 
-export function deriveFederationPlan(
+export function deriveFederationPlan<Trust = unknown>(
 	definition: JunctionDefinition,
-	trust: YardTrustRecords = {},
-): JunctionFederationPlan {
+	trust: YardTrustRecords<Trust> = {},
+): JunctionFederationPlan<Trust> {
 	const names = definition.members.map((member) => member.yardName);
 
-	const trustExchanges: TrustAnchorExchange[] = [];
+	const trustExchanges: TrustAnchorExchange<Trust>[] = [];
 	const registryBundles: RegistryBundleDistribution[] = [];
 	for (const fromYard of names) {
 		for (const toYard of names) {
@@ -48,10 +48,11 @@ export function deriveFederationPlan(
 	return { trustExchanges, policyPacks, registryBundles };
 }
 
-export function acceptFederatedTrust(
-	exchange: TrustAnchorExchange,
-	pinned: TrustRecord | undefined,
-): Outcome<TrustRecord> {
+export function acceptFederatedTrust<Trust, Pinned>(
+	exchange: TrustAnchorExchange<Trust>,
+	pinned: Pinned | undefined,
+	acceptTrust: AcceptTrust<Trust, Pinned>,
+): FederatedTrustOutcome<Pinned> {
 	if (exchange.trust === null)
 		return {
 			ok: false,

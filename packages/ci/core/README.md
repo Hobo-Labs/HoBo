@@ -480,6 +480,93 @@ for actual local workflow execution. See its `act/README.md` for evidence and
 boundary details. The ordinary test lane includes the cross-backend command
 corpus, budget policy regressions and the SDK protocol contracts.
 
+## CI budget routing
+
+For the hosted relay, publish the desired policy with
+`createCiRelayClient().putDesiredPolicy(policy, {revision})`. Set its thresholds
+in the SDK policy, then connect a scoped observation publisher to Broker:
+
+```ts
+import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
+import { createHostedCiBudgetRoutingBridge } from "@hobo/ci-core";
+
+const bridge = createHostedCiBudgetRoutingBridge({
+  accountId: "acme",
+  tenantId: "acme",
+  client: createCiRelayClient({
+    origin: "https://ci.example.com",
+    accountToken: () => readObservationToken(), // observations:write
+  }),
+});
+// Deliver Broker's {type, data} facts and acknowledge only after success.
+await bridge.accept(JSON.stringify({ type: signal.type, data: signal.data }));
+```
+
+The hosted bridge retries revision conflicts up to five times. Replaying an
+already applied fact is idempotent. Policy thresholds and enabled providers
+remain operator-owned; the signal publisher cannot change provider balances or
+operator intent. The subscriber must retain and retry failed facts.
+
+For the legacy self-hosted v1 relay, `createCiBudgetRoutingBridge()` turns tenant-scoped Broker
+`budget.ThresholdCrossed` and `budget.Recovered` facts into eligibility changes
+on a HoBo CI account. The relay selects the eligible offer with the lowest
+projected cost after applicable free allocation, within account and provider budgets.
+Offer IDs below refer to offers already configured on that account.
+
+```ts
+import type { BudgetSignal } from "@hobo/economics-broker";
+import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
+import { createCiBudgetRoutingBridge } from "@hobo/ci-core";
+
+export function ciBudgetSubscriber(accountToken: () => Promise<string>) {
+  const bridge = createCiBudgetRoutingBridge({
+    client: createCiRelayClient({
+      origin: "https://ci.example.com",
+      accountToken,
+    }),
+    policy: {
+      accountId: "acme",
+      tenantId: "acme",
+      normalOfferIds: ["github", "blacksmith", "depot", "k8"],
+      thresholds: [
+        { thresholdFraction: 0.8, offerIds: ["depot", "k8"] },
+        { thresholdFraction: 1, offerIds: ["k8"] },
+      ],
+    },
+  });
+  return {
+    deliver: (signal: BudgetSignal) =>
+      bridge.accept(JSON.stringify({ type: signal.type, data: signal.data })),
+    reconcile: () => bridge.reconcile(),
+  };
+}
+```
+
+Attach `deliver` to the existing Broker budget-fact subscription, passing only
+its `{type, data}` projection. The host supplies the account-token callback from
+its secret binding. A revision conflict propagates to the subscriber; retry the
+same journal fact after rereading policy. Do not acknowledge a failed delivery.
+
+The bridge rejects malformed and foreign-tenant facts before calling the relay.
+It persists each threshold's cycle and crossed state in the account's revisioned
+policy, so restart and duplicate delivery preserve ordering. The highest active
+configured threshold selects the profile, including when different thresholds
+arrive out of order. Recovery restores the next active profile or
+`normalOfferIds`. An empty offer list explicitly pauses admission. Unknown offer
+IDs fail without a policy write.
+
+Call `reconcile()` after changing the configured profiles to apply them to the
+persisted crossing state without inventing another Broker event. Changes affect
+future execution eligibility; they do not migrate a running job. The bridge
+preserves monetary snapshots and lease accounting. Its runtime dependencies are
+the shared CI protobuf contracts and a structural policy-client port; it does
+not import the Broker or GitHub Actions runtime.
+
+Tests feed real `foldBudgetSignals()` output into the bridge and durable relay
+policy, then exercise CI routing, recovery, replay and conflict handling. The
+Pact artifact pins the policy read/write boundary. These tests require
+no live provider account.
+
 ## Runner order
 
 A runner order is the preference a person writes down: an ordered list of

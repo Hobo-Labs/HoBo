@@ -63,7 +63,10 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
-(ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+(ADR-0181) and picks among every registered fleet pool as equals by measured
+free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
+is treated as `auto`. When no healthy fleet pool has capacity it uses
+`ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
 
 ## Turbo cache prune
 
@@ -146,6 +149,9 @@ and job-minutes, runs the sweep would flag on a live pool, and the admitted
 share per health state over 10,000 run ids. A pool with no probe job in the
 recording is also replayed with one modelled on a dead pool's real probe
 job in the same probe runs, reported separately as `modeledProbes`.
+On the committed 2026-12-01 `hobo-arc` recording, equal-capacity routing sends
+none of the 9 external-pool batches to a dead pool; the earlier ladder sent 3
+to `hobo-agent37`.
 
 ```sh
 node scripts/ci/routing-replay.mts capture --from 2026-12-01T17:45:14Z \

@@ -23,6 +23,7 @@
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

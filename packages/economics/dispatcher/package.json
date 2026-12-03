@@ -38,6 +38,9 @@
 		"effect": "4.1.4"
 	},
 	"devDependencies": {
+		"@hobo/fleet-connectivity": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"vitest": "^4.1.9"

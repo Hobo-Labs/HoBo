@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	ciBudgetPolicyJson,
+	createCiBudgetRoutingBridge,
 	effectiveCiAccount,
 	parseCiPolicy,
 } from "@hobo/ci-core";
 import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
-import { createCiBudgetRoutingBridge } from "../../../../core/stations/src/ci-routing.js";
 import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";
 import { createCiRelayClient } from "../src/client.js";
 import {

@@ -23,7 +23,7 @@ it("executes both CI policy Pact interactions through the shipped client and Sta
 			response: { status: number; body: object };
 		}[];
 	};
-	expect(pact.consumer.name).toBe("HoboStationsCiBudgetRouting");
+	expect(pact.consumer.name).toBe("HoboCiBudgetRouting");
 	expect(pact.provider.name).toBe("HoboCiAccountControlApi");
 	expect(pact.interactions).toHaveLength(2);
 	let matched = 0;

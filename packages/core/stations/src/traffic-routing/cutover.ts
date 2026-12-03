@@ -18,7 +18,6 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseMinAvailabilitySpec, parseRoutingPlan } from "@hobo/core";
-import type { DispatchFact } from "@hobo/economics-dispatcher";
 import type { CutoverHealthObservationRecord } from "../_generated/routing_control_pb.js";
 import type {
 	CutoverPreconditionRecord,
@@ -26,6 +25,7 @@ import type {
 	CutoverValidation,
 } from "../_generated/traffic_cutover_pb.js";
 import { cloneAsJson, type JsonBag } from "../json.js";
+import type { RoutingFact } from "./dispatch.js";
 import {
 	type RoutingSynthesisDenial,
 	type RoutingTopology,
@@ -185,7 +185,7 @@ export interface RoutingCutoverOptions {
 	maxObservationAgeSeconds?: number;
 	clock?: () => string;
 	planIdPrefix?: string;
-	onFact?: (fact: DispatchFact) => void;
+	onFact?: (fact: RoutingFact) => void;
 	/** Durable supervisor checkpoints the intent before the external write. */
 	beforeApply?: (
 		plan: RoutingPlan,
@@ -217,7 +217,7 @@ export type RoutingCutoverResult = Readonly<{
 	finalApplyResult?: ApplyResult;
 	pendingPlanId?: string;
 	reasons: readonly Reason[];
-	facts: readonly DispatchFact[];
+	facts: readonly RoutingFact[];
 }>;
 
 export async function executeRoutingCutover(
@@ -225,12 +225,12 @@ export async function executeRoutingCutover(
 ): Promise<RoutingCutoverResult> {
 	const clock = options.clock ?? (() => new Date().toISOString());
 	const rampSteps = options.rampSteps ?? DEFAULT_RAMP_STEPS;
-	const facts: DispatchFact[] = [];
+	const facts: RoutingFact[] = [];
 	const plans: RoutingPlan[] = [];
 	const prefix =
 		options.planIdPrefix ??
 		`cutover:${options.topology.service}:${options.toBackendId}`;
-	const emit = (fact: DispatchFact) => {
+	const emit = (fact: RoutingFact) => {
 		facts.push(fact);
 		options.onFact?.(fact);
 	};
