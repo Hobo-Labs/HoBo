@@ -777,6 +777,51 @@ describe("GitHub reads for the provider ledger", () => {
 		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
 	});
 
+	it("keeps a newly discovered open run when settling it keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("status=in_progress"))
+					return {
+						workflow_runs: [
+							{
+								id: 12,
+								status: "in_progress",
+								created_at: "2026-12-15T08:00:00Z",
+							},
+						],
+					};
+				if (path.includes("/runs/12/jobs"))
+					throw new Error("GitHub answered 502");
+				if (path.includes("created="))
+					return { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [12]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
 	it("honors Retry-After within the delay cap", () => {
 		assert.equal(retryDelayMs(1, "3", NOW), 3000);
 		assert.equal(retryDelayMs(3, "1", NOW), 4000);

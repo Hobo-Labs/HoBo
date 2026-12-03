@@ -249,8 +249,10 @@ export async function scanProviderLedger(input: {
 				)
 					continue;
 				reopened.add(id);
-				if (!(await attempt(() => settle({ id, completed: false }))).ok)
+				if (!(await attempt(() => settle({ id, completed: false }))).ok) {
+					openRunIds.push(id);
 					break reconcile;
+				}
 				reads += 1;
 			}
 		}
