@@ -68,7 +68,7 @@ export function parseJobSubmitRequest(value: unknown): JobSubmitRequest {
 		!attempt?.enumerable ||
 		!own(attempt, "value") ||
 		typeof attempt.value !== "string" ||
-		apply(exec, attemptPattern, [attempt.value]) === null ||
+		apply(exec, attemptPattern, [attempt.value])?.[0] !== attempt.value ||
 		!body?.enumerable ||
 		!own(body, "value") ||
 		!types.isUint8Array(body.value) ||

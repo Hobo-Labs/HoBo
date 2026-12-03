@@ -36,6 +36,7 @@ describe("job submission requests", () => {
 	it("rejects malformed identities, extra fields, accessors, proxies and shared buffers", () => {
 		for (const value of [
 			{ attemptId: "short", payload: new Uint8Array() },
+			{ attemptId: "abcdefghijklmnop\n", payload: new Uint8Array() },
 			{ attemptId, payload: new Uint8Array(), extra: true },
 			{ attemptId, payload: new Uint8Array(new SharedArrayBuffer(1)) },
 			new Proxy({ attemptId, payload: new Uint8Array() }, {}),
