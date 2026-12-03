@@ -1847,6 +1847,8 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				});
 			const eventsPort = makeMember("events", "dead");
 			const deadPort = makeMember("dead", "events");
+			const ackOperation = freshOp();
+			let ackChecks = 0;
 			const sharedDefinition = bindle("topic-app", (b) => {
 				const events = b.topic().allow("publish", "subscribe");
 				const dead = b.topic().allow("publish", "subscribe");
@@ -1889,16 +1891,35 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 							});
 							const delivery =
 								consumed.status === "committed" ? consumed.value[0] : undefined;
-							const acknowledged =
+							const acknowledgement =
 								delivery === undefined
 									? undefined
-									: await binding.topic("events").ack({
-											operation: freshOp(),
+									: {
+											operation: ackOperation,
 											consumerGroup: "workers",
 											messageId: delivery.message.id,
 											sequence: delivery.sequence,
 											leaseId: delivery.leaseId,
-										});
+										};
+							const beforeAck = await atomic.load();
+							const uncertainAck =
+								acknowledgement === undefined
+									? undefined
+									: await binding.topic("events").ack(acknowledgement);
+							const afterUnknown = await atomic.load();
+							const acknowledged =
+								acknowledgement === undefined
+									? undefined
+									: await binding.topic("events").ack(acknowledgement);
+							const afterRetry = await atomic.load();
+							const ackPersistedAndReplayed =
+								beforeAck.status === "available" &&
+								afterUnknown.status === "available" &&
+								afterRetry.status === "available" &&
+								afterUnknown.revision === beforeAck.revision + 1 &&
+								afterRetry.revision === afterUnknown.revision + 1 &&
+								!Buffer.from(beforeAck.bytes).equals(afterUnknown.bytes) &&
+								Buffer.from(afterUnknown.bytes).equals(afterRetry.bytes);
 							const review = await binding.topic("dead").ensureSubscription({
 								operation: freshOp(),
 								subscription: {
@@ -1943,7 +1964,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								subscribed,
 								denied,
 								consumed,
+								uncertainAck,
 								acknowledged,
+								ackPersistedAndReplayed,
 								review,
 								publishedAgain,
 								rejected,
@@ -1973,6 +1996,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					)
 						return false;
 					if (claim.request === undefined) return true;
+					if (claim.request.kind === "ack" && ++ackChecks === 2) return false;
 					const expectedGroup = claim.topic === "events" ? "workers" : "review";
 					const expectedDead = claim.topic === "events" ? "dead" : "events";
 					return claim.request.kind === "ensure-subscription"
@@ -2011,6 +2035,8 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					status: "committed",
 					value: [{ message: { id: "event-1" }, sequence: 1 }],
 				},
+				uncertainAck: { status: "unknown", operation: ackOperation },
+				ackPersistedAndReplayed: true,
 				acknowledged: {
 					status: "committed",
 					value: { messageId: "event-1", sequence: 1 },
@@ -2033,6 +2059,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					],
 				},
 			});
+			expect(ackChecks).toBe(4);
 		},
 	);
 
