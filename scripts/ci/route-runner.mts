@@ -1677,6 +1677,13 @@ export async function selfHostedLadder(input: {
 			onDemand: true,
 		};
 	};
+	const idleOrTaking = (
+		runners: FleetPoolRunners | undefined,
+		label: string,
+	): number =>
+		runners === undefined
+			? Number(takingLabel(label))
+			: idleRunnerCount(runners);
 	const pools: EqualCapacityPool[] = [];
 	const consider = (
 		id: string,
@@ -1708,7 +1715,7 @@ export async function selfHostedLadder(input: {
 		const free =
 			saturation.saturated || health.state !== "healthy"
 				? 0
-				: idleRunnerCount(poolRunners);
+				: idleOrTaking(poolRunners, fleet);
 		consider(
 			`fleet:${fleet}`,
 			fleet,
@@ -1763,7 +1770,7 @@ export async function selfHostedLadder(input: {
 		const free =
 			saturated || health.state !== "healthy"
 				? 0
-				: idleRunnerCount(poolRunners);
+				: idleOrTaking(poolRunners, peer.label);
 		consider(
 			`${peer.tier}:${peer.label}`,
 			peer.label,
