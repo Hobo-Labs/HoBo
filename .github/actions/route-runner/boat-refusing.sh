@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
 label="${BOAT_LABEL:-boat}"
-window="${BOAT_REFUSAL_WINDOW_MINUTES:-1440}"
+window="${BOAT_REFUSAL_WINDOW_MINUTES:-120}"
 start_limit="${FAILED_AT_START_SECONDS:-60}"
 refusal_limit="${FAILED_AT_START_LIMIT:-2}"
 now="$(date -u +%s)"
 since="$(date -u -d "@$((now - window * 60))" +%Y-%m-%dT%H:%M:%SZ)"
-runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/hobo-ci.yml/runs?event=merge_group&created=%3E%3D${since}&per_page=40" --jq '.workflow_runs[].id')" || exit 0
+runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=merge_group&created=%3E%3D${since}&per_page=40" --jq '.workflow_runs[].id')" || exit 0
 jobs=""
 for run in $runs; do
   jobs+="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?per_page=100" | jq -r --arg label "$label" \

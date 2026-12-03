@@ -35,16 +35,28 @@ count, so shard planning reads none from it.
 
 ## Capacity order for batches
 
-Merge groups of `hobo-ci.yml` and `release-hobo.yml`, and same-repository pull
-request batches that find GitHub-hosted runners saturated, take the first rung
-with idle capacity:
+Merge groups of `hobo-ci.yml` and `release-hobo.yml` pick one pool among every
+registered fleet label as equals, weighted by measured free slots:
+`hobo-trunk`, the general `hobo` pool, an enrolled local box, Agent37, Boat,
+Hostinger ARC, and the other enabled external integrations in `.hobo/ci.json`.
+No pool is preferred, pinned, or tried first. A second route ask cannot
+override the first. Same-repository pull-request batches that find
+GitHub-hosted runners saturated still keep `hobo-trunk` off-limits unless
+`runnerRouting.box.trunkLend` is set, then score the remaining pools the same
+way.
 
-1. `hobo-trunk` (merge groups; pull requests only with `runnerRouting.box.trunkLend`).
-2. `hobo`, when an online runner is idle on the runner page or the queue shows
-   it picking jobs up, and the pool is not saturated.
-3. The enabled external capacity in `.hobo/ci.json`
-   (`runnerRouting.externalPools` and every `integrations` entry), the one with
-   the most idle runners first, then the one with the most prepaid minutes left.
+A pool is eligible only while it is `healthy` and has at least one free slot.
+Unhealthy, degraded, unproven, prepaid-ineligible, or CPU-saturated pools get
+zero share, not a reduced one, and an idle runner on the page does not promote
+an unproven pool to healthy. Ties break by a capacity-weighted draw on the run
+id (`pickEqualCapacityPool`), independent of input order. Jobs request the
+label the chosen pool actually serves. When no fleet pool has capacity, the
+route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
+fleet capacity," not a Boat-specific fallback.
+
+The enabled external capacity
+(`runnerRouting.externalPools` and every `integrations` entry) is scored in
+that same draw:
    An on-demand pool in `runnerRouting.externalPools` (Agent37 provisions one
    runner per queued job, up to `maxRunners`; the Hostinger ARC scale set
    `hobo-arc` scales the same way up to its `maxRunners` of 4) is always capped by its open
@@ -60,23 +72,23 @@ with idle capacity:
    slots are what keep a saturated batch off `ubuntu-24.04`. A pool with an
    unreadable job queue or every slot held gets no batch.
 
-   Every external candidate also carries a health score from the last hour of
+   Every candidate also carries a health score from the last hour of
    CI telemetry on its label (`poolHealth`): pickups within
    `runnerRouting.queue.maxWaitSeconds` count as timely, later pickups as slow,
    and jobs cancelled after waiting that long without a runner as abandoned.
-   The score sets the pool's share of traffic, and each run is admitted or not
-   by a deterministic sample of its run id (`trafficSample`):
+   Only a `healthy` pool is eligible for the equal-capacity draw. Every other
+   state gets zero slots:
 
    | State | When | Share |
    | --- | --- | --- |
    | `down` | any job (the fleet probe's included) waits past `maxWaitSeconds`, the last outcome was an abandoned job, no pickup was timely, or `FAILED_AT_START_LIMIT` (2) jobs failed within `FAILED_AT_START_SECONDS` (60) of starting with no job sustained since, as Boat's jobs do once its plan's sandbox starts are used up | 0 |
-   | `degraded` | timely pickups are under 90% of outcomes | the timely fraction |
-   | `unproven` | no outcome in the hour and no idle runner on the runner page | 25% |
-   | `healthy` | 90% or more timely, or an idle runner on the runner page | 100% |
+   | `degraded` | timely pickups are under 90% of outcomes | 0 |
+   | `unproven` | no outcome in the hour | 0 |
+   | `healthy` | 90% or more timely pickups | its free slots |
 
-   Ranking weighs free slots by the share, so work spreads toward the
-   healthiest capacity. A non-healthy pool prints a `hobo-ci-pool-health`
-   notice with its counts and whether this run was admitted. The fleet probe's
+   An idle runner on the page does not promote an unproven or degraded pool.
+   A non-healthy pool prints a `hobo-ci-pool-health`
+   notice with its counts and that this run was not admitted. The fleet probe's
    own runs are read from the probe workflow's run list, newest and still
    queued, so a probe job stuck on a down label stays in view after it falls
    off the newest hundred runs. Every external pool has a probe job
@@ -88,15 +100,9 @@ with idle capacity:
 
 A fork never receives a fleet or external label.
 
-In a merge group, the candidate's `boat-refusing.sh` runs before routing and
-reads the `boat` jobs of the last 40 `hobo-ci.yml` merge-group runs from the past
-24 hours, newest first. The window spans Boat's daily sandbox allowance, so a
-pinned queue keeps its evidence until Boat recovers. When `FAILED_AT_START_LIMIT`
-(2) of them failed within `FAILED_AT_START_SECONDS` (60) of starting with no job
-sustained since, it prints a `hobo-ci-boat-refusing` notice, the route step is
-pinned to `fleet`, and the explicit `route: boat` step for the PR impact plan
-and Scripts tests is skipped, so the whole merge group runs on the prepaid fleet,
-or on `ubuntu-24.04` when the fleet route cannot verify a runner.
+A requested or committed `route: boat` / pin to Boat is treated as `auto`, so
+it cannot override the equal-capacity choice or force work onto Boat when
+another healthy pool has slots, or when Boat is down.
 
 The queue view reads the three newest `fleet-probe.yml` runs that probed
 something. A probe run whose jobs were all skipped (the `workflow_run` and
@@ -106,13 +112,11 @@ minutes for `hobo-arc`, and an on-demand pool that started no job looked like
 four open slots.
 
 Any other run the queue rule sends away from the fleet (refusedBy `queue`)
-takes rung 3 before `ubuntu-24.04`: the eligible external capacity with the
-most idle runners, under the same prepaid rules and health shares. Each on-demand pool (Agent37,
-Hostinger ARC) qualifies there with a recent pickup and an open slot under the same cap. This
-rung prefers the prepaid Agent37 pool even when GitHub-hosted is idle, because
-the health monitor's H8 signal counts `ubuntu-24.04` minutes against its
-paid-minute budget. Its route notice keeps refusedBy `queue` and names the
-external tier and runner.
+is scored in the same equal-capacity draw before `ubuntu-24.04`, under the
+same prepaid rules. Each on-demand pool (Agent37, Hostinger ARC) qualifies
+there only while it is healthy, has a recent pickup, and has an open slot
+under the same cap. The route notice keeps refusedBy `queue` and names the
+chosen tier and runner.
 
 The route job spends only prepaid capacity. `EXTERNAL_PROVIDER_SPEND` in
 `scripts/ci/route-runner.mts` records how each provider is paid:
@@ -136,14 +140,7 @@ reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
 this calendar month's (UTC) job minutes on each integration label that sets
 `includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
 to the commit message at `refs/hobo/provider-ledger`. No provider credential is
-read. Each GitHub read is tried up to `READ_ATTEMPTS` (5) times when GitHub
-answers 429 or 5xx, does not answer, or fails while its response body is being read, waiting 1, 2, 4 and 8 seconds (or the
-longer `Retry-After`, capped at 30 seconds) between attempts. A 403 that
-carries `Retry-After` (GitHub's secondary rate limit) is retried the same way;
-any other client error fails that read at once. A read that fails while the
-scan is walking runs stops the scan there: the runs already counted are kept,
-the ledger is written with `observedAtMs: 0`, and the job warns with the error. A run's jobs are listed `JOB_PAGE_SIZE` (50) at a time, up to
-`MAX_JOB_PAGES_PER_RUN` (10) pages. Its actions are pinned in `.github/workflows/actions.lock` like every
+read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
@@ -171,9 +168,9 @@ within 26 hours. The same workflow sends one empty job to each ledger label
 that still has minutes left once a day (05:41 UTC, or `probe: true` on a
 dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
 provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,
-`public-repository`, `no-recent-pickup`). A Boat dispatch (`route: boat`)
-is refused only when a balance reader reports Boat's credit spent, stale or
-unreadable.
+`public-repository`, `no-recent-pickup`). A requested `route: boat` is treated as `auto` and enters the same
+equal-capacity draw; Boat is refused when it is not healthy, has no free
+slot, or a balance reader reports its credit spent, stale or unreadable.
 `scripts/test/runner-integrations-enabled.test.ts` keeps every committed
 integration enabled.
 
@@ -208,5 +205,3 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
-
-The agent plugin integration test builds the real plugin, so it carries a 120-second timeout instead of the 10-second default that a loaded shard exceeded.

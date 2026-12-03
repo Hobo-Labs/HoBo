@@ -243,7 +243,7 @@ describe("main full gate workspace sharding", () => {
 		assert.doesNotMatch(route, /merge_group=fleet/u);
 		assert.ok(
 			route.includes(
-				"route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'fleet') || 'auto' }}",
+				"route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'github') || 'auto' }}",
 			),
 		);
 		assert.doesNotMatch(workflow, /vars\.HOBO_CI_/u);

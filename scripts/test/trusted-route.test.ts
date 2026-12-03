@@ -345,9 +345,7 @@ describe("base-controlled attestation verification", () => {
 			const withBlock = asObject(routeStep?.with);
 			assert.equal(
 				asText(withBlock?.route),
-				workflow === "hobo-ci.yml"
-					? "${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'fleet') || 'auto' }}"
-					: "auto",
+				workflow === "hobo-ci.yml" ? "${{ inputs.route || 'auto' }}" : "auto",
 			);
 			assert.equal(
 				steps.some((step) => step?.id === "trusted-route"),

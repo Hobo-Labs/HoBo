@@ -66,7 +66,6 @@ jobs:
     outputs:
       runner: ${{ steps.route.outputs.runner }}
       tier: ${{ steps.route.outputs.tier }}
-      merge-group-aux-runner: ${{ steps.merge-group-boat.outputs.runner }}
       box_runner: ${{ steps.route.outputs.box_runner }}
       # The main gate's shards: the run's class (the trunk class on trunk events).
       shard_runner: ${{ steps.route.outputs.shard_runner }}
@@ -145,27 +144,12 @@ jobs:
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
-      - id: boat-refusing
-        if: github.event_name == 'merge_group'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/actions/route-runner/boat-refusing.sh
       - id: route
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
           token: ${{ github.token }}
-          route: ${{ inputs.route || (steps.boat-refusing.outputs.refusing == 'true' && 'fleet') || 'auto' }}
+          route: ${{ inputs.route || 'auto' }}
           attest: ${{ inputs.boat_queue_probe && 'false' || 'true' }}
-      - id: merge-group-boat
-        if: github.event_name == 'merge_group' && steps.boat-refusing.outputs.refusing != 'true'
-        continue-on-error: true
-        uses: ./.ci-trusted/.github/actions/route-runner
-        with:
-          token: ${{ github.token }}
-          route: boat
-          attest: "false"
-          include-own-run: "true"
       - name: Record the tree this run tests
         id: tested
         if: github.event_name == 'pull_request'
@@ -503,7 +487,7 @@ jobs:
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
-    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
+    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -516,7 +500,7 @@ jobs:
       shards: ${{ steps.shard-plan.outputs.shards }}
       state_machines: ${{ steps.state-machine-scope.outputs.needed }}
     env:
-      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' }}
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       PROVEN_BASE: ${{ needs.route.outputs.proven-base }}
       PROVEN_TREE: ${{ needs.route.outputs.proven-tree }}
@@ -1106,12 +1090,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
-    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
+    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
     env:
-      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
