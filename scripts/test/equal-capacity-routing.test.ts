@@ -230,14 +230,19 @@ const agent37: ExternalCandidate = {
 };
 
 describe("equal-capacity self-hosted selection", () => {
-	it("gives unhealthy and unproven pools zero share even with idle runners", async () => {
-		const healthy = timelyJobs(["hobo-trunk"]);
-		const unprovenPage = runnerPage(
-			{ label: "hobo-trunk", idle: 1 },
-			{ label: "boat", idle: 4 },
-		);
-		const onlyHealthy = await selfHostedLadder({
-			read: readQueue(unprovenPage, healthy.jobs),
+	it("gives a down pool zero share, and lets a registered idle pool with no pickup record yet take jobs", async () => {
+		const jobs = [
+			...timelyJobs(["hobo-trunk"]).jobs,
+			...failedAtStart("boat", 2),
+		];
+		const downBoat = await selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					{ label: "hobo-trunk", idle: 1 },
+					{ label: "boat", idle: 4 },
+				),
+				jobs,
+			),
 			repository: "o/r",
 			ownRunId: 99,
 			now: () => NOW,
@@ -245,15 +250,15 @@ describe("equal-capacity self-hosted selection", () => {
 			candidates: [boat],
 			limits: LIMITS,
 			publicRepository: true,
-			runId: "only-healthy",
+			runId: "down",
 			admitOnDemand: true,
 		});
-		assert.equal(onlyHealthy?.runner, "hobo-trunk");
-		assert.equal(onlyHealthy?.tier, "fleet");
-		assert.match(onlyHealthy?.reason ?? "", /capacity chose hobo-trunk/u);
+		assert.equal(downBoat?.runner, "hobo-trunk");
+		assert.equal(downBoat?.tier, "fleet");
+		assert.match(downBoat?.reason ?? "", /capacity chose hobo-trunk/u);
 
-		const empty = await selfHostedLadder({
-			read: readQueue(runnerPage({ label: "boat", idle: 4 }), []),
+		const noRecord = await selfHostedLadder({
+			read: readQueue(runnerPage({ label: "hobo-trunk", idle: 3 }), []),
 			repository: "o/r",
 			ownRunId: 99,
 			now: () => NOW,
@@ -264,7 +269,21 @@ describe("equal-capacity self-hosted selection", () => {
 			runId: "unproven",
 			admitOnDemand: true,
 		});
-		assert.equal(empty, undefined);
+		assert.equal(noRecord?.runner, "hobo-trunk");
+		assert.match(noRecord?.reason ?? "", /3 idle runner/u);
+
+		const noRunners = await selfHostedLadder({
+			read: readQueue(runnerPage(), []),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "none",
+		});
+		assert.equal(noRunners, undefined);
 	});
 
 	it("does not stall when Boat is down if another healthy pool has slots", async () => {
