@@ -68,6 +68,20 @@ gate. The rules are listed in
 workspace), `scripts/test/pr-fabric-reuse.test.ts`,
 `scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
 
+## Workflow lint (actionlint)
+
+`actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
+the archive against the SHA-256 pinned per platform, caches the binary under
+`${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
+`-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
+**CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
+declares the fleet's self-hosted labels and ignores two findings: the
+repository's `$/.github/actions/...` local-action syntax, which actionlint does
+not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
+trigger, which GitHub ignores for that event. Run it locally with
+`node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
+Tests: `scripts/test/actionlint.test.ts`.
+
 ## Routing
 
 `route-runner.mts` is the route job of the six routed workflows. It runs on a

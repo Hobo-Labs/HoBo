@@ -918,6 +918,11 @@
 					"name": "Assert CI fabric contract",
 					"run": "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts",
 					"local": "run"
+				},
+				{
+					"name": "Lint workflows (actionlint)",
+					"run": "node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts",
+					"local": "run"
 				}
 			]
 		},

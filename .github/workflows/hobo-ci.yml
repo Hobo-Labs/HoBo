@@ -2595,6 +2595,8 @@ jobs:
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
         run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
+      - name: Lint workflows (actionlint)
+        run: node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts
 
   secret-scan:
     name: Secret scan
