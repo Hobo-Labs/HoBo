@@ -81,7 +81,7 @@ function fixture() {
 }
 
 describe("Alchemy Rivet durable topic bus resource", () => {
-	it("exposes the actor's bus profile without claiming legacy WIT support", () => {
+	it("exposes the actor's bus profile", () => {
 		const { binding } = fixture();
 		expect(binding.capabilities).toEqual(RIVET_DURABLE_TOPIC_BUS_CAPABILITIES);
 		expect(binding.capabilities).toMatchObject({
@@ -93,7 +93,6 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 			leases: true,
 			acknowledgement: true,
 			deadLetter: true,
-			legacyWit: false,
 		});
 	});
 

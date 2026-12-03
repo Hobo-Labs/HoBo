@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.iac.pulumi.v1;
+package hobo.iac.pulumi;
 
 // Wire records for the Pulumi Automation API adapter (@hobo/iac-pulumi). CUE
 // constraints in iac_pulumi.cue bound every type declared here; the runtime

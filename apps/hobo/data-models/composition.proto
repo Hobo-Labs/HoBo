@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.hobo.v1;
+package hobo.hobo;
 
 // Explicit fixture composition evidence and product local-deployment contracts.
 //

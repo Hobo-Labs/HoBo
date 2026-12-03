@@ -690,6 +690,9 @@ them alone (the Planner section above says what each asserts).
 `scripts/run-tests.ts` skips a frozen proof test that scans the live repo when its promoted package keeps
 the maintained copy. The S0-04 codegen proof flagged ci-vercel's non-protobuf `src/_generated` files as
 drift; `tools/schema-tools` already handles them, and the frozen proof cannot be edited.
+The `unit` category runs `rootAndDraftUnitPatterns` from `scripts/lib/unit-test-selection.ts`: the
+root `test/` files and the `src/draft` proof tests. The runner image contract names its inputs
+`CI_RUNNER_BASE_DOCKERFILE` and `CI_RUNNER_BUILD_SCRIPT`; there is no separate Dockerfile alias.
 
 ## Runner image base digest
 
@@ -762,8 +765,9 @@ fleet is not taking jobs; on a GitHub-hosted machine it first installs the
 pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
 because it may have to build the worker image itself. Off the fleet it runs
 `build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
-build cache, but the image is not exported (a GitHub-hosted runner is killed
-exporting it, and nothing there could use it), so the offline-install and
+build cache, but the image is not exported and the build cache is not pruned
+(a GitHub-hosted runner is killed exporting or pruning it, and nothing there
+could use it), so the offline-install and
 job-mount contracts run on the fleet only. `build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
@@ -985,7 +989,7 @@ checks failed on main before anyone saw them:
   which made the standalone actions-lock job fail while the scorecard workflow still ran.
   `ci-runner-preflight` also restores the turbo cache through `actions/cache`, so the workflow
   lock entry must list that pin or the scorecard and strict-store jobs fail before checkout.
-  The strict-store job targets `test/fleet-v2-start-fence-handler.test.ts`, matching the
+  The strict-store job targets `test/fleet-start-fence-handler.test.ts`, matching the
   handler suite shipped in `@hobo/ci-gh-actions`.
 - **Who waits for the deps image.** `ci-deps-image-contract.test.ts` sliced the workflow from
   `main-gate:` to `artifact-trust:` and required that text not to mention `ci-deps-image`. #1840 put

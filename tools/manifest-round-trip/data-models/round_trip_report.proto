@@ -6,7 +6,7 @@ syntax = "proto3";
 // whether the package it moved out of now re-exports it (nothing can drift),
 // still declares it in agreement (parity), or still declares it in
 // disagreement (a named, recorded divergence).
-package hobo.manifest.roundtrip.v1;
+package hobo.manifest.roundtrip;
 
 // What a single decomposition check found.
 enum CheckOutcome {

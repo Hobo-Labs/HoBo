@@ -43,7 +43,7 @@ When an aggregate is fenced:
  - lower → `STALE_FENCE`
  - missing on fenced stream → `MISSING_FENCE`
 
-Legacy streams start with `owner_epoch = 0` (unfenced). First fenced append enters fenced mode permanently.
+New streams start with `owner_epoch = 0` (unfenced). First fenced append enters fenced mode permanently.
 
 ## Error policy
 

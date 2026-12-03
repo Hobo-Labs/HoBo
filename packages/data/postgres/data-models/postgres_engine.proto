@@ -16,7 +16,7 @@
 
 syntax = "proto3";
 
-package hobo.data.postgres.v1;
+package hobo.data.postgres;
 
 // Options a binding is created with. The executor itself is a live object
 // and is not part of the record.

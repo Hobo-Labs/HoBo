@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.cd.argocd.v1;
+package hobo.cd.argocd;
 
 message ArgocdControlRecord {
   string api_base_url = 1;
