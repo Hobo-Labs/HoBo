@@ -41,12 +41,18 @@ export function dockerReachable(
 	}
 }
 
+export function dockerCapturesOutput(args: readonly string[]): boolean {
+	return (
+		args[0] === "info" ||
+		(args[0] === "image" && (args[1] === "inspect" || args[1] === "ls"))
+	);
+}
+
 export function runDocker(
 	args: readonly string[],
 	timeoutMs = DOCKER_COMMAND_TIMEOUT_MS,
 ): DockerCommandResult {
-	const capture =
-		args[0] === "info" || (args[0] === "image" && args[1] === "inspect");
+	const capture = dockerCapturesOutput(args);
 	const result = spawnSync("docker", [...args], {
 		encoding: "utf8",
 		timeout: timeoutMs,
