@@ -1,3 +1,10 @@
+---
+type: CI Guide
+title: "HoBo CI One-Prompt Setup Guide"
+description: "Set up HoBo CI for a GitHub Actions repository from a single prompt: connect the repository and GitHub App, commit a runner order in .hobo/ci.json, preview routing, plan and apply workflow updates, optionally add machines or adopted runners, and verify activity."
+tags: [hobo, ci, setup, workflows, guide]
+---
+
 # HoBo CI One-Prompt Setup Guide
 
 Use this guide when setting up HoBo CI for a GitHub Actions repository from a single prompt or operator session.

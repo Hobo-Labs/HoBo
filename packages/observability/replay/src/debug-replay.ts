@@ -3,6 +3,7 @@ import {
 	REPLAY_EVENTS,
 	type ReplayEvent,
 } from "./events.js";
+import type { JsonObject } from "./json.js";
 import { redactDebugPayload } from "./privacy.js";
 import type { SessionBlobStore, SessionIndex } from "./storage.js";
 import {
@@ -42,9 +43,9 @@ export type DebugTrackEnvelope = RrwebEvent &
 			sequence: number;
 			level: Exclude<DebugReplayLevel, "off">;
 			payload: Readonly<{
-				metadata: Readonly<Record<string, unknown>>;
-				observable?: Readonly<Record<string, unknown>>;
-				diagnostic?: Readonly<Record<string, unknown>>;
+				metadata: JsonObject;
+				observable?: JsonObject;
+				diagnostic?: JsonObject;
 			}>;
 		}>;
 	}>;
@@ -54,9 +55,9 @@ export type DebugTrackInput = Readonly<{
 	sequence: number;
 	timestamp: number;
 	level?: DebugReplayLevel;
-	metadata?: Readonly<Record<string, unknown>>;
-	observable?: Readonly<Record<string, unknown>>;
-	diagnostic?: Readonly<Record<string, unknown>>;
+	metadata?: JsonObject;
+	observable?: JsonObject;
+	diagnostic?: JsonObject;
 }>;
 
 export type DebugReplayRecordInput = Omit<
@@ -107,12 +108,10 @@ export function createDebugTrackEnvelope(
 
 	const payload = redactDebugPayload({
 		metadata: input.metadata ?? {},
-		...(level !== "metadata" && input.observable !== undefined
-			? { observable: input.observable }
-			: {}),
-		...(level === "diagnostic" && input.diagnostic !== undefined
-			? { diagnostic: input.diagnostic }
-			: {}),
+		...(level !== "metadata" &&
+			input.observable !== undefined && { observable: input.observable }),
+		...(level === "diagnostic" &&
+			input.diagnostic !== undefined && { diagnostic: input.diagnostic }),
 	});
 	return Object.freeze({
 		type: DEBUG_REPLAY_EVENT_TYPE,
@@ -151,8 +150,8 @@ export function createDebugReplayRecorder(input: {
 	readonly onEvent?: (event: ReplayEvent) => void;
 }): DebugReplayRecorder {
 	const level = resolveDebugReplayLevel({
-		...(input.level === undefined ? {} : { level: input.level }),
-		...(input.env === undefined ? {} : { env: input.env }),
+		...(input.level !== undefined && { level: input.level }),
+		...(input.env !== undefined && { env: input.env }),
 	});
 	const now = input.now ?? (() => new Date().toISOString());
 	const sessionId =
@@ -173,7 +172,7 @@ export function createDebugReplayRecorder(input: {
 	const buffer: DebugReplayRecordInput[] = [];
 	const chunks: RecordingChunk[] = [];
 
-	const emit = (type: ReplayEvent["type"], data: Record<string, unknown>) => {
+	const emit = (type: ReplayEvent["type"], data: JsonObject) => {
 		input.onEvent?.(
 			createReplayEvent(type, {
 				sessionId,
@@ -275,8 +274,8 @@ export function createDebugReplayRecorder(input: {
 					chunkSeq: chunk.seq,
 				});
 			})
-			.catch((error: unknown) => {
-				failure ??= error;
+			.catch((cause: unknown) => {
+				failure ??= cause;
 			});
 	};
 
