@@ -12,6 +12,16 @@ lock and capped-ring helpers; bindings in `@hobo/kv-redis-compatible` and
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
 
+The `@hobo/core/job` entrypoint defines asynchronous job submission with a
+caller-chosen attempt identity and a payload of at most 4096 bytes. Accepted
+means a provider accepted that attempt, not that the job ran or succeeded.
+Unknown means submission may have happened; the contract does not promise
+deduplication or a safe retry. Rejection describes only the current attempt.
+No provider implementation is implied by this contract. The CUE and protobuf
+contracts bound request and response records. The finite submission model checks
+accepted, rejected, and both possible unknown outcomes for a single attempt; it
+assumes atomic provider acceptance and does not prove any implementation.
+
 The `@hobo/core/notification` entrypoint exports the asynchronous notification
 contract. The asynchronous `NotificationPort` accepts a bounded, well-formed message and
 caller-chosen attempt ID. `accepted` means the provider accepted a submission,
