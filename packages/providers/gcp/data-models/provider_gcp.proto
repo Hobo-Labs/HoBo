@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.gcp.v1;
+package hobo.provider.gcp;
 
 // Wire records for the GCP CloudProvider (@hobo/provider-gcp). CUE constraints
 // in provider_gcp.cue bound every type declared here; the runtime parses

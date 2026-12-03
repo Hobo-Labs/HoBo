@@ -8,12 +8,7 @@ import { isJsonString } from "./json.js";
 
 export type DeployBackend = "cloudflare" | "vercel" | "in-memory";
 
-/** Exact-resource resolvers carry live provider effects. The legacy value is
- * retained in the public type for stored descriptions only. */
-export type DeployLane = "deploy-provider" | "resolver" | "in-memory";
-
-// public-contract: deprecated environment spelling retained for compatibility; live credentials select exact-resource resolvers.
-export const RESOLVER_LANE_ENV = "HOBO_DEPLOY_RESOLVERS";
+export type DeployLane = "resolver" | "in-memory";
 
 export interface DeployTargetDescription {
 	/** The backend `hobo up` would use with this environment. */

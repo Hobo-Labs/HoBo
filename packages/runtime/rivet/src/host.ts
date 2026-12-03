@@ -15,7 +15,6 @@ export interface RivetRuntimeHostOptions {
 	readonly mode?: RivetRuntimeMode;
 	readonly journalPath: string;
 	readonly adoptUnscopedJournal?: boolean;
-	readonly legacyEventPayloads?: "command" | "event";
 }
 
 export interface RivetRuntimeBundle {
@@ -70,7 +69,6 @@ export function createRivetRuntimeHost(
 			journal,
 			fidelity: "local-sqlite",
 			tenantId: config.tenantId,
-			legacyEventPayloads: options.legacyEventPayloads,
 		});
 	} catch (error) {
 		journal.close();

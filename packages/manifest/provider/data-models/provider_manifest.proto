@@ -5,7 +5,7 @@ syntax = "proto3";
 // billing models as data. The JSON form of ProviderManifest IS the authoring
 // format; closed vocabularies are plain strings pinned in provider_manifest.cue
 // (a proto3 enum would add an UNSPECIFIED zero an unset field decodes to).
-package hobo.providermanifest.v1;
+package hobo.providermanifest;
 
 message ProviderManifest {
   string schema = 1;

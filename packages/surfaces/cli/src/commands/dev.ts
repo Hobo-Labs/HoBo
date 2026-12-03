@@ -122,10 +122,7 @@ export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
 							componentHost: serve.componentHost ?? "local",
 							deploymentId: deploymentIdFor(projectDir),
 							localUrl: serve.primaryUrl,
-							runtime:
-								serve.componentHost === "isolated-wasm"
-									? "isolated-wasm"
-									: "local",
+							runtime: serve.componentHost === "wasm" ? "wasm" : "local",
 							yard: serve.yardName,
 							campId: serve.campId,
 							providerId: serve.providerId,

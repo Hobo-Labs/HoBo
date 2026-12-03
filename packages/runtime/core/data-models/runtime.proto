@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.runtime.v1;
+package hobo.runtime;
 
 message RuntimeScaffoldRecord {
   string package_name = 1;

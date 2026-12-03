@@ -14,7 +14,6 @@ import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
-	type JsonObject,
 	type JsonValue,
 } from "./json.js";
 import { PatternParseError } from "./parse.js";
@@ -48,7 +47,7 @@ export function validatePatternCatalog(input: {
 			issues.push(`${pattern.id}: provenance`);
 		const defaults = pattern.renderings.filter((item) => item.isDefault);
 		if (defaults.length !== 1) issues.push(`${pattern.id}: default rendering`);
-		for (const alias of [...pattern.aliases, ...pattern.legacyAliases]) {
+		for (const alias of pattern.aliases) {
 			const key = alias.trim().toLowerCase();
 			if (!key) continue;
 			const prior = exactAliases.get(key);
@@ -173,17 +172,19 @@ export function parseEvalCases(raw: string): PatternEvalCase[] {
 		.split("\n")
 		.filter(Boolean)
 		.map((line) => {
-			const parsed = JSON.parse(line) as JsonValue;
-			const rec: JsonObject = isJsonObject(parsed) ? parsed : {};
-			const { id, query, expectedIds } = rec;
-			if (!isJsonString(id) || !isJsonString(query)) {
+			const rec: JsonValue = JSON.parse(line);
+			if (
+				!isJsonObject(rec) ||
+				!isJsonString(rec.id) ||
+				!isJsonString(rec.query)
+			) {
 				throw new PatternParseError("eval case needs id and query");
 			}
 			return create(PatternEvalCaseSchema, {
-				id,
-				query,
-				expectedIds: isJsonArray(expectedIds)
-					? expectedIds.filter((item) => isJsonString(item))
+				id: rec.id,
+				query: rec.query,
+				expectedIds: isJsonArray(rec.expectedIds)
+					? rec.expectedIds.filter(isJsonString)
 					: [],
 				expectAbstain: rec.expectAbstain === true,
 			});

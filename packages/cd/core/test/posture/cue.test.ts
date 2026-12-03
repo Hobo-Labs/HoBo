@@ -140,7 +140,7 @@ describe.skipIf(cue === undefined)("posture.cue", () => {
 		] as const)
 			await shadow.record(
 				{
-					$typeName: "hobo.cd.v1.ShadowDecisionRecord",
+					$typeName: "hobo.cd.ShadowDecisionRecord",
 					campId: prod,
 					deltaId,
 					enforcedRailDigest: digest("a"),

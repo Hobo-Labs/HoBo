@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.gh_actions.v1;
+package hobo.ci.gh_actions;
 
 // What the relay's MCP server returns from its tools and resources. Each view
 // is built field by field from a lease, a job or an event. None carries a

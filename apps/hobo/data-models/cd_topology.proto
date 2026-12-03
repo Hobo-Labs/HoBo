@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.hobo.v1;
+package hobo.hobo;
 
 // Declared CD topology the `hobo` binary loads (packages/hobo/CD.md).
 //

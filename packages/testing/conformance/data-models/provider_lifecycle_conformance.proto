@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.conformance.provider_lifecycle.v1;
+package hobo.conformance.provider_lifecycle;
 
 // The provider scratch-harness records (ADR-0159): what a provider was asked to
 // reconcile, what exists in the in-memory scratch world afterwards, and which

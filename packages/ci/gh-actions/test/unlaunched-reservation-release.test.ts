@@ -28,7 +28,7 @@ const baseContext = {
 	launchSlots: 4,
 	liveContainerCount: 0,
 	backlogImmediate: true,
-	nonLocalFreeSlots: 1,
+	fleetWitness: { fleetFreeSlots: 1 },
 } as const;
 
 describe("unlaunched reservation release", () => {
@@ -57,7 +57,7 @@ describe("unlaunched reservation release", () => {
 		const nowMs = Date.parse("2026-11-11T12:01:00.000Z");
 		const reason = unlaunchedReleaseReason(baseLease, nowMs, {
 			...baseContext,
-			nonLocalFreeSlots: 0,
+			fleetWitness: { fleetFreeSlots: 0 },
 		});
 		expect(reason).toBeUndefined();
 	});
@@ -112,7 +112,7 @@ describe("unlaunched reservation release", () => {
 				launchSlots: 3,
 				liveContainerCount: 0,
 				backlogImmediate: true,
-				nonLocalFreeSlots: 3,
+				fleetWitness: { fleetFreeSlots: 3 },
 			},
 		);
 		expect(releases).toEqual([]);
@@ -139,7 +139,7 @@ describe("unlaunched reservation release", () => {
 				launchSlots: 1,
 				liveContainerCount: 1,
 				backlogImmediate: true,
-				nonLocalFreeSlots: 2,
+				fleetWitness: { fleetFreeSlots: 2 },
 			},
 		);
 		expect(releases.map((entry) => entry.leaseId)).toEqual([

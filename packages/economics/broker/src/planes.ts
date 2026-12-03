@@ -14,14 +14,11 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { createMeteredBillingPlane } from "./metering.js";
-import { normalizeDeliveryPolicy } from "./policies.js";
 
 import type {
 	BillingPolicy,
 	BrokerRequest,
 	DeliveryPolicy,
-	DeliveryRouteLabel,
-	NeutralDeliveryPolicy,
 	ReconcilerModeName,
 	RejectionReason,
 	ResolutionReceipt,
@@ -56,8 +53,6 @@ export interface BillingPlane {
 }
 
 export interface DeliveryTicket {
-	/** @deprecated display label (DeliveryRouteLabel); never read for routing. */
-	engine: DeliveryRouteLabel;
 	reconcilerMode: ReconcilerModeName;
 	publisher?: string;
 	promotionId?: string;
@@ -163,8 +158,7 @@ export class DeliverySubmissionError extends Error {
 
 export function createDeliveryPlane(): DeliveryPlane {
 	return {
-		submit(receipt, held) {
-			const policy = normalizeDeliveryPolicy(held);
+		submit(receipt, policy) {
 			if (policy.reconcilerMode !== "conductor") {
 				throw new DeliverySubmissionError(
 					"delivery-plane-unwired",
@@ -173,7 +167,6 @@ export function createDeliveryPlane(): DeliveryPlane {
 			}
 			const document = cloneAsJson(receipt);
 			return {
-				engine: "in-proc",
 				reconcilerMode: "conductor",
 				target: receipt.brokerId,
 				document: { receipt: document },
@@ -184,7 +177,7 @@ export function createDeliveryPlane(): DeliveryPlane {
 
 export type DeliveryPromotionRequest = Readonly<{
 	receipt: ResolutionReceipt;
-	delivery: NeutralDeliveryPolicy;
+	delivery: DeliveryPolicy;
 }>;
 
 export type DeliveryPromotionReason = Readonly<{
@@ -207,8 +200,7 @@ export function createReconcilerDeliveryPlane(
 	options: ReconcilerDeliveryPlaneOptions,
 ): DeliveryPlane {
 	return {
-		async submit(receipt, held) {
-			const policy = normalizeDeliveryPolicy(held);
+		async submit(receipt, policy) {
 			let result: DeliveryPromotionResult;
 			try {
 				result = await options.requestPromotion({ receipt, delivery: policy });
@@ -231,7 +223,6 @@ export function createReconcilerDeliveryPlane(
 					? policy.publisher?.target
 					: undefined;
 			return {
-				engine: policy.engine,
 				reconcilerMode: policy.reconcilerMode,
 				...(publisher !== undefined ? { publisher } : undefined),
 				promotionId: result.promotionId,
