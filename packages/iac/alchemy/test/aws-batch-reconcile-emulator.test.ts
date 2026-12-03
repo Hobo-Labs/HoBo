@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import {
 	ComputeEnvironment,
 	ComputeEnvironmentProvider,
@@ -9,6 +11,7 @@ import {
 	JobQueueProvider,
 } from "@alchemy.run/aws/Batch";
 import * as Credentials from "@alchemy.run/aws/Credentials";
+import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { DockerLive } from "@alchemy.run/docker/Docker";
@@ -29,10 +32,14 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../bindles/core/src/bindle.js";
 import { sessionReplay } from "../../../bindles/core/src/session-replay.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
+import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
+import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
+import { awsBoundBatchJobMappers } from "../src/aws-batch-job-source-mapper.js";
+import type { AwsHttpEntrypoint } from "../src/aws-http-runtime.js";
 import {
-	awsBatchJobMappers,
-	withAwsBatchJobs,
-} from "../src/aws-batch-job-mapper.js";
+	awsDynamoKvBindleMappers,
+	withAwsDynamoKv,
+} from "../src/aws-kv-mapper.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -62,26 +69,58 @@ import {
 			bindings: {},
 			actions: {},
 		};
-		const definition = bindle(name, (b) => ({
-			worker: b
-				.job()
-				.with(sessionReplay({ enabled: false }))
-				.allow("submit"),
-		}));
-		const selected = withAwsBatchJobs(definition, { worker: true });
+		const definition = bindle(name, (b) => {
+			const sessions = b.kv().allow("get");
+			return {
+				sessions,
+				worker: b
+					.job(() => async () => new Response(null, { status: 204 }))
+					.with(sessionReplay({ enabled: false }))
+					.allow("submit")
+					.dependsOn(sessions),
+			};
+		});
+		const selected = withAwsBatchJobs(
+			withAwsDynamoKv(definition, { sessions: true }),
+			{ worker: true },
+		);
+		const source = defineAwsBatchJobSource({
+			bindle: selected,
+			jobName: "worker",
+			resolveStores: () => ({}),
+			verifyBinding: () => true,
+		});
+		const jobs = awsBoundBatchJobMappers({
+			image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+			executionRoleArn: "arn:aws:iam::000000000000:role/worker",
+			jobRoleArn: "arn:aws:iam::000000000000:role/worker",
+			maxvCpus: 4,
+			source,
+			sourcePath: realpathSync(fileURLToPath(import.meta.url)),
+			sourceFence: {
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:test",
+				verify: () => true,
+			},
+			verifyImage: () => true,
+		});
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(
 				selected,
-				awsBatchJobMappers({
-					image: "public.ecr.aws/example/worker:1",
-					executionRoleArn: "arn:aws:iam::000000000000:role/worker",
-					maxvCpus: 4,
-				}),
+				{
+					...awsDynamoKvBindleMappers<
+						AwsHttpEntrypoint,
+						typeof selected.requirements
+					>(),
+					job: jobs.job,
+				},
 				{ assessRequirements: () => ({ status: "supported" }) },
 			).pipe(
 				Effect.provideService(StackContext, stack),
 			) as Effect.Effect<AlchemyBindleMapping>,
 		);
+
 		const compute = mapped.resources.find(
 			(resource) => resource.Type === ComputeEnvironment.Type,
 		) as ComputeEnvironment | undefined;
@@ -91,7 +130,10 @@ import {
 		const jobDefinition = mapped.resources.find(
 			(resource) => resource.Type === JobDefinition.Type,
 		) as JobDefinition | undefined;
-		if (!compute || !queue || !jobDefinition)
+		const table = mapped.resources.find(
+			(resource) => resource.Type === Table.Type,
+		) as Table | undefined;
+		if (!compute || !queue || !jobDefinition || !table)
 			throw new Error("mapped resources are missing");
 		const layer = Layer.mergeAll(
 			Endpoint.of(endpoint.origin),
@@ -129,6 +171,37 @@ import {
 		);
 		const run = <T>(effect: Effect.Effect<T, unknown, never>) =>
 			Effect.runPromise(Effect.provide(effect, layer));
+		const tableOutput = await run(
+			Effect.gen(function* () {
+				const provider = yield* Provider.Provider<Table>(Table.Type);
+				return yield* provider.reconcile({
+					id: table.LogicalId,
+					fqn: table.FQN,
+					instanceId: "12345678901234567890123456789012",
+					session: noopSession,
+					bindings: [],
+					news: table.Props,
+					olds: undefined,
+					output: undefined,
+				});
+			}).pipe(
+				Effect.provide(TableProvider()),
+				Effect.provideService(ResourceContext, {
+					logicalId: table.LogicalId,
+					fqn: table.FQN,
+					instanceId: "12345678901234567890123456789012",
+					type: Table.Type,
+				}),
+			) as Effect.Effect<Table["Attributes"], unknown, never>,
+		);
+		const definitionProps = await run(
+			evaluate(jobDefinition.Props, {
+				[table.FQN]: tableOutput,
+			}) as Effect.Effect<JobDefinition["Props"], unknown, never>,
+		);
+		expect(definitionProps.environment?.HOBO_RESOURCE_0).toBe(
+			tableOutput.tableArn,
+		);
 		const computeOutput = await run(
 			Effect.gen(function* () {
 				const provider = yield* Provider.Provider<ComputeEnvironment>(
@@ -194,7 +267,7 @@ import {
 					instanceId: "12345678901234567890123456789012",
 					session: noopSession,
 					bindings: [],
-					news: jobDefinition.Props,
+					news: definitionProps,
 					olds: undefined,
 					output: undefined,
 				});
@@ -217,8 +290,12 @@ import {
 			timeout: { attemptDurationSeconds: 3600 },
 			retryStrategy: { attempts: 1 },
 			containerProperties: {
-				image: jobDefinition.Props.image,
-				executionRoleArn: jobDefinition.Props.executionRoleArn,
+				image: definitionProps.image,
+				executionRoleArn: definitionProps.executionRoleArn,
+				jobRoleArn: definitionProps.jobRoleArn,
+				environment: expect.arrayContaining([
+					{ name: "HOBO_RESOURCE_0", value: tableOutput.tableArn },
+				]),
 				resourceRequirements: expect.arrayContaining([
 					{ type: "VCPU", value: "0.25" },
 					{ type: "MEMORY", value: "512" },
@@ -255,6 +332,10 @@ import {
 			>,
 		);
 		expect(routed.jobs?.[0]?.jobQueue).toBe(queueOutput.jobQueueArn);
+		expect(routed.jobs?.[0]?.container?.environment).toContainEqual({
+			name: "HOBO_RESOURCE_0",
+			value: tableOutput.tableArn,
+		});
 		expect(routed.jobs?.[0]?.container?.environment).toContainEqual({
 			name: "HOBO_JOB_PAYLOAD_BASE64",
 			value: "BAUG",

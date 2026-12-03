@@ -1593,8 +1593,8 @@ AWS simulator tests create simulated Batch resources from the mapped declaration
 and check the submitted payload and queue, both directly and through a HoBo HTTP
 application. Each passes the simulated job environment to the mapped HoBo job
 source and checks a read from its mapped KV dependency. A separate official
-simulator test runs all three Alchemy reconcilers, checks the queue points to the
-reconciled environment, verifies the registered definition, and submits a payload
-through those resources. Neither test executes the container. The bounded HTTP
+simulator test reconciles the table and all three Batch resources through
+Alchemy, checks the queue and job definition refer to those reconciled resources,
+and submits a payload through them. Neither test executes the container. The bounded HTTP
 job-binding model checks identity changes and request-lifetime outcomes before
 dispatch and disclosure; it does not prove the runtime.
