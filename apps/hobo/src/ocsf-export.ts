@@ -11,17 +11,6 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-// OCSF evidence export for HoBo's audit facts (FR/attest, NFR-018, ADR-0046 §2).
-// It maps the replayable `CredentialAuditRow` (grant -> use -> revoke, folded
-// from the durable log) onto OCSF 1.x "Authorization" activity records, and the
-// wider ADR-0046 §2 audit families (`policy.Decided`, `data.Classified`,
-// `erasure.*`, `flag.Changed`, `registry.BundleImported`) onto OCSF
-// "Authentication" and configuration-change records, so external GRC/SIEM tools
-// can ingest HoBo's security timeline. The credential taxonomy codes below are
-// the SAME as the src/draft OCSF-export contract proof (the source of truth):
-// token facts are category 3 (Identity & Access Management), class 3004
-// (Authorization); the proof's Authentication class is 3002.
-
 export const OCSF_EXPORT_VERSION = "hobo.identity-ocsf-export/v1";
 
 const OCSF_CATEGORY_UID = 3;
@@ -237,7 +226,6 @@ function recordFor(
 // The ADR-0046 §2 audit-family taxonomy: `policy.Decided` is an Authentication
 // access decision; classification, erasure lifecycle, flag changes, and bundle
 // imports are configuration-change facts. Activity ids are HoBo's contract
-// (same style as the draft proof's ACTIVITY table); type_uid = class*100+activity.
 interface AuditClassMapping {
 	readonly category_uid: number;
 	readonly category_name: string;

@@ -27,7 +27,6 @@ env:
     external
     media
     examples
-    src
     tools/pins
     .mise/locks
     mise.toml

@@ -14,6 +14,7 @@ import type {
 } from "@hobo/capability-profiles";
 
 import { type CanonicalValue, DIGEST_PATTERN, sha256Of } from "./canonical.js";
+import { isNumberValue, isTextValue } from "./json.js";
 
 // public-contract: signed trust evidence schema identifier used across adapter boundaries.
 export const TRUST_EVIDENCE_SCHEMA_VERSION = "hobo.trust-evidence/v1";
@@ -99,8 +100,8 @@ const PROVIDER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T[0-9:.]+Z)?$/u;
 const REALIZATIONS: readonly RealizationKind[] = ["native", "pack", "bridge"];
 
-function requireText(value: unknown, field: string): string {
-	if (typeof value !== "string" || value.trim().length === 0) {
+function requireText<T>(value: T, field: string): string {
+	if (!isTextValue(value) || value.trim().length === 0) {
 		throw new TrustEvidenceError(`${field} must be a non-empty string`);
 	}
 	if (value !== value.trim()) {
@@ -111,9 +112,9 @@ function requireText(value: unknown, field: string): string {
 	return value;
 }
 
-function requireInstant(value: unknown, field: string): number {
+function requireInstant<T>(value: T, field: string): number {
 	if (
-		typeof value !== "number" ||
+		!isNumberValue(value) ||
 		!Number.isFinite(value) ||
 		!Number.isInteger(value)
 	) {
@@ -267,7 +268,7 @@ export function parseTrustEvidence(input: TrustEvidenceInput): TrustEvidence {
 		}
 	}
 
-	return {
+	const parsed: Omit<TrustEvidence, typeof trustEvidenceBrand> = {
 		schemaVersion: TRUST_EVIDENCE_SCHEMA_VERSION,
 		providerId,
 		productDefinitionId,
@@ -278,17 +279,18 @@ export function parseTrustEvidence(input: TrustEvidenceInput): TrustEvidence {
 		checks: sortedChecks(input.checks),
 		creatorAuthorityAfterClaim: input.creatorAuthorityAfterClaim,
 		claimActionCount: input.claimActionCount,
-		...(input.realizations !== undefined
-			? { realizations: [...input.realizations].sort() }
-			: {}),
-		...(input.sponsorBacked !== undefined
-			? { sponsorBacked: input.sponsorBacked }
-			: {}),
+		...(input.realizations !== undefined && {
+			realizations: [...input.realizations].sort(),
+		}),
+		...(input.sponsorBacked !== undefined && {
+			sponsorBacked: input.sponsorBacked,
+		}),
 		evidenceDigest,
 		signature,
 		sourceRefs: sortedSources(input.sourceRefs),
 		// The brand is a type-level witness that this value passed the parser.
-	} as unknown as TrustEvidence;
+	};
+	return parsed as TrustEvidence;
 }
 
 export function tryParseTrustEvidence(

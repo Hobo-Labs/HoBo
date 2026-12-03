@@ -6,6 +6,9 @@
  * branded, refined domain type. Nothing downstream re-checks a string.
  */
 import { authMdError } from "./errors.js";
+import { type AuthMdJsonValue, authMdJsonString } from "./json.js";
+
+export type AuthMdInput = AuthMdJsonValue | undefined;
 
 export type HttpsUrl = string & { readonly __brand: "HttpsUrl" };
 export type Scope = string & { readonly __brand: "Scope" };
@@ -19,8 +22,8 @@ export type Instant = string & { readonly __brand: "Instant" };
 const SCOPE_PATTERN = /^[A-Za-z0-9:._-]+$/u;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/u;
 
-function requireNonEmptyString(value: unknown, field: string): string {
-	if (typeof value !== "string" || value.length === 0) {
+function requireNonEmptyString(value: AuthMdInput, field: string): string {
+	if (!authMdJsonString(value) || value.length === 0) {
 		throw authMdError(
 			"AUTHMD_METADATA_INVALID",
 			`${field} must be a non-empty string`,
@@ -31,7 +34,7 @@ function requireNonEmptyString(value: unknown, field: string): string {
 }
 
 /** HTTPS-only by construction: discovery never dereferences a plain-HTTP URL. */
-export function parseHttpsUrl(value: unknown, field = "url"): HttpsUrl {
+export function parseHttpsUrl(value: AuthMdInput, field = "url"): HttpsUrl {
 	const raw = requireNonEmptyString(value, field);
 	let url: URL;
 	try {
@@ -51,7 +54,7 @@ export function parseHttpsUrl(value: unknown, field = "url"): HttpsUrl {
 	return url.toString() as HttpsUrl;
 }
 
-export function parseScope(value: unknown, field = "scope"): Scope {
+export function parseScope(value: AuthMdInput, field = "scope"): Scope {
 	const raw = requireNonEmptyString(value, field);
 	if (!SCOPE_PATTERN.test(raw)) {
 		throw authMdError(
@@ -64,7 +67,7 @@ export function parseScope(value: unknown, field = "scope"): Scope {
 }
 
 export function parseScopes(
-	value: unknown,
+	value: AuthMdInput,
 	field = "scopes",
 ): readonly Scope[] {
 	if (value === undefined || value === null) return [];
@@ -86,7 +89,7 @@ export function parseScopes(
 	return Object.freeze(scopes);
 }
 
-export function parseInstant(value: unknown, field = "instant"): Instant {
+export function parseInstant(value: AuthMdInput, field = "instant"): Instant {
 	const raw = requireNonEmptyString(value, field);
 	if (!INSTANT_PATTERN.test(raw) || Number.isNaN(Date.parse(raw))) {
 		throw authMdError(
@@ -103,7 +106,7 @@ export function instantFrom(date: Date): Instant {
 }
 
 export function parseRegistrationRef(
-	value: unknown,
+	value: AuthMdInput,
 	field = "registrationRef",
 ): RegistrationRef {
 	return requireNonEmptyString(value, field) as RegistrationRef;

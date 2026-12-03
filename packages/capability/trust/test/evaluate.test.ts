@@ -23,11 +23,11 @@ const TESTED_AT = Date.UTC(2026, 7, 1);
 const NOW = Date.UTC(2026, 7, 8);
 const DAY = 24 * 60 * 60 * 1000;
 
-const VERIFIERS: Record<string, EvidenceVerifier | undefined> = {
+const VERIFIERS = {
 	valid: { id: "test.always-valid/v1", verify: () => "valid" },
 	invalid: { id: "test.always-invalid/v1", verify: () => "invalid" },
 	absent: undefined,
-};
+} satisfies Record<string, EvidenceVerifier | undefined>;
 
 const BASE: Omit<TrustEvidenceInput, "evidenceDigest"> = {
 	schemaVersion: "hobo.trust-evidence/v1",
@@ -60,7 +60,7 @@ interface Ask {
 	/** Top-level replacements on the evidence body. */
 	readonly evidence?: Partial<TrustEvidenceInput>;
 	/** Fields left out entirely — "the evidence is silent", not "set to false". */
-	readonly omit?: readonly string[];
+	readonly omit?: readonly (keyof TrustEvidenceInput)[];
 	/** Top-level replacements on the default requirement. */
 	readonly requirement?: Partial<TrustRequirementInput>;
 	/** Overrides the digest, which is otherwise computed over the body. */
@@ -74,9 +74,9 @@ interface Ask {
 }
 
 function build(ask: Ask) {
-	const draft = { ...BASE, ...ask.evidence } as Record<string, unknown>;
+	const draft: Partial<TrustEvidenceInput> = { ...BASE, ...ask.evidence };
 	for (const key of ask.omit ?? []) delete draft[key];
-	const body = draft as unknown as Omit<TrustEvidenceInput, "evidenceDigest">;
+	const body = draft as Omit<TrustEvidenceInput, "evidenceDigest">;
 	return parseTrustEvidence({
 		...body,
 		evidenceDigest: ask.digest ?? computeEvidenceDigest(body),
@@ -108,7 +108,7 @@ describeConcern("evaluateTrust", {
 			return {
 				selectable: result.selectable,
 				signatureOutcome: result.signatureOutcome,
-				reasons: [...result.reasons.map((reason) => reason.code)].sort(),
+				reasons: result.reasons.map((reason) => reason.code).sort(),
 			};
 		},
 		/**
