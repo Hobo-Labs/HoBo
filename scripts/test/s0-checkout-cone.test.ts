@@ -111,7 +111,7 @@ describe("Main full gate S0 sparse checkout", () => {
 		expect(mainGate).not.toContain("name: Workspace tests");
 		const finish = workflow.slice(
 			workflow.indexOf("\n  main_gate_finish:"),
-			workflow.indexOf("\n  artifact-trust:"),
+			workflow.indexOf("\n  data-live:"),
 		);
 		expect(finish).not.toContain("betterleaks-main-scan.mts");
 		const plan = workflow.slice(

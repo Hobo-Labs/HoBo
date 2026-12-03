@@ -16,9 +16,7 @@ deterministic-replay library that backs them.
   root too, so a generated module whose exports infer `Trainable<JsonValue,
   JsonValue>` compiles with `declaration: true`.
 - **Deterministic replay** (`./replay` export) — the replay/divergence/
-  equivalence engine (ADR-0086), promoted from the
-  `deterministic-replay-engine` draft proof (frozen in
-  `scripts/promotions.json`).
+  equivalence engine (ADR-0086).
 
 ## Naming: `runtime` vs `runtimes/`
 

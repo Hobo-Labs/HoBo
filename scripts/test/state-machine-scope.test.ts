@@ -249,7 +249,7 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(tree);
 		assert.ok(!("unscoped" in reached));
 		assert.ok(reached.dirs.has("src"));
-		assert.equal(stateMachineScope(["src/draft/x.ts"], tree).needed, true);
+		assert.equal(stateMachineScope(["src/other/x.ts"], tree).needed, true);
 	});
 
 	it("builds the packages the scope starts from", () => {
