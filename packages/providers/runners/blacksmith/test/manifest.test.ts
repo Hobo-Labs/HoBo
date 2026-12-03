@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	CATEGORY_PORTS,
 	parseExecutionHostManifest,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {

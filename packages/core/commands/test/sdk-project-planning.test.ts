@@ -4,7 +4,7 @@ import {
 	type PlannerRegistry,
 	plan,
 	type ResourceDefinition,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 import { targetFromBindleDefinition } from "../src/cloud/loader.js";
 

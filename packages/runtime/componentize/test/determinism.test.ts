@@ -10,7 +10,7 @@ import {
 
 const HELLO_BINDLE_ROOT = new URL("./fixtures/hello-bindle", import.meta.url);
 
-describe("@hobo/componentize hello-bindle", () => {
+describe("@hobo/runtime-componentize hello-bindle", () => {
 	it("builds a wasm component artifact and OCI descriptor", async () => {
 		const result = await componentizeHelloBindle({
 			sourceRoot: HELLO_BINDLE_ROOT,

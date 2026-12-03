@@ -18,7 +18,7 @@ import {
 	PipelineArtifactSchema,
 	PipelineResultSchema,
 	PipelineStepResultSchema,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type AdoRunReport,

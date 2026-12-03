@@ -18,7 +18,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const KUBERNETES_PROVIDER_ID = "@hobo/provider-kubernetes";
+export const KUBERNETES_PROVIDER_ID = "@hobo/cloud-kubernetes";
 
 export const DEFAULT_REGIONS = ["in-cluster"];
 

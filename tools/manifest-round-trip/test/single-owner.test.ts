@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as profiles from "@hobo/capability-profiles";
+import * as profiles from "@hobo/manifest-profiles";
 import * as capability from "@hobo/manifest-capability";
 import { describe, expect, it } from "vitest";
 
@@ -60,7 +60,7 @@ const RE_EXPORTED: readonly (readonly [string, unknown, unknown])[] = [
 	],
 ];
 
-describe("@hobo/capability-profiles re-exports rather than re-declares", () => {
+describe("@hobo/manifest-profiles re-exports rather than re-declares", () => {
 	it("finds every named binding on both sides, so the identity check below is not vacuous", () => {
 		for (const [name, reExported, original] of RE_EXPORTED) {
 			expect(reExported, `${name} missing from the re-export`).toBeDefined();

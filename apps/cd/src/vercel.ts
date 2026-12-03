@@ -6,13 +6,13 @@ import {
 	DEFAULT_SECRET_STORES,
 	type FlowTransition,
 	type SecretStoreOption,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import {
 	type OpenedSecretStore,
 	type SecretStoreId,
 	type SecretStoreOpening,
 	withStoreWriteLock,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { z } from "zod";
 
 // The Vercel provider connection `hobo cd up` makes before it converges:

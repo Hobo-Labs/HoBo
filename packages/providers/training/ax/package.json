@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-ax",
+	"name": "@hobo/training-ax",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -26,7 +26,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/runtime": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@types/node": "^22.15.3",
 		"tsx": "^4.20.3",
 		"typescript": "^6.0.3",

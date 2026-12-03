@@ -1,5 +1,5 @@
-import type { CommandModule } from "@hobo/cli";
-import { deploymentIdFor, loadProjectManifest } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
+import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
 import {
 	type BoundaryContract,
 	evaluateCanDeploy,

@@ -3,7 +3,7 @@ import {
 	type RelayJobMessage,
 	RelayJobMessageSchema,
 	type RelayJobStep,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { GH_DEFAULT_LINT_TOOLS, GH_LINT_TOOLS } from "../src/domain/ids.js";
 import type { GithubTransport } from "../src/github.js";

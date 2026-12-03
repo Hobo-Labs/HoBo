@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-webernetes",
+	"name": "@hobo/cloud-webernetes",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",

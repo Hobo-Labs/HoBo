@@ -10,7 +10,7 @@ import {
 	ciBudgetPolicyJson,
 	ciBudgetSignalKey,
 	ciBudgetSignalUpdate,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export interface CiBudgetRoutingClient {
 	getPolicy(): Promise<AccountState>;

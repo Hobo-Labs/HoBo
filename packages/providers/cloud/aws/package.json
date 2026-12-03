@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-aws",
+	"name": "@hobo/cloud-aws",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -25,7 +25,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*"

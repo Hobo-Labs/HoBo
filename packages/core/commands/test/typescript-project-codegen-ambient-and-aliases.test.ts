@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { resetTrainables } from "@hobo/runtime";
+import { resetTrainables } from "@hobo/runtime-core";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCodegen } from "../src/codegen/run-codegen.js";
@@ -37,7 +37,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 				"dir",
 			);
 			for (const [name, path] of [
-				["runtime", "../../../runtime/core"],
+				["runtime-core", "../../../runtime/core"],
 				["core", "../../kernel"],
 			])
 				await symlink(
@@ -53,7 +53,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 			await write(
 				root,
 				"source/runtime.ts",
-				`export { applyTrainingArtifact, getTrainable } from "@hobo/runtime"; export { serializeTrainingArtifactProgram } from "@hobo/core";`,
+				`export { applyTrainingArtifact, getTrainable } from "@hobo/runtime-core"; export { serializeTrainingArtifactProgram } from "@hobo/core";`,
 			);
 			const engine = createTypeScriptProjectCodegenEngine();
 			await runCodegen({ projectRoot: root, check: false }, { engine });
@@ -94,7 +94,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 						};
 					};
 					"source/runtime.ts": Pick<
-						typeof import("@hobo/runtime"),
+						typeof import("@hobo/runtime-core"),
 						"applyTrainingArtifact" | "getTrainable"
 					> &
 						Pick<

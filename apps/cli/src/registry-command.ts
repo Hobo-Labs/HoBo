@@ -1,9 +1,9 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
 import {
 	collectStream,
 	foldRegistryStream,
 	registryCatalogProjection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 
 import { REGISTRY_STREAM } from "./add-command.js";
 import { storedCatalogs } from "./pricing-catalog-store.js";

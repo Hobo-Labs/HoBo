@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-object-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-get, anti-slop/no-unsafe-dictionary-type -- SAFETY: this fixture exercises actor HTTP and SQLite boundaries. */
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { durableMessagingOperation } from "@hobo/core";
-import { migrateDurableTopicJournal } from "@hobo/runtime/durable-topic-journal";
+import { migrateDurableTopicJournal } from "@hobo/runtime-core/durable-topic-journal";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it } from "vitest";
 import {

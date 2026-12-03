@@ -1,5 +1,5 @@
 {
-  "consumer": { "name": "@hobo/r2-object" },
+  "consumer": { "name": "@hobo/data-object-r2" },
   "provider": { "name": "Cloudflare R2 S3 origin" },
   "metadata": { "pactSpecification": { "version": "3.0.0" } },
   "interactions": [

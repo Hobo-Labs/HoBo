@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {

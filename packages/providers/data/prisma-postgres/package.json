@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-prisma-postgres",
+	"name": "@hobo/data-prisma-postgres",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo Prisma Postgres claimable provider: the data-only prisma.claimable-postgres/v1 product definition (data.postgres/v1 native), a pinned create-db CLI driver behind an injected ProcessRunner with strict JSON-mode parsing and a narrow fail-closed human-output fallback, the typed associated-resource reference a bundled (Vercel) claim strategy needs, and pg_dump/pg_restore migration.",
@@ -19,10 +19,10 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",

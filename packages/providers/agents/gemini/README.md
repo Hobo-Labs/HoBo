@@ -1,8 +1,8 @@
-# @hobo/swe-gemini
+# @hobo/agents-gemini
 
 The Gemini SWE agent adapter (HOBO-723): Gemini's CLI speaks native ACP,
 so this is the thinnest vendor adapter — stock protocol, no shims — and
-the reference proof for the `@hobo/connector-acp` session engine.
+the reference proof for the `@hobo/agents-acp` session engine.
 
 - `sweGeminiConnector()` — `connector("swe-gemini", { protocol: "acp" })`
   resolves to this binding (workspace read/write, tasks.run,

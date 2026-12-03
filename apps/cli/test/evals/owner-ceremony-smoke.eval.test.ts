@@ -17,7 +17,7 @@ import {
 	REACHES_FRONTIER,
 	secretStoreLocatorPath,
 	type WireMessage,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

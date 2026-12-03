@@ -6,10 +6,10 @@ import {
 	type RouteJournal,
 	type RunnerOrderLookup,
 	type RunnerOrderSource,
-} from "@hobo/ci";
-import { SqliteInsightStore } from "@hobo/ci/insights/history-sqlite";
-import { SqliteRouteJournal } from "@hobo/ci/runner-order/journal-sqlite";
-import { SqliteMachineRegistry } from "@hobo/ci/runner-order/machine-registry-sqlite";
+} from "@hobo/ci-core";
+import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
+import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import { z } from "zod";
 import {
 	type AutoRetryOutcome,

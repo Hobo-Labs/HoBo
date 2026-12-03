@@ -15,7 +15,7 @@ export {
 	type ResourceDefinition,
 	registerProviderFact,
 	registryCatalogProjection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 export {
 	BUNDLE_MANIFEST_SCHEMA,
 	type BundleCapability,

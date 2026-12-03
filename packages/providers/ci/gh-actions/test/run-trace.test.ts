@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import { type RunnerRouteEvent, RunnerRouteEventSchema } from "@hobo/ci";
-import type { InsightJob, InsightRun } from "@hobo/ci/insights";
+import { type RunnerRouteEvent, RunnerRouteEventSchema } from "@hobo/ci-core";
+import type { InsightJob, InsightRun } from "@hobo/ci-core/insights";
 import {
 	InMemoryInsightStore,
 	InMemoryRouteJournal,
 	testRouteRequest,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import type { InsightAttemptStore } from "../src/insight-ingest.js";
 import type { RelaySpan, RelayTraceSink } from "../src/relay-trace.js";

@@ -8,7 +8,7 @@
  * long-token one, tested once in `@hobo/provider-redaction`.
  */
 
-import { LONG_TOKEN_RUN_PROFILE } from "@hobo/provider-redaction";
+import { LONG_TOKEN_RUN_PROFILE } from "@hobo/redaction";
 import { describe, expect, it } from "vitest";
 
 import {

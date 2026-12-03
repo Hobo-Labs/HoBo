@@ -1,9 +1,6 @@
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
-import {
-	OwnerStoreOperationUncertainError,
-	readOwnerTurn,
-} from "@hobo/hobo-ci";
+import { OwnerStoreOperationUncertainError, readOwnerTurn } from "@hobo/ci";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";

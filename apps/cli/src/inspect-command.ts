@@ -1,10 +1,13 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
-import { deploymentViewProjection, topologyViewProjection } from "@hobo/cloud";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
+import {
+	deploymentViewProjection,
+	topologyViewProjection,
+} from "@hobo/control-plane";
 import {
 	getNamedEndpointSession,
 	listNamedEndpointSessions,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 export interface InspectCommandDeps {
 	// The shared Yard runtime whose durable event store `inspect` folds. The

@@ -3,7 +3,7 @@ import type {
 	MachineIdentity,
 	MachineSharing,
 	SignedMachineAdvert,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	JitConfigRejection,
 	parseJitConfig,

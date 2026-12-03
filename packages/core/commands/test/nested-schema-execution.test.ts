@@ -1,4 +1,4 @@
-import { resetTrainables } from "@hobo/runtime";
+import { resetTrainables } from "@hobo/runtime-core";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {

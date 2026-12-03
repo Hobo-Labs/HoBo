@@ -9,8 +9,8 @@ import {
 	type Outcome,
 	WorkOfferSchema,
 	WorkOrigin,
-} from "@hobo/fleet";
-import { workDigest } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { workDigest } from "@hobo/fleet-core/work";
 import { describe, expect, it } from "vitest";
 import { createGithubActionsWorkSource } from "../../src/fleet-work/index.js";
 import { GITHUB_RUNNER_IMAGE } from "../../src/fleet-work/runner.js";

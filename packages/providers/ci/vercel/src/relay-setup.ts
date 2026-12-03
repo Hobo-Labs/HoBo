@@ -2,7 +2,7 @@ import {
 	createInfisicalClient,
 	InfisicalError,
 	type ParsedInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import {
 	type RelaySetupEntry,
 	RelaySetupWriteError,

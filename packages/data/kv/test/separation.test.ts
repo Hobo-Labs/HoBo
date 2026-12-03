@@ -12,7 +12,7 @@ import {
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {

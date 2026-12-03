@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { executePipeline, parsePipeline } from "@hobo/ci/execution";
+import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import config from "../examples/ci.json" with { type: "json" };

@@ -1,4 +1,4 @@
-import { runQueueClockConformance } from "@hobo/conformance";
+import { runQueueClockConformance } from "@hobo/testing-conformance";
 import {
 	parseActorKey,
 	parseIdempotencyKey,

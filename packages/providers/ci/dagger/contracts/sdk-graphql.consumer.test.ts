@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { executePipeline, parsePipeline } from "@hobo/ci";
+import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { createDaggerBackend } from "../src/backend.js";
 import pact from "./sdk-graphql.pact.json" with { type: "json" };

@@ -9,7 +9,7 @@ import {
 	createPostgresBudgetAdmissionAuthority,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import { canonicalBudgetPolicyJson, parseBudgetPolicy } from "@hobo/core";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";

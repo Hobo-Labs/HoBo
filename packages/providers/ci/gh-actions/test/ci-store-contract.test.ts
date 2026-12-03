@@ -17,8 +17,8 @@ import {
 	type LeaseEventsQuery,
 	OfferSchema,
 	type SequencedCiEvent,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import {
 	afterAll,
 	beforeAll,

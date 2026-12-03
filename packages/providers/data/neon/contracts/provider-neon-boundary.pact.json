@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-neon"
+		"name": "@hobo/data-neon"
 	},
 	"provider": {
 		"name": "NeonClaimablePostgresApi"

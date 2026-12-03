@@ -7,7 +7,7 @@
  * change one field of it.
  */
 
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import {
 	type CapabilityRequirementInput,
 	createCapabilityProfileRegistry,

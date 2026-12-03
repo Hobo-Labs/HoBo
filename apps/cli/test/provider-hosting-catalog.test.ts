@@ -15,46 +15,46 @@ import {
 	ResolverError,
 	type ResourceResolver,
 } from "@hobo/core";
-import { AWS_LAMBDA_PRODUCT_ID } from "@hobo/provider-aws";
-import { AZURE_CONTAINER_APPS_PRODUCT_ID } from "@hobo/provider-azure";
-import { CLOUDFLARE_WORKERS_PRODUCT_ID } from "@hobo/provider-cloudflare";
+import { AWS_LAMBDA_PRODUCT_ID } from "@hobo/cloud-aws";
+import { AZURE_CONTAINER_APPS_PRODUCT_ID } from "@hobo/cloud-azure";
+import { CLOUDFLARE_WORKERS_PRODUCT_ID } from "@hobo/cloud-cloudflare";
 import {
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
-} from "@hobo/provider-digitalocean";
-import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/provider-gcp";
-import { GITHUB_PAGES_SITE_PRODUCT_ID } from "@hobo/provider-github";
-import { HETZNER_CLOUD_SERVER_PRODUCT_ID } from "@hobo/provider-hetzner";
-import { HOSTINGER_VPS_PRODUCT_ID } from "@hobo/provider-hostinger";
-import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-digitalocean";
+import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/cloud-gcp";
+import { GITHUB_PAGES_SITE_PRODUCT_ID } from "@hobo/cloud-github";
+import { HETZNER_CLOUD_SERVER_PRODUCT_ID } from "@hobo/cloud-hetzner";
+import { HOSTINGER_VPS_PRODUCT_ID } from "@hobo/cloud-hostinger";
+import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo/cloud-kubernetes";
 import {
 	LAKEBED_CAPSULE_PRODUCT_ID,
 	type LakebedDeployHost,
-} from "@hobo/provider-lakebed";
+} from "@hobo/cloud-lakebed";
 import {
 	createNeonClaimableDatabaseDriver,
 	createNeonClient,
 	NEON_DEFINITION_ID,
 	createInMemoryIdempotencyStore as neonStore,
-} from "@hobo/provider-neon";
-import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/provider-netlify";
-import { NPM_PACKAGE_VERSION_PRODUCT_ID } from "@hobo/provider-npm";
-import { OCI_REGISTRY_IMAGE_PRODUCT_ID } from "@hobo/provider-oci-registry";
+} from "@hobo/data-neon";
+import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
+import { NPM_PACKAGE_VERSION_PRODUCT_ID } from "@hobo/cloud-npm";
+import { OCI_REGISTRY_IMAGE_PRODUCT_ID } from "@hobo/cloud-oci-registry";
 import {
 	createNodeProcessRunner,
 	createPrismaClaimableDatabaseDriver,
 	createPrismaClient,
 	PRISMA_DEFINITION_ID,
 	createInMemoryIdempotencyStore as prismaStore,
-} from "@hobo/provider-prisma-postgres";
-import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/provider-railway";
+} from "@hobo/data-prisma-postgres";
+import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
 import {
 	createUpstashClient,
 	createUpstashTemporaryRedisDriver,
 	UPSTASH_DEFINITION_ID,
 	createInMemoryIdempotencyStore as upstashStore,
-} from "@hobo/provider-upstash";
-import { VERCEL_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/provider-vercel";
+} from "@hobo/data-upstash";
+import { VERCEL_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-vercel";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -393,8 +393,10 @@ describe("production native provider catalog", () => {
 		for (const [index, entry] of entries.entries()) {
 			const manifest =
 				entry.providerId === "prisma"
-					? "@hobo/provider-prisma-postgres"
-					: `@hobo/provider-${entry.providerId}`;
+					? "@hobo/data-prisma-postgres"
+					: entry.providerId === "neon" || entry.providerId === "upstash"
+						? `@hobo/data-${entry.providerId}`
+						: `@hobo/cloud-${entry.providerId}`;
 			const binding = catalog.get(entry.providerId);
 			expect(binding).toBe(catalog.get(manifest));
 			expect(binding?.prepareDesired).toBeInstanceOf(Function);
@@ -904,7 +906,7 @@ describe("registration of the remaining hosting providers", () => {
 			},
 		]);
 		const binding = catalog.get("lakebed");
-		expect(binding).toBe(catalog.get("@hobo/provider-lakebed"));
+		expect(binding).toBe(catalog.get("@hobo/cloud-lakebed"));
 		expect(binding?.registry.get(LAKEBED_CAPSULE_PRODUCT_ID)).toBeDefined();
 		expect(
 			binding?.prepareDesired?.({
@@ -975,7 +977,7 @@ describe("registration of the remaining hosting providers", () => {
 			["github", GITHUB_PAGES_SITE_PRODUCT_ID, "artifactDigest"],
 		] as const) {
 			const binding = catalog.get(id);
-			expect(binding).toBe(catalog.get(`@hobo/provider-${id}`));
+			expect(binding).toBe(catalog.get(`@hobo/cloud-${id}`));
 			expect(binding?.registry.get(product)).toBeDefined();
 			const input = {
 				productId: product,
@@ -1046,7 +1048,7 @@ describe("registration of the remaining hosting providers", () => {
 				observeOperatingLiability: refuseIO,
 			},
 		]);
-		const binding = catalog.get("@hobo/provider-browser-wasm");
+		const binding = catalog.get("@hobo/cloud-browser-wasm");
 		expect(binding).toBe(catalog.get("browser-wasm"));
 		expect(binding?.registry.get("browser-wasm.guest/v1")).toBeDefined();
 	});
@@ -1078,7 +1080,13 @@ describe("registration of the remaining hosting providers", () => {
 				},
 			]);
 			expect(
-				catalog.get(`@hobo/provider-${providerId}`)?.registry.get(productId),
+				catalog
+					.get(
+						providerId === "convex"
+							? "@hobo/data-convex"
+							: `@hobo/cloud-${providerId}`,
+					)
+					?.registry.get(productId),
 			).toBeDefined();
 			await expect(pinned?.(lease.credentialRef)).resolves.toBe(
 				`${providerId}-material`,

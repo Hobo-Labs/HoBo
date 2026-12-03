@@ -28,8 +28,8 @@ import {
 	type Role,
 	TokenCreateRequestSchema,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { createTestAuthority } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 
 export const AUTHORITY_ORIGIN = "https://authority.fleet.test";
 export const TENANT: TenantId = parseTenantId("test");

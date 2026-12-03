@@ -123,7 +123,7 @@ const openSaasReader = () =>
 
 describe("the pact file itself", () => {
 	it("names the source tree it describes and dates its sources", () => {
-		expect(pact.consumer.name).toBe("@hobo/wasp");
+		expect(pact.consumer.name).toBe("@hobo/bindles-wasp");
 		expect(pact.provider.name).toBe("WaspAppSourceTree");
 		expect(
 			pact.interactions.every((entry) => entry.request.type === "message"),

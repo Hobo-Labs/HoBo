@@ -23,8 +23,8 @@ import {
 	SetRecordSchema,
 	SignalSource,
 	TaintEffect,
-} from "@hobo/cd";
-import type { RailCatalog } from "@hobo/cd/compose";
+} from "@hobo/cd-core";
+import type { RailCatalog } from "@hobo/cd-core/compose";
 import {
 	createRunnerHostResolver,
 	RUNNER_HOST_VERIFY_SUITE,
@@ -323,7 +323,7 @@ describe("agent realizer selection (hobo deploy agent run)", () => {
 	});
 });
 
-describe("the runner-host realizer as a @hobo/cd Realizer", () => {
+describe("the runner-host realizer as a @hobo/cd-core Realizer", () => {
 	it("reads the image from the Set's runner-host row, pinned by digest", () => {
 		expect(
 			runnerHostImageOf(runnerHostResolvedSet({ campId: BOX, image: TARGET })),

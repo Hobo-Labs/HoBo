@@ -2,8 +2,8 @@ import {
 	isBindlePrimitive,
 	isBindleRuntime,
 	REALIZATION_KINDS,
-} from "@hobo/capability-profiles";
-import { DIGEST_PATTERN } from "@hobo/trust";
+} from "@hobo/manifest-profiles";
+import { DIGEST_PATTERN } from "@hobo/manifest-trust";
 
 import {
 	CANDIDATE_BUCKETS,

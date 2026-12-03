@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-kubernetes"
+		"name": "@hobo/cloud-kubernetes"
 	},
 	"provider": {
 		"name": "KubernetesApiServer"

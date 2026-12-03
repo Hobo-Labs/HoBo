@@ -1,21 +1,21 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { CommandResult, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
+import type { CommandResult, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
 import {
 	approveProviderFact,
 	collectStream,
 	foldRegistryStream,
 	registerProviderFact,
 	registryCatalogProjection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { JsonValue, PrincipalRef } from "@hobo/core";
 import {
 	parseProviderManifest,
 	providerFromManifest,
 	resolveAuthFlows,
 	toPricingCatalog,
-} from "@hobo/provider-manifest";
+} from "@hobo/manifest-provider";
 
 import { REGISTRY_STREAM } from "./add-command.js";
 import { isJsonObject, isJsonString } from "./json.js";

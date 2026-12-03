@@ -16,7 +16,7 @@
 import {
 	type DigitalOceanYardSpecOptions,
 	digitaloceanYardSpec,
-} from "@hobo/provider-digitalocean";
+} from "@hobo/cloud-digitalocean";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -53,7 +53,7 @@ export {
 	type SpacesAcl,
 	type SpacesOptions,
 	spaces,
-} from "@hobo/provider-digitalocean";
+} from "@hobo/cloud-digitalocean";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(digitalocean, …).
 export const PROVIDER_ID = "digitalocean";

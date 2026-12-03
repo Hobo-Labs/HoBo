@@ -14,7 +14,7 @@ import {
 	divideDecimal,
 	multiplyDecimal,
 	parseDecimal,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { parseDocument, visit } from "yaml";
 import {
 	type ApiSection,

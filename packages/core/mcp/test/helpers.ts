@@ -9,16 +9,16 @@ import {
 	createUpCommand,
 	type HoboCli,
 	type YardRuntime,
-} from "@hobo/cli";
+} from "@hobo/commands";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

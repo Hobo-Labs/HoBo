@@ -30,7 +30,7 @@ describe("apiserver path guard", () => {
 	});
 });
 
-describe("@hobo/provider-kubernetes", () => {
+describe("@hobo/cloud-kubernetes", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createKubernetesProvider();
 		expect(kubernetesNativePorts().length).toBeGreaterThan(0);

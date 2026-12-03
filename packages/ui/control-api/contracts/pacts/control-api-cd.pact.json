@@ -1,6 +1,6 @@
 {
-	"consumer": { "name": "@hobo/hobo" },
-	"provider": { "name": "@hobo/control-api" },
+	"consumer": { "name": "@hobo/cli" },
+	"provider": { "name": "@hobo/ui-control-api" },
 	"metadata": {
 		"pactSpecification": { "version": "3.0.0" },
 		"description": "CD read API mounted under /v1/cd/. Verified against the real handler in packages/cd/core/test/service/pact.test.ts, and every response body is also checked against GET /v1/cd/openapi.json. Bodies are subset matches; record payloads are canonical protobuf JSON of hobo.cd.v1.",

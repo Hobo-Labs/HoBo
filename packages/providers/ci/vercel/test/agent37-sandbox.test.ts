@@ -1,9 +1,9 @@
-import { createAgent37Client } from "@hobo/provider-agent37";
+import { createAgent37Client } from "@hobo/runners-agent37";
 import {
 	createAgent37FakeServer,
 	type FakeAgent37ExecHandler,
 	type FakeAgent37Server,
-} from "@hobo/provider-agent37/fake";
+} from "@hobo/runners-agent37/fake";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createAgent37SandboxDriver,

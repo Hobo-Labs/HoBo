@@ -15,7 +15,7 @@ const REPO_ROOT = path.resolve(
 	"../../../../..",
 );
 
-describe("@hobo/wasp", () => {
+describe("@hobo/bindles-wasp", () => {
 	it("waspApp(root) is a thin marker; bindle attaches webapp annotation", () => {
 		const definition = bindle((b) => {
 			const db = b.container({ image: "postgres:16-alpine" });

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-opa",
+	"name": "@hobo/policy-opa",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -26,5 +26,5 @@
 	"dependencies": {
 		"@hobo/contracts": "workspace:*"
 	},
-	"description": "HoBo OPA/Rego policy-engine gate-plane adapter extracted from @hobo/broker: Policy IR request onto the OPA Data API decision document, fail-closed, governed-by-default policy.Decided facts."
+	"description": "HoBo OPA/Rego policy-engine gate-plane adapter extracted from @hobo/economics-broker: Policy IR request onto the OPA Data API decision document, fail-closed, governed-by-default policy.Decided facts."
 }

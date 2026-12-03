@@ -1,4 +1,4 @@
-import { ReconcileStatus } from "@hobo/cd";
+import { ReconcileStatus } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	createGitopsPublisher,

@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this module parses untrusted public deployment environment and signed context JSON before recording it. */
 import { createPublicKey, verify } from "node:crypto";
-import { parseSecretRef } from "@hobo/bindings";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import { canonicalJson, ResolverError } from "@hobo/core";
 import {
 	isJsonArray,

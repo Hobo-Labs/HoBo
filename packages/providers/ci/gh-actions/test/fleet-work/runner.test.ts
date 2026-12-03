@@ -6,7 +6,7 @@ import {
 	SandboxTier,
 	WorkOrderSchema,
 	WorkOrigin,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	HOOK_PATH,

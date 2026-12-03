@@ -1,10 +1,10 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
 import {
 	collectStream,
 	credentialAuditProjection,
 	foldErasedSubjects,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 
 import { credentialAuditToOcsf } from "./ocsf-export.js";
 

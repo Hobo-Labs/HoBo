@@ -4,4 +4,4 @@ export {
 	type R2Object,
 	R2ObjectError,
 	type R2ObjectOptions,
-} from "@hobo/r2-object";
+} from "@hobo/data-object-r2";

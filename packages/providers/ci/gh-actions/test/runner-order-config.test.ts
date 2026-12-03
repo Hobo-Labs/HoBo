@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_RUNNER_ORDER } from "@hobo/ci";
+import { DEFAULT_RUNNER_ORDER } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { parseCiProjectConfig } from "../src/project-config.js";

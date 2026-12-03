@@ -122,9 +122,9 @@ describe("stage-sdk-artifacts", () => {
 				"@hobo-labs/iac-alchemy",
 			],
 			[
-				"@hobo/alchemy-rivet",
+				"@hobo/iac-alchemy-rivet",
 				"packages/providers/iac/alchemy-rivet",
-				"@hobo-labs/alchemy-rivet",
+				"@hobo-labs/iac-alchemy-rivet",
 			],
 		] as const) {
 			const manifest = JSON.parse(
@@ -445,7 +445,7 @@ describe("stage-sdk-artifacts", () => {
 		).toBeUndefined();
 		expect(stagedRuntime.dependencies?.typescript).toBe("^5.9.3");
 		expect(
-			stagedSqlite.dependencies?.["@hobo/backend-routing"],
+			stagedSqlite.dependencies?.["@hobo/economics-backend-routing"],
 		).toBeUndefined();
 		expect(stagedSqlite.dependencies?.["@hobo-labs/core"]).toBe(
 			"0.0.0-proof.1",
@@ -457,7 +457,7 @@ describe("stage-sdk-artifacts", () => {
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo/core"]).toBeUndefined();
-		expect(stagedCli.dependencies?.["@hobo/cd"]).toBeUndefined();
+		expect(stagedCli.dependencies?.["@hobo/cd-core"]).toBeUndefined();
 		expect(() =>
 			prepareSdkPackageManifest(
 				{

@@ -5,8 +5,8 @@ import {
 	composeCdHost,
 	openCdRuntime,
 	withOwnerJournalFleet,
-} from "@hobo/hobo/cd-platform";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
+} from "@hobo/cli/cd-platform";
+import type { OpenedSecretStore } from "@hobo/ci";
 
 import { CdStoreBindingError, cdStoreBindingErrorOf } from "./store.js";
 

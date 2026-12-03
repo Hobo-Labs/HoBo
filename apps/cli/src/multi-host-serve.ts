@@ -5,12 +5,12 @@
 
 import { createServer, type Server } from "node:http";
 import { discoveryEnvForDependency, readDependencyConfig } from "@hobo/bindles";
-import { loadBindleDefinition } from "@hobo/cli";
+import { loadBindleDefinition } from "@hobo/commands";
 import {
 	attachNamedEndpoints,
 	createInMemoryMeteringSink,
 	createMeteringBus,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import type {
 	FetchHandler,
 	HttpRequest,

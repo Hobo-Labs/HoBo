@@ -32,7 +32,7 @@
  * Driven with an injected `fetch` throughout — no network, and every response
  * shape chosen to be one the server really produces.
  */
-import type { FetchLike, SecretsAccessResult } from "@hobo/identity";
+import type { FetchLike, SecretsAccessResult } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import type { JsonValue } from "../src/json.js";

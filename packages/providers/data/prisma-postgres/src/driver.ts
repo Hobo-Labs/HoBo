@@ -13,7 +13,7 @@ import {
 	type NonSecretEndpointRef,
 	parseSecretRef,
 	type SecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 import {
 	parseResourceLifecycleObservation,
 	type ResourceLifecycleContext,

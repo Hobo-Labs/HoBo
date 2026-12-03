@@ -44,7 +44,7 @@ import {
 	type Simulation,
 	TraceIndex,
 	type WorldState,
-} from "@hobo/yard-world";
+} from "@hobo/ui-yard-world";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -387,7 +387,7 @@ export async function createControlApiServer(
 
 			// Health
 			if (req.method === "GET" && path === "/health") {
-				sendJson(res, 200, { ok: true, service: "@hobo/control-api" });
+				sendJson(res, 200, { ok: true, service: "@hobo/ui-control-api" });
 				return;
 			}
 

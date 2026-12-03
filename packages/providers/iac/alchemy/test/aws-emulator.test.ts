@@ -19,7 +19,7 @@ import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
-import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
 import { ResourceContext } from "alchemy/ResourceContext";
@@ -1451,7 +1451,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			).toMatchObject({ tag: "committed" });
 
 			let retained:
-				| import("@hobo/runtime/atomic-durable-queue").DurableQueue
+				| import("@hobo/runtime-core/atomic-durable-queue").DurableQueue
 				| undefined;
 			let authorized = true;
 			const appDefinition = bindle("queue-app", (b) => {

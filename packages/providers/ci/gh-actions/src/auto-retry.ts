@@ -23,8 +23,12 @@ import {
 	retryVerdict,
 	runnerStepKey,
 	workflowGitRef,
-} from "@hobo/ci";
-import { type InsightJob, type InsightRun, ranSteps } from "@hobo/ci/insights";
+} from "@hobo/ci-core";
+import {
+	type InsightJob,
+	type InsightRun,
+	ranSteps,
+} from "@hobo/ci-core/insights";
 import { z } from "zod";
 import { type GithubTransport, rerunWorkflowJob } from "./github.js";
 

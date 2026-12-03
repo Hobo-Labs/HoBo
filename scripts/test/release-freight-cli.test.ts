@@ -50,32 +50,32 @@ function workspace(): string {
 
 const plan = cliBundlePlan(
 	dryRun([
-		{ package: "@hobo/hobo", directory: "apps/cli" },
-		{ package: "@hobo/cd", directory: "packages/cd/core" },
+		{ package: "@hobo/cli", directory: "apps/cli" },
+		{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 	]),
 );
 
 describe("cliBundlePlan", () => {
-	it("reads the @hobo/hobo build closure from turbo's dry run, sorted", () => {
+	it("reads the @hobo/cli build closure from turbo's dry run, sorted", () => {
 		expect(plan.map((entry) => entry.directory)).toEqual([
 			"apps/cli",
 			"packages/cd/core",
 		]);
 	});
 
-	it("refuses a closure without @hobo/hobo", () => {
+	it("refuses a closure without @hobo/cli", () => {
 		expect(() =>
 			cliBundlePlan(
-				dryRun([{ package: "@hobo/cd", directory: "packages/cd/core" }]),
+				dryRun([{ package: "@hobo/cd-core", directory: "packages/cd/core" }]),
 			),
-		).toThrow(/@hobo\/hobo/u);
+		).toThrow(/@hobo\/cli/u);
 	});
 
 	it("refuses a task whose outputs are not dist/** (it would ship half a build)", () => {
 		expect(() =>
 			cliBundlePlan(
 				dryRun([
-					{ package: "@hobo/hobo", directory: "apps/cli" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
 					{
 						package: "@hobo/x",
 						directory: "packages/x",
@@ -91,7 +91,7 @@ describe("cliBundlePlan", () => {
 			expect(() =>
 				cliBundlePlan(
 					dryRun([
-						{ package: "@hobo/hobo", directory: "apps/cli" },
+						{ package: "@hobo/cli", directory: "apps/cli" },
 						{ package: "@hobo/x", directory },
 					]),
 				),
@@ -106,8 +106,8 @@ describe("cliBundlePlan", () => {
 				schema: "hobo.release-cli-bundle/v1",
 				revision: REVISION,
 				packages: [
-					{ package: "@hobo/hobo", directory: "apps/cli" },
-					{ package: "@hobo/cd", directory: "packages/cd/core" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
+					{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 				],
 			}),
 		);
@@ -255,8 +255,8 @@ describe("packCliBundle + restoreCliBundle", () => {
 				schema: "hobo.release-cli-bundle/v1",
 				revision: REVISION,
 				packages: [
-					{ package: "@hobo/hobo", directory: "apps/cli" },
-					{ package: "@hobo/cd", directory: "packages/cd/core" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
+					{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 				],
 			}),
 		);

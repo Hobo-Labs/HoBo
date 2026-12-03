@@ -262,10 +262,10 @@ verified fault placement.
 Synchronous actor and journal authorities must return synchronously. Ordinary native promise rejections are observed and refused. Exotic or proxied promises are refused without reading their thenables or constructors; the caller remains responsible for handling any rejection from an exotic promise.
 
 The Rivet topic actor uses the provider-neutral bounded reducer from
-`@hobo/runtime/durable-topic-reducer` with its actor-local transactional journal.
+`@hobo/runtime-core/durable-topic-reducer` with its actor-local transactional journal.
 
 The actor uses the provider-neutral SQLite topic receipt journal from
-`@hobo/runtime/durable-topic-journal`.
+`@hobo/runtime-core/durable-topic-journal`.
 
 The bounded topic models and reducer model tests are shared with the
 provider-neutral runtime.

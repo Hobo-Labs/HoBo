@@ -4,11 +4,11 @@ import {
 	AutoscalingRunnerSetSchema,
 	withRunnerCaches,
 } from "@hobo/ci-gh-actions/arc-runner-caches";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport, TransportResponse } from "@hobo/core";
-import type { OwnerStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
-import type { KubernetesTlsMaterial } from "@hobo/provider-kubernetes";
+import type { OwnerStore } from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
+import type { KubernetesTlsMaterial } from "@hobo/cloud-kubernetes";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

@@ -1,4 +1,4 @@
-# `@hobo/hobo-ci`
+# `@hobo/ci`
 
 HoBo's CI as a HoBo project. It is three things:
 
@@ -27,7 +27,7 @@ credentials are in the owner's secret store.
    connection is refused instead of being replaced. This check does not prove
    that the stored webhook or OAuth secrets work end to end. `--what-if`
    opens nothing either.
-2. **A generative connect page** (`@hobo/connect-ui`, on vercel-labs/ui)
+2. **A generative connect page** (`@hobo/ui-connect`, on vercel-labs/ui)
    opens in the browser. The owner chooses the store (Infisical Cloud with
    OIDC by default, 1Password, or Bitwarden Secrets Manager) and confirms
    GitHub's App screen,

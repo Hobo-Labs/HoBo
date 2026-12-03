@@ -52,7 +52,7 @@ it("refuses an unreviewed declaration package license before producing a bundle"
 			join(root, "pnpm-workspace.yaml"),
 			join(temp, "pnpm-workspace.yaml"),
 		);
-		for (const name of ["cli", "patterns", "backend-routing"]) {
+		for (const name of ["commands", "patterns", "economics-backend-routing"]) {
 			const dir = packageDirForName(`@hobo/${name}`, root)!;
 			await mkdir(join(temp, dir), { recursive: true });
 			await cp(

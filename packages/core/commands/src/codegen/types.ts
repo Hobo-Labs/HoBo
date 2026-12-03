@@ -88,7 +88,7 @@ export function defaultCodegenLayout(): CodegenLayout {
 			trainables: "src/_generated/trainables.ts",
 		},
 		imports: {
-			runtimeModule: "@hobo/runtime",
+			runtimeModule: "@hobo/runtime-core",
 			bindingsSpecifier: "./bindings.js",
 		},
 	};

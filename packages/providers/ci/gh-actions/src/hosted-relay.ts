@@ -4,8 +4,8 @@ import {
 	ceilFinancialMinutes,
 	compareFinancialTime,
 	validFinancialTime,
-} from "@hobo/broker";
-import type { Account, ConfigurationState } from "@hobo/ci";
+} from "@hobo/economics-broker";
+import type { Account, ConfigurationState } from "@hobo/ci-core";
 import {
 	type Configuration,
 	ConfigurationSchema,
@@ -19,7 +19,7 @@ import {
 	providerOffer,
 	queuedDemandLabels,
 	route,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 import {
 	type JitBootstrapResponse,

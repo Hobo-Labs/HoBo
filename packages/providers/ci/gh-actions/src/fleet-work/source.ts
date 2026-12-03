@@ -9,7 +9,7 @@ import {
 	WorkNeedsSchema,
 	type WorkOffer,
 	type WorkSource,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
 import { createGithubJobPoller } from "../isolated-worker/github-job-poller.js";

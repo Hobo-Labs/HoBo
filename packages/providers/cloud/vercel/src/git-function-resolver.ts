@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parseSecretRef } from "@hobo/bindings";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	guardTransport,
 	type HttpTransport,

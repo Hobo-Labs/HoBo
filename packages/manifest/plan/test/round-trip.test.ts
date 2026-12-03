@@ -101,11 +101,11 @@ function overlayResources(
 }
 
 const GOLDEN_PLAN_HASH =
-	"sha256:0e1bbf78ae6b765d8a4cd5cb41c5b9c5eadc43e32ea4fedec97cf87a7deef915";
+	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
 const SHOP_PLAN_HASH =
-	"sha256:6012432813829d6ffc013426b9792365f85ad2260c14c3f22276625a597f3421";
+	"sha256:9d4f1e62b4c3820b75fbcc506e36aa6c0c88b1f4036cd1848bcb85edf7eabf54";
 
-describe("round trip over @hobo/cloud's committed plan fixtures", () => {
+describe("round trip over @hobo/control-plane's committed plan fixtures", () => {
 	it.each([
 		["golden-plan", GOLDEN_PLAN_HASH],
 		["multi-cloud-shop-plan", SHOP_PLAN_HASH],
@@ -152,7 +152,7 @@ describe("round trip over @hobo/cloud's committed plan fixtures", () => {
 		const round = hashDeploymentPlan(parseDeploymentPlan(flattened));
 		expect(round).not.toBe(SHOP_PLAN_HASH);
 		expect(round).toBe(
-			"sha256:f6a09e775c201c927668009b57d278e859899c6f9eceac894d1a775a72f03029",
+			"sha256:dd25be99d37bb375bfb030788fdd20c4fd47a4f7686987dffaf3145144cfd059",
 		);
 	});
 

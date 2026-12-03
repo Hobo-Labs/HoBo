@@ -7,7 +7,7 @@ tags: [hobo, pricing, acceptance]
 
 # Provider pricing acceptance scorecard
 
-Tracks acceptance of the [`@hobo/pricing`](../../packages/economics/pricing/README.md) provider commercial-terms model. The CI eval in `packages/economics/pricing/test/design-scorecard-eval.test.ts` parses the table below: every row must be `pass` with evidence; `partial`, `fail`, and `deferred` block merge.
+Tracks acceptance of the [`@hobo/economics-pricing`](../../packages/economics/pricing/README.md) provider commercial-terms model. The CI eval in `packages/economics/pricing/test/design-scorecard-eval.test.ts` parses the table below: every row must be `pass` with evidence; `partial`, `fail`, and `deferred` block merge.
 
 Each `pass` row is checked statically, without spawning another test runner. The evidence file must exist and its nearest `package.json` must declare `test: "vitest run"`. Because these packages use Vitest's default includes, the file must be under that package's `test/` or `contracts/` directory and have a default `.test`/`.spec` TypeScript or JavaScript suffix. TypeScript AST analysis verifies that an enabled `it`/`test` declaration matches the evidence pattern against the full name, including enclosing `describe` titles, and honors `.skip`, `.todo`, and `.only` selection. The owning package's test task still executes the evidence test behavior in the same gate.
 

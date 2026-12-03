@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

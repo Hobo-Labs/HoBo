@@ -1,11 +1,11 @@
-import { BINDING_UNAVAILABLE_REMEDIATION } from "@hobo/bindings";
+import { BINDING_UNAVAILABLE_REMEDIATION } from "@hobo/manifest-bindings";
 import {
 	createCapabilityProfileRegistry,
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
-import { describeConcern } from "@hobo/contract-harness";
+} from "@hobo/manifest-profiles";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import {
 	capabilityRequirementFromBindleRequirements,

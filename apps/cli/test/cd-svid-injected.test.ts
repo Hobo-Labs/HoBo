@@ -10,13 +10,13 @@ import {
 	CampSetRecordSchema,
 	type CdContext,
 	ReconcilerMode,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	agentKeyFromJwk,
 	generateReconcilerKeys,
 	inProcessDeliveryFleet,
 	reconcilerEnrollment,
-} from "@hobo/cd/agent";
+} from "@hobo/cd-core/agent";
 import { parseTenantId } from "@hobo/core";
 import {
 	ApprovalMode,
@@ -26,9 +26,9 @@ import {
 	parseFleetId,
 	parseMemberId,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { mintDpopProof } from "@hobo/fleet/keys";
-import { createTestAuthority } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { mintDpopProof } from "@hobo/fleet-core/keys";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 import {
 	type CdIssuerSigningKey,
 	type CdIssuerWinner,
@@ -36,7 +36,7 @@ import {
 	type PrivateIssuerCandidates,
 	type PrivateIssuerJournal,
 	prepareCdIssuer,
-} from "@hobo/hobo-cd";
+} from "@hobo/cd";
 import { describe, expect, it, vi } from "vitest";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { startCdServer } from "../src/cd-serve.js";

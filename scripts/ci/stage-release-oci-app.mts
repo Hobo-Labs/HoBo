@@ -66,8 +66,8 @@ export type ReleaseOciStageSpec = DeployStage | SdkStage | SiteStage | McpStage;
 export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-cli": {
 		kind: "deploy",
-		packageName: "@hobo/hobo",
-		buildFilter: "@hobo/hobo...",
+		packageName: "@hobo/cli",
+		buildFilter: "@hobo/cli...",
 		appPath: "app",
 		wrappers: [
 			{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
@@ -446,11 +446,11 @@ function stageSite(
 	spec: SiteStage,
 	skipBuild: boolean,
 ): void {
-	if (!skipBuild) turboBuild(root, ["hobo-site..."]);
+	if (!skipBuild) turboBuild(root, ["@hobo/site..."]);
 	const siteDist = join(root, "apps/site/dist");
 	if (!existsSync(siteDist)) {
 		throw new Error(
-			`site build output missing: ${siteDist}; run the full hobo-site Turbo build before staging`,
+			`site build output missing: ${siteDist}; run the full @hobo/site Turbo build before staging`,
 		);
 	}
 	cpSync(siteDist, join(stagingRoot, spec.distPath), {

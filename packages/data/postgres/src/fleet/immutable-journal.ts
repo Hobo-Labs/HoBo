@@ -6,7 +6,7 @@ import type {
 	ImmutableJournalMember,
 	ImmutableJournalSeal,
 	SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { isJsonString } from "@hobo/data-core";
 import { sqlAssignmentReplica } from "./assignment.js";
 import { type FleetLayout, parseFleetLayout } from "./layout.js";

@@ -2,13 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { prepareJournalFleet } from "@hobo/hobo-cd";
+import { prepareJournalFleet } from "@hobo/cd";
 import {
 	ClaimStoreUnavailableError,
 	OwnerStoreOperationUncertainError,
 	ownerStore,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";

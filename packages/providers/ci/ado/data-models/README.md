@@ -8,8 +8,8 @@ and artifact prefix, environment references, literal bootstrap/runner argv and
 artifact verification options, including conflicts with the Linux requirement.
 `parseAdoProject` applies these constraints to derive the immutable parsed type.
 
-The referenced command plan and execution result use `@hobo/ci` Protobuf/CUE
+The referenced command plan and execution result use `@hobo/ci-core` Protobuf/CUE
 contracts. Credentials are environment references; values are never serialized
 in project/target/report records. Account balances and leases remain owned by
-`@hobo/ci`. Consumer Pacts cover YAML publication and the live timeline response;
+`@hobo/ci-core`. Consumer Pacts cover YAML publication and the live timeline response;
 no live provider verification follows from these local fixtures.

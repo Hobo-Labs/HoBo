@@ -1,9 +1,9 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import type { CliContext } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
+import { collectStream } from "@hobo/control-plane";
 import {
 	createInMemoryStateBackend,
 	createPulumiAutomationAdapter,

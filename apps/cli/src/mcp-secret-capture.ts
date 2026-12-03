@@ -24,7 +24,7 @@ import {
 	type InfisicalClient,
 	InfisicalError,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import {
 	type ParsedSecretCaptureSpec,
 	type SecretStoreConnector,
@@ -32,7 +32,7 @@ import {
 	type SecretStoreStatus,
 	secretCaptureSpec,
 } from "@hobo/mcp";
-import type { ParsedSecretStoreBinding } from "@hobo/secret-store-claim";
+import type { ParsedSecretStoreBinding } from "@hobo/identity-secret-store-claim";
 
 import {
 	loadSecretStoreBinding,

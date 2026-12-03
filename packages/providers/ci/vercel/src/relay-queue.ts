@@ -1,5 +1,5 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
-import { type Job, JobSchema, type Lease } from "@hobo/ci";
+import { type Job, JobSchema, type Lease } from "@hobo/ci-core";
 import type { HostedLeaseStepKind } from "@hobo/ci-gh-actions";
 import { z } from "zod";
 import {

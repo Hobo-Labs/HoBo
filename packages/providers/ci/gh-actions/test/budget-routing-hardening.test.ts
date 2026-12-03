@@ -6,7 +6,7 @@ import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	ACTIVE_STATES,
 	type CiSharedBudgetHooks,
@@ -16,7 +16,7 @@ import {
 	ciReservationId,
 	createCiSharedBudgetHooks,
 	OfferSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { HostedRelay, type HostedRelayStore } from "../src/hosted-relay.js";
 import { commonBudget } from "./fixtures/common-budget.js";

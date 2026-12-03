@@ -34,7 +34,7 @@ import {
 	WitnessedEnvelopeSchema,
 	WorkLogsSchema,
 	WorkStatusSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type {
 	EnrollingDevice,
 	FleetCommandDeps,

@@ -6,7 +6,7 @@ import {
 	type InfisicalAdmin,
 	InfisicalError,
 	type InfisicalOidcTrust,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import type { ClaimBundle, ClaimItem, OneTimeActionStore } from "@hobo/claims";
 import { SecretStoreBindingSchema } from "./_generated/secret_store_claim_pb.js";
 import {

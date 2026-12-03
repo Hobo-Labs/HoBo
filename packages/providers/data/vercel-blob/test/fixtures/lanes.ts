@@ -21,7 +21,7 @@ import {
 	type CommandUsage,
 	createManualClock,
 	type EphemeralConformanceContext,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 
 import {
 	createMemoryBlobSdk,

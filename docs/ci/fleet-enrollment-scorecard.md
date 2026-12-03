@@ -49,7 +49,7 @@ Ratings for CI fleet enrollment; operator semantics and limits are in [`fleet-en
 | 4.1 | Goals implemented in strict v2 modules | not-verified | No requirement-specific verification result has been recorded |
 | 4.2 | Non-goals not implemented | not-verified | No requirement-specific verification result has been recorded |
 | 4.3 | BuildKit/Jenkins adapter boundary only | not-verified | No requirement-specific verification result has been recorded |
-| 14.1 | @hobo/ci strict v2 implementation | not-verified | No requirement-specific verification result has been recorded |
+| 14.1 | @hobo/ci-core strict v2 implementation | not-verified | No requirement-specific verification result has been recorded |
 | 14.2 | @hobo/ci-gh-actions GitHub path | not-verified | No requirement-specific verification result has been recorded |
 | 14.3 | Worker enrollment shared protocol | not-verified | No requirement-specific verification result has been recorded |
 | 14.4 | Kubernetes adapter | not-verified | No requirement-specific verification result has been recorded |

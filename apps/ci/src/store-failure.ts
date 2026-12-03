@@ -1,6 +1,6 @@
-import { OnePasswordError } from "@hobo/adapter-1password";
-import { BitwardenError } from "@hobo/adapter-bitwarden";
-import { InfisicalError } from "@hobo/adapter-infisical";
+import { OnePasswordError } from "@hobo/secrets-1password";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
+import { InfisicalError } from "@hobo/secrets-infisical";
 
 import { InfisicalReadOnlyError } from "./infisical-oauth.js";
 

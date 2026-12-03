@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePipeline } from "@hobo/ci/execution";
+import { parsePipeline } from "@hobo/ci-core/execution";
 import { expect, it } from "vitest";
 import pipelineJson from "../examples/local/pipeline.json" with {
 	type: "json",
@@ -105,7 +105,7 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 				// Reproduce a launcher called by a hook in a different repository.
 				env: {
 					...process.env,
-					GIT_DIR: join(packageRoot, "../../../.git"),
+					GIT_DIR: join(packageRoot, "../../../../.git"),
 					GIT_WORK_TREE: resolve(packageRoot, "../../../../ci/.."),
 					GIT_INDEX_FILE: join(packageRoot, "../../../.git/index"),
 				},

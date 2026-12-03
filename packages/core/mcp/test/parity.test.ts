@@ -1,4 +1,4 @@
-import { CANONICAL_VERBS } from "@hobo/cli";
+import { CANONICAL_VERBS } from "@hobo/commands";
 import { first } from "@hobo/core/total-access";
 import { describe, expect, it } from "vitest";
 import {

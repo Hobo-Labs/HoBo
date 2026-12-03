@@ -5,7 +5,7 @@
  * `shared-redaction.test.ts`.
  */
 
-import { KEPT_LOCATOR } from "@hobo/provider-redaction";
+import { KEPT_LOCATOR } from "@hobo/redaction";
 import {
 	assertRevealsNoMore,
 	DEEP_SEEDS,

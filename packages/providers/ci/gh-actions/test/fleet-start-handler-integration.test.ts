@@ -11,7 +11,7 @@ import {
 	parseOutbox,
 	parseRunnerSlot,
 	SqliteStrictFleetStore,
-} from "@hobo/ci/fleet-v2";
+} from "@hobo/ci-core/fleet-v2";
 import { expect, it } from "vitest";
 import { createStrictGithubAssignmentLookup } from "../src/fleet-v2/github-assignment.js";
 import { createStartFenceHandler } from "../src/fleet-v2/start-handler.js";

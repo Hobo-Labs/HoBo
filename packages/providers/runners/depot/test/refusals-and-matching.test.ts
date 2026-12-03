@@ -1,7 +1,7 @@
 import type {
 	BuildMachineProvider,
 	GithubActionsClient,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -161,9 +161,9 @@ describe("what the runner lane refuses", () => {
 			createDepotRunnerProvider({
 				client,
 				tracking: TRACKING,
-				id: "@hobo/runner-depot:west",
+				id: "@hobo/runners-depot:west",
 			}).id,
-		).toBe("@hobo/runner-depot:west");
+		).toBe("@hobo/runners-depot:west");
 	});
 
 	it("publishes a runner manifest", () => {

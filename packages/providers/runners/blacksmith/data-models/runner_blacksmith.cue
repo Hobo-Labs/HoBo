@@ -30,7 +30,7 @@ package hobo
 
 #CacheLaneObservedRecord: {
 	buildId:    string & !=""
-	providerId: "@hobo/runner-blacksmith"
+	providerId: "@hobo/runners-blacksmith"
 	runId:      uint
 	cacheLane:  "sticky-disk"
 	source:     "declared-provider"

@@ -3,7 +3,7 @@ import { create, fromBinary } from "@bufbuild/protobuf";
 import {
 	createNetbirdCredentialMinter,
 	createTailscaleCredentialMinter,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import { createMeteringBus } from "@hobo/core";
 import {
 	type AuthorityBus,
@@ -17,7 +17,7 @@ import {
 	type Subscription,
 	type TrustRecord,
 	TrustRecordSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type {
 	connectAuthorityBus,
 	createJournalEventStore,
@@ -27,7 +27,7 @@ import {
 	type KmsLike,
 	loadSecretStoreKms,
 	type SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { createAccountVerifier, parsePrincipal } from "../identity/accounts.js";
 import { createIdentityAssertionVerifier } from "../identity/assertions.js";
 import { createPolicyDecisionRecorder } from "../identity/decisions.js";

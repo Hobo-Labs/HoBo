@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	createMockProviderFromPact,
 	loadPactDirectory,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { must, mustGet } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";

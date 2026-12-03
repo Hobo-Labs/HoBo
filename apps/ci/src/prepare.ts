@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
 
-import type { CommandResult, PrepareInput, PrepareOutcome } from "@hobo/cli";
+import type {
+	CommandResult,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/commands";
 import {
 	type ConnectFlow,
 	type ConnectPage,
@@ -8,7 +12,7 @@ import {
 	configureThen,
 	resolveSettings,
 	startConnectPage,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 
 import {

@@ -26,7 +26,7 @@ import {
 	type PactInteraction,
 	type PactRequest,
 	subsetMismatchPath,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import type {
 	HttpTransport,
 	TransportRequest,

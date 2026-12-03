@@ -19,9 +19,9 @@ import {
 	WorkReceiptSchema,
 	type WorkRunner,
 	type WorkSource,
-} from "@hobo/fleet";
-import { createMemoryKeyStore } from "@hobo/fleet/keys";
-import { createFakeSandboxDriver } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore } from "@hobo/fleet-core/keys";
+import { createFakeSandboxDriver } from "@hobo/fleet-core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	admissionCapacitySource,

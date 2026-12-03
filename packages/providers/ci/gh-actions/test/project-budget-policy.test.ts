@@ -1,4 +1,4 @@
-import { ciBudgetPolicyJson } from "@hobo/ci";
+import { ciBudgetPolicyJson } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import {
 	ciEnvironmentPolicySha256,

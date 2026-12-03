@@ -1,7 +1,7 @@
-# @hobo/swe-grok
+# @hobo/agents-grok
 
 The Grok SWE agent adapter (HOBO-727): the xAI Grok SDK behind the
-`@hobo/connector-acp` session engine via the vendor's own `grok-acp`
+`@hobo/agents-acp` session engine via the vendor's own `grok-acp`
 ACP bridge — no HoBo-side protocol shim.
 
 - `sweGrokConnector()` — `connector("swe-grok", { protocol: "acp" })`

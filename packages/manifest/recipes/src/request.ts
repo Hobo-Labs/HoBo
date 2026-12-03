@@ -1,7 +1,7 @@
 import type {
 	BindlePrimitive,
 	CapabilityRequirement,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import type { RecipeSemantics } from "./recipe.js";
 

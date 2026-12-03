@@ -21,15 +21,15 @@ import {
 	BUILTIN_TRAFFIC_ROUTING_PROFILES as CONNECTIVITY_BUILTINS,
 	LAKEBED_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_LAKEBED,
 	VERCEL_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_VERCEL,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import {
 	parseTrafficRoutingProviderProfile,
 	ResolverError,
 	type TrafficRoutingProviderProfile,
 } from "@hobo/core";
-import { LAKEBED_TRAFFIC_ROUTING_PROFILE as LAKEBED_PACKAGE } from "@hobo/provider-lakebed";
-import { NETLIFY_TRAFFIC_ROUTING_PROFILE as NETLIFY_PACKAGE } from "@hobo/provider-netlify";
-import { VERCEL_TRAFFIC_ROUTING_PROFILE as VERCEL_PACKAGE } from "@hobo/provider-vercel";
+import { LAKEBED_TRAFFIC_ROUTING_PROFILE as LAKEBED_PACKAGE } from "@hobo/cloud-lakebed";
+import { NETLIFY_TRAFFIC_ROUTING_PROFILE as NETLIFY_PACKAGE } from "@hobo/cloud-netlify";
+import { VERCEL_TRAFFIC_ROUTING_PROFILE as VERCEL_PACKAGE } from "@hobo/cloud-vercel";
 import { describe, expect, it } from "vitest";
 import {
 	PROVIDER_DELIVERY_COVERAGE,
@@ -38,18 +38,18 @@ import {
 } from "../src/provider-hosting-catalog.js";
 
 const PACKAGES_ROOT = fileURLToPath(
-	new URL("../../../packages/", import.meta.url),
+	new URL("../../../packages/providers/", import.meta.url),
 );
 const PROVIDER_PACKAGE_NAME =
-	/^@hobo\/(?:provider-(?!manifest$|redaction$)|runner-)/u;
+	/^@hobo\/(?:cloud-(?!defaults$)|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)$|policy-|training-(?:agentv|ax)$|runners-)/u;
 const PORTABLE_OFFERINGS = 17;
 const COVERAGE_CONTRACT = "hobo.provider-hosting-coverage/v1";
 const PENDING_SIBLING = "skipped until the provider package adds this export";
 const WP13_PACKAGES = new Set([
-	"@hobo/provider-convex",
-	"@hobo/provider-flux",
-	"@hobo/provider-webernetes",
-	"@hobo/provider-railway",
+	"@hobo/data-convex",
+	"@hobo/cloud-flux",
+	"@hobo/cloud-webernetes",
+	"@hobo/cloud-railway",
 ]);
 
 interface ProviderPackage {
@@ -208,7 +208,7 @@ describe("I14: realization path plus traffic profile", () => {
 
 describe("I14: typed refusal for everything that is not a delivery target", () => {
 	it("refuses local delivery until its definitions have an executor", () => {
-		for (const key of ["local", "@hobo/provider-local"]) {
+		for (const key of ["local", "@hobo/cloud-local"]) {
 			const refusal = providerDeliveryRefusal(key);
 			expect(refusal?.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 			expect(refusal?.message).toContain("definitions for selection");

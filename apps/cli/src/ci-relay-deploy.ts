@@ -47,20 +47,20 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
-import { githubActionsJwtSource } from "@hobo/adapter-infisical";
+import { githubActionsJwtSource } from "@hobo/secrets-infisical";
 import {
 	assertNoBindleProviderSelection,
 	type BindleDefinition,
 } from "@hobo/bindles";
-import type { CredentialResolver } from "@hobo/cd";
-import { HOBO_CI_COMPONENTS } from "@hobo/cd/compose";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import {
 	BINDLE_SOURCE_CANDIDATES,
 	type CommandResult,
 	compileProjectManifest,
 	loadBindleDefinition,
-} from "@hobo/cli";
-import type { IacOutputs, IacProgram } from "@hobo/cloud";
+} from "@hobo/commands";
+import type { IacOutputs, IacProgram } from "@hobo/control-plane";
 import {
 	capability,
 	createBoundedFetchTransport,
@@ -72,7 +72,7 @@ import {
 	type ParsedSecretStoreBinding,
 	type RepairSecretStoreBinding,
 	readSecretStoreBindingForRepair,
-} from "@hobo/secret-store-claim";
+} from "@hobo/identity-secret-store-claim";
 import type { Yard } from "@hobo/yards";
 import {
 	type VercelGitDeploymentPlan,
@@ -432,7 +432,7 @@ function describeDelivery(
 	commit: string,
 ): string {
 	return [
-		"Delivered by @hobo/cd (deploy/delivery.ts):",
+		"Delivered by @hobo/cd-core (deploy/delivery.ts):",
 		`  records ${commit} as Freight of ${HOBO_CI_COMPONENTS.relay.bindle}`,
 		`  promotes it through pipeline ${HOBO_CI_COMPONENTS.relay.pipeline}, node ${target}, to Camp ${relayCampId(yard, target)}, through the CD gate`,
 		...(target === "production"
@@ -973,7 +973,7 @@ export async function runCiRelayDeploy(
 	const withoutToken = (value: string) => value.split(token).join("[redacted]");
 
 	input.emitProgress(
-		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha ?? ref} through @hobo/cd`,
+		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha ?? ref} through @hobo/cd-core`,
 	);
 	const client = createVercelClient({
 		token,

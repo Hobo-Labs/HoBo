@@ -1,6 +1,6 @@
-import { type MemberId, parseMemberId } from "@hobo/fleet";
-import { claimTurn, rankMembers } from "@hobo/fleet/observation";
-import { workDigest } from "@hobo/fleet/work";
+import { type MemberId, parseMemberId } from "@hobo/fleet-core";
+import { claimTurn, rankMembers } from "@hobo/fleet-core/observation";
+import { workDigest } from "@hobo/fleet-core/work";
 import type { RelayTurn } from "./relay-answer/answerer.js";
 
 export const RELAY_TURN_KIND = "relay-job";

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-neon",
+	"name": "@hobo/data-neon",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo Neon Claimable Postgres provider: the data-only neon.claimable-postgres/v1 product definition (data.postgres/v1 native, therefore data.relational/v1 by refinement), an injected-transport REST driver for the unauthenticated neon.new claimable-database API, provider-reported expiry, resource-scoped claim with a blocking post-claim credential rotation ceremony, and pg_dump/pg_restore plus logical-copy migration behind an injected ProcessRunner.",
@@ -19,10 +19,10 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
+		"@hobo/redaction": "workspace:*",
 		"pg": "8.22.0"
 	},
 	"devDependencies": {

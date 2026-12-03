@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/trust",
+	"name": "@hobo/manifest-trust",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo provider trust evidence and fail-closed trust evaluation: signed adapter evidence, typed trust requirements, a pure verdict function that never treats unknown as a pass, and an audited operator override that is never usable for automatic selection.",
@@ -18,10 +18,10 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/capability-profiles": "workspace:*"
+		"@hobo/manifest-profiles": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

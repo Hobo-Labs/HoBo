@@ -1,4 +1,4 @@
-# @hobo/adapter-infisical PACT inventory
+# @hobo/secrets-infisical PACT inventory
 
 The boundary is Infisical's HTTP API: OIDC and Universal Auth login, revoking
 an access token the adapter obtained, and the v4 secrets endpoints. The pact records the requests the adapter makes, exactly

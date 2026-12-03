@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
-import type { DurableQueueWitHost } from "@hobo/runtime/durable-queue-host";
+import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import type { RawAccess } from "rivetkit/db";
 import { expect, test } from "vitest";
 import {

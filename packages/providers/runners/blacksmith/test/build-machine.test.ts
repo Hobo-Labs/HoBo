@@ -6,7 +6,7 @@ import {
 	CREDIT_EXHAUSTED,
 	createGithubActionsClient,
 	type GithubFetch,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {
@@ -123,7 +123,7 @@ describe("Blacksmith BuildMachineProvider (hobo:build-machine, replay lane)", ()
 			provider.execute({ buildId: "big-build", estimatedUnits: 5 }),
 			(error: { code?: string; providerId?: string }) =>
 				error.code === CREDIT_EXHAUSTED &&
-				error.providerId === "@hobo/runner-blacksmith",
+				error.providerId === "@hobo/runners-blacksmith",
 		);
 		assert.equal(urls.length, 0);
 	});

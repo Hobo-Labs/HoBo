@@ -3,13 +3,13 @@ import {
 	type AgentVaultSessionService,
 	type InfisicalAgentVaultApi,
 	InfisicalError,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import {
 	type AgentVaultProxyLaunch,
 	type AgentVaultProxyRoute,
 	AgentVaultProxyStartError,
 	type LaunchAgentVaultProxy,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { describe, expect, it } from "vitest";
 
 import {

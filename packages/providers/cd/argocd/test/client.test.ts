@@ -1,4 +1,8 @@
-import type { CdContext, CredentialResolver, RunbookExecutor } from "@hobo/cd";
+import type {
+	CdContext,
+	CredentialResolver,
+	RunbookExecutor,
+} from "@hobo/cd-core";
 import type { HttpTransport, JsonValue, TransportResponse } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
 import { createArgoCdControlClient } from "../src/client.js";

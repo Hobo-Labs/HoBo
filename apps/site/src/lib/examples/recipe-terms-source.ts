@@ -1,7 +1,7 @@
 import {
 	type SolutionRecipe,
 	STANDARD_SOLUTION_RECIPES,
-} from "@hobo/recipes";
+} from "@hobo/manifest-recipes";
 
 export const RECIPE_TERMS_SCHEMA = "hobo.site.recipe-terms/v1";
 

@@ -12,7 +12,7 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 	EntitlementClaimSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	createHostingPlanningPass,
 	createHostingTransitionCoordinator,
@@ -27,8 +27,8 @@ import {
 	type HostingTransitionProvider,
 	hostingAdapterContractDigest,
 	hostingTransitionContracts,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

@@ -75,7 +75,7 @@ describe("namespace reaches everything its catalog declares", () => {
 
 			expect(
 				unreachable,
-				`${name} declares these products in its Yard catalog but exports no factory for them from @hobo/cloud-providers`,
+				`${name} declares these products in its Yard catalog but exports no factory for them from @hobo/cloud-defaults`,
 			).toEqual([]);
 		});
 	}
@@ -96,7 +96,7 @@ describe("namespace reaches everything its catalog declares", () => {
 		]) {
 			expect(
 				(aws as Record<string, SlotFactory>)[factory],
-				`aws.${factory} must be reachable from @hobo/cloud-providers`,
+				`aws.${factory} must be reachable from @hobo/cloud-defaults`,
 			).toBeTypeOf("function");
 		}
 		expect(

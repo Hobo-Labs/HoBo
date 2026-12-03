@@ -1,5 +1,5 @@
 {
-	"consumer": { "name": "@hobo/cloud" },
+	"consumer": { "name": "@hobo/control-plane" },
 	"provider": { "name": "ProviderFluxBoundary" },
 	"metadata": { "pactSpecification": { "version": "3.0.0" } },
 	"interactions": [

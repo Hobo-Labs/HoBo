@@ -7,7 +7,7 @@ import {
 	type Outcome,
 	type Realizer,
 	ReasonRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { RunnerHostPorts } from "@hobo/ci-gh-actions/runner-host";
 import {
 	CD_RUNNER_HOST_ENV,

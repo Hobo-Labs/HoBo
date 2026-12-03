@@ -9,7 +9,7 @@
  * reports `leaks`, so redaction is asserted rather than assumed.
  */
 
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import type { JsonObject, JsonValue } from "../src/json.js";
 import {
 	fromIacOutputs,

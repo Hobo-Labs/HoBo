@@ -1,10 +1,10 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
 import {
 	collectStream,
 	registerProviderFact,
 	registryCatalogProjection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import { REGISTRY_STREAM } from "./add-command.js";

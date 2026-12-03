@@ -72,7 +72,7 @@ async function assertSameOriginApiAlive(page: Page) {
 	const response = await page.request.get(apiBase);
 	if (!response.ok()) {
 		throw new Error(
-			`Same-origin Temporary Accounts API not reachable at ${apiBase} (HTTP ${response.status()}). Start site with \`pnpm --filter hobo-site run dev\` (temporaryStationApiPlugin).`,
+			`Same-origin Temporary Accounts API not reachable at ${apiBase} (HTTP ${response.status()}). Start site with \`pnpm --filter @hobo/site run dev\` (temporaryStationApiPlugin).`,
 		);
 	}
 	type CfTempHealth = { ok?: boolean; temporaryAccounts?: boolean };
@@ -120,8 +120,8 @@ async function runScenario(page: Page, browser: Browser) {
 			throw new Error(`Pool Code still exposes banned field matching ${pattern}`);
 		}
 	}
-	if (!source.includes("@hobo/provider-cloudflare")) {
-		throw new Error("Pool Code missing @hobo/provider-cloudflare import");
+	if (!source.includes("@hobo/cloud-cloudflare")) {
+		throw new Error("Pool Code missing @hobo/cloud-cloudflare import");
 	}
 	if (!/export default station\(\{\s*yards:/u.test(source)) {
 		throw new Error("Pool Code missing export default station({ yards: … })");

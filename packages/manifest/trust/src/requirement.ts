@@ -5,7 +5,7 @@
  * (sponsor spend, bridge realization) is denied, because the cost of a silent
  * default here is paid by whoever inherits the deployment.
  */
-import type { ProviderClass } from "@hobo/capability-profiles";
+import type { ProviderClass } from "@hobo/manifest-profiles";
 import { isTextValue } from "./json.js";
 
 export type CreatorAuthorityRequirement =

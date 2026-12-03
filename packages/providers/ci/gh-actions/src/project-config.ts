@@ -5,7 +5,7 @@ import {
 	DesiredCiPolicySchema,
 	type ParsedCiPolicy,
 	parseCiPolicy,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	parseBudgetPolicyDocumentJson,
 	parseBudgetPolicyJson,
@@ -153,14 +153,16 @@ export interface CiProjectEnvironmentTemplate {
 	secrets?: Readonly<
 		Record<string, { readonly requiredFor: readonly CiSecretPhase[] }>
 	>;
-	policy?: DeepPartial<Parameters<typeof import("@hobo/ci").defineCiPolicy>[0]>;
+	policy?: DeepPartial<
+		Parameters<typeof import("@hobo/ci-core").defineCiPolicy>[0]
+	>;
 }
 export type CiProjectEnvironmentInput = CiProjectEnvironmentTemplate &
 	(
 		| { extends: string }
 		| {
 				extends?: never;
-				policy: Parameters<typeof import("@hobo/ci").defineCiPolicy>[0];
+				policy: Parameters<typeof import("@hobo/ci-core").defineCiPolicy>[0];
 		  }
 	);
 

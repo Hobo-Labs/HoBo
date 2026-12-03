@@ -14,7 +14,7 @@ const WORK_DIR = prebuiltFixture();
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseSecretRef, type SecretRef } from "@hobo/bindings";
+import { parseSecretRef, type SecretRef } from "@hobo/manifest-bindings";
 import {
 	createOneTimeActionStore,
 	type OneTimeActionStore,

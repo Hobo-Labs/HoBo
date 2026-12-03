@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { toJsonString } from "@bufbuild/protobuf";
-import { ConfigurationSchema, parseConfiguration } from "@hobo/ci";
+import { ConfigurationSchema, parseConfiguration } from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	parseCiProjectConfig,

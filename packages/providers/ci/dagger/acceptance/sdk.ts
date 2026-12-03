@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { executePipeline, parsePipeline } from "@hobo/ci";
+import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { createDaggerBackend } from "../dist/backend.js";
 
 const { values } = parseArgs({

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { CANONICAL_VERBS } from "@hobo/cli";
+import { CANONICAL_VERBS } from "@hobo/commands";
 import { first } from "@hobo/core/total-access";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { afterEach, describe, expect, it } from "vitest";

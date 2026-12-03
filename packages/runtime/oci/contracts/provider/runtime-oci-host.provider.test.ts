@@ -7,7 +7,7 @@ import {
 	loadPactDirectory,
 	type ProviderStub,
 	verifyPact,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { must } from "@hobo/core/total-access";
 import { describe, expect, it } from "vitest";
 import {

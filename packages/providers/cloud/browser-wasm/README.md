@@ -1,4 +1,4 @@
-# @hobo/provider-browser-wasm
+# @hobo/cloud-browser-wasm
 
 Browser WebAssembly CloudProvider for HoBo: an equivalence map from the
 `compute`, `kv` and `queue` ports onto in-browser component-model guests, a
@@ -6,7 +6,7 @@ host-origin driver that fetches and verifies a guest bundle before anything
 runs it, and the temporary/agent Environment Station contract.
 
 ```sh
-pnpm --filter @hobo/provider-browser-wasm test
+pnpm --filter @hobo/cloud-browser-wasm test
 ```
 
 ## What this package does
@@ -154,14 +154,14 @@ persistence, and `released` is a stronger claim than `retained` or `orphaned`.
 `GUEST_INSTANTIATION_FAILED`, `CLEANUP_INCOMPLETE`.
 
 Every message and detail passes `redactHostText`, the shared
-`@hobo/provider-redaction` redactor. In a browser the string most
+`@hobo/redaction` redactor. In a browser the string most
 likely to carry a secret is a URL, so `access_token=…`-shaped query parameters
 and bearer tokens never reach a console line or a receipt.
 
 ## Validation
 
 ```bash
-pnpm --filter @hobo/provider-browser-wasm run test
+pnpm --filter @hobo/cloud-browser-wasm run test
 ```
 
 ## Hosting budget execution

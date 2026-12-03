@@ -1,5 +1,5 @@
 import type { EventEnvelope } from "@hobo/core";
-import { defineProjection, type Projection } from "@hobo/data";
+import { defineProjection, type Projection } from "@hobo/data-cqrs";
 
 // The CredentialAudit projection (S3-04 — ai-native-agent-auth.md §6.2/§6.8). It
 // folds the identity/token/session event families into a queryable audit of

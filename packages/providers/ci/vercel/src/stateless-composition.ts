@@ -25,7 +25,7 @@ import {
 	ConfigurationStateSchema,
 	ControlCredentialsSchema,
 	parseConfiguration,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	type ControlAuthenticator,
 	createControlAuthenticator,
@@ -60,7 +60,7 @@ import {
 	rebuildInflight,
 	rebuildLease,
 } from "@hobo/ci-gh-actions/relay-cache";
-import type { OneActiveTick } from "@hobo/fleet";
+import type { OneActiveTick } from "@hobo/fleet-core";
 import { bootstrap, workflow } from "./_generated-assets/relay-assets.js";
 import {
 	cacheBindingEnv,

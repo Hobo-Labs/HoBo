@@ -1,4 +1,4 @@
-# @hobo/runner-depot
+# @hobo/runners-depot
 
 The REAL Depot execution-host adapter (HOBO-720): remote container builds
 with shared-cache economics, plus Depot-managed Actions runners.

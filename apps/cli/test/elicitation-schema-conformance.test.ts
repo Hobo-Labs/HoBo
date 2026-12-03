@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { relaySetupForm } from "@hobo/ci-gh-actions";
 import { RELAY_SETUP_ENTRIES } from "@hobo/ci-vercel";
-import type { OwnerSettingsStore } from "@hobo/hobo-ci";
+import type { OwnerSettingsStore } from "@hobo/ci";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

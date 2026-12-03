@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/cli"
+    "name": "@hobo/commands"
   },
   "provider": {
     "name": "ComponentizeArtifactBoundary"

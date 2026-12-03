@@ -17,7 +17,7 @@ import {
 	type Lease,
 	memoryAdmitHeadroom,
 	parseConfiguration,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	applyCommittedBoxProviders,
 	awaitWorkerBackgroundDrainIdle,
@@ -117,7 +117,7 @@ import {
 	workerAdmissionPaused,
 	workerHostFiles,
 } from "@hobo/ci-gh-actions";
-import type { FleetView, MemberId } from "@hobo/fleet";
+import type { FleetView, MemberId } from "@hobo/fleet-core";
 import { z } from "zod";
 import { ciRunnerImageVersion } from "../../../../../scripts/lib/ci-runner-contract.mts";
 import { depsKeyForRoot } from "../../../../../scripts/lib/deps-key.mts";
@@ -289,7 +289,7 @@ const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
 	.then((sha) => (/^[0-9a-f]{40}$/u.test(sha) ? sha : undefined));
 if (process.argv.includes(SELF_CHECK_ARGUMENT)) {
 	await Promise.all([
-		import("@hobo/ci/sqlite"),
+		import("@hobo/ci-core/sqlite"),
 		import("@hobo/fleet-agent"),
 		import("@hobo/fleet-nats"),
 		import("@hobo/core"),
@@ -501,7 +501,7 @@ const budgetAdapter = await loadWorkerBudgetAdapter(
 	plan.store.kind,
 );
 try {
-	const { SqliteCiStore } = await import("@hobo/ci/sqlite");
+	const { SqliteCiStore } = await import("@hobo/ci-core/sqlite");
 	mkdirSync(dirname(plan.store.path), { recursive: true, mode: 0o700 });
 	const sqlite = new SqliteCiStore(
 		plan.store.path,

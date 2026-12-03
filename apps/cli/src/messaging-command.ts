@@ -1,10 +1,10 @@
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import { DURABLE_MESSAGING_WIT_INTERFACE } from "@hobo/core";
 import {
 	createKafkaProvider,
 	diagnoseKafkaReadiness,
 	localRedpandaCluster,
-} from "@hobo/provider-kafka";
+} from "@hobo/cloud-kafka";
 import {
 	createDaprRuntimeHost,
 	diagnoseDaprReadiness,

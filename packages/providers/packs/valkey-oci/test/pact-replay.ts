@@ -15,12 +15,16 @@
  * carries the code the pack actually raises rather than one invented for the
  * contract.
  */
-import { parseSecretRef, SecretRefError, SecretValue } from "@hobo/bindings";
+import {
+	parseSecretRef,
+	SecretRefError,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 import {
 	isPackError,
 	type PackSecretResolverPort,
 	type ProcessRunner,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	buildValkeyBinding,

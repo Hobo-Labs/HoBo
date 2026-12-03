@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { fileSettingsStore } from "@hobo/connect-ui";
+import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo/core";
-import type { DeviceClock } from "@hobo/hobo-cd";
+import type { DeviceClock } from "@hobo/cd";
 import {
 	agentVaultProxyLauncher,
 	applyEgressToProcess,
@@ -20,7 +20,7 @@ import {
 	scopeRunVault,
 	secretStoreLocatorPath,
 	whichOnPath,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { createHoboMcpServer } from "@hobo/mcp";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
@@ -614,7 +614,7 @@ export function composeHoboMcp(options: {
 			) => launch(write, undefined, validateBeforeDispatch),
 			runPreparedStoreWrite: <P, T>(
 				prepareReadOnly: () => Promise<
-					import("@hobo/hobo-ci").PreparedStoreWrite<P, T>
+					import("@hobo/ci").PreparedStoreWrite<P, T>
 				>,
 				write: (prepared: P) => Promise<T>,
 			): Promise<T> => {

@@ -358,7 +358,7 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 		"packages/providers/secrets/infisical",
 		"packages/providers/secrets/1password",
 		"packages/providers/secrets/bitwarden",
-	])("%s -> @hobo/identity is permitted", (from) => {
+	])("%s -> @hobo/identity-core is permitted", (from) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to: IDENTITY })])
 				.errors,
@@ -389,17 +389,32 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 	});
 
 	it.each([
-		["packages/providers/secrets/opensesame", "packages/providers/secrets/openbao"],
+		[
+			"packages/providers/secrets/opensesame",
+			"packages/providers/secrets/openbao",
+		],
 		["packages/providers/secrets/opensesame", "packages/runtime/local"],
 		["packages/providers/secrets/opensesame", "apps/cli"],
-		["packages/providers/secrets/opensesame", "packages/providers/cloud/vercel"],
+		[
+			"packages/providers/secrets/opensesame",
+			"packages/providers/cloud/vercel",
+		],
 		["packages/providers/secrets/infisical", "packages/providers/ci/vercel"],
 		["packages/providers/secrets/infisical", "apps/cli"],
-		["packages/providers/secrets/infisical", "packages/providers/secrets/openbao"],
+		[
+			"packages/providers/secrets/infisical",
+			"packages/providers/secrets/openbao",
+		],
 		["packages/providers/secrets/1password", "apps/cli"],
-		["packages/providers/secrets/1password", "packages/providers/secrets/infisical"],
+		[
+			"packages/providers/secrets/1password",
+			"packages/providers/secrets/infisical",
+		],
 		["packages/providers/secrets/bitwarden", "packages/providers/ci/vercel"],
-		["packages/providers/secrets/bitwarden", "packages/providers/secrets/1password"],
+		[
+			"packages/providers/secrets/bitwarden",
+			"packages/providers/secrets/1password",
+		],
 	])("%s -> %s is still refused", (from, to) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
@@ -493,7 +508,9 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 			validateBoundaryImports([
 				parseWorkspaceEdge({ from: path, to: "packages/core/control-plane" }),
 			]).errors,
-		).toEqual([`dependency points outward: ${path} -> packages/core/control-plane`]);
+		).toEqual([
+			`dependency points outward: ${path} -> packages/core/control-plane`,
+		]);
 	});
 });
 
@@ -750,7 +767,7 @@ describe("orchestrators import no database driver and no engine-specific storage
 			"node:sqlite3",
 			"node:fs",
 			"sqlite",
-			"@hobo/storage-sqlite",
+			"@hobo/data-eventstore-sqlite",
 			"@hobo/data-core",
 			"./pg",
 			"",

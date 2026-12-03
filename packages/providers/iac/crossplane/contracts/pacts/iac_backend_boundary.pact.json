@@ -7,7 +7,7 @@
   },
   "interactions": [
     {
-      "description": "Crossplane IaC backend satisfies the @hobo/conformance/iac-backend suite for the fixture program",
+      "description": "Crossplane IaC backend satisfies the @hobo/testing-conformance/iac-backend suite for the fixture program",
       "request": {
         "method": "POST",
         "path": "/iac-crossplane/conformance",
@@ -19,7 +19,7 @@
       "response": {
         "status": 200,
         "body": {
-          "suite": "@hobo/conformance/iac-backend",
+          "suite": "@hobo/testing-conformance/iac-backend",
           "provider": "crossplane",
           "passed": true,
           "assertions": [

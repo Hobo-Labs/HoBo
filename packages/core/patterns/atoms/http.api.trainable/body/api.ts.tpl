@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { training } from "@hobo/runtime";
+import { training } from "@hobo/runtime-core";
 
 export async function greet(input: { name: string }): Promise<{ message: string }> {
 	"use training";

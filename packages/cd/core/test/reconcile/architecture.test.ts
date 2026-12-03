@@ -43,7 +43,7 @@ const ALLOWED = [
 ];
 
 describe("architecture", () => {
-	it("I2: reconcilers are the only delivery mutators (call sites in @hobo/cd)", () => {
+	it("I2: reconcilers are the only delivery mutators (call sites in @hobo/cd-core)", () => {
 		const offenders: string[] = [];
 		for (const file of sources(ROOT)) {
 			const rel = relative(ROOT, file).split("\\").join("/");
@@ -85,7 +85,7 @@ describe("architecture", () => {
 			join(ROOT, "adapters", "hosting-transition.ts"),
 		];
 		const forbiddenPackage =
-			/^@hobo\/(?:provider-(?!redaction(?:\/|$))[\w-]+|iac(?:-[\w-]+)?|runtime-[\w-]+|ci(?:-[\w-]+)?|broker|cli|hobo|resolver-components)(?:\/.*)?$/u;
+			/^@hobo\/(?:cloud-(?!defaults(?:\/|$))[\w-]+|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)|iac(?:-[\w-]+)?|runtime-(?!(?:core|wit|componentize)(?:\/|$))[\w-]+|ci(?:-[\w-]+)?|economics-broker|cli|commands|cd-resolver-components)(?:\/.*)?$/u;
 		const forbiddenVendor =
 			/^(@kubernetes\/client-node|kubernetes\/client-node|@aws-sdk\/|@azure\/|@google-cloud\/|argo-|flux)/u;
 		const offenders = files.filter((file) => {

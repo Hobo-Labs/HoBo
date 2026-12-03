@@ -18,7 +18,7 @@
  *    rather than a retry.
  */
 
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import type {
 	ClaimCommand,
 	ClaimCoordinatorState,

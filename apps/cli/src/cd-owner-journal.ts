@@ -1,12 +1,12 @@
 import { createTrustedVault } from "@hobo/core";
-import { journalFleetRuntime } from "@hobo/hobo-cd";
+import { journalFleetRuntime } from "@hobo/cd";
 import {
 	hasSecretStoreLocator,
 	type OpenedSecretStore,
 	ownerStore,
 	withoutSecretEnv,
 	workloadOidcOf,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 
 import type { CdSecretReader } from "./cd-store.js";
 

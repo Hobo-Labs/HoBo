@@ -10,7 +10,7 @@ and drift checks exercise the valid/invalid JSON fixture instances.
 the same invariants, and freezes a derived `DaggerReadiness` view. The Pact
 consumer test checks the normalized protobuf JSON surface.
 
-Shared account, offer, and lease records belong to `@hobo/ci`. Future execution
+Shared account, offer, and lease records belong to `@hobo/ci-core`. Future execution
 commands, checkpoint/lifecycle events, and results need their own protobuf/CUE
 records before use; readiness does not model that lifecycle.
 

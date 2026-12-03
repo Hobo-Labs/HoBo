@@ -217,7 +217,7 @@ function headerOf(request: TransportRequest, name: string): string | undefined {
 
 describe("the pact file itself", () => {
 	it("names this package as the consumer and dates its source", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-upstash");
+		expect(pact.consumer.name).toBe("@hobo/data-upstash");
 		expect(pact.metadata.source.url).toBe(UPSTASH_START_REDIS_URL);
 		expect(pact.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 	});

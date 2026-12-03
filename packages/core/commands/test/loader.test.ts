@@ -52,7 +52,7 @@ describe("loadBindleDefinition", () => {
 		await mkdir(path.join(dir, "src"), { recursive: true });
 		await writeFile(
 			path.join(dir, "src", "bindle.js"),
-			'import { honoEntrypoint } from "@hobo/adapter-hono";\nexport default { name: "x" };\n',
+			'import { honoEntrypoint } from "@hobo/bindles-hono";\nexport default { name: "x" };\n',
 		);
 		await expect(loadBindleDefinition(dir)).rejects.toBeInstanceOf(
 			BindleImportError,

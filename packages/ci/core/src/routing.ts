@@ -2,9 +2,12 @@ import {
 	addFinancialMilliseconds,
 	compareFinancialTime,
 	validFinancialTime,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import { evaluateBudgetPolicy } from "@hobo/core";
-import { createDispatcherRegistry, decideDispatch } from "@hobo/dispatcher";
+import {
+	createDispatcherRegistry,
+	decideDispatch,
+} from "@hobo/economics-dispatcher";
 import type {
 	Account,
 	CiRoutingRefusal as CiRoutingRefusalWire,

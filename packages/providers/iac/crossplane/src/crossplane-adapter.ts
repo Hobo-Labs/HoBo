@@ -394,7 +394,7 @@ export async function runIacBackendConformance({ adapter, program }) {
 	);
 
 	return deepFreeze({
-		suite: "@hobo/conformance/iac-backend",
+		suite: "@hobo/testing-conformance/iac-backend",
 		provider: "crossplane",
 		passed: true,
 		assertions: [

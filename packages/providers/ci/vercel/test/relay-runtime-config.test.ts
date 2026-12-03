@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import {
 	type InfisicalClient,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 import { RelayRuntimeConfigSchema as RelayRuntimeConfigProto } from "../src/_generated/relay_runtime_config_pb.js";
 import {

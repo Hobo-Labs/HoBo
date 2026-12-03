@@ -5,7 +5,7 @@
  * surrogate, or a typed refusal. Nothing is ever returned that is not a surrogate.
  */
 
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
 
 import { OpenSesameAdapterError } from "./errors.js";
 

@@ -132,7 +132,7 @@ import (
 }
 
 #WebernetesCapabilityManifest: {
-	provider_id: "@hobo/provider-webernetes"
+	provider_id: "@hobo/cloud-webernetes"
 	published: [string]: string
 	capabilities: #WebernetesCapabilitySet
 	auth:         #WebernetesManifestAuth
@@ -140,7 +140,7 @@ import (
 }
 
 #WebernetesProviderDescriptor: {
-	id: "@hobo/provider-webernetes"
+	id: "@hobo/cloud-webernetes"
 	regions: ["global"]
 	ports: [...#WebernetesPortKind] & list.MinItems(1) & list.UniqueItems()
 }

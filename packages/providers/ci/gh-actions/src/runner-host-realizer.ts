@@ -1,4 +1,4 @@
-import { ACTIVE_STATES, type Lease } from "@hobo/ci";
+import { ACTIVE_STATES, type Lease } from "@hobo/ci-core";
 import {
 	createResolverRegistry,
 	type HttpTransport,
@@ -11,7 +11,7 @@ import {
 	type ResourceResolver,
 	type TrafficRoutingProviderProfile,
 } from "@hobo/core";
-import { Health, type Observation } from "@hobo/fleet";
+import { Health, type Observation } from "@hobo/fleet-core";
 import { z } from "zod";
 import type { DepsImageDockerPort } from "./isolated-worker/deps-image.js";
 import type {

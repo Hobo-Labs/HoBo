@@ -23,5 +23,5 @@ check convergence and health.
   saga may issue RUNBOOK hooks that call `requestSync`. Facts append to the
   durable **event store**; fleet **projections** (materialized views in the read
   store) carry reconcile status; reconciler **snapshots** checkpoint progress.
-- **ClusterSyncPort** is the neutral `@hobo/cd` boundary; Argo CD vocabulary
+- **ClusterSyncPort** is the neutral `@hobo/cd-core` boundary; Argo CD vocabulary
   stays in this package (I11).

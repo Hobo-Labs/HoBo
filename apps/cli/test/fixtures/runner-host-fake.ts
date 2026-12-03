@@ -19,7 +19,7 @@ import type { RunnerHostPorts } from "@hobo/ci-gh-actions/runner-host";
 import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 
 /** A resolved Set whose plan has the runner-host row for `image` (what a promotion would resolve). */
 export function runnerHostResolvedSet(

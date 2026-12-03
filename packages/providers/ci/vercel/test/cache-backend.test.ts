@@ -1,5 +1,5 @@
 import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
-import { createMemoryBlobSdk } from "@hobo/provider-vercel-blob";
+import { createMemoryBlobSdk } from "@hobo/data-vercel-blob";
 import { describe, expect, it } from "vitest";
 import {
 	CacheBindingError,

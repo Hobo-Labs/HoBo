@@ -1,4 +1,4 @@
-# @hobo/provider-netlify
+# @hobo/cloud-netlify
 
 Netlify CloudProvider for HoBo Examples OOB yards.
 
@@ -10,7 +10,7 @@ Netlify CloudProvider for HoBo Examples OOB yards.
   narrow claimable static site. See below.
 
 ```sh
-pnpm --filter @hobo/provider-netlify test
+pnpm --filter @hobo/cloud-netlify test
 ```
 
 ## `netlify.anonymous-static-site/v1`
@@ -20,7 +20,7 @@ pnpm --filter @hobo/provider-netlify test
 `netlify deploy --allow-anonymous` deploys with no account, no payment method,
 and no HoBo-owned tenancy. The site belongs to nobody until a human claims it,
 and Netlify removes it an hour later if nobody does. That is a materially
-different offer from the Vercel sponsored path in `@hobo/provider-vercel`, where
+different offer from the Vercel sponsored path in `@hobo/cloud-vercel`, where
 HoBo owns the account and pays the bill, and the two are never collapsed into one
 "claimable hosting" bucket:
 
@@ -158,7 +158,7 @@ Typed `NetlifyProviderError` with stable codes: `PROVIDER_RATE_LIMITED`,
 URLs with inline credentials, credential assignments, JWTs, and private-key
 blocks, flattens control characters (CLI output is full of them and they can
 forge a log record), and bounds length; it is the shared redactor
-(`@hobo/provider-redaction`) plus the claim URL and `nf_`/`nfp_` tokens, so
+(`@hobo/redaction`) plus the claim URL and `nf_`/`nfp_` tokens, so
 every shape is linear in the text. Credential scanning follows each
 value's JSON projection and guards shared or cyclic object graphs. A 404 from the site API maps to
 `CLAIM_EXPIRED` rather than a generic not-found, because an unclaimed anonymous
@@ -325,7 +325,7 @@ URLs are not accepted as immutable deployment bindings.
 
 The traffic audit found no Netlify profile and no Netlify routing adapter.
 `NETLIFY_TRAFFIC_ROUTING_PROFILE` (kind `other`; mirrored as
-`NETLIFY_TRAFFIC_ROUTING_PROFILE` in `@hobo/connectivity`'s profiles) declares
+`NETLIFY_TRAFFIC_ROUTING_PROFILE` in `@hobo/fleet-connectivity`'s profiles) declares
 the one realized offering: `inprocess.weighted` between immutable deploy
 permalinks. Netlify's split testing splits by git branch, which HoBo does not
 deliver, so the edge offerings and the other fourteen are declared absent with a

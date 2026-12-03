@@ -13,7 +13,7 @@
  *  3. continuing HoBo/agent management requires a *new* authorization ceremony
  *     (`creatorAuthorityAfterClaim: "reauthorization-required"`).
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import type { TemporaryAccountYardReceipt } from "./temporary-account.js";
 import type {
 	OneTimeActionVaultPort,

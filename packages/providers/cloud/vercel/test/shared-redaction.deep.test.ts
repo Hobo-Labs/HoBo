@@ -5,11 +5,7 @@
  * `shared-redaction.test.ts`.
  */
 
-import {
-	KEPT_LOCATOR,
-	redactionPattern,
-	redactMatches,
-} from "@hobo/provider-redaction";
+import { KEPT_LOCATOR, redactionPattern, redactMatches } from "@hobo/redaction";
 import {
 	asGlobal,
 	assertPatternSweepLinear,

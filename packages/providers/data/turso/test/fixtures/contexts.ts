@@ -21,7 +21,7 @@ import {
 	type EphemeralConformanceContext,
 	KV_REDIS_ERROR_CODES,
 	KvRedisCompatibleError,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { type Client, createClient } from "@libsql/client";
 
 import {

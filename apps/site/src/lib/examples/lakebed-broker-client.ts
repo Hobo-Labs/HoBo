@@ -54,7 +54,7 @@ export function isLakebedStationUrl(url: string): boolean {
 }
 
 const REMEDIATION =
-	"Lakebed anonymous Temporary Accounts provision failed. Local: `pnpm --filter hobo-site run dev` (same-origin /api/lakebed-temp). CI/replay: set HOBO_LAKEBED_TEMP_MOCK=1. Never set LAKEBED_TOKEN for Examples stamps.";
+	"Lakebed anonymous Temporary Accounts provision failed. Local: `pnpm --filter @hobo/site run dev` (same-origin /api/lakebed-temp). CI/replay: set HOBO_LAKEBED_TEMP_MOCK=1. Never set LAKEBED_TOKEN for Examples stamps.";
 
 export async function provisionLakebedStationViaBroker(input: {
 	readonly stationId: string;

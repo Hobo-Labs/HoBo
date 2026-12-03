@@ -16,8 +16,8 @@ import {
 	parseCapabilityBinding,
 	parseSecretRef,
 	type SecretRef,
-} from "@hobo/bindings";
-import { PackError, type VerifiedPackManifest } from "@hobo/pack-framework";
+} from "@hobo/manifest-bindings";
+import { PackError, type VerifiedPackManifest } from "@hobo/packs-framework";
 
 import { POSTGRES_PORT, POSTGRES_SERVER_VERSION } from "./image.js";
 import { POSTGRES_PACK_ID } from "./manifest.js";

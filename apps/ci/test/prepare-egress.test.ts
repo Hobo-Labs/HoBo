@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
 import { expect, it } from "vitest";
 
 import { prepareGithubConnection } from "../src/prepare.js";

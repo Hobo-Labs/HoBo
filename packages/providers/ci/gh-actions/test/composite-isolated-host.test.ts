@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { JobSchema, LeaseSchema } from "@hobo/ci";
+import { JobSchema, LeaseSchema } from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import type { IsolatedRunnerHost } from "../src/hosted-relay.js";
 import { createCompositeIsolatedHost } from "../src/isolated-worker/composite-host.js";

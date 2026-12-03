@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-prisma-postgres"
+		"name": "@hobo/data-prisma-postgres"
 	},
 	"provider": {
 		"name": "PrismaCreateDbCli"

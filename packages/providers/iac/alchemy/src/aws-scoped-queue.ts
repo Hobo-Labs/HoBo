@@ -7,7 +7,7 @@ import {
 	snapshotAtomicQueueEnqueue,
 	snapshotAtomicQueueExtension,
 	snapshotAtomicQueueSettlement,
-} from "@hobo/runtime/atomic-durable-queue";
+} from "@hobo/runtime-core/atomic-durable-queue";
 
 const apply = Reflect.apply;
 const includes = Array.prototype.includes;

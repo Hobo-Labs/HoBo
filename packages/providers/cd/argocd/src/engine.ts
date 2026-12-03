@@ -1,8 +1,8 @@
-import type { ClusterSyncPort } from "@hobo/cd";
+import type { ClusterSyncPort } from "@hobo/cd-core";
 import {
 	type CdEngineRegistration,
 	clusterSyncRegistration,
-} from "@hobo/cd/compose";
+} from "@hobo/cd-core/compose";
 
 export function cdArgocdEngineRegistration(
 	name: string,

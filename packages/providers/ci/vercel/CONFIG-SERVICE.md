@@ -6,7 +6,7 @@ read-only, and holds no secret to do it. Which service is decided when the
 HoBo deployment runs, not beforehand: HoBo routes `secrets.config-service/v1`
 to a store, provisions it and hands it to the owner by claim
 ([below](#where-the-store-comes-from-chosen-at-deploy-handed-over-by-claim)).
-The relay reads it through [`@hobo/adapter-infisical`](../../secrets/infisical/README.md).
+The relay reads it through [`@hobo/secrets-infisical`](../../secrets/infisical/README.md).
 
 What exists now: the loader (`src/relay-runtime-config.ts`), the adapter,
 `hobo ci app create`, and (phase 6) the relay's Yard and its delivery through
@@ -47,7 +47,7 @@ secrets or variables.
 
 The store is the capability `secrets.config-service/v1`. When the HoBo
 deployment runs, an agent following the [`hobo-deploy`](../../../../.claude/skills/hobo-deploy/SKILL.md)
-skill asks HoBo to route it ([`@hobo/secret-store-claim`](../../../identity/secret-store-claim/README.md)):
+skill asks HoBo to route it ([`@hobo/identity-secret-store-claim`](../../../identity/secret-store-claim/README.md)):
 
 ```sh
 hobo ci secret-store plan --json        # which offer, and why the others were passed over

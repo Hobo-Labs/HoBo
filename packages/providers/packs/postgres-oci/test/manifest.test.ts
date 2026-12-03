@@ -3,7 +3,7 @@ import {
 	PackError,
 	parsePinnedImageRef,
 	verifyPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 import { describe, it } from "vitest";
 
 import {

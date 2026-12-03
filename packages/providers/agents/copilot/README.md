@@ -1,7 +1,7 @@
-# @hobo/swe-copilot
+# @hobo/agents-copilot
 
 The Copilot SWE agent adapter (HOBO-725): the Copilot SDK/CLI behind the
-`@hobo/connector-acp` session engine via the vendor's own `copilot`
+`@hobo/agents-acp` session engine via the vendor's own `copilot`
 ACP bridge — no HoBo-side protocol shim.
 
 - `sweCopilotConnector()` — `connector("swe-copilot", { protocol: "acp" })`

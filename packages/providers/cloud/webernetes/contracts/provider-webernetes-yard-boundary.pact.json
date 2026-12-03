@@ -12,7 +12,7 @@
 		"boundary": {
 			"kind": "in-process",
 			"note": "The yard half of this package crosses no network: the plane asks for a descriptor, a capability manifest, a Matching answer, a realized driver program, or a client binding. Interactions are therefore messages, not HTTP. test/boundary.contract.test.ts replays every one against the real createWebernetesProvider(). The station half has its own pact, provider-webernetes-local-station.pact.json, because it does have a seam.",
-			"consumerNote": "The Examples yard deploy source (examples/try-site/yards/webernetes.deploy.ts) and @hobo/broker yard-placement are the planes these shapes belong to."
+			"consumerNote": "The Examples yard deploy source (examples/try-site/yards/webernetes.deploy.ts) and @hobo/economics-broker yard-placement are the planes these shapes belong to."
 		}
 	},
 	"interactions": [
@@ -26,7 +26,7 @@
 			},
 			"response": {
 				"body": {
-					"id": "@hobo/provider-webernetes",
+					"id": "@hobo/cloud-webernetes",
 					"regions": ["global"],
 					"ports": ["compute", "kv", "queue"]
 				}
@@ -42,7 +42,7 @@
 			},
 			"response": {
 				"body": {
-					"providerId": "@hobo/provider-webernetes",
+					"providerId": "@hobo/cloud-webernetes",
 					"published": {},
 					"capabilities": {
 						"capabilities": [

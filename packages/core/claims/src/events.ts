@@ -7,7 +7,7 @@
  * identity assertions, or raw environment variables — {@link assertNoSecrets}
  * is the enforcement point, not a convention.
  */
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/provider-redaction";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 import type {
 	ClaimAtomicity,
 	ClaimBundle,

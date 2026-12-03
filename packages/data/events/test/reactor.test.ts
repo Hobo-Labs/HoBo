@@ -1,4 +1,4 @@
-import { createInMemoryActorHost, defineAggregate } from "@hobo/data";
+import { createInMemoryActorHost, defineAggregate } from "@hobo/data-cqrs";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { createLocalStreamer } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";

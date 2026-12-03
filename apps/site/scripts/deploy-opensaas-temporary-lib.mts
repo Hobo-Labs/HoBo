@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
-import { resolveWaspRoot } from "@hobo/wasp";
+import { resolveWaspRoot } from "@hobo/bindles-wasp";
 import {
 	provisionAnonOpenSaasServer,
 	type AnonServerHostMode,
@@ -77,8 +77,7 @@ async function ensureClientBuild(
 		try {
 			await access(clientBuild);
 			return;
-		} catch {
-		}
+		} catch {}
 	}
 
 	const waspOk = (await run("wasp", ["version"], waspAbsRoot, env)).code === 0;
@@ -112,7 +111,9 @@ async function ensureClientBuild(
 	});
 	if (vite.code !== 0) {
 		throw new Error(
-			vite.stderr.trim() || vite.stdout.trim() || "vite build failed for OpenSaaS",
+			vite.stderr.trim() ||
+				vite.stdout.trim() ||
+				"vite build failed for OpenSaaS",
 		);
 	}
 	await access(clientBuild);
@@ -166,7 +167,7 @@ export async function deployOpenSaasTemporaryClient(input: {
 				mode: server.mode,
 				mocked: server.mocked,
 				fallbackFrom:
-					"fallbackFrom" in server ? server.fallbackFrom ?? null : null,
+					"fallbackFrom" in server ? (server.fallbackFrom ?? null) : null,
 				host: (() => {
 					try {
 						return new URL(server.serverUrl).hostname;
@@ -186,9 +187,7 @@ export async function deployOpenSaasTemporaryClient(input: {
 	if (!input.skipBuild || forceClientRebuild) {
 		await ensureClientBuild(waspAbsRoot, env, forceClientRebuild);
 	} else {
-		await access(
-			path.join(waspAbsRoot, ".wasp/out/web-app/build/index.html"),
-		);
+		await access(path.join(waspAbsRoot, ".wasp/out/web-app/build/index.html"));
 	}
 
 	const bin = input.wranglerBin ?? "npx";

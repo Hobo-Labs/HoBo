@@ -1,10 +1,10 @@
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import {
 	createContractAssertedHarnessFixtures,
 	createHarness,
 	enrichEvaluationContext,
 	type FeatureFlagPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { isJsonString, type JsonObject } from "./json.js";
 
 export interface FeatureCommandDeps {

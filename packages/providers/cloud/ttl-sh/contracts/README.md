@@ -8,7 +8,7 @@ whether an artifact is still there.
 
 ## `provider-ttl-sh-registry.pact.json`
 
-`@hobo/provider-ttl-sh` is the consumer; ttl.sh is the provider.
+`@hobo/cloud-ttl-sh` is the consumer; ttl.sh is the provider.
 `test/contract.test.ts` replays every interaction through the real
 `createGuardedTransport`, asserting that the request this driver emits is one
 the pact describes and that the driver behaves as documented when handed the

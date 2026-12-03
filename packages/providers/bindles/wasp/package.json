@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/wasp",
+	"name": "@hobo/bindles-wasp",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -24,7 +24,7 @@
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
-		"@hobo/runtime": "workspace:*"
+		"@hobo/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/core": "workspace:*",

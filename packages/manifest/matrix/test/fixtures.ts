@@ -12,7 +12,7 @@ import {
 	type CapabilityProfileRegistry,
 	createCapabilityProfileRegistry,
 	type ProfileImplementation,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	computeEvidenceDigest,
 	type EvidenceVerifier,
@@ -21,7 +21,7 @@ import {
 	type TrustEvidence,
 	type TrustEvidenceInput,
 	type TrustRequirement,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 
 import type {
 	CapabilityMatrixInput,

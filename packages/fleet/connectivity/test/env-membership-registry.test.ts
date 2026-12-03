@@ -8,7 +8,7 @@ import {
 	MemberState,
 	parseMemberId,
 	type RegistryView,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	createTagAclPolicyEngine,

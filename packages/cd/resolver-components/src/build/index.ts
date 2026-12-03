@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import {
 	createRealComponentize,
 	type RealComponentizeOptions,
-} from "@hobo/componentize";
+} from "@hobo/runtime-componentize";
 import { canonicalJson } from "@hobo/core";
 import { bundleManifestDigest, ingestBundleManifest } from "@hobo/registry";
 import { resolverRegistryManifest, wasmDigestOf } from "../bundle.js";

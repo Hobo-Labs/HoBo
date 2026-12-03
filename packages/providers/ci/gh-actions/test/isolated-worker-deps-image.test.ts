@@ -7,7 +7,7 @@ import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	AccountSchema,
 	type CiSharedBudgetHooks,
@@ -20,8 +20,8 @@ import {
 	JobSchema,
 	type Lease,
 	OfferSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { createIsolatedContainerController } from "../src/isolated-worker/container-controller.js";

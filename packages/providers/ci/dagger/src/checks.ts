@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fromJsonString } from "@bufbuild/protobuf";
-import { parseRelativePath } from "@hobo/ci/execution";
+import { parseRelativePath } from "@hobo/ci-core/execution";
 import { type CheckConfig, CheckConfigSchema } from "./_generated/checks_pb.js";
 
 export type DaggerCheckConfig = Readonly<

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import {
 	createResolvedDeploymentSet,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	type DurableEventStore,
 	type EventEnvelope,

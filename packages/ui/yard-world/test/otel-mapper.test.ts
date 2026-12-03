@@ -1,4 +1,4 @@
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import { applyEvent, emptyWorld, visibleCharacters } from "../src/model.js";
 import {
 	mapTracePayload,

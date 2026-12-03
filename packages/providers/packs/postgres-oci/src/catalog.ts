@@ -1,9 +1,9 @@
-import type { SelectionCandidate } from "@hobo/capability-profiles";
+import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import {
 	type PackSemanticsOptions,
 	toPackSelectionCandidate,
 	type VerifiedPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import { POSTGRES_SERVER_MAJOR, POSTGRES_SERVER_VERSION } from "./image.js";
 

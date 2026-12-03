@@ -39,7 +39,7 @@ describe("hobo add runner-blacksmith (fast-runner catalog entry)", () => {
 			"hobo:runner",
 		]);
 
-		expect(runtime.registry.providers()).toContain("@hobo/runner-blacksmith");
-		expect(runtime.registry.providers()).toContain("@hobo/runner-github");
+		expect(runtime.registry.providers()).toContain("@hobo/runners-blacksmith");
+		expect(runtime.registry.providers()).toContain("@hobo/runners-github");
 	});
 });

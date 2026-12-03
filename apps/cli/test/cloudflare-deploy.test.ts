@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { IacProgram } from "@hobo/cloud";
+import type { IacProgram } from "@hobo/control-plane";
 
 import type { EventStore } from "@hobo/core";
 import { at, first } from "@hobo/core/total-access";

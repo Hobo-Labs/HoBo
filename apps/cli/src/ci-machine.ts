@@ -14,9 +14,9 @@ import {
 	removeMachine,
 	setMachinePaused,
 	setMachineSharing,
-} from "@hobo/ci";
-import { SqliteMachineRegistry } from "@hobo/ci/runner-order/machine-registry-sqlite";
-import type { CommandResult } from "@hobo/cli";
+} from "@hobo/ci-core";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
+import type { CommandResult } from "@hobo/commands";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import { defaultHoboHome } from "./hobo-home.js";
 

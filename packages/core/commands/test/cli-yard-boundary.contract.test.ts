@@ -10,10 +10,10 @@ import {
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { at, first } from "@hobo/core/total-access";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -131,8 +131,8 @@ describe("CLI <-> Yard boundary pact", () => {
 	};
 
 	it("names the CLI consumer and the Yard provider", () => {
-		expect(pact.consumer.name).toBe("@hobo/cli");
-		expect(pact.provider.name).toBe("@hobo/cloud");
+		expect(pact.consumer.name).toBe("@hobo/commands");
+		expect(pact.provider.name).toBe("@hobo/control-plane");
 	});
 
 	it("hobo plan previews the DeploymentPlan without side-effect events", async () => {

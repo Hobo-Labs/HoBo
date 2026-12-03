@@ -26,7 +26,7 @@ import {
 	registerAnonymousAgent,
 	type Scope,
 	type SessionBinding,
-} from "@hobo/auth-md";
+} from "@hobo/identity-auth-md";
 import type { ClaimBundle, OneTimeActionStore } from "@hobo/claims";
 import { SecretStoreEvidenceSchema } from "./_generated/secret_store_claim_pb.js";
 import {

@@ -10,7 +10,7 @@ import {
 	type CdContext,
 	type FeedResponse,
 	type ReconcileObservationRecord,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 
 import { composeCdHost, HOST_PASS_SUCCEEDED } from "../src/cd-host.js";

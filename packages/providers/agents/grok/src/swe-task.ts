@@ -10,7 +10,7 @@ import {
 	type SweTaskReport,
 	type SweTaskRunResult,
 	sweTaskPolicy,
-} from "@hobo/swe-shared";
+} from "@hobo/agents-swe-shared";
 
 import { SWE_GROK_CONNECTOR } from "./connector.js";
 

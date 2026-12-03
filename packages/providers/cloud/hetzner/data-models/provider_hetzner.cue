@@ -13,7 +13,7 @@ package hobo
 
 #CapabilityManifestIndex: {
 	schema:         "hobo.capability-manifest-index/v1"
-	providerId:     "@hobo/provider-hetzner"
+	providerId:     "@hobo/cloud-hetzner"
 	manifestSchema: "hobo.capability-manifest/v1"
 }
 

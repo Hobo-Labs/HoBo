@@ -5,7 +5,7 @@ import {
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {

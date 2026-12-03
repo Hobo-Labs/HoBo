@@ -1,4 +1,4 @@
-import type { FleetBus, FleetTransport } from "@hobo/fleet";
+import type { FleetBus, FleetTransport } from "@hobo/fleet-core";
 import { createRelayTransport } from "./transport.js";
 
 export function createBusRelayTransport(

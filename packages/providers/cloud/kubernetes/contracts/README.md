@@ -6,7 +6,7 @@ files describe the two surfaces this package calls on it.
 ## `provider-kubernetes-apiserver.pact.json`
 
 The consumer-driven contract for the core/v1 and apps/v1 surfaces this package
-calls. `@hobo/provider-kubernetes` is the consumer; the apiserver is the
+calls. `@hobo/cloud-kubernetes` is the consumer; the apiserver is the
 provider.
 
 `test/contract.test.ts` replays every interaction in that file through the real

@@ -7,8 +7,8 @@ import {
 	ciBudgetPolicyJson,
 	effectiveCiAccount,
 	parseCiPolicy,
-} from "@hobo/ci";
-import { LeaseStore } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { createCiBudgetRoutingBridge } from "../../../../core/stations/src/ci-routing.js";

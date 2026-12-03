@@ -6,4 +6,4 @@ export {
 	sandboxUsageQuote,
 	validateSandboxAllowance,
 	validateSandboxPricing,
-} from "@hobo/pricing/legacy";
+} from "@hobo/economics-pricing/legacy";

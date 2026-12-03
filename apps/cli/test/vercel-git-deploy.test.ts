@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
-import type { IacProgram } from "@hobo/cloud";
-import { parsePactDocument } from "@hobo/contract-harness";
+import type { IacProgram } from "@hobo/control-plane";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { at, first } from "@hobo/core/total-access";
-import { type PactLifecycle, pactBackedTransport } from "@hobo/testing";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { JsonObject } from "../src/json.js";

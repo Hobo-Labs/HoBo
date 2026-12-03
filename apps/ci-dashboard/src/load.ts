@@ -1,4 +1,4 @@
-import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci";
+import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci-core";
 import type { DashboardLocation } from "./location.js";
 import type { DashboardReadApi, OrderReply } from "./read-api.js";
 import {

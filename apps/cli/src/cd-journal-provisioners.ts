@@ -1,5 +1,5 @@
-import type { JournalMemberProvisioner } from "@hobo/hobo-cd";
-import { createFetchTransport, createNeonClient } from "@hobo/provider-neon";
+import type { JournalMemberProvisioner } from "@hobo/cd";
+import { createFetchTransport, createNeonClient } from "@hobo/data-neon";
 
 import {
 	type DurableClaimStore,

@@ -13,7 +13,7 @@ import {
 	parseCapabilityRequirement,
 	type StructuredFeatureRequirementInput,
 	type StructuredGuaranteeRequirementInput,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import { KvRedisCompatibleError } from "./errors.js";
 

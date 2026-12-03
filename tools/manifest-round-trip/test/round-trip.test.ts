@@ -33,7 +33,7 @@ import {
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
 import {
 	canonicalPlanJson,
@@ -96,8 +96,10 @@ describe("the golden plan digest, against every file that pins it", () => {
 		expect(new Set(pins.map(([, digest]) => digest)).size).toBe(1);
 	});
 
-	it("and @hobo/manifest-plan reproduces it from @hobo/cloud's committed fixture", () => {
-		const raw = readJson("packages/core/control-plane/test/fixtures/golden-plan.json");
+	it("and @hobo/manifest-plan reproduces it from @hobo/control-plane's committed fixture", () => {
+		const raw = readJson(
+			"packages/core/control-plane/test/fixtures/golden-plan.json",
+		);
 		const parsed = parseDeploymentPlan(raw);
 		expect(hashDeploymentPlan(parsed)).toBe(pins[0]?.[1]);
 		// Byte-identical, not merely equal: a lost field, a materialised absent

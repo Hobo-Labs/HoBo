@@ -19,10 +19,10 @@ import {
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
 	SetRecordSchema,
-} from "@hobo/cd";
-import { sanitizeObservation } from "@hobo/cd/reconcile";
+} from "@hobo/cd-core";
+import { sanitizeObservation } from "@hobo/cd-core/reconcile";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
-import { isLatin1Transport } from "@hobo/provider-oci-registry";
+import { isLatin1Transport } from "@hobo/cloud-oci-registry";
 import { describe, expect, it } from "vitest";
 import {
 	catalogPlannerProviders,
@@ -153,17 +153,17 @@ const OCI_LABELS = {
 
 describe("catalogRealizedProvider", () => {
 	it("names npm, oci-registry and github by native id or package name, nothing else", () => {
-		expect(catalogRealizedProvider("@hobo/provider-npm")).toBe("npm");
+		expect(catalogRealizedProvider("@hobo/cloud-npm")).toBe("npm");
 		expect(catalogRealizedProvider("oci-registry")).toBe("oci-registry");
-		expect(catalogRealizedProvider("@hobo/provider-github")).toBe("github");
-		expect(catalogRealizedProvider("@hobo/provider-vercel")).toBeUndefined();
+		expect(catalogRealizedProvider("@hobo/cloud-github")).toBe("github");
+		expect(catalogRealizedProvider("@hobo/cloud-vercel")).toBeUndefined();
 	});
 });
 
 describe("catalogCampBinding", () => {
 	it("refuses a Camp missing its credential locator (typed, never defaulted)", () => {
 		expect(() =>
-			catalogCampBinding(camp("@hobo/provider-oci-registry", {}), {
+			catalogCampBinding(camp("@hobo/cloud-oci-registry", {}), {
 				artifacts: noArtifacts,
 				resolveCredential: async () => ({ token: "x" }),
 			}),
@@ -172,7 +172,7 @@ describe("catalogCampBinding", () => {
 
 	it("maps an OCI Freight artifact to its digest and the declared tags only", () => {
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-oci-registry", OCI_LABELS),
+			camp("@hobo/cloud-oci-registry", OCI_LABELS),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
 		const [request] =
@@ -206,7 +206,7 @@ describe("catalogCampBinding", () => {
 
 	it("pushes OCI content on a byte transport and mounts from the Freight's mount source on the Camp's registry", () => {
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-oci-registry", OCI_LABELS),
+			camp("@hobo/cloud-oci-registry", OCI_LABELS),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
 		const [request] =
@@ -239,7 +239,7 @@ describe("catalogCampBinding", () => {
 	it("binds an anonymous npm Camp that observes without resolving a credential", async () => {
 		const resolved: string[] = [];
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-npm", {
+			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "anonymous",
 				[L.credentialRef]: "none://npm-public-read",
@@ -279,7 +279,7 @@ describe("catalogCampBinding", () => {
 
 	it("refuses an image recorded on another registry than the Camp's", () => {
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-oci-registry", OCI_LABELS),
+			camp("@hobo/cloud-oci-registry", OCI_LABELS),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
 		expect(() =>
@@ -300,7 +300,7 @@ describe("catalogCampBinding", () => {
 
 	it("refuses a provenance-required npm package whose Freight carries no Sigstore bundle", () => {
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-npm", {
+			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
 				[L.npmProvenance]: "required",
@@ -328,7 +328,7 @@ describe("catalogCampBinding", () => {
 
 	it("accepts scoped npm packages with trusted publishing", () => {
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-npm", {
+			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
 				[L.credentialRef]: "env://NPM_ID_TOKEN",
@@ -375,9 +375,9 @@ describe("catalogCampBinding", () => {
 			{ ...npm, [L.realizeMode]: "write" },
 		])
 			expect(() =>
-				catalogCampBinding(camp("@hobo/provider-npm", labels), deps),
+				catalogCampBinding(camp("@hobo/cloud-npm", labels), deps),
 			).toThrow(invalid);
-		const binding = catalogCampBinding(camp("@hobo/provider-npm", npm), deps);
+		const binding = catalogCampBinding(camp("@hobo/cloud-npm", npm), deps);
 		expect(() =>
 			binding?.requests({
 				freightId: DIGEST,
@@ -400,12 +400,12 @@ describe("catalogCampBinding", () => {
 			resolveCredential: async () => ({}),
 		};
 		expect(
-			catalogCampBinding(camp("@hobo/provider-oci-registry", OCI_LABELS), deps)
+			catalogCampBinding(camp("@hobo/cloud-oci-registry", OCI_LABELS), deps)
 				?.mode,
 		).toBe("converge");
 		expect(
 			catalogCampBinding(
-				camp("@hobo/provider-oci-registry", {
+				camp("@hobo/cloud-oci-registry", {
 					...OCI_LABELS,
 					[L.realizeMode]: "observe",
 				}),
@@ -417,7 +417,7 @@ describe("catalogCampBinding", () => {
 	it("resolves only the Camp's declared locator", async () => {
 		const asked: string[] = [];
 		const binding = catalogCampBinding(
-			camp("@hobo/provider-github", {
+			camp("@hobo/cloud-github", {
 				[L.githubRepository]: "hobo-fixtures/site",
 				[L.githubPagesBranch]: "gh-pages",
 				[L.credentialRef]: "env://GITHUB_TOKEN",
@@ -457,8 +457,8 @@ describe("catalogCampBinding", () => {
 describe("catalogPlannerProviders", () => {
 	it("offers each catalogued provider exactly its one product as a port", () => {
 		const providers = catalogPlannerProviders([
-			camp("@hobo/provider-oci-registry", OCI_LABELS),
-			camp("@hobo/provider-vercel", {}),
+			camp("@hobo/cloud-oci-registry", OCI_LABELS),
+			camp("@hobo/cloud-vercel", {}),
 		]);
 		expect(providers.map((p) => p.id)).toEqual(["oci-registry"]);
 		const [capability] = providers[0]?.capabilities ?? [];
@@ -501,7 +501,7 @@ describe("createCatalogResolverRealizer", () => {
 		signal: new AbortController().signal,
 	};
 
-	function realizer(provider = "@hobo/provider-oci-registry") {
+	function realizer(provider = "@hobo/cloud-oci-registry") {
 		const declared = camp(provider, OCI_LABELS);
 		return createCatalogResolverRealizer({
 			topology: {
@@ -528,7 +528,7 @@ describe("createCatalogResolverRealizer", () => {
 	});
 
 	it("refuses a Camp on a provider it does not realize (compose-realizer-missing)", async () => {
-		const observed = await realizer("@hobo/provider-vercel").observe(
+		const observed = await realizer("@hobo/cloud-vercel").observe(
 			input,
 			// SAFETY: the catalog realizer never reads the CD context.
 			{} as never,

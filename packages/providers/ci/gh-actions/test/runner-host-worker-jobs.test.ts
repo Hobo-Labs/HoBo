@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
-import { LeaseSchema } from "@hobo/ci";
-import { Health, ObservationSchema } from "@hobo/fleet";
+import { LeaseSchema } from "@hobo/ci-core";
+import { Health, ObservationSchema } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CONTROLLER_DIGEST_LABEL,

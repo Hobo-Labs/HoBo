@@ -27,7 +27,7 @@ configuration file serves both.
 One secret per key, `<secretPrefix>/<which>`. A slot holds every version
 verifiers may still need and names the active one (`{ v: 1, active, keys:
 [{ kid, seed, publicKey }] }`); Ed25519 keys as raw base64url, NATS keys as
-nkey text. The token-signing key is @hobo/identity's ring
+nkey text. The token-signing key is @hobo/identity-core's ring
 (`loadSecretStoreKms` with prefix `<secretPrefix>/token-signing`). Rotation
 progress is `<secretPrefix>/rotation/<which>` and holds key ids only.
 

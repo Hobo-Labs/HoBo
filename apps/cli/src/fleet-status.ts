@@ -5,7 +5,7 @@ import {
 	Health,
 	MemberState,
 	SandboxTier,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 // domain-view: one fleet as status shows it; `view` is absent when the authority would not answer for it.
 export type NamedFleetView = Readonly<{

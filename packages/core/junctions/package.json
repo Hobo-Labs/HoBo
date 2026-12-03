@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {

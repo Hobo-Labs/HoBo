@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	allowDecision,
 	denyDecision,

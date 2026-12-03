@@ -17,7 +17,7 @@ import type {
 	PromotionId,
 	ReconcilerId,
 	TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	ArtifactKind,
 	FREIGHT_MANIFEST_SCHEMA,
@@ -33,7 +33,7 @@ import {
 	ReconcileStatus,
 	SetOrigin,
 	type SetRecord,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	collectStream,
 	type DeploymentChangeSet,
@@ -56,7 +56,7 @@ import {
 	runCompensation,
 	runOrchestrator,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 
 export interface YardSession {
@@ -548,7 +548,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					`--to and --rollback select desired state, which this ${requiresHosting ? "budgeted hosting" : "Yard"} lane does not record`,
 					requiresHosting
 						? "Deploy the revision you want with `hobo up` (budgeted hosting has no revision selector)."
-						: "Run against a Yard composed with @hobo/cd delivery (`hobo serve cd` or the default local runtime), or deploy the revision you want with `hobo up`.",
+						: "Run against a Yard composed with @hobo/cd-core delivery (`hobo serve cd` or the default local runtime), or deploy the revision you want with `hobo up`.",
 				);
 				return {
 					result: refusedResult(deploymentId, refused),

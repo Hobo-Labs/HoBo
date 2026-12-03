@@ -6,7 +6,7 @@
  * — parse, sign, verify, project — without this repo holding a signing key or a
  * test asserting a signature it cannot produce.
  */
-import { parseSecretRef } from "@hobo/bindings";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type PackSignature,
 	type PackSignatureVerdict,
@@ -15,7 +15,7 @@ import {
 	packManifestPayloadDigest,
 	type VerifiedPackManifest,
 	verifyPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	createPostgresPackManifest,

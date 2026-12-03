@@ -12,7 +12,7 @@ import {
 	REACHES_FRONTIER,
 	secretStoreLocatorPath,
 	type WireMessage,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import fc from "fast-check";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
 import {
 	collectStream,
 	derivativeUpgradeFailed,
 	derivativeUpgradeStarted,
 	derivativeUpgradeSucceeded,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventEnvelope, EventInput, PrincipalRef } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
-import { createUpcasterRegistry } from "@hobo/data";
+import { createUpcasterRegistry } from "@hobo/data-cqrs";
 import {
 	cloneAsJson,
 	isJsonObject,

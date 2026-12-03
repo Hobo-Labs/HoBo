@@ -3,7 +3,7 @@ import type {
 	ConnectionPrincipalRef,
 	ConnectionStatus,
 	ConnectionView,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import type {
 	Rail,
 	RailActivationStatus,

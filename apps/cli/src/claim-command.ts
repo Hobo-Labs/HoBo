@@ -1,11 +1,11 @@
 import type { ClaimBundle } from "@hobo/claims";
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
 import {
 	currentFenceToken,
 	deploymentClaimed,
 	deploymentViewProjection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { markAuthMdInfrastructureClaim } from "./auth-md-command.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";

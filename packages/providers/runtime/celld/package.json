@@ -17,7 +17,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": ">=24.0.0"

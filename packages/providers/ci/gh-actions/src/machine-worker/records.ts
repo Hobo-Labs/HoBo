@@ -1,5 +1,5 @@
 import { create, fromJson, toJsonString } from "@bufbuild/protobuf";
-import type { MachineEvent } from "@hobo/ci";
+import type { MachineEvent } from "@hobo/ci-core";
 import { z } from "zod";
 import {
 	type StoredMachine,

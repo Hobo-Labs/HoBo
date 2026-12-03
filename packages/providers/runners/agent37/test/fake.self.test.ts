@@ -10,7 +10,7 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-} from "@hobo/provider-agent37/fake";
+} from "@hobo/runners-agent37/fake";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 type FakeResponse = {

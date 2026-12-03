@@ -2,7 +2,7 @@
 
 The Registry catalog service. The catalog engine —
 provider registration/approval facts, the event-backed planner registry fold,
-and the `registry-catalog` projection — already lives in `@hobo/cloud`
+and the `registry-catalog` projection — already lives in `@hobo/control-plane`
 (`packages/core/control-plane/src/registry/catalog.ts`); this package re-exposes that
 surface unduplicated and adds the missing thirds:
 
@@ -11,7 +11,7 @@ surface unduplicated and adds the missing thirds:
   `registry.BundleImported` fact body; malformed documents reject with typed
   errors, never a partial import.
 - **Signature/provenance verification** — `verifyBundleProvenance` reuses the
-  `@hobo/identity` issuer/verify surface (`JwtSvidIssuer` mints the
+  `@hobo/identity-core` issuer/verify surface (`JwtSvidIssuer` mints the
   attestation, `verifyJwtWithJwks` checks it) plus SLSA-shaped in-toto
   provenance statements (subject digest + predicate). Verification is
   credential/key-gated and fail-closed: an unverifiable signature or
@@ -23,7 +23,7 @@ surface unduplicated and adds the missing thirds:
 
 **Honest scope note:** the mutating admin surface of `hobo registry add`
 lives in the CLI (`apps/cli/src/registry-add.ts`), where it registers a
-provider described by a `@hobo/provider-manifest` data file; bundle import
+provider described by a `@hobo/manifest-provider` data file; bundle import
 through this package's engine is not wired to it yet. It appends nothing itself — callers own
 the event-store write.
 
@@ -39,7 +39,7 @@ Untrusted manifests and provenance documents become parsed derived types at
 the boundary — `ingestBundleManifest` and `parseProvenanceStatement` follow
 parse, don't validate — unknown schemas, malformed capabilities, and
 builder-less predicates fail closed with typed errors. The command → event
-pipeline is shared with `@hobo/cloud`: the `hobo registry` commands produce
+pipeline is shared with `@hobo/control-plane`: the `hobo registry` commands produce
 `provider.Registered` / `provider.Approved` / `registry.BundleImported`
 facts, the caller's actors append them to the event store, and the
 re-exported `registryCatalogProjection` materialized view / projection (with

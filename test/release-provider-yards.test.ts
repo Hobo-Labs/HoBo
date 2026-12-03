@@ -21,9 +21,9 @@ describe("release provider boundaries", () => {
 		expect(
 			[...byYard].map(([yard, providers]) => [yard, [...providers][0]]).sort(),
 		).toEqual([
-			["hobo-release-npm", "@hobo/provider-npm"],
-			["hobo-release-oci", "@hobo/provider-oci-registry"],
-			["hobo-release-pages", "@hobo/provider-github"],
+			["hobo-release-npm", "@hobo/cloud-npm"],
+			["hobo-release-oci", "@hobo/cloud-oci-registry"],
+			["hobo-release-pages", "@hobo/cloud-github"],
 		]);
 		expect(camps.map((camp) => camp.logicalId).sort()).toEqual([
 			"hobo-release/npm-candidate",

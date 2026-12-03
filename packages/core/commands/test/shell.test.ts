@@ -214,7 +214,7 @@ describe("HoBo CLI shell", () => {
 			expect(envelope.verb).toBe("plan");
 			expect(envelope.status).toBe("not_implemented");
 			expect(envelope.code).toBe("HOBO_CLI_STUB");
-			expect(String(envelope.message)).toMatch(/composed @hobo\/hobo binary/);
+			expect(String(envelope.message)).toMatch(/composed @hobo\/cli binary/);
 			// SAFETY: `expect((envelope.context as { cwd: string }).cwd).toBe(cwd);` is required at this I/O or test boundary.
 			expect((envelope.context as { cwd: string }).cwd).toBe(cwd);
 			// SAFETY: `expect((envelope.context as { projectDir: string }).projectDir).toBe(cwd);` is required at this I/O or test boundary.
@@ -366,7 +366,7 @@ describe("HoBo CLI shell", () => {
 			const quiet = await runHobo(["plan", "-q"], { cwd });
 			expect(quiet.exitCode).toBe(1);
 			expect(quiet.stdout).toBe("");
-			expect(quiet.stderr).toMatch(/composed @hobo\/hobo binary/);
+			expect(quiet.stderr).toMatch(/composed @hobo\/cli binary/);
 		});
 	});
 

@@ -24,14 +24,14 @@ export const RAILWAY_UNRESOLVED_PRODUCTS: readonly UnresolvedHostingProduct[] =
 			reason:
 				"Railway sells no first-party queue; a queue on Railway is a container the tenant deploys as an ordinary service.",
 			remediation:
-				"Deploy the broker as an approved existing Railway service and deliver it through railway.service/v1, or bind a queue provider such as @hobo/provider-kafka or @hobo/provider-upstash.",
+				"Deploy the broker as an approved existing Railway service and deliver it through railway.service/v1, or bind a queue provider such as @hobo/cloud-kafka or @hobo/data-upstash.",
 		}),
 		Object.freeze({
 			productId: "railway.redis/v1",
 			reason:
 				"Railway databases are template-deployed services with no documented convergent create; a template deploy returns a new service per call.",
 			remediation:
-				"Create the Redis service once in the Railway project, then adopt it as an approved existing service through railway.service/v1, or bind @hobo/provider-upstash for a managed key-value store.",
+				"Create the Redis service once in the Railway project, then adopt it as an approved existing service through railway.service/v1, or bind @hobo/data-upstash for a managed key-value store.",
 		}),
 	]);
 

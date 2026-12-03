@@ -1,4 +1,4 @@
-# @hobo/secret-store-claim
+# @hobo/identity-secret-store-claim
 
 The `secrets.config-service/v1` capability: the config/secret store a HoBo
 deployment chooses **when it runs**, provisions, and hands to its owner **by
@@ -10,9 +10,9 @@ secrets or variables.
 
 | # | Kind | Agent auth | Owner's claim | Relay binding |
 |---|---|---|---|---|
-| 1 | `auth-md` | anonymous registration through [`@hobo/auth-md`](../auth-md/README.md) | the store's claim page | designed |
-| 2 | `cloudflare-temporary` | a Cloudflare temporary account through [`@hobo/provider-cloudflare`](../../providers/cloud/cloudflare) | Cloudflare's claim URL, within 60 minutes | designed |
-| 3 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/adapter-infisical`](../../providers/secrets/infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
+| 1 | `auth-md` | anonymous registration through [`@hobo/identity-auth-md`](../auth-md/README.md) | the store's claim page | designed |
+| 2 | `cloudflare-temporary` | a Cloudflare temporary account through [`@hobo/cloud-cloudflare`](../../providers/cloud/cloudflare) | Cloudflare's claim URL, within 60 minutes | designed |
+| 3 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/secrets-infisical`](../../providers/secrets/infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
 | 4 | `infisical-cloud-attach` | none (attach-only) | the owner's own `infisical login` | built |
 
 Each offer carries its cost, availability, source and the date its facts were
@@ -50,7 +50,7 @@ with its reason.
   supported. Caller-selected audiences cannot cross the writer/reader boundary.
   Pinned by `contracts/pacts/github-oidc-subject.pact.json`.
 
-The CLI is `hobo ci secret-store plan|provision` in `@hobo/hobo`
+The CLI is `hobo ci secret-store plan|provision` in `@hobo/cli`
 ([CI.md](../../../apps/cli/CI.md#choose-the-relays-secret-store-hobo-ci-secret-store));
 agents drive it through the [`hobo-deploy`](../../../.claude/skills/hobo-deploy/SKILL.md)
 skill.
@@ -75,7 +75,7 @@ binding carries one; the tests assert it. The owner reveals their action with
   the hand-off to the claim plane (provision → open once → finalize verified
   through Infisical), verified by the real provisioning against a local
   Infisical stand-in. Infisical's admin API is pinned in
-  `@hobo/adapter-infisical`'s `infisical-admin.pact.json`.
+  `@hobo/secrets-infisical`'s `infisical-admin.pact.json`.
 
 ## Parse, don't validate
 
@@ -106,6 +106,6 @@ Infisical on the compute fleet, the Vercel deploy-token claim step, and the
 verification of Cloudflare and auth.md claims are designed, not built.
 
 ```sh
-pnpm --filter @hobo/secret-store-claim run build
-pnpm --filter @hobo/secret-store-claim run test
+pnpm --filter @hobo/identity-secret-store-claim run build
+pnpm --filter @hobo/identity-secret-store-claim run test
 ```

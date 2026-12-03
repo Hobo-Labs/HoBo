@@ -8,10 +8,10 @@ import {
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { createTrustedVault } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

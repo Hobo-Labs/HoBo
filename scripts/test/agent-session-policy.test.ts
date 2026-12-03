@@ -311,8 +311,8 @@ describe("refusing broad full-repo test sweeps by default", () => {
 
 	it("allows impacted, package-scoped, file-scoped, and explicitly opted-in test commands", () => {
 		for (const command of [
-			"pnpm --filter @hobo/ci test",
-			"pnpm --filter @hobo/ci exec vitest run test/ci-fleet-domain.test.ts",
+			"pnpm --filter @hobo/ci-core test",
+			"pnpm --filter @hobo/ci-core exec vitest run test/ci-fleet-domain.test.ts",
 			"pnpm --prefix packages/ci/core test",
 			"pnpm -C packages/ci/core test",
 			"pnpm exec turbo run test --filter=./packages/ci/core",

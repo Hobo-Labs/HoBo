@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/pack-postgres-oci",
+	"name": "@hobo/packs-postgres-oci",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "PostgreSQL as a HoBo implementation pack: a digest-pinned upstream PostgreSQL image that satisfies data.postgres/v1 and data.relational/v1 on generic compute, with mandatory persistent storage, credentials minted inside secret custody, a binding.postgresql/v1 output, and pg_dump/pg_restore backup and migration operations built as argv arrays.",
@@ -18,9 +18,9 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
-		"@hobo/pack-framework": "workspace:*"
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/packs-framework": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

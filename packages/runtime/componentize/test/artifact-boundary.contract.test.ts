@@ -18,7 +18,7 @@ const fixtureRoot = path.resolve(here, "fixtures/hello-bindle");
 describe("componentize artifact boundary pact", () => {
 	it("is a well-formed pact document", async () => {
 		const pact = JSON.parse(await readFile(pactPath, "utf8"));
-		expect(pact.consumer.name).toBe("@hobo/cli");
+		expect(pact.consumer.name).toBe("@hobo/commands");
 		expect(pact.provider.name).toBe("ComponentizeArtifactBoundary");
 		expect(Array.isArray(pact.interactions)).toBe(true);
 		expect(pact.interactions.length).toBeGreaterThan(0);

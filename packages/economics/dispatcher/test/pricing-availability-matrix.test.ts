@@ -1,4 +1,4 @@
-import { developerPricing, pricingUnavailable } from "@hobo/pricing";
+import { developerPricing, pricingUnavailable } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
 	type DispatchCandidateV2,

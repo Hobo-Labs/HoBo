@@ -2,7 +2,7 @@ import { normalizeText } from "../codegen/text.js";
 import { CANONICAL_VERBS, GLOBAL_FLAGS, type Verb } from "../shell/verbs.js";
 
 export const AGENT_DOCS_SCHEMA_VERSION = "hobo.agent-docs/v1";
-export const AGENT_DOCS_GENERATOR = "@hobo/cli/agent-docs";
+export const AGENT_DOCS_GENERATOR = "@hobo/commands/agent-docs";
 export const AGENT_DOCS_PRODUCT = "hobo";
 
 export const AGENT_DOCS_MCP_PORT = "hobo:mcp";
@@ -128,7 +128,7 @@ function renderFull(manifest: AgentDocsManifest): string {
 	const lines: string[] = [
 		"# HoBo — full agent operations surface",
 		"",
-		"> Generated from @hobo/cli CANONICAL_VERBS + the derived MCP tool surface (single source of truth). Deterministic; do not edit by hand. Regenerate with @hobo/cli's generateAgentDocs; the drift gate fails CI if this file is stale.",
+		"> Generated from @hobo/commands CANONICAL_VERBS + the derived MCP tool surface (single source of truth). Deterministic; do not edit by hand. Regenerate with @hobo/commands's generateAgentDocs; the drift gate fails CI if this file is stale.",
 		"",
 		`Schema: ${manifest.schemaVersion}`,
 		`Generator: ${manifest.generator}`,

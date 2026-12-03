@@ -11,7 +11,7 @@ const SOURCES = readdirSync(DIRECTORY)
 
 const ALLOWED = new Set([
 	"@bufbuild/protobuf",
-	"@hobo/ci",
+	"@hobo/ci-core",
 	"zod",
 	"node:buffer",
 	"node:crypto",

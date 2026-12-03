@@ -118,7 +118,7 @@ describe("createTerraformAdapter over the in-memory engine", () => {
 		).toThrowError(TerraformStateError);
 	});
 
-	it("passes the shared @hobo/conformance/iac-backend smoke", async () => {
+	it("passes the shared @hobo/testing-conformance/iac-backend smoke", async () => {
 		const result = await runIacBackendConformance({
 			adapter: createTerraformAdapter(),
 			program: createTrivialIacProgram(),

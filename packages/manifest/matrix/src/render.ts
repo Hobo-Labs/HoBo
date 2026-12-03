@@ -1,4 +1,4 @@
-import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/capability-profiles";
+import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/manifest-profiles";
 
 import { CANDIDATE_BUCKETS, type CandidateBucket } from "./candidate.js";
 import { cellKey } from "./grid.js";

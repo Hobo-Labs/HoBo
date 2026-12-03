@@ -17,9 +17,9 @@ import {
 	parseBrokerPolicySet,
 	policyHashOf,
 	REJECTION_MATRIX,
-} from "@hobo/broker";
-import type { CommandModule } from "@hobo/cli";
-import { loadProjectManifest } from "@hobo/cli";
+} from "@hobo/economics-broker";
+import type { CommandModule } from "@hobo/commands";
+import { loadProjectManifest } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
 import { resolveStationContext } from "@hobo/stations";
 import { defaultHoboHome } from "./bare-metal-yard.js";

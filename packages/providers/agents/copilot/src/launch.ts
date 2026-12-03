@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Copilot SWE agent over ACP. Copilot's agent
 // runtime (the Copilot SDK/CLI) is bridged to ACP by the VENDOR'S OWN

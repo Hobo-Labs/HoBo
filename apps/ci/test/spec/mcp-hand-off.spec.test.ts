@@ -1,6 +1,6 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it, vi } from "vitest";
 
 import {

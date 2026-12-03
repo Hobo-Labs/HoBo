@@ -12,7 +12,7 @@ import {
 	DEFAULT_SECRET_STORES,
 	type FlowTransition,
 	type SecretStoreOption,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import type { TrustedVault } from "@hobo/core";
 import { z } from "zod";
 

@@ -8,7 +8,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import {
 	createContractAssertedDualFixtures,
 	dualVerifyClaims,
@@ -18,7 +18,7 @@ import {
 	type IdentityMigrationService,
 	matchingSignalsFromResourceDecision,
 	migrationStatusView,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";

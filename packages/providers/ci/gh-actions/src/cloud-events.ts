@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type CloudEvent, toCloudEvent } from "@hobo/core";
-import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet";
+import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet-core";
 
 const FLEET_OPERATIONAL_TYPES: ReadonlyMap<string, string> = new Map([
 	["hobo_fleet_bus_status", "fleet.BusStatusChanged"],

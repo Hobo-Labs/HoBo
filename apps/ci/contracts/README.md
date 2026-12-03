@@ -1,4 +1,4 @@
-# @hobo/hobo-ci contracts
+# @hobo/ci contracts
 
 `pacts/github-app-manifest.pact.json` is the boundary between the CI project's
 GitHub connection (`createGithubConnectFlow`, the consumer) and GitHub's REST

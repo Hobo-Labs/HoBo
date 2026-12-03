@@ -2,7 +2,7 @@ import { must } from "@hobo/core/total-access";
 import {
 	IdentityMigrationControlPlane,
 	type IdentityMigrationEvent,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { rebindAgentsOnMigrationEvents } from "../src/auth.js";
 

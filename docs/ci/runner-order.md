@@ -24,7 +24,7 @@ admission).
 
 HoBo CI chooses a runner in two ways. Relay admission ranks the offers an
 account has published by what the job would cost and reserves budget for the
-winner (`route` in `@hobo/ci`). The route job picks one label for a run from a
+winner (`route` in `@hobo/ci-core`). The route job picks one label for a run from a
 fixed tier order: the fleet, a local box, GitHub-hosted (`selectFleetBackend`).
 Neither is a preference a person writes down. An owner cannot say "my machines,
 then Blacksmith while it is under $100 this month, then GitHub-hosted", a job
@@ -70,7 +70,7 @@ reason when nothing fits. The cases are scored on the generated [parity scorecar
 7. **Nothing is ranked here.** Cost ranking and budget reservation stay with
    allocation routing. A runner order is a preference; the ledger still
    reserves and settles what the chosen runner costs.
-8. **Insight reports are pure.** `@hobo/ci/insights` computes signals, runner
+8. **Insight reports are pure.** `@hobo/ci-core/insights` computes signals, runner
    and job times, and a failed job's diagnosis from plain run values. The
    diagnosis uses fixed, exported pattern tables; no log text is sent to a
    model, and a re-run is called likely to pass only for a runner or network

@@ -207,7 +207,7 @@ projected cost after applicable free allocation, within account and provider bud
 Offer IDs below refer to offers already configured on that account.
 
 ```ts
-import type { BudgetSignal } from "@hobo/broker";
+import type { BudgetSignal } from "@hobo/economics-broker";
 import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
 import { createCiBudgetRoutingBridge } from "@hobo/stations";
 
@@ -263,7 +263,7 @@ no live provider account.
 ## Honesty
 
 - Control-plane isolation primitive; not a multi-tenant hosted product by itself.
-- Privileged access gateway helpers re-export from `@hobo/connectivity` where applicable.
+- Privileged access gateway helpers re-export from `@hobo/fleet-connectivity` where applicable.
 - Live multi-Station federation remains out of this package’s local client path.
 
 ## Scripts
@@ -275,8 +275,8 @@ pnpm --filter @hobo/stations build
 
 ## Related
 
-- `@hobo/broker` — pure Conductor (receipts pin `stationId` + `railHash`)
-- `@hobo/connectivity` — overlay / PAM / policy foundations
+- `@hobo/economics-broker` — pure Conductor (receipts pin `stationId` + `railHash`)
+- `@hobo/fleet-connectivity` — overlay / PAM / policy foundations
 - Design: ADR-0131, package map in `docs/reference/package-namespaces.md`
 
 ## Budget-driven routing transitions

@@ -28,7 +28,7 @@ export const AUTH_SCHEMA = "hobo.provider-auth/v1";
 export const COST_SCHEMA = "hobo.cost/v1";
 
 // public-contract: the provider id every published document carries.
-export const CLOUDFLARE_PROVIDER_ID = "@hobo/provider-cloudflare";
+export const CLOUDFLARE_PROVIDER_ID = "@hobo/cloud-cloudflare";
 
 // A `type` alias (not an interface) so it keeps an implicit index signature
 // and stays assignable to @hobo/core's `PublishedManifestDocuments`

@@ -1,4 +1,4 @@
-# @hobo/data
+# @hobo/data-cqrs
 
 The CQRS fold kernel for the HoBo data plane (S1-15a): `defineAggregate`
 (write-model fold — command → invariant check → append under optimistic `seq`,
@@ -12,7 +12,7 @@ runs against the real `EventStore` (e.g. `@hobo/runtime-local`) rather than
 reinventing a store.
 
 ```ts
-import { defineAggregate, defineProjection, createInMemoryActorHost } from "@hobo/data";
+import { defineAggregate, defineProjection, createInMemoryActorHost } from "@hobo/data-cqrs";
 
 const orders = defineAggregate({
   name: "order",

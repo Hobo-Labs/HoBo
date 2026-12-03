@@ -1,5 +1,5 @@
-import type { CredentialResolver } from "@hobo/cd";
-import type { CommandResult } from "@hobo/cli";
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { CommandResult } from "@hobo/commands";
 import { githubAppInstallationRef } from "@hobo/core";
 
 // public-contract: the GitHub REST origin `hobo ci` reads Actions history from.

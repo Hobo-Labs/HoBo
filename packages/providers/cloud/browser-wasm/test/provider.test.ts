@@ -29,7 +29,7 @@ describe("guest bundle asset guard", () => {
 	});
 });
 
-describe("@hobo/provider-browser-wasm", () => {
+describe("@hobo/cloud-browser-wasm", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createBrowserWasmProvider();
 		expect(browserWasmNativePorts().length).toBeGreaterThan(0);

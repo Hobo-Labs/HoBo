@@ -49,7 +49,7 @@
     },
     {
       "name": "cd-source-folder-readme",
-      "description": "Every @hobo/cd source folder carries a README.md with a Runbook section (ADR-0182). docs/runbooks/cd/ is assembled from those sections. adapters/ is a flat folder of single-file adapters owned per file and documented in packages/cd/core/README.md.",
+      "description": "Every @hobo/cd-core source folder carries a README.md with a Runbook section (ADR-0182). docs/runbooks/cd/ is assembled from those sections. adapters/ is a flat folder of single-file adapters owned per file and documented in packages/cd/core/README.md.",
       "paths": [
         "packages/cd/core/src/{name}",
         "!packages/cd/core/src/_generated",

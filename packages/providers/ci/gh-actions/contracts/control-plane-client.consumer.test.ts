@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { AccountSchema, LeaseSchema, ReconcileRequestSchema } from "@hobo/ci";
+import {
+	AccountSchema,
+	LeaseSchema,
+	ReconcileRequestSchema,
+} from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { OnboardingOperationSchema } from "../src/_generated/onboarding_pb.js";

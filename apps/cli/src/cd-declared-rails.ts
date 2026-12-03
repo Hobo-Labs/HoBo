@@ -3,8 +3,8 @@
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { type Digest, type Outcome, ReasonRecordSchema } from "@hobo/cd";
-import type { RailCatalog, RailCatalogEntry } from "@hobo/cd/compose";
+import { type Digest, type Outcome, ReasonRecordSchema } from "@hobo/cd-core";
+import type { RailCatalog, RailCatalogEntry } from "@hobo/cd-core/compose";
 import { createRail } from "@hobo/stations";
 import {
 	defaultModuleImporter,

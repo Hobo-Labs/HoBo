@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { RegistrableProvider } from "@hobo/control-plane";
 import {
 	CLOUD_PROVIDER_EXTENSION_POINT,
 	type HoboPluginManifest,

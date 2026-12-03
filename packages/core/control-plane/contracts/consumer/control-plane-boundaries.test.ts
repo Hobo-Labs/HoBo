@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { type ManifestV1, parseManifest } from "@hobo/bindles";
 
 import type { EventEnvelope } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -158,7 +158,7 @@ describe("ResourceDefinitionCatalog boundary (consumer contract)", () => {
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
 		expect(outcome.decision.catalogHash).toBe(reg.catalogHash);
-		expect(outcome.decision.winner).toBe("@hobo/provider-cloudflare.compute");
+		expect(outcome.decision.winner).toBe("@hobo/cloud-cloudflare.compute");
 	});
 });
 
@@ -364,7 +364,7 @@ describe("ExecutorSandbox boundary (consumer contract)", () => {
 				programId: "deploy-1:api",
 				deploymentId: "deploy-1",
 				resourceId: "api",
-				provider: "@hobo/provider-local",
+				provider: "@hobo/cloud-local",
 				driver: "pulumi",
 				action: "apply",
 				stackName: "tenant-a/deploy-1/api",
@@ -394,7 +394,7 @@ describe("ExecutorSandbox boundary (consumer contract)", () => {
 				programId: "deploy-1:api",
 				deploymentId: "deploy-1",
 				resourceId: "api",
-				provider: "@hobo/provider-local",
+				provider: "@hobo/cloud-local",
 				driver: "pulumi",
 				action: "apply",
 				stackName: "tenant-a/deploy-1/api",

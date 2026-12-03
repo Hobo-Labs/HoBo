@@ -1,4 +1,4 @@
-import { diagnoseKafkaReadiness } from "@hobo/provider-kafka";
+import { diagnoseKafkaReadiness } from "@hobo/cloud-kafka";
 import { diagnoseDaprReadiness } from "@hobo/runtime-dapr";
 
 export interface MessagingDoctorSection {

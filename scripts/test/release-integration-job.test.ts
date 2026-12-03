@@ -110,7 +110,7 @@ const laneBuildDependencies = (
 		asObject(
 			asObject(
 				asObject(JSON.parse(readFileSync("turbo.json", "utf8")))?.tasks,
-			)?.["@hobo/hobo#test:release-integration"],
+			)?.["@hobo/cli#test:release-integration"],
 		)?.dependsOn,
 	) ?? []
 ).flatMap((entry) => {
@@ -153,7 +153,7 @@ function scopeRepository() {
 		"pnpm-workspace.yaml",
 		'packages:\n  - "packages/*/*"\n  - "apps/*"\n',
 	);
-	copy(root, "apps/cli/package.json", '{"name":"@hobo/hobo"}\n');
+	copy(root, "apps/cli/package.json", '{"name":"@hobo/cli"}\n');
 	for (const path of [
 		".github/workflows/release-hobo-pr.yml",
 		"scripts/test/release-integration-job.test.ts",
@@ -226,7 +226,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			const build = namedStep(entry, "Build HoBo integration dependencies");
 			assert.match(
 				build.run,
-				/turbo run build --filter=@hobo\/hobo\.\.\./u,
+				/turbo run build --filter=@hobo\/cli\.\.\./u,
 				label,
 			);
 			for (const dependency of laneBuildDependencies)
@@ -238,7 +238,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.ok(entry.steps.indexOf(build) < entry.steps.indexOf(lane), label);
 			assert.match(
 				lane.run,
-				/^pnpm --filter @hobo\/hobo run test:release-integration /u,
+				/^pnpm --filter @hobo\/cli run test:release-integration /u,
 				label,
 			);
 			assert.doesNotMatch(lane.run, /turbo/u, label);

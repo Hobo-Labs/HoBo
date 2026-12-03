@@ -2,7 +2,7 @@ import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, expect, it, vi } from "vitest";
 import type {
 	CacheBackendId,

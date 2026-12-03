@@ -1,2 +1,2 @@
-import { honoEntrypoint } from "@hobo/adapter-hono";
+import { honoEntrypoint } from "@hobo/bindles-hono";
 const api = b.api(honoEntrypoint(app));

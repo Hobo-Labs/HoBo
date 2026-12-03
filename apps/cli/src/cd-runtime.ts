@@ -42,8 +42,8 @@ import {
 	type SetResolver,
 	type TelemetrySink,
 	type TopologyReader,
-} from "@hobo/cd";
-import { createCdBaselinePack } from "@hobo/cd/authz";
+} from "@hobo/cd-core";
+import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
 	type CdComposeConfig,
 	type CdHostInputs,
@@ -58,21 +58,21 @@ import {
 	type FanoutCostAuthority,
 	parseCdComposeConfig,
 	unconfiguredSuites,
-} from "@hobo/cd/compose";
-import { createPlacementEngine } from "@hobo/cd/placement";
+} from "@hobo/cd-core/compose";
+import { createPlacementEngine } from "@hobo/cd-core/placement";
 import {
 	createHookRunner,
 	createPromotionService,
 	deltaIdFor,
 	diffResolvedSets,
-} from "@hobo/cd/promotion";
+} from "@hobo/cd-core/promotion";
 import {
 	createDriftPolicy,
 	ociStructuredScopePayload,
 	releaseFreightRefusalOf,
 	releaseFreightStructuredFromFields,
-} from "@hobo/cd/reconcile";
-import { definitionDigest } from "@hobo/cd/sources";
+} from "@hobo/cd-core/reconcile";
+import { definitionDigest } from "@hobo/cd-core/sources";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
@@ -87,7 +87,7 @@ import {
 	type PlannerRegistry,
 	type RegistrableProvider,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PolicyPack } from "@hobo/contracts";
 import {
 	type JsonObject as CdJsonObject,
@@ -98,9 +98,9 @@ import {
 	type PrincipalRef,
 	ResolverError,
 } from "@hobo/core";
-import type { CdIssuerSigningKey } from "@hobo/hobo-cd";
-import { GithubPagesRefusal } from "@hobo/provider-github";
-import { OciRegistryRefusal } from "@hobo/provider-oci-registry";
+import type { CdIssuerSigningKey } from "@hobo/cd";
+import { GithubPagesRefusal } from "@hobo/cloud-github";
+import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
 import type { Yard } from "@hobo/yards";
 import { agentRealizer } from "./cd-agent.js";
 import {
@@ -1205,7 +1205,7 @@ export function createCatalogResolverRealizer(
 				realizerReason(
 					"compose-realizer-missing",
 					`Camp ${input.campId} (provider ${camp.provider}) has no catalog resolver realizer`,
-					"Declare the Camp on @hobo/provider-npm, @hobo/provider-oci-registry or @hobo/provider-github, or compose another conductor realizer.",
+					"Declare the Camp on @hobo/cloud-npm, @hobo/cloud-oci-registry or @hobo/cloud-github, or compose another conductor realizer.",
 				),
 			];
 		// SAFETY: a Set names the Freight id it was resolved from.
@@ -1429,7 +1429,7 @@ export function agentReconciler(
  */
 export async function cdYardDelivery(runtime: CdRuntime) {
 	const { parseFreightManifest, writeFreightManifest } = await import(
-		"@hobo/cd/freight"
+		"@hobo/cd-core/freight"
 	);
 	return Object.freeze({
 		cd: {

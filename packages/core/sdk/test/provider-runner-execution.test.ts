@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import {
 	createGithubActionsClient,
 	createGithubRunnerProvider,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

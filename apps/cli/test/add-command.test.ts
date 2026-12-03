@@ -2,8 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { CliContext } from "@hobo/cli";
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { CliContext } from "@hobo/commands";
+import type { RegistrableProvider } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

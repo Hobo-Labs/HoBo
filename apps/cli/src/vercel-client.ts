@@ -62,7 +62,7 @@
 // `encoding` is "base64" the content is base64-encoded (Vercel's inline-files
 // contract). `file` is the POSIX path within the deployment.
 import { at } from "@hobo/core/total-access";
-import { redactProviderText } from "@hobo/provider-vercel";
+import { redactProviderText } from "@hobo/cloud-vercel";
 
 import {
 	isJsonArray,

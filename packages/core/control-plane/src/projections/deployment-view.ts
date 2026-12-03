@@ -1,4 +1,4 @@
-import { defineProjection, type Projection } from "@hobo/data";
+import { defineProjection, type Projection } from "@hobo/data-cqrs";
 
 import { CLOUD_EVENTS } from "../events.js";
 import { isJsonObject, isJsonString, type JsonValue } from "../json.js";

@@ -11,9 +11,9 @@ import {
 	type DevRuntime,
 	type HoboCli,
 	type YardRuntime,
-} from "@hobo/cli";
-import type { SharedHostingBudgetAuthority } from "@hobo/cloud";
-import { type DeviceClock, prepareVercelConnection } from "@hobo/hobo-cd";
+} from "@hobo/commands";
+import type { SharedHostingBudgetAuthority } from "@hobo/control-plane";
+import { type DeviceClock, prepareVercelConnection } from "@hobo/cd";
 import {
 	hoboToolsDir,
 	infisicalOwnerSession,
@@ -21,18 +21,18 @@ import {
 	type OwnerChannel,
 	prepareGithubConnection,
 	whichOnPath,
-} from "@hobo/hobo-ci";
-import { createAwsProvider } from "@hobo/provider-aws";
-import { createAzureProvider } from "@hobo/provider-azure";
-import { createDigitalOceanProvider } from "@hobo/provider-digitalocean";
-import { createGcpProvider } from "@hobo/provider-gcp";
-import { createHetznerProvider } from "@hobo/provider-hetzner";
-import { createHostingerProvider } from "@hobo/provider-hostinger";
-import { createKubernetesProvider } from "@hobo/provider-kubernetes";
-import { createLakebedProvider } from "@hobo/provider-lakebed";
-import { createBlacksmithCatalogEntry } from "@hobo/runner-blacksmith";
-import { createDepotCatalogEntry } from "@hobo/runner-depot";
-import { createGithubRunnerCatalogEntry } from "@hobo/runner-github";
+} from "@hobo/ci";
+import { createAwsProvider } from "@hobo/cloud-aws";
+import { createAzureProvider } from "@hobo/cloud-azure";
+import { createDigitalOceanProvider } from "@hobo/cloud-digitalocean";
+import { createGcpProvider } from "@hobo/cloud-gcp";
+import { createHetznerProvider } from "@hobo/cloud-hetzner";
+import { createHostingerProvider } from "@hobo/cloud-hostinger";
+import { createKubernetesProvider } from "@hobo/cloud-kubernetes";
+import { createLakebedProvider } from "@hobo/cloud-lakebed";
+import { createBlacksmithCatalogEntry } from "@hobo/runners-blacksmith";
+import { createDepotCatalogEntry } from "@hobo/runners-depot";
+import { createGithubRunnerCatalogEntry } from "@hobo/runners-github";
 import { createAccessCommand } from "./access-command.js";
 import {
 	createAddCommand,

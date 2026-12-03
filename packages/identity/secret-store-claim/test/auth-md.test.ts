@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { JsonValue } from "@bufbuild/protobuf";
-import { parseScopes, parseSessionBinding } from "@hobo/auth-md";
+import { parseScopes, parseSessionBinding } from "@hobo/identity-auth-md";
 import { createOneTimeActionStore } from "@hobo/claims";
 import { describe, expect, it } from "vitest";
 import {

@@ -1,7 +1,7 @@
 import type {
 	BitwardenSdkClient,
 	BitwardenSecret,
-} from "@hobo/adapter-bitwarden";
+} from "@hobo/secrets-bitwarden";
 import { createTrustedVault } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 

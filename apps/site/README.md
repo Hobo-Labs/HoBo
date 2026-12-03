@@ -42,18 +42,18 @@ Site tests load native app modules and may compile TypeScript. Their bounded
 timeout follows `HOBO_TEST_TIMEOUT` (10 seconds by default), matching the other
 owning-package lanes; broader affected checks can supply a larger machine budget.
 
-The site is a workspace package (`hobo-site`) in the root pnpm workspace — the repo's
+The site is a workspace package (`@hobo/site`) in the root pnpm workspace — the repo's
 architecture guard requires a single root `pnpm-lock.yaml`. It stays out of the repo's
 turbo build/test filters (those target `./packages/*`), so site dependencies only affect
 the root install step.
 
 ```sh
 pnpm install                        # from the repo root
-pnpm --filter hobo-site dev        # http://localhost:4321/HoBo/
-pnpm --filter hobo-site build      # writes apps/site/dist/
-pnpm --filter hobo-site preview    # serve the built dist/
-pnpm --filter hobo-site typecheck  # check Astro templates and TypeScript scripts
-pnpm --filter hobo-site codegen    # regenerate protobuf TS and vet CUE
+pnpm --filter @hobo/site dev        # http://localhost:4321/HoBo/
+pnpm --filter @hobo/site build      # writes apps/site/dist/
+pnpm --filter @hobo/site preview    # serve the built dist/
+pnpm --filter @hobo/site typecheck  # check Astro templates and TypeScript scripts
+pnpm --filter @hobo/site codegen    # regenerate protobuf TS and vet CUE
 ```
 
 
@@ -331,7 +331,7 @@ Both paths deliver the site through HoBo CD: the exact tree is recorded as
 blobs in the HoBo artifact store) and promoted `hobo-release/pages-candidate` ->
 `hobo-release/pages-stable` through `hobo deploy` (`node scripts/deploy-site.mts
 --release-freight apps/site/dist` in the workflow). The candidate Camp's realizer,
-`@hobo/provider-github`, publishes `gh-pages` itself: one commit `deploy: <sha>`
+`@hobo/cloud-github`, publishes `gh-pages` itself: one commit `deploy: <sha>`
 on the observed head, moved by compare-and-swap with `GITHUB_TOKEN` (by hand too).
 The journal lives in `HOBO_RELEASE_CD_HOME` (by hand: `HOBO_HOME`, default
 `~/.hobo`), and the `hobo` package must be built. Rollout verification probes
@@ -377,7 +377,7 @@ on a stale commit long after `main` had moved.
 <summary>The equivalent manual steps</summary>
 
 ```sh
-pnpm --filter hobo-site run build
+pnpm --filter @hobo/site run build
 cd apps/site/dist
 git init -b gh-pages
 git add -A
@@ -394,8 +394,8 @@ the generated output. The Pages happy path remains entirely static. Remote
 provider bootstrap is disabled unless a trusted out-of-browser executor is
 configured; provider credentials and claim material never enter the page.
 `scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
-production build once `@hobo/bindles`, `@hobo/convex`, `@hobo/wasp` and
-`@hobo/runtime` are all built, because the `examples/try-site/apps/` sources
+production build once `@hobo/bindles`, `@hobo/bindles-convex`, `@hobo/bindles-wasp` and
+`@hobo/runtime-core` are all built, because the `examples/try-site/apps/` sources
 import them.
 
 Notes:
@@ -414,24 +414,24 @@ Notes:
   with no runner assigned), not payload size — and a failed branch build
   keeps the previous deployment live. `HOBO_PAGES_STRIP_WIT=1` restores the
   strip as an escape hatch.
-- **`pnpm --filter hobo-site run examples:verify-dist`** serves `dist/` over
+- **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (catalog → pool → ship → live WIT invoke). `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
-  (`turbo run build --filter hobo-site^...`), since the Examples catalog imports
+  (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
   them through their built `dist/`. It nests the media catalogue under `media/`
   in the same published tree rather than merging the two Astro builds, so its
   `/HoBo/media` base must match that path.
 - OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
-  bridge: `pnpm --filter hobo-site run examples:bridge`, then open
+  bridge: `pnpm --filter @hobo/site run examples:bridge`, then open
   `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
   webernetes/lakebed stations for the Pool.
 
 ## Design audit (interactive)
 
-`pnpm --filter hobo-site run design:audit` drives the built site in a real
+`pnpm --filter @hobo/site run design:audit` drives the built site in a real
 browser (Playwright): every design × theme × page × viewport, real picker
 clicks, scrolls, hovers, and two pixel-diff acceptance criteria — switching
 designs must render identically to a fresh load (no bleedover), and the ink

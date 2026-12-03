@@ -5,7 +5,7 @@ import {
 	linkConfigStoreIfImported,
 } from "../src/index.js";
 
-describe("@hobo/provider-config wasi:config/store", () => {
+describe("@hobo/cloud-config wasi:config/store", () => {
 	it("get returns value-ref + sensitivity shape (not ambient secrets)", () => {
 		const store = createMemoryConfigStore();
 		store.put("LOG_LEVEL", { value: "info", sensitivity: "public" });

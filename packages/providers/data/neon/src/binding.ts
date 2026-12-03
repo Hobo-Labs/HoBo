@@ -13,7 +13,7 @@ import {
 	type ParsedSecretRef,
 	parseCapabilityBinding,
 	parseSecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 import type { PostgresConnectionParts } from "./connection-string.js";
 import { NeonProviderError } from "./errors.js";
 

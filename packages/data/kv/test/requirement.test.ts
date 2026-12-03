@@ -1,4 +1,4 @@
-import { parseProfileId } from "@hobo/capability-profiles";
+import { parseProfileId } from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {

@@ -1,16 +1,16 @@
-# `@hobo/storage-postgres`
+# `@hobo/data-eventstore-postgres`
 
 The multi-node durable EventStore: `DurableEventStore` (from `@hobo/core`) on
 PostgreSQL 16 or newer. ADR-0182 D16 closes defect C11 ("no
 multi-node fenced store").
 
-SQLite (`@hobo/storage-sqlite`) stays the default for one node. PostgreSQL is
+SQLite (`@hobo/data-eventstore-sqlite`) stays the default for one node. PostgreSQL is
 required when `hobo serve cd` runs more than one replica, or when an agent
 fleet runs more than one Station process. Store selection is
 WP18's composition (`composeContinuousDelivery`).
 
 ```ts
-import { createPostgresEventStore } from "@hobo/storage-postgres";
+import { createPostgresEventStore } from "@hobo/data-eventstore-postgres";
 
 const store = createPostgresEventStore({
   config: { connectionString: process.env.HOBO_STORE_POSTGRES_URL ?? "", schema: "hobo_cd" },
@@ -28,7 +28,7 @@ await store.ready(); // optional: connect and migrate now instead of on first us
 | Property | How |
 |---|---|
 | Expected-version append | The stream row is locked (`SELECT … FOR UPDATE`) and `expectedSeq` compared under the lock; a stale value is `OPTIMISTIC_SEQUENCE_CONFLICT` and nothing is written. |
-| Fenced single writer per stream | `owner_epoch` on the stream row, with `@hobo/storage-sqlite` semantics: the first fenced append enters fenced mode; a lower fence is `STALE_FENCE`; an unfenced write is `MISSING_FENCE`. |
+| Fenced single writer per stream | `owner_epoch` on the stream row, with `@hobo/data-eventstore-sqlite` semantics: the first fenced append enters fenced mode; a lower fence is `STALE_FENCE`; an unfenced write is `MISSING_FENCE`. |
 | Live actor leases | Protected stream prefixes use a PostgreSQL-backed actor lease. A deferred constraint trigger rechecks its exact stream and epoch at transaction commit, so a write delayed past lease expiry or takeover rolls back with `STALE_FENCE`. A retry whose events already committed under the same idempotency keys reads them back even after the lease lapses; any new event in it is still fenced. Snapshots and fold quarantine markers on protected or leased streams also require the live caller-supplied `fenceToken` (`MISSING_FENCE` / `STALE_FENCE` otherwise); the store never derives authority from the readable stream head. |
 | `readAll` by global position, never skipping | Positions come from one `partition_head` row, locked just before the insert and held to commit. They are gapless and become visible in order, so a reader paging by position never passes over a position that commits later. |
 | Atomic staged effects | Queue, actor-signal, timer, cron and outbox effects are inserted in the commit's transaction, with the same identities and dedupe as SQLite. |
@@ -110,7 +110,7 @@ Member names do not verify independent vendors.
   from a partitioned writer), whose writes fall inside the plan's recovery
   point.
 - `tick()` runs `reconcileFleet` with the declared policy (`plan`, from
-  `continuityFleetPlan` in `@hobo/backend-routing`) to copy standbys and decide
+  `continuityFleetPlan` in `@hobo/economics-backend-routing`) to copy standbys and decide
   whether to switch writers, then takes a scheduled backup when one is due.
 - **Scheduled backups** (`plan.backups`: `backupEveryMs`, `backupsKept`) are
   kept on `backupTo`, else the first witness (`src/fleet-backups.ts`). Each is
@@ -208,7 +208,7 @@ Every point also carries `db.system=postgresql`, `hobo.storage.schema` and
 
 ## Tests
 
-`pnpm --filter @hobo/storage-postgres test`. The live lane picks the first
+`pnpm --filter @hobo/data-eventstore-postgres test`. The live lane picks the first
 available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
 cluster). With none available, each live suite is skipped and the reason is

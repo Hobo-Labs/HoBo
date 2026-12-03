@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Wasp OpenSaaS on HoBo"
-description: "Real wasp-lang/open-saas via @hobo/wasp waspApp(root) + Bindle deps from Open SaaS docs."
+description: "Real wasp-lang/open-saas via @hobo/bindles-wasp waspApp(root) + Bindle deps from Open SaaS docs."
 tags: [hobo, examples, wasp, opensaas]
 ---
 
@@ -14,7 +14,7 @@ Real [Open SaaS](https://docs.opensaas.sh/) from
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { waspApp } from "@hobo/wasp";
+import { waspApp } from "@hobo/bindles-wasp";
 
 export default bindle((b) => {
   const db = b.container({

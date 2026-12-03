@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import {

@@ -32,9 +32,9 @@ import {
 	type RunInput,
 	runProxied,
 	SURROGATE_PATTERN,
-} from "@hobo/adapter-opensesame";
-import { CANONICAL_VERBS, parseArgv } from "@hobo/cli/argv";
-import { AMBIENT_CREDENTIAL_KEYS } from "@hobo/cloud";
+} from "@hobo/secrets-opensesame";
+import { CANONICAL_VERBS, parseArgv } from "@hobo/commands/argv";
+import { AMBIENT_CREDENTIAL_KEYS } from "@hobo/control-plane";
 
 import type { DefaultYardRuntimeOptions } from "./compose.js";
 import { parseJsonValue } from "./json.js";

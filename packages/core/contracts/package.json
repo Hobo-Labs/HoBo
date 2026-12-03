@@ -29,6 +29,6 @@
 		"test:contract:consumer": "vitest run contracts/consumer"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*"
+		"@hobo/testing-contract-harness": "workspace:*"
 	}
 }

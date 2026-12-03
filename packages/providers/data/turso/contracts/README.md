@@ -5,7 +5,7 @@ database through `@libsql/client`'s `execute`.
 
 ## `libsql-ephemeral-state.pact.json` — the statement contract
 
-`@hobo/provider-turso`'s `EphemeralStatePort` binding is the **consumer**; a
+`@hobo/data-turso`'s `EphemeralStatePort` binding is the **consumer**; a
 libSQL database reached through `@libsql/client` — Turso or `sqld` over HTTP,
 or a local `file:` database — is the **provider**.
 

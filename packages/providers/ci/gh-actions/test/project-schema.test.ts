@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { toJson } from "@bufbuild/protobuf";
-import { DesiredCiPolicySchema } from "@hobo/ci";
+import { DesiredCiPolicySchema } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

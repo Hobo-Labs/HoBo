@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/hobo-cd",
+	"name": "@hobo/cd",
 	"version": "0.0.1",
 	"license": "MIT",
 	"private": true,
@@ -21,20 +21,20 @@
 		"./package.json": "./package.json"
 	},
 	"dependencies": {
-		"@hobo/adapter-infisical": "workspace:*",
+		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/cli": "workspace:*",
-		"@hobo/connect-ui": "workspace:*",
+		"@hobo/commands": "workspace:*",
+		"@hobo/ui-connect": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
-		"@hobo/hobo-ci": "workspace:*",
+		"@hobo/ci": "workspace:*",
 		"@hobo/junctions": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"zod": "4.3.6"
 	},
 	"devDependencies": {
-		"@hobo/backend-routing": "workspace:*",
-		"@hobo/identity": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

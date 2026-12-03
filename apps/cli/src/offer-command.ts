@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { loadBindleDefinition } from "@hobo/cli";
-import { assertOfferIsSecretFree, buildDeploymentOffer } from "@hobo/recipes";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { loadBindleDefinition } from "@hobo/commands";
+import {
+	assertOfferIsSecretFree,
+	buildDeploymentOffer,
+} from "@hobo/manifest-recipes";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
 import {

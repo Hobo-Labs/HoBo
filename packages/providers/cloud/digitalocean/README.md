@@ -1,11 +1,11 @@
-# @hobo/provider-digitalocean
+# @hobo/cloud-digitalocean
 
 The DigitalOcean `CloudProvider`: the DigitalOcean row of the cross-cloud
 equivalence table, a full allocatable Yard catalog, and bearer-token
 `ResourceResolver`s for the convergent half of it.
 
 ```sh
-pnpm --filter @hobo/provider-digitalocean test
+pnpm --filter @hobo/cloud-digitalocean test
 ```
 
 ## What this package ships

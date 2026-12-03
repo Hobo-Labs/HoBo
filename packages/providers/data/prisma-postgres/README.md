@@ -1,4 +1,4 @@
-# @hobo/provider-prisma-postgres
+# @hobo/data-prisma-postgres
 
 Prisma Postgres **temporary claimable databases** (`npx create-db`) as a HoBo
 product definition plus its effectful driver. One product, one capability: a
@@ -123,9 +123,9 @@ and the continuity facts. `PRISMA_RESOURCE_DEFINITION` wraps it with the legacy
 port/feature half so an older planner still resolves the product.
 
 The `ResourceDefinitionSemantics` shape is **mirrored structurally** in
-`src/semantics.ts` rather than imported from `@hobo/cloud`. That keeps the
+`src/semantics.ts` rather than imported from `@hobo/control-plane`. That keeps the
 dependency arrow pointing one way — a provider is a leaf, the control plane
-consumes it — and follows the precedent `@hobo/cloud` sets by declaring
+consumes it — and follows the precedent `@hobo/control-plane` sets by declaring
 `RegistrableProvider` locally so its own `src/` never imports a provider.
 `test/semantics.test.ts` walks the required field list and the rules
 `parseResourceDefinitionVNext` enforces, so the mirror cannot drift silently.
@@ -304,7 +304,7 @@ import {
   createPrismaClaimableDatabaseDriver,
   createPrismaClient,
   toProvisionReceipt,
-} from "@hobo/provider-prisma-postgres";
+} from "@hobo/data-prisma-postgres";
 
 const client = createPrismaClient({
   runner, // spawns without a shell; see ProcessRunner
@@ -337,7 +337,7 @@ has no public deterministic fallback.
 Compiling first, if you want the command reviewable before it runs:
 
 ```ts
-import { compilePrismaProvision } from "@hobo/provider-prisma-postgres";
+import { compilePrismaProvision } from "@hobo/data-prisma-postgres";
 
 const operation = compilePrismaProvision(
   { requiredProfiles: [{ profileId: "data.postgres/v1", versionRange: ">=1" }] },
@@ -359,8 +359,8 @@ Fully offline; every fixture uses obviously fake values
 (`fake_user_000000`, `proj_fake000000000000`, password `REDACTED`).
 
 ```bash
-pnpm --filter @hobo/provider-prisma-postgres run build
-pnpm --filter @hobo/provider-prisma-postgres run test
+pnpm --filter @hobo/data-prisma-postgres run build
+pnpm --filter @hobo/data-prisma-postgres run test
 ```
 
 ## Open coordinator action

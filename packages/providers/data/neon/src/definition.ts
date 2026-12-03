@@ -13,7 +13,7 @@
 import type {
 	ProfileImplementation,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import {
 	NEON_DEFINITION_ID,

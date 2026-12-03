@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fromJsonString } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	ACTIVITY_OUTCOMES,
 	type ActivityCursor,
@@ -12,9 +12,9 @@ import {
 	activityFeed,
 	parseRunnerRouteEvent,
 	type RunnerRouteEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";

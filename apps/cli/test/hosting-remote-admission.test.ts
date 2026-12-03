@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgv } from "@hobo/cli";
+import { parseArgv } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it } from "vitest";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";

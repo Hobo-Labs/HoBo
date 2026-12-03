@@ -1,4 +1,4 @@
-# `@hobo/adapter-1password` PACT inventory
+# `@hobo/secrets-1password` PACT inventory
 
 The boundary is the official 1Password SDK's client, as the adapter calls it.
 The SDK is in-process, so the pact records each call as a pseudo-HTTP request

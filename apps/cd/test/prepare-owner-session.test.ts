@@ -1,12 +1,12 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
 import {
 	type OpenedSecretStore,
 	OwnerSelectionChangedError,
 	type OwnerSettingsStore,
 	StoreOperationUncertainError,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import { prepareVercelConnection } from "../src/index.js";

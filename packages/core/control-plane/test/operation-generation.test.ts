@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInMemoryActorHost } from "@hobo/data";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, expect, it } from "vitest";
 import {

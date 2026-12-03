@@ -15,8 +15,8 @@ import {
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+} from "@hobo/manifest-profiles";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 
 import {

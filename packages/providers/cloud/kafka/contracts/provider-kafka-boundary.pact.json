@@ -19,7 +19,7 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"providerId": "@hobo/provider-kafka",
+					"providerId": "@hobo/cloud-kafka",
 					"secretless": true,
 					"messagingBackend": "native-kafka",
 					"witExports": []

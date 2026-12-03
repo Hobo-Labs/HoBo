@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import {
 	createImmutableJournal,
 	type ImmutableJournalMember,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import {
 	createPostgresImmutableJournalReplica,
 	type SqlExecutor,

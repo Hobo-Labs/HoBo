@@ -8,12 +8,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CredentialResolver } from "@hobo/cd";
-import { createHoboCli } from "@hobo/cli";
-import { parsePactDocument } from "@hobo/contract-harness";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { createHoboCli } from "@hobo/commands";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
-import { type PactLifecycle, pactBackedTransport } from "@hobo/testing";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
@@ -1234,7 +1234,7 @@ describe("deployment-record preview verification", () => {
 	});
 });
 
-describe("hobo ci deploy through @hobo/cd: preview, then production (fakes, no network)", () => {
+describe("hobo ci deploy through @hobo/cd-core: preview, then production (fakes, no network)", () => {
 	const env = { VERCEL_TOKEN: TOKEN, VERCEL_TEAM_ID: TEAM, ...ORIGINS };
 	const PINNED = ["--repo", "example/hobo", "--ref", "main", "--sha", SHA];
 
@@ -1583,7 +1583,7 @@ describe("hobo ci deploy through @hobo/cd: preview, then production (fakes, no n
 	});
 });
 
-describe("hobo ci deploy --dry-run names its delivery through @hobo/cd", () => {
+describe("hobo ci deploy --dry-run names its delivery through @hobo/cd-core", () => {
 	it("says which pipeline node and Camp the Freight is promoted to, and what verifies it", async () => {
 		const { fetch, sent } = unreachable();
 		const ran = await deploy(

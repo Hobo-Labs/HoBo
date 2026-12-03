@@ -11,7 +11,7 @@ import {
 	type ImmutableJournalEntry,
 	ImmutableJournalError,
 	type ImmutableJournalMember,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import {
 	type AppendResult,
 	type DurableCommitRequest,

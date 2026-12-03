@@ -11,7 +11,7 @@
  * bound: a deployed relay with no cache refuses to start rather than keep
  * state each instance forgets.
  */
-import type { FleetUsageUnit } from "@hobo/backend-routing";
+import type { FleetUsageUnit } from "@hobo/economics-backend-routing";
 import type { EphemeralStatePort } from "@hobo/core";
 import {
 	createMemoryRedisExecutor,
@@ -19,12 +19,12 @@ import {
 	type KvRedisExecutor,
 	type MeteredExecutor,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import {
 	createUpstashEphemeralState,
 	resolveUpstashRestEnv,
 	UPSTASH_REST_ENV_PAIRS,
-} from "@hobo/provider-upstash";
+} from "@hobo/data-upstash";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -178,7 +178,7 @@ export type OpenedCacheBackend = Readonly<{
 export type OpenCacheOptions = Readonly<{
 	fetch?: typeof fetch;
 	/** Tests: the Blob SDK stand-in (`createMemoryBlobSdk`). */
-	blobSdk?: import("@hobo/provider-vercel-blob").VercelBlobSdk;
+	blobSdk?: import("@hobo/data-vercel-blob").VercelBlobSdk;
 }>;
 
 function commandsBackend(
@@ -232,16 +232,14 @@ export async function openCacheBackend(
 			const name = binding.names[0] ?? "VALKEY_URL";
 			const url = env[name];
 			if (!url) throw new CacheBindingError(`${name} is not set`);
-			const { createRespEphemeralState } = await import(
-				"@hobo/kv-redis-compatible/resp"
-			);
+			const { createRespEphemeralState } = await import("@hobo/data-kv/resp");
 			return commandsBackend(binding, (wrap) => {
 				const resp = createRespEphemeralState({ url, wrap });
 				return { state: resp.state, close: () => resp.close() };
 			});
 		}
 		case "libsql": {
-			const turso = await import("@hobo/provider-turso");
+			const turso = await import("@hobo/data-turso");
 			const meter = turso.createLibsqlUsageMeter();
 			const tursoOptions: Parameters<
 				typeof turso.createTursoEphemeralState
@@ -280,7 +278,7 @@ export async function openCacheBackend(
 			});
 		}
 		case "vercel-blob": {
-			const blob = await import("@hobo/provider-vercel-blob");
+			const blob = await import("@hobo/data-vercel-blob");
 			const sdk = blob.meterVercelBlobSdk(
 				options.blobSdk ?? blob.vercelBlobSdk,
 			);

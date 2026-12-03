@@ -8,7 +8,7 @@ import {
 	type IncrementTtlMode,
 	parseIncrementBy,
 } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 
 import {
 	blobPathname,

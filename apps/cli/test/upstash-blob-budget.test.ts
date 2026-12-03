@@ -8,8 +8,8 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
-import { createUpstashBlobCredentials } from "@hobo/provider-upstash";
+} from "@hobo/economics-broker";
+import { createUpstashBlobCredentials } from "@hobo/data-upstash";
 import { describe, expect, it } from "vitest";
 
 const now = 1_800_000_000_000;

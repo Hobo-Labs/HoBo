@@ -37,8 +37,8 @@ import {
 	TRUST_RECORD_CONTEXT,
 	TrustRecordSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet-core/keys";
 
 export const FLEET = "hobo";
 const DAY = 24 * 3_600_000;

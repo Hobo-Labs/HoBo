@@ -8,7 +8,7 @@ import {
 	GitHub,
 } from "../src/index.js";
 
-describe("@hobo/provider-github @alchemy.run/github integration", () => {
+describe("@hobo/cloud-github @alchemy.run/github integration", () => {
 	it("constructs GitHub App credentials layer and refuses stored secret/variable resources", () => {
 		const credentials = createAlchemyGitHubAppCredentials({
 			appId: "123456",

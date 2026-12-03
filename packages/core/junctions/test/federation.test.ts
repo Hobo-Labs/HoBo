@@ -1,5 +1,5 @@
-import type { WitnessedEnvelope } from "@hobo/fleet";
-import { createTestAuthority } from "@hobo/fleet/testing";
+import type { WitnessedEnvelope } from "@hobo/fleet-core";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 
 import {

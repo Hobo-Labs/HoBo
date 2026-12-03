@@ -13,7 +13,7 @@ import {
 	isForbiddenSecretEnvKey,
 	looksLikeSecretEnvValue,
 } from "@hobo/bindles";
-import { redactProviderText } from "@hobo/provider-vercel";
+import { redactProviderText } from "@hobo/cloud-vercel";
 
 // A name Vercel accepts for an environment variable.
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/u;

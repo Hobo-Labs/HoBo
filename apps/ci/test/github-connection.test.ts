@@ -5,15 +5,15 @@ import {
 	createHoboCli,
 	createLifecycleFamilyCommand,
 	type PrepareInput,
-} from "@hobo/cli";
+} from "@hobo/commands";
 import {
 	type ConnectPage,
 	type FlowTransition,
 	type SavedSettings,
 	startConnectPage,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {

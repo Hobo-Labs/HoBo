@@ -3,7 +3,7 @@ import {
 	type BudgetPolicyEvaluationContext,
 	evaluateBudgetPolicy,
 } from "@hobo/core";
-import { decideDispatchV2 } from "@hobo/dispatcher";
+import { decideDispatchV2 } from "@hobo/economics-dispatcher";
 import type {
 	RunnerBinding,
 	RunnerFinancialModel,

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import type { SettingsStore } from "@hobo/connect-ui";
+import type { SettingsStore } from "@hobo/ui-connect";
 
 import type { GithubAppOwner } from "./app-hosts.js";
 import { createGithubConnectFlow } from "./github.js";

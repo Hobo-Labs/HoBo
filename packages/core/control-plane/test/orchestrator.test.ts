@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EventEnvelope } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -127,7 +127,7 @@ describe("ResourceActor: a resource provisions via the Executor", () => {
 		const network: ResourcePlan = {
 			name: "network",
 			port: "network",
-			provider: "@hobo/provider-local",
+			provider: "@hobo/cloud-local",
 			deps: [],
 		};
 
@@ -170,7 +170,7 @@ describe("ResourceActor: a resource provisions via the Executor", () => {
 		const network: ResourcePlan = {
 			name: "network",
 			port: "network",
-			provider: "@hobo/provider-local",
+			provider: "@hobo/cloud-local",
 			deps: [],
 		};
 
@@ -323,7 +323,7 @@ describe("Orchestrator crash-resume: replay the durable log to Deployed", () => 
 		const dbSnapshot = foldResourceActor(midEvents, {
 			name: "database",
 			port: "database",
-			provider: "@hobo/provider-local",
+			provider: "@hobo/cloud-local",
 			deps: ["network"],
 			deploymentId: "shop-crash",
 		});

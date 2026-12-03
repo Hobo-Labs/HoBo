@@ -19,7 +19,7 @@ import type {
 	RedisCommand,
 	RedisReply,
 	RedisValue,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 
 import { providerErrorForStatus, UpstashProviderError } from "./errors.js";
 import {

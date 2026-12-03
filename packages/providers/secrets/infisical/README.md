@@ -1,4 +1,4 @@
-# @hobo/adapter-infisical
+# @hobo/secrets-infisical
 
 Optional `SecretsPort` adapter (kind `infisical`) for
 [Infisical](https://infisical.com). It is the first binding of the hosted CI
@@ -7,7 +7,7 @@ the relay reads its configuration and secrets from one Infisical folder, signing
 in with the Vercel OIDC token it already has, so it keeps no secret to fetch its
 secrets.
 
-Not a default dependency of `@hobo/identity`; `@hobo/ci-vercel` and `@hobo/hobo`
+Not a default dependency of `@hobo/identity-core`; `@hobo/ci-vercel` and `@hobo/cli`
 take it explicitly.
 
 ## What it does
@@ -58,7 +58,7 @@ take it explicitly.
   routes.
 - **References**: `infisicalSecretRef(binding, key)` and
   `parseInfisicalSecretRef(ref)` map to the `infisical` scheme of
-  [`@hobo/bindings`](../../../manifest/bindings/src/secret-ref.ts):
+  [`@hobo/manifest-bindings`](../../../manifest/bindings/src/secret-ref.ts):
   `infisical://<projectId>/<environment>/<folder>/…/<KEY>`.
 
 ## Endpoints used
@@ -140,7 +140,7 @@ echoes a token, JWT, or value contains none of them.
 
 ## Gates
 
-- **TypeScript**: `pnpm --filter @hobo/adapter-infisical typecheck` and
+- **TypeScript**: `pnpm --filter @hobo/secrets-infisical typecheck` and
   `typecheck:types` (tests and contracts too).
 - **Protobuf**: [`data-models/adapter_infisical.proto`](data-models/adapter_infisical.proto),
   generated into `src/_generated/` by `pnpm run codegen`; Infisical's JSON is

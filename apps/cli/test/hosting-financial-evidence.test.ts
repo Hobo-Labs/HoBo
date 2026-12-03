@@ -10,7 +10,7 @@ import {
 	type HostingOperationRequest,
 	HostingTransitionAction,
 	HostingTransitionPlanSchema,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { canonicalJson, createBoundedFetchTransport } from "@hobo/core";
 import {
 	createManualClock,

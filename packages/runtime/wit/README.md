@@ -1,4 +1,4 @@
-# @hobo/wit
+# @hobo/runtime-wit
 
 Production WIT toolchain package for HoBo. Vendors and pins reused `wasi:*` interfaces, publishes first-party `hobo:runtime` primitives plus capability ports (`hobo:queue`, `hobo:durable-messaging`, `hobo:scheduler`, `hobo:blob-events`), and ships the import-only `hobo:sdk@0.1.0` aggregate world with deterministic jco bindings.
 
@@ -53,22 +53,22 @@ those imports through their host.
 - `wit-lock.json` — schema `hobo.wit-toolchain-lock/v1`; exact toolchain floor per ADR-0085.
 - `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`).
 - A staged `local-services` world generates type-only package exports for the pinned
-  `@hobo/wit/wasi-keyvalue-store` and `@hobo/wit/wasi-blobstore` subsets used by
+  `@hobo/runtime-wit/wasi-keyvalue-store` and `@hobo/runtime-wit/wasi-blobstore` subsets used by
   local test services. These are the vendored interfaces, not the full WASI APIs.
 - `data-models/` — protobuf + CUE records for lock, pins, surfaces, and parity reports.
 
-The queue guest bindings are available as the type-only `@hobo/wit/queue` export.
+The queue guest bindings are available as the type-only `@hobo/runtime-wit/queue` export.
 The SDK world includes native asynchronous queue and durable messaging interfaces.
 Hosts that do not implement their semantics must reject components requiring them.
 
 ## Commands
 
 ```bash
-pnpm --filter @hobo/wit run wit:gen              # regenerate bindings
-pnpm --filter @hobo/wit run wit:check            # fail on binding drift (ADR-0037)
-pnpm --filter @hobo/wit run codegen              # alias for wit:gen
-pnpm --filter @hobo/wit run roundtrip            # forward↔reverse surface parity
-pnpm --filter @hobo/wit test
+pnpm --filter @hobo/runtime-wit run wit:gen              # regenerate bindings
+pnpm --filter @hobo/runtime-wit run wit:check            # fail on binding drift (ADR-0037)
+pnpm --filter @hobo/runtime-wit run codegen              # alias for wit:gen
+pnpm --filter @hobo/runtime-wit run roundtrip            # forward↔reverse surface parity
+pnpm --filter @hobo/runtime-wit test
 ```
 
 ## Lock ceremony
@@ -88,7 +88,7 @@ reports live in `data-models/` as protobuf with CUE constraints.
 
 ## Position in the event architecture
 
-`@hobo/wit` is build-time tooling: it defines the WIT membrane that runtime actors' commands and
+`@hobo/runtime-wit` is build-time tooling: it defines the WIT membrane that runtime actors' commands and
 events cross, but it hosts no actor, appends nothing to an event store, and serves no runtime
 read store. Its records are snapshots, not streams — `wit-lock.json` is a versioned snapshot of
 the vendored toolchain, and parity reports are a derived projection (a materialized view of the

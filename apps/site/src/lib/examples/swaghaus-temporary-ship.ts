@@ -60,7 +60,7 @@ export async function shipSwaghausViaTemporaryAccounts(input: {
 		});
 	} catch (error) {
 		throw new Error(
-			`Swaghaus Temporary Accounts ship unreachable at ${base}/swaghaus (${error instanceof Error ? error.message : String(error)}). Run pnpm --filter hobo-site run dev.`,
+			`Swaghaus Temporary Accounts ship unreachable at ${base}/swaghaus (${error instanceof Error ? error.message : String(error)}). Run pnpm --filter @hobo/site run dev.`,
 		);
 	}
 	const body: JsonValue = await response.json();

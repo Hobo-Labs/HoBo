@@ -4,7 +4,7 @@ import {
 	Health,
 	MemberKind,
 	MemberState,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { z } from "zod";
 import { RUNNER_LABEL, TRUNK_RUNNER_LABEL } from "./runner-labels.js";
 

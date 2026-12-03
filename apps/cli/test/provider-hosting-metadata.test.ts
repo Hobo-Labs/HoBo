@@ -10,52 +10,49 @@ import {
 	type ResourceResolver,
 	type TransportRequest,
 } from "@hobo/core";
-import { AWS_LAMBDA_PRODUCT_ID, awsResolverRegistry } from "@hobo/provider-aws";
+import { AWS_LAMBDA_PRODUCT_ID, awsResolverRegistry } from "@hobo/cloud-aws";
 import {
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
 	azureResolverRegistry,
-} from "@hobo/provider-azure";
+} from "@hobo/cloud-azure";
 import {
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
 	digitaloceanResolverRegistry,
-} from "@hobo/provider-digitalocean";
-import {
-	GCP_CLOUD_RUN_PRODUCT_ID,
-	gcpResolverRegistry,
-} from "@hobo/provider-gcp";
+} from "@hobo/cloud-digitalocean";
+import { GCP_CLOUD_RUN_PRODUCT_ID, gcpResolverRegistry } from "@hobo/cloud-gcp";
 import {
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
 	hetznerResolverRegistry,
-} from "@hobo/provider-hetzner";
+} from "@hobo/cloud-hetzner";
 import {
 	createNeonClaimableDatabaseDriver,
 	createNeonClaimableResolver,
 	createNeonClient,
 	NEON_DEFINITION_ID,
 	createInMemoryIdempotencyStore as neonStore,
-} from "@hobo/provider-neon";
+} from "@hobo/data-neon";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	netlifyResolverRegistry,
-} from "@hobo/provider-netlify";
+} from "@hobo/cloud-netlify";
 import {
 	createPrismaClaimableDatabaseDriver,
 	createPrismaClaimableResolver,
 	createPrismaClient,
 	PRISMA_DEFINITION_ID,
 	createInMemoryIdempotencyStore as prismaStore,
-} from "@hobo/provider-prisma-postgres";
+} from "@hobo/data-prisma-postgres";
 import {
 	createUpstashClient,
 	createUpstashTemporaryRedisDriver,
 	createUpstashTemporaryRedisResolver,
 	UPSTASH_DEFINITION_ID,
 	createInMemoryIdempotencyStore as upstashStore,
-} from "@hobo/provider-upstash";
+} from "@hobo/data-upstash";
 import {
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 	vercelResolverRegistry,
-} from "@hobo/provider-vercel";
+} from "@hobo/cloud-vercel";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

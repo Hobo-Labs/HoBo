@@ -31,4 +31,4 @@ export {
 	createBlacksmithRunnerProvider,
 } from "./runner-provider.js";
 
-export const HOBO_RUNNER_BLACKSMITH_PACKAGE = "@hobo/runner-blacksmith";
+export const HOBO_RUNNER_BLACKSMITH_PACKAGE = "@hobo/runners-blacksmith";

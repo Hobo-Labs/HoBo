@@ -3,7 +3,7 @@ import type {
 	PreparedStep,
 	PrepareInput,
 	PrepareOutcome,
-} from "@hobo/cli";
+} from "@hobo/commands";
 import {
 	type CeremonySetting,
 	type ConnectFlow,
@@ -11,7 +11,7 @@ import {
 	configureThen,
 	resolveSettings,
 	startConnectPage,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	adoptStoreSignIn,
@@ -51,7 +51,7 @@ import {
 	withoutStoreSignIn,
 	withStoreWriteLock,
 	workloadOidcOf,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 
 import {
 	JournalFleetSettingsError,

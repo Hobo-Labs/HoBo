@@ -2,19 +2,19 @@ import { readFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
 import {
 	type ConnectPage,
 	type SavedSettings,
 	startConnectPage,
-} from "@hobo/connect-ui";
+} from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo/core";
 import {
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
 	type SecretStoreOpening,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -898,7 +898,7 @@ describe("prepareVercelConnection", () => {
 	});
 
 	it("offers Bitwarden as a secret store", async () => {
-		const { STORE_CHOICE } = await import("@hobo/hobo-ci");
+		const { STORE_CHOICE } = await import("@hobo/ci");
 		expect(STORE_CHOICE.field.options).toContainEqual(
 			expect.objectContaining({ value: "bitwarden" }),
 		);

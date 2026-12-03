@@ -134,9 +134,9 @@ const MANIFEST = {
 };
 
 const PACKAGES = new Map<string, readonly string[]>([
-	["hobo-cli", ["@hobo/hobo"]],
+	["hobo-cli", ["@hobo/cli"]],
 	["hobo-codegen", ["@hobo/schema-tools"]],
-	["hobo-site", ["hobo-site"]],
+	["hobo-site", ["@hobo/site"]],
 ]);
 
 type Json =
@@ -170,12 +170,12 @@ const BASE = {
 	"packages/core/kernel/src/index.ts": "export {};\n",
 	"packages/core/kernel/test/index.test.ts": "it();\n",
 	"packages/core/kernel/README.md": "# core\n",
-	"apps/cli/package.json": pkg("@hobo/hobo"),
+	"apps/cli/package.json": pkg("@hobo/cli"),
 	"apps/cli/src/index.ts": "export {};\n",
 	"tools/schema-tools/package.json": pkg("@hobo/schema-tools"),
 	"tools/schema-tools/src/index.ts": "export {};\n",
 	"tools/schema-tools/test/index.test.ts": "it();\n",
-	"apps/site/package.json": pkg("hobo-site"),
+	"apps/site/package.json": pkg("@hobo/site"),
 	"apps/site/src/index.astro": "<p/>\n",
 	"examples/try-site/yards.json": "{}\n",
 	"deploy/release/images/hobo-cli/Dockerfile": "FROM toolchain\n",

@@ -9,7 +9,7 @@ import {
 	ReconcilerMode,
 	RolloutStrategy,
 	TaintEffect,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import { assertToolSurfaceParity } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AgentPrincipal, replaySessionFacts } from "@hobo/connector-acp";
+import { type AgentPrincipal, replaySessionFacts } from "@hobo/agents-acp";
 import { describe, it } from "vitest";
 
 import {

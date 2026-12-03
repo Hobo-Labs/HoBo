@@ -1,4 +1,4 @@
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { ReconcileObservationRecord } from "../_generated/cd_pb.js";
 
 export const DATA_PORTS: ReadonlySet<string> = new Set([

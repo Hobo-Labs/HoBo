@@ -1,4 +1,4 @@
-# @hobo/provider-railway
+# @hobo/cloud-railway
 
 Railway as a HoBo `CloudProvider` for Examples out-of-the-box yards: an
 equivalence table, Matching answers over it, a driver program per plan, and a
@@ -123,7 +123,7 @@ string-spelled views remain marked `domain-view:` where declared.
 This package is an adapter leaf. Its only hosted durable stream is immutable
 `railway.DeploymentLocated` metadata in the host-supplied store. It owns no
 financial policy, control loop, or background service.
-The durable machinery is the yard placement plane in `@hobo/broker`
+The durable machinery is the yard placement plane in `@hobo/economics-broker`
 (`src/yard-placement/`), and what this package contributes is one honest answer
 per question.
 
@@ -140,7 +140,7 @@ per question.
    catch to find out.
 3. `foldYardEventStore` is the **actor** over that stream: it consumes the
    family and rebuilds `YardEventStoreState` from the durable **event store**,
-   which is the SQLite-backed journal behind the ports in `@hobo/storage-sqlite`
+   which is the SQLite-backed journal behind the ports in `@hobo/data-eventstore-sqlite`
    (ADR-0135) — one partition, one writer, appends fenced by stream head.
 4. `snapshotYardEventStore` / `restoreYardEventStore` are the **snapshot** pair
    the next fold resumes from instead of replaying the whole journal.
@@ -156,7 +156,7 @@ Railway yard as pending a temporary station that will never arrive.
 ## Usage
 
 ```ts
-import { createRailwayProvider, railway } from "@hobo/provider-railway";
+import { createRailwayProvider, railway } from "@hobo/cloud-railway";
 
 const provider = createRailwayProvider();
 
@@ -176,7 +176,7 @@ railway.with.service({ replicas: 2 });
 Fully offline.
 
 ```sh
-pnpm --filter @hobo/provider-railway test
+pnpm --filter @hobo/cloud-railway test
 ```
 
 `test/resolvers.test.ts` exercises the shipped API client with scoped credentials,
@@ -190,7 +190,7 @@ uses actual SQLite stores and independent connections for create races, reopen,
 lost replies, acknowledgement crashes, changed-commit refusal and exact-deployment
 retirement. One case runs the shipped resolver through core's bounded fetch
 transport against a real loopback HTTP server. Run it with
-`pnpm --filter @hobo/hobo exec vitest run test/railway-deployment-journal.test.ts`.
+`pnpm --filter @hobo/cli exec vitest run test/railway-deployment-journal.test.ts`.
 
 Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the consumer-driven
@@ -213,12 +213,12 @@ has been deployed onto these products from this repository. See
 
 ## Delivery coverage (ADR-0182: I14)
 
-`@hobo/cd` reaches Railway only through the shipped resolver and a declared
+`@hobo/cd-core` reaches Railway only through the shipped resolver and a declared
 traffic profile; nothing here is new provider-port surface (D6).
 
 | Export | What it is |
 |---|---|
-| `railwayResolverRegistry(options)` | Registry of every Railway hosting product with a resolver: `railway.service/v1`. Pass `metrics` (structurally the `@hobo/cd` `TelemetrySink`) and `nowMs` to emit `hobo.cd.resolver.operations` and `hobo.cd.resolver.duration`. |
+| `railwayResolverRegistry(options)` | Registry of every Railway hosting product with a resolver: `railway.service/v1`. Pass `metrics` (structurally the `@hobo/cd-core` `TelemetrySink`) and `nowMs` to emit `hobo.cd.resolver.operations` and `hobo.cd.resolver.duration`. |
 | `RAILWAY_TRAFFIC_ROUTING_PROFILE` | Kind `other` (the core union has no Railway member). Only `inprocess.weighted`: Railway routes a domain to one active deployment, so canary, weighted and DNS steering are absent. |
 | `RAILWAY_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, each with the reason it is absent (ADR-0144). |
 | `RAILWAY_HOSTING_COVERAGE` | The I14 document (`hobo.provider-hosting-coverage/v1`; protobuf `data-models/hosting_coverage.proto`, CUE `#HostingCoverage`). |

@@ -7,8 +7,8 @@ import {
 	RelayJobAnswerSchema,
 	type RelayJobMessage,
 	type RelayJobStep,
-} from "@hobo/ci";
-import { checkPullRequestTitle, parseTitleTypes } from "@hobo/ci/insights";
+} from "@hobo/ci-core";
+import { checkPullRequestTitle, parseTitleTypes } from "@hobo/ci-core/insights";
 import { parseRelayChecksConfig, type RelayChecksConfig } from "./config.js";
 import {
 	LINT_CHECK_BUDGET_MS,

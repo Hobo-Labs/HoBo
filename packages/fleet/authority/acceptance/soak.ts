@@ -40,18 +40,18 @@ import {
 	TokenCreateRequestSchema,
 	WorkOfferSchema,
 	WorkSubmissionRequestSchema,
-} from "@hobo/fleet";
-import { createFleetAgent } from "@hobo/fleet/agent";
+} from "@hobo/fleet-core";
+import { createFleetAgent } from "@hobo/fleet-core/agent";
 import {
 	createMemoryKeyStore,
 	generateDpopKey,
 	jwkThumbprint,
 	mintDpopProof,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import {
 	createOciCommandRunner,
 	createOciCommandSource,
-} from "@hobo/fleet/work";
+} from "@hobo/fleet-core/work";
 import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import {
 	createJournalEventStore,

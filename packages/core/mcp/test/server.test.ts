@@ -12,7 +12,7 @@ import {
 afterEach(() => closeStores());
 
 describe("scripted agent drives plan -> up through the MCP server", () => {
-	it("reaches deployment.Deployed over the shared @hobo/cli dispatch path", async () => {
+	it("reaches deployment.Deployed over the shared @hobo/commands dispatch path", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const server = createHoboMcpServer({ cli: makeWiredCli() });
 			const auth = authGranting(["plan", "up", "login"]);

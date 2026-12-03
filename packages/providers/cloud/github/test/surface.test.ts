@@ -51,7 +51,7 @@ describe("package surface", () => {
 			"commitMessage",
 			"onDelete",
 		]);
-		expect(HOBO_PROVIDER_GITHUB_PACKAGE).toBe("@hobo/provider-github");
+		expect(HOBO_PROVIDER_GITHUB_PACKAGE).toBe("@hobo/cloud-github");
 		const manifest = JSON.parse(
 			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 		) as { name: string; dependencies: Record<string, string> };
@@ -123,7 +123,9 @@ describe("GitHub Pages traffic routing profile", () => {
 
 const CUE_BIN =
 	process.env.HOBO_CUE_BIN ??
-	fileURLToPath(new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url));
+	fileURLToPath(
+		new URL("../../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+	);
 
 function cueVet(definition: string, value: JsonValue | undefined): void {
 	const directory = mkdtempSync(join(tmpdir(), "provider-github-cue-"));

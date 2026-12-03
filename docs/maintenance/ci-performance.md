@@ -119,7 +119,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 - **Batch fleet pins fail closed.** If trusted routing fails for an initial pull-request or merge-group fleet pin, the wrapper fails the route instead of choosing the fleet without verification. See [runner routing](../../packages/ci/core/RUNNER-QUEUE.md).
 - **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration, and Fabric no longer duplicates the temporary hosted PR shards now that `release-hobo-pr.yml` is live on `main`. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
 - **No shared database on the box.** The worker keeps its lease journal and webhook inbox in a local
-  SQLite file (`@hobo/ci/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
+  SQLite file (`@hobo/ci-core/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
   GitHub every `HOBO_CI_JOB_POLL_MS` (2 s by default) for queued `runs-on: hobo` jobs, so CI does not stop when a hosted
   Postgres quota or webhook relay does. SQLite is the only store: the shared-Postgres option was removed
   with the hosted relay's database (ADR-0179 phase 7). `ci-store-contract.test.ts` runs the store
@@ -521,7 +521,7 @@ as under turbo, TMPDIR on disk) on a shared host: 145.6 s wall and 73.3 s CPU be
 
 ## The hobo package's child-process tests
 
-About 80% of `@hobo/hobo`'s test time went to four files that start the `hobo` binary as child
+About 80% of `@hobo/cli`'s test time went to four files that start the `hobo` binary as child
 processes, each spending seconds loading the CLI before doing any work. The suite now starts fewer of
 them, and each of the rest from the built `dist` where TypeScript loading is not what it tests:
 
@@ -578,7 +578,7 @@ Such a package is now asked like any other and runs whole when it is reached, si
 take a file list. The same question is now asked of every package that neither changed nor depends on
 one, not only when a path outside every package changed: a package can import another's source by
 relative path without depending on it, as `packages/core/stations/test/ci-routing.test.ts` imports
-`../../broker/src/budget-signals.js` without depending on `@hobo/broker`, and a change to the imported
+`../../broker/src/budget-signals.js` without depending on `@hobo/economics-broker`, and a change to the imported
 package used to skip that test. Only a concrete reach counts there.
 
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
@@ -1022,7 +1022,7 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   `@types/node` (with `skipLibCheck`) only in the case that packages and runs the app.
 - **Generated declarations checked on their own.** `codegen-app-compilation`'s three compile cases
   used to type-check all ~320 files of each program (TypeScript's libs, `@types/node`, the built
-  `@hobo/core` and `@hobo/runtime` declarations), 2-5 s a case on a quiet machine and past the 10 s
+  `@hobo/core` and `@hobo/runtime-core` declarations), 2-5 s a case on a quiet machine and past the 10 s
   default with the pre-commit hook's turbo run sharing the CPUs. They now ask for the generated
   files' diagnostics only, from programs that share the dependencies' parsed source files, and a
   `beforeAll` pays the once-per-worker costs (the training stack's import, the first parse): 0.3-2 s
@@ -1037,9 +1037,9 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   memory-derived `HOBO_TEST_MAX_WORKERS` cap. `typescript-project-codegen` is four files so it is not a
   single critical path. Case timeouts go through `test/support/slow.ts`, so `HOBO_TEST_TIMEOUT` can
   raise them on a loaded runner.
-- **Lighter `hobo` processes.** `@hobo/cli` loads `ts-autocode-training` only when a codegen
-  directive scan runs, and `@hobo/cli/argv` exports `CANONICAL_VERBS` and `parseArgv` without the CLI.
-  The compiler still loads with `@hobo/cli`: `ts-autocode-grounding`'s only export imports it, and
+- **Lighter `hobo` processes.** `@hobo/commands` loads `ts-autocode-training` only when a codegen
+  directive scan runs, and `@hobo/commands/argv` exports `CANONICAL_VERBS` and `parseArgv` without the CLI.
+  The compiler still loads with `@hobo/commands`: `ts-autocode-grounding`'s only export imports it, and
   `codegen/text.ts` (used by the cloud loader) takes its digest helpers from there.
 
 Measured on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS=1`, `HOBO_TEST_TIMEOUT=600000`,

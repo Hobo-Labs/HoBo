@@ -1,4 +1,4 @@
-# `@hobo/convex`
+# `@hobo/bindles-convex`
 
 The Convex web-app primitive for Bindles: `b.web(convexApp(root))`.
 
@@ -11,7 +11,7 @@ credential, or decides where the backend runs; a Bindle asks for a backend with
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { convexApp, discoverConvexEnv } from "@hobo/convex";
+import { convexApp, discoverConvexEnv } from "@hobo/bindles-convex";
 
 const definition = bindle((b) => {
   const backend = b.data();
@@ -97,7 +97,7 @@ reads a directory. Its records become durable through the deployment plane:
 ## Tests
 
 ```bash
-pnpm --filter @hobo/convex run test
+pnpm --filter @hobo/bindles-convex run test
 ```
 
 Offline: the discovery lane probes this repo's own `examples/convex-swaghaus`

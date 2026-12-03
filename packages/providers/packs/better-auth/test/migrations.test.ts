@@ -1,4 +1,4 @@
-import { parseBetterAuthConfig } from "@hobo/auth-adapter-contract";
+import { parseBetterAuthConfig } from "@hobo/identity-auth-adapter-contract";
 import {
 	MIGRATION_STEP_KINDS,
 	parseSchemaIr,

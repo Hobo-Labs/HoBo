@@ -57,7 +57,7 @@ describe("CloudProvider.capabilityManifest() shape", () => {
 		const provider = createCloudflareProvider();
 		const manifest = provider.capabilityManifest();
 
-		assert.equal(manifest.providerId, "@hobo/provider-cloudflare");
+		assert.equal(manifest.providerId, "@hobo/cloud-cloudflare");
 		assert.deepEqual(Object.keys(manifest.published).sort(), [
 			"/.well-known/capability-manifest/auth.json",
 			"/.well-known/capability-manifest/capabilities.json",

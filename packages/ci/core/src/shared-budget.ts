@@ -12,7 +12,7 @@ import {
 	type HostingQuote,
 	HostingQuoteSchema,
 	validateHostingQuote,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	type BudgetPolicyEvaluationContext,
 	canonicalBudgetPolicyJson,
@@ -39,7 +39,7 @@ export type CiAsyncSharedBudgetHooks = {
 		...args: Parameters<CiSharedBudgetHooks[K]>
 	) => Promise<ReturnType<CiSharedBudgetHooks[K]>>;
 };
-export type { AsyncBudgetAdmissionAuthority } from "@hobo/broker";
+export type { AsyncBudgetAdmissionAuthority } from "@hobo/economics-broker";
 
 export interface CiSharedBudgetOptions {
 	quoteLease(lease: Lease): HostingQuote;

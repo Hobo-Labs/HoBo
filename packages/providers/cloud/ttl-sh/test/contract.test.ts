@@ -229,7 +229,7 @@ async function replay(interaction: PactInteraction) {
 
 describe("the pact describes the boundary this package actually has", () => {
 	it("names this package as the consumer and ttl.sh as the provider", () => {
-		assert.equal(PACT.consumer.name, "@hobo/provider-ttl-sh");
+		assert.equal(PACT.consumer.name, "@hobo/cloud-ttl-sh");
 		assert.equal(PACT.provider.name, "TtlShEphemeralRegistry");
 		assert.equal(PACT.metadata.pactSpecification.version, "3.0.0");
 	});

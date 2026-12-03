@@ -81,7 +81,7 @@ function parseRailDelivery(
 	if (value === undefined) return undefined;
 	if (!isJsonObject(value)) {
 		throw new TypeError(
-			"rail-delivery-invalid: Rail delivery must be a JSON object (remediation: publish delivery as an object, parsed by @hobo/cd as RailDeliveryRecord)",
+			"rail-delivery-invalid: Rail delivery must be a JSON object (remediation: publish delivery as an object, parsed by @hobo/cd-core as RailDeliveryRecord)",
 		);
 	}
 	return deepFreeze(value);

@@ -25,7 +25,7 @@ billing:
   source:
     url: https://turso.tech/pricing
     checkedAt: 2026-11-11
-    note: Free plan as recorded in the ADR-0179 amendment; rows per operation are upper bounds (@hobo/provider-turso).
+    note: Free plan as recorded in the ADR-0179 amendment; rows per operation are upper bounds (@hobo/data-turso).
   billables:
     - id: rows-read
       category: service

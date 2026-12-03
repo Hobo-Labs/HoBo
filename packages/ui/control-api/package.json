@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/control-api",
+	"name": "@hobo/ui-control-api",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "Local-first HTTP + SSE control-plane adapter over @hobo/management for the Yard game UI.",
@@ -20,7 +20,7 @@
 	},
 	"dependencies": {
 		"@hobo/management": "workspace:*",
-		"@hobo/yard-world": "workspace:*"
+		"@hobo/ui-yard-world": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/runtime-local": "workspace:*",

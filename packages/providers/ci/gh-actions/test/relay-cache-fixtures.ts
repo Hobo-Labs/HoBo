@@ -8,7 +8,7 @@ import {
 	type Job,
 	JobSchema,
 	OfferSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import type { EphemeralStatePort } from "@hobo/core";
 import {
 	createManualClock,
@@ -17,7 +17,7 @@ import {
 	type ManualClock,
 	type MeteredExecutor,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import {
 	parseProxyTokenKey,
 	type RelayAcceptedDelivery,

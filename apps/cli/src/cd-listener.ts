@@ -7,15 +7,15 @@ import {
 } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { isIP } from "node:net";
-import type { FeedRequest, FeedResponse, HealthReport } from "@hobo/cd";
-import { FEED_ROUTES } from "@hobo/cd/feed";
+import type { FeedRequest, FeedResponse, HealthReport } from "@hobo/cd-core";
+import { FEED_ROUTES } from "@hobo/cd-core/feed";
 import {
 	CD_SERVICE_STEPS,
 	type CdControlApi,
 	type CdServiceHost,
 	parseReadRequest,
 	serviceReason,
-} from "@hobo/cd/service";
+} from "@hobo/cd-core/service";
 import { isJsonString } from "./json.js";
 
 export type CdOperatorRequest = Omit<FeedRequest, "body">;

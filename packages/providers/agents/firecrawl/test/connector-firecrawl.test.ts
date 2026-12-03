@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { firecrawl } from "../src/index.js";
 
-describe("@hobo/connector-firecrawl", () => {
+describe("@hobo/agents-firecrawl", () => {
 	it("exports an opaque connector symbol with Auth.md discovery metadata", () => {
 		expect(Object.prototype.toString.call(firecrawl)).toBe("[object Symbol]");
 		expect(connectorDefinition(firecrawl)).toEqual({

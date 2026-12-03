@@ -12,7 +12,7 @@ import {
 	HostingQuoteComponentSchema,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	canonicalHostingEvidence,
 	createHostingPlanningPass,
@@ -21,7 +21,7 @@ import {
 	type HostingPlanningInput,
 	type HostingReservationIdentity,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 
 const hostingFreeTierKind = "allowance";
 

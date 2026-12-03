@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-hostinger",
+	"name": "@hobo/cloud-hostinger",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"description": "HoBo Hostinger CloudProvider: VPS/Web Hosting/managed MySQL behind the agnostic ports."
 }

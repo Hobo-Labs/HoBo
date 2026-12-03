@@ -13,7 +13,7 @@ import {
 	destroyResource,
 	iacProgramFor,
 	reconcileResource,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { inMemoryState, Resource, Stack } from "alchemy";
 import { layer } from "alchemy/Alchemist";
 import { map } from "alchemy/Output";

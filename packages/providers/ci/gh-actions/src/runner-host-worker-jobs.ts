@@ -4,8 +4,8 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { ACTIVE_STATES, type Lease, LeaseSchema } from "@hobo/ci";
-import { type Observation, ObservationSchema } from "@hobo/fleet";
+import { ACTIVE_STATES, type Lease, LeaseSchema } from "@hobo/ci-core";
+import { type Observation, ObservationSchema } from "@hobo/fleet-core";
 import { z } from "zod";
 import type { RunnerHostKind } from "./runner-fleet-delivery.js";
 import type {

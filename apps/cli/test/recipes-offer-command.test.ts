@@ -5,7 +5,7 @@ import path from "node:path";
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { createOfferCommand } from "../src/offer-command.js";

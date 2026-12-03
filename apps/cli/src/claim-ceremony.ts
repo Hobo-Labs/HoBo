@@ -4,8 +4,8 @@ import {
 	type ClaimItem,
 	outstandingObligations,
 } from "@hobo/claims";
-import type { CliContext, CommandResult, YardRuntime } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
+import type { CliContext, CommandResult, YardRuntime } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import {
 	applyClaimCommand,

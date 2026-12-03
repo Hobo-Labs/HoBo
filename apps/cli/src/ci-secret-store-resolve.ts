@@ -1,7 +1,7 @@
 import {
 	createInfisicalAdmin,
 	type InfisicalOidcTrust,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import { z } from "zod";
 
 // public-contract: the names connect finds the relay's Infisical layout by.

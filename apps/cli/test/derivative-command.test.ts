@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext, YardRuntime } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import type { CliContext, YardRuntime } from "@hobo/commands";
+import { collectStream } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {

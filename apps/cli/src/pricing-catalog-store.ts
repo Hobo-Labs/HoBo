@@ -4,7 +4,7 @@ import {
 	catalogHashOf,
 	type PricingCatalog,
 	PricingCatalogSchema,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { isJsonObject, isJsonString } from "./json.js";
 
 export const CATALOG_REGISTERED = "pricing.CatalogRegistered";

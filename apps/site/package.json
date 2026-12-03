@@ -1,5 +1,5 @@
 {
-  "name": "hobo-site",
+  "name": "@hobo/site",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -31,11 +31,11 @@
   "dependencies": {
     "@bufbuild/protobuf": "^2.12.1",
     "@hobo/bindles": "workspace:*",
-    "@hobo/convex": "workspace:*",
-    "@hobo/provider-convex": "workspace:*",
-    "@hobo/recipes": "workspace:*",
-    "@hobo/runtime": "workspace:*",
-    "@hobo/wasp": "workspace:*",
+    "@hobo/bindles-convex": "workspace:*",
+    "@hobo/data-convex": "workspace:*",
+    "@hobo/manifest-recipes": "workspace:*",
+    "@hobo/runtime-core": "workspace:*",
+    "@hobo/bindles-wasp": "workspace:*",
     "astro": "^5.17.0"
   },
   "devDependencies": {

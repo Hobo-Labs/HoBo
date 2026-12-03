@@ -3,7 +3,7 @@ import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { JsonObject, PrincipalRef } from "@hobo/core";
 import {
 	type DeltaRecord,

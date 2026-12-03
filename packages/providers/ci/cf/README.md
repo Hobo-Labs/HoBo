@@ -133,7 +133,7 @@ Cloudflare-account behavior or prove the third-party runtime implementation.
 
 ```ts
 import { createCloudflareBackend } from "@hobo/ci-cf";
-import { executePipeline, parsePipeline } from "@hobo/ci/execution";
+import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 
 const backend = createCloudflareBackend({
   context: ci, // CiContext supplied by the actual CIWorkflow

@@ -13,7 +13,7 @@ obligation check, and a cost/quota check. Every evaluation records a
 purity lattice + domain I/O) and `resilience: ResilienceProfile` (secondary
 visibility layer; deterministic retry; never retries `policy.Decided` / terminal).
 Export via `toEffectManifest` / `formatContractDescribe`; harness integration in
-`@hobo/contract-harness`.
+`@hobo/testing-contract-harness`.
 
 ```ts
 import {
@@ -53,4 +53,4 @@ const decision = evaluateGatekeeper({
 
 Composes [`@hobo/policy`](../policy) and reuses the port vocabulary from
 [`@hobo/core`](../kernel); the `DeploymentPlan` a deploy gates over is mirrored
-structurally so this package stays inward of `@hobo/cloud`.
+structurally so this package stays inward of `@hobo/control-plane`.

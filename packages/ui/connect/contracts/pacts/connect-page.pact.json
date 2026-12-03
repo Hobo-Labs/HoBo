@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/connect-ui/client"
+		"name": "@hobo/ui-connect/client"
 	},
 	"provider": {
 		"name": "connect-page-server"

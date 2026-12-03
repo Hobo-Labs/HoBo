@@ -1,4 +1,4 @@
-import { DEPLOY_SUBCOMMANDS } from "@hobo/cli";
+import { DEPLOY_SUBCOMMANDS } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { CD_DEPLOY_SUBCOMMANDS } from "../src/cd-deploy.js";
 

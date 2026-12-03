@@ -4,7 +4,7 @@ import {
 	createTeleportPamGateway,
 	mintElevatedAccessCapability,
 	PAM_RAIL_CAPABILITY,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import { describe, expect, it } from "vitest";
 
 import { railEnablesPam } from "../src/index.js";

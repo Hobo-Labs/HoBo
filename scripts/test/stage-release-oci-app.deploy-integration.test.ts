@@ -39,20 +39,23 @@ describe("release OCI SDK deploy integration", () => {
 				runQuiet(
 					root,
 					"pnpm",
-					releaseOciDeployArgs("@hobo/hobo", appDir, releasePnpmStore(root)),
+					releaseOciDeployArgs("@hobo/cli", appDir, releasePnpmStore(root)),
 				);
 				stageSdkArtifactsDir(artifactsDir);
 				installSdkTarballsIntoApp(appDir, artifactsDir);
-				const cliPath = nodeModulesPathForPackageName(appDir, "@hobo-labs/cli");
+				const cliPath = nodeModulesPathForPackageName(
+					appDir,
+					"@hobo-labs/commands",
+				);
 				expect(readFileSync(join(cliPath, "package.json"), "utf8")).toMatch(
-					/"name"\s*:\s*"@hobo-labs\/cli"/,
+					/"name"\s*:\s*"@hobo-labs\/commands"/,
 				);
 				const probe = spawnSync(
 					"node",
 					[
 						"--input-type=module",
 						"-e",
-						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity/domain', '@hobo-labs/identity/host/sqlite', '@hobo/identity/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
+						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity-core/domain', '@hobo-labs/identity-core/host/sqlite', '@hobo/identity-core/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
 					],
 					{ cwd: appDir, encoding: "utf8" },
 				);

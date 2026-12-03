@@ -52,11 +52,11 @@ async function ensureDevServer(): Promise<void> {
 				"pnpm",
 				[
 					"--filter",
-					"@hobo/wasp",
+					"@hobo/bindles-wasp",
 					"--filter",
-					"@hobo/convex",
+					"@hobo/bindles-convex",
 					"--filter",
-					"@hobo/provider-convex",
+					"@hobo/data-convex",
 					"build",
 				],
 				{ cwd: REPO_ROOT, env: process.env, timeout: 180_000 },
@@ -71,7 +71,7 @@ async function ensureDevServer(): Promise<void> {
 			"pnpm",
 			[
 				"--filter",
-				"hobo-site",
+				"@hobo/site",
 				"run",
 				"dev",
 				"--host",
@@ -112,7 +112,7 @@ async function ensureDevServer(): Promise<void> {
 		await new Promise((resolveSleep) => setTimeout(resolveSleep, 1_000));
 	}
 	throw new Error(
-		`astro dev never became healthy at ${HEALTH_URL} within ${READY_TIMEOUT_MS / 1000}s — start it manually with \`pnpm --filter hobo-site run dev --host ${DEV_HOST}\`\n${devServerFailure}`,
+		`astro dev never became healthy at ${HEALTH_URL} within ${READY_TIMEOUT_MS / 1000}s — start it manually with \`pnpm --filter @hobo/site run dev --host ${DEV_HOST}\`\n${devServerFailure}`,
 	);
 }
 

@@ -11,8 +11,8 @@ import {
 	WorkOrigin,
 	type WorkReceipt,
 	WorkReceiptSchema,
-} from "@hobo/fleet";
-import { createDispatcher, createExecutor } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { createDispatcher, createExecutor } from "@hobo/fleet-core/work";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createGithubActionsWorkRunner,

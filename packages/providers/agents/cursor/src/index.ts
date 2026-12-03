@@ -36,4 +36,4 @@ export {
 } from "./transcript-agent.js";
 
 // public-contract: the package id consumers assert against.
-export const HOBO_SWE_CURSOR_PACKAGE = "@hobo/swe-cursor";
+export const HOBO_SWE_CURSOR_PACKAGE = "@hobo/agents-cursor";

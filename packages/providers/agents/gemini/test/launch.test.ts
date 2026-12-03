@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-	parseSandboxPosture,
-	SANDBOX_POSTURE_SCHEMA,
-} from "@hobo/connector-acp";
+import { parseSandboxPosture, SANDBOX_POSTURE_SCHEMA } from "@hobo/agents-acp";
 import { describe, it } from "vitest";
 
 import {

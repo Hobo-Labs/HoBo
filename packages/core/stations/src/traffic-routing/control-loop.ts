@@ -13,7 +13,7 @@ import {
 	createDispatcherRegistry,
 	type DispatchFact,
 	decideDispatch,
-} from "@hobo/dispatcher";
+} from "@hobo/economics-dispatcher";
 import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,

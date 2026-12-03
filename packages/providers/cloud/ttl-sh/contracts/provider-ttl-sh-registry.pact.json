@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-ttl-sh"
+		"name": "@hobo/cloud-ttl-sh"
 	},
 	"provider": {
 		"name": "TtlShEphemeralRegistry"

@@ -6,7 +6,7 @@ import {
 } from "../src/index.js";
 import { provisionTemporaryEnvironmentStation } from "../src/temporary-station.js";
 
-describe("@hobo/provider-webernetes", () => {
+describe("@hobo/cloud-webernetes", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createWebernetesProvider();
 		expect(webernetesNativePorts().length).toBeGreaterThan(0);

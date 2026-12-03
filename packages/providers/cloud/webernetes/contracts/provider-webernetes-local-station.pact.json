@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-webernetes"
+		"name": "@hobo/cloud-webernetes"
 	},
 	"provider": {
 		"name": "WebernetesLocalStationHost"

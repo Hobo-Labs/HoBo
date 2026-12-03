@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
 	planBetterAuthBundle,
 	planBetterAuthRelationalMigrations,
-} from "@hobo/pack-better-auth";
+} from "@hobo/packs-better-auth";
 import { Schema } from "effect";
 
 import { parseBetterAuthHostDotEnv } from "./better-auth-host-harness.js";

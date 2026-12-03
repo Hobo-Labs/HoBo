@@ -24,7 +24,7 @@
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 
 export const TTL_SH_ERROR_CODES = [
 	/** A host, scheme, port, or path outside the single allowlisted origin. */
@@ -93,7 +93,7 @@ export type TtlShErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { containsControlChar } from "@hobo/provider-redaction";
+export { containsControlChar } from "@hobo/redaction";
 
 /** The provider's own patterns, on top of the shared ones. */
 export const TTL_SH_REDACTION_PROFILE: ProviderRedactionProfile = {

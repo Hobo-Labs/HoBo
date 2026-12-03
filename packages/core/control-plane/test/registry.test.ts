@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -50,7 +50,7 @@ describe("Registry: catalog from a provider capabilityManifest()", () => {
 			"schedule",
 		]);
 		const compute = defs.find((d) => d.port === "compute");
-		expect(compute?.providerId).toBe("@hobo/provider-cloudflare");
+		expect(compute?.providerId).toBe("@hobo/cloud-cloudflare");
 		expect(compute?.features).toContain("http");
 		expect(
 			compute?.satisfies({ port: "compute", features: ["http"] }).kind,
@@ -132,7 +132,7 @@ describe("Registry: event-backed registry (HOBO-710)", () => {
 		const registry = createEventBackedRegistry({ store, streamId, base });
 
 		const baseHash = registry.catalogHash;
-		expect(registry.providers()).toEqual(["@hobo/provider-cloudflare"]);
+		expect(registry.providers()).toEqual(["@hobo/cloud-cloudflare"]);
 
 		const pg = fixtureProvider("pg-local", ["hobo:database"]);
 		await store.append(
@@ -141,11 +141,11 @@ describe("Registry: event-backed registry (HOBO-710)", () => {
 			{ expectedSeq: 0, actor, tenant: "yard" },
 		);
 
-		expect(registry.providers()).toEqual(["@hobo/provider-cloudflare"]);
+		expect(registry.providers()).toEqual(["@hobo/cloud-cloudflare"]);
 		await registry.refresh();
 
 		expect(registry.providers().sort()).toEqual([
-			"@hobo/provider-cloudflare",
+			"@hobo/cloud-cloudflare",
 			"pg-local",
 		]);
 		const def = registry.definitions().find((d) => d.providerId === "pg-local");
@@ -177,7 +177,7 @@ describe("Registry: event-backed registry (HOBO-710)", () => {
 		});
 		await registry.refresh();
 
-		expect(registry.providers()).toEqual(["@hobo/provider-cloudflare"]);
+		expect(registry.providers()).toEqual(["@hobo/cloud-cloudflare"]);
 		expect(registry.held()).toEqual([
 			{ providerId: "pg-local", ports: ["hobo:database"] },
 		]);
@@ -204,18 +204,18 @@ describe("Registry: event-backed registry (HOBO-710)", () => {
 		const base = createRegistryFromProviders([createCloudflareProvider()]);
 		const registry = createEventBackedRegistry({ store, streamId, base });
 
-		const impostor = fixtureProvider("@hobo/provider-cloudflare", ["kv"]);
+		const impostor = fixtureProvider("@hobo/cloud-cloudflare", ["kv"]);
 		await store.append(
 			streamId,
 			[
 				registerProviderFact(impostor),
-				approveProviderFact("@hobo/provider-cloudflare"),
+				approveProviderFact("@hobo/cloud-cloudflare"),
 			],
 			{ expectedSeq: 0, actor, tenant: "yard" },
 		);
 		await registry.refresh();
 
-		expect(registry.providers()).toEqual(["@hobo/provider-cloudflare"]);
+		expect(registry.providers()).toEqual(["@hobo/cloud-cloudflare"]);
 		expect(registry.definitions()).toHaveLength(5);
 	});
 });
@@ -236,10 +236,7 @@ describe("Registry: catalog projection over provider.Registered", () => {
 			store,
 			streamId,
 		);
-		const row = registryCatalogProjection.get(
-			view,
-			"@hobo/provider-cloudflare",
-		);
+		const row = registryCatalogProjection.get(view, "@hobo/cloud-cloudflare");
 		expect(row?.ports).toEqual([
 			"compute",
 			"kv",

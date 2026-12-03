@@ -13,7 +13,7 @@ import {
 	type ParsedPackManifest,
 	packManifestPayloadDigest,
 	parsePackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	POSTGRES_DATA_MOUNT_PATH,

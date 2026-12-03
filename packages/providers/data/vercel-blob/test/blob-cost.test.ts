@@ -6,7 +6,7 @@ import {
 	releaseEphemeralLock,
 	renewEphemeralLock,
 } from "@hobo/core";
-import { createManualClock } from "@hobo/kv-redis-compatible";
+import { createManualClock } from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 
 import {

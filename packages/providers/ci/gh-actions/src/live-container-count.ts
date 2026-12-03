@@ -1,4 +1,4 @@
-import type { Lease } from "@hobo/ci";
+import type { Lease } from "@hobo/ci-core";
 
 const LIVE_BOX_CONTAINER_STATES = new Set([
 	"dispatching",

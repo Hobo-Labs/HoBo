@@ -30,8 +30,8 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 import {
 	connectAuthorityBus,
 	createNatsBusConnector,

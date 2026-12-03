@@ -1,5 +1,5 @@
 import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
-import { createManualClock } from "@hobo/kv-redis-compatible";
+import { createManualClock } from "@hobo/data-kv";
 import {
 	BlobError,
 	BlobPreconditionFailedError,

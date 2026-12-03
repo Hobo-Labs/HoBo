@@ -3,7 +3,7 @@ import {
 	CATEGORY_PORTS,
 	type ExecutionHostCategory,
 	RUNNER_CATEGORY,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 
 import { type JsonObject, parseJsonObject } from "./json.js";
 import {

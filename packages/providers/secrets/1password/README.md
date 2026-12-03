@@ -1,4 +1,4 @@
-# @hobo/adapter-1password
+# @hobo/secrets-1password
 
 Optional `SecretsPort` adapter (kind `1password`) for
 [1Password](https://1password.com), one of the three secrets managers a HoBo

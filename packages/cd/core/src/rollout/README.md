@@ -1,4 +1,4 @@
-# `@hobo/cd/rollout` — rollout orchestrator (WP10)
+# `@hobo/cd-core/rollout` — rollout orchestrator (WP10)
 
 Progressive exposure for one promotion, Camp by Camp and stage by stage
 (C3, C4, C5, D7, D8, D12). The promotion saga (WP6) calls
@@ -80,13 +80,13 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
   to this module; the frozen `CD_STREAMS` has no rollout entry.
 - **Event types.** Every ledger type is `rollout.<PastTenseFact>` beside the
   frozen `rollout.Lowered` / `rollout.EvidenceObserved`, so a durable journal
-  (`@hobo/storage-sqlite`, `@hobo/storage-postgres`) accepts it:
+  (`@hobo/data-eventstore-sqlite`, `@hobo/data-eventstore-postgres`) accepts it:
   `rollout.RampStarted`, `CapacityReserved`, `ShiftRequested`, `Shifted`,
   `TrafficObserved`, `VerificationStarted`, `StageVerified`,
   `StageApprovalRequested`, `Held`, `Released`, `Advanced`, `RollbackStarted`,
   `RollbackDeltaOpened`, `Finished`, and `rollout.EngineCommanded` on the
   engine stream. (`rollout.Started` / `rollout.ApprovalRequested` belong to
-  the OpenDelivery port in `@hobo/identity` with other bodies, hence
+  the OpenDelivery port in `@hobo/identity-core` with other bodies, hence
   `RampStarted` / `StageApprovalRequested`.) The ledger's first names
   (`cd.rollout.<Fact>`, refused by every durable journal) and the interim
   `cdrollout.<Fact>` storage encoding are upcast on read by `ledgerType`;

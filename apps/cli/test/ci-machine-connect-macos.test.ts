@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { InMemoryMachineRegistry } from "@hobo/ci/runner-order/testing";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import type { MachineGithub } from "@hobo/ci-gh-actions/machine-worker";
 import type { AppleContainerStatus } from "@hobo/ci-gh-actions/machine-worker/macos";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { createCiMachineCommand } from "../src/ci-machine.js";

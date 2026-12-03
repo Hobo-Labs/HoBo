@@ -32,7 +32,7 @@ import type {
 	PromotionId,
 	ReconcilerId,
 	TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
@@ -56,7 +56,7 @@ import {
 	SetOrigin,
 	type SetRecord,
 	SetRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	collectStream,
 	createResolvedDeploymentSet,
@@ -68,7 +68,7 @@ import {
 	type ResolvedDeploymentSet,
 	runCompensation,
 	runOrchestrator,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
 import { stableStringify } from "../src/build/events.js";
 import type { JsonValue } from "../src/json.js";

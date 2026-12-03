@@ -2,7 +2,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CampManagement, PromotionState } from "@hobo/cd";
+import { CampManagement, PromotionState } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	loadDeliveryFile,

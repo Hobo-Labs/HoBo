@@ -7,9 +7,9 @@ import {
 	type DeploymentViewRow,
 	deploymentViewProjection,
 	isCredentialAuditEvent,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventEnvelope, PrincipalKind } from "@hobo/core";
-import type { ConnectionEvent } from "@hobo/identity";
+import type { ConnectionEvent } from "@hobo/identity-core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 
 import type { ManagementContext } from "./context.js";

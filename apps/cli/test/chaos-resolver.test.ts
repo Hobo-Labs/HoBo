@@ -16,8 +16,8 @@ import { parseResolveRequest } from "@hobo/core";
 import {
 	CLOUDFLARE_R2_PRODUCT_ID,
 	cloudflareResolverRegistry,
-} from "@hobo/provider-cloudflare";
-import { chaosTransport } from "@hobo/testing";
+} from "@hobo/cloud-cloudflare";
+import { chaosTransport } from "@hobo/testing-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "../src/json.js";
 

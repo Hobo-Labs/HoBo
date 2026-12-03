@@ -16,7 +16,7 @@ import {
 	parseSecretRef,
 	type SecretRef,
 	type SecretValue,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 import { PackError } from "./errors.js";
 

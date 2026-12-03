@@ -38,7 +38,7 @@ async function assertLakebed(page: Page) {
 	const healthBody = await readJson(health, "lakebed-temp health");
 	if (!health.ok() || healthBody.ok !== true) {
 		throw new Error(
-			`lakebed-temp API down (${health.status()}). Start: HOBO_LAKEBED_TEMP_MOCK=1 pnpm --filter hobo-site run dev`,
+			`lakebed-temp API down (${health.status()}). Start: HOBO_LAKEBED_TEMP_MOCK=1 pnpm --filter @hobo/site run dev`,
 		);
 	}
 	if (healthBody.apiVersion !== EXPECTED_API_VERSION) {
@@ -72,7 +72,7 @@ async function assertNetlify(page: Page) {
 	const healthBody = await readJson(health, "provider-temp/netlify health");
 	if (!health.ok() || healthBody.ok !== true) {
 		throw new Error(
-			`provider-temp/netlify down (${health.status()}). Start: HOBO_NETLIFY_TEMP_MOCK=1 pnpm --filter hobo-site run dev`,
+			`provider-temp/netlify down (${health.status()}). Start: HOBO_NETLIFY_TEMP_MOCK=1 pnpm --filter @hobo/site run dev`,
 		);
 	}
 	if (healthBody.apiVersion !== EXPECTED_API_VERSION) {

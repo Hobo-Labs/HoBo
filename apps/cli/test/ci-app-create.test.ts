@@ -6,10 +6,10 @@ import {
 	type InfisicalClient,
 	InfisicalError,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
-import { type CommandResult, createHoboCli } from "@hobo/cli";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
+import { type CommandResult, createHoboCli } from "@hobo/commands";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	APP_CREDENTIAL_KEYS,

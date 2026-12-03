@@ -1,7 +1,7 @@
 import {
 	type FleetFinancialModel,
 	parseFleetFinancialModel,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 
 const MB = 1024 * 1024;
 

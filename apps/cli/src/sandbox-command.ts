@@ -1,5 +1,9 @@
-import type { CommandModule, DevRuntime } from "@hobo/cli";
-import { bootLocalCamp, DEV_COLD_BUDGET_MS, deploymentIdFor } from "@hobo/cli";
+import type { CommandModule, DevRuntime } from "@hobo/commands";
+import {
+	bootLocalCamp,
+	DEV_COLD_BUDGET_MS,
+	deploymentIdFor,
+} from "@hobo/commands";
 import { createDefaultDevRuntime } from "./compose.js";
 import { isJsonString } from "./json.js";
 

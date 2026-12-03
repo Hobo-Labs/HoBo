@@ -7,8 +7,8 @@ import type {
 	PackSecretCustodyPort,
 	PackSecretPolicy,
 	PackSecretScope,
-} from "@hobo/pack-framework";
-import { isPackError } from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
+import { isPackError } from "@hobo/packs-framework";
 import { describe, expect, it } from "vitest";
 
 import {

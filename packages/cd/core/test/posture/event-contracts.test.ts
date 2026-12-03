@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { runCanDeployUpcasterGate, validateEventBody } from "@hobo/events";
+import { runCanDeployUpcasterGate, validateEventBody } from "@hobo/data-events";
 import { describe, expect, it } from "vitest";
 import { PolicyMode, RemediationMode } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";

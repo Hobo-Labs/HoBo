@@ -31,7 +31,7 @@ import {
 	isTemporaryAccountError,
 	provisionTemporaryAccountYard,
 	type TemporaryAccountTransportPort,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import {
 	type ClaimScope,
 	SECRET_STORE_CLAIM_ITEM,

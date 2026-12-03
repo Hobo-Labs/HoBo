@@ -5,19 +5,19 @@ import {
 	createPostgresBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
 	LeaseSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	createHostingPlanningPass,
 	type HostingPlanningInput,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	canonicalBudgetPolicyJson,
 	type JsonObject,

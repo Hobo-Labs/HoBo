@@ -18,10 +18,10 @@ import {
 	realizeKafkaResources,
 } from "../src/index.js";
 
-describe("@hobo/provider-kafka", () => {
+describe("@hobo/cloud-kafka", () => {
 	it("exports package id and secretless cluster parse", () => {
-		expect(HOBO_PROVIDER_KAFKA_PACKAGE).toBe("@hobo/provider-kafka");
-		expect(KAFKA_PROVIDER_ID).toBe("@hobo/provider-kafka");
+		expect(HOBO_PROVIDER_KAFKA_PACKAGE).toBe("@hobo/cloud-kafka");
+		expect(KAFKA_PROVIDER_ID).toBe("@hobo/cloud-kafka");
 		const cluster = parseKafkaClusterSpec({
 			name: "orders",
 			tenantId: "acme",

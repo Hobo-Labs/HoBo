@@ -10,7 +10,7 @@ import {
 	ConnectionSchema,
 	DesiredCiPolicySchema,
 	defineCiPolicy,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	createAdmissionOrder,
 	createGithubAppManifest,
@@ -19,8 +19,8 @@ import {
 	type RelayWiring,
 } from "@hobo/ci-gh-actions";
 import { startRelayFromEnvironment } from "@hobo/ci-gh-actions/cli-serve";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+import type { OpenedSecretStore } from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { importGithubKey } from "../src/ci-github-keys.js";

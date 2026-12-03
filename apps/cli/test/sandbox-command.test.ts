@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext, DevRuntime } from "@hobo/cli";
+import type { CliContext, DevRuntime } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 
 import {

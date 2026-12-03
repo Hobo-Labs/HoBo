@@ -1,4 +1,4 @@
-import type { TrustPolicy } from "@hobo/capability-profiles";
+import type { TrustPolicy } from "@hobo/manifest-profiles";
 
 import { sha256Of } from "./canonical.js";
 import {

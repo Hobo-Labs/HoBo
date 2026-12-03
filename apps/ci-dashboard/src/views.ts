@@ -4,12 +4,12 @@ import type {
 	RunFact,
 	RunnerRouteDecision,
 	RunnerRouteEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	diagnoseFailure,
 	type FailureDiagnosis,
 	summarizeDiagnosis,
-} from "@hobo/ci/insights";
+} from "@hobo/ci-core/insights";
 import {
 	describeDecision,
 	describeSkip,
@@ -19,7 +19,7 @@ import {
 	type RunnerStepKey,
 	skipsUnhealthy,
 	stepKey,
-} from "@hobo/ci/runner-order";
+} from "@hobo/ci-core/runner-order";
 import { ago, duration, escapeHtml, minutes, percent, utc } from "./format.js";
 import {
 	DASHBOARD_PAGE_LIMIT,

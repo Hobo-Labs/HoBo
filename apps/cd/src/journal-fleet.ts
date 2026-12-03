@@ -5,7 +5,7 @@ import {
 	OwnerStoreOperationUncertainError,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 
 import { cdJournalContinuity } from "./continuity.js";
 import { CD_JOURNAL_MEMBER_PLANS } from "./fleet-plans.js";

@@ -1,6 +1,6 @@
-import { ACTIVE_STATES } from "@hobo/ci";
+import { ACTIVE_STATES } from "@hobo/ci-core";
 import { parseScheduleId } from "@hobo/core";
-import { createScheduleEmulator } from "@hobo/testing";
+import { createScheduleEmulator } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import { RELAY_REPAIR_SCHEDULE } from "../src/bindle.js";
 import { RELAY_QUEUE_TOPICS } from "../src/relay-queue.js";

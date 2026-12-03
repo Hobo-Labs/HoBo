@@ -8,7 +8,7 @@ import {
 	quoteTargetPricing,
 	targetPricingModel,
 	targetPricingUnavailable,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	commitmentState,

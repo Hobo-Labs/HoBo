@@ -49,7 +49,7 @@
 import { camp } from "@hobo/camps";
 import { capability } from "@hobo/core";
 import { junction } from "@hobo/junctions";
-import { project } from "@hobo/provider-vercel";
+import { project } from "@hobo/cloud-vercel";
 import { yard } from "@hobo/yards";
 
 /** The Vercel project the relay deploys to, and where Vercel builds it from. */

@@ -1,6 +1,6 @@
 import { fromJsonString } from "@bufbuild/protobuf";
-import { SnapshotSchema } from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SnapshotSchema } from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { expect, it } from "vitest";
 import { relayInstallAssets } from "../src/assets.js";
 import { createHostedControlPlane } from "../src/hosted-control.js";

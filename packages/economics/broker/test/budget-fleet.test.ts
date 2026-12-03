@@ -5,11 +5,14 @@ import {
 	ImmutableJournalError,
 	type ImmutableJournalMember,
 	type ImmutableJournalReplica,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { canonicalFenceOperationReceipt } from "@hobo/data-core";
-import type { AssignmentAcceptOutcome, AssignmentEntry } from "@hobo/fleet";
-import { assignmentKey } from "@hobo/fleet/assignment";
-import { stableHash } from "@hobo/pricing";
+import type {
+	AssignmentAcceptOutcome,
+	AssignmentEntry,
+} from "@hobo/fleet-core";
+import { assignmentKey } from "@hobo/fleet-core/assignment";
+import { stableHash } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import { IacPricingPinSchema } from "../src/_generated/yard_placement_pb.js";
 import {

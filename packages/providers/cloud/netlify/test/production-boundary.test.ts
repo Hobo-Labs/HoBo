@@ -1,4 +1,4 @@
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 import { createNetlifyClient } from "../src/client.js";
 import { createNetlifyProvider } from "../src/provider.js";

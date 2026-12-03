@@ -32,8 +32,8 @@ it("renders a working trainable greeting with a concrete baseline", () => {
 		const modules = join(root, "node_modules");
 		mkdirSync(join(modules, "@hobo"), { recursive: true });
 		symlinkSync(
-			realpathSync(resolve(packageRoot, "node_modules/@hobo/runtime")),
-			join(modules, "@hobo/runtime"),
+			realpathSync(resolve(packageRoot, "node_modules/@hobo/runtime-core")),
+			join(modules, "@hobo/runtime-core"),
 			"dir",
 		);
 		symlinkSync(
@@ -62,7 +62,7 @@ it("renders a working trainable greeting with a concrete baseline", () => {
 				"--experimental-strip-types",
 				"--input-type=module",
 				"-e",
-				'import { pathToFileURL } from "node:url"; const { app, greet } = await import(pathToFileURL(process.argv[1])); const { getTrainable } = await import("@hobo/runtime"); const named = await app.request("http://localhost/hello?name=Ada"); const fallback = await app.request("http://localhost/hello"); process.stdout.write(JSON.stringify({ named: await named.json(), fallback: await fallback.json(), direct: await greet({name:"Grace"}), baseline: getTrainable("greeter.greet").fact.baseline }));',
+				'import { pathToFileURL } from "node:url"; const { app, greet } = await import(pathToFileURL(process.argv[1])); const { getTrainable } = await import("@hobo/runtime-core"); const named = await app.request("http://localhost/hello?name=Ada"); const fallback = await app.request("http://localhost/hello"); process.stdout.write(JSON.stringify({ named: await named.json(), fallback: await fallback.json(), direct: await greet({name:"Grace"}), baseline: getTrainable("greeter.greet").fact.baseline }));',
 				source,
 			],
 			{ cwd: packageRoot, encoding: "utf8" },

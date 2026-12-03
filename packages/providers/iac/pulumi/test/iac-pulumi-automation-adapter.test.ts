@@ -115,7 +115,7 @@ describe("S2-05 @hobo/iac-pulumi Automation API adapter", () => {
 		});
 	});
 
-	it("passes @hobo/conformance/iac-backend for trivial and providers fixtures", async () => {
+	it("passes @hobo/testing-conformance/iac-backend for trivial and providers fixtures", async () => {
 		const adapter = createPulumiAutomationAdapter();
 
 		assert.deepEqual(
@@ -124,7 +124,7 @@ describe("S2-05 @hobo/iac-pulumi Automation API adapter", () => {
 				program: createTrivialIacProgram(),
 			}),
 			{
-				suite: "@hobo/conformance/iac-backend",
+				suite: "@hobo/testing-conformance/iac-backend",
 				provider: "pulumi",
 				passed: true,
 				assertions: [
@@ -143,7 +143,7 @@ describe("S2-05 @hobo/iac-pulumi Automation API adapter", () => {
 				program: await loadProvidersFixtureProgram(),
 			}),
 			{
-				suite: "@hobo/conformance/iac-backend",
+				suite: "@hobo/testing-conformance/iac-backend",
 				provider: "pulumi",
 				passed: true,
 				assertions: [

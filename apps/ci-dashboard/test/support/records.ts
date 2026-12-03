@@ -1,10 +1,10 @@
-import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci";
+import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci-core";
 import {
 	parseMachineAdvert,
 	parseRunFact,
 	parseRunnerOrder,
 	parseRunnerRouteEvent,
-} from "@hobo/ci/runner-order";
+} from "@hobo/ci-core/runner-order";
 import type { OrderReply } from "../../src/index.js";
 
 export const NOW = 1_794_916_800_000;

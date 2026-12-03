@@ -1,4 +1,4 @@
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { GatekeeperEffect, PolicyPack } from "@hobo/contracts";
 import type {
 	ApplyResult,
@@ -25,8 +25,8 @@ import type {
 	FleetId,
 	MemberId,
 	RegistryView,
-} from "@hobo/fleet";
-import type { JwtSvidIssuer } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import type { JwtSvidIssuer } from "@hobo/identity-core";
 import type {
 	ArtifactKind,
 	ArtifactRef,
@@ -813,7 +813,7 @@ export type DeliveryFleet = Readonly<{
 	authenticate: EnrollmentAuthority["authenticate"];
 	assertMemberActive(
 		memberId: MemberId,
-	): Promise<import("@hobo/fleet").Outcome<true>>;
+	): Promise<import("@hobo/fleet-core").Outcome<true>>;
 }>;
 
 export interface AgentEnrollment {

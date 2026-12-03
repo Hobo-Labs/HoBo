@@ -1,4 +1,4 @@
-# @hobo/adapter-better-auth PACT inventory
+# @hobo/identity-better-auth PACT inventory
 
 This package is pure: it parses, maps, and describes. Its boundary is therefore
 an in-process, HTTP-shaped one — the authoring/plan surface hands it an authored

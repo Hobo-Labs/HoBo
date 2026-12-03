@@ -1,4 +1,4 @@
-import type { SettingsStore } from "@hobo/connect-ui";
+import type { SettingsStore } from "@hobo/ui-connect";
 import type { TrustedVault } from "@hobo/core";
 import type { PreparedStoreWrite } from "./secret-stores.js";
 

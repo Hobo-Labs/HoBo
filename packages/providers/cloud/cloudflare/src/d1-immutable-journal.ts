@@ -10,10 +10,13 @@ import type {
 	ImmutableJournalReplica,
 	ImmutableJournalSeal,
 	SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { createBoundedFetchTransport, guardTransport } from "@hobo/core";
-import { type AssignmentEntry, parseMemberName } from "@hobo/fleet";
-import { assignmentKey, parseAssignmentEntry } from "@hobo/fleet/assignment";
+import { type AssignmentEntry, parseMemberName } from "@hobo/fleet-core";
+import {
+	assignmentKey,
+	parseAssignmentEntry,
+} from "@hobo/fleet-core/assignment";
 import { z } from "zod";
 import { D1JournalLogSchema } from "./_generated/hobo/provider/cloudflare/d1_journal/v1/d1_immutable_journal_pb.js";
 

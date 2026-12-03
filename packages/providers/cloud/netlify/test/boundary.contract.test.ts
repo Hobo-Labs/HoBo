@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -176,7 +176,7 @@ function client(): NetlifyClient {
 
 describe("NetlifySiteApi pact (consumer contract)", () => {
 	it("names the boundary and pins it to the official REST origin", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-netlify");
+		expect(pact.consumer.name).toBe("@hobo/cloud-netlify");
 		expect(pact.provider.name).toBe("NetlifySiteApi");
 		expect(pact.metadata.boundary.allowedHosts).toEqual([
 			...NETLIFY_API_ALLOWED_HOSTS,

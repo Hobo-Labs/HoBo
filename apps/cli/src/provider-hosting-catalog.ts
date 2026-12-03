@@ -14,16 +14,16 @@ import {
 	AWS_LAMBDA_PRODUCT_ID,
 	type AwsResolverOptions,
 	awsResolverRegistry,
-} from "@hobo/provider-aws";
+} from "@hobo/cloud-aws";
 import {
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
 	type AzureResolverOptions,
 	azureResolverRegistry,
-} from "@hobo/provider-azure";
+} from "@hobo/cloud-azure";
 import {
 	type CloudflareResolverOptions,
 	cloudflareResolverRegistry,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import {
 	DIGITALOCEAN_APP_JOB_PRODUCT_ID,
 	DIGITALOCEAN_APP_SERVICE_PRODUCT_ID,
@@ -32,43 +32,43 @@ import {
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
-} from "@hobo/provider-digitalocean";
+} from "@hobo/cloud-digitalocean";
 import {
 	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
 	GCP_CLOUD_RUN_PRODUCT_ID,
 	type GcpResolverOptions,
 	gcpResolverRegistry,
-} from "@hobo/provider-gcp";
+} from "@hobo/cloud-gcp";
 import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
 	githubResolverRegistry,
 	parseGithubApiBinding,
-} from "@hobo/provider-github";
+} from "@hobo/cloud-github";
 import {
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
 	type HetznerResolverOptions,
 	hetznerResolverRegistry,
-} from "@hobo/provider-hetzner";
+} from "@hobo/cloud-hetzner";
 import {
 	type HostingerResolverOptions,
 	hostingerResolverRegistry,
-} from "@hobo/provider-hostinger";
+} from "@hobo/cloud-hostinger";
 import {
 	type KubernetesResolverOptions,
 	kubernetesResolverRegistry,
-} from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-kubernetes";
 import {
 	type LakebedResolverOptions,
 	lakebedResolverRegistry,
-} from "@hobo/provider-lakebed";
-import { LOCAL_PROVIDER_ID } from "@hobo/provider-local";
-import { createNeonClaimableResolver } from "@hobo/provider-neon";
+} from "@hobo/cloud-lakebed";
+import { LOCAL_PROVIDER_ID } from "@hobo/cloud-local";
+import { createNeonClaimableResolver } from "@hobo/data-neon";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	type NetlifyResolverOptions,
 	netlifyResolverRegistry,
-} from "@hobo/provider-netlify";
+} from "@hobo/cloud-netlify";
 import {
 	NPM_AUTH_MODES,
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
@@ -76,26 +76,26 @@ import {
 	type NpmResolverOptions,
 	npmResolverRegistry,
 	parseNpmRegistryBinding,
-} from "@hobo/provider-npm";
+} from "@hobo/cloud-npm";
 import {
 	OCI_REGISTRY_IMAGE_PRODUCT_ID,
 	type OciRegistryCredential,
 	type OciRegistryResolverOptions,
 	ociLatin1Transport,
 	ociRegistryResolverRegistry,
-} from "@hobo/provider-oci-registry";
-import { createPrismaClaimableResolver } from "@hobo/provider-prisma-postgres";
+} from "@hobo/cloud-oci-registry";
+import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
 import {
 	type RailwayResolverOptions,
 	railwayResolverRegistry,
-} from "@hobo/provider-railway";
-import { createUpstashTemporaryRedisResolver } from "@hobo/provider-upstash";
+} from "@hobo/cloud-railway";
+import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import {
 	VERCEL_EDGE_CONFIG_PRODUCT_ID,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 	type VercelResolverOptions,
 	vercelResolverRegistry,
-} from "@hobo/provider-vercel";
+} from "@hobo/cloud-vercel";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 import type {
@@ -275,28 +275,28 @@ export interface ProductionHostingCatalogOptions {
 
 // Exact manifest/native mappings; no package-name trimming at the trust boundary.
 const MANIFEST_IDS = Object.freeze({
-	aws: "@hobo/provider-aws",
-	azure: "@hobo/provider-azure",
-	gcp: "@hobo/provider-gcp",
-	cloudflare: "@hobo/provider-cloudflare",
-	digitalocean: "@hobo/provider-digitalocean",
-	hetzner: "@hobo/provider-hetzner",
-	hostinger: "@hobo/provider-hostinger",
-	kubernetes: "@hobo/provider-kubernetes",
-	netlify: "@hobo/provider-netlify",
-	vercel: "@hobo/provider-vercel",
-	railway: "@hobo/provider-railway",
-	npm: "@hobo/provider-npm",
-	"oci-registry": "@hobo/provider-oci-registry",
-	github: "@hobo/provider-github",
-	neon: "@hobo/provider-neon",
-	prisma: "@hobo/provider-prisma-postgres",
-	upstash: "@hobo/provider-upstash",
-	lakebed: "@hobo/provider-lakebed",
-	convex: "@hobo/provider-convex",
-	flux: "@hobo/provider-flux",
-	webernetes: "@hobo/provider-webernetes",
-	"browser-wasm": "@hobo/provider-browser-wasm",
+	aws: "@hobo/cloud-aws",
+	azure: "@hobo/cloud-azure",
+	gcp: "@hobo/cloud-gcp",
+	cloudflare: "@hobo/cloud-cloudflare",
+	digitalocean: "@hobo/cloud-digitalocean",
+	hetzner: "@hobo/cloud-hetzner",
+	hostinger: "@hobo/cloud-hostinger",
+	kubernetes: "@hobo/cloud-kubernetes",
+	netlify: "@hobo/cloud-netlify",
+	vercel: "@hobo/cloud-vercel",
+	railway: "@hobo/cloud-railway",
+	npm: "@hobo/cloud-npm",
+	"oci-registry": "@hobo/cloud-oci-registry",
+	github: "@hobo/cloud-github",
+	neon: "@hobo/data-neon",
+	prisma: "@hobo/data-prisma-postgres",
+	upstash: "@hobo/data-upstash",
+	lakebed: "@hobo/cloud-lakebed",
+	convex: "@hobo/data-convex",
+	flux: "@hobo/cloud-flux",
+	webernetes: "@hobo/cloud-webernetes",
+	"browser-wasm": "@hobo/cloud-browser-wasm",
 });
 
 const COMPONENT_PROVIDER_ID = /^[a-z0-9][a-z0-9.-]{0,62}$/u;
@@ -417,145 +417,145 @@ const NOT_A_TARGET =
 /** The ADR-0182 I14 table: one row per `packages/providers/*` package. */
 export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 	Object.freeze([
-		hosting("aws", "@hobo/provider-aws", "aws"),
-		hosting("azure", "@hobo/provider-azure", "azure"),
-		hosting("browser-wasm", "@hobo/provider-browser-wasm", "browserWasm", {
+		hosting("aws", "@hobo/cloud-aws", "aws"),
+		hosting("azure", "@hobo/cloud-azure", "azure"),
+		hosting("browser-wasm", "@hobo/cloud-browser-wasm", "browserWasm", {
 			coverage: true,
 			products: ["browser-wasm.guest/v1"],
 		}),
-		hosting("cloudflare", "@hobo/provider-cloudflare", "cloudflare"),
-		hosting("convex", "@hobo/provider-convex", "convex", {
+		hosting("cloudflare", "@hobo/cloud-cloudflare", "cloudflare"),
+		hosting("convex", "@hobo/data-convex", "convex", {
 			coverage: true,
 			products: ["convex.cloud-deployment/v1"],
 		}),
-		hosting("digitalocean", "@hobo/provider-digitalocean", "digitalocean"),
-		hosting("flux", "@hobo/provider-flux", "flux", {
+		hosting("digitalocean", "@hobo/cloud-digitalocean", "digitalocean"),
+		hosting("flux", "@hobo/cloud-flux", "flux", {
 			coverage: true,
 			products: ["flux.app/v1"],
 		}),
-		hosting("gcp", "@hobo/provider-gcp", "gcp"),
-		hosting("github", "@hobo/provider-github", "github", {
+		hosting("gcp", "@hobo/cloud-gcp", "gcp"),
+		hosting("github", "@hobo/cloud-github", "github", {
 			profileStem: "githubPages",
 			products: [GITHUB_PAGES_SITE_PRODUCT_ID],
 		}),
-		hosting("hetzner", "@hobo/provider-hetzner", "hetzner"),
-		hosting("hostinger", "@hobo/provider-hostinger", "hostinger"),
-		hosting("kubernetes", "@hobo/provider-kubernetes", "kubernetes"),
-		hosting("lakebed", "@hobo/provider-lakebed", "lakebed", {
+		hosting("hetzner", "@hobo/cloud-hetzner", "hetzner"),
+		hosting("hostinger", "@hobo/cloud-hostinger", "hostinger"),
+		hosting("kubernetes", "@hobo/cloud-kubernetes", "kubernetes"),
+		hosting("lakebed", "@hobo/cloud-lakebed", "lakebed", {
 			coverage: true,
 		}),
-		hosting("netlify", "@hobo/provider-netlify", "netlify", {
+		hosting("netlify", "@hobo/cloud-netlify", "netlify", {
 			coverage: true,
 		}),
-		hosting("npm", "@hobo/provider-npm", "npm", {
+		hosting("npm", "@hobo/cloud-npm", "npm", {
 			products: [NPM_PACKAGE_VERSION_PRODUCT_ID],
 		}),
-		hosting("oci-registry", "@hobo/provider-oci-registry", "ociRegistry", {
+		hosting("oci-registry", "@hobo/cloud-oci-registry", "ociRegistry", {
 			coverage: true,
 			products: [OCI_REGISTRY_IMAGE_PRODUCT_ID],
 		}),
-		hosting("railway", "@hobo/provider-railway", "railway", {
+		hosting("railway", "@hobo/cloud-railway", "railway", {
 			coverage: true,
 		}),
-		hosting("vercel", "@hobo/provider-vercel", "vercel", { coverage: true }),
-		hosting("webernetes", "@hobo/provider-webernetes", "webernetes", {
+		hosting("vercel", "@hobo/cloud-vercel", "vercel", { coverage: true }),
+		hosting("webernetes", "@hobo/cloud-webernetes", "webernetes", {
 			coverage: true,
 			products: ["webernetes.pod/v1"],
 		}),
-		data("neon", "@hobo/provider-neon", "createNeonClaimableResolver"),
+		data("neon", "@hobo/data-neon", "createNeonClaimableResolver"),
 		data(
 			"prisma",
-			"@hobo/provider-prisma-postgres",
+			"@hobo/data-prisma-postgres",
 			"createPrismaClaimableResolver",
 		),
 		data(
 			"upstash",
-			"@hobo/provider-upstash",
+			"@hobo/data-upstash",
 			"createUpstashTemporaryRedisResolver",
 		),
 		refused(
 			"agentv",
-			"@hobo/provider-agentv",
+			"@hobo/training-agentv",
 			"agentV grades recorded agent trajectories; it is an evaluation engine, not a delivery target.",
 			NOT_A_TARGET,
 		),
 		refused(
 			"ax",
-			"@hobo/provider-ax",
+			"@hobo/training-ax",
 			"ax is the built-in hobo:training-engine; it optimizes programs and hosts nothing.",
 			NOT_A_TARGET,
 		),
 		refused(
 			"cedar",
-			"@hobo/provider-cedar",
+			"@hobo/policy-cedar",
 			"Cedar is a policy engine behind the gate plane; it decides, it does not host.",
 			NOT_A_TARGET,
 		),
 		refused(
 			"config",
-			"@hobo/provider-config",
+			"@hobo/cloud-config",
 			"wasi:config/store is linked into a component at instantiation; there is no delivered resource.",
 			"declare config on the workload; the component host links the store",
 		),
 		refused(
 			"kafka",
-			"@hobo/provider-kafka",
+			"@hobo/cloud-kafka",
 			"Kafka is a messaging capability realized through the resource graph (realizeKafkaResources, attested apply by ResourceActors, D6), not a hosting product with a resolver.",
-			"declare topics in the Bindle; they are applied as resource-graph changes, or bind a hosted queue such as @hobo/provider-upstash",
+			"declare topics in the Bindle; they are applied as resource-graph changes, or bind a hosted queue such as @hobo/data-upstash",
 		),
 		refused(
 			LOCAL_PROVIDER_ID,
-			"@hobo/provider-local",
+			"@hobo/cloud-local",
 			"The local provider supplies definitions for selection, but has no delivery resolver or local apply/down executor yet.",
 			"use a delivery-capable hosting provider until local realization is wired into the runtime and composition root",
 		),
 		refused(
 			"opa",
-			"@hobo/provider-opa",
+			"@hobo/policy-opa",
 			"OPA is a policy engine behind the gate plane; it decides, it does not host.",
 			NOT_A_TARGET,
 		),
 		refused(
 			"ttl-sh",
-			"@hobo/provider-ttl-sh",
+			"@hobo/cloud-ttl-sh",
 			"ttl.sh is an anonymous, expiring artifact transport for the anonymous deploy path; it never hosts or owns a resource.",
-			"use it only to hand a pull reference to a host; promotion pins digests in a durable registry (@hobo/cd artifact store)",
+			"use it only to hand a pull reference to a host; promotion pins digests in a durable registry (@hobo/cd-core artifact store)",
 		),
 		refused(
 			"turso",
-			"@hobo/provider-turso",
+			"@hobo/data-turso",
 			"The libSQL EphemeralStatePort binding backs the hosted relay's cache; it is not a delivery target.",
 			"bind a database provider with a resolver (neon, prisma) for delivered data",
 		),
 		refused(
 			"vercel-blob",
-			"@hobo/provider-vercel-blob",
+			"@hobo/data-vercel-blob",
 			"The Vercel Blob EphemeralStatePort binding backs the hosted relay's cache; it is not a delivery target.",
 			"bind an objectStore provider with a resolver for delivered storage",
 		),
 		refused(
 			"agent37",
-			"@hobo/provider-agent37",
+			"@hobo/runners-agent37",
 			"Agent37 sandboxes supply overflow CI runner capacity; CD never delivers to them (any CI may feed Freight).",
-			"deliver to a hosting provider; runners are selected by @hobo/ci",
+			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"blacksmith",
-			"@hobo/runner-blacksmith",
+			"@hobo/runners-blacksmith",
 			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
-			"deliver to a hosting provider; runners are selected by @hobo/ci",
+			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"depot",
-			"@hobo/runner-depot",
+			"@hobo/runners-depot",
 			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
-			"deliver to a hosting provider; runners are selected by @hobo/ci",
+			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"github-runner",
-			"@hobo/runner-github",
+			"@hobo/runners-github",
 			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
-			"deliver to a hosting provider; runners are selected by @hobo/ci",
+			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 	]);
 

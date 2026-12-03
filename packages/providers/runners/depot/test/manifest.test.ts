@@ -7,7 +7,7 @@ import {
 	createGithubActionsClient,
 	type GithubFetch,
 	parseExecutionHostManifest,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {

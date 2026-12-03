@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CampManagement } from "@hobo/cd";
+import { CampManagement } from "@hobo/cd-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	loadTopologyFiles,

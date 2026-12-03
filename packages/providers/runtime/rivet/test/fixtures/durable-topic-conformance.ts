@@ -3,7 +3,7 @@ import {
 	type DurableMessagingConformanceHarness,
 	type DurableMessagingConformanceReport,
 	runDurableMessagingConformance,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import {
 	createRivetDurableTopicClient,
 	type RivetDurableTopicClient,

@@ -7,7 +7,7 @@ import {
 	type Lease,
 	LeaseSchema,
 	type SequencedCiEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	type RelayMcpEvent,
 	RelayMcpEventSchema,

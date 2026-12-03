@@ -1,4 +1,4 @@
-import { DeviceClass, type FleetRecord } from "@hobo/fleet";
+import { DeviceClass, type FleetRecord } from "@hobo/fleet-core";
 
 export const DEFAULT_PIDS_LIMIT = 4096;
 

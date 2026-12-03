@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CommandRunInput } from "@hobo/cli";
+import type { CommandRunInput } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDoctorCommand } from "../src/doctor-command.js";
 import { loadHoboProfile } from "../src/hobo-profile.js";

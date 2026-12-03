@@ -1,4 +1,4 @@
-# @hobo/cloud — the Yard control-plane kernel + Planner
+# @hobo/control-plane — the Yard control-plane kernel + Planner
 
 Production package for **S2-01** (Yard kernel) and **S2-02** (Planner + Matching).
 
@@ -241,7 +241,7 @@ composition, and failure disposition.
 import {
   createContractAssertedCdFixtures,
   createContinuousDeliveryPlane,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 
 const fx = createContractAssertedCdFixtures({ tenant: "acme" });
 const plane = createContinuousDeliveryPlane({ mode: "simulate" });
@@ -262,7 +262,7 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
-- **Projections** (`src/projections/`) — built on `@hobo/data`'s `defineProjection`.
+- **Projections** (`src/projections/`) — built on `@hobo/data-cqrs`'s `defineProjection`.
   The **DeploymentView** read store rebuilds from zero; a **snapshot** is only a
   cache, never a source of truth. Emits `projection.*`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
@@ -295,9 +295,9 @@ type pattern forbids a colon in the type string).
 
 ```sh
 unset NODE_OPTIONS
-pnpm --filter @hobo/cloud run build      # tsc
-pnpm --filter @hobo/cloud run test       # vitest
+pnpm --filter @hobo/control-plane run build      # tsc
+pnpm --filter @hobo/control-plane run test       # vitest
 pnpm run architecture:guard              # boundary/records/PACT evidence
 ```
 
-The published SDK package is `@hobo-labs/cloud`.
+The published SDK package is `@hobo-labs/control-plane`.

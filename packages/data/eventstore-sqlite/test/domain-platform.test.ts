@@ -71,7 +71,7 @@ afterEach(() => {
 	}
 });
 
-describe("@hobo/storage-sqlite createSqliteDomainPlatform", () => {
+describe("@hobo/data-eventstore-sqlite createSqliteDomainPlatform", () => {
 	it("persists aggregate state, materialized views, and idempotent command receipts across full SQLite restarts", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-domain-"));
 		tempDirs.push(dir);

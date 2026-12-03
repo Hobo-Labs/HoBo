@@ -1,15 +1,15 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/cli";
+import type { CliContext, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
 import {
 	collectStream,
 	currentFenceToken,
 	deploymentPlanned,
 	deploymentViewProjection,
 	hashDeploymentPlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { must } from "@hobo/core/total-access";
 import {
 	createInMemoryStateBackend,

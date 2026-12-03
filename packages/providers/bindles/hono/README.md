@@ -1,4 +1,4 @@
-# `@hobo/adapter-hono`
+# `@hobo/bindles-hono`
 
 Shared **L2** package: bridge [Hono](https://hono.dev) apps into HoBo bindle HTTP
 entrypoints. Use this from **any** HoBo project that chooses Hono — not only
@@ -7,20 +7,20 @@ examples.
 | Layer | Package | Role |
 |-------|---------|------|
 | L0 | `@hobo/core` | Framework-free ports/types |
-| L2 | **`@hobo/adapter-hono`** | `honoEntrypoint` / `toFetchHandler` |
+| L2 | **`@hobo/bindles-hono`** | `honoEntrypoint` / `toFetchHandler` |
 | L3 | app / example | Hono routes + bindle topology |
 
 ## Install
 
 ```bash
-pnpm add @hobo/adapter-hono hono
+pnpm add @hobo/bindles-hono hono
 ```
 
 ## Usage
 
 ```ts
 import { Hono } from "hono";
-import { honoEntrypoint } from "@hobo/adapter-hono";
+import { honoEntrypoint } from "@hobo/bindles-hono";
 import { bindle } from "@hobo/bindles";
 
 const api = new Hono().get("/hello", (c) => c.json({ ok: true }));

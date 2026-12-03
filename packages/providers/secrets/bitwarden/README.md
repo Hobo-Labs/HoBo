@@ -1,4 +1,4 @@
-# @hobo/adapter-bitwarden
+# @hobo/secrets-bitwarden
 
 Optional `SecretsPort` adapter (kind `bitwarden`) for
 [Bitwarden Secrets Manager](https://bitwarden.com/products/secrets-manager/),

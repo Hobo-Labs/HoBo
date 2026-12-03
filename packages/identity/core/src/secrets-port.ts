@@ -515,9 +515,9 @@ export function createLocalStationSecretsPort(options?: {
 	}
 	if (backend === "openbao") {
 		throw new Error(
-			"OpenBao residual secrets require optional package @hobo/adapter-openbao " +
+			"OpenBao residual secrets require optional package @hobo/secrets-openbao " +
 				"(not included in default installs). " +
-				'import { createLocalStationOpenBaoSecretsPort } from "@hobo/adapter-openbao" ' +
+				'import { createLocalStationOpenBaoSecretsPort } from "@hobo/secrets-openbao" ' +
 				"or set HOBO_LOCAL_SECRETS_BACKEND=memory|vault-jwt",
 		);
 	}

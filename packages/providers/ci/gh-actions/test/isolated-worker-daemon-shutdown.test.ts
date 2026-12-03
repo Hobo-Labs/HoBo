@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ConfigurationSchema } from "@hobo/ci";
+import { ConfigurationSchema } from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	awaitWorkerBackgroundDrainIdle,

@@ -7,7 +7,7 @@ import type {
 	IacOutputs,
 	IacProgram,
 	IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { isJsonString } from "./json.js";
 
 import {

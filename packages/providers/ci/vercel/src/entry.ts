@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { JsonValue } from "@bufbuild/protobuf";
-import { InfisicalError } from "@hobo/adapter-infisical";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import {
 	ciEventSinkFromEnv,
 	createCiEventEmitter,

@@ -685,7 +685,7 @@ export function selectRelevantChecks(
 				turboConcurrencyArg(),
 			],
 			reason:
-				"build @hobo/hobo and its dependencies before bundling the plugin's MCP server",
+				"build @hobo/cli and its dependencies before bundling the plugin's MCP server",
 			serial: true,
 		});
 	}
@@ -694,7 +694,7 @@ export function selectRelevantChecks(
 			command: "pnpm",
 			args: [
 				"--filter",
-				"@hobo/hobo",
+				"@hobo/cli",
 				"exec",
 				"vitest",
 				"run",
@@ -894,7 +894,7 @@ export function selectRelevantChecks(
 				"scripts/test/ts-autocode-grounding-drift.test.ts",
 			],
 			reason:
-				"every name HoBo imports from ts-autocode must still be exported at the pinned commit, and the grounding fields @hobo/runtime registers must still be checked against it (ADR-0128)",
+				"every name HoBo imports from ts-autocode must still be exported at the pinned commit, and the grounding fields @hobo/runtime-core registers must still be checked against it (ADR-0128)",
 		});
 	}
 
@@ -930,9 +930,9 @@ export function selectRelevantChecks(
 				"build",
 				// features/steps/**/*.ts loads on every run and imports these
 				// packages from source; their dependencies resolve through dist/.
-				"--filter=@hobo/conformance^...",
+				"--filter=@hobo/testing-conformance^...",
 				"--filter=@hobo/example-cd-conformance-kit^...",
-				"--filter=@hobo/hobo^...",
+				"--filter=@hobo/cli^...",
 				"--filter=@hobo/ci-gh-actions^...",
 				"--filter=@hobo/ci-dashboard^...",
 				"--filter=@hobo/fleet-authority...",

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-local",
+	"name": "@hobo/cloud-local",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo local provider: definitions-only ResourceDefinition semantics for the localhost Yard seed products that @hobo/runtime-local engines actually back. No engine, no driver, no cloud calls; products without a local engine are named gaps, never claimed.",
@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {

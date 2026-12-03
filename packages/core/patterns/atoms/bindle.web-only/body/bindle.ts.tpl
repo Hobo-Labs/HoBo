@@ -1,4 +1,4 @@
-import { honoEntrypoint } from "@hobo/adapter-hono";
+import { honoEntrypoint } from "@hobo/bindles-hono";
 import { bindle } from "@hobo/bindles";
 
 import { app as web } from "./webapp.js";

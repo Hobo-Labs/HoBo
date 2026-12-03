@@ -11,8 +11,8 @@ import {
 	TrustClass,
 	WorkOrderSchema,
 	WorkOrigin,
-} from "@hobo/fleet";
-import { checkAssignment } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { checkAssignment } from "@hobo/fleet-core/work";
 import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import { afterAll, describe, expect, it } from "vitest";
 import {

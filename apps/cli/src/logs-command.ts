@@ -1,5 +1,5 @@
-import type { CommandModule, DevRuntime } from "@hobo/cli";
-import { bootLocalCamp, deploymentIdFor } from "@hobo/cli";
+import type { CommandModule, DevRuntime } from "@hobo/commands";
+import { bootLocalCamp, deploymentIdFor } from "@hobo/commands";
 
 import { createDefaultDevRuntime } from "./compose.js";
 

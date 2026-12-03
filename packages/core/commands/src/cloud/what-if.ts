@@ -1,4 +1,4 @@
-import { ReconcileStatus } from "@hobo/cd";
+import { ReconcileStatus } from "@hobo/cd-core";
 import {
 	collectStream,
 	type DeploymentChangeSet,
@@ -9,7 +9,7 @@ import {
 	planDeploymentChangesFromRecorded,
 	type RecordedResource,
 	recordedResources,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
 import { campIdOf, type YardDelivery } from "./yard-client.js";
 

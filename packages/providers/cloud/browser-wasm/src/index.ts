@@ -142,4 +142,4 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_BROWSER_WASM_PACKAGE = "@hobo/provider-browser-wasm";
+export const HOBO_PROVIDER_BROWSER_WASM_PACKAGE = "@hobo/cloud-browser-wasm";

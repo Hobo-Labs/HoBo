@@ -5,7 +5,7 @@ import type {
 	CredentialResolver,
 	Outcome,
 	Refusal,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	argoVerdict,
 	ENGINE_CREDENTIAL_SCOPE,

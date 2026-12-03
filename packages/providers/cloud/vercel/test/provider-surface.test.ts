@@ -30,7 +30,7 @@ function capabilityFor(port: string) {
 
 describe("identity", () => {
 	it("names itself with the scoped package id", () => {
-		expect(provider.id).toBe("@hobo/provider-vercel");
+		expect(provider.id).toBe("@hobo/cloud-vercel");
 		expect(provider.capabilityManifest().providerId).toBe(provider.id);
 	});
 

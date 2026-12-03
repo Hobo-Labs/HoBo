@@ -1,4 +1,4 @@
-import type { WitnessedEnvelope } from "@hobo/fleet";
+import type { WitnessedEnvelope } from "@hobo/fleet-core";
 import type { Yard } from "@hobo/yards";
 
 // public-contract: version tag on every parsed junction record — consumers reject incompatible authoring surfaces.

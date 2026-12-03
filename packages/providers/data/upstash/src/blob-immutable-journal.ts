@@ -5,11 +5,11 @@ import {
 	createAtomicObjectJournalReplica,
 	type ImmutableJournalMember,
 	type SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import type { HttpTransport } from "@hobo/core";
-import { parseMemberName } from "@hobo/fleet";
-import { parseAssignmentEntry } from "@hobo/fleet/assignment";
-import { createR2ObjectClient } from "@hobo/r2-object";
+import { parseMemberName } from "@hobo/fleet-core";
+import { parseAssignmentEntry } from "@hobo/fleet-core/assignment";
+import { createR2ObjectClient } from "@hobo/data-object-r2";
 import {
 	createUpstashBlobCredentials,
 	upstashBlobFailureDomains,

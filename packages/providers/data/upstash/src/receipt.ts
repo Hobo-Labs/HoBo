@@ -8,7 +8,7 @@
  * cost of being wrong here is a bearer token in an append-only log.
  */
 
-import { parseSecretRef } from "@hobo/bindings";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type ClaimableOperationKeyDeriver,
 	type ClaimableResolverScope,

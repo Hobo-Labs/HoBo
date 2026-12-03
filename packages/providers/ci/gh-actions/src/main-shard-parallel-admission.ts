@@ -1,5 +1,5 @@
-import type { Job } from "@hobo/ci";
-import { memoryAdmitParallelCount } from "@hobo/ci";
+import type { Job } from "@hobo/ci-core";
+import { memoryAdmitParallelCount } from "@hobo/ci-core";
 import {
 	isMainWorkspaceShardJob,
 	mainWorkspaceShardIndex,

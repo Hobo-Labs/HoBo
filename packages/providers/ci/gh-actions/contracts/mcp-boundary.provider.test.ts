@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";

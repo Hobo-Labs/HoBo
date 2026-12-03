@@ -7,7 +7,7 @@ import {
 	parseHttpsOrigin,
 	parseOnePasswordVaultId,
 	SettingParseError,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { z } from "zod";
 
 import {

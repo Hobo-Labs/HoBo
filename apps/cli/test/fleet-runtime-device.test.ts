@@ -19,9 +19,9 @@ import {
 	SignedEnvelopeSchema,
 	TrustRecordSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { verifyEnvelope } from "@hobo/fleet/keys";
-import { createMemoryBus } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { verifyEnvelope } from "@hobo/fleet-core/keys";
+import { createMemoryBus } from "@hobo/fleet-core/testing";
 import { createFileKeyStore } from "@hobo/fleet-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionInitiator } from "../src/fleet-command.js";

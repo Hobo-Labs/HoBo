@@ -17,7 +17,7 @@
  * (doc "Last updated Jul 14, 2026"; re-read 2026-08-08).
  */
 import { randomUUID } from "node:crypto";
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import {
 	isJsonObject,
 	isJsonString,

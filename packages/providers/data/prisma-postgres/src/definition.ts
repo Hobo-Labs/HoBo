@@ -19,7 +19,7 @@ import type {
 	CreatorAuthorityAfterClaim,
 	ProfileImplementation,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import { PINNED_CREATE_DB_VERSION } from "./cli.js";
 import {

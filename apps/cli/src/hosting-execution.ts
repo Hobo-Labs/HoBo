@@ -1,5 +1,5 @@
 import { fromJson } from "@bufbuild/protobuf";
-import type { YardRuntime, YardSession } from "@hobo/cli";
+import type { YardRuntime, YardSession } from "@hobo/commands";
 import {
 	canonicalHostingEvidence,
 	createHostingPlanningPass,
@@ -12,7 +12,7 @@ import {
 	HostingTransitionPlanSchema,
 	type HostingTransitionState,
 	hashDeploymentPlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { isJsonObject } from "./json.js";
 
 export interface ProductionHostingExecutionOptions

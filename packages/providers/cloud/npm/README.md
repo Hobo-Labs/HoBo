@@ -1,4 +1,4 @@
-# @hobo/provider-npm
+# @hobo/cloud-npm
 
 The npm realizer for HoBo.CD:
 it realizes one **published package version** on an npm-compatible registry —
@@ -27,7 +27,7 @@ npmResolverRegistry({
 	registry: { kind: "npmjs" }, // | { kind: "github-packages" } | { kind: "verdaccio", origin: "https://npm.internal:4873" }
 	auth: "token",               // | "oidc-trusted-publishing" (npmjs only) | "anonymous" (observe only)
 	resolveCredential,           // the CredentialResolver: credentialRef -> token or CI OIDC ID token (never called when anonymous)
-	artifacts,                   // the artifact store (structurally ArtifactStore.get from @hobo/cd)
+	artifacts,                   // the artifact store (structurally ArtifactStore.get from @hobo/cd-core)
 });
 ```
 
@@ -87,7 +87,7 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   in-toto statement must name `pkg:npm/<name>@<version>` with this tarball's
   sha512, else the reconcile is refused locally instead of by the registry.
   Signatures are verified by the registry. HoBo's own releases produce the
-  bundle with `signNpmProvenance` from `@hobo/cd/provenance` (keyless
+  bundle with `signNpmProvenance` from `@hobo/cd-core/provenance` (keyless
   Sigstore in the release job; the statement npm's client builds) and record
   it in the Freight as `<package>@<version>.sigstore`. Only npmjs accepts
   provenance; elsewhere it is `RESOLVER_PRODUCT_UNSUPPORTED`.
@@ -139,7 +139,7 @@ the registry routing probes above did not perform a successful write.
 - **Command/event placement.** This package is a pure resolver: it issues no
   commands, appends no events and owns no actor, event store, projection,
   materialized view, snapshot or read store. The CD reconciler (the per-Camp
-  actor in `@hobo/cd`) owns the command (converge Set), appends the resulting
+  actor in `@hobo/cd-core`) owns the command (converge Set), appends the resulting
   events to its durable event store and folds them into its status read store;
   the registry itself is the only state this package reads, so recovery needs
   no snapshot.
@@ -151,7 +151,7 @@ the registry routing probes above did not perform a successful write.
 
 ## Tests
 
-`pnpm --filter @hobo/provider-npm test` runs offline against a recorded npm
+`pnpm --filter @hobo/cloud-npm test` runs offline against a recorded npm
 registry world (`test/support/world.ts`) and real `npm pack` fixtures
 (`test/fixtures/*.tgz`). The CUE lane needs the pinned `cue` binary
 (`.tools/cue/v0.14.0` or `HOBO_CUE_BIN`) and skips visibly without it. The

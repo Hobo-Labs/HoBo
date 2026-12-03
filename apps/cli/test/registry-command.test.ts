@@ -1,4 +1,4 @@
-import type { CliContext } from "@hobo/cli";
+import type { CliContext } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

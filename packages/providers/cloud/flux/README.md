@@ -1,4 +1,4 @@
-# `@hobo/provider-flux`
+# `@hobo/cloud-flux`
 
 Flux **compute** CloudProvider. [Orbit](https://orbit.runonflux.com/) is the **Git-to-Flux** deploy mode (`source: git`), not a fourth topology and not an actor runtime.
 

@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import {
 	type InfisicalClient,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import {
 	openTunnel,
@@ -13,8 +13,8 @@ import {
 	redirectReceiverFrom,
 	safePublicOrigin,
 	tunnelCommand,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {

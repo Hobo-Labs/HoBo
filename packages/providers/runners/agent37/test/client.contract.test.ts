@@ -2,7 +2,7 @@ import {
 	createAgent37FakeServer,
 	type FakeAgent37Server,
 	generateAgent37TestApiKey,
-} from "@hobo/provider-agent37/fake";
+} from "@hobo/runners-agent37/fake";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Agent37Client, createAgent37Client } from "../src/index.js";
 

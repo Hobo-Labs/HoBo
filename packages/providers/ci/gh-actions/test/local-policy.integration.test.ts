@@ -9,7 +9,7 @@ import {
 	ConfigurationSchema,
 	OfferSchema,
 	SandboxPricingSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { createCiRelayClient } from "../src/client.js";

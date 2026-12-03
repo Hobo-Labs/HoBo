@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import { NodeHttpServer } from "@effect/platform-node";
-import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
+import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
@@ -85,7 +85,7 @@ const IssuerPortStub = BetterAuthIssuerPort.toLayer(
 
 const SignedMiddleware = createSignedAuthSessionMiddlewareLayer(SIGNING_KEY);
 
-describe("@hobo/identity/host portable AuthOnboarding hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/identity-core/host portable AuthOnboarding hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("enforces signed AuthSessionMiddleware and ownership boundaries in-process and over real HTTP transport", async () => {
 		const workspaceId = WorkspaceAuthId.make("ws-http-1");
 		const owner = PrincipalId.make("user:owner-http");

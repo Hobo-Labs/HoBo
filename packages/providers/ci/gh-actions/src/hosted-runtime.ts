@@ -1,5 +1,10 @@
 import { toJsonString } from "@bufbuild/protobuf";
-import { ACTIVE_STATES, type CiEvent, type Job, type Lease } from "@hobo/ci";
+import {
+	ACTIVE_STATES,
+	type CiEvent,
+	type Job,
+	type Lease,
+} from "@hobo/ci-core";
 import { z } from "zod";
 import { JitBootstrapResponseSchema } from "./_generated/jit_bootstrap_response_pb.js";
 import { createAdmissionOrder } from "./admission-order.js";

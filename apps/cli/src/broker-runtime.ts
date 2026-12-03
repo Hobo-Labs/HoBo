@@ -23,7 +23,7 @@ import {
 	LOCAL_HOST_REGION,
 	resolveBindleDeployment,
 	type YardPlacementReceipt,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import type { HoboRuntimeHost } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import {

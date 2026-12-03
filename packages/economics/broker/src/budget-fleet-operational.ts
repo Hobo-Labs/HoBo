@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
 	type ImmutableJournal,
 	ImmutableJournalError,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import type { AsyncActorLeaseHost } from "@hobo/core";
 import type {
 	BudgetIdentity,

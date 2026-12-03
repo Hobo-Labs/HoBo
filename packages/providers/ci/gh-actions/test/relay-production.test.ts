@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
-import { ConfigurationSchema } from "@hobo/ci";
+import { ConfigurationSchema } from "@hobo/ci-core";
 import { afterEach, expect, it } from "vitest";
 import { harness, NOW, queued, reserve, signed } from "./fixtures.js";
 

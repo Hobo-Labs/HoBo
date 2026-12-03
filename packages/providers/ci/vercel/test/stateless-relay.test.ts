@@ -1,4 +1,4 @@
-import { ACTIVE_STATES } from "@hobo/ci";
+import { ACTIVE_STATES } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createHttpEntry } from "../src/entry.js";

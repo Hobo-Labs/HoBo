@@ -1,5 +1,5 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
-import type { InfisicalOidcTrust } from "@hobo/adapter-infisical";
+import type { InfisicalOidcTrust } from "@hobo/secrets-infisical";
 import {
 	type GithubOidcSubjectTemplate,
 	GithubOidcSubjectTemplateSchema,

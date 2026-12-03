@@ -22,7 +22,7 @@ import {
 	type ParsedPackConfiguration,
 	parsePackConfiguration,
 	type VerifiedPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	buildValkeyContainerSpec,

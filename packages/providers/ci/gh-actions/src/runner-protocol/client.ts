@@ -4,7 +4,7 @@ import type {
 	RelayJobAnswer,
 	RelayJobMessage,
 	RelayJobsConfig,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { isGithubServiceUrl, jitSigningKey } from "./jit-config.js";
 import { ProtocolJsonRejection, readProtocolJson } from "./json.js";
 import type {

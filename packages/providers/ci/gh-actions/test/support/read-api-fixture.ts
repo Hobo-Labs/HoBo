@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
-import { RunnerRouteEventSchema } from "@hobo/ci";
-import type { InsightRun } from "@hobo/ci/insights";
+import { RunnerRouteEventSchema } from "@hobo/ci-core";
+import type { InsightRun } from "@hobo/ci-core/insights";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
@@ -9,7 +9,7 @@ import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRouteRequest,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import type { ControlPrincipal } from "../../src/control-auth.js";
 import {
 	type AccountRepository,

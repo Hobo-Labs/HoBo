@@ -5,7 +5,7 @@ import {
 	createNodeSqliteDriver,
 	type ParsedEventInput,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 
 import type { ParsedAppendContext } from "./parse.js";
 

@@ -15,7 +15,7 @@ The build uses the pinned `componentize-js` and jco installations already owned
 by `@hobo/runtime-wasm`, passes the sandbox `station.wit` **inline as `witWorld`**
 (not as a `witPath` file read inside componentize-js), bundles jco's browser shims,
 and writes generated assets to `apps/site/public/examples/runtime/`. It does not consume
-the synthetic contract bytes from `@hobo/componentize`. Component bytes from
+the synthetic contract bytes from `@hobo/runtime-componentize`. Component bytes from
 `componentize-js` are not byte-reproducible; the generated manifest records the
 exact build digest and source digest used by the page.
 

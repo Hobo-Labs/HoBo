@@ -78,4 +78,4 @@ export {
 	type StoreTelemetrySink,
 } from "./telemetry.js";
 
-export const HOBO_STORAGE_POSTGRES_PACKAGE = "@hobo/storage-postgres";
+export const HOBO_STORAGE_POSTGRES_PACKAGE = "@hobo/data-eventstore-postgres";

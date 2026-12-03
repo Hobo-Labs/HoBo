@@ -14,7 +14,7 @@ import {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	type SqliteDriver,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 
 import type { PatternCatalog } from "./catalog.js";
 import { encodePatternDocument, encodeVectorBlob } from "./encode.js";

@@ -4,7 +4,7 @@ import {
 	checkPactInventory,
 	parsePactDocument,
 	verifyPact,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import {
 	parseConsumerGroupId,
 	parseIdempotencyKey,

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-oci-registry",
+	"name": "@hobo/cloud-oci-registry",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",

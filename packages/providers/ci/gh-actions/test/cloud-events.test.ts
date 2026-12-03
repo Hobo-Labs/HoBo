@@ -1,5 +1,5 @@
 import type { CloudEvent } from "@hobo/core";
-import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet";
+import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	CI_INFRA_EVENT_TYPES,

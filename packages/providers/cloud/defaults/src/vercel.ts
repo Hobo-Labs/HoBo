@@ -1,7 +1,4 @@
-import {
-	type VercelYardSpecOptions,
-	vercelYardSpec,
-} from "@hobo/provider-vercel";
+import { type VercelYardSpecOptions, vercelYardSpec } from "@hobo/cloud-vercel";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import { type ComposedYardOptions, composeYard } from "./compose.js";
@@ -28,7 +25,7 @@ export {
 	type VercelSandboxHostSlotOptions,
 	type VercelScheduleSlotOptions,
 	type VercelStaticDeploySlotOptions,
-} from "@hobo/provider-vercel";
+} from "@hobo/cloud-vercel";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(vercel, …).
 export const PROVIDER_ID = "vercel";

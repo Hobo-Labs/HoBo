@@ -18,7 +18,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { ConnectionSchema, eventJob } from "@hobo/ci";
+import { ConnectionSchema, eventJob } from "@hobo/ci-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostedControlStore } from "../src/hosted-control.js";
 import type { HostedInboxStore } from "../src/hosted-runtime.js";

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
-import { OfferSchema } from "@hobo/ci";
+import { OfferSchema } from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { LeaseStore } from "../src/store.js";
 import {

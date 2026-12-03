@@ -2,7 +2,7 @@
 
 HoBo's self-hosted GitHub Actions runner hosts (the box worker, enrolled fleet
 devices and developer devices serving `hobo`, `hobo-trunk` and `hobo-local-host`) are Camps
-that `@hobo/cd` manages, the same way any Bindle's Camps are
+that `@hobo/cd-core` manages, the same way any Bindle's Camps are
 ([`hobo deploy`](../../../../../../apps/cli/CD.md)). Job routing does not change: which label
 a job asks for and which host takes it are still decided by the route job and
 the relay ([runner queue](../../../../../ci/core/RUNNER-QUEUE.md)). CD decides which
@@ -24,7 +24,7 @@ new one a host at a time.
   host's device name in fleet `hobo` (the `name` it enrolled with), lowercase.
 - **Camp set** `hobo-ci-runner-fleet`, by the `hobo.ci/runner-fleet` label, for
   the `hobo-ci-runner-fleet` Bindle (`HOBO_CI_COMPONENTS.runnerFleet` in
-  `@hobo/cd/compose`). Adding a host is a topology change, not a pipeline change.
+  `@hobo/cd-core/compose`). Adding a host is a topology change, not a pipeline change.
 - **Freight source** `hobo-ci-runner-image`: an `OCI_REPOSITORY` subscription on
   `ghcr.io/hobo-labs/hobo/hobo-ci-worker`, `LEXICAL` selection of tags matching
   `^release-[0-9]{14}-v[0-9a-f]{12}$`, read with `owner://HOBO_CI_GHCR_READ_TOKEN`
@@ -211,7 +211,7 @@ These are refused, not faked:
   `runner-host-verify-failed` and does not swap to that Set again; the
   rollout waits for convergence until the 3-hour deadline, then the fan-out
   halts. The rollout's rollback Delta and the promotion's compensation then
-  overlap (`delta-overlap`, `restore-refused`, in `@hobo/cd`), so the Camp's
+  overlap (`delta-overlap`, `restore-refused`, in `@hobo/cd-core`), so the Camp's
   desired Set stays the failed one while the host serves the restored
   controller; promoting newer Freight replaces it.
 - **Existing versions have no release tag.** Only a version published after

@@ -1,7 +1,7 @@
 # HoBo CD from the `hobo` binary
 
 `hobo deploy`, `hobo incident status` and `hobo serve cd --port 8791` all run
-against one composition of `@hobo/cd` (`composeContinuousDelivery`). The
+against one composition of `@hobo/cd-core` (`composeContinuousDelivery`). The
 `--simulate` path labels its command results and observations (`data.simulated:
 true`, reason code `simulated`). None of them needs a Bindle in the
 working directory: they act on the Station's journal and its declared topology.
@@ -68,8 +68,8 @@ comma-separated list, the environment's first):
 
 ### Publication Camps (catalog resolver realizers)
 
-A Camp whose `provider` is `@hobo/provider-npm`, `@hobo/provider-oci-registry`
-or `@hobo/provider-github` (or its native id) is realized by that provider's
+A Camp whose `provider` is `@hobo/cloud-npm`, `@hobo/cloud-oci-registry`
+or `@hobo/cloud-github` (or its native id) is realized by that provider's
 shipped resolver (`createCatalogResolverRealizer` in `cd-runtime.ts`), and the
 planner offers it exactly that product as a port, so a declaration resource
 `{ "type": "data.v1", "port": "hobo:<product id>" }` places only there. The
@@ -110,7 +110,7 @@ changes only `message`; `data` holds the records as canonical protobuf JSON.
 Every refusal has a `code` and at least one `remediation` (the next step).
 
 Each subcommand takes exactly the flags its usage line names, plus `--format`,
-`--simulate` and `--yard`, typed by the shell (`@hobo/cli`
+`--simulate` and `--yard`, typed by the shell (`@hobo/commands`
 `src/shell/subcommands.ts`): a value flag takes the next token or
 `--name=value`, a switch takes none. Any other flag is refused with
 `Unknown option` (`HOBO_CLI_USAGE`), as for every other verb.
@@ -275,7 +275,7 @@ export const pipelines = [
 
 ### HoBo's own CI (dogfooding)
 
-`@hobo/cd/compose` exports `hoboCiDogfoodSources({ ciPipeline })`: HOBO_CI
+`@hobo/cd-core/compose` exports `hoboCiDogfoodSources({ ciPipeline })`: HOBO_CI
 Freight sources for HoBo's CI relay (`hobo-ci-relay`) and runner fleet
 (`hobo-ci-runner-fleet`). Write them into a delivery module and apply them;
 their pipelines promote the relay and the fleet like any other Bindle. The
@@ -315,8 +315,8 @@ deadline so the lease never expires mid-pass.
 The CLI listener binds to loopback only and permits unauthenticated operator
 reads; other local processes can read deployment records and event streams.
 A hosted Node service can use
-`openCdRuntime` from `@hobo/hobo/cd-runtime` and `startCdServer` from
-`@hobo/hobo/cd-serve`, with the same public HTTPS origin, a TLS certificate
+`openCdRuntime` from `@hobo/cli/cd-runtime` and `startCdServer` from
+`@hobo/cli/cd-serve`, with the same public HTTPS origin, a TLS certificate
 and key, and an operator authorizer that validates each caller's identity.
 The TLS and SVID signing keys must be distinct.
 Operator reads require that authorizer; the delivery feed verifies agent
@@ -345,7 +345,7 @@ does not yet provide a production executor for it.
 ## HoBo Releases Through HoBo CD
 
 HoBo's own release train (`.github/workflows/release-hobo.yml`) maps the
-release-candidate and GA classes onto `@hobo/cd` Camps, records every
+release-candidate and GA classes onto `@hobo/cd-core` Camps, records every
 artifact as Freight with provenance, and lets the Camps' realizers publish
 ([`hobo deploy`](#hobo-deploy)).
 
@@ -359,9 +359,9 @@ apply --file deploy/release/train.delivery.ts` applies the pipelines.
 
 | Family | Camps | Provider (realizer) | Target and credential | What the realizer does |
 |---|---|---|---|---|
-| `oci` | `hobo-release/oci-candidate`, `oci-stable` | `@hobo/provider-oci-registry` | `ghcr.io`, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: pushes the image from the HoBo artifact store (config and layers uploaded, or mounted from the toolchain image's repository; the manifest PUT by digest with its exact bytes; then the release tag) and observes digest and tag; stable: re-observes |
-| `pages` | `hobo-release/pages-candidate`, `pages-stable` | `@hobo/provider-github` | this repository's `gh-pages` branch, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: uploads missing blobs, creates the tree (id computed before upload) and one commit `deploy: <sha>` on the observed head, moved by compare-and-swap; stable: re-observes the tree and its Pages build |
-| `npm` | `hobo-release/npm-candidate`, `npm-stable` | `@hobo/provider-npm` | `registry.npmjs.org`, npm trusted publishing through GitHub Actions OIDC (`github-actions://npm-oidc`), provenance required; stable reads anonymously (`none://npm-public-read`) | candidate: publishes each version with its Sigstore provenance bundle attached and the release dist-tag, and observes both; stable: re-observes without a credential |
+| `oci` | `hobo-release/oci-candidate`, `oci-stable` | `@hobo/cloud-oci-registry` | `ghcr.io`, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: pushes the image from the HoBo artifact store (config and layers uploaded, or mounted from the toolchain image's repository; the manifest PUT by digest with its exact bytes; then the release tag) and observes digest and tag; stable: re-observes |
+| `pages` | `hobo-release/pages-candidate`, `pages-stable` | `@hobo/cloud-github` | this repository's `gh-pages` branch, a HoBo GitHub App installation token (`github-app://<repository>`) | candidate: uploads missing blobs, creates the tree (id computed before upload) and one commit `deploy: <sha>` on the observed head, moved by compare-and-swap; stable: re-observes the tree and its Pages build |
+| `npm` | `hobo-release/npm-candidate`, `npm-stable` | `@hobo/cloud-npm` | `registry.npmjs.org`, npm trusted publishing through GitHub Actions OIDC (`github-actions://npm-oidc`), provenance required; stable reads anonymously (`none://npm-public-read`) | candidate: publishes each version with its Sigstore provenance bundle attached and the release dist-tag, and observes both; stable: re-observes without a credential |
 
 Candidate Camps converge; stable Camps declare `hobo.cd/realize-mode:
 observe`, so their realizer only calls the resolver's `read` (pull-only token
@@ -373,7 +373,7 @@ after candidate blocks stable instead of being repaired there.
 The steps are the `hobo deploy` subcommands, run through the `hobo` package's
 own CD composition (`openCdRuntime` with the release topology, as `--yard`
 loads it). That package is built once per run, by the `release-hobo-cli` job
-(`turbo run build --filter=@hobo/hobo...`, `contents: read`, no release
+(`turbo run build --filter=@hobo/cli...`, `contents: read`, no release
 secret, no Turbo cache another run wrote), and only for a run that publishes
 or promotes (the main train releases, Pages is stale, a release tag, or a
 dispatch that pushes images). It runs on the GitHub-hosted `ubuntu-24.04`
@@ -390,7 +390,7 @@ fails the job. Building the closure in each of them had run every one past the
 20-minute job limit. The npm job still builds and packs the tarballs it signs
 itself; only the CLI it promotes them with comes from the artifact. The
 pull request's offline realize proof is its own `release-realize` job, which
-restores the Turbo cache, builds `@hobo/hobo` and runs the realize test; the
+restores the Turbo cache, builds `@hobo/cli` and runs the realize test; the
 release PR gate requires it, so a cache miss on that build never runs the
 release contract's image builds past their limit.
 
@@ -410,7 +410,7 @@ release contract's image builds past their limit.
    is driven the way `hobo serve cd` ticks it (promotions, one conductor pass
    of the Camp, rollouts, verification) until it is PROMOTED or the realizer
    reports BLOCKED. The journal (`HOBO_RELEASE_CD_HOME`) travels between jobs
-   as the `hobo-release-freight-<family>` artifact, so `@hobo/cd` enforces the
+   as the `hobo-release-freight-<family>` artifact, so `@hobo/cd-core` enforces the
    candidate -> stable lineage itself.
 
 The verdict is `qualified` (PROMOTED: the realizer converged by its own
@@ -425,7 +425,7 @@ publisher: no `npm publish`, no `docker push`.
 How each family publishes:
 
 - **npm.** `scripts/ci/publish-npm-sdk.mts` signs each staged tarball's
-  provenance keyless in the `release-npm` job (`@hobo/cd/provenance`
+  provenance keyless in the `release-npm` job (`@hobo/cd-core/provenance`
   `signNpmProvenance`: npm's GitHub Actions in-toto statement with the
   tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
   identity, a Rekor entry). The bundle is recorded next to its tarball as
@@ -551,5 +551,5 @@ Remaining gaps and limits:
   private member `d` is refused.
 - **`cd-not-found`**: the named Freight, pipeline, Camp or decision does not
   exist; the remediation names the list command.
-- Any other code comes from the owning `@hobo/cd` module; its remediation is in
+- Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.

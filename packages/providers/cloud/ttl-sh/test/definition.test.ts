@@ -5,7 +5,7 @@ import {
 	parseProfileId,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { describe, it } from "vitest";
 
 import {

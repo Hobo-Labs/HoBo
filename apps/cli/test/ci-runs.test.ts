@@ -1,4 +1,4 @@
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import { GITHUB_REST_ORIGIN } from "../src/ci-github-app.js";
 import {

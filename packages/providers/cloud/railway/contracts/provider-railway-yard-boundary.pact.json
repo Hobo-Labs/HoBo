@@ -12,7 +12,7 @@
 		"boundary": {
 			"kind": "in-process",
 			"note": "This provider crosses no network from src/. Its boundary is the yard placement / Examples deploy plane, which asks for a descriptor, a capability manifest, a Matching answer, a realized driver program, a client binding, or a temporary Environment Station. Interactions are therefore messages, not HTTP. test/boundary.contract.test.ts replays every one of them against the real createRailwayProvider().",
-			"consumerNote": "No package in this repo imports @hobo/provider-railway yet; the consumer named here is the plane whose shapes these are (@hobo/broker yard-placement plus the Examples yard deploy sources). Recording that now is what makes the drift visible when the first consumer lands."
+			"consumerNote": "No package in this repo imports @hobo/cloud-railway yet; the consumer named here is the plane whose shapes these are (@hobo/economics-broker yard-placement plus the Examples yard deploy sources). Recording that now is what makes the drift visible when the first consumer lands."
 		}
 	},
 	"interactions": [
@@ -26,7 +26,7 @@
 			},
 			"response": {
 				"body": {
-					"id": "@hobo/provider-railway",
+					"id": "@hobo/cloud-railway",
 					"regions": ["global"],
 					"ports": ["compute", "kv", "queue"]
 				}
@@ -42,7 +42,7 @@
 			},
 			"response": {
 				"body": {
-					"providerId": "@hobo/provider-railway",
+					"providerId": "@hobo/cloud-railway",
 					"published": {},
 					"capabilities": {
 						"capabilities": [

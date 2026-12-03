@@ -136,7 +136,7 @@ target is chosen where the deploy is run. Facts the Bindle model cannot carry
 yet are exported beside it, keyed by its resource names: `RELAY_REPAIR_SCHEDULE`
 (the cadence `*/15 * * * *`; `b.schedule()` takes none), `relayCache`
 (`redisCompatible.store({ ttl, atomicIncrement, atomicCompareAndSet })` from
-`@hobo/kv-redis-compatible`, a `kv.redis-compatible/v1` capability requirement;
+`@hobo/data-kv`, a `kv.redis-compatible/v1` capability requirement;
 `b.kv()` takes none) and `relayConfigService` (read-only, workload identity, a
 config document and secrets, refreshed at most once a minute). `relayConfig`
 is the relay's `config()` schema: every setting the deployed code reads, by
@@ -213,7 +213,7 @@ them yet.
 ### Deploying the relay with HoBo
 
 HoBo delivers its own relay: `hobo ci deploy` reads the Bindle and the Yard and
-hands the relay to HoBo CD (`@hobo/cd`, [CLI](../../../../apps/cli/CD.md)). It records the
+hands the relay to HoBo CD (`@hobo/cd-core`, [CLI](../../../../apps/cli/CD.md)). It records the
 commit as **Freight** (the `hobo-ci-relay` Bindle, its declaration and a source
 pin of the repository, ref and commit, stored by digest in the CD artifact
 store), promotes it through the relay's pipeline and the CD gate, and a
@@ -290,7 +290,7 @@ Known gaps, stated rather than hidden:
 
 The journal is the shared CD journal: `$HOBO_HOME/cd`, or the store
 `HOBO_CD_SQLITE_PATH` / `HOBO_CD_POSTGRES_URL` names, the same one
-`hobo deploy` and `hobo serve cd` read. `@hobo/cd` stores the rollout ledger
+`hobo deploy` and `hobo serve cd` read. `@hobo/cd-core` stores the rollout ledger
 under the durable `rollout.*` family and folds the reconcile status envelope
 itself, so the relay's promotions are ordinary CD records: `hobo deploy logs
 --camp hobo-ci-relay/hobo-ci-relay/production --yard
@@ -396,7 +396,7 @@ realization:
    the CD `CredentialResolver` for each request; it is never recorded, logged
    or returned. The deployment adopted is the Yard project's (`hobo-ci`)
    `Production – hobo-ci` record of that exact commit, once a status names its
-   URL (`@hobo/provider-vercel` `vercelGitDeploymentRecords` /
+   URL (`@hobo/cloud-vercel` `vercelGitDeploymentRecords` /
    `vercelGitDeploymentStatus`). None in time: `HOBO_CI_ADOPT_NOT_FOUND`, and
    nothing is recorded.
 2. **Record.** The relay Freight's source pin holds the commit and the adopted
@@ -597,7 +597,7 @@ parses it into `RelayRuntimeConfig` with its schema
 and tests. `entry.ts` loads it (phase 4b, [below](#the-stateless-relay)). Owner
 setup, the variables the deployment declares and the folder's entries are in
 [Config service](CONFIG-SERVICE.md); the client is
-[`@hobo/adapter-infisical`](../../secrets/infisical/README.md).
+[`@hobo/secrets-infisical`](../../secrets/infisical/README.md).
 
 ## The stateless relay
 
@@ -793,7 +793,7 @@ timing or prove provider delivery guarantees.
 bound cache behind one `EphemeralStatePort`.
 
 - **A local-mode fleet.** The caches are the members of a `ONE_ACTIVE` fleet
-  built in the process with `createLocalFleet` ([`@hobo/fleet`](../../../fleet/core/README.md)
+  built in the process with `createLocalFleet` ([`@hobo/fleet-core`](../../../fleet/core/README.md)
   `/membership`): one `BACKEND` member per bound cache, in configured order,
   each declared under the owner's `AUTO_OWNER` approval and so `ACTIVE` at
   once, with unique names (the cache ids). Its policy carries
@@ -802,7 +802,7 @@ bound cache behind one `EphemeralStatePort`.
   turned on at the last cutover step). No authority, bus or network is
   involved; `test/cache-fleet-isolation.test.ts` fails any network call.
 - **One active member, from the register.** `createOneActiveFleet`
-  (`@hobo/fleet/assignment`) runs the loop and answers which member is
+  (`@hobo/fleet-core/assignment`) runs the loop and answers which member is
   active. The fleet's assignment log is kept on every member in
   `hobo-ci:<env>:fleet:assignment` (`ephemeralAssignmentReplica`) and the
   active member is the majority-decided current entry. An instance
@@ -835,7 +835,7 @@ bound cache behind one `EphemeralStatePort`.
   `VERCEL_BLOB_EPHEMERAL_COST`) by the mix of port calls this instance
   routed; and `routeFleetByBudget` decides: free, then prepaid, then the
   cheapest pay-as-you-go (`routeFleetByBudget` of
-  [`@hobo/backend-routing`](../../../economics/backend-routing/README.md) is the loop's
+  [`@hobo/economics-backend-routing`](../../../economics/backend-routing/README.md) is the loop's
   `chooseAction`); leave the active member at **90%** projected of an
   allowance it would stop at, take another only below **80%**, so a member
   left for its allowance is not taken back until the next month; a move for
@@ -853,7 +853,7 @@ bound cache behind one `EphemeralStatePort`.
   commands a month then blocked; Valkey (Aiven free or self-hosted) no
   command cap; Turso 500 million rows read and 10 million written then
   blocked; Blob pay-as-you-go at $0.40 a million simple and $5 a million
-  advanced operations (Pro rates via `@hobo/provider-vercel-blob`, not
+  advanced operations (Pro rates via `@hobo/data-vercel-blob`, not
   verified for this store) with a cap of zero; `REDIS_URL` no model, so it is
   only ever a failover target. `HOBO_CI_CACHE_OFFERS_JSON` (`RelayCacheOffers`,
   [`data-models/cache_offers.proto`](data-models/cache_offers.proto),
@@ -895,7 +895,7 @@ table is in [`@hobo/ci-gh-actions`](../gh-actions/README.md#keys-values-and-ttls
   503.
 - **No fleet verdicts.** The relay keeps no verdict, reporter state or
   allowance: a runner's health is its own `Observation` as a member of fleet
-  `hobo`, read through `@hobo/fleet/client`. The keys
+  `hobo`, read through `@hobo/fleet-core/client`. The keys
   `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
   `HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` are retired, not settings: the
   loader drops them before it parses the configuration, so a config service
@@ -933,10 +933,10 @@ Valkey, Vercel Blob (prices **unverified**), Vercel Queues (price
 **unverified**: an external charge model, so the catalog reports it unrated,
 never free) and Vercel Workflows on the managed World. Cache offers declare
 `kv.ephemeral-state/v1` (`KV_EPHEMERAL_STATE_PROFILE` in
-`@hobo/kv-redis-compatible`), drivers `lifecycle.lease-driver/v1`
+`@hobo/data-kv`), drivers `lifecycle.lease-driver/v1`
 (`LIFECYCLE_LEASE_DRIVER_PROFILE`, `src/lifecycle-driver.ts`).
-`scripts/generate-offers.mts` lowers them with `@hobo/provider-manifest` into
-`@hobo/pricing` catalogs and writes `src/_generated-assets/relay-offers.ts`
+`scripts/generate-offers.mts` lowers them with `@hobo/manifest-provider` into
+`@hobo/economics-pricing` catalogs and writes `src/_generated-assets/relay-offers.ts`
 (`pnpm test` fails when it is stale): the catalogs, each cache backend's
 default offer derived from its rate card, and the drivers' offers. What a
 catalog cannot say is in the generator's binding table, with its reason: that
@@ -1205,7 +1205,7 @@ and its subdomains. This path has no separate
 proxy VM. The single-use GitHub JIT travels only in the named staging exec's
 HTTPS body; the background start exec contains a constant script, deletes the
 0600 staging file before runner launch, and uses a scrubbed environment. Tests
-cover the full lifecycle through `@hobo/provider-agent37/fake`. No production
+cover the full lifecycle through `@hobo/runners-agent37/fake`. No production
 Agent37 egress observation has been captured, so this channel is built and
 contract-tested, not production-proven.
 GitHub runner setup, checkout, Node setup,
@@ -1328,7 +1328,7 @@ This relay no longer serves fleet verdicts. `GET`/`PUT /v1/fleet/verdicts/{owner
 reporter enrollment, kill switch and daily allowance are gone
 (ADR-0181, which supersedes ADR-0180's hosted
 transport). Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
-`@hobo/fleet/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
+`@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../../../docs/maintenance/fleet/index.md).

@@ -3,7 +3,7 @@ import {
 	createArtifact,
 	PipelineResultSchema,
 	PipelineStepResultSchema,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import { expect, it } from "vitest";
 import { LocalPreparationSchema } from "../src/_generated/readiness_pb.js";
 import { verifyLocalResult } from "../src/local-runtime.js";

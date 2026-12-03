@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { LeaseSchema } from "@hobo/ci";
+import { LeaseSchema } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { hasOutstandingBoxCustody } from "../src/job-runner-custody.js";
 

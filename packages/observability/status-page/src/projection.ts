@@ -1,5 +1,5 @@
 import type { EventEnvelope } from "@hobo/core";
-import { defineProjection, type Projection } from "@hobo/data";
+import { defineProjection, type Projection } from "@hobo/data-cqrs";
 
 import { STATUS_PAGE_EVENTS, STATUS_SIGNAL_EVENTS } from "./events.js";
 import {

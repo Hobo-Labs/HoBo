@@ -21,8 +21,8 @@ import type {
 	ProfileImplementation,
 	ProviderClass,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
-import { assertNoQueueTopicImplication } from "@hobo/kv-redis-compatible";
+} from "@hobo/manifest-profiles";
+import { assertNoQueueTopicImplication } from "@hobo/data-kv";
 
 // public-contract: provider id every catalog and receipt keys on.
 export const UPSTASH_PROVIDER_ID = "upstash" as const;

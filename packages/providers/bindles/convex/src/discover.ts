@@ -56,7 +56,7 @@ function suggestDeps(
 			via = "b.external() WorkOS AuthKit / Camp secretRef";
 		} else if (key === "VITE_CONVEX_URL") {
 			kind = "data";
-			via = "b.data() realized by Matching → @hobo/provider-convex";
+			via = "b.data() realized by Matching → @hobo/data-convex";
 		}
 		const bucket = buckets.get(kind) ?? { via, keys: [] };
 		bucket.keys.push(key);

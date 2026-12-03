@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { HttpsOrigin } from "@hobo/hobo-ci";
+import type { HttpsOrigin } from "@hobo/ci";
 import { z } from "zod";
 
 import type { JsonObject } from "./json.js";

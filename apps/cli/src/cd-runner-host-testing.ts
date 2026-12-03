@@ -17,7 +17,7 @@ import {
 	workerHostFiles,
 	writeWorkerObservation,
 } from "@hobo/ci-gh-actions/runner-host";
-import { Health, type Observation, ObservationSchema } from "@hobo/fleet";
+import { Health, type Observation, ObservationSchema } from "@hobo/fleet-core";
 
 export function selfObservation(
 	input: Readonly<{

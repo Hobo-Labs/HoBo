@@ -3,12 +3,12 @@ import { join } from "node:path";
 import {
 	createConnectivityRegistry,
 	STANDARD_CONNECTIVITY,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 import type { BindleDefinition } from "@hobo/bindles";
 import type {
 	BindlePrimitive,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	BINDLE_PRIMITIVES,
 	createCapabilityProfileRegistry,
@@ -16,13 +16,13 @@ import {
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	tryParseProfileId,
-} from "@hobo/capability-profiles";
-import type { YardRuntime } from "@hobo/cli";
+} from "@hobo/manifest-profiles";
+import type { YardRuntime } from "@hobo/commands";
 import {
 	profileCatalogHash,
 	type ResourceDefinitionVNext,
 	toSelectionCandidate,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	type BindleCapabilityRequest,
 	type CapabilityDependency,
@@ -35,13 +35,13 @@ import {
 	type RecipeSemantics,
 	type SolutionRecipe,
 	STANDARD_SOLUTION_RECIPES,
-} from "@hobo/recipes";
+} from "@hobo/manifest-recipes";
 import {
 	DEFAULT_TRUST_REQUIREMENT,
 	type EvidenceVerifier,
 	parseTrustEvidence,
 	type TrustEvidence,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 import { FIRST_PARTY_DEFINITIONS } from "./first-party-catalog.js";
 import { isJsonObject } from "./json.js";
 import { stationEvidenceVerifier } from "./trust-root.js";

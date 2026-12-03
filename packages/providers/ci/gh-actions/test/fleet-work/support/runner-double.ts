@@ -3,8 +3,8 @@ import type {
 	Sandbox,
 	SandboxDriver,
 	SandboxTier,
-} from "@hobo/fleet";
-import { createFakeSandboxDriver } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createFakeSandboxDriver } from "@hobo/fleet-core/testing";
 import {
 	HOOK_PATH,
 	MARKER,

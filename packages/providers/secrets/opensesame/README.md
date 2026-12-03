@@ -1,4 +1,4 @@
-# `@hobo/adapter-opensesame`
+# `@hobo/secrets-opensesame`
 
 **Optional.** Run HoBo under [OpenSesame](https://github.com/Tyler-R-Kendrick/OpenSesame)'s
 proxied invocation (`opensesame dev --agent run`, like `op run`) with secret
@@ -77,7 +77,7 @@ import {
   outcomeError,
   parseCredentialBindings,
   runProxied,
-} from "@hobo/adapter-opensesame";
+} from "@hobo/secrets-opensesame";
 
 const bindings = parseCredentialBindings(JSON.parse(readFileSync("hobo.credentials.json", "utf8")));
 
@@ -236,10 +236,10 @@ Where the docs and the code are not the same thing, or the status alone is not e
 ## Tests
 
 ```bash
-pnpm --filter @hobo/adapter-opensesame test                    # default lane: no binary needed
-pnpm --filter @hobo/adapter-opensesame test:contract:consumer
-pnpm --filter @hobo/adapter-opensesame test:contract:provider  # the pact, against a stand-in binary
-HOBO_OPENSESAME_KIT=<absolute dir, see below> pnpm --filter @hobo/adapter-opensesame test:real
+pnpm --filter @hobo/secrets-opensesame test                    # default lane: no binary needed
+pnpm --filter @hobo/secrets-opensesame test:contract:consumer
+pnpm --filter @hobo/secrets-opensesame test:contract:provider  # the pact, against a stand-in binary
+HOBO_OPENSESAME_KIT=<absolute dir, see below> pnpm --filter @hobo/secrets-opensesame test:real
 ```
 
 The default lane runs a stand-in `opensesame` (`test/fixtures/fake-opensesame.mts`) that takes exactly the

@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/cloud"
+    "name": "@hobo/control-plane"
   },
   "provider": {
     "name": "@hobo/yards"

@@ -7,8 +7,8 @@ the capability-manifest bundle parser, a minimal port container (`createContaine
 the typed **port contracts** other packages implement: `EventStore`, `Queue`, `Streamer`,
 `VirtualClock`, `ComponentHostPort`, `WrpcLinkPort`, `BindingResolverPort`,
 `TrainingEnginePort`, and `EphemeralStatePort` (short-lived TTL/CAS state with
-lock and capped-ring helpers; bindings in `@hobo/kv-redis-compatible` and
-`@hobo/provider-upstash`).
+lock and capped-ring helpers; bindings in `@hobo/data-kv` and
+`@hobo/data-upstash`).
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
 
@@ -83,7 +83,7 @@ capability access, so enforcement happens where a host calls
 `ports/schema-diff.ts` (ADR-0160) owns the canonical schema IR and the
 forward-only expand/backfill/contract differ. What it deliberately does **not**
 do: it emits **no SQL** (`CANONICAL_SCHEMA_DIFF_ENGINE` has no `emitSql`; SQL
-emission belongs to toolchain adapters such as `@hobo/adapter-drizzle`, which
+emission belongs to toolchain adapters such as `@hobo/data-drizzle`, which
 fail closed when the toolchain is missing); it models **postgres only** and
 refuses any other `dialect` rather than pretending to model it; it models
 tables, columns and indexes, so foreign keys, check constraints, enums,
@@ -122,7 +122,7 @@ reasons. A provider package can add cited, per-product **host forms**
 (`parseRegisteredHostForm`) about products it already declares; the assessment
 then lists every form, so one provider can show a form that qualifies beside
 one that does not. Core holds no vendor facts; the PostgreSQL catalog built from these
-is in `@hobo/cloud-providers`. See
+is in `@hobo/cloud-defaults`. See
 [`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
 
 ## Durable lifecycle gate leases

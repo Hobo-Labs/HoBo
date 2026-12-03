@@ -1,6 +1,6 @@
-# @hobo/pricing
+# @hobo/economics-pricing
 
-SDK releases stage this package as `@hobo-labs/pricing`.
+SDK releases stage this package as `@hobo-labs/economics-pricing`.
 
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
 commercial terms only.
@@ -238,33 +238,33 @@ product's usage against that agreement.
 - New agreements are denied unless explicitly enabled. Cancellation also
   requires explicit permission; pricing currently refuses it even when permitted.
 
-`@hobo/pricing/legacy` exports the moved CI allocation and sandbox translators.
+`@hobo/economics-pricing/legacy` exports the moved CI allocation and sandbox translators.
 Their function bodies are unchanged, and `legacy_ci.proto` mirrors the two
 CI-owned protobuf records with identical type names, fields, and wire numbers.
 The CI package preserves its original imports through thin re-exports.
 
 `ExternalProviderQuote` is an evidence record, not an executable pricing model.
 `external-quote.ts` always rejects attempts to turn one into a rating engine.
-Dispatcher v1 is unchanged; v2 lives in `@hobo/dispatcher` as
+Dispatcher v1 is unchanged; v2 lives in `@hobo/economics-dispatcher` as
 `decideDispatchV2`. Legacy CI sandbox accounting re-exports from
-`@hobo/pricing/legacy`. Broker quote authorization and cloud commercial catalog
+`@hobo/economics-pricing/legacy`. Broker quote authorization and cloud commercial catalog
 hashes integrate without changing dispatcher v1 replay.
 
 ## Phases 2–5 surface
 
-- **`@hobo/pricing/legacy`**: moved CI decimal accounting (`allocationQuote`,
-  `divideDecimalAtMost`); `@hobo/ci` re-exports preserve import paths.
+- **`@hobo/economics-pricing/legacy`**: moved CI decimal accounting (`allocationQuote`,
+  `divideDecimalAtMost`); `@hobo/ci-core` re-exports preserve import paths.
 - **`decideDispatchV2`**: ranks registered providers by minimum incremental
   billed amount from `quoteScenario`; v1 `decideDispatch` is byte-identical on
   the pinned replay fixture.
 - **Adversarial §13**: fixtures 10.1–10.11 (including stale observation,
   cross-currency, and zero-incremental tie cases).
 - **`pricing.*` events**: pinned v1 corpus entry for `pricing.QuoteCreated` in
-  `@hobo/events`.
+  `@hobo/data-events`.
 - **Broker / cloud**: `authorizeBillingSpend` prefers quote incremental USD;
   `pricingCatalogHashFromCommercialRefs` hashes commercial product refs without
   altering resource `catalogHashOf`.
-- **`@hobo/pricing/sync`**: offline provider billing sync adapter (§12 Phase 5).
+- **`@hobo/economics-pricing/sync`**: offline provider billing sync adapter (§12 Phase 5).
   Imports FOCUS-shaped rows through a `ProviderBillingPort`, dedupes by provider
   charge id, emits dated `hobo.pricing.billing-sync.snapshot/v1` snapshots,
   variance facts, and `ReconciliationRecorded` events. Fail-closed on partial
@@ -278,10 +278,10 @@ decimal syntax, UTC billing periods, exclusive groups, and derived-grant basis;
 valid and invalid JSON fixtures exercise those constraints.
 
 ```bash
-pnpm --filter @hobo/pricing run codegen
-pnpm --filter @hobo/pricing run test:schema
-pnpm --filter @hobo/pricing run test:contract:consumer
-pnpm --filter @hobo/pricing run test
+pnpm --filter @hobo/economics-pricing run codegen
+pnpm --filter @hobo/economics-pricing run test:schema
+pnpm --filter @hobo/economics-pricing run test:contract:consumer
+pnpm --filter @hobo/economics-pricing run test
 ```
 
 `corpus/golden-replay-baseline.json` pins a complete quote output. The replay
@@ -460,6 +460,6 @@ integrations must consume commands, append events to an event store, and build
 materialized-view projections and snapshots in a read store outside this pure
 rating path.
 
-Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
+Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/economics-pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
 
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.

@@ -1,4 +1,4 @@
-import type { RelayJobAnswer, RelayJobMessage } from "@hobo/ci";
+import type { RelayJobAnswer, RelayJobMessage } from "@hobo/ci-core";
 import type {
 	ParsedJitConfig,
 	RunnerServiceClient,

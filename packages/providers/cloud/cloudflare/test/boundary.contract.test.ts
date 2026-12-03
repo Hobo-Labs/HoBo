@@ -35,7 +35,7 @@ describe("ProviderCloudflareBoundary pact (consumer contract)", () => {
 		const published = publishCapabilityManifest();
 		const parsed = parsePublishedManifest(published);
 
-		assert.equal(boundaryPact.consumer.name, "@hobo/runtime");
+		assert.equal(boundaryPact.consumer.name, "@hobo/runtime-core");
 		assert.equal(boundaryPact.provider.name, "ProviderCloudflareBoundary");
 		assert.equal(boundaryPact.interactions[0].response.body.ok, true);
 		assert.equal(parsed.ok, true);

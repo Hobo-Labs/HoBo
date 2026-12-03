@@ -27,7 +27,7 @@ test (repo-only: it lives in the HoBo checkout) does this with the
 Cursor-registered launcher and temporary synthetic state:
 
 ```sh
-pnpm --filter @hobo/hobo exec vitest run test/mcp-cold-start.test.ts -t 'serves MCP through the registered launcher from a nested directory'
+pnpm --filter @hobo/cli exec vitest run test/mcp-cold-start.test.ts -t 'serves MCP through the registered launcher from a nested directory'
 ```
 
 The test does not exercise the Codex registration, the active host's actual

@@ -49,4 +49,4 @@ export type {
 } from "./types.js";
 export { KAFKA_MESSAGING_CAPABILITIES } from "./types.js";
 
-export const HOBO_PROVIDER_KAFKA_PACKAGE = "@hobo/provider-kafka";
+export const HOBO_PROVIDER_KAFKA_PACKAGE = "@hobo/cloud-kafka";

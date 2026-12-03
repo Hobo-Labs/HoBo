@@ -1,4 +1,4 @@
-import type { SecretsAccessResult, SecretsPort } from "@hobo/identity";
+import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import { z } from "zod";
 
 import {

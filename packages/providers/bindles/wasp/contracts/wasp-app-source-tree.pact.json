@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/wasp"
+		"name": "@hobo/bindles-wasp"
 	},
 	"provider": {
 		"name": "WaspAppSourceTree"

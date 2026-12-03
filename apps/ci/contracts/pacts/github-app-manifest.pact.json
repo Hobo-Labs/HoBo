@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/hobo-ci"
+		"name": "@hobo/ci"
 	},
 	"provider": {
 		"name": "github-rest-api"

@@ -51,4 +51,4 @@ export {
 	type DepotRunnerProviderOptions,
 } from "./runner-provider.js";
 
-export const HOBO_RUNNER_DEPOT_PACKAGE = "@hobo/runner-depot";
+export const HOBO_RUNNER_DEPOT_PACKAGE = "@hobo/runners-depot";

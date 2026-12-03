@@ -4,7 +4,7 @@ import type {
 	Outcome,
 	WorkRunner,
 	WorkSource,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type { GithubJobPollerOptions } from "../isolated-worker/github-job-poller.js";
 import { githubActionsRunner } from "./runner.js";
 import { githubActionsSource } from "./source.js";

@@ -30,8 +30,8 @@ test("rejects missing CLI and unsafe artifact names before installation", async 
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: "../bad.tgz",
 					},
 				],
@@ -62,7 +62,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/cli",
+				name: "@hobo-labs/commands",
 				version: "1.0.0",
 				files: ["patterns", "BUNDLE-PROVENANCE.json"],
 			}),
@@ -97,8 +97,8 @@ test("rejects archive asset bytes that differ from the source", async () => {
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: packed[0].filename,
 					},
 				],
@@ -185,7 +185,7 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/cli",
+				name: "@hobo-labs/commands",
 				version: "1.0.0",
 				dependencies: { rogue: "https://bad.test/a.tgz" },
 			}),
@@ -210,8 +210,8 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: packed[0].filename,
 					},
 				],
@@ -294,7 +294,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 		await writeFile(join(workspace, "LICENSE"), "license");
 		await writeFile(
 			join(packageRoot, "package.json"),
-			JSON.stringify({ name: "@hobo/cli", license: "MIT" }),
+			JSON.stringify({ name: "@hobo/commands", license: "MIT" }),
 		);
 		await writeFile(join(packageRoot, "input.ts"), "input");
 		await writeFile(
@@ -332,14 +332,14 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 				tsAutocode: git(sibling, ["rev-parse", "HEAD"]),
 			},
 			packages: {
-				"@hobo/cli": {
+				"@hobo/commands": {
 					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
 			sourceHashes: { "packages/core/commands/input.ts": hash("input") },
 			declarationPackages: {
-				"@hobo/cli": {
+				"@hobo/commands": {
 					path: "packages/core/commands",
 					license: hash("license"),
 				},

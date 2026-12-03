@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/capability-matrix",
+	"name": "@hobo/manifest-matrix",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo capability matrix: the derived Bindle primitive x runtime coverage view, generated from registered Resource Definitions, packs, bridges, substrates, sponsor fallbacks and trust evidence — never a hand-curated table.",
@@ -18,11 +18,11 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/capability-profiles": "workspace:*",
-		"@hobo/trust": "workspace:*"
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/manifest-trust": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/cloud": "workspace:*",
+		"@hobo/control-plane": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

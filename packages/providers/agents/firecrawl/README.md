@@ -1,4 +1,4 @@
-# `@hobo/connector-firecrawl`
+# `@hobo/agents-firecrawl`
 
 HoBo connector metadata for [Firecrawl](https://firecrawl.dev/).
 
@@ -6,7 +6,7 @@ The package exports an opaque `firecrawl` symbol for Bindle connectivity declara
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { firecrawl } from "@hobo/connector-firecrawl";
+import { firecrawl } from "@hobo/agents-firecrawl";
 
 export default bindle((b) => {
   const web = b.connector(firecrawl).allow("search");

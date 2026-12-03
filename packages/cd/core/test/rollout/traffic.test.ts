@@ -1,7 +1,7 @@
 import {
 	runTrafficShifterConformance,
 	type TrafficShifterLike,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import {
 	type ApplyResult,
 	allowDecision,
@@ -12,7 +12,7 @@ import {
 	type RoutingStatus,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import type { DispatchFact } from "@hobo/dispatcher";
+import type { DispatchFact } from "@hobo/economics-dispatcher";
 import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
 import { describe, expect, it } from "vitest";
 import { RolloutStrategy } from "../../src/_generated/cd_pb.js";

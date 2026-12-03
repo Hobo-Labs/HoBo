@@ -1,7 +1,7 @@
 # HoBo CI Dagger
 
 `@hobo/ci-dagger` runs native Dagger CI checks on local or self-hosted engines.
-It also executes the same parsed `@hobo/ci` command pipeline used by the
+It also executes the same parsed `@hobo/ci-core` command pipeline used by the
 GitHub Actions and Cloudflare CI adapters. `createDaggerBackend` binds the source
 workspace and a digest-pinned toolchain image to a Dagger SDK connection. The
 pinned upstream SDK is `@dagger.io/dagger` 0.21.11.
@@ -117,7 +117,7 @@ Upstream references checked 2026-10-29:
 ## Portable SDK command pipelines
 
 ```ts
-import { executePipeline, parsePipeline } from '@hobo/ci';
+import { executePipeline, parsePipeline } from '@hobo/ci-core';
 import { createDaggerBackend } from '@hobo/ci-dagger';
 
 const image = process.env.CI_TOOLCHAIN_IMAGE;

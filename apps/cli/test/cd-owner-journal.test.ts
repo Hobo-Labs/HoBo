@@ -4,9 +4,9 @@ import {
 	type JournalMemberProvisioner,
 	journalMemberUrlEntry,
 	prepareJournalFleet,
-} from "@hobo/hobo-cd";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/cd";
+import type { OpenedSecretStore } from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import { withOwnerJournalFleet } from "../src/cd-owner-journal.js";

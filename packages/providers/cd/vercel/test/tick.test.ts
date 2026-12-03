@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: CampId literal cast once for fixture report. */
-import type { CdPassReport } from "@hobo/hobo/cd-platform";
+import type { CdPassReport } from "@hobo/cli/cd-platform";
 import { describe, expect, it } from "vitest";
 
 import { CdStoreBindingError } from "../src/index.js";

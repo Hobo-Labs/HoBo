@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { OwnerStoreOperationUncertainError } from "@hobo/hobo-ci";
+import { OwnerStoreOperationUncertainError } from "@hobo/ci";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";

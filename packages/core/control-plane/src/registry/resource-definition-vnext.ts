@@ -19,7 +19,7 @@ import type {
 	ProfileImplementation,
 	ProviderClass,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	isJsonBoolean,
 	isJsonNumber,

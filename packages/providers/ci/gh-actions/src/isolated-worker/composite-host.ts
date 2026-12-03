@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { JobSchema } from "@hobo/ci";
+import { JobSchema } from "@hobo/ci-core";
 import type { HostedRelayStore, IsolatedRunnerHost } from "../hosted-relay.js";
 import type { RunnerLabel } from "../runner-labels.js";
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
-import { sourceDateEpochToUnixSeconds } from "@hobo/componentize";
+import { sourceDateEpochToUnixSeconds } from "@hobo/runtime-componentize";
 import {
 	isJsonNumber,
 	isJsonObject,

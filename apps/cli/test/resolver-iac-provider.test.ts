@@ -8,7 +8,7 @@ import {
 	hashDeploymentPlan,
 	type IacProgram,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	createResolverRegistry,
 	type HttpTransport,
@@ -23,8 +23,8 @@ import {
 	CLOUDFLARE_KV_PRODUCT_ID,
 	cloudflareResolverRegistry,
 	guardedCloudflareTransport,
-} from "@hobo/provider-cloudflare";
-import { VERCEL_PROJECT_PRODUCT_ID } from "@hobo/provider-vercel";
+} from "@hobo/cloud-cloudflare";
+import { VERCEL_PROJECT_PRODUCT_ID } from "@hobo/cloud-vercel";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

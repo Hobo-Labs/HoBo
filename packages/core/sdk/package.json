@@ -21,19 +21,19 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/cloud": "workspace:*",
+		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"@hobo/dispatcher": "workspace:*",
+		"@hobo/economics-dispatcher": "workspace:*",
 		"@bufbuild/protobuf": "2.12.1",
 		"esbuild": "^0.25.0"
 	},
 	"devDependencies": {
 		"typescript": "^6.0.3",
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"vitest": "^4.1.9",
 		"@hobo/runtime-local": "workspace:*",
-		"@hobo/runner-github": "workspace:*"
+		"@hobo/runners-github": "workspace:*"
 	},
 	"description": "HoBo operator SDK: executable runbooks, scoped waivers, reversible chaos experiments, provider generation, and local or explicitly configured remote runners."
 }

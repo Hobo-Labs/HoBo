@@ -1,4 +1,4 @@
-# @hobo/provider-aws
+# @hobo/cloud-aws
 
 The AWS `CloudProvider` (HOBO-711): RDS PostgreSQL, S3, Fargate, SQS,
 ElastiCache, and DynamoDB behind HoBo's agnostic ports — the AWS row of the
@@ -31,8 +31,8 @@ Definitions.
 ## Verification
 
 ```sh
-pnpm --filter @hobo/provider-aws build
-pnpm --filter @hobo/provider-aws test
+pnpm --filter @hobo/cloud-aws build
+pnpm --filter @hobo/cloud-aws test
 ```
 
 ### AWS Emulator lane
@@ -41,9 +41,9 @@ Install the official [AWS Emulator Linux package](https://docs.aws.amazon.com/em
 then run:
 
 ```sh
-pnpm --filter @hobo/provider-aws run test:emulator
+pnpm --filter @hobo/cloud-aws run test:emulator
 # If the binary is not on PATH:
-HOBO_AWS_EMULATOR_BIN=/path/to/aws-emulator pnpm --filter @hobo/provider-aws run test:emulator
+HOBO_AWS_EMULATOR_BIN=/path/to/aws-emulator pnpm --filter @hobo/cloud-aws run test:emulator
 ```
 
 This opt-in test starts a fresh AWS Emulator on an OS-assigned loopback port,

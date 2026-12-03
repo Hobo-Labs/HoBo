@@ -1,4 +1,4 @@
-# @hobo/provider-oci-registry
+# @hobo/cloud-oci-registry
 
 A generic OCI distribution-spec registry realizer for HoBo.CD. One
 resolver, `oci-registry.image/v1`, on the core `ResourceResolver` port, for any
@@ -137,7 +137,7 @@ bodies) still go through the host, with its response re-expressed as latin1,
 and only a request whose body the host would re-encode (a binary layer)
 goes through `createLatin1FetchTransport` over `fetch`, bounded like the
 stock transport (no redirect following, a total deadline, a streamed response
-cap). The resolver's per-host guard wraps both. The `@hobo/hobo` catalog
+cap). The resolver's per-host guard wraps both. The `@hobo/cli` catalog
 binds its OCI Camps this way, so HoBo's release pushes its images from the
 CD artifact store with no `docker push`.
 
@@ -148,7 +148,7 @@ referrers GETs follow the same chain when the registry redirects them.
 
 ## Tests
 
-`pnpm --filter @hobo/provider-oci-registry test` runs fully offline. The
+`pnpm --filter @hobo/cloud-oci-registry test` runs fully offline. The
 fixture world is [`test/support/fake-registry.ts`](test/support/fake-registry.ts),
 and every request the realizer emits is declared by the distribution pact
 [`contracts/provider-oci-registry-distribution.pact.json`](contracts/provider-oci-registry-distribution.pact.json).
@@ -178,7 +178,7 @@ parsed derived type, or a typed `ResolverError`, at its boundary:
 Nothing downstream re-checks a raw string.
 
 The realizer keeps no state and emits no events itself. It is called inside
-the `@hobo/cd` reconciler's command → event pipeline. There, the per-Camp
+the `@hobo/cd-core` reconciler's command → event pipeline. There, the per-Camp
 reconciler actor appends realization facts to the event store, and projections
 and materialized views (with snapshots feeding read stores) expose the
 observed tag→digest state that this resolver's `read` reports.

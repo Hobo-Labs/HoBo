@@ -1,5 +1,5 @@
 import { createVerify, generateKeyPairSync, type KeyObject } from "node:crypto";
-import { JwtSvidIssuer, verifyJwtWithJwks } from "@hobo/identity";
+import { JwtSvidIssuer, verifyJwtWithJwks } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	type CdIssuerWinner,

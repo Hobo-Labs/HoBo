@@ -7,7 +7,7 @@ import {
 	type IacOutputs,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type {
 	CloudProvider,
 	EventEnvelope,

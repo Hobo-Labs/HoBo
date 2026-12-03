@@ -1,4 +1,4 @@
-# `@hobo/provider-upstash`
+# `@hobo/data-upstash`
 
 `upstash.temporary-redis/v1` — a Redis database created with **no account and no
 API key**, handed back with a live credential in a markdown document, and
@@ -152,7 +152,7 @@ nothing downstream ever sees the value.
   `SECRET_CUSTODY_UNAVAILABLE`; one that hands back something that is not a
   valid reference raises `SECRET_REFERENCE_INVALID`. Neither degrades to a
   plaintext field.
-- `redactProviderText` (the shared `@hobo/provider-redaction` redactor
+- `redactProviderText` (the shared `@hobo/redaction` redactor
   with Upstash's shapes, after full percent-decoding) runs on every error message and every string-valued error
   detail **at construction time**, not when someone remembers to call it. The
   structural rule is the load-bearing one: an Upstash token is a long base64url
@@ -259,7 +259,7 @@ Read the ref: **the adapter was measured, Upstash was not.** `test/conformance.t
 runs the full `kv.redis-compatible/v1` suite through the real
 `createUpstashRestExecutor` — real JSON command array, real bearer header, real
 `{result}`/`{error}` envelope — against the reference store from
-`@hobo/kv-redis-compatible` standing in for the server. That proves the command
+`@hobo/data-kv` standing in for the server. That proves the command
 mapping, the envelope, and the error mapping. It proves nothing about the live
 service.
 
@@ -279,14 +279,14 @@ Substantiated: `ttl`, `atomicIncrement`, `sortedSets`, `restTransport`,
 
 `createUpstashEphemeralState` binds `EphemeralStatePort` (from `@hobo/core`)
 to an Upstash database over REST. It is the shared Redis-protocol binding from
-`@hobo/kv-redis-compatible` (the same Lua scripts a self-hosted Valkey runs
+`@hobo/data-kv` (the same Lua scripts a self-hosted Valkey runs
 over TCP) sent as `EVALSHA`/`EVAL` through `createUpstashRestExecutor`. It
 needs a `fetch` the host hands over and nothing else: no SDK, no socket
 client, no native module, so it bundles lean into a serverless function.
 
 ```ts
-import { createUpstashEphemeralState, resolveUpstashRestEnv } from "@hobo/provider-upstash";
-import { meterExecutor } from "@hobo/kv-redis-compatible";
+import { createUpstashEphemeralState, resolveUpstashRestEnv } from "@hobo/data-upstash";
+import { meterExecutor } from "@hobo/data-kv";
 
 const bound = resolveUpstashRestEnv(process.env); // undefined when no pair is set
 if (bound !== undefined) {
@@ -519,8 +519,8 @@ PROVIDER_ERROR_CODES
 ## Testing
 
 ```bash
-pnpm --filter @hobo/provider-upstash run build
-pnpm --filter @hobo/provider-upstash run test
+pnpm --filter @hobo/data-upstash run build
+pnpm --filter @hobo/data-upstash run test
 ```
 
 Fully offline; there is no live lane. The real-server ephemeral-state lane starts a local `valkey-server`/`redis-server` and is skipped without one. Fixtures live in `test/fixtures/` and every

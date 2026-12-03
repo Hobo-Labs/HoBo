@@ -11,7 +11,7 @@ import {
 	hashDeploymentPlan,
 	hostingTransitionContracts,
 	hostingTransitionStream,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,
@@ -37,8 +37,8 @@ import {
 	DIGITALOCEAN_APP_SERVICE_PRODUCT_ID,
 	DIGITALOCEAN_APP_STATIC_SITE_PRODUCT_ID,
 	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
-} from "@hobo/provider-digitalocean";
-import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/provider-railway";
+} from "@hobo/cloud-digitalocean";
+import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
 import { aggregateHostingBillingObservations } from "./hosting-billing-observations.js";
 import { createDurableHostingMutationScope } from "./hosting-mutation-scope.js";
 import { assertHostingServingEndpoints } from "./hosting-serving-endpoint.js";

@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
-import { parseInfisicalBinding } from "@hobo/adapter-infisical";
+import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import {
 	createRelaySetupMcp,
 	RELAY_SETUP_PROVIDE_TOOL,

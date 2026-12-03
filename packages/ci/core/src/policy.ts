@@ -3,7 +3,7 @@ import {
 	fromJsonString,
 	type JsonObject,
 } from "@bufbuild/protobuf";
-import { budgetSignalThresholdUsd } from "@hobo/broker";
+import { budgetSignalThresholdUsd } from "@hobo/economics-broker";
 import {
 	type BudgetPolicy,
 	budgetScopeIdentityKey,

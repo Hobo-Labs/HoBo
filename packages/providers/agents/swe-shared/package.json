@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/swe-shared",
+	"name": "@hobo/agents-swe-shared",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/connector-acp": "workspace:*"
+		"@hobo/agents-acp": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

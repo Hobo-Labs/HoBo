@@ -1,4 +1,4 @@
-import { WorkOrigin } from "@hobo/fleet";
+import { WorkOrigin } from "@hobo/fleet-core";
 
 export const INTERNAL_EVENTS: readonly string[] = [
 	"push",

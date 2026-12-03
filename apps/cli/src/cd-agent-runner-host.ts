@@ -27,7 +27,7 @@ import {
 	TaintEffect,
 	TaintRecordSchema,
 	type VerifyPort,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	RUNNER_FLEET_YARD,
 	RUNNER_HOST_PRODUCT_ID,

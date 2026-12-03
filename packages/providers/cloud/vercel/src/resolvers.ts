@@ -41,7 +41,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import {
 	createResolverRegistry,
 	guardTransport,

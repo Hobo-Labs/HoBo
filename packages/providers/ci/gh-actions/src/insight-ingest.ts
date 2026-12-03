@@ -3,14 +3,14 @@ import {
 	insightRunOf,
 	RELAY_LABEL,
 	runFactOf,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import type {
 	InsightConclusion,
 	InsightJob,
 	InsightRun,
 	InsightStep,
-} from "@hobo/ci/insights";
-import { githubBillsJob } from "@hobo/ci/insights/usage";
+} from "@hobo/ci-core/insights";
+import { githubBillsJob } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
 
 export const UNKNOWN_EVENT = "unknown";

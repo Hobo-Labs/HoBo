@@ -10,14 +10,14 @@ import {
 	DURABLE_TOPIC_JOURNAL_BOUNDS,
 	migrateDurableTopicJournal,
 	runDurableTopicJournal,
-} from "@hobo/runtime/durable-topic-journal";
+} from "@hobo/runtime-core/durable-topic-journal";
 import {
 	DURABLE_TOPIC_REDUCER_CAPABILITIES as RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	DURABLE_TOPIC_REDUCER_LIMITS as RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	readDurableTopicAudit as readRivetTopicBusAudit,
 	reduceDurableTopic as reduceRivetTopicBus,
 	reduceDurableTopicWithDeclaredTopics as reduceRivetTopicBusWithDeclaredTopics,
-} from "@hobo/runtime/durable-topic-reducer";
+} from "@hobo/runtime-core/durable-topic-reducer";
 import {
 	type AnyActorDefinition,
 	actor,

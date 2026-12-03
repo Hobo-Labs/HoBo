@@ -1,4 +1,4 @@
-import type { Lease } from "@hobo/ci";
+import type { Lease } from "@hobo/ci-core";
 import {
 	type GithubTransport,
 	getJob,

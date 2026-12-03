@@ -4,13 +4,13 @@ import type {
 	CloseReason,
 	PipelineBackend,
 	PipelineCapability,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import {
 	createArtifact,
 	PipelineStepResultSchema,
 	parseRelativePath,
 	shellQuote,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import { CommandEnvelopeSchema } from "./_generated/readiness_pb.js";
 
 type RunnerOptions = Parameters<CiContext["runner"]>[0];

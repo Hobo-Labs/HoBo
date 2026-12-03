@@ -3,8 +3,11 @@
  * independent funding and a terminal receipt for every uncertain attempt. */
 import { createHash } from "node:crypto";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { type AssignmentEntry, parseMemberName } from "@hobo/fleet";
-import { assignmentKey, parseAssignmentEntry } from "@hobo/fleet/assignment";
+import { type AssignmentEntry, parseMemberName } from "@hobo/fleet-core";
+import {
+	assignmentKey,
+	parseAssignmentEntry,
+} from "@hobo/fleet-core/assignment";
 import { AtomicObjectJournalStateSchema } from "./_generated/hobo/backend_routing/atomic_journal/v1/atomic_object_journal_pb.js";
 import type {
 	ImmutableJournalMember,

@@ -1,6 +1,6 @@
 # Deploy fixtures (provider defaults)
 
-Known-good platform entry artifacts used by `@hobo/hobo`'s Cloudflare and Vercel
+Known-good platform entry artifacts used by `@hobo/cli`'s Cloudflare and Vercel
 deploy providers (`createCloudflareDeployProvider` / `createVercelDeployProvider`).
 
 These are **not** part of the `examples/hello-bindle` source tree. Hello-bindle is

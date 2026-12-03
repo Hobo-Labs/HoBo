@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm exec turbo run build \
-            --filter=@hobo/hobo... \
+            --filter=@hobo/cli... \
             --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       - name: Verify the writer connection
         run: |

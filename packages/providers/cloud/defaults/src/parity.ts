@@ -1,12 +1,12 @@
-import { AWS_RESOLVED_PRODUCT_IDS } from "@hobo/provider-aws";
-import { AZURE_RESOLVED_PRODUCT_IDS } from "@hobo/provider-azure";
-import { CLOUDFLARE_RESOLVED_PRODUCT_IDS } from "@hobo/provider-cloudflare";
-import { DIGITALOCEAN_RESOLVED_PRODUCT_IDS } from "@hobo/provider-digitalocean";
-import { GCP_RESOLVED_PRODUCT_IDS } from "@hobo/provider-gcp";
-import { HETZNER_RESOLVED_PRODUCT_IDS } from "@hobo/provider-hetzner";
-import { HOSTINGER_RESOLVED_PRODUCT_IDS } from "@hobo/provider-hostinger";
-import { KUBERNETES_RESOLVED_PRODUCT_IDS } from "@hobo/provider-kubernetes";
-import { VERCEL_RESOLVED_PRODUCT_IDS } from "@hobo/provider-vercel";
+import { AWS_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-aws";
+import { AZURE_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-azure";
+import { CLOUDFLARE_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-cloudflare";
+import { DIGITALOCEAN_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-digitalocean";
+import { GCP_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-gcp";
+import { HETZNER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hetzner";
+import { HOSTINGER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hostinger";
+import { KUBERNETES_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-kubernetes";
+import { VERCEL_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-vercel";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import * as aws from "./aws.js";

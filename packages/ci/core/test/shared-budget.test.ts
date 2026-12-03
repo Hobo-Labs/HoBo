@@ -13,7 +13,7 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 	type HostingQuote,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	canonicalBudgetPolicyJson,
 	parseBudgetPolicy,

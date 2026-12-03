@@ -9,7 +9,7 @@ import {
 	stableDigest,
 } from "@hobo/core";
 
-export const AGENT37_PROVIDER_ID = "@hobo/provider-agent37";
+export const AGENT37_PROVIDER_ID = "@hobo/runners-agent37";
 export const AGENT37_CAPABILITY = "ci/runner";
 export const AGENT37_DEFAULT_REGIONS = Object.freeze(["us", "eu", "ap-south"]);
 export const AGENT37_COST_SOURCE = Object.freeze({

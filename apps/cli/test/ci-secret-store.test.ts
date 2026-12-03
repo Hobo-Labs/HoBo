@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { deploymentIdFor } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import { deploymentIdFor } from "@hobo/commands";
+import { collectStream } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

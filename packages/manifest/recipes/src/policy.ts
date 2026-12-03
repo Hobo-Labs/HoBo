@@ -1,7 +1,7 @@
 import {
 	DEFAULT_TRUST_POLICY,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import { isWideningKind, type WideningKind } from "./widening.js";
 

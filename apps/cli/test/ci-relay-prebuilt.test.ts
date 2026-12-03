@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 

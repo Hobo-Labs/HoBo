@@ -37,7 +37,7 @@
 						"configFiles": [
 							{
 								"path": "/etc/valkey/valkey.conf",
-								"contents": "# Rendered by @hobo/pack-valkey-oci. Do not edit in place: the pack\n# regenerates this file from the deployment configuration, and a manual\n# edit would be lost on the next apply and invisible in the receipt.\nport 6379\ndir /data\ndatabases 16\nbind 0.0.0.0\nprotected-mode yes\nmaxmemory 268435456\nmaxmemory-policy noeviction\nsave \"\"\nappendonly yes\nappendfsync everysec\ninclude /run/secrets/valkey-requirepass.conf\n"
+								"contents": "# Rendered by @hobo/packs-valkey-oci. Do not edit in place: the pack\n# regenerates this file from the deployment configuration, and a manual\n# edit would be lost on the next apply and invisible in the receipt.\nport 6379\ndir /data\ndatabases 16\nbind 0.0.0.0\nprotected-mode yes\nmaxmemory 268435456\nmaxmemory-policy noeviction\nsave \"\"\nappendonly yes\nappendfsync everysec\ninclude /run/secrets/valkey-requirepass.conf\n"
 							}
 						],
 						"secretFiles": [
@@ -109,7 +109,7 @@
 						"configFiles": [
 							{
 								"path": "/etc/valkey/valkey.conf",
-								"contents": "# Rendered by @hobo/pack-valkey-oci. Do not edit in place: the pack\n# regenerates this file from the deployment configuration, and a manual\n# edit would be lost on the next apply and invisible in the receipt.\nport 6379\ndir /data\ndatabases 1\nbind 0.0.0.0\nprotected-mode yes\nmaxmemory 268435456\nmaxmemory-policy allkeys-lru\nsave \"\"\nappendonly no\ninclude /run/secrets/valkey-requirepass.conf\n"
+								"contents": "# Rendered by @hobo/packs-valkey-oci. Do not edit in place: the pack\n# regenerates this file from the deployment configuration, and a manual\n# edit would be lost on the next apply and invisible in the receipt.\nport 6379\ndir /data\ndatabases 1\nbind 0.0.0.0\nprotected-mode yes\nmaxmemory 268435456\nmaxmemory-policy allkeys-lru\nsave \"\"\nappendonly no\ninclude /run/secrets/valkey-requirepass.conf\n"
 							}
 						],
 						"retention": {

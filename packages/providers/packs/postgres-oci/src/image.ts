@@ -1,4 +1,4 @@
-import type { PackArchitecture } from "@hobo/pack-framework";
+import type { PackArchitecture } from "@hobo/packs-framework";
 
 export const POSTGRES_IMAGE_REPOSITORY = "docker.io/library/postgres" as const;
 

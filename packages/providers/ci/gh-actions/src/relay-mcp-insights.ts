@@ -21,7 +21,7 @@ import {
 	RunnerOrderSchema,
 	type RunnerOrderSource,
 	type RunnerRouteEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	ciSignals,
 	diagnoseFailure,
@@ -30,8 +30,8 @@ import {
 	runnerKey,
 	runnerTimes,
 	summarizeDiagnosis,
-} from "@hobo/ci/insights";
-import { type MinuteRate, usageReport } from "@hobo/ci/insights/usage";
+} from "@hobo/ci-core/insights";
+import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type {

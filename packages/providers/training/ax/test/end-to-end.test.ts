@@ -4,7 +4,7 @@ import {
 	getTrainable,
 	resetTrainables,
 	training,
-} from "@hobo/runtime";
+} from "@hobo/runtime-core";
 import { afterEach, test } from "vitest";
 import { createAxTrainingEngine } from "../src/index.js";
 import { mockModel, optimizeRequest, trajectory } from "./helpers.js";

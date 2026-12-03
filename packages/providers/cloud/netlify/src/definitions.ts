@@ -19,7 +19,7 @@
 import type {
 	ProfileImplementation,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import {
 	NETLIFY_ANONYMOUS_BOOTSTRAP_STRATEGY_REF,

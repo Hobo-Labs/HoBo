@@ -30,7 +30,7 @@ import {
 	env,
 	secret,
 } from "@hobo/bindles";
-import { redisCompatible } from "@hobo/kv-redis-compatible";
+import { redisCompatible } from "@hobo/data-kv";
 
 /** The Bindle resource names; each is also the name the platform sees. */
 export const RELAY_RESOURCES = Object.freeze({

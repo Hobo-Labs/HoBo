@@ -3,9 +3,9 @@ import {
 	createInfisicalSecretsPort,
 	oidcAuth,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/secrets-infisical";
+import type { OpenedSecretStore } from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";

@@ -68,7 +68,7 @@ function main(): void {
 	exitSpawnFailClosed("browser-wit prebuild", prebuild);
 	const build = spawnSync(
 		"pnpm",
-		["--filter", "hobo-site", "run", "examples:runtime"],
+		["--filter", "@hobo/site", "run", "examples:runtime"],
 		{ cwd: root, stdio: "inherit", env: childEnv },
 	);
 	exitSpawnFailClosed("browser-wit examples:runtime", build);

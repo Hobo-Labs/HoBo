@@ -24,7 +24,7 @@
  * is not direct anonymous deployment either.
  */
 
-import type { SelectionCandidate } from "@hobo/capability-profiles";
+import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import {
 	type ClaimBundle,
 	type ClaimCommand,

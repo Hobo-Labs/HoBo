@@ -3,7 +3,7 @@ import {
 	type AcpConnectorManifestEntry,
 	acpConnector,
 	lowerAcpConnector,
-} from "@hobo/connector-acp";
+} from "@hobo/agents-acp";
 
 // public-contract: the connector target name apps declare.
 export const SWE_COPILOT_CONNECTOR = "swe-copilot";

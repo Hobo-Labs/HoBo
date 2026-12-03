@@ -67,7 +67,7 @@ jobs:
           docker info >/dev/null
       - name: Postgres store conformance (8 cases, Testcontainers)
         run: |
-          mise exec -- pnpm exec turbo run test --filter=@hobo/ci --continue --output-logs=new-only --concurrency=100% -- \
+          mise exec -- pnpm exec turbo run test --filter=@hobo/ci-core --continue --output-logs=new-only --concurrency=100% -- \
             test/fleet-v2-store-conformance.test.ts --testTimeout=240000
       - name: Start fence + other fleet-v2 tests
         run: |

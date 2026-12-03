@@ -1,5 +1,5 @@
-import { type CampId, PromotionState } from "@hobo/cd";
-import type { CommandModule, CommandResult } from "@hobo/cli";
+import { type CampId, PromotionState } from "@hobo/cd-core";
+import type { CommandModule, CommandResult } from "@hobo/commands";
 import {
 	cdFlagsOf,
 	cdOk,

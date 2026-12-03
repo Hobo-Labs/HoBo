@@ -16,7 +16,7 @@ import {
 	type RegistryView,
 	SandboxTier,
 	type UsageMeasurement,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { PostgresDataError } from "../errors.js";
 
 const MAX_FAILING_FOR_MS = 4_294_967_295;

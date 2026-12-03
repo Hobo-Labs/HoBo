@@ -1,6 +1,6 @@
 {
 	"consumer": { "name": "@hobo/control-yard" },
-	"provider": { "name": "@hobo/control-api" },
+	"provider": { "name": "@hobo/ui-control-api" },
 	"interactions": [
 		{
 			"description": "GET yard snapshot after station init",
@@ -155,7 +155,7 @@
 			}
 		},
 		{
-			"description": "POST OTLP/JSON traces are mapped through @hobo/yard-world into the world read model",
+			"description": "POST OTLP/JSON traces are mapped through @hobo/ui-yard-world into the world read model",
 			"request": {
 				"method": "POST",
 				"path": "/v1/otlp/v1/traces",

@@ -311,7 +311,7 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_VERCEL_PACKAGE = "@hobo/provider-vercel";
+export const HOBO_PROVIDER_VERCEL_PACKAGE = "@hobo/cloud-vercel";
 export {
 	type VercelPlannedResource,
 	vercelPlatformDrift,

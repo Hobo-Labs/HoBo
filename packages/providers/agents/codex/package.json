@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/swe-codex",
+	"name": "@hobo/agents-codex",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -21,9 +21,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/connector-acp": "workspace:*",
+		"@hobo/agents-acp": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/swe-shared": "workspace:*"
+		"@hobo/agents-swe-shared": "workspace:*"
 	},
 	"description": "HoBo SWE agent adapter for Codex over ACP via the vendor's codex-acp bridge (Codex SDK): governed SWE-task sessions with brokered vendor auth, sandbox access report, golden-transcript replay lane and cred-gated live lane (HOBO-724)."
 }

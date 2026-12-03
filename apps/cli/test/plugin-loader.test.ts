@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { RegistrableProvider } from "@hobo/control-plane";
 import { PluginManifestParseError, parsePluginPackageJson } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {

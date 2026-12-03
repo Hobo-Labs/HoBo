@@ -3,13 +3,13 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { toJson } from "@bufbuild/protobuf";
-import { PricingCatalogSchema, parseDecimal } from "@hobo/pricing";
+import { PricingCatalogSchema, parseDecimal } from "@hobo/economics-pricing";
 import {
 	type BillingLowering,
 	type ParsedProviderManifest,
 	parseProviderManifest,
 	toPricingCatalog,
-} from "@hobo/provider-manifest";
+} from "@hobo/manifest-provider";
 
 type Unit =
 	| "commands"

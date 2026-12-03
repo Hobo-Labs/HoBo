@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Cursor SWE agent over ACP. Cursor's agent
 // runtime (the Cursor SDK / cursor-agent) is bridged to ACP by the VENDOR'S OWN

@@ -1,11 +1,11 @@
-# @hobo/provider-hostinger
+# @hobo/cloud-hostinger
 
 The Hostinger `CloudProvider`: the Hostinger row of the cross-cloud equivalence
 table, a full allocatable Yard catalog, and bearer-token `ResourceResolver`s
 that **adopt and converge** what you already bought.
 
 ```sh
-pnpm --filter @hobo/provider-hostinger test
+pnpm --filter @hobo/cloud-hostinger test
 ```
 
 ## Read this first: on Hostinger, allocation is a purchase

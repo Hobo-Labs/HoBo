@@ -1,12 +1,12 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
 import {
 	approveProviderFact,
 	collectStream,
 	foldRegistryStream,
 	type RegistrableProvider,
 	registerProviderFact,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { installRuntime } from "./installed-runtimes.js";

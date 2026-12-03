@@ -1,5 +1,5 @@
-import type { CommandModule, CommandResult } from "@hobo/cli";
-import { createControlApiServer } from "@hobo/control-api";
+import type { CommandModule, CommandResult } from "@hobo/commands";
+import { createControlApiServer } from "@hobo/ui-control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { cdFlagsOf } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";

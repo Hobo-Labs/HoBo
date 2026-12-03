@@ -13,8 +13,12 @@ import {
 	Refusal,
 	Role,
 	VerdictState,
-} from "@hobo/fleet";
-import { fleetVerdict, leaderOf, rankMembers } from "@hobo/fleet/observation";
+} from "@hobo/fleet-core";
+import {
+	fleetVerdict,
+	leaderOf,
+	rankMembers,
+} from "@hobo/fleet-core/observation";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
 import type { HostHealthVerdict } from "./host-health.js";
 import {

@@ -163,7 +163,7 @@ export function providerLabel(provider: ConnectProvider): string {
 	return (
 		PROVIDER_LABEL.get(provider) ??
 		provider
-			.replace(/^@hobo\/provider-/u, "")
+			.replace(/^@hobo\/(?:cloud|data)-/u, "")
 			.replace(/^./u, (c) => c.toUpperCase())
 	);
 }

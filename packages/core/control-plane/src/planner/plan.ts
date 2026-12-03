@@ -3,7 +3,7 @@ import type {
 	CapabilityProfileRegistry,
 	CapabilityRequirement,
 	TrustPolicy,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	BudgetPolicyError,
 	canonicalBudgetPolicyJson,

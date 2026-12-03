@@ -1,4 +1,4 @@
-# @hobo/provider-github
+# @hobo/cloud-github
 
 The GitHub Pages realizer for HoBo.CD:
 it realizes the **Pages site of one repository** from a static-site tree
@@ -24,7 +24,7 @@ The host binds everything a plan must not choose:
 githubResolverRegistry({
 	api: { kind: "github.com" },        // | { kind: "ghes", origin: "https://ghe.example.com" }
 	resolveCredential,                  // the CredentialResolver: credentialRef -> GitHub token
-	artifacts,                          // the artifact store (structurally ArtifactStore.get from @hobo/cd)
+	artifacts,                          // the artifact store (structurally ArtifactStore.get from @hobo/cd-core)
 	resolveDeploymentOidcToken,         // optional; pages-deployment mode only (the workflow's OIDC token)
 });
 ```
@@ -158,7 +158,7 @@ mismatch is a refusal, not a repair).
 - **Command/event placement.** This package is a pure resolver: it issues no
   commands, appends no events and owns no actor, event store, projection,
   materialized view, snapshot or read store. The CD reconciler (the per-Camp
-  actor in `@hobo/cd`) owns the command (converge Set), appends the resulting
+  actor in `@hobo/cd-core`) owns the command (converge Set), appends the resulting
   events to its durable event store and folds them into its status read
   store; GitHub is the only state this package reads, so recovery needs no
   snapshot.
@@ -174,7 +174,7 @@ mismatch is a refusal, not a repair).
 
 ## Tests
 
-`pnpm --filter @hobo/provider-github test` runs offline against a recorded
+`pnpm --filter @hobo/cloud-github test` runs offline against a recorded
 GitHub world (`test/support/world.ts`) that builds real git object ids
 independently of `src/`; the git ids are also pinned to known answers recorded
 from `git hash-object`/`git write-tree`. The CUE lane needs the pinned `cue`

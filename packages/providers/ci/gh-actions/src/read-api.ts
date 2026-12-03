@@ -23,19 +23,19 @@ import {
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
 	runFactOf,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	CI_SIGNAL_IDS,
 	type InsightRun,
 	jobTimes,
 	runnerTimes,
 	workflowTimes,
-} from "@hobo/ci/insights";
+} from "@hobo/ci-core/insights";
 import {
 	SIGNAL_DIMENSIONS,
 	signalBreakdown,
-} from "@hobo/ci/insights/breakdown";
-import { type MinuteRate, usageReport } from "@hobo/ci/insights/usage";
+} from "@hobo/ci-core/insights/breakdown";
+import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
 import type { ControlAuthenticator } from "./control-auth.js";
 

@@ -10,7 +10,7 @@
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 
 export const KUBERNETES_ERROR_CODES = [
 	"PROVIDER_AUTH_FAILED",

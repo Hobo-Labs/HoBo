@@ -70,7 +70,7 @@ test("cli package summaries reject retired and unknown pipe-delimited verbs", as
 	const spec = await loadCliSpec(root);
 	const problems = lintMarkdownContent(
 		"packages.md",
-		"  cli/ @hobo/cli hobo dev|plan|inspect|login|registry|yard|forge\n",
+		"  cli/ @hobo/commands hobo dev|plan|inspect|login|registry|yard|forge\n",
 		spec,
 	);
 

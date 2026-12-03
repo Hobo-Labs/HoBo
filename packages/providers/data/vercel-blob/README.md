@@ -1,13 +1,13 @@
-# `@hobo/provider-vercel-blob`
+# `@hobo/data-vercel-blob`
 
 The Vercel Blob binding of `EphemeralStatePort` (`@hobo/core`), so the hosted
 CI relay can keep its loss-tolerant cache in a private Blob store connected to its own
 Vercel project, authenticated by the deployment's OIDC token with no stored
 secret. Semantics are the Redis binding's, checked by the same 24-case
-conformance suite from `@hobo/kv-redis-compatible`.
+conformance suite from `@hobo/data-kv`.
 
 ```ts
-import { createVercelBlobEphemeralStateFromEnv } from "@hobo/provider-vercel-blob";
+import { createVercelBlobEphemeralStateFromEnv } from "@hobo/data-vercel-blob";
 
 const cache = createVercelBlobEphemeralStateFromEnv({ env: process.env });
 // undefined when no BLOB_STORE_ID is set
@@ -17,14 +17,14 @@ await cache?.port.putIfAbsent(key, value, ttlMs);
 ## Why a separate provider package
 
 `packages/providers/provider-<vendor>` is where a hosted vendor's binding and
-its environment names live; `@hobo/provider-upstash` (Upstash REST) and
-`@hobo/provider-turso` (libSQL) hold bindings of the same port.
-`@hobo/provider-vercel` is the wrong home despite the vendor: it is the Vercel
+its environment names live; `@hobo/data-upstash` (Upstash REST) and
+`@hobo/data-turso` (libSQL) hold bindings of the same port.
+`@hobo/cloud-vercel` is the wrong home despite the vendor: it is the Vercel
 *CloudProvider* (equivalence, temporary stations, the sponsored project
-transfer), private, and depends on `@hobo/claims` and `@hobo/bindings`. Adding
+transfer), private, and depends on `@hobo/claims` and `@hobo/manifest-bindings`. Adding
 `@vercel/blob` and the cache port there would put an SDK the provider does not
 need into its graph and pull the provider's graph into the relay's function
-bundle. This package depends on `@hobo/core`, `@hobo/kv-redis-compatible` (the
+bundle. This package depends on `@hobo/core`, `@hobo/data-kv` (the
 shared error codes and the conformance suite) and `@vercel/blob`, nothing else.
 
 ## Storage
@@ -177,8 +177,8 @@ release and one feed append:
 
 | Binding | Per lease | A month (30,000 leases) | Against |
 |---|---|---|---|
-| Upstash REST (`@hobo/provider-upstash`) | 6 commands | 180,000 commands | 500,000 commands a month free |
-| Turso (`@hobo/provider-turso`) | 6 requests; at most 6 rows read and 6 written | at most 180,000 rows written | 10 million rows written a month free, per that package's README |
+| Upstash REST (`@hobo/data-upstash`) | 6 commands | 180,000 commands | 500,000 commands a month free |
+| Turso (`@hobo/data-turso`) | 6 requests; at most 6 rows read and 6 written | at most 180,000 rows written | 10 million rows written a month free, per that package's README |
 | **Vercel Blob (this package)** | 4 simple, 4 advanced, 2 free deletes | 120,000 simple + 120,000 advanced | **Pro: about $0.65** of the $20 credit; **Hobby: over its 2,000 advanced operations after about 500 leases** |
 
 Blob is the only binding with no free tier that fits the relay, and the only
@@ -248,7 +248,7 @@ observed. Nor are the billed figures measured.
 
 ## Gates
 
-- **TypeScript:** `pnpm --filter @hobo/provider-vercel-blob run build`; the
+- **TypeScript:** `pnpm --filter @hobo/data-vercel-blob run build`; the
   real SDK's functions are assigned to the binding's `VercelBlobSdk` type, so a
   signature change in `@vercel/blob` fails the build.
 - **Protobuf + CUE:** `data-models/vercel_blob_ephemeral_state.proto` (the

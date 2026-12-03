@@ -6,7 +6,7 @@
 	"type": "module",
 	"description": "HoBo {{name}} Bindle.",
 	"dependencies": {
-		"@hobo/adapter-hono": "workspace:*",
+		"@hobo/bindles-hono": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"hono": "^4.6.14"
 	}

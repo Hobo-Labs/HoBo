@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ReasonRecordSchema, type Refusal } from "@hobo/cd";
+import { ReasonRecordSchema, type Refusal } from "@hobo/cd-core";
 import { ARGCD_FAILURES, type ArgocdFailureCode } from "./errors.js";
 
 const REMEDIATION = {

@@ -1,4 +1,4 @@
-# @hobo/pack-valkey-oci
+# @hobo/packs-valkey-oci
 
 Valkey as an **implementation pack**: upstream Valkey, pinned by digest, running
 on compute the operator already owns, satisfying the same
@@ -173,7 +173,7 @@ function downstream takes the derived type and re-checks nothing:
 | `{ host, port, database }` | `ValkeyEndpoint` | a port outside 1–65535, a `SELECT` index outside 0–255, a connection string in the host field |
 | manifest document | `ParsedPackManifest` → `VerifiedPackManifest` | deployment before signature and digest verification |
 | config record | `ParsedPackConfiguration` | a pack with no volume, an unstated data-loss budget, a plaintext password |
-| locator `string` | `SecretRef` (from `@hobo/bindings`) | a `redis://user:pass@host` URL travelling as a "ref" |
+| locator `string` | `SecretRef` (from `@hobo/manifest-bindings`) | a `redis://user:pass@host` URL travelling as a "ref" |
 | builder options | `ValkeyCommand` | a shell string, or a credential in argv |
 
 `buildValkeyDeployment` accepts the refined `ValkeyDeploymentRequest` and nothing

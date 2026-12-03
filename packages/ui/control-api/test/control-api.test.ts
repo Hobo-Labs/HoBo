@@ -45,9 +45,9 @@ async function json(
 	};
 }
 
-describe("@hobo/control-api", () => {
+describe("@hobo/ui-control-api", () => {
 	it("exports package id", () => {
-		expect(HOBO_CONTROL_API_PACKAGE).toBe("@hobo/control-api");
+		expect(HOBO_CONTROL_API_PACKAGE).toBe("@hobo/ui-control-api");
 	});
 
 	it("serves station init, yard snapshot, connection create/authorize", async () => {

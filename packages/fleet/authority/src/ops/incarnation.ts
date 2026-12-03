@@ -8,8 +8,8 @@ import {
 	SessionTicketSchema,
 	type SignedEnvelope,
 	type TrustRecord,
-} from "@hobo/fleet";
-import { verifyEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { verifyEnvelope } from "@hobo/fleet-core/keys";
 
 export function checkIncarnation(
 	envelope: SignedEnvelope,

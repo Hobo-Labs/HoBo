@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-flux",
+	"name": "@hobo/cloud-flux",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo Flux CloudProvider. Orbit is the Git-to-Flux deploy mode, not a separate provider or actor runtime.",

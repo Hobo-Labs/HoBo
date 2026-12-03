@@ -1,15 +1,15 @@
-# @hobo/cli
+# @hobo/commands
 
 HoBo command-line **shell and command factories** — parser, verb registry,
 renderer, dispatch seam, offline `hobo new` scaffolds, and un-injected stub
 handlers for the local developer loop.
 
-The **product** `hobo` / `hobo-mcp` binaries ship from **`@hobo/hobo`**
+The **product** `hobo` / `hobo-mcp` binaries ship from **`@hobo/cli`**
 (`apps/cli/`), which injects default runtimes so lifecycle verbs run end to
 end. This package is the library surface (`dispatchCommand`, `CANONICAL_VERBS`,
-command factories). Prefer `@hobo/hobo` for end-user CLI use.
+command factories). Prefer `@hobo/cli` for end-user CLI use.
 
-**Dual-bin / install story:** the composed product bin is `@hobo/hobo`. Treat
+**Dual-bin / install story:** the composed product bin is `@hobo/cli`. Treat
 this package as the shell/factories dependency, not as a second product CLI.
 
 `hobo new -t todo|api|agent|fullstack` is a compatibility adapter. File bodies
@@ -73,7 +73,7 @@ one, then the verb's default) and accepts exactly the flags it declares,
 parsed into `flags.subcommandOptions`. Any other flag is refused with the usual
 `Unknown option` usage error; `deploy` and `incident` accept no other shell
 flag beside the global ones. These verbs run without a Bindle in the working
-directory. `@hobo/hobo`'s `test/cd-cli-parity.test.ts` keeps the deploy table
+directory. `@hobo/cli`'s `test/cd-cli-parity.test.ts` keeps the deploy table
 equal to its CD subcommands, and `test/cd-md-examples.test.ts` runs every
 `apps/cli/CD.md` example against the built binary.
 
@@ -92,12 +92,12 @@ the shell dispatch contract tests pin this boundary; the existing envelope
 protobuf/CUE contracts continue to describe the command output.
 
 This package exposes `dispatchCommand` for MCP parity; the composed MCP binary
-ships from `@hobo/hobo` (`hobo-mcp`).
+ships from `@hobo/cli` (`hobo-mcp`).
 
 ## Usage
 
-Library consumers import from `@hobo/cli`. A caller that only needs the verb
-catalogue and the argv parser imports `@hobo/cli/argv` (`CANONICAL_VERBS`,
+Library consumers import from `@hobo/commands`. A caller that only needs the verb
+catalogue and the argv parser imports `@hobo/commands/argv` (`CANONICAL_VERBS`,
 `parseArgv`), which loads neither the commands nor the compiler.
 
 For a local shell binary without the
@@ -105,7 +105,7 @@ composition root, run the built entry with Node (factories may return stubs
 until runtimes are injected):
 
 ```bash
-pnpm exec turbo run build --filter @hobo/cli
+pnpm exec turbo run build --filter @hobo/commands
 node packages/core/commands/dist/bin/hobo.js --help
 node packages/core/commands/dist/bin/hobo.js new my-app -t api
 ```
@@ -113,7 +113,7 @@ node packages/core/commands/dist/bin/hobo.js new my-app -t api
 Product composition (recommended for end-to-end local lane):
 
 ```bash
-pnpm hobo --help          # root script: builds @hobo/hobo on first use
+pnpm hobo --help          # root script: builds @hobo/cli on first use
 # or: node apps/cli/dist/bin/hobo.js --help
 ```
 
@@ -235,7 +235,7 @@ store.close();
 ```
 
 Generated apps using this runtime install `@hobo/core`, the configured runtime
-package (default `@hobo/runtime`, including its `/replay` export), and the store
+package (default `@hobo/runtime-core`, including its `/replay` export), and the store
 adapter they instantiate (for the example, `@hobo/runtime-local`). No hosted
 broker or relay is needed. Query/subscription hooks call the configured API;
 `registerStep` installs executable implementations with schema-checked inputs

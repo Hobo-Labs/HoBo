@@ -1,5 +1,5 @@
-import type { CommandModule } from "@hobo/cli";
-import type { ConnectionService } from "@hobo/identity";
+import type { CommandModule } from "@hobo/commands";
+import type { ConnectionService } from "@hobo/identity-core";
 import {
 	connectionAuthorize,
 	connectionCreate,

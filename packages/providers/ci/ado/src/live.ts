@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { create, fromJsonString } from "@bufbuild/protobuf";
-import type { ParsedPipeline } from "@hobo/ci/execution";
+import type { ParsedPipeline } from "@hobo/ci-core/execution";
 import { parse } from "yaml";
 import {
 	AdoLiveResultSchema,

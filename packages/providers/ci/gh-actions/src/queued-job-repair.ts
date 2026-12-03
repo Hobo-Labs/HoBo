@@ -1,4 +1,4 @@
-import type { ConfigurationState } from "@hobo/ci";
+import type { ConfigurationState } from "@hobo/ci-core";
 import { z } from "zod";
 import type { GithubTransport } from "./github.js";
 import type { HostedRelay } from "./hosted-relay.js";

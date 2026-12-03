@@ -8,13 +8,13 @@ import {
 	hashDeploymentPlan,
 	type IacProgram,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { TransportRequest, TransportResponse } from "@hobo/core";
 import {
 	AWS_SECRETS_MANAGER_PRODUCT_ID,
 	awsResolverRegistry,
 	guardedAwsTransport,
-} from "@hobo/provider-aws";
+} from "@hobo/cloud-aws";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

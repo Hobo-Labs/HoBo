@@ -1,5 +1,5 @@
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { loadOwnerDeployCredentials } from "../src/owner-deploy-credentials.js";
 

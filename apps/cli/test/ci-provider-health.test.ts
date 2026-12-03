@@ -3,12 +3,12 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { JobFactSchema } from "@hobo/ci";
+import { JobFactSchema } from "@hobo/ci-core";
 import {
 	feedProviderHealth,
 	SqliteProviderHealthStore,
-} from "@hobo/ci/runner-order/provider-health-sqlite";
-import { createHoboCli } from "@hobo/cli";
+} from "@hobo/ci-core/runner-order/provider-health-sqlite";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { providerHealthDbPath } from "../src/ci-provider-health.js";

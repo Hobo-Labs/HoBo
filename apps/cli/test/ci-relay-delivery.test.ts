@@ -17,9 +17,12 @@ import {
 	HookPoint,
 	HookRecordSchema,
 	PipelineRecordSchema,
-} from "@hobo/cd";
-import { HOBO_CI_COMPONENTS, hoboSelfDeliverySources } from "@hobo/cd/compose";
-import { compileProjectManifest } from "@hobo/cli";
+} from "@hobo/cd-core";
+import {
+	HOBO_CI_COMPONENTS,
+	hoboSelfDeliverySources,
+} from "@hobo/cd-core/compose";
+import { compileProjectManifest } from "@hobo/commands";
 import { capability, type HttpTransport } from "@hobo/core";
 import type { Yard } from "@hobo/yards";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -419,7 +422,7 @@ describe("Matching for the relay (the Yard's declared catalog)", () => {
 	});
 });
 
-describe("deliverRelay: HoBo's relay delivered by @hobo/cd", () => {
+describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 	it("refuses delivery when the relay is not a member of the declared Junction", async () => {
 		const h = await harness();
 		const outcome = await deliver(h, "preview", { yard: { ...yard } });

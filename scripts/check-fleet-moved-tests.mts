@@ -118,7 +118,7 @@ export const RENAME_MAP = {
 	FleetBackendHealth: "Health",
 	FleetFailureClassifier: "FailureClassifier",
 	CacheFleetTick: "OneActiveTick",
-	[`@hobo/backend-${"fleet"}`]: "@hobo/backend-routing",
+	[`@hobo/backend-${"fleet"}`]: "@hobo/economics-backend-routing",
 } as const satisfies Readonly<Record<string, string>>;
 
 const renames = new Map<string, string>(Object.entries(RENAME_MAP));

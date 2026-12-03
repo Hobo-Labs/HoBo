@@ -18,7 +18,7 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseMinAvailabilitySpec, parseRoutingPlan } from "@hobo/core";
-import type { DispatchFact } from "@hobo/dispatcher";
+import type { DispatchFact } from "@hobo/economics-dispatcher";
 import type { CutoverHealthObservationRecord } from "../_generated/routing_control_pb.js";
 import type {
 	CutoverPreconditionRecord,

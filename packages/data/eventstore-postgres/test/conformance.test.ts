@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runEventStoreConformance } from "@hobo/conformance";
+import { runEventStoreConformance } from "@hobo/testing-conformance";
 import { expect, it } from "vitest";
 import {
 	collect,
@@ -17,7 +17,7 @@ const packageDir = join(here, "..");
 const crasher = join(here, "support", "append-crasher.ts");
 
 describeLive(
-	"WP17 conformance: @hobo/conformance EventStore suite on PostgreSQL",
+	"WP17 conformance: @hobo/testing-conformance EventStore suite on PostgreSQL",
 	() => {
 		it("passes every assertion of suites/eventstore.ts, including crash-mid-append atomicity", async () => {
 			const report = await runEventStoreConformance(

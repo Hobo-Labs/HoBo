@@ -26,8 +26,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { YardRuntime } from "@hobo/cli";
-import { deploymentIdFor, parseArgv } from "@hobo/cli";
+import type { YardRuntime } from "@hobo/commands";
+import { deploymentIdFor, parseArgv } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

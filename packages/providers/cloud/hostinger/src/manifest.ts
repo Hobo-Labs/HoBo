@@ -22,7 +22,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const HOSTINGER_PROVIDER_ID = "@hobo/provider-hostinger";
+export const HOSTINGER_PROVIDER_ID = "@hobo/cloud-hostinger";
 
 // Hostinger's data-centre slugs (Phoenix, Boston, Amsterdam, London, São
 // Paulo, Mumbai, Singapore, Tokyo). Transcribed from the public locations list,

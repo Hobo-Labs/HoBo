@@ -1,5 +1,5 @@
-import type { JobFact, MinutesReader, MinutesUsage } from "@hobo/ci";
-import { isGithubHostedLabel } from "@hobo/ci";
+import type { JobFact, MinutesReader, MinutesUsage } from "@hobo/ci-core";
+import { isGithubHostedLabel } from "@hobo/ci-core";
 import { z } from "zod";
 
 export const GITHUB_INCLUDED_COMPUTE_SOURCE =

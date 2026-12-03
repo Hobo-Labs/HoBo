@@ -1,9 +1,9 @@
-# @hobo/cloud-providers
+# @hobo/cloud-defaults
 
 One import for every cloud's default Yard.
 
 ```ts
-import { aws, azure, cloudflare } from "@hobo/cloud-providers";
+import { aws, azure, cloudflare } from "@hobo/cloud-defaults";
 import { defineStation } from "@hobo/yards";
 
 export default defineStation("acme", {
@@ -15,7 +15,7 @@ Each namespace exposes `Yard()` plus that provider's slot factories, so
 narrowing a catalog uses the same typed vocabulary the default is built from:
 
 ```ts
-import { azure } from "@hobo/cloud-providers";
+import { azure } from "@hobo/cloud-defaults";
 import { defineYard } from "@hobo/yards";
 
 export const prod = defineYard("prod-eu", {
@@ -134,7 +134,7 @@ transaction pooler, password and identity-token auth, public CA), and every
 answer carries the vendor documentation URL it was read from and the date.
 
 ```ts
-import { postgresBackendProfiles } from "@hobo/cloud-providers";
+import { postgresBackendProfiles } from "@hobo/cloud-defaults";
 import { resolveDataStore } from "@hobo/core";
 
 const resolved = resolveDataStore(postgresBackendProfiles(), {
@@ -237,7 +237,7 @@ noun and the offerings that fill it. They give Station, Yard and Camp the same
 shape `bindle()` already has: a name plus a builder callback.
 
 ```ts
-import { station, yard, camp, azure, cloudflare } from "@hobo/cloud-providers";
+import { station, yard, camp, azure, cloudflare } from "@hobo/cloud-defaults";
 
 export default station("acme", (s) => {
 	s.tenant("acme").residency("eu").trustDomain("acme.hobo.internal");

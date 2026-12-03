@@ -1,4 +1,4 @@
-Executable PACT consumer evidence for `@hobo/dispatcher` service boundaries.
+Executable PACT consumer evidence for `@hobo/economics-dispatcher` service boundaries.
 
 | Pact | Boundary |
 |---|---|
@@ -14,5 +14,5 @@ snapshot retry invariants are exercised by `test/budget-safety.test.ts`.
 Run consumer tests:
 
 ```sh
-pnpm --filter @hobo/dispatcher test:contract:consumer
+pnpm --filter @hobo/economics-dispatcher test:contract:consumer
 ```

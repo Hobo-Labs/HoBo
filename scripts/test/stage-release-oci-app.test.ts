@@ -69,7 +69,7 @@ describe("release OCI app staging", () => {
 			expect(
 				releaseOciTurboBuildArgs(
 					"/no-checkout-needed",
-					["@hobo/hobo...", "@hobo/ci-gh-actions..."],
+					["@hobo/cli...", "@hobo/ci-gh-actions..."],
 					{},
 				),
 			).toEqual([
@@ -77,7 +77,7 @@ describe("release OCI app staging", () => {
 				"turbo",
 				"run",
 				"build",
-				"--filter=@hobo/hobo...",
+				"--filter=@hobo/cli...",
 				"--filter=@hobo/ci-gh-actions...",
 			]);
 			expect(() => releaseOciTurboBuildArgs("/no-checkout-needed", [])).toThrow(
@@ -98,7 +98,7 @@ describe("release OCI app staging", () => {
 	});
 
 	it.each([
-		["hobo-cli", "@hobo/hobo", "@hobo/hobo..."],
+		["hobo-cli", "@hobo/cli", "@hobo/cli..."],
 		["hobo-codegen", "@hobo/schema-tools", "@hobo/schema-tools..."],
 		["hobo-ci-serve", "@hobo/ci-gh-actions", "@hobo/ci-gh-actions..."],
 	])("stages %s as a deployed app", (imageId, packageName, buildFilter) => {
@@ -163,7 +163,7 @@ describe("release OCI app staging", () => {
 		});
 		expect(releaseOciStagingLocation("hobo-cli", options)).toEqual(location);
 		expect(
-			releaseOciDeployArgs("@hobo/hobo", "app", storeDir, location.hardlink),
+			releaseOciDeployArgs("@hobo/cli", "app", storeDir, location.hardlink),
 		).toContain("--config.package-import-method=hardlink");
 	});
 
@@ -193,11 +193,11 @@ describe("release OCI app staging", () => {
 			});
 			expect(result.status, result.stderr).toBe(0);
 			expect(result.stdout.trim()).toBe(storeDir);
-			expect(releaseOciDeployArgs("@hobo/hobo", target, storeDir)).toContain(
+			expect(releaseOciDeployArgs("@hobo/cli", target, storeDir)).toContain(
 				storeDir,
 			);
 			expect(() =>
-				releaseOciDeployArgs("@hobo/hobo", target, "relative"),
+				releaseOciDeployArgs("@hobo/cli", target, "relative"),
 			).toThrow();
 		} finally {
 			rmSync(target, { recursive: true, force: true });
@@ -410,7 +410,7 @@ describe("release OCI app staging", () => {
 						"app/dist/bin/hobo.js",
 						"app/node_modules/zod/index.cjs",
 						"app/node_modules/.pnpm/pg@8.0.0/node_modules/pg/lib/native/index.js",
-						"app/node_modules/@hobo/wit/wit/world.wit",
+						"app/node_modules/@hobo/runtime-wit/wit/world.wit",
 						"app/node_modules/x/build/Release/addon.node",
 						"app/node_modules/x/dist/module.wasm",
 						...("wrappers" in spec ? spec.wrappers : []).flatMap((wrapper) => [
@@ -535,43 +535,43 @@ describe("release OCI app staging", () => {
 			"@hobo/policy",
 			"@hobo/bindles",
 			"@hobo/contracts",
-			"@hobo/contract-harness",
-			"@hobo/wit",
-			"@hobo/pricing",
-			"@hobo/fleet",
-			"@hobo/backend-routing",
+			"@hobo/testing-contract-harness",
+			"@hobo/runtime-wit",
+			"@hobo/economics-pricing",
+			"@hobo/fleet-core",
+			"@hobo/economics-backend-routing",
 			"@hobo/data-core",
-			"@hobo/provider-cedar",
-			"@hobo/provider-opa",
-			"@hobo/broker",
-			"@hobo/dispatcher",
-			"@hobo/storage-sqlite",
-			"@hobo/runtime",
+			"@hobo/policy-cedar",
+			"@hobo/policy-opa",
+			"@hobo/economics-broker",
+			"@hobo/economics-dispatcher",
+			"@hobo/data-eventstore-sqlite",
+			"@hobo/runtime-core",
 			"@hobo/runtime-local",
 			"@hobo/runtime-rivet",
 			"@hobo/iac-alchemy",
-			"@hobo/alchemy-rivet",
-			"@hobo/bindings",
+			"@hobo/iac-alchemy-rivet",
+			"@hobo/manifest-bindings",
 			"@hobo/manifest-capability",
 			"@hobo/manifest-request",
-			"@hobo/capability-profiles",
-			"@hobo/provider-redaction",
+			"@hobo/manifest-profiles",
+			"@hobo/redaction",
 			"@hobo/claims",
-			"@hobo/data",
-			"@hobo/events",
-			"@hobo/identity",
+			"@hobo/data-cqrs",
+			"@hobo/data-events",
+			"@hobo/identity-core",
 			"@hobo/manifest-declaration",
 			"@hobo/manifest-plan",
-			"@hobo/cloud",
+			"@hobo/control-plane",
 			"@hobo/registry",
-			"@hobo/ci",
-			"@hobo/connectivity",
+			"@hobo/ci-core",
+			"@hobo/fleet-connectivity",
 			"@hobo/stations",
-			"@hobo/trust",
-			"@hobo/cd",
-			"@hobo/componentize",
+			"@hobo/manifest-trust",
+			"@hobo/cd-core",
+			"@hobo/runtime-componentize",
 			"@hobo/patterns",
-			"@hobo/cli",
+			"@hobo/commands",
 		]);
 	});
 
@@ -596,19 +596,21 @@ describe("release OCI app staging", () => {
 				mkdirSync(dir, { recursive: true });
 				return dir;
 			};
-			const peerVariant = copy("@hobo+identity@file+a_peer", "@hobo/identity");
-			const direct = copy("@hobo+identity@file+b", "@hobo/identity");
+			const peerVariant = copy(
+				"@hobo+identity-core@file+a_peer",
+				"@hobo/identity-core",
+			);
+			const direct = copy("@hobo+identity-core@file+b", "@hobo/identity-core");
 			copy("@hobo+identity-extra@file+c", "@hobo/identity-extra");
 			mkdirSync(join(appDir, "node_modules", "@hobo"), { recursive: true });
 			symlinkSync(
 				relative(join(appDir, "node_modules", "@hobo"), direct),
-				join(appDir, "node_modules", "@hobo", "identity"),
+				join(appDir, "node_modules", "@hobo", "identity-core"),
 				"dir",
 			);
-			expect(deployedWorkspacePackageDirs(appDir, "@hobo/identity")).toEqual([
-				direct,
-				peerVariant,
-			]);
+			expect(
+				deployedWorkspacePackageDirs(appDir, "@hobo/identity-core"),
+			).toEqual([direct, peerVariant]);
 			expect(deployedWorkspacePackageDirs(appDir, "@hobo/absent")).toEqual([]);
 		} finally {
 			rmSync(appDir, { recursive: true, force: true });

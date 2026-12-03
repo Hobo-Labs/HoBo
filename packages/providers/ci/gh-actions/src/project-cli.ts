@@ -2,7 +2,7 @@ import { open } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { ciBudgetPolicy } from "@hobo/ci";
+import { ciBudgetPolicy } from "@hobo/ci-core";
 import {
 	applyCiEnvironmentPolicy,
 	type CiPolicyApplyOptions,

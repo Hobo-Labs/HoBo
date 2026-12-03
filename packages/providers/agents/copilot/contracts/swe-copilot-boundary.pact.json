@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/connector-acp"
+    "name": "@hobo/agents-acp"
   },
   "provider": {
     "name": "SweCopilotBoundary"

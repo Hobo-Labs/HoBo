@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEPLOY_SUBCOMMANDS } from "@hobo/cli";
+import { DEPLOY_SUBCOMMANDS } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 
 const PACKAGE = join(import.meta.dirname, "..");

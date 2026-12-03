@@ -34,25 +34,25 @@ import { parseResolveRequest } from "@hobo/core";
 import {
 	azureResolverRegistry,
 	guardedAzureTransport,
-} from "@hobo/provider-azure";
+} from "@hobo/cloud-azure";
 import {
 	digitaloceanResolverRegistry,
 	guardedDigitalOceanTransport,
-} from "@hobo/provider-digitalocean";
-import { gcpResolverRegistry, guardedGcpTransport } from "@hobo/provider-gcp";
+} from "@hobo/cloud-digitalocean";
+import { gcpResolverRegistry, guardedGcpTransport } from "@hobo/cloud-gcp";
 import {
 	guardedHetznerTransport,
 	hetznerResolverRegistry,
-} from "@hobo/provider-hetzner";
+} from "@hobo/cloud-hetzner";
 import {
 	guardedKubernetesTransport,
 	kubernetesResolverRegistry,
-} from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-kubernetes";
 import {
 	type ChaosSubject,
 	chaosViolations,
 	runChaosConformance,
-} from "@hobo/testing";
+} from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import { isJsonString, type JsonObject, type JsonValue } from "../src/json.js";
 

@@ -3,13 +3,13 @@ import {
 	ONE_PASSWORD_VALUE_FIELD,
 	type OnePasswordSdkClient,
 	onePasswordBinding,
-} from "@hobo/adapter-1password";
+} from "@hobo/secrets-1password";
 import {
 	type BitwardenSdkClient,
 	bitwardenBinding,
 	bitwardenSecretRef,
 	createBitwardenSecretsPort,
-} from "@hobo/adapter-bitwarden";
+} from "@hobo/secrets-bitwarden";
 import {
 	createInfisicalClient,
 	createInfisicalSecretsPort,
@@ -19,9 +19,9 @@ import {
 	infisicalSecretRef,
 	oidcAuth,
 	ownerAuthFromEnv,
-} from "@hobo/adapter-infisical";
-import type { SecretHolder, SecretStoreOption } from "@hobo/connect-ui";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/secrets-infisical";
+import type { SecretHolder, SecretStoreOption } from "@hobo/ui-connect";
+import type { SecretsPort } from "@hobo/identity-core";
 import {
 	bitwardenEndpoints,
 	parseBitwardenApiKey,

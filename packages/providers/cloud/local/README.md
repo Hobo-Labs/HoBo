@@ -1,4 +1,4 @@
-# @hobo/provider-local
+# @hobo/cloud-local
 
 Definitions for the localhost Yard. This package declares
 `ResourceDefinition` semantics (`hobo.resource-definition/vNext`) for the
@@ -11,7 +11,7 @@ products with no cloud account, key, or call in reach.
 The denominator is the localhost seed in `@hobo/yards`
 (`seedLocalhostYard`, ADR-0157) with every host capability present: nine
 distinct `local:*` products over eleven profile rows. The
-`first-party-catalog.test.ts` suite in `@hobo/hobo` derives both sides from the
+`first-party-catalog.test.ts` suite in `@hobo/cli` derives both sides from the
 seed itself — claimed products plus `LOCAL_ENGINE_GAPS` must equal the seed
 exactly.
 
@@ -20,7 +20,7 @@ exactly.
 | Definition | Seed product | Profiles | Engine |
 |---|---|---|---|
 | `local.node-http-server/v1` | `local:node-http-server` | `api.http/v1`, `webhook.inbound-http/v1` | `createRuntimeLocalComponentHost` — `handleHttp` over the WASI HTTP incoming handler |
-| `local.sqlite-file/v1` | `local:sqlite-file` | `data.sqlite/v1`, `data.relational/v1` | `createRuntimeLocalEventStore` over `SqliteJournal` + the `@hobo/storage-sqlite` Node driver |
+| `local.sqlite-file/v1` | `local:sqlite-file` | `data.sqlite/v1`, `data.relational/v1` | `createRuntimeLocalEventStore` over `SqliteJournal` + the `@hobo/data-eventstore-sqlite` Node driver |
 | `local.in-memory-queue/v1` | `local:in-memory-queue` | `queue.at-least-once/v1` | `createLocalQueue` — leased delivery, idempotent enqueue, in-memory |
 | `local.in-process-worker/v1` | `local:in-process-worker` | `service.worker/v1` | `createLocalRuntimeHost` — in-process fetch handlers, no OS sandbox |
 

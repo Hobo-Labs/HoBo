@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fromJsonString } from "@bufbuild/protobuf";
-import { PipelineResultSchema } from "@hobo/ci/execution";
+import { PipelineResultSchema } from "@hobo/ci-core/execution";
 import { LocalRunReceiptSchema } from "../src/_generated/readiness_pb.js";
 import {
 	CI_CF_ROOT,
@@ -248,7 +248,7 @@ try {
 	execFileSync(
 		process.execPath,
 		[
-			join(CI_CF_ROOT, "../../../node_modules/typescript/bin/tsc"),
+			join(CI_CF_ROOT, "../../../../node_modules/typescript/bin/tsc"),
 			"-p",
 			join(CI_CF_ROOT, "../core/tsconfig.json"),
 		],

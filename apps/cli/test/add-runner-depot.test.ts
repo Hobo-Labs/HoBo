@@ -36,8 +36,8 @@ describe("hobo add runner-depot (remote-build catalog entry)", () => {
 		}
 
 		const providers = runtime.registry.providers();
-		expect(providers).toContain("@hobo/runner-github");
-		expect(providers).toContain("@hobo/runner-blacksmith");
-		expect(providers).toContain("@hobo/runner-depot");
+		expect(providers).toContain("@hobo/runners-github");
+		expect(providers).toContain("@hobo/runners-blacksmith");
+		expect(providers).toContain("@hobo/runners-depot");
 	});
 });

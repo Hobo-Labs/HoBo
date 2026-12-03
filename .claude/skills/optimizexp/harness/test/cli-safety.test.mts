@@ -15,7 +15,7 @@ function fixture(run: (root: string) => void): void {
 	mkdirSync(path.join(root, ".git"));
 	mkdirSync(path.join(root, "site"));
 	mkdirSync(path.join(root, "apps/cli"), { recursive: true });
-	writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/hobo", scripts: { start: "node server.js" } }));
+	writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/cli", scripts: { start: "node server.js" } }));
 	try {
 		run(root);
 	} finally {
@@ -374,7 +374,7 @@ describe("project selection and write safety", () => {
 		fixture((root) => {
 			assert.equal(resolveProjects("all", root).allProjects, true);
 			assert.deepEqual(resolveProjects("root", root).projects.map((project) => project.id), ["root"]);
-			assert.deepEqual(resolveProjects("@hobo/hobo", root).projects.map((project) => project.id), ["hobo"]);
+			assert.deepEqual(resolveProjects("@hobo/cli", root).projects.map((project) => project.id), ["hobo"]);
 			assert.deepEqual(resolveProjects("apps/cli", root).projects.map((project) => project.id), ["hobo"]);
 			assert.deepEqual(resolveProjects("site,hobo", root).unknown, []);
 			assert.ok(resolveProjects("../../site", root).unknown.length);

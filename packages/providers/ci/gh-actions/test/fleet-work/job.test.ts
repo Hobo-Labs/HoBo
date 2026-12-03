@@ -9,9 +9,9 @@ import {
 	WorkOrigin,
 	type WorkReceipt,
 	WorkReceiptSchema,
-} from "@hobo/fleet";
-import { createMemoryBus } from "@hobo/fleet/testing";
-import { createDispatcher, createExecutor } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { createMemoryBus } from "@hobo/fleet-core/testing";
+import { createDispatcher, createExecutor } from "@hobo/fleet-core/work";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createGithubActionsWorkRunner,

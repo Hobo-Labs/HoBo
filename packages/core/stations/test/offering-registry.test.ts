@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
 	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
 	SIMPLE_TRAFFIC_ROUTING_PROFILE,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
 import { test } from "vitest";
 

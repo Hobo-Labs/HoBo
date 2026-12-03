@@ -1,4 +1,4 @@
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { createTrustedVault } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 

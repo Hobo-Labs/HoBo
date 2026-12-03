@@ -1,11 +1,11 @@
-# @hobo/capability-matrix
+# @hobo/manifest-matrix
 
 The Bindle primitive × runtime coverage view, **derived** rather than curated
 (ADR-0151 decision 14).
 
 There is no coverage table in this package. The grid is the cross product of the
 ten Bindle primitives and the five runtime models exported by
-[`@hobo/capability-profiles`](../profiles/README.md), and every cell
+[`@hobo/manifest-profiles`](../profiles/README.md), and every cell
 is filled from registered Resource Definitions plus the trust evidence they point
 at. A cell improves when a definition and its evidence land; it regresses when
 that evidence expires. Hand the generator an empty catalog and you get fifty
@@ -43,7 +43,7 @@ substrate-only and sponsor-only cells say so in their own words.
   reason it is not selectable.
 - `matrix.ts` — cells, buckets, verdict vocabulary, and `deriveCoverageVerdict`.
 - `generate.ts` — `generateCapabilityMatrix`, the pure derivation.
-- `digest.ts` — the content digest, over `@hobo/trust`'s canonicalization.
+- `digest.ts` — the content digest, over `@hobo/manifest-trust`'s canonicalization.
 - `parse.ts` — the read boundary for a stored or transmitted matrix.
 - `validate.ts` — structured findings; nothing throws.
 - `render.ts` — a byte-stable Markdown rendering suitable for committing.
@@ -68,7 +68,7 @@ an identical digest and identical Markdown bytes.
 ## Reuse, not reimplementation
 
 Evidence freshness is not re-derived here. `generateCapabilityMatrix` evaluates
-the whole catalog through `@hobo/trust`'s `evaluateTrustBundle`, which applies
+the whole catalog through `@hobo/manifest-trust`'s `evaluateTrustBundle`, which applies
 `evaluateEvidenceFreshness` and the trust gates at one instant and returns a
 bundle digest that is folded into the matrix digest. A candidate whose evidence is
 absent, expired, aged, future-dated, or whose adapter failed a gate is reported as
@@ -83,13 +83,13 @@ it owns no aggregate and performs no effects. Placing it in the surrounding
 event-driven control plane honestly:
 
 - **Command** — `RegisterResourceDefinition` / `RecordTrustEvidence`, handled by
-  the catalog and trust surfaces in `@hobo/cloud` and `@hobo/trust`. This package
+  the catalog and trust surfaces in `@hobo/control-plane` and `@hobo/manifest-trust`. This package
   handles no command of its own; there is no `GenerateCapabilityMatrix` command,
   because deriving a view is not a state transition.
 - **Events** — `provider.Registered`, `provider.Approved`, and the resource
   definition and trust-evidence facts appended by those handlers. Nothing here
   emits an event.
-- **Actors** — the registry and provider actors in `@hobo/cloud` own that state
+- **Actors** — the registry and provider actors in `@hobo/control-plane` own that state
   and are the only writers; the matrix is downstream of them and never mutates
   what it reads.
 - **Event store** — the durable journal those actors append to

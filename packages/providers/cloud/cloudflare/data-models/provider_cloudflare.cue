@@ -28,7 +28,7 @@ import "list"
 	id:        string & !=""
 	app:       "hello-bindle"
 	env:       string & !=""
-	provider:  "@hobo/provider-cloudflare"
+	provider:  "@hobo/cloud-cloudflare"
 	resources: [...#HelloBindleResource] & list.MinItems(1)
 }
 

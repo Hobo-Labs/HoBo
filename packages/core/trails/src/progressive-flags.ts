@@ -1,4 +1,4 @@
-import { FeatureFlagStore } from "@hobo/identity";
+import { FeatureFlagStore } from "@hobo/identity-core";
 
 export type ProgressiveFlagPort = {
 	define(input: {

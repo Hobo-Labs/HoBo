@@ -29,9 +29,9 @@ import {
 	ViolationReportSchema,
 	WorkOfferSchema,
 	WorkOrigin,
-} from "@hobo/fleet";
-import { jwkThumbprint, signEnvelope } from "@hobo/fleet/keys";
-import { workDigest } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { jwkThumbprint, signEnvelope } from "@hobo/fleet-core/keys";
+import { workDigest } from "@hobo/fleet-core/work";
 import { describe, expect, it } from "vitest";
 import { parseJson } from "../../src/ops/json.js";
 import {

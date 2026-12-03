@@ -16,7 +16,7 @@
  *    `destroy` refuses rather than pretending, except where expiry has already
  *    done the job.
  */
-import type { CapabilityBinding, SecretRef } from "@hobo/bindings";
+import type { CapabilityBinding, SecretRef } from "@hobo/manifest-bindings";
 import {
 	parseResourceLifecycleObservation,
 	type ResourceLifecycleContext,

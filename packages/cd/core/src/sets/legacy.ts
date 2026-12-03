@@ -2,7 +2,7 @@ import {
 	CLOUD_EVENTS,
 	type DeploymentPlan,
 	type MatchSelection,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonObject, member, textMember } from "./json.js";
 

@@ -1,4 +1,4 @@
-# `@hobo/kv-redis-compatible`
+# `@hobo/data-kv`
 
 Provider-neutral authoring and conformance for Redis-compatible key/value
 storage.
@@ -13,7 +13,7 @@ Matching decides who serves it.
 ### Authoring
 
 ```ts
-import { redisCompatible, valkey } from "@hobo/kv-redis-compatible";
+import { redisCompatible, valkey } from "@hobo/data-kv";
 
 const cache = redisCompatible.store({
   ttl: true,
@@ -24,7 +24,7 @@ const cache = redisCompatible.store({
 const valkeyStore = valkey.store({ sortedSets: true });
 ```
 
-Both return a parsed `CapabilityRequirement` from `@hobo/capability-profiles`.
+Both return a parsed `CapabilityRequirement` from `@hobo/manifest-profiles`.
 `redisCompatible.store()` targets `kv.redis-compatible/v1`; `valkey.store()`
 targets its `kv.valkey/v1` refinement. Both always demand the
 `redisCommandSemantics` guarantee, so a product that exposes GET and SET over
@@ -40,7 +40,7 @@ The suite is data. A case is a list of command templates and expectations; the
 thing that talks to a store is injected:
 
 ```ts
-import { runKvRedisConformance, toProfileImplementations } from "@hobo/kv-redis-compatible";
+import { runKvRedisConformance, toProfileImplementations } from "@hobo/data-kv";
 
 const report = await runKvRedisConformance({
   executor,                       // your KvRedisExecutor
@@ -127,8 +127,8 @@ package holds the one Redis-protocol implementation of it, its in-memory
 engine, its conformance suite, a RESP/TCP executor, and a command meter.
 
 ```ts
-import { createRedisEphemeralState, meterExecutor } from "@hobo/kv-redis-compatible";
-import { createRespExecutor, resolveRedisProtocolEnv } from "@hobo/kv-redis-compatible/resp";
+import { createRedisEphemeralState, meterExecutor } from "@hobo/data-kv";
+import { createRespExecutor, resolveRedisProtocolEnv } from "@hobo/data-kv/resp";
 import { acquireEphemeralLock, createEphemeralRing, parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
 
 const bound = resolveRedisProtocolEnv(process.env); // VALKEY_URL, then REDIS_URL
@@ -184,7 +184,7 @@ plain Redis 5+ commands only, so they run identically on:
 | Binding | Executor | Where it lives |
 |---|---|---|
 | In-memory (tests) | `createMemoryRedisExecutor({ now })`: the scripts' semantics in TypeScript, with a server-like script cache | `src/ephemeral-memory.ts`; `createMemoryEphemeralState` wraps it |
-| Valkey / Redis over TCP | `createRespExecutor({ url })` on `ioredis` (pure JavaScript, no native addon) | `@hobo/kv-redis-compatible/resp`, a separate entry point so REST-only bundles never load a socket client |
+| Valkey / Redis over TCP | `createRespExecutor({ url })` on `ioredis` (pure JavaScript, no native addon) | `@hobo/data-kv/resp`, a separate entry point so REST-only bundles never load a socket client |
 | A REST-fronted store | that provider's executor | its provider package; this package imports none |
 
 **Binding a self-hosted Valkey.** A caller depends on `EphemeralStatePort`
@@ -316,8 +316,8 @@ control plane:
 ## Testing
 
 ```bash
-pnpm --filter @hobo/kv-redis-compatible run build
-pnpm --filter @hobo/kv-redis-compatible run test
+pnpm --filter @hobo/data-kv run build
+pnpm --filter @hobo/data-kv run test
 ```
 
 Everything runs offline. There is no live lane: the real-server lanes start a
@@ -339,6 +339,6 @@ binary is present.
 | `src/ephemeral-memory.ts` | the in-memory engine, `createManualClock`, `createMemoryEphemeralState` |
 | `src/ephemeral-meter.ts` | `meterExecutor`, `commandBudgetStatus` |
 | `src/ephemeral-conformance.ts` | the ephemeral-state conformance cases and runner |
-| `src/resp-executor.ts` | the RESP/TCP executor and env resolver (`@hobo/kv-redis-compatible/resp`) |
+| `src/resp-executor.ts` | the RESP/TCP executor and env resolver (`@hobo/data-kv/resp`) |
 | `contracts/` | the consumer-driven contract the executor must satisfy, prose in `README.md` and executable in `pacts/kv-redis-executor.pact.json` |
 | `data-models/` | protobuf records for the case and report shapes, plus the CUE invariants over them |

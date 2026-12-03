@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { PackError } from "@hobo/pack-framework";
+import { PackError } from "@hobo/packs-framework";
 import { describe, it } from "vitest";
 
 import {

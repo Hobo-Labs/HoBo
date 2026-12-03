@@ -1,4 +1,4 @@
-import type { RelayJobMessage } from "@hobo/ci";
+import type { RelayJobMessage } from "@hobo/ci-core";
 import { signWebhookBody } from "../../../src/webhook-signature.js";
 import type {
 	GithubSimulatorPort,

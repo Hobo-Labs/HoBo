@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/runtime"
+		"name": "@hobo/runtime-core"
 	},
 	"provider": {
 		"name": "ProviderConvexBoundary"
@@ -20,7 +20,7 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"providerId": "@hobo/provider-convex",
+					"providerId": "@hobo/data-convex",
 					"manifestSchema": "hobo.capability-manifest/v1",
 					"documents": [
 						"/.well-known/capability-manifest/index.json",
@@ -43,7 +43,7 @@
 				"body": {
 					"name": "orders",
 					"port": "database",
-					"provider": "@hobo/provider-convex"
+					"provider": "@hobo/data-convex"
 				}
 			},
 			"response": {

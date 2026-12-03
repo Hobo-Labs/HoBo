@@ -1,7 +1,7 @@
 import {
 	componentResolvers,
 	type LoadedResolverComponent,
-} from "@hobo/resolver-components";
+} from "@hobo/cd-resolver-components";
 import {
 	createProductionHostingProviderCatalog,
 	type HostingProviderCatalogEntry,

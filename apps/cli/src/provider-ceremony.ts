@@ -1,12 +1,12 @@
-import type { CommandModule, CommandRunInput } from "@hobo/cli";
+import type { CommandModule, CommandRunInput } from "@hobo/commands";
 import {
 	type CeremonySetting,
 	type ConnectPage,
 	type ConnectStep,
 	configureThen,
 	startConnectPage,
-} from "@hobo/connect-ui";
-import { openInBrowser } from "@hobo/hobo-ci";
+} from "@hobo/ui-connect";
+import { openInBrowser } from "@hobo/ci";
 
 import { isJsonArray, isJsonObject, isJsonString } from "./json.js";
 

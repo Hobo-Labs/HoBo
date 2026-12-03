@@ -184,7 +184,7 @@
 				"body": {
 					"status": "refused",
 					"code": "BETTER_AUTH_RUNTIME_UNAVAILABLE",
-					"remediation": "install better-auth in the deployed bundle and re-run; @hobo/adapter-better-auth ships the descriptor, config parse, and claims mapping only, and refuses rather than falling back to the built-in passkey/magic-link issuer"
+					"remediation": "install better-auth in the deployed bundle and re-run; @hobo/identity-better-auth ships the descriptor, config parse, and claims mapping only, and refuses rather than falling back to the built-in passkey/magic-link issuer"
 				}
 			}
 		}

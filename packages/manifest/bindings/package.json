@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/bindings",
+	"name": "@hobo/manifest-bindings",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo portable capability bindings and secret locators: provider-neutral binding profiles, connectivity implementations that project a binding into a workload, and the SecretRef locator type that keeps credential material out of plans, events, and receipts.",

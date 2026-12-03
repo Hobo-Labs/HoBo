@@ -145,7 +145,7 @@ function actualFor(path: string): JsonObject {
 
 describe("provider-local-catalog.pact.json", () => {
 	it("names this package as provider", () => {
-		expect(pact.provider.name).toBe("@hobo/provider-local");
+		expect(pact.provider.name).toBe("@hobo/cloud-local");
 		expect(pact.interactions.length).toBeGreaterThan(0);
 	});
 

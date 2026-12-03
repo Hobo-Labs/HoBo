@@ -11,7 +11,7 @@ import type {
 	CreatorAuthorityAfterClaim,
 	ProviderClass,
 	RealizationKind,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import { type CanonicalValue, DIGEST_PATTERN, sha256Of } from "./canonical.js";
 import { isNumberValue, isTextValue } from "./json.js";

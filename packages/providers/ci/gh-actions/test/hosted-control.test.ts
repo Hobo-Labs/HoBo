@@ -11,7 +11,7 @@ import {
 	route,
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	FLEET_VIEW_CONTEXT,
 	type FleetFailure,
@@ -21,7 +21,7 @@ import {
 	MemberListSchema,
 	parseFleetId,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createHostedCiBudgetRoutingBridge } from "../../../../core/stations/src/hosted-ci-routing.js";

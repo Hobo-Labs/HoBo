@@ -18,18 +18,18 @@ import {
 	type PublicJwk,
 	parseKeyId,
 	type Signer,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	jwkThumbprint,
 	memberIdFromJwk,
 	mintDpopProof,
 	verifyDpopProof,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import {
 	createInMemoryKms,
 	JwtSvidIssuer,
 	verifyJwtWithJwks,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { hoboFleetHome, readPerson } from "./fleet-home.js";
 import type { HoboProfile } from "./hobo-profile.js";
 import { loadHoboProfile } from "./hobo-profile.js";

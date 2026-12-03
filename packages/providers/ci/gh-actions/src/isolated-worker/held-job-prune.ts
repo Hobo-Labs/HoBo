@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type Job, JobSchema, type Lease } from "@hobo/ci";
+import { type Job, JobSchema, type Lease } from "@hobo/ci-core";
 import { type GithubTransport, getRun } from "../github.js";
 import { TRUNK_RUNNER_LABEL } from "../runner-labels.js";
 import {

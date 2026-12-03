@@ -8,7 +8,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { DeviceClass, FleetPolicySchema, FleetRecordSchema } from "@hobo/fleet";
+import {
+	DeviceClass,
+	FleetPolicySchema,
+	FleetRecordSchema,
+} from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCliDockerDriver } from "../src/isolated-worker/cli-docker-driver.js";
 import {

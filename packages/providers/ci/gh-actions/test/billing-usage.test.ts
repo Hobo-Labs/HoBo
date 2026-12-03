@@ -4,14 +4,14 @@ import {
 	JobFactSchema,
 	type MinutesUsage,
 	NO_ROUTE_FACTS,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 	InMemoryRunnerOrderSource,
 	minutesReaderConformance,
 	testRelayJobMessage,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	actionsMinutesUsed,

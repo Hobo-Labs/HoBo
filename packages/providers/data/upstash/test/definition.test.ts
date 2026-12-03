@@ -5,13 +5,13 @@ import {
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	findQueueTopicImplications,
 	KV_REDIS_NON_IMPLIED_PROFILES,
 	redisCompatible,
 	valkey,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 
 import {

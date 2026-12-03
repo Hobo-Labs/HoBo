@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
 	createContractAssertedDualFixtures,
 	IdentityMigrationService,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	createIdentityCommand,

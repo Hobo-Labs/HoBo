@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { EventStore } from "@hobo/core";
-import { defineProjection, type Projection } from "@hobo/data";
+import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
 	providerApproved,

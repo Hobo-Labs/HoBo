@@ -1,4 +1,4 @@
-import { type RelayJobMessage, workflowGitRef } from "@hobo/ci";
+import { type RelayJobMessage, workflowGitRef } from "@hobo/ci-core";
 import { z } from "zod";
 import { type GithubTransport, githubApiUrl } from "../github.js";
 import { GithubCiFile, pullRequestOfRef } from "../relay-answer/ci-file.js";

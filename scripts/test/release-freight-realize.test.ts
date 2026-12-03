@@ -65,7 +65,7 @@ const built = existsSync(HOBO_CLI_DIST);
 // missing build fails the lane instead of skipping the proof.
 if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 	throw new Error(
-		`release-freight-realize: ${HOBO_CLI_DIST} is missing; build @hobo/hobo first`,
+		`release-freight-realize: ${HOBO_CLI_DIST} is missing; build @hobo/cli first`,
 	);
 
 // The providers' offline worlds load only when the built packages they import
@@ -86,7 +86,7 @@ type HttpTransport = InstanceType<Fixtures["FakeRegistryWorld"]>["transport"];
 type TransportRequest = Parameters<HttpTransport>[0];
 if (!built)
 	console.warn(
-		`release-freight-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/hobo first)`,
+		`release-freight-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/cli first)`,
 	);
 
 /** A CD clock that advances on every read: verification windows elapse at once. */
@@ -193,7 +193,7 @@ function journalText(home: string): string {
 }
 
 describe.skipIf(!built)(
-	"HoBo releases realize through @hobo/cd (offline)",
+	"HoBo releases realize through @hobo/cd-core (offline)",
 	{ timeout: slow(120_000) },
 	() => {
 		beforeAll(async () => {

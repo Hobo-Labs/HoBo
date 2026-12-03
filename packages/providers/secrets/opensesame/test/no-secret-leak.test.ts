@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
 	createSecretAccessedEvent,
 	requireNoPlaintextConformance,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { OpenSesameAdapterError } from "../src/errors.js";

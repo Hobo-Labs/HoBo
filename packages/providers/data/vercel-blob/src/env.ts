@@ -22,7 +22,7 @@
  * CI deploy step. An agent's MCP identity cannot do it and should not try.
  */
 import type { EphemeralStatePort } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 
 import {
 	createVercelBlobEphemeralState,

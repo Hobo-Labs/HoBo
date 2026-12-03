@@ -19,13 +19,13 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/runtime": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@rivetkit/rivetkit-wasm": "3.0.0",
 		"rivetkit": "3.0.0"
 	},
 	"devDependencies": {
-		"@hobo/conformance": "workspace:*",
-		"@hobo/wit": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/runtime-wit": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {

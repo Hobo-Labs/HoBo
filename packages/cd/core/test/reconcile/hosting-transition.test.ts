@@ -7,7 +7,7 @@ import {
 	type HostingTransitionProvider,
 	type HostingTransitionState,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	createEffectSpec,
 	createResilienceProfile,

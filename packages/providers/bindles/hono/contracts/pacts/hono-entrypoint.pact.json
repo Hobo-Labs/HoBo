@@ -1,6 +1,6 @@
 {
 	"consumer": { "name": "hobo-bindle-hono-app" },
-	"provider": { "name": "@hobo/adapter-hono" },
+	"provider": { "name": "@hobo/bindles-hono" },
 	"interactions": [
 		{
 			"description": "honoEntrypoint returns a thunk whose fetch handles GET /hello",

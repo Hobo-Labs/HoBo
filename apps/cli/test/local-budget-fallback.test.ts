@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgv } from "@hobo/cli";
+import { parseArgv } from "@hobo/commands";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";

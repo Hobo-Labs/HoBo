@@ -9,7 +9,7 @@ import {
 	type QuoteScenario,
 	type QuoteVector,
 	quoteAvailablePricing,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { compareCodeUnits } from "./order.js";
 import { hasDispatchEligibility } from "./quote-admission.js";
 

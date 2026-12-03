@@ -7,7 +7,7 @@
  * denying for an extra reason is red here rather than silently widening.
  */
 
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import {
 	computeEvidenceDigest,
 	DEFAULT_TRUST_REQUIREMENT,

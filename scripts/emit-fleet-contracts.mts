@@ -133,7 +133,7 @@ function snapshotOf(
 			getNewLine: () => "\n",
 		};
 		const unbuilt = errors.some((diagnostic) => diagnostic.code === 2307)
-			? "\nA workspace dependency is not built. Build the fleet contract packages first:\n  pnpm exec turbo run build --filter=@hobo/fleet --filter=@hobo/fleet-nats --filter=@hobo/fleet-p2p --filter=@hobo/fleet-agent --filter=@hobo/fleet-authority --filter=@hobo/identity --filter=@hobo/connectivity --filter=@hobo/ci-gh-actions\n"
+			? "\nA workspace dependency is not built. Build the fleet contract packages first:\n  pnpm exec turbo run build --filter=@hobo/fleet-core --filter=@hobo/fleet-nats --filter=@hobo/fleet-p2p --filter=@hobo/fleet-agent --filter=@hobo/fleet-authority --filter=@hobo/identity-core --filter=@hobo/fleet-connectivity --filter=@hobo/ci-gh-actions\n"
 			: "";
 		throw new Error(
 			`${packageDir} does not type-check:\n${ts.formatDiagnostics(errors.slice(0, 20), host)}${unbuilt}`,

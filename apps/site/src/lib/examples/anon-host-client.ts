@@ -70,7 +70,7 @@ export function isBlobUrl(url: string): boolean {
 }
 
 const REMEDIATION =
-	"Same-origin anon host unreachable. Local: `pnpm --filter hobo-site run dev` (serves /api/anon). Blob URLs are not remote providers.";
+	"Same-origin anon host unreachable. Local: `pnpm --filter @hobo/site run dev` (serves /api/anon). Blob URLs are not remote providers.";
 
 export async function provisionAnonStationViaSameOrigin(input: {
 	readonly providerId: AnonProviderId;

@@ -10,7 +10,7 @@ import {
 	OfferSchema,
 	SandboxMeasuredUsageSchema,
 	SandboxPricingSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { leaseIdFromBoxRunnerName } from "../src/job-runner-custody.js";
 import {

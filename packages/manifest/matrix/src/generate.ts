@@ -18,8 +18,8 @@ import {
 	isBindleRuntime,
 	REALIZATION_KINDS,
 	type RealizationKind,
-} from "@hobo/capability-profiles";
-import type { ResourceDefinitionVNext } from "@hobo/cloud";
+} from "@hobo/manifest-profiles";
+import type { ResourceDefinitionVNext } from "@hobo/control-plane";
 import {
 	DEFAULT_TRUST_REQUIREMENT,
 	type EvidenceVerifier,
@@ -28,7 +28,7 @@ import {
 	type TrustBundleSubjectVerdict,
 	type TrustEvidence,
 	type TrustRequirement,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 
 import {
 	type CandidateUnavailability,

@@ -45,7 +45,7 @@ fleet's records live in `packages/fleet/core/data-models/`. The hosted fleet ver
 reporters (`fleet_verdict.proto`, ADR-0180) are retired with the hosted verdict
 routes (ADR-0181): the file, its generated code, its CUE definitions and its
 `fleet-verdict*` and `fleet-reporter*` fixtures are gone. The slip's reasons
-come from `fleetVerdict` in `@hobo/fleet/observation`.
+come from `fleetVerdict` in `@hobo/fleet-core/observation`.
 
 `routing_slip.proto` owns the routing slip (ADR-0181): the box relay's
 current routing answer for one repository, one route per class (`pr`, `fork`,
@@ -80,7 +80,7 @@ written; the key and TTL of each is in the package README.
 
 The shared account, connection, revisioned policy, setup request, control-token
 binding, job, lease, and audit-event messages belong to
-[`@hobo/ci`](../../../../ci/core/data-models/ci.proto). Account policy includes durable Broker
+[`@hobo/ci-core`](../../../../ci/core/data-models/ci.proto). Account policy includes durable Broker
 budget-signal cycles and crossing state. The Station bridge consumes its generated
 budget-signal and routing-policy messages.
 

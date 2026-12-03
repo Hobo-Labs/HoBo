@@ -1,8 +1,8 @@
-# `@hobo/adapter-openbao`
+# `@hobo/secrets-openbao`
 
 **Optional** residual [OpenBao](https://openbao.org) secrets backend for HoBo.
 
-This package is **not** a default dependency of `@hobo/identity` or the composed
+This package is **not** a default dependency of `@hobo/identity-core` or the composed
 `hobo` binary. Install it only when a Camp/Station needs residual OpenBao.
 
 ## Secretless-first ranking (unchanged)
@@ -17,14 +17,14 @@ Prefer identity federation. OpenBao is residual only (ADR-0027 / ADR-0113).
 ## Install
 
 ```bash
-pnpm add @hobo/adapter-openbao
+pnpm add @hobo/secrets-openbao
 ```
 
 ## Usage
 
 ```ts
-import { createOpenBaoSecretsPort, createLocalStationOpenBaoSecretsPort } from "@hobo/adapter-openbao";
-import { resolveConfigEntry, asHoboSecretsStore } from "@hobo/identity";
+import { createOpenBaoSecretsPort, createLocalStationOpenBaoSecretsPort } from "@hobo/secrets-openbao";
+import { resolveConfigEntry, asHoboSecretsStore } from "@hobo/identity-core";
 
 // Offline residual (hobo dev / tests — no network)
 const offline = createOpenBaoSecretsPort({
@@ -60,5 +60,5 @@ const live = createOpenBaoSecretsPort({
 
 ## Default installation
 
-`@hobo/identity` defaults residual secrets to **memory** (`createMemorySecretsPort` /
+`@hobo/identity-core` defaults residual secrets to **memory** (`createMemorySecretsPort` /
 `createLocalStationSecretsPort`). OpenBao is never pulled into default installs.

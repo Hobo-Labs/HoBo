@@ -1,8 +1,8 @@
 import { tmpdir } from "node:os";
-import { CI_SIGNAL_IDS } from "@hobo/ci/insights";
-import { SIGNAL_DIMENSIONS } from "@hobo/ci/insights/breakdown";
-import { InMemoryInsightStore } from "@hobo/ci/runner-order/testing";
-import { createHoboCli } from "@hobo/cli";
+import { CI_SIGNAL_IDS } from "@hobo/ci-core/insights";
+import { SIGNAL_DIMENSIONS } from "@hobo/ci-core/insights/breakdown";
+import { InMemoryInsightStore } from "@hobo/ci-core/runner-order/testing";
+import { createHoboCli } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { CI_COMMANDS } from "../src/ci-commands.js";

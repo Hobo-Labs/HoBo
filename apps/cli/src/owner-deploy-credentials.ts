@@ -8,7 +8,7 @@ import {
 	type OwnerStoreDeps,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 
 export async function loadOwnerDeployCredentials(input: {

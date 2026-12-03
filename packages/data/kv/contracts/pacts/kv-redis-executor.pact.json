@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/kv-redis-compatible"
+		"name": "@hobo/data-kv"
 	},
 	"provider": {
 		"name": "KvRedisExecutor"

@@ -121,7 +121,7 @@ jobs:
           token: ${{ github.token }}
 
   pricing-gate:
-    name: "@hobo/pricing affected gate"
+    name: "@hobo/economics-pricing affected gate"
     needs: route
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -159,19 +159,19 @@ jobs:
         run: |
           set -euo pipefail
           pnpm exec turbo run build test \
-            --filter=@hobo/pricing \
-            --filter=@hobo/broker \
-            --filter=@hobo/cloud \
+            --filter=@hobo/economics-pricing \
+            --filter=@hobo/economics-broker \
+            --filter=@hobo/control-plane \
             --filter=@hobo/core \
-            --filter=@hobo/runtime \
+            --filter=@hobo/runtime-core \
             --filter=@hobo/runtime-rivet \
-            --filter=@hobo/conformance \
-            --filter=@hobo/wit \
+            --filter=@hobo/testing-conformance \
+            --filter=@hobo/runtime-wit \
             --filter=@hobo/iac-alchemy \
-            --filter=@hobo/alchemy-rivet \
-            --filter=@hobo/dispatcher \
-            --filter=@hobo/events \
-            --filter=@hobo/provider-manifest \
+            --filter=@hobo/iac-alchemy-rivet \
+            --filter=@hobo/economics-dispatcher \
+            --filter=@hobo/data-events \
+            --filter=@hobo/manifest-provider \
             --continue \
             --concurrency=1
       - name: Build Alchemy integration prerequisites
@@ -179,11 +179,11 @@ jobs:
       - name: Exercise Alchemy pricing and routing
         run: pnpm exec vitest run test/iac-alchemy-integration.test.ts test/iac-alchemy-cloudflare-catalog.test.ts
       - name: Check generated messaging component bindings
-        run: pnpm --filter @hobo/wit run wit:check
+        run: pnpm --filter @hobo/runtime-wit run wit:check
       - name: Consumer contracts (pricing + dispatcher v2)
         run: |
-          pnpm --filter @hobo/pricing run test:contract:consumer
-          pnpm --filter @hobo/dispatcher run test:contract:consumer
+          pnpm --filter @hobo/economics-pricing run test:contract:consumer
+          pnpm --filter @hobo/economics-dispatcher run test:contract:consumer
       - name: Save Turbo cache
         if: always()
         uses: $/.github/actions/turbo-cache
@@ -210,9 +210,9 @@ jobs:
         run: |
           pnpm exec turbo run build \
             --filter=@hobo/iac-alchemy \
-            --filter=@hobo/pricing \
-            --filter=@hobo/broker \
-            --filter=@hobo/dispatcher \
+            --filter=@hobo/economics-pricing \
+            --filter=@hobo/economics-broker \
+            --filter=@hobo/economics-dispatcher \
             --filter=@hobo/bindles \
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators

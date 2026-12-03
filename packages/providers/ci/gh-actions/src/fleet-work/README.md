@@ -1,6 +1,6 @@
 # The `github-actions-job` work kind
 
-HoBo Fleet's work kind for GitHub Actions jobs (many-active fleets table and step 7, sandbox tiers). `@hobo/fleet/work` does not know what a job is: this directory supplies its two halves.
+HoBo Fleet's work kind for GitHub Actions jobs (many-active fleets table and step 7, sandbox tiers). `@hobo/fleet-core/work` does not know what a job is: this directory supplies its two halves.
 
 | Entry point | Half | What it does |
 |---|---|---|

@@ -43,9 +43,9 @@ it.skipIf(process.platform === "win32")(
 			const args: string[] = JSON.parse(readFileSync(calls, "utf8"));
 			expect(args.slice(0, 3)).toEqual(["exec", "turbo", "run"]);
 			expect(args).toContain("build");
-			expect(args).toContain("--filter=@hobo/broker");
-			expect(args).toContain("--filter=@hobo/dispatcher");
-			expect(args).toContain("--filter=@hobo/pricing");
+			expect(args).toContain("--filter=@hobo/economics-broker");
+			expect(args).toContain("--filter=@hobo/economics-dispatcher");
+			expect(args).toContain("--filter=@hobo/economics-pricing");
 			rmSync(calls);
 			const underTurbo = spawnSync(
 				process.execPath,

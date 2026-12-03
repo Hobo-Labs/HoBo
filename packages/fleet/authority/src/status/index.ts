@@ -4,8 +4,11 @@ import {
 	type JsonObject,
 	OptimisticSequenceConflictError,
 } from "@hobo/core";
-import type { Clock, FleetEventStore, FleetLog } from "@hobo/fleet";
-import { type SloMeasuredData, STATUS_SIGNAL_EVENTS } from "@hobo/status-page";
+import type { Clock, FleetEventStore, FleetLog } from "@hobo/fleet-core";
+import {
+	type SloMeasuredData,
+	STATUS_SIGNAL_EVENTS,
+} from "@hobo/observability-status-page";
 
 const MINUTE_MS = 60_000;
 const APPEND_RETRIES = 8;

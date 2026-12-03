@@ -47,17 +47,17 @@ describe("Yard deploy sources", () => {
 		expect(map.has("cloudflare")).toBe(true);
 		expect(map.has("railway")).toBe(false);
 		expect(map.has("vercel")).toBe(false);
-		expect(map.get("cloudflare")?.source).toContain("@hobo/provider-cloudflare");
-		expect(map.get("netlify")?.source).toContain("@hobo/provider-netlify");
+		expect(map.get("cloudflare")?.source).toContain("@hobo/cloud-cloudflare");
+		expect(map.get("netlify")?.source).toContain("@hobo/cloud-netlify");
 	});
 
 	it("maps Pool targets to provider extension package imports", () => {
 		expect(providerImportForTarget("cloudflare")).toEqual({
-			packageName: "@hobo/provider-cloudflare",
+			packageName: "@hobo/cloud-cloudflare",
 			exportName: "cloudflare",
 		});
 		expect(providerImportForTarget("browser-wasm")).toEqual({
-			packageName: "@hobo/provider-browser-wasm",
+			packageName: "@hobo/cloud-browser-wasm",
 			exportName: "browserWasm",
 		});
 	});
@@ -72,10 +72,10 @@ describe("Yard deploy sources", () => {
 		expect(composed.pathLabel).toBe("examples/try-site/station.deploy.ts");
 		expect(composed.source).toContain('import { station } from "@hobo/stations"');
 		expect(composed.source).toContain(
-			'import { browserWasm } from "@hobo/provider-browser-wasm"',
+			'import { browserWasm } from "@hobo/cloud-browser-wasm"',
 		);
 		expect(composed.source).toContain(
-			'import { cloudflare } from "@hobo/provider-cloudflare"',
+			'import { cloudflare } from "@hobo/cloud-cloudflare"',
 		);
 		expect(composed.source).toContain("yards: [browserWasm, cloudflare]");
 		expect(composed.source).not.toMatch(/\bcapabilities\b/u);

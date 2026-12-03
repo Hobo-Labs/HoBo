@@ -10,7 +10,7 @@ import {
 	type Lease,
 	parseCiPolicy,
 	route,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 import { runnerDownloadFor } from "../bootstrap.js";
 import {

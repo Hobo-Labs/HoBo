@@ -1,5 +1,5 @@
-import type { HostedRunnerProvider, SpendReader } from "@hobo/ci";
-import { monthStartMs } from "@hobo/ci";
+import type { HostedRunnerProvider, SpendReader } from "@hobo/ci-core";
+import { monthStartMs } from "@hobo/ci-core";
 import type { ProviderUsageReader } from "./reader.js";
 import type {
 	CredentialResolver,

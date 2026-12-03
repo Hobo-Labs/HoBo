@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { provisionInfisicalAccess, type RunCommand } from "@hobo/hobo-ci";
+import { provisionInfisicalAccess, type RunCommand } from "@hobo/ci";
 import {
 	type CapturePublicKey,
 	createHoboMcpServer,

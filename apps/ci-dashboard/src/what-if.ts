@@ -2,7 +2,7 @@ import type {
 	MachineAdvert,
 	RunnerRouteDecision,
 	RunnerRouteEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	decideRunnerRoute,
 	HOSTED_RUNNER_PROVIDERS,
@@ -17,7 +17,7 @@ import {
 	type RunnerStepKey,
 	relayRouteRequest,
 	stepKey,
-} from "@hobo/ci/runner-order";
+} from "@hobo/ci-core/runner-order";
 
 // public-contract: how long after its last advert a machine still counts as online (MACHINE_ADVERT_TTL_MS in @hobo/ci).
 export const MACHINE_ONLINE_WINDOW_MS = 90_000;

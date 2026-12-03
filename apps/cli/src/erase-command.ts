@@ -1,12 +1,12 @@
-import type { CommandModule, YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
 import {
 	collectStream,
 	currentFenceToken,
 	deploymentViewProjection,
 	foldErasedSubjects,
 	subjectErasureRequested,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 

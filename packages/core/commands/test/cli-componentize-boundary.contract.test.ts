@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentizeHelloBindle, PINNED_TOOLCHAIN } from "@hobo/componentize";
+import {
+	componentizeHelloBindle,
+	PINNED_TOOLCHAIN,
+} from "@hobo/runtime-componentize";
 import { describe, expect, it } from "vitest";
 import { defaultComponentize } from "../src/build/componentize-adapter.js";
 
@@ -29,8 +32,8 @@ describe("CLI componentize boundary pact", () => {
 			}>;
 		};
 
-		expect(pact.consumer.name).toBe("@hobo/cli");
-		expect(pact.provider.name).toBe("@hobo/componentize");
+		expect(pact.consumer.name).toBe("@hobo/commands");
+		expect(pact.provider.name).toBe("@hobo/runtime-componentize");
 
 		const success = await defaultComponentize({
 			sourceRoot: HELLO_BINDLE_FIXTURE,

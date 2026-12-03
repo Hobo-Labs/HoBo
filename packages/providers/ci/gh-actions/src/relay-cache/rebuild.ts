@@ -11,8 +11,8 @@ import {
 	type Offer,
 	parseCiPolicy,
 	SandboxPricingSchema,
-} from "@hobo/ci";
-import { pinCiQueueDeadline } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import { pinCiQueueDeadline } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { RelayCacheJobSchema } from "../_generated/relay_cache_pb.js";
 import {

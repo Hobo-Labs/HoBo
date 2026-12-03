@@ -6,15 +6,15 @@ import { parseManifest } from "@hobo/bindles";
 import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	createHostingPlanningPass,
 	deploy,
 	type GatewayDeps,
 	type HostingPlanningInput,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { JsonObject } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

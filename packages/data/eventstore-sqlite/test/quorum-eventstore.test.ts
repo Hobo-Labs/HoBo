@@ -3,9 +3,12 @@ import {
 	createImmutableJournal,
 	type ImmutableJournalMember,
 	type ImmutableJournalReplica,
-} from "@hobo/backend-routing";
-import type { AssignmentAcceptOutcome, AssignmentEntry } from "@hobo/fleet";
-import { assignmentKey } from "@hobo/fleet/assignment";
+} from "@hobo/economics-backend-routing";
+import type {
+	AssignmentAcceptOutcome,
+	AssignmentEntry,
+} from "@hobo/fleet-core";
+import { assignmentKey } from "@hobo/fleet-core/assignment";
 import { describe, expect, it } from "vitest";
 import {
 	assertQuorumEventStore,

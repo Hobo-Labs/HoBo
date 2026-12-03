@@ -22,14 +22,14 @@ export const WEBERNETES_UNRESOLVED_PRODUCTS: readonly UnresolvedHostingProduct[]
 			reason:
 				"The local key-value store is bound in-process by the local yard runtime; there is no separately delivered resource to reconcile.",
 			remediation:
-				"Use the local yard's in-process kv binding, or bind a hosted kv provider (for example @hobo/provider-upstash) for a delivered store.",
+				"Use the local yard's in-process kv binding, or bind a hosted kv provider (for example @hobo/data-upstash) for a delivered store.",
 		}),
 		Object.freeze({
 			productId: "webernetes.queue/v1",
 			reason:
 				"The local queue is bound in-process by the local yard runtime; there is no separately delivered resource to reconcile.",
 			remediation:
-				"Use the local yard's in-process queue binding, or bind a hosted queue provider (for example @hobo/provider-kafka) for a delivered queue.",
+				"Use the local yard's in-process queue binding, or bind a hosted queue provider (for example @hobo/cloud-kafka) for a delivered queue.",
 		}),
 	]);
 

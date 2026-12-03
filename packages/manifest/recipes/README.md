@@ -1,4 +1,4 @@
-# @hobo/recipes
+# @hobo/manifest-recipes
 
 The provider topology a Bindle never names, decided before anything is
 provisioned.
@@ -37,7 +37,7 @@ asserted in `test/metamorphic.test.ts`, since digest stability is the whole
 value of the offer.
 
 Selection reuses `selectCapabilityImplementation` from
-`@hobo/capability-profiles`. This package adds no second matcher, catalog,
+`@hobo/manifest-profiles`. This package adds no second matcher, catalog,
 planner, or claim reducer.
 
 ## Hard gates before preference

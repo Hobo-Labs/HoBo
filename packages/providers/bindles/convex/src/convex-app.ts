@@ -1,5 +1,5 @@
 import type { ProviderAnnotation } from "@hobo/bindles";
-import { COMPONENT_METADATA } from "@hobo/runtime";
+import { COMPONENT_METADATA } from "@hobo/runtime-core";
 import { isJsonString, type JsonValue } from "./json.js";
 
 export const CONVEX_WEBAPP_METADATA = Symbol.for("hobo.webapp.convex");

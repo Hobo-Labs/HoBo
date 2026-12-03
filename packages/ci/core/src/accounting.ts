@@ -1,1 +1,4 @@
-export { allocationQuote, divideDecimalAtMost } from "@hobo/pricing/legacy";
+export {
+	allocationQuote,
+	divideDecimalAtMost,
+} from "@hobo/economics-pricing/legacy";

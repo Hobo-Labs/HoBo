@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-lakebed capsule resolver"
+		"name": "@hobo/cloud-lakebed capsule resolver"
 	},
 	"provider": {
 		"name": "lakebed-deploy driver host"

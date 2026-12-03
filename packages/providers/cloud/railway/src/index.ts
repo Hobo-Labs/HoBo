@@ -49,7 +49,7 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_RAILWAY_PACKAGE = "@hobo/provider-railway";
+export const HOBO_PROVIDER_RAILWAY_PACKAGE = "@hobo/cloud-railway";
 export {
 	type AbsentTrafficOffering,
 	defineHostingCoverage,

@@ -14,9 +14,9 @@ type Family = (typeof RELEASE_FAMILIES)[number];
 type Channel = (typeof RELEASE_CHANNELS)[number];
 
 const PROVIDER = {
-	npm: "@hobo/provider-npm",
-	oci: "@hobo/provider-oci-registry",
-	pages: "@hobo/provider-github",
+	npm: "@hobo/cloud-npm",
+	oci: "@hobo/cloud-oci-registry",
+	pages: "@hobo/cloud-github",
 } as const satisfies Record<Family, string>;
 
 const YARD = {

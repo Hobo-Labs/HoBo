@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/hobo-cd"
+		"name": "@hobo/cd"
 	},
 	"provider": {
 		"name": "vercel-rest-api"

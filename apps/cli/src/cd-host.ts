@@ -7,15 +7,15 @@ import {
 	type FeedRequest,
 	type FeedResponse,
 	type HealthReport,
-} from "@hobo/cd";
-import { defaultRetention } from "@hobo/cd/compose";
-import { asCamp } from "@hobo/cd/rollout";
+} from "@hobo/cd-core";
+import { defaultRetention } from "@hobo/cd-core/compose";
+import { asCamp } from "@hobo/cd-core/rollout";
 import {
 	type CdServiceHost,
 	createCdControlApi,
 	createCdService,
 	type TickReport,
-} from "@hobo/cd/service";
+} from "@hobo/cd-core/service";
 import { EventStoreError, type SubscriptionLease } from "@hobo/core";
 import type { CdRuntime } from "./cd-runtime.js";
 

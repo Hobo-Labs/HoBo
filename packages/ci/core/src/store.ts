@@ -13,7 +13,7 @@ import {
 	type BudgetSettlementEvidence,
 	compareFinancialTime,
 	validFinancialTime,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import type { BudgetPolicyEvaluationContext } from "@hobo/core";
 import { z } from "zod";
 import { allocationQuote } from "./accounting.js";

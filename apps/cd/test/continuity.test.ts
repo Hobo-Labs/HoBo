@@ -1,7 +1,7 @@
 import {
 	continuityFleetPlan,
 	continuityShortfalls,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { continuityPolicies, continuityViolations } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
 

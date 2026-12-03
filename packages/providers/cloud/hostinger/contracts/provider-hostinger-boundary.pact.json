@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/runtime"
+    "name": "@hobo/runtime-core"
   },
   "provider": {
     "name": "ProviderHostingerBoundary"

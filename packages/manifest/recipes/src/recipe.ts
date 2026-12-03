@@ -12,12 +12,12 @@ import type {
 	BindleRuntime,
 	ClaimAtomicity,
 	CreatorAuthorityAfterClaim,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	isBindlePrimitive,
 	isBindleRuntime,
 	parseProfileId,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import type {
 	BootstrapClass,
 	GuestLeaseCleanupPolicy,

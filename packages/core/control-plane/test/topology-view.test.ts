@@ -18,7 +18,7 @@ import {
 const actor: PrincipalRef = { kind: "user", id: "user/topo-tester" };
 const DEPLOYMENT = "topo-1";
 const STREAM = `deployment:${DEPLOYMENT}`;
-const PROVIDER = "@hobo/provider-cloudflare";
+const PROVIDER = "@hobo/cloud-cloudflare";
 
 let stores: RuntimeLocalEventStore[] = [];
 function freshStore(): RuntimeLocalEventStore {

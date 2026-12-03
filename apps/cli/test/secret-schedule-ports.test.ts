@@ -1,6 +1,6 @@
-import { compileProjectManifest } from "@hobo/cli";
-import { createRegistryFromProviders, plan } from "@hobo/cloud";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { compileProjectManifest } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 
 import { installableProvidersFor } from "../src/add-command.js";

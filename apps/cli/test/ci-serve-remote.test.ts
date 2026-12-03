@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toJsonString } from "@bufbuild/protobuf";
-import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci";
+import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveCiServePlan } from "../src/ci-serve.js";
 

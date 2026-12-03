@@ -5,7 +5,7 @@ pure data.
 
 ## `KvRedisExecutor` — consumer-driven contract
 
-`@hobo/kv-redis-compatible` is the **consumer**. Any adapter that drives a real
+`@hobo/data-kv` is the **consumer**. Any adapter that drives a real
 store — an Upstash REST client, a RESP socket client, an in-process fake — is a
 **provider** of this contract and must satisfy every expectation below.
 

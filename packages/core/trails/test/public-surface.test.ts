@@ -39,7 +39,7 @@ describe("Trails public surface is sealed", () => {
 		expect(index).not.toMatch(/ControlPlaneProgress/);
 		expect(index).not.toMatch(/CanMigrateResult/);
 		expect(index).not.toMatch(/DualIdentityFixtures/);
-		expect(index).not.toMatch(/@hobo\/identity/);
+		expect(index).not.toMatch(/@hobo\/identity-core/);
 		expect(index).not.toMatch(/@hobo\/core/);
 	});
 });

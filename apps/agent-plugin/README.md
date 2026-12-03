@@ -76,7 +76,7 @@ checkout:
 
 ```sh
 pnpm install
-pnpm exec turbo run build --filter=@hobo/hobo...
+pnpm exec turbo run build --filter=@hobo/cli...
 pnpm run agent-plugin:build
 ```
 
@@ -130,7 +130,7 @@ The build deletes a legacy local attestation before bundling so an old
 bearer-token record cannot survive beside new output.
 
 The build bundles `apps/cli/src/bin/hobo-mcp.ts` (esbuild resolves
-through `@hobo/hobo`), copies `apps/cli/fixtures/deploy` to
+through `@hobo/cli`), copies `apps/cli/fixtures/deploy` to
 `fixtures/deploy` (the deploy providers read it relative to the bundle), and
 leaves `typescript` and the native Bitwarden SDK resolvable from the
 surrounding checkout rather than inlining them. Run the server with
@@ -163,7 +163,7 @@ failure without reproducing rejected path or
 frontmatter values. Commands marked **repo-only** in those skills (the MCP
 cold-start test, `eval:hand-off-transcript`) exist only inside a HoBo
 checkout. The hand-off eval calls `auditHandOff` with
-`DEFAULT_HAND_OFF_AUDIT_OPTIONS` from `@hobo/hobo-ci` (strict owner-form
+`DEFAULT_HAND_OFF_AUDIT_OPTIONS` from `@hobo/ci` (strict owner-form
 defaults; no CLI flags that could spoof those options).
 
 `skills/hobo-setup/references/agent-tooling.md` is an extract of the `hobo`

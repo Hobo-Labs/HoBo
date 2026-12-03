@@ -1,7 +1,7 @@
-# @hobo/swe-codex
+# @hobo/agents-codex
 
 The Codex SWE agent adapter (HOBO-724): the Codex SDK behind the
-`@hobo/connector-acp` session engine via the vendor's own `codex-acp`
+`@hobo/agents-acp` session engine via the vendor's own `codex-acp`
 ACP bridge — no HoBo-side protocol shim.
 
 - `sweCodexConnector()` — `connector("swe-codex", { protocol: "acp" })`

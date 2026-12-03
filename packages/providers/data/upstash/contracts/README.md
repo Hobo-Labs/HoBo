@@ -5,7 +5,7 @@ Two boundaries cross out of this package, and they are very different animals.
 ## 1. `start-redis` — the control plane
 
 `provider-upstash-start-redis.pact.json` is the consumer-driven contract for
-`POST https://upstash.com/start-redis`. `@hobo/provider-upstash` is the
+`POST https://upstash.com/start-redis`. `@hobo/data-upstash` is the
 consumer; Upstash is the provider.
 
 `test/contract.test.ts` replays every interaction in that file through the real
@@ -52,7 +52,7 @@ A real token must never be committed here — see the fixture note in
 ## 2. `KvRedisExecutor` — the data plane
 
 `createUpstashRestExecutor` is a **provider** of the `KvRedisExecutor` contract
-owned by `@hobo/kv-redis-compatible` (see that package's `contracts/README.md`
+owned by `@hobo/data-kv` (see that package's `contracts/README.md`
 for the expectations). Verification is `test/conformance.test.ts`, which runs the
 full `kv.redis-compatible/v1` suite through the real adapter — real JSON command
 array, real bearer header, real `{result}` / `{error}` envelope — against the

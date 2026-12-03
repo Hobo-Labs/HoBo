@@ -3,10 +3,10 @@ import {
 	type InfisicalAdmin,
 	type InfisicalOidcTrust,
 	parseInfisicalSecretRef,
-} from "@hobo/adapter-infisical";
-import type { PreparedStep } from "@hobo/cli";
+} from "@hobo/secrets-infisical";
+import type { PreparedStep } from "@hobo/commands";
 import type { TrustedVault } from "@hobo/core";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
+import type { OpenedSecretStore } from "@hobo/ci";
 import { z } from "zod";
 
 // public-contract: the owner store entry holding the CD workload Infisical identity id.

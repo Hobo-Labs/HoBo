@@ -1,4 +1,4 @@
-# `@hobo/fleet/keys`
+# `@hobo/fleet-core/keys`
 
 Keys, signatures and sealing for HoBo Fleet. `node:crypto` only; no JOSE dependency.
 

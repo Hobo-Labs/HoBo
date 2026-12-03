@@ -9,7 +9,7 @@ import {
 	createHelloBindlePlan,
 	type ResourcePlan,
 	realizeHelloBindle,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import { describe, it } from "vitest";
 
 const PORTS: Array<{ port: string; name: string }> = [

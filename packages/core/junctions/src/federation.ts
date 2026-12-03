@@ -1,5 +1,5 @@
-import type { Outcome, TrustRecord } from "@hobo/fleet";
-import { acceptTrust } from "@hobo/fleet/keys";
+import type { Outcome, TrustRecord } from "@hobo/fleet-core";
+import { acceptTrust } from "@hobo/fleet-core/keys";
 import type {
 	JunctionDefinition,
 	JunctionFederationPlan,

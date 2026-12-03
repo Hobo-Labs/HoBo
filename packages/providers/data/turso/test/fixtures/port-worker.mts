@@ -10,7 +10,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import type { EphemeralStatePort } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 import { createClient } from "@libsql/client";
 
 import { createLibsqlEphemeralState } from "../../dist/index.js";

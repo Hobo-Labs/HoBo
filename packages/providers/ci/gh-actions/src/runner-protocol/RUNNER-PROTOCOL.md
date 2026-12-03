@@ -102,7 +102,7 @@ runs no other job code.
 
 ## What it can never do
 
-The folder imports only `@bufbuild/protobuf`, `@hobo/ci`, `zod`,
+The folder imports only `@bufbuild/protobuf`, `@hobo/ci-core`, `zod`,
 `node:buffer` and `node:crypto`. It starts no process and runs no job code.
 `test/runner-protocol-safety.test.ts` reads every source in the folder and
 fails on any other import or on anything that could run a program (gauntlet

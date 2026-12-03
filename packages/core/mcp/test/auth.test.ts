@@ -2,7 +2,7 @@ import {
 	createFixtureHostAttestor,
 	IdentityService,
 	type LaunchMeasurement,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveAuthContext } from "../src/auth.js";
@@ -55,7 +55,7 @@ describe("deny-by-default scope enforcement", () => {
 	});
 });
 
-describe("SVID scope resolved through @hobo/identity", () => {
+describe("SVID scope resolved through @hobo/identity-core", () => {
 	it("gates tools by the scope of a real issued JWT-SVID", async () => {
 		const attestor = createFixtureHostAttestor({ hostId: "host-1" });
 		const identity = new IdentityService({

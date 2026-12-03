@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { fileSettingsStore } from "@hobo/connect-ui";
-import { secretStoreLocatorPath } from "@hobo/hobo-ci";
+import { fileSettingsStore } from "@hobo/ui-connect";
+import { secretStoreLocatorPath } from "@hobo/ci";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { composeHoboMcp } from "../src/mcp-serve.js";

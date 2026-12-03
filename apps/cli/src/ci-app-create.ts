@@ -34,21 +34,21 @@ import {
 	oidcAuth,
 	ownerAuthFromEnv,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import {
 	createGithubAppManifest,
 	githubAppManifestJson,
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import {
 	type AppHandOffMode,
 	type OpenTunnel,
 	type RedirectReceiver,
 	RedirectReceiverError,
-} from "@hobo/hobo-ci";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import type { SecretsPort } from "@hobo/identity-core";
 import { z } from "zod";
 import { openBrowser } from "./ci-github-connect.js";
 import {

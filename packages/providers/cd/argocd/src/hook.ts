@@ -3,7 +3,7 @@ import type {
 	ClusterSyncPort,
 	Outcome,
 	RunbookExecutor,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import { isJsonString } from "@hobo/cd-gitops";
 import type { JsonObject } from "@hobo/core";
 import { isArgocdResourceName } from "./config.js";

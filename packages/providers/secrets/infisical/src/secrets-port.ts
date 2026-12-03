@@ -5,7 +5,7 @@
  * SecretRef of the entry; `material` is the value, for mediated use only.
  */
 
-import type { SecretsAccessResult, SecretsPort } from "@hobo/identity";
+import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import type { InfisicalClient } from "./client.js";
 import { InfisicalError } from "./errors.js";
 import { infisicalSecretRef } from "./secret-ref.js";

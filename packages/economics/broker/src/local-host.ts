@@ -5,7 +5,7 @@ import {
 	QuoteVectorSchema,
 	quoteHashOf,
 	RATING_ALGORITHM_VERSION,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import type { BrokerPricingAuthority, BrokerQuoteContext } from "./broker.js";
 
 import type {

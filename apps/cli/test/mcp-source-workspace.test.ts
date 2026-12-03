@@ -24,7 +24,7 @@ function recordingBuild(code: number) {
 	return { build, calls };
 }
 
-describe("hobo-mcp from a source checkout builds what @hobo/hobo imports first", () => {
+describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", () => {
 	it("finds the workspace root of the source entry point", () => {
 		expect(sourceWorkspaceRoot(SOURCE_ENTRY)).toBe(REPO.replace(/\/$/u, ""));
 	});
@@ -40,7 +40,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/hobo imports first",
 		expect(calls).toEqual([]);
 	});
 
-	it("builds the dependency closure of @hobo/hobo at the workspace root", async () => {
+	it("builds the dependency closure of @hobo/cli at the workspace root", async () => {
 		const { build, calls } = recordingBuild(0);
 		await prepareSourceWorkspace(
 			SOURCE_ENTRY,
@@ -50,7 +50,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/hobo imports first",
 		expect(calls).toEqual([
 			{ root: REPO.replace(/\/$/u, ""), args: SOURCE_WORKSPACE_BUILD_ARGS },
 		]);
-		expect(SOURCE_WORKSPACE_BUILD_ARGS).toContain("--filter=@hobo/hobo^...");
+		expect(SOURCE_WORKSPACE_BUILD_ARGS).toContain("--filter=@hobo/cli^...");
 	});
 
 	it("says which build failed and how to run it, instead of a missing dist module", async () => {
@@ -58,7 +58,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/hobo imports first",
 		await expect(
 			prepareSourceWorkspace(SOURCE_ENTRY, new AbortController().signal, build),
 		).rejects.toThrow(
-			/turbo exit 2.*pnpm exec turbo run build --filter=@hobo\/hobo\^\.\.\./u,
+			/turbo exit 2.*pnpm exec turbo run build --filter=@hobo\/cli\^\.\.\./u,
 		);
 	});
 

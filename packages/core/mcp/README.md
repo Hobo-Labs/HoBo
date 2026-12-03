@@ -1,7 +1,7 @@
 # @hobo/mcp
 
 The MCP server that exposes HoBo's control surface to agents (S3-01/S3-02). It
-maps every tool to a canonical CLI verb over the **same** `@hobo/cli` dispatch
+maps every tool to a canonical CLI verb over the **same** `@hobo/commands` dispatch
 path — there is no second implementation of plan/up/down — and gates each call
 by the caller's SVID scope (deny-by-default), with inert tool output.
 
@@ -9,7 +9,7 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   (NFR-004 parity; a divergent hand-list fails `assertToolSurfaceParity`).
 - `src/server.ts` — `listTools()` / `callTool(name, input, auth)` dispatching
   through an injected `HoboCli` (wired to a `YardRuntime`).
-- `src/auth.ts` — composes `@hobo/identity` for SVID scope, emits audited
+- `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
   `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule.
 
 - `src/secret-capture/` — the secret-capture MCP App (below).
@@ -32,7 +32,7 @@ specification **2026-01-26** (`github.com/modelcontextprotocol/ext-apps`, the
 types of `@modelcontextprotocol/ext-apps` 2.0.4, read 2026-11-12), and MCP
 **2025-11-25** URL-mode elicitation. No SDK is a dependency: the form speaks
 the protocol over `postMessage` itself, and the composing server
-(`@hobo/hobo`'s `hobo-mcp`) speaks JSON-RPC itself.
+(`@hobo/cli`'s `hobo-mcp`) speaks JSON-RPC itself.
 
 | Piece | File |
 |---|---|
@@ -109,7 +109,7 @@ audit events. Nothing in `src/secret-capture/` writes a log line.
 **The store** is an injected `SecretStoreConnector`: `status()` (connected?
 writable?), `authorizeWriter()` (a one-use credential that authorizes writes
 for the session, never stored), `store(target, secret)` and
-`endWriterSession()`. `@hobo/hobo` supplies the Infisical one; the tests use a
+`endWriterSession()`. `@hobo/cli` supplies the Infisical one; the tests use a
 memory `SecretsPort`. With no store connected `capture_secret` refuses with
 `SECRET_STORE_NOT_CONNECTED` and the composition's next step.
 

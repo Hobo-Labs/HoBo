@@ -38,7 +38,7 @@ invalid times, unsigned records and embedded keys.
 `createProductionHostingProviderCatalog` composes the shipped AWS, Azure, GCP,
 Cloudflare, DigitalOcean, Hetzner, Hostinger, Kubernetes, Netlify, Vercel, Railway,
 Neon, Prisma and Upstash registries. Native provider IDs and their package IDs are
-explicit aliases of one binding; Prisma maps to `@hobo/provider-prisma-postgres`.
+explicit aliases of one binding; Prisma maps to `@hobo/data-prisma-postgres`.
 Unknown products have no resolver. The catalog requires an operating liability
 reader, and accepts the independently signed lifecycle reader used by execution.
 Constructing a catalog does not prove account authorization, resource readiness

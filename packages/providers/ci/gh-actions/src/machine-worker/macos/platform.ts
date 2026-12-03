@@ -1,4 +1,4 @@
-import type { MachineIsolation } from "@hobo/ci";
+import type { MachineIsolation } from "@hobo/ci-core";
 import { machinePlatform } from "../session.js";
 
 export type MachineConnectAsk = Readonly<{ host: boolean; vm: boolean }>;

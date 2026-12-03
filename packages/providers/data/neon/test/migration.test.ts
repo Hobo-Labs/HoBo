@@ -1,4 +1,4 @@
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import type { NeonProviderError } from "../src/errors.js";

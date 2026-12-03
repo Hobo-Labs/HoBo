@@ -7,7 +7,7 @@ import {
 	loadPactDirectory,
 	type PactDocument,
 	type PactInteraction,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 import { isJsonNumber, isJsonString, parseJsonValue } from "../../src/json.js";

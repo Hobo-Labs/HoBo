@@ -3,7 +3,7 @@ import {
 	ConfigurationSchema,
 	ConfigurationStateSchema,
 	ConnectionSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createQueuedJobRepair,

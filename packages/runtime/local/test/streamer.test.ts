@@ -1,4 +1,4 @@
-import { runStreamerConformance } from "@hobo/conformance";
+import { runStreamerConformance } from "@hobo/testing-conformance";
 import {
 	parseRunId,
 	parseSeq,

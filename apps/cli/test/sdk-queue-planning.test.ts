@@ -1,9 +1,9 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
-import { createRegistryFromProviders, plan } from "@hobo/cloud";
-import { createAwsProvider } from "@hobo/provider-aws";
-import { createGcpProvider } from "@hobo/provider-gcp";
-import { createVercelProvider } from "@hobo/provider-vercel";
+import { targetFromBindleDefinition } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
+import { createAwsProvider } from "@hobo/cloud-aws";
+import { createGcpProvider } from "@hobo/cloud-gcp";
+import { createVercelProvider } from "@hobo/cloud-vercel";
 import { describe, expect, it } from "vitest";
 
 describe("SDK queue planning", () => {
@@ -14,9 +14,9 @@ describe("SDK queue planning", () => {
 		targetFromBindleDefinition(app),
 	).manifest;
 	it.each([
-		["AWS", createAwsProvider(), "@hobo/provider-aws"],
-		["GCP", createGcpProvider(), "@hobo/provider-gcp"],
-		["Vercel", createVercelProvider(), "@hobo/provider-vercel"],
+		["AWS", createAwsProvider(), "@hobo/cloud-aws"],
+		["GCP", createGcpProvider(), "@hobo/cloud-gcp"],
+		["Vercel", createVercelProvider(), "@hobo/cloud-vercel"],
 	] as const)("plans a queue using %s's queue definition", (_name, provider, providerId) => {
 		const result = plan(
 			manifest,

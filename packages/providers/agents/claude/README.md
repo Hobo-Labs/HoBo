@@ -1,7 +1,7 @@
-# @hobo/swe-claude
+# @hobo/agents-claude
 
 The Claude SWE agent adapter (HOBO-722): the Claude Agent SDK behind the
-`@hobo/connector-acp` session engine via the vendor's own `claude-code-acp`
+`@hobo/agents-acp` session engine via the vendor's own `claude-code-acp`
 ACP bridge — no HoBo-side protocol shim.
 
 - `sweClaudeConnector()` — `connector("swe-claude", { protocol: "acp" })`

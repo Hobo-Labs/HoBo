@@ -208,7 +208,7 @@ function assertMatchesPactRequest(
 
 describe("the pact file itself", () => {
 	it("names this package as the consumer and dates its source", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-kubernetes");
+		expect(pact.consumer.name).toBe("@hobo/cloud-kubernetes");
 		expect(pact.provider.name).toBe("KubernetesApiServer");
 		expect(pact.metadata.source.apiVersions).toEqual(["v1", "apps/v1"]);
 		expect(pact.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);

@@ -4,7 +4,7 @@
  * A reference names where a secret lives, never its value.
  */
 
-import { parseSecretRef, type SecretRef } from "@hobo/bindings";
+import { parseSecretRef, type SecretRef } from "@hobo/manifest-bindings";
 import {
 	type InfisicalSecretKey,
 	type ParsedInfisicalBinding,

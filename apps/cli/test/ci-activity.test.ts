@@ -11,10 +11,10 @@ import {
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
 	RunnerRouteRequestSchema,
-} from "@hobo/ci";
-import { SqliteRouteJournal } from "@hobo/ci/runner-order/journal-sqlite";
-import { InMemoryRouteJournal } from "@hobo/ci/runner-order/testing";
-import { createHoboCli } from "@hobo/cli";
+} from "@hobo/ci-core";
+import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
+import { InMemoryRouteJournal } from "@hobo/ci-core/runner-order/testing";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CI_ACTIVITY_COMMAND,

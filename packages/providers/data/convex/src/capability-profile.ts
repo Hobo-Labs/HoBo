@@ -76,7 +76,7 @@ export const DATA_CONVEX_NON_REFINEMENTS: readonly ProfileNonRefinement[] =
 		Object.freeze({
 			profileId: "data.sqlite/v1",
 			reason:
-				"the default single-container backend keeps state in SQLite, but consumers get no SQLite file, no SQL, and no @hobo/storage-sqlite EventStore semantics (ADR-0135)",
+				"the default single-container backend keeps state in SQLite, but consumers get no SQLite file, no SQL, and no @hobo/data-eventstore-sqlite EventStore semantics (ADR-0135)",
 		}),
 		Object.freeze({
 			profileId: "data.relational/v1",

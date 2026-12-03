@@ -43,7 +43,7 @@ import {
 	continuityBudgetCheck,
 	type FleetBudgetCheck,
 	type FleetFinancialModel,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import type {
 	AppendOptions,
 	AppendResult,
@@ -72,7 +72,10 @@ import {
 	type SqlSession,
 	sqlAssignmentRegister,
 } from "@hobo/data-postgres";
-import { assignmentKey, readCurrentAssignment } from "@hobo/fleet/assignment";
+import {
+	assignmentKey,
+	readCurrentAssignment,
+} from "@hobo/fleet-core/assignment";
 import pg from "pg";
 
 import { POSTGRES_STORE_DEFAULTS, parsePostgresStoreConfig } from "./config.js";

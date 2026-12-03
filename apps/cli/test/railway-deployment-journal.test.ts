@@ -15,7 +15,7 @@ import {
 import {
 	RAILWAY_SERVICE_PRODUCT_ID,
 	railwayResolverRegistry,
-} from "@hobo/provider-railway";
+} from "@hobo/cloud-railway";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

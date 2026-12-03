@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
-import { type Lease, LeaseSchema } from "@hobo/ci";
+import { type Lease, LeaseSchema } from "@hobo/ci-core";
 import {
 	type HttpTransport,
 	type ResolveRequest,
 	ResolverError,
 } from "@hobo/core";
-import { Health, type Observation, ObservationSchema } from "@hobo/fleet";
+import { Health, type Observation, ObservationSchema } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import { createCliDockerDriver } from "../src/isolated-worker/cli-docker-driver.js";
 import type {

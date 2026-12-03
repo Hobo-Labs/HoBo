@@ -1,4 +1,4 @@
-# `@hobo/adapter-drizzle`
+# `@hobo/data-drizzle`
 
 drizzle-kit as HoBo's default relational schema-diff engine — with HoBo keeping
 ownership of the plan.
@@ -26,7 +26,7 @@ drizzle-kit's.
 
 ```ts
 import * as schema from "./db/schema.js";
-import { createDrizzleDiffEngine, ingestDrizzleSchema } from "@hobo/adapter-drizzle";
+import { createDrizzleDiffEngine, ingestDrizzleSchema } from "@hobo/data-drizzle";
 
 const { schema: desired, impedance } = ingestDrizzleSchema(schema);
 if (impedance.length > 0) {
@@ -145,7 +145,7 @@ exactly which engine version produced the SQL that ran.
   at all, with a finding, because an index on `(a, lower(b))` recorded as an
   index on `(a)` would be a false statement about the schema. A host that emits
   SQL for such an index has no plan step to bind it to and must say where it put
-  it; `@hobo/ci` binds it to the owning table's `create-table` step and records
+  it; `@hobo/ci-core` binds it to the owning table's `create-table` step and records
   that in its migration journal.
 - **Index access method, storage parameters and `CONCURRENTLY` are not read.**
   An index declared `USING gin` is ingested as an index on its columns with no
@@ -163,6 +163,6 @@ exactly which engine version produced the SQL that ran.
 
 ## Layering
 
-`@hobo/adapter-drizzle` is a layer-2 adapter. It depends on `@hobo/core` and
-nothing else in `@hobo/*` — not `@hobo/trails`, not `@hobo/data`, not
+`@hobo/data-drizzle` is a layer-2 adapter. It depends on `@hobo/core` and
+nothing else in `@hobo/*` — not `@hobo/trails`, not `@hobo/data-cqrs`, not
 `@hobo/data-postgres`. Imports flow inward only.

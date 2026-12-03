@@ -18,7 +18,7 @@ import {
 	createNetbirdOverlay,
 	createOverlayTransport,
 	createTailscaleOverlay,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import {
 	type EventEnvelope,
 	type OverlayNetwork,
@@ -54,21 +54,21 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createFleetAgent } from "@hobo/fleet/agent";
-import { verifyChainAcrossTrust } from "@hobo/fleet/audit";
-import { createFleetClient } from "@hobo/fleet/client";
+} from "@hobo/fleet-core";
+import { createFleetAgent } from "@hobo/fleet-core/agent";
+import { verifyChainAcrossTrust } from "@hobo/fleet-core/audit";
+import { createFleetClient } from "@hobo/fleet-core/client";
 import {
 	createMemoryKeyStore,
 	jwkThumbprint,
 	parsePublicJwk,
 	signEnvelope,
-} from "@hobo/fleet/keys";
-import { fetchBlob, selectTransport } from "@hobo/fleet/transport";
+} from "@hobo/fleet-core/keys";
+import { fetchBlob, selectTransport } from "@hobo/fleet-core/transport";
 import {
 	createOciCommandRunner,
 	createOciCommandSource,
-} from "@hobo/fleet/work";
+} from "@hobo/fleet-core/work";
 import {
 	createEgressProxyFactory,
 	createExternalSignerKeyStore,
@@ -92,7 +92,7 @@ import {
 	publishAccountSigningKeys,
 } from "@hobo/fleet-nats";
 import { createP2pTransport } from "@hobo/fleet-p2p";
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
 import type {
 	FleetClientAuth,
 	FleetCommandDeps,

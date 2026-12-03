@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { JsonObject } from "@hobo/data";
+import type { JsonObject } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 
 import {

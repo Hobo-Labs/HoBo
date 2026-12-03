@@ -11,4 +11,4 @@ export const firecrawl: ConnectorSymbol = defineConnector({
 	capabilities: ["search", "scrape", "map", "extract"] as const,
 });
 
-export const HOBO_CONNECTOR_FIRECRAWL_PACKAGE = "@hobo/connector-firecrawl";
+export const HOBO_CONNECTOR_FIRECRAWL_PACKAGE = "@hobo/agents-firecrawl";

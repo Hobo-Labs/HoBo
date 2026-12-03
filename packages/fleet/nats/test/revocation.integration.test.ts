@@ -1,4 +1,4 @@
-import { MemberState, Role } from "@hobo/fleet";
+import { MemberState, Role } from "@hobo/fleet-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mintAccount, tenantKeys } from "../src/bus/nats-jwt.js";
 import { pushAccount } from "../src/bus/resolver.js";

@@ -15,14 +15,14 @@ import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
 	ciReservationId,
 	type Lease,
 	LeaseSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { canonicalBudgetPolicyJson, parseBudgetPolicy } from "@hobo/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadWorkerBudgetAdapter } from "../scripts/worker-budget-adapter.mts";

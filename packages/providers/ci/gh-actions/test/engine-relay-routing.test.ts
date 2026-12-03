@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { toJsonString } from "@bufbuild/protobuf";
-import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci";
+import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import {
 	inventoryCiEnginesFromRepository,

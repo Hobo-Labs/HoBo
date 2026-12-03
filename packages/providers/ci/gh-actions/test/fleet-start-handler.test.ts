@@ -5,7 +5,7 @@ import {
 	parseExecutionKey,
 	RunnerSlotSchema,
 	type StrictFleetStore,
-} from "@hobo/ci/fleet-v2";
+} from "@hobo/ci-core/fleet-v2";
 import fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { createStartFenceHandler } from "../src/fleet-v2/start-handler.js";

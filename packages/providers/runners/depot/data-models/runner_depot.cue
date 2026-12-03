@@ -36,7 +36,7 @@ package hobo
 #CacheHitObservedRecord: {
 	buildId:       string & !=""
 	depotBuildId:  string & !=""
-	providerId:    "@hobo/runner-depot"
+	providerId:    "@hobo/runners-depot"
 	cacheLane:     "depot-shared-cache"
 	cacheHitRatio: =~"^(0(\\.[0-9]+)?|1(\\.0+)?)$"
 	meteredUnits:  =~"^[0-9]+(\\.[0-9]+)?$"

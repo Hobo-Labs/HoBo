@@ -3,7 +3,7 @@ import {
 	type RealComponentize,
 	validateWasmComponentArtifact,
 	type WasmOciDescriptor,
-} from "@hobo/componentize";
+} from "@hobo/runtime-componentize";
 
 import type { BuildArtifact } from "./parse.js";
 

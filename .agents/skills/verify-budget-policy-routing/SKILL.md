@@ -11,7 +11,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 
 ## Static & Alchemy Domain invariant reduction
 
-`@hobo/dispatcher/domain` (`DispatchRouting`, implemented with EffectTS schemas and `@alchemy.run/domain`) eliminates five previously modeled failure classes by construction, removing their redundant TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`):
+`@hobo/economics-dispatcher/domain` (`DispatchRouting`, implemented with EffectTS schemas and `@alchemy.run/domain`) eliminates five previously modeled failure classes by construction, removing their redundant TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`):
 
 - **Category scope (`ScopedAccountId`):** Nominal category brands (`RunnerAccountId`, `BuildMachineAccountId`, `TrafficBackendAccountId`) and per-category-account `DispatchAccount` aggregate streams prevent cross-category holds at compile time.
 - **Single-release & bounded holds (`ReservationEntry` + `ActiveReservationHold`):** Discriminated tagged-union reservation states (`Pending`, `Running`, `Confirmed`, `Released`, `Expired`) omit the `hold` field from terminal states, and `ActiveReservationHold` enforces `freeUnits + paidUnits === units` and `concurrencySlots <= units` at parse time.

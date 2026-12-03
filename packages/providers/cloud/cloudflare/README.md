@@ -1,4 +1,4 @@
-# @hobo/provider-cloudflare
+# @hobo/cloud-cloudflare
 
 The first concrete HoBo `CloudProvider` (S2-06). It maps provider-neutral
 resource plans onto Cloudflare's edge platform and publishes a machine-readable
@@ -163,7 +163,7 @@ and refuse drift with `PROVIDER_CONTRACT_CHANGED`.
 ### Product definitions
 
 `CLOUDFLARE_TEMPORARY_ACCOUNT_DEFINITIONS` are pure `SelectionCandidate` data
-consumed by `@hobo/capability-profiles`:
+consumed by `@hobo/manifest-profiles`:
 
 | Definition | Capability profiles |
 |---|---|
@@ -207,11 +207,11 @@ Uses Temporary Accounts (PoW) → `wrangler deploy` with temp creds (not
 Cloudflare pulls it.
 
 **Examples anon Temporary Convex self-host is fail-closed** under zero project
-API keys (`@hobo/provider-convex` `provisionConvexBackendAnonymous` rejection
+API keys (`@hobo/data-convex` `provisionConvexBackendAnonymous` rejection
 matrix). Cloudflare Temporary Containers apply returns **403**; opt in with
 `HOBO_CONVEX_OCI_HOST=cloudflare`. Mock via `HOBO_CONVEX_SWAGHAUS_MOCK=1`.
 
-**Local website (preferred):** `pnpm --filter hobo-site run dev` serves
+**Local website (preferred):** `pnpm --filter @hobo/site run dev` serves
 same-origin `POST /HoBo/api/cf-temp/station` via Vite middleware → Temporary
 Accounts REST. Examples Deploy stations works with **only the website** — no
 external CORS relay URL, no permanent tokens.
@@ -255,8 +255,8 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
 ## Validation
 
 ```bash
-pnpm --filter @hobo/provider-cloudflare run build
-pnpm --filter @hobo/provider-cloudflare run test
+pnpm --filter @hobo/cloud-cloudflare run build
+pnpm --filter @hobo/cloud-cloudflare run test
 ```
 
 Run both commands after changing temporary-account or realization boundaries.
@@ -283,7 +283,7 @@ itself is `guardTransport()` in `@hobo/core`; this package owns only the numbers
 import {
   cloudflareResolverRegistry,
   guardedCloudflareTransport,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 
 const transport = guardedCloudflareTransport(hostTransport);
 const registry = cloudflareResolverRegistry({
@@ -358,7 +358,7 @@ the provider and regions:
 
 ```ts
 import { yard } from "@hobo/yards";
-import { cloudflareYard, cloudflareYardSpec } from "@hobo/provider-cloudflare";
+import { cloudflareYard, cloudflareYardSpec } from "@hobo/cloud-cloudflare";
 
 const catalog = cloudflareYard({ regions: ["weur"] });
 const edge = yard(catalog.name, cloudflareYardSpec({ regions: ["weur"] }));

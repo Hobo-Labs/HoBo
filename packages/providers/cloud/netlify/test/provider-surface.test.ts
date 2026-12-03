@@ -47,7 +47,7 @@ describe("provider identity", () => {
 		// The id appears in every plan, receipt and portability report. A bare
 		// `"netlify"` would collide with the option-block target, which is a
 		// different namespace.
-		expect(provider.id).toBe("@hobo/provider-netlify");
+		expect(provider.id).toBe("@hobo/cloud-netlify");
 	});
 
 	it("declares a single global region", () => {

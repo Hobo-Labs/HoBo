@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Gemini agent as a STOCK ACP server. Gemini's
 // CLI ships native ACP (`gemini --experimental-acp` speaks the protocol on

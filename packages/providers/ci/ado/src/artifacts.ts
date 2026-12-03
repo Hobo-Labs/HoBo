@@ -11,7 +11,7 @@ import {
 	sep,
 } from "node:path";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import type { PipelineResult } from "@hobo/ci/execution";
+import type { PipelineResult } from "@hobo/ci-core/execution";
 import {
 	AdoArtifactRecordSchema,
 	type AdoRunReport,

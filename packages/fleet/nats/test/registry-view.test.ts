@@ -7,8 +7,8 @@ import {
 	parseFleetId,
 	SignedEnvelopeSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 import { describe, expect, it } from "vitest";
 import { createRegistryView, devicePin } from "../src/bus/registry-view.js";
 import { createTenant, TENANT } from "./support/fixture.js";

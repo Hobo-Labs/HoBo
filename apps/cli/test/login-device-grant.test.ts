@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createFixtureSession } from "@hobo/cli";
+import { createFixtureSession } from "@hobo/commands";
 import {
 	createInMemoryKms,
 	type JwtSvidClaims,
 	JwtSvidIssuer,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBrokerAwareLoginCommand } from "../src/index.js";
 import type { JsonObject, JsonValue } from "../src/json.js";

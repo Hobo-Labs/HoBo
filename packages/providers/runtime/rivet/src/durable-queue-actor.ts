@@ -6,13 +6,13 @@ import {
 	type DurableQueueOperation,
 	parseDurableQueueLimits,
 } from "@hobo/core";
-import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import {
 	createDurableQueueWitHost,
 	type DurableQueueMethod,
 	type DurableQueueWitHost,
-} from "@hobo/runtime/durable-queue-host";
-import { createSqliteAtomicQueueStore } from "@hobo/runtime/sqlite-atomic-queue-store";
+} from "@hobo/runtime-core/durable-queue-host";
+import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
 import { actor } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
 

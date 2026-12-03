@@ -9,7 +9,7 @@ import type {
 	ElevatedCapabilityTrust,
 	ElevatedCapabilityVerifier,
 	ElevatedSvidClaims,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 type VerifiedClaims = Awaited<ReturnType<ElevatedCapabilityVerifier>>["claims"];
 

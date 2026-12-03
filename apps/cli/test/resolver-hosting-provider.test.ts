@@ -11,7 +11,7 @@ import {
 	HostingTransitionAction,
 	HostingTransitionPlanSchema,
 	hashDeploymentPlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	createBoundedFetchTransport,
 	type EventEnvelope,
@@ -25,11 +25,11 @@ import {
 import {
 	CLOUDFLARE_WORKERS_PRODUCT_ID,
 	cloudflareResolverRegistry,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import {
 	RAILWAY_SERVICE_PRODUCT_ID,
 	railwayResolverRegistry,
-} from "@hobo/provider-railway";
+} from "@hobo/cloud-railway";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

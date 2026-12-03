@@ -18,13 +18,13 @@ import {
 	ConnectionSchema,
 	OfferSchema,
 	SandboxPricingSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import type { GithubAppTransport } from "@hobo/ci-gh-actions";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { APIError } from "@vercel/sandbox";
 import { z } from "zod";
 import type { OpenedCacheBackend } from "../src/cache-backend.js";

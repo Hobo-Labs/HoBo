@@ -3,7 +3,7 @@ import type {
 	ClusterSyncPort,
 	Outcome,
 	RunbookExecutor,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	ARGO_CD_SYNC_RUNBOOK,

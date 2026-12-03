@@ -1,4 +1,4 @@
-# @hobo/bindings
+# @hobo/manifest-bindings
 
 Portable capability bindings and secret locators.
 

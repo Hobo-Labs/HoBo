@@ -11,7 +11,7 @@ import {
 	parseSecretRef,
 	type SecretRef,
 	type SecretValue,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 import { NeonProviderError } from "./errors.js";
 

@@ -1,5 +1,5 @@
 import { create, fromJsonString, toBinary } from "@bufbuild/protobuf";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import {
 	Availability,
 	FLEET_VIEW_CONTEXT,
@@ -17,8 +17,8 @@ import {
 	Role,
 	SignedEnvelopeSchema,
 	VerdictState,
-} from "@hobo/fleet";
-import { createFleetClient } from "@hobo/fleet/client";
+} from "@hobo/fleet-core";
+import { createFleetClient } from "@hobo/fleet-core/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -484,7 +484,7 @@ describe("the MCP server's fleet tools and hobo-ci://fleet/members", () => {
 });
 
 describe("relayFleetReads", () => {
-	it("keeps only the client's reads, each a call through @hobo/fleet/client", async () => {
+	it("keeps only the client's reads, each a call through @hobo/fleet-core/client", async () => {
 		const requests: string[] = [];
 		const client = createFleetClient({
 			origin: "https://fleet.example",

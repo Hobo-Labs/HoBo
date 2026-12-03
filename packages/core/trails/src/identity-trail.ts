@@ -11,7 +11,7 @@ import {
 	dualVerifyClaims,
 	evaluateCanMigrate,
 	IdentityMigrationControlPlane,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import type { TrailDefinition } from "./definition.js";
 import { identityContinuousTrail } from "./recipes.js";
 

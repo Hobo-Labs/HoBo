@@ -289,7 +289,7 @@ const PACT_PATH = fileURLToPath(
 export function writePact(interactions: readonly PactInteraction[]): void {
 	const pact = {
 		consumer: {
-			name: "@hobo/provider-vercel-blob ephemeral-state binding, through @vercel/blob 2.8.2",
+			name: "@hobo/data-vercel-blob ephemeral-state binding, through @vercel/blob 2.8.2",
 		},
 		provider: { name: "Vercel Blob API, private store" },
 		metadata: {

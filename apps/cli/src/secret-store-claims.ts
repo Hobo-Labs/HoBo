@@ -1,9 +1,9 @@
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	ClaimStoreUnavailableError,
 	supportsAtomicOwnerClaim,
-} from "@hobo/hobo-ci/owner-store-errors";
-import type { IdempotencyRecord, IdempotencyStore } from "@hobo/provider-neon";
+} from "@hobo/ci/owner-store-errors";
+import type { IdempotencyRecord, IdempotencyStore } from "@hobo/data-neon";
 import { z } from "zod";
 
 // A durable, owner-scoped idempotency store for creates that have no
@@ -36,7 +36,7 @@ const Attempt = z
 /** The longest run of failed attempts read before giving up on an intent. */
 const MAX_ATTEMPTS = 64;
 
-export { ClaimStoreUnavailableError } from "@hobo/hobo-ci/owner-store-errors";
+export { ClaimStoreUnavailableError } from "@hobo/ci/owner-store-errors";
 
 /** The idempotency store, marked durable for callers that require one. */
 export type DurableClaimStore = IdempotencyStore & {

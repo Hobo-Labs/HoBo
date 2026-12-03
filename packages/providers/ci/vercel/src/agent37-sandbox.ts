@@ -3,7 +3,7 @@ import {
 	Agent37Error,
 	type Agent37ExecResult,
 	type Agent37Instance,
-} from "@hobo/provider-agent37";
+} from "@hobo/runners-agent37";
 import type { IsolatedSandboxConfiguration } from "./isolated-sandbox.js";
 import type {
 	IsolatedSandboxDriver,

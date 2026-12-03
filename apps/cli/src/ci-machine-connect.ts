@@ -3,13 +3,13 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	MACHINE_SHARING,
 	type MachineRegistry,
 	type MachineSharing,
-} from "@hobo/ci";
-import { SqliteMachineRegistry } from "@hobo/ci/runner-order/machine-registry-sqlite";
+} from "@hobo/ci-core";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import { createCliDockerDriver } from "@hobo/ci-gh-actions";
 import {
 	containerExecutor,
@@ -40,7 +40,7 @@ import {
 	nodeToolProcess,
 	pinnedMacosRunnerProgram,
 } from "@hobo/ci-gh-actions/machine-worker/macos";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { githubAppInstallationRef } from "@hobo/core";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {

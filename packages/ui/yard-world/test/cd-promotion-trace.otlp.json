@@ -21,7 +21,7 @@
       "scopeSpans": [
         {
           "scope": {
-            "name": "@hobo/cd",
+            "name": "@hobo/cd-core",
             "version": "0.0.1"
           },
           "schemaUrl": "https://opentelemetry.io/schemas/1.41.0",

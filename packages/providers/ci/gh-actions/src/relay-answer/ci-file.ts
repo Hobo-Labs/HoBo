@@ -4,7 +4,7 @@ import {
 	type RelayJobsConfig,
 	type RunnerOrderLookup,
 	type RunnerOrderSource,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
 import { parseCiRunnerOrder } from "../runner-order-config.js";

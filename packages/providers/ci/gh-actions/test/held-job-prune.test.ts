@@ -4,8 +4,8 @@ import {
 	ConfigurationSchema,
 	ConnectionSchema,
 	JobSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {

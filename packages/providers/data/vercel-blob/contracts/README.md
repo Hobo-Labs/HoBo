@@ -5,7 +5,7 @@ Blob API, made through the pinned `@vercel/blob` 2.8.2 SDK.
 
 ## `vercel-blob-ephemeral-state.pact.json` — the HTTP contract
 
-`@hobo/provider-vercel-blob`'s `EphemeralStatePort` binding, together with the
+`@hobo/data-vercel-blob`'s `EphemeralStatePort` binding, together with the
 SDK it calls, is the **consumer**; the Vercel Blob API for a private store is
 the **provider**.
 

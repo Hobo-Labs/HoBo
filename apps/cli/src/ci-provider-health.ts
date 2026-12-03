@@ -6,12 +6,12 @@ import {
 	providerHealthKey,
 	providerHealthOf,
 	providerHealthState,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	readProviderHealthRecords,
 	SqliteProviderHealthStore,
-} from "@hobo/ci/runner-order/provider-health-sqlite";
-import type { CommandResult } from "@hobo/cli";
+} from "@hobo/ci-core/runner-order/provider-health-sqlite";
+import type { CommandResult } from "@hobo/commands";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import { defaultHoboHome } from "./hobo-home.js";
 

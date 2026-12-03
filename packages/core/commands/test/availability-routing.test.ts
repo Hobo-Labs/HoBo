@@ -7,7 +7,7 @@ import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import {
 	collectStream,
 	createInProcessCredentialBroker,
@@ -16,8 +16,8 @@ import {
 	type IacProvider,
 	type PlannerRegistry,
 	type ResourceDefinition,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

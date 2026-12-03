@@ -1,8 +1,8 @@
 import { camp } from "@hobo/camps";
 import { capability } from "@hobo/core";
-import { CD_PLACEMENT_YARDS } from "@hobo/hobo-cd";
+import { CD_PLACEMENT_YARDS } from "@hobo/cd";
 import { junction } from "@hobo/junctions";
-import { project } from "@hobo/provider-vercel";
+import { project } from "@hobo/cloud-vercel";
 import { yard } from "@hobo/yards";
 
 export const CD_PLACEMENT = Object.freeze({

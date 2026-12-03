@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-convex",
+	"name": "@hobo/data-convex",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",

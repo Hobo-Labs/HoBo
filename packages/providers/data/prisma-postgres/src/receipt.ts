@@ -1,4 +1,4 @@
-import { parseSecretRef } from "@hobo/bindings";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type ClaimableOperationKeyDeriver,
 	type ClaimableResolverScope,

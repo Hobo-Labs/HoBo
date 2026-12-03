@@ -92,4 +92,4 @@ export {
 	type RunnerResult,
 } from "./types.js";
 
-export const HOBO_RUNNER_GITHUB_PACKAGE = "@hobo/runner-github";
+export const HOBO_RUNNER_GITHUB_PACKAGE = "@hobo/runners-github";

@@ -23,7 +23,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const CONVEX_PROVIDER_ID = "@hobo/provider-convex";
+export const CONVEX_PROVIDER_ID = "@hobo/data-convex";
 
 export const DEFAULT_REGIONS = ["us"];
 

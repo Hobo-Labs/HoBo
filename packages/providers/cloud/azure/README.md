@@ -1,4 +1,4 @@
-# @hobo/provider-azure
+# @hobo/cloud-azure
 
 The Azure `CloudProvider` (HOBO-712): Container Apps, Cosmos DB, Blob
 Storage, PostgreSQL Flexible Server, Service Bus, and Cache for Redis behind
@@ -34,8 +34,8 @@ the design's worked example names (`defaultProvider: azure({ region:
 ## Verification
 
 ```sh
-pnpm --filter @hobo/provider-azure build
-pnpm --filter @hobo/provider-azure test
+pnpm --filter @hobo/cloud-azure build
+pnpm --filter @hobo/cloud-azure test
 ```
 
 ## Default Yard catalog (what Azure *can* allocate)
@@ -87,7 +87,7 @@ sixteen catalogued `azure.*` product ids, over an injected, guarded
 file, and no plan/apply round trip.
 
 ```ts
-import { azureResolverRegistry } from "@hobo/provider-azure";
+import { azureResolverRegistry } from "@hobo/cloud-azure";
 
 const registry = azureResolverRegistry({
   subscriptionId: "…-…-…",           // GUID; refused if malformed

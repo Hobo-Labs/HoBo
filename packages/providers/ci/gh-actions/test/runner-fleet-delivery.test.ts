@@ -9,7 +9,7 @@ import {
 	Health,
 	MemberKind,
 	MemberState,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	parseRunnerHosts,
@@ -414,7 +414,7 @@ describe("the delivery module for the runner fleet", () => {
 		);
 	});
 
-	it("every record conforms to @hobo/cd's cd.proto wire schema", () => {
+	it("every record conforms to @hobo/cd-core's cd.proto wire schema", () => {
 		const proto = readProto();
 		const problems = [
 			...delivery.sources.flatMap((r, i) =>
@@ -463,7 +463,7 @@ describe("the delivery module for the runner fleet", () => {
 		expect(rails).toEqual([runnerFleetRail()]);
 	});
 
-	it("every record carries the schema version @hobo/cd's parsers require", () => {
+	it("every record carries the schema version @hobo/cd-core's parsers require", () => {
 		expect(delivery.sources[0]?.schemaVersion).toBe("hobo.cd.source/v1");
 		expect(delivery.placements[0]?.schemaVersion).toBe("hobo.cd.placement/v1");
 		expect(delivery.pipelines[0]?.schemaVersion).toBe("hobo.cd.pipeline/v1");

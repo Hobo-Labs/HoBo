@@ -21,7 +21,7 @@
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 
 export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_AUTH_FAILED",
@@ -69,7 +69,7 @@ export type ProviderErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { containsControlChar } from "@hobo/provider-redaction";
+export { containsControlChar } from "@hobo/redaction";
 
 /** The provider's own patterns, on top of the shared ones. */
 export const UPSTASH_REDACTION_PROFILE: ProviderRedactionProfile = {

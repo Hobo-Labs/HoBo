@@ -8,7 +8,11 @@
  * URL with a code — this module is the reason that guard never has to fire.
  */
 
-import { parseSecretRef, redactSecretRef, SecretValue } from "@hobo/bindings";
+import {
+	parseSecretRef,
+	redactSecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 import type {
 	Instant,
 	OneTimeActionRef,

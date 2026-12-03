@@ -9,7 +9,7 @@ import {
 	TemporaryProvisionUnavailableError,
 } from "../src/temporary-station.js";
 
-describe("@hobo/provider-railway", () => {
+describe("@hobo/cloud-railway", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createRailwayProvider();
 		expect(railwayNativePorts().length).toBeGreaterThan(0);

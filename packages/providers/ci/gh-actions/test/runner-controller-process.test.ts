@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
 import { type HttpTransport, ResolverError } from "@hobo/core";
-import { Health, ObservationSchema } from "@hobo/fleet";
+import { Health, ObservationSchema } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type ControllerChild,

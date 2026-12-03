@@ -14,7 +14,7 @@
  * workload, and reads the row back. A database that passes every other case and
  * fails this one is a cache with SQL syntax.
  */
-import type { PackConformanceCase } from "@hobo/pack-framework";
+import type { PackConformanceCase } from "@hobo/packs-framework";
 
 import { POSTGRES_SERVER_VERSION } from "./image.js";
 

@@ -33,12 +33,12 @@ pnpm hobo up --cwd examples/hello-bindle
 pnpm hobo dev --cwd examples/hello-bindle   # serves a live local URL
 ```
 
-`pnpm hobo` is the supported invocation — it builds `@hobo/hobo` and
-`@hobo/adapter-hono` on first use, so there is no separate build step to
-forget. (`pnpm --filter @hobo/hobo exec hobo …` does **not** work: pnpm never
+`pnpm hobo` is the supported invocation — it builds `@hobo/cli` and
+`@hobo/bindles-hono` on first use, so there is no separate build step to
+forget. (`pnpm --filter @hobo/cli exec hobo …` does **not** work: pnpm never
 links a package's own bin into its own `node_modules/.bin`.)
 
-Do **not** run `npx hobo`. Use the composed `@hobo/hobo` binary from this workspace via `pnpm hobo`. `hobo new` exists on that binary only; it is not a public npm scaffold.
+Do **not** run `npx hobo`. Use the composed `@hobo/cli` binary from this workspace via `pnpm hobo`. `hobo new` exists on that binary only; it is not a public npm scaffold.
 
 The same commands deploy the apps the [Examples console](/HoBo/examples/)
 shows — they share one catalog:
@@ -79,7 +79,7 @@ Three things to internalize — they're what make everything later cheap:
 - **`.dependsOn(...)` is the wiring.** It declares edges *and* injects typed bindings at runtime. Nothing reaches a backend it didn't declare — deny by default.
 - **`.allow(...)` is inline least privilege.** Verbs are scoped to the resource's kind — `"read"`/`"write"` on a data port, `"enqueue"` on a queue, `"get"`/`"set"` on a kv store. Permissions travel *in* the bindle, so they move when the app moves. That's the trick: a bindle carries everything needed to unpack it anywhere, which is exactly what makes migrating to a cheaper home a routine event instead of a rewrite.
 
-That's a complete description. Against a **built** `@hobo/hobo` binary, `hobo up --cwd examples/hello-bindle` converges on the default **local lane** (offline, durable SQLite journal, in-memory Pulumi stand-in — not live multi-cloud). If a committed `hobo.bindle.json` is present it wins; otherwise the manifest is compiled from `src/bindle.ts`.
+That's a complete description. Against a **built** `@hobo/cli` binary, `hobo up --cwd examples/hello-bindle` converges on the default **local lane** (offline, durable SQLite journal, in-memory Pulumi stand-in — not live multi-cloud). If a committed `hobo.bindle.json` is present it wins; otherwise the manifest is compiled from `src/bindle.ts`.
 
 > **Starting from nothing?** You don't need existing code to pack a bindle. Declare a `@component` class whose `@operation` methods carry an intent, a typed contract shape, and an optional rubric — a `stub()` body declares *code to be generated* — and hand it straight to `b.api(...)`. See [Greenfield: declare the bindle, generate the code](/HoBo/primitives/bindles/#greenfield-declare-the-bindle-generate-the-code).
 
@@ -127,7 +127,7 @@ Useful truths:
 - **Provider-native power stays in the Bindle** as additive annotations (not a rewrite):
 
 ```ts
-import { aws } from "@hobo/provider-aws";
+import { aws } from "@hobo/cloud-aws";
 
 const apiSvc = b
   .api(() => api.fetch)

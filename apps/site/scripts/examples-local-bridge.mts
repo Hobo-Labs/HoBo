@@ -25,7 +25,7 @@ async function loadOpenSaasBindle(): Promise<{
 	readonly waspAbsRoot: string;
 	readonly containers: Readonly<Record<string, string>>;
 	readonly discovered: Awaited<
-		ReturnType<(typeof import("@hobo/wasp"))["discoverWaspEnv"]>
+		ReturnType<(typeof import("@hobo/bindles-wasp"))["discoverWaspEnv"]>
 	>;
 }> {
 	type OpenSaasBindleModule = {
@@ -54,7 +54,7 @@ async function loadOpenSaasBindle(): Promise<{
 		isWaspWebAppAnnotation,
 		resolveWaspRoot,
 		waspRootFromAnnotations,
-	} = await import("@hobo/wasp");
+	} = await import("@hobo/bindles-wasp");
 	const web = mod.default.resources.web;
 	if (!web || web.kind !== "web") {
 		throw new Error("OpenSaaS Bindle missing web resource — use b.web(waspApp(root))");
@@ -166,7 +166,7 @@ async function provisionAnonymousStation(input: {
 				ok: false,
 				error: error instanceof Error ? error.message : String(error),
 				remediation:
-					"Cloudflare Temporary Accounts provision failed from local bridge. Prefer the website same-origin path: pnpm --filter hobo-site run dev → Deploy stations.",
+					"Cloudflare Temporary Accounts provision failed from local bridge. Prefer the website same-origin path: pnpm --filter @hobo/site run dev → Deploy stations.",
 			};
 		}
 	}
@@ -280,7 +280,7 @@ async function composeUp(): Promise<{ ok: true } | { ok: false; error: string; r
 			ok: false,
 			error: "Docker is not available",
 			remediation:
-				"Install Docker Desktop / Engine, then re-run pnpm --filter hobo-site run examples:bridge",
+				"Install Docker Desktop / Engine, then re-run pnpm --filter @hobo/site run examples:bridge",
 		};
 	}
 	const result = await run("docker", [

@@ -1,4 +1,4 @@
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { RegistrableProvider } from "@hobo/control-plane";
 
 export function createProviderFromPorts(
 	id: string,

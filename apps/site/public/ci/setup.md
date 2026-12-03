@@ -64,7 +64,7 @@ repository:
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git ~/hobo-src
 cd ~/hobo-src
 pnpm install --frozen-lockfile
-pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo
+pnpm exec turbo run build --filter @hobo/bindles-hono --filter @hobo/cli
 alias hobo="node $HOME/hobo-src/packages/hobo/dist/bin/hobo.js"
 ```
 

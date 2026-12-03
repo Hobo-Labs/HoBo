@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions";
 import {
 	createTrustedVault,
@@ -20,7 +20,7 @@ import {
 	signInOwnerStore,
 	storeLabel,
 	withoutSecretEnv,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { z } from "zod";
 
 import {

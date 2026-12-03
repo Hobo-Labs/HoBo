@@ -4,7 +4,7 @@ import {
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	attachBundle,
 	type ClaimCommand,

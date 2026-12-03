@@ -8,8 +8,8 @@ import {
 	AccountStateSchema,
 	ConfigurationSchema,
 	route,
-} from "@hobo/ci";
-import { LeaseStore } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type BudgetSignal,

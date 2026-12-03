@@ -433,9 +433,9 @@ describe("fleet:outcome", () => {
 				"test ! -d packages/ci/core/src/mesh && test ! -d packages/ci/core/src/fleet",
 			),
 		).toEqual([]);
-		expect(namedFiles("pnpm exec turbo run test --filter @hobo/ci")).toEqual(
-			[],
-		);
+		expect(
+			namedFiles("pnpm exec turbo run test --filter @hobo/ci-core"),
+		).toEqual([]);
 	});
 
 	it("reads fleet-fallbacks.json, and none when it is absent", () => {

@@ -42,8 +42,8 @@ import {
 	type StoredCliAuthMdStateRecord,
 	scopesSubsetOf,
 	sessionBindingsMatch,
-} from "@hobo/auth-md";
-import type { CommandModule } from "@hobo/cli";
+} from "@hobo/identity-auth-md";
+import type { CommandModule } from "@hobo/commands";
 import type { EventStore } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { discoverAuthMdForLifecycle } from "./auth-md-discovery.js";
@@ -527,7 +527,9 @@ export function createAuthMdIdentityCommand(
 						port,
 						resource,
 					});
-					const { registerAnonymousAgent } = await import("@hobo/auth-md");
+					const { registerAnonymousAgent } = await import(
+						"@hobo/identity-auth-md"
+					);
 					const registered = await registerAnonymousAgent({
 						port,
 						discovery,

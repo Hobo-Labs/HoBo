@@ -1,5 +1,5 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
-import type { SavedSettings } from "@hobo/connect-ui";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
+import type { SavedSettings } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo/core";
 import {
 	createOwnerJobs,
@@ -8,8 +8,8 @@ import {
 	type OwnerSettingsStore,
 	type OwnerStoreDeps,
 	openSecretStore,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { ONE_PASSWORD_TEST_TOKEN } from "../../../ci/test/support/onepassword-service-account.js";
 

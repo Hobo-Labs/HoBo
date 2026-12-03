@@ -1,13 +1,10 @@
-import type {
-	BindlePrimitive,
-	RealizationKind,
-} from "@hobo/capability-profiles";
+import type { BindlePrimitive, RealizationKind } from "@hobo/manifest-profiles";
 import type {
 	ClaimAtomicity,
 	CreatorAuthorityAfterClaim,
 	Instant,
 } from "@hobo/claims";
-import type { CanonicalValue } from "@hobo/trust";
+import type { CanonicalValue } from "@hobo/manifest-trust";
 
 import type { RecipeId } from "./ids.js";
 

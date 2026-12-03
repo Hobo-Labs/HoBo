@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { createOpenBaoSecretsPort } from "@hobo/adapter-openbao";
-import type { FleetLog, Outcome } from "@hobo/fleet";
-import type { SecretsPort } from "@hobo/identity";
+import { createOpenBaoSecretsPort } from "@hobo/secrets-openbao";
+import type { FleetLog, Outcome } from "@hobo/fleet-core";
+import type { SecretsPort } from "@hobo/identity-core";
 import {
 	type AuthorityConfig,
 	readAuthorityConfig,

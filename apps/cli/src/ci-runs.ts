@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
-import type { CredentialResolver } from "@hobo/cd";
-import type { CommandResult } from "@hobo/cli";
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import {
 	GITHUB_APP_NEEDED_REFUSAL,
