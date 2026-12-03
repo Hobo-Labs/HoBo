@@ -441,3 +441,8 @@ shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
 field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.
+
+
+`scripts/test/routing-capacity.property.test.ts` holds fast-check properties for the routing ladder, written against `selfHostedLadder` and `pickEqualCapacityPool` only: a usable pool with an idle runner is never starved, a down or stuck pool never gets a job, the ladder answers "no self-hosted pool" only when none is eligible, shares are proportional to free slots whatever the pool order, and two regressions (the 4b6fabb07 cold-fleet zero-capacity outage and the hobo-arc stuck probe).
+
+Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.

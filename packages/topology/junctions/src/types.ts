@@ -1,4 +1,3 @@
-import type { WitnessedEnvelope } from "@hobo/fleet";
 import type { Yard } from "@hobo/yards";
 
 // public-contract: version tag on every parsed junction record — consumers reject incompatible authoring surfaces.
@@ -99,14 +98,29 @@ export interface DnsRecord {
 }
 
 // domain-view: kind-discriminated entry; wire form is TrustAnchorExchange in data-models/junction.proto.
-export interface TrustAnchorExchange {
+export interface TrustAnchorExchange<Trust = unknown> {
 	readonly kind: "trust-anchor-exchange";
 	readonly fromYard: string;
 	readonly toYard: string;
-	readonly trust: WitnessedEnvelope | null;
+	readonly trust: Trust | null;
 }
 
-export type YardTrustRecords = Readonly<Record<string, WitnessedEnvelope>>;
+export type YardTrustRecords<Trust = unknown> = Readonly<Record<string, Trust>>;
+
+export type FederatedTrustFailure = Readonly<{
+	code: string;
+	message: string;
+	detail?: Readonly<Record<string, string>>;
+}>;
+
+export type FederatedTrustOutcome<Pinned> = Readonly<
+	{ ok: true; value: Pinned } | { ok: false; error: FederatedTrustFailure }
+>;
+
+export type AcceptTrust<Trust, Pinned> = (
+	pinned: Pinned | undefined,
+	next: Trust,
+) => FederatedTrustOutcome<Pinned>;
 
 // Signed policy-pack distribution entry for one member yard.
 // domain-view: kind-discriminated entry; wire form is PolicyPackDistribution in data-models/junction.proto.
@@ -138,8 +152,8 @@ export interface JunctionDnsPlan {
 	readonly records: readonly DnsRecord[];
 }
 
-export interface JunctionFederationPlan {
-	readonly trustExchanges: readonly TrustAnchorExchange[];
+export interface JunctionFederationPlan<Trust = unknown> {
+	readonly trustExchanges: readonly TrustAnchorExchange<Trust>[];
 	readonly policyPacks: readonly PolicyPackDistribution[];
 	readonly registryBundles: readonly RegistryBundleDistribution[];
 }
@@ -147,7 +161,7 @@ export interface JunctionFederationPlan {
 // Derived connectivity plan grouped into nested dns/federation sub-plans plus
 // a halves-by-yard projection.
 // domain-view: richer parse-produced plan; wire form is JunctionConnectivityPlan in data-models/junction.proto.
-export interface JunctionConnectivityPlan {
+export interface JunctionConnectivityPlan<Trust = unknown> {
 	readonly kind: "junction-connectivity-plan";
 	readonly contract: typeof JUNCTION_CONTRACT_VERSION;
 	readonly junctionName: string;
@@ -156,19 +170,19 @@ export interface JunctionConnectivityPlan {
 	readonly edges: readonly PeeringEdge[];
 	readonly halvesByYard: Readonly<Record<string, readonly ConnectivityHalf[]>>;
 	readonly dns: JunctionDnsPlan;
-	readonly federation: JunctionFederationPlan;
+	readonly federation: JunctionFederationPlan<Trust>;
 	readonly residencyConflicts: readonly ResidencyConflict[];
 }
 
 // One yard's extractable half of the junction plan, split into realize/resolve DNS sets.
 // domain-view: per-yard projection; wire form is YardConnectivityHalfPlan in data-models/junction.proto.
-export interface YardConnectivityHalfPlan {
+export interface YardConnectivityHalfPlan<Trust = unknown> {
 	readonly junctionName: string;
 	readonly yardName: string;
 	readonly halves: readonly ConnectivityHalf[];
 	readonly dnsRecordsToRealize: readonly DnsRecord[];
 	readonly dnsRecordsToResolve: readonly DnsRecord[];
-	readonly trustExchanges: readonly TrustAnchorExchange[];
+	readonly trustExchanges: readonly TrustAnchorExchange<Trust>[];
 	readonly policyPacks: readonly PolicyPackDistribution[];
 	readonly registryBundles: readonly RegistryBundleDistribution[];
 }
