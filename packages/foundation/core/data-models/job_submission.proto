@@ -1,0 +1,28 @@
+syntax = "proto3";
+package hobo.core.job.v1;
+
+message JobSubmitRequestRecord {
+  string attempt_id = 1;
+  bytes payload = 2;
+}
+
+message JobAcceptedRecord {
+  string attempt_id = 1;
+  string receipt = 2;
+}
+
+message JobRejectedRecord {
+  string code = 1;
+}
+
+message JobUnknownRecord {
+  string attempt_id = 1;
+}
+
+message JobSubmissionRecord {
+  oneof outcome {
+    JobAcceptedRecord accepted = 1;
+    JobRejectedRecord rejected = 2;
+    JobUnknownRecord unknown = 3;
+  }
+}
