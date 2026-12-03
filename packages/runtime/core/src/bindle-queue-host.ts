@@ -84,7 +84,7 @@ function invalid(): never {
 	throw new TypeError("bindle_queue.invalid_binding");
 }
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply -- The graph is an external structural input. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 function record(value: unknown): Record<string, unknown> {
 	if (
 		typeof value !== "object" ||

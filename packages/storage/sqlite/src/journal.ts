@@ -108,7 +108,12 @@ export interface StreamHead {
 	readonly ownerEpoch: bigint;
 }
 
-export class SqliteJournal {
+export interface SqliteSnapshotStore {
+	snapshot<S>(streamId: string, state: S, seq: number): Promise<SnapshotRecord>;
+	loadSnapshot<S>(streamId: string): Promise<SnapshotRecord<S> | undefined>;
+}
+
+export class SqliteJournal implements SqliteSnapshotStore {
 	readonly partitionId: string;
 	private readonly db: SqliteDriver;
 	private readonly clock: Clock;
