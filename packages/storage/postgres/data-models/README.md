@@ -8,7 +8,7 @@
 - `buf.yaml` opts the package into codegen (`pnpm run codegen --filter
   packages/storage/postgres`), which writes `src/_generated/storage_postgres_pb.ts`.
 
-The domain `EventEnvelope` stays in `hobo.core.v1`. These records describe only
+The domain `EventEnvelope` stays in `hobo.core`. These records describe only
 this store's configuration and ledger.
 
 ## Runbook

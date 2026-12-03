@@ -3,7 +3,7 @@ syntax = "proto3";
 // Wire records for the CI project's GitHub connection: the configuration
 // `hobo ci up` reads, the stored credential names, and the prepare step's
 // report. No record carries a credential value.
-package hobo.hobo_ci.v1;
+package hobo.hobo_ci;
 
 // What `hobo ci up` needs to connect GitHub (the owner's environment).
 message GithubConnectionConfig {

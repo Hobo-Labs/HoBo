@@ -54,8 +54,6 @@ const MATURITY: ReadonlyMap<string, PatternMaturity> = new Map([
 	["stable", PatternMaturity.STABLE],
 	["partial", PatternMaturity.PARTIAL],
 	["experimental", PatternMaturity.EXPERIMENTAL],
-	["legacy", PatternMaturity.LEGACY],
-	["deprecated", PatternMaturity.DEPRECATED],
 ]);
 
 const RENDER: ReadonlyMap<string, RenderingKind> = new Map([
@@ -272,8 +270,6 @@ export function parsePatternManifest(input: PatternInput): PatternManifest {
 		provenance,
 		limitations: strings(rec.limitations),
 		validations: [],
-		replacementId: optStr(rec.replacementId),
-		legacyAliases: strings(rec.legacyAliases),
 		contentDigest: "",
 	});
 }

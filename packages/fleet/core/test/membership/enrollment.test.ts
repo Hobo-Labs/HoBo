@@ -309,7 +309,7 @@ describe("enrollment with a workload identity", () => {
 				},
 			].map((rule) => ({
 				...rule,
-				$typeName: "hobo.fleet.v1.OidcTrustRule" as const,
+				$typeName: "hobo.fleet.OidcTrustRule" as const,
 			})),
 		});
 		const runner = await device(h.clock.now());
