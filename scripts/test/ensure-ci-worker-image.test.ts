@@ -856,7 +856,6 @@ describe("ensure-ci-worker-image", () => {
 		}
 	});
 
-
 	it("confirms the digest with the extract budget after a past-deadline resume", () => {
 		const bin = mkdtempSync(join(tmpdir(), "hobo-worker-digest-resume-"));
 		const calls = join(bin, "calls");
