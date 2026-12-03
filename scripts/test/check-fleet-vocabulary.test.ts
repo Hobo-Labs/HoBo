@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -261,5 +262,19 @@ describe("matchesGlob", () => {
 		expect(matchesGlob("packages/fleet-nats/x", "packages/fleet/**")).toBe(
 			false,
 		);
+	});
+});
+
+describe("fleet:vocabulary on the live repository", () => {
+	it("allows packages/ci/core/src/fleet, which exists on main since #3372", () => {
+		expect(
+			existsSync(join(repoRoot, "packages", "ci", "core", "src", "fleet")),
+		).toBe(true);
+		expect(
+			scanVocabulary(repoRoot).filter(
+				({ rule, path }: VocabularyFinding) =>
+					rule === 7 && path.startsWith("packages/ci/core/src/fleet"),
+			),
+		).toEqual([]);
 	});
 });

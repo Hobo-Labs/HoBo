@@ -552,7 +552,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	},
 	{
 		id: "O38",
-		outcome: "Runner routing replaces the old fleet code in @hobo/ci",
+		outcome: "Runner routing replaces the old mesh code in @hobo/ci",
 		checks: [
 			"pnpm exec turbo run test --filter @hobo/ci",
 			"test ! -d packages/ci/core/src/mesh",

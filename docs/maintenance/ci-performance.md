@@ -1067,3 +1067,5 @@ with `curl`. A single connection reset from the CDN used to fail the whole image
 the CI deps layer job (seen on 2026-11-11: `curl: (35) Recv failure: Connection reset by peer`).
 Both downloads now retry five times, on any error, three seconds apart; the pinned SHA-256 check
 after each download is unchanged, so a retry can only produce the same verified file.
+
+The fleet vocabulary gate no longer lists `packages/ci/core/src/fleet/**` as a deleted tree: that directory exists on main since #3372, and `check-fleet-vocabulary.test.ts` now asserts the gate passes with it present. The O38 outcome in `scripts/fleet-outcome.mts` names only the mesh code it checks.
