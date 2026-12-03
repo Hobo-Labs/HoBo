@@ -26,6 +26,7 @@ import { createZstdCompress } from "node:zlib";
 
 import {
 	acquireDockerPullLock,
+	BLOB_ATTEMPTS,
 	choosePayloadDirectory,
 	createMaterializeProgress,
 	type DepsDocker,
@@ -778,6 +779,101 @@ try {
 				registry.hits.some((path) => path.includes("/manifests/sha256:")),
 				true,
 			);
+		} finally {
+			await registry?.close();
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	const stallingBlobs = (base: string, stalls: number): typeof fetch => {
+		const real = localFetch(base);
+		let blobCalls = 0;
+		return async (input, init) => {
+			const url = String(input instanceof Request ? input.url : input);
+			if (!url.includes("/blobs/")) return real(input, init);
+			blobCalls += 1;
+			if (blobCalls > stalls) return real(input, init);
+			const signal = init?.signal;
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						signal?.addEventListener("abort", () =>
+							controller.error(signal.reason),
+						);
+					},
+				}),
+				{ status: 200 },
+			);
+		};
+	};
+
+	const stallRegistry = async (
+		root: string,
+		key: string,
+		token: string,
+		bearer: string,
+	) => {
+		const tree = join(root, "tree");
+		mkdirSync(join(tree, "opt", "hobo-deps"), { recursive: true });
+		writeFileSync(
+			join(tree, "opt", "hobo-deps", ".hobo-ci-deps-key"),
+			`${key}\n`,
+		);
+		writeFileSync(join(tree, "opt", "hobo-deps", "a.txt"), "a\n");
+		return startRegistry({
+			token,
+			bearer,
+			key,
+			layers: [{ mediaType: GZIP_LAYER, body: gnuTar(tree, ["opt"], true) }],
+		});
+	};
+
+	it("retries a registry blob transfer that stalls instead of spending the whole budget on it", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-deps-stall-"));
+		const token = randomBytes(18).toString("hex");
+		const bearer = randomBytes(18).toString("hex");
+		const payload = join(root, "payload");
+		let registry: Registry | undefined;
+		try {
+			registry = await stallRegistry(root, key, token, bearer);
+			const result = await materializePublishedDepsLayer({
+				repository,
+				key,
+				payloadDir: payload,
+				actor: "ci-actor",
+				token,
+				registryBase: registry.base,
+				fetchImpl: stallingBlobs(registry.base, BLOB_ATTEMPTS - 1),
+				blobStallMs: 50,
+			});
+			assert.equal(result.ok, true);
+			assert.equal(readFileSync(join(payload, "a.txt"), "utf8"), "a\n");
+		} finally {
+			await registry?.close();
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("gives up with a stall error after the bounded attempts", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-deps-stall-"));
+		const token = randomBytes(18).toString("hex");
+		const bearer = randomBytes(18).toString("hex");
+		const payload = join(root, "payload");
+		let registry: Registry | undefined;
+		try {
+			registry = await stallRegistry(root, key, token, bearer);
+			const result = await materializePublishedDepsLayer({
+				repository,
+				key,
+				payloadDir: payload,
+				actor: "ci-actor",
+				token,
+				registryBase: registry.base,
+				fetchImpl: stallingBlobs(registry.base, BLOB_ATTEMPTS),
+				blobStallMs: 50,
+			});
+			assert.equal(result.ok, false);
+			assert.match(result.ok ? "" : result.detail, /stalled/u);
 		} finally {
 			await registry?.close();
 			rmSync(root, { recursive: true, force: true });
