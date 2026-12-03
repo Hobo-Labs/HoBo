@@ -296,6 +296,7 @@ jobs:
           node --experimental-strip-types packages/iac/alchemy/model/check-dependency-groups.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-http-job-binding.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-http-topic-binding.mts
+          node --experimental-strip-types packages/iac/alchemy/model/check-aws-shared-topic-binding.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-batch-job-source.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-batch-job-sources.mts
           node --experimental-strip-types packages/iac/alchemy/model/check-aws-job-dependency.mts
