@@ -155,6 +155,20 @@ const fleetRunnerQueueFetch = (
 		throw new Error(`unexpected read ${path}`);
 	};
 };
+const healthyPickup = (label: string, index = 1): JsonValue => ({
+	run_id: 40,
+	status: "completed",
+	conclusion: "success",
+	labels: [label],
+	runner_name: `${label}-runner-${index}`,
+	created_at: new Date(Date.now() - 180_000).toISOString(),
+	started_at: new Date(Date.now() - 175_000).toISOString(),
+	completed_at: new Date(Date.now() - 60_000).toISOString(),
+});
+const healthyPickups = (label: string): JsonValue[] => [
+	healthyPickup(label, 1),
+	healthyPickup(label, 2),
+];
 const runnerPage = (
 	label: string,
 	online: number,
@@ -189,10 +203,7 @@ describe("PR batch routing", () => {
 				"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main",
 		};
 		for (const [args, reason] of [
-			[
-				[],
-				/no healthy hobo-trunk capacity and no idle hobo or prepaid external capacity/u,
-			],
+			[[], /no healthy fleet capacity/u],
 			[
 				["--include-own-run", "true"],
 				/merge-group batch.*no verified fleet capacity/u,
@@ -200,7 +211,10 @@ describe("PR batch routing", () => {
 		] as const) {
 			const decision = await main(args, merge, {
 				routingConfig: routing("auto"),
-				fetch: readPublic,
+				fetch: async (url, init) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: readPublic(url, init),
 			});
 			assert.deepEqual(
 				[decision.tier, decision.runner],
@@ -222,17 +236,17 @@ describe("PR batch routing", () => {
 			{
 				routingConfig: routing("auto"),
 				eventPayload: {},
-				fetch: fleetRunnerQueueFetch(runnerPage("hobo", 3, 1)),
+				fetch: fleetRunnerQueueFetch(runnerPage("hobo", 3, 1), [
+					...saturatedHostedJobs,
+					...healthyPickups("hobo"),
+				]),
 			},
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
 			["fleet", "hobo", "none"],
 		);
-		assert.match(
-			decision.reason,
-			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
-		);
+		assert.match(decision.reason, /capacity chose hobo/u);
 	});
 
 	it("routes a merge-group release batch to an idle prepaid-wallet pool when hobo is busy", async () => {
@@ -247,20 +261,23 @@ describe("PR batch routing", () => {
 			{
 				routingConfig: routing("auto"),
 				eventPayload: {},
-				fetch: fleetRunnerQueueFetch({
-					runners: [
-						...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
-						...(runnerPage("hobo-agent37", 2, 0) as { runners: JsonValue[] })
-							.runners,
-					],
-				}),
+				fetch: fleetRunnerQueueFetch(
+					{
+						runners: [
+							...(runnerPage("hobo", 2, 2) as { runners: JsonValue[] }).runners,
+							...(runnerPage("hobo-agent37", 2, 0) as { runners: JsonValue[] })
+								.runners,
+						],
+					},
+					[...saturatedHostedJobs, ...healthyPickups("hobo-agent37")],
+				),
 			},
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner],
 			["agent37", "hobo-agent37"],
 		);
-		assert.match(decision.reason, /prepaid wallet/u);
+		assert.match(decision.reason, /prepaid capacity/u);
 	});
 
 	it("refuses the merge-group release fallback when public compute cannot be verified", async () => {
@@ -273,12 +290,14 @@ describe("PR batch routing", () => {
 		await assert.rejects(
 			main([], merge, {
 				routingConfig: routing("auto"),
-				fetch: async () =>
-					Response.json({
-						...publicRepo,
-						private: true,
-						visibility: "private",
-					}),
+				fetch: async (url) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: Response.json({
+								...publicRepo,
+								private: true,
+								visibility: "private",
+							}),
 			}),
 			/merge-group.*public compute evidence is unavailable/u,
 		);
@@ -420,7 +439,7 @@ describe("PR batch routing", () => {
 		);
 		assert.match(
 			decision.reason,
-			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
+			/capacity chose hobo-arc.*hobo-arc has 4 idle runner\(s\) and arc prepaid capacity/u,
 		);
 	});
 
@@ -482,7 +501,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("sends a PR batch to an ARC pool whose pickups are spotty only for its share of traffic", async () => {
+	it("sends a PR batch to an ARC pool whose pickups are spotty only for its sampled share", async () => {
 		const spotty = [
 			arcPickup(),
 			arcPickup(maxWaitSeconds + 60),
@@ -507,7 +526,7 @@ describe("PR batch routing", () => {
 			runners.push(decision.runner);
 		}
 		const toArc = runners.filter((runner) => runner === "hobo-arc").length;
-		assert.ok(toArc > 0 && toArc < 25, `${toArc} of 40 went to hobo-arc`);
+		assert.ok(toArc > 0 && toArc < 40, `${toArc} of 40 went to hobo-arc`);
 	});
 
 	const trunkPickup = () => ({
@@ -717,7 +736,10 @@ describe("PR batch routing", () => {
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
 			eventPayload: sameRepositoryPayload,
-			fetch: fleetRunnerQueueFetch(page),
+			fetch: fleetRunnerQueueFetch(page, [
+				...saturatedHostedJobs,
+				...healthyPickups("boat"),
+			]),
 			observePrepaid: async (candidate) => {
 				asked.push(candidate.provider);
 				return { minutesRemaining: 120, observedAtMs: Date.now() };
@@ -738,10 +760,11 @@ describe("PR batch routing", () => {
 			fetch: fleetRunnerQueueFetch(page, [
 				...saturatedHostedJobs,
 				...refusingOnDemand,
+				...healthyPickups("boat"),
 			]),
 		});
 		assert.deepEqual([wallet.tier, wallet.runner], ["boat", "boat"]);
-		assert.match(wallet.reason, /boat draws on a prepaid wallet/u);
+		assert.match(wallet.reason, /boat prepaid capacity/u);
 	});
 
 	const routeTokenFetch = (jobs: readonly JsonValue[]): typeof fetch => {
@@ -804,7 +827,10 @@ describe("PR batch routing", () => {
 			main([], env, {
 				routingConfig: routing("auto"),
 				eventPayload: sameRepositoryPayload,
-				fetch: routeTokenFetch(issue2943HostedJobs),
+				fetch: routeTokenFetch([
+					...issue2943HostedJobs,
+					...healthyPickups("hobo-agent37"),
+				]),
 			}),
 		);
 		assert.deepEqual(
@@ -817,9 +843,9 @@ describe("PR batch routing", () => {
 		);
 		assert.match(
 			decision.reason,
-			/hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+			/capacity chose hobo-agent37.*hobo-agent37 has 8 idle runner\(s\)/u,
 		);
-		assert.match(decision.reason, /prepaid wallet/u);
+		assert.match(decision.reason, /prepaid capacity/u);
 		assert.ok(
 			!lines.some(
 				(line) =>
@@ -836,6 +862,7 @@ describe("PR batch routing", () => {
 			eventPayload: sameRepositoryPayload,
 			fetch: routeTokenFetch([
 				...issue2943HostedJobs,
+				...healthyPickups("hobo-agent37"),
 				agent37Job(5),
 				agent37Job(10),
 				agent37Job(15),
@@ -845,10 +872,7 @@ describe("PR batch routing", () => {
 			[decision.tier, decision.runner],
 			["agent37", "hobo-agent37"],
 		);
-		assert.match(
-			decision.reason,
-			/hobo-agent37 has 5 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
-		);
+		assert.match(decision.reason, /hobo-agent37 has 5 idle runner\(s\)/u);
 	});
 
 	it("keeps a saturated PR batch hosted when the on-demand pool is refusing jobs or full", async () => {

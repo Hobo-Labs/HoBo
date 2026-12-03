@@ -175,6 +175,8 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
  * among the unfinished runs this reads.
  */
 export const MAX_FINISHED_LOOKUPS = 3;
+export const FAILED_AT_START_SECONDS = 60;
+export const FAILED_AT_START_LIMIT = 2;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
 export type SeenJob = Readonly<{
@@ -184,6 +186,7 @@ export type SeenJob = Readonly<{
 	startedAtMs?: number;
 	finished?: true;
 	abandonedAtMs?: number;
+	failedAtStartMs?: number;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -299,6 +302,7 @@ export type PoolHealth = Readonly<{
 	slowPickups: number;
 	abandoned: number;
 	stuckWaiting: number;
+	failedAtStart: number;
 }>;
 
 export const UNPROVEN_POOL_TRAFFIC_SHARE = 0.25;
@@ -345,12 +349,34 @@ export function poolHealth(
 				: latest,
 		Number.NEGATIVE_INFINITY,
 	);
+	const failedAtStartAt = asking.flatMap((job) =>
+		job.failedAtStartMs !== undefined &&
+		seconds(job.failedAtStartMs, nowMs) <= windowSeconds
+			? [job.failedAtStartMs]
+			: [],
+	);
+	const lastSustainedAtMs = asking.reduce(
+		(latest, job) =>
+			job.startedAtMs !== undefined &&
+			job.failedAtStartMs === undefined &&
+			(job.finished === true ||
+				seconds(job.startedAtMs, nowMs) > FAILED_AT_START_SECONDS)
+				? Math.max(latest, job.startedAtMs)
+				: latest,
+		Number.NEGATIVE_INFINITY,
+	);
 	const counts = {
 		timelyPickups,
 		slowPickups,
 		abandoned: abandonedAt.length,
 		stuckWaiting,
+		failedAtStart: failedAtStartAt.length,
 	};
+	const refusedSinceLastSustained = failedAtStartAt.filter(
+		(at) => at > lastSustainedAtMs,
+	).length;
+	if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT)
+		return { state: "down", trafficShare: 0, ...counts };
 	const abandonedSinceLastPickup = abandonedAt.some(
 		(at) => at > lastTimelyPickupAtMs,
 	);
@@ -379,8 +405,27 @@ export function trafficSample(runId: string, label: string): number {
 	return hash / 0x1_0000_0000;
 }
 
+export function admittedHealth(
+	observed: PoolHealth,
+	idleOnPage: number,
+): PoolHealth {
+	return idleOnPage > 0 && observed.state === "unproven"
+		? { ...observed, state: "healthy", trafficShare: 1 }
+		: observed;
+}
+
+export function admittedByShare(
+	health: PoolHealth,
+	runId: string,
+	label: string,
+): boolean {
+	return (
+		health.trafficShare > 0 && trafficSample(runId, label) < health.trafficShare
+	);
+}
+
 export function describePoolHealth(label: string, health: PoolHealth): string {
-	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit)`;
+	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -688,10 +733,22 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		)
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
+		if (asText(job.status) !== "completed")
+			return [{ runId, labels, createdAtMs, startedAtMs }];
 		return [
-			asText(job.status) === "completed"
-				? { runId, labels, createdAtMs, startedAtMs, finished: true }
-				: { runId, labels, createdAtMs, startedAtMs },
+			asText(job.conclusion) === "failure" &&
+			!Number.isNaN(completedAtMs) &&
+			completedAtMs >= startedAtMs &&
+			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
+				? {
+						runId,
+						labels,
+						createdAtMs,
+						startedAtMs,
+						finished: true,
+						failedAtStartMs: completedAtMs,
+					}
+				: { runId, labels, createdAtMs, startedAtMs, finished: true },
 		];
 	});
 }
@@ -1414,6 +1471,43 @@ export function rankExternalCapacity(
 		.map(({ entry }) => entry);
 }
 
+export type EqualCapacityPool = Readonly<{
+	id: string;
+	label: string;
+	tier: RouteTier;
+	freeSlots: number;
+	reason: string;
+	probational?: boolean;
+}>;
+
+export function pickEqualCapacityPool(
+	pools: readonly EqualCapacityPool[],
+	runId: string,
+): EqualCapacityPool | undefined {
+	const eligible = pools.filter((pool) => pool.freeSlots > 0);
+	if (eligible.length === 0) return undefined;
+	const ordered = [...eligible].sort((left, right) =>
+		left.label < right.label
+			? -1
+			: left.label > right.label
+				? 1
+				: left.id < right.id
+					? -1
+					: left.id > right.id
+						? 1
+						: 0,
+	);
+	const total = ordered.reduce((sum, pool) => sum + pool.freeSlots, 0);
+	let ticket = Math.floor(trafficSample(runId, "equal-capacity") * total);
+	if (ticket >= total) ticket = total - 1;
+	let seen = 0;
+	for (const pool of ordered) {
+		seen += pool.freeSlots;
+		if (ticket < seen) return pool;
+	}
+	return ordered.at(-1);
+}
+
 export const DEFAULT_INTEGRATION_CONCURRENCY = 2;
 export const ON_DEMAND_PICKUP_MAX_AGE_MS = 26 * 60 * 60 * 1000;
 export const LEDGER_MAX_AGE_MS = 75 * 60 * 1000;
@@ -1525,12 +1619,26 @@ function idleRunnerCount(runners: FleetPoolRunners | undefined): number {
 	return runners === undefined ? 0 : Math.max(0, runners.online - runners.busy);
 }
 
+export const UNREADABLE_RUNNER_PAGE_SLOTS = 1;
+
+function registeredIdleSlots(
+	runnersPage: JsonValue,
+	runners: FleetPoolRunners | undefined,
+): number {
+	return asObject(runnersPage) !== undefined &&
+		Array.isArray(asObject(runnersPage)?.runners)
+		? idleRunnerCount(runners)
+		: UNREADABLE_RUNNER_PAGE_SLOTS;
+}
+
 export async function selfHostedLadder(input: {
 	read: QueueReader;
 	repository: string;
 	ownRunId: number;
 	now: () => number;
 	fleetLabel: string | undefined;
+	localLabel?: string | undefined;
+	peerPools?: readonly Readonly<{ label: string; tier: RouteTier }>[];
 	candidates: readonly ExternalCandidate[];
 	limits: RouteLimits;
 	publicRepository: boolean;
@@ -1545,6 +1653,8 @@ export async function selfHostedLadder(input: {
 	const ladderLimits = { ...input.limits, maxQueued: Number.MAX_SAFE_INTEGER };
 	const labels = [
 		...(input.fleetLabel ? [input.fleetLabel] : []),
+		...(input.localLabel ? [input.localLabel] : []),
+		...(input.peerPools ?? []).map((pool) => pool.label),
 		...input.candidates.map((candidate) => candidate.label),
 	];
 	const jobs =
@@ -1599,6 +1709,18 @@ export async function selfHostedLadder(input: {
 			onDemand: true,
 		};
 	};
+	const pools: EqualCapacityPool[] = [];
+	const consider = (
+		id: string,
+		label: string,
+		tier: RouteTier,
+		freeSlots: number,
+		reason: string,
+		probational = false,
+	) => {
+		if (freeSlots > 0)
+			pools.push({ id, label, tier, freeSlots, reason, probational });
+	};
 	if (input.fleetLabel) {
 		const fleet = input.fleetLabel;
 		const poolRunners = fleetPoolRunners(runnersPage, fleet);
@@ -1611,16 +1733,96 @@ export async function selfHostedLadder(input: {
 			cpuPercent,
 			label: fleet,
 		});
-		const idleOnPage = idleRunnerCount(poolRunners) > 0;
-		if (!saturation.saturated && (idleOnPage || takingLabel(fleet)))
-			return {
-				tier: "fleet",
-				runner: fleet,
-				reason: `${fleet} has idle capacity (${idleOnPage ? saturation.summary : describeLoad(fleet, labelLoad(jobs ?? [], fleet, nowMs, RECENT_PICKUP_SECONDS), RECENT_PICKUP_SECONDS)})`,
-				refusedBy: "none",
-			};
+		const idle = registeredIdleSlots(runnersPage, poolRunners);
+		const health = admittedHealth(
+			poolHealth(jobs ?? [], fleet, nowMs, input.limits.maxWaitSeconds),
+			idle,
+		);
+		const free =
+			saturation.saturated ||
+			!admittedByShare(health, input.runId ?? String(input.ownRunId), fleet)
+				? 0
+				: idle;
+		consider(
+			`fleet:${fleet}`,
+			fleet,
+			"fleet",
+			free,
+			`${fleet} has ${free} idle runner(s)`,
+			health.state !== "healthy",
+		);
 	}
-	const eligible: ExternalCapacity[] = [];
+	if (input.localLabel) {
+		const local = input.localLabel;
+		const localObserved = poolHealth(
+			jobs ?? [],
+			local,
+			nowMs,
+			input.limits.maxWaitSeconds,
+		);
+		const localRunners = fleetPoolRunners(runnersPage, local);
+		const localIdle = Array.isArray(asObject(runnersPage)?.runners)
+			? idleRunnerCount(localRunners)
+			: localObserved.state === "healthy"
+				? UNREADABLE_RUNNER_PAGE_SLOTS
+				: 0;
+		const health = admittedHealth(localObserved, localIdle);
+		const free = admittedByShare(
+			health,
+			input.runId ?? String(input.ownRunId),
+			local,
+		)
+			? localIdle
+			: 0;
+		consider(
+			`local:${local}`,
+			local,
+			"local",
+			free,
+			`${local} has ${free} idle runner(s)`,
+			health.state !== "healthy",
+		);
+	}
+	for (const peer of input.peerPools ?? []) {
+		if (peer.label === input.fleetLabel || peer.label === input.localLabel)
+			continue;
+		const poolRunners = fleetPoolRunners(runnersPage, peer.label);
+		const peerIdle = registeredIdleSlots(runnersPage, poolRunners);
+		const health = admittedHealth(
+			poolHealth(jobs ?? [], peer.label, nowMs, input.limits.maxWaitSeconds),
+			peerIdle,
+		);
+		const cpuPercent =
+			peer.tier === "fleet"
+				? await readNodeCpuPercent(input.read, input.repository).catch(
+						() => undefined,
+					)
+				: undefined;
+		const saturated =
+			peer.tier === "fleet" &&
+			hoboPoolSaturation({
+				runners: poolRunners,
+				cpuPercent,
+				label: peer.label,
+			}).saturated;
+		const free =
+			saturated ||
+			!admittedByShare(
+				health,
+				input.runId ?? String(input.ownRunId),
+				peer.label,
+			)
+				? 0
+				: peerIdle;
+		consider(
+			`${peer.tier}:${peer.label}`,
+			peer.label,
+			peer.tier,
+			free,
+			`${peer.label} has ${free} idle runner(s)`,
+			health.state !== "healthy",
+		);
+	}
 	const refuse = (candidate: ExternalCandidate, why: string) =>
 		console.log(
 			`::warning title=hobo-ci-prepaid-refusal::${escapeCommand(
@@ -1644,21 +1846,21 @@ export async function selfHostedLadder(input: {
 			fleetPoolRunners(runnersPage, candidate.label),
 		);
 		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
-		if (idleRunners === 0) continue;
-		const observedHealth = poolHealth(
-			jobs ?? [],
-			candidate.label,
-			nowMs,
-			input.limits.maxWaitSeconds,
+		const health = admittedHealth(
+			poolHealth(
+				jobs ?? [],
+				candidate.label,
+				nowMs,
+				input.limits.maxWaitSeconds,
+			),
+			onPage,
 		);
-		const health: PoolHealth =
-			onPage > 0 && observedHealth.state === "unproven"
-				? { ...observedHealth, state: "healthy", trafficShare: 1 }
-				: observedHealth;
-		const admitted =
-			trafficSample(input.runId ?? String(input.ownRunId), candidate.label) <
-			health.trafficShare;
-		if (health.state !== "healthy")
+		const admitted = admittedByShare(
+			health,
+			input.runId ?? String(input.ownRunId),
+			candidate.label,
+		);
+		if (health.state !== "healthy") {
 			console.log(
 				`::notice title=hobo-ci-pool-health::${escapeCommand(
 					JSON.stringify({
@@ -1672,11 +1874,13 @@ export async function selfHostedLadder(input: {
 						slowPickups: health.slowPickups,
 						abandoned: health.abandoned,
 						stuckWaiting: health.stuckWaiting,
+						failedAtStart: health.failedAtStart,
 						admitted,
 					}),
 				)}`,
 			);
-		if (!admitted) continue;
+		}
+		if (!admitted || idleRunners === 0) continue;
 		const verdict = await prepaidVerdict(candidate, {
 			observe: input.observePrepaid,
 			now: input.now,
@@ -1699,27 +1903,31 @@ export async function selfHostedLadder(input: {
 			refuse(candidate, "no-recent-pickup");
 			continue;
 		}
-		eligible.push({
-			candidate,
+		const credit =
+			verdict.minutesRemaining === undefined
+				? `${candidate.provider} prepaid capacity`
+				: `${verdict.minutesRemaining} prepaid minute(s) remain at ${candidate.provider}`;
+		consider(
+			candidate.id,
+			candidate.label,
+			candidate.tier,
 			idleRunners,
-			minutesRemaining: verdict.minutesRemaining,
-			onDemand,
-			trafficShare: health.trafficShare,
-		});
+			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
+			health.state !== "healthy",
+		);
 	}
-	const best = rankExternalCapacity(eligible)[0];
-	if (!best) return undefined;
-	const credit =
-		best.minutesRemaining === undefined
-			? best.candidate.basis === "prepaid-host"
-				? `${best.candidate.provider} runs on a prepaid host`
-				: `${best.candidate.provider} draws on a prepaid wallet`
-			: `${best.minutesRemaining} prepaid minute(s) remain at ${best.candidate.provider}`;
+	const proven = pools.filter((pool) => pool.probational !== true);
+	const chosen = pickEqualCapacityPool(
+		proven.length > 0 ? proven : pools,
+		input.runId ?? String(input.ownRunId),
+	);
+	if (!chosen) return undefined;
+	const total = pools.reduce((sum, pool) => sum + pool.freeSlots, 0);
 	return {
-		tier: best.candidate.tier,
-		runner: best.candidate.label,
-		reason: `${input.fleetLabel ? `${input.fleetLabel} has no idle capacity; ` : ""}${best.candidate.label} has ${best.onDemand ? `${best.idleRunners} of ${best.candidate.concurrency} on-demand runner slot(s) not held by a waiting or running job` : `${best.idleRunners} idle runner(s)`} and ${credit}${best.trafficShare !== undefined && best.trafficShare < 1 ? `; it takes ${Math.round(best.trafficShare * 100)}% of traffic while its pickups are ${best.trafficShare === UNPROVEN_POOL_TRAFFIC_SHARE ? "unproven" : "spotty"}` : ""}`,
-		refusedBy: input.fleetLabel ? "queue" : "none",
+		tier: chosen.tier,
+		runner: chosen.label,
+		reason: `capacity chose ${chosen.label} (${chosen.freeSlots} of ${total} free slot(s) across ${pools.length} healthy pool(s)); ${chosen.reason}`,
+		refusedBy: "none",
 	};
 }
 
@@ -2349,53 +2557,13 @@ export async function main(
 ): Promise<RouteDecision> {
 	const args = parseRouteArgs(argv);
 	const config = "routingConfig" in io ? io.routingConfig : readRoutingPolicy();
-	if (args.route === "boat") {
-		const integrations = asList(
-			asObject(parseJson(config ?? ""))?.integrations,
-		);
-		const boat = integrations
-			.map(asObject)
-			.find(
-				(entry) =>
-					entry?.id === "boat" &&
-					entry.provider === "boat" &&
-					(entry.enabled === undefined || entry.enabled === true),
-			);
-		const label = asText(asList(boat?.runsOn)[0]);
-		if (!label || !/^boat(?:-small|-large|-xlarge)?$/u.test(label))
-			throw new Error(
-				"The Boat route requires an enabled boat integration with a valid runner label in .hobo/ci.json",
-			);
-		const boatCandidate = externalCandidates(config, []).find(
-			(candidate) => candidate.label === label,
-		);
-		const spend = boatCandidate
-			? await prepaidVerdict(boatCandidate, {
-					observe: io.observePrepaid,
-					now: io.now ?? Date.now,
-					publicRepository: true,
-				})
-			: undefined;
-		if (!spend?.eligible)
-			throw new Error(
-				`The Boat route requires prepaid Boat credit (${spend?.why ?? "unverified"})`,
-			);
-		return report(
-			{
-				tier: "boat",
-				runner: label,
-				reason: `routing is pinned to Boat; ${spend.minutesRemaining === undefined ? "Boat draws on plan time and a prepaid wallet" : `${spend.minutesRemaining} prepaid minute(s) remain`}`,
-				slip: { kind: "unasked", why: "pinned" },
-			},
-			env,
-		);
-	}
 	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
 	const event = env.GITHUB_EVENT_NAME ?? "";
 	const fleetLabel = fleetLabelFor(event, labels);
 	// A dispatch's own choice wins; otherwise the committed pin.
-	const mode = args.route === "auto" ? settings.pin : args.route;
+	const requested = args.route === "auto" ? settings.pin : args.route;
+	const mode = requested === "boat" ? "auto" : requested;
 	const mergeBatch =
 		event === "merge_group" &&
 		workflowFile(env) === "release-hobo.yml" &&
@@ -2832,56 +3000,51 @@ export async function main(
 				env,
 			);
 		}
-		if (decision.tier !== "fleet" || decision.runner !== trunkLabel) {
-			const ladder = await selfHostedLadder({
-				read: requireRead(),
-				repository,
-				ownRunId,
-				now,
-				fleetLabel: labels.fleet === trunkLabel ? undefined : labels.fleet,
-				candidates,
-				limits,
-				publicRepository: true,
-				observePrepaid: io.observePrepaid,
-				runId: env.GITHUB_RUN_ID,
-				admitOnDemand: !hostedIdle,
-			}).catch(() => undefined);
-			if (ladder)
-				return report(
-					{
-						...ladder,
-						reason: `merge-group Fabric found no healthy ${trunkLabel} capacity; ${ladder.reason}`,
-						mergeGroupHostedProbe: hostedProbe,
-						slip: { kind: "unasked", why: "merge-group" },
-					},
-					env,
-				);
-			if (
-				githubLabel !== "ubuntu-24.04" ||
-				!(await isPublicCaller(env, io.fetch))
-			)
-				throw new Error(
-					`merge-group Fabric found no healthy ${trunkLabel} capacity and no idle ${labels.fleet} or prepaid external capacity, and public compute evidence is unavailable`,
-				);
-			console.log(
-				`::warning title=hobo-ci-route-fallback::${escapeCommand(`merge-group Fabric found no healthy ${trunkLabel} capacity and no idle ${labels.fleet} or prepaid external capacity; falling back to ${githubLabel}`)}`,
-			);
+		const ladder = await selfHostedLadder({
+			read: requireRead(),
+			repository,
+			ownRunId,
+			now,
+			fleetLabel: trunkLabel,
+			localLabel: localEnrolled ? labels.local : undefined,
+			peerPools:
+				labels.fleet !== trunkLabel
+					? [{ label: labels.fleet, tier: "fleet" }]
+					: [],
+			candidates,
+			limits,
+			publicRepository: true,
+			observePrepaid: io.observePrepaid,
+			runId: env.GITHUB_RUN_ID,
+			admitOnDemand: !hostedIdle,
+		}).catch(() => undefined);
+		if (ladder)
 			return report(
 				{
-					tier: "github",
-					runner: githubLabel,
-					reason: `merge-group Fabric found no healthy ${trunkLabel} capacity and no idle ${labels.fleet} or prepaid external capacity; public standard-runner compute was verified`,
-					refusedBy: "queue",
+					...ladder,
+					reason: `merge-group Fabric ${ladder.reason}`,
 					mergeGroupHostedProbe: hostedProbe,
 					slip: { kind: "unasked", why: "merge-group" },
 				},
 				env,
 			);
-		}
+		if (
+			githubLabel !== "ubuntu-24.04" ||
+			!(await isPublicCaller(env, io.fetch))
+		)
+			throw new Error(
+				"merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable",
+			);
+		console.log(
+			`::warning title=hobo-ci-route-fallback::${escapeCommand(`merge-group Fabric found no healthy fleet capacity; falling back to ${githubLabel}`)}`,
+		);
 		return report(
 			{
-				...decision,
-				reason: `merge-group Fabric uses ${trunkLabel} with positive pickup evidence (${decision.reason})`,
+				tier: "github",
+				runner: githubLabel,
+				reason:
+					"merge-group Fabric found no healthy fleet capacity; public standard-runner compute was verified",
+				refusedBy: "queue",
 				mergeGroupHostedProbe: hostedProbe,
 				slip: { kind: "unasked", why: "merge-group" },
 			},
