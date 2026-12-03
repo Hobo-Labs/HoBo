@@ -416,6 +416,10 @@ resources and the original entrypoint to the mapper, and rejects missing
 mappings, unbound dependencies, unsupported permissions or annotations, and
 cycles. The dependency kinds recorded on each declaration must agree with the
 graph, including dependencies omitted from the returned bindle.
+A dependent mapper also receives each declared dependency's frozen, validated
+resource group. A shared-resource alias exposes only its shared primary resource.
+A bounded model checks declaration, group and alias exposure; it abstracts resource
+registration and does not prove the TypeScript implementation.
 Mapping runs inside an Alchemy stack and rejects resource or action FQNs owned
 outside the current Bindle with `BINDLE_IDENTITY_COLLISION`. Existing names stay
 unchanged. Distinct Alchemy namespaces can separate supported mappings, but
