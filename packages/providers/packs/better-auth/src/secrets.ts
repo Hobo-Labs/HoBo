@@ -2,11 +2,11 @@ import {
 	type BetterAuthSecretRef,
 	betterAuthSecretRefScheme,
 } from "@hobo/identity-auth-adapter-contract";
-import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	requireNoPlaintextConformance,
 	type SecretsPort,
 } from "@hobo/identity-core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 
 import { BetterAuthBundlePlanError } from "./errors.js";
 import type { BetterAuthBundlePlan } from "./plan.js";

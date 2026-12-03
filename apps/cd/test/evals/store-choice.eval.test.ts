@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type {
-	CommandRunInput,
-	PrepareInput,
-	PrepareOutcome,
-} from "@hobo/commands";
 import {
 	OWNER_CAPTURE_LINE_PREFIX,
 	type OwnerChannel,
 	type SecretStoreOpening,
 } from "@hobo/ci";
+import type {
+	CommandRunInput,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/commands";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
 import type { IacProgram } from "@hobo/control-plane";
-import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { at, first } from "@hobo/core/total-access";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it, vi } from "vitest";
 

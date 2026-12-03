@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { createHoboCli } from "@hobo/commands";
-import { parsePactDocument } from "@hobo/testing-contract-harness";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 

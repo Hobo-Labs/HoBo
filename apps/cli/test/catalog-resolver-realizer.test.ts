@@ -21,8 +21,8 @@ import {
 	SetRecordSchema,
 } from "@hobo/cd-core";
 import { sanitizeObservation } from "@hobo/cd-core/reconcile";
-import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
+import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	catalogPlannerProviders,

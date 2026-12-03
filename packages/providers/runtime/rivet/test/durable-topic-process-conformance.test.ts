@@ -1,8 +1,8 @@
+import { durableMessagingOperation } from "@hobo/core";
 import {
 	DURABLE_MESSAGING_CONFORMANCE_CASES,
 	runDurableMessagingConformance,
 } from "@hobo/testing-conformance";
-import { durableMessagingOperation } from "@hobo/core";
 import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
 import {

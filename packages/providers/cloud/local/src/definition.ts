@@ -43,12 +43,12 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import { capability } from "@hobo/core";
 import type {
 	BindleRuntime,
 	ProfileImplementation,
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
-import { capability } from "@hobo/core";
 
 import {
 	type LocalEngineGapRecord,

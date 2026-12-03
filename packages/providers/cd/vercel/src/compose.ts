@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	type CdHost,
 	composeCdHost,
 	openCdRuntime,
 	withOwnerJournalFleet,
 } from "@hobo/cli/cd-platform";
-import type { OpenedSecretStore } from "@hobo/ci";
 
 import { CdStoreBindingError, cdStoreBindingErrorOf } from "./store.js";
 

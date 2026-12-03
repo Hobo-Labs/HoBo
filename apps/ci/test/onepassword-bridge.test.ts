@@ -1,9 +1,9 @@
 import * as sdk from "@1password/sdk";
+import { createTrustedVault } from "@hobo/core";
 import {
 	createOnePasswordSecretsPort,
 	onePasswordBinding,
 } from "@hobo/secrets-1password";
-import { createTrustedVault } from "@hobo/core";
 import { Agent, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { describe, expect, it, vi } from "vitest";
 import { ONE_PASSWORD_SERVICE_ACCOUNT_REUSE_MS } from "../src/onepassword-access.js";

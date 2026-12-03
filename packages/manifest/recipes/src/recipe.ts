@@ -7,6 +7,13 @@
  * and bootstrap semantics. It never mutates the Bindle and never contains an
  * effect.
  */
+
+import type {
+	BootstrapClass,
+	GuestLeaseCleanupPolicy,
+	OwnershipTransitionMode,
+	PostClaimAction,
+} from "@hobo/claims";
 import type {
 	BindlePrimitive,
 	BindleRuntime,
@@ -18,12 +25,6 @@ import {
 	isBindleRuntime,
 	parseProfileId,
 } from "@hobo/manifest-profiles";
-import type {
-	BootstrapClass,
-	GuestLeaseCleanupPolicy,
-	OwnershipTransitionMode,
-	PostClaimAction,
-} from "@hobo/claims";
 
 import { isLocalRecipeId, parseRecipeId, type RecipeId } from "./ids.js";
 

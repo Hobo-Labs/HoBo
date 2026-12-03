@@ -38,12 +38,6 @@
  * on the new writer.
  */
 
-import {
-	type ContinuityFleetPlan,
-	continuityBudgetCheck,
-	type FleetBudgetCheck,
-	type FleetFinancialModel,
-} from "@hobo/economics-backend-routing";
 import type {
 	AppendOptions,
 	AppendResult,
@@ -72,6 +66,12 @@ import {
 	type SqlSession,
 	sqlAssignmentRegister,
 } from "@hobo/data-postgres";
+import {
+	type ContinuityFleetPlan,
+	continuityBudgetCheck,
+	type FleetBudgetCheck,
+	type FleetFinancialModel,
+} from "@hobo/economics-backend-routing";
 import {
 	assignmentKey,
 	readCurrentAssignment,

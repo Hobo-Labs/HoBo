@@ -1,18 +1,3 @@
-import type {
-	CommandResult,
-	PreparedStep,
-	PrepareInput,
-	PrepareOutcome,
-} from "@hobo/commands";
-import {
-	type CeremonySetting,
-	type ConnectFlow,
-	type ConnectPage,
-	configureThen,
-	resolveSettings,
-	startConnectPage,
-} from "@hobo/ui-connect";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	adoptStoreSignIn,
 	ClaimStoreUnavailableError,
@@ -52,6 +37,21 @@ import {
 	withStoreWriteLock,
 	workloadOidcOf,
 } from "@hobo/ci";
+import type {
+	CommandResult,
+	PreparedStep,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/commands";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import {
+	type CeremonySetting,
+	type ConnectFlow,
+	type ConnectPage,
+	configureThen,
+	resolveSettings,
+	startConnectPage,
+} from "@hobo/ui-connect";
 
 import {
 	JournalFleetSettingsError,

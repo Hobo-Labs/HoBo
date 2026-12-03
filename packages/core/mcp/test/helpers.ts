@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createDownCommand,
 	createHoboCli,
@@ -18,7 +19,6 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

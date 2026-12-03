@@ -2,12 +2,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { must, mustGet } from "@hobo/core/total-access";
 import {
 	checkPactInventory,
 	createMockProviderFromPact,
 	loadPactDirectory,
 } from "@hobo/testing-contract-harness";
-import { must, mustGet } from "@hobo/core/total-access";
 import { describe, expect, it } from "vitest";
 import {
 	createKubectlKubernetesClient,

@@ -2,9 +2,8 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { createOneTimeActionStore } from "@hobo/claims";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import {

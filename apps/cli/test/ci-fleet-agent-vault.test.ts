@@ -1,7 +1,7 @@
-import type { InfisicalAgentVaultApi } from "@hobo/secrets-infisical";
-import { createHoboCli } from "@hobo/commands";
 import type { AgentVaultProxyRoute, OwnerStore } from "@hobo/ci";
+import { createHoboCli } from "@hobo/commands";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import type { InfisicalAgentVaultApi } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import { createCiCommand } from "../src/ci-command.js";

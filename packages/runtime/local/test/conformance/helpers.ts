@@ -1,8 +1,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RuntimeDurabilityBackend } from "@hobo/testing-conformance/runtime-port";
 import { must, mustGet } from "@hobo/core/total-access";
+import type { RuntimeDurabilityBackend } from "@hobo/testing-conformance/runtime-port";
 import { createInMemoryActorHost } from "../../src/actor-host/in-memory.js";
 import {
 	createManualClock,

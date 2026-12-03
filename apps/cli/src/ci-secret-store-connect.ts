@@ -1,12 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import {
-	createInfisicalClient,
-	githubActionsJwtSource,
-	InfisicalError,
-	jwtOidcClaimHints,
-	oidcAuth,
-	parseInfisicalBinding,
-} from "@hobo/secrets-infisical";
 import type { CommandResult } from "@hobo/commands";
 import {
 	githubDeployReaderTrust,
@@ -20,6 +12,14 @@ import {
 	SecretStoreError,
 	updateDeployIdentityTrust,
 } from "@hobo/identity-secret-store-claim";
+import {
+	createInfisicalClient,
+	githubActionsJwtSource,
+	InfisicalError,
+	jwtOidcClaimHints,
+	oidcAuth,
+	parseInfisicalBinding,
+} from "@hobo/secrets-infisical";
 import {
 	RELAY_DEPLOY_READER_OIDC_AUDIENCE,
 	RELAY_DEPLOY_TOKEN_ENTRY,

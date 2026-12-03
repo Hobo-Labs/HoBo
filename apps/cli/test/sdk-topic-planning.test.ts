@@ -1,7 +1,7 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
+import { createKafkaProvider } from "@hobo/cloud-kafka";
 import { targetFromBindleDefinition } from "@hobo/commands";
 import { parseRegisteredDefinitions, plan } from "@hobo/control-plane";
-import { createKafkaProvider } from "@hobo/cloud-kafka";
 import { describe, expect, it } from "vitest";
 
 describe("SDK topic planning", () => {

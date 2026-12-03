@@ -1,10 +1,16 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { BindleDefinition } from "@hobo/bindles";
+import type { YardRuntime } from "@hobo/commands";
+import {
+	profileCatalogHash,
+	type ResourceDefinitionVNext,
+	toSelectionCandidate,
+} from "@hobo/control-plane";
 import {
 	createConnectivityRegistry,
 	STANDARD_CONNECTIVITY,
 } from "@hobo/manifest-bindings";
-import type { BindleDefinition } from "@hobo/bindles";
 import type {
 	BindlePrimitive,
 	SelectionCandidate,
@@ -17,12 +23,6 @@ import {
 	STANDARD_CAPABILITY_PROFILES,
 	tryParseProfileId,
 } from "@hobo/manifest-profiles";
-import type { YardRuntime } from "@hobo/commands";
-import {
-	profileCatalogHash,
-	type ResourceDefinitionVNext,
-	toSelectionCandidate,
-} from "@hobo/control-plane";
 import {
 	type BindleCapabilityRequest,
 	type CapabilityDependency,

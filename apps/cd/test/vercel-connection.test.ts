@@ -1,20 +1,19 @@
 import { readFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-
-import type { CommandRunInput, PrepareInput } from "@hobo/commands";
-import {
-	type ConnectPage,
-	type SavedSettings,
-	startConnectPage,
-} from "@hobo/ui-connect";
-import { createTrustedVault } from "@hobo/core";
 import {
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
 	type SecretStoreOpening,
 } from "@hobo/ci";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
+import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import {
+	type ConnectPage,
+	type SavedSettings,
+	startConnectPage,
+} from "@hobo/ui-connect";
 import { describe, expect, it } from "vitest";
 
 import {

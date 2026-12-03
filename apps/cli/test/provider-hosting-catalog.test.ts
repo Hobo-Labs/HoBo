@@ -3,18 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	createBoundedFetchTransport,
-	createClaimableOperationKeyDeriver,
-	createResolverRegistry,
-	type HttpTransport,
-	parseResolveOutcome,
-	parseResolveRequest,
-	RESOLVER_CONTRACT,
-	type ResolveOutcome,
-	ResolverError,
-	type ResourceResolver,
-} from "@hobo/core";
 import { AWS_LAMBDA_PRODUCT_ID } from "@hobo/cloud-aws";
 import { AZURE_CONTAINER_APPS_PRODUCT_ID } from "@hobo/cloud-azure";
 import { CLOUDFLARE_WORKERS_PRODUCT_ID } from "@hobo/cloud-cloudflare";
@@ -31,15 +19,29 @@ import {
 	LAKEBED_CAPSULE_PRODUCT_ID,
 	type LakebedDeployHost,
 } from "@hobo/cloud-lakebed";
+import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
+import { NPM_PACKAGE_VERSION_PRODUCT_ID } from "@hobo/cloud-npm";
+import { OCI_REGISTRY_IMAGE_PRODUCT_ID } from "@hobo/cloud-oci-registry";
+import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
+import { VERCEL_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-vercel";
+import {
+	createBoundedFetchTransport,
+	createClaimableOperationKeyDeriver,
+	createResolverRegistry,
+	type HttpTransport,
+	parseResolveOutcome,
+	parseResolveRequest,
+	RESOLVER_CONTRACT,
+	type ResolveOutcome,
+	ResolverError,
+	type ResourceResolver,
+} from "@hobo/core";
 import {
 	createNeonClaimableDatabaseDriver,
 	createNeonClient,
 	NEON_DEFINITION_ID,
 	createInMemoryIdempotencyStore as neonStore,
 } from "@hobo/data-neon";
-import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
-import { NPM_PACKAGE_VERSION_PRODUCT_ID } from "@hobo/cloud-npm";
-import { OCI_REGISTRY_IMAGE_PRODUCT_ID } from "@hobo/cloud-oci-registry";
 import {
 	createNodeProcessRunner,
 	createPrismaClaimableDatabaseDriver,
@@ -47,14 +49,12 @@ import {
 	PRISMA_DEFINITION_ID,
 	createInMemoryIdempotencyStore as prismaStore,
 } from "@hobo/data-prisma-postgres";
-import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
 import {
 	createUpstashClient,
 	createUpstashTemporaryRedisDriver,
 	UPSTASH_DEFINITION_ID,
 	createInMemoryIdempotencyStore as upstashStore,
 } from "@hobo/data-upstash";
-import { VERCEL_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-vercel";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

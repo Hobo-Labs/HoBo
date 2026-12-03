@@ -1,10 +1,10 @@
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BudgetAdmissionDeniedError } from "@hobo/economics-broker";
 import {
 	type CiSharedBudgetHooks,
 	createCiSharedBudgetHooks,
 } from "@hobo/ci-core";
+import { BudgetAdmissionDeniedError } from "@hobo/economics-broker";
 import { z } from "zod";
 
 type SqliteOptions = Parameters<typeof createCiSharedBudgetHooks>[0];

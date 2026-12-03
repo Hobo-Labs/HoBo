@@ -24,7 +24,6 @@
  * is not direct anonymous deployment either.
  */
 
-import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import {
 	type ClaimBundle,
 	type ClaimCommand,
@@ -37,6 +36,7 @@ import {
 	type Instant,
 	reduce,
 } from "@hobo/claims";
+import type { SelectionCandidate } from "@hobo/manifest-profiles";
 
 import { VercelProviderError } from "./provider-errors.js";
 

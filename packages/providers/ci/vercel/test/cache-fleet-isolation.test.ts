@@ -5,16 +5,16 @@ import net from "node:net";
 import tls from "node:tls";
 import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
 import {
+	createMemoryRedisExecutor,
+	createRedisEphemeralState,
+	meterExecutor,
+} from "@hobo/data-kv";
+import {
 	CoordinationMode,
 	Health,
 	MemberKind,
 	MemberState,
 } from "@hobo/fleet-core";
-import {
-	createMemoryRedisExecutor,
-	createRedisEphemeralState,
-	meterExecutor,
-} from "@hobo/data-kv";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
 	CacheBackendId,

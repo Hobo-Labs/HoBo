@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJson } from "@bufbuild/protobuf";
+import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/cloud-gcp";
 import {
 	HostingTransitionAction as Action,
 	type DeploymentPlan,
@@ -13,14 +14,13 @@ import {
 	HostingTransitionPlanSchema,
 	hashDeploymentPlan,
 } from "@hobo/control-plane";
-import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	canonicalJson,
 	createBoundedFetchTransport,
 	type HttpTransport,
 	parseRoutingPlan,
 } from "@hobo/core";
-import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/cloud-gcp";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

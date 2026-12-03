@@ -12,11 +12,11 @@
  * random) and assert the invariant holds across the retry.
  */
 
-import { parseResolveRequest } from "@hobo/core";
 import {
 	CLOUDFLARE_R2_PRODUCT_ID,
 	cloudflareResolverRegistry,
 } from "@hobo/cloud-cloudflare";
+import { parseResolveRequest } from "@hobo/core";
 import { chaosTransport } from "@hobo/testing-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "../src/json.js";

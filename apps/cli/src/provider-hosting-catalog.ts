@@ -1,16 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-	type ClaimableOperationKeyDeriver,
-	type JsonObject as CoreJsonObject,
-	createBoundedFetchTransport,
-	createClaimableOperationKeyDeriver,
-	createResolverRegistry,
-	type HttpTransport,
-	type ResolveRequest,
-	ResolverError,
-	type ResourceResolver,
-} from "@hobo/core";
-import {
 	AWS_LAMBDA_PRODUCT_ID,
 	type AwsResolverOptions,
 	awsResolverRegistry,
@@ -63,7 +52,6 @@ import {
 	lakebedResolverRegistry,
 } from "@hobo/cloud-lakebed";
 import { LOCAL_PROVIDER_ID } from "@hobo/cloud-local";
-import { createNeonClaimableResolver } from "@hobo/data-neon";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	type NetlifyResolverOptions,
@@ -84,18 +72,30 @@ import {
 	ociLatin1Transport,
 	ociRegistryResolverRegistry,
 } from "@hobo/cloud-oci-registry";
-import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
 import {
 	type RailwayResolverOptions,
 	railwayResolverRegistry,
 } from "@hobo/cloud-railway";
-import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import {
 	VERCEL_EDGE_CONFIG_PRODUCT_ID,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 	type VercelResolverOptions,
 	vercelResolverRegistry,
 } from "@hobo/cloud-vercel";
+import {
+	type ClaimableOperationKeyDeriver,
+	type JsonObject as CoreJsonObject,
+	createBoundedFetchTransport,
+	createClaimableOperationKeyDeriver,
+	createResolverRegistry,
+	type HttpTransport,
+	type ResolveRequest,
+	ResolverError,
+	type ResourceResolver,
+} from "@hobo/core";
+import { createNeonClaimableResolver } from "@hobo/data-neon";
+import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
+import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 import type {

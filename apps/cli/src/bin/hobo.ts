@@ -8,8 +8,8 @@ import { defaultHoboHome } from "../bare-metal-yard.js";
 
 register();
 
-import { createHoboCli, type HoboCli, parseArgv } from "@hobo/commands";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
+import { createHoboCli, type HoboCli, parseArgv } from "@hobo/commands";
 import { createCiCommand } from "../ci-command.js";
 import { openBrowser } from "../ci-github-connect.js";
 import { createComposedHoboCli } from "../cli.js";

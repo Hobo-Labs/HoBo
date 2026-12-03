@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
@@ -11,7 +11,6 @@ import {
 	type IacProvider,
 	type ResourcePlan,
 } from "@hobo/control-plane";
-import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createManualClock,

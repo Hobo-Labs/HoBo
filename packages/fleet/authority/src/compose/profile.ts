@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { create, fromBinary } from "@bufbuild/protobuf";
+import { createMeteringBus } from "@hobo/core";
 import {
 	createNetbirdCredentialMinter,
 	createTailscaleCredentialMinter,
 } from "@hobo/fleet-connectivity";
-import { createMeteringBus } from "@hobo/core";
 import {
 	type AuthorityBus,
 	type AuthorityDeps,

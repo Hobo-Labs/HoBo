@@ -1,4 +1,10 @@
 import {
+	findQueueTopicImplications,
+	KV_REDIS_NON_IMPLIED_PROFILES,
+	redisCompatible,
+	valkey,
+} from "@hobo/data-kv";
+import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
@@ -6,12 +12,6 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 } from "@hobo/manifest-profiles";
-import {
-	findQueueTopicImplications,
-	KV_REDIS_NON_IMPLIED_PROFILES,
-	redisCompatible,
-	valkey,
-} from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 
 import {

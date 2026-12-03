@@ -1,4 +1,3 @@
-import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type ClaimableOperationKeyDeriver,
 	type ClaimableResolverScope,
@@ -7,6 +6,7 @@ import {
 	claimableResourceRef,
 	type ResolveRequest,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import { depositSecret, type SecretCustodyPort } from "./custody.js";
 /**
  * Receipts and facts — the serialized outputs that leave this package.

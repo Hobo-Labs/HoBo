@@ -28,11 +28,7 @@
  * real certificate — those remain the host's obligations. Passing here is not
  * evidence that a live call was made.
  */
-import type {
-	HttpTransport,
-	TransportGuardErrorCode,
-	TransportRequest,
-} from "@hobo/core";
+
 import { guardedAwsTransport } from "@hobo/cloud-aws";
 import { guardedAzureTransport } from "@hobo/cloud-azure";
 import { guardedCloudflareTransport } from "@hobo/cloud-cloudflare";
@@ -49,6 +45,11 @@ import {
 } from "@hobo/cloud-hetzner";
 import { guardedHostingerTransport } from "@hobo/cloud-hostinger";
 import { guardedKubernetesTransport } from "@hobo/cloud-kubernetes";
+import type {
+	HttpTransport,
+	TransportGuardErrorCode,
+	TransportRequest,
+} from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 /** A transport that records whether it was ever reached. A refused request

@@ -29,8 +29,6 @@
  * suite can exist at all.
  */
 
-import type { HttpTransport, TransportRequest } from "@hobo/core";
-import { parseResolveRequest } from "@hobo/core";
 import {
 	azureResolverRegistry,
 	guardedAzureTransport,
@@ -48,6 +46,8 @@ import {
 	guardedKubernetesTransport,
 	kubernetesResolverRegistry,
 } from "@hobo/cloud-kubernetes";
+import type { HttpTransport, TransportRequest } from "@hobo/core";
+import { parseResolveRequest } from "@hobo/core";
 import {
 	type ChaosSubject,
 	chaosViolations,

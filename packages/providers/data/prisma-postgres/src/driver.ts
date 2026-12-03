@@ -8,17 +8,18 @@
  * recorded separately as the *documented* basis. A caller that needs a
  * provider-attested deadline should not use this product for that decision.
  */
+
+import {
+	parseResourceLifecycleObservation,
+	type ResourceLifecycleContext,
+	type ResourceLifecycleObservation,
+} from "@hobo/core";
 import {
 	type CapabilityBinding,
 	type NonSecretEndpointRef,
 	parseSecretRef,
 	type SecretRef,
 } from "@hobo/manifest-bindings";
-import {
-	parseResourceLifecycleObservation,
-	type ResourceLifecycleContext,
-	type ResourceLifecycleObservation,
-} from "@hobo/core";
 
 import type {
 	PrismaAssociatedResourceRef as PrismaAssociatedResourceRefWire,

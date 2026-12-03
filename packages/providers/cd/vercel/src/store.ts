@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	createInfisicalClient,
 	createInfisicalSecretsPort,
@@ -10,7 +10,6 @@ import {
 	parseInfisicalBinding,
 	parseInfisicalIdentityId,
 } from "@hobo/secrets-infisical";
-import type { OpenedSecretStore } from "@hobo/ci";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
 

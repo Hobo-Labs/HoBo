@@ -1,11 +1,3 @@
-import {
-	assessSelfHostedDataStore,
-	type RegisteredCatalogRow,
-	type RegisteredComputeCapability,
-	type RegisteredHostDeclaration,
-	type RegisteredHostForm,
-	type SelfHostAssessment,
-} from "@hobo/core";
 import { EQUIVALENCE_CLASSES as AWS, AWS_HOST_FORMS } from "@hobo/cloud-aws";
 import {
 	EQUIVALENCE_CLASSES as AZURE,
@@ -29,6 +21,14 @@ import {
 	RAILWAY_HOST_FORMS,
 } from "@hobo/cloud-railway";
 import { EQUIVALENCE_CLASSES as VERCEL } from "@hobo/cloud-vercel";
+import {
+	assessSelfHostedDataStore,
+	type RegisteredCatalogRow,
+	type RegisteredComputeCapability,
+	type RegisteredHostDeclaration,
+	type RegisteredHostForm,
+	type SelfHostAssessment,
+} from "@hobo/core";
 
 import { PARITY_PROVIDERS, PARITY_SOURCES } from "./parity.js";
 

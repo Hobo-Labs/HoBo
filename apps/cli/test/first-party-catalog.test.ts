@@ -1,4 +1,15 @@
 import {
+	LOCAL_DEFINITIONS,
+	LOCAL_ENGINE_GAPS,
+	localCandidates,
+} from "@hobo/cloud-local";
+import { NETLIFY_DEFINITIONS } from "@hobo/cloud-netlify";
+import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
+import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
+import { capability } from "@hobo/core";
+import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
+import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
+import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
@@ -6,17 +17,6 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 } from "@hobo/manifest-profiles";
-import { capability } from "@hobo/core";
-import {
-	LOCAL_DEFINITIONS,
-	LOCAL_ENGINE_GAPS,
-	localCandidates,
-} from "@hobo/cloud-local";
-import { NETLIFY_DEFINITIONS } from "@hobo/cloud-netlify";
-import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
-import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
-import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
-import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
 import { LOCALHOST_PROVIDER_ID, seedLocalhostYard } from "@hobo/yards";
 import { describe, expect, it } from "vitest";
 

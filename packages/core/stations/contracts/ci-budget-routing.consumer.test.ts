@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createCiRelayClient } from "../../../providers/ci/gh-actions/src/client.js";
 import { foldBudgetSignals } from "../../../economics/broker/src/budget-signals.js";
+import { createCiRelayClient } from "../../../providers/ci/gh-actions/src/client.js";
 import { createCiBudgetRoutingBridge } from "../src/ci-routing.js";
 
 it("executes both CI policy Pact interactions through the shipped client and Station budget bridge", async () => {

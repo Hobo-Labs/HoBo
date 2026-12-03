@@ -9,6 +9,8 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { CommandModule } from "@hobo/commands";
+import type { EventStore } from "@hobo/core";
 import {
 	type AgentPrincipalEvent,
 	type AgentRegistration,
@@ -43,8 +45,6 @@ import {
 	scopesSubsetOf,
 	sessionBindingsMatch,
 } from "@hobo/identity-auth-md";
-import type { CommandModule } from "@hobo/commands";
-import type { EventStore } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { discoverAuthMdForLifecycle } from "./auth-md-discovery.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";

@@ -8,19 +8,6 @@ import { parseArgs, promisify } from "node:util";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
-import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
-import {
-	CiRelayClientError,
-	createCiRelayClient,
-} from "@hobo/ci-gh-actions/client";
-import {
-	type CommandModule,
-	type CommandResult,
-	verbHelpText,
-	type YardRuntime,
-} from "@hobo/commands";
-import type { HttpTransport, TrustedVault } from "@hobo/core";
-import type { Outcome } from "@hobo/fleet-core";
 import {
 	type AppHandOffMode,
 	egressFetch,
@@ -32,7 +19,20 @@ import {
 	redirectReceiverFrom,
 	withoutSecretEnv,
 } from "@hobo/ci";
+import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
+import {
+	CiRelayClientError,
+	createCiRelayClient,
+} from "@hobo/ci-gh-actions/client";
 import type { KubernetesTlsMaterial } from "@hobo/cloud-kubernetes";
+import {
+	type CommandModule,
+	type CommandResult,
+	verbHelpText,
+	type YardRuntime,
+} from "@hobo/commands";
+import type { HttpTransport, TrustedVault } from "@hobo/core";
+import type { Outcome } from "@hobo/fleet-core";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { AgentVaultRouter } from "./agent-vault-broker.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";

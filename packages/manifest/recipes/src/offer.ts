@@ -12,9 +12,9 @@
  */
 
 import type { ClaimAtomicity, Instant } from "@hobo/claims";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 import type { CanonicalValue } from "@hobo/manifest-trust";
 import { canonicalize, DIGEST_PATTERN, sha256Of } from "@hobo/manifest-trust";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 
 import type { RecipeCompilationAccepted } from "./compile.js";
 import type { RecipeId } from "./ids.js";

@@ -1,5 +1,5 @@
-import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { GatekeeperEffect, PolicyPack } from "@hobo/contracts";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type {
 	ApplyResult,
 	DataClassification,

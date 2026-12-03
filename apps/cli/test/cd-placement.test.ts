@@ -1,7 +1,11 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- command and store fixtures use narrowed casts in tests. */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
+import {
+	CD_PLACEMENT_YARDS,
+	CD_STORE_COORDINATES_HANDOFF,
+	cdStoreCoordinatesText,
+} from "@hobo/cd";
 import {
 	type CommandModule,
 	createHoboCli,
@@ -14,11 +18,6 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import { createTrustedVault } from "@hobo/core";
-import {
-	CD_PLACEMENT_YARDS,
-	CD_STORE_COORDINATES_HANDOFF,
-	cdStoreCoordinatesText,
-} from "@hobo/cd";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

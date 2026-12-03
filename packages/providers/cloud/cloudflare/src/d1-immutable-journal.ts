@@ -5,13 +5,13 @@
  */
 import { createHash } from "node:crypto";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
+import { createBoundedFetchTransport, guardTransport } from "@hobo/core";
 import type {
 	ImmutableJournalMember,
 	ImmutableJournalReplica,
 	ImmutableJournalSeal,
 	SealableImmutableJournalReplica,
 } from "@hobo/economics-backend-routing";
-import { createBoundedFetchTransport, guardTransport } from "@hobo/core";
 import { type AssignmentEntry, parseMemberName } from "@hobo/fleet-core";
 import {
 	assignmentKey,

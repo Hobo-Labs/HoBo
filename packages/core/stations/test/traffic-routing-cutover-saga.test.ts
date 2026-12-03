@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
 	parseTenantId,
 	type RoutingPlanId,
 } from "@hobo/core";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import { test } from "vitest";
 
 import { isJsonObject } from "../src/json.js";

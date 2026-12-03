@@ -1,3 +1,4 @@
+import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
 	ONE_PASSWORD_VALUE_FIELD,
@@ -21,7 +22,6 @@ import {
 	ownerAuthFromEnv,
 } from "@hobo/secrets-infisical";
 import type { SecretHolder, SecretStoreOption } from "@hobo/ui-connect";
-import type { SecretsPort } from "@hobo/identity-core";
 import {
 	bitwardenEndpoints,
 	parseBitwardenApiKey,

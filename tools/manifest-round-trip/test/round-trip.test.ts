@@ -25,15 +25,6 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-import {
-	createCapabilityProfileRegistry,
-	DEFAULT_TRUST_POLICY,
-	parseCapabilityRequirement,
-	type SelectionCandidate,
-	STANDARD_CAPABILITY_PROFILES,
-	selectCapabilityImplementation,
-} from "@hobo/manifest-profiles";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
 import {
 	canonicalPlanJson,
@@ -42,6 +33,14 @@ import {
 	type JsonValue,
 	parseDeploymentPlan,
 } from "@hobo/manifest-plan";
+import {
+	createCapabilityProfileRegistry,
+	DEFAULT_TRUST_POLICY,
+	parseCapabilityRequirement,
+	type SelectionCandidate,
+	STANDARD_CAPABILITY_PROFILES,
+	selectCapabilityImplementation,
+} from "@hobo/manifest-profiles";
 import {
 	fromSelectionCandidateRecord,
 	toSelectionCandidateRecord,

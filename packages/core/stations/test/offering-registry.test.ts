@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
+import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
 import {
 	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
 	SIMPLE_TRAFFIC_ROUTING_PROFILE,
 } from "@hobo/fleet-connectivity";
-import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
 import { test } from "vitest";
 
 import { createStationOfferingRegistry } from "../src/offering-registry.js";

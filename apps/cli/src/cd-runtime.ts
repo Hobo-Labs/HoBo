@@ -12,6 +12,7 @@
 
 import { create } from "@bufbuild/protobuf";
 import { canonicalManifestHash } from "@hobo/bindles";
+import type { CdIssuerSigningKey } from "@hobo/cd";
 import {
 	ArtifactKind,
 	type CampId,
@@ -81,6 +82,9 @@ import {
 	runnerHostIdForCamp,
 	runnerHostRealizationParameters,
 } from "@hobo/ci-gh-actions/runner-host";
+import { GithubPagesRefusal } from "@hobo/cloud-github";
+import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import type { PolicyPack } from "@hobo/contracts";
 import {
 	createRegistryFromProviders,
 	createResolvedDeploymentSet,
@@ -88,7 +92,6 @@ import {
 	type RegistrableProvider,
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
-import type { PolicyPack } from "@hobo/contracts";
 import {
 	type JsonObject as CdJsonObject,
 	createBoundedFetchTransport,
@@ -98,9 +101,6 @@ import {
 	type PrincipalRef,
 	ResolverError,
 } from "@hobo/core";
-import type { CdIssuerSigningKey } from "@hobo/cd";
-import { GithubPagesRefusal } from "@hobo/cloud-github";
-import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
 import type { Yard } from "@hobo/yards";
 import { agentRealizer } from "./cd-agent.js";
 import {

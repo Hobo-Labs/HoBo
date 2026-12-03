@@ -11,12 +11,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { clone, create } from "@bufbuild/protobuf";
 import {
-	BudgetAdmissionDeniedError,
-	BudgetLedgerSnapshotSchema,
-	createSqliteBudgetAdmissionAuthority,
-	HostingQuoteSchema,
-} from "@hobo/economics-broker";
-import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
 	ciReservationId,
@@ -24,6 +18,12 @@ import {
 	LeaseSchema,
 } from "@hobo/ci-core";
 import { canonicalBudgetPolicyJson, parseBudgetPolicy } from "@hobo/core";
+import {
+	BudgetAdmissionDeniedError,
+	BudgetLedgerSnapshotSchema,
+	createSqliteBudgetAdmissionAuthority,
+	HostingQuoteSchema,
+} from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadWorkerBudgetAdapter } from "../scripts/worker-budget-adapter.mts";
 

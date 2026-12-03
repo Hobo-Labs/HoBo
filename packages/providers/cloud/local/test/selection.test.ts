@@ -6,6 +6,8 @@
  * constants do not attest themselves, and the last block proves selection
  * refuses them until that evidence exists.
  */
+
+import { capability } from "@hobo/core";
 import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
@@ -14,7 +16,6 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 } from "@hobo/manifest-profiles";
-import { capability } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import {

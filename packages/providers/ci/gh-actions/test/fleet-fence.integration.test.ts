@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import {
 	DeviceClass,
 	FleetPolicySchema,
@@ -13,7 +14,6 @@ import {
 	WorkOrigin,
 } from "@hobo/fleet-core";
 import { checkAssignment } from "@hobo/fleet-core/work";
-import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	HOOK_EXIT,

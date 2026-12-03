@@ -13,12 +13,12 @@
 //   4. The publisher signs the registry manifest digest with its identity
 //      issuer (`codeVersion.digest`), and ships the bundle.
 import { createHash } from "node:crypto";
+import { canonicalJson } from "@hobo/core";
+import { bundleManifestDigest, ingestBundleManifest } from "@hobo/registry";
 import {
 	createRealComponentize,
 	type RealComponentizeOptions,
 } from "@hobo/runtime-componentize";
-import { canonicalJson } from "@hobo/core";
-import { bundleManifestDigest, ingestBundleManifest } from "@hobo/registry";
 import { resolverRegistryManifest, wasmDigestOf } from "../bundle.js";
 import { ResolverComponentError } from "../errors.js";
 import type { JsonObject } from "../json.js";

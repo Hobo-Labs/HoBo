@@ -7,7 +7,6 @@
  * the runtime side, because a community manifest never passes through `cue vet`.
  */
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
-import { parseProfileId } from "@hobo/manifest-capability";
 import {
 	compareDecimal,
 	type Decimal,
@@ -15,6 +14,7 @@ import {
 	multiplyDecimal,
 	parseDecimal,
 } from "@hobo/economics-pricing";
+import { parseProfileId } from "@hobo/manifest-capability";
 import { parseDocument, visit } from "yaml";
 import {
 	type ApiSection,

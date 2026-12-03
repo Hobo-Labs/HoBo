@@ -5,6 +5,7 @@ import type {
 	PrepareInput,
 	PrepareOutcome,
 } from "@hobo/commands";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	type ConnectFlow,
 	type ConnectPage,
@@ -13,7 +14,6 @@ import {
 	resolveSettings,
 	startConnectPage,
 } from "@hobo/ui-connect";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 
 import {
 	GITHUB_APP_HOSTS,

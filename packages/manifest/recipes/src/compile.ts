@@ -1,3 +1,4 @@
+import type { ClaimAtomicity, Instant } from "@hobo/claims";
 import type { ConnectivityRegistry } from "@hobo/manifest-bindings";
 import type {
 	CapabilityProfileRegistry,
@@ -7,7 +8,6 @@ import type {
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
 import { selectCapabilityImplementation } from "@hobo/manifest-profiles";
-import type { ClaimAtomicity, Instant } from "@hobo/claims";
 import type {
 	CanonicalValue,
 	EvidenceVerifier,

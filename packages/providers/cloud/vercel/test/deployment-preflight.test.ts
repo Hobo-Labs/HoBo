@@ -125,7 +125,9 @@ function fixture(
 					id: "prj_123",
 					name: "hobo-ci",
 					accountId: "team_123",
-					rootDirectory: options.wrongSettings ? "wrong" : "packages/providers/ci/vercel",
+					rootDirectory: options.wrongSettings
+						? "wrong"
+						: "packages/providers/ci/vercel",
 					buildCommand: "pnpm build",
 					link: options.malformedLink
 						? "not-a-link"

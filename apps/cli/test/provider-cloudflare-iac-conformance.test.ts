@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import {
-	createPulumiAutomationAdapter,
-	runIacBackendConformance,
-	validateIacProgram,
-} from "@hobo/iac-pulumi";
-import {
 	createCloudflareProvider,
 	createHelloBindlePlan,
 	type ResourcePlan,
 	realizeHelloBindle,
 } from "@hobo/cloud-cloudflare";
+import {
+	createPulumiAutomationAdapter,
+	runIacBackendConformance,
+	validateIacProgram,
+} from "@hobo/iac-pulumi";
 import { describe, it } from "vitest";
 
 const PORTS: Array<{ port: string; name: string }> = [

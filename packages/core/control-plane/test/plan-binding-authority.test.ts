@@ -10,13 +10,13 @@
  * omitting the authority leaves the legacy path byte-for-byte unchanged.
  */
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createCapabilityProfileRegistry,
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	type TrustPolicy,
 } from "@hobo/manifest-profiles";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 
 import {

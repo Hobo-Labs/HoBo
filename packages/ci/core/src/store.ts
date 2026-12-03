@@ -6,6 +6,7 @@ import {
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import type { BudgetPolicyEvaluationContext } from "@hobo/core";
 import {
 	addFinancialMilliseconds,
 	BudgetAdmissionDeniedError,
@@ -14,7 +15,6 @@ import {
 	compareFinancialTime,
 	validFinancialTime,
 } from "@hobo/economics-broker";
-import type { BudgetPolicyEvaluationContext } from "@hobo/core";
 import { z } from "zod";
 import { allocationQuote } from "./decimal-allocation.js";
 import {

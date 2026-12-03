@@ -1,14 +1,14 @@
 import {
-	createInfisicalClient,
-	InfisicalError,
-	type ParsedInfisicalBinding,
-} from "@hobo/secrets-infisical";
-import {
 	type RelaySetupEntry,
 	RelaySetupWriteError,
 	type RelaySetupWriteRefusal,
 	type RelaySetupWriter,
 } from "@hobo/ci-gh-actions";
+import {
+	createInfisicalClient,
+	InfisicalError,
+	type ParsedInfisicalBinding,
+} from "@hobo/secrets-infisical";
 import type { z } from "zod";
 import { RELAY_DERIVED_KEYS } from "./relay-derived-keys.js";
 import { RELAY_RUNTIME_CONFIG_SETTINGS } from "./relay-runtime-config-schema.js";

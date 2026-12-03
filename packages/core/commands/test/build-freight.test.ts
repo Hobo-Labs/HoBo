@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import { ArtifactKind } from "@hobo/cd-core";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -10,7 +11,6 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

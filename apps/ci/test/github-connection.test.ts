@@ -6,14 +6,14 @@ import {
 	createLifecycleFamilyCommand,
 	type PrepareInput,
 } from "@hobo/commands";
+import { createTrustedVault } from "@hobo/core";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	type ConnectPage,
 	type FlowTransition,
 	type SavedSettings,
 	startConnectPage,
 } from "@hobo/ui-connect";
-import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {

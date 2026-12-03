@@ -1,3 +1,4 @@
+import { openInBrowser } from "@hobo/ci";
 import type { CommandModule, CommandRunInput } from "@hobo/commands";
 import {
 	type CeremonySetting,
@@ -6,7 +7,6 @@ import {
 	configureThen,
 	startConnectPage,
 } from "@hobo/ui-connect";
-import { openInBrowser } from "@hobo/ci";
 
 import { isJsonArray, isJsonObject, isJsonString } from "./json.js";
 

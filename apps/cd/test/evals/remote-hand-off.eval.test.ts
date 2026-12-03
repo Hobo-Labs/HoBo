@@ -1,14 +1,14 @@
-import type {
-	CommandRunInput,
-	PrepareInput,
-	PrepareOutcome,
-} from "@hobo/commands";
 import {
 	type OpenedSecretStore,
 	OWNER_CAPTURE_LINE_PREFIX,
 	type OwnerChannel,
 	type SecretStoreOpening,
 } from "@hobo/ci";
+import type {
+	CommandRunInput,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/commands";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 

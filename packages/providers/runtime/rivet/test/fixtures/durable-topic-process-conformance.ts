@@ -5,11 +5,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
 import {
 	DURABLE_TOPIC_REDUCER_CAPABILITIES as RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	DURABLE_TOPIC_REDUCER_LIMITS as RIVET_DURABLE_TOPIC_BUS_LIMITS,
 } from "@hobo/runtime-core/durable-topic-reducer";
+import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";

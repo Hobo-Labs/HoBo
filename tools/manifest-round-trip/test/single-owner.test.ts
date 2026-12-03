@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as profiles from "@hobo/manifest-profiles";
 import * as capability from "@hobo/manifest-capability";
+import * as profiles from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));

@@ -47,7 +47,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
-import { githubActionsJwtSource } from "@hobo/secrets-infisical";
 import {
 	assertNoBindleProviderSelection,
 	type BindleDefinition,
@@ -71,6 +70,7 @@ import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
 } from "@hobo/identity-secret-store-claim";
+import { githubActionsJwtSource } from "@hobo/secrets-infisical";
 import type { Yard } from "@hobo/yards";
 import {
 	type VercelGitDeploymentPlan,

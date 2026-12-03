@@ -1,9 +1,9 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/commands";
-import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { createAwsProvider } from "@hobo/cloud-aws";
 import { createGcpProvider } from "@hobo/cloud-gcp";
 import { createVercelProvider } from "@hobo/cloud-vercel";
+import { targetFromBindleDefinition } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 
 describe("SDK queue planning", () => {

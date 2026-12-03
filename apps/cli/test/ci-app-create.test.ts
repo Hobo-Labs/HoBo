@@ -2,14 +2,14 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createGithubAppManifest } from "@hobo/ci-gh-actions";
+import { type CommandResult, createHoboCli } from "@hobo/commands";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import {
 	type InfisicalClient,
 	InfisicalError,
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
-import { createGithubAppManifest } from "@hobo/ci-gh-actions";
-import { type CommandResult, createHoboCli } from "@hobo/commands";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	APP_CREDENTIAL_KEYS,

@@ -1,8 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadPactDirectory } from "@hobo/testing-contract-harness";
 import { parseTenantId } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
+import { loadPactDirectory } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { createTailscaleOverlay } from "../../src/overlay/tailscale.js";
 import { createTailscaleApiClient } from "../../src/overlay/tailscale-api.js";

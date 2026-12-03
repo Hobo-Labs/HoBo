@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeConcern } from "@hobo/testing-contract-harness";
 import { decideDispatch } from "@hobo/economics-dispatcher";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import * as sdkDispatcher from "../src/dispatcher.js";
 import { dispatcher, runner } from "../src/dispatcher.js";

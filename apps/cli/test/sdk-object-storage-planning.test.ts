@@ -1,8 +1,8 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/commands";
-import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { createVercelProvider } from "@hobo/cloud-vercel";
+import { targetFromBindleDefinition } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 
 describe("SDK bucket planning", () => {

@@ -17,19 +17,19 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-	BUILTIN_TRAFFIC_ROUTING_PROFILES as CONNECTIVITY_BUILTINS,
-	LAKEBED_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_LAKEBED,
-	VERCEL_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_VERCEL,
-} from "@hobo/fleet-connectivity";
+import { LAKEBED_TRAFFIC_ROUTING_PROFILE as LAKEBED_PACKAGE } from "@hobo/cloud-lakebed";
+import { NETLIFY_TRAFFIC_ROUTING_PROFILE as NETLIFY_PACKAGE } from "@hobo/cloud-netlify";
+import { VERCEL_TRAFFIC_ROUTING_PROFILE as VERCEL_PACKAGE } from "@hobo/cloud-vercel";
 import {
 	parseTrafficRoutingProviderProfile,
 	ResolverError,
 	type TrafficRoutingProviderProfile,
 } from "@hobo/core";
-import { LAKEBED_TRAFFIC_ROUTING_PROFILE as LAKEBED_PACKAGE } from "@hobo/cloud-lakebed";
-import { NETLIFY_TRAFFIC_ROUTING_PROFILE as NETLIFY_PACKAGE } from "@hobo/cloud-netlify";
-import { VERCEL_TRAFFIC_ROUTING_PROFILE as VERCEL_PACKAGE } from "@hobo/cloud-vercel";
+import {
+	BUILTIN_TRAFFIC_ROUTING_PROFILES as CONNECTIVITY_BUILTINS,
+	LAKEBED_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_LAKEBED,
+	VERCEL_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_VERCEL,
+} from "@hobo/fleet-connectivity";
 import { describe, expect, it } from "vitest";
 import {
 	PROVIDER_DELIVERY_COVERAGE,

@@ -6,6 +6,7 @@ import {
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
+import type { TrustedVault } from "@hobo/core";
 import {
 	type ConnectFlow,
 	type ConnectStep,
@@ -13,7 +14,6 @@ import {
 	type FlowTransition,
 	type SecretStoreOption,
 } from "@hobo/ui-connect";
-import type { TrustedVault } from "@hobo/core";
 import { z } from "zod";
 
 import {

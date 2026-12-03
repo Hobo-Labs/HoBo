@@ -1,7 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
-import type { CommandResult } from "@hobo/commands";
-import type { HttpTransport } from "@hobo/core";
 import {
 	HOSTINGER_API_HOST,
 	HostingerFleetError,
@@ -9,6 +7,8 @@ import {
 	hostingerVpsFleet,
 	parseHostingerVmPowerAction,
 } from "@hobo/cloud-hostinger";
+import type { CommandResult } from "@hobo/commands";
+import type { HttpTransport } from "@hobo/core";
 
 import {
 	type CiFleetHost,

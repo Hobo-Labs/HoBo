@@ -18,6 +18,7 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseRoutingPlan, parseTenantId } from "@hobo/core";
 import {
 	createCloudflareDnsProvider,
 	createCloudflareTrafficRouting,
@@ -27,7 +28,6 @@ import {
 	createMockProviderFromPact,
 	loadPactDirectory,
 } from "@hobo/testing-contract-harness";
-import { parseRoutingPlan, parseTenantId } from "@hobo/core";
 import {
 	type PactChaosSubject,
 	type PactLifecycle,

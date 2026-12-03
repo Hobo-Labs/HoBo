@@ -1,18 +1,18 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { canonicalFenceOperationReceipt } from "@hobo/data-core";
 import {
 	createImmutableJournal,
 	ImmutableJournalError,
 	type ImmutableJournalMember,
 	type ImmutableJournalReplica,
 } from "@hobo/economics-backend-routing";
-import { canonicalFenceOperationReceipt } from "@hobo/data-core";
+import { stableHash } from "@hobo/economics-pricing";
 import type {
 	AssignmentAcceptOutcome,
 	AssignmentEntry,
 } from "@hobo/fleet-core";
 import { assignmentKey } from "@hobo/fleet-core/assignment";
-import { stableHash } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import { IacPricingPinSchema } from "../src/_generated/yard_placement_pb.js";
 import {

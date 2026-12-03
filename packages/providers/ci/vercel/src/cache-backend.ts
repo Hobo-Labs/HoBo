@@ -11,7 +11,7 @@
  * bound: a deployed relay with no cache refuses to start rather than keep
  * state each instance forgets.
  */
-import type { FleetUsageUnit } from "@hobo/economics-backend-routing";
+
 import type { EphemeralStatePort } from "@hobo/core";
 import {
 	createMemoryRedisExecutor,
@@ -25,6 +25,7 @@ import {
 	resolveUpstashRestEnv,
 	UPSTASH_REST_ENV_PAIRS,
 } from "@hobo/data-upstash";
+import type { FleetUsageUnit } from "@hobo/economics-backend-routing";
 
 type Env = Readonly<Record<string, string | undefined>>;
 

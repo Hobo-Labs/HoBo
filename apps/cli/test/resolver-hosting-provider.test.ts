@@ -5,6 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromJson } from "@bufbuild/protobuf";
 import {
+	CLOUDFLARE_WORKERS_PRODUCT_ID,
+	cloudflareResolverRegistry,
+} from "@hobo/cloud-cloudflare";
+import {
+	RAILWAY_SERVICE_PRODUCT_ID,
+	railwayResolverRegistry,
+} from "@hobo/cloud-railway";
+import {
 	type DeploymentPlan,
 	HostingDestinationLiabilitySchema,
 	type HostingOperationRequest,
@@ -22,14 +30,6 @@ import {
 	parseRoutingPlan,
 	parseRoutingStatus,
 } from "@hobo/core";
-import {
-	CLOUDFLARE_WORKERS_PRODUCT_ID,
-	cloudflareResolverRegistry,
-} from "@hobo/cloud-cloudflare";
-import {
-	RAILWAY_SERVICE_PRODUCT_ID,
-	railwayResolverRegistry,
-} from "@hobo/cloud-railway";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: this resolver validates the untrusted Sandbox workload, provider responses and proof at its boundary. */
-import { parseSecretRef } from "@hobo/manifest-bindings";
+
 import {
 	guardTransport,
 	type HttpTransport,
@@ -10,6 +10,7 @@ import {
 	ResolverError,
 	type ResourceResolver,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	isJsonArray,
 	isJsonObject,

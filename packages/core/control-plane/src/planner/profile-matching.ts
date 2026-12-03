@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { BindleRequirements } from "@hobo/bindles";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
 	type BindingResolvedEvent,
@@ -8,7 +9,6 @@ import {
 	bindingUnavailable,
 	yardBindingRowKey,
 } from "@hobo/manifest-bindings";
-import type { BindleRequirements } from "@hobo/bindles";
 import {
 	type CapabilityProfileRegistry,
 	type CapabilityRequirement,

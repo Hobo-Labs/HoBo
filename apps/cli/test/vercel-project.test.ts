@@ -1,8 +1,7 @@
 import { inspect } from "node:util";
-
+import { REDACTION_WINDOW } from "@hobo/cloud-vercel";
 import type { IacProgram } from "@hobo/control-plane";
 import { at, first } from "@hobo/core/total-access";
-import { REDACTION_WINDOW } from "@hobo/cloud-vercel";
 import { assertGrowsLinearlyAsync } from "@hobo/redaction-test-harness/linear-time";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

@@ -89,6 +89,7 @@ import {
 	promotionIdFor,
 } from "@hobo/cd-core/promotion";
 import { createInProcessTransport } from "@hobo/cd-core/reconcile";
+import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import {
 	createRegistryFromProviders,
 	type RegistrableProvider,
@@ -98,7 +99,6 @@ import {
 	createBoundedFetchTransport,
 	type HttpTransport,
 } from "@hobo/core";
-import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import type { Yard } from "@hobo/yards";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { cdPrincipal, envCredentials } from "./cd-runtime.js";

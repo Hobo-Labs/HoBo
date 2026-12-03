@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
+import { withoutSecretEnv } from "@hobo/ci";
+import { vercelPlatformDrift } from "@hobo/cloud-vercel";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -15,8 +17,6 @@ import {
 	lowerManifest,
 } from "@hobo/control-plane";
 import type { TrustedVault } from "@hobo/core";
-import { withoutSecretEnv } from "@hobo/ci";
-import { vercelPlatformDrift } from "@hobo/cloud-vercel";
 
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import { runCiRelayDeploy } from "./ci-relay-deploy.js";

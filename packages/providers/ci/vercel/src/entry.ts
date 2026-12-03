@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { JsonValue } from "@bufbuild/protobuf";
-import { InfisicalError } from "@hobo/secrets-infisical";
 import {
 	ciEventSinkFromEnv,
 	createCiEventEmitter,
@@ -13,6 +12,7 @@ import {
 	reportRelayFailure,
 	setRelayFailureEvents,
 } from "@hobo/ci-gh-actions";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import {
 	type MessageMetadata,
 	QueueClient,

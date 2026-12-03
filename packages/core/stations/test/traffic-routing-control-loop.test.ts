@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	allowDecision,
 	denyDecision,
@@ -7,6 +6,7 @@ import {
 	parseMinAvailabilitySpec,
 	parseTenantId,
 } from "@hobo/core";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import { test } from "vitest";
 
 import {

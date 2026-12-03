@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import type { ClaimBundle, ClaimItem, OneTimeActionStore } from "@hobo/claims";
 import {
 	bootstrapInfisicalInstance,
 	createInfisicalAdmin,
@@ -7,7 +8,6 @@ import {
 	InfisicalError,
 	type InfisicalOidcTrust,
 } from "@hobo/secrets-infisical";
-import type { ClaimBundle, ClaimItem, OneTimeActionStore } from "@hobo/claims";
 import { SecretStoreBindingSchema } from "./_generated/secret_store_claim_pb.js";
 import {
 	type ParsedSecretStoreBinding,

@@ -140,6 +140,14 @@
 			"why": "finds the bundled relay project at ../ci-vercel beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
+			"from": "apps/cli/test/ci-up-relay.test.ts",
+			"needs": [
+				"@hobo/ci-vercel#build",
+				"@hobo/ci#build"
+			],
+			"why": "joins apps/ci and packages/providers/ci/vercel from the repository root at run time and builds fixture repositories under the relay project"
+		},
+		{
 			"from": "apps/cli/test/ci-relay-prebuilt.test.ts",
 			"needs": [
 				"@hobo/ci-vercel#build"

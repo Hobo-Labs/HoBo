@@ -1,11 +1,11 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/commands";
-import { createTrustedVault } from "@hobo/core";
 import {
 	type OpenedSecretStore,
 	OwnerSelectionChangedError,
 	type OwnerSettingsStore,
 	StoreOperationUncertainError,
 } from "@hobo/ci";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
+import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
