@@ -126,11 +126,6 @@ message MigrationImportedEventData {
 }
 
 // ── ADR-0177 additions ─────────────────────────────────────────────────────
-//
-// The executor behind `executeDataMigration` is now the `@hobo/data-core`
-// in-place-evolve pattern. It can hold on a negative policy verdict and it
-// re-applies erasures after a restore; the uniform phase model's bodies are
-// defined in packages/data-core/data-models/data_core.proto.
 
 message MigrationHeldEventData {
   string migration_id = 1;

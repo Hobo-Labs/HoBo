@@ -193,7 +193,6 @@ describe("job-scope", () => {
 				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
 				"packages/data/mongodb/test/live.test.ts",
 				"packages/data/mongodb/test/cross-engine-live.test.ts",
-				"packages/data/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [

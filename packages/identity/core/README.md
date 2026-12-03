@@ -40,7 +40,10 @@ append-only credential-audit event stream, and a per-deploy token broker.
   `hobo identity inspect <id>` and `hobo doctor`. Composed into **HoBo Trails**
   (ADR-0134,
   `@hobo/trails`) as the platform recipe `identity.continuous` — pure identity
-  continuous cases still require **zero Trail authoring**.
+  continuous cases still require **zero Trail authoring**. `identityTrailPort`
+  implements the Trails `IdentityTrailPort`, `createProgressiveFlagPort` backs
+  the Trail ramp with the Harness `FeatureFlagStore`, and
+  `createContractAssertedTrailFixtures` wires both into a local `TrailRunner`.
 - **The Harness** — progressive
   delivery as a native plane: single `FeatureFlagStore` (shared with identity
   migration cohorts — **no parallel store**), OpenFeature-only app API

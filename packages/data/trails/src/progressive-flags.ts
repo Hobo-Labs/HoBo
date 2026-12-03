@@ -1,5 +1,3 @@
-import { FeatureFlagStore } from "@hobo/identity";
-
 export type ProgressiveFlagPort = {
 	define(input: {
 		readonly key: string;
@@ -9,23 +7,3 @@ export type ProgressiveFlagPort = {
 		readonly metadata?: Readonly<Record<string, string>>;
 	}): void;
 };
-
-export function createProgressiveFlagPort(
-	now: () => string,
-): ProgressiveFlagPort {
-	const store = new FeatureFlagStore({ now });
-	return {
-		define(input) {
-			store.define({
-				key: input.key,
-				percentage: input.percentage,
-				enabled: input.enabled !== false,
-				state: "ENABLED",
-				defaultValue: input.defaultValue ?? false,
-				...(input.metadata !== undefined
-					? { metadata: input.metadata }
-					: undefined),
-			});
-		},
-	};
-}

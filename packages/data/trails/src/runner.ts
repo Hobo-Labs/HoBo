@@ -25,17 +25,12 @@ import {
 	type TrailHistoryEntry,
 	TrailHistoryStore,
 } from "./history.js";
-import {
-	activateIdentityContinuousFromMatching,
-	advanceIdentityTrailRamp,
-	createHandsOffIdentityTrail,
-	type IdentityTrailHandle,
-	type TrailIdentityProgress,
+import type {
+	IdentityTrailHandle,
+	IdentityTrailPort,
+	TrailIdentityProgress,
 } from "./identity-trail.js";
-import {
-	createProgressiveFlagPort,
-	type ProgressiveFlagPort,
-} from "./progressive-flags.js";
+import type { ProgressiveFlagPort } from "./progressive-flags.js";
 import { composeTrailWithRecipes } from "./recipes.js";
 
 export const TRAIL_RUNNER_SCHEMA = "hobo.trail-runner/v1" as const;
@@ -76,6 +71,8 @@ export type TrailRunnerOptions = Readonly<{
 	 * oracle judges live state, not a frozen fixture (vision-gap Phase 7).
 	 */
 	readonly dataDual?: DataDualPort;
+	readonly identity?: IdentityTrailPort;
+	readonly flags?: ProgressiveFlagPort;
 	readonly dualOracleReady?: boolean;
 	readonly junctionHealthy?: boolean;
 	readonly policyAllows?: boolean;
@@ -86,7 +83,8 @@ export class TrailRunner {
 	readonly target: string;
 	readonly history: TrailHistoryStore;
 	readonly service: TrailRunService;
-	private readonly flags: ProgressiveFlagPort;
+	private readonly flags: ProgressiveFlagPort | undefined;
+	private readonly identity: IdentityTrailPort | undefined;
 	private readonly dataFixture: DataDualFixture;
 	private readonly dataDual: DataDualPort | undefined;
 	private readonly dualOracleReady: boolean;
@@ -99,7 +97,8 @@ export class TrailRunner {
 		this.target = options.target;
 		this.now = options.now ?? (() => new Date().toISOString());
 		this.history = options.history ?? new TrailHistoryStore();
-		this.flags = createProgressiveFlagPort(this.now);
+		this.flags = options.flags;
+		this.identity = options.identity;
 		this.service = new TrailRunService({ now: this.now });
 		this.dataFixture =
 			options.dataFixture ?? createContractAssertedDataDualFixtures();
@@ -185,12 +184,13 @@ export class TrailRunner {
 			: this.dataFixture;
 
 		// Identity continuous hands-off path first when present.
-		if (identityLinked) {
-			identityHandle = createHandsOffIdentityTrail({
+		const identity = identityLinked ? this.requireIdentity() : undefined;
+		if (identity) {
+			identityHandle = identity.createHandsOffIdentityTrail({
 				tenant: this.tenant,
 				now: this.now,
 			});
-			identityProgress = activateIdentityContinuousFromMatching({
+			identityProgress = identity.activateIdentityContinuousFromMatching({
 				handle: identityHandle,
 			});
 			const idStep = ordered.find((s) => s.kind === "identity-continuous");
@@ -299,14 +299,14 @@ export class TrailRunner {
 				// Progressive ramp via Harness FeatureFlagStore before cutover.
 				const ramps = options?.rampSteps ?? [10, 50, 100];
 				const flagKey = `trail.${composed.id}.${this.target}`;
-				this.flags.define({
+				this.flags?.define({
 					key: flagKey,
 					percentage: 0,
 					defaultValue: false,
 					metadata: { tenant: this.tenant, trail: composed.id },
 				});
 				for (const p of ramps) {
-					this.flags.define({
+					this.flags?.define({
 						key: flagKey,
 						percentage: p,
 					});
@@ -327,8 +327,11 @@ export class TrailRunner {
 						});
 					}
 				}
-				if (identityHandle && identityProgress?.migrationPresent) {
-					identityProgress = advanceIdentityTrailRamp(identityHandle, 100);
+				if (identity && identityHandle && identityProgress?.migrationPresent) {
+					identityProgress = identity.advanceIdentityTrailRamp(
+						identityHandle,
+						100,
+					);
 				}
 				this.service.cutover();
 				this.service.completeStep(step.id);
@@ -363,6 +366,16 @@ export class TrailRunner {
 			cutover: this.service.snapshot()?.state === "cutover",
 			compensated: this.service.snapshot()?.state === "compensated",
 		});
+	}
+
+	private requireIdentity(): IdentityTrailPort {
+		if (this.identity === undefined) {
+			throw Object.assign(
+				new Error("an identity-continuous step needs an identity trail port"),
+				{ code: "identity-trail-port-required" },
+			);
+		}
+		return this.identity;
 	}
 
 	private recordHistory(trail: TrailDefinition, step: TrailStep): void {

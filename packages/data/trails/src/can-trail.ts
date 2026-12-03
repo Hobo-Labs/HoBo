@@ -1,5 +1,4 @@
-import { requiredCustodyRoles } from "@hobo/data-core";
-import type { TrailDefinition } from "./definition.js";
+import type { TrailDataPattern, TrailDefinition } from "./definition.js";
 import { orderTrailSteps } from "./definition.js";
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
 import { composeTrailWithRecipes, getPlatformRecipe } from "./recipes.js";
@@ -49,6 +48,7 @@ export type CanTrailInput = Readonly<{
 	conflictingTrail?: boolean;
 	residencyConflict?: boolean;
 	policyVerdict?: CanTrailPolicyVerdict;
+	requiredCustodyRoles?: (pattern: TrailDataPattern) => readonly string[];
 }>;
 
 export type CanTrailPolicyVerdict = Readonly<{
@@ -148,6 +148,9 @@ function verdictDenials(verdict: JsonValue): VerdictDenials {
 function uncoveredByVerdict(
 	trail: TrailDefinition,
 	roles: readonly string[],
+	requiredCustodyRoles:
+		| ((pattern: TrailDataPattern) => readonly string[])
+		| undefined,
 ): readonly string[] {
 	const patterns = [
 		...new Set(
@@ -157,7 +160,12 @@ function uncoveredByVerdict(
 		),
 	];
 	return patterns.flatMap((pattern) => {
-		const missing = requiredCustodyRoles({ pattern }).filter(
+		if (requiredCustodyRoles === undefined) {
+			return [
+				`the custody path cannot be judged against ${pattern}: no custody role catalog was supplied`,
+			];
+		}
+		const missing = requiredCustodyRoles(pattern).filter(
 			(role) => !roles.includes(role),
 		);
 		return missing.length === 0
@@ -237,7 +245,13 @@ export function evaluateCanTrail(input: CanTrailInput): CanTrailResult {
 			: NO_DENIALS;
 	const policyDenials = [
 		...fromVerdict.policy,
-		...(verdictSupplied ? uncoveredByVerdict(composed, fromVerdict.roles) : []),
+		...(verdictSupplied
+			? uncoveredByVerdict(
+					composed,
+					fromVerdict.roles,
+					input.requiredCustodyRoles,
+				)
+			: []),
 	];
 	if (input.policyAllows === false) {
 		policyDenials.unshift("policy pack denies this trail");

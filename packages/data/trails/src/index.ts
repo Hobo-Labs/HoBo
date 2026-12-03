@@ -14,18 +14,6 @@ export {
 } from "./can-trail.js";
 export type { DataDualPort, LiveDataDualPort } from "./data-dual-port.js";
 export {
-	type DataHandoverInput,
-	type DataHandoverResult,
-	executeDataHandover,
-	type HandoverEndpoint,
-	type HandoverEngine,
-	type HandoverPhase,
-	type HandoverRole,
-	type HandoverSchema,
-	type HandoverVerdict,
-	inspectDataHandover,
-} from "./data-handover.js";
-export {
 	applySchemaStep,
 	createContractAssertedDataDualFixtures,
 	DATA_DUAL_SCHEMA,
@@ -57,10 +45,6 @@ export {
 	type TrailEventType,
 } from "./events.js";
 export {
-	createContractAssertedTrailFixtures,
-	type LocalTrailFixtures,
-} from "./fixtures.js";
-export {
 	goldenCompensation,
 	goldenDualConsistency,
 	goldenFailClosed,
@@ -81,29 +65,18 @@ export {
 	TrailHistoryStore,
 } from "./history.js";
 export {
-	activateIdentityContinuousFromMatching,
-	advanceIdentityTrailRamp,
+	type ActivateIdentityContinuousInput,
 	assertIdentityContinuousHandsOff,
-	createHandsOffIdentityTrail,
+	type CreateHandsOffIdentityTrailInput,
 	IDENTITY_TRAIL_SCHEMA,
 	type IdentityTrailHandle,
+	type IdentityTrailPort,
 	type TrailCanMigrateEvidence,
 	type TrailIdentityFixturesView,
 	type TrailIdentityProgress,
 } from "./identity-trail.js";
-export {
-	type CompatGateEvidence,
-	type DataMigrationJournal,
-	type DataMigrationPlan,
-	type DataMigrationPolicyVerdict,
-	type DataMigrationResult,
-	type DataMigrationStatus,
-	type ExecuteDataMigrationOptions,
-	executeDataMigration,
-	MIGRATION_EVENTS,
-	MIGRATION_EXECUTOR_SCHEMA,
-	type MigrationFact,
-} from "./migration-executor.js";
+export { MIGRATION_EVENTS, type MigrationFact } from "./migration-facts.js";
+export type { ProgressiveFlagPort } from "./progressive-flags.js";
 export {
 	composeTrailWithRecipes,
 	expandRecipes,
@@ -121,13 +94,6 @@ export {
 	type TrailRunnerOptions,
 	type TrailRunResult,
 } from "./runner.js";
-export type {
-	PortResult,
-	SchemaApplyPort,
-	SchemaPhase,
-	SchemaPhaseResult,
-	SchemaSnapshotRef,
-} from "./schema-apply-port.js";
 export {
 	type CreateTenantMovePortsOptions,
 	createTenantMovePorts,

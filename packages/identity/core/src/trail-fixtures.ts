@@ -1,11 +1,15 @@
-import { createContractAssertedDataDualFixtures } from "./data-steps.js";
-import { defineTrail } from "./definition.js";
+import {
+	createContractAssertedDataDualFixtures,
+	defineTrail,
+	type IdentityTrailHandle,
+	PLATFORM_RECIPES,
+	TrailRunner,
+} from "@hobo/trails";
 import {
 	createHandsOffIdentityTrail,
-	type IdentityTrailHandle,
+	createProgressiveFlagPort,
+	identityTrailPort,
 } from "./identity-trail.js";
-import { PLATFORM_RECIPES } from "./recipes.js";
-import { TrailRunner } from "./runner.js";
 
 export type LocalTrailFixtures = Readonly<{
 	identity: IdentityTrailHandle;
@@ -61,6 +65,8 @@ export function createContractAssertedTrailFixtures(input?: {
 		tenant,
 		target,
 		dataFixture: createContractAssertedDataDualFixtures(),
+		identity: identityTrailPort,
+		flags: createProgressiveFlagPort(() => new Date().toISOString()),
 		dualOracleReady: true,
 		junctionHealthy: true,
 	});

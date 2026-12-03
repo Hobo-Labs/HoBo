@@ -9,13 +9,15 @@
  * exists to fail loudly instead, and every branch of it is checked here.
  */
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- malformed fixtures require boundary casts. */
+import {
+	assertIdentityContinuousHandsOff,
+	IDENTITY_TRAIL_SCHEMA,
+} from "@hobo/trails";
 import { describe, expect, it } from "vitest";
 import {
 	activateIdentityContinuousFromMatching,
 	advanceIdentityTrailRamp,
-	assertIdentityContinuousHandsOff,
 	createHandsOffIdentityTrail,
-	IDENTITY_TRAIL_SCHEMA,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
 

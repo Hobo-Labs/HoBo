@@ -1,23 +1,21 @@
 /** Durable cross-Yard handoff, backed by data-core's single-authority copy. */
 import { createHash } from "node:crypto";
+import { parseDatasetSchema } from "./canonical.js";
+import type { PolicyVerdict } from "./custody.js";
 import {
 	type CopyMigrationOptions,
-	canonicalEncode,
-	type EngineBinding,
-	foldMigration,
-	getPattern,
-	isJsonString,
-	type MigrationJournal,
-	type PolicyVerdict,
-	parseDatasetSchema,
 	runOfflineCopy,
 	runSnapshotAndTail,
-} from "@hobo/data-core";
-import { assertFencedHandoverFlip } from "./data-handover-router.js";
-import type {
-	DataMigrationJournal,
-	MigrationFact,
-} from "./migration-executor.js";
+} from "./executors/copy.js";
+import {
+	foldMigration,
+	type MigrationFact,
+	type MigrationJournal,
+} from "./facts.js";
+import { assertFencedHandoverFlip } from "./handover-router.js";
+import { canonicalEncode, isJsonString } from "./json.js";
+import { getPattern } from "./patterns.js";
+import type { EngineBinding } from "./spi.js";
 
 // The engine remains opaque at the Trails boundary. The existing data-engine
 // SDK binding supplies the actual ports; Trails does not re-export its types.
@@ -128,7 +126,7 @@ export type DataHandoverInput = Readonly<{
 	target: HandoverEndpoint;
 	schema: HandoverSchema;
 	scope: Readonly<{ dataset: string; tenant: string }>;
-	journal: DataMigrationJournal;
+	journal: MigrationJournal;
 	clock: () => string;
 	/** Reauthorize the exact producer and consumer bindings, Junctions and Broker hold. */
 	revalidate: (phase: HandoverPhase) => void | Promise<void>;
@@ -305,11 +303,7 @@ export async function inspectDataHandover(input: DataHandoverInput): Promise<
 			throw new Error("data handover journal has an invalid phase sequence");
 		last = index;
 	}
-	// SAFETY: the Trails journal is the same JSON fact structure used by data-core.
-	const state = foldMigration(
-		migrationId,
-		facts as Parameters<typeof foldMigration>[1],
-	);
+	const state = foldMigration(migrationId, facts);
 	const cutovers = facts.filter((fact) => fact.type === "migration.CutOver");
 	if (state.status === "completed") {
 		if (
@@ -387,12 +381,7 @@ export async function executeDataHandover(
 	const journal: MigrationJournal = {
 		async load(id) {
 			await revalidate();
-			// SAFETY: the Trails journal is the same compare-and-set fact port;
-			// committed facts do not contain undefined JSON values.
-			const facts = (await input.journal.load(id)) as Awaited<
-				ReturnType<MigrationJournal["load"]>
-			>;
-			return facts;
+			return input.journal.load(id);
 		},
 		async append(id, fact, expectedCount) {
 			await revalidate();

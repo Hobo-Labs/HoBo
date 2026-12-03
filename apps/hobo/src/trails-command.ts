@@ -1,10 +1,12 @@
 import type { CommandModule } from "@hobo/cli";
 import {
 	createContractAssertedTrailFixtures,
+	type LocalTrailFixtures,
+} from "@hobo/identity";
+import {
 	evaluateCanTrail,
 	goldenIdentityHandsOff,
 	identityContinuousTrail,
-	type LocalTrailFixtures,
 } from "@hobo/trails";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";

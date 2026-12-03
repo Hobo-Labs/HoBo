@@ -238,6 +238,13 @@ export {
 	type ScopeEntry,
 } from "./identity-service.js";
 export {
+	activateIdentityContinuousFromMatching,
+	advanceIdentityTrailRamp,
+	createHandsOffIdentityTrail,
+	createProgressiveFlagPort,
+	identityTrailPort,
+} from "./identity-trail.js";
+export {
 	createInMemoryKms,
 	type JsonWebKeySet,
 	JWT_ALGORITHM,
@@ -396,6 +403,10 @@ export {
 	type UseTokenResult,
 	type VaultedCredential,
 } from "./token-broker.js";
+export {
+	createContractAssertedTrailFixtures,
+	type LocalTrailFixtures,
+} from "./trail-fixtures.js";
 
 // public-contract: the package id consumers assert against.
 export const HOBO_IDENTITY_PACKAGE = "@hobo/identity";

@@ -1,20 +1,14 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 import {
 	createEventStoreMigrationJournal,
 	fenceTokenDigest,
-} from "@hobo/data-core";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
+} from "../src/facts.js";
 import {
 	assertFencedHandoverFlip,
 	createDurableHandoverRouter,
-} from "../src/data-handover-router.js";
-import type { DataMigrationJournal } from "../src/migration-executor.js";
+} from "../src/handover-router.js";
+import * as dataCore from "../src/index.js";
+import { createMemoryEventStore } from "./support/memory-event-store.js";
 
 const scope = {
 	tenant: "acme",
@@ -38,26 +32,26 @@ async function verifyNativeFence({ fenceToken }: { fenceToken: string }) {
 	if (fenceToken !== "t") throw new Error("native fence does not match");
 }
 function fixture() {
-	const dir = mkdtempSync(join(tmpdir(), "hobo-trail-route-"));
-	const store = createRuntimeLocalEventStore({
-		dataDir: dir,
-		clock: createManualClock(),
-	});
-	// SAFETY: both journal ports share the same JSON facts and conditional count.
+	const store = createMemoryEventStore(() => "2026-11-10T00:00:00.000Z");
 	const journal = createEventStoreMigrationJournal(store, {
 		tenant: "acme",
 		actor: { kind: "system", id: "test" },
-	}) as DataMigrationJournal;
+	});
 	return {
 		journal,
 		close() {
-			store.close();
-			rmSync(dir, { recursive: true, force: true });
+			store.quiesced = true;
 		},
 	};
 }
 
 describe("Trails durable routing receiver", () => {
+	it("is not exposed before its native Camp lock exists", () => {
+		expect("createDurableHandoverRouter" in dataCore).toBe(false);
+		expect("assertFencedHandoverFlip" in dataCore).toBe(false);
+		expect("executeDataHandover" in dataCore).toBe(true);
+	});
+
 	it("permits one concurrent generation and rejects a forged receiver", async () => {
 		const f = fixture();
 		try {

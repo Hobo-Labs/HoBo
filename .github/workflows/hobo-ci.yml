@@ -2409,7 +2409,6 @@ jobs:
               packages/economics/broker/test/budget-fleet-postgres.test.ts \
               packages/data/mongodb/test/live.test.ts \
               packages/data/mongodb/test/cross-engine-live.test.ts \
-              packages/data/trails/test/data-patterns-e2e.test.ts \
               >> "$GITHUB_OUTPUT"
       - name: Turbo cache
         if: steps.scope.outputs.run == 'true'

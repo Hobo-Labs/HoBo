@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createSqliteDataDualPort } from "@hobo/data-sqlite";
+import { defineTrail, TrailRunner } from "@hobo/trails";
 import { afterEach, test } from "vitest";
-import { defineTrail } from "../src/definition.js";
-import { TrailRunner } from "../src/runner.js";
 
 const cleanups: (() => void)[] = [];
 

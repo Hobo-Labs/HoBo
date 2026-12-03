@@ -5,35 +5,22 @@ runbooks/recipes. Platform continuous identity duals remain hands-off (zero
 Bindle config); app-authored Trails cover schema/data transforms and cross-cloud
 moves over junctions.
 
-`executeDataHandover` resumes a journaled data copy between independently
-scoped Yard endpoints. It rechecks authorization at each phase, uses the
-data engines' fencing and a compare-and-set routing authority for cutover, and
-holds retirement until the supplied soak decision permits finalization.
-Every engine call and journal write requires current authorization. If it
-lapses while a source is fenced, the run leaves the fence in place for an
-independently authorized successor; it does not guess that a delayed cleanup
-still owns the Camp. The routing receiver checks the journaled decision and
-native fence token, and conditionally appends against a single logical-Camp
-generation. Its journal must be the authoritative route for every reader and
-writer, and the host must enroll independent native-fence and funding checks.
-The native fence and route journal may belong to different providers. Their
-checks are not atomic together. The SDK does not expose a routing receiver
-until a provider can enforce a logical-Camp operation lock and funding through
-completion, so handover execution remains unavailable in production.
-
 ## Quick start
 
 ```ts
 import {
-  createContractAssertedTrailFixtures,
   defineTrail,
   TrailRunner,
   evaluateCanTrail,
   runTrailGoldenSuite,
   PLATFORM_RECIPES,
+} from "@hobo/trails";
+import {
   activateIdentityContinuousFromMatching,
   createHandsOffIdentityTrail,
-} from "@hobo/trails";
+  createProgressiveFlagPort,
+  identityTrailPort,
+} from "@hobo/identity";
 
 // Hands-off continuous identity (Matching-driven; zero authoring)
 // Public surface is Trails-owned DTOs only — no @hobo/identity types leak.
@@ -65,7 +52,12 @@ const trail = defineTrail({
   ],
 });
 
-const runner = new TrailRunner({ tenant: "acme", target: "staging" });
+const runner = new TrailRunner({
+  tenant: "acme",
+  target: "staging",
+  identity: identityTrailPort,
+  flags: createProgressiveFlagPort(() => new Date().toISOString()),
+});
 const plan = runner.plan(trail);
 const result = runner.run(trail);
 const golden = runTrailGoldenSuite(result, {
@@ -77,6 +69,8 @@ const golden = runTrailGoldenSuite(result, {
 ## Local fixtures
 
 ```ts
+import { createContractAssertedTrailFixtures } from "@hobo/identity";
+
 const fx = createContractAssertedTrailFixtures({ tenant: "local" });
 // fx.fidelity === "simulated"
 fx.runner.run(fx.appTrail);
@@ -95,23 +89,24 @@ hobo trails inspect <id>
 
 1. Continuous identity = platform recipe, Matching/policy, dual fixtures — **no Trail authoring required**.
 2. App Trails = versioned schema/data/junction steps composed with platform recipes.
-3. Progressive ramp via existing Harness `FeatureFlagStore`.
+3. Progressive ramp through a `ProgressiveFlagPort`; `@hobo/identity` backs it with the Harness `FeatureFlagStore`.
 4. Fail-closed dual oracles + compensation; history is durable and idempotent.
+5. Trails imports no identity or data-engine package. Identity continuity runs through the `IdentityTrailPort` a host supplies (`@hobo/identity` exports `identityTrailPort`); a runner without one refuses an `identity-continuous` step with `identity-trail-port-required`.
 
 ## Data migrations (ADR-0177)
 
 Trails composes data migrations; it does not implement a storage engine.
 
-- **No engine is imported.** The schema-apply and dual-run ports are declared
-  here as shapes. `@hobo/data-sqlite` satisfies them today; any other
-  `@hobo/data-<engine>` package can. The package-boundary gate
+- **No engine is imported.** The dual-run port is declared here as a shape.
+  `@hobo/data-sqlite` satisfies it today; any other `@hobo/data-<engine>`
+  package can. The package-boundary gate
   (`pnpm run lint:boundaries`) refuses, anywhere under `src/`, an import of an
   engine package, of a database driver (`node:sqlite`, `pg`, `mongodb`, …), or
   of `@hobo/storage-sqlite` — static, dynamic `import()`, or `require()`, and
   whether or not the package is listed only under `devDependencies`. Tests may
   import any of them.
-- **One executor.** `executeDataMigration` is `@hobo/data-core`'s
-  `in-place-evolve` pattern behind Trails' own types. It accepts a `policy`
+- **One executor.** Schema migrations run on `@hobo/data-core`'s
+  `runInPlaceEvolve`, the `in-place-evolve` pattern. It accepts a `policy`
   callback — recomputed before every phase, a negative verdict holds the
   migration at its last safe state — and a `replayErasures` callback, called
   after every restore so a rollback cannot resurrect an erased subject.
@@ -123,7 +118,7 @@ Trails composes data migrations; it does not implement a storage engine.
   `PhaseApplied` after it — the process died in between, and the application
   has been writing since — neither runs the statements again on a guess nor
   restores the snapshot. It asks the plan's probe for that phase
-  (`DataMigrationPlan.probes`: a violations query that returns no rows
+  (`InPlaceEvolvePlan.probes`: a violations query that returns no rows
   exactly when the phase is in effect) and records the phase as applied or
   applies it; with no probe it holds with `PHASE_OUTCOME_UNKNOWN`, and a
   re-applied phase that fails holds with `PHASE_REAPPLY_FAILED`. Neither is
@@ -132,7 +127,10 @@ Trails composes data migrations; it does not implement a storage engine.
   counts and digests; no row leaves the store. `snapshot()` remains for the
   simulated-fixture oracle.
 - **A computed gate.** `evaluateCanTrail` accepts a `policyVerdict` computed by
-  `@hobo/data-core` over the migration's custody path. A dump file, a relaying
+  `@hobo/data-core` over the migration's custody path, and the
+  `requiredCustodyRoles` catalog that says which custody roles each named
+  pattern creates. A verdict over a step that names a pattern is denied when no
+  catalog is supplied. A dump file, a relaying
   runner, or a rollback snapshot in the wrong place blocks the trail and is
   named in the reason. The gate is a conjunction and fails closed: the trail is
   denied when `policyAllows` is `false`, or `residencyConflict` is `true`, or
@@ -147,12 +145,20 @@ Trails composes data migrations; it does not implement a storage engine.
   (`data.pattern`), from the closed catalog in `@hobo/data-core`.
 
 ```ts
-import { evaluateCustodyPath, parseCustodyPath } from "@hobo/data-core";
+import {
+  evaluateCustodyPath,
+  parseCustodyPath,
+  requiredCustodyRoles,
+} from "@hobo/data-core";
 import { createSqliteDataDualPort } from "@hobo/data-sqlite";
 import { evaluateCanTrail, TrailRunner } from "@hobo/trails";
 
 const verdict = evaluateCustodyPath({ path: parseCustodyPath(custody), policy, now });
-const gate = evaluateCanTrail({ trail, policyVerdict: verdict });
+const gate = evaluateCanTrail({
+  trail,
+  policyVerdict: verdict,
+  requiredCustodyRoles: (pattern) => requiredCustodyRoles({ pattern }),
+});
 
 const dual = createSqliteDataDualPort({ sourcePath, targetPath, tenant: "acme" });
 const result = new TrailRunner({ tenant: "acme", target: "silo-a", dataDual: dual }).run(trail);

@@ -5,9 +5,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createSqliteDataDualPort, FencedTenantError } from "@hobo/data-sqlite";
 import { runSpectrumIdentityCutover } from "@hobo/identity";
+import { createTenantMovePorts, MIGRATION_EVENTS } from "@hobo/trails";
 import { afterEach, test } from "vitest";
-import { MIGRATION_EVENTS } from "../src/migration-executor.js";
-import { createTenantMovePorts } from "../src/tenant-move-port.js";
 
 const cleanups: (() => void)[] = [];
 

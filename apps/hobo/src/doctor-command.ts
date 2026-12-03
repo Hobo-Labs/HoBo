@@ -1,12 +1,12 @@
 import type { CommandModule } from "@hobo/cli";
 import {
 	createContractAssertedDualFixtures,
+	createContractAssertedTrailFixtures,
 	dualVerifyClaims,
 	evaluateCanMigrate,
 } from "@hobo/identity";
 import { createStationClient, listStationIds } from "@hobo/stations";
 import {
-	createContractAssertedTrailFixtures,
 	evaluateCanTrail,
 	goldenIdentityHandsOff,
 	identityContinuousTrail,

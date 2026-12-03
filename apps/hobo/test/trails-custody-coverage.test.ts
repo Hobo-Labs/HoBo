@@ -5,14 +5,17 @@ import {
 	evaluateCustodyPath,
 	parseCustodyPath,
 	policyVerdictToJson,
+	requiredCustodyRoles,
 } from "@hobo/data-core";
-import { describe, test } from "vitest";
 import {
+	type CanTrailInput,
 	type CanTrailPolicyVerdict,
 	type CanTrailResult,
+	defineTrail,
 	evaluateCanTrail,
-} from "../src/can-trail.js";
-import { defineTrail, type TrailDataPattern } from "../src/definition.js";
+	type TrailDataPattern,
+} from "@hobo/trails";
+import { describe, test } from "vitest";
 
 const NOW = "2026-11-10T00:00:00.000Z";
 const LATER = "2026-11-17T00:00:00.000Z";
@@ -55,6 +58,13 @@ function verdictOver(roles: readonly string[]) {
 	});
 }
 
+function judge(input: CanTrailInput): CanTrailResult {
+	return evaluateCanTrail({
+		requiredCustodyRoles: (pattern) => requiredCustodyRoles({ pattern }),
+		...input,
+	});
+}
+
 function denial(result: CanTrailResult): string {
 	return (
 		result.reasons.find((reason) => reason.code === "policy-denied")?.message ??
@@ -66,7 +76,7 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 	test("a positive verdict over source and target alone is denied for snapshot-and-tail, naming the roles never judged", () => {
 		const verdict = verdictOver(["source", "target"]);
 		assert.equal(verdict.ok, true);
-		const result = evaluateCanTrail({
+		const result = judge({
 			trail: trail("snapshot-and-tail"),
 			policyVerdict: verdict,
 		});
@@ -78,12 +88,12 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 	});
 
 	test("the same verdict over every role passes, and one role short does not", () => {
-		const full = evaluateCanTrail({
+		const full = judge({
 			trail: trail("snapshot-and-tail"),
 			policyVerdict: verdictOver(CUSTODY_ROLES),
 		});
 		assert.equal(full.ok, true, denial(full));
-		const short = evaluateCanTrail({
+		const short = judge({
 			trail: trail("snapshot-and-tail"),
 			policyVerdict: verdictOver(
 				CUSTODY_ROLES.filter((role) => role !== "retiring-source"),
@@ -94,12 +104,12 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 	});
 
 	test("each pattern asks for its own roles: an in-place step needs the rollback snapshot, not a relay", () => {
-		const result = evaluateCanTrail({
+		const result = judge({
 			trail: trail("in-place-evolve"),
 			policyVerdict: verdictOver(["source", "target", "rollback-snapshot"]),
 		});
 		assert.equal(result.ok, true, denial(result));
-		const missing = evaluateCanTrail({
+		const missing = judge({
 			trail: trail("in-place-evolve"),
 			policyVerdict: verdictOver(["source", "target"]),
 		});
@@ -110,7 +120,7 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 		const { roles: _roles, ...legacy } = policyVerdictToJson(
 			verdictOver(CUSTODY_ROLES),
 		);
-		const result = evaluateCanTrail({
+		const result = judge({
 			trail: trail("offline-copy"),
 			policyVerdict: legacy as CanTrailPolicyVerdict,
 		});
@@ -120,7 +130,7 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 
 	test("a roles member that is not a list of role names is a malformed verdict: denied, never thrown, never passed", () => {
 		for (const roles of ["source", [1, 2], [""], { source: true }, null]) {
-			const result = evaluateCanTrail({
+			const result = judge({
 				trail: trail(),
 				policyVerdict: JSON.parse(
 					JSON.stringify({
@@ -138,21 +148,27 @@ describe("can-trail denies a custody path that does not cover the named pattern"
 
 	test("coverage is one more conjunct: it cannot lift a denial, and a trail that names no pattern is judged as before", () => {
 		const covered = verdictOver(CUSTODY_ROLES);
-		const denied = evaluateCanTrail({
+		const denied = judge({
 			trail: trail("snapshot-and-tail"),
 			policyAllows: false,
 			policyVerdict: covered,
 		});
 		assert.equal(denied.ok, false);
 		assert.match(denial(denied), /policy pack denies this trail/u);
-		const unnamed = evaluateCanTrail({
+		const unnamed = judge({
 			trail: trail(),
 			policyVerdict: verdictOver(["source", "target"]),
 		});
 		assert.equal(unnamed.ok, true, denial(unnamed));
-		assert.equal(
-			evaluateCanTrail({ trail: trail("snapshot-and-tail") }).ok,
-			true,
-		);
+		assert.equal(judge({ trail: trail("snapshot-and-tail") }).ok, true);
+	});
+
+	test("a verdict over a named pattern is denied when no custody role catalog is supplied", () => {
+		const result = evaluateCanTrail({
+			trail: trail("snapshot-and-tail"),
+			policyVerdict: verdictOver(CUSTODY_ROLES),
+		});
+		assert.equal(result.ok, false);
+		assert.match(denial(result), /no custody role catalog/u);
 	});
 });

@@ -33,6 +33,7 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet": "workspace:*",
 		"@hobo/storage-sqlite": "workspace:*",
+		"@hobo/trails": "workspace:*",
 		"effect": "4.1.4"
 	},
 	"peerDependencies": {

@@ -1,34 +1,26 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import {
+	createDurableHandoverRouter,
+	type FencedHandoverFlip,
+} from "../src/handover-router.js";
 import {
 	CUSTODY_ROLES,
 	createEventStoreMigrationJournal,
+	createReferenceEngine,
+	type EngineBinding,
 	encodeRecordKey,
 	evaluateCustodyPath,
+	executeDataHandover,
 	fenceTokenDigest,
+	inspectDataHandover,
+	type MigrationJournal,
 	parseCanonicalRecord,
 	parseCustodyPath,
 	parseDatasetSchema,
 	scopeOf,
 	upsertMutation,
-} from "@hobo/data-core";
-import { createSqliteEngine } from "@hobo/data-sqlite";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
-import {
-	executeDataHandover,
-	inspectDataHandover,
-} from "../src/data-handover.js";
-import {
-	createDurableHandoverRouter,
-	type FencedHandoverFlip,
-} from "../src/data-handover-router.js";
-import type { DataMigrationJournal } from "../src/migration-executor.js";
+} from "../src/index.js";
+import { createMemoryEventStore } from "./support/memory-event-store.js";
 
 const NOW = "2026-11-10T00:00:00.000Z";
 const routeScope = {
@@ -49,7 +41,7 @@ const targetRoute = {
 	accountId: "target-account",
 	resourceId: "target-db",
 };
-function nativeFence(paths: Readonly<Record<string, string>>) {
+function nativeFence(engines: Readonly<Record<string, EngineBinding>>) {
 	return async ({
 		source,
 		fenceToken,
@@ -57,20 +49,14 @@ function nativeFence(paths: Readonly<Record<string, string>>) {
 		source: { resourceId: string };
 		fenceToken: string;
 	}) => {
-		const path = paths[source.resourceId];
-		if (!path) throw new Error("unknown native source");
-		const db = new DatabaseSync(path, { readOnly: true });
-		try {
-			const row = db
-				.prepare(
-					"SELECT fence_token FROM hobo_data_fences WHERE dataset = ? AND tenant_id = ?",
-				)
-				.get("orders", "");
-			if (row?.fence_token !== fenceToken)
-				throw new Error("native fence changed");
-		} finally {
-			db.close();
-		}
+		const fence = engines[source.resourceId]?.fence;
+		if (!fence) throw new Error("unknown native source");
+		const current = await fence.raise({
+			scope: scopeOf("orders"),
+			reason: "verify native fence",
+		});
+		if (current.fenceToken !== fenceToken)
+			throw new Error("native fence changed");
 	};
 }
 const schema = parseDatasetSchema({
@@ -96,27 +82,20 @@ const path = parseCustodyPath({
 	})),
 });
 
-describe("Trails durable data handover", () => {
-	it("resumes a fenced, zero-loss copy on real stores and retires only after soak", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-trail-handover-"));
-		const sourcePath = join(dir, "source.db"),
-			targetPath = join(dir, "target.db");
-		const store = createRuntimeLocalEventStore({
-			dataDir: join(dir, "journal"),
-			clock: createManualClock(),
-		});
-		let source = createSqliteEngine({ path: sourcePath, clock: () => NOW });
-		let target = createSqliteEngine({ path: targetPath, clock: () => NOW });
+describe("durable data handover", () => {
+	it("resumes a fenced, zero-loss copy and retires only after soak", async () => {
+		const store = createMemoryEventStore(() => NOW);
+		const source = createReferenceEngine();
+		const target = createReferenceEngine();
 		const inner = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
 		});
-		// SAFETY: both journals use the same JSON facts and conditional count.
-		const journal = inner as DataMigrationJournal;
+		const journal = inner;
 		const router = createDurableHandoverRouter({
 			journal,
 			scope: routeScope,
-			verifyNativeFence: nativeFence({ "source-db": sourcePath }),
+			verifyNativeFence: nativeFence({ "source-db": source }),
 		});
 		let flipAuthority: FencedHandoverFlip = async () => {
 			throw new Error("route not enrolled");
@@ -200,10 +179,6 @@ describe("Trails durable data handover", () => {
 					upsertMutation("", encodeRecordKey(schema, record2), record2),
 				],
 			});
-			await source.close();
-			await target.close();
-			source = createSqliteEngine({ path: sourcePath, clock: () => NOW });
-			target = createSqliteEngine({ path: targetPath, clock: () => NOW });
 			permit = false;
 			await expect(executeDataHandover(input())).rejects.toThrow(
 				"authorization expired",
@@ -234,35 +209,21 @@ describe("Trails durable data handover", () => {
 		} finally {
 			await source.close();
 			await target.close();
-			store.close();
-			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
 	it("leaves the source fence for an authorized successor when authorization lapses", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-trail-handover-lapse-"));
-		const store = createRuntimeLocalEventStore({
-			dataDir: join(dir, "journal"),
-			clock: createManualClock(),
-		});
-		const source = createSqliteEngine({
-			path: join(dir, "source.db"),
-			clock: () => NOW,
-		});
-		const target = createSqliteEngine({
-			path: join(dir, "target.db"),
-			clock: () => NOW,
-		});
-		// SAFETY: both journals use the same JSON facts and conditional count.
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
+		const store = createMemoryEventStore(() => NOW);
+		const source = createReferenceEngine();
+		const target = createReferenceEngine();
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
-		}) as DataMigrationJournal;
+		});
 		const router = createDurableHandoverRouter({
 			journal,
 			scope: routeScope,
-			verifyNativeFence: nativeFence({ "source-db": join(dir, "source.db") }),
+			verifyNativeFence: nativeFence({ "source-db": source }),
 		});
 		let flipAuthority: FencedHandoverFlip = async () => {
 			throw new Error("route not enrolled");
@@ -346,30 +307,17 @@ describe("Trails durable data handover", () => {
 		} finally {
 			await source.close();
 			await target.close();
-			store.close();
-			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
 	it("rejects a delayed rollback after a successor takes the same Camp", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-trail-rollback-takeover-"));
-		const store = createRuntimeLocalEventStore({
-			dataDir: join(dir, "journal"),
-			clock: createManualClock(),
-		});
-		const source = createSqliteEngine({
-			path: join(dir, "source.db"),
-			clock: () => NOW,
-		});
-		const target = createSqliteEngine({
-			path: join(dir, "target.db"),
-			clock: () => NOW,
-		});
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
+		const store = createMemoryEventStore(() => NOW);
+		const source = createReferenceEngine();
+		const target = createReferenceEngine();
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
-		}) as DataMigrationJournal;
+		});
 		let expired = false,
 			rollback = false;
 		let started!: () => void, continueOld!: () => void;
@@ -379,7 +327,7 @@ describe("Trails durable data handover", () => {
 		const gate = new Promise<void>((resolve) => {
 			continueOld = resolve;
 		});
-		const delayedJournal: DataMigrationJournal = {
+		const delayedJournal: MigrationJournal = {
 			load: (id) => journal.load(id),
 			async append(id, fact, count) {
 				if (
@@ -396,12 +344,12 @@ describe("Trails durable data handover", () => {
 		const oldRouter = createDurableHandoverRouter({
 			journal: delayedJournal,
 			scope: routeScope,
-			verifyNativeFence: nativeFence({ "source-db": join(dir, "source.db") }),
+			verifyNativeFence: nativeFence({ "source-db": source }),
 		});
 		const successorRouter = createDurableHandoverRouter({
 			journal,
 			scope: routeScope,
-			verifyNativeFence: nativeFence({ "target-db": join(dir, "target.db") }),
+			verifyNativeFence: nativeFence({ "target-db": target }),
 		});
 		let flipAuthority: FencedHandoverFlip = async () => {
 			throw new Error("route not enrolled");
@@ -499,24 +447,17 @@ describe("Trails durable data handover", () => {
 			continueOld();
 			await source.close();
 			await target.close();
-			store.close();
-			rmSync(dir, { recursive: true, force: true });
 		}
 	}, 30_000);
 
 	it("recovers the exact generation after an ambiguous admission without creating another", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-trail-route-retry-"));
-		const store = createRuntimeLocalEventStore({
-			dataDir: join(dir, "journal"),
-			clock: createManualClock(),
-		});
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
+		const store = createMemoryEventStore(() => NOW);
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
-		}) as DataMigrationJournal;
+		});
 		let loseAck = true;
-		const unreliable: DataMigrationJournal = {
+		const unreliable: MigrationJournal = {
 			load: (id) => journal.load(id),
 			async append(id, fact, count) {
 				await journal.append(id, fact, count);
@@ -533,45 +474,40 @@ describe("Trails durable data handover", () => {
 				if (fenceToken !== "fence") throw new Error("native fence changed");
 			},
 		});
-		try {
-			await router.initialize(sourceRoute, async () => {});
-			const request = {
-				migrationId: "migration",
-				source: sourceRoute,
-				target: targetRoute,
-				expectedGeneration: 0,
-				authorize: async () => {},
-			};
-			await expect(router.begin(request)).rejects.toThrow("response lost");
-			const flip = await router.begin(request);
-			expect((await router.current())?.generation).toBe(1);
-			await expect(
-				router.begin({
-					...request,
-					target: { ...targetRoute, resourceId: "other" },
-				}),
-			).rejects.toThrow();
-			await journal.append(
-				"migration",
-				{
-					type: "migration.CutOver",
-					data: {
-						migrationId: "migration",
-						fenceTokenDigest: fenceTokenDigest("fence"),
-					},
+		await router.initialize(sourceRoute, async () => {});
+		const request = {
+			migrationId: "migration",
+			source: sourceRoute,
+			target: targetRoute,
+			expectedGeneration: 0,
+			authorize: async () => {},
+		};
+		await expect(router.begin(request)).rejects.toThrow("response lost");
+		const flip = await router.begin(request);
+		expect((await router.current())?.generation).toBe(1);
+		await expect(
+			router.begin({
+				...request,
+				target: { ...targetRoute, resourceId: "other" },
+			}),
+		).rejects.toThrow();
+		await journal.append(
+			"migration",
+			{
+				type: "migration.CutOver",
+				data: {
+					migrationId: "migration",
+					fenceTokenDigest: fenceTokenDigest("fence"),
 				},
-				0,
-			);
-			await flip({
-				migrationId: "migration",
-				head: 1,
-				direction: "to-target",
-				fenceToken: "fence",
-			});
-			expect((await router.current())?.current).toEqual(targetRoute);
-		} finally {
-			store.close();
-			rmSync(dir, { recursive: true, force: true });
-		}
+			},
+			0,
+		);
+		await flip({
+			migrationId: "migration",
+			head: 1,
+			direction: "to-target",
+			fenceToken: "fence",
+		});
+		expect((await router.current())?.current).toEqual(targetRoute);
 	});
 });

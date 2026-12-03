@@ -110,7 +110,7 @@ ingested twice is deep-equal including ordering. That matters because
 
 This package is pure and owns no aggregate: it holds no state, starts no actor,
 and emits no event of its own. It sits underneath the migration flow. A
-migration **command** enters `@hobo/trails`, whose migration-executor **actor**
+migration **command** enters `@hobo/data-core`, whose in-place-evolve **actor**
 appends `migration.Planned` / `migration.PhaseApplied` / `migration.Verified`
 **events** into the durable **event store**; **projections** over that stream
 build the **materialized views** the **read store** serves for current migration

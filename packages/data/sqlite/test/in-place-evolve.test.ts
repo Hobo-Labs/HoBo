@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createMemoryMigrationJournal } from "@hobo/data-core";
-import { createSqliteSchemaApplyPort } from "@hobo/data-sqlite";
-import { afterEach, test } from "vitest";
 import {
 	type CompatGateEvidence,
-	executeDataMigration,
+	createMemoryMigrationJournal,
 	MIGRATION_EVENTS,
-} from "../src/migration-executor.js";
+	runInPlaceEvolve,
+} from "@hobo/data-core";
+import { afterEach, test } from "vitest";
+import { createSqliteSchemaApplyPort } from "../src/index.js";
 
 const cleanups: (() => void)[] = [];
 
@@ -59,7 +59,7 @@ test("milestone: full expand→backfill→contract completes with the migration.
 	const port = createSqliteSchemaApplyPort({ path: storePath });
 	cleanups.push(() => port.close());
 
-	const result = await executeDataMigration({
+	const result = await runInPlaceEvolve({
 		port,
 		plan: PLAN,
 		compatGate: gate([]),
@@ -104,7 +104,7 @@ test("milestone: a consumer still on the old shape BLOCKS contract; the dual win
 	const port = createSqliteSchemaApplyPort({ path: storePath });
 	cleanups.push(() => port.close());
 
-	const result = await executeDataMigration({
+	const result = await runInPlaceEvolve({
 		port,
 		plan: PLAN,
 		compatGate: gate(["billing-projector@1.2"]),
@@ -135,7 +135,7 @@ test("milestone: failed verification restores the pre-migration snapshot", async
 	const port = createSqliteSchemaApplyPort({ path: storePath });
 	cleanups.push(() => port.close());
 
-	const result = await executeDataMigration({
+	const result = await runInPlaceEvolve({
 		port,
 		plan: {
 			...PLAN,
@@ -167,7 +167,7 @@ test("a failing contract statement rolls back to the snapshot", async () => {
 	const port = createSqliteSchemaApplyPort({ path: storePath });
 	cleanups.push(() => port.close());
 
-	const result = await executeDataMigration({
+	const result = await runInPlaceEvolve({
 		port,
 		plan: {
 			...PLAN,
@@ -191,7 +191,7 @@ test("a migration held before backfill resumes from its journal: expand runs onc
 	const journal = createMemoryMigrationJournal();
 	let allowed = false;
 	const run = () =>
-		executeDataMigration({
+		runInPlaceEvolve({
 			port,
 			plan: { ...PLAN, migrationId: "mig-checkout-resumed" },
 			compatGate: gate([]),
@@ -270,7 +270,7 @@ test("without an erasure replay a failed phase holds instead of restoring; no fa
 		migrationId: "mig-checkout-no-ledger",
 		contract: ["ALTER TABLE checkout DROP COLUMN does_not_exist"],
 	};
-	const held = await executeDataMigration({
+	const held = await runInPlaceEvolve({
 		port,
 		plan,
 		compatGate: gate([]),
@@ -291,7 +291,7 @@ test("without an erasure replay a failed phase holds instead of restoring; no fa
 		);
 		db.close();
 	}
-	const rolled = await executeDataMigration({
+	const rolled = await runInPlaceEvolve({
 		port,
 		plan,
 		compatGate: gate([]),
@@ -368,7 +368,7 @@ for (const crashed of ["expand", "contract"] as const) {
 		const run = async (probes?: typeof PROBES) => {
 			const port = createSqliteSchemaApplyPort({ path: storePath });
 			try {
-				return await executeDataMigration({
+				return await runInPlaceEvolve({
 					port: {
 						snapshot: () => port.snapshot(),
 						applyPhase: (phase, statements) =>

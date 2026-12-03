@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
+import { fenceTokenDigest, type MigrationJournal } from "./facts.js";
 import {
 	canonicalEncode,
-	fenceTokenDigest,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-} from "@hobo/data-core";
-import type { JsonObject, JsonValue as TrailsJsonValue } from "./json.js";
-import type { DataMigrationJournal } from "./migration-executor.js";
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
 
 export interface HandoverRouteEndpoint extends JsonObject {
 	readonly yard: string;
@@ -48,7 +48,7 @@ type Bound = Readonly<{
 	target: HandoverRouteEndpoint;
 }>;
 const boundReceivers = new WeakMap<FencedHandoverFlip, Bound>();
-function endpoint(value: TrailsJsonValue): HandoverRouteEndpoint {
+function endpoint(value: JsonValue | undefined): HandoverRouteEndpoint {
 	if (
 		!isJsonObject(value) ||
 		Object.keys(value).sort().join(",") !==
@@ -118,7 +118,7 @@ export function assertFencedHandoverFlip(
 }
 
 export function createDurableHandoverRouter(options: {
-	readonly journal: DataMigrationJournal;
+	readonly journal: MigrationJournal;
 	readonly scope: HandoverRouteScope;
 	readonly verifyNativeFence: (
 		input: Readonly<{

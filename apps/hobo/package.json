@@ -142,6 +142,8 @@
 		"@hobo/ci-agent": "workspace:*",
 		"@hobo/ci-vercel": "workspace:*",
 		"@hobo/contract-harness": "workspace:*",
+		"@hobo/data-core": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/events": "workspace:*",
 		"@hobo/provider-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
