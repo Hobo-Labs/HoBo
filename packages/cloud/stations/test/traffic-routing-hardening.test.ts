@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	parseMinAvailabilitySpec,
@@ -9,6 +8,8 @@ import {
 	type TrafficRoutingPort,
 } from "@hobo/core";
 import { test } from "vitest";
+import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
+import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
 import { createRoutingControlLoop } from "../src/traffic-routing/control-loop.js";
 import {
 	type CutoverHealthGate,
@@ -80,6 +81,7 @@ const supervisor = () => ({
 });
 const loopOptions = () => ({
 	...supervisor(),
+	dispatch: decideCandidateDispatch,
 	topology,
 	policyDecision,
 	costModel,
@@ -580,6 +582,7 @@ test("single-writer and undeclared topologies cannot price-reroute", async () =>
 test("budget shifts require durable financial supervisor capabilities", async () => {
 	const { plans, port } = trackingPort();
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		topology,
 		policyDecision,
 		costModel,

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
+import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
+import { test } from "vitest";
 import {
 	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
 	SIMPLE_TRAFFIC_ROUTING_PROFILE,
-} from "@hobo/connectivity";
-import { dataStoreOffering, parseDataStoreProviderProfile } from "@hobo/core";
-import { test } from "vitest";
-
+} from "../../../fleet/connectivity/src/traffic-routing/profiles.js";
 import { createStationOfferingRegistry } from "../src/offering-registry.js";
 
 test("milestone: a data-store intent resolves against a station registration", () => {

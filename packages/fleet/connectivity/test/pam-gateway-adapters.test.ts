@@ -1,16 +1,16 @@
+import { describe, expect, it } from "vitest";
 import {
 	createBoundaryPamGateway,
 	createJumpServerPamGateway,
 	createTeleportPamGateway,
 	mintElevatedAccessCapability,
 	PAM_RAIL_CAPABILITY,
-} from "@hobo/connectivity";
-import { describe, expect, it } from "vitest";
-
-import { railEnablesPam } from "../src/index.js";
+	railEnablesPam,
+} from "../src/index.js";
 import { createTestElevatedIssuer } from "./support/elevated-issuer.js";
 
 const ISSUER = createTestElevatedIssuer();
+const TRUST = { issuer: ISSUER.issuerUrl, verify: ISSUER.verify };
 
 describe("Privileged Access Gateway (full secretless)", () => {
 	it("Teleport path requires real elevated JWT for production and mints verifiable session", async () => {
@@ -26,7 +26,7 @@ describe("Privileged Access Gateway (full secretless)", () => {
 
 		const gw = createTeleportPamGateway({
 			isolationClass: "production",
-			elevatedTrust: ISSUER.trust,
+			elevatedTrust: TRUST,
 		});
 		await gw.start({
 			stationId: "station-prod",
@@ -131,7 +131,7 @@ describe("Privileged Access Gateway (full secretless)", () => {
 		});
 		const gw = createBoundaryPamGateway({
 			isolationClass: "staging",
-			elevatedTrust: ISSUER.trust,
+			elevatedTrust: TRUST,
 			transport: {
 				endpoint: "https://boundary.example.test",
 				authToken: "test-token",

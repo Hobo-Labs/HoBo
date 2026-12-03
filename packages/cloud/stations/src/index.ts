@@ -50,28 +50,6 @@ export {
 	type StationOfferingRegistry,
 } from "./offering-registry.js";
 export {
-	type AuditSink,
-	type CreatePrivilegedAccessGatewayOptions,
-	createBoundaryPamGateway,
-	createJumpServerPamGateway,
-	createNativePamGateway,
-	createPamAuditSink,
-	createPrivilegedAccessGateway,
-	createTeleportPamGateway,
-	PAM_GATEWAY_SCHEMA,
-	PAM_RAIL_CAPABILITY,
-	type PamAuditEvent,
-	type PamIsolationClass,
-	type PamKind,
-	type PrivilegedAccessGateway,
-	type PrivilegedAccessGatewayHandle,
-	railEnablesPam,
-	type SessionHandle,
-	type SessionRequest,
-	type SessionTarget,
-	type StationContext,
-} from "./privileged-access-gateway.js";
-export {
 	createBootstrapRail,
 	createRail,
 	railContentHash,
@@ -122,6 +100,15 @@ export {
 	routingMutationResilience,
 	routingObservationResilience,
 } from "./traffic-routing/cutover.js";
+export type {
+	RoutingDispatch,
+	RoutingDispatchCandidate,
+	RoutingDispatchDecision,
+	RoutingDispatchHysteresis,
+	RoutingDispatchRequest,
+	RoutingFact,
+	RoutingLedgerView,
+} from "./traffic-routing/dispatch.js";
 export {
 	applyRoutingObservations,
 	type RoutingBackendObservation,

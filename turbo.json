@@ -99,6 +99,7 @@
     "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/conformance#test": { "dependsOn": ["build", "@hobo/storage-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/hobo#test": { "dependsOn": ["build", "@hobo/adapter-hono#build", "@hobo/provider-agentv#build", "@hobo/provider-ax#build", "@hobo/provider-browser-wasm#build", "@hobo/provider-config#build", "@hobo/provider-convex#build", "@hobo/provider-flux#build", "@hobo/provider-turso#build", "@hobo/provider-vercel-blob#build", "@hobo/provider-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/stations#test": { "dependsOn": ["build", "@hobo/pricing#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/cd#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/storage-postgres#test": { "dependsOn": ["build", "@hobo/conformance#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/resolver-components#test": { "dependsOn": ["build", "@hobo/runtime-local#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },

@@ -200,6 +200,11 @@ pnpm --filter @hobo/stations build
 price signal. Budget signals are tenant-bound triggers; the fresh ledger and
 financial supervisor authorize the actual transition.
 
+The loop ranks healthy, cost-modelled backends through its required `dispatch`
+port (`RoutingDispatch`), so Stations carries no dispatcher implementation. The
+host injects `decideCandidateDispatch` from `@hobo/dispatcher`, which registers
+the request's candidates and applies credit ranking and hysteresis.
+
 A routing change requires `ledgerView`, `persistState`, and `beforeApply`.
 `beforeApply(plan, phase, percent, reason)` must check the supervisor's verified
 reservation and current policy before every provider effect; its reason separates

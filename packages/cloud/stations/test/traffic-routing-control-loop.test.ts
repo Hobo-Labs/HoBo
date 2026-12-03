@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	denyDecision,
@@ -8,6 +7,8 @@ import {
 	parseTenantId,
 } from "@hobo/core";
 import { test } from "vitest";
+import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
+import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
 
 import {
 	createRoutingControlLoop,
@@ -68,6 +69,7 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 	const port = createSimpleTrafficRouting();
 	const facts: { type: string }[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -119,6 +121,7 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
 		healthGate: () => true,
@@ -162,6 +165,7 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 test("milestone: an unhealthy-backend observation refuses the replan with availability-unsatisfied", async () => {
 	const port = createSimpleTrafficRouting();
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -210,6 +214,7 @@ test("policy deny fails the loop closed before any apply", async () => {
 		},
 	};
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
 			seq: 0,
@@ -243,6 +248,7 @@ test("flip limit holds a swap even after cooldown has expired", async () => {
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
 		healthGate: () => true,

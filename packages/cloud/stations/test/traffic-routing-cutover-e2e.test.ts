@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -10,6 +9,8 @@ import {
 	type RoutingPlanId,
 } from "@hobo/core";
 import { afterAll, beforeAll, test } from "vitest";
+import { decideCandidateDispatch } from "../../../economics/dispatcher/src/dispatcher.js";
+import { createSimpleTrafficRouting } from "../../../fleet/connectivity/src/traffic-routing/simple.js";
 
 import {
 	createRoutingControlLoop,
@@ -199,6 +200,7 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},
@@ -285,6 +287,7 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},

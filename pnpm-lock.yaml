@@ -1809,18 +1809,12 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../bindles/core
-      '@hobo/connectivity':
-        specifier: workspace:*
-        version: link:../../fleet/connectivity
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../governance/contracts
       '@hobo/core':
         specifier: workspace:*
         version: link:../../foundation/core
-      '@hobo/dispatcher':
-        specifier: workspace:*
-        version: link:../../economics/dispatcher
       effect:
         specifier: 4.1.4
         version: 4.1.4
