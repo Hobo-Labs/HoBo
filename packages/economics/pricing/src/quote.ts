@@ -55,7 +55,7 @@ export function quoteHashOf(quote: QuoteVector): string {
 
 function unsupportedRealm(): PricingRejected {
 	return {
-		$typeName: "hobo.pricing.v1.PricingRejected",
+		$typeName: "hobo.pricing.PricingRejected",
 		schema: "hobo.pricing.rejected/v1",
 		code: "PRICING_REALM_UNSUPPORTED",
 		message: "pricing requires an unchanged standard Object.prototype",

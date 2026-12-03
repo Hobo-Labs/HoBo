@@ -203,7 +203,7 @@ export const RUNBOOK_EXECUTOR_REASON = Object.freeze({
  * `@hobo/hobo` composes `@hobo/cd` (WP18) without this module importing it.
  */
 export type RunbookReason = {
-	readonly $typeName: "hobo.cd.v1.ReasonRecord";
+	readonly $typeName: "hobo.cd.ReasonRecord";
 	readonly code: string;
 	readonly message: string;
 	readonly remediation: string;
@@ -237,7 +237,7 @@ function runbookReason(
 	subject: string,
 ): RunbookReason {
 	return {
-		$typeName: "hobo.cd.v1.ReasonRecord",
+		$typeName: "hobo.cd.ReasonRecord",
 		code,
 		message,
 		remediation,

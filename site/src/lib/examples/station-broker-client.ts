@@ -14,9 +14,6 @@ function stationBrokerGlobal(): StationBrokerGlobal {
 	return globalThis as StationBrokerGlobal;
 }
 
-export const LEGACY_DEAD_CORS_RELAY_URL =
-	"https://hobo-cors-relay.workers.dev";
-
 export type TemporaryStationProvision = {
 	readonly ok: true;
 	readonly stationId: string;
@@ -73,7 +70,6 @@ export function resolveStationBrokerBase(
 	for (const raw of candidates) {
 		const trimmed = isJsonString(raw) ? raw.trim() : "";
 		if (!trimmed) continue;
-		if (trimmed === LEGACY_DEAD_CORS_RELAY_URL) continue;
 		return trimmed.replace(/\/$/u, "");
 	}
 
@@ -102,7 +98,7 @@ export function applyStationBrokerUrlOverride(
 	raw: string | null | undefined,
 ): string | undefined {
 	const trimmed = raw?.trim();
-	if (!trimmed || trimmed === LEGACY_DEAD_CORS_RELAY_URL) {
+	if (!trimmed) {
 		delete stationBrokerGlobal().HOBO_STATION_BROKER_URL;
 		return undefined;
 	}

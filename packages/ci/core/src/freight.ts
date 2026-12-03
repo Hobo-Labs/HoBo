@@ -70,12 +70,6 @@ export type HoboDeliverable = Readonly<{
 	mediaType: string;
 }>;
 
-/**
- * What HoBo CI delivers of HoBo itself. The relay and runner-fleet entries are
- * the Bindles and output paths `hoboCiDogfoodSources` in @hobo/cd subscribes
- * to (HOBO_CI_COMPONENTS). The runner image's output is its OCI image
- * manifest, whose sha256 is the image digest.
- */
 export const HOBO_DELIVERABLES = Object.freeze({
 	relay: Object.freeze({
 		id: "relay",

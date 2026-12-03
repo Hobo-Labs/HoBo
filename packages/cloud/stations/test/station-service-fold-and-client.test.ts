@@ -938,7 +938,12 @@ describe("initStation", () => {
 			JSON.stringify({
 				brokerId: "acme",
 				billing: { quota: "deploys/week", quotaLimit: 5 },
-				delivery: { engine: "argo", syncMode: "manual", prune: true },
+				delivery: {
+					reconcilerMode: "publisher",
+					publisher: { target: "argo-cd" },
+					syncMode: "manual",
+					prune: true,
+				},
 			}),
 			"utf8",
 		);

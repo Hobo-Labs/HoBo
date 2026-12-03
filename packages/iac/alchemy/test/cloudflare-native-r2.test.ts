@@ -255,7 +255,6 @@ describe("Cloudflare R2 Bindle mapping", () => {
 			cloudflareR2BucketClaim("r2-app", "assets", `sha256:${"5".repeat(64)}`)
 				.resourceId,
 		).not.toBe(bucketClaim.resourceId);
-		expect(bucketClaim.legacyResourceId).toBe("assets");
 	});
 
 	it("binds the application module to the exact bucket and grant epochs", () => {

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.fleet_nats.v1;
+package hobo.fleet_nats;
 
 message FleetNatsConfig {
   repeated string servers = 1;
