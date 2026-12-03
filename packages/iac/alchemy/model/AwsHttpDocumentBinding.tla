@@ -1,7 +1,5 @@
 -------------------- MODULE AwsHttpDocumentBinding --------------------
 EXTENDS Naturals
-\* Finite abstraction of table attestation, record grants and request lifetime.
-\* Provider behavior and the implementation of the underlying record port are assumptions.
 VARIABLES table, granted, authorized, active, operation, state, wrongDispatch, wrongDisclosure, outcome
 vars == <<table, granted, authorized, active, operation, state, wrongDispatch, wrongDisclosure, outcome>>
 Init == /\ table \in {"mapped", "other"} /\ granted \in BOOLEAN

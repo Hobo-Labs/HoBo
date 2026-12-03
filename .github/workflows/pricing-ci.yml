@@ -7,6 +7,7 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/cloud/core/**"
+      - "packages/*/core/**"
       - "packages/foundation/core/**"
       - "packages/data/core/**"
       - "packages/runtime/core/**"
@@ -14,6 +15,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/wasm/wit/**"
       - "packages/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/iac/alchemy-rivet/**"
@@ -36,6 +38,7 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/cloud/core/**"
+      - "packages/*/core/**"
       - "packages/foundation/core/**"
       - "packages/data/core/**"
       - "packages/runtime/core/**"
@@ -43,6 +46,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/wasm/wit/**"
       - "packages/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/iac/alchemy-rivet/**"
@@ -179,7 +183,7 @@ jobs:
       - name: Build Alchemy integration prerequisites
         run: pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/runtime-local --concurrency=1
       - name: Exercise Alchemy pricing and routing
-        run: pnpm exec vitest run test/iac-alchemy-integration.test.ts test/iac-alchemy-cloudflare-catalog.test.ts
+        run: pnpm exec vitest run test/iac-alchemy-core-boundary.test.ts test/iac-alchemy-integration.test.ts test/iac-alchemy-cloudflare-catalog.test.ts
       - name: Check generated messaging component bindings
         run: pnpm --filter @hobo/wit run wit:check
       - name: Consumer contracts (pricing + dispatcher v2)

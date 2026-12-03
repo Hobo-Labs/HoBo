@@ -93,7 +93,6 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/iac/alchemy/model/AwsDocumentRetry.tla",
 			"packages/iac/alchemy/model/AwsDocumentRetry.cfg",
 			"packages/iac/alchemy/model/check-aws-document-retry.mts",
-			"packages/iac/alchemy/model/check-aws-http-document-binding.mts",
 			"packages/iac/alchemy/model/AwsHttpDocumentBinding.tla",
 			"packages/iac/alchemy/model/AwsHttpDocumentBinding.cfg",
 			"packages/iac/alchemy/model/check-aws-http-document-binding.mts",
@@ -149,6 +148,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/iac/alchemy-rivet/model/check-http-topic-bus.mts",
 			"packages/iac/alchemy/model/check-rivet-http-queue.mts",
 			"packages/iac/alchemy/src/index.ts",
+			"test/iac-alchemy-core-boundary.test.ts",
+			"packages/testing/core/src/json.ts",
 			"test/iac-alchemy-integration.test.ts",
 			"packages/iac/alchemy-rivet/src/index.ts",
 			"packages/iac/alchemy-rivet/model/RivetHttpTopicBus.tla",
@@ -209,6 +210,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const integrationIndex =
 		pricingSteps?.findIndex((step) =>
 			asText(asObject(step)?.run)?.includes(
+				"test/iac-alchemy-core-boundary.test.ts",
+				"packages/testing/core/src/json.ts",
 				"test/iac-alchemy-integration.test.ts",
 			),
 		) ?? -1;
@@ -222,6 +225,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			);
 		}) ?? -1;
 	assert.ok(integrationIndex >= 0, "Alchemy financial integration must run");
+	assert.ok(
+		pricingSteps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(
+				"test/iac-alchemy-core-boundary.test.ts",
+			),
+		),
+	);
 	assert.ok(
 		prerequisitesIndex >= 0 && prerequisitesIndex < integrationIndex,
 		"Alchemy integration prerequisites must build before the test",

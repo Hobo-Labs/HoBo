@@ -4,6 +4,10 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
+The core-boundary test checks production source and package manifests in core
+and financial policy packages for Alchemy references. It does not establish
+transitive dependency isolation.
+
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
@@ -120,10 +124,8 @@ To inspect the mapper set actually used by the application:
 import { CATALOG } from "@hobo/bindles";
 import { describeAwsPrimitiveSupport } from "@hobo/iac-alchemy/aws";
 
-// mappers is the composed document and HTTP mapper set supplied to mapping.
 const dataSupport = describeAwsPrimitiveSupport(CATALOG, mappers)
   .find((entry) => entry.kind === "data");
-// dataSupport reports a partial mapping: read/write supported, query/admin unsupported.
 ```
 
 This describes primitive capability, not financial pricing coverage. Inspect
