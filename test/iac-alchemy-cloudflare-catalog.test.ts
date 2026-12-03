@@ -3,8 +3,8 @@ import {
 	bindle,
 	continuity,
 	sessionReplay,
-} from "../packages/core/bindles/dist/index.js";
-import { CATALOG_ROWS } from "../packages/core/bindles/dist/types.js";
+} from "../packages/core/dist/bindles/index.js";
+import { CATALOG_ROWS } from "../packages/core/dist/bindles/types.js";
 import { mapBindleToAlchemy } from "../packages/providers/iac/alchemy/src/bindle.js";
 import {
 	cloudflareBindleMappers,

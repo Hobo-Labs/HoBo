@@ -3,14 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import {
-	assertNoBindleProviderSelection,
-	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
-	BINDLE_PROVIDER_SELECTION_REMEDIATION,
-	type BindleDefinition,
-	collectRequiredRuntimes,
-	type RequiredRuntimeKind,
-} from "@hobo/bindles";
-import {
 	type BrokerCatalog,
 	type BrokerCatalogDefinition,
 	type BrokerPolicySet,
@@ -25,6 +17,14 @@ import {
 	type YardPlacementReceipt,
 } from "@hobo/broker";
 import type { HoboRuntimeHost } from "@hobo/core";
+import {
+	assertNoBindleProviderSelection,
+	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
+	BINDLE_PROVIDER_SELECTION_REMEDIATION,
+	type BindleDefinition,
+	collectRequiredRuntimes,
+	type RequiredRuntimeKind,
+} from "@hobo/core/bindles";
 import { must } from "@hobo/core/total-access";
 import {
 	initStation,
@@ -115,7 +115,7 @@ function portForResourceKind(kind: string): string {
 	return `hobo:${kind}`;
 }
 
-export { collectRequiredRuntimes } from "@hobo/bindles";
+export { collectRequiredRuntimes } from "@hobo/core/bindles";
 
 /**
  * @deprecated Bindle provider pins are forbidden. Asserts none exist and returns [].

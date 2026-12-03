@@ -22,7 +22,6 @@
 		"@hobo/bindings": "workspace:*",
 		"@hobo/capability-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
 		"pg": "8.22.0"
 	},
 	"devDependencies": {

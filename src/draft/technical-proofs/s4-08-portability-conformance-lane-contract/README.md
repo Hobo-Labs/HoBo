@@ -23,8 +23,8 @@ NFR-020 agnostic-core boundary lint, centered on the `examples/multi-cloud-shop`
   `fixtures/multi-cloud-shop` portable surface (`bindle.ts` + `src/`).
 - `runNfr001PortabilityLane(evidence)`: asserts byte-identical bindle/src, mapping-only
   variance, identical resolved topology on AWS + Azure, and satisfied/inert non-portable surface.
-- `validateNfr020BoundaryImports(edges)`: extends the production boundary lint so `packages/core/kernel`
-  and SDK packages (`bindles`, `runtime`, `wit`) cannot import provider/adapter packages.
+- `validateNfr020BoundaryImports(edges)`: extends the production boundary lint so `packages/core`
+  and SDK packages (`runtime`, `wit`) cannot import provider/adapter packages.
 - `seedProviderLeakMutation` / `seedEditedBindleMutation`: adversarial fixtures that must fail the lane.
 
 ## What This Proves
@@ -34,7 +34,7 @@ NFR-020 agnostic-core boundary lint, centered on the `examples/multi-cloud-shop`
 - Resolved resource topology and bindings are identical across both clouds.
 - AWS-only `.with()` options stay scoped to AWS; a seeded leak to Azure fails `provider-option.leaked`.
 - An edited Bindle mutation fails `bindle.not-byte-identical` even when topology is unchanged.
-- NFR-020 rejects a seeded `packages/core/bindles -> packages/providers/cloud/aws` import.
+- NFR-020 rejects a seeded `packages/runtime/core -> packages/providers/cloud/aws` import.
 
 ## Scope Boundary
 

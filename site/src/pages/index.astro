@@ -6,7 +6,7 @@ import WorldHero from "../components/WorldHero.astro";
 import { href } from "../lib/url";
 import "../styles/trail.css";
 
-const bindleSnippet = `import { bindle } from "@hobo/bindles";
+const bindleSnippet = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("hello-bindle", (b) => {
   const api = b.api(() => helloApi.fetch);

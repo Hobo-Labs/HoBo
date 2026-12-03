@@ -1,5 +1,5 @@
 import { capability } from "@hobo/core";
-import { yard } from "@hobo/yards";
+import { yard } from "@hobo/core/yards";
 
 // Where the CD project's journal and config are placed (ADR-0157: the Yard is
 // the binding authority). Neither is something this machine registers as a

@@ -1,6 +1,6 @@
 import type { JsonObject } from "@hobo/core";
-import { POLICY_IR_SCHEMA_VERSION } from "@hobo/policy";
-import { POSTURE_PROFILE } from "@hobo/policy/posture";
+import { POLICY_IR_SCHEMA_VERSION } from "@hobo/core/policy";
+import { POSTURE_PROFILE } from "@hobo/core/policy/posture";
 import type { RailDeliveryRecord } from "../../src/_generated/cd_pb.js";
 import type { Digest } from "../../src/ports.js";
 import {

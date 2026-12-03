@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { assertNoBindleProviderSelection } from "@hobo/bindles";
+import { assertNoBindleProviderSelection } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 import {
 	CI_RELAY_REPAIR_SCHEDULE,

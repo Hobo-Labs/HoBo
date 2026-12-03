@@ -7,7 +7,7 @@ import {
 } from "../src/collection-coverage.js";
 
 const branchySource = `
-import { data } from "@hobo/bindles";
+import { data } from "@hobo/core/bindles";
 
 export function defineResources(usePostgres) {
   if (usePostgres) {
@@ -50,7 +50,7 @@ describe("collection coverage gate", () => {
 
   it("fails with collection.coverage.cannot-prove-resource-name for computed names", () => {
     const sourceText = `
-      import { bucket } from "@hobo/bindles";
+      import { bucket } from "@hobo/core/bindles";
       const region = "us";
       bucket(\`logs-\${region}\`);
     `;
@@ -87,7 +87,7 @@ describe("collection coverage gate", () => {
   it("reports unreachable declarations distinctly from unobserved reachable branches", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { data } from "@hobo/bindles";
+        import { data } from "@hobo/core/bindles";
         if (false) {
           data("legacy-db");
         }
@@ -103,11 +103,11 @@ describe("collection coverage gate", () => {
     expect(result.diagnostics[0]?.code).toBe("collection.coverage.unreachable-resource");
   });
 
-  it("uses @hobo/bindles import provenance for aliases and namespaces", () => {
+  it("uses @hobo/core/bindles import provenance for aliases and namespaces", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { database as dbResource } from "@hobo/bindles";
-        import * as bindles from "@hobo/bindles";
+        import { database as dbResource } from "@hobo/core/bindles";
+        import * as bindles from "@hobo/core/bindles";
 
         function database() {}
         function data() {}

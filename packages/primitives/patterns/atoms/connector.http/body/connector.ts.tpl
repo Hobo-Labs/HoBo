@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 export default bindle("{{name}}-connector", (b) => {
 	const search = b.connector({ name: "{{name}}", kind: "http" }).allow("search");

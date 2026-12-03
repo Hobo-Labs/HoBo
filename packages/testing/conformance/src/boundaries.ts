@@ -82,11 +82,9 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	// test harness that holds it. A leaf (it imports no HoBo package) that the
 	// adapters depend on, like the vocabulary packages below; it lives outside
 	// `@hobo/core` so a change to it does not run every core dependent's suite.
-	"packages/core/redaction",
 	"packages/runtime/wit",
 	"packages/manifest/profiles",
 	"packages/manifest/bindings",
-	"packages/core/claims",
 	"packages/manifest/trust",
 	"packages/fleet/core",
 	"packages/economics/backend-routing",
@@ -175,7 +173,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	// amendment): a layer-3 package that composes the Infisical adapter, the
 	// Cloudflare provider and the auth.md and claim planes; `hobo` uses it.
 	"packages/identity/secret-store-claim",
-	"packages/core/kernel",
 	"packages/testing/contract-harness",
 	"packages/runtime/wit",
 	// `@hobo/bindings` shipped without an entry here, which is worse than it
@@ -186,7 +183,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/identity/auth-md",
 	"packages/manifest/matrix",
 	"packages/manifest/profiles",
-	"packages/core/claims",
 	"packages/providers/bindles/convex",
 	"packages/economics/backend-routing",
 	"packages/data/postgres",
@@ -201,9 +197,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/observability/status-page",
 	"packages/manifest/trust",
 	"packages/providers/bindles/wasp",
-	"packages/core/bindles",
-	"packages/core/camps",
-	"packages/core/yards",
 	"packages/providers/cloud/defaults",
 	"packages/primitives/junctions",
 	"packages/runtime/core",
@@ -211,7 +204,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/testing/conformance",
 	"packages/surfaces/commands",
 	"apps/cli",
-	"packages/core/policy",
 	"packages/economics/pricing",
 	"packages/manifest/provider",
 	"packages/data/cqrs",
@@ -220,7 +212,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/primitives/control-plane",
 	"packages/fleet/connectivity",
 	"packages/ui/connect",
-	"packages/core/contracts",
 	"packages/economics/broker",
 	"packages/surfaces/mcp",
 	"packages/training/pipeline",
@@ -249,7 +240,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/manifest/bindings",
 	"packages/manifest/matrix",
 	"packages/manifest/profiles",
-	"packages/core/claims",
 	"packages/data/postgres",
 	"packages/data/kv",
 	"packages/manifest/recipes",
@@ -369,7 +359,7 @@ const ADAPTER_PACKAGE_PATHS: ReadonlySet<string> = new Set([
 	"packages/runtime/wasm",
 ]);
 
-const CORE_PACKAGE_PATH = "packages/core/kernel";
+const CORE_PACKAGE_PATH = "packages/core";
 
 const WORKSPACE_ROOTS = ["packages/", "examples/", "apps/", "tools/"] as const;
 
@@ -538,12 +528,9 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// PolicyDecisionRequest). The dependency deliberately points
 	// provider->contracts so @hobo/broker can depend on the adapters without a
 	// cycle; contracts is the shared contract layer, not an app package.
-	"packages/providers/policy/opa->packages/core/contracts",
-	"packages/providers/policy/cedar->packages/core/contracts",
 	// provider-convex's @hobo/bindles edge is a devDependency only: the
 	// golden-bindle test asserts no provider selection leaks into bindle
 	// authoring (assertNoBindleProviderSelection). No runtime import exists.
-	"packages/providers/data/convex->packages/core/bindles",
 	// The OpenBao adapter (#1003) implements @hobo/identity's secrets-manager
 	// port; that port vocabulary lives in identity rather than core, same
 	// future-ADR tiering as the training/eval and runner exceptions above.
@@ -572,7 +559,6 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// defineConnector so b.connector() can resolve it. The edge points at the
 	// authoring surface by design; future connector packages extend this list
 	// until the same future ADR classifies the connector tier.
-	"packages/providers/agents/firecrawl->packages/core/bindles",
 	// ADR-0135: the local/browser runtimes compose @hobo/storage-sqlite as the
 	// durable engine behind HoBo-owned ports (schema v2, SqliteJournal). This is
 	// the sanctioned runtime->storage composition, not a port bypass.
@@ -1021,54 +1007,44 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	// Dev-only: core declares the harness under devDependencies for its own
 	// PACT suites. The marker is what the layering rule keys on.
 	{
-		from: "packages/core/kernel",
+		from: "packages/core",
 		to: "packages/testing/contract-harness",
 		dev: true,
 	},
-	{ from: "packages/core/bindles", to: "packages/core/kernel" },
-	{ from: "packages/core/bindles", to: "packages/runtime/wit" },
-	{ from: "packages/core/camps", to: "packages/core/bindles" },
-	{ from: "packages/core/camps", to: "packages/core/kernel" },
-	{ from: "packages/core/yards", to: "packages/core/camps" },
-	{ from: "packages/primitives/junctions", to: "packages/core/yards" },
-	{ from: "packages/runtime/core", to: "packages/core/kernel" },
-	{ from: "packages/surfaces/commands", to: "packages/core/kernel" },
+	{ from: "packages/primitives/junctions", to: "packages/core" },
+	{ from: "packages/runtime/core", to: "packages/core" },
+	{ from: "packages/surfaces/commands", to: "packages/core" },
 	{ from: "packages/surfaces/commands", to: "packages/runtime/core" },
-	{ from: "packages/runtime/componentize", to: "packages/core/kernel" },
-	{ from: "packages/testing/conformance", to: "packages/core/kernel" },
+	{ from: "packages/runtime/componentize", to: "packages/core" },
+	{ from: "packages/testing/conformance", to: "packages/core" },
 	{ from: "tools/stage-gate", to: "packages/runtime/componentize" },
 	{ from: "packages/runtime/local", to: "packages/testing/conformance" },
-	{ from: "packages/data/cqrs", to: "packages/core/kernel" },
-	{ from: "packages/data/events", to: "packages/core/kernel" },
+	{ from: "packages/data/cqrs", to: "packages/core" },
+	{ from: "packages/data/events", to: "packages/core" },
 	{ from: "packages/data/events", to: "packages/data/cqrs" },
-	{ from: "packages/identity/core", to: "packages/core/kernel" },
-	{ from: "packages/primitives/control-plane", to: "packages/core/kernel" },
-	{ from: "packages/primitives/control-plane", to: "packages/core/bindles" },
+	{ from: "packages/identity/core", to: "packages/core" },
+	{ from: "packages/primitives/control-plane", to: "packages/core" },
 	{ from: "packages/primitives/control-plane", to: "packages/data/cqrs" },
 	{ from: "packages/primitives/control-plane", to: "packages/data/events" },
-	{ from: "packages/core/contracts", to: "packages/core/kernel" },
-	{ from: "packages/core/contracts", to: "packages/core/policy" },
-	{ from: "packages/surfaces/mcp", to: "packages/core/kernel" },
+	{ from: "packages/surfaces/mcp", to: "packages/core" },
 	{ from: "packages/surfaces/mcp", to: "packages/surfaces/commands" },
 	{ from: "packages/surfaces/mcp", to: "packages/identity/core" },
 	{ from: "packages/testing/conformance", to: "packages/runtime/core" },
-	{ from: "packages/training/pipeline", to: "packages/core/kernel" },
-	{ from: "packages/providers/iac/pulumi", to: "packages/core/kernel" },
-	{ from: "packages/providers/cloud/cloudflare", to: "packages/core/kernel" },
+	{ from: "packages/training/pipeline", to: "packages/core" },
+	{ from: "packages/providers/iac/pulumi", to: "packages/core" },
+	{ from: "packages/providers/cloud/cloudflare", to: "packages/core" },
 	// @hobo/hobo — the composition root (apps, L3). It composes the L3 sdk/runtime
 	// packages and the L2 adapters; every edge is inward or same-layer, so no
 	// exception is required.
 	{ from: "apps/cli", to: "packages/surfaces/commands" },
 	{ from: "apps/cli", to: "packages/primitives/control-plane" },
-	{ from: "apps/cli", to: "packages/core/contracts" },
-	{ from: "apps/cli", to: "packages/core/bindles" },
-	{ from: "apps/cli", to: "packages/core/kernel" },
+	{ from: "apps/cli", to: "packages/core" },
 	{ from: "apps/cli", to: "packages/data/cqrs" },
 	{ from: "apps/cli", to: "packages/runtime/local" },
 	{ from: "apps/cli", to: "packages/providers/cloud/cloudflare" },
 	{ from: "apps/cli", to: "packages/providers/iac/pulumi" },
-	{ from: "packages/providers/training/agentv", to: "packages/core/kernel" },
-	{ from: "packages/providers/training/ax", to: "packages/core/kernel" },
+	{ from: "packages/providers/training/agentv", to: "packages/core" },
+	{ from: "packages/providers/training/ax", to: "packages/core" },
 	// Accepted training/eval-provider composition edges (see ACCEPTED_ADAPTER_PACKAGE_EDGES).
 	{
 		from: "packages/providers/training/agentv",

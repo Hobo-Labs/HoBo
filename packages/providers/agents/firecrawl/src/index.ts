@@ -1,4 +1,7 @@
-import { type ConnectorSymbol, defineConnector } from "@hobo/bindles/connector";
+import {
+	type ConnectorSymbol,
+	defineConnector,
+} from "@hobo/core/bindles/connector";
 
 export const firecrawl: ConnectorSymbol = defineConnector({
 	kind: "connector-definition",

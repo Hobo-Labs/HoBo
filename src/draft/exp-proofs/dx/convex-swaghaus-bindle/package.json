@@ -7,7 +7,7 @@
     "test": "vitest run --root ."
   },
   "dependencies": {
-    "@hobo/bindles": "workspace:*",
+    "@hobo/core": "workspace:*",
     "@hobo/convex": "workspace:*"
   }
 }

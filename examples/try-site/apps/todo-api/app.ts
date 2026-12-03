@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { intent, trainable } from "@hobo/runtime";
 
 type Todo = { id: string; text: string; completed: boolean };

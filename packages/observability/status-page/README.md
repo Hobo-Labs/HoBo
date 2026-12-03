@@ -125,7 +125,7 @@ produces a plan for every Bindle with no annotation required (so canonical
 manifests and plan hashes stay stable). Configure or opt out per resource:
 
 ```ts
-import { bindle, statusPage } from "@hobo/bindles";
+import { bindle, statusPage } from "@hobo/core/bindles";
 
 const app = bindle("shop", (b) => ({
 	web: b.web().with(statusPage({ project: "storefront" })),

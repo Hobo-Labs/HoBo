@@ -12,7 +12,7 @@ export default mergeConfig(
 			server: {
 				deps: {
 					external: [
-						/\/packages\/(?!surfaces\/cli\/).*\/dist\//u,
+						/\/packages\/(?!surfaces\/commands\/).*\/dist\//u,
 						/[/\\]node_modules[/\\]typescript[/\\]/,
 					],
 				},

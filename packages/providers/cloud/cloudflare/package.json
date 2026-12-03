@@ -27,7 +27,6 @@
 		"@hobo/capability-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
 		"@hobo/r2-object": "workspace:*",
 		"zod": "^4.1.13"
 	}

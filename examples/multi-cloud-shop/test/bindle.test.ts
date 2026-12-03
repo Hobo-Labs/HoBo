@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { collectBindleManifest } from "@hobo/bindles";
+import { collectBindleManifest } from "@hobo/core/bindles";
 import { targetFromBindleDefinition } from "@hobo/cli";
 import { describe, expect, it } from "vitest";
 

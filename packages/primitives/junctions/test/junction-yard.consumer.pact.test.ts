@@ -24,7 +24,7 @@ describe("junctions → yards membership pact", () => {
 
 		const pact = {
 			consumer: { name: "@hobo/junctions" },
-			provider: { name: "@hobo/yards" },
+			provider: { name: "@hobo/core/yards" },
 			interactions: [
 				{
 					description:
@@ -73,7 +73,7 @@ describe("junctions → yards membership pact", () => {
 
 		const written = JSON.parse(readFileSync(pactPath, "utf8"));
 		expect(written.consumer.name).toBe("@hobo/junctions");
-		expect(written.provider.name).toBe("@hobo/yards");
+		expect(written.provider.name).toBe("@hobo/core/yards");
 		expect(written.interactions).toHaveLength(2);
 		expect(definition.members.map((member) => member.yardName)).toEqual([
 			"aws",

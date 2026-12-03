@@ -64,6 +64,6 @@ pnpm --prefix src/draft/epic-proofs/governance-planes-s6-08 test
 
 ## Scope out
 
-- Production `packages/primitives/control-plane`, `packages/core/policy`, `packages/primitives/registry` code
+- Production `packages/primitives/control-plane`, `packages/core`, `packages/primitives/registry` code
 - Live NeMo Guardrails / Microsoft Responsible AI toolkit
 - Stage-6 acceptance record (owned by HOBO-656 / S6-01)

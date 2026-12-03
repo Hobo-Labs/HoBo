@@ -71,7 +71,7 @@ unselectable product means no `DeploymentOffer` is ever built, so no acceptance
 is recorded and no provisioning command is issued. Once an offer is accepted,
 the trust evidence refs and the bundle digest travel in `BrokerRequest.guest`
 and are pinned into the signed `ResolutionReceipt`.
-Downstream, the claim coordinator **actor** in `@hobo/claims` emits the
+Downstream, the claim coordinator **actor** in `@hobo/core/claims` emits the
 `claim.*` **events** (`ClaimItemStarted`, `OwnershipVerified`,
 `GuestLeaseExpired`, …) that the host appends to the durable **event store**;
 the claim-bundle **projection** folds that stream into the **materialized view**

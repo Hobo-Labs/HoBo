@@ -96,7 +96,7 @@ export async function executeCollect({ project, engine, request }) {
 
 export function sampleCollectProject(options = {}) {
   const includeStaticUnhitBranch = options.includeStaticUnhitBranch === true;
-  const sourceText = `import { api, bucket, kv } from "@hobo/bindles";
+  const sourceText = `import { api, bucket, kv } from "@hobo/core/bindles";
 
 export default function collectSnapshot(includeDead = false) {
   const catalog = kv("catalog");

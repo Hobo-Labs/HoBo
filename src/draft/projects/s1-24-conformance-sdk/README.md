@@ -2,7 +2,7 @@
 
 Draft traceability copy of the S1-24 SDK idiom-layer parity gate. **Production promotion
 target:** `packages/testing/conformance/src/sdk/` (`@hobo/conformance/sdk`). Blockers HOBO-599,
-HOBO-600, and HOBO-602 are Done; parity tests in `@hobo/bindles` and `@hobo/runtime` wire
+HOBO-600, and HOBO-602 are Done; parity tests in `@hobo/core/bindles` and `@hobo/runtime` wire
 on promotion when `SdkIdiomAdapter` exports land on those packages.
 
 ## Scope
@@ -18,7 +18,7 @@ on promotion when `SdkIdiomAdapter` exports land on those packages.
 ## Out of scope
 
 - Resilience-semantics annex lane (HOBO-517)
-- Production wiring into `@hobo/bindles` / `@hobo/runtime` (SdkIdiomAdapter exports + parity tests)
+- Production wiring into `@hobo/core/bindles` / `@hobo/runtime` (SdkIdiomAdapter exports + parity tests)
 - Runtime-port conformance harness (S1-10)
 
 ## Validation

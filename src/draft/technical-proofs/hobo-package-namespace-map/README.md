@@ -18,11 +18,11 @@ npm --prefix src/draft/technical-proofs/hobo-package-namespace-map test
 
 ## Contract
 
-- App authoring symbols resolve to `@hobo/bindles` or `@hobo/runtime`.
-- Topology factories stay in `@hobo/camps`, `@hobo/yards`, and
+- App authoring symbols resolve to `@hobo/core/bindles` or `@hobo/runtime`.
+- Topology factories stay in `@hobo/core/camps`, `@hobo/core/yards`, and
   `@hobo/junctions`.
 - Operator/self-host symbols resolve to npm `@hobo/sdk`.
-- `@hobo/bindles` does not re-export topology, runtime control flow, or operator
+- `@hobo/core/bindles` does not re-export topology, runtime control flow, or operator
   SDK symbols.
 - `secret()` and `secretRef()` are both app authoring symbols, but the former is
   a managed secret resource and the latter is a config-value reference.

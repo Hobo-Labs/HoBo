@@ -3,7 +3,7 @@ packages:
   - "media"
   - "packages/cd/*"
   - "packages/ci/*"
-  - "packages/core/*"
+  - "packages/core"
   - "packages/primitives/*"
   - "packages/surfaces/*"
   - "packages/data/*"

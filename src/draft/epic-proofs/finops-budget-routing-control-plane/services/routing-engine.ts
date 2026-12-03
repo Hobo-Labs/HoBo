@@ -13,7 +13,7 @@ import {
 	createEffectSpec,
 	createResilienceProfile,
 	pureEffects,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 import {
 	type Budget,
 	type CapabilityClass,

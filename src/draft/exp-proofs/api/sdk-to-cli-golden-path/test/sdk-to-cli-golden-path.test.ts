@@ -25,7 +25,7 @@ test("compile proof keeps cloud logic out of the SDK consumer and pins typed res
   const proof = createSdkToCliGoldenPathProof();
 
   assert.equal(proof.sdkConsumer.compileCheck.command, "tsc --noEmit src/consumer.ts");
-  assert.deepEqual(proof.sdkConsumer.imports, ["@hobo/bindles", "@hobo/sdk/results"]);
+  assert.deepEqual(proof.sdkConsumer.imports, ["@hobo/core/bindles", "@hobo/sdk/results"]);
   assert.equal(proof.sdkConsumer.containsCloudProviderLogic, false);
   assert.deepEqual(
     proof.typeProof.expectedResultKinds,
@@ -102,7 +102,7 @@ test("validation rejects scope creep into production deploys, package publishing
   const result = validateSdkToCliGoldenPathProof({
     ...createSdkToCliGoldenPathProof(),
     scopeClaims: [
-      "Publish @hobo/bindles and run a real deploy URL through a live MCP server with dashboard screenshots.",
+      "Publish @hobo/core/bindles and run a real deploy URL through a live MCP server with dashboard screenshots.",
     ],
   });
 

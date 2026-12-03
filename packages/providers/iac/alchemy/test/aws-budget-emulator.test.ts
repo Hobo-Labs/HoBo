@@ -25,8 +25,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { sessionReplay } from "../../../../core/src/bindles/session-replay.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,

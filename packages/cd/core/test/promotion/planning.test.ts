@@ -22,7 +22,7 @@ let parseManifest: (raw: JsonObject) => Declaration;
 beforeAll(async () => {
 	const cloudEntry = fileURLToPath(import.meta.resolve("@hobo/cloud"));
 	const bindles = await import(
-		createRequire(cloudEntry).resolve("@hobo/bindles")
+		createRequire(cloudEntry).resolve("@hobo/core/bindles")
 	);
 	parseManifest = bindles.parseManifest;
 });

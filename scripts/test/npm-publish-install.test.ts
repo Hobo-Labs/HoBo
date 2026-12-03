@@ -59,7 +59,7 @@ it("installs a packed SDK package and resolves its original workspace import", a
 		});
 		const bindlesManifest = applyScopeToManifest(
 			{
-				name: "@hobo/bindles",
+				name: "@hobo/core/bindles",
 				dependencies: { "@hobo/core": "workspace:*" },
 			},
 			map,
@@ -110,7 +110,7 @@ it("installs a packed SDK package and resolves its original workspace import", a
 						file: coreFile,
 					},
 					{
-						workspace: "@hobo/bindles",
+						workspace: "@hobo/core/bindles",
 						public: "@hobo-labs/bindles",
 						file: bindlesFile,
 					},

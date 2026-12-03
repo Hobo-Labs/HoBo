@@ -1,5 +1,8 @@
 import { create } from "@bufbuild/protobuf";
-import { createPermissiveDefaultPack, type PolicyPack } from "@hobo/contracts";
+import {
+	createPermissiveDefaultPack,
+	type PolicyPack,
+} from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	PolicyMode,

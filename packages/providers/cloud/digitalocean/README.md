@@ -22,7 +22,7 @@ pnpm --filter @hobo/provider-digitalocean test
   …) each own one `(slot, profile, productId)` triple so a profile string is
   never typed by hand.
 - **A default Yard catalog** (`digitaloceanYardSpec()`): what DigitalOcean *can*
-  allocate, per slot, as canonical rows `@hobo/yards` parses.
+  allocate, per slot, as canonical rows `@hobo/core/yards` parses.
 - **Direct API resolvers** (`digitaloceanResolvers()`): read-or-create
   reconciliation against `api.digitalocean.com/v2` over an injected, guarded
   transport.

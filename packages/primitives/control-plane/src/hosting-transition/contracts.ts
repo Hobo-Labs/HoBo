@@ -8,7 +8,7 @@ import {
 	pureEffects,
 	type ResilienceProfile,
 	validateResilienceAgainstEffects,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 
 const mutationEffects = createEffectSpec({
 	purity: "noRollback",

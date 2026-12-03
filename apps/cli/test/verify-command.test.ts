@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CliContext } from "@hobo/cli";
 
-import { definePolicyRule, type PolicyPack } from "@hobo/contracts";
+import { definePolicyRule, type PolicyPack } from "@hobo/core/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createVerifyCommand } from "../src/verify-command.js";

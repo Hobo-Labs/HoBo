@@ -63,7 +63,15 @@ export function npmWorkflowCredentials(
 				);
 			const adapter = await import(
 				pathToFileURL(
-					join(root, "packages", "secrets", "infisical", "dist", "auth.js"),
+					join(
+						root,
+						"packages",
+						"providers",
+						"secrets",
+						"infisical",
+						"dist",
+						"auth.js",
+					),
 				).href
 			);
 			const restrictedFetch: typeof fetch = async (input, init) => {

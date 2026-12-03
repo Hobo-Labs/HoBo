@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CliContext } from "@hobo/cli";
-import { createBoundaryContract } from "@hobo/contracts";
+import { createBoundaryContract } from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 
 import { createCanDeployCommand } from "../src/index.js";

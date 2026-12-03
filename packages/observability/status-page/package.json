@@ -21,7 +21,6 @@
 		"webUi": true
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*",
 		"@hobo/capability-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data": "workspace:*"

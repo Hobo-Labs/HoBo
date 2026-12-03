@@ -1,5 +1,5 @@
-import { camp } from "@hobo/camps";
-import { type Yard, yard } from "@hobo/yards";
+import { camp } from "@hobo/core/camps";
+import { type Yard, yard } from "@hobo/core/yards";
 
 export function makeYard(name: string, providerId: string): Yard {
 	const dev = camp("dev", {

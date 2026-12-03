@@ -80,7 +80,7 @@ test("scaffold uses the canonical closure-builder sample and rejects pre-v1 synt
   const scaffold = canonicalClosureBuilderScaffold("snapshop");
   const source = scaffold.files["app.bindle.ts"];
 
-  assert.match(source, /import \{ bindle \} from "@hobo\/bindles"/);
+  assert.match(source, /import \{ bindle \} from "@hobo\/core\/bindles"/);
   assert.match(source, /const cache = b\.cache\(\);/);
   assert.match(source, /const api = b\.api\(\(\) => myApi\.run\(\)\)\.dependsOn\(cache\);/);
   assert.match(source, /return \{ cache, api, workQueue \};/);

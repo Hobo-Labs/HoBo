@@ -532,9 +532,9 @@ describe("release OCI app staging", () => {
 	it("builds every allowlisted SDK package", () => {
 		expect(SDK_PACKAGES).toEqual([
 			"@hobo/core",
-			"@hobo/policy",
-			"@hobo/bindles",
-			"@hobo/contracts",
+			"@hobo/core/policy",
+			"@hobo/core/bindles",
+			"@hobo/core/contracts",
 			"@hobo/contract-harness",
 			"@hobo/wit",
 			"@hobo/pricing",
@@ -555,8 +555,8 @@ describe("release OCI app staging", () => {
 			"@hobo/manifest-capability",
 			"@hobo/manifest-request",
 			"@hobo/capability-profiles",
-			"@hobo/provider-redaction",
-			"@hobo/claims",
+			"@hobo/core/redaction",
+			"@hobo/core/claims",
 			"@hobo/data",
 			"@hobo/events",
 			"@hobo/identity",

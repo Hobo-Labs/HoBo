@@ -2,7 +2,7 @@ import {
 	createProviderRedactor,
 	GLUED_BEARER_PATTERN,
 	LONG_TOKEN_RUN_PROFILE,
-} from "../../packages/core/redaction/dist/provider-redaction.js";
+} from "../../packages/core/dist/redaction/provider-redaction.js";
 
 export const redactRelayDeployText = createProviderRedactor({
 	...LONG_TOKEN_RUN_PROFILE,

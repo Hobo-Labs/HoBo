@@ -11,7 +11,7 @@ import {
 
 const catalog = loadPatternCatalog();
 
-const NAMED = `import { bindle } from "@hobo/bindles";
+const NAMED = `import { bindle } from "@hobo/core/bindles";
 
 /** keep this comment */
 export default bindle("demo", (b) => {

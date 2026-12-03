@@ -4,7 +4,7 @@ import {
 	redactionPattern,
 	redactMatches,
 	SIGNED_JWT_PATTERN,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 import { z } from "zod";
 
 export const RUNNER_INTEGRATION_PROVIDERS = [

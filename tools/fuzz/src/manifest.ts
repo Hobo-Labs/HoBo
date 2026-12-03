@@ -2,7 +2,7 @@ import {
 	canonicalManifestHash,
 	type ManifestV1,
 	parseManifest,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 
 type FuzzObject = { readonly [key: string]: FuzzValue };
 type FuzzArray = readonly FuzzValue[];

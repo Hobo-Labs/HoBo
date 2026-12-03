@@ -4,7 +4,7 @@ HOBO-576 proof for the TypeScript SDK consumer to CLI transcript path.
 
 ## What This Proves
 
-- A smallest meaningful `@hobo/bindles` consumer declares an API and managed Postgres resource
+- A smallest meaningful `@hobo/core/bindles` consumer declares an API and managed Postgres resource
   graph without embedding production cloud logic in SDK code.
 - Compile/type tests pin the SDK imports, command result envelope, and CLI result kinds used by
   the transcript.
@@ -19,7 +19,7 @@ HOBO-576 proof for the TypeScript SDK consumer to CLI transcript path.
 
 The reference fixture id is `dx.lifecycle.shop-api.v1`. It represents a `shop-api` Bindle with one
 API workload and one managed Postgres data dependency. The fixture is reference evidence only; it
-does not publish `@hobo/bindles`, call a live MCP server, create a production app scaffold, produce a
+does not publish `@hobo/core/bindles`, call a live MCP server, create a production app scaffold, produce a
 real deploy URL, or require dashboard screenshots.
 
 ## Transcript Commands

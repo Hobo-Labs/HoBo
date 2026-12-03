@@ -15,11 +15,12 @@
  * transport. No Resource Definitions are registered, so a deploy against this
  * Yard still fails closed at resolution.
  */
+
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type HetznerYardSpecOptions,
 	hetznerYardSpec,
 } from "@hobo/provider-hetzner";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

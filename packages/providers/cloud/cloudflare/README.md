@@ -353,18 +353,18 @@ so selection reaches the executable Worker resolver.
 Every row is built from the `src/slots.ts` factories, never hand-written, so the
 catalog cannot drift from the product ids the resolvers key on.
 `CLOUDFLARE_DEFAULT_BINDINGS` is the frozen, canonically sorted row set in the
-`YardBindingInput` shape `@hobo/yards` consumes, and `cloudflareYardSpec()` adds
+`YardBindingInput` shape `@hobo/core/yards` consumes, and `cloudflareYardSpec()` adds
 the provider and regions:
 
 ```ts
-import { yard } from "@hobo/yards";
+import { yard } from "@hobo/core/yards";
 import { cloudflareYard, cloudflareYardSpec } from "@hobo/provider-cloudflare";
 
 const catalog = cloudflareYard({ regions: ["weur"] });
 const edge = yard(catalog.name, cloudflareYardSpec({ regions: ["weur"] }));
 ```
 
-This package is a layer-2 adapter, so it does **not** import `@hobo/yards`; it
+This package is a layer-2 adapter, so it does **not** import `@hobo/core/yards`; it
 emits rows and lets layer 3 compose them.
 
 ## Parse, don't validate

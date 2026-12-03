@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "POC for the @hobo/bindles resource catalog declaration surface from HOBO-37.",
+  "description": "POC for the @hobo/core/bindles resource catalog declaration surface from HOBO-37.",
   "exports": {
     ".": {
       "types": "./src/catalog.d.ts",

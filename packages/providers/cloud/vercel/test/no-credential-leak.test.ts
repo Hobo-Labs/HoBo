@@ -7,7 +7,7 @@
  * that reached an event payload because it looked like ordinary metadata.
  */
 import { parseSecretRef, SecretValue } from "@hobo/bindings";
-import { attachBundle, initialState, reduce } from "@hobo/claims";
+import { attachBundle, initialState, reduce } from "@hobo/core/claims";
 import { describe, expect, it } from "vitest";
 
 import {

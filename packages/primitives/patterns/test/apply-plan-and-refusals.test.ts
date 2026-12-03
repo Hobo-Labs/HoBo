@@ -13,7 +13,7 @@ import {
 
 const catalog = loadPatternCatalog();
 
-const PLAIN = `import { bindle } from "@hobo/bindles";
+const PLAIN = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("demo", (b) => {
   return {};
@@ -130,7 +130,7 @@ describe("planPatternApplication", () => {
 
 describe("applyPatternPlan on files it cannot safely edit", () => {
 	it("refuses a file carrying two bindle definitions", () => {
-		const dir = root(`import { bindle } from "@hobo/bindles";
+		const dir = root(`import { bindle } from "@hobo/core/bindles";
 
 export const a = bindle("a", (b) => {
   return {};
@@ -144,7 +144,7 @@ export const c = bindle("c", (b) => {
 	});
 
 	it("refuses a file that mentions bindle but declares none", () => {
-		const dir = root(`import { bindle } from "@hobo/bindles";
+		const dir = root(`import { bindle } from "@hobo/core/bindles";
 
 // export default bindle("demo", (b) => ({}));
 const make = () => bindle;
@@ -163,7 +163,7 @@ export default make()("demo", (b) => ({}));
 	});
 
 	it("reaches the structural refusal once the target mentions a bindle call", () => {
-		const dir = root(`import { bindle } from "@hobo/bindles";
+		const dir = root(`import { bindle } from "@hobo/core/bindles";
 
 // bindle( appears only in this comment
 export const answer = 42;
@@ -174,7 +174,7 @@ export const answer = 42;
 	});
 
 	it("refuses a target whose own source does not parse", () => {
-		const dir = root(`import { bindle } from "@hobo/bindles";
+		const dir = root(`import { bindle } from "@hobo/core/bindles";
 
 export default bindle("demo", (b) => {
   return {

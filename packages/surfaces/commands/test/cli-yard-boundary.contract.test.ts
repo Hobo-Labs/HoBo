@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseManifest } from "@hobo/bindles";
 import {
 	collectStream,
 	createInProcessCredentialBroker,
@@ -11,6 +10,7 @@ import {
 	type IacProgram,
 	type IacProvider,
 } from "@hobo/cloud";
+import { parseManifest } from "@hobo/core/bindles";
 import { at, first } from "@hobo/core/total-access";
 import { createInMemoryActorHost } from "@hobo/data";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";

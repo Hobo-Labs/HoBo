@@ -23,7 +23,6 @@
 	"dependencies": {
 		"@hobo/cloud": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/contracts": "workspace:*",
 		"@hobo/dispatcher": "workspace:*",
 		"@bufbuild/protobuf": "2.12.1",
 		"esbuild": "^0.25.0"

@@ -46,11 +46,12 @@
  * `api/` or `src/` imports it, and the build Vercel runs leaves `deploy/` out.
  * `test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle.
  */
-import { camp } from "@hobo/camps";
+
 import { capability } from "@hobo/core";
+import { camp } from "@hobo/core/camps";
+import { yard } from "@hobo/core/yards";
 import { junction } from "@hobo/junctions";
 import { project } from "@hobo/provider-vercel";
-import { yard } from "@hobo/yards";
 
 /** The Vercel project the relay deploys to, and where Vercel builds it from. */
 export const RELAY_PLACEMENT = Object.freeze({

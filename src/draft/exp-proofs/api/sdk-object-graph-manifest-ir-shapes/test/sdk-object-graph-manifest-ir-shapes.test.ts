@@ -24,7 +24,7 @@ test("HOBO-568 proof parses and covers the accepted SDK object graph shape", () 
   assert.equal(parsed.parentIssue, "HOBO-566");
   assert.equal(parsed.phase, "M1");
   assert.deepEqual(validateSdkObjectGraphProof(parsed), []);
-  assert.equal(parsed.compileConsumers[0]?.importFrom, "@hobo/bindles");
+  assert.equal(parsed.compileConsumers[0]?.importFrom, "@hobo/core/bindles");
 
   for (const anchor of REQUIRED_DESIGN_ANCHORS) {
     assert.ok(parsed.designAnchors.includes(anchor));
@@ -42,7 +42,7 @@ test("example consumers compile against the public interface shape and generated
     manifestIrContract: "resources[].generatedId + workload import boundary",
     expectedArtifact: "manifest-ir/minimal.resources.json",
     typeSurface: {
-      importFrom: "@hobo/bindles",
+      importFrom: "@hobo/core/bindles",
       generatedBindings: ["hobo:sdk/bindle", "hobo:sdk/manifest"],
       manifestVersion: "hobo.manifest/v1",
       lowersTo: "hobo:sdk WIT bindings",
@@ -50,14 +50,14 @@ test("example consumers compile against the public interface shape and generated
     },
   } satisfies ExampleConsumer;
 
-  assert.equal(desiredResourceExample.typeSurface.importFrom, "@hobo/bindles");
+  assert.equal(desiredResourceExample.typeSurface.importFrom, "@hobo/core/bindles");
   assert.ok(desiredResourceExample.typeSurface.generatedBindings.every((binding) => binding.startsWith("hobo:sdk/")));
 });
 
 test("typecheck consumers cover bindles, WIT bindings, manifest IR, resource refs, and typed client calls", () => {
   const consumer = SDK_TYPECHECK_CONSUMERS.todoApi;
 
-  assert.equal(consumer.objectGraph.importFrom, "@hobo/bindles");
+  assert.equal(consumer.objectGraph.importFrom, "@hobo/core/bindles");
   assert.ok(consumer.manifestIr.generatedBindings.every((binding) => binding.module.startsWith("hobo:sdk/")));
   assert.equal(consumer.manifestIr.version, "hobo.manifest/v1");
   assert.ok(consumer.objectGraph.resources.some((resource) => resource.kind === "provider-capability"));
@@ -99,7 +99,7 @@ test("raw provider and authoritative-external paths are surfaced as debt instead
 
 test("scope creep is rejected for live cloud, published SDK, production binding, and new semantic claims", () => {
   const invalid = structuredClone(SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF);
-  invalid.scopeBoundary.in.push("Publish real @hobo/bindles with production bindings and live cloud provider execution.");
+  invalid.scopeBoundary.in.push("Publish real @hobo/core/bindles with production bindings and live cloud provider execution.");
 
   assert.throws(() => parseSdkObjectGraphProof(invalid), /scope creep/i);
 });

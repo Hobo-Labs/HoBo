@@ -9,7 +9,7 @@ Promotes:
 - `src/draft/technical-proofs/hobo-config-secret-schema-contract/` (authoring schema)
 - `src/draft/technical-proofs/secretless-config-resolution-contract/` (resolver + redaction)
 
-Production target: `packages/core/bindles/`, `packages/core/kernel/`, `packages/runtime/core/`,
+Production target: `packages/core/`, `packages/runtime/core/`,
 `packages/runtime/local/`, and `examples/hello-bindle/` when blockers merge.
 
 ## Run

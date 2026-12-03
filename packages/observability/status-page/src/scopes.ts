@@ -1,3 +1,4 @@
+import { BINDLE_PRIMITIVES } from "@hobo/capability-profiles";
 import {
 	type BindleDefinition,
 	type BindleResourceRecord,
@@ -5,8 +6,7 @@ import {
 	isStatusPageAnnotation,
 	readDependencyConfig,
 	readStatusPageConfig,
-} from "@hobo/bindles";
-import { BINDLE_PRIMITIVES } from "@hobo/capability-profiles";
+} from "@hobo/core/bindles";
 import type { ComponentSpec, StatusScope } from "./types.js";
 import {
 	isStringValue,

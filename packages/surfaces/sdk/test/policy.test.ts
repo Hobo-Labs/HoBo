@@ -1,7 +1,7 @@
 import {
 	evaluatePolicyPack,
 	type PolicyDecisionRequest,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 
 import {

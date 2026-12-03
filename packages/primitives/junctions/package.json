@@ -19,12 +19,9 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/fleet": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/bindles": "workspace:*",
-		"@hobo/camps": "workspace:*",
 		"@types/node": "^22.15.29"
 	},
 	"scripts": {

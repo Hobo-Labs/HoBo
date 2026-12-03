@@ -8,8 +8,8 @@
 // stream per governed resource keeps writers apart and lets the separation of
 // duties check read exactly the history it needs.
 import { createHash } from "node:crypto";
-import { POLICY_DECIDED_EVENT_TYPE } from "@hobo/contracts";
 import type { JsonObject, JsonValue } from "@hobo/core";
+import { POLICY_DECIDED_EVENT_TYPE } from "@hobo/core/contracts";
 import type { CdAction } from "../ports.js";
 import { isJsonObject, isText } from "./json.js";
 import { isCdAction } from "./rules.js";

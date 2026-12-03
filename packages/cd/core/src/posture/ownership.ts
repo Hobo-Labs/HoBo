@@ -5,7 +5,7 @@ import {
 	type PostureFinding,
 	type PostureFix,
 	type PostureRule,
-} from "@hobo/policy/posture";
+} from "@hobo/core/policy/posture";
 import type { DeltaRecord, PostureFindingRecord } from "../_generated/cd_pb.js";
 import {
 	canonicalJson,

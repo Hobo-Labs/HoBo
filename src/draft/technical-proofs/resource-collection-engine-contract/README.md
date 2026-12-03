@@ -2,13 +2,13 @@
 
 Independent draft POC for [HOBO-606](https://linear.app/quickdeploy-ai/issue/HOBO-606) / S1-16 resource-collection engine.
 
-Promotion target: `packages/collector` (`@hobo/collector`) once S1-13 (`@hobo/bindles` catalog) and S1-14 (`hobo.manifest/v1` inside bindles) land on `main`.
+Promotion target: `packages/collector` (`@hobo/collector`) once S1-13 (`@hobo/core/bindles` catalog) and S1-14 (`hobo.manifest/v1` inside bindles) land on `main`.
 
 ## What this proves
 
 - `collectBindleResources(...)` executes a Bindle definition in collection mode and emits `hobo.manifest/v1`.
 - `parseCollectionInput(raw)` is the single parse-don't-validate boundary.
-- Resource declarations come from the `@hobo/bindles` catalog factories (draft catalog proof).
+- Resource declarations come from the `@hobo/core/bindles` catalog factories (draft catalog proof).
 - Bind edges become manifest `links`; used verbs infer manifest `allow` / `usage`.
 - Exactly two ordered facts: `bindle.ResourcesCollected` (seq 1) then `bindle.ManifestProduced` (seq 2), `source: "hobo.collector"`.
 - Injectable `CoverageEvaluator` seam (default pass-through; coverage gate injectable in tests).

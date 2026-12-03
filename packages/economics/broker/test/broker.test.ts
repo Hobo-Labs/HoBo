@@ -1,4 +1,4 @@
-import { definePolicyRule } from "@hobo/contracts";
+import { definePolicyRule } from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	createBroker,

@@ -28,12 +28,12 @@ export default bindle("multi-cloud-shop", (b) => {
 ## Two providers, one bindle
 
 The bindle is provider-agnostic by rule: `assertNoBindleProviderSelection`
-(`@hobo/bindles`) throws `bindle-provider-selection-forbidden` on any cloud
+(`@hobo/core/bindles`) throws `bindle-provider-selection-forbidden` on any cloud
 provider pin. Provider selection belongs on a **Yard** — attach this same
 definition to a provider-specific Camp/Yard (for example
 `camp("prod", { defaultProvider: providerSelection("aws") })`, see
 `examples/self-host-yard`) per target cloud. `targetFromBindleDefinition`
-(from `@hobo/cli`) plus `collectBindleManifest` (from `@hobo/bindles`) compile
+(from `@hobo/cli`) plus `collectBindleManifest` (from `@hobo/core/bindles`) compile
 it to the same manifest IR with the same canonical hash on every run — the
 test asserts this — so deploying to a second provider changes zero bindle
 bytes.

@@ -152,7 +152,7 @@ nothing downstream ever sees the value.
   `SECRET_CUSTODY_UNAVAILABLE`; one that hands back something that is not a
   valid reference raises `SECRET_REFERENCE_INVALID`. Neither degrades to a
   plaintext field.
-- `redactProviderText` (the shared `@hobo/provider-redaction` redactor
+- `redactProviderText` (the shared `@hobo/core/redaction` redactor
   with Upstash's shapes, after full percent-decoding) runs on every error message and every string-valued error
   detail **at construction time**, not when someone remembers to call it. The
   structural rule is the load-bearing one: an Upstash token is a long base64url
@@ -378,7 +378,7 @@ that could hold the token.
 ## Event architecture
 
 This package is a strategy leaf: it owns no reducer, no stream, and no store.
-The durable machinery is `@hobo/claims` plus `apps/cli/src/claim-plane.ts`,
+The durable machinery is `@hobo/core/claims` plus `apps/cli/src/claim-plane.ts`,
 and what this package contributes is one honest observation per interaction.
 
 1. A **command** from the claim family — `ReserveGuestLease`,
@@ -390,7 +390,7 @@ and what this package contributes is one honest observation per interaction.
    (`provider.upstash.database.provisioned` / `.adopted`,
    `provider.upstash.claim.pending-rotation` / `.completed`,
    `provider.upstash.lease.expired`). They are locator-only facts, not durable
-   events: the claim coordinator **actor** (`reduce` in `@hobo/claims`) is what
+   events: the claim coordinator **actor** (`reduce` in `@hobo/core/claims`) is what
    turns them into the **events** `ProviderSubjectProvisioned`,
    `ClaimStatusObserved`, `OwnershipVerified`, `CapabilityBindingRotated`, and
    `GuestLeaseExpired`.

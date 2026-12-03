@@ -33,7 +33,7 @@ import {
 	parsePosturePack,
 	type RemediationMode,
 	resolvePostureBindings,
-} from "@hobo/policy/posture";
+} from "@hobo/core/policy/posture";
 import {
 	CampConditionRecordSchema,
 	CampConditionType,

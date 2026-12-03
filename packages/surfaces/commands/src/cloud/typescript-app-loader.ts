@@ -10,7 +10,7 @@ import {
 	sep,
 } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type BindleDefinition, bindle } from "@hobo/bindles";
+import { type BindleDefinition, bindle } from "@hobo/core/bindles";
 import { sha256Bytes } from "../build/events.js";
 import { parseBuildManifest } from "../build/parse.js";
 import { digest } from "../codegen/text.js";

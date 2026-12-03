@@ -10,7 +10,7 @@
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 
 export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_RATE_LIMITED",
@@ -53,7 +53,7 @@ export type ProviderErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { REDACTION_WINDOW } from "@hobo/provider-redaction";
+export { REDACTION_WINDOW } from "@hobo/core/redaction";
 
 /** The provider's own patterns, on top of the shared ones. */
 export const VERCEL_REDACTION_PROFILE: ProviderRedactionProfile = {

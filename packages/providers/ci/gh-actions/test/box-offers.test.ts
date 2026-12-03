@@ -18,7 +18,7 @@ import {
 	DEFAULT_RUNNER_ROUTING,
 } from "../src/isolated-worker/box-routing-policy.js";
 
-const repoRoot = new URL("../../../../", import.meta.url).pathname;
+const repoRoot = new URL("../../../../../", import.meta.url).pathname;
 const daemon = readFileSync(
 	new URL("../scripts/isolated-worker-daemon-main.mts", import.meta.url),
 	"utf8",

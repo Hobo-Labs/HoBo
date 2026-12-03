@@ -1,5 +1,5 @@
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import { type AwsYardSpecOptions, awsYardSpec } from "@hobo/provider-aws";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

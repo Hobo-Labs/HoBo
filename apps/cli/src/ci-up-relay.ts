@@ -45,7 +45,7 @@ import type { OwnerStoreEntries } from "./owner-store-session.js";
 export function relayProjectDirFor(projectDir: string): string | undefined {
 	for (const candidate of [
 		projectDir,
-		path.join(projectDir, "..", "..", "ci", "vercel"),
+		path.join(projectDir, "..", "..", "packages", "providers", "ci", "vercel"),
 	])
 		if (existsSync(path.join(candidate, "deploy", "yard.ts")))
 			return path.resolve(candidate);

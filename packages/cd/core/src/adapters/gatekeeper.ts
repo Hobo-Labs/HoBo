@@ -12,6 +12,7 @@
 // Station entitlement, and the summed cost quotes against the Station budget.
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import { evaluateResidency, type JurisdictionId } from "@hobo/core";
 import {
 	type BoundaryContract,
 	type CostQuotaInput,
@@ -21,8 +22,7 @@ import {
 	type GatekeeperEffect,
 	type PolicyPack,
 	type ResidencyGateVerdict,
-} from "@hobo/contracts";
-import { evaluateResidency, type JurisdictionId } from "@hobo/core";
+} from "@hobo/core/contracts";
 import {
 	evaluateTrustBundle,
 	type TrustEvidence,

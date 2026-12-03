@@ -5,9 +5,9 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleEntrypoint } from "../../../../core/bindles/src/types.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { sessionReplay } from "../../../../core/src/bindles/session-replay.js";
+import type { BindleEntrypoint } from "../../../../core/src/bindles/types.js";
 import { captureAwsHttpGraph } from "../src/aws-http-graph.js";
 import {
 	AWS_HTTP_MAX_IN_FLIGHT,

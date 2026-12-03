@@ -8,8 +8,7 @@ import "../src/cli.js";
 import { toRegistrableProvider } from "../src/compose.js";
 import { createSecretStoreProvider } from "../src/secret-store-providers.js";
 
-const CI_PROJECT = new URL("../../ci/", import.meta.url)
-	.pathname;
+const CI_PROJECT = new URL("../../ci/", import.meta.url).pathname;
 
 describe("the secretRef and schedule ports", () => {
 	it("every secret store is installable for secretRef", () => {

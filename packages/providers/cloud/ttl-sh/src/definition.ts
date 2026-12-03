@@ -35,7 +35,7 @@ import type {
 	BootstrapClass,
 	GuestLeaseCleanupPolicy,
 	OwnershipTransitionMode,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 // public-contract: the provider id the catalog, receipts, and facts key on.
 export const TTL_SH_PROVIDER_ID = "ttl-sh" as const;

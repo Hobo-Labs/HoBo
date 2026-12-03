@@ -16,7 +16,7 @@
  * `src/authoring.ts` and the tests accept only the parsed plan, so an
  * unparsed manifest is unrepresentable past this file.
  */
-import type { ProviderAnnotation } from "@hobo/bindles";
+import type { ProviderAnnotation } from "@hobo/core/bindles";
 import {
 	ENV_TO_BINDLE_KIND,
 	isConvexWebAppAnnotation,

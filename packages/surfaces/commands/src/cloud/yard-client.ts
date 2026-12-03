@@ -1,10 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import {
-	canonicalManifestHash,
-	type ManifestV1,
-	parseManifest,
-	serializeManifest,
-} from "@hobo/bindles";
 import type {
 	CampId,
 	CampReconciler,
@@ -58,6 +52,12 @@ import {
 	type SharedHostingBudgetAuthority,
 } from "@hobo/cloud";
 import type { PrincipalRef } from "@hobo/core";
+import {
+	canonicalManifestHash,
+	type ManifestV1,
+	parseManifest,
+	serializeManifest,
+} from "@hobo/core/bindles";
 
 export interface YardSession {
 	readonly tenant: string;

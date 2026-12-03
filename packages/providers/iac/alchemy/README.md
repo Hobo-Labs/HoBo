@@ -47,7 +47,7 @@ primitive, including why a Rivet DurableStream is not a HoBo topic and why the
 standalone JSON queue does not satisfy the byte-and-attribute queue port.
 
 ```ts
-import { CATALOG } from "@hobo/bindles";
+import { CATALOG } from "@hobo/core/bindles";
 import {
   createRivetPrimitiveMappers,
   describeRivetPrimitiveSupport,
@@ -1179,7 +1179,7 @@ The mapper composes with an AWS mapper set whose entries are own data properties
 and which does not already define a schedule mapper.
 
 ```ts
-import { bindle, cadence } from "@hobo/bindles";
+import { bindle, cadence } from "@hobo/core/bindles";
 import { awsBindleMappers } from "@hobo/iac-alchemy/aws";
 import { awsStaticScheduleMappers } from "@hobo/iac-alchemy/aws/schedule";
 

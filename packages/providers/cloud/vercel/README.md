@@ -97,7 +97,7 @@ shared ceremony does not change provider boundaries. Since a partial transfer
 is possible, the bundle uses `claimAtomicity: "best-effort-saga"`.
 
 This is what makes the failure mode representable: when the project transfers
-and the Prisma resource does not, the shared `@hobo/claims` reducer refuses
+and the Prisma resource does not, the shared `@hobo/core/claims` reducer refuses
 `CompleteClaimBundle`, the bundle lands in repair with the resource item
 outstanding, and `runSponsoredProjectTransferClaim` reports
 `atomicSuccess: false`. There is no code path that reports atomic success on a
@@ -129,7 +129,7 @@ verification:
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
 
 The claim URL is a bearer token. `buildClaimAction` returns it as a
-`SecretValue` and `storeClaimAction` deposits it in the `@hobo/claims` one-time
+`SecretValue` and `storeClaimAction` deposits it in the `@hobo/core/claims` one-time
 action store; callers get a redacted handle.
 
 ### Verified provider facts
@@ -162,7 +162,7 @@ Typed `VercelProviderError` with stable codes: `PROVIDER_RATE_LIMITED`,
 `CLAIM_PARTIALLY_COMPLETED`, `BINDING_ROTATION_REQUIRED`,
 `SPONSOR_BUDGET_EXCEEDED`, `SECRET_CUSTODY_UNAVAILABLE`. `redactProviderText`
 strips credential shapes from anything that reaches a log or an error detail.
-It is the shared redactor (`@hobo/provider-redaction`) plus Vercel's claim
+It is the shared redactor (`@hobo/core/redaction`) plus Vercel's claim
 and transfer codes, and the shared one's tests hold the hostile-text cases.
 It searches the first `REDACTION_WINDOW` (8192) characters of a text, or four
 times its `maxLength` when that is more, and, when that cut falls inside a run of
@@ -233,8 +233,8 @@ an array per slot: a slot may list several offerings and selection (ADR-0151)
 picks among them later. `vercelYardSpec()` returns
 `{ provider: "vercel", regions, bindings }` where `bindings` is the flat row
 array sorted by `(profile, productId, connectivityId)` — the same canonical
-order `@hobo/yards` imposes, so the hand-off is byte-stable. This is a layer-2
-adapter: it emits raw rows and never imports `@hobo/yards`.
+order `@hobo/core/yards` imposes, so the hand-off is byte-stable. This is a layer-2
+adapter: it emits raw rows and never imports `@hobo/core/yards`.
 
 `regions` defaults to Vercel's documented default function region (`iad1`). An
 empty or malformed region list is refused (`VERCEL_YARD_REGIONS_EMPTY`,
@@ -406,7 +406,7 @@ setting is a deployment that does not match what was asked for.
 ## Contracts and data models
 
 - `data-models/provider_vercel.proto` — the records this package exchanges at
-  the Vercel boundary and hands to `@hobo/claims`: the bootstrap disclosure, the
+  the Vercel boundary and hands to `@hobo/core/claims`: the bootstrap disclosure, the
   transfer-code locator, the project read, the per-item claim record, the claim
   report, sponsor-authority revocation, the rotated database binding, and the
   Drop classification that keeps Drop apart from the sponsored strategy.
@@ -450,7 +450,7 @@ refusal — never a half-parsed record.
 ## Event architecture
 
 This package owns strategy and data; it owns no lifecycle. The facts it produces
-flow through the shared claim plane in `@hobo/claims`:
+flow through the shared claim plane in `@hobo/core/claims`:
 
 - **Commands.** `sponsoredProjectTransferBootstrapCommands` and
   `sponsoredProjectTransferClaimCommands` compile observations into claim

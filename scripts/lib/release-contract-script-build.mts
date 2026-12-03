@@ -1,5 +1,5 @@
 export const RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS = [
-	"@hobo/provider-redaction",
+	"@hobo/core/redaction",
 	"@hobo/cd",
 ] as const;
 

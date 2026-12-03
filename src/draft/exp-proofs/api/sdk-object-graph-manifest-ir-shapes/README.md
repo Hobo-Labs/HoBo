@@ -1,12 +1,12 @@
 # SDK Object Graph Manifest IR Shapes
 
 This package is the executable experience proof for HOBO-568. It defines
-SDK-facing example consumers for the `@hobo/bindles` object graph, generated
+SDK-facing example consumers for the `@hobo/core/bindles` object graph, generated
 `hobo:sdk` binding names, `hobo.manifest/v1` manifest IR fixtures, typed
 DeploymentPlan and migration-plan requests, and inspect/log subscription reader
 shapes.
 
-This is not a production `@hobo/bindles` package. It is a deterministic proof
+This is not a production `@hobo/core/bindles` package. It is a deterministic proof
 that downstream API, CLI, MCP, docs, and launch-demo slices can cite without
 inventing SDK semantics or hiding provider debt.
 
@@ -25,7 +25,7 @@ The tests prove:
 
 - the HOBO-568 proof parses into a derived parsed record;
 - app developer, platform engineer, and agent/MCP caller audiences are explicit;
-- SDK examples compile as TypeScript interface shapes against `@hobo/bindles`
+- SDK examples compile as TypeScript interface shapes against `@hobo/core/bindles`
   and generated `hobo:sdk/*` binding names;
 - the typecheck consumer binds manifest IR, resource references, DeploymentPlan,
   migration-plan, inspect-reader, and log-reader request shapes together;
@@ -50,7 +50,7 @@ In scope:
 
 Out of scope:
 
-- publishing real `@hobo/bindles`;
+- publishing real `@hobo/core/bindles`;
 - generating production bindings;
 - live cloud calls, real credentials, customer data, or provider execution;
 - new SDK semantics beyond the WIT-first contract and thin idiom layer.

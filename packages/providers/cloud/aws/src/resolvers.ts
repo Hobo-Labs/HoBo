@@ -88,7 +88,7 @@ import {
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 
 import {
 	isJsonArray,

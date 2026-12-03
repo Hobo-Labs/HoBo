@@ -19,7 +19,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/adapter-infisical": "workspace:*",
 		"@hobo/auth-md": "workspace:*",
-		"@hobo/claims": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/provider-cloudflare": "workspace:*"
 	},
 	"devDependencies": {

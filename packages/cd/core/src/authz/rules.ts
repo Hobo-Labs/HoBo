@@ -17,7 +17,7 @@ import {
 	type PolicyPack,
 	type PolicyRule,
 	type PolicyRuleOutcome,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 import type { CdAction } from "../ports.js";
 import { isJsonObject, isText } from "./json.js";
 

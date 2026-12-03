@@ -46,7 +46,7 @@ test("gate declares the required SDK conformance lanes", () => {
   assert.match(sdkConformanceGateSpec.corpusClaim, /bounded by the checked corpus/);
 });
 
-test("TS @hobo/bindles gate passes lowering, annex, thin-layer, and corpus-boundary lanes", async () => {
+test("TS @hobo/core/bindles gate passes lowering, annex, thin-layer, and corpus-boundary lanes", async () => {
   const report = await runSdkIdiomConformance({
     corpus,
     corpusPath,

@@ -9,7 +9,7 @@ import {
 	collectBindleManifest,
 	type ManifestV1,
 	readCadence,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 import { isJsonObject, isJsonString, type JsonValue } from "../json.js";
 import { BindleImportError } from "../shell/errors.js";
 import {

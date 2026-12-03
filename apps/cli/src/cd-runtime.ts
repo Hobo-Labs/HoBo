@@ -11,7 +11,6 @@
  */
 
 import { create } from "@bufbuild/protobuf";
-import { canonicalManifestHash } from "@hobo/bindles";
 import {
 	ArtifactKind,
 	type CampId,
@@ -88,7 +87,6 @@ import {
 	type RegistrableProvider,
 	type ResolvedDeploymentSet,
 } from "@hobo/cloud";
-import type { PolicyPack } from "@hobo/contracts";
 import {
 	type JsonObject as CdJsonObject,
 	createBoundedFetchTransport,
@@ -98,10 +96,12 @@ import {
 	type PrincipalRef,
 	ResolverError,
 } from "@hobo/core";
+import { canonicalManifestHash } from "@hobo/core/bindles";
+import type { PolicyPack } from "@hobo/core/contracts";
+import type { Yard } from "@hobo/core/yards";
 import type { CdIssuerSigningKey } from "@hobo/hobo-cd";
 import { GithubPagesRefusal } from "@hobo/provider-github";
 import { OciRegistryRefusal } from "@hobo/provider-oci-registry";
-import type { Yard } from "@hobo/yards";
 import { agentRealizer } from "./cd-agent.js";
 import {
 	createRunnerHostVerifySuite,
@@ -569,7 +569,7 @@ async function openComposedCdRuntime(
 				const bytes = await cd.artifacts.get(
 					freight.manifest?.declarationHash as `sha256:${string}`,
 				);
-				const { parseManifest } = await import("@hobo/bindles");
+				const { parseManifest } = await import("@hobo/core/bindles");
 				if (bytes)
 					return parseManifest(JSON.parse(new TextDecoder().decode(bytes)));
 				const declared = sourceDeclaredBindle(freight, await cd.sources.list());

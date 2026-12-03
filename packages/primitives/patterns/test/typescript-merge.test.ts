@@ -40,7 +40,7 @@ import {
 
 const catalog = loadPatternCatalog();
 
-const PLAIN = `import { bindle } from "@hobo/bindles";
+const PLAIN = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("demo", (b) => {
   return {};
@@ -63,7 +63,7 @@ let runCounter = 0;
 function apply(
 	dir: string,
 	patternId: string,
-	params: Record<string, unknown> = {},
+	params: Readonly<Record<string, string>> = {},
 ) {
 	runCounter += 1;
 	return applyPatternPlan({
@@ -96,7 +96,7 @@ describe("import merging", () => {
 			`export default bindle("demo", (b) => {\n  return {};\n});\n`,
 		);
 		apply(dir, "bindle.resource.api", { resourceName: "shop" });
-		expect(read(dir)).not.toContain("@hobo/bindles");
+		expect(read(dir)).not.toContain("@hobo/core/bindles");
 	});
 
 	it("does not add a second import declaration for the same module", () => {
@@ -104,7 +104,7 @@ describe("import merging", () => {
 		// file would not compile at all.
 		const dir = root(PLAIN);
 		apply(dir, "bindle.resource.api", { resourceName: "shop" });
-		const imports = read(dir).match(/from "@hobo\/bindles"/gu) ?? [];
+		const imports = read(dir).match(/from "@hobo\/core\/bindles"/gu) ?? [];
 		expect(imports).toHaveLength(1);
 	});
 
@@ -193,7 +193,7 @@ describe("what the merge preserves", () => {
 
 	it("keeps a comment inside the builder body", () => {
 		const dir = root(
-			`import { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  // keep me\n  return {};\n});\n`,
+			`import { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  // keep me\n  return {};\n});\n`,
 		);
 		apply(dir, "bindle.resource.api", { resourceName: "shop" });
 		expect(read(dir)).toContain("// keep me");
@@ -201,7 +201,7 @@ describe("what the merge preserves", () => {
 
 	it("keeps an existing declaration in the body", () => {
 		const dir = root(
-			`import { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  const existing = b.api("existing");\n  return { existing };\n});\n`,
+			`import { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  const existing = b.api("existing");\n  return { existing };\n});\n`,
 		);
 		apply(dir, "bindle.resource.api", { resourceName: "shop" });
 		const text = read(dir);
@@ -248,7 +248,7 @@ describe("refusals", () => {
 
 	it("refuses a file that does not parse", () => {
 		const dir = root(
-			`import { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  return {\n});\n`,
+			`import { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  return {\n});\n`,
 		);
 		expect(() =>
 			apply(dir, "bindle.resource.api", { resourceName: "shop" }),

@@ -148,9 +148,6 @@ importers:
       '@hobo/adapter-infisical':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/infisical
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../packages/surfaces/commands
@@ -159,7 +156,7 @@ importers:
         version: link:../../packages/ui/connect
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../packages/data/postgres
@@ -169,9 +166,6 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/primitives/junctions
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../packages/core/yards
       zod:
         specifier: 4.3.6
         version: 4.3.6
@@ -203,9 +197,6 @@ importers:
       '@hobo/adapter-infisical':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/infisical
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/ci-gh-actions':
         specifier: workspace:*
         version: link:../../packages/providers/ci/gh-actions
@@ -217,7 +208,7 @@ importers:
         version: link:../../packages/ui/connect
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../packages/identity/core
@@ -308,15 +299,9 @@ importers:
       '@hobo/bindings':
         specifier: workspace:*
         version: link:../../packages/manifest/bindings
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/broker':
         specifier: workspace:*
         version: link:../../packages/economics/broker
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../packages/core/camps
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../packages/manifest/profiles
@@ -335,9 +320,6 @@ importers:
       '@hobo/ci-gh-actions':
         specifier: workspace:*
         version: link:../../packages/providers/ci/gh-actions
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../packages/core/claims
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../packages/surfaces/commands
@@ -353,15 +335,12 @@ importers:
       '@hobo/connectivity':
         specifier: workspace:*
         version: link:../../packages/fleet/connectivity
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../packages/core/contracts
       '@hobo/control-api':
         specifier: workspace:*
         version: link:../../packages/ui/control-api
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
       '@hobo/data':
         specifier: workspace:*
         version: link:../../packages/data/cqrs
@@ -404,9 +383,6 @@ importers:
       '@hobo/mcp':
         specifier: workspace:*
         version: link:../../packages/surfaces/mcp
-      '@hobo/policy':
-        specifier: workspace:*
-        version: link:../../packages/core/policy
       '@hobo/pricing':
         specifier: workspace:*
         version: link:../../packages/economics/pricing
@@ -527,9 +503,6 @@ importers:
       '@hobo/trust':
         specifier: workspace:*
         version: link:../../packages/manifest/trust
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../packages/core/yards
       alchemy:
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.25.12)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
@@ -624,7 +597,7 @@ importers:
     devDependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -657,7 +630,7 @@ importers:
         version: link:../../packages/testing/conformance
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
 
   examples/cd-edge-fleet:
     dependencies:
@@ -799,12 +772,12 @@ importers:
 
   examples/firecrawl-research:
     dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/connector-firecrawl':
         specifier: workspace:*
         version: link:../../packages/providers/agents/firecrawl
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/primitives/stations
@@ -817,12 +790,12 @@ importers:
       '@hobo/adapter-hono':
         specifier: workspace:*
         version: link:../../packages/providers/bindles/hono
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../packages/surfaces/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       hono:
         specifier: ^4.6.14
         version: 4.12.27
@@ -832,12 +805,12 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../packages/surfaces/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
     devDependencies:
       '@types/node':
         specifier: ^22.15.3
@@ -864,24 +837,18 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../packages/core/camps
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../packages/surfaces/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@hobo/hobo':
         specifier: workspace:*
         version: link:../../apps/cli
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/runtime/local
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../packages/core/yards
     devDependencies:
       '@types/node':
         specifier: ^22.15.3
@@ -889,12 +856,12 @@ importers:
 
   examples/try-site:
     dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/core/bindles
       '@hobo/convex':
         specifier: workspace:*
         version: link:../../packages/providers/bindles/convex
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@hobo/provider-browser-wasm':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/browser-wasm
@@ -988,12 +955,9 @@ importers:
       '@hobo/cloud':
         specifier: workspace:*
         version: link:../../primitives/control-plane
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../core/contracts
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/dispatcher':
         specifier: workspace:*
         version: link:../../economics/dispatcher
@@ -1006,12 +970,6 @@ importers:
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../identity/core
-      '@hobo/policy':
-        specifier: workspace:*
-        version: link:../../core/policy
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../core/redaction
       '@hobo/registry':
         specifier: workspace:*
         version: link:../../primitives/registry
@@ -1060,7 +1018,7 @@ importers:
         version: link:../core
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1079,7 +1037,7 @@ importers:
         version: link:../core
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -1097,7 +1055,7 @@ importers:
         version: link:../../runtime/componentize
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/registry':
         specifier: workspace:*
         version: link:../../primitives/registry
@@ -1175,15 +1133,12 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/broker':
         specifier: workspace:*
         version: link:../../economics/broker
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/dispatcher':
         specifier: workspace:*
         version: link:../../economics/dispatcher
@@ -1225,65 +1180,7 @@ importers:
         specifier: 11.8.1
         version: 11.8.1
 
-  packages/core/bindles:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../kernel
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-
-  packages/core/camps:
-    dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../bindles
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../kernel
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-
-  packages/core/claims:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../redaction
-    devDependencies:
-      '@hobo/contract-harness':
-        specifier: workspace:*
-        version: link:../../testing/contract-harness
-      '@hobo/redaction-test-harness':
-        specifier: workspace:*
-        version: link:../../../tools/redaction-test-harness
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/core/contracts:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../kernel
-      '@hobo/policy':
-        specifier: workspace:*
-        version: link:../policy
-    devDependencies:
-      '@hobo/contract-harness':
-        specifier: workspace:*
-        version: link:../../testing/contract-harness
-
-  packages/core/kernel:
+  packages/core:
     dependencies:
       '@bufbuild/protobuf':
         specifier: 2.12.1
@@ -1291,7 +1188,10 @@ importers:
     devDependencies:
       '@hobo/contract-harness':
         specifier: workspace:*
-        version: link:../../testing/contract-harness
+        version: link:../testing/contract-harness
+      '@hobo/redaction-test-harness':
+        specifier: workspace:*
+        version: link:../../tools/redaction-test-harness
       '@stryker-mutator/core':
         specifier: ^10.0.0
         version: 10.0.0(@types/node@22.20.0)
@@ -1299,30 +1199,6 @@ importers:
         specifier: ^10.0.0
         version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@22.20.0))(vitest@4.1.9)
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.0
-      fast-check:
-        specifier: ^4.3.0
-        version: 4.9.0
-
-  packages/core/policy:
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/core/redaction:
-    devDependencies:
-      '@hobo/contract-harness':
-        specifier: workspace:*
-        version: link:../../testing/contract-harness
-      '@hobo/redaction-test-harness':
-        specifier: workspace:*
-        version: link:../../../tools/redaction-test-harness
-      '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
       fast-check:
@@ -1331,25 +1207,6 @@ importers:
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/core/yards:
-    dependencies:
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../camps
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../kernel
-    devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../bindles
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-      fast-check:
-        specifier: ^4.3.0
-        version: 4.9.0
 
   packages/data/core:
     dependencies:
@@ -1358,7 +1215,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1371,7 +1228,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/storage-sqlite':
         specifier: workspace:*
         version: link:../eventstore-sqlite
@@ -1384,7 +1241,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data':
         specifier: workspace:*
         version: link:../cqrs
@@ -1406,7 +1263,7 @@ importers:
         version: link:../../economics/backend-routing
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../postgres
@@ -1443,7 +1300,7 @@ importers:
         version: link:../../economics/backend-routing
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1471,7 +1328,7 @@ importers:
         version: link:../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       ioredis:
         specifier: 6.0.0
         version: 6.0.0
@@ -1515,7 +1372,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1581,7 +1438,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -1610,12 +1467,9 @@ importers:
       '@hobo/backend-routing':
         specifier: workspace:*
         version: link:../backend-routing
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../core/contracts
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../../data/core
@@ -1708,7 +1562,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../core
@@ -1739,7 +1593,7 @@ importers:
         version: link:../connectivity
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../core
@@ -1749,9 +1603,6 @@ importers:
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../identity/core
-      '@hobo/policy':
-        specifier: workspace:*
-        version: link:../../core/policy
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -1776,7 +1627,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../core
@@ -1798,7 +1649,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1817,7 +1668,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../core
@@ -1876,7 +1727,7 @@ importers:
         version: link:../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1890,9 +1741,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/provider-redaction':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/redaction
+        version: link:../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -1911,7 +1762,7 @@ importers:
         version: 2.0.0-beta.87(d1805192c86db90da7c18044f3d562a3)
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -1946,9 +1797,9 @@ importers:
       '@hobo/auth-md':
         specifier: workspace:*
         version: link:../auth-md
-      '@hobo/claims':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/claims
+        version: link:../../core
       '@hobo/provider-cloudflare':
         specifier: workspace:*
         version: link:../../providers/cloud/cloudflare
@@ -1967,7 +1818,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1980,7 +1831,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1993,7 +1844,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -2025,7 +1876,7 @@ importers:
     devDependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2037,7 +1888,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/manifest-capability':
         specifier: workspace:*
         version: link:../capability
@@ -2065,7 +1916,7 @@ importers:
         version: link:../../identity/auth-md
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/manifest-capability':
         specifier: workspace:*
         version: link:../capability
@@ -2094,12 +1945,9 @@ importers:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../profiles
-      '@hobo/claims':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/claims
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../core/redaction
+        version: link:../../core
       '@hobo/trust':
         specifier: workspace:*
         version: link:../trust
@@ -2121,7 +1969,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -2151,9 +1999,9 @@ importers:
       '@hobo/contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
-      '@hobo/provider-redaction':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/redaction
+        version: link:../../core
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../tools/redaction-test-harness
@@ -2169,15 +2017,12 @@ importers:
 
   packages/observability/status-page:
     dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data':
         specifier: workspace:*
         version: link:../../data/cqrs
@@ -2203,21 +2048,12 @@ importers:
       '@hobo/bindings':
         specifier: workspace:*
         version: link:../../manifest/bindings
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../core/claims
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../core/contracts
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data':
         specifier: workspace:*
         version: link:../../data/cqrs
@@ -2248,20 +2084,11 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../fleet/core
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../core/yards
     devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../core/camps
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2271,12 +2098,12 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.12.1
         version: 2.13.0
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core
       '@hobo/storage-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -2284,15 +2111,9 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
     devDependencies:
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../core/camps
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../runtime/core
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../core/yards
       hono:
         specifier: ^4.12.27
         version: 4.12.27
@@ -2318,21 +2139,15 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/ci':
         specifier: workspace:*
         version: link:../../ci/core
       '@hobo/connectivity':
         specifier: workspace:*
         version: link:../../fleet/connectivity
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../core/contracts
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/dispatcher':
         specifier: workspace:*
         version: link:../../economics/dispatcher
@@ -2382,7 +2197,7 @@ importers:
         version: 0.14.1(zod@4.6.7)
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/agents/claude:
     dependencies:
@@ -2391,7 +2206,7 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
@@ -2403,7 +2218,7 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
@@ -2415,7 +2230,7 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
@@ -2427,16 +2242,16 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
 
   packages/providers/agents/firecrawl:
     dependencies:
-      '@hobo/bindles':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/bindles
+        version: link:../../../core
 
   packages/providers/agents/gemini:
     dependencies:
@@ -2445,7 +2260,7 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
@@ -2457,7 +2272,7 @@ importers:
         version: link:../acp
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/swe-shared':
         specifier: workspace:*
         version: link:../swe-shared
@@ -2483,16 +2298,13 @@ importers:
 
   packages/providers/bindles/convex:
     dependencies:
-      '@hobo/bindles':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/bindles
+        version: link:../../../core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../../runtime/core
     devDependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@types/node':
         specifier: ^22.15.3
         version: 22.20.0
@@ -2501,7 +2313,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       hono:
         specifier: ^4.6.14
         version: 4.12.27
@@ -2512,16 +2324,13 @@ importers:
 
   packages/providers/bindles/wasp:
     dependencies:
-      '@hobo/bindles':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/bindles
+        version: link:../../../core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../../runtime/core
     devDependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@types/node':
         specifier: ^22.15.3
         version: 22.20.0
@@ -2539,7 +2348,7 @@ importers:
         version: link:../../../cd/gitops
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/cd/vercel:
     dependencies:
@@ -2568,12 +2377,9 @@ importers:
         specifier: ^4.1.13
         version: 4.4.3
     devDependencies:
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../../core/camps
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/hobo-cd':
         specifier: workspace:*
         version: link:../../../../apps/cd
@@ -2586,9 +2392,6 @@ importers:
       '@hobo/provider-vercel':
         specifier: workspace:*
         version: link:../../cloud/vercel
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../core/yards
 
   packages/providers/ci/ado:
     dependencies:
@@ -2654,9 +2457,6 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../core/bindles
       '@hobo/broker':
         specifier: workspace:*
         version: link:../../../economics/broker
@@ -2665,7 +2465,7 @@ importers:
         version: link:../../../ci/core
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../../fleet/core
@@ -2675,9 +2475,6 @@ importers:
       '@hobo/fleet-nats':
         specifier: workspace:*
         version: link:../../../fleet/nats
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
       '@hobo/storage-sqlite':
         specifier: workspace:*
         version: link:../../../data/eventstore-sqlite
@@ -2762,7 +2559,7 @@ importers:
         version: link:../gh-actions
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../../fleet/core
@@ -2794,12 +2591,6 @@ importers:
         specifier: ^4.1.13
         version: 4.4.3
     devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../core/bindles
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../../core/camps
       '@hobo/pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
@@ -2815,9 +2606,6 @@ importers:
       '@hobo/testing':
         specifier: workspace:*
         version: link:../../../testing/core
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../core/yards
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
@@ -2832,10 +2620,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -2845,19 +2630,13 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
 
   packages/providers/cloud/browser-wasm:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -2879,13 +2658,10 @@ importers:
         version: link:../../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../../fleet/core
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
       '@hobo/r2-object':
         specifier: workspace:*
         version: link:../../../data/object-r2
@@ -2909,7 +2685,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/provider-aws':
         specifier: workspace:*
         version: link:../aws
@@ -2943,9 +2719,6 @@ importers:
       '@hobo/provider-vercel':
         specifier: workspace:*
         version: link:../vercel
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../core/yards
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -2955,16 +2728,13 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
 
   packages/providers/cloud/flux:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: '>=24.0.0'
@@ -2974,10 +2744,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
 
   packages/providers/cloud/github:
     dependencies:
@@ -2989,7 +2756,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       alchemy:
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
@@ -3001,25 +2768,19 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
 
   packages/providers/cloud/hostinger:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
 
   packages/providers/cloud/kafka:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: '>=24.0.0'
@@ -3029,10 +2790,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
       yaml:
         specifier: 2.9.0
         version: 2.9.0
@@ -3045,7 +2803,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/cloud/local:
     dependencies:
@@ -3057,7 +2815,7 @@ importers:
         version: link:../../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3077,15 +2835,9 @@ importers:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../../core/claims
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -3101,13 +2853,13 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/cloud/oci-registry:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/cloud/railway:
     dependencies:
@@ -3116,22 +2868,16 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/cloud/ttl-sh:
     dependencies:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../../core/claims
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -3154,15 +2900,9 @@ importers:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../../core/claims
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@emulators/core':
         specifier: 0.13.1
@@ -3184,26 +2924,22 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/data/convex:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/sdk':
         specifier: workspace:*
         version: link:../../../surfaces/sdk
-    devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../core/bindles
 
   packages/providers/data/drizzle:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3225,10 +2961,7 @@ importers:
         version: link:../../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
       pg:
         specifier: 8.22.0
         version: 8.22.0
@@ -3259,10 +2992,7 @@ importers:
         version: link:../../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -3281,7 +3011,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/kv-redis-compatible':
         specifier: workspace:*
         version: link:../../../data/kv
@@ -3312,16 +3042,13 @@ importers:
         version: link:../../../manifest/profiles
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../../fleet/core
       '@hobo/kv-redis-compatible':
         specifier: workspace:*
         version: link:../../../data/kv
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
       '@hobo/r2-object':
         specifier: workspace:*
         version: link:../../../data/object-r2
@@ -3346,7 +3073,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/kv-redis-compatible':
         specifier: workspace:*
         version: link:../../../data/kv
@@ -3368,7 +3095,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../../runtime/core
@@ -3487,7 +3214,7 @@ importers:
         version: 2.0.0-beta.87(ae7fe52d9f7914984027e077cc362307)
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
@@ -3514,13 +3241,13 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/iac/pulumi:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@pulumi/pulumi':
         specifier: 3.130.0
         version: 3.130.0(typescript@5.9.3)
@@ -3529,7 +3256,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/identity/better-auth:
     dependencies:
@@ -3538,7 +3265,7 @@ importers:
         version: link:../../../identity/auth-adapter-contract
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3557,7 +3284,7 @@ importers:
         version: link:../../../manifest/bindings
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -3580,9 +3307,9 @@ importers:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
-      '@hobo/provider-redaction':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
     devDependencies:
       '@hobo/cloud':
         specifier: workspace:*
@@ -3640,24 +3367,21 @@ importers:
 
   packages/providers/policy/cedar:
     dependencies:
-      '@hobo/contracts':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/contracts
+        version: link:../../../core
 
   packages/providers/policy/opa:
     dependencies:
-      '@hobo/contracts':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/contracts
+        version: link:../../../core
 
   packages/providers/runners/agent37:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/provider-redaction':
-        specifier: workspace:*
-        version: link:../../../core/redaction
+        version: link:../../../core
       zod:
         specifier: ^4.1.13
         version: 4.4.3
@@ -3679,7 +3403,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/runner-github':
         specifier: workspace:*
         version: link:../github
@@ -3688,7 +3412,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/runner-github':
         specifier: workspace:*
         version: link:../github
@@ -3701,13 +3425,13 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
 
   packages/providers/runtime/celld:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/fleet':
         specifier: workspace:*
         version: link:../../../fleet/core
@@ -3720,7 +3444,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@types/node':
         specifier: '>=24.0.0'
@@ -3730,7 +3454,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../../runtime/core
@@ -3871,7 +3595,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@hobo/training-pipeline':
         specifier: workspace:*
@@ -3899,7 +3623,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../core/kernel
+        version: link:../../../core
     devDependencies:
       '@hobo/runtime':
         specifier: workspace:*
@@ -3921,7 +3645,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/storage-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -3944,7 +3668,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: '>=24.0.0'
@@ -3954,7 +3678,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@bytecodealliance/componentize-js':
         specifier: 0.21.0
@@ -3970,7 +3694,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/wit':
         specifier: workspace:*
         version: link:../wit
@@ -3992,7 +3716,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/storage-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -4008,7 +3732,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@hobo/contract-harness':
         specifier: workspace:*
@@ -4024,7 +3748,7 @@ importers:
         version: 1.24.3
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
@@ -4062,9 +3786,6 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/cd':
         specifier: workspace:*
         version: link:../../cd/core
@@ -4076,7 +3797,7 @@ importers:
         version: link:../../runtime/componentize
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/patterns':
         specifier: workspace:*
         version: link:../../primitives/patterns
@@ -4119,7 +3840,7 @@ importers:
         version: link:../../primitives/control-plane
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../identity/core
@@ -4150,14 +3871,11 @@ importers:
         version: link:../commands
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/identity':
         specifier: workspace:*
         version: link:../../identity/core
     devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../core/bindles
       '@hobo/cloud':
         specifier: workspace:*
         version: link:../../primitives/control-plane
@@ -4179,12 +3897,9 @@ importers:
       '@hobo/cloud':
         specifier: workspace:*
         version: link:../../primitives/control-plane
-      '@hobo/contracts':
-        specifier: workspace:*
-        version: link:../../core/contracts
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/dispatcher':
         specifier: workspace:*
         version: link:../../economics/dispatcher
@@ -4216,12 +3931,9 @@ importers:
       '@hobo/capability-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
-      '@hobo/claims':
-        specifier: workspace:*
-        version: link:../../core/claims
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/runtime':
         specifier: workspace:*
         version: link:../../runtime/core
@@ -4261,7 +3973,7 @@ importers:
         version: link:../contract-harness
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../../data/core
@@ -4289,7 +4001,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.3
@@ -4303,9 +4015,9 @@ importers:
 
   packages/training/evals:
     dependencies:
-      '@hobo/contracts':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/contracts
+        version: link:../../core
 
   packages/training/pipeline:
     dependencies:
@@ -4314,7 +4026,7 @@ importers:
         version: 2.12.1
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^22.15.3
@@ -4411,12 +4123,12 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.12.1
         version: 2.12.1
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../packages/core/bindles
       '@hobo/convex':
         specifier: workspace:*
         version: link:../packages/providers/bindles/convex
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../packages/core
       '@hobo/provider-convex':
         specifier: workspace:*
         version: link:../packages/providers/data/convex
@@ -4461,9 +4173,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/contracts':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../../../packages/core/contracts
+        version: link:../../../../packages/core
 
   src/draft/epic-proofs/foundations-build-conformance-harness: {}
 
@@ -4667,12 +4379,12 @@ importers:
 
   src/draft/exp-proofs/dx/convex-swaghaus-bindle:
     dependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../../../packages/core/bindles
       '@hobo/convex':
         specifier: workspace:*
         version: link:../../../../../packages/providers/bindles/convex
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../../../packages/core
 
   src/draft/exp-proofs/dx/data-flywheel-privacy-spike: {}
 
@@ -5420,12 +5132,9 @@ importers:
 
   src/draft/technical-proofs/messaging-dapr-kafka:
     dependencies:
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../../../packages/core/camps
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../../../packages/core/kernel
+        version: link:../../../../packages/core
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../../../packages/primitives/junctions
@@ -5438,9 +5147,6 @@ importers:
       '@hobo/runtime-dapr':
         specifier: workspace:*
         version: link:../../../../packages/providers/runtime/dapr
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../../packages/core/yards
     devDependencies:
       '@types/node':
         specifier: '>=24.0.0'
@@ -5916,9 +5622,9 @@ importers:
 
   tools/fuzz:
     dependencies:
-      '@hobo/bindles':
+      '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/bindles
+        version: link:../../packages/core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -27022,7 +26728,7 @@ snapshots:
       tar-stream: 3.1.7
       undici: 7.29.0
       xdg-app-paths: 5.1.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
@@ -27672,7 +27378,7 @@ snapshots:
 
   ast-kit@2.2.0:
     dependencies:
-      '@babel/parser': 7.29.8
+      '@babel/parser': 7.29.14
       pathe: 2.0.3
 
   ast-v8-to-istanbul@1.0.5:
@@ -31223,7 +30929,7 @@ snapshots:
 
   mutation-server-protocol@0.4.1:
     dependencies:
-      zod: 4.4.3
+      zod: 4.6.7
 
   mutation-testing-elements@3.8.4: {}
 

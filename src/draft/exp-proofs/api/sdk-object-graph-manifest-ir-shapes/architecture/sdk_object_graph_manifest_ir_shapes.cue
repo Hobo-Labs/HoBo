@@ -3,7 +3,7 @@ package sdk_object_graph_manifest_ir_shapes
 #ProofMode: "live" | "simulated" | "reference-fixture" | "scope-out" | "type-test"
 
 #TypeSurface: {
-	import_from:        "@hobo/bindles"
+	import_from:        "@hobo/core/bindles"
 	generated_bindings: [...=~"^hobo:sdk/"]
 	manifest_version:   "hobo.manifest/v1"
 	lowers_to:          "hobo:sdk WIT bindings"
@@ -11,7 +11,7 @@ package sdk_object_graph_manifest_ir_shapes
 }
 
 #CompileConsumer: {
-	import_from:        "@hobo/bindles"
+	import_from:        "@hobo/core/bindles"
 	generated_bindings: [_, _, ...=~"^hobo:sdk/"]
 	manifest_version:   "hobo.manifest/v1"
 	resource_refs:      [_, _, ...string]

@@ -1,5 +1,5 @@
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import { type GcpYardSpecOptions, gcpYardSpec } from "@hobo/provider-gcp";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

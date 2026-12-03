@@ -10,7 +10,7 @@
  * growth measurements and the full-size differential (`pnpm run test:deep`).
  */
 
-import { KEPT_LOCATOR } from "@hobo/provider-redaction";
+import { KEPT_LOCATOR } from "@hobo/core/redaction";
 import { assertRevealsNoMore } from "@hobo/redaction-test-harness/redaction-differential";
 import { describe, expect, it } from "vitest";
 

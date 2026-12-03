@@ -39,7 +39,7 @@ export const acme = station("acme-platform", {
 CLI (ops/setup, not lifecycle verbs): `hobo station init|up|down|status|rails *`.
 
 Station initialization does not discover host capabilities or register a Yard.
-`seedLocalhostYard` in `@hobo/yards` derives rows and unavailable profiles from
+`seedLocalhostYard` in `@hobo/core/yards` derives rows and unavailable profiles from
 caller-provided observations; Yard registration is a separate operation.
 
 ## Station capabilities (ADR-0155)
@@ -92,7 +92,7 @@ ADR-0151's job at resolution time (hard gates, then lexicographic ordering).
 Ordering here is a canonical sort on identifiers, carrying no preference.
 
 Catalogs are taken **structurally** (`StationYardCatalogInput` mirrors
-`YardBindingInput` without importing `@hobo/yards`) — Station is not app-topology
+`YardBindingInput` without importing `@hobo/core/yards`) — Station is not app-topology
 containment (ADR-0131: a Yard seed is separate from a Station), so the
 aggregation takes the data and leaves the layer dependency un-taken. The record
 holds identifiers only, never realization parameters, so it cannot carry a
@@ -331,7 +331,7 @@ identify the exact requested plan; acknowledgements also identify the adapter.
 A boolean gate is an explicitly supplied trusted observation callback and cannot
 satisfy a declared timed observation window.
 
-Effects use the existing `@hobo/contracts` models: routing mutations are
+Effects use the existing `@hobo/core/contracts` models: routing mutations are
 `noRollback` and attempted once, while read-only status observations have bounded
 retries. `contract.EffectInvoked`, `resilience.*`, `routing.ApplyRequested`, and
 `routing.Observed` facts expose the boundary. The resilience applicator does not

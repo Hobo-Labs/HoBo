@@ -12,7 +12,7 @@
 	},
 	"dependencies": {
 		"@hobo/adapter-hono": "workspace:*",
-		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/cli": "workspace:*",
 		"hono": "^4.6.14"
 	}

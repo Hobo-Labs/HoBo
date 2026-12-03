@@ -15,7 +15,7 @@ const RESULT_KINDS = [
   "support-handoff",
 ] as const;
 
-const SDK_CONSUMER_SOURCE = `import { bindle } from "@hobo/bindles";
+const SDK_CONSUMER_SOURCE = `import { bindle } from "@hobo/core/bindles";
 import type { CommandResult } from "@hobo/sdk/results";
 
 export default bindle("shop-api", (b) => {
@@ -75,7 +75,7 @@ const CLI_STEPS = [
 ] as const;
 
 const FORBIDDEN_SCOPE_PATTERNS = [
-  /publish\s+@hobo\/bindles/i,
+  /publish\s+@hobo\/core\/bindles/i,
   /package publication/i,
   /real deploy URL/i,
   /live MCP/i,
@@ -104,7 +104,7 @@ export function createSdkToCliGoldenPathProof() {
       fixtureId: FIXTURE_ID,
       file: "src/consumer.ts",
       source: SDK_CONSUMER_SOURCE,
-      imports: ["@hobo/bindles", "@hobo/sdk/results"],
+      imports: ["@hobo/core/bindles", "@hobo/sdk/results"],
       containsCloudProviderLogic: false,
       compileCheck: {
         command: "tsc --noEmit src/consumer.ts",

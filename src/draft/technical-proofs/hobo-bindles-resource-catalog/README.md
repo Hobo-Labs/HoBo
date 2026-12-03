@@ -1,8 +1,8 @@
 # @hobo-draft/bindles-resource-catalog
 
-> **Promoted to `packages/core/bindles/` (S1-13 / HOBO-602).** Production implementation lives in `@hobo/bindles`; this draft proof remains as the HOBO-37 reference.
+> **Promoted to `packages/core/` (S1-13 / HOBO-602).** Production implementation lives in `@hobo/core/bindles`; this draft proof remains as the HOBO-37 reference.
 
-POC for HOBO-37: the `@hobo/bindles` resource catalog declaration surface.
+POC for HOBO-37: the `@hobo/core/bindles` resource catalog declaration surface.
 
 This draft package proves the M0 contract before generated `hobo:sdk` bindings exist:
 

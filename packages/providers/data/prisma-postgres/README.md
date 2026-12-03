@@ -254,7 +254,7 @@ proto field breaks the build here rather than drifting silently.
 ## Event architecture
 
 This package is a strategy leaf. It owns no reducer, no stream, and no store:
-the durable machinery is `@hobo/claims` plus `apps/cli/src/claim-plane.ts`,
+the durable machinery is `@hobo/core/claims` plus `apps/cli/src/claim-plane.ts`,
 and what this package contributes is one honest observation per interaction.
 
 1. A **command** from the claim family — `ReserveGuestLease`,
@@ -266,7 +266,7 @@ and what this package contributes is one honest observation per interaction.
    (`provider.prisma.database.provisioned` / `.adopted`,
    `provider.prisma.claim.pending-rotation` / `.completed`,
    `provider.prisma.lease.expired`). They are locator-only facts, not durable
-   events: the claim coordinator **actor** (`reduce` in `@hobo/claims`) is what
+   events: the claim coordinator **actor** (`reduce` in `@hobo/core/claims`) is what
    turns them into the **events** `ProviderSubjectProvisioned`,
    `ClaimStatusObserved`, `OwnershipVerified`, `CapabilityBindingRotated`, and
    `GuestLeaseExpired`.

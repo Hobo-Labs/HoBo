@@ -107,7 +107,7 @@ a gap in the factory set, not a choice made by the Yard.
 
 `awsYardSpec({ regions })` returns raw row-shaped data — `{ provider, regions,
 bindings }` — because a provider package is a layer-2 adapter and may not
-import `@hobo/yards`; that layer-3 package parses these rows into a canonical
+import `@hobo/core/yards`; that layer-3 package parses these rows into a canonical
 set.
 
 ## Catalog scope

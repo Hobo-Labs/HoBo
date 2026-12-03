@@ -32,8 +32,11 @@ import {
 	runnerHostReferenceParameter,
 } from "../src/runner-fleet-delivery.js";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..");
-const deployDir = join(root, "packages/providers/ci/gh-actions/deploy/runner-fleet");
+const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const deployDir = join(
+	root,
+	"packages/providers/ci/gh-actions/deploy/runner-fleet",
+);
 
 const HOSTS = [
 	{ id: "box", kind: "box-worker", runnerLabels: ["hobo", "hobo-trunk"] },

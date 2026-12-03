@@ -11,8 +11,8 @@
  * string; {@link assertOfferIsSecretFree} is the executable form of that rule.
  */
 
-import type { ClaimAtomicity, Instant } from "@hobo/claims";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/provider-redaction";
+import type { ClaimAtomicity, Instant } from "@hobo/core/claims";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/core/redaction";
 import type { CanonicalValue } from "@hobo/trust";
 import { canonicalize, DIGEST_PATTERN, sha256Of } from "@hobo/trust";
 

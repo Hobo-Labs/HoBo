@@ -1,7 +1,11 @@
 import { fileURLToPath } from "node:url";
 
-import { camp } from "@hobo/camps";
-import { type YardBindingInput, YardBoundaryError, yard } from "@hobo/yards";
+import { camp } from "@hobo/core/camps";
+import {
+	type YardBindingInput,
+	YardBoundaryError,
+	yard,
+} from "@hobo/core/yards";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -299,7 +303,9 @@ describe("resolveRelayPlacement", () => {
 describe("loadRelayYard", () => {
 	it("loads the relay's own Yard from packages/providers/ci/vercel/deploy/yard.ts", async () => {
 		const loaded = await loadRelayYard(
-			fileURLToPath(new URL("../../../packages/providers/ci/vercel/", import.meta.url)),
+			fileURLToPath(
+				new URL("../../../packages/providers/ci/vercel/", import.meta.url),
+			),
 		);
 		expect(loaded?.name).toBe("hobo-ci-relay");
 		expect(loaded?.providerId).toBe("vercel");

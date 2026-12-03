@@ -21,8 +21,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindings": "workspace:*",
 		"@hobo/capability-profiles": "workspace:*",
-		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",

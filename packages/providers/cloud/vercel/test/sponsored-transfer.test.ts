@@ -10,7 +10,7 @@ import {
 	type ClaimCommand,
 	initialState,
 	reduce,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import { describe, expect, it } from "vitest";
 
 import {

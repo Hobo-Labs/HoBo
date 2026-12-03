@@ -20,7 +20,7 @@ import type {
 	ClaimItem,
 	GuestLease,
 	Instant,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import {
 	type ExpirySource,

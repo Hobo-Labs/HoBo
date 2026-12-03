@@ -1,4 +1,4 @@
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type ManifestV1, parseManifest } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 
 import { lowerManifest } from "../src/intent.js";

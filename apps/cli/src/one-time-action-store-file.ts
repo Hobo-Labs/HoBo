@@ -26,7 +26,7 @@ import {
 	type PutOneTimeActionInput,
 	type RedeemedOneTimeAction,
 	type RedeemOneTimeActionInput,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-keys.js";
 

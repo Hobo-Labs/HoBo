@@ -30,7 +30,6 @@
 		"@hobo/fleet": "workspace:*",
 		"@hobo/fleet-nats": "workspace:*",
 		"@hobo/identity": "workspace:*",
-		"@hobo/policy": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/status-page": "workspace:*"
 	},

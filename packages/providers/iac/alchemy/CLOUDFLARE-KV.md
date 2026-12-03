@@ -12,7 +12,7 @@ Cloudflare-specific adapter view. Apply the choice with
 `withCloudflareEventualKv`; Bindles do not accept provider annotations:
 
 ```ts
-import { bindle, sessionReplay, type BindleRuntimeContext } from "@hobo/bindles";
+import { bindle, sessionReplay, type BindleRuntimeContext } from "@hobo/core/bindles";
 import {
   bindleCloudflareWorker,
   cloudflareBindings,

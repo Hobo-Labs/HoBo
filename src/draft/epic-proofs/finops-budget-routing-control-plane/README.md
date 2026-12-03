@@ -120,7 +120,7 @@ valid scenario and invalid negative-budget/missing-exposure scenarios.
   identity, catalog/metric content hashes, and complete input digest. Replay
   uses those inputs and never invokes an execution adapter.
 
-Effects and resilience reuse `@hobo/contracts` (ADR-0136). Planning declares
+Effects and resilience reuse `@hobo/core/contracts` (ADR-0136). Planning declares
 `pure`; the proposed external mutation declares `noRollback`, a timeout and
 bulkhead, and no mutation retry/hedge. Observations have a bounded deterministic
 retry profile. The action remains **unauthorized** until a production supervisor

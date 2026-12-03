@@ -48,6 +48,7 @@ export function workspaceFor(file: string) {
 		/^src\/draft\/exp-proofs\/(dx|ux|cx|ax|api)\/([^/]+)\//u,
 	);
 	if (exp) return `src/draft/exp-proofs/${exp[1]}/${exp[2]}`;
+	if (normalized.startsWith("packages/core/")) return "packages/core";
 	const production = normalized.match(
 		/^(packages\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
@@ -1026,7 +1027,7 @@ export function selectRelevantChecks(
 			reason: "visual/story state changed",
 		});
 	const propertyOracleChanged = touchedAny([
-		/^packages\/core\/bindles\/src\/manifest\//u,
+		/^packages\/core\/src\/bindles\/manifest\//u,
 		/^packages\/surfaces\/control-api\/src\//u,
 	]);
 	if (propertyOracleChanged && !workspaces.includes("tools/fuzz")) {

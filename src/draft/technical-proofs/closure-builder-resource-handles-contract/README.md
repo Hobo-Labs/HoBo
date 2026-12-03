@@ -10,7 +10,7 @@ tags: [hobo, proof]
 Source issues: HOBO-533, HOBO-534, and HOBO-538.
 
 This proof turns the HOBO-532 public closure-builder vocabulary into an
-executable handle contract for `@hobo/bindles` v1 authoring.
+executable handle contract for `@hobo/core/bindles` v1 authoring.
 
 ## Scope
 

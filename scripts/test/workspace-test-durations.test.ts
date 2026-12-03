@@ -46,7 +46,7 @@ describe("workspace test duration balancing", () => {
 	it("keeps the slowest shard under the target for a scoped plan", () => {
 		const plan: TestPlan = {
 			mode: "scoped",
-			full: ["apps/cli", "packages/core/kernel", "packages/ci/core"],
+			full: ["apps/cli", "packages/core", "packages/ci/core"],
 			subsets: new Map([
 				["packages/providers/ci/gh-actions", ["test/x.test.ts"]],
 			]),
@@ -67,7 +67,7 @@ describe("workspace test duration balancing", () => {
 			plan,
 			[
 				"apps/cli",
-				"packages/core/kernel",
+				"packages/core",
 				"packages/ci/core",
 				"packages/providers/ci/gh-actions",
 			],
@@ -86,7 +86,7 @@ describe("workspace test duration balancing", () => {
 	it("isolates the heaviest workspace on its own shard when needed", () => {
 		const durations = loadWorkspaceDurations();
 		const parts = partitionUnitsByWeight(
-			["apps/cli", "packages/core/kernel", "packages/ci/core"],
+			["apps/cli", "packages/core", "packages/ci/core"],
 			durations,
 			2,
 		);

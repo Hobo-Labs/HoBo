@@ -50,7 +50,7 @@ strands its workload.
 ## Event architecture
 
 Binding resolution is pure and owns no aggregate. Rotation and revocation are
-driven as commands into the claim coordinator actor in `@hobo/claims`, which
+driven as commands into the claim coordinator actor in `@hobo/core/claims`, which
 appends `CapabilityBindingRotated` and related events to the durable event
 store. Projections over that stream produce the materialized view the site
 renders, snapshots back the read store used for current status, and the receipt
@@ -68,7 +68,7 @@ constrained the outcome, and how many candidates were considered.
 
 `parseBindingResolution` is the parse boundary; `yardBindingRowKey` builds a
 canonical row key from the same `(profile, productId, connectivityId)` tuple
-`@hobo/yards` canonicalizes rows by, and `canonicalizeAppliedRows` sorts and
+`@hobo/core/yards` canonicalizes rows by, and `canonicalizeAppliedRows` sorts and
 deduplicates a collection of them so authoring order can never become signal.
 A resolution that considered zero candidates is refused: something was chosen,
 so something existed to choose from.
@@ -133,7 +133,7 @@ most widely replicated surface in the system.
   credential that resembles an ordinary identifier will pass; the guarantee is
   defense in depth over the `secretRef`-only rule, not a substitute for it.
 - The Yard binding row **grammar** (`YARD_BINDING_PROFILE_PATTERN` and the parse
-  error codes) is owned by `@hobo/yards`. `parseYardBindingRowKey` checks the
+  error codes) is owned by `@hobo/core/yards`. `parseYardBindingRowKey` checks the
   key's structure — three segments, a named profile, at least one constraint —
   and deliberately does not re-implement the profile-id regex, so there is one
   home for that grammar.

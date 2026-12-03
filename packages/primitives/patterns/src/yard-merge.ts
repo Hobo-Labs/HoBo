@@ -186,7 +186,8 @@ function imports(file: ts.SourceFile): Map<string, Set<string>> {
 		)
 			continue;
 		const moduleName = statement.moduleSpecifier.text;
-		if (moduleName !== "@hobo/yards" && moduleName !== "@hobo/camps") continue;
+		if (moduleName !== "@hobo/core/yards" && moduleName !== "@hobo/core/camps")
+			continue;
 		const clause = statement.importClause;
 		const names = clause?.namedBindings;
 		if (
@@ -219,7 +220,7 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 			(statement) =>
 				ts.isImportDeclaration(statement) &&
 				(!ts.isStringLiteral(statement.moduleSpecifier) ||
-					!["@hobo/yards", "@hobo/camps"].includes(
+					!["@hobo/core/yards", "@hobo/core/camps"].includes(
 						statement.moduleSpecifier.text,
 					)),
 		)
@@ -251,8 +252,8 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 	const targetImports = imports(target.file);
 	const fragmentImports = imports(addition.file);
 	if (
-		!targetImports.get("@hobo/yards")?.has("yard") ||
-		(addition.binding && !fragmentImports.get("@hobo/yards")?.has("yard"))
+		!targetImports.get("@hobo/core/yards")?.has("yard") ||
+		(addition.binding && !fragmentImports.get("@hobo/core/yards")?.has("yard"))
 	)
 		throw new PatternParseError("yard import is missing");
 	const targetProvider = original.get("provider");
@@ -269,17 +270,17 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 	if (
 		targetCamps &&
 		arrayValues(targetCamps, "camps").size > 0 &&
-		!targetImports.get("@hobo/camps")?.has("camp")
+		!targetImports.get("@hobo/core/camps")?.has("camp")
 	)
 		throw new PatternParseError("camp import is missing");
 	if (
 		fragmentCamps &&
 		arrayValues(fragmentCamps, "camps").size > 0 &&
-		!fragmentImports.get("@hobo/camps")?.has("camp")
+		!fragmentImports.get("@hobo/core/camps")?.has("camp")
 	)
 		throw new PatternParseError("camp import is missing");
 	for (const [moduleName, names] of fragmentImports) {
-		const supported = moduleName === "@hobo/yards" ? "yard" : "camp";
+		const supported = moduleName === "@hobo/core/yards" ? "yard" : "camp";
 		if ([...names].some((name) => name !== supported))
 			throw new PatternParseError("yard fragment contains an unrelated import");
 	}

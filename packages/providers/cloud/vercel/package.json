@@ -33,9 +33,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindings": "workspace:*",
 		"@hobo/capability-profiles": "workspace:*",
-		"@hobo/claims": "workspace:*",
-		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@emulators/core": "0.13.1",
@@ -44,5 +42,5 @@
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},
-	"description": "HoBo Vercel CloudProvider \u2014 equivalence, temporary/agent Environment Station contract, and the sponsor-backed vercel.sponsored-project-transfer/v1 claim strategy (project + associated marketplace resource)."
+	"description": "HoBo Vercel CloudProvider — equivalence, temporary/agent Environment Station contract, and the sponsor-backed vercel.sponsored-project-transfer/v1 claim strategy (project + associated marketplace resource)."
 }

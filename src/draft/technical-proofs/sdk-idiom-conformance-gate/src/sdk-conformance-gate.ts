@@ -30,7 +30,7 @@ export function buildTypescriptSdkLowerers(overrides = {}) {
 }
 
 export async function runSdkIdiomConformance({
-  layerName = "@hobo/bindles",
+  layerName = "@hobo/core/bindles",
   authorship = "hand-authored",
   corpus,
   corpusPath,
@@ -256,7 +256,7 @@ function runCoverageLane({
     notCoveredHere: [
       "authoring non-TS idiom layers",
       "AI-generation implementation loop",
-      "full @hobo/bindles fluent surface",
+      "full @hobo/core/bindles fluent surface",
     ],
     requiredFollowupForOffCorpusSemantics:
       "Add semantics-annex vectors or mark the behavior unsupported before claiming parity.",

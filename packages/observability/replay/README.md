@@ -40,7 +40,7 @@ bindle("shop", (b) => ({
 Opt out per Kit:
 
 ```ts
-import { bindle, sessionReplay } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/core/bindles";
 
 bindle("app", (b) => ({
   api: b.api(handler).with(sessionReplay({ enabled: false })),

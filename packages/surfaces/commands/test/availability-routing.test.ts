@@ -2,7 +2,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { parseManifest } from "@hobo/bindles";
 import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
@@ -17,6 +16,7 @@ import {
 	type PlannerRegistry,
 	type ResourceDefinition,
 } from "@hobo/cloud";
+import { parseManifest } from "@hobo/core/bindles";
 import { createInMemoryActorHost } from "@hobo/data";
 import {
 	createManualClock,

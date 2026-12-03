@@ -142,7 +142,7 @@ export const DX_BACKBONE_GRAPH: VibeDxBackboneGraph = {
       "rollback",
       "support",
     ]),
-    dxSlice("HOBO-568", "@hobo/bindles SDK object graph and manifest IR consumer examples", "M1", 5, [
+    dxSlice("HOBO-568", "@hobo/core/bindles SDK object graph and manifest IR consumer examples", "M1", 5, [
       "contract",
       "sdk",
       "api",

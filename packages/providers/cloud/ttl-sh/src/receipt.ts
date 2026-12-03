@@ -19,7 +19,7 @@ import type {
 	GuestLease,
 	GuestLeaseCleanupPolicy,
 	OwnershipTransitionMode,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import {
 	TTL_SH_BINDING_PROFILE_REFS,

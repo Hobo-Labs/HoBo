@@ -1,5 +1,5 @@
 export const PACKAGE_NAMESPACE_MAP = {
-  "@hobo/bindles": {
+  "@hobo/core/bindles": {
     role: "app-authoring",
     owns: [
       "bindle",
@@ -67,11 +67,11 @@ export const PACKAGE_NAMESPACE_MAP = {
     role: "app-events",
     owns: ["emit", "subscribe", "saga"]
   },
-  "@hobo/camps": {
+  "@hobo/core/camps": {
     role: "topology",
     owns: ["camp"]
   },
-  "@hobo/yards": {
+  "@hobo/core/yards": {
     role: "topology",
     owns: ["yard", "domain"]
   },
@@ -147,6 +147,6 @@ export function validateImportStatement({ from, symbols }) {
 
 export function validateAgentImports(imports) {
   return imports
-    .filter((entry) => entry.imported === "agent" && ["@hobo/runtime", "@hobo/sdk", "@hobo/bindles"].includes(entry.from))
+    .filter((entry) => entry.imported === "agent" && ["@hobo/runtime", "@hobo/sdk", "@hobo/core/bindles"].includes(entry.from))
     .map((entry) => `agent is not a public SDK factory; use connector(..., { protocol }) instead of importing from ${entry.from}`);
 }

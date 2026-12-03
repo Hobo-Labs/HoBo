@@ -49,7 +49,7 @@ promotes the near-production draft proof
   (`HoboOpenFeatureProvider` / `HoboFeatureClient`), OpenDelivery staged
   rollouts + auto-rollback obligations, OpenExperiment assignment/exposure,
   policy-gated mutations, and contract-asserted local fixtures. Bindle IfC:
-  `features()` / `declareExperiment()` / `rollout()` from `@hobo/bindles`.
+  `features()` / `declareExperiment()` / `rollout()` from `@hobo/core/bindles`.
   CLI: `hobo feature list|eval|set|kill|canary|experiment`.
 
 ## The Harness (feature flags · progressive delivery · experiments)
@@ -63,7 +63,7 @@ import {
   enrichEvaluationContext,
   gateFlagMutation,
 } from "@hobo/identity";
-import { features, rollout, declareExperiment } from "@hobo/bindles";
+import { features, rollout, declareExperiment } from "@hobo/core/bindles";
 
 // Bindle IfC (schema is truth; runtime values live in the store)
 const appFeatures = features({

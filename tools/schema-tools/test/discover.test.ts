@@ -171,7 +171,7 @@ describe("discoverDataModelPackages", () => {
 			await scaffoldPackage(join(root, "apps"), "hobo");
 			await scaffoldPackage(join(root, "tools"), "schema-tools");
 			expect(discoverDataModelPackages(root).map((pkg) => pkg.name)).toEqual([
-				"apps/cli",
+				"apps/hobo",
 				"ci/core",
 				"ci/vercel",
 				"tools/schema-tools",
@@ -189,7 +189,7 @@ describe("discoverDataModelPackages", () => {
 	it("sees the real repo: core is in the codegen lane, runtime-local is documentation-only", () => {
 		const discovered = discoverDataModelPackages(REPO_ROOT);
 		const names = discovered.map((pkg) => pkg.name);
-		expect(names).toContain("foundation/core");
+		expect(names).toContain("core/kernel");
 		expect(names).toContain("tools/schema-tools");
 		expect(names).not.toContain("runtime/local");
 	});

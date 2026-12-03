@@ -6,7 +6,7 @@ import {
 	type CollectionTarget,
 	collectBindleManifest,
 	serializeManifest,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 
 import {

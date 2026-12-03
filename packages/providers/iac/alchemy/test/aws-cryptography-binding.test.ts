@@ -5,8 +5,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { sessionReplay } from "../../../../core/src/bindles/session-replay.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import { withAwsKmsCryptography } from "../src/aws-cryptography-mapper.js";
 import {

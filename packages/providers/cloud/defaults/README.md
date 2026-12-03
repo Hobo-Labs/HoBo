@@ -4,7 +4,7 @@ One import for every cloud's default Yard.
 
 ```ts
 import { aws, azure, cloudflare } from "@hobo/cloud-providers";
-import { defineStation } from "@hobo/yards";
+import { defineStation } from "@hobo/core/yards";
 
 export default defineStation("acme", {
   yards: [aws.Yard(), azure.Yard(), cloudflare.Yard({ regions: ["weur"] })],
@@ -16,7 +16,7 @@ narrowing a catalog uses the same typed vocabulary the default is built from:
 
 ```ts
 import { azure } from "@hobo/cloud-providers";
-import { defineYard } from "@hobo/yards";
+import { defineYard } from "@hobo/core/yards";
 
 export const prod = defineYard("prod-eu", {
   provider: "azure",
@@ -29,14 +29,14 @@ export const prod = defineYard("prod-eu", {
 ## Why this package exists
 
 A provider package is a layer-2 adapter: it may import `@hobo/core` and nothing
-else HoBo. `yard()` lives in `@hobo/yards` at layer 3. So a provider can only
+else HoBo. `yard()` lives in `@hobo/core/yards` at layer 3. So a provider can only
 publish its catalog as *data* — `awsYardSpec()` and friends return plain rows,
 not a `Yard`. Something above both has to do the parse, and doing it ad hoc at
 every call site is how several slightly different spellings of "the default AWS
 Yard" get into a codebase. This package is that something, and it decides
 nothing: `composeYard` passes the catalog to `yard()` untouched, so canonical
-ordering, duplicate rejection, and credential screening remain `@hobo/yards`
-refusals with `@hobo/yards` error codes.
+ordering, duplicate rejection, and credential screening remain `@hobo/core/yards`
+refusals with `@hobo/core/yards` error codes.
 
 ## A Yard is a catalog, not an inventory
 
@@ -231,7 +231,7 @@ selection the Yard made.
 
 ## Builder authoring: `station` / `yard` / `camp`
 
-`station`, `yard` and `camp` are re-exported here from `@hobo/yards`
+`station`, `yard` and `camp` are re-exported here from `@hobo/core/yards`
 (`buildStation` / `buildYard` / `buildCamp`) so one import line gets both the
 noun and the offerings that fill it. They give Station, Yard and Camp the same
 shape `bindle()` already has: a name plus a builder callback.
@@ -263,7 +263,7 @@ export default station("acme", (s) => {
 The rules, and why each one is there:
 
 - **One verb per noun** — `station`, `yard`, `camp`, and `bindle` in
-  `@hobo/bindles`. No `define*`, no `attach*`.
+  `@hobo/core/bindles`. No `define*`, no `attach*`.
 - **Nesting replaces attachment.** `y.camp(…)` does what `attachCampToYard` did,
   deriving `yardId` and `providerId` from the enclosing Yard. Handing a Yard
   back its own two identifiers was never information the author had.
@@ -302,7 +302,7 @@ Every builder terminates in the code that already ships — `defineYard`,
 `STATION_DUPLICATE_YARD`, `camp-provider-selection-forbidden` and
 `camp-bindle-ownership-forbidden` all still fire with their existing codes and
 messages. `test/builders.test.ts` pins the example above to the `defineStation`
-authoring of the same topology, and `packages/core/yards/test/builder.test.ts` drives
+authoring of the same topology, and `packages/core/test/yards/builder.test.ts` drives
 each refusal through the builder path.
 
 ### Additive, not a migration
@@ -310,7 +310,7 @@ each refusal through the builder path.
 `defineYard`, `defineStation`, `yard()` and `camp()` keep working exactly as
 they do now. Nothing needs rewriting.
 
-### Bindle stays in `@hobo/bindles`
+### Bindle stays in `@hobo/core/bindles`
 
 `bindle()` is not re-exported here and is not wrapped. App authoring and ops
 configuration are different lifecycles with different owners and different

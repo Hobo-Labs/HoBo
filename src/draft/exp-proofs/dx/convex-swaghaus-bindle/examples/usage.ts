@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import {
 	convexApp,
 	convexRootFromAnnotations,

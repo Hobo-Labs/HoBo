@@ -10,7 +10,7 @@ credential, or decides where the backend runs; a Bindle asks for a backend with
 `b.data()` and Matching decides who serves it.
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { convexApp, discoverConvexEnv } from "@hobo/convex";
 
 const definition = bindle((b) => {
@@ -64,10 +64,10 @@ This package holds no state and appends nothing — it stamps an annotation and
 reads a directory. Its records become durable through the deployment plane:
 
 - **Commands** — the discovery record is the payload of the `CompileDeploymentOffer`
-  and `StartGuestDeployment` **commands** in `@hobo/claims`; a later claim of the
+  and `StartGuestDeployment` **commands** in `@hobo/core/claims`; a later claim of the
   realized backend drives `BeginClaimItem`, `VerifyOwnership`, and
   `RotateCapabilityBinding` on the same aggregate.
-- **Events** — the claim coordinator **actor** (`reduce` in `@hobo/claims`) emits
+- **Events** — the claim coordinator **actor** (`reduce` in `@hobo/core/claims`) emits
   `DeploymentOfferCompiled`, `GuestDeploymentStarted`,
   `ProviderSubjectProvisioned`, and `CapabilityBindingRotated`. A
   `ConvexAppDiscoveryRecord` is safe in those bodies precisely because it names

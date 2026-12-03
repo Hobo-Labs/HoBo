@@ -75,7 +75,7 @@ const LEGACY_PATTERNS = [
 ];
 
 export function canonicalClosureBuilderSource(): string {
-  return `import { bindle } from "@hobo/bindles";
+  return `import { bindle } from "@hobo/core/bindles";
 import myApi from "./services/api";
 
 export default bindle("shop", (b) => {

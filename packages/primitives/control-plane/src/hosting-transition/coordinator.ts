@@ -4,11 +4,6 @@ import {
 	type "MessageInitShape" as MessageInitializer,
 	toJson,
 } from "@bufbuild/protobuf";
-import {
-	applyResilienceProfile,
-	type EffectSpec,
-	type ResilienceProfile,
-} from "@hobo/contracts";
 import type {
 	DurableEffectInput,
 	DurableEventStore,
@@ -17,6 +12,11 @@ import type {
 	PrincipalRef,
 	ResourceMutationJournal,
 } from "@hobo/core";
+import {
+	applyResilienceProfile,
+	type EffectSpec,
+	type ResilienceProfile,
+} from "@hobo/core/contracts";
 import {
 	HostingTransitionAction as Action,
 	HostingDestinationLiabilitySchema,

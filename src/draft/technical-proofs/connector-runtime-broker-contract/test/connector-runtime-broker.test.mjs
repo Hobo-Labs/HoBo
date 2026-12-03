@@ -34,7 +34,7 @@ const ASANA_AUTH_JSON = Object.freeze({
 
 test("raw token defaults to the inferred scope and brokers XAA for ctx.user", async () => {
   const inference = inferAsanaUsage(`
-    import { connector } from "@hobo/bindles";
+    import { connector } from "@hobo/core/bindles";
     const asana = connector("asana");
     export async function sync(ctx) {
       await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });
@@ -65,7 +65,7 @@ test("raw token defaults to the inferred scope and brokers XAA for ctx.user", as
 
 test("raw token rejects a broader explicit scope than the inferred manifest set", async () => {
   const inference = inferAsanaUsage(`
-    import { connector } from "@hobo/bindles";
+    import { connector } from "@hobo/core/bindles";
     const asana = connector("asana");
     export async function sync(ctx) {
       await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });
@@ -83,7 +83,7 @@ test("raw token rejects a broader explicit scope than the inferred manifest set"
 
 test("raw token may narrow to an explicit subset of the inferred scope set", async () => {
   const inference = inferAsanaUsage(`
-    import { connector } from "@hobo/bindles";
+    import { connector } from "@hobo/core/bindles";
     const asana = connector("asana");
     export async function sync(ctx) {
       await asana.tasks.get({ id: ctx.params.id, assignee: ctx.user.id });
@@ -103,7 +103,7 @@ test("raw token may narrow to an explicit subset of the inferred scope set", asy
 
 test("missing ctx.user refuses the broker before minting", async () => {
   const inference = inferAsanaUsage(`
-    import { connector } from "@hobo/bindles";
+    import { connector } from "@hobo/core/bindles";
     const asana = connector("asana");
     export async function sync(ctx) {
       await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });
@@ -124,7 +124,7 @@ test("missing ctx.user refuses the broker before minting", async () => {
 
 test("manifest allow must match the actually observed connector operations", async () => {
   const inference = inferAsanaUsage(`
-    import { connector } from "@hobo/bindles";
+    import { connector } from "@hobo/core/bindles";
     const asana = connector("asana");
     export async function sync(ctx) {
       await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });

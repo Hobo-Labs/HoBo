@@ -15,7 +15,6 @@ import {
 	type JsonValue as ProtoJson,
 	toJson,
 } from "@bufbuild/protobuf";
-import { parseManifest } from "@hobo/bindles";
 import type {
 	ArtifactStore,
 	CampId,
@@ -70,6 +69,7 @@ import {
 	runOrchestrator,
 } from "@hobo/cloud";
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
+import { parseManifest } from "@hobo/core/bindles";
 import { stableStringify } from "../src/build/events.js";
 import type { JsonValue } from "../src/json.js";
 

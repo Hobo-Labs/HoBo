@@ -22,7 +22,7 @@
 		},
 		{
 			"proof": "src/draft/technical-proofs/training-engine-port-contract/src",
-			"promotedTo": "packages/core/kernel/src/ports/training-engine.ts + packages/runtime/wit/wit/deps/hobo-training-engine",
+			"promotedTo": "packages/core/src/ports/training-engine.ts + packages/runtime/wit/wit/deps/hobo-training-engine",
 			"status": "frozen",
 			"note": "Promoted as parse-don't-validate port types + vendored WIT; extended with the ADR-0125 artifact form.",
 			"digests": {

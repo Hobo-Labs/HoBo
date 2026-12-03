@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import { ArtifactKind } from "@hobo/cd";
 import {
 	createInProcessCredentialBroker,
@@ -9,6 +8,7 @@ import {
 	createRegistryFromProviders,
 	type IacProvider,
 } from "@hobo/cloud";
+import { canonicalManifestHash, parseManifest } from "@hobo/core/bindles";
 import { createInMemoryActorHost } from "@hobo/data";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
 import {

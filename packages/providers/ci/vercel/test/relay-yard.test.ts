@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { capability } from "@hobo/core";
-import { parseYardBindings } from "@hobo/yards";
+import { parseYardBindings } from "@hobo/core/yards";
 import { describe, expect, it } from "vitest";
 import relayYard, {
 	RELAY_CACHE_RESOURCE,

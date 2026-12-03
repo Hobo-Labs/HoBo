@@ -97,8 +97,12 @@ async function projectRoot(projectJson = JSON.stringify(minimalProject)) {
 	const root = await mkdtemp(join(tmpdir(), "hobo-ci-serve-"));
 	directories.push(root);
 	await mkdir(join(root, ".hobo"), { recursive: true });
-	await mkdir(join(root, "packages", "ci", "vercel"), { recursive: true });
-	await mkdir(join(root, "packages", "ci", "gh-actions"), { recursive: true });
+	await mkdir(join(root, "packages", "providers", "ci", "vercel"), {
+		recursive: true,
+	});
+	await mkdir(join(root, "packages", "providers", "ci", "gh-actions"), {
+		recursive: true,
+	});
 	await writeFile(join(root, ".hobo", "ci.json"), projectJson);
 	return root;
 }

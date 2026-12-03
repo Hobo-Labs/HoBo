@@ -1,4 +1,4 @@
-import { featureSpecsToStoreInputs, features } from "@hobo/bindles";
+import { featureSpecsToStoreInputs, features } from "@hobo/core/bindles";
 import {
 	createHarness,
 	createLocalFeatureClient,

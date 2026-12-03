@@ -1,6 +1,6 @@
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
-import type { BindleRuntimeContext } from "../../../../../core/bindles/src/types.js";
+import { bindle } from "../../../../../core/src/bindles/bindle.js";
+import { sessionReplay } from "../../../../../core/src/bindles/session-replay.js";
+import type { BindleRuntimeContext } from "../../../../../core/src/bindles/types.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,

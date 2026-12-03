@@ -1,3 +1,4 @@
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import { AWS_RESOLVED_PRODUCT_IDS } from "@hobo/provider-aws";
 import { AZURE_RESOLVED_PRODUCT_IDS } from "@hobo/provider-azure";
 import { CLOUDFLARE_RESOLVED_PRODUCT_IDS } from "@hobo/provider-cloudflare";
@@ -7,7 +8,6 @@ import { HETZNER_RESOLVED_PRODUCT_IDS } from "@hobo/provider-hetzner";
 import { HOSTINGER_RESOLVED_PRODUCT_IDS } from "@hobo/provider-hostinger";
 import { KUBERNETES_RESOLVED_PRODUCT_IDS } from "@hobo/provider-kubernetes";
 import { VERCEL_RESOLVED_PRODUCT_IDS } from "@hobo/provider-vercel";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import * as aws from "./aws.js";
 import * as azure from "./azure.js";

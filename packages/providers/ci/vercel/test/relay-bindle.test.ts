@@ -5,7 +5,7 @@ import {
 	continuityPolicies,
 	continuityViolations,
 	readCadence,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 import relay, {
 	RELAY_REPAIR_SCHEDULE,

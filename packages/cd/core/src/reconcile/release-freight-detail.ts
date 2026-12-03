@@ -4,7 +4,7 @@ import {
 	JWT_DETECTOR,
 	PRIVATE_KEY_DETECTOR,
 	redactProviderText,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 import {
 	type ReasonStructuredDetail,
 	ReasonStructuredDetailSchema,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertNoSecrets, type ClaimEvent } from "@hobo/claims";
+import { assertNoSecrets, type ClaimEvent } from "@hobo/core/claims";
 import { describe, it } from "vitest";
 
 import { TtlShProviderError } from "../src/errors.js";

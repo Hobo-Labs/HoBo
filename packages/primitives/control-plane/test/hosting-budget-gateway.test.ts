@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseManifest } from "@hobo/bindles";
+import { parseManifest } from "@hobo/core/bindles";
 import { createInMemoryActorHost } from "@hobo/data";
 import {
 	createManualClock,

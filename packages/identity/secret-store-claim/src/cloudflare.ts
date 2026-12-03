@@ -22,7 +22,7 @@
  * (read 2026-11-12).
  */
 
-import type { ClaimBundle, OneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle, OneTimeActionStore } from "@hobo/core/claims";
 import {
 	type ConsentEvidenceInput,
 	createInMemoryConsentLedger,

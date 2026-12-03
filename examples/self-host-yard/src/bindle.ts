@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 import { statusApi } from "./api.js";
 import { statusWeb } from "./webapp.js";

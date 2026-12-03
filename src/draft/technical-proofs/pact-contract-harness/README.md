@@ -3,7 +3,7 @@
 Draft technical proof mirror for **HOBO-582 / S0-05**. Production harness and reference boundary live in:
 
 - `packages/testing/contract-harness/` — `@hobo/contract-harness` (`dependencies: {}`)
-- `packages/core/kernel/contracts/` — reference `core-contract-surface` boundary
+- `packages/core/contracts/kernel/` — reference `core-contract-surface` boundary
 
 ## Per-package `contracts/` convention
 

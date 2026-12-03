@@ -1,7 +1,7 @@
 # SDK Idiom Conformance Gate POC
 
 Independent POC for HOBO-32: a branch-sized `@hobo/conformance/sdk` gate for the TypeScript
-`@hobo/bindles` idiom layer over the canonical `hobo:sdk` WIT contract.
+`@hobo/core/bindles` idiom layer over the canonical `hobo:sdk` WIT contract.
 
 ## Requirements Source
 
@@ -33,7 +33,7 @@ Independent POC for HOBO-32: a branch-sized `@hobo/conformance/sdk` gate for the
 
 ## Scope Boundary
 
-This does not author non-TS idiom layers, build the full `@hobo/bindles` fluent surface, or implement
+This does not author non-TS idiom layers, build the full `@hobo/core/bindles` fluent surface, or implement
 the AI-generation loop. It composes the existing HOBO-16, HOBO-31, HOBO-106, and HOBO-516 proof
 packages into the SDK conformance gate that those future implementations must pass.
 

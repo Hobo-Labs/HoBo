@@ -57,7 +57,7 @@ export function createBindlesPublicApiSnapshot(bindles = catalogModule) {
     }));
 
   return deepFreeze({
-    package: "@hobo/bindles",
+    package: "@hobo/core/bindles",
     version: SNAPSHOT_VERSION,
     resourceHandleSignature: {
       allow: "allow(...verbs: AllowVerb[]): ResourceHandle<Kind, NarrowedAllow>",
@@ -93,7 +93,7 @@ export function assertPublicApiSnapshot(actual, expected) {
   if (canonicalJson(actual) !== canonicalJson(expected)) {
     throw new ApiFreezeError(
       "BINDLES_API_SNAPSHOT_MISMATCH",
-      "public @hobo/bindles API changed; update the snapshot deliberately if this is intended",
+      "public @hobo/core/bindles API changed; update the snapshot deliberately if this is intended",
       {
         actualExportNames: (actual.exports ?? []).map((entry) => entry.name),
         expectedExportNames: (expected.exports ?? []).map((entry) => entry.name),
@@ -115,7 +115,7 @@ export function assertNoInternalCloudSymbols(snapshot) {
   if (leaks.length > 0) {
     throw new ApiFreezeError(
       "BINDLES_API_INTERNAL_SYMBOL_LEAK",
-      "public @hobo/bindles API snapshot exposes internal or provider-specific symbols",
+      "public @hobo/core/bindles API snapshot exposes internal or provider-specific symbols",
       { leaks },
     );
   }
@@ -319,7 +319,7 @@ function evaluateAllowNarrowBelowUsage() {
 function evaluateCollectionCoverageGap() {
   const result = evaluateCollectionCoverage({
     sourceText: [
-      'import { kv } from "@hobo/bindles";',
+      'import { kv } from "@hobo/core/bindles";',
       'const todos = kv("todos");',
       'if (featureFlag("audit")) {',
       '  const audit = kv("audit");',

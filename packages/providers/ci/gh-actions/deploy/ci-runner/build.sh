@@ -12,7 +12,7 @@ mise_version="$(tr -d '[:space:]' < packages/providers/ci/gh-actions/deploy/ci-r
 export MISE_EXPERIMENTAL=1
 export PATH="${HOME}/.local/bin:${PATH}"
 
-runner_ctx="${root}/packages/ci/gh-actions/deploy/ci-runner"
+runner_ctx="${root}/packages/providers/ci/gh-actions/deploy/ci-runner"
 base_dockerfile="${runner_ctx}/base/Dockerfile"
 oci_dir="${runner_ctx}/oci-layout"
 local_registry=""

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..");
+const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
 	readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
 );

@@ -54,7 +54,7 @@ The bindle is the first thing HoBo looks for and the only thing it ships. It's p
 
 ```ts
 // src/bindle.ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 import { app as api } from "./api";
 import { app as web } from "./webapp";
@@ -89,7 +89,7 @@ A **camp** answers *what environment is this?* — not *which cloud account*. Ca
 
 ```ts
 // src/camps.ts — optional; omit entirely for inferred local camps
-import { camp } from "@hobo/camps";
+import { camp } from "@hobo/core/camps";
 
 export const prod = camp("prod", {
   envType: "prod",
@@ -101,7 +101,7 @@ export const prod = camp("prod", {
 
 ```ts
 // src/yard.ts
-import { yard } from "@hobo/yards";
+import { yard } from "@hobo/core/yards";
 import { prod } from "./camps";
 
 export default yard("aws-east", {
@@ -143,8 +143,8 @@ Skip this on day one. Come back when you pin a provider or go multi-cloud.
 ### Yard: one provider, many camps
 
 ```ts
-import { camp } from "@hobo/camps";
-import { yard } from "@hobo/yards";
+import { camp } from "@hobo/core/camps";
+import { yard } from "@hobo/core/yards";
 
 export default yard("aws", {
   provider: "aws",

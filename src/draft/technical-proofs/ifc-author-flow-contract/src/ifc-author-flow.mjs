@@ -197,7 +197,7 @@ function defineSampleBindle(collect) {
 }
 
 function sampleBindleSource({ extraBranch = "" } = {}) {
-  return `import { api, bucket, connector, kv, queue, secret as config } from "@hobo/bindles";
+  return `import { api, bucket, connector, kv, queue, secret as config } from "@hobo/core/bindles";
 
 export function supportDesk(ctx, includeAudit = false) {
   const todos = kv("todos");

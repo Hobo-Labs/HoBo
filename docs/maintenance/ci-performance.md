@@ -589,15 +589,15 @@ relative path without depending on it, as `packages/primitives/stations/test/ci-
 package used to skip that test. Only a concrete reach counts there.
 
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
-`entry.startsWith("./")` in `packages/core/kernel/src/plugin-manifest.ts` read as reaching every file of
+`entry.startsWith("./")` in `packages/core/src/plugin-manifest.ts` read as reaching every file of
 `@hobo/core`, so any core change ran 53 whole suites and 53 subsets; a change to
-`packages/core/kernel/src/_generated/actor_host_port_pb.ts`, which no module of core imports, planned 13 whole
+`packages/core/src/_generated/actor_host_port_pb.ts`, which no module of core imports, planned 13 whole
 suites and 14 subsets when the edge was dropped. Those figures are a measurement of that day's
 workspace, not something a test holds: `scripts/test/dependent-tests.test.ts` pinned the three counts
 and went red on main when three packages the file does not reach were added. The case now counts no
-package. It asserts that no module of `packages/core/kernel/src` reaches the generated file (with the `./`
-edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), that `packages/core/kernel`
-runs whole, and that `packages/economics/broker`, `packages/core/contracts` and `packages/data/events`, which import
+package. It asserts that no module of `packages/core/src` reaches the generated file (with the `./`
+edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), that `packages/core`
+runs whole, and that `packages/economics/broker`, `packages/core` and `packages/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
 file's root-config cases list by name the packages whose vitest config merges the root one
 (`packages/surfaces/commands`, `apps/cli`); that list changes when such a package is added, and the failure
@@ -631,8 +631,8 @@ entering means importing it or naming one of its files; a directory read does no
 (`join(here, "../../connectivity/contracts/pacts")` reads data the manifest does not shape, so only a
 change under that directory selects the reader). Before this, nothing led from an `@hobo/x` import to
 `packages/x/package.json`; the bare `./` edge hid that for core and cli, and without it a
-`packages/core/kernel/package.json` change planned 13 whole suites and 14 subsets. It now plans 70 and 56, a
-`packages/surfaces/commands/package.json` change 6 and 3, and a `packages/core/policy/package.json` change 25 and 13
+`packages/core/package.json` change planned 13 whole suites and 14 subsets. It now plans 70 and 56, a
+`packages/surfaces/commands/package.json` change 6 and 3, and a `packages/core/package.json` change 25 and 13
 (5 and 8 before, when its importers were never selected).
 
 The planner's own time matters: `scripts/test/read-stdin.test.ts` runs it behind a late writer under
@@ -649,8 +649,8 @@ many files name is resolved once, and the comment strip no longer backtracks ove
 40-package fixture, since a time budget would be the same flake again.
 
 `pnpm-lock.yaml` plans the whole workspace only when it is the whole diff. Beside changed package
-paths it widens nothing: the plan is the one those paths give, so `packages/core/kernel/package.json` with
-the lockfile plans what `packages/core/kernel/package.json` alone does. That rule is `affected-lanes.mts`'s
+paths it widens nothing: the plan is the one those paths give, so `packages/core/package.json` with
+the lockfile plans what `packages/core/package.json` alone does. That rule is `affected-lanes.mts`'s
 (a lockfile-only diff runs everything; Turbo hashes each package's lockfile resolutions into that package's tasks), and the
 planner takes it unchanged.
 

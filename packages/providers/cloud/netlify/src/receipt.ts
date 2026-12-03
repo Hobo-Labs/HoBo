@@ -8,7 +8,7 @@
  * leaking the day someone adds one.
  */
 import { redactSecretRef } from "@hobo/bindings";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/provider-redaction";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/core/redaction";
 
 import type {
 	AnonymousSiteRecord,

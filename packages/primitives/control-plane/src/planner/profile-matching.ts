@@ -8,7 +8,6 @@ import {
 	bindingUnavailable,
 	yardBindingRowKey,
 } from "@hobo/bindings";
-import type { BindleRequirements } from "@hobo/bindles";
 import {
 	type CapabilityProfileRegistry,
 	type CapabilityRequirement,
@@ -20,6 +19,7 @@ import {
 	type TrustPolicy,
 	tryParseProfileId,
 } from "@hobo/capability-profiles";
+import type { BindleRequirements } from "@hobo/core/bindles";
 import type { JsonBag, JsonObject, JsonValue } from "../json.js";
 import type { PlanRemediation } from "../plan-types.js";
 import {

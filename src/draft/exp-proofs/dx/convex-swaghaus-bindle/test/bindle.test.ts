@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { convexApp, isConvexWebAppAnnotation } from "@hobo/convex";
 
 import {

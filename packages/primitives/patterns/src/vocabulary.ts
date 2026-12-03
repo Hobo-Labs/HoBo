@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { CATALOG } from "@hobo/bindles";
 import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/capability-profiles";
+import { CATALOG } from "@hobo/core/bindles";
 
 export type HoboVocabulary = {
 	readonly encoderId: string;
@@ -84,10 +83,15 @@ export function buildHoboVocabulary(
 	};
 }
 
+export type NormalizedPatternQuery = {
+	readonly terms: readonly string[];
+	readonly features: readonly string[];
+};
+
 export function normalizePatternQuery(
 	query: string,
 	vocabulary: HoboVocabulary,
-): { readonly terms: readonly string[]; readonly features: readonly string[] } {
+): NormalizedPatternQuery {
 	const terms = query
 		.toLowerCase()
 		.replace(/[^a-z0-9:./+-]+/gu, " ")

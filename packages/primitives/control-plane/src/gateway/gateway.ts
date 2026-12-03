@@ -1,11 +1,11 @@
-import { canonicalManifestHash, type ManifestV1 } from "@hobo/bindles";
-import { canonicalJson } from "@hobo/contracts";
 import type {
 	EventEnvelope,
 	EventInput,
 	EventStore,
 	PrincipalRef,
 } from "@hobo/core";
+import { canonicalManifestHash, type ManifestV1 } from "@hobo/core/bindles";
+import { canonicalJson } from "@hobo/core/contracts";
 import type { ActorHost, JsonObject } from "@hobo/data";
 import {
 	type Aggregate,

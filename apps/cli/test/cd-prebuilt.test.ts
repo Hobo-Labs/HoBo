@@ -167,7 +167,10 @@ describe("createCdPrebuiltProvider", () => {
 		expect(fake.state.production).toBe("dpl_staged");
 		expect(fake.state.sent).toContain("POST /v9/projects");
 		expect(fake.state.bodies).toContain(
-			JSON.stringify({ name: "hobo-cd", rootDirectory: "packages/providers/cd/vercel" }),
+			JSON.stringify({
+				name: "hobo-cd",
+				rootDirectory: "packages/providers/cd/vercel",
+			}),
 		);
 		expect(fake.state.sent.some((line) => line.includes("/env"))).toBe(false);
 		expect(fake.state.sent).not.toContain("POST /v13/deployments");

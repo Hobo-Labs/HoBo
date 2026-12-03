@@ -174,7 +174,7 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 	});
 
 	it("keeps non-GitHub CI packages (ci-ado, ci-cf, ci-dagger) isolated from @hobo/ci-gh-actions and GitHub Actions runner logic", () => {
-		const packages = ["ci/ado", "ci/cf", "ci/dagger"] as const;
+		const packages = ["providers/ci/ado", "providers/ci/cf", "providers/ci/dagger"] as const;
 		const violations: string[] = [];
 
 		for (const pkg of packages) {

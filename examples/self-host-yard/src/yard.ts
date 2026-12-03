@@ -1,10 +1,10 @@
 import { mkdirSync } from "node:fs";
 
-import { camp } from "@hobo/camps";
+import { camp } from "@hobo/core/camps";
 import type { HoboCli, YardRuntime } from "@hobo/cli";
 import { createComposedHoboCli, createDefaultYardRuntime } from "@hobo/hobo";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { type Yard, yard } from "@hobo/yards";
+import { type Yard, yard } from "@hobo/core/yards";
 
 // Self-hosting the Yard (control scope): instead of pointing the `hobo` CLI at
 // a provider-run control plane, the OPERATOR composes the whole Yard runtime

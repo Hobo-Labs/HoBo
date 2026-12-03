@@ -63,7 +63,7 @@ Rows are authored through the typed factories in `src/slots.ts` (one factory
 per `(slot, profile, productId)` triple, each with its own options interface).
 `azureYardSpec({ regions })` returns raw row-shaped data — `{ provider,
 regions, bindings }` — because a provider package is a layer-2 adapter and may
-not import `@hobo/yards`; that layer-3 package parses these rows into a
+not import `@hobo/core/yards`; that layer-3 package parses these rows into a
 canonical set.
 
 ## HONEST SCOPE — catalog only, nothing here deploys

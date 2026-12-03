@@ -21,7 +21,7 @@ declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
 names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
-`@hobo/camps` are registered there.
+`@hobo/core/camps` are registered there.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -216,7 +216,7 @@ only for a built Pages revision matching the current `gh-pages` head. The
 provider receives GitHub's actual build status, so queued and failed builds
 are observed instead of being mistaken for missing builds and requested again.
 Blocked release verdicts and `::error::` lines use
-`releaseFreightLogFragment` from `@hobo/cd/reconcile` (`@hobo/provider-redaction`
+`releaseFreightLogFragment` from `@hobo/cd/reconcile` (`@hobo/core/redaction`
 detectors, fail closed) before aggregation or logging.
 `announceVerdict` keeps resolver codes (`releaseFreightVerdictCodesForAnnounce`)
 and structured GitHub Pages refusal detail on `::error::` lines instead of

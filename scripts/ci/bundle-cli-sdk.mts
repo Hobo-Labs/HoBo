@@ -24,9 +24,9 @@ type Manifest = {
 
 const publicPackages = new Set([
 	"@hobo/core",
-	"@hobo/policy",
-	"@hobo/bindles",
-	"@hobo/contracts",
+	"@hobo/core/policy",
+	"@hobo/core/bindles",
+	"@hobo/core/contracts",
 	"@hobo/contract-harness",
 	"@hobo/runtime",
 	"@hobo/runtime-local",
@@ -52,7 +52,7 @@ const inputs = new Set([
 ]);
 const expectedDependencies = {
 	"@bufbuild/protobuf": "2.12.1",
-	"@hobo/bindles": "workspace:*",
+	"@hobo/core/bindles": "workspace:*",
 	"@hobo/cd": "workspace:*",
 	"@hobo/cloud": "workspace:*",
 	"@hobo/componentize": "workspace:*",
@@ -67,8 +67,8 @@ const expectedExternal = new Set([
 	"@bufbuild/protobuf",
 	"@bufbuild/protobuf/codegenv2",
 	"@bufbuild/protobuf/wkt",
-	"@hobo/bindles",
-	"@hobo/contracts",
+	"@hobo/core/bindles",
+	"@hobo/core/contracts",
 	"@hobo/core",
 	"@hobo/storage-sqlite",
 	"esbuild",
@@ -131,8 +131,8 @@ export function prepareCliSdkManifest(
 		],
 		dependencies: {
 			"@bufbuild/protobuf": "2.12.1",
-			"@hobo/bindles": "workspace:*",
-			"@hobo/contracts": "workspace:*",
+			"@hobo/core/bindles": "workspace:*",
+			"@hobo/core/contracts": "workspace:*",
 			"@hobo/core": "workspace:*",
 			"@hobo/storage-sqlite": "workspace:*",
 			"@types/node": "^22.15.29",

@@ -180,7 +180,7 @@ describe("I11 neutral core scan", () => {
 		for (const spec of [
 			"@hobo/cloud",
 			"@hobo/core",
-			"@hobo/contracts",
+			"@hobo/core/contracts",
 			"@hobo/cd-gitops",
 			"@hobo/identity",
 		]) {

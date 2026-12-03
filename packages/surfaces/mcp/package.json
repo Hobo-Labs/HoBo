@@ -26,7 +26,6 @@
 		"@hobo/identity": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/bindles": "workspace:*",
 		"@hobo/cloud": "workspace:*",
 		"@hobo/data": "workspace:*",
 		"@hobo/provider-cloudflare": "workspace:*",

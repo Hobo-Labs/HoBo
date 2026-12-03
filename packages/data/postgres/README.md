@@ -993,12 +993,12 @@ injected executor and its instants through an injected `now`. Their outputs are
 what the durable control plane carries.
 
 - **Commands** — a conformance report is what lets a selection **command** name
-  this product at all; a migration plan is the payload of the `@hobo/claims`
+  this product at all; a migration plan is the payload of the `@hobo/core/claims`
   coordinator's `BeginResourceMigration`, `RecordMigrationCheckpoint`,
   `CommitConnectorCutover`, and `RotateCapabilityBinding` commands. Each carries
   the parsed target and the argv array built here, so a command replays against
   one concrete endpoint rather than against a re-interpolated string.
-- **Events** — the claim coordinator **actor** (`reduce` in `@hobo/claims`)
+- **Events** — the claim coordinator **actor** (`reduce` in `@hobo/core/claims`)
   turns those commands into `ResourceMigrationStarted`,
   `ResourceMigrationCheckpointRecorded`, `ResourceMigrationVerified`,
   `LogicalConnectorCutoverCommitted`, and `CapabilityBindingRotated`. The

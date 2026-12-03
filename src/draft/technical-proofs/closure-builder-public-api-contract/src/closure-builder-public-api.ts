@@ -12,7 +12,7 @@ export interface BuilderFactoryContract {
 
 // domain-view: parse-produced draft-proof record; its wire form is the ClosureBuilderContract proto message in data-models/.
 export interface ClosureBuilderContract {
-  readonly packageName: "@hobo/bindles";
+  readonly packageName: "@hobo/core/bindles";
   readonly bindleSignature: "bindle(name, builderFn)";
   readonly bindleRole: BindleRole;
   readonly appHostOwner: AppHostOwner;
@@ -58,7 +58,7 @@ const ALTERNATE_RELATIONSHIP_VERBS = /\.(?:bind|bindTo|linkTo|requires|uses|with
 
 export function closureBuilderContract(): ClosureBuilderContract {
   return deepFreeze({
-    packageName: "@hobo/bindles",
+    packageName: "@hobo/core/bindles",
     bindleSignature: "bindle(name, builderFn)",
     bindleRole: "manifest-assembly",
     appHostOwner: "imported-app-code",
@@ -78,10 +78,10 @@ export function parseClosureBuilderContract(raw: JsonValue): ClosureBuilderContr
     throw new ClosureBuilderContractError("CLOSURE_BUILDER_PARSE", "contract must be an object");
   }
 
-  if (raw.packageName !== "@hobo/bindles") {
+  if (raw.packageName !== "@hobo/core/bindles") {
     throw new ClosureBuilderContractError(
       "CLOSURE_BUILDER_PACKAGE_OWNERSHIP",
-      "closure-builder v1 app authoring belongs to @hobo/bindles, not @hobo/sdk or topology packages",
+      "closure-builder v1 app authoring belongs to @hobo/core/bindles, not @hobo/sdk or topology packages",
       { packageName: raw.packageName },
     );
   }
@@ -129,7 +129,7 @@ export function parseClosureBuilderContract(raw: JsonValue): ClosureBuilderContr
   const builderFactories = raw.builderFactories.map((entry, index) => parseBuilderFactory(entry, index));
 
   return deepFreeze({
-    packageName: "@hobo/bindles",
+    packageName: "@hobo/core/bindles",
     bindleSignature: "bindle(name, builderFn)",
     bindleRole: "manifest-assembly",
     appHostOwner: "imported-app-code",

@@ -297,7 +297,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 			file,
 		);
 	assert.ok(
-		!checksFor("packages/core/kernel/src/index.ts").some(
+		!checksFor("packages/core/src/index.ts").some(
 			(check) => check.args.join(" ") === "run design:lint",
 		),
 	);

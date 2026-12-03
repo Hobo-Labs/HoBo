@@ -5,7 +5,7 @@ import {
 	type PolicyEffect,
 	type PolicyPack,
 	type PolicyRule,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 
 import {
 	deepFreeze,
@@ -23,6 +23,16 @@ import { POLICY_PACK_SCHEMA } from "./schema.js";
 // the existing engine.
 
 export type WhenClauseValue = string | number | boolean;
+
+const WHEN_CLAUSE_VALUE_TAGS = new Set([
+	"[object String]",
+	"[object Number]",
+	"[object Boolean]",
+]);
+
+function isWhenClauseValue<T>(value: T): value is T & WhenClauseValue {
+	return WHEN_CLAUSE_VALUE_TAGS.has(Object.prototype.toString.call(value));
+}
 
 export interface SdkRuleSpec {
 	phase: string;
@@ -64,8 +74,9 @@ function matchesClause(
 			: key === "phase"
 				? request.phase
 				: request.context?.[key];
-	if (typeof expected === "string" && expected.startsWith("!")) {
-		return actual !== expected.slice(1);
+	const text = String(expected);
+	if (text.startsWith("!")) {
+		return actual !== text.slice(1);
 	}
 	return actual === expected;
 }
@@ -83,21 +94,18 @@ export function rule(id: string, spec: SdkRuleSpec): SdkPolicyRule {
 		);
 	}
 	const when = requireRecord("rule", "when", record.when);
-	for (const [key, value] of Object.entries(when)) {
-		if (
-			typeof value !== "string" &&
-			typeof value !== "number" &&
-			typeof value !== "boolean"
-		) {
+	const whenEntries = Object.entries(when).map(([key, value]) => {
+		if (!isWhenClauseValue(value)) {
 			throw new SdkDeclarationError(
 				"rule",
 				`when.${key}`,
 				"must be a string, number, or boolean",
 			);
 		}
-	}
+		return [key, value] as const;
+	});
 
-	const whenClause = deepFreeze({ ...when } as Record<string, WhenClauseValue>);
+	const whenClause = deepFreeze(Object.fromEntries(whenEntries));
 	const obligations = [
 		...(spec.obligation !== undefined
 			? [
@@ -126,11 +134,10 @@ export function rule(id: string, spec: SdkRuleSpec): SdkPolicyRule {
 			Object.entries(whenClause).every(([key, expected]) =>
 				matchesClause(request, key, expected),
 			),
-		decide: () => ({
-			effect: effect as PolicyEffect,
-			reason,
-			...(obligations.length > 0 ? { obligations } : {}),
-		}),
+		decide: () =>
+			obligations.length > 0
+				? { effect: effect as PolicyEffect, reason, obligations }
+				: { effect: effect as PolicyEffect, reason },
 	});
 
 	return deepFreeze({
@@ -159,8 +166,8 @@ export function policyPack(
 			candidate?.id,
 		);
 		if (
-			typeof candidate.when !== "function" ||
-			typeof candidate.decide !== "function"
+			!(candidate.when instanceof Function) ||
+			!(candidate.decide instanceof Function)
 		) {
 			throw new SdkDeclarationError(
 				"policyPack",

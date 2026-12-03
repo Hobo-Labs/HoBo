@@ -104,7 +104,7 @@ export const LOCAL_SOURCE_EVIDENCE_REFS: readonly string[] = Object.freeze([
 	"packages/runtime/local/src/eventstore/sqlite-store.ts#defaultDbPath",
 	"packages/runtime/local/src/host.ts#createLocalRuntimeHost",
 	"packages/runtime/local/src/component-host.ts#createRuntimeLocalComponentHost",
-	"packages/core/yards/src/localhost-seed.ts#seedLocalhostYard",
+	"packages/core/src/yards/localhost-seed.ts#seedLocalhostYard",
 ]);
 
 export type LocalDefinitionOverrides = {

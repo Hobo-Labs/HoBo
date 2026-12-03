@@ -6,9 +6,9 @@ import { REPO_ROOT } from "./support/temp-workspace.js";
 const CORE_DATA_MODELS = join(
 	REPO_ROOT,
 	"packages",
-	"foundation",
 	"core",
 	"data-models",
+	"kernel",
 );
 const RUNTIME_LOCAL_DATA_MODELS = join(
 	REPO_ROOT,

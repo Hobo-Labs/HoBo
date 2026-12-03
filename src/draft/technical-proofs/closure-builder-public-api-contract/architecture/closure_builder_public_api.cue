@@ -1,7 +1,7 @@
 package closure_builder_public_api
 
 #ClosureBuilderContract: {
-	package_name: "@hobo/bindles"
+	package_name: "@hobo/core/bindles"
 	bindle_signature: "bindle(name, builderFn)"
 	bindle_role: "manifest-assembly"
 	app_host_owner: "imported-app-code"

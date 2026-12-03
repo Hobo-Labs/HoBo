@@ -17,7 +17,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../.
 test("closure-builder public API pins Bindle as manifest assembly, not app host behavior", () => {
   const contract = closureBuilderContract();
 
-  assert.equal(contract.packageName, "@hobo/bindles");
+  assert.equal(contract.packageName, "@hobo/core/bindles");
   assert.equal(contract.bindleRole, "manifest-assembly");
   assert.equal(contract.appHostOwner, "imported-app-code");
   assert.equal(contract.runtimeHostBehavior, "out-of-scope");
@@ -29,7 +29,7 @@ test("closure-builder public API pins Bindle as manifest assembly, not app host 
 
 test("legacy explicit-bindle vocabulary fails while canonical closure builder passes", () => {
   const legacy = `
-    import { bindle, database, service } from "@hobo/bindles";
+    import { bindle, database, service } from "@hobo/core/bindles";
     export default bindle("shop", b => {
       const db = b.use(database("db", { engine: "postgres" }));
       const api = b.use(service("api", { bind: { db } }));
@@ -40,7 +40,7 @@ test("legacy explicit-bindle vocabulary fails while canonical closure builder pa
   assert.throws(() => assertNoLegacyExplicitBindleSyntax(legacy), /CLOSURE_BUILDER_LEGACY_EXPLICIT_BINDLE/);
 
   const canonical = `
-    import { bindle } from "@hobo/bindles";
+    import { bindle } from "@hobo/core/bindles";
     import myApi from "@myproject/services";
     export default bindle("shop", b => {
       const cache = b.cache();
@@ -69,7 +69,7 @@ test("parser rejects signature drift, alternate relationship verbs, app-host own
   assert.throws(
     () =>
       parseClosureBuilderContract({
-        packageName: "@hobo/bindles",
+        packageName: "@hobo/core/bindles",
         bindleSignature: "bindle(name)",
         bindleRole: "manifest-assembly",
         appHostOwner: "imported-app-code",
@@ -83,7 +83,7 @@ test("parser rejects signature drift, alternate relationship verbs, app-host own
   assert.throws(
     () =>
       parseClosureBuilderContract({
-        packageName: "@hobo/bindles",
+        packageName: "@hobo/core/bindles",
         bindleSignature: "bindle(name, builderFn)",
         bindleRole: "manifest-assembly",
         appHostOwner: "imported-app-code",

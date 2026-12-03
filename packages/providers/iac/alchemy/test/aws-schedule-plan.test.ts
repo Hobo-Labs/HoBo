@@ -11,8 +11,8 @@ import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { cadence } from "../../../../core/bindles/src/cadence.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { cadence } from "../../../../core/src/bindles/cadence.js";
 import {
 	createIacFinancialServices,
 	type IacFinancialServicesOptions,

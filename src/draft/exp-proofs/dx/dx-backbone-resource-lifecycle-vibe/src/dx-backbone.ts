@@ -143,13 +143,13 @@ export const DX_BACKBONE_RECORD: DxBackboneRecord = {
     }),
     childSlice({
       issue: "HOBO-568",
-      title: "@hobo/bindles SDK object graph and manifest IR consumer examples",
+      title: "@hobo/core/bindles SDK object graph and manifest IR consumer examples",
       phase: "M1",
       experienceType: "api",
       slug: "sdk-object-graph-manifest-ir-shapes",
       coverage: ["sdk-shape", "api-shape", "deterministic-fixtures", "proof-mode-labels"],
       dependsOn: ["HOBO-566", "HOBO-567"],
-      scopeOut: ["published @hobo/bindles package", "production bindings", "live cloud calls"],
+      scopeOut: ["published @hobo/core/bindles package", "production bindings", "live cloud calls"],
     }),
     childSlice({
       issue: "HOBO-569",

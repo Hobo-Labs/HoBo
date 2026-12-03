@@ -3,7 +3,7 @@
     "name": "@hobo/collector"
   },
   "provider": {
-    "name": "@hobo/bindles"
+    "name": "@hobo/core/bindles"
   },
   "interactions": [
     {

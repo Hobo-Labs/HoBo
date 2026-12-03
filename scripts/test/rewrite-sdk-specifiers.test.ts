@@ -179,7 +179,7 @@ describe("stage-sdk-artifacts", () => {
 			mkdirSync(dist);
 			const manifest = prepareSdkPackageManifest(
 				{
-					name: "@hobo/bindles",
+					name: "@hobo/core/bindles",
 					dependencies: { "@hobo/core": "workspace:*" },
 				},
 				loadNpmScopeMap(),

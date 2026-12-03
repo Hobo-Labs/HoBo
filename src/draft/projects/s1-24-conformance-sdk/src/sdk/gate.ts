@@ -21,7 +21,7 @@ export async function runSdkIdiomConformance(
   options: RunSdkIdiomConformanceOptions,
 ): Promise<SdkConformanceReport> {
   const {
-    layerName = "@hobo/bindles",
+    layerName = "@hobo/core/bindles",
     authorship = "hand-authored",
     corpus,
     annexVectors,

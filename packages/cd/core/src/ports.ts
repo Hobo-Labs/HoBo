@@ -1,5 +1,4 @@
 import type { ResolvedDeploymentSet } from "@hobo/cloud";
-import type { GatekeeperEffect, PolicyPack } from "@hobo/contracts";
 import type {
 	ApplyResult,
 	DataClassification,
@@ -16,6 +15,7 @@ import type {
 	TenantId,
 	TrafficRoutingOfferingId,
 } from "@hobo/core";
+import type { GatekeeperEffect, PolicyPack } from "@hobo/core/contracts";
 import type {
 	CredentialRequest,
 	CredentialResponse,

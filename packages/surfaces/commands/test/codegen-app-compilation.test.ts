@@ -67,7 +67,7 @@ describe("generated app declarations compile", () => {
 		const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 		await mkdir(join(projects, "node_modules/@hobo"), { recursive: true });
 		for (const [name, path] of [
-			["core", "packages/core/kernel"],
+			["core", "packages/core"],
 			["runtime", "packages/runtime/core"],
 		])
 			await symlink(

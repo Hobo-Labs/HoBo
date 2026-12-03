@@ -3,12 +3,13 @@
 // §10 "Agent principal applies directly → Proposal only", I10 (every mutation
 // has a recorded decision; agents propose by default), R14 separation of
 // duties for the two enrollment grants, and one rule per CdAction.
+
+import { PersistenceUnavailableError, type PrincipalRef } from "@hobo/core";
 import {
 	createPermissiveDefaultPack,
 	definePolicyRule,
 	type PolicyPack,
-} from "@hobo/contracts";
-import { PersistenceUnavailableError, type PrincipalRef } from "@hobo/core";
+} from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	AUTHZ_DECIDED_EVENT,

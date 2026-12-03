@@ -15,11 +15,12 @@
  * `providerParity()` in `./parity.js`; `bucket`, `kv`, `queue`, `topic` and
  * `secretRef` carry no rows, because Hostinger sells none of them.
  */
+
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type HostingerYardSpecOptions,
 	hostingerYardSpec,
 } from "@hobo/provider-hostinger";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

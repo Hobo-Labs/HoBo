@@ -9,7 +9,7 @@ import {
 } from "../src/capability-enforcement.js";
 
 const sourceText = `
-  import { api, kv } from "@hobo/bindles";
+  import { api, kv } from "@hobo/core/bindles";
 
   const todos = kv("todos").allow("get");
   todos.get("todo-1");
@@ -134,7 +134,7 @@ test("refuses to issue a handle for a linked import without an inferred grant", 
 test("fails can-deploy when .allow narrows below observed usage", () => {
   const result = evaluateCapabilityGrants({
     sourceText: `
-      import { kv } from "@hobo/bindles";
+      import { kv } from "@hobo/core/bindles";
       const todos = kv("todos").allow("get");
       todos.set("todo-1", { title: "ship" });
     `,
@@ -166,7 +166,7 @@ test("fails can-deploy when .allow narrows below observed usage", () => {
 test("fails closed when static analysis cannot prove a dynamic capability call", () => {
   const usage = inferCapabilityUsage({
     sourceText: `
-      import { kv } from "@hobo/bindles";
+      import { kv } from "@hobo/core/bindles";
       const todos = kv("todos").allow("get");
       todos[method]("todo-1");
     `,

@@ -15,7 +15,7 @@ package architecture_evidence
 #SdkToCliConsumer: {
 	fixture_id:                    "dx.lifecycle.shop-api.v1"
 	file:                          "src/consumer.ts"
-	imports:                       [...string] & ["@hobo/bindles", "@hobo/sdk/results"]
+	imports:                       [...string] & ["@hobo/core/bindles", "@hobo/sdk/results"]
 	contains_cloud_provider_logic: false
 	compile_check:                 #SdkToCliCompileCheck
 }

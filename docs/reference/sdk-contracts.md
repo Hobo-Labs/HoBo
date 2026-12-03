@@ -11,7 +11,7 @@ This is the canonical public-contract record for the SDK surfaces hardened by HO
 
 Run `node scripts/validate-sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
 
-[`packages/core/bindles/README.md`](../../packages/core/bindles/README.md) documents explicit Bindle authoring in `@hobo/bindles`.
+[`packages/core/README.md`](../../packages/core/README.md) documents explicit Bindle authoring in `@hobo/core/bindles`.
 
 ## Canonical Decision
 
@@ -29,15 +29,15 @@ Naming: `hobo:sdk` is the WIT contract/package for app primitives and capability
 
 | Surface | Package boundary | Contract tier | Implementation issue | Conformance issue / suite |
 |---|---|---|---|---|
-| `bindle(name, builderFn)` closure builder | `@hobo/bindles` | app manifest assembly vocabulary + manifest IR boundary | HOBO-531 / HOBO-532 / HOBO-533 / HOBO-534 / HOBO-535 / HOBO-536 / HOBO-537 / HOBO-538 | HOBO-32 / `@hobo/conformance/sdk` |
-| `.allow(...verbs)` | app idiom layer: `@hobo/bindles`; WIT-owned verb set in `hobo:sdk` | language idiom lowering + manifest IR | HOBO-70 | HOBO-32 / `@hobo/conformance/sdk` |
-| `connector(name)` | `@hobo/bindles` | language idiom lowering + manifest IR | HOBO-43 | HOBO-32 / `@hobo/conformance/sdk` |
-| `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/conformance/sdk` |
-| `ConnectorConnection.token()` | `@hobo/bindles`, backed by identity broker | XAA wire contract + connection-scoped manifest scope | HOBO-235 | HOBO-54 / ID-JAG token-exchange vectors |
-| `camp(name, options)` | `@hobo/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
-| `yard(name, options)` | `@hobo/yards` | topology idiom lowering + policy attachment | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
+| `bindle(name, builderFn)` closure builder | `@hobo/core/bindles` | app manifest assembly vocabulary + manifest IR boundary | HOBO-531 / HOBO-532 / HOBO-533 / HOBO-534 / HOBO-535 / HOBO-536 / HOBO-537 / HOBO-538 | HOBO-32 / `@hobo/conformance/sdk` |
+| `.allow(...verbs)` | app idiom layer: `@hobo/core/bindles`; WIT-owned verb set in `hobo:sdk` | language idiom lowering + manifest IR | HOBO-70 | HOBO-32 / `@hobo/conformance/sdk` |
+| `connector(name)` | `@hobo/core/bindles` | language idiom lowering + manifest IR | HOBO-43 | HOBO-32 / `@hobo/conformance/sdk` |
+| `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/core/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/conformance/sdk` |
+| `ConnectorConnection.token()` | `@hobo/core/bindles`, backed by identity broker | XAA wire contract + connection-scoped manifest scope | HOBO-235 | HOBO-54 / ID-JAG token-exchange vectors |
+| `camp(name, options)` | `@hobo/core/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
+| `yard(name, options)` | `@hobo/core/yards` | topology idiom lowering + policy attachment | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
 | `junction(name, options)` | `@hobo/junctions` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
-| protocol connectors (`a2a`, `acp`) | `@hobo/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/conformance/sdk` |
+| protocol connectors (`a2a`, `acp`) | `@hobo/core/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/conformance/sdk` |
 | DX SDK resilience semantics | `hobo:sdk` idiom layers plus local diagnostics | semantics-annex extension matrix | HOBO-515 | HOBO-516 / HOBO-517 resilience vectors |
 
 ## Contracts
@@ -47,7 +47,7 @@ Naming: `hobo:sdk` is the WIT contract/package for app primitives and capability
 **Signature.**
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import myApi from "@myproject/services";
 
 export default bindle("shop", (b) => {
@@ -230,7 +230,7 @@ const internalAgent = connector("internal-agent", { protocol: "acp" });
 
 ### DX SDK resilience semantics
 
-**Contract record.** [`dx-sdk-resilience-semantics.md`](https://linear.app/quickdeploy-ai/document/dx-sdk-resilience-semantics-archived-112e69714185) is the M0 vocabulary and acceptance matrix for retry, cancellation, deadline, lifecycle, supervision, cleanup, and replay-derived inspection behavior. Contract-IR visibility of effects and secondary resiliency metadata is defined in [ADR-0136](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/adr/03-data-plane-effects-resiliency.md) (`EffectSpec` / `ResilienceProfile` on `@hobo/contracts`).
+**Contract record.** [`dx-sdk-resilience-semantics.md`](https://linear.app/quickdeploy-ai/document/dx-sdk-resilience-semantics-archived-112e69714185) is the M0 vocabulary and acceptance matrix for retry, cancellation, deadline, lifecycle, supervision, cleanup, and replay-derived inspection behavior. Contract-IR visibility of effects and secondary resiliency metadata is defined in [ADR-0136](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/adr/03-data-plane-effects-resiliency.md) (`EffectSpec` / `ResilienceProfile` on `@hobo/core/contracts`).
 
 **Semantics.** Resilience helpers remain idiom-layer-only over the canonical `hobo:sdk` WIT surface. Effect and XState are reference inputs, not public dependencies. A transient failure may retry only through a deterministic schedule with persisted facts; `policy.Decided` denial and terminal WIT failures never retry; cancellation is caller-owned and stops pending retries; inspection is reconstructed from replayable event facts rather than process memory.
 

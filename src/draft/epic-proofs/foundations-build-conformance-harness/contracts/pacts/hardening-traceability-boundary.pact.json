@@ -8,7 +8,7 @@
       "response": {
         "status": 200,
         "body": {
-          "namespace": { "secretRefPackage": "@hobo/bindles" },
+          "namespace": { "secretRefPackage": "@hobo/core/bindles" },
           "traceability": { "plan10": "HOBO-1" }
         }
       }

@@ -1,4 +1,4 @@
-import type { BindleDefinition } from "@hobo/bindles";
+import type { BindleDefinition } from "@hobo/core/bindles";
 import { must } from "@hobo/core/total-access";
 import {
 	createInProcessWasmtimeEngine,

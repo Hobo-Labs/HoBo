@@ -3,7 +3,7 @@
 Owner: WP19 (ADR-0182: D15, I10). Export: `@hobo/cd/authz`.
 
 Every mutating `CdAction` is authorized before it changes anything. The
-authorizer composes two packs through `@hobo/contracts`' `evaluatePolicyPack`
+authorizer composes two packs through `@hobo/core/contracts`' `evaluatePolicyPack`
 (the evaluator the Gatekeeper runs), most-restrictive-wins:
 
 1. **CD baseline pack** (`createCdBaselinePack`, `hobo.cd/baseline@1.0.0`):
@@ -18,7 +18,7 @@ authorizer composes two packs through `@hobo/contracts`' `evaluatePolicyPack`
      enrollment grant (`reconciler.approve-key` / `reconciler.accept`) for a
      reconciler is denied the other. A denied or proposal-only decision holds
      no grant.
-2. **The Station's policy pack** (`policyPack`): any `@hobo/contracts` rules
+2. **The Station's policy pack** (`policyPack`): any `@hobo/core/contracts` rules
    over `cd.<action>` requests. A pack `allow` never lifts a baseline
    `require-approval` or `deny`.
 

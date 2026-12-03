@@ -290,7 +290,7 @@ images.write("hero.jpg", photo.bytes);
 `
     : "";
 
-  return `import { api, bucket, kv } from "@hobo/bindles";
+  return `import { api, bucket, kv } from "@hobo/core/bindles";
 
 const catalog = kv("catalog");
 const images = bucket("images");

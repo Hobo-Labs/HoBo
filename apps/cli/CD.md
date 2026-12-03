@@ -34,7 +34,7 @@ Camps are declared where the repository declares them, and a CD command reads
 them from the files it is given (`--yard`, `HOBO_CD_TOPOLOGY`; both take a
 comma-separated list, the environment's first):
 
-- a **Yard module**: `export default yard(...)` from `@hobo/yards`, such as the
+- a **Yard module**: `export default yard(...)` from `@hobo/core/yards`, such as the
   CI relay's [`packages/providers/ci/vercel/deploy/yard.ts`](../../packages/providers/ci/vercel/deploy/yard.ts)
   (Camps `hobo-ci-relay/hobo-ci-relay/preview` and
   `hobo-ci-relay/hobo-ci-relay/production`);
@@ -97,7 +97,7 @@ declaration by `canonicalManifestHash`, the digest the build records (`hobo` bui
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Every export is parsed once with the generated `cd_topology.proto` schemas
-(`data-models/`); a malformed record, a Yard that is not a `@hobo/yards` Yard,
+(`data-models/`); a malformed record, a Yard that is not a `@hobo/core/yards` Yard,
 a Camp declared for another Station or the same Camp declared twice refuses
 the whole command before the journal opens. Other exports of a Yard module are
 not topology and are ignored here.

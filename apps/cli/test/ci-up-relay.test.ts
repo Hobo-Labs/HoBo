@@ -33,11 +33,14 @@ import {
 	createDefaultYardRuntime,
 } from "../src/index.js";
 
-const ciFamily = path.resolve(
-	fileURLToPath(new URL("../../../packages/ci", import.meta.url)),
+const CI_PROJECT = path.resolve(
+	fileURLToPath(new URL("../../ci", import.meta.url)),
 );
-const CI_PROJECT = path.join(ciFamily, "project");
-const RELAY = path.join(ciFamily, "vercel");
+const RELAY = path.resolve(
+	fileURLToPath(
+		new URL("../../../packages/providers/ci/vercel", import.meta.url),
+	),
+);
 
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
@@ -280,7 +283,7 @@ describe("hobo ci up through the relay's Yards", () => {
 			chmodSync(join(project, "deploy", "check.sh"), 0o755);
 			writeFileSync(
 				join(project, "src", "bindle.ts"),
-				`import { bindle, cadence } from "@hobo/bindles";
+				`import { bindle, cadence } from "@hobo/core/bindles";
 export default bindle("relay", (b) => {
   const jobs = b.queue();
   const tick = b.schedule().dependsOn(jobs).with(cadence("*/5 * * * *"));

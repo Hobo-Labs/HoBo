@@ -39,7 +39,7 @@ This package is built around that rather than papering over it:
   factories (`vps()`, `webHosting()`, `staticSite()`, `mysql()`, `dnsZone()`)
   that each own one `(slot, profile, productId)` triple.
 - **A default Yard catalog** (`hostingerYardSpec()`), as canonical rows
-  `@hobo/yards` parses.
+  `@hobo/core/yards` parses.
 - **Adopt-and-converge resolvers** (`hostingerResolvers()`) against
   `developers.hostinger.com` over an injected, guarded transport.
 - **The published Capability Manifest**, with declared cost facts and a

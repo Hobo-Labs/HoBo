@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import type { ManifestV1 } from "@hobo/bindles";
-import { canonicalJson } from "@hobo/contracts";
 import {
 	type BudgetPolicy,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
 } from "@hobo/core";
+import type { ManifestV1 } from "@hobo/core/bindles";
+import { canonicalJson } from "@hobo/core/contracts";
 import type {
 	HostingResourceCommitment as AllocationWire,
 	HostingBudgetSnapshot as BudgetWire,

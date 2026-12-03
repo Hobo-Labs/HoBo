@@ -9,7 +9,7 @@ import {
 } from "../src/index.js";
 
 const todosSource = `
-  import { api, kv } from "@hobo/bindles";
+  import { api, kv } from "@hobo/core/bindles";
 
   export default function define(includeCache = false) {
     const todos = kv("todos");
@@ -169,7 +169,7 @@ describe("resource-collection engine contract", () => {
     }
 
     const sourceText = `
-      import { api, kv } from "@hobo/bindles";
+      import { api, kv } from "@hobo/core/bindles";
       const todos = kv("todos");
       todos.get("todo-1");
       api("api", { bind: { todos } });

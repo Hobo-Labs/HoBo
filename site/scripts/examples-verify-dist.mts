@@ -102,7 +102,7 @@ check("catalog: has entries", catalog.length >= 4, `${catalog.length} apps`);
 check(
 	"catalog: hello-world ships real Bindle source",
 	catalog.some(
-		(entry) => entry.id === "hello-world" && entry.source.includes("@hobo/bindles"),
+		(entry) => entry.id === "hello-world" && entry.source.includes("@hobo/core/bindles"),
 	),
 );
 

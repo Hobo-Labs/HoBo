@@ -102,7 +102,7 @@ describe("core's typed catalog matches the standard profile registry", () => {
 		}
 		expect(
 			misfiled,
-			"core groups these profiles under a slot whose family grammar @hobo/yards would refuse with SLOT_PROFILE_MISMATCH",
+			"core groups these profiles under a slot whose family grammar @hobo/core/yards would refuse with SLOT_PROFILE_MISMATCH",
 		).toEqual([]);
 	});
 

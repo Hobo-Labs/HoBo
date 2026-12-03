@@ -36,7 +36,7 @@ Escape hatches (not anon-zero-key): `HOBO_CONVEX_OCI_HOST=cloudflare`,
 ## Bindle
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { convexApp } from "@hobo/convex";
 
 export default bindle((b) => {

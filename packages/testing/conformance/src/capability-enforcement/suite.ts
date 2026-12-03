@@ -21,7 +21,7 @@ export type CapabilityHostFactory = (
 ) => CapabilityLinkTable;
 
 const sourceText = `
-  import { api, kv } from "@hobo/bindles";
+  import { api, kv } from "@hobo/core/bindles";
 
   const todos = kv("todos").allow("get");
   todos.get("todo-1");
@@ -214,7 +214,7 @@ export function capabilityEnforcementSuite(
 	test(".allow narrowing below usage fails can-deploy", () => {
 		const result = evaluateCapabilityGrants({
 			sourceText: `
-        import { kv } from "@hobo/bindles";
+        import { kv } from "@hobo/core/bindles";
         const todos = kv("todos").allow("get");
         todos.set("todo-1", { title: "ship" });
       `,
@@ -242,7 +242,7 @@ export function capabilityEnforcementSuite(
 	test("dynamic call fails closed with capability.usage.cannot-prove-operation", () => {
 		const usage = inferCapabilityUsage({
 			sourceText: `
-        import { kv } from "@hobo/bindles";
+        import { kv } from "@hobo/core/bindles";
         const todos = kv("todos").allow("get");
         todos[method]("todo-1");
       `,

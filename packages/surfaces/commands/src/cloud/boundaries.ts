@@ -1,4 +1,4 @@
-import { externalBoundaryViolations } from "@hobo/bindles";
+import { externalBoundaryViolations } from "@hobo/core/bindles";
 
 import type { CommandResult } from "../types/envelope.js";
 import { type BindleLoaderOptions, loadBindleDefinition } from "./loader.js";

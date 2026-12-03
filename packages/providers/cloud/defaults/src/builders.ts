@@ -12,4 +12,4 @@ export {
 	type StationManifest,
 	type YardBuilder,
 	type YardSlotMethods,
-} from "@hobo/yards";
+} from "@hobo/core/yards";

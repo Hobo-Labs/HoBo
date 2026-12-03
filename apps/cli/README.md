@@ -526,7 +526,7 @@ request is unchanged byte for byte. What a git deployment does differently:
   page.
 - **Secrets are refused by name.** `src/vercel-env-policy.ts` screens every
   name and value before the first request: `isForbiddenSecretEnvKey` from
-  `@hobo/bindles`, a storage integration's names (`DATABASE_*`, `POSTGRES_*`,
+  `@hobo/core/bindles`, a storage integration's names (`DATABASE_*`, `POSTGRES_*`,
   `PG*`, `REDIS_*`, …), and any name with a credential word in it (`TOKEN`,
   `SECRET`, `KEY`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `AUTH`, …); a value
   that looks like a connection string, a bearer header, a private key or a JWT,
@@ -746,7 +746,7 @@ Related execution paths:
 @hobo/hobo (apps, L3)
   ├─ @hobo/cli        (L3)  command factories + createHoboCli
   ├─ @hobo/cloud      (L3)  gateway, orchestrator, executor, registry
-  ├─ @hobo/bindles    (L3)  collection target types
+  ├─ @hobo/core/bindles    (L3)  collection target types
   ├─ @hobo/data       (L3)  in-memory actor host
   ├─ @hobo/runtime-local        (adapter, L2)  event store, component host, streamer
   ├─ @hobo/provider-cloudflare  (adapter, L2)  capability provider
@@ -839,7 +839,7 @@ Validate integration changes with `pnpm --filter @hobo/hobo run test`. Vitest lo
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
 
-`seedLocalhostYard()` (`@hobo/yards`, ADR-0157) gives a default localhost
+`seedLocalhostYard()` (`@hobo/core/yards`, ADR-0157) gives a default localhost
 Station exactly one Yard — `yard:local` — decided from capability observations
 alone. That seed is substrate-blind: it does not know whether this machine can
 run WASM, OCI containers, a WSL2 guest, LXC/Incus, systemd-nspawn, or

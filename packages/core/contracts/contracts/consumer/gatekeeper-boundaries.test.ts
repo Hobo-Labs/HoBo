@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { evaluateCanDeploy } from "../../src/can-deploy.js";
-import { createBoundaryContract } from "../../src/contract-ir.js";
-import { evaluateGatekeeper } from "../../src/gatekeeper.js";
-import { isJsonNumber } from "../../src/json.js";
+import { evaluateCanDeploy } from "../../../src/contracts/can-deploy.js";
+import { createBoundaryContract } from "../../../src/contracts/contract-ir.js";
+import { evaluateGatekeeper } from "../../../src/contracts/gatekeeper.js";
+import { isJsonNumber } from "../../../src/contracts/json.js";
 import {
 	definePolicyRule,
 	evaluatePolicyPack,
 	type PolicyPack,
-} from "../../src/policy-pack.js";
+} from "../../../src/contracts/policy-pack.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 

@@ -9,9 +9,9 @@ import { Queue } from "@alchemy.run/aws/SQS";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { sessionReplay } from "../../../../core/src/bindles/session-replay.js";
+import { CATALOG_ROWS } from "../../../../core/src/bindles/types.js";
 import {
 	ATOMIC_QUEUE_MAX_BYTES,
 	ATOMIC_QUEUE_MAX_EVENTS,

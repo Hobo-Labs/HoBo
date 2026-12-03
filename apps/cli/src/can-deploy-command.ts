@@ -4,7 +4,7 @@ import {
 	type BoundaryContract,
 	evaluateCanDeploy,
 	type ResourcePlanRef,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 
 export interface CanDeployCommandDeps {
 	// Boundary contracts already live in the target (the last deploy's state).

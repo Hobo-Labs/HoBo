@@ -19,7 +19,7 @@ const workflow = readFileSync(
 describe("main workspace affected-only", () => {
 	it("runs repo-wide workspace tests only when the gate widens", () => {
 		assert.deepEqual(
-			mainGateScope(["packages/core/kernel/src/x.ts"]).mode,
+			mainGateScope(["packages/core/src/x.ts"]).mode,
 			"affected",
 		);
 		assert.deepEqual(mainGateScope(["pnpm-lock.yaml"]).mode, "repo-wide");

@@ -85,8 +85,8 @@ provider.
 
 ## Boundaries
 
-`@hobo/cd` is a layer-3 package. It composes `@hobo/cloud`, `@hobo/contracts`,
-`@hobo/identity`, `@hobo/registry`, `@hobo/stations`, `@hobo/policy`,
+`@hobo/cd` is a layer-3 package. It composes `@hobo/cloud`, `@hobo/core/contracts`,
+`@hobo/identity`, `@hobo/registry`, `@hobo/stations`, `@hobo/core/policy`,
 `@hobo/dispatcher`, `@hobo/events`, `@hobo/fleet`, `@hobo/trust` and `@hobo/core`, and imports
 no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 `resolver-components` package (I11). Adapter packages around it:

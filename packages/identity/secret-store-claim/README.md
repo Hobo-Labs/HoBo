@@ -29,7 +29,7 @@ with its reason.
   owner's own secret store (`SECRET_STORE_BINDING_ENTRY`, never committed) and
   bundled by HoBo into a build at `BUNDLED_SECRET_STORE_BINDING_FILE`; parse,
   read and format.
-- `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
+- `claim.ts`: the claim bundle (`@hobo/core/claims`), one-time action sealing
   scoped the way `hobo claim open` redeems.
 - `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`.
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
@@ -92,7 +92,7 @@ This package is a pure core plus provider calls; it appends nothing itself.
 The claim bundle it returns is attached by the caller as an
 `AttachClaimBundle` **command** to the claim coordinator **actor**, which
 appends to the deployment's claim **event store** stream
-(`claim:<deployment>`), where the `@hobo/claims` reducer emits
+(`claim:<deployment>`), where the `@hobo/core/claims` reducer emits
 `ClaimItemStarted`, `OwnershipVerified` and the rest; the claim status view is
 the **materialized view** (projection) `hobo claim status` reads, rebuilt by
 replay; snapshots back its read store like any other claim bundle.

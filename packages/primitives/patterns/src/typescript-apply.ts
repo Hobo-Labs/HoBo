@@ -224,7 +224,7 @@ function applyStructural(previous: string, snippet: string): string {
 	if (calls.length === 0) {
 		if (
 			previous.includes("bindle(") ||
-			previous.includes('from "@hobo/bindles"')
+			previous.includes('from "@hobo/core/bindles"')
 		) {
 			throw new PatternParseError(
 				"dynamic code shapes that cannot be safely transformed",
@@ -248,11 +248,11 @@ function applyStructural(previous: string, snippet: string): string {
 	let shift = 0;
 	const adjust = (pos: number): number => pos + shift;
 
-	const existingBindles = namedImportsFrom(sf, "@hobo/bindles");
-	const wantedBindleNames = extracted.imports.get("@hobo/bindles") ?? [];
+	const existingBindles = namedImportsFrom(sf, "@hobo/core/bindles");
+	const wantedBindleNames = extracted.imports.get("@hobo/core/bindles") ?? [];
 	if (wantedBindleNames.length > 0) {
 		if (!existingBindles) {
-			const importLine = `import { ${[...new Set(wantedBindleNames)].sort().join(", ")} } from "@hobo/bindles";\n`;
+			const importLine = `import { ${[...new Set(wantedBindleNames)].sort().join(", ")} } from "@hobo/core/bindles";\n`;
 			const insertAt = sf.statements[0]?.getStart(sf) ?? 0;
 			next = insertText(next, adjust(insertAt), importLine);
 			shift += importLine.length;

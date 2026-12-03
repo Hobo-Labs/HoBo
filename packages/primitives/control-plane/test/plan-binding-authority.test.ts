@@ -9,13 +9,14 @@
  * trail) and the plan node (what gets built), and — just as important — that
  * omitting the authority leaves the legacy path byte-for-byte unchanged.
  */
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+
 import {
 	createCapabilityProfileRegistry,
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	type TrustPolicy,
 } from "@hobo/capability-profiles";
+import { type ManifestV1, parseManifest } from "@hobo/core/bindles";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
 import { describe, expect, it } from "vitest";
 

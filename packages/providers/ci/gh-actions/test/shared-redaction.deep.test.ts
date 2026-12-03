@@ -10,7 +10,7 @@ import {
 	redactionPattern,
 	redactMatches,
 	SHARED_PATTERNS,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 import {
 	asGlobal,
 	assertPatternSweepLinear,

@@ -6,9 +6,12 @@
 // gatekeeper performs: evaluate the enforced pack, and, while a candidate is
 // bound, the candidate pack through ShadowRecorder.
 import { create, toJson } from "@bufbuild/protobuf";
-import { evaluatePolicyPack, type PolicyPack } from "@hobo/contracts";
 import type { JsonObject } from "@hobo/core";
-import { parsePosturePack, resolvePostureBindings } from "@hobo/policy/posture";
+import { evaluatePolicyPack, type PolicyPack } from "@hobo/core/contracts";
+import {
+	parsePosturePack,
+	resolvePostureBindings,
+} from "@hobo/core/policy/posture";
 import { describe, expect, it } from "vitest";
 import {
 	CampManagement,

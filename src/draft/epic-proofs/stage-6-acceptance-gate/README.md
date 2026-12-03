@@ -60,3 +60,7 @@ The README path updates in `multi-region-dr-replay-contract`, `s1-19-ctx-config-
 ## Cascade reconciliation (primitives and surfaces)
 
 The README path updates in `multi-region-dr-replay-contract` and `s6-09-operator-crew-yard-services-contract` follow the move of the control plane to `packages/primitives/control-plane` and of the SDK to `packages/surfaces/sdk`. This rollup's evidence is unchanged.
+
+## Cascade reconciliation (single core package)
+
+The README path update in `s1-19-ctx-config-local-resolution` follows the merge of the kernel and primitive packages into the single `@hobo/core` package at `packages/core`. This rollup's evidence is unchanged.

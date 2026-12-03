@@ -1,4 +1,4 @@
-import type { ProviderAnnotation } from "@hobo/bindles";
+import type { ProviderAnnotation } from "@hobo/core/bindles";
 import { COMPONENT_METADATA } from "@hobo/runtime";
 import { isJsonString, type JsonValue } from "./json.js";
 

@@ -114,7 +114,7 @@ describe("worker-owned deps image ensure", () => {
 	it("defaults the deps root from the daemon module instead of its service cwd", () => {
 		expect(
 			defaultDepsRoot(
-				"file:///srv/HoBo/packages/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
+				"file:///srv/HoBo/packages/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 			),
 		).toBe("/srv/HoBo");
 	});

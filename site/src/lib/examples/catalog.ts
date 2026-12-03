@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { register } from "tsx/esm/api";
 
-import type { BindleDefinition } from "@hobo/bindles";
+import type { BindleDefinition } from "@hobo/core/bindles";
 
 import {
 	isJsonArray,

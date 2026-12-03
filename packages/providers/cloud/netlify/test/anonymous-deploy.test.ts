@@ -18,7 +18,7 @@ import { parseSecretRef, type SecretRef } from "@hobo/bindings";
 import {
 	createOneTimeActionStore,
 	type OneTimeActionStore,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import { describe, expect, it } from "vitest";
 
 import {

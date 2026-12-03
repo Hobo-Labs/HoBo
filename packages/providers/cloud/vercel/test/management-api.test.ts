@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseSecretRef, SecretValue } from "@hobo/bindings";
-import { createOneTimeActionStore } from "@hobo/claims";
+import { createOneTimeActionStore } from "@hobo/core/claims";
 import { describe, expect, it } from "vitest";
 
 import {

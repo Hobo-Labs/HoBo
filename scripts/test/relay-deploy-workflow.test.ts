@@ -46,10 +46,8 @@ describe("the relay's inputs", () => {
 			"packages/providers/ci/vercel",
 			"packages/ci/core",
 			"packages/providers/ci/gh-actions",
-			"packages/core/kernel",
+			"packages/core",
 			"packages/providers/secrets/infisical",
-			"packages/core/yards",
-			"packages/core/camps",
 		])
 			assert.ok(inputDirs.includes(dir), `${dir} is not a relay input`);
 		assert.ok(!inputDirs.includes("site"));
@@ -60,10 +58,7 @@ describe("the relay's inputs", () => {
 			touchesRelay(["packages/providers/ci/vercel/deploy/yard.ts"], inputDirs),
 			true,
 		);
-		assert.equal(
-			touchesRelay(["packages/core/kernel/src/index.ts"], inputDirs),
-			true,
-		);
+		assert.equal(touchesRelay(["packages/core/src/index.ts"], inputDirs), true);
 		assert.equal(
 			touchesRelay([".github/workflows/relay-deploy.yml"], inputDirs),
 			false,

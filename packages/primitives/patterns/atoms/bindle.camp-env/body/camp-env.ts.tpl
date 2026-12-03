@@ -1,4 +1,4 @@
-import { env } from "@hobo/bindles";
+import { env } from "@hobo/core/bindles";
 
 export const campEnv = env({
 	GREETING_PREFIX: "{{greetingPrefix}}",

@@ -92,7 +92,7 @@ provision topics, authenticate the Bindle or verify the provider's state.
 
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import {
   compileBindleTopicGrants,
   createDurableMessagingWitImports,

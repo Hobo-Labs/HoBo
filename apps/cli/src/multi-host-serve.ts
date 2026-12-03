@@ -4,7 +4,6 @@
  */
 
 import { createServer, type Server } from "node:http";
-import { discoveryEnvForDependency, readDependencyConfig } from "@hobo/bindles";
 import { loadBindleDefinition } from "@hobo/cli";
 import {
 	attachNamedEndpoints,
@@ -17,6 +16,10 @@ import type {
 	HttpResponse,
 	ParsedComponentDescriptor,
 } from "@hobo/core";
+import {
+	discoveryEnvForDependency,
+	readDependencyConfig,
+} from "@hobo/core/bindles";
 import { first, must } from "@hobo/core/total-access";
 import {
 	createInProcessWasmtimeEngine,

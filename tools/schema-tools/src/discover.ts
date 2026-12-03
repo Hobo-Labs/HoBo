@@ -97,20 +97,19 @@ export function discoverDataModelPackages(
 
 	const discovered: DataModelPackage[] = [];
 	for (const { name, packageDir } of candidates) {
-		const dataModelsDir = join(packageDir, "data-models");
-		if (!existsSync(join(dataModelsDir, "buf.yaml"))) continue;
 		if (options.filter && !packageDir.startsWith(resolve(options.filter)))
 			continue;
-
-		discovered.push(
-			Object.freeze({
-				name,
-				packageDir,
-				dataModelsDir,
-				generatedDir: join(packageDir, "src", "_generated"),
-				cueSchemas: [],
-			}),
-		);
+		for (const dataModels of dataModelFolders(packageDir)) {
+			discovered.push(
+				Object.freeze({
+					name: dataModels.module ? `${name}/${dataModels.module}` : name,
+					packageDir,
+					dataModelsDir: dataModels.dir,
+					generatedDir: dataModels.generatedDir,
+					cueSchemas: [],
+				}),
+			);
+		}
 	}
 
 	return discovered.sort((left, right) => left.name.localeCompare(right.name));
@@ -129,6 +128,25 @@ export async function hydrateCueSchemas(
 		);
 	}
 	return hydrated;
+}
+
+function dataModelFolders(
+	packageDir: string,
+): { dir: string; module: string; generatedDir: string }[] {
+	const dataModelsDir = join(packageDir, "data-models");
+	const rootGenerated = join(packageDir, "src", "_generated");
+	if (existsSync(join(dataModelsDir, "buf.yaml")))
+		return [{ dir: dataModelsDir, module: "", generatedDir: rootGenerated }];
+	if (!existsSync(dataModelsDir)) return [];
+	return readdirSyncSorted(dataModelsDir)
+		.filter((module) => existsSync(join(dataModelsDir, module, "buf.yaml")))
+		.map((module) => ({
+			dir: join(dataModelsDir, module),
+			module,
+			generatedDir: existsSync(join(packageDir, "src", module))
+				? join(packageDir, "src", module, "_generated")
+				: rootGenerated,
+		}));
 }
 
 function readdirSyncSorted(directory: string): string[] {

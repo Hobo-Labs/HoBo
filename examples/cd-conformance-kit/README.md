@@ -19,7 +19,7 @@ every one of them.
 | `runSubscriptionDriverConformance` | `SubscriptionDriver` | Moves forward only, respects the discovery limit, digest-pinned, survives a registry outage |
 | `runPlacementEngineConformance` | `PlacementEngine` | Same decision for any input order (I18); claims narrow, never grant (I19); refuses spread it cannot meet |
 | `runFanoutControllerConformance` | `FanoutController` | Bounded concurrency, mandatory groups first, halts at the failure budget, deferred is not failed (I20), never wedges |
-| `runPostureEvaluatorConformance` | `@hobo/policy/posture` evaluator | Pure and order-free; unknown counts against compliance; the fixed operator set (D25) |
+| `runPostureEvaluatorConformance` | `@hobo/core/policy/posture` evaluator | Pure and order-free; unknown counts against compliance; the fixed operator set (D25) |
 | `runCampInventoryConformance` | `CampInventory` | An agent can never add `NO_RUN`; contradictory claims or silence taint `NO_PLACE` (D19) |
 | `runDeliveryRecordsConformance` | `hobo.delivery.ts` modules | DAG, sources and windows exist, one target per node, fan-out only with placement, ENFORCE after INFORM (I23), pinned publishers and provenance, secret-free |
 | `runToolsetMatrix` | Toolset matrix | Seven ingress paths, one Freight id (§10 WP20); a bare CDEvent creates nothing (I15) |

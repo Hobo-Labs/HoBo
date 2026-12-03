@@ -41,7 +41,7 @@ const read = (dir: string) =>
 function apply(
 	dir: string,
 	patternId = "bindle.resource.api",
-	params: Record<string, unknown> = { resourceName: "shop" },
+	params: Readonly<Record<string, string>> = { resourceName: "shop" },
 ) {
 	runCounter += 1;
 	return applyPatternPlan({
@@ -57,7 +57,7 @@ function apply(
 /** Wrap a callback body in a bindle definition with the standard import. */
 function bindleFile(
 	body: string,
-	importLine = 'import { bindle } from "@hobo/bindles";',
+	importLine = 'import { bindle } from "@hobo/core/bindles";',
 ): string {
 	return `${importLine}\n\nexport default bindle("demo", (b) => {\n${body}\n});\n`;
 }
@@ -69,15 +69,17 @@ describe("import shapes the merge has to recognise", () => {
 		// not conclude the module is unimported and add a second declaration —
 		// two imports of one module is a TypeScript error.
 		const dir = root(
-			`import * as bindles from "@hobo/bindles";\nconst bindle = bindles.bindle;\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
+			`import * as bindles from "@hobo/core/bindles";\nconst bindle = bindles.bindle;\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
 		);
 		expect(() => apply(dir)).not.toThrow();
-		expect((read(dir).match(/from "@hobo\/bindles"/gu) ?? []).length).toBe(1);
+		expect(
+			(read(dir).match(/from "@hobo\/core\/bindles"/gu) ?? []).length,
+		).toBe(1);
 	});
 
 	it("handles a side-effect import with no clause at all", () => {
 		const dir = root(
-			`import "@hobo/bindles";\nimport { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
+			`import "@hobo/core/bindles";\nimport { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
 		);
 		expect(() => apply(dir)).not.toThrow();
 	});
@@ -86,7 +88,7 @@ describe("import shapes the merge has to recognise", () => {
 		// The lookup walks every import declaration. Matching on the wrong module
 		// would append a name to somebody else's import list.
 		const dir = root(
-			`import { readFile } from "node:fs/promises";\nimport { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
+			`import { readFile } from "node:fs/promises";\nimport { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
 		);
 		apply(dir);
 		expect(read(dir)).toContain(`import { readFile } from "node:fs/promises"`);

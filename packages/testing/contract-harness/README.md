@@ -32,8 +32,8 @@ Status progresses `consumer_tested` → `provider_verified`.
 The effect-aware isolation/mocks/fault-injection helpers (ADR-0136:
 `createEffectIsolation`, `mocksForEffects`, `filterPureContracts`,
 `dualFixturesForEffects`, `runResilienceFaultInjection`, `captureContractEffects`)
-live in `@hobo/contracts` so this package stays dependency-free (a
-`@hobo/contract-harness → @hobo/contracts → @hobo/core` chain would close a
+live in `@hobo/core/contracts` so this package stays dependency-free (a
+`@hobo/contract-harness → @hobo/core/contracts → @hobo/core` chain would close a
 package-graph cycle with `@hobo/core`'s dev-time PACT usage of this harness).
 
 ## Commands

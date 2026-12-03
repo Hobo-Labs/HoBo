@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type BindleDefinition, bindle } from "@hobo/bindles";
+import { type BindleDefinition, bindle } from "@hobo/core/bindles";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveBindlePlacement } from "../src/index.js";

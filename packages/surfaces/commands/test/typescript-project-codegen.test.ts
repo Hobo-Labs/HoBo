@@ -168,14 +168,14 @@ void result; void service; void echoed;
 			await write(root, "package.json", JSON.stringify({ type: "module" }));
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			await symlink(
-				fileURLToPath(new URL("../../../core/bindles", import.meta.url)),
-				join(root, "node_modules/@hobo/bindles"),
+				fileURLToPath(new URL("../../../../packages/core", import.meta.url)),
+				join(root, "node_modules/@hobo/core"),
 				"dir",
 			);
 			await write(
 				root,
 				"source/bindle.ts",
-				`import { bindle } from "@hobo/bindles"; export default bindle("compiler-app", b => ({ api: b.api(() => ({ fetch(request: Request) { return new Response("bindle:" + new URL(request.url).pathname); } })) }));`,
+				`import { bindle } from "@hobo/core/bindles"; export default bindle("compiler-app", b => ({ api: b.api(() => ({ fetch(request: Request) { return new Response("bindle:" + new URL(request.url).pathname); } })) }));`,
 			);
 			const engine = createTypeScriptProjectCodegenEngine();
 			await runCodegen({ projectRoot: root, check: false }, { engine });

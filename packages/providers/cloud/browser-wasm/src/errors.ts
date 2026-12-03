@@ -7,7 +7,7 @@
  * reliably reaches a console, a receipt and a bug report.
  */
 
-import { createProviderRedactor } from "@hobo/provider-redaction";
+import { createProviderRedactor } from "@hobo/core/redaction";
 
 export const BROWSER_WASM_ERROR_CODES = [
 	/** The document cannot support what the placement asked for. */

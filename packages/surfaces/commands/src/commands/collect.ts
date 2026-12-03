@@ -8,7 +8,7 @@ import {
 	type ManifestV1,
 	parseManifest,
 	serializeManifest,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 
 import { stubResult } from "../cloud/stub.js";
 import type { JsonObject } from "../json.js";

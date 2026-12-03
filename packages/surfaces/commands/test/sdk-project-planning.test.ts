@@ -1,10 +1,10 @@
-import { bindle, collectBindleManifest } from "@hobo/bindles";
 import {
 	lowerManifest,
 	type PlannerRegistry,
 	plan,
 	type ResourceDefinition,
 } from "@hobo/cloud";
+import { bindle, collectBindleManifest } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 import { targetFromBindleDefinition } from "../src/cloud/loader.js";
 

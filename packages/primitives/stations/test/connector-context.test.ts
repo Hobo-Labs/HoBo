@@ -1,4 +1,4 @@
-import type { ConnectorBinding } from "@hobo/bindles";
+import type { ConnectorBinding } from "@hobo/core/bindles";
 import { describe, expect, it, vi } from "vitest";
 
 import { createStationBindleRuntimeContext } from "../src/connector-context.js";

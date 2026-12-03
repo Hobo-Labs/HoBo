@@ -11,8 +11,8 @@
 // so they can read the modules built before them.
 
 import { create } from "@bufbuild/protobuf";
-import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
+import type { PolicyPack } from "@hobo/core/contracts";
 import type { JwtSvidIssuer } from "@hobo/identity";
 import {
 	ReconcilerMode,

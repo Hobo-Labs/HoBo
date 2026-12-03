@@ -1,4 +1,7 @@
-import type { GatekeeperEffect, PolicyDecisionRequest } from "@hobo/contracts";
+import type {
+	GatekeeperEffect,
+	PolicyDecisionRequest,
+} from "@hobo/core/contracts";
 
 import {
 	isJsonArray,

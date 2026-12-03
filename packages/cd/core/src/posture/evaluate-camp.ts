@@ -8,7 +8,7 @@ import {
 	type PostureRule,
 	type PostureState,
 	type RemediationMode,
-} from "@hobo/policy/posture";
+} from "@hobo/core/policy/posture";
 import {
 	CampManagement,
 	type ComplianceRecord,

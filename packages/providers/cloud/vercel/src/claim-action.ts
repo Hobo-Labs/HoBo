@@ -13,7 +13,7 @@ import type {
 	Instant,
 	OneTimeActionRef,
 	OneTimeActionStore,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import { VERCEL_CLAIM_DEPLOYMENT_URL } from "./management-api.js";
 import { VercelProviderError } from "./provider-errors.js";

@@ -12,7 +12,7 @@
 import {
 	isForbiddenSecretEnvKey,
 	looksLikeSecretEnvValue,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 import { redactProviderText } from "@hobo/provider-vercel";
 
 // A name Vercel accepts for an environment variable.

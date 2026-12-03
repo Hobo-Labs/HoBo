@@ -25,7 +25,7 @@ import {
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const bindles = fileURLToPath(
-	new URL("../../../packages/core/bindles/dist/index.js", import.meta.url),
+	new URL("../../../packages/core/dist/bindles/index.js", import.meta.url),
 );
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);

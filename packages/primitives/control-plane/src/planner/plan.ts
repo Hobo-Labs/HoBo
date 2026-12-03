@@ -1,4 +1,3 @@
-import type { ManifestV1 } from "@hobo/bindles";
 import type {
 	CapabilityProfileRegistry,
 	CapabilityRequirement,
@@ -9,6 +8,7 @@ import {
 	canonicalBudgetPolicyJson,
 	parseBudgetPolicy,
 } from "@hobo/core";
+import type { ManifestV1 } from "@hobo/core/bindles";
 import { type LowerOptions, lowerManifest } from "../intent.js";
 import type { JsonBag, JsonObject } from "../json.js";
 import {

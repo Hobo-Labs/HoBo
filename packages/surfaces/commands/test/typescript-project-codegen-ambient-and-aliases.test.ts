@@ -38,7 +38,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 			);
 			for (const [name, path] of [
 				["runtime", "../../../runtime/core"],
-				["core", "../../../core/kernel"],
+				["core", "../../../../packages/core"],
 			])
 				await symlink(
 					fileURLToPath(new URL(path, import.meta.url)),

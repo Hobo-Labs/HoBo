@@ -40,7 +40,7 @@ importers:
 
   external/ts-autocode/packages/grounding: {}
 
-  packages/core/kernel:
+  packages/core:
     dependencies:
       ts-autocode-grounding:
         specifier: workspace:*
@@ -59,7 +59,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/core
       ink:
         specifier: ^6
         version: 6.0.0(react@19.0.0)
@@ -177,10 +177,10 @@ const BASE = {
 	"mise.lock": "node 24\n",
 	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
 		"FROM debian\n",
-	"packages/core/kernel/package.json": pkg("@hobo/core"),
-	"packages/core/kernel/src/index.ts": "export {};\n",
-	"packages/core/kernel/test/index.test.ts": "it();\n",
-	"packages/core/kernel/README.md": "# core\n",
+	"packages/core/package.json": pkg("@hobo/core"),
+	"packages/core/src/index.ts": "export {};\n",
+	"packages/core/test/kernel/index.test.ts": "it();\n",
+	"packages/core/README.md": "# core\n",
 	"apps/cli/package.json": pkg("@hobo/hobo"),
 	"apps/cli/src/index.ts": "export {};\n",
 	"tools/schema-tools/package.json": pkg("@hobo/schema-tools"),
@@ -336,11 +336,9 @@ describe("affected release OCI images", () => {
 
 	it("ignores package files that are not Turbo build inputs", () => {
 		expect(
-			affected({ "packages/core/kernel/test/index.test.ts": "it(1);\n" }),
+			affected({ "packages/core/test/kernel/index.test.ts": "it(1);\n" }),
 		).toEqual([]);
-		expect(
-			affected({ "packages/core/kernel/README.md": "# changed\n" }),
-		).toEqual([]);
+		expect(affected({ "packages/core/README.md": "# changed\n" })).toEqual([]);
 	});
 
 	it("uses a package's own build task inputs when turbo.json overrides them", () => {

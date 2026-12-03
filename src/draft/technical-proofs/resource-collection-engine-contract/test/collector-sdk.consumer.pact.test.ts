@@ -31,7 +31,7 @@ describe("collector ↔ bindles SDK pact", () => {
 
     const pact = {
       consumer: { name: "@hobo/collector" },
-      provider: { name: "@hobo/bindles" },
+      provider: { name: "@hobo/core/bindles" },
       interactions: [
         {
           description: "collector reads catalog factory metadata",
@@ -75,7 +75,7 @@ describe("collector ↔ bindles SDK pact", () => {
     assert.equal(catalogHandle.stableId, "kv:sessions");
     assert.throws(() => catalogHandle.allow("bogus"));
     assert.equal(pact.consumer.name, "@hobo/collector");
-    assert.equal(pact.provider.name, "@hobo/bindles");
+    assert.equal(pact.provider.name, "@hobo/core/bindles");
     assert.ok(pact.interactions.length >= 2);
   });
 });

@@ -39,10 +39,14 @@ import {
 // provider this machine registers, so without these Yards the plan was
 // rejected for both (`capability.port-unavailable`).
 
-const cdFamily = path.resolve(
-	fileURLToPath(new URL("../../../packages/cd", import.meta.url)),
+const CD_PROJECT = path.resolve(
+	fileURLToPath(new URL("../../cd", import.meta.url)),
 );
-const CD_PROJECT = path.join(cdFamily, "project");
+const CD_RELAY = path.resolve(
+	fileURLToPath(
+		new URL("../../../packages/providers/cd/vercel", import.meta.url),
+	),
+);
 
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
@@ -251,12 +255,7 @@ describe("hobo cd up delivers CD on Vercel as a prebuilt build", () => {
 			rootDirectory: "packages/providers/cd/vercel",
 			sha: "a".repeat(40),
 			bundle: {
-				file: path.join(
-					cdFamily,
-					"vercel",
-					"deploy",
-					"secret-store.binding.json",
-				),
+				file: path.join(CD_RELAY, "deploy", "secret-store.binding.json"),
 				text: COORDINATES,
 			},
 		});
@@ -362,7 +361,7 @@ describe("hobo cd up delivers CD on Vercel as a prebuilt build", () => {
 	});
 
 	it("refuses without packages/providers/cd/vercel instead of delivering a CD that cannot start", async () => {
-		const elsewhere = path.dirname(cdFamily);
+		const elsewhere = path.dirname(CD_PROJECT);
 		const up = createCdVercelUpCommand({
 			credentials: preparedVault(),
 			runtime: createDefaultYardRuntime({ env: {} }),

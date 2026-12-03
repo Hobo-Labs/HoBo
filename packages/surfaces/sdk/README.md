@@ -1,7 +1,7 @@
 # @hobo/sdk
 
 The operator SDK for platform, security, DevOps and SRE authoring. App-facing
-Bindles live in `@hobo/bindles`; the WIT contract remains `hobo:sdk` (ADR-0072).
+Bindles live in `@hobo/core/bindles`; the WIT contract remains `hobo:sdk` (ADR-0072).
 Declarations are immutable authoring input. The execution APIs below consume
 that input, perform the actual work, observe its outcome, and write durable
 facts to the operator's `@hobo/core` EventStore. No hosted broker or relay is
@@ -13,7 +13,7 @@ required for direct self-hosted execution.
   `@hobo/dispatcher` registry. Feed the registry to `decideDispatch`, then pass
   the selected concrete runner port to `executeRemoteRunner`, or run a direct
   local job with `executeLocalRunner`.
-- `policyPack` / `rule` compile the existing `@hobo/contracts` policy evaluator's
+- `policyPack` / `rule` compile the existing `@hobo/core/contracts` policy evaluator's
   rules. Execution records the evaluator's actual `policy.Decided` data rather
   than inventing a second policy decision shape.
 - `defineResource` produces the existing `@hobo/cloud` ResourceDefinition that

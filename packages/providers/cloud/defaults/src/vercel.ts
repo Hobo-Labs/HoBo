@@ -1,8 +1,8 @@
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type VercelYardSpecOptions,
 	vercelYardSpec,
 } from "@hobo/provider-vercel";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import { type ComposedYardOptions, composeYard } from "./compose.js";
 

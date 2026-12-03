@@ -1,5 +1,5 @@
+import type { Yard } from "@hobo/core/yards";
 import type { WitnessedEnvelope } from "@hobo/fleet";
-import type { Yard } from "@hobo/yards";
 
 // public-contract: version tag on every parsed junction record — consumers reject incompatible authoring surfaces.
 export const JUNCTION_CONTRACT_VERSION = "hobo.junction-objects/v1" as const;

@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { parseManifest } from "@hobo/bindles";
 import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
@@ -14,6 +13,7 @@ import {
 	type HostingPlanningInput,
 } from "@hobo/cloud";
 import type { JsonObject } from "@hobo/core";
+import { parseManifest } from "@hobo/core/bindles";
 import { createInMemoryActorHost } from "@hobo/data";
 import {
 	createManualClock,

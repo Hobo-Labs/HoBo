@@ -6,7 +6,7 @@ import {
 	type OscalPostureAssessmentResults,
 	type PostureComplianceInput,
 	toOscalAssessmentResults,
-} from "@hobo/policy/posture";
+} from "@hobo/core/policy/posture";
 import type { ComplianceRecord } from "../_generated/cd_pb.js";
 import { postureStateOf } from "./evaluate-camp.js";
 

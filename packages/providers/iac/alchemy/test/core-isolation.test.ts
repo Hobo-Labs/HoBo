@@ -13,16 +13,14 @@ import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const repository = fileURLToPath(new URL("../../../../", import.meta.url));
+const repository = fileURLToPath(new URL("../../../../../", import.meta.url));
 const shared = [
-	"foundation/core",
-	"bindles/core",
-	"cloud/core",
-	"governance/policy",
+	"core",
+	"primitives/control-plane",
 	"economics/pricing",
 	"manifest/provider",
 	"runtime/core",
-	"wasm/wit",
+	"runtime/wit",
 ] as const;
 const extensions = new Set([
 	".ts",

@@ -9,7 +9,7 @@ import {
 	type CampTopology,
 	type TopologyReader,
 } from "@hobo/cd";
-import type { Yard } from "@hobo/yards";
+import type { Yard } from "@hobo/core/yards";
 import {
 	type CdTopologyCamp,
 	CdTopologyCampSchema,
@@ -149,7 +149,7 @@ export type TopologyOutcome =
 	| TopologyRefusal;
 
 const INVALID_REMEDIATION =
-	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management); see apps/cli/CD.md.";
+	"A topology file default-exports a @hobo/core/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management); see apps/cli/CD.md.";
 
 function splitFiles(value: unknown): string[] {
 	return isJsonString(value)
@@ -225,7 +225,7 @@ function parseYard(item: unknown, at: string): CdTopologyYard {
 	)
 		throw new TopologyParseError(
 			"cd-topology-invalid",
-			`${at} is not a @hobo/yards Yard (${TOPOLOGY_CONTRACT_VERSION})`,
+			`${at} is not a @hobo/core/yards Yard (${TOPOLOGY_CONTRACT_VERSION})`,
 		);
 	return parsed;
 }

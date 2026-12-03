@@ -6,7 +6,7 @@ import {
 	type PolicyDecisionRequest,
 	type PolicyPack,
 	type ResidencyGateVerdict,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 import {
 	cloneAsJson,
 	isJsonObject,

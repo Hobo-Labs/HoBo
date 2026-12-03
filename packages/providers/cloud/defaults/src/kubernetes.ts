@@ -23,11 +23,12 @@
  * infrastructure underneath it, which the Kubernetes API does not report and
  * this package will not guess.
  */
+
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type KubernetesYardSpecOptions,
 	kubernetesYardSpec,
 } from "@hobo/provider-kubernetes";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

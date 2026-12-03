@@ -2,7 +2,7 @@ import {
 	continuityFleetPlan,
 	continuityShortfalls,
 } from "@hobo/backend-routing";
-import { continuityPolicies, continuityViolations } from "@hobo/bindles";
+import { continuityPolicies, continuityViolations } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 
 import cd, { CD_RESOURCES } from "../src/bindle.js";

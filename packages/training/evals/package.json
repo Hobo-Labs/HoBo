@@ -14,7 +14,7 @@
 		}
 	},
 	"dependencies": {
-		"@hobo/contracts": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",

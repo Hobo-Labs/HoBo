@@ -3,8 +3,8 @@ import { Queue } from "@alchemy.run/aws/SQS";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { cadence } from "../../../../core/bindles/src/cadence.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
+import { cadence } from "../../../../core/src/bindles/cadence.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { awsStaticScheduleMappers } from "../src/aws-schedule.js";
 import {

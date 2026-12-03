@@ -1,6 +1,6 @@
-import { camp } from "@hobo/camps";
+import { camp } from "@hobo/core/camps";
 import { deriveMessagingFederationPlan, junction } from "@hobo/junctions";
-import { yard } from "@hobo/yards";
+import { yard } from "@hobo/core/yards";
 import { describe, expect, it } from "vitest";
 
 import {

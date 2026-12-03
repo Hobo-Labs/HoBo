@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { firecrawl as firecrawlConnector } from "@hobo/connector-firecrawl";
 import { Firecrawl } from "firecrawl";
 

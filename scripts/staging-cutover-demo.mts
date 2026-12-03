@@ -33,7 +33,7 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../packages/core/kernel/src/index.js";
+} from "../packages/core/src/index.js";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,

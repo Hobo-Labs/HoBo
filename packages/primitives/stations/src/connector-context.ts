@@ -2,7 +2,7 @@ import type {
 	BindleRuntimeContext,
 	ConnectionClient,
 	ConnectorBinding,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 
 /**
  * Station-owned resolution seam between a Bindle connector declaration and a

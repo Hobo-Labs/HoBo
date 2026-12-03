@@ -3,7 +3,7 @@
 Test-only harness for code that reads hostile text: a CPU-time growth measure,
 a growth sweep that builds inputs from a pattern's own classes and literals,
 and a differential that holds a redactor to the one it replaced.
-`@hobo/provider-redaction` and every package that redacts provider text take it
+`@hobo/core/redaction` and every package that redacts provider text take it
 as a devDependency; no runtime code imports it.
 
 It is a leaf of its own, not part of `@hobo/contract-harness`: nearly every
@@ -78,7 +78,7 @@ caller adds.
 `assertRevealsNoMore(old, now)` generates texts of credential shapes,
 separators and control characters carrying random markers, and fails when the
 new redactor shows half a marker the old one hid; `kept` names what the new one
-keeps on purpose (`@hobo/provider-redaction`'s `KEPT_LOCATOR`). The texts carry
+keeps on purpose (`@hobo/core/redaction`'s `KEPT_LOCATOR`). The texts carry
 credentials at their real lengths with a marker inside, percent encodings,
 non-ASCII (`ſ`, `K`), zero-width and direction characters, secret names used as
 schemes, digests a value is glued to, private keys whose BEGIN line a JWT runs

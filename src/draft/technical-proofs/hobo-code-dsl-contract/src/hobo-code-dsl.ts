@@ -448,7 +448,7 @@ function stubArtifact(ast) {
 }
 
 function generateStubSource(ast) {
-  const imports = ['import { bindle, data, service, website, step, workflow } from "@hobo/bindles";'];
+  const imports = ['import { bindle, data, service, website, step, workflow } from "@hobo/core/bindles";'];
   const resourceLines = ast.resources.map((resource) => `export const ${resource.name} = ${resourceStub(resource)};`);
   const behaviorLines = [
     ...ast.steps.map((entry) => `export declare function ${entry.name}(input: ${entry.input}): Promise<${entry.returns}>;`),

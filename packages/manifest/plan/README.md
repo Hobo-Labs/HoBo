@@ -143,7 +143,7 @@ array is fine — absent and empty hash differently); an unknown field; an
 optional field present holding `undefined` or `null`; a duplicate resource name;
 a `schema` other than `hobo.deployment-plan/v1`; a credential-shaped
 realization-parameter key, matching `CREDENTIAL_KEY_PATTERN` in
-`packages/core/yards/src/canonical.ts` character for character; a non-finite number,
+`packages/core/src/yards/canonical.ts` character for character; a non-finite number,
 a function, a `Date` or any class instance inside `realizationParameters` —
 each of those canonicalizes to something other than itself, so admitting one
 would mean the parsed value and the hashed bytes disagree.

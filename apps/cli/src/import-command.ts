@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { canonicalManifestHash } from "@hobo/bindles";
 import type { CommandModule, YardRuntime } from "@hobo/cli";
 import {
 	DEFAULT_TENANT,
@@ -8,6 +7,7 @@ import {
 } from "@hobo/cli";
 import { deploymentImported, deploymentViewProjection } from "@hobo/cloud";
 import type { EventInput, PrincipalRef } from "@hobo/core";
+import { canonicalManifestHash } from "@hobo/core/bindles";
 import { PULUMI_STATE_PASSPHRASE_MISSING } from "@hobo/iac-pulumi";
 import {
 	deployEnvironment,

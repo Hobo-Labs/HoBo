@@ -57,11 +57,6 @@ function incomingHttpRequestFrom(
 }
 
 import { basename, isAbsolute } from "node:path";
-import type {
-	BindleDefinition,
-	CollectionContext,
-	CollectionTarget,
-} from "@hobo/bindles";
 import {
 	type DevRuntime,
 	loadBindleDefinition,
@@ -93,6 +88,11 @@ import {
 	type ParsedComponentDescriptor,
 	type ProviderDescriptor,
 } from "@hobo/core";
+import type {
+	BindleDefinition,
+	CollectionContext,
+	CollectionTarget,
+} from "@hobo/core/bindles";
 import { createInMemoryActorHost } from "@hobo/data";
 import {
 	type OpenedSecretStore,

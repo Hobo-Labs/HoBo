@@ -61,7 +61,7 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/core/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{

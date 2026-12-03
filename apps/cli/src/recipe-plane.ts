@@ -4,7 +4,6 @@ import {
 	createConnectivityRegistry,
 	STANDARD_CONNECTIVITY,
 } from "@hobo/bindings";
-import type { BindleDefinition } from "@hobo/bindles";
 import type {
 	BindlePrimitive,
 	SelectionCandidate,
@@ -23,6 +22,7 @@ import {
 	type ResourceDefinitionVNext,
 	toSelectionCandidate,
 } from "@hobo/cloud";
+import type { BindleDefinition } from "@hobo/core/bindles";
 import {
 	type BindleCapabilityRequest,
 	type CapabilityDependency,

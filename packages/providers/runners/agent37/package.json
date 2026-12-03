@@ -35,7 +35,6 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {

@@ -49,7 +49,7 @@ pnpm --prefix src/draft/technical-proofs/messaging-dapr-kafka test
 ### Example Bindle shape (ports only)
 
 ```ts
-import { topic } from "@hobo/bindles";
+import { topic } from "@hobo/core/bindles";
 const events = topic("user-created").allow("publish");
 ```
 

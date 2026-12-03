@@ -43,7 +43,7 @@ import { join } from "node:path";
 import type {
 	PutOneTimeActionInput,
 	RedeemOneTimeActionInput,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";

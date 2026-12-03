@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { JsonObject, PolicyDecision, PolicyRequest } from "@hobo/core";
+import { canonicalJson, POLICY_DECIDED_EVENT_TYPE } from "@hobo/core/policy";
 import type { PolicyDecisionRecorder } from "@hobo/fleet";
-import { canonicalJson, POLICY_DECIDED_EVENT_TYPE } from "@hobo/policy";
 
 function requestJson(request: PolicyRequest): JsonObject {
 	const subject: JsonObject = {

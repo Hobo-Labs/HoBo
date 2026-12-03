@@ -13,6 +13,7 @@ import {
 	type PlannerRegistry,
 } from "@hobo/cloud";
 import type { TrustedVault } from "@hobo/core";
+import type { Yard } from "@hobo/core/yards";
 import {
 	CD_DEPLOY_ENVIRONMENT,
 	CD_PLACEMENT_YARDS,
@@ -21,7 +22,6 @@ import {
 	cdJournalYard,
 } from "@hobo/hobo-cd";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secret-store-claim";
-import type { Yard } from "@hobo/yards";
 
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import {
@@ -149,7 +149,7 @@ export function retainPreparedOnDown(next: Executor): Executor {
 export function cdVercelDirFor(projectDir: string): string | undefined {
 	for (const candidate of [
 		projectDir,
-		path.join(projectDir, "..", "..", "cd", "vercel"),
+		path.join(projectDir, "..", "..", "packages", "providers", "cd", "vercel"),
 	])
 		if (existsSync(path.join(candidate, "deploy", "yard.ts")))
 			return path.resolve(candidate);

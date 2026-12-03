@@ -36,7 +36,7 @@ import {
 	type GuestLease,
 	type Instant,
 	reduce,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import { VercelProviderError } from "./provider-errors.js";
 

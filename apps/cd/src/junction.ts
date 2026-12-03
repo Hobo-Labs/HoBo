@@ -1,7 +1,7 @@
 import type { TrustedVault } from "@hobo/core";
+import { yard } from "@hobo/core/yards";
 import type { OpenedSecretStore } from "@hobo/hobo-ci";
 import { type JunctionDefinition, junction } from "@hobo/junctions";
-import { yard } from "@hobo/yards";
 import { readVercelConnection, type StoredVercelConnection } from "./vercel.js";
 
 // The Vercel provider junction (docs/design/control-plane.md "Yard scope &

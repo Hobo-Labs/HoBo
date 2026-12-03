@@ -858,7 +858,7 @@ describe("merge-group required gate", () => {
 		const build = script.indexOf(
 			"turbo run build --filter=@hobo/core --filter=@hobo/data",
 		);
-		const bindles = script.indexOf("--filter @hobo/bindles run test:schema");
+		const bindles = script.indexOf("--filter @hobo/core run test:schema");
 		assert.ok(build >= 0, "test:schema does not build core/data first");
 		assert.ok(
 			bindles > build,

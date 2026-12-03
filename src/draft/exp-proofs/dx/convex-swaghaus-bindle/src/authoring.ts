@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { convexApp } from "@hobo/convex";
 
 import {

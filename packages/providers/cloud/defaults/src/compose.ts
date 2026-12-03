@@ -19,7 +19,7 @@
  * Determinism: no clock, no randomness, no environment reads. Two calls with
  * equal options produce deep-equal Yards.
  */
-import { type Yard, type YardConfig, yard } from "@hobo/yards";
+import { type Yard, type YardConfig, yard } from "@hobo/core/yards";
 
 export interface CatalogRow {
 	readonly profile: string;

@@ -1,7 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { canonicalManifestHash, serializeManifest } from "@hobo/bindles";
 import type { CdContext } from "@hobo/cd";
 import {
 	ArtifactKind,
@@ -9,6 +8,7 @@ import {
 	FREIGHT_MANIFEST_SCHEMA,
 	FreightManifestRecordSchema,
 } from "@hobo/cd";
+import { canonicalManifestHash, serializeManifest } from "@hobo/core/bindles";
 import { BuildError, remediationFor } from "../build/errors.js";
 import type {
 	ArtifactKind as BuildArtifactKind,

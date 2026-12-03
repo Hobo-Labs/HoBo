@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { must } from "@hobo/core/total-access";
 import { describe, expect, it } from "vitest";
 import {

@@ -88,7 +88,7 @@ test("nonvisual public paths need a justified no-visual-design-change exemption"
 test("only a justified internal-only diff is exempt", () => {
 	assert.deepEqual(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
+			changedPaths: ["packages/core/src/internal/cache.ts"],
 			exemption: {
 				code: "internal-no-public-behavior",
 				justification:
@@ -99,7 +99,7 @@ test("only a justified internal-only diff is exempt", () => {
 	);
 	assert.equal(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
+			changedPaths: ["packages/core/src/internal/cache.ts"],
 			exemption: {
 				code: "internal-no-public-behavior",
 				justification: "internal",
@@ -109,7 +109,7 @@ test("only a justified internal-only diff is exempt", () => {
 	);
 	assert.equal(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
+			changedPaths: ["packages/core/src/internal/cache.ts"],
 			priorCouncilCycle: true,
 			exemption: {
 				code: "internal-no-public-behavior",

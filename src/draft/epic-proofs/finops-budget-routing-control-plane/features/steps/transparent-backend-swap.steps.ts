@@ -10,7 +10,7 @@ import {
 	type PolicyDecision,
 	type RoutingPlan,
 	type RoutingPlanId,
-} from "../../../../../../packages/core/kernel/src/index.js";
+} from "../../../../../../packages/core/src/index.js";
 import {
 	createRoutingControlLoop,
 	CUTOVER_EVENTS,

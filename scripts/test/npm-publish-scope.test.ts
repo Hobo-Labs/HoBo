@@ -46,7 +46,7 @@ describe("npm-publish-scope", () => {
 			{
 				name: "@hobo/cli",
 				dependencies: { "@hobo/core": "workspace:*", lodash: "^4.0.0" },
-				peerDependencies: { "@hobo/policy": "workspace:*" },
+				peerDependencies: { "@hobo/contract-harness": "workspace:*" },
 			},
 			map,
 			{ version: "0.0.0-alpha.1" },
@@ -57,8 +57,8 @@ describe("npm-publish-scope", () => {
 		);
 		assert.equal(staged.dependencies?.lodash, "^4.0.0");
 		assert.equal(
-			staged.peerDependencies?.["@hobo/policy"],
-			"npm:@hobo-labs/policy@0.0.0-alpha.1",
+			staged.peerDependencies?.["@hobo/contract-harness"],
+			"npm:@hobo-labs/contract-harness@0.0.0-alpha.1",
 		);
 	});
 
@@ -72,11 +72,14 @@ describe("npm-publish-scope", () => {
 			assert.throws(
 				() =>
 					applyScopeToManifest(
-						{ name: "@hobo/cli", [section]: { "@hobo/camps": "workspace:*" } },
+						{
+							name: "@hobo/cli",
+							[section]: { "@hobo/unmapped": "workspace:*" },
+						},
 						map,
 						{ version: "0.0.0-alpha.1" },
 					),
-				/runtime workspace dependency @hobo\/camps has no public package mapping/,
+				/runtime workspace dependency @hobo\/unmapped has no public package mapping/,
 			);
 		}
 	});

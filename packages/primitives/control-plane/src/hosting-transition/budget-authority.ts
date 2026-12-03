@@ -1,4 +1,4 @@
-import type { ManifestV1 } from "@hobo/bindles";
+import type { ManifestV1 } from "@hobo/core/bindles";
 import type {
 	HostingPlanCommitment,
 	HostingPlanningInput,

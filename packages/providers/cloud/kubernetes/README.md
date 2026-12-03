@@ -36,7 +36,7 @@ implements.
   full/partial/none rather than fabricating parity.
 - **A default Yard catalog** (`kubernetesYardSpec()`): Deployment, Service,
   Ingress, Job, CronJob, PersistentVolumeClaim and a Secret *locator* row, as
-  canonical rows `@hobo/yards` parses.
+  canonical rows `@hobo/core/yards` parses.
 - **Convergent resolvers** (`kubernetesResolvers()`) for six of those seven
   products: read-or-create against the apiserver, merge-patch on drift, and
   "already gone" as a successful delete.
@@ -248,7 +248,7 @@ one may retire a placement from the read model.
 
 A 5xx on a create is `PROVIDER_OPERATION_AMBIGUOUS`, never a retryable error: a
 timed-out POST never proves the apiserver did nothing. Every message and detail
-passes `redactClusterText` (the shared `@hobo/provider-redaction` redactor
+passes `redactClusterText` (the shared `@hobo/core/redaction` redactor
 plus kubeconfig blobs and dockerconfigjson), because a `Status` message quotes the object that
 caused it and those objects carry ServiceAccount tokens and imagePullSecrets.
 

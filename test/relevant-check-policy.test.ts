@@ -290,7 +290,7 @@ test("all changed scopes select the shared source policy with the correct snapsh
 });
 
 test("source changes select the Biome formatting lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/core/src/index.ts"]);
 
 	assert.equal(checks.some(lintCodeCheck), true);
 });
@@ -308,7 +308,7 @@ test("docs-only changes do not select the Biome formatting lane", () => {
 });
 
 test("source changes select the anti-slop changed-file lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/core/src/index.ts"]);
 	const check = checks.find(slopLintCheck);
 
 	assert.ok(check);
@@ -335,7 +335,7 @@ test("vendored anti-slop plugin changes select the anti-slop changed-file lane",
 });
 
 test("staged source changes pass --staged to the anti-slop changed-file lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"], {
+	const { checks } = plan(["packages/core/src/index.ts"], {
 		staged: true,
 	});
 	const check = checks.find(slopLintCheck);
@@ -352,7 +352,7 @@ test("docs-only changes do not select the anti-slop changed-file lane", () => {
 });
 
 test("source changes select the konsistent structural lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/core/src/index.ts"]);
 
 	assert.equal(checks.some(konsistentCheck), true);
 });
@@ -602,11 +602,11 @@ function architectureGuardCheck(check: Check) {
 
 test("bindle manifest changes select bounded property oracles", () => {
 	const { checks, workspaces } = plan(
-		["packages/core/bindles/src/manifest/manifest.ts"],
+		["packages/core/src/bindles/manifest/manifest.ts"],
 		{ workspacePackageExists: () => true },
 	);
 
-	assert.deepEqual(workspaces, ["packages/core/bindles"]);
+	assert.deepEqual(workspaces, ["packages/core"]);
 	assert.equal(
 		checks.some((check) => check.args.join(" ") === "run test:property"),
 		true,
@@ -627,13 +627,13 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 });
 
 test("production package source changes select architecture guard and workspace tests", () => {
-	const { checks, workspaces } = plan(["packages/core/kernel/src/index.ts"], {
+	const { checks, workspaces } = plan(["packages/core/src/index.ts"], {
 		workspacePackageExists: () => true,
 	});
 
-	assert.deepEqual(workspaces, ["packages/core/kernel"]);
+	assert.deepEqual(workspaces, ["packages/core"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
-	assert.equal(turboTestSelects(checks, "packages/core/kernel"), true);
+	assert.equal(turboTestSelects(checks, "packages/core"), true);
 });
 
 test("staged test-only package changes run vitest on package-relative paths", () => {
@@ -718,16 +718,16 @@ test("site source changes select its workspace tests and typecheck", () => {
 
 test("production package schema changes select workspace tests instead of root schema lane", () => {
 	const { checks, workspaces } = plan(
-		["packages/core/kernel/data-models/core.proto"],
+		["packages/core/data-models/kernel/core.proto"],
 		{ workspacePackageExists: () => true },
 	);
 
-	assert.deepEqual(workspaces, ["packages/core/kernel"]);
+	assert.deepEqual(workspaces, ["packages/core"]);
 	assert.equal(
 		checks.some((check) => check.args.join(" ") === "run test:schema"),
 		false,
 	);
-	assert.equal(turboTestSelects(checks, "packages/core/kernel"), true);
+	assert.equal(turboTestSelects(checks, "packages/core"), true);
 });
 
 test("root script and test changes select the root typecheck lane", () => {
@@ -995,7 +995,7 @@ test("main CI skips the relevant-mode plugin check covered by the attestation st
 test("unrelated docs, config, or skill edits do not select the Agent Plugins gate", () => {
 	for (const file of [
 		"docs/reference/glossary.md",
-		"packages/core/kernel/version.json",
+		"packages/core/version.json",
 		".agents/skills/install-anti-slop/SKILL.md",
 		".agents/skills/hobo-setupx/SKILL.md",
 	]) {
@@ -1076,7 +1076,7 @@ test("an edit to any vendored anti-slop copy selects its manifest drift test", (
 
 test("unrelated changes do not select the anti-slop drift test", () => {
 	for (const file of [
-		"packages/core/kernel/src/index.ts",
+		"packages/core/src/index.ts",
 		".agents/skills/install-anti-slop/SKILL.md",
 	]) {
 		assert.ok(!plan([file]).checks.some(isAntiSlopDriftTest), file);
@@ -1118,15 +1118,13 @@ test("a routing policy or router edit selects the enabled-integration and prepai
 		assert.ok(plan([file]).checks.some(isRunnerSpendGuard), file);
 	}
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(
-			isRunnerSpendGuard,
-		),
+		!plan(["packages/core/src/index.ts"]).checks.some(isRunnerSpendGuard),
 	);
 });
 
 test("unrelated changes do not select the betterleaks hang-contract test", () => {
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(
+		!plan(["packages/core/src/index.ts"]).checks.some(
 			isBetterleaksMainScanTest,
 		),
 	);
@@ -1175,9 +1173,7 @@ test("a state-machine relevance input selects the scope tests", () => {
 });
 
 test("unrelated changes do not select the stdin reader tests", () => {
-	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(isReadStdinTest),
-	);
+	assert.ok(!plan(["packages/core/src/index.ts"]).checks.some(isReadStdinTest));
 });
 
 const isTsAutocodeSurfaceTest = (check: {
@@ -1217,10 +1213,7 @@ test("a change to what the grounding drift test compiles granular.ts with select
 });
 
 test("unrelated changes do not select the ts-autocode consumer-surface test", () => {
-	for (const file of [
-		"packages/core/kernel/src/index.ts",
-		"tools/pins/README.md",
-	]) {
+	for (const file of ["packages/core/src/index.ts", "tools/pins/README.md"]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
 	}
 });
@@ -1281,7 +1274,7 @@ test("by default the policy reads a changed package file for a ts-autocode impor
 		),
 	);
 	for (const file of [
-		"packages/core/kernel/src/index.ts",
+		"packages/core/src/index.ts",
 		"packages/surfaces/commands/src/codegen/no-such-file.ts",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
@@ -1294,7 +1287,7 @@ test("gate script changes select the optimizexp drift lane", () => {
 });
 
 test("unrelated changes do not select the optimizexp drift lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/core/src/index.ts"]);
 	assert.ok(!checks.some(isOptimizexpLane));
 });
 
@@ -1362,7 +1355,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 	// And not for a change that touches none of it.
 	for (const file of [
 		"docs/reference/glossary.md",
-		"packages/core/kernel/src/index.ts",
+		"packages/core/src/index.ts",
 		".github/workflows/pricing-ci.yml",
 		".hobo/ci.json",
 		"scripts/ci/affected-lanes.mts",

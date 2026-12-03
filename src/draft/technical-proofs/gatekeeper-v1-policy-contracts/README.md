@@ -28,6 +28,6 @@ pnpm --prefix src/draft/technical-proofs/gatekeeper-v1-policy-contracts test
 
 ## Scope (out)
 
-- Production `packages/core/policy/` and `packages/core/contracts/` packages (separate promotion slice)
+- Production `packages/core/` and `packages/core/` packages (separate promotion slice)
 - Live Yard deploy path wiring (depends on S2-04 planner merge)
 - External policy-engine adapters, attestation networks, feature-flag providers

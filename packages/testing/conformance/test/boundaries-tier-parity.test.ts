@@ -59,9 +59,9 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"contract:1",
 	],
 	["packages/bindings", "packages/manifest/bindings", "contract:1"],
-	["packages/bindles", "packages/core/bindles", "package:3"],
+	["packages/bindles", "packages/core", "core:0"],
 	["packages/broker", "packages/economics/broker", "package:3"],
-	["packages/camps", "packages/core/camps", "package:3"],
+	["packages/camps", "packages/core", "core:0"],
 	["packages/capability-matrix", "packages/manifest/matrix", "package:3"],
 	["packages/capability-profiles", "packages/manifest/profiles", "contract:1"],
 	["packages/cd", "packages/cd/core", "package:3"],
@@ -78,7 +78,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/ci-gh-actions", "packages/providers/ci/gh-actions", "package:3"],
 	["packages/ci-guard", "tools/ci-guard", "tooling:5"],
 	["packages/ci-vercel", "packages/providers/ci/vercel", "package:3"],
-	["packages/claims", "packages/core/claims", "contract:1"],
+	["packages/claims", "packages/core", "core:0"],
 	["packages/cli", "packages/surfaces/commands", "package:3"],
 	["packages/cloud", "packages/primitives/control-plane", "package:3"],
 	[
@@ -140,10 +140,10 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/testing/contract-harness",
 		"package:0",
 	],
-	["packages/contracts", "packages/core/contracts", "package:3"],
+	["packages/contracts", "packages/core", "core:0"],
 	["packages/control-api", "packages/ui/control-api", "package:3"],
 	["packages/convex", "packages/providers/bindles/convex", "package:3"],
-	["packages/core", "packages/core/kernel", "core:0"],
+	["packages/core", "packages/core", "core:0"],
 	["packages/data", "packages/data/cqrs", "package:3"],
 	["packages/data-core", "packages/data/core", "contract:1"],
 	["packages/data-mongodb", "packages/data/mongodb", "contract:1"],
@@ -217,10 +217,10 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"adapter:2",
 	],
 	["packages/patterns", "packages/primitives/patterns", "package:3"],
-	["packages/policy", "packages/core/policy", "package:3"],
+	["packages/policy", "packages/core", "core:0"],
 	["packages/pricing", "packages/economics/pricing", "package:3"],
 	["packages/provider-manifest", "packages/manifest/provider", "package:3"],
-	["packages/provider-redaction", "packages/core/redaction", "contract:1"],
+	["packages/provider-redaction", "packages/core", "core:0"],
 	[
 		"packages/providers/provider-agent37",
 		"packages/providers/runners/agent37",
@@ -469,7 +469,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/wasp", "packages/providers/bindles/wasp", "package:3"],
 	["packages/wit", "packages/runtime/wit", "contract:1"],
 	["packages/yard-world", "packages/ui/yard-world", "package:3"],
-	["packages/yards", "packages/core/yards", "package:3"],
+	["packages/yards", "packages/core", "core:0"],
 ];
 
 describe("package directory tier parity", () => {
@@ -498,7 +498,7 @@ describe("apps and tools", () => {
 
 	it("admits tooling only as a devDependency target", () => {
 		const dev = validateBoundaryImports([
-			{ from: "packages/core/kernel", to: "tools/fuzz", dev: true },
+			{ from: "packages/core", to: "tools/fuzz", dev: true },
 			{ from: "packages/providers/cloud/aws", to: "tools/fuzz", dev: true },
 			{
 				from: "packages/surfaces/commands",
@@ -525,7 +525,7 @@ describe("apps and tools", () => {
 
 	it("lets tooling and apps depend inward at runtime", () => {
 		const issues = validateBoundaryImports([
-			{ from: "tools/schema-tools", to: "packages/core/kernel" },
+			{ from: "tools/schema-tools", to: "packages/core" },
 			{ from: "tools/stage-gate", to: "packages/runtime/componentize" },
 			{ from: "apps/cli", to: "packages/surfaces/commands" },
 			{ from: "apps/cli", to: "packages/providers/cloud/cloudflare" },

@@ -21,7 +21,7 @@ pnpm add @hobo/adapter-hono hono
 ```ts
 import { Hono } from "hono";
 import { honoEntrypoint } from "@hobo/adapter-hono";
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 const api = new Hono().get("/hello", (c) => c.json({ ok: true }));
 const web = new Hono().get("/", (c) => c.text("ok"));

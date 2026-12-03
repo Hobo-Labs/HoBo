@@ -43,7 +43,7 @@ export function parseTestTopology<T>(bindle: T): TestTopology {
 		throw new TestHarnessError(
 			"HARNESS_BINDLE_INVALID",
 			"the harness was handed a value that is not a collected Bindle definition",
-			"pass the object returned by `bindle(...)` from @hobo/bindles (an object with a `resources` record)",
+			"pass the object returned by `bindle(...)` from @hobo/core/bindles (an object with a `resources` record)",
 		);
 	}
 	const resources = bindle.resources;

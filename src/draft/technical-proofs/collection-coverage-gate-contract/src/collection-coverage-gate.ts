@@ -26,9 +26,9 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const CALL_EXPRESSION =
   /(?:(\b[A-Za-z_$][A-Za-z0-9_$]*)\s*\.\s*)?(\b[A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
 const NAMED_BINDLES_IMPORT =
-  /import\s*\{([\s\S]*?)\}\s*from\s*["']@hobo\/bindles["']/g;
+  /import\s*\{([\s\S]*?)\}\s*from\s*["']@hobo\/core\/bindles["']/g;
 const NAMESPACE_BINDLES_IMPORT =
-  /import\s+\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s*["']@hobo\/bindles["']/g;
+  /import\s+\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s*["']@hobo\/core\/bindles["']/g;
 
 export class CollectionCoverageError extends Error {
   constructor(result) {

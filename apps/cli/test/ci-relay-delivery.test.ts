@@ -8,7 +8,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { create, fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
-import type { ManifestV1 } from "@hobo/bindles";
 import {
 	CD_EVENTS,
 	CD_STREAMS,
@@ -21,7 +20,8 @@ import {
 import { HOBO_CI_COMPONENTS, hoboSelfDeliverySources } from "@hobo/cd/compose";
 import { compileProjectManifest } from "@hobo/cli";
 import { capability, type HttpTransport } from "@hobo/core";
-import type { Yard } from "@hobo/yards";
+import type { ManifestV1 } from "@hobo/core/bindles";
+import type { Yard } from "@hobo/core/yards";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	type DeliveryModule,
@@ -39,7 +39,10 @@ import {
 } from "../src/ci-relay-delivery.js";
 import { loadRelayJoinedYards, loadRelayYard } from "../src/ci-relay-yard.js";
 
-const RELAY_DIR = resolve(import.meta.dirname, "../../../packages/providers/ci/vercel");
+const RELAY_DIR = resolve(
+	import.meta.dirname,
+	"../../../packages/providers/ci/vercel",
+);
 const PREVIEW = "https://relay-preview.example.test";
 const PRODUCTION = "https://relay.example.test";
 const SHA = "1".repeat(40);

@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 // A Bindle whose `auth` someone else runs: placing it would put an external
 // in a Yard, so plan and up refuse it.

@@ -8,7 +8,7 @@ products with no cloud account, key, or call in reach.
 
 **Local L2 definitions: 4/9 seed products** (6/11 seed profile rows).
 
-The denominator is the localhost seed in `@hobo/yards`
+The denominator is the localhost seed in `@hobo/core/yards`
 (`seedLocalhostYard`, ADR-0157) with every host capability present: nine
 distinct `local:*` products over eleven profile rows. The
 `first-party-catalog.test.ts` suite in `@hobo/hobo` derives both sides from the

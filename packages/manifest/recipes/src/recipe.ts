@@ -23,7 +23,7 @@ import type {
 	GuestLeaseCleanupPolicy,
 	OwnershipTransitionMode,
 	PostClaimAction,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 
 import { isLocalRecipeId, parseRecipeId, type RecipeId } from "./ids.js";
 

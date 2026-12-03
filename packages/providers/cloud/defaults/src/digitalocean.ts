@@ -13,11 +13,12 @@
  * `queue`, `topic` and `secretRef` carry no rows at all, because DigitalOcean
  * sells no first-party queue and no first-party secret store.
  */
+
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type DigitalOceanYardSpecOptions,
 	digitaloceanYardSpec,
 } from "@hobo/provider-digitalocean";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

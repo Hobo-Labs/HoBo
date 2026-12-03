@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { ClaimBundle, ClaimItem, GuestLease } from "@hobo/claims";
-import { ClaimError } from "@hobo/claims";
+import type { ClaimBundle, ClaimItem, GuestLease } from "@hobo/core/claims";
+import { ClaimError } from "@hobo/core/claims";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

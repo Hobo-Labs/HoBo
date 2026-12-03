@@ -13,7 +13,7 @@ import {
 const catalog = loadPatternCatalog();
 const PATTERN_ID = "bindle.resource.api";
 
-const BINDLE = `import { bindle } from "@hobo/bindles";
+const BINDLE = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("demo", (b) => {
   return {};

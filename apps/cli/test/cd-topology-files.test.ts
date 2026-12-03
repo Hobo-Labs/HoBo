@@ -27,7 +27,10 @@ const PACKAGE = join(import.meta.dirname, "..");
 const REPO = join(PACKAGE, "..", "..");
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
 const RELAY_YARD = join(REPO, "packages/providers/ci/vercel/deploy/yard.ts");
-const RELAY_DELIVERY = join(REPO, "packages/providers/ci/vercel/deploy/delivery.ts");
+const RELAY_DELIVERY = join(
+	REPO,
+	"packages/providers/ci/vercel/deploy/delivery.ts",
+);
 const RELEASE_DELIVERY = join(REPO, "release/hobo-release.delivery.ts");
 const RUNNER_FLEET = join(
 	REPO,
@@ -110,7 +113,7 @@ const RELAY = {
 };
 
 describe("topology files (parse once with the generated schemas)", () => {
-	it("projects a @hobo/yards Yard's Camps, Yard-scoped", () => {
+	it("projects a @hobo/core/yards Yard's Camps, Yard-scoped", () => {
 		const parsed = parseTopologyExports(
 			{ default: RELAY },
 			{ stationId: "local", source: "yard.ts" },
@@ -261,7 +264,7 @@ describe("topology files (parse once with the generated schemas)", () => {
 		if (!parsed.ok) expect(parsed.code).toBe("cd-topology-invalid");
 	});
 
-	it("refuses a yards export that is not a @hobo/yards Yard", () => {
+	it("refuses a yards export that is not a @hobo/core/yards Yard", () => {
 		const parsed = parseTopologyExports(
 			{ yards: [{ kind: "station", name: "x", providerId: "vercel" }] },
 			{ stationId: "local", source: "bad.ts" },

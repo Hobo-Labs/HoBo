@@ -3,7 +3,7 @@ import type {
 	BindleResourceRecord,
 	ProviderAnnotation,
 	ResourceKind,
-} from "@hobo/bindles";
+} from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 
 import {

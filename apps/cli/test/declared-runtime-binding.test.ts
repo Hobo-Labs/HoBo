@@ -1,8 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type BindleBuilder, type BindleResource, bindle } from "@hobo/bindles";
 import type { HoboRuntimeHost } from "@hobo/core";
+import {
+	type BindleBuilder,
+	type BindleResource,
+	bindle,
+} from "@hobo/core/bindles";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard, resolveBindlePlacement } from "../src/index.js";

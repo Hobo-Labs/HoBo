@@ -1,3 +1,6 @@
+import type { YardRuntime } from "@hobo/cli";
+import { DEFAULT_TENANT } from "@hobo/cli";
+import { collectStream } from "@hobo/cloud";
 import {
 	assertNoSecrets,
 	attachBundle,
@@ -10,10 +13,7 @@ import {
 	initialState,
 	outstandingObligations,
 	reduce,
-} from "@hobo/claims";
-import type { YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+} from "@hobo/core/claims";
 import type { JsonObject } from "./json.js";
 
 // The durable side of the claim plane.

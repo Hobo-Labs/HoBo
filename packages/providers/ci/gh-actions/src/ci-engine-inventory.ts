@@ -28,7 +28,7 @@ export function knownEngineIds(): readonly string[] {
 export async function inventoryCiEnginesFromRepository(
 	repositoryRoot: string,
 ): Promise<readonly string[]> {
-	const packagesDir = join(repositoryRoot, "packages", "ci");
+	const packagesDir = join(repositoryRoot, "packages", "providers", "ci");
 	let entries: string[];
 	try {
 		await access(packagesDir, constants.R_OK);

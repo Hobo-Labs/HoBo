@@ -1,6 +1,6 @@
 # Idiom Layer Lowering Contract POC
 
-Independent POC for HOBO-106: fluent Layer 3/4 `@hobo/bindles` inputs lower to the same
+Independent POC for HOBO-106: fluent Layer 3/4 `@hobo/core/bindles` inputs lower to the same
 canonical `hobo:sdk` calls and `hobo.manifest/v1` IR that a mechanical WIT binding path would
 produce.
 
@@ -25,7 +25,7 @@ produce.
 
 ## Scope Boundary
 
-This does not build the real `@hobo/bindles`, `hobo:sdk` WIT package, `@hobo/conformance/sdk`, WIT
+This does not build the real `@hobo/core/bindles`, `hobo:sdk` WIT package, `@hobo/conformance/sdk`, WIT
 bindings, or Hobo Code DSL. It is the branch-sized contract POC for the lowering seam those packages
 must preserve.
 

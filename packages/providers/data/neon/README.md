@@ -204,7 +204,7 @@ claim actions, locator-shaped secret refs).
 
 This package is a strategy leaf: it holds no reducer, no stream, and no store.
 Its job is to turn one provider interaction into facts the claim plane can make
-durable, and the durable machinery lives in `@hobo/claims` and
+durable, and the durable machinery lives in `@hobo/core/claims` and
 `apps/cli/src/claim-plane.ts`.
 
 The flow for one claimable database:
@@ -218,7 +218,7 @@ The flow for one claimable database:
    (`provider.neon.database.provisioned` / `.adopted` / `.observed`,
    `provider.neon.claim.pending-rotation` / `.completed`,
    `provider.neon.lease.expired`). They are locator-only facts, not durable
-   events: the claim coordinator **actor** (`reduce` in `@hobo/claims`) is what
+   events: the claim coordinator **actor** (`reduce` in `@hobo/core/claims`) is what
    turns them into the **events** `GuestLeaseReserved`,
    `ProviderSubjectProvisioned`, `ClaimStatusObserved`, `OwnershipVerified`,
    `CapabilityBindingRotated`, and `GuestLeaseExpired`.

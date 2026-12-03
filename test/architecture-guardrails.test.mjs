@@ -480,7 +480,7 @@ test("architecture guard ignores docs-only draft package edits", async () => {
 test("implementationPackageRoots maps production package paths", () => {
 	assert.deepEqual(
 		implementationPackageRoots([
-			"packages/core/kernel/src/index.ts",
+			"packages/core/src/index.ts",
 			"packages/runtime/local/src/index.ts",
 			"packages/packs/README.md",
 			"apps/cli/src/index.ts",
@@ -488,12 +488,7 @@ test("implementationPackageRoots maps production package paths", () => {
 			"examples/hello-bindle/src/main.ts",
 			"docs/design/index.md",
 		]),
-		[
-			"packages/core/kernel",
-			"packages/runtime/local",
-			"apps/cli",
-			"tools/fuzz",
-		],
+		["packages/core", "packages/runtime/local", "apps/cli", "tools/fuzz"],
 	);
 });
 
@@ -634,7 +629,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 			root,
 			files: [
 				"src/draft/technical-proofs/demo-contract/package-lock.json",
-				"packages/core/kernel/yarn.lock",
+				"packages/core/yarn.lock",
 				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
 				"pnpm-lock.yaml",
 			],
@@ -646,7 +641,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 				.map((problem) => problem.packageRoot),
 			[
 				"src/draft/technical-proofs/demo-contract/package-lock.json",
-				"packages/core/kernel/yarn.lock",
+				"packages/core/yarn.lock",
 				"src/draft/technical-proofs/demo-contract/pnpm-lock.yaml",
 			],
 		);

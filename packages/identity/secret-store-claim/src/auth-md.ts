@@ -27,7 +27,7 @@ import {
 	type Scope,
 	type SessionBinding,
 } from "@hobo/auth-md";
-import type { ClaimBundle, OneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle, OneTimeActionStore } from "@hobo/core/claims";
 import { SecretStoreEvidenceSchema } from "./_generated/secret_store_claim_pb.js";
 import {
 	type ClaimScope,

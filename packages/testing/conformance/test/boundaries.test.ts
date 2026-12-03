@@ -62,7 +62,7 @@ describe("provider composition packages", () => {
 		).toContain("adapters must not import each other");
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/kernel", to: extension }),
+				parseWorkspaceEdge({ from: "packages/core", to: extension }),
 			]).errors.join("\n"),
 		).toContain("core must not import HoBo packages");
 		expect(
@@ -251,7 +251,7 @@ describe("every workspace package is classifiable", () => {
 		expect(() =>
 			parseWorkspaceEdge({
 				from: "packages/not-a-real-package",
-				to: "packages/core/kernel",
+				to: "packages/core",
 			}),
 		).toThrow(/unknown import source/u);
 	});
@@ -307,21 +307,18 @@ describe("banked edges retired into the contract-kind exemption", () => {
 		["packages/providers/data/neon", "packages/manifest/profiles"],
 		["packages/providers/cloud/netlify", "packages/manifest/bindings"],
 		["packages/providers/cloud/netlify", "packages/manifest/profiles"],
-		["packages/providers/cloud/netlify", "packages/core/claims"],
 		["packages/providers/data/prisma-postgres", "packages/manifest/bindings"],
 		["packages/providers/data/prisma-postgres", "packages/manifest/profiles"],
 		["packages/providers/cloud/ttl-sh", "packages/manifest/profiles"],
-		["packages/providers/cloud/ttl-sh", "packages/core/claims"],
 		["packages/providers/data/upstash", "packages/manifest/bindings"],
 		["packages/providers/data/upstash", "packages/manifest/profiles"],
 		["packages/providers/data/upstash", "packages/data/kv"],
 		["packages/providers/cloud/vercel", "packages/manifest/bindings"],
 		["packages/providers/cloud/vercel", "packages/manifest/profiles"],
-		["packages/providers/cloud/vercel", "packages/core/claims"],
 	] as const;
 
 	it("covers every entry the reduction deleted", () => {
-		expect(RETIRED_BANKED_EDGES).toHaveLength(17);
+		expect(RETIRED_BANKED_EDGES).toHaveLength(14);
 	});
 
 	it.each(
@@ -568,7 +565,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 			validateBoundaryImports([
 				parseWorkspaceEdge({
 					from: "packages/data/core",
-					to: "packages/core/kernel",
+					to: "packages/core",
 				}),
 				parseWorkspaceEdge({
 					from: "packages/data/sqlite",
@@ -756,7 +753,7 @@ describe("orchestrators import no database driver and no engine-specific storage
 					to: "pg",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/core/kernel",
+					from: "packages/core",
 					to: "node:sqlite",
 				}),
 			]).errors,
@@ -855,7 +852,7 @@ describe("data engines meet only through the contract", () => {
 				}),
 				parseWorkspaceEdge({
 					from: "packages/data/sqlite",
-					to: "packages/core/kernel",
+					to: "packages/core",
 				}),
 				parseWorkspaceEdge({
 					from: "packages/data/sqlite",
@@ -993,12 +990,12 @@ describe("every refusal is a record under the rule that raised it", () => {
 		// reports one is reached by an edge that was never parsed.
 		const unclassified: WorkspaceEdge = {
 			from: "packages/not-a-package",
-			to: "packages/core/kernel",
+			to: "packages/core",
 		};
 		const edges = [
 			unclassified,
 			...[
-				["packages/core/kernel", "packages/surfaces/commands"],
+				["packages/core", "packages/surfaces/commands"],
 				["packages/providers/cloud/aws", "packages/providers/cloud/azure"],
 				["packages/primitives/trails", "packages/data/mongodb"],
 				["packages/primitives/trails", "mongodb"],

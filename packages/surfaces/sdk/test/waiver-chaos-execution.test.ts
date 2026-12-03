@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
 	evaluatePolicyPack,
 	type PolicyDecisionRequest,
-} from "@hobo/contracts";
+} from "@hobo/core/contracts";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

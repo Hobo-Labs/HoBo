@@ -14,6 +14,7 @@
  * habit ADR-0159 §4 exists to end.
  */
 
+import type { JsonValue } from "@hobo/core";
 import { TestHarnessError } from "./../errors.js";
 
 /** Environment contract: names the brokered credential, never carries it. */
@@ -28,16 +29,47 @@ export interface EphemeralCampTarget {
 	readonly credentialRef: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
+interface YardIdentity {
+	readonly name: string;
+	readonly providerId: string;
+}
+
+interface YardFields {
+	readonly name?: JsonValue;
+	readonly providerId?: JsonValue;
+}
+
+const tagOf = Object.prototype.toString;
+
+function hasYardFields<T>(value: T): value is T & YardFields {
+	return (
+		value !== undefined &&
+		value !== null &&
+		tagOf.call(value) === "[object Object]"
+	);
+}
+
+function nonEmptyText<T>(value: T): string | undefined {
+	return tagOf.call(value) === "[object String]" && String(value).length > 0
+		? String(value)
+		: undefined;
+}
+
+function yardIdentity<T>(yard: T): YardIdentity | undefined {
+	if (!hasYardFields(yard)) return undefined;
+	const name = nonEmptyText(yard.name);
+	const providerId = nonEmptyText(yard.providerId);
+	return name === undefined || providerId === undefined
+		? undefined
+		: { name, providerId };
 }
 
 /**
  * Parse boundary for the lane's preconditions. Returns a frozen derived
  * domain type or throws; there is no partially-satisfied result.
  */
-export function parseEphemeralCampTarget(
-	yard: unknown,
+export function parseEphemeralCampTarget<Y>(
+	yard: Y,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): EphemeralCampTarget {
 	if (yard === undefined || yard === null) {
@@ -47,17 +79,12 @@ export function parseEphemeralCampTarget(
 			"pass an explicit Yard — createTestHarness({ lane: 'ephemeral-camp', yard }) — the lane never falls back to in-process",
 		);
 	}
-	if (
-		!isRecord(yard) ||
-		typeof yard.name !== "string" ||
-		yard.name.length === 0 ||
-		typeof yard.providerId !== "string" ||
-		yard.providerId.length === 0
-	) {
+	const identity = yardIdentity(yard);
+	if (identity === undefined) {
 		throw new TestHarnessError(
 			"HARNESS_YARD_INVALID",
 			"the supplied `yard` is not a parsed Yard (no `name`/`providerId`)",
-			"build it with `yard(name, { provider })` from @hobo/yards and pass the returned value unchanged",
+			"build it with `yard(name, { provider })` from @hobo/core/yards and pass the returned value unchanged",
 		);
 	}
 
@@ -78,8 +105,8 @@ export function parseEphemeralCampTarget(
 	}
 
 	return Object.freeze({
-		yardName: yard.name,
-		providerId: yard.providerId,
+		yardName: identity.name,
+		providerId: identity.providerId,
 		credentialRef,
 	});
 }

@@ -12,8 +12,8 @@ import {
 } from "@hobo/runtime-rivet";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../../core/bindles/src/bindle.ts";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
+import { bindle } from "../../../../../core/src/bindles/bindle.ts";
+import { sessionReplay } from "../../../../../core/src/bindles/session-replay.ts";
 import {
 	bindRivetBindleTopicEntrypoint,
 	createRivetBindleTopicBusApplication,

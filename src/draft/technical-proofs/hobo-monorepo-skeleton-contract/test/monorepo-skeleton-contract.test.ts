@@ -13,7 +13,7 @@ test("canonical monorepo skeleton satisfies the HOBO-1 package and script contra
 
   assert.deepEqual(result.errors, []);
   assert.equal(result.summary.packageManager, "pnpm");
-  assert.ok(result.summary.requiredPackages.includes("packages/core/kernel"));
+  assert.ok(result.summary.requiredPackages.includes("packages/core"));
   assert.ok(result.summary.requiredPackages.includes("examples/hello-bindle"));
   assert.equal(result.summary.requiredScripts.join(","), "build,typecheck,lint,test");
   assert.equal(canonicalSkeleton.workspace.release.changesetsRequired, true);

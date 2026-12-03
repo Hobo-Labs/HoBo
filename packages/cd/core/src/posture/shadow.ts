@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import type { PolicyPack } from "@hobo/contracts";
+import type { PolicyPack } from "@hobo/core/contracts";
 import {
 	type ShadowDecisionRecord,
 	ShadowDecisionRecordSchema,

@@ -86,7 +86,7 @@ narrowing with a reason: a `Date`, a function or an `undefined` inside
 `DeploymentPlan` is content-addressed, so admitting one means the parsed value
 and the hashed bytes disagree. `@hobo/manifest-plan` refuses them;
 `@hobo/cloud` types the same field `unknown`, and carries that `unknown` back
-through `planner/profile-matching.ts` to `@hobo/yards`' `BindingRow.properties`
+through `planner/profile-matching.ts` to `@hobo/core/yards`' `BindingRow.properties`
 — whose sibling authoring surface in `yards/src/yard.ts` already says
 `JsonValue`, so `binding.ts` is the outlier and not the standard.
 

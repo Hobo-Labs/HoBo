@@ -2,11 +2,10 @@ import { isJsonString, isJsonObject, type JsonValue, type JsonObject } from "./j
 export const NFR020_SCHEMA = "hobo.conformance.nfr020-boundary-lint/v1";
 
 export const AGNOSTIC_CORE_PACKAGES = Object.freeze([
-  "packages/core/kernel",
+  "packages/core",
 ]);
 
 export const AGNOSTIC_SDK_PACKAGES = Object.freeze([
-  "packages/core/bindles",
   "packages/runtime/core",
   "packages/runtime/wit",
 ]);
@@ -36,9 +35,8 @@ export type PackageClassification = {
 };
 
 const KNOWN_PACKAGE_PATHS = new Set([
-  "packages/core/kernel",
+  "packages/core",
   "packages/runtime/wit",
-  "packages/core/bindles",
   "packages/runtime/core",
   "packages/runtime/componentize",
   "packages/testing/conformance",
@@ -54,7 +52,7 @@ export function classifyPackage(path: string): PackageClassification {
     return { kind: "external", layer: 0 };
   }
 
-  if (path === "packages/core/kernel") {
+  if (path === "packages/core") {
     return { kind: "core", layer: 0 };
   }
 
@@ -188,13 +186,12 @@ export function validateNfr020BoundaryImports(
 }
 
 export const canonicalAgnosticEdges: readonly WorkspaceEdge[] = [
-  { from: "packages/core/bindles", to: "packages/core/kernel" },
-  { from: "packages/core/bindles", to: "packages/runtime/wit" },
-  { from: "packages/runtime/core", to: "packages/core/kernel" },
-  { from: "packages/testing/conformance", to: "packages/core/kernel" },
+  { from: "packages/runtime/core", to: "packages/runtime/wit" },
+  { from: "packages/runtime/core", to: "packages/core" },
+  { from: "packages/testing/conformance", to: "packages/core" },
 ];
 
 export const seededProviderLeakEdge: WorkspaceEdge = {
-  from: "packages/core/bindles",
+  from: "packages/runtime/core",
   to: "packages/providers/cloud/aws",
 };

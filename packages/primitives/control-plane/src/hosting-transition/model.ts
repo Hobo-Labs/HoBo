@@ -6,13 +6,13 @@ import {
 	type "MessageInitShape" as MessageInitializer,
 	toJson,
 } from "@bufbuild/protobuf";
+import type { EventEnvelope } from "@hobo/core";
 import {
 	canonicalJson,
 	parseEffectSpec,
 	parseResilienceProfile,
 	validateResilienceAgainstEffects,
-} from "@hobo/contracts";
-import type { EventEnvelope } from "@hobo/core";
+} from "@hobo/core/contracts";
 import {
 	HostingTransitionAction,
 	HostingTransitionEventSchema,

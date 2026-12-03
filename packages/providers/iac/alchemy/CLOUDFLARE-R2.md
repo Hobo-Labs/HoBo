@@ -10,7 +10,7 @@ HoBo's inferred HTTP requirement includes `wasm`; declare and assess explicit
 JavaScript requirements instead.
 
 ```ts
-import { bindle, sessionReplay, type BindleRuntimeContext } from "@hobo/bindles";
+import { bindle, sessionReplay, type BindleRuntimeContext } from "@hobo/core/bindles";
 import {
   bindleCloudflareWorker,
   cloudflareBindings,

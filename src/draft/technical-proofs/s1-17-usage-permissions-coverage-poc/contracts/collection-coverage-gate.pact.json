@@ -8,7 +8,7 @@
         "method": "POST",
         "path": "/collection-coverage/evaluate",
         "body": {
-          "sourceText": "import { bucket } from \"@hobo/bindles\";\nconst region = \"us\";\nbucket(`logs-${region}`);",
+          "sourceText": "import { bucket } from \"@hobo/core/bindles\";\nconst region = \"us\";\nbucket(`logs-${region}`);",
           "observedResourceIds": []
         }
       },

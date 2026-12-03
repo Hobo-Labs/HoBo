@@ -2,7 +2,7 @@ import { collectBindleResources } from "../../resource-collection-engine-contrac
 
 export const HELLO_BINDLE_ID = "hello-bindle";
 
-export const helloBindleSourceText = `import { api, kv } from "@hobo/bindles";
+export const helloBindleSourceText = `import { api, kv } from "@hobo/core/bindles";
 
 export default function define(collect) {
   const todos = collect.kv("todos");

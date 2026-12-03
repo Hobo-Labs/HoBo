@@ -89,3 +89,7 @@ Operations-manifest changes are absorbed without changing the bounded CLI/MCP jo
 ## Cascade reconciliation (83d9b5c92)
 
 The `vscode-extension-contract` technical proof refresh is absorbed without changing the CLI/MCP experience evidence.
+
+## Cascade reconciliation (single core package)
+
+The generated hello-app source in `app-dev-journey-contract` now imports its Bindle factories from `@hobo/core/bindles`, following the merge of the primitive packages into the single `@hobo/core` package. The bounded CLI/MCP journeys and this rollup's evidence are unchanged.

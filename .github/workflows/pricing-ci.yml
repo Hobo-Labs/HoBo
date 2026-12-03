@@ -7,7 +7,7 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/primitives/control-plane/**"
-      - "packages/core/kernel/**"
+      - "packages/core/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -35,7 +35,7 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/primitives/control-plane/**"
-      - "packages/core/kernel/**"
+      - "packages/core/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -175,7 +175,7 @@ jobs:
             --continue \
             --concurrency=1
       - name: Build Alchemy integration prerequisites
-        run: pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/runtime-local --concurrency=1
+        run: pnpm exec turbo run build --filter=@hobo/core --filter=@hobo/runtime-local --concurrency=1
       - name: Exercise Alchemy pricing and routing
         run: pnpm exec vitest run test/iac-alchemy-integration.test.ts test/iac-alchemy-cloudflare-catalog.test.ts
       - name: Check generated messaging component bindings
@@ -213,7 +213,7 @@ jobs:
             --filter=@hobo/pricing \
             --filter=@hobo/broker \
             --filter=@hobo/dispatcher \
-            --filter=@hobo/bindles \
+            --filter=@hobo/core \
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/iac-alchemy run test:aws-emulator
@@ -255,21 +255,21 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
-          node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
-          node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
+          node --experimental-strip-types packages/core/model/check-messaging-settlement.mts
+          node --experimental-strip-types packages/core/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
-          node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
-          node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-compaction.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-reclamation.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-redrive.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-inspection.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-export.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-pagination.mts
-          node --experimental-strip-types packages/core/kernel/model/check-queue-snapshot-time.mts
-          node --experimental-strip-types packages/core/kernel/model/check-messaging-exhaustion.mts
+          node --experimental-strip-types packages/core/model/check-durable-queue.mts
+          node --experimental-strip-types packages/core/model/check-atomic-queue-cas.mts
+          node --experimental-strip-types packages/core/model/check-queue-compaction.mts
+          node --experimental-strip-types packages/core/model/check-queue-reclamation.mts
+          node --experimental-strip-types packages/core/model/check-queue-redrive.mts
+          node --experimental-strip-types packages/core/model/check-queue-inspection.mts
+          node --experimental-strip-types packages/core/model/check-queue-export.mts
+          node --experimental-strip-types packages/core/model/check-queue-pagination.mts
+          node --experimental-strip-types packages/core/model/check-queue-snapshot-time.mts
+          node --experimental-strip-types packages/core/model/check-messaging-exhaustion.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-kv.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-kv.mts

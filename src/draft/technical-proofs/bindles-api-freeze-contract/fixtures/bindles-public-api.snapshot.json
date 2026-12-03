@@ -1,5 +1,5 @@
 {
-  "package": "@hobo/bindles",
+  "package": "@hobo/core/bindles",
   "version": "hobo.bindles.public-api/v1",
   "resourceHandleSignature": {
     "allow": "allow(...verbs: AllowVerb[]): ResourceHandle<Kind, NarrowedAllow>",

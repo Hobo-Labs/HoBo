@@ -13,7 +13,7 @@ Real [Open SaaS](https://docs.opensaas.sh/) from
 ## Bindle
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { waspApp } from "@hobo/wasp";
 
 export default bindle((b) => {

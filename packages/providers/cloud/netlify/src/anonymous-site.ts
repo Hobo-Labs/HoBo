@@ -23,8 +23,8 @@ import type {
 	ClaimCommand,
 	ClaimCoordinatorState,
 	Instant,
-} from "@hobo/claims";
-import { ClaimError, type OneTimeActionStore } from "@hobo/claims";
+} from "@hobo/core/claims";
+import { ClaimError, type OneTimeActionStore } from "@hobo/core/claims";
 
 import {
 	type AnonymousClaimPlan,

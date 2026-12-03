@@ -1,8 +1,8 @@
+import type { TrustedVault } from "@hobo/core";
 import {
 	isForbiddenSecretEnvKey,
 	looksLikeSecretEnvValue,
-} from "@hobo/bindles";
-import type { TrustedVault } from "@hobo/core";
+} from "@hobo/core/bindles";
 
 import type { Env } from "./secret-stores.js";
 

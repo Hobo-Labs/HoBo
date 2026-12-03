@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { type ActionCipher, createOneTimeActionStore } from "@hobo/claims";
+import { type ActionCipher, createOneTimeActionStore } from "@hobo/core/claims";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	attachInfisicalCloud,

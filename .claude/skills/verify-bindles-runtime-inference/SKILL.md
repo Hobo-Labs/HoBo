@@ -11,8 +11,8 @@ description: Verify that Bindle authoring preserves declared and resource-implie
 
 ## Covered code
 
-- `packages/core/bindles/src/dependencies.ts` collects OCI and Wasm requirements from resource kinds and recognized dependency annotations; `bindle.ts` infers the requirements and merges them with explicit declarations.
-- `packages/core/bindles/test/bindle.test.ts` checks ordinary handlers, mixed OCI/Wasm dependencies, explicit declarations and dependency annotations. `apps/cli/test/declared-runtime-binding.test.ts` checks 100 generated combinations of ordinary HTTP, OCI, Wasm and explicit local requirements (seed 614531).
+- `packages/core/src/bindles/dependencies.ts` collects OCI and Wasm requirements from resource kinds and recognized dependency annotations; `bindle.ts` infers the requirements and merges them with explicit declarations.
+- `packages/core/test/bindles/bindle.test.ts` checks ordinary handlers, mixed OCI/Wasm dependencies, explicit declarations and dependency annotations. `apps/cli/test/declared-runtime-binding.test.ts` checks 100 generated combinations of ordinary HTTP, OCI, Wasm and explicit local requirements (seed 614531).
 - The embedded local-placement checks consuming these requirements live in `verify-yard-local-hosting`; this skill does not cover its authorization.
 
 ## Run
@@ -29,7 +29,7 @@ The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS`
 
 The unmodified real tests are run by the skill. Seven optional real-code mutants can be replayed with `python3 .agents/skills/verify-bindles-runtime-inference/mutations/runtime.py`; the script first requires a passing control and checks for actual assertion failures rather than suite-loading errors. The model compresses recognized annotations into the corresponding resource kind; it does not prove arbitrary dependency parsing, provider capability matching, runtime availability or execution after placement.
 
-To exercise the complete skill on broken real code, copy `packages/core/bindles` to a scratch package with linked `node_modules`, set `BINDLE_RUNTIME_VERIFY_PACKAGE_ROOT`, and remove either the explicit/runtime merge or one recognized dependency runtime. Confirm that the test failure is an assertion in `test/bindle.test.ts`, restore the source, then rerun the unmodified skill.
+To exercise the complete skill on broken real code, copy `packages/core` to a scratch package with linked `node_modules`, set `BINDLE_RUNTIME_VERIFY_PACKAGE_ROOT`, and remove either the explicit/runtime merge or one recognized dependency runtime. Confirm that the test failure is an assertion in `test/bindle.test.ts`, restore the source, then rerun the unmodified skill.
 
 ## Keep in sync
 

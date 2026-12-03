@@ -1,6 +1,6 @@
-import { bindle, collectBindleManifest } from "@hobo/bindles";
 import { targetFromBindleDefinition } from "@hobo/cli";
 import { createRegistryFromProviders, plan } from "@hobo/cloud";
+import { bindle, collectBindleManifest } from "@hobo/core/bindles";
 import { createAwsProvider } from "@hobo/provider-aws";
 import { createCloudflareProvider } from "@hobo/provider-cloudflare";
 import { createGcpProvider } from "@hobo/provider-gcp";

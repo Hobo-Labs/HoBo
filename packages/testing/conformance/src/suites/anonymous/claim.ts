@@ -13,7 +13,7 @@ import type {
 	ClaimItemStatus,
 	CreatorAuthorityAfterClaim,
 	PostClaimAction,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import type { JsonValue } from "../../json.js";
 
 import {

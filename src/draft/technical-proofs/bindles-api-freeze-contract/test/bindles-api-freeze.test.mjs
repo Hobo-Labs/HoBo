@@ -13,7 +13,7 @@ import {
   evaluateBindlesFreezeMatrix,
 } from "../src/bindles-api-freeze.mjs";
 
-test("@hobo/bindles public API snapshot catches signature and internal symbol drift", async () => {
+test("@hobo/core/bindles public API snapshot catches signature and internal symbol drift", async () => {
   const expected = await readFixture("bindles-public-api.snapshot.json");
   const actual = createBindlesPublicApiSnapshot();
 

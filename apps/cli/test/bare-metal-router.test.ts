@@ -22,7 +22,7 @@
  * a string that is not a URL at all, and a mesh hostname belonging to a
  * *different* bindle — has to fall through to the previous fetch untouched.
  */
-import type { BindleDefinition, ProviderAnnotation } from "@hobo/bindles";
+import type { BindleDefinition, ProviderAnnotation } from "@hobo/core/bindles";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

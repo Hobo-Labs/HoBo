@@ -15,7 +15,7 @@
       "response": {
         "status": 200,
         "body": {
-          "packageName": "@hobo/bindles",
+          "packageName": "@hobo/core/bindles",
           "bindleSignature": "bindle(name, builderFn)",
           "bindleRole": "manifest-assembly",
           "appHostOwner": "imported-app-code",

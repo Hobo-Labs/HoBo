@@ -1,4 +1,4 @@
-import { defineStation, defineYard } from "@hobo/yards";
+import { defineStation, defineYard } from "@hobo/core/yards";
 import { describe, expect, it } from "vitest";
 
 import {

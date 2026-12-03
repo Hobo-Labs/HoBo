@@ -38,7 +38,7 @@ pnpm exec turbo run test --filter ./src/draft/epic-proofs/mapping-styles-planner
 
 ## Scope
 
-Independent POC promoting resolution fixtures from `control-plane-planner-matching-orchestrator`. Does not implement production `packages/core/camps` or `packages/core/yards`; those land in the production slice after S4-02/S4-03.
+Independent POC promoting resolution fixtures from `control-plane-planner-matching-orchestrator`. Does not implement production `packages/core` or `packages/core`; those land in the production slice after S4-02/S4-03.
 
 ## Upstream proofs
 

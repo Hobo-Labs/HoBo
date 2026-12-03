@@ -25,8 +25,9 @@ import {
 import { gen, isEffect, sync } from "effect/Effect";
 import { effect, provide } from "effect/Layer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../packages/core/bindles/dist/index.js";
-import { CATALOG_ROWS } from "../packages/core/bindles/dist/types.js";
+import { bindle } from "../packages/core/dist/bindles/index.js";
+import { CATALOG_ROWS } from "../packages/core/dist/bindles/types.js";
+import { createInMemoryActorHost } from "../packages/data/cqrs/src/actor-host.js";
 import type { IacUnpricedAuthorizer } from "../packages/economics/broker/src/iac-unpriced.js";
 import {
 	BudgetLedgerSnapshotSchema,
@@ -41,7 +42,6 @@ import {
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
 } from "../packages/economics/broker/src/index.js";
-import { createInMemoryActorHost } from "../packages/data/cqrs/src/actor-host.js";
 import {
 	createDirectRoutePort,
 	type IacRoutePermit,

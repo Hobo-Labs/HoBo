@@ -1,4 +1,4 @@
-import { connectorDefinition } from "@hobo/bindles/connector";
+import { connectorDefinition } from "@hobo/core/bindles/connector";
 import { describe, expect, it } from "vitest";
 
 import { firecrawl } from "../src/index.js";

@@ -10,7 +10,7 @@
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/core/redaction";
 import { isJsonString } from "./json.js";
 
 export const PROVIDER_ERROR_CODES = [
@@ -42,7 +42,7 @@ export type ProviderErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { containsControlChar } from "@hobo/provider-redaction";
+export { containsControlChar } from "@hobo/core/redaction";
 
 export const PRISMA_POSTGRES_REDACTION_PROFILE: ProviderRedactionProfile = {
 	patterns: [

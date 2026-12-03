@@ -1,5 +1,5 @@
 //   region-scoped→ only the targeted Camp's desired state changes
-import { definePolicyRule, type PolicyPack } from "@hobo/contracts";
+import { definePolicyRule, type PolicyPack } from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	PolicyMode,

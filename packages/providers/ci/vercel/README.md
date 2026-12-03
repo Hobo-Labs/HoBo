@@ -149,7 +149,7 @@ the config service holds them. The cache's coordinates are its binding's
 The declaration is not deployed code. No entry file and no other source imports
 it, and the package's build (`tsconfig.json`) leaves it out, so what Vercel
 compiles and bundles for the relay is unchanged and needs neither
-`@hobo/bindles` nor its requirement builders at run time; `tsconfig.check.json`
+`@hobo/core/bindles` nor its requirement builders at run time; `tsconfig.check.json`
 type-checks it.
 
 `test/relay-bindle.test.ts` ties the declaration to the relay so it cannot

@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
-import { bindle } from "@hobo/bindles";
 import { createRelayHandler } from "@hobo/ci-gh-actions";
 import { runMessagingConformance } from "@hobo/conformance";
 import { parseIdempotencyKey, parseQueueName, type Queue } from "@hobo/core";
+import { bindle } from "@hobo/core/bindles";
 import { createTestHarness, createTopicEmulator } from "@hobo/testing";
 import { describe, expect, it } from "vitest";
 

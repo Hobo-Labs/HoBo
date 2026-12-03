@@ -1,13 +1,13 @@
-import {
-	evaluatePolicyPack,
-	type PolicyDecisionRequest,
-} from "@hobo/contracts";
 import type {
 	EventEnvelope,
 	EventStore,
 	JsonObject,
 	PrincipalRef,
 } from "@hobo/core";
+import {
+	evaluatePolicyPack,
+	type PolicyDecisionRequest,
+} from "@hobo/core/contracts";
 import type { ChaosDeclaration } from "./chaos.js";
 import { SdkDeclarationError } from "./errors.js";
 import type { SdkPolicyPack } from "./policy.js";

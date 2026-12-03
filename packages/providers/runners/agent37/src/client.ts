@@ -1,5 +1,5 @@
 import type { HttpTransport, TransportResponse } from "@hobo/core";
-import { createProviderRedactor } from "@hobo/provider-redaction";
+import { createProviderRedactor } from "@hobo/core/redaction";
 import { z } from "zod";
 import {
 	type Agent37CreateInstanceInput,

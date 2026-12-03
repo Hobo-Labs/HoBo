@@ -1,13 +1,13 @@
 import { Buffer } from "node:buffer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ClaimBundle, createOneTimeActionStore } from "@hobo/claims";
 import {
 	checkPactInventory,
 	loadPactDirectory,
 	type PactResponse,
 	verifyPact,
 } from "@hobo/contract-harness";
+import { type ClaimBundle, createOneTimeActionStore } from "@hobo/core/claims";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	claimScopeFor,

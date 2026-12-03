@@ -33,7 +33,6 @@
 		"@hobo/adapter-1password": "workspace:*",
 		"@hobo/adapter-bitwarden": "workspace:*",
 		"@hobo/adapter-infisical": "workspace:*",
-		"@hobo/bindles": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/cli": "workspace:*",
 		"@hobo/connect-ui": "workspace:*",

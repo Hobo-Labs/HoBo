@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createOneTimeActionStore } from "@hobo/claims";
+import { createOneTimeActionStore } from "@hobo/core/claims";
 import {
 	CLOUDFLARE_PRIVACY_URL,
 	CLOUDFLARE_TERMS_URL,

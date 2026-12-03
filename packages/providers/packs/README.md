@@ -57,7 +57,7 @@ packages feed:
   carries the pack id, pack version, and the verified image digest that
   `pack-framework` produced, so a command is replayable against one artifact
   rather than against "latest". A pack claimed later also drives the
-  `@hobo/claims` coordinator actor's `BeginClaimItem` / `VerifyOwnership` /
+  `@hobo/core/claims` coordinator actor's `BeginClaimItem` / `VerifyOwnership` /
   `RotateCapabilityBinding` commands.
 - **Events** — the actor emits `pack.Verified`, `pack.WorkloadStarted`,
   `pack.OperationCompleted`, `pack.ConformanceRecorded`,

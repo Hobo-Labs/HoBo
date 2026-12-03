@@ -1,6 +1,6 @@
 // Golden coverage (ADR-0144 §5): a pure portable Bindle using only abstract
 import assert from "node:assert/strict";
-import { assertNoBindleProviderSelection, bindle } from "@hobo/bindles";
+import { assertNoBindleProviderSelection, bindle } from "@hobo/core/bindles";
 import { describe, it } from "vitest";
 
 import { convexImpedanceFindings, createConvexProvider } from "../src/index.js";

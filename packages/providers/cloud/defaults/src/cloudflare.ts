@@ -11,11 +11,12 @@
  * injected fake transport; a live deploy additionally needs real credentials
  * and network egress, which no test here supplies.
  */
+
+import type { Yard as ParsedYard } from "@hobo/core/yards";
 import {
 	type CloudflareYardOptions as CloudflareCatalogOptions,
 	cloudflareYardSpec,
 } from "@hobo/provider-cloudflare";
-import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,

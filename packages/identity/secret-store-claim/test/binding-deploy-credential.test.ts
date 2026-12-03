@@ -174,13 +174,13 @@ describe("the repair read's confinement", () => {
 		const foreign = sources.filter(
 			(file) =>
 				!file.startsWith(
-					path.join(repoRoot, "packages", "secrets", "store-claim"),
+					path.join(repoRoot, "packages", "identity", "secret-store-claim"),
 				) &&
 				readFileSync(file, "utf8").includes("readSecretStoreBindingForRepair"),
 		);
 		expect(foreign).toEqual([
-			path.join(repoRoot, "apps", "hobo", "src", "ci-relay-deploy.ts"),
-			path.join(repoRoot, "apps", "hobo", "src", "ci-secret-store-connect.ts"),
+			path.join(repoRoot, "apps", "cli", "src", "ci-relay-deploy.ts"),
+			path.join(repoRoot, "apps", "cli", "src", "ci-secret-store-connect.ts"),
 			path.join(repoRoot, "scripts", "ci", "hosting-evidence.mts"),
 		]);
 	});

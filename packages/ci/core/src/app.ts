@@ -1,5 +1,5 @@
 /** Provider-neutral SDK declarations for the hosted HoBo CI application. */
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 export const CI_RELAY_RESOURCES = Object.freeze({
 	project: "project",

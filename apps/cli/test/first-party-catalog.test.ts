@@ -7,6 +7,7 @@ import {
 	type TrustPolicy,
 } from "@hobo/capability-profiles";
 import { capability } from "@hobo/core";
+import { LOCALHOST_PROVIDER_ID, seedLocalhostYard } from "@hobo/core/yards";
 import {
 	LOCAL_DEFINITIONS,
 	LOCAL_ENGINE_GAPS,
@@ -17,7 +18,6 @@ import { PRISMA_RESOURCE_DEFINITION } from "@hobo/provider-prisma-postgres";
 import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/provider-ttl-sh";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/provider-upstash";
 import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/provider-vercel";
-import { LOCALHOST_PROVIDER_ID, seedLocalhostYard } from "@hobo/yards";
 import { describe, expect, it } from "vitest";
 
 import {

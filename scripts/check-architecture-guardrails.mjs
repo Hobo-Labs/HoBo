@@ -95,6 +95,7 @@ const LITERAL_PLACEHOLDER = '""';
 
 const PRODUCTION_PACKAGE_PARENTS = new Set(["packages", "apps", "tools"]);
 const PROVIDERS_FAMILY = "providers";
+const CORE_PACKAGE_ROOT = "packages/core";
 const PRODUCTION_PACKAGE_DEPTH = new Map([
 	["packages", 3],
 	["apps", 2],
@@ -355,6 +356,8 @@ async function collectEvidence(root, packageRoot) {
 	const dataModelNames = [];
 	const typeScriptSources = [];
 	const protoTypes = new Set();
+	const protoTypesByModule = new Map();
+	const moduleOf = moduleScopeOf(files);
 	const cueTexts = [];
 	let hasPactContract = false;
 	let hasProtobufDefinition = false;
@@ -382,6 +385,10 @@ async function collectEvidence(root, packageRoot) {
 				await readFile(path.join(absolutePackageRoot, file), "utf8"),
 			)) {
 				protoTypes.add(typeName);
+				const scope = moduleOf(normalized);
+				if (!protoTypesByModule.has(scope))
+					protoTypesByModule.set(scope, new Set());
+				protoTypesByModule.get(scope).add(typeName);
 			}
 		}
 		if (ext === ".cue") {
@@ -477,7 +484,7 @@ async function collectEvidence(root, packageRoot) {
 		hasContractsPact,
 		parallelTypeDeclarations: parallelTypeDeclarations(
 			typeScriptSources,
-			protoTypes,
+			(file) => protoTypesByModule.get(moduleOf(file)) ?? new Set(),
 		),
 	};
 }
@@ -717,10 +724,31 @@ function hasMarkerAbove(lines, index, marker) {
 	}
 	return false;
 }
-function parallelTypeDeclarations(typeScriptSources, protoTypes) {
-	if (protoTypes.size === 0) return [];
+function moduleScopeOf(files) {
+	const subfolders = (top) =>
+		new Set(
+			files
+				.map((file) => normalizePath(file).split("/"))
+				.filter((parts) => parts[0] === top && parts.length > 2)
+				.map((parts) => parts[1]),
+		);
+	const dataModelModules = subfolders("data-models");
+	const sourceModules = subfolders("src");
+	return (file) => {
+		const [top, module] = normalizePath(file).split("/");
+		return (top === "src" || top === "data-models") &&
+			dataModelModules.has(module) &&
+			sourceModules.has(module)
+			? module
+			: "";
+	};
+}
+
+function parallelTypeDeclarations(typeScriptSources, protoTypesFor) {
 	const offenders = [];
 	for (const { file, contents } of typeScriptSources) {
+		const protoTypes = protoTypesFor(file);
+		if (protoTypes.size === 0) continue;
 		const lines = contents.split(/\r?\n/u);
 		for (const [index, line] of lines.entries()) {
 			const match = line.match(
@@ -830,6 +858,8 @@ function git(args) {
 
 function implementationPackageRoot(file) {
 	const parts = normalizePath(file).split("/");
+	if (parts.slice(0, 2).join("/") === CORE_PACKAGE_ROOT)
+		return parts.length > 2 ? CORE_PACKAGE_ROOT : undefined;
 	const depth =
 		parts[0] === "packages" && parts[1] === PROVIDERS_FAMILY
 			? PRODUCTION_PACKAGE_DEPTH.get(parts[0]) + 1

@@ -2,12 +2,6 @@
 // requires observation/reconciliation, never a blind retry or a claimed undo.
 
 import { createHash } from "node:crypto";
-import {
-	applyResilienceProfile,
-	createEffectSpec,
-	createEffectTracer,
-	createResilienceProfile,
-} from "@hobo/contracts";
 import type {
 	ApplyResult,
 	MinAvailabilitySpec,
@@ -18,6 +12,12 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseMinAvailabilitySpec, parseRoutingPlan } from "@hobo/core";
+import {
+	applyResilienceProfile,
+	createEffectSpec,
+	createEffectTracer,
+	createResilienceProfile,
+} from "@hobo/core/contracts";
 import type { DispatchFact } from "@hobo/dispatcher";
 import type { CutoverHealthObservationRecord } from "../_generated/routing_control_pb.js";
 import type {

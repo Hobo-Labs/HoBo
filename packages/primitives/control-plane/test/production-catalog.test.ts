@@ -1,4 +1,4 @@
-import { parseManifest } from "@hobo/bindles";
+import { parseManifest } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 import { matchResource } from "../src/planner/matching.js";
 import { plan } from "../src/planner/plan.js";

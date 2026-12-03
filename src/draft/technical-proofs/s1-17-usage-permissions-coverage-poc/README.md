@@ -5,7 +5,7 @@ usage-inferred permissions, narrow-only `.allow()`, and the static-analysis
 collection-coverage gate.
 
 **Promotion target:** `packages/collector/src/permissions/` and
-`packages/core/bindles/src/allow.ts` once S1-16 (`@hobo/collector`) lands.
+`packages/core/src/bindles/allow.ts` once S1-16 (`@hobo/collector`) lands.
 
 ## Scope
 

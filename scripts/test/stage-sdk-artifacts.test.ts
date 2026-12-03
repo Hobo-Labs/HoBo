@@ -262,11 +262,13 @@ describe("stage-sdk-artifacts", () => {
 				'#!/bin/sh\nprintf content > "$3/fixture.tgz"\nprintf \'[{"filename":"fixture.tgz"}]\'\n',
 			);
 			chmodSync(join(bin, "npm"), 0o755);
-			const staged = ["@hobo/core", "@hobo/policy"].map((workspaceName) => ({
-				workspaceName,
-				pkgDir: pkg,
-				staged: { name: "fixture", version: "1.0.0" },
-			}));
+			const staged = ["@hobo/core", "@hobo/core/policy"].map(
+				(workspaceName) => ({
+					workspaceName,
+					pkgDir: pkg,
+					staged: { name: "fixture", version: "1.0.0" },
+				}),
+			);
 			const result = spawnSync(
 				process.execPath,
 				[
@@ -389,7 +391,7 @@ describe("stage-sdk-artifacts", () => {
 			);
 			const coreIdx = packages.findIndex((p) => p.workspace === "@hobo/core");
 			const bindlesIdx = packages.findIndex(
-				(p) => p.workspace === "@hobo/bindles",
+				(p) => p.workspace === "@hobo/core/bindles",
 			);
 			expect(coreIdx).toBeLessThan(bindlesIdx);
 		} finally {
@@ -405,12 +407,12 @@ describe("stage-sdk-artifacts", () => {
 		expect(releaseSdkTurboBuildArgv(unset)).toContain("--concurrency=100%");
 	});
 
-	it("includes @hobo/policy in the SDK allowlist before contracts", () => {
-		expect(SDK_PACKAGES.indexOf("@hobo/policy")).toBeGreaterThan(
+	it("includes @hobo/core/policy in the SDK allowlist before contracts", () => {
+		expect(SDK_PACKAGES.indexOf("@hobo/core/policy")).toBeGreaterThan(
 			SDK_PACKAGES.indexOf("@hobo/core"),
 		);
-		expect(SDK_PACKAGES.indexOf("@hobo/policy")).toBeLessThan(
-			SDK_PACKAGES.indexOf("@hobo/contracts"),
+		expect(SDK_PACKAGES.indexOf("@hobo/core/policy")).toBeLessThan(
+			SDK_PACKAGES.indexOf("@hobo/core/contracts"),
 		);
 	});
 	it("prepares only the explicit bundled dependencies and rejects unknown workspace packages", () => {

@@ -21,7 +21,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"description": "HoBo connector metadata for Firecrawl. Exports an opaque connector symbol for b.connector(); applications continue to use Firecrawl's official SDK."
 }

@@ -1,4 +1,4 @@
-import { camp } from "@hobo/camps";
+import { camp } from "@hobo/core/camps";
 
 export const placement = {
 	yardName: "{{name}}-yard",

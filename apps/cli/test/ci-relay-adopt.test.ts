@@ -36,7 +36,10 @@ import {
 } from "../src/ci-relay-verify.js";
 import { isJsonObject, type JsonValue } from "../src/json.js";
 
-const RELAY_DIR = resolve(import.meta.dirname, "../../../packages/providers/ci/vercel");
+const RELAY_DIR = resolve(
+	import.meta.dirname,
+	"../../../packages/providers/ci/vercel",
+);
 const SHA = "c".repeat(40);
 const OTHER = "d".repeat(40);
 const TOKEN = "ghs_adopt-test-token";

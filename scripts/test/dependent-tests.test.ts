@@ -1345,7 +1345,7 @@ describe("planCommands", () => {
 						{
 							taskId: "@t/core#build",
 							task: "build",
-							directory: "packages/core/kernel",
+							directory: "packages/core",
 						},
 						{
 							taskId: "@t/lib#build",
@@ -1502,10 +1502,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	const tiered = [
 		"packages/identity/auth-md",
-		"packages/core/claims",
+		"packages/core",
 		"packages/testing/conformance",
 		"packages/providers/packs/framework",
-		"packages/core/redaction",
 		"packages/providers/cloud/aws",
 		"packages/providers/cloud/browser-wasm",
 		"packages/providers/cloud/kubernetes",
@@ -1550,11 +1549,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		);
 	});
 
-	for (const dir of [
-		"packages/core/kernel",
-		"packages/surfaces/commands",
-		"packages/core/policy",
-	])
+	for (const dir of ["packages/core", "packages/surfaces/commands"])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
 			const manifestOf = JSON.parse(
 				(tree ??= readRepo()).read(`${dir}/package.json`) ?? "{}",
@@ -1579,7 +1574,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		const leaf = "packages/core/kernel/src/_generated/actor_host_port_pb.ts";
+		const leaf = "packages/core/src/_generated/actor_host_port_pb.ts";
 		const repo = (tree ??= readRepo());
 		assert.ok(
 			repo.files.has(leaf),
@@ -1589,7 +1584,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		const through = [...repo.files]
 			.filter(
 				(file) =>
-					file.startsWith("packages/core/kernel/src/") &&
+					file.startsWith("packages/core/src/") &&
 					file !== leaf &&
 					reaches(file, new Set([leaf]), true) === leaf,
 			)
@@ -1600,12 +1595,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			`these modules of @hobo/core reach ${leaf}: ${through.join(", ")}. If one now imports it, the file is no longer a leaf: list its importers here or use another leaf. If none does, a string literal is read as a path again (the bare \`./\` edge).`,
 		);
 		const { full, skipped } = plan(leaf);
-		assert.ok(full.includes("packages/core/kernel"));
-		for (const dir of [
-			"packages/economics/broker",
-			"packages/core/contracts",
-			"packages/data/events",
-		])
+		assert.ok(full.includes("packages/core"));
+		for (const dir of ["packages/economics/broker", "packages/data/events"])
 			assert.ok(
 				skipped.includes(dir),
 				`${dir} is not skipped for a change to ${leaf}. If one of its tests now reaches that file, or the walk gives up on one (a computed import(), a literal naming a directory that holds packages), name another dependent that only imports @hobo/core; otherwise importing @hobo/core selects every dependent again.`,

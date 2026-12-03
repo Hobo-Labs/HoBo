@@ -59,14 +59,21 @@ interface ProviderPackage {
 	readonly indexText: string;
 }
 
-function readPackages(): readonly ProviderPackage[] {
-	return readdirSync(PACKAGES_ROOT, { withFileTypes: true })
+function memberDirectories(root: string): string[] {
+	return readdirSync(root, { withFileTypes: true })
 		.filter((family) => family.isDirectory())
 		.flatMap((family) =>
-			readdirSync(join(PACKAGES_ROOT, family.name), { withFileTypes: true })
+			readdirSync(join(root, family.name), { withFileTypes: true })
 				.filter((entry) => entry.isDirectory())
-				.map((entry) => join(PACKAGES_ROOT, family.name, entry.name)),
-		)
+				.map((entry) => join(root, family.name, entry.name)),
+		);
+}
+
+function readPackages(): readonly ProviderPackage[] {
+	return [
+		...memberDirectories(PACKAGES_ROOT),
+		...memberDirectories(join(PACKAGES_ROOT, "providers")),
+	]
 		.filter((directory) => existsSync(join(directory, "package.json")))
 		.map((directory) => {
 			const manifest = JSON.parse(

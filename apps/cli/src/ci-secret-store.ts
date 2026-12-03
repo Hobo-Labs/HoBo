@@ -18,10 +18,10 @@
 import { create } from "@bufbuild/protobuf";
 import { parseSessionBinding } from "@hobo/auth-md";
 import type { CredentialResolver } from "@hobo/cd";
-import type { ClaimBundle, ClaimItem } from "@hobo/claims";
-import { ClaimError } from "@hobo/claims";
 import type { CommandResult, YardRuntime } from "@hobo/cli";
 import { deploymentIdFor } from "@hobo/cli";
+import type { ClaimBundle, ClaimItem } from "@hobo/core/claims";
+import { ClaimError } from "@hobo/core/claims";
 import {
 	CLOUDFLARE_PRIVACY_URL,
 	CLOUDFLARE_TERMS_URL,

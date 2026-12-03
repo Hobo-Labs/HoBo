@@ -117,7 +117,7 @@ claimable site nothing tracks, sitting unclaimed until Netlify reaped it.
   credentialed binding for a workload to consume.
 
 The claim URL is bearer authority over a live site that merely looks like a link.
-It is deposited into custody the moment it is parsed and into the `@hobo/claims`
+It is deposited into custody the moment it is parsed and into the `@hobo/core/claims`
 one-time action store; every record, receipt, plan, and error carries a
 `SecretRef` instead. It is reusable inside its window (a human bounced to a login
 needs the same link) — the hour is what bounds the exposure.
@@ -158,7 +158,7 @@ Typed `NetlifyProviderError` with stable codes: `PROVIDER_RATE_LIMITED`,
 URLs with inline credentials, credential assignments, JWTs, and private-key
 blocks, flattens control characters (CLI output is full of them and they can
 forge a log record), and bounds length; it is the shared redactor
-(`@hobo/provider-redaction`) plus the claim URL and `nf_`/`nfp_` tokens, so
+(`@hobo/core/redaction`) plus the claim URL and `nf_`/`nfp_` tokens, so
 every shape is linear in the text. Credential scanning follows each
 value's JSON projection and guards shared or cyclic object graphs. A 404 from the site API maps to
 `CLAIM_EXPIRED` rather than a generic not-found, because an unclaimed anonymous
@@ -212,7 +212,7 @@ From there the code passes those derived domain types — `AnonymousSiteRecord`,
 
 ## Event architecture
 
-This package owns strategy and effects; the lifecycle lives in `@hobo/claims`.
+This package owns strategy and effects; the lifecycle lives in `@hobo/core/claims`.
 One anonymous deploy produces one site, and its facts travel like this:
 
 - **Commands.** `anonymousBootstrapCommands` and `anonymousSiteClaimCommands`

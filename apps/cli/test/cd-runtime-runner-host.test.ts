@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import {
 	ArtifactKind,
 	AssemblyRule,
@@ -28,6 +27,7 @@ import {
 	createRegistryFromProviders,
 	type ResolvedDeploymentSet,
 } from "@hobo/cloud";
+import { canonicalManifestHash, parseManifest } from "@hobo/core/bindles";
 import { describe, expect, it } from "vitest";
 import {
 	catalogPlannerProviders,

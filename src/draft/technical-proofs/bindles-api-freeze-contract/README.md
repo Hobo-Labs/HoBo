@@ -1,15 +1,15 @@
 # HOBO-399 Bindles API Freeze Contract
 
-> **Promoted to `packages/core/bindles/` (S1-13 / HOBO-602).** The frozen public-API snapshot now lives at `packages/core/bindles/contracts/bindles-public-api.snapshot.json`.
+> **Promoted to `packages/core/` (S1-13 / HOBO-602).** The frozen public-API snapshot now lives at `packages/core/contracts/bindles/bindles-public-api.snapshot.json`.
 
-This draft freezes the narrow `@hobo/bindles` public API and representative
+This draft freezes the narrow `@hobo/core/bindles` public API and representative
 `hobo.manifest/v1` IR contract described by the SDK API and authoring resource
 design docs. It composes the existing predecessor POCs instead of reimplementing
 the SDK, collection engine, XAA broker, raw driver, or manifest runtime.
 
 ## Proven Surface
 
-- `@hobo/bindles` exported symbols and signatures are pinned by a public API
+- `@hobo/core/bindles` exported symbols and signatures are pinned by a public API
   snapshot fixture.
 - Internal/provider-specific public type leaks are rejected by the snapshot
   guard.

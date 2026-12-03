@@ -27,7 +27,7 @@ derived types, and event-driven CQRS shape.
 `examples/try-site/apps/<id>/` is the source of truth for the public Examples
 tabs. Each app owns its display metadata, sparse budget policy, provider-specific
 Yard/Junction topology, executable runtime descriptor, and real
-`@hobo/bindles` source. The site build parses those files and emits a static
+`@hobo/core/bindles` source. The site build parses those files and emits a static
 catalog; the browser never relies on repository directory listing.
 
 To add an app, copy one existing app folder, choose a unique DNS-safe id, keep

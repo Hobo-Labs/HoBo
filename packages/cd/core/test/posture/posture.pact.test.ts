@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create, toJson } from "@bufbuild/protobuf";
-import type { PolicyPack } from "@hobo/contracts";
 import type { JsonObject, JsonValue } from "@hobo/core";
+import type { PolicyPack } from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	FreightQualifiedRecordSchema,

@@ -2,8 +2,8 @@ import type { PoolHost } from "@alchemy.run/rivet/Host";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
-import { CATALOG } from "../../../../core/bindles/src/catalog.js";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
+import { CATALOG } from "../../../../core/src/bindles/catalog.js";
+import { CATALOG_ROWS } from "../../../../core/src/bindles/types.js";
 import {
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,

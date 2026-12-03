@@ -153,7 +153,7 @@ The host must fence the complete source, registry, transport and pool through ea
 For a Bindle that declares named topics, use the scoped composition instead:
 
 ```ts
-import { bindle, sessionReplay } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/core/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import {
   bindRivetBindleTopicEntrypoint,

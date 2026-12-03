@@ -50,7 +50,7 @@ describe("generated executable API on the existing durable runtime", () => {
 			await writeFile(join(root, "package.json"), '{"type":"module"}');
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			for (const [name, path] of [
-				["core", "packages/core/kernel"],
+				["core", "packages/core"],
 				["runtime", "packages/runtime/core"],
 				["runtime-local", "packages/runtime/local"],
 			]) {

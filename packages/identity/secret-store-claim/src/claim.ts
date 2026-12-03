@@ -20,7 +20,7 @@ import type {
 	CredentialContinuity,
 	OneTimeActionStore,
 	OwnershipTransitionMode,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import { secretStoreError } from "./errors.js";
 
 // public-contract: the claim item id `hobo claim open|finalize` takes for the store.

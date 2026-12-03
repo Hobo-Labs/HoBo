@@ -11,7 +11,7 @@
 		"lint": "biome check --no-errors-on-unmatched ."
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/convex": "workspace:*",
 		"@hobo/provider-browser-wasm": "workspace:*",
 		"@hobo/provider-cloudflare": "workspace:*",

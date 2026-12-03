@@ -9,22 +9,22 @@ import {
 } from "../src/package-namespace-map.js";
 
 describe("package namespace map", () => {
-  it("keeps app authoring resources in @hobo/bindles", () => {
+  it("keeps app authoring resources in @hobo/core/bindles", () => {
     for (const symbol of ["bindle", "database", "queue", "connector", "config", "secretRef"]) {
-      assert.equal(packageForSymbol(symbol), "@hobo/bindles");
+      assert.equal(packageForSymbol(symbol), "@hobo/core/bindles");
     }
   });
 
-  it("keeps runtime primitives out of @hobo/bindles", () => {
+  it("keeps runtime primitives out of @hobo/core/bindles", () => {
     assert.equal(packageForSymbol("workflow"), "@hobo/runtime");
     assert.equal(packageForSymbol("step"), "@hobo/runtime");
 
     assert.deepEqual(validateImportStatement({
-      from: "@hobo/bindles",
+      from: "@hobo/core/bindles",
       symbols: ["bindle", "workflow", "step"]
     }), [
-      "workflow must be imported from @hobo/runtime, not @hobo/bindles",
-      "step must be imported from @hobo/runtime, not @hobo/bindles"
+      "workflow must be imported from @hobo/runtime, not @hobo/core/bindles",
+      "step must be imported from @hobo/runtime, not @hobo/core/bindles"
     ]);
   });
 
@@ -37,11 +37,11 @@ describe("package namespace map", () => {
   });
 
   it("keeps topology factories in topology packages", () => {
-    assert.equal(packageForSymbol("camp"), "@hobo/camps");
-    assert.equal(packageForSymbol("yard"), "@hobo/yards");
+    assert.equal(packageForSymbol("camp"), "@hobo/core/camps");
+    assert.equal(packageForSymbol("yard"), "@hobo/core/yards");
     assert.equal(packageForSymbol("junction"), "@hobo/junctions");
 
-    assert.deepEqual(assertNoForbiddenReexport("@hobo/bindles", ["bindle", "camp", "yard", "junction"]), [
+    assert.deepEqual(assertNoForbiddenReexport("@hobo/core/bindles", ["bindle", "camp", "yard", "junction"]), [
       "camp",
       "yard",
       "junction"
@@ -57,13 +57,13 @@ describe("package namespace map", () => {
       from: "@hobo/sdk",
       symbols: ["defineResource", "bindle"]
     }), [
-      "bindle must be imported from @hobo/bindles, not @hobo/sdk"
+      "bindle must be imported from @hobo/core/bindles, not @hobo/sdk"
     ]);
   });
 
   it("separates secret resource declarations from secret references", () => {
-    assert.equal(packageForSymbol("secret"), "@hobo/bindles");
-    assert.equal(packageForSymbol("secretRef"), "@hobo/bindles");
+    assert.equal(packageForSymbol("secret"), "@hobo/core/bindles");
+    assert.equal(packageForSymbol("secretRef"), "@hobo/core/bindles");
     assert.notEqual("secret", "secretRef");
   });
 
@@ -77,7 +77,7 @@ describe("package namespace map", () => {
     ]);
 
     assert.deepEqual(validateAgentImports([
-      { from: "@hobo/bindles", imported: "connector" }
+      { from: "@hobo/core/bindles", imported: "connector" }
     ]), []);
   });
 });

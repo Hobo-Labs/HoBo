@@ -1,4 +1,4 @@
-import type { ResidencyGateVerdict } from "@hobo/contracts";
+import type { ResidencyGateVerdict } from "@hobo/core/contracts";
 
 // Rubric + promotion-gate engine (design PLAN-23).
 // Rubrics are schema-versioned records; scoring is a deterministic pure

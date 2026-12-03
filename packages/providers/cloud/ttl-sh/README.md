@@ -197,7 +197,7 @@ rather than things to work around.
 
 This package is a strategy leaf: it holds no reducer, no stream, and no store.
 It turns one registry interaction into facts the claim plane can make durable,
-and the durable machinery lives in `@hobo/claims` and
+and the durable machinery lives in `@hobo/core/claims` and
 `apps/cli/src/claim-plane.ts`.
 
 The flow for one pushed artifact:
@@ -216,7 +216,7 @@ The flow for one pushed artifact:
    a lease event would tell the read model an artifact stopped expiring when it
    did not — the fact says `sourceStillExpires: true` for exactly that reason.
    They are locator-only facts, not durable events: the claim coordinator **actor**
-   (`reduce` in `@hobo/claims`) is what turns them into the **events**
+   (`reduce` in `@hobo/core/claims`) is what turns them into the **events**
    `GuestLeaseReserved`, `ProviderSubjectProvisioned`, and `GuestLeaseExpired`.
 3. `applyClaimCommand` appends the command and those events to the durable
    **event store** on the `claim:<deploymentRef>` stream under an optimistic

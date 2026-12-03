@@ -178,7 +178,7 @@ summary of a run that is safe to persist and to hand to a party who was not
 there. Snapshots land in the platform's evidence **read store** through a
 Resource Definition's `trustEvidenceRef` and per-profile `conformanceRef`;
 `selectCapabilityImplementation` reads only that snapshot, never the live suites.
-The claim lifecycle itself belongs to the `@hobo/claims` **actor**, which owns
+The claim lifecycle itself belongs to the `@hobo/core/claims` **actor**, which owns
 the guest-lease and claim-bundle state machine and whose durable log lives in the
 platform **event store**; this package's claim suite asserts that a provider's
 behavior matches the transitions that actor will accept, and deliberately owns no
@@ -324,7 +324,7 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
 The package is generic over WIT ports and adapters. It does not import runtime,
 provider, IaC, build, registry, signing, or `hobo verify` implementations — it
 consumes `@hobo/trust` for the evidence shape and digest, `@hobo/bindings` for
-secret-reference parsing and binding round-trips, `@hobo/claims` for the
+secret-reference parsing and binding round-trips, `@hobo/core/claims` for the
 bootstrap-class and claim vocabulary, and `@hobo/capability-profiles` for the
 selection types, and implements no cryptography of its own. It ships
 package-local Protobuf, CUE, and Pact evidence for the report envelope and for

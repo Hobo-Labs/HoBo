@@ -21,7 +21,7 @@ pnpm --filter @hobo/provider-hetzner test
   slot factories (`cloudServer()`, `loadBalancer()`, `objectStorage()`,
   `volume()`, …) each own one `(slot, profile, productId)` triple.
 - **A default Yard catalog** (`hetznerYardSpec()`): what Hetzner *can* allocate,
-  per slot, as canonical rows `@hobo/yards` parses.
+  per slot, as canonical rows `@hobo/core/yards` parses.
 - **Direct Cloud API resolvers** (`hetznerResolvers()`): read-or-create
   reconciliation against `api.hetzner.cloud/v1` over an injected, guarded
   transport.

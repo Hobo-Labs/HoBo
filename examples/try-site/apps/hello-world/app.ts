@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 export const runtime = {
 	schemaVersion: "hobo.try-runtime/v1",

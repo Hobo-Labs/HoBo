@@ -90,6 +90,7 @@ async function runSchedule(schedule: Schedule) {
 		path.join(
 			REPO,
 			"packages",
+			"providers",
 			"cd",
 			"vercel",
 			"deploy",

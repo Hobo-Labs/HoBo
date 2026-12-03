@@ -5,7 +5,7 @@ import {
 	durableMessagingOperation,
 } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../core/bindles/src/bindle.js";
+import { bindle } from "../../../core/src/bindles/bindle.js";
 import {
 	createBindleTopicPreparation,
 	createDurableMessagingLifecycle,

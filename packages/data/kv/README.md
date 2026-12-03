@@ -290,9 +290,9 @@ control plane:
 - **Commands** — `RunKvConformance` carries the suite reference, the transport,
   and the declared limits; the resulting `ConformanceReport` is what a
   `RecordProvisionedSubject` or `RotateCapabilityBinding` command in
-  `@hobo/claims` can then cite as evidence for a `kv.redis-compatible/v1`
+  `@hobo/core/claims` can then cite as evidence for a `kv.redis-compatible/v1`
   resource.
-- **Events** — the coordinator **actor** (`reduce` in `@hobo/claims`) emits
+- **Events** — the coordinator **actor** (`reduce` in `@hobo/core/claims`) emits
   `ProviderSubjectProvisioned`, `OwnershipVerified`, and
   `CapabilityBindingRotated`; the conformance outcome recorded in those bodies is
   exactly this package's `pass` / `fail` / `incomplete`, projected to

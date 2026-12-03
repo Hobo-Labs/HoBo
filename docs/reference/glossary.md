@@ -74,7 +74,7 @@ This is the canonical glossary for HoBo terms.
 | Failover | A governed saga that moves a placed node's compute from a `NO_RUN` Camp to one replacement: re-place, promote the node's current qualified Freight, verify, cut traffic over, then purge the source (`GRACEFUL` by default, only after the replacement qualifies). Automatic only when the Rail allows it, within its concurrency budget; data never moves (`failover-unsafe`); no automatic failback (I21). |
 | Rebalance | The explicit, governed command that re-decides a placed node's Placement after recovery and runs the resulting moves as `GRACEFUL` moves under the node's fan-out limits. The only way work returns to a recovered Camp. |
 | Policy binding (inform/enforce) | Which Rail governs a Camp, changed only by promoting Rail Freight (`policy.BindingChanged`). `INFORM` binds the Rail as the Camp's **candidate**: the enforced Rail still decides, the gate records `policy.ShadowDecided` with any divergence, and Posture evaluates the candidate. `ENFORCE` makes it the enforced Rail and requires a qualified INFORM node upstream (I23). |
-| Posture | Continuous evaluation of running Camps against `observe`-phase policy-IR rules a Rail binds, from attributes the Reconciler reports (secret-free, at most 16 KiB per resource), by a Station-side service using the pure `@hobo/policy/posture` evaluator. Enforcement acts only through repair Deltas applied by the Reconciler; a rule that contradicts a Set-owned value is `ownership-conflict` (I22). Agents never evaluate posture. |
+| Posture | Continuous evaluation of running Camps against `observe`-phase policy-IR rules a Rail binds, from attributes the Reconciler reports (secret-free, at most 16 KiB per resource), by a Station-side service using the pure `@hobo/core/policy/posture` evaluator. Enforcement acts only through repair Deltas applied by the Reconciler; a rule that contradicts a Set-owned value is `ownership-conflict` (I22). Agents never evaluate posture. |
 | Compliance | The recorded result of Posture per Camp (`compliance.Observed`, `compliance.Changed` on `cd-compliance-<campId>`), surfaced as the `POSTURE_COMPLIANT` condition and exported as OSCAL assessment results. |
 | Dispatcher | Credit-aware deterministic selector used for placement, dispatch, and traffic decisions. |
 | Driver | Execution mechanism a Resource Definition uses, such as `terraform`, `template`, `echo`, `container`, or `custom-webhook`. |
@@ -180,11 +180,11 @@ This is the canonical glossary for HoBo terms.
 | Yard shape | Planning record comparing a requested Yard to live instances / generatable runtimes. |
 | Yard manifest | Generated IR of a Yard's exposed endpoints, domains, cross-Yard links, residency, and trust requirements. |
 | Bindle deployment request | Wire artifact attaching a provider-agnostic Bindle manifest to a requested Yard/shape (the Bindle itself is not mutated). |
-| `@hobo/bindles` | App idiom layer for declaring resources, `.allow()` grants, and Bindles. |
-| `@hobo/camps` | Topology idiom package for declaring Camps. |
+| `@hobo/core/bindles` | App idiom layer for declaring resources, `.allow()` grants, and Bindles. |
+| `@hobo/core/camps` | Topology idiom package for declaring Camps. |
 | `@hobo/junctions` | Topology idiom package for declaring Junctions. |
 | `@hobo/sdk` | Operator SDK used to configure and self-host a HoBo cloud; distinct from the `hobo:sdk` WIT contract/package. |
-| `@hobo/yards` | Topology idiom package for declaring Yards. |
+| `@hobo/core/yards` | Topology idiom package for declaring Yards. |
 | `.allow(...)` | Capability permission surface that narrows or asserts usage-inferred grants, capped by policy deny ceilings. |
 | `hobo:sdk` | WIT contract/package for app primitives and capability/data interfaces; distinct from the `@hobo/sdk` operator SDK. |
 | Package namespace map | Canonical import-ownership table for `@hobo/*` packages; see [package-namespaces.md](./package-namespaces.md) (ADR-0087). |

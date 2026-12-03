@@ -7,8 +7,8 @@ and `bind` edges with what run-to-collect observed.
 ## Contract Surface
 
 - `analyzeDeclaredResources(sourceText, { fileName })` scans a constrained TypeScript
-  authoring surface for static `@hobo/bindles` resource declarations and `bind` edges.
-  It honors named imports, aliases, and namespace imports from `@hobo/bindles` so local
+  authoring surface for static `@hobo/core/bindles` resource declarations and `bind` edges.
+  It honors named imports, aliases, and namespace imports from `@hobo/core/bindles` so local
   helper functions with the same names do not create false gate failures.
 - `evaluateCollectionCoverage({ sourceText, observedResourceIds, observedBindKeys, fileName })`
   returns a machine-readable can-deploy dimension result.

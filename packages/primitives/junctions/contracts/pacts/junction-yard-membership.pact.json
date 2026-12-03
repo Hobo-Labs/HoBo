@@ -3,7 +3,7 @@
     "name": "@hobo/junctions"
   },
   "provider": {
-    "name": "@hobo/yards"
+    "name": "@hobo/core/yards"
   },
   "interactions": [
     {

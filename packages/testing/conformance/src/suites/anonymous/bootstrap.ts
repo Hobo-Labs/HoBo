@@ -1,4 +1,4 @@
-import type { BootstrapClass } from "@hobo/claims";
+import type { BootstrapClass } from "@hobo/core/claims";
 import { isJsonNumber, type JsonValue } from "../../json.js";
 
 import {

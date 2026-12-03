@@ -25,11 +25,9 @@
 		{
 			"from": "packages/providers/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
-				"@hobo/bindles#build",
-				"@hobo/cloud#build",
 				"@hobo/core#build",
+				"@hobo/cloud#build",
 				"@hobo/dispatcher#build",
-				"@hobo/policy#build",
 				"@hobo/pricing#build",
 				"@hobo/provider-manifest#build",
 				"@hobo/runtime#build",
@@ -77,7 +75,7 @@
 				"@hobo/runtime#build",
 				"@hobo/runtime-local#build"
 			],
-			"why": "links packages/core/kernel, packages/runtime/core and packages/runtime/local into a generated app and runs its code, which imports them by name"
+			"why": "links packages/core, packages/runtime/core and packages/runtime/local into a generated app and runs its code, which imports them by name"
 		},
 		{
 			"from": "packages/surfaces/commands/test/codegen-app-compilation.test.ts",
@@ -85,14 +83,14 @@
 				"@hobo/core#build",
 				"@hobo/runtime#build"
 			],
-			"why": "links packages/core/kernel and packages/runtime/core into a generated project's node_modules/@hobo by a name it computes, and type-checks the generated declarations against their exports' types, dist/index.d.ts"
+			"why": "links packages/core and packages/runtime/core into a generated project's node_modules/@hobo by a name it computes, and type-checks the generated declarations against their exports' types, dist/index.d.ts"
 		},
 		{
 			"from": "packages/surfaces/commands/test/typescript-project-codegen.test.ts",
 			"needs": [
-				"@hobo/bindles#build"
+				"@hobo/core#build"
 			],
-			"why": "links packages/core/bindles into a generated project's node_modules/@hobo, compiles the generated code against its dist/ types and imports it, which imports it by name"
+			"why": "links packages/core into a generated project's node_modules/@hobo, compiles the generated code against its dist/ types and imports it, which imports it by name"
 		},
 		{
 			"from": "packages/surfaces/commands/test/typescript-project-codegen-ambient-and-aliases.test.ts",
@@ -100,7 +98,7 @@
 				"@hobo/core#build",
 				"@hobo/runtime#build"
 			],
-			"why": "links packages/runtime/core and packages/core/kernel by a name it computes into a generated project's node_modules/@hobo, compiles the generated code against their dist/ types and imports it, which imports them by name"
+			"why": "links packages/runtime/core and packages/core by a name it computes into a generated project's node_modules/@hobo, compiles the generated code against their dist/ types and imports it, which imports them by name"
 		},
 		{
 			"from": "packages/primitives/patterns/test/trainable-greeting.test.ts",
@@ -112,15 +110,14 @@
 		{
 			"from": "packages/primitives/patterns/test/yard-merge.test.ts",
 			"needs": [
-				"@hobo/camps#build",
-				"@hobo/yards#build"
+				"@hobo/core#build"
 			],
-			"why": "links packages/core/camps and packages/core/yards by a name it computes into a rendered project's node_modules/@hobo, type-checks the rendered fragment against their dist/ types and runs it, which imports them by name"
+			"why": "links packages/core and packages/core by a name it computes into a rendered project's node_modules/@hobo, type-checks the rendered fragment against their dist/ types and runs it, which imports them by name"
 		},
 		{
 			"from": "apps/cli/test/persistent-local-deployment.test.ts",
 			"needs": [
-				"@hobo/bindles#build"
+				"@hobo/core#build"
 			],
 			"why": "loads ../../bindles/dist/index.js by URL"
 		},
@@ -128,7 +125,7 @@
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
 			"needs": [
 				"@hobo/ci-vercel#build",
-				"@hobo/contracts#build"
+				"@hobo/core#build"
 			],
 			"why": "loads the relay's bindle and delivery declarations by URL and exercises the Vercel deployment pact"
 		},
@@ -156,9 +153,9 @@
 		{
 			"from": "apps/cli/test/cd-listener.test.ts",
 			"needs": [
-				"@hobo/camps#build"
+				"@hobo/core#build"
 			],
-			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
+			"why": "reaches @hobo/core/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-source.test.ts",

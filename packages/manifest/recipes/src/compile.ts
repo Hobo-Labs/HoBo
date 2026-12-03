@@ -7,7 +7,7 @@ import type {
 	SelectionCandidate,
 } from "@hobo/capability-profiles";
 import { selectCapabilityImplementation } from "@hobo/capability-profiles";
-import type { ClaimAtomicity, Instant } from "@hobo/claims";
+import type { ClaimAtomicity, Instant } from "@hobo/core/claims";
 import type {
 	CanonicalValue,
 	EvidenceVerifier,

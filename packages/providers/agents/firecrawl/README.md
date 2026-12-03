@@ -5,7 +5,7 @@ HoBo connector metadata for [Firecrawl](https://firecrawl.dev/).
 The package exports an opaque `firecrawl` symbol for Bindle connectivity declarations:
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { firecrawl } from "@hobo/connector-firecrawl";
 
 export default bindle((b) => {

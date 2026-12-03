@@ -24,7 +24,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/contracts": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"description": "HoBo OPA/Rego policy-engine gate-plane adapter extracted from @hobo/broker: Policy IR request onto the OPA Data API decision document, fail-closed, governed-by-default policy.Decided facts."
 }

@@ -15,7 +15,7 @@
 		}
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

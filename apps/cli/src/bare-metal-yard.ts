@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BindleDefinition } from "@hobo/bindles";
-import { bindleScope, descriptorFromHandle } from "@hobo/bindles/topology";
-import { camp } from "@hobo/camps";
 import type { YardRuntime } from "@hobo/cli";
-import { type Yard, yard } from "@hobo/yards";
+import type { BindleDefinition } from "@hobo/core/bindles";
+import { bindleScope, descriptorFromHandle } from "@hobo/core/bindles/topology";
+import { camp } from "@hobo/core/camps";
+import { type Yard, yard } from "@hobo/core/yards";
 import { createDefaultYardRuntime } from "./compose.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import {

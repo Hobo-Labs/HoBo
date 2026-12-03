@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { tsImport } from "tsx/esm/api";
 import { describe, expect, it } from "vitest";
 
-import type { BindleDefinition } from "@hobo/bindles";
+import type { BindleDefinition } from "@hobo/core/bindles";
 import hello, { runtime } from "../apps/hello-world/app.js";
 import helloMeta from "../apps/hello-world/meta.json" with { type: "json" };
 import opensaas from "../apps/opensaas/app.js";

@@ -21,7 +21,7 @@ its environment names live; `@hobo/provider-upstash` (Upstash REST) and
 `@hobo/provider-turso` (libSQL) hold bindings of the same port.
 `@hobo/provider-vercel` is the wrong home despite the vendor: it is the Vercel
 *CloudProvider* (equivalence, temporary stations, the sponsored project
-transfer), private, and depends on `@hobo/claims` and `@hobo/bindings`. Adding
+transfer), private, and depends on `@hobo/core/claims` and `@hobo/bindings`. Adding
 `@vercel/blob` and the cache port there would put an SDK the provider does not
 need into its graph and pull the provider's graph into the relay's function
 bundle. This package depends on `@hobo/core`, `@hobo/kv-redis-compatible` (the

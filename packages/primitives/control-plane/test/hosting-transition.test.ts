@@ -2,13 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import type { ResourceMutationJournal } from "@hobo/core";
+import { ResourceMutationJournalEntrySchema } from "@hobo/core";
 import {
 	createEffectSpec,
 	createResilienceProfile,
 	pureEffects,
-} from "@hobo/contracts";
-import type { ResourceMutationJournal } from "@hobo/core";
-import { ResourceMutationJournalEntrySchema } from "@hobo/core";
+} from "@hobo/core/contracts";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

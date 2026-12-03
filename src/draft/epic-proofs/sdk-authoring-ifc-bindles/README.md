@@ -30,7 +30,7 @@ Included lower-layer proofs:
 
 ## What is deferred
 
-- Production `@hobo/bindles` package implementation.
+- Production `@hobo/core/bindles` package implementation.
 - Real WIT codegen, jco/wit-bindgen, and provider selection.
 - Live cloud deploys, external IdPs, and live external app OAuth.
 

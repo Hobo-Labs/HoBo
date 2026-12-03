@@ -250,9 +250,9 @@ async function runHardeningSlice() {
   const packageNamespaces = await readFile(join(draftRoot, "..", "..", "docs", "reference", "package-namespaces.md"), "utf8");
   return {
     namespace: {
-      secretRefPackage: packageNamespaces.includes("`secretRef`") ? "@hobo/bindles" : "unknown",
+      secretRefPackage: packageNamespaces.includes("`secretRef`") ? "@hobo/core/bindles" : "unknown",
       bindlesLeakCheck: {
-        ok: packageNamespaces.includes("`@hobo/bindles`") && packageNamespaces.includes("does not re-export topology"),
+        ok: packageNamespaces.includes("`@hobo/core/bindles`") && packageNamespaces.includes("does not re-export topology"),
         errors: [],
       },
     },

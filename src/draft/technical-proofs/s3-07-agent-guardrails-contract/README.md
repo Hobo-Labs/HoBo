@@ -1,7 +1,7 @@
 # S3-07 Agent Guardrails Contract POC
 
 Draft promotion source for HOBO-633 (FR-022, BR-011). Production implementation
-lives in `packages/core/policy/` (`@hobo/policy`). This package pins the Gateway and
+lives in `packages/core/` (`@hobo/core/policy`). This package pins the Gateway and
 agent-runtime guardrail obligations and remains the contract traceability source.
 
 ## Contract Surface
@@ -28,7 +28,7 @@ agent-runtime guardrail obligations and remains the contract traceability source
 
 Excluded:
 
-- Live Gateway middleware wiring (production engine is `@hobo/policy`).
+- Live Gateway middleware wiring (production engine is `@hobo/core/policy`).
 - Policy pack authoring, NeMo guardrails, or external OPA/Cedar adapters.
 
 ## Verification

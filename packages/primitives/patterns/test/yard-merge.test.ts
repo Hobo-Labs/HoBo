@@ -66,7 +66,7 @@ describe("yard pattern application", () => {
 		expect(result).not.toContain("@hobo.");
 		const modules = join(root, "node_modules", "@hobo");
 		mkdirSync(modules, { recursive: true });
-		for (const name of ["camps", "yards"]) {
+		for (const name of ["core"]) {
 			symlinkSync(
 				realpathSync(resolve(packageRoot, "node_modules", "@hobo", name)),
 				join(modules, name),
@@ -222,7 +222,7 @@ describe("yard pattern application", () => {
 	it("rejects dynamic topology without changing the source", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { network: getNetworks(), camps: [] });\n';
+			'import { yard } from "@hobo/core/yards";\nexport const topology = yard("shop-yard", { network: getNetworks(), camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() => apply(root, "camp.colocate", { name: "shop" })).toThrow(
 			/literal array/u,
@@ -234,7 +234,7 @@ describe("yard pattern application", () => {
 		const root = setup();
 		writeFileSync(
 			join(root, "yard.ts"),
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: "local", regions: ["west"], labels: { team: "core" }, camps: [] });\n',
+			'import { yard } from "@hobo/core/yards";\nexport const topology = yard("shop-yard", { provider: "local", regions: ["west"], labels: { team: "core" }, camps: [] });\n',
 		);
 		apply(root, "camp.colocate", { name: "shop", peerCamp: "api" });
 		const result = readFileSync(join(root, "yard.ts"), "utf8");
@@ -246,14 +246,14 @@ describe("yard pattern application", () => {
 	it("rejects conflicting bindings and imports without changing the source", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nconst camp = () => null;\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
+			'import { yard } from "@hobo/core/yards";\nconst camp = () => null;\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() => apply(root, "camp.colocate", { name: "shop" })).toThrow(
 			/import camp conflicts/u,
 		);
 		expect(readFileSync(join(root, "yard.ts"), "utf8")).toBe(source);
 		const renamed =
-			'import { yard } from "@hobo/yards";\nexport const other = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
+			'import { yard } from "@hobo/core/yards";\nexport const other = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), renamed);
 		expect(() => apply(root, "yard.azure", { name: "shop" })).toThrow(
 			/bindings differ/u,
@@ -264,7 +264,7 @@ describe("yard pattern application", () => {
 	it("rejects a dynamic provider even when the added pattern has no provider", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: getProvider(), network: [], camps: [] });\n';
+			'import { yard } from "@hobo/core/yards";\nexport const topology = yard("shop-yard", { provider: getProvider(), network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() => apply(root, "camp.colocate", { name: "shop" })).toThrow(
 			/provider must be a literal/u,
@@ -276,12 +276,12 @@ describe("yard pattern application", () => {
 		const root = setup();
 		writeFileSync(
 			join(root, "yard.ts"),
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n',
+			'import { yard } from "@hobo/core/yards";\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n',
 		);
 		apply(root, "camp.colocate", { name: "shop", peerCamp: "api" });
 		const result = readFileSync(join(root, "yard.ts"), "utf8");
 		expect(result).toMatch(
-			/import\s*\{\s*camp\s*\}\s*from\s*["']@hobo\/camps["']/u,
+			/import\s*\{\s*camp\s*\}\s*from\s*["']@hobo\/core\/camps["']/u,
 		);
 		expect(result).toContain('camp("api")');
 	});

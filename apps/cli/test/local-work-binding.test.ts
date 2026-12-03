@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
-import { bindle } from "@hobo/bindles";
 import {
 	loadBindleDefinition,
 	loadProjectManifest,
 	parseArgv,
 } from "@hobo/cli";
 import { manifestHostingPolicy } from "@hobo/cloud";
+import { bindle } from "@hobo/core/bindles";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { LocalDeploymentLaunchSchema } from "../src/_generated/composition_pb.js";
@@ -266,7 +266,7 @@ it("the persistent worker serves approved snapshot bytes after source changes", 
 	await withProject(async (cwd, hoboHome) => {
 		await writeFile(
 			join(cwd, "src/bindle.mjs"),
-			`import {bindle} from ${JSON.stringify(import.meta.resolve("@hobo/bindles"))};
+			`import {bindle} from ${JSON.stringify(import.meta.resolve("@hobo/core/bindles"))};
 export default bindle('sample', b => ({web: b.web(() => () => new Response('approved'))}));`,
 		);
 		const contentFingerprint = await fingerprintLocalDeployment(cwd, hoboHome);

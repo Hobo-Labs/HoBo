@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/bindles"
+    "name": "@hobo/core/bindles"
   },
   "provider": {
     "name": "@hobo/runtime"

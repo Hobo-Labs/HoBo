@@ -8,12 +8,12 @@ import {
 	type HostingTransitionState,
 	type SharedHostingBudgetAuthority,
 } from "@hobo/cloud";
+import type { FenceToken } from "@hobo/core";
 import {
 	createEffectSpec,
 	createResilienceProfile,
 	pureEffects,
-} from "@hobo/contracts";
-import type { FenceToken } from "@hobo/core";
+} from "@hobo/core/contracts";
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus } from "../../src/_generated/cd_pb.js";
 import {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type ManifestV1, parseManifest } from "@hobo/core/bindles";
 import {
 	createCloudflareProvider,
 	realizeResourcePlans,

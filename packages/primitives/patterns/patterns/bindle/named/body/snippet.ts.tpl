@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 export default bindle("{{resourceName}}", (b) => {
   return {};

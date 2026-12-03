@@ -1,5 +1,5 @@
 import { honoEntrypoint } from "@hobo/adapter-hono";
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 
 import { app as web } from "./webapp.js";
 

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { evaluatePolicyPack, type PolicyPack } from "@hobo/contracts";
 import type {
 	EventEnvelope,
 	EventStore,
@@ -7,6 +6,7 @@ import type {
 	JsonValue,
 	PrincipalRef,
 } from "@hobo/core";
+import { evaluatePolicyPack, type PolicyPack } from "@hobo/core/contracts";
 import type {
 	RunbookDiagnosis as RunbookDiagnosisRecord,
 	RunbookExecutionResult as RunbookExecutionRecord,

@@ -27,7 +27,7 @@ test("acceptance: signed policy package verifies pack signature, SBOM, and SLSA 
     trust.policySigner
   );
   const policyPackage = createPolicyPackage({
-    packageName: "@hobo/policy/org-prod",
+    packageName: "@hobo/core/policy/org-prod",
     packageVersion: "2.0.0",
     envelope,
     signer: trust.packageSigner
@@ -37,7 +37,7 @@ test("acceptance: signed policy package verifies pack signature, SBOM, and SLSA 
 
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.deepEqual(result.policyPackage.provenance.subject, {
-    name: "@hobo/policy/org-prod",
+    name: "@hobo/core/policy/org-prod",
     digest: result.policyPackage.packDigest
   });
   assert.equal(result.policyPackage.sbom.bomFormat, "CycloneDX");
@@ -51,13 +51,13 @@ test("adversarial: unsigned and tampered policy packs fail closed before load", 
     trust.policySigner
   );
   const unsignedPackage = createPolicyPackage({
-    packageName: "@hobo/policy/org-prod",
+    packageName: "@hobo/core/policy/org-prod",
     packageVersion: "2.0.0",
     envelope: { schemaVersion: signed.schemaVersion, pack: signed.pack },
     signer: trust.packageSigner
   });
   const tamperedPackage = createPolicyPackage({
-    packageName: "@hobo/policy/org-prod",
+    packageName: "@hobo/core/policy/org-prod",
     packageVersion: "2.0.0",
     envelope: signed,
     signer: trust.packageSigner
@@ -81,7 +81,7 @@ test("adversarial: wrong-key pack and federated mandatory flag tampering never l
     rogue
   );
   const forgedPackage = createPolicyPackage({
-    packageName: "@hobo/policy/org-prod",
+    packageName: "@hobo/core/policy/org-prod",
     packageVersion: "2.0.0",
     envelope: forgedEnvelope,
     signer: trust.packageSigner
@@ -91,7 +91,7 @@ test("adversarial: wrong-key pack and federated mandatory flag tampering never l
     trust.policySigner
   );
   const federatedPackage = createPolicyPackage({
-    packageName: "@hobo/policy/junction-prod",
+    packageName: "@hobo/core/policy/junction-prod",
     packageVersion: "2.1.0",
     envelope: federatedEnvelope,
     signer: trust.packageSigner
@@ -112,7 +112,7 @@ test("acceptance: registry bundle import denies unsigned offline bundles and rec
   const unsignedBundle = createRegistryBundle({
     bundleId: "airgap-prod-2026-06",
     version: "2026.06.0",
-    artifacts: ["@hobo/policy/org-prod@2.0.0"]
+    artifacts: ["@hobo/core/policy/org-prod@2.0.0"]
   });
 
   const decision = evaluateRegistryBundleImport({
@@ -134,7 +134,7 @@ test("acceptance: signed registry bundle and derivative engine swap are gated an
     createRegistryBundle({
       bundleId: "airgap-prod-2026-06",
       version: "2026.06.0",
-      artifacts: ["@hobo/policy/org-prod@2.0.0"]
+      artifacts: ["@hobo/core/policy/org-prod@2.0.0"]
     }),
     trust.bundleSigner
   );

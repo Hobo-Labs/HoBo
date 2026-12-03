@@ -37,6 +37,7 @@ const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
 ]);
 
 const NESTED_PACKAGE_FAMILIES: ReadonlyMap<string, number> = new Map([
+	["packages/core", 2],
 	["packages/providers", 4],
 ]);
 

@@ -58,3 +58,7 @@ The runtime-port, component-host, streamer, websocket, wire-version, and WRPC tr
 ## Cascade reconciliation (package family layout)
 
 The README path updates in `capability-enforcement-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.
+
+## Cascade reconciliation (single core package)
+
+The README path update in `capability-enforcement-contract` follows the merge of the kernel and primitive packages into the single `@hobo/core` package at `packages/core`. This rollup's evidence is unchanged.

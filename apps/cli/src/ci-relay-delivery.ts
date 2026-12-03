@@ -41,12 +41,6 @@
 import { randomUUID } from "node:crypto";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
-	canonicalManifestHash,
-	type ManifestV1,
-	parseManifest,
-	serializeManifest,
-} from "@hobo/bindles";
-import {
 	ArtifactKind,
 	type CampId,
 	type CdContext,
@@ -98,8 +92,14 @@ import {
 	createBoundedFetchTransport,
 	type HttpTransport,
 } from "@hobo/core";
+import {
+	canonicalManifestHash,
+	type ManifestV1,
+	parseManifest,
+	serializeManifest,
+} from "@hobo/core/bindles";
+import type { Yard } from "@hobo/core/yards";
 import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/provider-vercel";
-import type { Yard } from "@hobo/yards";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { cdPrincipal, envCredentials } from "./cd-runtime.js";
 import { type CdStoreOpener, openCdStore } from "./cd-store.js";

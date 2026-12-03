@@ -395,7 +395,7 @@ partially-valid result and no boolean validator anywhere in the package.
 
 The harness accepts `bindle: unknown` deliberately: `@hobo/testing` is a
 layer-3 package that reads the collected shape structurally rather than
-importing `@hobo/bindles`, so `parseTestTopology` is where the unknown becomes
+importing `@hobo/core/bindles`, so `parseTestTopology` is where the unknown becomes
 a checked, derived type and nothing downstream re-checks it. Unresolvable
 dependency edges (connectors, for example) are **recorded** on the topology,
 never silently dropped — a discarded edge is a portability lie.

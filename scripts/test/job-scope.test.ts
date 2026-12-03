@@ -17,7 +17,7 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
+			{ dir: "packages/core", name: "@hobo/core", dependencies: [] },
 			{
 				dir: "packages/surfaces/commands",
 				name: "@hobo/cli",
@@ -51,7 +51,7 @@ const tree = memoryTree({
 	"packages/surfaces/commands/package.json": "{}",
 	"packages/surfaces/commands/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
-	"packages/core/kernel/package.json": "{}",
+	"packages/core/package.json": "{}",
 	"packages/other/package.json": "{}",
 	"src/draft/technical-proofs/p/package.json": "{}",
 });
@@ -67,7 +67,7 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/core/kernel",
+			"packages/core",
 			"packages/surfaces/commands",
 			"src/draft/technical-proofs/p",
 		]);
@@ -78,7 +78,7 @@ describe("job-scope", () => {
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
 			"packages/surfaces/commands/README.md",
-			"packages/core/kernel/src/index.ts",
+			"packages/core/src/index.ts",
 			"src/draft/technical-proofs/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);

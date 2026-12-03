@@ -25,7 +25,7 @@ const asanaAuth = {
 test("infers least-privilege XAA allow from called connector operations", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana");
       export async function sync(ctx) {
         await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });
@@ -56,7 +56,7 @@ test("infers least-privilege XAA allow from called connector operations", () => 
 test("records a can-deploy contract failure when .allow narrows below observed usage", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana").allow("tasks:read");
       export async function sync(ctx) {
         await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });
@@ -85,7 +85,7 @@ test("records a can-deploy contract failure when .allow narrows below observed u
 test("keeps deny-by-default for unused advertised scopes", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana");
       export async function readOnly(ctx) {
         await asana.tasks.get({ id: ctx.params.id, assignee: ctx.user.id });
@@ -103,7 +103,7 @@ test("keeps deny-by-default for unused advertised scopes", () => {
 test("fails closed for unadvertised called operations", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana");
       export async function destroy(ctx) {
         await asana.tasks.delete({ id: ctx.params.id, assignee: ctx.user.id });
@@ -131,7 +131,7 @@ test("fails closed for unadvertised called operations", () => {
 test("downgrades dynamically-constructed operation names to coverage failure", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana");
       export async function dynamic(ctx, method) {
         await asana.tasks[method]({ assignee: ctx.user.id });
@@ -159,7 +159,7 @@ test("downgrades dynamically-constructed operation names to coverage failure", (
 test("fails closed if an operation maps outside the target advertised scopes", () => {
   const result = inferConnectorScopes({
     sourceText: `
-      import { connector } from "@hobo/bindles";
+      import { connector } from "@hobo/core/bindles";
       const asana = connector("asana");
       export async function sync(ctx) {
         await asana.tasks.create({ name: ctx.body.title, assignee: ctx.user.id });

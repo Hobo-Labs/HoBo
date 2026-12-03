@@ -3,7 +3,7 @@ import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	type DurableQueue,
 	durableQueueOperation,
-} from "../../../../core/kernel/src/ports/durable-queue.js";
+} from "../../../../core/src/ports/durable-queue.js";
 import { scopeAwsQueue } from "../src/aws-scoped-queue.js";
 
 const limits = {

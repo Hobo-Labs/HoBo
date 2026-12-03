@@ -140,19 +140,19 @@ try {
 	);
 	const journal = fileURLToPath(
 		new URL(
-			"../../../runtime/core/dist/durable-topic-journal.js",
+			"../../../../runtime/core/dist/durable-topic-journal.js",
 			import.meta.url,
 		),
 	);
 	const reducer = fileURLToPath(
 		new URL(
-			"../../../runtime/core/dist/durable-topic-reducer.js",
+			"../../../../runtime/core/dist/durable-topic-reducer.js",
 			import.meta.url,
 		),
 	);
 	const synchronousResult = fileURLToPath(
 		new URL(
-			"../../../runtime/core/dist/synchronous-result.js",
+			"../../../../runtime/core/dist/synchronous-result.js",
 			import.meta.url,
 		),
 	);

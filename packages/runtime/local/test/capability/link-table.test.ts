@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createCapabilityLinkTable } from "../../src/capability/link-table.js";
 
 const sourceText = `
-  import { api, kv } from "@hobo/bindles";
+  import { api, kv } from "@hobo/core/bindles";
 
   const todos = kv("todos").allow("get");
   todos.get("todo-1");

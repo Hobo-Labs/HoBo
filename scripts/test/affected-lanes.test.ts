@@ -192,7 +192,9 @@ describe("affected-lanes", () => {
 		);
 		for (const glob of [
 			"packages/ci/*",
-			"packages/core/*",
+			"packages/core",
+			"packages/primitives/*",
+			"packages/surfaces/*",
 			"packages/runtime/*",
 			"packages/providers/cloud/*",
 			"packages/providers/packs/*",

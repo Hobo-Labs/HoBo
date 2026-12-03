@@ -25,7 +25,7 @@ function root(): string {
 	mkdirSync(join(dir, "src"), { recursive: true });
 	writeFileSync(
 		join(dir, "src", "bindle.ts"),
-		`import { bindle } from "@hobo/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
+		`import { bindle } from "@hobo/core/bindles";\n\nexport default bindle("demo", (b) => {\n  return {};\n});\n`,
 	);
 	return dir;
 }

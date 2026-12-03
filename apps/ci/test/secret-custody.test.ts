@@ -24,7 +24,7 @@ import {
 	withoutSecretEnv,
 } from "../src/secret-custody.js";
 
-const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The lifecycle code that must never read a secret from the environment. */
 const LIFECYCLE_SOURCES = [
@@ -115,7 +115,7 @@ describe("secret custody", () => {
 						'import { openInBrowser } from "./src/prepare.ts"; process.env.NODE_OPTIONS = "--no-warnings"; process.env.LD_PRELOAD = "fake-loader"; process.env.BROWSER = "fake-browser"; openInBrowser("https://example.invalid");',
 					],
 					{
-						cwd: path.join(repo, "packages", "ci", "project"),
+						cwd: path.join(repo, "apps", "ci"),
 						encoding: "utf8",
 						env: {
 							PATH: work,

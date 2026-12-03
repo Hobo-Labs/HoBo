@@ -6,7 +6,7 @@ import type {
 	ClaimAtomicity,
 	CreatorAuthorityAfterClaim,
 	Instant,
-} from "@hobo/claims";
+} from "@hobo/core/claims";
 import type { CanonicalValue } from "@hobo/trust";
 
 import type { RecipeId } from "./ids.js";

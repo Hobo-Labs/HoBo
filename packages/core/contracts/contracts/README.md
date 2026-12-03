@@ -1,4 +1,4 @@
-# @hobo/contracts — contract evidence
+# @hobo/core/contracts — contract evidence
 
 Executable PACT boundaries for the Contract IR + can-deploy engine + the composed
 Gatekeeper, lifted from the contracts-policy-governance epic proof
@@ -17,7 +17,7 @@ Gatekeeper, lifted from the contracts-policy-governance epic proof
 - `pacts/policy-engine-audit-log.json` — every decision appends a
   `policy.Decided` fact to the audit log.
 
-`consumer/gatekeeper-boundaries.test.ts` drives the **real** `@hobo/contracts`
+`consumer/gatekeeper-boundaries.test.ts` drives the **real** `@hobo/core/contracts`
 engines (`evaluateCanDeploy`, `evaluatePolicyPack`, `evaluateGatekeeper`) against
 each recorded interaction, asserting the package satisfies its consumer
 contracts.

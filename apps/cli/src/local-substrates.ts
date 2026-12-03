@@ -9,7 +9,7 @@ import {
 	seedLocalhostYard,
 	type Yard,
 	yard,
-} from "@hobo/yards";
+} from "@hobo/core/yards";
 import {
 	isJsonObject,
 	isJsonString,

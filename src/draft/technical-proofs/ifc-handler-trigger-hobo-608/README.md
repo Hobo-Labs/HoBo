@@ -2,7 +2,7 @@
 
 Independent draft proof for [HOBO-608](https://linear.app/quickdeploy-ai/issue/HOBO-608/s1-18-ifc-handlertrigger-attachment-httptopicbucketschedulequeue).
 
-Extends the HOBO-79 authoring contract with `queue.worker`, `schedule.every`, local `TriggerDispatcher`, and hello-bindle manifest fixture. Promotion target: `packages/core/bindles/src/triggers/` and `packages/runtime/local/src/triggers/`.
+Extends the HOBO-79 authoring contract with `queue.worker`, `schedule.every`, local `TriggerDispatcher`, and hello-bindle manifest fixture. Promotion target: `packages/core/src/bindles/triggers/` and `packages/runtime/local/src/triggers/`.
 
 ## Scope
 
@@ -14,7 +14,7 @@ Extends the HOBO-79 authoring contract with `queue.worker`, `schedule.every`, lo
 
 ## Out of scope
 
-- Production `@hobo/bindles` / `@hobo/runtime-local` packages (blocked on S1-13/S1-16 merge).
+- Production `@hobo/core/bindles` / `@hobo/runtime-local` packages (blocked on S1-13/S1-16 merge).
 - `hobo dev` CLI, durable runtime execution, websocket/job triggers.
 
 ## Verify

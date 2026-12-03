@@ -1,6 +1,6 @@
 import { durableMessagingOperation } from "@hobo/core";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { bindle } from "../../../../core/src/bindles/bindle.js";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,

@@ -1,4 +1,3 @@
-import type { CollectionTarget } from "@hobo/bindles";
 import {
 	type CommandModule,
 	createBuildCommand,
@@ -13,6 +12,7 @@ import {
 	type YardRuntime,
 } from "@hobo/cli";
 import type { SharedHostingBudgetAuthority } from "@hobo/cloud";
+import type { CollectionTarget } from "@hobo/core/bindles";
 import { type DeviceClock, prepareVercelConnection } from "@hobo/hobo-cd";
 import {
 	hoboToolsDir,

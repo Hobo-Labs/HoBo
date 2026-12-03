@@ -65,7 +65,7 @@ function isolationWith(targetPath: string, contents: string): string {
 	return root;
 }
 
-const BINDLE_SNIPPET = `import { bindle } from "@hobo/bindles";
+const BINDLE_SNIPPET = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("app", (b) => {
   const store = b.kv("store");
@@ -288,14 +288,14 @@ describe("structural merge refusals", () => {
 				catalog: catalogWith(BINDLE_SNIPPET),
 				isolationRoot: isolationWith(
 					"src/app.ts",
-					'import { bindle } from "@hobo/bindles";\nbindle(\n',
+					'import { bindle } from "@hobo/core/bindles";\nbindle(\n',
 				),
 			}),
 		).toThrow(/target has source syntax errors/u);
 	});
 
 	it("refuses a target with more than one bindle definition", () => {
-		const twoBindles = `import { bindle } from "@hobo/bindles";
+		const twoBindles = `import { bindle } from "@hobo/core/bindles";
 
 export const one = bindle("one", (b) => {
   return {};
@@ -314,7 +314,7 @@ export const two = bindle("two", (b) => {
 	});
 
 	it("names the dynamic-shape case separately from an unsupported one", () => {
-		const dynamic = `import { bindle } from "@hobo/bindles";
+		const dynamic = `import { bindle } from "@hobo/core/bindles";
 
 const make = bindle;
 export default make("app", (b) => ({}));
@@ -328,7 +328,7 @@ export default make("app", (b) => ({}));
 	});
 
 	it("refuses a bindle call whose second argument is not a callback", () => {
-		const noCallback = `import { bindle } from "@hobo/bindles";
+		const noCallback = `import { bindle } from "@hobo/core/bindles";
 
 export default bindle("app", {});
 `;

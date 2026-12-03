@@ -7,14 +7,13 @@ import {
 import { tmpdir } from "node:os";
 import path, { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CollectionContext, CollectionTarget } from "@hobo/bindles";
-
 import type {
 	ComponentHostEvent,
 	InterfaceId,
 	ParsedComponentDescriptor,
 	ProviderDescriptor,
 } from "@hobo/core";
+import type { CollectionContext, CollectionTarget } from "@hobo/core/bindles";
 import { at, first } from "@hobo/core/total-access";
 import {
 	createLocalStreamer,

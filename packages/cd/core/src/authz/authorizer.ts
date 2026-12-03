@@ -11,17 +11,17 @@
 // store (no snapshot is needed: decision streams are per resource and short).
 import { createHash } from "node:crypto";
 import {
-	evaluatePolicyPack,
-	type PolicyDecisionRequest,
-	type PolicyPack,
-} from "@hobo/contracts";
-import {
 	type DurableEventStore,
 	EventStoreError,
 	type JsonObject,
 	type JsonValue,
 	type PrincipalRef,
 } from "@hobo/core";
+import {
+	evaluatePolicyPack,
+	type PolicyDecisionRequest,
+	type PolicyPack,
+} from "@hobo/core/contracts";
 import { CD_DEFAULTS } from "../events.js";
 import type {
 	CdAction,

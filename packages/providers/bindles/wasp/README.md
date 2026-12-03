@@ -70,7 +70,7 @@ package, so the TypeScript declarations sharing a proto message name are marked
 
 This package holds no state: no reducer, no stream, no store. It contributes
 declarations to a Bindle, and the durable machinery is the run-to-collect
-collection engine in `@hobo/bindles` (`src/collect/`).
+collection engine in `@hobo/core/bindles` (`src/collect/`).
 
 1. The **command** is a collection run — `collect(bindle)` — issued when an
    author's Bindle is compiled. `waspApp()`, `waspAnnotation()`, and
@@ -78,7 +78,7 @@ collection engine in `@hobo/bindles` (`src/collect/`).
    components execute in resource-collection mode, the third when an author asks
    what the app's environment implies.
 2. The run appends exactly two **events**, both pinned in
-   `packages/core/bindles/data-models/collection_events.proto`:
+   `packages/core/data-models/bindles/collection_events.proto`:
    `bindle.ResourcesCollected` (seq 1) carrying the resources and bind edges
    observed, then `bindle.ManifestProduced` (seq 2) carrying the canonical
    manifest hash. This package's contribution rides inside the first: the
@@ -105,7 +105,7 @@ what its environment is set to.
 ## Usage
 
 ```ts
-import { bindle } from "@hobo/bindles";
+import { bindle } from "@hobo/core/bindles";
 import { discoverWaspEnv, waspApp } from "@hobo/wasp";
 
 const definition = bindle((b) => {

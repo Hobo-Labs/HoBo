@@ -25,7 +25,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo/yards";
+import { TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo/core/yards";
 
 import {
 	isJsonArray,

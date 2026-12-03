@@ -8,7 +8,7 @@ import {
 } from "../src/collection-coverage-gate.js";
 
 const branchySource = `
-import { data } from "@hobo/bindles";
+import { data } from "@hobo/core/bindles";
 
 export function defineResources(usePostgres) {
   if (usePostgres) {
@@ -90,7 +90,7 @@ describe("collection coverage gate contract", () => {
   it("reports unreachable declarations distinctly from unobserved reachable branches", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { data } from "@hobo/bindles";
+        import { data } from "@hobo/core/bindles";
         if (false) {
           data("legacy-db");
         }
@@ -112,7 +112,7 @@ describe("collection coverage gate contract", () => {
   it("fails closed when a dynamic resource name cannot be proven statically", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { data } from "@hobo/bindles";
+        import { data } from "@hobo/core/bindles";
         const name = process.env.RESOURCE_NAME;
         data(name);
       `,
@@ -133,7 +133,7 @@ describe("collection coverage gate contract", () => {
 
   it("recognizes canonical bindles factories and nested b.use declarations", () => {
     const sourceText = `
-      import { bindle, database, kv, service, web } from "@hobo/bindles";
+      import { bindle, database, kv, service, web } from "@hobo/core/bindles";
 
       export default bindle("shop", (b) => {
         const db = b.use(database("db", { engine: "postgres" }));
@@ -180,11 +180,11 @@ describe("collection coverage gate contract", () => {
     assert.equal(passing.ok, true);
   });
 
-  it("uses @hobo/bindles import provenance for aliases and namespaces", () => {
+  it("uses @hobo/core/bindles import provenance for aliases and namespaces", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { database as dbResource } from "@hobo/bindles";
-        import * as bindles from "@hobo/bindles";
+        import { database as dbResource } from "@hobo/core/bindles";
+        import * as bindles from "@hobo/core/bindles";
 
         function database() {}
         function data() {}
@@ -210,7 +210,7 @@ describe("collection coverage gate contract", () => {
   it("keeps one-line else branch resources reachable", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { database } from "@hobo/bindles";
+        import { database } from "@hobo/core/bindles";
         if (false) { database("dead"); } else { database("live"); }
       `,
       observedResourceIds: [],
@@ -229,7 +229,7 @@ describe("collection coverage gate contract", () => {
   it("keeps bind declarations in the same machine-readable coverage result", () => {
     const result = evaluateCollectionCoverage({
       sourceText: `
-        import { bind, data, service } from "@hobo/bindles";
+        import { bind, data, service } from "@hobo/core/bindles";
         const db = data("todos-db");
         const api = service("api");
         bind("api", "todos-db");
@@ -259,7 +259,7 @@ describe("collection coverage gate contract", () => {
 
     const passing = evaluateCollectionCoverage({
       sourceText: `
-        import { bind, data, service } from "@hobo/bindles";
+        import { bind, data, service } from "@hobo/core/bindles";
         data("todos-db");
         service("api");
         bind("api", "todos-db");

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = process.env.SHARED_BUDGET_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/core/kernel');
+const root = process.env.SHARED_BUDGET_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/core');
 const config = fileURLToPath(new URL('../models/vitest.config.mts', import.meta.url));
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
 const env = { ...process.env };

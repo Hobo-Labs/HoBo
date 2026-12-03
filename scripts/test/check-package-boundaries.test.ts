@@ -55,8 +55,8 @@ describe("check-package-boundaries", () => {
 	it("still finds ordinary imports, so the fix did not blind the scan", () => {
 		const { report } = run();
 		for (const [from, to] of [
-			["packages/core/yards", "packages/core/kernel"],
-			["packages/core/camps", "packages/core/bindles"],
+			["packages/primitives/junctions", "packages/core"],
+			["packages/primitives/stations", "packages/core"],
 			["packages/providers/cloud/defaults", "packages/providers/cloud/azure"],
 		] as const) {
 			assert.ok(

@@ -7,7 +7,7 @@ export function relayInstallAssets() {
 			"utf8",
 		),
 		bootstrap: readFileSync(
-			new URL("./bootstrap.ts", import.meta.url),
+			new URL("../src/bootstrap.ts", import.meta.url),
 			"utf8",
 		),
 	};

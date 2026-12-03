@@ -20,7 +20,7 @@
 	"dependencies": {},
 	"devDependencies": {
 		"@hobo/contract-harness": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",

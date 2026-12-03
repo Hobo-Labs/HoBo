@@ -1,11 +1,8 @@
 const REQUIRED_ROOT_SCRIPTS = ["build", "typecheck", "lint", "test"];
 
 const REQUIRED_PACKAGE_PATHS = [
-  "packages/core/kernel",
+  "packages/core",
   "packages/runtime/wit",
-  "packages/core/bindles",
-  "packages/core/camps",
-  "packages/core/yards",
   "packages/primitives/junctions",
   "packages/runtime/core",
   "packages/runtime/componentize",
@@ -17,8 +14,6 @@ const REQUIRED_PACKAGE_PATHS = [
   "packages/surfaces/sdk",
   "tools/agent-skills",
   "packages/hobo-code",
-  "packages/core/contracts",
-  "packages/core/policy",
   "packages/training/evals",
   "packages/training/core",
   "packages/runtime/local",
@@ -57,17 +52,15 @@ export const canonicalSkeleton = {
     },
   })),
   imports: [
-    { from: "packages/core/bindles", to: "packages/core/kernel" },
-    { from: "packages/core/bindles", to: "packages/runtime/wit" },
-    { from: "packages/runtime/core", to: "packages/core/kernel" },
-    { from: "packages/surfaces/commands", to: "packages/core/kernel" },
+    { from: "packages/runtime/core", to: "packages/core" },
+    { from: "packages/surfaces/commands", to: "packages/core" },
     { from: "packages/surfaces/commands", to: "packages/runtime/core" },
-    { from: "packages/providers/cloud/aws", to: "packages/core/kernel" },
-    { from: "packages/providers/cloud/azure", to: "packages/core/kernel" },
-    { from: "packages/providers/iac/pulumi", to: "packages/core/kernel" },
-    { from: "packages/build/build-wasm", to: "packages/core/kernel" },
-    { from: "packages/runtime/local", to: "packages/core/kernel" },
-    { from: "examples/hello-bindle", to: "packages/core/bindles" },
+    { from: "packages/providers/cloud/aws", to: "packages/core" },
+    { from: "packages/providers/cloud/azure", to: "packages/core" },
+    { from: "packages/providers/iac/pulumi", to: "packages/core" },
+    { from: "packages/build/build-wasm", to: "packages/core" },
+    { from: "packages/runtime/local", to: "packages/core" },
+    { from: "examples/hello-bindle", to: "packages/core" },
   ],
 };
 
@@ -211,7 +204,7 @@ function classifyPackage(path) {
     return { kind: "external", layer: 0 };
   }
 
-  if (path === "packages/core/kernel") {
+  if (path === "packages/core") {
     return { kind: "core", layer: 0 };
   }
 

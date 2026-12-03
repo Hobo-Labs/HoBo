@@ -11,7 +11,7 @@
 		"lint": "biome check --no-errors-on-unmatched ."
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/connector-firecrawl": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"firecrawl": "^4.31.0"

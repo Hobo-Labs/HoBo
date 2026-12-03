@@ -21,7 +21,7 @@ export default mergeConfig(
 				deps: {
 					// need Vite to resolve .js specifiers in TypeScript sources.
 					external: [
-						/\/packages\/(?!surfaces\/cli\/).*\/dist\//u,
+						/\/packages\/(?!surfaces\/commands\/).*\/dist\//u,
 						/[/\\]node_modules[/\\]typescript[/\\]/,
 					],
 				},

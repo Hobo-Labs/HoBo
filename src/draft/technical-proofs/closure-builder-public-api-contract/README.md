@@ -2,7 +2,7 @@
 
 Source issue: HOBO-532.
 
-This proof pins the v1 public `@hobo/bindles` closure-builder vocabulary before
+This proof pins the v1 public `@hobo/core/bindles` closure-builder vocabulary before
 downstream builder, identity, lowering, tooling, and end-to-end author-flow work
 starts.
 

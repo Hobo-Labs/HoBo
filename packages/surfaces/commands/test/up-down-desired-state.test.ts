@@ -842,7 +842,7 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();
 			const { canonicalManifestHash, parseManifest } = await import(
-				"@hobo/bindles"
+				"@hobo/core/bindles"
 			);
 			const digest = await writeFreightFile(
 				cwd,
@@ -877,7 +877,7 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();
 			const { canonicalManifestHash, parseManifest } = await import(
-				"@hobo/bindles"
+				"@hobo/core/bindles"
 			);
 			const digest = await writeFreightFile(
 				cwd,
@@ -911,7 +911,7 @@ describe("hobo up stores the declaration the Freight names", () => {
 			const { runtime, fake } = harness();
 			await cliFor(runtime).run(["up", "--json"], { cwd });
 			const { canonicalManifestHash, parseManifest, serializeManifest } =
-				await import("@hobo/bindles");
+				await import("@hobo/core/bindles");
 			const bindle = parseManifest(HELLO_BINDLE);
 			const stored = fake.blobs.get(canonicalManifestHash(bindle));
 			expect(stored && new TextDecoder().decode(stored)).toBe(

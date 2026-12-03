@@ -35,7 +35,7 @@ export interface Audience {
 
 // domain-view: parse-produced draft-proof record; its wire form is the TypeSurface proto message in data-models/.
 export interface TypeSurface {
-  importFrom: "@hobo/bindles";
+  importFrom: "@hobo/core/bindles";
   generatedBindings: string[];
   manifestVersion: "hobo.manifest/v1";
   lowersTo: "hobo:sdk WIT bindings";
@@ -43,7 +43,7 @@ export interface TypeSurface {
 }
 
 export interface CompileConsumerEvidence {
-  importFrom: "@hobo/bindles";
+  importFrom: "@hobo/core/bindles";
   generatedBindings: string[];
   manifestVersion: "hobo.manifest/v1";
   resourceRefs: string[];
@@ -70,7 +70,7 @@ export interface ResourceReference {
 }
 
 export interface HoboBindlesObjectGraph {
-  importFrom: "@hobo/bindles";
+  importFrom: "@hobo/core/bindles";
   bindle: ResourceReference;
   camp: ResourceReference;
   yard: ResourceReference;
@@ -178,8 +178,8 @@ export type ParsedSdkObjectGraphProof = SdkObjectGraphProof & {
 const VALID_PROOF_MODES = new Set<ProofMode>(["live", "simulated", "reference-fixture", "scope-out", "type-test"]);
 
 const SCOPE_CREEP_PATTERNS = [
-  /\bpublish(?:ing)? real @hobo\/bindles\b/i,
-  /\breal @hobo\/bindles\b/i,
+  /\bpublish(?:ing)? real @hobo\/core\/bindles\b/i,
+  /\breal @hobo\/core\/bindles\b/i,
   /\bproduction bindings?\b/i,
   /\blive cloud\b/i,
   /\breal credentials?\b/i,
@@ -217,7 +217,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
   ],
   proofModeLabels: ["live", "simulated", "reference-fixture", "scope-out", "type-test"],
   typeSurface: {
-    importFrom: "@hobo/bindles",
+    importFrom: "@hobo/core/bindles",
     generatedBindings: ["hobo:sdk/bindle", "hobo:sdk/manifest", "hobo:sdk/deployment-plan", "hobo:sdk/migration"],
     manifestVersion: "hobo.manifest/v1",
     lowersTo: "hobo:sdk WIT bindings",
@@ -235,7 +235,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       manifestIrContract: "resources[].generatedId + dependsOn[] + workload import boundary",
       expectedArtifact: "manifest-ir/todo-api-resources.json",
       typeSurface: {
-        importFrom: "@hobo/bindles",
+        importFrom: "@hobo/core/bindles",
         generatedBindings: ["hobo:sdk/bindle", "hobo:sdk/manifest"],
         manifestVersion: "hobo.manifest/v1",
         lowersTo: "hobo:sdk WIT bindings",
@@ -252,7 +252,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       manifestIrContract: "providerCapabilityRef + portabilityDebt[] + capabilityRequirement[]",
       expectedArtifact: "manifest-ir/provider-capability-refs.json",
       typeSurface: {
-        importFrom: "@hobo/bindles",
+        importFrom: "@hobo/core/bindles",
         generatedBindings: ["hobo:sdk/provider", "hobo:sdk/manifest"],
         manifestVersion: "hobo.manifest/v1",
         lowersTo: "hobo:sdk WIT bindings",
@@ -269,7 +269,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       manifestIrContract: "DeploymentPlanRequest{manifestDigest,camp,objective,policyContext}",
       expectedArtifact: "plans/deployment-plan-request.json",
       typeSurface: {
-        importFrom: "@hobo/bindles",
+        importFrom: "@hobo/core/bindles",
         generatedBindings: ["hobo:sdk/deployment-plan", "hobo:sdk/manifest"],
         manifestVersion: "hobo.manifest/v1",
         lowersTo: "hobo:sdk WIT bindings",
@@ -286,7 +286,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       manifestIrContract: "MigrationPlanRequest{adoptedResource,phaseSequence,snapshotRequired}",
       expectedArtifact: "migrations/migration-plan-request.json",
       typeSurface: {
-        importFrom: "@hobo/bindles",
+        importFrom: "@hobo/core/bindles",
         generatedBindings: ["hobo:sdk/migration", "hobo:sdk/manifest"],
         manifestVersion: "hobo.manifest/v1",
         lowersTo: "hobo:sdk WIT bindings",
@@ -303,7 +303,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       manifestIrContract: "SubscriptionReader{projection,seq,freshness,redaction}",
       expectedArtifact: "readers/inspect-log-subscription.json",
       typeSurface: {
-        importFrom: "@hobo/bindles",
+        importFrom: "@hobo/core/bindles",
         generatedBindings: ["hobo:sdk/inspect", "hobo:sdk/logs"],
         manifestVersion: "hobo.manifest/v1",
         lowersTo: "hobo:sdk WIT bindings",
@@ -332,21 +332,21 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
       "Debt markers for `.raw()` and authoritative-external resources.",
     ],
     out: [
-      "No publishing real @hobo/bindles package.",
+      "No publishing real @hobo/core/bindles package.",
       "No production bindings or generated client implementation.",
       "No live cloud calls, real credentials, customer data, or provider execution.",
       "No new SDK semantics beyond the WIT-first contract and thin idiom layer.",
     ],
   },
   compileExpectations: [
-    "Example consumers use `@hobo/bindles` declarations only as interface shape, not a published package.",
+    "Example consumers use `@hobo/core/bindles` declarations only as interface shape, not a published package.",
     "The package test runs `tsc --noEmit` over SDK compile consumers before runtime proof assertions.",
     "Generated binding names are stable strings that follow the hobo:sdk WIT contract.",
     "Manifest IR fixtures carry generated resource ids, dependency edges, portability/adoption debt, and proof-mode labels.",
   ],
   compileConsumers: [
     {
-      importFrom: "@hobo/bindles",
+      importFrom: "@hobo/core/bindles",
       generatedBindings: ["hobo:sdk/bindle", "hobo:sdk/manifest", "hobo:sdk/deployment-plan", "hobo:sdk/migration"],
       manifestVersion: "hobo.manifest/v1",
       resourceRefs: ["res_api", "res_cache", "res_provider_postgres", "res_external_billing_db"],
@@ -359,7 +359,7 @@ export const SDK_OBJECT_GRAPH_MANIFEST_IR_PROOF: SdkObjectGraphProof = {
 export const SDK_TYPECHECK_CONSUMERS = {
   todoApi: {
     objectGraph: {
-      importFrom: "@hobo/bindles",
+      importFrom: "@hobo/core/bindles",
       bindle: {
         generatedId: "res_bindle_todo_api",
         alias: "todo-api",
@@ -605,8 +605,8 @@ export function validateSdkObjectGraphProof(proof: SdkObjectGraphProof): string[
     errors.push("compile consumers must include at least one SDK typecheck consumer");
   }
   for (const compileConsumer of proof.compileConsumers ?? []) {
-    if (compileConsumer.importFrom !== "@hobo/bindles") {
-      errors.push("compile consumer must import from @hobo/bindles");
+    if (compileConsumer.importFrom !== "@hobo/core/bindles") {
+      errors.push("compile consumer must import from @hobo/core/bindles");
     }
     if (
       (compileConsumer.generatedBindings ?? []).length < 2 ||
@@ -652,8 +652,8 @@ function validateTypeSurface(typeSurface: TypeSurface | undefined, errors: strin
     errors.push(`${label} missing`);
     return;
   }
-  if (typeSurface.importFrom !== "@hobo/bindles") {
-    errors.push(`${label} must import from @hobo/bindles`);
+  if (typeSurface.importFrom !== "@hobo/core/bindles") {
+    errors.push(`${label} must import from @hobo/core/bindles`);
   }
   if ((typeSurface.generatedBindings ?? []).length < 2 || !typeSurface.generatedBindings.every((binding) => binding.startsWith("hobo:sdk/"))) {
     errors.push(`${label} must name generated hobo:sdk bindings`);

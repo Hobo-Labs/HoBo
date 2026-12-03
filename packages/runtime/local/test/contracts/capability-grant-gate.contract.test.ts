@@ -15,7 +15,7 @@ const pactPath = join(
 );
 
 const sourceText = `
-  import { api, kv } from "@hobo/bindles";
+  import { api, kv } from "@hobo/core/bindles";
   const todos = kv("todos").allow("get");
   todos.get("todo-1");
   const http = api("api", { bind: { todos } });
