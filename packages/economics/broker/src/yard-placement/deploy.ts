@@ -1002,7 +1002,7 @@ export async function resolveBindleDeployment(
 				"Yard generation requires a durable hosting budget",
 			);
 		const quota = generationQuotaInput;
-		if (!quota || quota.persistence !== "durable-sqlite")
+		if (quota?.persistence !== "durable-sqlite")
 			return rejectResult(
 				foldState,
 				emitted,

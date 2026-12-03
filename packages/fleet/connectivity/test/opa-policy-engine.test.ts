@@ -16,9 +16,13 @@
  * The rego-lite fallback is covered separately for its own two rules: the
  * `require:*` resource-tag check and the `*.admin` action guard.
  */
-import type { PolicyRequest } from "@hobo/core";
+import type {
+	JsonObject,
+	JsonValue,
+	PolicyRequest,
+	UsageEvent,
+} from "@hobo/core";
 import { describe, expect, test } from "vitest";
-
 import {
 	createOpaPolicyEngine,
 	defaultRegoLikeEval,
@@ -33,9 +37,9 @@ function request(
 		resourceTags?: string[];
 		resourceTenant?: string;
 		action?: string;
-		subjectAttributes?: Record<string, unknown>;
-		resourceAttributes?: Record<string, unknown>;
-		context?: Record<string, unknown>;
+		subjectAttributes?: Readonly<Record<string, string>>;
+		resourceAttributes?: Readonly<Record<string, string>>;
+		context?: JsonObject;
 	} = {},
 ): PolicyRequest {
 	return {
@@ -43,47 +47,45 @@ function request(
 			identity: "spiffe://yard/tenant-a/agent/deployer",
 			tenantId: overrides.subjectTenant ?? "tenant-a",
 			tags: overrides.subjectTags ?? [],
-			...(overrides.subjectAttributes !== undefined
-				? { attributes: overrides.subjectAttributes }
-				: {}),
+			...(overrides.subjectAttributes !== undefined && {
+				attributes: overrides.subjectAttributes,
+			}),
 		},
 		action: overrides.action ?? "database.read",
 		resource: {
 			kind: "database",
 			id: "shop.db",
 			tenantId: overrides.resourceTenant ?? "tenant-a",
-			...(overrides.resourceTags !== undefined
-				? { tags: overrides.resourceTags }
-				: {}),
-			...(overrides.resourceAttributes !== undefined
-				? { attributes: overrides.resourceAttributes }
-				: {}),
+			...(overrides.resourceTags !== undefined && {
+				tags: overrides.resourceTags,
+			}),
+			...(overrides.resourceAttributes !== undefined && {
+				attributes: overrides.resourceAttributes,
+			}),
 		},
-		...(overrides.context !== undefined ? { context: overrides.context } : {}),
+		...(overrides.context !== undefined && { context: overrides.context }),
 	} as PolicyRequest;
 }
+
+type RecordedFetch = typeof fetch & {
+	calls: Array<{ url: string; init?: RequestInit }>;
+};
 
 /** A fetch stub that records calls and answers with a fixed response. */
 function stubFetch(response: {
 	ok?: boolean;
 	status?: number;
-	json?: () => Promise<unknown>;
-}) {
-	const calls: Array<{ url: string; init?: RequestInit }> = [];
-	const impl = (async (url: string, init?: RequestInit) => {
-		calls.push({ url, ...(init !== undefined ? { init } : {}) });
-		return {
-			ok: response.ok ?? true,
-			status: response.status ?? 200,
+	json?: () => Promise<JsonValue>;
+}): RecordedFetch {
+	const calls: RecordedFetch["calls"] = [];
+	const impl: typeof fetch = async (url, init) => {
+		calls.push({ url: String(url), ...(init !== undefined && { init }) });
+		const status = response.status ?? (response.ok === false ? 500 : 200);
+		return Object.assign(new Response(null, { status }), {
 			json: response.json ?? (async () => ({})),
-		};
-	}) as unknown as typeof fetch & {
-		calls: Array<{ url: string; init?: RequestInit }>;
+		});
 	};
-	(impl as unknown as { calls: unknown }).calls = calls;
-	return impl as typeof fetch & {
-		calls: Array<{ url: string; init?: RequestInit }>;
-	};
+	return Object.assign(impl, { calls });
 }
 
 const OPA_URL = "http://127.0.0.1:8181/v1/data/hobo/authz/allow";
@@ -217,9 +219,9 @@ describe("the HTTP rung", () => {
 		// instead of degrading to the local policy.
 		const engine = createOpaPolicyEngine({
 			opaUrl: OPA_URL,
-			fetchImpl: (async () => {
+			fetchImpl: async () => {
 				throw new Error("ECONNREFUSED");
-			}) as unknown as typeof fetch,
+			},
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.engineId).toBe(OPA_POLICY_ENGINE_ID);
@@ -286,7 +288,7 @@ describe("the OPA input mapping", () => {
 		await createOpaPolicyEngine({ opaUrl: OPA_URL, fetchImpl }).evaluate(req);
 		return JSON.parse(String(fetchImpl.calls[0]?.init?.body)).input as Record<
 			string,
-			Record<string, unknown>
+			JsonObject
 		>;
 	}
 
@@ -517,10 +519,10 @@ describe("the rego-lite fallback", () => {
 
 describe("metering", () => {
 	function meteringBus() {
-		const emitted: Array<Record<string, unknown>> = [];
+		const emitted: UsageEvent[] = [];
 		return {
 			bus: {
-				async emit(event: Record<string, unknown>) {
+				async emit(event: UsageEvent) {
 					emitted.push(event);
 				},
 			},
@@ -539,8 +541,7 @@ describe("metering", () => {
 		});
 		await engine.evaluate(request({ action: "database.read" }));
 		expect(emitted).toHaveLength(1);
-		const metadata = (emitted[0] as { metadata?: Record<string, unknown> })
-			.metadata;
+		const metadata = emitted[0]?.metadata;
 		expect(metadata?.effect).toBe("allow");
 		expect(metadata?.action).toBe("database.read");
 		expect(metadata?.engineId).toBe(OPA_POLICY_ENGINE_ID);
@@ -556,9 +557,7 @@ describe("metering", () => {
 			fetchImpl: stubFetch({ json: async () => ({ result: false }) }),
 		});
 		await engine.evaluate(request());
-		expect(
-			(emitted[0] as { metadata?: Record<string, unknown> }).metadata?.effect,
-		).toBe("deny");
+		expect(emitted[0]?.metadata?.effect).toBe("deny");
 	});
 
 	test("a fallback decision is metered as well", async () => {

@@ -27,7 +27,13 @@
  * routes *into* a component, because a route surviving its target is a call
  * that reaches a torn-down instance.
  */
-import type { ComponentHostEvent, InterfaceId } from "@hobo/core";
+import type {
+	ComponentExport,
+	ComponentHostEvent,
+	InterfaceId,
+	JsonValue,
+	LinkRequest,
+} from "@hobo/core";
 import { parseInterfaceId } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
@@ -53,13 +59,15 @@ function hostForTest() {
 	return { host, events };
 }
 
+type ExportFixture = Readonly<Record<string, ComponentExport | string>>;
+
 /** Load a component declaring `imports`, with the given exports and leases. */
 function loaded(
 	host: ReturnType<typeof hostForTest>["host"],
 	options: {
 		id?: string;
 		imports?: readonly InterfaceId[];
-		exports?: Record<string, unknown>;
+		exports?: Readonly<Record<string, ExportFixture>>;
 		leases?: readonly string[];
 	} = {},
 ) {
@@ -67,7 +75,7 @@ function loaded(
 		id: options.id ?? "api",
 		imports: [...(options.imports ?? [KV])],
 		exports: options.exports ?? {},
-		...(options.leases !== undefined ? { leases: [...options.leases] } : {}),
+		...(options.leases !== undefined && { leases: [...options.leases] }),
 		// SAFETY: the host reads exactly the fields a descriptor names.
 	} as never);
 }
@@ -76,7 +84,7 @@ function loaded(
 function provide(
 	host: ReturnType<typeof hostForTest>["host"],
 	iface: InterfaceId,
-	operations: Record<string, unknown> = { get: async () => ({ value: "v" }) },
+	operations: ExportFixture = { get: async () => ({ value: "v" }) },
 	id = "kv",
 ) {
 	host.registerProvider({
@@ -86,7 +94,7 @@ function provide(
 	} as never);
 }
 
-const linkOf = (overrides: Record<string, unknown> = {}) => ({
+const linkOf = (overrides: Partial<LinkRequest> = {}) => ({
 	componentId: "api",
 	importInterface: KV,
 	providerId: "kv",
@@ -246,7 +254,7 @@ describe("invoking a linked import", () => {
 		// undefined, because the payload crosses a JSON boundary.
 		const { host } = hostForTest();
 		loaded(host);
-		provide(host, KV, { get: async (payload: unknown) => ({ payload }) });
+		provide(host, KV, { get: async (payload: JsonValue) => ({ payload }) });
 		host.link(linkOf());
 		expect(await host.invokeLinkedImport("api", KV, "get")).toStrictEqual({
 			payload: null,

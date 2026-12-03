@@ -53,9 +53,9 @@ test("rejects malformed traceparents with a typed error", () => {
 	for (const value of invalid) {
 		assert.throws(
 			() => parseTraceContext(value),
-			(error: unknown) =>
-				error instanceof TrajectoryCaptureParseError &&
-				error.code === "HOBO_TRAINING_TRAJECTORY_PARSE",
+			(cause: unknown) =>
+				cause instanceof TrajectoryCaptureParseError &&
+				cause.code === "HOBO_TRAINING_TRAJECTORY_PARSE",
 			`expected typed parse error for ${String(value)}`,
 		);
 	}

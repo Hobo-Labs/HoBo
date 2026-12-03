@@ -1,5 +1,3 @@
-import type { RunnerAdapter } from "../src/index.js";
-
 export interface FakeBindleOptions {
 	readonly handlers?: Readonly<Record<string, (request: Request) => Response>>;
 	readonly resources?: Readonly<
@@ -15,7 +13,18 @@ export interface FakeBindleOptions {
  * shape structurally rather than importing @hobo/bindles, so the fixture is
  * the contract the parse boundary is written against.
  */
-export function fakeBindle(options: FakeBindleOptions = {}): unknown {
+interface FakeResourceRecord {
+	readonly kind: string;
+	readonly name: string;
+	readonly stableId: string;
+	readonly declaredAllow: readonly string[];
+	readonly annotations: readonly string[];
+	readonly dependsOn: readonly string[];
+}
+
+type FakeHandler = (request: Request) => Response;
+
+export function fakeBindle(options: FakeBindleOptions = {}) {
 	const handlers = options.handlers ?? {
 		api: () => new Response("ok", { status: 200 }),
 	};
@@ -24,7 +33,7 @@ export function fakeBindle(options: FakeBindleOptions = {}): unknown {
 		db: { kind: "data", dependsOn: [] },
 		cache: { kind: "kv", dependsOn: [] },
 	};
-	const records: Record<string, unknown> = {};
+	const records: Record<string, FakeResourceRecord> = {};
 	for (const [alias, entry] of Object.entries(resources)) {
 		records[alias] = {
 			kind: entry.kind,
@@ -40,7 +49,7 @@ export function fakeBindle(options: FakeBindleOptions = {}): unknown {
 		resources: records,
 		edges: options.edges ?? [],
 		requirements: { require: [], prefer: [], runtimes: [], labels: {} },
-		entrypoint(alias: string): (() => unknown) | undefined {
+		entrypoint(alias: string): (() => FakeHandler) | undefined {
 			const handler = handlers[alias];
 			return handler === undefined ? undefined : () => handler;
 		},
@@ -48,11 +57,7 @@ export function fakeBindle(options: FakeBindleOptions = {}): unknown {
 }
 
 /** A runner adapter that records hook registrations instead of running them. */
-export function recordingRunner(): {
-	readonly adapter: RunnerAdapter;
-	readonly calls: string[];
-	run(hook: "beforeAll" | "afterAll"): Promise<void>;
-} {
+export function recordingRunner() {
 	const calls: string[] = [];
 	const registered = new Map<string, () => void | Promise<void>>();
 	const hook =
