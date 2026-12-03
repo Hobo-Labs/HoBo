@@ -739,7 +739,9 @@ a 30-minute job; the 7-minute default timed out on fleet runners.
 context. It runs on the fleet box, or on the runner the route picks when the
 fleet is not taking jobs; on a GitHub-hosted machine it first installs the
 pinned toolchain (`.github/actions/ci-runner-preflight/hosted-toolchain.sh`),
-because it may have to build the worker image itself. Off the fleet it runs
+because it may have to build the worker image itself. The same script installs
+the checksum-pinned mise on a self-hosted runner whose image has none, such as
+a Boat runner. Off the fleet it runs
 `build-deps.sh` with `HOBO_CI_DEPS_VALIDATE_ONLY=1`: the whole deps Dockerfile builds into the
 build cache, but the image is not exported and the build cache is not pruned
 (a GitHub-hosted runner is killed exporting or pruning it, and nothing there
