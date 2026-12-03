@@ -22,6 +22,7 @@ import {
 	REPLAY_ENV_KILL,
 	shouldMaskNode,
 } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 
 describe("evaluateRecordingPolicy — kill switch", () => {
 	it("forces recording off for every spelling of the env kill", () => {
@@ -390,7 +391,7 @@ describe("assertNoSensitivePlaintext", () => {
 describe("applyRetention", () => {
 	const STATION = "station:local";
 
-	async function seed(sessions: Array<Record<string, unknown>>) {
+	async function seed(sessions: Array<JsonObject>) {
 		const store = createMemoryDualFixtures();
 		for (const session of sessions) {
 			await store.index.upsert(session as never);
@@ -398,7 +399,7 @@ describe("applyRetention", () => {
 		return store;
 	}
 
-	function session(overrides: Record<string, unknown> = {}) {
+	function session(overrides: JsonObject = {}) {
 		return {
 			id: "s1",
 			status: "ended",

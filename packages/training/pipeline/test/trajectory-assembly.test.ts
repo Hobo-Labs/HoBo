@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
+import type { JsonObject } from "@hobo/core";
 import { OpenInferenceSpanKind, parseTrajectory } from "@hobo/core";
 import { test } from "vitest";
-
 import type { AssembleTrajectoryOptions, CapturedSpan } from "../src/index.js";
 import {
 	assembleTrajectory,
@@ -196,7 +196,7 @@ test("wraps the captured trajectory as a training.* family event", () => {
 	assert.deepEqual(event.meta, {
 		traceparent: captured.trajectory.traceparent,
 	});
-	const data = event.data as Record<string, unknown>;
+	const data = event.data as JsonObject;
 	assert.equal(data.trajectoryId, captured.trajectory.id);
 	assert.equal(data.trajectoryHash, captured.hash);
 	assert.deepEqual(data.trajectory, captured.trajectoryJson);
