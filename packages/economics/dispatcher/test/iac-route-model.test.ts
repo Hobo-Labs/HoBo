@@ -134,5 +134,5 @@ describe("bounded route authority state machine", () => {
 			second.close();
 			rmSync(dir, { recursive: true, force: true });
 		}
-	}, 30_000);
+	}, Math.max(30_000, Number(process.env.HOBO_TEST_TIMEOUT) || 0));
 });

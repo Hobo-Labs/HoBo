@@ -124,7 +124,7 @@ jobs:
     name: "@hobo/pricing affected gate"
     needs: route
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -156,6 +156,8 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
       - name: Build and test pricing integration cone
+        env:
+          HOBO_TEST_TIMEOUT: "120000"
         run: |
           set -euo pipefail
           pnpm exec turbo run build test \
