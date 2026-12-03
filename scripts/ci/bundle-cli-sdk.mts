@@ -44,7 +44,6 @@ const inputs = new Set([
 	"@hobo/cloud",
 	"@hobo/componentize",
 	"@hobo/data",
-	"@hobo/events",
 	"@hobo/manifest-capability",
 	"@hobo/manifest-declaration",
 	"@hobo/manifest-plan",

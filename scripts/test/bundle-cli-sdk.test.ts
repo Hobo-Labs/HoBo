@@ -97,7 +97,6 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			"cloud",
 			"componentize",
 			"data",
-			"events",
 			"manifest-capability",
 			"manifest-declaration",
 			"manifest-plan",
