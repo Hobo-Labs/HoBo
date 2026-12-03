@@ -4,7 +4,6 @@
  *
  * Scoped to first-party package sources. The root config's default discovery
  * also sweeps in `external/` (vendored projects that are not ours),
- * `src/draft/` (proof material with its own gates), `site/`, and generated
  * `.optimizexp/` feature suites — measuring those as if they were HoBo package
  * coverage would report a number that means nothing.
  */

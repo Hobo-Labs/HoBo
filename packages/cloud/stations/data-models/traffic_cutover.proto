@@ -2,11 +2,6 @@ syntax = "proto3";
 
 package hobo.stations.v1;
 
-// Domain cutover saga shapes promoted from the
-// `domain-cutover-saga-contract` draft proof (scripts/promotions.json) and
-// re-expressed over the traffic-routing port. Language-neutral schema
-// contract; compiled generated records accompany runtime refinements.
-
 // Resolver-cache precondition: rollback can only be as fast as the TTL
 // clients already cached, so the effective RTO is the previous TTL.
 message CutoverTtlPrecondition {

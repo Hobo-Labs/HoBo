@@ -1,5 +1,4 @@
 // Host-mediated egress for resolver components: the declared allowlist plus
-// the Relay proof's SSRF rules (src/draft/technical-proofs/hobo-relay-contract):
 //   - no forward proxy: only a registered host, port and path prefix;
 //   - never a metadata endpoint, by name or by address;
 //   - no IP literals: an allowlist names hosts;

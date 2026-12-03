@@ -55,7 +55,6 @@ export type ProductDiscovery = {
 		hasMcp: boolean;
 		hasAgentsMd: boolean;
 		hasPackageScripts: boolean;
-		hasDraftExpProofs: boolean;
 		scriptNames: string[];
 		sitePages: string[];
 		packages: string[];
@@ -204,8 +203,6 @@ export function discoverProduct(
 		includes("root") &&
 		(existsSync(path.join(root, "AGENTS.md")) ||
 			existsSync(path.join(root, "CLAUDE.md")));
-	const hasDraftExpProofs =
-		includes("root") && existsSync(path.join(root, "src/draft/exp-proofs"));
 
 	const siteRoot =
 		hasSite && existsSync(path.join(root, "site"))
@@ -458,28 +455,6 @@ export function discoverProduct(
 		});
 	}
 
-	if (hasDraftExpProofs) {
-		const expTypes = listDirs(path.join(root, "src/draft/exp-proofs")).filter(
-			(d) => ["ux", "dx", "cx", "ax", "api"].includes(d),
-		);
-		if (expTypes.length) {
-			notes.push(
-				`Draft exp-proofs present (${expTypes.join(", ")}) — product journeys may later promote from proofs.`,
-			);
-			featurePlans.push({
-				id: "draft-experience-proof-navigation",
-				title: "Draft experience proofs are navigable",
-				seed: `A platform engineer or agent locates experience proofs under src/draft/exp-proofs/ for ${productName} and understands classification (ux/dx/ax/…) without guessing.`,
-				experiences: ["dx", "ax"],
-				driver: "cli",
-				surfaces: ["pnpm run draft:experiences"],
-				source: ["src/draft/exp-proofs/"],
-				personaExperiences: ["dx", "ax"],
-				projects: ["root"],
-			});
-		}
-	}
-
 	// Example apps as light features when selected
 	for (const pref of selection.projects.filter((p) => p.kind === "example")) {
 		featurePlans.push({
@@ -560,7 +535,6 @@ export function discoverProduct(
 			hasMcp,
 			hasAgentsMd,
 			hasPackageScripts: scriptNames.length > 0,
-			hasDraftExpProofs,
 			scriptNames: pickScripts(scripts, scriptNames).slice(0, 30),
 			sitePages: sitePages.slice(0, 40),
 			packages: packages.slice(0, 80),

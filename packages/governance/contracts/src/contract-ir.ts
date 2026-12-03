@@ -72,6 +72,8 @@ export interface ContractEdge {
 }
 
 // domain-view: parsed boundary layout; wire form is RequiredShape in data-models/contracts.proto.
+const WIRE_LAYOUT_FIELD = "requiredShape";
+
 export interface RequiredLayout {
 	format: string;
 	requiredFields: string[];
@@ -123,7 +125,7 @@ export function parseBoundaryContract<T>(input: T): BoundaryContract {
 	const mode = enumValue(source.mode ?? "declared", MODE_SET, "$.mode");
 	const edge = parseEdge(source.edge, "$.edge");
 	const requiredLayout = parseRequiredLayout(
-		source.requiredLayout ?? source["requiredShape"],
+		source.requiredLayout ?? source[WIRE_LAYOUT_FIELD],
 		"$.requiredLayout",
 	);
 
@@ -162,7 +164,7 @@ export function createBoundaryContract(
 	};
 	const clonedInput = cloneAsJson(input);
 	const wireLayout = isJsonObject(clonedInput)
-		? clonedInput["requiredShape"]
+		? clonedInput[WIRE_LAYOUT_FIELD]
 		: undefined;
 	return parseBoundaryContract({
 		id: input.id ?? "contract-orders-http",

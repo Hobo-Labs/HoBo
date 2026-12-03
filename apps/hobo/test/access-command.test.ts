@@ -26,23 +26,18 @@
  * Being on the network is not being authorised, and the command says so in its
  * own output rather than leaving the caller to know it.
  */
+
+import type { CommandResult } from "@hobo/cli";
 import { describe, expect, it } from "vitest";
-
 import { createAccessCommand } from "../src/access-command.js";
+import type { FlagFixture, JsonFixture } from "./support/json-fixture.js";
 
-type Result = {
-	ok: boolean;
-	status: string;
-	code: string;
-	message: string;
-	remediation?: readonly string[];
-	data: Record<string, unknown>;
-};
+type Result = Required<CommandResult>;
 
 /** Run a subcommand with a pinned clock, capturing progress lines. */
 async function run(
 	args: readonly string[],
-	flags: Record<string, unknown> = {},
+	flags: FlagFixture = {},
 	env: NodeJS.ProcessEnv = {},
 ) {
 	const progress: string[] = [];
@@ -54,7 +49,7 @@ async function run(
 		args,
 		flags,
 		emitProgress: (line: string) => progress.push(line),
-	} as never)) as unknown as Result;
+	} as never)) as Result;
 	return { result, progress };
 }
 
@@ -354,7 +349,7 @@ describe("subject and tenant resolution", () => {
 });
 
 describe("the duration parser", () => {
-	const expiry = async (duration: unknown) => {
+	const expiry = async (duration: JsonFixture) => {
 		const { result } = await run(["request"], { env: "staging", duration });
 		return (
 			Date.parse(String(result.data.expiresAt)) -
