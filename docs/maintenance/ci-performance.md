@@ -577,9 +577,10 @@ It used to skip any package whose `test` script is not plain `vitest run` before
 Such a package is now asked like any other and runs whole when it is reached, since its script cannot
 take a file list. The same question is now asked of every package that neither changed nor depends on
 one, not only when a path outside every package changed: a package can import another's source by
-relative path without depending on it, as `packages/cloud/stations/test/ci-routing.test.ts` imports
-`../../broker/src/budget-signals.js` without depending on `@hobo/broker`, and a change to the imported
-package used to skip that test. Only a concrete reach counts there.
+relative path without depending on it, as the CI routing test did from `@hobo/stations` when it imported
+`@hobo/broker`'s `budget-signals.ts` without depending on `@hobo/broker`, and a change to the imported
+package used to skip that test. That test now lives at `packages/ci/core/test/ci-routing.test.ts`, and
+a `budget-signals.ts` change still plans it there. Only a concrete reach counts there.
 
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
 `entry.startsWith("./")` in `packages/foundation/core/src/plugin-manifest.ts` read as reaching every file of
