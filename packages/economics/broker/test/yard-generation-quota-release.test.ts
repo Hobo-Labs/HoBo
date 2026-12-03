@@ -88,93 +88,51 @@ describe("durable generation quota cancellation", () => {
 		}
 	});
 
-	it("treats every pre-upgrade pending reservation as already claimed", () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-quota-legacy-"));
-		const path = join(directory, "quota.sqlite");
-		const options = {
-			path,
-			scopeId: "scope:legacy",
-			initialYards: [],
-			maxConcurrentGenerations: 1,
-			maxYardsPerTenant: 2,
-			verifyReady: () => true,
-		};
-		const a = request("legacy");
-		const db = new DatabaseSync(path);
+	it("fences direct writes to the claims table outside the authority", () => {
+		const { authority, directory, options } = setup();
+		const db = new DatabaseSync(options.path);
 		try {
-			db.exec(
-				"CREATE TABLE generation_quota_meta (id INTEGER PRIMARY KEY CHECK(id=1), scope_id TEXT NOT NULL, baseline_hash TEXT NOT NULL); CREATE TABLE generation_quota_baseline (yard_id TEXT PRIMARY KEY, owner_tenant_id TEXT NOT NULL); CREATE TABLE generation_quota_claims (idempotency_key TEXT PRIMARY KEY, attempt_id TEXT NOT NULL, owner_tenant_id TEXT NOT NULL, yard_id TEXT NOT NULL UNIQUE, plan_hash TEXT NOT NULL, max_concurrent INTEGER NOT NULL, max_yards INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','ready')), ready_evidence_ref TEXT)",
-			);
-			const legacyHash = contentHashOf({
-				scopeId: options.scopeId,
-				maxConcurrentGenerations: 1,
-				maxYardsPerTenant: 2,
-				yards: [],
-			});
-			db.prepare("INSERT INTO generation_quota_meta VALUES(1,?,?)").run(
-				options.scopeId,
-				legacyHash,
-			);
-			db.prepare(
-				"INSERT INTO generation_quota_claims VALUES(?,?,?,?,?,?,?,'pending',NULL)",
-			).run(
-				a.idempotencyKey,
-				a.attemptId,
-				a.ownerTenantId,
-				a.yardId,
-				a.planHash,
-				a.maxConcurrentGenerations,
-				a.maxYardsPerTenant,
-			);
+			const a = request("a");
+			authority.reserve(a);
 			expect(() =>
 				createSqliteYardGenerationQuotaAuthority({
 					...options,
 					scopeId: "wrong",
 				}),
 			).toThrow(/baseline/u);
-			db.prepare(
-				"UPDATE generation_quota_claims SET status='pending' WHERE idempotency_key=?",
-			).run(a.idempotencyKey);
-			const authority = createSqliteYardGenerationQuotaAuthority(options);
-			try {
-				expect(authority.lookup(a.idempotencyKey)?.executionClaimed).toBe(true);
-				expect(() => authority.cancelUnclaimed(a)).toThrow(/claimed/u);
-				expect(authority.claimExecution(a).kind).toBe("existing");
-				expect(() =>
-					db
-						.prepare(
-							"UPDATE generation_quota_claims SET status='ready', ready_evidence_ref='old' WHERE idempotency_key=?",
-						)
-						.run(a.idempotencyKey),
-				).toThrow(/fencing/u);
-				expect(() =>
-					db
-						.prepare(
-							"DELETE FROM generation_quota_claims WHERE idempotency_key=?",
-						)
-						.run(a.idempotencyKey),
-				).toThrow(/fencing/u);
-				const b = request("legacy-writer");
-				expect(() =>
-					db
-						.prepare(
-							"INSERT INTO generation_quota_claims VALUES(?,?,?,?,?,?,?,'pending',NULL)",
-						)
-						.run(
-							b.idempotencyKey,
-							b.attemptId,
-							b.ownerTenantId,
-							b.yardId,
-							b.planHash,
-							b.maxConcurrentGenerations,
-							b.maxYardsPerTenant,
-						),
-				).toThrow(/fencing/u);
-			} finally {
-				authority.close();
-			}
+			expect(() =>
+				db
+					.prepare(
+						"UPDATE generation_quota_claims SET status='ready', ready_evidence_ref='old' WHERE idempotency_key=?",
+					)
+					.run(a.idempotencyKey),
+			).toThrow(/fencing/u);
+			expect(() =>
+				db
+					.prepare(
+						"DELETE FROM generation_quota_claims WHERE idempotency_key=?",
+					)
+					.run(a.idempotencyKey),
+			).toThrow(/fencing/u);
+			const b = request("b");
+			expect(() =>
+				db
+					.prepare(
+						"INSERT INTO generation_quota_claims VALUES(?,?,?,?,?,?,?,'pending',NULL)",
+					)
+					.run(
+						b.idempotencyKey,
+						b.attemptId,
+						b.ownerTenantId,
+						b.yardId,
+						b.planHash,
+						b.maxConcurrentGenerations,
+						b.maxYardsPerTenant,
+					),
+			).toThrow(/fencing/u);
 		} finally {
 			db.close();
+			authority.close();
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});

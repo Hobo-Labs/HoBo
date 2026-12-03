@@ -628,9 +628,6 @@ async function cutOverFenceToken(
 	recorded: JsonObject,
 ): Promise<string> {
 	const { options } = context;
-	// A journal written before tokens were kept out of it.
-	const legacy = recorded.fenceToken;
-	if (isJsonString(legacy)) return legacy;
 	const fence = requirePort(options.source, "fence");
 	const status = await fence.status(options.scope);
 	if (!status.fenced) {

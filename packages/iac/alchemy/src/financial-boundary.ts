@@ -143,7 +143,7 @@ function validFinancialRecord(
 		if (property === undefined || !hasOwnDescriptor(property, "value"))
 			return false;
 		if (key === "$typeName") {
-			if (property.value !== `hobo.broker.yard.v1.${typeName}`) return false;
+			if (property.value !== `hobo.broker.yard.${typeName}`) return false;
 		} else if (key === "$unknown") {
 			if (property.value !== undefined) return false;
 		} else {

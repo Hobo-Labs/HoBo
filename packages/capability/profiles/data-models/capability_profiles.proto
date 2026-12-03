@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.capability_profiles.v1;
+package hobo.capability_profiles;
 
 // Capability implementation profiles: the semantic layer between a Bindle
 // primitive (data) and a hosted product (Neon Claimable Postgres).

@@ -279,7 +279,7 @@ describe("GitOps publisher — convergence only on observation", () => {
 });
 
 describe("publisher registry", () => {
-	it("legacy Argo policy still delivers via the publisher (argo-cd target)", async () => {
+	it("resolves the argo-cd publisher target from the registry", async () => {
 		const git = fakeGitHub();
 		const argo = config("GITOPS_ENGINE_ARGO_CD");
 		const registry = createPublisherRegistry([
@@ -292,8 +292,6 @@ describe("publisher registry", () => {
 				}),
 			},
 		]);
-		// A broker DeliveryPolicy with the deprecated engine "argo" parses to
-		// publisher target "argo-cd" (@hobo/broker LEGACY_ARGO_PUBLISHER).
 		const found = registry.get("argo-cd");
 		expect(found.ok).toBe(true);
 		if (!found.ok) return;

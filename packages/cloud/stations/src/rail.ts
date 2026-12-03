@@ -16,15 +16,6 @@ import {
 	type RailDeliveryPolicy,
 } from "./types.js";
 
-export type LegacyRailDeliveryPolicy = Readonly<{
-	engine: "argo" | "in-proc";
-	syncMode: "auto" | "manual";
-	prune: boolean;
-}>;
-
-// public-contract: the publisher a legacy `argo` delivery engine maps to (D14).
-export const LEGACY_ARGO_PUBLISHER = "argo-cd" as const;
-
 const RECONCILER_MODES = ["conductor", "agent", "publisher"] as const;
 
 export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
@@ -36,20 +27,6 @@ export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
 	}
 	const syncMode = json.syncMode === "manual" ? "manual" : "auto";
 	const prune = json.prune === true;
-	if (json.reconcilerMode === undefined && json.engine !== undefined) {
-		return json.engine === "argo"
-			? Object.freeze({
-					reconcilerMode: "publisher" as const,
-					publisher: LEGACY_ARGO_PUBLISHER,
-					syncMode,
-					prune,
-				})
-			: Object.freeze({
-					reconcilerMode: "conductor" as const,
-					syncMode,
-					prune,
-				});
-	}
 	const mode = RECONCILER_MODES.find((m) => m === json.reconcilerMode);
 	if (mode === undefined) {
 		throw new TypeError(
@@ -198,7 +175,7 @@ export function createRail(input: {
 	readonly policyEngine?: Rail["policyEngine"];
 	readonly placementDefaults?: Rail["placementDefaults"];
 	readonly billingPolicy?: Rail["billingPolicy"];
-	readonly deliveryPolicy?: RailDeliveryPolicy | LegacyRailDeliveryPolicy;
+	readonly deliveryPolicy?: RailDeliveryPolicy;
 	readonly delivery?: RailDeliveryObject;
 	readonly requiredConnectorKinds?: readonly string[];
 	readonly catalogSnapshotPin?: string;
@@ -339,7 +316,11 @@ export function railFromBrokerConfig(
 			spendCapUsd: isJsonNumber(billing.spendCapUsd) ? billing.spendCapUsd : 0,
 		},
 		deliveryPolicy: neutralRailDeliveryPolicy({
-			engine: delivery.engine === "argo" ? "argo" : "in-proc",
+			reconcilerMode: delivery.reconcilerMode ?? "conductor",
+			...(isJsonObject(delivery.publisher) &&
+			isJsonString(delivery.publisher.target)
+				? { publisher: delivery.publisher.target }
+				: undefined),
 			syncMode: delivery.syncMode === "manual" ? "manual" : "auto",
 			prune: delivery.prune === true,
 		}),

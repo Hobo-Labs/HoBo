@@ -170,7 +170,7 @@ export function computeRivetOperationDigest(operation: RivetOperation): string {
 			action: operation.action,
 			args: operation.args,
 		});
-		return `sha256:${createHash("sha256").update("hobo.rivet.operation.v1\0").update(body).digest("hex")}`;
+		return `sha256:${createHash("sha256").update("hobo.rivet.operation\0").update(body).digest("hex")}`;
 	} catch {
 		throw new RivetCapabilityError("INVALID_INPUT");
 	}
@@ -191,7 +191,7 @@ function validClaims(claims: RivetCapabilityClaims): boolean {
 }
 
 function signable(claims: RivetCapabilityClaims): Buffer {
-	return Buffer.from(`hobo.rivet.capability.v1\0${encoded(claims)}`);
+	return Buffer.from(`hobo.rivet.capability\0${encoded(claims)}`);
 }
 
 export function issueRivetCapability(

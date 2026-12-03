@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.bindings.v1;
+package hobo.bindings;
 
 // Binding resolution and the binding.* event family (ADR-0157).
 //

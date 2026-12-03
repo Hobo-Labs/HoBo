@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.aws.v1;
+package hobo.provider.aws;
 
 // Wire records for the AWS CloudProvider (@hobo/provider-aws). CUE constraints
 // in provider_aws.cue bound every type declared here; the runtime parses

@@ -1,5 +1,5 @@
 syntax = "proto3";
-package hobo.ci.cf.v1;
+package hobo.ci.cf;
 
 // SDK readiness is metadata only; it is never execution authorization.
 message Readiness {

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.swe.cursor.v1;
+package hobo.swe.cursor;
 
 // Wire records for the Cursor SWE agent adapter (@hobo/swe-cursor,
 // HOBO-726). CUE constraints in swe_cursor.cue bound every type declared

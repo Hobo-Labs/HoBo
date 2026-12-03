@@ -45,9 +45,11 @@ describe("broker → CD promotion boundary (consumer side of the pact)", () => {
 			},
 		});
 		const policy = parseDeliveryPolicy({
-			engine: "argo",
-			gitopsRepo: "https://git.example/hobo-receipts",
-			destinationNamespace: "hobo-prod",
+			reconcilerMode: "publisher",
+			publisher: {
+				target: "argo-cd",
+				repository: "https://git.example/hobo-receipts",
+			},
 			syncMode: "auto",
 			prune: true,
 		});
