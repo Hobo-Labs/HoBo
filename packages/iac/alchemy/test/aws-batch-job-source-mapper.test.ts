@@ -10,6 +10,7 @@ import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import {
 	awsBatchJobSourceRequirement,
 	awsBoundBatchJobMappers,
+	awsBoundBatchJobsMappers,
 } from "../src/aws-batch-job-source-mapper.js";
 import {
 	type AlchemyBindleMapping,
@@ -118,4 +119,82 @@ it("rejects changed source identity, unattested images, and mutable tags", () =>
 			},
 		}),
 	).toThrow("SOURCE_FENCE_UNVERIFIED");
+});
+
+it("binds multiple exact job sources and rejects missing or duplicate sources", async () => {
+	const definition = bindle("shop", (b) => ({
+		first: b
+			.job(() => async () => new Response("first"))
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit"),
+		second: b
+			.job(() => async () => new Response("second"))
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit"),
+	}));
+	const selected = withAwsBatchJobs(definition, { first: true, second: true });
+	const path = realpathSync(fileURLToPath(import.meta.url));
+	let secondTrusted = true;
+	const option = (jobName: "first" | "second") => ({
+		image: `public.ecr.aws/example/${jobName}@sha256:${"c".repeat(64)}`,
+		executionRoleArn: "arn:aws:iam::000000000000:role/job-execution",
+		maxvCpus: 4,
+		source: defineAwsBatchJobSource({ bindle: selected, jobName }),
+		sourcePath: path,
+		sourceFence: {
+			sourceDigest: `sha256:${"a".repeat(64)}`,
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			proofRef: "host:test",
+			verify: () => jobName === "first" || secondTrusted,
+		},
+		verifyImage: () => true,
+	});
+	const first = option("first");
+	const second = option("second");
+	const mapping = await Effect.runPromise(
+		mapBindleToAlchemy(
+			selected,
+			awsBoundBatchJobsMappers([first, second]),
+			requirements,
+		).pipe(
+			Effect.provideService(StackContext, {
+				name: "shop",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	const definitions = mapping.resources.filter(
+		(item) => item.Type === "AWS.Batch.JobDefinition",
+	);
+	expect(definitions).toHaveLength(2);
+	expect(
+		definitions.map((item) => alchemySourceFor(item)?.claim.applicationName),
+	).toEqual(["first", "second"]);
+	expect(
+		definitions.map((item) => (item.Props as { image?: string }).image),
+	).toEqual([first.image, second.image]);
+	const [firstDefinition, secondDefinition] = definitions;
+	if (!firstDefinition || !secondDefinition)
+		throw new Error("job definitions missing");
+	const firstClaim = alchemySourceFor(firstDefinition);
+	const secondClaim = alchemySourceFor(secondDefinition);
+	if (!firstClaim || !secondClaim) throw new Error("job claims missing");
+	secondTrusted = false;
+	expect(firstClaim.verify(firstClaim.claim)).toBe(true);
+	expect(secondClaim.verify(secondClaim.claim)).toBe(false);
+	secondTrusted = true;
+	expect(() => awsBoundBatchJobsMappers([first, first])).toThrow("unique");
+	const sparse = new Array(1) as (typeof first)[];
+	expect(() => awsBoundBatchJobsMappers(sparse)).toThrow("own data");
+	expect(() =>
+		mapBindleToAlchemy(
+			selected,
+			awsBoundBatchJobsMappers([first]),
+			requirements,
+		),
+	).toThrow("Every Batch job");
+	expect(() => awsBoundBatchJobsMappers([])).toThrow("between one and 32");
 });

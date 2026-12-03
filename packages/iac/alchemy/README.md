@@ -1512,8 +1512,7 @@ whose body is the original bytes and whose `hobo-job-attempt` header is the
 attempt identity, and fails the job for an invalid request or non-success
 response. The image's entry module must call `await source.run(process.env)` and
 allow an error to terminate the job. Each job uses 0.25 vCPU and 512 MiB, and the handler and Batch definition have
-a one-hour bound. This mapping supports one attested job source and no job-owned
-dependencies; the host builds, publishes and prices the image and all related
+a one-hour bound. This mapping does not bind job-owned dependencies; the host builds, publishes and prices the image and all related
 resources. It does not automatically create an ECR repository or IAM roles.
 A bounded model checks source and image verification before deployment, valid
 input and one execution; it abstracts the host attestation and runtime.
@@ -1546,7 +1545,10 @@ const mappers = awsBoundBatchJobMappers({
 
 The host supplies its own attestation and must include the job source requirement
 returned by `awsBatchJobSourceRequirement` in the composite plan guard. Pass
-`mappers` to the normal Alchemy mapping and financial planning flow.
+`mappers` to the normal Alchemy mapping and financial planning flow. For a Bindle
+with multiple jobs, use `awsBoundBatchJobsMappers([firstOptions, secondOptions])`
+with one separately attested source and image for every job, up to 32. Duplicate,
+missing, or mismatched sources are rejected.
 
 
 `createAwsBatchJobSubmitter` scopes submission to a queue and a revision-qualified
