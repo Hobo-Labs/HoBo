@@ -237,6 +237,9 @@ When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to `git hash-object` of that file; the same test pins it. The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
+That check shells out to `gh`, which the Agent37 runners do not have on PATH (Fabric
+47142010641 failed with `spawnSync gh ENOENT`), so the step before it installs a
+checksum-pinned `gh` 2.106.0 when none is present.
 Hermetic checks live in
 [`scripts/test/release-freight.test.ts`](../test/release-freight.test.ts).
 Page and OCI realize behavior is documented in [`apps/hobo/CD.md`](../../apps/hobo/CD.md).
