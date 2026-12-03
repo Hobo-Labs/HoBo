@@ -77,7 +77,6 @@ describe("at", () => {
 	});
 
 	it("throws for a hole and for a stored undefined alike", () => {
-		// biome-ignore lint/suspicious/noSparseArray: the sparse hole is the case under test.
 		const withHole = [1, undefined, 3];
 		delete withHole[1];
 		expect(() => at(withHole, 1)).toThrow();

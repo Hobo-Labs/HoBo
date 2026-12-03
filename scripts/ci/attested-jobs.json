@@ -863,9 +863,9 @@
 					"reason": "the local runner sets the job memory limits itself and uses the toolchain mise already provides"
 				},
 				{
-					"name": "Decide whether the diff reaches the artifact trust proof",
+					"name": "Decide whether the diff reaches the signed-artifact contract",
 					"id": "scope",
-					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running the check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\ngit diff --name-only HEAD^1 HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \\\n    vitest.config.ts \\\n    src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts \\\n    >> \"$GITHUB_OUTPUT\"\n",
+					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running the check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\ngit diff --name-only HEAD^1 HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \\\n    tools/stage-gate/scripts/check-sign-verify.mts \\\n    tools/stage-gate/scripts/check-tamper-refuse.mts \\\n    >> \"$GITHUB_OUTPUT\"\n",
 					"local": "run"
 				},
 				{
@@ -876,7 +876,7 @@
 				{
 					"name": "Verify signed hello-bindle and refuse stripped signatures",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "pnpm test:file src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts",
+					"run": "set -euo pipefail\npnpm exec turbo run build --filter=@hobo/componentize --output-logs=errors-only\nnode --import tsx tools/stage-gate/scripts/check-sign-verify.mts\nnode --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts\n",
 					"local": "run"
 				}
 			]
@@ -957,10 +957,10 @@
 			"workflow": ".github/workflows/release-hobo.yml",
 			"if": "!cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && !( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"release-contract\"'))",
 			"workflowEnv": {
-				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\nrelease\ndeploy\nsite\nexternal\nmedia\nexamples\nsrc\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
+				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\nrelease\ndeploy\nsite\nexternal\nmedia\nexamples\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
 				"HOBO_RELEASE_TURBO_BASE": "origin/main",
 				"RELEASE_PAGES_MATERIALIZE_PATHS": "examples/browser-runtime/wit\n",
-				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\nsite\npackages\napps\ntools\ndocs\nrelease\nexternal\nexamples\nsrc\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n"
+				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\nsite\npackages\napps\ntools\ndocs\nrelease\nexternal\nexamples\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n"
 			},
 			"env": {},
 			"outputs": {},

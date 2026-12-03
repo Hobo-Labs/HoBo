@@ -54,12 +54,12 @@ function breakGlass(now: () => string = () => T0) {
 	return new BreakGlassService({ tenant: TENANT, now });
 }
 
-function codeOf(fn: () => unknown): string {
+function codeOf(fn: () => void): string {
 	try {
 		fn();
 	} catch (error) {
-		const code = (error as { code?: unknown }).code;
-		return typeof code === "string" ? code : `<no code: ${String(error)}>`;
+		const code = (error as { code?: string }).code;
+		return code ?? `<no code: ${String(error)}>`;
 	}
 	return "<did not throw>";
 }
@@ -353,7 +353,7 @@ describe("cross-env grants: allows", () => {
 			reason: "r",
 			issuedBy: "alice",
 			ttlSeconds: 100,
-			...(principalIds !== undefined ? { principalIds } : {}),
+			...(principalIds !== undefined && { principalIds }),
 		});
 		return store;
 	}
