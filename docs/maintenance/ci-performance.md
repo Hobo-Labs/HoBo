@@ -26,6 +26,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   outputs `box_runner`, `runnerRouting.labels.box`), set once the deployed box daemon is seen to serve
   `hobo-box`; otherwise it asks for `hobo` as before. No repository variable decides it (ADR-0181). The runner-image and cold-loop jobs do not need the label: they materialize the
   content-keyed worker image from the host cache or GHCR wherever they run.
+- **Artifact trust is an attested job.** `artifact-trust` (signed hello-bindle install and the
+  stripped-signature refusal, run by `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
+  may stand in for it on a pull request, like the other covered jobs.
 - **The release contract reuses the worker image.** `release-hobo.yml` job
   `release-contract` resolves `hobo-ci-worker` through
   `scripts/ci/ensure-ci-worker-image.mts`, like the tag build and publish jobs: the
@@ -251,7 +254,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   stay scoped by comparing root files with the diff base; `globalDependencies` additions and removals
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
-  paths stay scoped to those packages. Workflows, root scripts and draft proofs are covered by the
+  paths stay scoped to those packages. Workflows and root scripts are covered by the
   root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. Dependents are
   not added yet: several packages carry pre-existing biome lint debt that a dependents sweep would surface.
   The impact job and its merge-group S0 step have a 20-minute limit so large affected sets can finish
@@ -398,21 +401,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   failed Main full gate after every gate in it had passed (run 43094500900), which also held back the
   release. The upload step is `continue-on-error`; the trace export, which is this repo's code, still
   fails loudly.
-- **No serial PR jobs.** `artifact-trust` and `dev-cold-loop-gate` do their own checkout and install and
-  read nothing from the PR impact gate, so they no longer `needs: pr-gate`. On a two-slot box that
-  dependency left a slot idle while the gate ran, then queued both behind it. `ci-runner-image` and
+- **No serial PR jobs.** `ci-runner-image` and
   `secret-scan` skip the ts-autocode submodule checkout because neither installs packages.
-- **The cold dev loop runs on every runner kind.** Its fallback for a runner without
-  `hobo-ci-worker:local` was `sudo unshare --net`, and ARC pods (`hobo-runner-*`) have Docker but no
-  `sudo`, so the job died with `sudo: command not found` before any test ran (runs 43019469092 and
-  43036897317), depending only on which runner picked it up. Self-hosted runners now pull the
-  content-keyed worker image from GHCR first and run it with `--network=none`; GitHub-hosted runners
-  keep the `sudo` namespace; a runner that can do neither fails with an `::error` naming why. The
-  pull had never run anywhere: `ensure-ci-worker-image.mts` probed GHCR with the raw `GITHUB_TOKEN`
-  as a bearer, which the registry refuses, so every probe read "absent" (run 43043419831 logged that
-  two seconds before `docker pull` fetched the same tag). It now asks `docker manifest inspect`.
-  The pull's token reaches only the pull: the cold loop refuses to boot with `GITHUB_TOKEN` set, so
-  the step takes it as `HOBO_GHCR_PULL_TOKEN` and unsets it before either isolated run.
 - **Slot budget.** The box has two runner slots, so a job that gates nothing still delays every other
   run. Main full gate does not run on `merge_group` (it is not a required check, and the push to `main`
   re-runs the same tree), and `pr-offpath` diffs the PR merge commit against its first parent: when
@@ -457,7 +447,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   vitest config and `packages/data/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
-  forbids in any workflow. The job is scoped like `artifact-trust` (below) to the live test files, so a
+  forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
   (`scripts/test/job-scope.test.ts` pins the entry list and checks it against the repository, so
   changing the entries means changing that test); a manual dispatch always runs it, whatever its tip
@@ -465,17 +455,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   containers, and a scheduled run would fail on its own whenever none is available.
   On a GitHub-hosted runner the servers are up in under half a minute and the suites take about a
   minute and a half.
-- **PR jobs skip what the diff cannot reach.** `artifact-trust` and `dev-cold-loop-gate` each test a
-  fixed subject (the artifact trust proof's `publish-verify.test.ts` with the root `vitest.config.ts` and
-  its setup files; `scripts/ci/dev-cold-loop-timing.mts`). `scripts/ci/job-scope.mts` walks those
+- **PR jobs skip what the diff cannot reach.** `data-live` tests a fixed subject (its live suites with
+  the root `vitest.config.ts` and its setup files). `scripts/ci/job-scope.mts` walks those
   entries' relative imports and `new URL(…, import.meta.url)` references, adds every workspace package the walk
   enters or names plus those packages' workspace dependencies, and prints `run=false` only when no path
   in the PR merge commit's diff lands in that set. Workspace-wide inputs, `.github/`, pins, submodules,
   the runner image and a computed or unresolvable import always run the check. A skipped step keeps the
   required check green, as on `pr-offpath`, and the job frees its slot after checkout. The script imports
   node builtins only, since it decides whether to install; `scripts/test/job-scope.test.ts` pins the walk
-  and checks that both real entries scope without giving up. #1652 (ci-gh-actions) and #1653
-  (`scripts/run-tests.ts`) would have skipped both jobs: 1–3 slot-minutes each per run, excluding stalls.
+  and checks that the real entries scope without giving up.
 - **State-machine verification runs only when the diff reaches the verification skills.** The four
   former `state-machine-verification` shards held a runner for 5 to 7 minutes each on every pull request and
   merge group. The PR impact plan's "Decide whether state-machine verification is needed" step pipes the
@@ -780,8 +768,7 @@ cold pnpm store unless main has saved one, so installs are slower and the
 tests are not. Jobs that run package tests download the image's pinned headless
 shell first, and one storage test that needs the image's user is skipped
 there. With a Docker engine present, the Postgres container tests run rather
-than skip. The cold dev loop is the one job that differs: with no worker
-image, it runs in a network namespace whose only interface is loopback.
+than skip.
 A dispatch's `route` input, or a committed `runnerRouting.pin` of `fleet`, keeps
 every run on the fleet; no variable does. The runbook is
 "Runner routing" in [`packages/ci/core/RUNNER-QUEUE.md`](../../packages/ci/core/RUNNER-QUEUE.md).
@@ -817,9 +804,9 @@ without installing dependencies. `pr_gate_validation` runs S0 and PR-only checks
 `workspace_tests` and `pr_affected` start from that plan without waiting for validation.
 
 Covered: `pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`,
-`artifact-trust`, `ci-guard` and `secret-scan` in `hobo-ci.yml`, and
+`ci-guard` and `secret-scan` in `hobo-ci.yml`, and
 `release-contract` in `release-hobo.yml` when no release image is affected. Not
-covered: `ci-runner-image`, `ci-deps-image`, `dev-cold-loop-gate`, the route
+covered: `ci-runner-image`, `ci-deps-image`, the route
 job and the gates.
 
 The record is bound to one git tree and one base tree, and it is signed with a
@@ -901,10 +888,6 @@ Four steps in `hobo-ci.yml` failed runs whose change was fine. Each has a test i
 `scripts/test/merge-group-gate.test.ts` or `scripts/test/ci-deps-image-contract.test.ts` that runs the
 step's own shell or loads what the step loads.
 
-- **Cold dev loop without the worker image.** `dev-cold-loop-gate` picked the worker image or an
-  `unshare --net` namespace by `runner.environment`. An overflow runner reports itself self-hosted and
-  has no `hobo-ci-worker:local`, so `docker run` failed there. The step now asks Docker
-  (`docker image inspect`) and uses the namespace whenever the image is absent, on any runner.
 - **Main's S0 step window.** "S0 gate set" had 12 minutes on main and 20 in the merge group for the
   same commands on the same runners, so a commit the queue had passed could time out on main. Both
   are 20; on a push that equals the job's own limit.
