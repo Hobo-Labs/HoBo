@@ -207,3 +207,5 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
+
+The agent plugin integration test builds the real plugin, so it carries a 120-second timeout instead of the 10-second default that a loaded shard exceeded.
