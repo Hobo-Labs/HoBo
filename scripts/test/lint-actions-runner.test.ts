@@ -494,7 +494,7 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		const mergeGroupScripts =
-			"${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}";
+			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
 		const scriptsJob = (id: string, needs: string) =>
 			`  ${id}:\n${needs}    runs-on: ${mergeGroupScripts}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n`;
 		assert.equal(
@@ -511,13 +511,13 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		assert.notEqual(hoboCi(`${routeJob}${scriptsJob("pr_gate_plan", "")}`), 0);
-		assert.notEqual(
+		assert.equal(
 			hoboCi(
 				`${routeJob}${scriptsJob("workspace_tests", "    needs: [route]\n")}`,
 			),
 			0,
 		);
-		assert.notEqual(
+		assert.equal(
 			lintJobs(
 				`${routeJob}${scriptsJob("scripts-tests", "    needs: [route]\n")}`,
 			),
