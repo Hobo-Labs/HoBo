@@ -54,7 +54,7 @@ describe("unique financial scope identities", () => {
 			commitments: [commitmentState()],
 		});
 		expect(quoteScenario(scenario)).toMatchObject({
-			$typeName: "hobo.pricing.v1.QuoteVector",
+			$typeName: "hobo.pricing.QuoteVector",
 			consumption: [
 				{
 					sourceId: "commitment-a",

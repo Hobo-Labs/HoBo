@@ -248,10 +248,10 @@ describe("pricing input descriptor inspection", () => {
 			results = [
 				targetQuote.ok ? "ok" : targetQuote.code,
 				providerQuote.ok ? "ok" : providerQuote.code,
-				directQuote.$typeName === "hobo.pricing.v1.PricingRejected"
+				directQuote.$typeName === "hobo.pricing.PricingRejected"
 					? directQuote.code
 					: "ok",
-				jsonQuote.$typeName === "hobo.pricing.v1.PricingRejected"
+				jsonQuote.$typeName === "hobo.pricing.PricingRejected"
 					? jsonQuote.code
 					: "ok",
 			];

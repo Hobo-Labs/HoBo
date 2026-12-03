@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.fleet_authority.v1;
+package hobo.fleet_authority;
 
 message SignInProviderConfig {
   string id = 1;

@@ -17,7 +17,7 @@ description: Verify HoBo CI account-budget routing and same-timestamp usage acco
 - `packages/ci/core/src/routing.ts` (`route`, `shouldCountLocalUsage`)
 - `packages/ci/core/test/budget-routing.property.test.ts` and `routing.test.ts`
 - `packages/ci/core/test/sandbox-pricing.test.ts`
-- `packages/ci/core/src/accounting.ts` and `packages/economics/pricing/src/legacy/accounting.ts` (allocation inputs)
+- `packages/ci/core/src/decimal-allocation.ts` (allocation inputs)
 
 ## Run
 

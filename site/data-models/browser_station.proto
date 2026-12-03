@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.site.browser_station.v1;
+package hobo.site.browser_station;
 
 // Canonical request/response view for hobo:try/browser-station@0.1.0.
 message BrowserStationRequest {

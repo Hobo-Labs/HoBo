@@ -83,10 +83,12 @@ A production-shaped config:
 	"requiredConnectorKinds": ["github-app", "cloudflare"],
 	"policyEngine": { "kind": "opa", "endpoint": "http://opa.policy.svc:8181" },
 	"delivery": {
-		"engine": "argo",
-		"syncMode": "auto",
-		"gitopsRepo": "https://git.acme.dev/hobo-receipts",
-		"destinationNamespace": "hobo-prod"
+		"reconcilerMode": "publisher",
+		"publisher": {
+			"target": "argo-cd",
+			"repository": "https://git.acme.dev/hobo-receipts"
+		},
+		"syncMode": "auto"
 	}
 }
 ```

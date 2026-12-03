@@ -37,7 +37,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-	assertCloudflareContainersSupportedForConvex,
 	CONVEX_API_PORT,
 	CONVEX_BACKEND_OCI_IMAGE,
 	CONVEX_HTTP_ACTIONS_PORT,
@@ -153,22 +152,6 @@ describe("published constants", () => {
 		expect(CONVEX_BACKEND_OCI_IMAGE).toContain("convex");
 		expect(CONVEX_API_PORT).toBe(3210);
 		expect(CONVEX_HTTP_ACTIONS_PORT).toBe(3211);
-	});
-});
-
-describe("assertCloudflareContainersSupportedForConvex", () => {
-	it("permits a temporary account rather than refusing it up front", () => {
-		// Deliberately a no-op, and worth pinning as such. Temporary *is* the
-		// intended path; the older behaviour refused it here, which blocked the
-		// anonymous attempt before it could produce the 403 evidence that makes
-		// the platform limitation visible. The refusal now happens where the
-		// evidence is — at the deploy — carrying the claim URL with it.
-		expect(() =>
-			assertCloudflareContainersSupportedForConvex({ temporaryAccount: true }),
-		).not.toThrow();
-		expect(() =>
-			assertCloudflareContainersSupportedForConvex({}),
-		).not.toThrow();
 	});
 });
 

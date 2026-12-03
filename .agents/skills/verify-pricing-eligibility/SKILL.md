@@ -1,11 +1,11 @@
 ---
 name: verify-pricing-eligibility
-description: Check financial-state completeness, informational quotes, and the dispatcher v2 eligibility gate when changing pricing or routing.
+description: Check financial-state completeness, informational quotes, and the quoted dispatcher eligibility gate when changing pricing or routing.
 ---
 
 # Pricing completeness and dispatch eligibility
 
-**Property:** A new `pricing-rating/v9` quote from partial financial state is informational and ineligible for automatic selection; dispatcher v2 selects only quotes with explicit positive eligibility and no unpriced items.
+**Property:** A new `pricing-rating/v9` quote from partial financial state is informational and ineligible for automatic selection; quoted dispatcher selects only quotes with explicit positive eligibility and no unpriced items.
 
 **Why:** A partial state can omit costs. Previously a cheaper partial quote was marked eligible and selected over a complete quote, and a quote with missing eligibility metadata passed the dispatcher gate.
 
@@ -14,10 +14,10 @@ description: Check financial-state completeness, informational quotes, and the d
 ## Covered code
 
 - `packages/economics/pricing/src/{state,quote}.ts`: completeness validation, explicit partial-showback option, versioned quote eligibility and explanation.
-- `packages/economics/dispatcher/src/{dispatcher-v2,quote-admission}.ts`: rejection of ineligible, missing-eligibility or unpriced quotes before ranking.
+- `packages/economics/dispatcher/src/{quoted-dispatch,quote-admission}.ts`: rejection of ineligible, missing-eligibility or unpriced quotes before ranking.
 - `packages/economics/pricing/test/pricing-partial-eligibility.test.ts`: complete and partial cases, v8 replay, and 200 generated unknown completeness values (seed 614492).
-- `packages/economics/dispatcher/test/dispatcher-v2-eligibility.test.ts`: a cheaper partial candidate versus a complete candidate, partial-only failure, and direct admission testing of missing eligibility metadata.
-- `test/golden-replay.test.ts`, `test/section-13-coverage.test.ts`, the pricing consumer contract and dispatcher v2 tests: historical output and related decision boundaries.
+- `packages/economics/dispatcher/test/quoted-dispatch-eligibility.test.ts`: a cheaper partial candidate versus a complete candidate, partial-only failure, and direct admission testing of missing eligibility metadata.
+- `test/golden-replay.test.ts`, `test/section-13-coverage.test.ts`, the pricing consumer contract and quoted dispatcher tests: historical output and related decision boundaries.
 
 ## Run
 

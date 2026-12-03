@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.runtime.v1;
+package hobo.runtime;
 
 // The manifest fact every trainable-method authoring form lowers to
 // (ADR-0125): directive, training() wrapper, training.define(), and the

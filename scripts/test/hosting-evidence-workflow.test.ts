@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { inspectHostingEvidence } from "../ci/hosting-evidence.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
 
-const legacyBindingText = `${JSON.stringify(
+const credentialFreeBindingText = `${JSON.stringify(
 	{
 		kind: "infisical-cloud-attach",
 		endpoint: "https://app.infisical.com",
@@ -32,7 +32,7 @@ const legacyBindingText = `${JSON.stringify(
 )}\n`;
 const bindingText = `${JSON.stringify(
 	{
-		...JSON.parse(legacyBindingText),
+		...JSON.parse(credentialFreeBindingText),
 		deployProjectId: "proj-deploy",
 		deployCredentialIdentityId: "deploy-credential-identity",
 		deployOidcSubject:
@@ -318,11 +318,11 @@ describe("trusted-main hosting evidence", () => {
 		}
 	});
 
-	it("keeps read-only evidence available from a claimed legacy binding without admitting it to deploy", async () => {
+	it("keeps read-only evidence available from a claimed credential-free binding without admitting it to deploy", async () => {
 		const fake = fakeTransport();
 		const result = await inspectHostingEvidence({
 			env: baseEnv,
-			bindingText: legacyBindingText,
+			bindingText: credentialFreeBindingText,
 			fetch: fake.send,
 		});
 		assert.equal(result.status, "observed");
@@ -334,14 +334,14 @@ describe("trusted-main hosting evidence", () => {
 		assert.ok(fake.calls.length > 0);
 	});
 
-	it("does not repair a malformed modern binding through the legacy fallback", async () => {
+	it("refuses a malformed binding", async () => {
 		for (const removed of ["deployProjectId", "deployOidcSubject"]) {
-			const modern: Record<string, string> = JSON.parse(bindingText);
-			delete modern[removed];
+			const malformed: Record<string, string> = JSON.parse(bindingText);
+			delete malformed[removed];
 			const fake = fakeTransport();
 			const result = await inspectHostingEvidence({
 				env: baseEnv,
-				bindingText: JSON.stringify(modern),
+				bindingText: JSON.stringify(malformed),
 				fetch: fake.send,
 			});
 			assert.equal(result.status, "unavailable");

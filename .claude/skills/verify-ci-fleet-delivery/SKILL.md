@@ -13,8 +13,8 @@ description: Verify strict fleet effect delivery fences, expiry, and ambiguous d
 
 ## Covered code
 
-- `packages/ci/core/src/fleet-v2/{sqlite,postgres}-strict-store.ts`, `effect-fence.ts`, and `state-machine.ts`.
-- `packages/ci/core/test/fleet-v2-store-conformance.test.ts` and `packages/ci/core/data-models/fleet_v2.proto`.
+- `packages/ci/core/src/fleet/{sqlite,postgres}-strict-store.ts`, `effect-fence.ts`, and `state-machine.ts`.
+- `packages/ci/core/test/fleet-store-conformance.test.ts` and `packages/ci/core/data-models/fleet.proto`.
 
 ## Run
 
