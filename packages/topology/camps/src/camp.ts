@@ -8,7 +8,6 @@ import {
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
-	type ProviderSelection,
 	type ResolverPin,
 	type ResourceMappingRule,
 	TOPOLOGY_CONTRACT_VERSION,
@@ -26,7 +25,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	if (config.logicalId !== undefined && !validLogicalId(config.logicalId))
 		throw new TypeError("camp logicalId must be a non-empty stable identity");
 
-	if (config.bindle !== undefined) {
+	if ("bindle" in config) {
 		throw Object.assign(
 			new Error(
 				"Camp must not own a Bindle. Attach the Bindle via a deployment request to a Yard/Camp.",
@@ -40,9 +39,9 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	}
 
 	if (
-		config.defaultProvider !== undefined ||
-		config.tiers !== undefined ||
-		config.bindings !== undefined
+		"defaultProvider" in config ||
+		"tiers" in config ||
+		"bindings" in config
 	) {
 		throw Object.assign(
 			new Error(
@@ -92,11 +91,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		Array.isArray(config.resourceMappings) ? config.resourceMappings : [],
 	);
 	const runtimeRequirements = canonicalizeStringList(
-		Array.isArray(config.runtimeRequirements)
-			? config.runtimeRequirements
-			: config.runtime
-				? [runtimeRequirementFromDescriptor(config.runtime)]
-				: [],
+		Array.isArray(config.runtimeRequirements) ? config.runtimeRequirements : [],
 	);
 
 	const result: Camp = {
@@ -203,68 +198,6 @@ export function attachCampToYard(
 		resolverConfig: mergedResolvers,
 		resourceMappings: mappings,
 	});
-}
-
-export function parseLegacyCampMappings(
-	input: {
-		readonly defaultProvider?: ProviderSelection;
-		readonly tiers?: Readonly<Record<string, ProviderSelection>>;
-		readonly bindings?: Readonly<Record<string, ProviderSelection>>;
-	},
-	yardProviderId: string,
-): {
-	readonly resourceMappings: readonly ResourceMappingRule[];
-	readonly deprecation: string;
-} {
-	const selections: ProviderSelection[] = [];
-	if (input.defaultProvider) selections.push(input.defaultProvider);
-	for (const s of Object.values(input.tiers ?? {})) selections.push(s);
-	for (const s of Object.values(input.bindings ?? {})) selections.push(s);
-	for (const s of selections) {
-		if (s.providerId !== yardProviderId) {
-			throw Object.assign(
-				new Error(
-					`legacy camp mapping provider ${s.providerId} != yard provider ${yardProviderId}`,
-				),
-				{ code: CAMP_MIGRATION_CODE },
-			);
-		}
-	}
-	const resourceMappings: ResourceMappingRule[] = [];
-	for (const [key, sel] of Object.entries(input.bindings ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceName: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	for (const [key, sel] of Object.entries(input.tiers ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceKind: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	if (input.defaultProvider?.selector) {
-		resourceMappings.push({
-			selector: {},
-			resolverId: input.defaultProvider.selector,
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(input.defaultProvider.options),
-		});
-	}
-	return {
-		resourceMappings: Object.freeze(resourceMappings),
-		deprecation:
-			"legacy camp provider mappings accepted only when equal to yard provider; stripped from canonical camp",
-	};
 }
 
 export function campToShape(campObject: Camp): CampShape {
@@ -398,24 +331,6 @@ function mergeResolverConfig(
 	});
 }
 
-function runtimeRequirementFromDescriptor(runtime: unknown): string {
-	if (typeof runtime === "string") return runtime;
-	if (isPlainObject(runtime) && typeof runtime.id === "string") {
-		return runtime.id;
-	}
-	return "runtime";
-}
-
-function asJsonProperties(
-	options: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, JsonValue>> {
-	const out: Record<string, JsonValue> = {};
-	for (const [k, v] of Object.entries(options ?? {})) {
-		out[k] = toJsonValue(v);
-	}
-	return Object.freeze(out);
-}
-
 function toJsonValue(value: unknown): JsonValue {
 	if (
 		value === null ||
@@ -541,5 +456,3 @@ function deepFreeze<T>(value: T): T {
 	}
 	return Object.freeze(value);
 }
-
-export { providerSelection } from "./provider-selection.js";

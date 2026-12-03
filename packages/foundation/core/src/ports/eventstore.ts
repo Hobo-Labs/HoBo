@@ -535,7 +535,6 @@ export function isOptimisticConflict(error: Error): boolean {
 	const code = (error as { code?: unknown })?.code;
 	return (
 		name === "OptimisticSequenceConflictError" ||
-		name === "StaleSequenceError" ||
 		code === "OPTIMISTIC_SEQUENCE_CONFLICT"
 	);
 }
@@ -555,15 +554,4 @@ export const EVENTSTORE_LIMITS = Object.freeze({
 	defaultBusyTimeoutMs: 5_000,
 });
 
-/**
- * Legacy/unfenced stream compatibility:
- * - owner_epoch = 0 means unfenced (legacy streams after migration).
- * - Unfenced appends (no fenceToken) are allowed only while owner_epoch === 0.
- * - First append with fenceToken > 0 sets owner_epoch and requires fencing thereafter.
- * - Unfenced writes to owner_epoch > 0 fail with MissingFenceError.
- */
-export const FENCING_COMPAT = Object.freeze({
-	UNFENCED_EPOCH: 0n,
-	description:
-		"Legacy streams start with owner_epoch=0; first fenced append enters fenced mode permanently for that stream.",
-});
+export const UNFENCED_EPOCH = 0n;

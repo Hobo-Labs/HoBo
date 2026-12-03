@@ -1,9 +1,4 @@
-import {
-	type Camp,
-	camp,
-	type ProviderSelection,
-	standardCamps,
-} from "@hobo/camps";
+import { type Camp, camp, standardCamps } from "@hobo/camps";
 import {
 	CAPABILITY_SLOTS,
 	type CampTier,
@@ -20,7 +15,7 @@ import {
 	defineYard,
 	type StationManifest,
 } from "./define.js";
-import { isJsonString, type JsonValue, type StringBag } from "./json.js";
+import { isJsonString, type StringBag } from "./json.js";
 import type { Yard } from "./yard.js";
 
 export type BuilderErrorCode =
@@ -96,8 +91,6 @@ export interface CampBuilder {
 	label(key: string, value: string): CampBuilder;
 	runtime(...requirements: string[]): CampBuilder;
 	pin(slot: CapabilitySlot, resolverId: string): CampBuilder;
-	provider(selection: JsonValue): CampBuilder;
-	bindle(owned: JsonValue): CampBuilder;
 }
 
 export interface StationBuilder {
@@ -150,10 +143,6 @@ class CampDraft implements CampBuilder {
 	readonly #labels = new Map<string, string>();
 	readonly #runtime: string[] = [];
 	readonly #pins = new Map<string, string>();
-	#provider: unknown;
-	#bindle: unknown;
-	#providerAuthored = false;
-	#bindleAuthored = false;
 
 	logicalId(id: string): CampBuilder {
 		this.#logicalId = id;
@@ -225,25 +214,10 @@ class CampDraft implements CampBuilder {
 		return this;
 	}
 
-	provider(selection: JsonValue): CampBuilder {
-		this.#provider = selection;
-		this.#providerAuthored = true;
-		return this;
-	}
-
-	bindle(owned: JsonValue): CampBuilder {
-		this.#bindle = owned;
-		this.#bindleAuthored = true;
-		return this;
-	}
-
 	compile(name: string): Camp {
 		const pins = [...this.#pins.entries()]
 			.sort(([a], [b]) => (a === b ? 0 : a < b ? -1 : 1))
 			.map(([slot, resolverId]) => ({ slot, resolverId }));
-		const authoredProvider = this.#providerAuthored
-			? { defaultProvider: this.#provider as ProviderSelection }
-			: undefined;
 		return camp(name, {
 			...(this.#logicalId !== undefined
 				? { logicalId: this.#logicalId }
@@ -255,8 +229,6 @@ class CampDraft implements CampBuilder {
 			labels: sortedRecord(this.#labels),
 			runtimeRequirements: [...this.#runtime],
 			...(pins.length > 0 ? { resolverConfig: { pins } } : undefined),
-			...authoredProvider,
-			...(this.#bindleAuthored ? { bindle: this.#bindle } : undefined),
 		});
 	}
 }

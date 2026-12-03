@@ -30,9 +30,7 @@ export {
 	type ParsedSecretStoreBinding,
 	parseSecretStoreBinding,
 	RELAY_SECRET_PATH,
-	type RepairSecretStoreBinding,
 	readSecretStoreBinding,
-	readSecretStoreBindingForRepair,
 	SECRET_STORE_BINDING_ENTRY,
 } from "./binding.js";
 export {

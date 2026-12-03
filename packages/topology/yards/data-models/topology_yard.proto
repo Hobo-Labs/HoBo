@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.yards.v1;
+package hobo.yards;
 
 // Yard is the provider-specific topology boundary.
 // provider_id is authored on the Yard (not derived from camps).

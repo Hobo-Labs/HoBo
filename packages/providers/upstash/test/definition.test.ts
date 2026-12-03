@@ -231,7 +231,7 @@ describe("trust gating", () => {
 	});
 });
 
-describe("the legacy resource definition half", () => {
+describe("the catalog resource definition fields", () => {
 	it("matches a kv port request for the features it declares", () => {
 		expect(UPSTASH_RESOURCE_DEFINITION.satisfies({ port: "kv" })).toEqual({
 			kind: "full",

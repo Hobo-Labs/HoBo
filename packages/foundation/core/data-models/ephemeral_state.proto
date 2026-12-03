@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Ephemeral state port records (relay cache): short-lived, loss-tolerant
 // key/value state with TTL, per-key versions for compare-and-set, owner-held

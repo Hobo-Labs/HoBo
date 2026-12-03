@@ -38,11 +38,10 @@ const policies = {
 		spendCapUsd: 10,
 	},
 	delivery: {
-		engine: "argo",
+		reconcilerMode: "publisher",
+		publisher: { target: "argo-cd", repository: "https://example.test/repo" },
 		syncMode: "auto",
 		prune: false,
-		gitopsRepo: "https://example.test/repo",
-		destinationNamespace: "default",
 	},
 };
 const request = {
@@ -73,7 +72,6 @@ describe("broker delivery authorization", () => {
 	it("refuses dispatch when an authority callback changes during final attestation", async () => {
 		let dispatching = false;
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -101,7 +99,6 @@ describe("broker delivery authorization", () => {
 	it("refuses dispatch when the authority changes inside its final attestation", async () => {
 		let dispatching = false;
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -132,7 +129,6 @@ describe("broker delivery authorization", () => {
 	});
 	it("refuses forged or foreign receipts before calling delivery", async () => {
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -168,7 +164,6 @@ describe("broker delivery authorization", () => {
 	it("refuses an expired quote before dispatch without releasing its hold", async () => {
 		let fresh = true;
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -204,7 +199,6 @@ describe("broker delivery authorization", () => {
 		const submit = vi.fn(async () => {
 			await wait;
 			return {
-				engine: "in-proc",
 				reconcilerMode: "conductor" as const,
 				target: "local",
 				document: {},
@@ -301,7 +295,6 @@ describe("broker delivery authorization", () => {
 					await waiting;
 					seen = receipt.placements[0]?.providerId ?? "";
 					return {
-						engine: "in-proc",
 						reconcilerMode: "conductor",
 						target: "local",
 						document: {},
@@ -325,7 +318,6 @@ describe("broker delivery authorization", () => {
 			approvedProviders: ["provider"],
 		};
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -392,7 +384,6 @@ describe("broker delivery authorization", () => {
 								calls++;
 								if (fails) throw new Error("uncertain");
 								return {
-									engine: "in-proc",
 									reconcilerMode: "conductor",
 									target: "local",
 									document: {},
@@ -435,7 +426,6 @@ describe("broker delivery authorization", () => {
 			ReturnType<ReturnType<typeof createBroker>["resolve"]>
 		>["receipt"];
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},
@@ -468,7 +458,6 @@ describe("broker delivery authorization", () => {
 		};
 		let revoke = false;
 		const submit = vi.fn(async () => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},

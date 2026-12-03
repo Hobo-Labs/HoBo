@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider_flux.v1;
+package hobo.provider_flux;
 
 enum FluxSourceKind {
   FLUX_SOURCE_KIND_UNSPECIFIED = 0;

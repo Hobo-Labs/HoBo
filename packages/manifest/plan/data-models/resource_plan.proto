@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.manifest.plan.v1;
+package hobo.manifest.plan;
 
 // Wire records for the plan manifest: the resolved DAG the Planner emits and
 // the control plane content-addresses. Decomposed out of hobo.cloud.v1 so the

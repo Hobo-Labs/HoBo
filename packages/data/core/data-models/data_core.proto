@@ -14,7 +14,7 @@
 
 syntax = "proto3";
 
-package hobo.data.core.v1;
+package hobo.data.core;
 
 // The operation claim is durable and contains only a digest of the source
 // fence token. A receiver signs the terminal receipt after committing this
