@@ -89,8 +89,6 @@ export interface PlacementResult {
 	readonly componentHost: ComponentHostKind;
 	readonly providerId: string;
 	readonly resolution: BrokerResolution;
-	/** @deprecated Always empty — Bindle provider pins are forbidden. */
-	readonly explicitProviders: readonly string[];
 	readonly requiredRuntimes?: readonly RequiredRuntimeKind[];
 	readonly yardPlacement?: YardPlacementReceipt;
 	readonly message: string;
@@ -116,17 +114,6 @@ function portForResourceKind(kind: string): string {
 }
 
 export { collectRequiredRuntimes } from "@hobo/bindles";
-
-/**
- * @deprecated Bindle provider pins are forbidden. Asserts none exist and returns [].
- * Prefer assertNoBindleProviderSelection from @hobo/bindles.
- */
-export function collectExplicitProviderPins(
-	definition: BindleDefinition,
-): readonly string[] {
-	assertNoBindleProviderSelection(definition);
-	return Object.freeze([]);
-}
 
 function definitionEntry(options: {
 	readonly id: string;
@@ -270,7 +257,7 @@ export function defaultEmbeddedPolicySet(
 			budgetUsd: 0,
 			spendCapUsd: 0,
 		},
-		delivery: { engine: "in-proc", syncMode: "auto", prune: false },
+		delivery: { reconcilerMode: "conductor", syncMode: "auto", prune: false },
 		requiredConnectorKinds: [],
 	};
 }
@@ -359,14 +346,14 @@ export async function ensureEmbeddedBroker(
 
 	const includeWasm = wasmInstalled && wasmAvailable;
 	const includeOci = ociInstalled && ociReady;
-	const legacyWasm =
+	const defaultWasm =
 		!wasmInstalled &&
 		wasmAvailable &&
 		options.preferWasmSandbox !== false &&
 		installed.length === 1 &&
 		installed[0] === "local";
 
-	const preferWasm = includeWasm || legacyWasm;
+	const preferWasm = includeWasm || defaultWasm;
 	const existing = loadEmbeddedBrokerState(hoboHome);
 	const brokerId = existing?.brokerId ?? `broker:local/${hostname()}`;
 	const catalog = createYardBrokerCatalog({
@@ -499,7 +486,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			message,
 			remediation: [
 				BINDLE_PROVIDER_SELECTION_REMEDIATION,
@@ -571,7 +557,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			requiredRuntimes,
 			message,
 			remediation: [
@@ -743,7 +728,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			requiredRuntimes,
 			message: `broker rejected placement: ${reasons}`,
 			remediation: [
@@ -790,7 +774,6 @@ export async function resolveBindlePlacement(options: {
 		componentHost,
 		providerId,
 		resolution,
-		explicitProviders: [],
 		requiredRuntimes,
 		yardPlacement: receipt,
 		...(options.workloadDigest !== undefined

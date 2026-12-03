@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import {
 	createCloudflareProvider,
 	realizeResourcePlans,
@@ -27,7 +27,7 @@ function fixture(name: string): JsonValue {
 	);
 }
 
-function helloBindle(): ManifestV1 {
+function helloBindle(): HoboManifest {
 	return parseManifest(fixture("hello-bindle.manifest.json"));
 }
 
@@ -101,12 +101,8 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 		for (const decision of result.decisions) {
 			expect(decision.providerId).toBe("@hobo/cloud-cloudflare");
 			expect(decision.deploymentId).toBe("hb-1");
-			expect(decision.catalogHash).toBe(reg.catalogHash);
 			expect(decision.winner).toBe(`@hobo/cloud-cloudflare.${decision.port}`);
 			expect(decision.ranking[0]?.providerId).toBe("@hobo/cloud-cloudflare");
-			expect(decision.rejectedCandidates.map((r) => r.definitionId)).toEqual(
-				decision.rejected,
-			);
 			for (const rejectedCandidate of decision.rejectedCandidates) {
 				expect(rejectedCandidate.reason.length).toBeGreaterThan(0);
 			}

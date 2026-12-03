@@ -266,7 +266,7 @@ describe("createRunbookExecutor", () => {
 					expect(result.reasons.map((r) => r.code)).toEqual([
 						RUNBOOK_EXECUTOR_REASON.failed,
 					]);
-					expect(result.reasons[0]?.$typeName).toBe("hobo.cd.v1.ReasonRecord");
+					expect(result.reasons[0]?.$typeName).toBe("hobo.cd.ReasonRecord");
 					expect(result.reasons[0]?.remediation).toMatch(/hobo claim/);
 				}
 			},

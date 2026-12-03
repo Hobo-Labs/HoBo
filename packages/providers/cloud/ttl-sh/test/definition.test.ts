@@ -208,7 +208,7 @@ describe("evidence and shape", () => {
 		);
 	});
 
-	it("matches the legacy bucket port and reports missing features honestly", () => {
+	it("matches the bucket port and reports missing features honestly", () => {
 		assert.equal(
 			TTL_SH_RESOURCE_DEFINITION.satisfies({
 				port: "bucket",

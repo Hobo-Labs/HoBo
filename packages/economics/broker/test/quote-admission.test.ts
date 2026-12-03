@@ -42,11 +42,10 @@ const policies = {
 		spendCapUsd: 10,
 	},
 	delivery: {
-		engine: "argo",
+		reconcilerMode: "publisher",
+		publisher: { target: "argo-cd", repository: "https://example.test/repo" },
 		syncMode: "auto",
 		prune: false,
-		gitopsRepo: "https://example.test/repo",
-		destinationNamespace: "default",
 	},
 };
 const request = {
@@ -434,7 +433,6 @@ describe("broker quote-backed admission", () => {
 		expect(decoded.quoteHash).toBe("sha256:quote");
 		expect(decoded.pricingBindingDigest).toBe("sha256:binding");
 		const delivered = vi.fn((receipt) => ({
-			engine: "in-proc",
 			reconcilerMode: "conductor" as const,
 			target: "local",
 			document: {},

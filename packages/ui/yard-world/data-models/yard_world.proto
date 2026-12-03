@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.yardworld.v1;
+package hobo.yardworld;
 
 // Normalized activity the yard world reacts to. OTLP/JSON intake payloads are
 // parsed into these records at the hosting service's boundary; everything

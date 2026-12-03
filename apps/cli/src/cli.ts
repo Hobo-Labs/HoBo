@@ -499,10 +499,7 @@ export function createComposedHoboCli(
 									...(hostEnv === "local" ||
 									hostEnv === "wasm" ||
 									hostEnv === "oci" ||
-									hostEnv === "cloud-native" ||
-									hostEnv === "isolated-wasm" ||
-									hostEnv === "bare-metal" ||
-									hostEnv === "runtime-local"
+									hostEnv === "cloud-native"
 										? { componentHost: hostEnv }
 										: undefined),
 									emitProgress,

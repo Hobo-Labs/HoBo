@@ -18,7 +18,7 @@ import {
 	parseAssignmentEntry,
 } from "@hobo/fleet-core/assignment";
 import { z } from "zod";
-import { D1JournalLogSchema } from "./_generated/hobo/provider/cloudflare/d1_journal/v1/d1_immutable_journal_pb.js";
+import { D1JournalLogSchema } from "./_generated/hobo/provider/cloudflare/d1_journal/d1_immutable_journal_pb.js";
 
 const digest = /^[a-f0-9]{64}$/u;
 const name = /^[A-Za-z0-9][A-Za-z0-9:._/-]{0,255}$/u;

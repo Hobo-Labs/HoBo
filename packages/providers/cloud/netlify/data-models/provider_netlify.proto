@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.provider.netlify.v1;
+package hobo.provider.netlify;
 
 // The records `netlify.anonymous-static-site/v1` (ADR-0151) exchanges: what the
 // pinned Netlify CLI reports for an anonymous deploy, what this package hands to

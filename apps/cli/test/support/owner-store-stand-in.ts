@@ -38,7 +38,7 @@ export function keepInOwnerStore(dir: string, text: string): void {
 	writeFileSync(path.join(dir, OWNER_STORE_BINDING), text);
 }
 
-const LEGACY_RELAY_BINDING = {
+const CREDENTIAL_FREE_RELAY_BINDING = {
 	kind: "infisical-cloud-attach",
 	endpoint: "https://app.infisical.com",
 	projectId: "00000000-0000-0000-0000-000000000001",
@@ -52,13 +52,15 @@ const LEGACY_RELAY_BINDING = {
 };
 
 export function syntheticRelayBinding(
-	deployCredential: "legacy" | "deploy-credential" = "deploy-credential",
+	deployCredential:
+		| "credential-free"
+		| "deploy-credential" = "deploy-credential",
 ): string {
 	return `${JSON.stringify(
-		deployCredential === "legacy"
-			? LEGACY_RELAY_BINDING
+		deployCredential === "credential-free"
+			? CREDENTIAL_FREE_RELAY_BINDING
 			: {
-					...LEGACY_RELAY_BINDING,
+					...CREDENTIAL_FREE_RELAY_BINDING,
 					deployProjectId: "ci-deploy-project",
 					deployCredentialIdentityId: "ci-deploy-reader-identity",
 					deployOidcSubject:

@@ -1,6 +1,6 @@
 # `@hobo/runtime-wasm`
 
-Camp **component host** backend for `componentHost=wasm` (alias: `isolated-wasm`).
+Camp **component host** backend for `componentHost=wasm`.
 
 Private bindle components are componentized to wasi:http/proxy `.wasm` and run in
 real **Wasmtime OS-process sandboxes**. Public web stays process-local (wired by

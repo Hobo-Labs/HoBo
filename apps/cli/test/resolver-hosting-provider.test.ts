@@ -252,7 +252,7 @@ async function fixture(
 	plan.commitment.allocations[0].resourceName = "app";
 	plan.commitment.allocations[0].quoteId = "funded";
 	plan.commitment.allocations[0].providerCharges.push({
-		$typeName: "hobo.cloud.hosting.v1.HostingProviderCharge",
+		$typeName: "hobo.cloud.hosting.HostingProviderCharge",
 		providerAccountId: "account",
 		expectedMicros: 2,
 		reservedMicros: 5,
@@ -471,7 +471,7 @@ async function fixture(
 			observationAttempts: 0,
 			nextObservationAtMs: 1000,
 			mutationDispatched: true,
-			$typeName: "hobo.cloud.hosting.v1.HostingTransitionOperation",
+			$typeName: "hobo.cloud.hosting.HostingTransitionOperation",
 		},
 		reservationId: "funded",
 		fenceToken: 1n,

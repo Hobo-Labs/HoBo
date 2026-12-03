@@ -7,7 +7,8 @@
 # checkout needs.
 set -euo pipefail
 
-if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && [ "${HOBO_CI_BOAT_DISPATCH:-}" != "true" ]; then
+if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && [ "${HOBO_CI_BOAT_DISPATCH:-}" != "true" ] &&
+	{ command -v mise >/dev/null 2>&1 || [ -x "${HOME}/.local/bin/mise" ] || [ ! -f mise.toml ]; }; then
 	exit 0
 fi
 

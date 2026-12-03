@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../../../.." && pwd)"
 cd "$root"
 
 promote=1
@@ -18,7 +18,7 @@ fi
 context="$(mktemp -d)"
 verification="$(mktemp -d)"
 contract_log="$(mktemp)"
-cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-${HOBO_CI_WORKER_BUILDER_KEEP_STORAGE:-4GB}}"
+cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 if [[ ! "$cap" =~ ^[0-9]+([.][0-9]+)?[KMGT]B$ ]]; then
   echo "invalid BuildKit cache cap: ${cap}" >&2
   exit 1
@@ -306,7 +306,6 @@ fi
 
 if [ "$validate_only" = 1 ]; then
   echo "Built $candidate into the build cache only; the image is not exported on this runner"
-  "${prune_command[@]}" -f --keep-storage "$cap"
   exit 0
 fi
 

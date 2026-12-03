@@ -9,6 +9,8 @@ behavior only.
 Zero LLM tokens on every search, render and apply. Receipts record
 `llmCalls = 0`. See [architecture record](https://linear.app/quickdeploy-ai/document/patterns-architecture-record-archived-c5cbd79bec11).
 
+A pattern manifest records only the current pattern: there is no legacy or deprecated maturity, replacement id or alias list.
+
 ## Terms
 
 | Term | Meaning |

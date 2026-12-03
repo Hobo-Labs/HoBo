@@ -15,7 +15,7 @@ const testDir = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(testDir, "../..");
 const repoRoot = join(packageRoot, "../..");
 const cueDir = join(packageRoot, "data-models/cue");
-const cueSchemaFile = join(cueDir, "hobo_manifest_v1.cue");
+const cueSchemaFile = join(cueDir, "hobo_manifest.cue");
 const goldenDir = join(packageRoot, "test/fixtures/manifests/golden");
 const invalidDir = join(packageRoot, "test/fixtures/manifests/invalid");
 

@@ -1,4 +1,4 @@
-# Legacy monolithic runner image
+# Hermetic runner image
 
 The hermetic runner is built in two steps:
 
@@ -22,6 +22,8 @@ Build and promote on the box:
 ```bash
 bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh
 ```
+
+`build.sh`, `deps/build-deps.sh` and `deps/publish-deps.sh` resolve the repository root from their own location, so they run from any working directory. Editing `deps/build-deps.sh` changes the layout recipe digest: an edit that leaves image contents and paths unchanged updates only `DEPS_LAYOUT.recipeSha256` in `scripts/lib/deps-key.mts`, while one that changes them also bumps `DEPS_LAYOUT.version`.
 
 The build stages those manifests, the bucket generator, and the job-side `scripts/ci/deps-layer.mts` link script into its Docker context. The link script is not hashed into the deps key. One BuildKit build runs `pnpm fetch --frozen-lockfile` with network access and lockfile integrity checks, then installs offline as UID 1000 at `/opt/actions-runner/_hobo_work/HoBo/HoBo` with `RUN --network=none`, using `store-dir=/pnpm-store` and `package-import-method=copy`, before rebuilding only the `allowBuilds` packages. Both stages mount the persistent host store as BuildKit cache `hobo-pnpm-store`, so a new deps key does not start with an empty store. Builds always use `docker build` on the default builder without `--load`, preserving that instance's cache and avoiding a whole-image tarball export; pruning uses `docker builder prune`. If `GITHUB_REPOSITORY` is set and `docker info` reports the containerd image store, they also import `ghcr.io/<repo lowercase>/hobo-ci-deps:buildcache` read-only with `--cache-from`; a missing cache is a no-op. Classic image stores log and skip the import. The publisher alone writes that cache: a fresh containerd build exports `mode=min` during the image build, while a local-image hit retains the post-push export fallback. Root lifecycle scripts remain the job install's responsibility; the exact-match skip path runs `scripts/ensure-ts-autocode-links.mts` explicitly, while CI already skips root hook installation. The install stage moves only the `node_modules` trees and `.git` skeleton into a separate output directory. `scripts/ci/deps-layer-buckets.mts` assigns each `.pnpm/<entry>` to one of 64 buckets by SHA-256 of its content-keyed entry name, then moves each bucket into an independent tree. The final stage uses the generator's 64 `COPY --link --chown=1000:1000` instructions plus one residual copy for workspace links, `.modules.yaml`, `.pnpm/lock.yaml` and `.git`. Run `node --experimental-strip-types scripts/ci/deps-layer-buckets.mts --write` after changing that section's generator; `--check` and the contract tests reject drift. Entry order is sorted, all copied mtimes are touched to the fixed `SOURCE_DATE_EPOCH=0` (not the commit time, which would change every bucket digest), and `--rewrite-timestamp=true` is used only when the default `docker build --help` advertises it; otherwise the fixed epoch and explicit `touch` are sufficient. Unchanged entries keep the same bucket across lockfile changes, so registries can reuse unchanged layer digests instead of receiving one monolithic payload. No deletion pass, fetch store or staged manifests enter the shipped image, and the workspace path is unchanged. Labels `hobo.ci.deps-key` and `hobo.ci.toolchain` let the worker reject a stale layer. The fetch stage is never tagged as an image. Actual digest reuse and compressed push sizes must be measured on the box. A clean offline-install probe with `libc: ["glibc"]` did not remove `@rivetkit/engine-cli-linux-x64-musl` (85 MB), because that package declares no `libc` metadata and its static binary may be intentional on glibc. The architecture config and runtime dependency set therefore stay unchanged rather than claiming an unsafe or ineffective size cut.
 
@@ -50,7 +52,7 @@ if ! docker image inspect "${candidate}" >/dev/null 2>&1; then
 fi
 docker tag "${candidate}" hobo-ci-worker:local
 node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "${version}"
-cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-${HOBO_CI_WORKER_BUILDER_KEEP_STORAGE:-4GB}}"
+cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 docker builder prune -f --keep-storage "$cap"
 ```
 

@@ -36,7 +36,7 @@ const policies = {
 		budgetUsd: 100,
 		spendCapUsd: 50,
 	},
-	delivery: { engine: "in-proc", syncMode: "manual" },
+	delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 };
 
 let dir: string;
@@ -91,7 +91,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		expect(unconfigured.message).toContain("quote-authority-required");
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
@@ -118,7 +118,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const result = await command.run(
 			runContext({ policies: policiesPath, request: requestPath }),
@@ -133,7 +133,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		const bare = await mkdtemp(join(tmpdir(), "hobo-broker-bare-"));
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -152,7 +152,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				authorizedUsd: number;
 				quoteHash: string;
 			};
-			ticket: { engine: string };
+			ticket: { reconcilerMode: string };
 			events: Array<{ type: string }>;
 		};
 		expect(data.catalog).toBe("local-host");
@@ -162,7 +162,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		expect(data.receipt.placements[0]?.marginalPrice).toBe("0.00");
 		expect(data.receipt.authorizedUsd).toBe(0);
 		expect(data.receipt.quoteHash).toMatch(/^sha256:/u);
-		expect(data.ticket.engine).toBe("in-proc");
+		expect(data.ticket.reconcilerMode).toBe("conductor");
 		const types = data.events.map((event) => event.type);
 		expect(types).toContain("broker.Resolved");
 		expect(types).toContain("broker.ScaleRequested");
@@ -190,7 +190,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -221,7 +221,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: assertion required at this I/O or test boundary.
 		const result = await command.run({
@@ -258,7 +258,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		const project = await mkdtemp(join(tmpdir(), "hobo-broker-cfg-"));
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		const init = await command.run({
@@ -316,7 +316,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		);
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 			fetchFn: async () => ({
 				status: 200,
 				json: async () => ({
@@ -372,7 +372,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	it("prints the rejection matrix and rejects unknown subcommands", async () => {
 		const command = createBrokerCommand({
 			catalog,
-			trustLegacyEstimates: true,
+			trustCallerEstimates: true,
 		});
 		const matrix = await command.run(runContext({}, ["matrix"]));
 		expect(matrix.ok).toBe(true);

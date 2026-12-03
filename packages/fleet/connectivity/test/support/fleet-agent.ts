@@ -20,7 +20,7 @@ export function overlayJoin(
 	expiresAt = new Date(Date.now() + 600_000).toISOString(),
 ): OverlayJoin {
 	return {
-		$typeName: "hobo.fleet.v1.OverlayJoin",
+		$typeName: "hobo.fleet.OverlayJoin",
 		provider,
 		credential,
 		expiresAt,
@@ -32,7 +32,7 @@ export function enrollmentRequest(
 	roles: readonly Role[] = [],
 ): Omit<EnrollmentRequest, "identityJwk" | "keyBundle"> {
 	return {
-		$typeName: "hobo.fleet.v1.EnrollmentRequest",
+		$typeName: "hobo.fleet.EnrollmentRequest",
 		tenant: "acme",
 		fleet: "flt_junctions",
 		name: "junction-aws-1",
@@ -71,7 +71,7 @@ export function fleetDouble(
 				return {
 					ok: true,
 					value: {
-						$typeName: "hobo.fleet.v1.EnrollmentResponse",
+						$typeName: "hobo.fleet.EnrollmentResponse",
 						overlayJoins: [...(options.joins ?? [])],
 					},
 				};

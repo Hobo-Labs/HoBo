@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { createTrustedVault } from "@hobo/core";
-import type { OpenedSecretStore } from "@hobo/ci";
+import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
@@ -218,11 +218,13 @@ describe("loadOwnerKeys", () => {
 	it("refuses instead of falling back when the configured store cannot open or read", async () => {
 		const workdir = await mkdtemp(path.join(tmpdir(), "hobo-owner-keys-"));
 		directories.push(workdir);
-		await mkdir(path.join(workdir, ".hobo"));
+		const env = { XDG_CONFIG_HOME: path.join(workdir, "config") };
+		const locator = secretStoreLocatorPath(workdir, env);
+		await mkdir(path.dirname(locator), { recursive: true });
 		const { writeFile } = await import("node:fs/promises");
-		await writeFile(path.join(workdir, ".hobo", "secret-store.json"), "{}");
+		await writeFile(locator, "{}");
 		const input = {
-			env: {},
+			env,
 			cwd: workdir,
 			verb: "claim",
 			subcommand: "open",

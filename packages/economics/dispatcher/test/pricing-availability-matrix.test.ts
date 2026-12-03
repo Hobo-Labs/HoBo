@@ -1,13 +1,13 @@
 import { developerPricing, pricingUnavailable } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
-	type DispatchCandidateV2,
-	decideDispatchV2,
-} from "../src/dispatcher-v2.js";
+	decideQuotedDispatch,
+	type QuotedDispatchCandidate,
+} from "../src/quoted-dispatch.js";
 import {
 	dispatchQuoteScenario,
 	staleDispatchQuoteScenario,
-} from "./dispatcher-v2-fixtures.js";
+} from "./quoted-dispatch-fixtures.js";
 
 type ModelState = "unavailable" | "partial" | "stale" | "zero" | "paid";
 const states: readonly ModelState[] = [
@@ -18,7 +18,10 @@ const states: readonly ModelState[] = [
 	"paid",
 ];
 
-function candidate(providerId: string, state: ModelState): DispatchCandidateV2 {
+function candidate(
+	providerId: string,
+	state: ModelState,
+): QuotedDispatchCandidate {
 	if (state === "unavailable")
 		return { providerId, pricing: pricingUnavailable("no model") };
 	const scenario =
@@ -61,8 +64,8 @@ describe("pricing availability decision matrix", () => {
 							left.id.localeCompare(right.id),
 					);
 				const candidates = [candidate("a", a), candidate("b", b)];
-				const evaluate = (inputs: DispatchCandidateV2[]) =>
-					decideDispatchV2({
+				const evaluate = (inputs: QuotedDispatchCandidate[]) =>
+					decideQuotedDispatch({
 						dispatchId: "matrix",
 						category: "runner",
 						candidates: inputs,

@@ -29,7 +29,7 @@ export type PostgresFleetThresholds = Readonly<{
 
 function fleetPolicy(thresholds: PostgresFleetThresholds): FleetPolicy {
 	return {
-		$typeName: "hobo.fleet.v1.FleetPolicy",
+		$typeName: "hobo.fleet.FleetPolicy",
 		approval: ApprovalMode.AUTO_OWNER,
 		allowedKinds: [MemberKind.BACKEND],
 		allowedRoles: [],
@@ -59,7 +59,7 @@ function memberRecord(
 	name: MemberName,
 ): MemberRecord {
 	return {
-		$typeName: "hobo.fleet.v1.MemberRecord",
+		$typeName: "hobo.fleet.MemberRecord",
 		memberId: "",
 		tenant,
 		kind: MemberKind.BACKEND,
@@ -67,7 +67,7 @@ function memberRecord(
 		state: MemberState.ACTIVE,
 		memberships: [
 			{
-				$typeName: "hobo.fleet.v1.Membership",
+				$typeName: "hobo.fleet.Membership",
 				fleet,
 				name,
 				roles: [],
@@ -115,7 +115,7 @@ export function postgresFleetRegistry(
 ) {
 	const tenant = "local";
 	const record: FleetRecord = {
-		$typeName: "hobo.fleet.v1.FleetRecord",
+		$typeName: "hobo.fleet.FleetRecord",
 		fleetId: fleet,
 		tenant,
 		owner: "",
@@ -158,7 +158,7 @@ export function postgresObservation(
 	}>,
 ): Observation {
 	return {
-		$typeName: "hobo.fleet.v1.Observation",
+		$typeName: "hobo.fleet.Observation",
 		memberId: "",
 		observerId: "",
 		fleets: [],
@@ -172,7 +172,7 @@ export function postgresObservation(
 				: Math.min(MAX_FAILING_FOR_MS, input.lagMs),
 		usage: input.usage.map(
 			(entry): UsageMeasurement => ({
-				$typeName: "hobo.fleet.v1.UsageMeasurement",
+				$typeName: "hobo.fleet.UsageMeasurement",
 				unit: entry.unit,
 				used: entry.used,
 			}),

@@ -64,7 +64,7 @@ export function createYardCommand(): CommandModule {
 						ok: false,
 						status: "invalid_host",
 						code: "HOBO_YARD_USAGE",
-						message: `hobo yard init: --host (Camp component host) must be one of ${COMPONENT_HOST_KINDS.join("|")} (aliases: isolated-wasm→wasm)`,
+						message: `hobo yard init: --host (Camp component host) must be one of ${COMPONENT_HOST_KINDS.join("|")}`,
 						remediation: [
 							"Example: hobo yard init --host local",
 							"Example: hobo yard init --host wasm",

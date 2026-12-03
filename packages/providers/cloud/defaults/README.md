@@ -327,6 +327,3 @@ two unrelated jobs, which is a worse surface, not a better one.
   `resolverDefaults` are Yard fields `defineYard` does not accept either;
   authoring those still goes through `yard()` directly. Widening the builder
   past its compile target would mean bypassing it.
-- `c.provider(…)` and `c.bindle(…)` exist on the Camp builder only to be
-  refused, so the two old mistakes get their existing remediation instead of an
-  "unknown method".

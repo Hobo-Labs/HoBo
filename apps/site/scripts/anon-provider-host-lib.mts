@@ -55,7 +55,7 @@ export async function provisionSameOriginAnonStation(input: {
 	const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"/><title>${input.providerId} agent host</title></head>
 <body data-hobo-station="${input.providerId}">
-<p>${input.providerId} same-origin agent Environment Station (legacy helper).</p>
+<p>${input.providerId} same-origin agent Environment Station.</p>
 </body></html>`;
 	await writeFile(path.join(dir, "index.html"), html, "utf8");
 	const endpointUrl = `${input.origin}${base}/api/anon/host/${hostId}/`;

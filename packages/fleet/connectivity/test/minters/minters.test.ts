@@ -165,7 +165,7 @@ describe("createTailscaleCredentialMinter", () => {
 
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		expect(outcome.value.$typeName).toBe("hobo.fleet.v1.OverlayJoin");
+		expect(outcome.value.$typeName).toBe("hobo.fleet.OverlayJoin");
 		expect(outcome.value.provider).toBe("tailscale");
 		expect(outcome.value.credential).toBe(TAILSCALE_KEY);
 		expect(outcome.value.expiresAt).toBe("2026-11-13T10:10:00Z");
@@ -336,7 +336,7 @@ describe("createNetbirdCredentialMinter", () => {
 
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		expect(outcome.value.$typeName).toBe("hobo.fleet.v1.OverlayJoin");
+		expect(outcome.value.$typeName).toBe("hobo.fleet.OverlayJoin");
 		expect(outcome.value.provider).toBe("netbird");
 		expect(outcome.value.credential).toBe(NETBIRD_KEY);
 		expect(outcome.value.expiresAt).toBe("2026-11-14T10:00:00Z");

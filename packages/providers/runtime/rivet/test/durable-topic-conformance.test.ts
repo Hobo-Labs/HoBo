@@ -21,7 +21,6 @@ const partial = {
 	leases: false,
 	acknowledgement: false,
 	deadLetter: false,
-	legacyWit: false,
 };
 const full = {
 	...partial,

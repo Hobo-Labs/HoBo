@@ -82,9 +82,9 @@ type ProviderDeclaredSemantics = {
 function toResourceDefinition(
 	declared: ProviderDeclaredDefinition | ProviderDeclaredSemantics,
 ): ResourceDefinitionVNext {
-	const legacy = "features" in declared ? declared : undefined;
+	const portDefinition = "features" in declared ? declared : undefined;
 	const features =
-		legacy?.features ??
+		portDefinition?.features ??
 		Object.entries(declared.semantics.structuredCapabilities)
 			.filter(([, value]) => value === true)
 			.map(([key]) => key)
@@ -94,8 +94,8 @@ function toResourceDefinition(
 		features?: string[];
 	}): CapabilityVerdict => {
 		const verdict =
-			legacy !== undefined
-				? legacy.satisfies(req)
+			portDefinition !== undefined
+				? portDefinition.satisfies(req)
 				: req.port !== declared.port
 					? ({ kind: "none" } as const)
 					: partialOrFull(
@@ -113,10 +113,10 @@ function toResourceDefinition(
 		providerId: declared.providerId,
 		port: declared.port,
 		features: [...features],
-		regions: [...(legacy?.regions ?? [])],
-		specificity: legacy?.specificity ?? 10,
-		priority: legacy?.priority ?? 0,
-		cost: legacy?.cost ?? {
+		regions: [...(portDefinition?.regions ?? [])],
+		specificity: portDefinition?.specificity ?? 10,
+		priority: portDefinition?.priority ?? 0,
+		cost: portDefinition?.cost ?? {
 			sku: declared.semantics.productId,
 			unit: "deployment",
 			marginalPrice: String(declared.semantics.sponsorExposureMinorUnits),

@@ -222,22 +222,6 @@ describe("HoBo CLI shell", () => {
 		});
 	});
 
-	it("keeps the legacy ok stub envelope behind HOBO_STUB_OK=1", async () => {
-		await withBindle(async (cwd) => {
-			process.env.HOBO_STUB_OK = "1";
-			try {
-				const result = await runHobo(["plan", "--json"], { cwd });
-				expect(result.exitCode).toBe(0);
-				// SAFETY: `const envelope = JSON.parse(result.stdout) as JsonObject;` is required at this I/O or test boundary.
-				const envelope = JSON.parse(result.stdout) as JsonObject;
-				expect(envelope.ok).toBe(true);
-				expect(envelope.code).toBe("HOBO_CLI_STUB");
-			} finally {
-				delete process.env.HOBO_STUB_OK;
-			}
-		});
-	});
-
 	it("rejects unknown verbs and flags without guessing silently", async () => {
 		await withBindle(async (cwd) => {
 			const typo = await runHobo(["plann"], { cwd });

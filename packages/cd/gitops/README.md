@@ -6,9 +6,9 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 (**GitHub, GitLab, Gitea/Forgejo, Bitbucket Cloud**), and reports convergence
 only from the engine's own status API.
 
-Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). The
-broker's deprecated `engine: argo` maps to the `argo-cd` publisher target,
-which a `PublisherRegistry` resolves to this package's Argo CD publisher.
+Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). A
+broker policy's `argo-cd` publisher target resolves through a
+`PublisherRegistry` to this package's Argo CD publisher.
 
 ## Layout written to Git
 
@@ -86,7 +86,7 @@ Argo CD namespace `argocd`, project `default`, destination
 
 - Unit: `test/render.test.ts` (byte-stable goldens), `test/publisher.test.ts`
   (idempotency, conflict retry, typed refusals, convergence only on
-  observation, legacy `argo` → `argo-cd` registry, config parsing).
+  observation, `argo-cd` publisher registry, config parsing).
 - PACT (`contracts/pacts/cd_gitops_*.pact.json`, consumer
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
@@ -106,11 +106,10 @@ Argo CD namespace `argocd`, project `default`, destination
 | Camp stuck CONVERGING with `gitops-engine-unobservable` | — | Check `endpoint.api_base_url`, the engine token (`get` on applications or kustomizations) and network reach. |
 | Camp BLOCKED with `gitops-engine-degraded` | — | Read the engine's conditions; roll back through HoBo (`hobo deploy rollback`), never by editing Git by hand. |
 | `gitops-set-too-large` | — | Resolved set > 900 KiB: split the Bindle or use an agent reconciler for that Camp. |
-| Broker policy still says `engine: argo` | — | Works through the `argo-cd` publisher; configure a publisher named `argo-cd`. |
 
 ## Pull-based CD Delivery Flows (`CdDeliveryFlow`)
 
-In addition to the legacy `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/cd-core/domain`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
+In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/cd-core/domain`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
 
 - **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`).
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.

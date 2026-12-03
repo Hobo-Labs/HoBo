@@ -81,9 +81,8 @@ An `up` request may specify `deploymentMode`: `incremental` keeps previously
 resolved resources omitted from the new declaration, while `complete` removes
 them through the normal gate and reconciler. The request records the mode so
 retries and restarts resolve the same desired state; an idempotency key cannot
-be reused with another mode. Requests without a mode retain legacy behavior.
-Upgrade all promotion workers before submitting mode-bearing requests, as
-older workers ignore the added field and cannot enforce retention.
+be reused with another mode. Requests without a mode use the resolver's
+default.
 
 ## Journal schema (`cd-promotion-<id>`)
 
@@ -128,9 +127,7 @@ durable claim binds a unique execution token to that request and Set. Only the
 attempt that observes its own returned and stored token may start rollback
 effects, including Rail restoration. An overlapping retry sees a conflict, or
 returns the recorded result if it has finished. This requires an atomic,
-durable event store that preserves claim metadata and unique tokens; upgrade
-or stop all old promotion workers before relying on this protocol, since an
-old worker does not honor the execution claim.
+durable event store that preserves claim metadata and unique tokens.
 
 A claim whose result is unknown must be inspected and reconciled before new
 work. A crash, lost acknowledgement, denied operation after the execution

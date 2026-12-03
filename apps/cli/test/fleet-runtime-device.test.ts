@@ -123,7 +123,7 @@ describe("the device runtime", () => {
 			log: quiet,
 		});
 		const answer = await runtime.io.agentEnroll({
-			$typeName: "hobo.fleet.v1.EnrollmentRequest",
+			$typeName: "hobo.fleet.EnrollmentRequest",
 			tenant: "acme",
 			fleet: "builds",
 			name: "box",

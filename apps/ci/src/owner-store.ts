@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -67,9 +66,6 @@ import { terminalOwnerWriteProtocol } from "./terminal-owner-guard.js";
 // So a destroyed devbox is set up again by signing in once: nothing is asked
 // twice, and no secret is on its disk.
 
-// public-contract: where an older HoBo kept the locator in the working tree; moved out on first read.
-export const SECRET_STORE_LOCATOR_FILE = ".hobo/secret-store.json";
-
 /**
  * The locator's path in the owner's user settings, one per project (its
  * absolute path): `$XDG_CONFIG_HOME/hobo/projects/<name>-<hash>/secret-store.json`,
@@ -92,15 +88,11 @@ export function secretStoreLocatorPath(
 	);
 }
 
-/** Whether the owner has a locator for this project (or a legacy one in the tree). */
 export function hasSecretStoreLocator(
 	cwd: string,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-	return (
-		existsSync(secretStoreLocatorPath(cwd, env)) ||
-		existsSync(path.join(cwd, SECRET_STORE_LOCATOR_FILE))
-	);
+	return existsSync(secretStoreLocatorPath(cwd, env));
 }
 
 // public-contract: the Infisical folder of the relay's own credentials, which hobo ci up reads and keeps.
@@ -352,11 +344,6 @@ function nonSecret(
 	return out;
 }
 
-/**
- * The locator a run reads its store's ids from: the owner's user settings. A
- * locator an older HoBo left in the working tree is moved there on first read
- * and removed from the tree.
- */
 export function ownerLocator(deps: {
 	readonly locator?: OwnerSettingsStore;
 	readonly ownerChannel?: Pick<OwnerChannel, "storeSettings">;
@@ -366,22 +353,9 @@ export function ownerLocator(deps: {
 	if (deps.locator !== undefined) return deps.locator;
 	if (deps.ownerChannel?.storeSettings !== undefined)
 		return deps.ownerChannel.storeSettings;
-	const cwd = deps.cwd ?? process.cwd();
-	const user = fileSettingsStore(secretStoreLocatorPath(cwd, deps.env));
-	const legacyPath = path.join(cwd, SECRET_STORE_LOCATOR_FILE);
-	const legacy = fileSettingsStore(legacyPath);
-	return {
-		async read() {
-			const saved = await user.read();
-			if (Object.keys(saved).length > 0 || !existsSync(legacyPath))
-				return saved;
-			const moved = await legacy.read();
-			await user.write(moved);
-			await rm(legacyPath, { force: true });
-			return moved;
-		},
-		write: (values) => user.write(values),
-	};
+	return fileSettingsStore(
+		secretStoreLocatorPath(deps.cwd ?? process.cwd(), deps.env),
+	);
 }
 
 export function isOwnerStoreSetting(name: string): boolean {

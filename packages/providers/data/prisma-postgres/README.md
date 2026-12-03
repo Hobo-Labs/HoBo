@@ -119,8 +119,8 @@ semantics block: `productId`, the profile implementations, runtime models,
 structured capabilities, placement constraints, `bootstrapStrategyRef:
 "bootstrap.prisma.create-db/v1"`, `claimStrategyRef: "claim.prisma.database/v1"`,
 compiler and executor refs, trust evidence, source evidence, remediation hints,
-and the continuity facts. `PRISMA_RESOURCE_DEFINITION` wraps it with the legacy
-port/feature half so an older planner still resolves the product.
+and the continuity facts. `PRISMA_RESOURCE_DEFINITION` wraps it with the
+catalog port and features the planner matches on.
 
 The `ResourceDefinitionSemantics` shape is **mirrored structurally** in
 `src/semantics.ts` rather than imported from `@hobo/control-plane`. That keeps the

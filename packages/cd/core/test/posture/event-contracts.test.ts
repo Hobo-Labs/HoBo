@@ -102,7 +102,7 @@ describe("upcaster corpus for policy/posture events", () => {
 		});
 		await shadow.record(
 			{
-				$typeName: "hobo.cd.v1.ShadowDecisionRecord",
+				$typeName: "hobo.cd.ShadowDecisionRecord",
 				campId: prod,
 				deltaId: "d1",
 				enforcedRailDigest: digest("a"),

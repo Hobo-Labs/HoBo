@@ -101,7 +101,6 @@ export type CutoverHealthGate = (input: {
 function isBooleanHealthObservation(
 	observation: boolean | CutoverHealthObservation,
 ): observation is boolean {
-	// Legacy trusted callbacks return booleans; distinguish that wire variant at the health I/O boundary.
 	// oxlint-disable-next-line anti-slop/no-runtime-typeof
 	return typeof observation === "boolean";
 }

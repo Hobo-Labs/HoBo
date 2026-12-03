@@ -371,13 +371,13 @@ async function buildOciFallback(input: {
 		mediaType: OCI_MANIFEST_MEDIA_TYPE,
 		artifactType: OCI_FALLBACK_ARTIFACT_TYPE,
 		config: {
-			mediaType: "application/vnd.hobo.service.config.v1+json",
+			mediaType: "application/vnd.hobo.service.config+json",
 			digest: sha256Text(config),
 			size: Buffer.byteLength(config),
 		},
 		layers: [
 			{
-				mediaType: "application/vnd.hobo.service.sources.v1+json",
+				mediaType: "application/vnd.hobo.service.sources+json",
 				digest: sha256Text(sourceIndex),
 				size: Buffer.byteLength(sourceIndex),
 			},

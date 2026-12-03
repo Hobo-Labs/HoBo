@@ -9,7 +9,7 @@
  * trail) and the plan node (what gets built), and — just as important — that
  * omitting the authority leaves the legacy path byte-for-byte unchanged.
  */
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import {
 	createCapabilityProfileRegistry,
 	parseCapabilityRequirement,
@@ -143,7 +143,7 @@ const kvRequirement = parseCapabilityRequirement({
 	requiredProfiles: [{ profileId: "kv.key-value/v1", versionRange: ">=1" }],
 });
 
-function helloBindle(): ManifestV1 {
+function helloBindle(): HoboManifest {
 	return parseManifest({
 		schema: "hobo.manifest/v1",
 		componentHost: { kind: "wasmtime", version: "1.0.0" },

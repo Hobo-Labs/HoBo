@@ -235,7 +235,7 @@ export const PRISMA_CLAIMABLE_POSTGRES_SEMANTICS: ProductSemantics =
 	createPrismaClaimablePostgresSemantics();
 
 /** Structural mirror of the legacy half of `ResourceDefinition`. */
-export type LegacyDefinitionFields = {
+export type CatalogDefinitionFields = {
 	readonly id: string;
 	readonly providerId: string;
 	readonly port: string;
@@ -250,7 +250,7 @@ export type LegacyDefinitionFields = {
 	};
 };
 
-export type PrismaResourceDefinition = LegacyDefinitionFields & {
+export type PrismaResourceDefinition = CatalogDefinitionFields & {
 	readonly semantics: ProductSemantics;
 	satisfies(request: { port: string; features?: string[] }): {
 		readonly kind: "full" | "partial" | "none";
@@ -260,8 +260,8 @@ export type PrismaResourceDefinition = LegacyDefinitionFields & {
 
 /** Legacy port/feature vocabulary, kept so an older catalog can still match. */
 // public-contract: legacy port retained for compatibility reporting.
-export const PRISMA_LEGACY_PORT = "data";
-export const PRISMA_LEGACY_FEATURES: readonly string[] = [
+export const PRISMA_CATALOG_PORT = "data";
+export const PRISMA_CATALOG_FEATURES: readonly string[] = [
 	"postgres",
 	"sql",
 	"transactions",
@@ -285,8 +285,8 @@ export function createPrismaResourceDefinition(
 	return {
 		id: PRISMA_DEFINITION_ID,
 		providerId: PRISMA_PROVIDER_ID,
-		port: PRISMA_LEGACY_PORT,
-		features: PRISMA_LEGACY_FEATURES,
+		port: PRISMA_CATALOG_PORT,
+		features: PRISMA_CATALOG_FEATURES,
 		regions: PRISMA_PLACEMENT_CONSTRAINTS[0]?.values ?? [],
 		// Specific: one product, one capability, one tier.
 		specificity: 10,
@@ -301,9 +301,9 @@ export function createPrismaResourceDefinition(
 		},
 		semantics,
 		satisfies(request) {
-			if (request.port !== PRISMA_LEGACY_PORT) return { kind: "none" };
+			if (request.port !== PRISMA_CATALOG_PORT) return { kind: "none" };
 			const missing = (request.features ?? []).filter(
-				(feature) => !PRISMA_LEGACY_FEATURES.includes(feature),
+				(feature) => !PRISMA_CATALOG_FEATURES.includes(feature),
 			);
 			if (missing.length === 0) return { kind: "full" };
 			return { kind: "partial", missing };

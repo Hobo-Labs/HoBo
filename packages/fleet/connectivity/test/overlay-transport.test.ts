@@ -92,18 +92,18 @@ function grantBetween(
 ): SessionGrant {
 	const now = Date.now();
 	return {
-		$typeName: "hobo.fleet.v1.SessionGrant",
+		$typeName: "hobo.fleet.SessionGrant",
 		sessionId: randomBytes(16).toString("hex"),
 		tenant: "acme",
 		initiator: {
-			$typeName: "hobo.fleet.v1.SessionParty",
+			$typeName: "hobo.fleet.SessionParty",
 			memberId: initiator.keys.memberId,
 			principal: "",
 			transportIdentity: overrides.initiatorIdentity ?? initiator.identity,
 			sealPublicKey: overrides.initiatorSeal ?? initiator.keys.sealPublicKey,
 		},
 		acceptor: {
-			$typeName: "hobo.fleet.v1.SessionParty",
+			$typeName: "hobo.fleet.SessionParty",
 			memberId: overrides.acceptorMember ?? acceptor.keys.memberId,
 			principal: "",
 			transportIdentity: overrides.acceptorIdentity ?? acceptor.identity,
@@ -212,7 +212,7 @@ describe("dial", () => {
 		try {
 			const outcome = await self.transport.dial({
 				grant: {
-					$typeName: "hobo.fleet.v1.SignedEnvelope",
+					$typeName: "hobo.fleet.SignedEnvelope",
 					context: SESSION_GRANT_CONTEXT,
 					keyId: "",
 					algorithm: 0,

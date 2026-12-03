@@ -1125,23 +1125,6 @@ export function resolveExampleStationPlan(
 	return resolveDeployPlan(candidates, policy, [...deployableYards]);
 }
 
-/** @deprecated Prefer resolveExampleStationPlan — kept for catalog policy fixtures. */
-export function resolveExampleDeployPlan(
-	example: ExampleCatalogEntry,
-	selected: ReadonlySet<string> = defaultSelectedTargetIds(example),
-) {
-	const deployableYards = deployableYardIds(example);
-	return resolveDeployPlan(
-		example.topology.yards
-			.filter(
-				(yard) => selected.has(yard.targetId) && deployableYards.has(yard.id),
-			)
-			.map(targetForYard),
-		mergeBudgetPolicy(example.appPolicy, example.deploymentPolicy),
-		[...deployableYards],
-	);
-}
-
 function targetForYard(yard: ExampleYard): StationTarget {
 	const pack = packFor(yard.targetId);
 	return {

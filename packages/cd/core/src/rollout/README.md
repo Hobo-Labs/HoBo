@@ -87,11 +87,7 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
   `RollbackDeltaOpened`, `Finished`, and `rollout.EngineCommanded` on the
   engine stream. (`rollout.Started` / `rollout.ApprovalRequested` belong to
   the OpenDelivery port in `@hobo/identity-core` with other bodies, hence
-  `RampStarted` / `StageApprovalRequested`.) The ledger's first names
-  (`cd.rollout.<Fact>`, refused by every durable journal) and the interim
-  `cdrollout.<Fact>` storage encoding are upcast on read by `ledgerType`;
-  bodies are unchanged. `test/rollout/golden/rollout-journal.legacy-cd-rollout.json`
-  pins the legacy corpus, and `test/rollout/durable-journal.test.ts` runs
+  `RampStarted` / `StageApprovalRequested`.) `test/rollout/durable-journal.test.ts` runs
   plan, run and rollback on a real SQLite journal with the real desired state
   and reconcile transport.
 - **PACT.** `test/rollout/pacts/analysis-webhook.pact.json` (verified by

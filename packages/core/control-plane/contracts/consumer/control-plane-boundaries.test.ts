@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ManifestV1, parseManifest } from "@hobo/bindles";
+import { type HoboManifest, parseManifest } from "@hobo/bindles";
 
 import type { EventEnvelope } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
@@ -47,7 +47,7 @@ function loadPact(name: string) {
 }
 
 const fixturesDir = join(packageRoot, "../../test/fixtures");
-function helloBindle(): ManifestV1 {
+function helloBindle(): HoboManifest {
 	return parseManifest(
 		JSON.parse(
 			readFileSync(join(fixturesDir, "hello-bindle.manifest.json"), "utf8"),
@@ -157,7 +157,7 @@ describe("ResourceDefinitionCatalog boundary (consumer contract)", () => {
 		const outcome = matchResource(intent, reg);
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		expect(outcome.decision.catalogHash).toBe(reg.catalogHash);
+		expect(outcome.decision.catalogContentHash).toBe(reg.catalogHash);
 		expect(outcome.decision.winner).toBe("@hobo/cloud-cloudflare.compute");
 	});
 });

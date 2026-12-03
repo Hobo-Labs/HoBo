@@ -136,7 +136,6 @@ const policy = z
 	})
 	.strict()
 	.meta({ id: "Policy" });
-// Legacy templates permit partial object fragments, but keep every field typed.
 const partialPolicy = policy
 	.extend({
 		pool: z.union([pool.partial(), reference("pools")]).optional(),

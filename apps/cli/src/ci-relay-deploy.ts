@@ -70,8 +70,6 @@ import {
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
-	type RepairSecretStoreBinding,
-	readSecretStoreBindingForRepair,
 } from "@hobo/identity-secret-store-claim";
 import type { Yard } from "@hobo/yards";
 import {
@@ -166,7 +164,7 @@ export const RELAY_DEPLOY_REFUSAL = Object.freeze({
 
 export function relayStoreCoordinates(
 	binding: Pick<
-		RepairSecretStoreBinding,
+		ParsedSecretStoreBinding,
 		| "kind"
 		| "endpoint"
 		| "projectId"
@@ -642,10 +640,7 @@ export async function runCiRelayDeploy(
 			return refused(error.code, error.message);
 		storeBindingText = undefined;
 	}
-	let storeBinding:
-		| ParsedSecretStoreBinding
-		| RepairSecretStoreBinding
-		| undefined;
+	let storeBinding: ParsedSecretStoreBinding | undefined;
 	try {
 		storeBinding =
 			storeBindingText === undefined
@@ -653,17 +648,7 @@ export async function runCiRelayDeploy(
 				: parseOwnerStoreBinding(storeBindingText);
 	} catch (error) {
 		if (!(error instanceof SecretStoreBindingRefusal)) throw error;
-		if (
-			values["dry-run"] !== true ||
-			error.code !== "HOBO_CI_SECRET_STORE_BINDING_INVALID" ||
-			storeBindingText === undefined
-		)
-			return refused(error.code, error.message);
-		try {
-			storeBinding = readSecretStoreBindingForRepair(storeBindingText);
-		} catch {
-			return refused(error.code, error.message);
-		}
+		return refused(error.code, error.message);
 	}
 	const teamId =
 		text("team") ??

@@ -790,7 +790,7 @@ describe("provider-neutral IaC target budget admission", () => {
 				providerAccountRef: "a-account",
 			});
 			model.bindings.push({
-				$typeName: "hobo.pricing.v1.TargetPricingBinding",
+				$typeName: "hobo.pricing.TargetPricingBinding",
 				resourceId: "resource-b",
 				candidateIndex: 1,
 			});

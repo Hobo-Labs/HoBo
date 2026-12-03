@@ -532,8 +532,8 @@ export type TtlShResourceDefinition = {
 	readonly semantics: TtlShResourceSemantics;
 };
 
-const LEGACY_PORT = "bucket";
-const LEGACY_FEATURES: readonly string[] = [
+const CATALOG_PORT = "bucket";
+const CATALOG_FEATURES: readonly string[] = [
 	"digestAddressed",
 	"anonymousPush",
 	"ephemeral",
@@ -546,8 +546,8 @@ export function createTtlShResourceDefinition(
 	return {
 		id: TTL_SH_DEFINITION_ID,
 		providerId: TTL_SH_PROVIDER_ID,
-		port: LEGACY_PORT,
-		features: LEGACY_FEATURES,
+		port: CATALOG_PORT,
+		features: CATALOG_FEATURES,
 		// The service publishes no region and reports none back. Claiming one
 		// we cannot observe would be a residency fact invented out of nothing.
 		regions: [],
@@ -560,9 +560,9 @@ export function createTtlShResourceDefinition(
 			marginalPrice: "0",
 		},
 		satisfies(req) {
-			if (req.port !== LEGACY_PORT) return { kind: "none" };
+			if (req.port !== CATALOG_PORT) return { kind: "none" };
 			const missing = (req.features ?? []).filter(
-				(feature) => !LEGACY_FEATURES.includes(feature),
+				(feature) => !CATALOG_FEATURES.includes(feature),
 			);
 			return missing.length === 0
 				? { kind: "full" }

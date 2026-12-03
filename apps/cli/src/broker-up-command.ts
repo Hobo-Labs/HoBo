@@ -717,7 +717,6 @@ async function runLocalUp(input: {
 				projectDir,
 				mode: "local",
 				brokerId: placement.brokerId,
-				explicitProviders: placement.explicitProviders,
 				rejection: placement.resolution.rejection,
 			},
 		};

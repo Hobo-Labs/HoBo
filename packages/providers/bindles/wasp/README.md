@@ -91,7 +91,7 @@ collection engine in `@hobo/bindles` (`src/collect/`).
 4. Those facts land in the durable **event store** — the SQLite-backed journal
    behind the ports in `@hobo/data-eventstore-sqlite` (ADR-0135), one partition, one
    writer, appends fenced by stream head.
-5. `canonicalManifestHash(manifest)` over the folded `ManifestV1` is the
+5. `canonicalManifestHash(manifest)` over the folded `HoboManifest` is the
    **snapshot**: a content-addressed summary the next run compares against
    instead of re-deriving. The manifest IR itself is the **materialized view**
    that downstream planes project from, and the manifest/IR registry is the

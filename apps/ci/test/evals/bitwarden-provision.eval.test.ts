@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CommandRunInput, PrepareInput } from "@hobo/commands";
@@ -1216,21 +1216,16 @@ describe("EVAL remote box, no keys anywhere: the ceremony collects the API key",
 });
 
 describe("EVAL the locator lives in the owner's HoBo settings, never the repository", () => {
-	it("writes ids to the user's config, and moves a stray in-tree locator out", async () => {
+	it("writes ids to the user's config", async () => {
 		const project = await mkdtemp(path.join(tmpdir(), "hobo-project-"));
 		const config = await mkdtemp(path.join(tmpdir(), "hobo-config-"));
 		const env = { XDG_CONFIG_HOME: config };
 		const where = secretStoreLocatorPath(project, env);
 		expect(where.startsWith(config)).toBe(true);
 		expect(where.startsWith(project)).toBe(false);
-		await mkdir(path.join(project, ".hobo"));
-		const stray = path.join(project, ".hobo", "secret-store.json");
-		await writeFile(stray, JSON.stringify({ HOBO_SECRET_STORE: "infisical" }));
 		const locator = ownerLocator({ cwd: project, env });
-		expect(await locator.read()).toEqual({ HOBO_SECRET_STORE: "infisical" });
-		expect(existsSync(stray)).toBe(false);
-		expect(existsSync(where)).toBe(true);
 		await locator.write({ HOBO_SECRET_STORE: "bitwarden" });
+		expect(existsSync(where)).toBe(true);
 		expect(await ownerLocator({ cwd: project, env }).read()).toEqual({
 			HOBO_SECRET_STORE: "bitwarden",
 		});

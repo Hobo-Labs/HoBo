@@ -430,12 +430,7 @@ export function createFanoutController(
 		slot: Slot,
 		ctx: CdContext,
 	): Promise<void> {
-		const mode = view.trigger.meta?.promotionRequestMode;
-		const legacyAutomaticKey = `pipeline:${view.pipeline}:${view.node}:${view.freightId}`;
-		const automatic =
-			mode === "automatic" ||
-			(mode === undefined &&
-				view.trigger.meta?.idempotencyKey === legacyAutomaticKey);
+		const automatic = view.trigger.meta?.promotionRequestMode === "automatic";
 		const result = await d.promotions.promote(
 			{
 				freightId: asFreight(view.freightId),

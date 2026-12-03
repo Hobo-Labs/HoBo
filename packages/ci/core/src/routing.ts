@@ -15,7 +15,7 @@ import type {
 	Offer,
 	SandboxAllowance,
 } from "./_generated/ci_pb.js";
-import { allocationQuote } from "./accounting.js";
+import { allocationQuote } from "./decimal-allocation.js";
 import {
 	ciBudgetIdentity,
 	ciBudgetPolicy,

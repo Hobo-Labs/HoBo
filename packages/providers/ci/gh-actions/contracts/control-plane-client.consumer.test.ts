@@ -301,7 +301,7 @@ describe("typed account control-plane client consumer", () => {
 				accountToken: () => TOKEN,
 				fetch: send,
 			}).getLeases(),
-		).resolves.toMatchObject({ $typeName: "hobo.ci.v1.Snapshot" });
+		).resolves.toMatchObject({ $typeName: "hobo.ci.Snapshot" });
 		expect(() =>
 			createCiRelayClient({
 				origin: "http://external.example",

@@ -57,7 +57,7 @@ const sections = {
 	"4.3": ["BuildKit/Jenkins adapter boundary only"],
 	"5": ["Architecture ownership respected"],
 	"6": ["User-facing semantics in operator doc + status contracts"],
-	"7": ["Logical records in fleet_v2.proto + CUE"],
+	"7": ["Logical records in fleet.proto + CUE"],
 	"8": ["Transactional admission + effect delivery store"],
 	"9": ["GitHub RunnerSlot + pre-job protocol"],
 	"10": ["Kubernetes realization assets + tests"],
@@ -181,7 +181,7 @@ for (const item of matrix162) {
 		add(
 			"16.2",
 			item,
-			`SQLite and PostgreSQL case "${testCase}" in packages/ci/core/test/fleet-v2-store-conformance.test.ts, verified at 1fcfc3bdcc0701b69c5f22a91db0053b4f9fbded; this is scoped store evidence`,
+			`SQLite and PostgreSQL case "${testCase}" in packages/ci/core/test/fleet-store-conformance.test.ts, verified at 1fcfc3bdcc0701b69c5f22a91db0053b4f9fbded; this is scoped store evidence`,
 			"pass",
 		);
 }

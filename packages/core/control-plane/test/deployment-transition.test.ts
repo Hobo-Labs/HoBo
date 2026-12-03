@@ -245,7 +245,7 @@ it("keeps rollback active after a crash and resumes the same transition", async 
 	}
 });
 
-it("puts a legacy in-flight prune behind a new CAS barrier before resuming", async () => {
+it("puts an in-flight prune recorded outside a transition behind a new CAS barrier before resuming", async () => {
 	const f = fixture();
 	try {
 		await f.store.append(
@@ -269,7 +269,7 @@ it("puts a legacy in-flight prune behind a new CAS barrier before resuming", asy
 					data: {
 						deploymentId,
 						resourceId: "web",
-						reason: "legacy",
+						reason: "prune",
 						operationGeneration: randomUUID(),
 						programHash: `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`,
 						specHash: desiredSpecHash(resource),
@@ -346,7 +346,7 @@ it("resumes a crashed prune under the same barrier before applying anything else
 	}
 });
 
-it("does not silently reopen an ambiguous legacy rollback", async () => {
+it("refuses a rollback that no completed rollback transition records", async () => {
 	const f = fixture();
 	try {
 		await runOrchestrator(f.deps, plan, deploymentId, f.context);
@@ -356,154 +356,8 @@ it("does not silently reopen an ambiguous legacy rollback", async () => {
 			[
 				{
 					type: "deployment.RolledBack",
-					data: { deploymentId, targetSetId: "old", reason: "legacy" },
+					data: { deploymentId, targetSetId: "old", reason: "manual" },
 				},
-			],
-			{ expectedSeq: before.at(-1)?.seq ?? 0, tenant, actor },
-		);
-		const result = await runOrchestrator(f.deps, plan, deploymentId, f.context);
-		expect(result.status).toBe("needs-human");
-		expect(
-			result.events.some((event) => event.type === "deployment.Reopened"),
-		).toBe(false);
-	} finally {
-		f.store.close();
-	}
-});
-
-it("can reopen a legacy rollback whose later destroy facts prove completion", async () => {
-	const f = fixture();
-	try {
-		await runOrchestrator(f.deps, plan, deploymentId, f.context);
-		const before = await events(f.store);
-		await f.store.append(
-			`deployment:${deploymentId}`,
-			[
-				{
-					type: "deployment.RolledBack",
-					data: { deploymentId, targetSetId: "old", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroying",
-					data: { deploymentId, resourceId: "web", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroyed",
-					data: { deploymentId, resourceId: "web", finalStateHash: "old" },
-				},
-			],
-			{ expectedSeq: before.at(-1)?.seq ?? 0, tenant, actor },
-		);
-		const reopened = await runOrchestrator(
-			f.deps,
-			plan,
-			deploymentId,
-			f.context,
-		);
-		expect(reopened.status).toBe("deployed");
-		expect(
-			reopened.events.some((event) => event.type === "deployment.Reopened"),
-		).toBe(true);
-	} finally {
-		f.store.close();
-	}
-});
-
-it("can replay a legacy rollback and a previously completed legacy redeploy", async () => {
-	const f = fixture();
-	try {
-		await runOrchestrator(f.deps, plan, deploymentId, f.context);
-		const before = await events(f.store);
-		await f.store.append(
-			`deployment:${deploymentId}`,
-			[
-				{
-					type: "deployment.RolledBack",
-					data: { deploymentId, targetSetId: "old", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroying",
-					data: { deploymentId, resourceId: "web", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroyed",
-					data: { deploymentId, resourceId: "web", finalStateHash: "old" },
-				},
-				{
-					type: "resource.Provisioning",
-					data: {
-						deploymentId,
-						resourceId: "web",
-						execId: "old",
-						programHash: "old",
-						providerId: "local",
-						specHash: desiredSpecHash(resource),
-					},
-				},
-				{
-					type: "resource.Provisioned",
-					data: {
-						deploymentId,
-						resourceId: "web",
-						execId: "old",
-						outputs: {},
-						specHash: desiredSpecHash(resource),
-					},
-				},
-				{
-					type: "deployment.Deployed",
-					data: { deploymentId, setId: "old", resourceIds: ["web"] },
-				},
-			],
-			{ expectedSeq: before.at(-1)?.seq ?? 0, tenant, actor },
-		);
-		const result = await runOrchestrator(f.deps, plan, deploymentId, f.context);
-		expect(result.status).toBe("deployed");
-	} finally {
-		f.store.close();
-	}
-});
-
-it.each([
-	false,
-	true,
-])("refuses to infer that an interrupted legacy redeploy is complete (terminal=%s)", async (terminal) => {
-	const f = fixture();
-	try {
-		await runOrchestrator(f.deps, plan, deploymentId, f.context);
-		const before = await events(f.store);
-		await f.store.append(
-			`deployment:${deploymentId}`,
-			[
-				{
-					type: "deployment.RolledBack",
-					data: { deploymentId, targetSetId: "old", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroying",
-					data: { deploymentId, resourceId: "web", reason: "legacy" },
-				},
-				{
-					type: "resource.Destroyed",
-					data: { deploymentId, resourceId: "web", finalStateHash: "old" },
-				},
-				{
-					type: "resource.Provisioning",
-					data: {
-						deploymentId,
-						resourceId: "web",
-						execId: "old",
-						programHash: "old",
-					},
-				},
-				...(terminal
-					? [
-							{
-								type: "deployment.Deployed",
-								data: { deploymentId, setId: "old", resourceIds: ["web"] },
-							},
-						]
-					: []),
 			],
 			{ expectedSeq: before.at(-1)?.seq ?? 0, tenant, actor },
 		);

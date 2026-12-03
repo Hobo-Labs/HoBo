@@ -67,12 +67,12 @@ describe("provider ids and component hosts", () => {
 		);
 	});
 
-	it("accepts the legacy wasm sandbox and oci provider ids", () => {
+	it("accepts the broker's wasm sandbox and oci provider ids", () => {
 		expect(providerIdToHost(WASM_SANDBOX_PROVIDER_ID)).toBe("wasm");
 		expect(providerIdToHost(OCI_PROVIDER_ID)).toBe("oci");
 	});
 
-	it("accepts the bare and legacy spellings of local", () => {
+	it("accepts the bare and broker spellings of local", () => {
 		expect(providerIdToHost("local")).toBe("local");
 		expect(providerIdToHost("@hobo/provider-local-host")).toBe("local");
 	});
@@ -96,7 +96,7 @@ describe("the catalog entries themselves", () => {
 		);
 	});
 
-	it("registers the legacy aliases under their own ids", () => {
+	it("registers the broker provider entries under their own ids", () => {
 		expect(createWasmSandboxCatalogEntry().id).toBe(WASM_SANDBOX_PROVIDER_ID);
 		expect(createOciProviderCatalogEntry().id).toBe(OCI_PROVIDER_ID);
 	});

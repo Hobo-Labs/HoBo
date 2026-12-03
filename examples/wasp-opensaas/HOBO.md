@@ -57,8 +57,7 @@ with **no Authorization** — 72h TTL, claim later). Zero project API keys.
 | `HOBO_OPENSAAS_SERVER_MOCK=1` | CI mock server URL |
 
 Per-host 429 writes a **6h cooldown** under `$TMPDIR/hobo-anon-host-cooldown/`
-(plus legacy `$TMPDIR/hobo-openpouch-cooldown.json`) so Examples never hammer free
-anon quota.
+so Examples never hammer free anon quota.
 CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp process.
 
 Local yards still use the Postgres OCI image via compose/bridge.

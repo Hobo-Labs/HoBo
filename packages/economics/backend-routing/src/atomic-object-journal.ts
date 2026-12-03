@@ -8,7 +8,7 @@ import {
 	assignmentKey,
 	parseAssignmentEntry,
 } from "@hobo/fleet-core/assignment";
-import { AtomicObjectJournalStateSchema } from "./_generated/hobo/backend_routing/atomic_journal/v1/atomic_object_journal_pb.js";
+import { AtomicObjectJournalStateSchema } from "./_generated/hobo/backend_routing/atomic_journal/atomic_object_journal_pb.js";
 import type {
 	ImmutableJournalMember,
 	ImmutableJournalSeal,

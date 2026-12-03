@@ -31,7 +31,7 @@ The bindle is provider-agnostic by rule: `assertNoBindleProviderSelection`
 (`@hobo/bindles`) throws `bindle-provider-selection-forbidden` on any cloud
 provider pin. Provider selection belongs on a **Yard** — attach this same
 definition to a provider-specific Camp/Yard (for example
-`camp("prod", { defaultProvider: providerSelection("aws") })`, see
+`yard("prod", { provider: "aws", camps: [camp("prod")] })`, see
 `examples/self-host-yard`) per target cloud. `targetFromBindleDefinition`
 (from `@hobo/commands`) plus `collectBindleManifest` (from `@hobo/bindles`) compile
 it to the same manifest IR with the same canonical hash on every run — the

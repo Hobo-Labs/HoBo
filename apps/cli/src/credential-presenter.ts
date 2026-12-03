@@ -469,20 +469,6 @@ export function authorizationHeaders(credential: PresentedCredential) {
 	return headers;
 }
 
-export async function mintMockDpopProof(input: {
-	readonly htm: string;
-	readonly htu: string;
-	readonly ath: string;
-	readonly keyId: string;
-}): Promise<string> {
-	const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-	return verifiedProof(keyPairOf(privateKey), {
-		htm: input.htm,
-		htu: input.htu,
-		accessToken: input.ath,
-	});
-}
-
 export function profileHasSession(
 	profile: HoboProfile | null,
 ): profile is HoboProfile & { session: NonNullable<HoboProfile["session"]> } {

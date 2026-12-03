@@ -20,7 +20,7 @@ const OTHER = parseMemberId(`dev_${"b".repeat(32)}`);
 
 function memberRecord(memberId: MemberId, state: MemberState): MemberRecord {
 	return {
-		$typeName: "hobo.fleet.v1.MemberRecord",
+		$typeName: "hobo.fleet.MemberRecord",
 		memberId,
 		tenant: "",
 		kind: MemberKind.UNSPECIFIED,

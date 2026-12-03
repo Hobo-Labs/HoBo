@@ -25,7 +25,7 @@ function record(
 ): CdApiSchema {
 	return described(
 		obj(required, {}),
-		`hobo.cd.v1.${message} as canonical protobuf JSON (camelCase, enum names, 64-bit integers as strings)`,
+		`hobo.cd.${message} as canonical protobuf JSON (camelCase, enum names, 64-bit integers as strings)`,
 	);
 }
 

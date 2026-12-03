@@ -353,9 +353,6 @@ export function createAwsSecretsManagerPort(options?: {
 	};
 }
 
-/** @deprecated Prefer createAwsSecretsManagerPort — alias for Camp adapter registry. */
-export const createAwsSecretsManagerStub = createAwsSecretsManagerPort;
-
 /**
  * Azure Key Vault adapter (Camp-scoped).
  * Authenticates via brokered OAuth token (SVID→federation), not a static vault key.
@@ -473,9 +470,6 @@ export function createAzureKeyVaultPort(options?: {
 		},
 	};
 }
-
-/** @deprecated Prefer createAzureKeyVaultPort. */
-export const createAzureKeyVaultStub = createAzureKeyVaultPort;
 
 /**
  * Local Station residual secrets (wasm / local Camp host).

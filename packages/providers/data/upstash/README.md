@@ -21,10 +21,9 @@ cached only while their token remains current and are refreshed before expiry.
 An unavailable budget, a foreign endpoint or bucket, a public bucket, or an
 expired session fails closed. Returned errors do not include provider secrets.
 The hosting supervisor supplies the guard using its durable Broker and retains
-ambiguous request reservations until they can be settled. A legacy mint guard
-claims once before I/O; callers that need a post-response check provide separate
-claim and revalidation callbacks. The journal uses that two-phase form so it
-does not accept a response after its funding hold is revoked. Its claim and
+ambiguous request reservations until they can be settled. The mint guard
+provides separate claim and revalidation callbacks, so the journal does not
+accept a response after its funding hold is revoked. Its claim and
 revalidation callbacks are distinct single-use phases over one admitted hold:
 claim runs exactly once before the I/O, revalidation exactly once after it, so
 every authority hold the supervisor supplies must be a repeatable idempotent

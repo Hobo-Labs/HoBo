@@ -84,7 +84,7 @@ const tailscale: OverlayCredentialMinter = {
 		return {
 			ok: true,
 			value: {
-				$typeName: "hobo.fleet.v1.OverlayJoin",
+				$typeName: "hobo.fleet.OverlayJoin",
 				provider: "tailscale",
 				credential: `tskey-${input.memberId.slice(-6)}`,
 				expiresAt: new Date(Date.parse("2026-11-13T10:10:00Z")).toISOString(),
