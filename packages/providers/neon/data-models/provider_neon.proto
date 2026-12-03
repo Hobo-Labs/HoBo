@@ -2,7 +2,7 @@ syntax = "proto3";
 
 import "google/protobuf/struct.proto";
 
-package hobo.provider.neon.v1;
+package hobo.provider.neon;
 
 // Design-time contract artifacts for @hobo/provider-neon: the data shapes the
 // package reasons about at its boundaries — the claimable-database REST

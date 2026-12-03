@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	applyStationBrokerUrlOverride,
 	isWorkersDevStationUrl,
-	LEGACY_DEAD_CORS_RELAY_URL,
 	provisionCloudflareStationViaBroker,
 	resolveStationBrokerBase,
 	sameOriginTemporaryStationApiBase,
@@ -24,16 +23,6 @@ describe("station-broker-client", () => {
 				"/HoBo/",
 			),
 		).toBe("http://localhost:4321/HoBo/api/cf-temp");
-	});
-
-	it("ignores the legacy dead CORS relay host", () => {
-		expect(
-			resolveStationBrokerBase({
-				override: LEGACY_DEAD_CORS_RELAY_URL,
-				pageUrl: "http://127.0.0.1:4321/HoBo/examples/",
-				basePath: "/HoBo/",
-			}),
-		).toBe("http://127.0.0.1:4321/HoBo/api/cf-temp");
 	});
 
 	it("honors an explicit live broker override", () => {

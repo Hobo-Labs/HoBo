@@ -23,7 +23,6 @@ import type {
 import {
 	CheckpointRegressionError,
 	EVENTSTORE_LIMITS,
-	FENCING_COMPAT,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	parseEventEnvelope,
@@ -33,6 +32,7 @@ import {
 	parseSubscriptionId,
 	SnapshotAheadError,
 	StaleFenceError,
+	UNFENCED_EPOCH,
 } from "@hobo/core";
 import {
 	DEFAULT_METADATA_CODEC,
@@ -71,7 +71,6 @@ export interface JournalOpenOptions {
 	readonly clock?: Clock;
 	readonly partitionId?: string;
 	readonly nativePragmas?: boolean;
-	readonly now?: string;
 }
 
 export interface ParsedEventInput {
@@ -135,7 +134,7 @@ export class SqliteJournal {
 			} catch {}
 		}
 
-		migrateToCurrent(this.db, { now: options.now ?? this.clock.now() });
+		migrateToCurrent(this.db);
 		const existing = this.db
 			.prepare("SELECT COUNT(*) AS count FROM events")
 			.get();
@@ -270,7 +269,7 @@ export class SqliteJournal {
 
 			const fence = opts.fenceToken;
 			let nextOwnerEpoch = ownerEpoch;
-			if (ownerEpoch > FENCING_COMPAT.UNFENCED_EPOCH) {
+			if (ownerEpoch > UNFENCED_EPOCH) {
 				if (fence === undefined) {
 					throw new MissingFenceError(streamId, ownerEpoch);
 				}

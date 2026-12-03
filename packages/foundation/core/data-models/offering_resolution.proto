@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.core.v1;
+package hobo.core;
 
 // Generic per-resource-class offering resolution (plan-25 Resource Definition
 // Matching), extracted from the traffic-routing negotiation (ADR-0143).

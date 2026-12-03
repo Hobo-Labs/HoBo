@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.stations.v1;
+package hobo.stations;
 
 // Station capability coverage (ADR-0155 capabilities x ADR-0157 Yard binding
 // rows): the aggregate of what the Station's Yards declare they are ABLE TO
