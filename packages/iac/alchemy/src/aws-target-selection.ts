@@ -8,6 +8,7 @@ export function withAwsTargetSelection<Entrypoint, Requirements>(
 	kind: string,
 	label: string,
 	annotation: PrimitiveDeclaration["annotations"][number],
+	retain?: (annotations: PrimitiveDeclaration["annotations"]) => boolean,
 ): BindleForAlchemy<Entrypoint, Requirements> {
 	if (
 		!choices ||
@@ -41,14 +42,20 @@ export function withAwsTargetSelection<Entrypoint, Requirements>(
 			resources[name] = declaration;
 			continue;
 		}
-		if (declaration.kind !== kind || declaration.annotations.length !== 0)
+		if (
+			declaration.kind !== kind ||
+			(declaration.annotations.length !== 0 &&
+				!retain?.(declaration.annotations))
+		)
 			throw new AlchemyIacError(
 				"BINDLE_INVALID",
-				`${label} choice must name an unannotated ${kind} resource`,
+				retain
+					? `${label} choice must name a compatible ${kind} resource`
+					: `${label} choice must name an unannotated ${kind} resource`,
 			);
 		resources[name] = Object.freeze({
 			...declaration,
-			annotations: Object.freeze([annotation]),
+			annotations: Object.freeze([...declaration.annotations, annotation]),
 		});
 	}
 	if (names.some((name) => !Object.hasOwn(resources, name)))

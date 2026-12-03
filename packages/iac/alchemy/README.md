@@ -1479,3 +1479,24 @@ restarts without requiring an external cloud database. Aggregate and view
 commits stage outbound deliveries in the same SQLite transaction as state
 writes and drop outbox rows only after inline delivery succeeds; SQLite
 refusals surface as `DomainPersistenceError`.
+
+### AWS Batch job submissions
+
+`awsBatchJobMappers` and `withAwsBatchJobs` select AWS Batch for a HoBo job
+with session replay disabled. The mapper declares an Alchemy Batch compute
+environment, queue and job definition. The host supplies the container image,
+execution role and finite compute capacity; its image reads the base64-encoded
+payload from `HOBO_JOB_PAYLOAD_BASE64`. The image, default VPC, networking,
+execution role, container logs and their charges are host-managed. Bound HoBo
+job entrypoints and dependencies are rejected.
+
+`createAwsBatchJobSubmitter` scopes submission to a queue and a revision-qualified
+job definition. An accepted result is an AWS job ID, not proof of job completion.
+An unknown result may have been accepted; reconcile it before retrying. There is
+no automatic retry or deduplication. The host verifies the grant before dispatch
+and before returning a receipt, and must authorize the deployed resources and
+account for every related charge in a supplied pricing model. Per-submission
+budget admission is not performed by this adapter. The submission and mapping
+tests exercise these boundaries. A Moto test creates simulated Batch resources
+from the mapped declarations and checks the submitted payload and queue; it
+does not run the Alchemy resource reconciler or execute the container.

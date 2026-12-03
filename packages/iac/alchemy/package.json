@@ -142,6 +142,14 @@
 			"types": "./dist/cloudflare-native-r2.d.ts",
 			"default": "./dist/cloudflare-native-r2.js"
 		},
+		"./aws/batch-job": {
+			"types": "./dist/aws-batch-job.d.ts",
+			"default": "./dist/aws-batch-job.js"
+		},
+		"./aws/batch-job-mapper": {
+			"types": "./dist/aws-batch-job-mapper.d.ts",
+			"default": "./dist/aws-batch-job-mapper.js"
+		},
 		"./aws/kv": {
 			"types": "./dist/aws-kv.d.ts",
 			"default": "./dist/aws-kv.js"
