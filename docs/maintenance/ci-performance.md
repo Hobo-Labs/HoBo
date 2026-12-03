@@ -113,7 +113,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   data root sample that was not already short skips the stage and is logged as unavailable. A failed or empty list, or an
   unresolved content key, leaves the tags in place. The refusal names that outcome (not
   attempted, with the reason, or removed N, refused M). The toolchain stage keeps required refs,
-  the current content key, and `:local` / `:latest` on those repositories, plus the image
+  the toolchain image the build selected (service image builds pass it too), the current content key, and `:local` / `:latest` on those repositories, plus the image
   ids those floating tags reference. Removal is `docker image rm --no-prune` without
   `-f`, then it samples again before refusing. The guard does not prune unused volumes, because that can delete another job's volume on the shared daemon. The guard does not
   run `docker builder prune`, because that can drop `:candidate` tags on the shared self-hosted

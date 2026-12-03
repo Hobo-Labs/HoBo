@@ -1510,7 +1510,9 @@ describe("release OCI disk guard", () => {
 		expect(built.indexOf("guardReleaseOciDisk(")).toBeLessThan(
 			built.indexOf("serviceImageBuildArgs("),
 		);
-		expect(built).toMatch(/guardReleaseOciDisk\(\s*staging\.stagingRoot\s*\)/u);
+		expect(built).toMatch(
+			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*\[\],\s*\[\s*input\.toolchain\s*\]\s*\)/u,
+		);
 
 		const guard = readFileSync(
 			join(root, "scripts/lib/release-oci-disk-guard.mts"),
