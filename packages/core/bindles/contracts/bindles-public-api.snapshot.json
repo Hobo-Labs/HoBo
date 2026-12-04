@@ -40,7 +40,7 @@
       "kind": "resource-factory",
       "signature": "bucket(name: string): ResourceHandle<\"bucket\", \"delete\" | \"read\" | \"write\">",
       "portRef": [
-        "wasi:blobstore",
+        "hobo:blobstore",
         "hobo:blob-events"
       ],
       "allowVerbs": [
