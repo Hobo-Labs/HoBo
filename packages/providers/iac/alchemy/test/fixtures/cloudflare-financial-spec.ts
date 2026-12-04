@@ -29,7 +29,8 @@ export function expectCompleteCloudflarePricing(
 	};
 	expect(createIacFinancialServices(base).assess(plan)).toMatchObject({
 		quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
-		budget: { evaluation: "not-evaluated" },
+		admissionPath: { kind: "unavailable", code: "PRICING_MODEL_UNAVAILABLE" },
+		budget: { evaluation: "not-evaluated", reservation: "not-created" },
 	});
 	const unpriced = {
 		authorize: () => {
@@ -80,6 +81,7 @@ export function expectCompleteCloudflarePricing(
 				kind: "unavailable",
 				code: "TARGET_PRICING_INCOMPLETE",
 			},
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
 		});
 	}
 	expect(
@@ -87,6 +89,6 @@ export function expectCompleteCloudflarePricing(
 	).toMatchObject({
 		quote: { ok: true },
 		admissionPath: { kind: "bounded-budget", budget: "evaluation-required" },
-		budget: { evaluation: "not-evaluated" },
+		budget: { evaluation: "not-evaluated", reservation: "not-created" },
 	});
 }
