@@ -54,6 +54,12 @@ const k8s = createKubectlKubernetesClient({
 
 Contracts: `contracts/pacts/kubectl-cluster.pact.json`, `contracts/pacts/runtime-oci-host.pact.json`.
 
+The process-transport tests run stand-in `kubectl` scripts as real children, and a
+`port-forward` stand-in stays alive as kubectl's does. Each stand-in starts with
+`standInPreamble` (`test/stand-in-children.ts`), which records its pid and exits once its
+parent is gone; the test file's `afterEach` calls `reapStandIns` and fails if a child
+is still running.
+
 ## Env
 
 | Variable | Role |
