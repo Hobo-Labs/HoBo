@@ -22,6 +22,10 @@ import {
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
 import {
+	awsDynamoDurableTopicBusesMappers,
+	withAwsDynamoDurableTopicBuses,
+} from "../src/aws-topic-bus-mapper.js";
+import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
@@ -41,16 +45,35 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("requires pricing coverage for both mapped topic journals", async () => {
+it.each([
+	false,
+	true,
+])("requires pricing coverage for both mapped topic journals (shared buses: %s)", async (sharedBuses) => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-topic-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
 	try {
-		const app = withAwsDynamoDurableTopic(
-			bindle("shop", (b) => ({ events: b.topic(), audit: b.topic() })),
-			{ events: true, audit: true },
-		);
-		const mappers = awsDynamoDurableTopicMappers();
+		const groups = [
+			["events", "events-dead"],
+			["audit", "audit-dead"],
+		] as const;
+		const app = sharedBuses
+			? withAwsDynamoDurableTopicBuses(
+					bindle("shop", (b) => ({
+						events: b.topic(),
+						"events-dead": b.topic(),
+						audit: b.topic(),
+						"audit-dead": b.topic(),
+					})),
+					groups,
+				)
+			: withAwsDynamoDurableTopic(
+					bindle("shop", (b) => ({ events: b.topic(), audit: b.topic() })),
+					{ events: true, audit: true },
+				);
+		const mappers = sharedBuses
+			? awsDynamoDurableTopicBusesMappers(groups)
+			: awsDynamoDurableTopicMappers();
 		const program = mapBindleToAlchemy(app, mappers, {
 			assessRequirements: () => ({ status: "supported" }),
 		});
