@@ -65,10 +65,14 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 		expect(queue).toMatchObject({ Type: "Cloudflare.D1Database" });
 		expect(worker).toMatchObject({
 			Type: "Cloudflare.Worker",
-			Props: { env: { HOBO_RESOURCE_0: proxy, HOBO_RESOURCE_1: queue } },
+			Props: {
+				env: { HOBO_RESOURCE_0: proxy, HOBO_RESOURCE_1: queue },
+				compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
+			},
 		});
 		if (!proxy?.FQN || !queue?.FQN || !worker?.FQN || !bucket?.FQN)
 			throw new Error("mapped resources missing");
+		const compatibility = worker.Props.compatibility;
 		await Effect.runPromise(
 			Bundle.build(
 				{
@@ -111,8 +115,8 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 			workers: [
 				{
 					name: worker.FQN,
-					compatibilityDate: "2026-01-01",
-					compatibilityFlags: ["nodejs_compat"],
+					compatibilityDate: compatibility.date,
+					compatibilityFlags: compatibility.flags,
 					modules: [
 						{
 							type: "ESModule",
