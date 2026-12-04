@@ -201,6 +201,16 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 }
 
 export {
+	bindRivetBindleKvEntrypoint,
+	createRivetBindleKvApplication,
+	type RivetBindleKvApplication,
+	type RivetBindleKvApplicationOptions,
+} from "./rivet-bindle-kv.js";
+export {
+	createRivetBindleKvMappers,
+	type RivetBindleKvMapperOptions,
+} from "./rivet-bindle-kv-mapper.js";
+export {
 	bindRivetDocumentSource,
 	createRivetDocumentMapper,
 	type RivetDocumentSource,
@@ -222,16 +232,6 @@ export {
 export type { RivetHttpDocumentMapperOptions } from "./rivet-http-document-mapper.js";
 export { createRivetHttpDocumentMappers } from "./rivet-http-document-mapper.js";
 export {
-	bindRivetBindleKvEntrypoint,
-	createRivetBindleKvApplication,
-	type RivetBindleKvApplication,
-	type RivetBindleKvApplicationOptions,
-} from "./rivet-bindle-kv.js";
-export {
-	createRivetBindleKvMappers,
-	type RivetBindleKvMapperOptions,
-} from "./rivet-bindle-kv-mapper.js";
-export {
 	createRivetHttpWitQueueApplication,
 	isRivetHttpWitQueueApplication,
 	type RivetHttpWitQueueApplication,
@@ -242,3 +242,9 @@ export {
 	createRivetHttpWitQueueMappers,
 	type RivetHttpWitQueueMapperOptions,
 } from "./rivet-http-wit-queue-mapper.js";
+export {
+	createRivetKvRecordBinding,
+	isRivetKvRecordBinding,
+	type RivetKvRecordBinding,
+	type RivetKvRecordOptions,
+} from "./rivet-kv-record.js";
