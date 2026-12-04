@@ -40,7 +40,7 @@ export class SqliteDocumentExecutorError extends Error {
 const SCHEMA =
 	"CREATE TABLE IF NOT EXISTS hobo_documents (document_key TEXT PRIMARY KEY, document_value TEXT NOT NULL)";
 export async function initializeSqliteDocumentDatabase(
-	database: SqliteDocumentDatabase,
+	database: SqliteDocumentTransaction,
 ): Promise<void> {
 	await database.execute(SCHEMA);
 }
