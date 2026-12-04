@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
+	copyFileSync,
 	createReadStream,
 	existsSync,
 	mkdtempSync,
@@ -50,8 +51,9 @@ let imageAttempted = false;
 let motoAttempted = false;
 try {
 	const cached = process.env.HOBO_AWS_EMULATOR_PACKAGE;
-	const archive = cached ? resolve(cached) : join(scratch, "aws-emulator.deb");
-	if (!cached)
+	const archive = join(scratch, "aws-emulator.deb");
+	if (cached) copyFileSync(resolve(cached), archive);
+	else
 		command("curl", [
 			"--fail",
 			"--location",
