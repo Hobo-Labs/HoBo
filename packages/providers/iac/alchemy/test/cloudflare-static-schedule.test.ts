@@ -14,11 +14,11 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
-import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
+import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import { alchemySourceFor } from "../src/source-fence.js";
 import { application } from "./fixtures/cloudflare-scheduled-app.js";
 
