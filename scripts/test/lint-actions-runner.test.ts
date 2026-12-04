@@ -252,16 +252,11 @@ describe("Actions runner policy", () => {
 		);
 	});
 
-	it("allows the Agent37 merge-queue label only on the release Pages browser-wit job", () => {
-		const pages =
+	it("rejects a fixed Agent37 merge-queue label on the release Pages browser-wit job", () => {
+		const pinned =
 			"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
-		assert.equal(
-			lintRunner("release-hobo.yml", "release-pages-browser-wit-smoke", pages),
-			0,
-		);
-		assert.notEqual(lintRunner("release-hobo.yml", "release-pages", pages), 0);
 		assert.notEqual(
-			lintRunner("hobo-ci.yml", "release-pages-browser-wit-smoke", pages),
+			lintRunner("release-hobo.yml", "release-pages-browser-wit-smoke", pinned),
 			0,
 		);
 	});

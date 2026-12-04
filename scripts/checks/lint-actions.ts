@@ -313,9 +313,6 @@ const TRUNK_RUNS_ON =
 const MERGE_GROUP_SCRIPTS_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
 
-const MERGE_GROUP_PAGES_RUNS_ON =
-	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
-
 const ROUTED_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
 
@@ -1324,10 +1321,6 @@ function lintWorkflowYaml(
 			file === "hobo-ci.yml" &&
 			(jobLine === "  scripts-tests:" || jobLine === "  pr_gate_plan:") &&
 			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
-		const mergeGroupPages =
-			file === "release-hobo.yml" &&
-			jobLine === "  release-pages-browser-wit-smoke:" &&
-			runsOn === MERGE_GROUP_PAGES_RUNS_ON;
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const depsImageBuild = buildsDepsImage(block);
@@ -1341,7 +1334,6 @@ function lintWorkflowYaml(
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
 			!mergeGroupScripts &&
-			!mergeGroupPages &&
 			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!relayRoute &&
