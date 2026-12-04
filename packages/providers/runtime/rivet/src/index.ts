@@ -29,6 +29,7 @@ export {
 } from "./distributed-auth.js";
 export {
 	createRivetDurableQueueActor,
+	isRivetDurableQueueBinding,
 	type RivetDurableQueueBinding,
 	type RivetDurableQueueContext,
 	type RivetDurableQueueOptions,
