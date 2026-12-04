@@ -1,4 +1,7 @@
-import { DURABLE_QUEUE_WIT_INTERFACE } from "@hobo/core";
+import {
+	DURABLE_MESSAGING_WIT_INTERFACE,
+	DURABLE_QUEUE_WIT_INTERFACE,
+} from "@hobo/core";
 import {
 	type AsyncComponentStart,
 	startAsyncComponentSet,
@@ -14,6 +17,10 @@ import {
 	type BindleKvAsyncImports,
 } from "./bindle-kv-host.js";
 import type { BindleQueueAsyncImports } from "./bindle-queue-component.js";
+import type {
+	DurableMessagingAsyncImports,
+	DurableMessagingWitHost,
+} from "./durable-messaging-host.js";
 import type { DurableQueueWitHost } from "./durable-queue-host.js";
 
 export type BindleStorageAsyncImports = BindleKvAsyncImports &
@@ -107,5 +114,62 @@ export function instantiateBindleStorageQueueAsync<T>(
 			},
 		],
 		"bindle_storage_queue",
+	);
+}
+
+export type BindleMessagingStorageAsyncImports =
+	BindleStorageQueueAsyncImports & DurableMessagingAsyncImports;
+export interface BindleMessagingStorageAsyncComponent<T> {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (
+		imports: BindleMessagingStorageAsyncImports,
+	) => T | Promise<T>;
+}
+export interface BindleMessagingStorageAsyncHosts
+	extends BindleStorageQueueAsyncHosts {
+	readonly topics: DurableMessagingWitHost;
+}
+export function instantiateBindleMessagingStorageAsync<T>(
+	kv: AsyncKvWitHost,
+	bucket: AsyncBucketWitHost,
+	queue: DurableQueueWitHost,
+	topics: DurableMessagingWitHost,
+	options: {
+		readonly component: BindleMessagingStorageAsyncComponent<T>;
+		readonly verify: (
+			component: BindleMessagingStorageAsyncComponent<T>,
+			hosts: BindleMessagingStorageAsyncHosts,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<AsyncComponentStart<T>> {
+	const hosts = Object.freeze({ kv, bucket, queue, topics });
+	return startAsyncComponentSet(
+		hosts,
+		options,
+		[
+			{
+				host: kv,
+				interfaceName: BINDLE_KV_WIT_INTERFACE,
+				alias: "hobo:keyvalue/store",
+			},
+			{
+				host: bucket,
+				interfaceName: BINDLE_BUCKET_WIT_INTERFACE,
+				alias: "hobo:blobstore/store",
+			},
+			{
+				host: queue,
+				interfaceName: DURABLE_QUEUE_WIT_INTERFACE,
+				alias: "hobo:queue/queue",
+			},
+			{
+				host: topics,
+				interfaceName: DURABLE_MESSAGING_WIT_INTERFACE,
+				alias: "hobo:durable-messaging/messaging",
+			},
+		],
+		"bindle_messaging_storage",
 	);
 }

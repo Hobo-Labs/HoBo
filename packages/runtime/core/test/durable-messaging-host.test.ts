@@ -603,6 +603,16 @@ describe("durable messaging WIT host boundary", () => {
 				}),
 			).rejects.toThrow("durable_messaging.async_component_unverified");
 			expect(instantiate).not.toHaveBeenCalled();
+			await expect(
+				instantiateDurableMessagingAsync(host, {
+					component,
+					verify: vi
+						.fn()
+						.mockRejectedValue(new Error("asynchronous verifier failed")),
+				}),
+			).rejects.toThrow("durable_messaging.async_component_unverified");
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(instantiate).not.toHaveBeenCalled();
 			const wrongHost = fixture().host;
 			await expect(
 				instantiateDurableMessagingAsync(wrongHost, { component, verify }),
