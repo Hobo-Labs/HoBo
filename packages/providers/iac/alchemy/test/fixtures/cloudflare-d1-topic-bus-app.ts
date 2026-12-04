@@ -1,11 +1,13 @@
 import { durableMessagingOperation } from "@hobo/core";
 import {
-	createBindleTopicWitHost,
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 } from "@hobo/runtime-core/durable-messaging-host";
 import type { CloudflareD1QueueDatabase } from "../../src/cloudflare-d1-queue.js";
-import { createCloudflareD1TopicBusPort } from "../../src/cloudflare-d1-topic-bus-runtime.js";
+import {
+	createCloudflareD1TopicBusPort,
+	createCloudflareD1TopicBusScope,
+} from "../../src/cloudflare-d1-topic-bus-runtime.js";
 
 export default {
 	async fetch(_request: Request, env: { DB: CloudflareD1QueueDatabase }) {
@@ -117,36 +119,39 @@ export default {
 			maxMessages: 1,
 			visibilityTimeoutMs: 100,
 		});
-		const app = createBindleTopicWitHost(
-			orders,
-			{
-				bindleName: "shop",
-				applicationName: "web",
-				resources: {
-					web: {
-						name: "web",
-						kind: "application",
-						declaredAllow: [],
-						dependsOn: ["topic"],
-					},
-					orders: {
-						name: "orders",
-						kind: "topic",
-						declaredAllow: ["publish"],
-						dependsOn: [],
-					},
+		const graph = {
+			bindleName: "shop",
+			applicationName: "web",
+			resources: {
+				web: {
+					name: "web",
+					kind: "application",
+					declaredAllow: [],
+					dependsOn: ["topic"],
 				},
-				edges: [{ from: "web", to: "orders" }],
-				bindings: [
-					{ resourceName: "orders", topic: "orders", subscriptions: [] },
-				],
+				orders: {
+					name: "orders",
+					kind: "topic",
+					declaredAllow: ["publish"],
+					dependsOn: [],
+				},
 			},
-			{
+			edges: [{ from: "web", to: "orders" }],
+			bindings: [
+				{ resourceName: "orders", topic: "orders", subscriptions: [] },
+			],
+		} as const;
+		const bus = { ...base, topic: "orders", additionalTopics: ["dead"] };
+		const app = createCloudflareD1TopicBusScope({
+			bus,
+			graph,
+			host: {
 				lifecycle: createDurableMessagingLifecycle(),
 				limitsGrant: createDurableMessagingLimitsGrant(),
-				verify: (claim) => claim.port === orders,
+				verify: (claim) =>
+					claim.database === database && claim.busKey === "topics",
 			},
-		);
+		});
 		const input = {
 			operation: { id: op("7").id, expiresAtMs: 10000n },
 			message: {
@@ -157,6 +162,43 @@ export default {
 			},
 		};
 		const bound = await app.topic("orders").publish(input);
+		const deniedScope = createCloudflareD1TopicBusScope({
+			bus,
+			graph,
+			host: {
+				lifecycle: createDurableMessagingLifecycle(),
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				verify: (claim) => claim.busKey === "another-bus",
+			},
+		});
+		const observer = createCloudflareD1TopicBusPort(bus).store;
+		const beforeDenied = await observer.load();
+		const denied = await deniedScope.topic("orders").publish({
+			...input,
+			operation: { id: op("8").id, expiresAtMs: 10000n },
+		});
+		const afterDenied = await observer.load();
+		let mismatchedTopicRejected = false;
+		try {
+			createCloudflareD1TopicBusScope({
+				bus,
+				graph: {
+					...graph,
+					bindings: [
+						{ resourceName: "orders", topic: "dead", subscriptions: [] },
+					],
+				},
+				host: {
+					lifecycle: createDurableMessagingLifecycle(),
+					limitsGrant: createDurableMessagingLimitsGrant(),
+					verify: () => true,
+				},
+			});
+		} catch (error) {
+			mismatchedTopicRejected =
+				error instanceof TypeError &&
+				error.message === "cloudflare_d1_topic.scope_topic_mismatch";
+		}
 		app.revoke();
 		const revoked = await app.topic("orders").publish(input);
 		return Response.json({
@@ -167,6 +209,12 @@ export default {
 			deadSubscription: deadSubscription.status,
 			received: received.status,
 			bound: bound.tag,
+			denied: denied.tag,
+			deniedPreservedState:
+				beforeDenied.status === "available" &&
+				afterDenied.status === "available" &&
+				beforeDenied.revision === afterDenied.revision,
+			mismatchedTopicRejected,
 			revoked: revoked.tag,
 			payload:
 				received.status === "committed" && received.value[0]
