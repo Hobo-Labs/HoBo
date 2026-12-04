@@ -52,8 +52,33 @@ function invalid(): never {
 		"the messaging graph does not match the verified application and pool",
 	);
 }
+function boundedStrings(value: readonly string[]): boolean {
+	if (
+		!Array.isArray(value) ||
+		types.isProxy(value) ||
+		Object.getPrototypeOf(value) !== Array.prototype ||
+		value.length > 256 ||
+		Reflect.ownKeys(value).length !== value.length + 1
+	)
+		return false;
+	for (let index = 0; index < value.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(value, String(index));
+		if (
+			field?.enumerable !== true ||
+			!Object.hasOwn(field, "value") ||
+			typeof field.value !== "string"
+		)
+			return false;
+	}
+	return true;
+}
 function same(left: readonly string[], right: readonly string[]): boolean {
-	if (left.length !== right.length) return false;
+	if (
+		!boundedStrings(left) ||
+		!boundedStrings(right) ||
+		left.length !== right.length
+	)
+		return false;
 	const orderedLeft = sortedBounded(left);
 	const orderedRight = sortedBounded(right);
 	return everyBounded(
