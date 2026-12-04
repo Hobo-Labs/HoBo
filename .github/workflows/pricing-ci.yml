@@ -274,6 +274,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
