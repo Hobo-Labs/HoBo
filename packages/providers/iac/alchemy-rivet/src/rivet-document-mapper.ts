@@ -48,19 +48,17 @@ export function createRivetDocumentMapper<Entrypoint, Requirements>(
 ): AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> {
 	const source = bindRivetDocumentSource(input);
 	const validate = (value: AlchemyPrimitiveInput<Entrypoint, Requirements>) => {
+		const allowed = value.declaration.declaredAllow;
 		if (
 			value.bindleName !== source.bindleName ||
 			value.declaration.kind !== "data" ||
 			value.declaration.name !== source.resourceName ||
 			value.declaration.stableId !== `data:${source.resourceName}` ||
 			value.entrypoint !== undefined ||
-			value.declaration.declaredAllow.length > 2 ||
-			value.declaration.declaredAllow.some(
-				(operation) => operation !== "read" && operation !== "write",
-			) ||
-			(value.declaration.declaredAllow.length === 2 &&
-				value.declaration.declaredAllow[0] ===
-					value.declaration.declaredAllow[1]) ||
+			allowed.length > 2 ||
+			(allowed.length > 0 && allowed[0] !== "read" && allowed[0] !== "write") ||
+			(allowed.length > 1 && allowed[1] !== "read" && allowed[1] !== "write") ||
+			(allowed.length === 2 && allowed[0] === allowed[1]) ||
 			value.declaration.dependsOn.length !== 0 ||
 			value.declaration.annotations.length !== 0 ||
 			Object.keys(value.dependencyDeclarations).length !== 0
