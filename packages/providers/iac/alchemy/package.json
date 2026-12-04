@@ -150,6 +150,14 @@
 			"types": "./dist/aws-queue-atomic-store.d.ts",
 			"default": "./dist/aws-queue-atomic-store.js"
 		},
+		"./aws/topic-store": {
+			"types": "./dist/aws-topic-atomic-store.d.ts",
+			"default": "./dist/aws-topic-atomic-store.js"
+		},
+		"./aws/topic-mapper": {
+			"types": "./dist/aws-topic-mapper.d.ts",
+			"default": "./dist/aws-topic-mapper.js"
+		},
 		"./aws/queue-mapper": {
 			"types": "./dist/aws-queue-mapper.d.ts",
 			"default": "./dist/aws-queue-mapper.js"
