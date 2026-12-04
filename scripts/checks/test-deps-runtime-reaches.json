@@ -235,6 +235,7 @@
 			"needs": [
 				"@hobo/data-core#build",
 				"@hobo/data-sqlite#build",
+				"@hobo/iac-alchemy#build",
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
@@ -249,6 +250,120 @@
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "loads document actor and runtime sources through computed paths in the live Rivet fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-bucket-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-kv-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-composed-storage-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/aws-bucket-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/aws-kv-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/aws-storage-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/cloudflare-d1-queue-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/cloudflare-d1-topic-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy/test/cloudflare-storage-component-workerd.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-bucket-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-messaging-selection-async-component.test.ts",
+			"needs": [
+				"@hobo/core#build",
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-messaging-storage-async-component.test.ts",
+			"needs": [
+				"@hobo/core#build",
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-storage-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-storage-queue-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }
