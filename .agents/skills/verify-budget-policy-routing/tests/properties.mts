@@ -12,7 +12,6 @@ const vitest = path.resolve("node_modules/vitest/vitest.mjs");
 const args = [
 	vitest,
 	"run",
-	"test/dispatch-routing-domain.test.ts",
 	"test/budget-routing.property.test.ts",
 	"test/budget-safety.test.ts",
 	"test/money-overflow.test.ts",
@@ -29,6 +28,23 @@ const args = [
 	"--maxWorkers=1",
 	"--no-file-parallelism",
 ];
+const modelResult = spawnSync(
+	process.execPath,
+	[
+		vitest,
+		"run",
+		"test/dispatch-routing-domain.test.ts",
+		"--root",
+		path.resolve("packages/providers/iac/alchemy"),
+		"--config",
+		config,
+		"--maxWorkers=1",
+		"--no-file-parallelism",
+	],
+	{ stdio: "inherit" },
+);
+if (modelResult.error) throw modelResult.error;
+if (modelResult.status !== 0) process.exit(modelResult.status ?? 1);
 const result = spawnSync(process.execPath, args, { stdio: "inherit" });
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);

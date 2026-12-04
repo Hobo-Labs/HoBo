@@ -1504,6 +1504,7 @@ admission predicates and does not prove the implementations or providers.
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
 The optional `@hobo/iac-alchemy/domain/broker` and
-`@hobo/iac-alchemy/domain/backend-routing` exports contain the corresponding
+`@hobo/iac-alchemy/domain/backend-routing` and
+`@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
 Alchemy Domain models. The core broker uses its own financial ports and does not
 import this adapter.

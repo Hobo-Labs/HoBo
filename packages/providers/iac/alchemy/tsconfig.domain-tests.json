@@ -11,7 +11,9 @@
 	"include": [
 		"src/domain/backend-routing",
 		"src/domain/broker",
+		"src/domain/dispatcher",
 		"test/backend-routing-domain.test.ts",
-		"test/broker-control-domain.test.ts"
+		"test/broker-control-domain.test.ts",
+		"test/dispatch-routing-domain.test.ts"
 	]
 }
