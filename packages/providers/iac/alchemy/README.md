@@ -1232,7 +1232,10 @@ Select `withAwsBatchJobs` with `awsBoundBatchJobMappers` from the Batch job
 provider exports to map a job entrypoint to an Alchemy compute environment,
 job queue and job definition. The host supplies an immutable image and verifies
 its source and runtime environment. An HTTP application can submit through
-`awsHttpBindings(context).job(name)`. The submitter carries the attempt ID and
+`awsHttpBindings(context).job(name)`. For a Bindle with multiple jobs, use
+`awsBoundBatchJobsMappers([firstOptions, secondOptions])` with one separately
+attested source and image for every job, up to 32. Duplicate, missing, or
+mismatched sources are rejected. The submitter carries the attempt ID and
 payload to the mapped definition; a caller must reconcile an unknown outcome
 before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
 a same-account job role and the exact resource identities.
