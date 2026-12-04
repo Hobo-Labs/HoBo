@@ -94,16 +94,16 @@ describe("durable queue async component host", () => {
 				...request(),
 				message: { ...request().message, body: new Uint8Array(17) },
 			}),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		await expect(
 			host.dequeue({ operation, maxMessages: 0, visibilityTimeoutMs: 1n }),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		await expect(
 			host.complete({ operation, messageId: "", leaseId: "lease" }),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		await expect(
 			host.release({ operation, messageId: "message", leaseId: "" }),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		await expect(
 			host.extendLease({
 				operation,
@@ -111,7 +111,7 @@ describe("durable queue async component host", () => {
 				leaseId: "lease",
 				visibilityTimeoutMs: 0n,
 			}),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		expect(calls).toBe(0);
 	});
 	it("returns unknown for failed disclosure or a contradictory provider receipt", async () => {

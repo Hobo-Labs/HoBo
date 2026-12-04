@@ -218,8 +218,7 @@ try {
 	if (
 		response.status !== 200 ||
 		responseBody.tag !== "committed" ||
-		responseBody.component !==
-			"rejected:invalid-argument:committed:component-job"
+		responseBody.component !== "invalid-request:committed:component-job"
 	)
 		throw new Error(
 			`HTTP application or component did not enqueue through the Rivet queue: ${JSON.stringify(responseBody)}`,
