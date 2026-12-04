@@ -15,7 +15,7 @@
 
 ## Quickstart
 
-Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. The first run builds the CLI. [Toolchain setup](docs/development/mise.md)
+Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. First use builds the CLI. [Toolchain setup](docs/development/mise.md)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
@@ -57,14 +57,14 @@ With no fleet or machine capacity supplied, the preview prints `Routed to ubuntu
 
 HoBo CD records a build artifact’s digest and provenance as **Freight**, then promotes it through a pipeline of Camps. A promotion can require approval, a change window, and a successful health check. Rollback asks the Camp to converge on its previous version. Freight can come from HoBo CI, another CI system, or a registry.
 
-Inspect the pipeline HoBo uses for its own container images. In the default local Station, `apply` records definitions in SQLite. Publishing an image is a separate promotion step.
+Inspect the pipeline HoBo uses for its own container images. In the default local Station, `apply` records definitions in SQLite. Image publication requires a promotion.
 
 ```sh
 pnpm hobo deploy pipeline apply --file deploy/release/train.delivery.ts
 pnpm hobo deploy pipeline graph hobo-release-oci
 ```
 
-`stable` lists `candidate` under `fromNodes`. The candidate publishes the image by digest. Stable verifies that same digest at the registry. [Read the release declaration](deploy/release/train.delivery.ts) · [CD commands](apps/cli/CD.md) · [Operator runbooks](docs/runbooks/cd/index.md)
+`stable` lists `candidate` under `fromNodes`. Candidate publishes by digest. Stable verifies that same digest at the registry. [Read the release declaration](deploy/release/train.delivery.ts) · [CD commands](apps/cli/CD.md) · [Operator runbooks](docs/runbooks/cd/index.md)
 
 ## Repository map
 
@@ -75,7 +75,7 @@ pnpm hobo deploy pipeline graph hobo-release-oci
 
 ### How to work in this repo
 
-Run checks for the packages you change. The contributor guide also covers fetching, checking, and updating the pinned submodule. [Contributor guide](CONTRIBUTING.md)
+Check the submodule with `pnpm pins:status`, restore it with `pnpm pins:fetch ts-autocode`, or update its pin with `pnpm pins:bump ts-autocode <ref>`. [Contributor guide](CONTRIBUTING.md)
 
 ### CI and gates
 
