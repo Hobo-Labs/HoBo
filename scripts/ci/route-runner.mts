@@ -1476,6 +1476,7 @@ export type EqualCapacityPool = Readonly<{
 	label: string;
 	tier: RouteTier;
 	freeSlots: number;
+	unclaimedSlots?: number;
 	reason: string;
 	probational?: boolean;
 }>;
@@ -1506,6 +1507,23 @@ export function pickEqualCapacityPool(
 		if (ticket < seen) return pool;
 	}
 	return ordered.at(-1);
+}
+
+export function rankByUnclaimedSlots(
+	pools: readonly EqualCapacityPool[],
+): readonly EqualCapacityPool[] {
+	const proven = pools.filter((pool) => pool.probational !== true);
+	const withUnclaimed = (candidates: readonly EqualCapacityPool[]) =>
+		candidates.flatMap((pool) =>
+			(pool.unclaimedSlots ?? pool.freeSlots) > 0
+				? [{ ...pool, freeSlots: pool.unclaimedSlots ?? pool.freeSlots }]
+				: [],
+		);
+	return (
+		[withUnclaimed(proven), withUnclaimed(pools), proven, pools].find(
+			(tier) => tier.length > 0,
+		) ?? []
+	);
 }
 
 export const DEFAULT_INTEGRATION_CONCURRENCY = 2;
@@ -1700,6 +1718,7 @@ export async function selfHostedLadder(input: {
 	runId?: string | undefined;
 	admitOnDemand?: boolean | undefined;
 	batch?: BatchDemand | undefined;
+	sampleUnpickedIntegrations?: boolean | undefined;
 }): Promise<RouteDecision | undefined> {
 	const nowMs = input.now();
 	const runnersPage = await input
@@ -1779,15 +1798,11 @@ export async function selfHostedLadder(input: {
 		claimsCounted = false,
 	) => {
 		if (freeSlots <= 0) return;
-		if (batchJobs === undefined) {
-			pools.push({ id, label, tier, freeSlots, reason, probational });
-			return;
-		}
 		const claimed = claimsCounted
 			? 0
 			: labelLoad(jobs ?? [], label, nowMs).queued;
 		const unclaimed = Math.max(0, freeSlots - claimed);
-		if (unclaimed * BATCH_WAVE_LIMIT < batchJobs) {
+		if (batchJobs !== undefined && unclaimed * BATCH_WAVE_LIMIT < batchJobs) {
 			console.log(
 				`${label} cannot absorb the batch while an idle alternative exists: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
 			);
@@ -1797,8 +1812,10 @@ export async function selfHostedLadder(input: {
 			id,
 			label,
 			tier,
-			freeSlots: unclaimed,
-			reason: `${reason}, ${claimed} claimed by waiting jobs`,
+			freeSlots,
+			unclaimedSlots: unclaimed,
+			reason:
+				claimed > 0 ? `${reason}, ${claimed} claimed by waiting jobs` : reason,
 			probational,
 		});
 	};
@@ -1971,7 +1988,7 @@ export async function selfHostedLadder(input: {
 			refuse(candidate, verdict.why);
 			continue;
 		}
-		if (
+		const unpicked =
 			onDemand &&
 			candidate.id.startsWith("integration:") &&
 			load.recentPickups === 0 &&
@@ -1979,8 +1996,12 @@ export async function selfHostedLadder(input: {
 				verdict.lastPickupAtMs !== undefined &&
 				verdict.lastPickupAtMs <= nowMs &&
 				nowMs - verdict.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS
-			)
-		) {
+			);
+		const sampledUnpicked =
+			unpicked &&
+			input.sampleUnpickedIntegrations === true &&
+			candidate.basis !== "metered";
+		if (unpicked && !sampledUnpicked) {
 			refuse(candidate, "no-recent-pickup");
 			continue;
 		}
@@ -1993,14 +2014,15 @@ export async function selfHostedLadder(input: {
 			candidate.label,
 			candidate.tier,
 			idleRunners,
-			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
-			health.state !== "healthy",
+			sampledUnpicked
+				? `${candidate.label} has ${idleRunners} open slot(s) and ${credit}, with no recent pickup: sampled at its ${Math.round(health.trafficShare * 100)}% share only when no proven pool has unclaimed slots`
+				: `${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
+			sampledUnpicked || health.state !== "healthy",
 			candidate.concurrency !== undefined,
 		);
 	}
-	const proven = pools.filter((pool) => pool.probational !== true);
 	const chosen = pickEqualCapacityPool(
-		proven.length > 0 ? proven : pools,
+		rankByUnclaimedSlots(pools),
 		input.runId ?? String(input.ownRunId),
 	);
 	if (!chosen) return undefined;
@@ -2098,84 +2120,54 @@ export async function divertSaturatedPrBatch(input: {
 			nowMs,
 			slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 		});
-		const load = labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS);
-		return takingJobs(load, input.limits)
-			? describeLoad(label, load, RECENT_PICKUP_SECONDS)
-			: undefined;
+		return takingJobs(
+			labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS),
+			input.limits,
+		);
 	};
-	const tryPrBatchFleetDivert = async (): Promise<
+	const fleetTakesDivert = async (fleet: string): Promise<boolean> => {
+		if (fleet === input.labels.trunk) return false;
+		const observation = await observeHoboPoolSaturation({
+			read: input.read,
+			repository: input.repository,
+			label: fleet,
+		});
+		if (observation.saturation.saturated) {
+			console.log(
+				`${observation.saturation.summary}; ${fleet} is left out of the PR batch capacity draw`,
+			);
+			return false;
+		}
+		if (idleRunnerUnavailable(observation.poolRunners, fleet) === undefined)
+			return true;
+		return observation.poolRunners === undefined && pickupEvidence(fleet);
+	};
+	const tryPrBatchCapacityDraw = async (): Promise<
 		RouteDecision | undefined
 	> => {
 		const fleet = input.labels.fleet;
-		if (fleet === input.labels.trunk) return undefined;
 		try {
-			const observation = await observeHoboPoolSaturation({
-				read: input.read,
-				repository: input.repository,
-				label: fleet,
-			});
-			if (!observation.saturation.saturated) {
-				if (idleRunnerUnavailable(observation.poolRunners, fleet) === undefined)
-					return {
-						tier: "fleet",
-						runner: fleet,
-						reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet} (${observation.saturation.summary})`,
-						refusedBy: "none",
-					};
-				if (observation.poolRunners === undefined) {
-					const evidence = await pickupEvidence(fleet);
-					if (evidence !== undefined)
-						return {
-							tier: "fleet",
-							runner: fleet,
-							reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet}: the runner list is unreadable to the workflow token, and ${evidence}`,
-							refusedBy: "none",
-						};
-				}
-				return undefined;
-			}
-			if (
-				agent37OverflowUnavailable(observation.overflowRunners) === undefined
-			) {
-				console.log(
-					`::warning title=hobo-ci-route-fallback::${escapeCommand(`${observation.saturation.summary}; the same-repository PR batch overflows to ${AGENT37_OVERFLOW_RUNNER_LABEL}`)}`,
-				);
-				return {
-					tier: "fleet",
-					runner: AGENT37_OVERFLOW_RUNNER_LABEL,
-					reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${AGENT37_OVERFLOW_RUNNER_LABEL} (${observation.saturation.summary})`,
-					refusedBy: "queue",
-				};
-			}
-			return undefined;
-		} catch {
-			return undefined;
-		}
-	};
-	const tryPrBatchExternalDivert = async (): Promise<
-		RouteDecision | undefined
-	> => {
-		const candidates = input.candidates ?? [];
-		if (candidates.length === 0) return undefined;
-		try {
-			const external = await selfHostedLadder({
+			const withFleet = await fleetTakesDivert(fleet).catch(() => false);
+			const drawn = await selfHostedLadder({
 				read: input.read,
 				repository: input.repository,
 				ownRunId: input.ownRunId,
 				now: input.now,
 				fleetLabel: undefined,
-				candidates,
+				peerPools: withFleet ? [{ label: fleet, tier: "fleet" }] : [],
+				candidates: input.candidates ?? [],
 				limits: input.limits,
 				publicRepository: input.publicRepository ?? true,
 				observePrepaid: input.observePrepaid,
 				runId: input.runId,
 				admitOnDemand: true,
+				sampleUnpickedIntegrations: true,
 			});
-			return external === undefined
+			return drawn === undefined
 				? undefined
 				: {
-						...external,
-						reason: `the same-repository PR batch diverts from saturated GitHub-hosted: ${external.reason}`,
+						...drawn,
+						reason: `the same-repository PR batch diverts from saturated GitHub-hosted: ${drawn.reason}`,
 					};
 		} catch {
 			return undefined;
@@ -2183,8 +2175,7 @@ export async function divertSaturatedPrBatch(input: {
 	};
 	return (
 		(input.trunkLend ? await tryPrBatchTrunkDivert() : undefined) ??
-		(await tryPrBatchFleetDivert()) ??
-		(await tryPrBatchExternalDivert())
+		(await tryPrBatchCapacityDraw())
 	);
 }
 
