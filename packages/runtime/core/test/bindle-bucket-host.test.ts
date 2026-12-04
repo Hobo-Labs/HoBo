@@ -81,7 +81,12 @@ it("scopes a native object host for verified component startup", async () => {
 	};
 	const scope = createBindleBucketScopeFromWit(graph, "images", host, {
 		...options,
-		verify: (claim) => claim.port === host,
+		verify: (claim) =>
+			claim.port === host &&
+			Object.isFrozen(claim) &&
+			claim.layout === "native-object-v1" &&
+			claim.namespace === "" &&
+			claim.storageKey === "photo",
 	});
 	expect(await scope.wit.write({ ...value, size: BigInt(value.size) })).toEqual(
 		{ tag: "ok" },
@@ -95,6 +100,8 @@ it("scopes a native object host for verified component startup", async () => {
 		val: "forbidden",
 	});
 	expect(host.delete).not.toHaveBeenCalled();
+	expect(host.read).toHaveBeenCalledWith("photo");
+	expect(host.write).toHaveBeenCalledWith({ ...value, size: BigInt(value.size) });
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 	try {
 		const component = {
