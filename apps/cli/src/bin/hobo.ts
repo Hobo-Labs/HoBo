@@ -115,10 +115,6 @@ async function runComposed(
 	} catch {
 		return writeResult(await createHoboCli().run(args));
 	}
-	const home =
-		help || verb === null ? undefined : prepareHoboHome(process.env);
-	if (home !== undefined && namedHome !== null && namedHome.length > 0)
-		ensureHoboHome(resolve(namedHome));
 	// Keys the owner keeps across runs (the retained Pulumi workspace's, the
 	// claim actions'), read from their secret store into this process's vault.
 	const keys = await loadOwnerKeys({
@@ -156,6 +152,9 @@ async function runComposed(
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
 	applyEgressToProcess(process.env);
+	const home = help || verb === null ? undefined : prepareHoboHome(process.env);
+	if (home !== undefined && namedHome !== null && namedHome.length > 0)
+		ensureHoboHome(resolve(namedHome));
 	const stored: DefaultYardRuntimeOptions =
 		home === undefined
 			? options

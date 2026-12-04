@@ -36,7 +36,9 @@ use the temporary default. Every command names the HoBo home by one rule,
 `.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
 as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. `hobo yard` probes for
 wasmtime under that home's `tools/`, where `hobo yard ensure` installs it. The `hobo`
-binary prepares that home before a verb runs: it creates it, and a directory `--home`
+binary prepares that home before a verb that composes the local Yard runs (the relay
+verbs of `hobo ci` and `hobo fleet` compose none, and create what they store
+themselves): it creates it, and a directory `--home`
 names, readable by their owner only (`0700`); a directory that already exists keeps
 the mode it has. A home it cannot use ends the run with `hobo: cannot use a HoBo home:`,
 the reason, and what to set. `hobo --help` and a usage error run no verb and write

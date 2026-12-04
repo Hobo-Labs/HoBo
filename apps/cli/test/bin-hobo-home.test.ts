@@ -54,65 +54,79 @@ function hobo(
 
 const mode = (path: string) => statSync(path).mode & 0o777;
 
-describe.skipIf(process.platform === "win32")("the hobo binary's HoBo home", () => {
-	it(
-		"is not written by --help",
-		() => {
-			const at = layout();
-			const result = hobo(["--help"], at);
-			expect(result.status).toBe(0);
-			expect(result.stdout).toContain("Usage:");
-			expect(readdirSync(at.home)).toEqual([]);
-		},
-		RUN_TIMEOUT_MS,
-	);
+describe.skipIf(process.platform === "win32")(
+	"the hobo binary's HoBo home",
+	() => {
+		it(
+			"is not written by --help",
+			() => {
+				const at = layout();
+				const result = hobo(["--help"], at);
+				expect(result.status).toBe(0);
+				expect(result.stdout).toContain("Usage:");
+				expect(readdirSync(at.home)).toEqual([]);
+			},
+			RUN_TIMEOUT_MS,
+		);
 
-	it(
-		"is created owner-only before a verb writes to it, and so is the one --home names",
-		() => {
-			const at = layout();
-			const named = join(at.root, "named");
-			const result = hobo(["yard", "status", "--home", named, "--json"], at);
-			expect(result.stderr).not.toContain("cannot use a HoBo home");
-			expect(mode(join(at.home, ".hobo"))).toBe(0o700);
-			expect(existsSync(join(at.home, ".hobo", "runtime"))).toBe(true);
-			expect(mode(named)).toBe(0o700);
-		},
-		RUN_TIMEOUT_MS,
-	);
+		it(
+			"is created owner-only before a verb writes to it, and so is the one --home names",
+			() => {
+				const at = layout();
+				const named = join(at.root, "named");
+				const result = hobo(["yard", "status", "--home", named, "--json"], at);
+				expect(result.stderr).not.toContain("cannot use a HoBo home");
+				expect(mode(join(at.home, ".hobo"))).toBe(0o700);
+				expect(existsSync(join(at.home, ".hobo", "runtime"))).toBe(true);
+				expect(mode(named)).toBe(0o700);
+			},
+			RUN_TIMEOUT_MS,
+		);
 
-	it(
-		"refuses a relative HOBO_HOME by name instead of writing under the working directory",
-		() => {
-			const at = layout();
-			const result = hobo(["yard", "status", "--json"], at, {
-				HOBO_HOME: "state",
-			});
-			expect(result.status).toBe(1);
-			expect(result.stderr).toBe(
-				'hobo: cannot use a HoBo home: HOBO_HOME must be an absolute path (got "state"); set HOBO_HOME to an absolute path, or unset it\n',
-			);
-			expect(readdirSync(at.work)).toEqual([]);
-		},
-		RUN_TIMEOUT_MS,
-	);
+		it(
+			"refuses a relative HOBO_HOME by name instead of writing under the working directory",
+			() => {
+				const at = layout();
+				const result = hobo(["yard", "status", "--json"], at, {
+					HOBO_HOME: "state",
+				});
+				expect(result.status).toBe(1);
+				expect(result.stderr).toBe(
+					'hobo: cannot use a HoBo home: HOBO_HOME must be an absolute path (got "state"); set HOBO_HOME to an absolute path, or unset it\n',
+				);
+				expect(readdirSync(at.work)).toEqual([]);
+			},
+			RUN_TIMEOUT_MS,
+		);
 
-	it(
-		"names a home it cannot create and what to set",
-		() => {
-			const at = layout();
-			const blocker = join(at.root, "blocker");
-			writeFileSync(blocker, "");
-			const home = join(blocker, "home");
-			const result = hobo(["yard", "status", "--json"], at, {
-				HOME: home,
-				USERPROFILE: home,
-			});
-			expect(result.status).toBe(1);
-			expect(result.stderr).toMatch(
-				/^hobo: cannot use a HoBo home: cannot create .*\.hobo \(E[A-Z]+\); set HOBO_HOME to a directory you can write\n$/u,
-			);
-		},
-		RUN_TIMEOUT_MS,
-	);
-});
+		it(
+			"is not made by a relay verb, which runs before any Yard and stores nothing there",
+			() => {
+				const at = layout();
+				const result = hobo(["ci", "status", "--json"], at);
+				expect(result.stderr).not.toContain("cannot use a HoBo home");
+				expect(readdirSync(at.home)).toEqual([]);
+			},
+			RUN_TIMEOUT_MS,
+		);
+
+		it(
+			"names a home it cannot create and what to set",
+			() => {
+				const at = layout();
+				const blocker = join(at.root, "blocker");
+				writeFileSync(blocker, "");
+				const home = join(blocker, "home");
+				const result = hobo(["yard", "status", "--json"], at, {
+					HOME: home,
+					USERPROFILE: home,
+				});
+				expect(result.status).toBe(1);
+				expect(result.stderr).toMatch(
+					/^hobo: cannot use a HoBo home: cannot create .*\.hobo \(E[A-Z]+\); set HOBO_HOME to a directory you can write\n$/u,
+				);
+			},
+			RUN_TIMEOUT_MS,
+		);
+	},
+);
