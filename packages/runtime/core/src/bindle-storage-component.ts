@@ -293,43 +293,6 @@ async function instantiateBindleAsyncSelection<T, H extends BindleAsyncHosts>(
 		});
 	}
 	Object.freeze(captured);
-	const componentField =
-		typeof options === "object" && options !== null && !types.isProxy(options)
-			? Object.getOwnPropertyDescriptor(options, "component")
-			: undefined;
-	const component =
-		componentField && Object.hasOwn(componentField, "value")
-			? componentField.value
-			: undefined;
-	const importsField =
-		typeof component === "object" &&
-		component !== null &&
-		!types.isProxy(component)
-			? Object.getOwnPropertyDescriptor(component, "imports")
-			: undefined;
-	const imports =
-		importsField && Object.hasOwn(importsField, "value")
-			? importsField.value
-			: undefined;
-	if (Array.isArray(imports) && !types.isProxy(imports)) {
-		const length = Object.getOwnPropertyDescriptor(imports, "length")?.value;
-		if (Number.isSafeInteger(length) && length >= 0 && length <= 64) {
-			for (let index = 0; index < length; index++) {
-				const field = Object.getOwnPropertyDescriptor(imports, String(index));
-				const item =
-					field && Object.hasOwn(field, "value") ? field.value : undefined;
-				if (typeof item !== "string") continue;
-				for (const definition of definitions) {
-					if (
-						(item === definition.alias ||
-							item.startsWith(`${definition.alias}@`)) &&
-						!Object.hasOwn(captured, definition.key)
-					)
-						throw new Error(`${prefix}.async_interface_unverified`);
-				}
-			}
-		}
-	}
 	return startAsyncComponentSet(
 		captured as Readonly<H>,
 		options,
