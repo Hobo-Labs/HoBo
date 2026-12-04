@@ -417,8 +417,8 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"build": "tsc -p tsconfig.build.json && tsc -p tsconfig.domain-build.json",
+		"typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.domain-build.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"test": "vitest run",
