@@ -11,15 +11,23 @@ import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	createCloudflareD1QueueScope,
 	createCloudflareD1QueueStore,
+	createCloudflareD1QueueWorkerHost,
 } from "../src/cloudflare-d1-queue.js";
 import {
 	cloudflareD1DurableQueueMapper,
 	withCloudflareD1DurableQueue,
 } from "../src/cloudflare-d1-queue-mapper.js";
+import {
+	bindleCloudflareWorker,
+	cloudflareBindings,
+} from "../src/cloudflare-runtime.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
 
 function queueApp() {
 	return bindle("shop", (b) => ({
@@ -217,6 +225,140 @@ it("scopes each declared queue independently in a multi-queue Bindle", async () 
 	}
 });
 
+it("binds mapped D1 queues to a request-scoped Worker application", async () => {
+	let retained:
+		| ReturnType<ReturnType<typeof cloudflareBindings>["queue"]>
+		| undefined;
+	const app = bindle("shop", (b) => {
+		const orders = b.queue().allow("enqueue");
+		const emails = b.queue().allow("dequeue");
+		return {
+			orders,
+			emails,
+			web: b
+				.web((context) => async () => {
+					const bindings = cloudflareBindings(context);
+					retained = bindings.queue("orders");
+					const sent = await retained.enqueue({
+						operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+						message: {
+							idempotencyKey: "order",
+							body: new Uint8Array([1]),
+							attributes: [],
+						},
+					});
+					const received = await bindings.queue("emails").dequeue({
+						operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+						maxMessages: 1,
+						visibilityTimeoutMs: 10n,
+					});
+					return Response.json({
+						sent: sent.tag,
+						received: received.tag,
+						count: received.tag === "committed" ? received.val.length : -1,
+					});
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(orders, emails),
+		};
+	});
+	const selected = withCloudflareD1DurableQueue(app, {
+		orders: true,
+		emails: true,
+	});
+	expect(() => bindleCloudflareWorker(selected, "web")).toThrow(
+		"explicit queue host",
+	);
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { ORDERS: "orders", EMAILS: "emails" },
+	});
+	try {
+		const orders = await simulator.getD1Database("ORDERS");
+		const emails = await simulator.getD1Database("EMAILS");
+		const host = createCloudflareD1QueueWorkerHost({
+			queueKey: ({ resourceName }) => resourceName,
+			limits: DURABLE_QUEUE_MAX_LIMITS,
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			now: () => 1000,
+			verify: (claim) =>
+				claim.database ===
+				(claim.grant.resourceName === "orders" ? orders : emails),
+		});
+		const worker = bindleCloudflareWorker(selected, "web", host);
+		const response = await worker.fetch(new Request("https://app.test"), {
+			HOBO_RESOURCE_0: emails,
+			HOBO_RESOURCE_1: orders,
+		});
+		expect(await response.json()).toEqual({
+			sent: "committed",
+			received: "committed",
+			count: 0,
+		});
+		expect(retained).toBeDefined();
+		expect((await retained?.limits())?.tag).toBe("unavailable");
+		await expect(
+			worker.fetch(new Request("https://app.test"), {
+				HOBO_RESOURCE_0: emails,
+				HOBO_RESOURCE_1: emails,
+			}),
+		).rejects.toThrow("binding_changed");
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("shares queue capacity across request scopes after a timed out D1 operation", async () => {
+	let calls = 0;
+	const database = {
+		prepare() {
+			return {
+				bind() {
+					return {
+						all() {
+							calls++;
+							return new Promise<never>(() => {});
+						},
+					};
+				},
+			};
+		},
+	};
+	const host = createCloudflareD1QueueWorkerHost({
+		queueKey: ({ resourceName }) => resourceName,
+		limits: DURABLE_QUEUE_MAX_LIMITS,
+		maxInFlight: 1,
+		timeoutMs: 50,
+		now: () => 1000,
+		verify: () => true,
+	});
+	const input = {
+		database,
+		bindleName: "shop",
+		applicationName: "web",
+		resourceName: "orders",
+		allow: ["enqueue"],
+	};
+	const first = host.createQueueScope(input);
+	const enqueue = (id: string) => ({
+		operation: { id, expiresAtMs: 10000n },
+		message: { idempotencyKey: id, body: new Uint8Array([1]), attributes: [] },
+	});
+	expect(
+		(await first.queue.enqueue(enqueue("v1.10000.abcdefghijklmn01"))).tag,
+	).toBe("unknown");
+	first.revoke();
+	const second = host.createQueueScope(input);
+	expect(
+		(await second.queue.enqueue(enqueue("v1.10000.abcdefghijklmn02"))).tag,
+	).toBe("unknown");
+	expect(calls).toBe(1);
+	second.revoke();
+});
+
 it("routes each queue to its mapped D1 database and rejects a swapped binding", async () => {
 	const app = bindle("shop", (b) => ({
 		orders: b.queue().allow("enqueue", "dequeue"),
@@ -351,6 +493,85 @@ it("routes each queue to its mapped D1 database and rejects a swapped binding", 
 		swapped.revoke();
 	} finally {
 		await simulator.dispose();
+	}
+}, 120_000);
+
+it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-bound-worker-"));
+	let simulator: Miniflare | undefined;
+	try {
+		const main = fileURLToPath(
+			new URL("./fixtures/cloudflare-d1-worker-queue-app.ts", import.meta.url),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				workerApplication,
+				{
+					...cloudflareBindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "test:worker-queue",
+							verify: () => true,
+						},
+					}),
+					queue: cloudflareD1DurableQueueMapper(),
+				},
+				{ assessRequirements: () => ({ status: "supported" as const }) },
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		const database = mapped.primary.jobs;
+		const worker = mapped.primary.web;
+		expect(database).toMatchObject({ Type: "Cloudflare.D1Database" });
+		expect(worker).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: {
+				env: { HOBO_RESOURCE_0: database },
+				compatibility: { flags: ["nodejs_compat"] },
+			},
+		});
+		if (!database?.FQN) throw new Error("mapped database missing");
+		await Effect.runPromise(
+			Bundle.build(
+				{
+					input: main,
+					platform: "node",
+					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+					plugins: [],
+				},
+				{
+					dir: directory,
+					format: "esm",
+					entryFileNames: "main.js",
+					codeSplitting: false,
+				},
+			),
+		);
+		simulator = new Miniflare({
+			compatibilityDate: "2026-01-01",
+			compatibilityFlags: ["nodejs_compat"],
+			modules: true,
+			script: await readFile(join(directory, "main.js"), "utf8"),
+			d1Databases: { HOBO_RESOURCE_0: database.FQN },
+		});
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual({ tag: "committed" });
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual({ tag: "committed" });
+	} finally {
+		await simulator?.dispose();
+		await rm(directory, { recursive: true, force: true });
 	}
 }, 120_000);
 
