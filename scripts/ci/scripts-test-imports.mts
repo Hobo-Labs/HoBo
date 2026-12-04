@@ -11,6 +11,8 @@ import { asObject, asText, type JsonValue } from "./attestation.mts";
 
 const RELATIVE_IMPORT =
 	/(?:\bfrom|\bimport\s*\(?)\s*["'](\.{1,2}\/[^"']+)["']/gu;
+const WORKSPACE_SOURCE_PATH =
+	/["']((?:packages|apps|tools)\/(?:[\w.-]+\/)+?)(?:src|dist)\//gu;
 
 export function packagesScriptsTestsImport(
 	shard?: TestShard,
@@ -22,9 +24,15 @@ export function packagesScriptsTestsImport(
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
 		if (seen.has(file)) continue;
 		seen.add(file);
-		for (const [, specifier = ""] of readFileSync(file, "utf8").matchAll(
-			RELATIVE_IMPORT,
-		)) {
+		const text = readFileSync(file, "utf8");
+		if (!file.endsWith(".test.ts")) {
+			for (const [, path = ""] of text.matchAll(WORKSPACE_SOURCE_PATH)) {
+				const directory = path.slice(0, -1);
+				if (existsSync(join(directory, "package.json")))
+					directories.add(directory);
+			}
+		}
+		for (const [, specifier = ""] of text.matchAll(RELATIVE_IMPORT)) {
 			const target = normalize(join(dirname(file), specifier));
 			const owner = /^((?:packages|apps|tools)\/.+?)\/(?:src|dist)\//u.exec(
 				target,
