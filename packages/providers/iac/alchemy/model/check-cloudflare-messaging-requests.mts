@@ -17,10 +17,10 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "CloudflareQueueRequests.tla"), "utf8");
-const config = readFileSync(join(root, "CloudflareQueueRequests.cfg"), "utf8");
+const model = readFileSync(join(root, "CloudflareMessagingRequests.tla"), "utf8");
+const config = readFileSync(join(root, "CloudflareMessagingRequests.cfg"), "utf8");
 const scratch = mkdtempSync(
-	join(tmpdir(), "hobo-cloudflare-queue-requests-model-"),
+	join(tmpdir(), "hobo-cloudflare-messaging-requests-model-"),
 );
 
 function mutate(before: string, after: string): string {
@@ -33,7 +33,7 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
 	writeFileSync(
 		`${path}.tla`,
-		source.replaceAll("CloudflareQueueRequests", name),
+		source.replaceAll("CloudflareMessagingRequests", name),
 	);
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
@@ -68,15 +68,15 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 }
 
 try {
-	check("CloudflareQueueRequests", model, config);
+	check("CloudflareMessagingRequests", model, config);
 	check(
-		"CloudflareQueueRequestsCapacityMutation",
+		"CloudflareMessagingRequestsCapacityMutation",
 		mutate(String.raw`/\ Cardinality(occupied) < 1`, String.raw`/\ TRUE`),
 		config,
 		"SharedCapacity",
 	);
 	check(
-		"CloudflareQueueRequestsTimeoutMutation",
+		"CloudflareMessagingRequestsTimeoutMutation",
 		mutate(
 			String.raw`/\ UNCHANGED <<alive, occupied, leaked>>`,
 			String.raw`/\ occupied' = occupied \ {r} /\ UNCHANGED <<alive, leaked>>`,
@@ -85,7 +85,7 @@ try {
 		"InFlightReserved",
 	);
 	check(
-		"CloudflareQueueRequestsDisclosureMutation",
+		"CloudflareMessagingRequestsDisclosureMutation",
 		mutate(
 			String.raw`/\ phase[r] = "complete" /\ r \in alive`,
 			String.raw`/\ phase[r] = "complete"`,
@@ -94,7 +94,7 @@ try {
 		"NoRetiredDisclosure",
 	);
 	check(
-		"CloudflareQueueRequestsWitness",
+		"CloudflareMessagingRequestsWitness",
 		model,
 		`${config}\nINVARIANT NeverDisclosed\n`,
 		"NeverDisclosed",
