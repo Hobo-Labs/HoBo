@@ -1,20 +1,26 @@
-import { join } from "node:path";
+import { homedir, userInfo } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { ensureWasmtimeBinary } from "../src/index.js";
 
 export const TEST_TOOLS_HOME_ENV = "HOBO_TEST_TOOLS_HOME";
 
-export function testToolsHome(env: NodeJS.ProcessEnv = process.env): string {
+function accountHome(): string {
+	try {
+		return userInfo().homedir;
+	} catch {
+		return homedir();
+	}
+}
+
+export function testToolsHome(
+	env: NodeJS.ProcessEnv = process.env,
+	account: string = accountHome(),
+): string {
 	const named = env[TEST_TOOLS_HOME_ENV]?.trim();
 	if (named) return named;
-	return join(
-		import.meta.dirname,
-		"..",
-		"..",
-		"..",
-		"..",
-		".cache",
-		"hobo-test-tools",
-	);
+	const xdg = env.XDG_CACHE_HOME?.trim();
+	const cache = xdg && isAbsolute(xdg) ? xdg : join(account, ".cache");
+	return join(cache, "hobo-test-tools");
 }
 
 export default async function setup(): Promise<void> {

@@ -665,8 +665,10 @@ writes wherever those point. The root config gives every test file a fresh
 points: `$HOME/.hobo`, `$HOME/.local/state/hobo` and anything else may be
 someone's real state. To run against one home on purpose, set
 `HOBO_TEST_HOBO_HOME`; it is the only override. No global setup writes under
-the default home either: the wasmtime one caches in the gitignored
-`.cache/hobo-test-tools` (`HOBO_TEST_TOOLS_HOME` moves it).
+the default home either: the wasmtime one caches per user, in
+`$XDG_CACHE_HOME/hobo-test-tools`, else `~/.cache/hobo-test-tools` under the
+account's own home whatever `HOME` a run was given, so every worktree shares one
+download (`HOBO_TEST_TOOLS_HOME` moves it).
 `test/hobo-home-isolation.test.ts` holds both rules. A child process given an
 environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
 which this setup cannot see: pass the child the test's `HOBO_HOME`.

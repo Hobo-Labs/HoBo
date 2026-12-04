@@ -7,7 +7,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import setup, {
@@ -35,14 +35,35 @@ function standInWasmtime(home: string): string {
 }
 
 describe("the wasmtime global setup", () => {
-	it("caches under the repository by default, and where HOBO_TEST_TOOLS_HOME names", () => {
+	it("caches per user: where HOBO_TEST_TOOLS_HOME names, else under XDG_CACHE_HOME, else under the account's own home", () => {
+		const account = join(scratch, "account");
+		expect(testToolsHome({ HOME: join(scratch, "replaced") }, account)).toBe(
+			join(account, ".cache", "hobo-test-tools"),
+		);
+		expect(
+			testToolsHome({ XDG_CACHE_HOME: join(scratch, "xdg") }, account),
+		).toBe(join(scratch, "xdg", "hobo-test-tools"));
+		expect(testToolsHome({ XDG_CACHE_HOME: "relative" }, account)).toBe(
+			join(account, ".cache", "hobo-test-tools"),
+		);
+		expect(
+			testToolsHome(
+				{
+					[TEST_TOOLS_HOME_ENV]: " /somewhere/else ",
+					XDG_CACHE_HOME: join(scratch, "xdg"),
+				},
+				account,
+			),
+		).toBe("/somewhere/else");
+	});
+
+	it("defaults outside the worktree and outside any HoBo home", () => {
 		const repo = resolve(import.meta.dirname, "..", "..", "..", "..");
-		expect(relative(repo, testToolsHome({}))).toBe(
-			join(".cache", "hobo-test-tools"),
-		);
-		expect(testToolsHome({ [TEST_TOOLS_HOME_ENV]: " /somewhere/else " })).toBe(
-			"/somewhere/else",
-		);
+		const cache = testToolsHome({ HOME: join(scratch, "replaced") });
+		expect(isAbsolute(cache)).toBe(true);
+		expect(relative(repo, cache).startsWith("..")).toBe(true);
+		expect(cache.split(sep)).not.toContain(".hobo");
+		expect(cache.startsWith(join(scratch, "replaced"))).toBe(false);
 	});
 
 	it.skipIf(process.platform === "win32")(
