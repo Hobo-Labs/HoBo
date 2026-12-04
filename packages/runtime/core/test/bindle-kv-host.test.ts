@@ -173,4 +173,28 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			code: "capacity-exhausted",
 		});
 	});
+	it("does not execute a provider promise constructor accessor", async () => {
+		const f = fixture();
+		let called = false;
+		const pending = Promise.resolve({
+			status: "ok" as const,
+			value: undefined,
+		});
+		Object.defineProperty(pending, "constructor", {
+			get() {
+				called = true;
+				throw new Error("unexpected accessor");
+			},
+		});
+		f.port.set = () => pending;
+		const scope = createBindleKvScope(graph, "sessions", f.port, options);
+		expect(await scope.store.set("one", new Uint8Array([1]))).toEqual({
+			status: "unknown",
+		});
+		expect(called).toBe(false);
+		expect(await scope.store.get("one")).toEqual({
+			status: "denied",
+			code: "capacity-exhausted",
+		});
+	});
 });

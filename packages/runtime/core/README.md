@@ -787,12 +787,15 @@ reply is lost, malformed, delayed or no longer authorized. A timeout retains
 capacity until the underlying call settles. A synchronous exception, invalid
 promise or nonsynchronous authority quarantines that slot for the life of the
 scope because the host cannot observe whether associated work has stopped.
+Provider calls must return same-realm native promises without an own
+constructor override; other promise implementations are refused and quarantine
+the slot.
 The host must verify the port's identity and storage isolation and reconcile
 unknown mutations before retrying. A provider's bounded reconciliation identity
 is preserved when supplied; a host timeout may have no identity. The scope
 does not interrupt synchronous callbacks or implement a WASI component host.
 The finite `BindleKvScope` model checks one call with all three operations,
-revocation, timeout and late settlement. It does not prove the implementation,
+revocation, timeout, late settlement and quarantined capacity. It does not prove the implementation,
 provider, callback authority or storage isolation. The scope also exposes a
 `wit` host for `hobo:keyvalue/store@0.1.0`; its async operations preserve denied
 outcomes and explicit unknown mutation outcomes. A component runtime must use
