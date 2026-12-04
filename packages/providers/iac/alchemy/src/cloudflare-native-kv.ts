@@ -259,6 +259,7 @@ export function cloudflareNativeKvBindleMappers<Requirements>(
 		bindsEntrypoint: false,
 		limitations: [
 			"Eventual visibility and read-only or write-only grants; no read-your-writes. Async HoBo WIT requires a separately supplied component runtime.",
+			"The component scope requires explicit revocation.",
 		],
 		validate(input) {
 			base.kv.validate?.(input);
