@@ -282,6 +282,7 @@ try {
 			documentBindings[0]?.document === document,
 	});
 	if (
+		(mappers.topic !== undefined) !== (process.env.HOBO_TEST_TOPIC === "yes") ||
 		!mappers.data ||
 		(mappers.queue !== undefined) !== (process.env.HOBO_TEST_QUEUE === "yes")
 	)
@@ -406,6 +407,7 @@ try {
 		HOBO_TEST_TOPIC_EXPIRY: process.env.HOBO_TEST_TOPIC_EXPIRY,
 		HOBO_TEST_APP_KIND: process.env.HOBO_TEST_APP_KIND,
 		HOBO_TEST_QUEUE: process.env.HOBO_TEST_QUEUE,
+		HOBO_TEST_TOPIC: process.env.HOBO_TEST_TOPIC,
 	};
 	await bundle(poolMain, "node.mjs");
 	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
@@ -474,13 +476,17 @@ try {
 		firstResponse.status !== 200 ||
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
-		first.tag !== "committed" ||
+		first.tag !==
+			(process.env.HOBO_TEST_TOPIC === "yes"
+				? "committed"
+				: "not-configured") ||
 		first.queueTag !==
 			(process.env.HOBO_TEST_QUEUE === "yes"
 				? "committed"
 				: "not-configured") ||
 		first.record !== "order-1" ||
-		first.messageId !== "order-1" ||
+		first.messageId !==
+			(process.env.HOBO_TEST_TOPIC === "yes" ? "order-1" : null) ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
 		throw new Error(
