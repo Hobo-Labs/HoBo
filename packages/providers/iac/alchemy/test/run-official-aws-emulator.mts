@@ -24,6 +24,14 @@ const image =
 	"debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
 const motoImage =
 	"motoserver/moto@sha256:0140f5b5ee7b7f1dd215c832736d284442c103a76df8741def7064e02d7d1c30";
+const officialOnly = process.argv.slice(2).includes("--official-only");
+const testArguments = process.argv
+	.slice(2)
+	.filter((arg) => arg !== "--official-only");
+if (officialOnly)
+	process.stdout.write(
+		"Official AWS emulator only: Moto-backed scenarios are skipped.\n",
+	);
 if (process.platform !== "linux" || process.arch !== "x64")
 	throw new Error("The pinned AWS emulator test requires Linux x64 and Docker");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-official-aws-"));
@@ -92,44 +100,47 @@ try {
 			throw new Error("AWS emulator did not become ready");
 		await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
 	}
-	motoAttempted = true;
-	command("docker", [
-		"run",
-		"-d",
-		"--rm",
-		"--name",
-		motoName,
-		"--read-only",
-		"--cap-drop",
-		"ALL",
-		"--security-opt",
-		"no-new-privileges",
-		"--user",
-		"65534:65534",
-		"--tmpfs",
-		"/tmp:rw,noexec,nosuid,size=128m",
-		"--env",
-		"PYTHONDONTWRITEBYTECODE=1",
-		"--publish",
-		"127.0.0.1::5000",
-		motoImage,
-	]);
-	const motoEndpoint = command("docker", ["port", motoName, "5000/tcp"]);
-	const motoPort = /^127\.0\.0\.1:(\d+)$/u.exec(motoEndpoint)?.[1];
-	if (!motoPort)
-		throw new Error("KMS emulator did not publish a loopback endpoint");
-	const motoUrl = `http://127.0.0.1:${motoPort}`;
-	const motoDeadline = Date.now() + 30_000;
-	while (true) {
-		try {
-			const response = await fetch(motoUrl, {
-				signal: AbortSignal.timeout(2_000),
-			});
-			if (response.ok) break;
-		} catch {}
-		if (Date.now() >= motoDeadline)
-			throw new Error("KMS emulator did not become ready");
-		await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+	let motoUrl: string | undefined;
+	if (!officialOnly) {
+		motoAttempted = true;
+		command("docker", [
+			"run",
+			"-d",
+			"--rm",
+			"--name",
+			motoName,
+			"--read-only",
+			"--cap-drop",
+			"ALL",
+			"--security-opt",
+			"no-new-privileges",
+			"--user",
+			"65534:65534",
+			"--tmpfs",
+			"/tmp:rw,noexec,nosuid,size=128m",
+			"--env",
+			"PYTHONDONTWRITEBYTECODE=1",
+			"--publish",
+			"127.0.0.1::5000",
+			motoImage,
+		]);
+		const motoEndpoint = command("docker", ["port", motoName, "5000/tcp"]);
+		const motoPort = /^127\.0\.0\.1:(\d+)$/u.exec(motoEndpoint)?.[1];
+		if (!motoPort)
+			throw new Error("KMS emulator did not publish a loopback endpoint");
+		motoUrl = `http://127.0.0.1:${motoPort}`;
+		const motoDeadline = Date.now() + 30_000;
+		while (true) {
+			try {
+				const response = await fetch(motoUrl, {
+					signal: AbortSignal.timeout(2_000),
+				});
+				if (response.ok) break;
+			} catch {}
+			if (Date.now() >= motoDeadline)
+				throw new Error("KMS emulator did not become ready");
+			await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+		}
 	}
 	const result = spawnSync(
 		process.execPath,
@@ -178,7 +189,7 @@ try {
 			"test/aws-budget-emulator.test.ts",
 			"test/aws-vite.test.ts",
 			"test/aws-vite-plan.test.ts",
-			...process.argv.slice(2),
+			...testArguments,
 		],
 		{
 			cwd: packageRoot,
@@ -189,6 +200,9 @@ try {
 				HOBO_ALCHEMY_AWS_ENDPOINT: `https://localhost:${port}`,
 				HOBO_ALCHEMY_AWS_CA: ca,
 				HOBO_ALCHEMY_KMS_EMULATOR: motoUrl,
+				HOBO_ALCHEMY_MOTO_ENDPOINT: officialOnly
+					? undefined
+					: process.env.HOBO_ALCHEMY_MOTO_ENDPOINT,
 			},
 			timeout: 600_000,
 		},
