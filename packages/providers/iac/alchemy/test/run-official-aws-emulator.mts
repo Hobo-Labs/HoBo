@@ -73,6 +73,7 @@ try {
 		throw new Error("AWS emulator package digest mismatch");
 	const unpacked = join(scratch, "package");
 	command("dpkg-deb", ["--extract", archive, unpacked]);
+	rmSync(archive);
 	const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
 	if (!existsSync(executable))
 		throw new Error("AWS emulator executable is missing");
