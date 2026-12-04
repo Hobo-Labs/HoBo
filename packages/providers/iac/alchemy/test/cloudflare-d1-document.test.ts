@@ -19,20 +19,30 @@ import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
-import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
+import {
+	cloudflareBindleMappers,
+	describeCloudflarePrimitiveSupport,
+} from "../src/cloudflare.js";
 import {
 	type CloudflareD1DocumentDatabase,
 	createCloudflareD1DocumentExecutor,
 	createCloudflareD1DocumentScope,
+	createCloudflareD1DocumentWorkerHost,
 } from "../src/cloudflare-d1-document.js";
 import {
 	cloudflareD1DocumentMapper,
 	withCloudflareD1Document,
 } from "../src/cloudflare-d1-document-mapper.js";
+import {
+	bindleCloudflareWorker,
+	cloudflareBindings,
+} from "../src/cloudflare-runtime.js";
+import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-document-app.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -62,6 +72,246 @@ it("maps an explicitly selected document resource to one primary-read Alchemy D1
 		Props: { readReplication: { mode: "disabled" } },
 	});
 });
+
+it("binds a D1 document to a request-scoped Worker application", async () => {
+	const schema = parseDatasetSchema({
+		name: "orders",
+		version: 1,
+		fields: [{ name: "id", type: "string", nullable: false }],
+		keyFields: ["id"],
+		open: false,
+	});
+	const record = parseCanonicalRecord(schema, { id: "one" });
+	const key = encodeRecordKey(schema, record);
+	let retained:
+		| ReturnType<ReturnType<typeof cloudflareBindings>["data"]>
+		| undefined;
+	const app = bindle("shop", (b) => {
+		const records = b.data().allow("read", "write");
+		return {
+			records,
+			web: b
+				.web((context) => async () => {
+					const data = cloudflareBindings(context).data("records");
+					await data.initialize();
+					retained = data;
+					await data.records.write({
+						dataset: "orders",
+						mutations: [upsertMutation("tenant-a", key, record)],
+					});
+					return Response.json(
+						await data.records.read({
+							dataset: "orders",
+							tenant: "tenant-a",
+							key,
+						}),
+					);
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(records),
+		};
+	});
+	const selected = withCloudflareD1Document(app, { records: true });
+	expect(() => bindleCloudflareWorker(selected, "web")).toThrow(
+		"explicit document host",
+	);
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents", OTHER: "other" },
+	});
+	try {
+		const database = await simulator.getD1Database("DB");
+		const other = await simulator.getD1Database("OTHER");
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			verify: () => true,
+		});
+		await executor.initialize();
+		await createAtomicDocumentEngine(executor).datasets.ensureDataset(schema);
+		const host = createCloudflareD1DocumentWorkerHost({
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			verifyStorage: (claim) => claim.database === database,
+			verifyRecords: (claim) =>
+				claim.database === database &&
+				claim.request.keys.every((item) => item.tenant === "tenant-a"),
+		});
+		const worker = bindleCloudflareWorker(selected, "web", host);
+		const response = await worker.fetch(new Request("https://app.test"), {
+			HOBO_RESOURCE_0: database,
+		});
+		expect(await response.json()).toEqual(record);
+		await expect(
+			retained?.records.read({ dataset: "orders", tenant: "tenant-a", key }),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		await expect(retained?.initialize()).rejects.toBeInstanceOf(
+			DocumentRecordAccessDenied,
+		);
+		await expect(
+			worker.fetch(new Request("https://app.test"), { HOBO_RESOURCE_0: other }),
+		).rejects.toThrow("binding_changed");
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("quarantines an asynchronous document authorizer across Worker requests", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database = await simulator.getD1Database("DB");
+		let calls = 0;
+		const options = {
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			verifyStorage: () => true,
+			verifyRecords: () => true,
+		};
+		Object.defineProperty(options, "verifyRecords", {
+			value: () => {
+				calls++;
+				return new Promise(() => {});
+			},
+		});
+		const host = createCloudflareD1DocumentWorkerHost(options);
+		const input = {
+			database,
+			bindleName: "shop",
+			applicationName: "web",
+			resourceName: "records",
+			allow: ["read"],
+		};
+		const first = host.createDocumentScope(input);
+		await first.initialize();
+		const request = { dataset: "orders", tenant: "tenant-a", key: "one" };
+		await expect(first.records.read(request)).rejects.toMatchObject({
+			code: "RECORD_AUTHORIZER_UNAVAILABLE",
+		});
+		first.revoke();
+		const second = host.createDocumentScope(input);
+		await expect(second.records.read(request)).rejects.toMatchObject({
+			code: "RECORD_AUTHORIZER_UNAVAILABLE",
+		});
+		expect(calls).toBe(1);
+		second.revoke();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("maps and runs a Worker with its Alchemy D1 document database in workerd", async () => {
+	const directory = await mkdtemp(
+		join(tmpdir(), "hobo-d1-document-bound-worker-"),
+	);
+	let simulator: Miniflare | undefined;
+	try {
+		const main = fileURLToPath(
+			new URL(
+				"./fixtures/cloudflare-d1-worker-document-app.ts",
+				import.meta.url,
+			),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				workerApplication,
+				{
+					...cloudflareBindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "test:worker-document",
+							verify: () => true,
+						},
+					}),
+					data: cloudflareD1DocumentMapper(),
+				},
+				{ assessRequirements: () => ({ status: "supported" as const }) },
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		const database = mapped.primary.records;
+		expect(database).toMatchObject({ Type: "Cloudflare.D1Database" });
+		expect(mapped.primary.web).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: {
+				env: { HOBO_RESOURCE_0: database },
+				compatibility: { flags: ["nodejs_compat"] },
+			},
+		});
+		if (!database?.FQN) throw new Error("mapped database missing");
+		await Effect.runPromise(
+			Bundle.build(
+				{
+					input: main,
+					platform: "node",
+					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+					plugins: [],
+				},
+				{
+					dir: directory,
+					format: "esm",
+					entryFileNames: "main.js",
+					codeSplitting: false,
+				},
+			),
+		);
+		simulator = new Miniflare({
+			compatibilityDate: "2026-01-01",
+			compatibilityFlags: ["nodejs_compat"],
+			modules: true,
+			script: await readFile(join(directory, "main.js"), "utf8"),
+			d1Databases: { HOBO_RESOURCE_0: database.FQN },
+		});
+		const actual = await simulator.getD1Database("HOBO_RESOURCE_0");
+		const executor = createCloudflareD1DocumentExecutor({
+			database: actual,
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			verify: () => true,
+		});
+		await executor.initialize();
+		const engine = createAtomicDocumentEngine(executor);
+		const schema = parseDatasetSchema({
+			name: "orders",
+			version: 1,
+			fields: [{ name: "id", type: "string", nullable: false }],
+			keyFields: ["id"],
+			open: false,
+		});
+		const record = parseCanonicalRecord(schema, { id: "one" });
+		const key = encodeRecordKey(schema, record);
+		await engine.datasets.ensureDataset(schema);
+		await engine.records.write({
+			dataset: "orders",
+			mutations: [upsertMutation("tenant-a", key, record)],
+		});
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual(record);
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual(record);
+	} finally {
+		await simulator?.dispose();
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
 
 it("reports document operations and host binding limitations to the SDK", () => {
 	const [support] = describeCloudflarePrimitiveSupport(
