@@ -54,6 +54,12 @@ export function aliasAsyncComponentHost(source: object, alias: object): void {
 	if (!lifecycle) throw new TypeError("async_component.invalid_host");
 	lifecycles.set(alias, lifecycle);
 }
+export interface AsyncComponentBinding {
+	readonly host: object;
+	readonly interfaceName: string;
+	readonly alias: string;
+}
+
 export async function startAsyncComponent<T, Imports, Host extends object>(
 	host: Host,
 	options: AsyncComponentOptions<T, Imports, Host>,
@@ -63,7 +69,20 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 		readonly errorPrefix: string;
 	},
 ): Promise<AsyncComponentStart<T>> {
-	const prefix = binding.errorPrefix;
+	return startAsyncComponentSet(
+		host,
+		options,
+		[{ host, interfaceName: binding.interfaceName, alias: binding.alias }],
+		binding.errorPrefix,
+	);
+}
+
+export async function startAsyncComponentSet<T, Imports, Host extends object>(
+	host: Host,
+	options: AsyncComponentOptions<T, Imports, Host>,
+	bindings: readonly AsyncComponentBinding[],
+	prefix: string,
+): Promise<AsyncComponentStart<T>> {
 	const suspending =
 		typeof WebAssembly === "undefined" || types.isProxy(WebAssembly)
 			? undefined
@@ -85,7 +104,14 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 		throw new Error(`${prefix}.async_unavailable`);
 	if (typeof host !== "object" || host === null || types.isProxy(host))
 		throw new TypeError(`${prefix}.invalid_component`);
-	const lifecycle = lifecycles.get(host);
+	const scopes: AsyncComponentLifecycle[] = [];
+	for (const binding of bindings) {
+		const lifecycle = lifecycles.get(binding.host);
+		if (!lifecycle || scopes.includes(lifecycle))
+			throw new TypeError(`${prefix}.invalid_component`);
+		scopes.push(lifecycle);
+	}
+	if (scopes.length === 0) throw new TypeError(`${prefix}.invalid_component`);
 	const component = own(options, "component");
 	const verify = own(options, "verify");
 	const timeout = own(options, "timeoutMs") ?? 30_000;
@@ -93,7 +119,6 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 	const declared = own(component, "imports");
 	const instantiate = own(component, "instantiate");
 	if (
-		!lifecycle ||
 		typeof timeout !== "number" ||
 		!Number.isSafeInteger(timeout) ||
 		timeout < 1 ||
@@ -117,8 +142,8 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 	)
 		throw new TypeError(`${prefix}.invalid_component`);
 	const imports: string[] = [];
-	let matching = 0;
-	let exact = false;
+	const matching = bindings.map(() => 0);
+	const exact = bindings.map(() => false);
 	for (let index = 0; index < length; index++) {
 		const item = own(declared, String(index));
 		if (typeof item !== "string" || item.length === 0 || item.length > 256)
@@ -132,14 +157,18 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 			configurable: true,
 			writable: true,
 		});
-		if (
-			item === binding.alias ||
-			apply(startsWith, item, [`${binding.alias}@`])
-		)
-			matching++;
-		if (item === binding.interfaceName) exact = true;
+		for (let index = 0; index < bindings.length; index++) {
+			const binding = bindings[index];
+			if (!binding) throw new TypeError(`${prefix}.invalid_component`);
+			if (
+				item === binding.alias ||
+				apply(startsWith, item, [`${binding.alias}@`])
+			)
+				matching[index] = (matching[index] ?? 0) + 1;
+			if (item === binding.interfaceName) exact[index] = true;
+		}
 	}
-	if (matching !== 1 || !exact)
+	if (matching.some((count) => count !== 1) || exact.some((found) => !found))
 		throw new Error(`${prefix}.async_interface_unverified`);
 	const captured = Object.freeze({
 		digest,
@@ -152,27 +181,40 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 			synchronousResult(apply(verify, undefined, [captured, host])) === true;
 	} catch {}
 	if (!verified) throw new Error(`${prefix}.async_component_unverified`);
-	if (lifecycle.unresolved || !lifecycle.available())
+	if (scopes.some((scope) => scope.unresolved || !scope.available()))
 		return { status: "unknown" };
-	if (lifecycle.starting || lifecycle.occupied()) return { status: "busy" };
-	lifecycle.starting = true;
-	lifecycle.deadline = now() + timeout;
-	const table = Object.freeze({
-		[binding.interfaceName]: host,
-		[binding.alias]: host,
-	}) as Imports;
+	if (scopes.some((scope) => scope.starting || scope.occupied()))
+		return { status: "busy" };
+	const deadline = now() + timeout;
+	for (const scope of scopes) {
+		scope.starting = true;
+		scope.deadline = deadline;
+	}
+	const entries = Object.create(null) as Imports;
+	for (const binding of bindings) {
+		Object.defineProperty(entries, binding.interfaceName, {
+			value: binding.host,
+			enumerable: true,
+		});
+		Object.defineProperty(entries, binding.alias, {
+			value: binding.host,
+			enumerable: true,
+		});
+	}
+	const table = Object.freeze(entries);
 	const fail = () => {
-		lifecycle.unresolved = true;
-		lifecycle.fail();
+		for (const scope of scopes) {
+			scope.unresolved = true;
+			scope.fail();
+		}
 	};
 	const work = Promise.resolve().then(async () => {
-		if (!lifecycle.available() || now() >= lifecycle.deadline)
+		if (scopes.some((scope) => !scope.available()) || now() >= deadline)
 			throw new Error(`${prefix}.start_timeout`);
 		const value = await captured.instantiate(table);
 		if (
-			!lifecycle.available() ||
-			now() >= lifecycle.deadline ||
-			lifecycle.occupied()
+			scopes.some((scope) => !scope.available() || scope.occupied()) ||
+			now() >= deadline
 		)
 			throw new Error(`${prefix}.start_unresolved`);
 		return value;
@@ -186,7 +228,7 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 	});
 	try {
 		const value = await Promise.race([work, timedOut]);
-		if (!lifecycle.available() || now() >= lifecycle.deadline) {
+		if (scopes.some((scope) => !scope.available()) || now() >= deadline) {
 			fail();
 			return { status: "unknown" };
 		}
@@ -195,7 +237,7 @@ export async function startAsyncComponent<T, Imports, Host extends object>(
 		fail();
 		return { status: "unknown" };
 	} finally {
-		lifecycle.starting = false;
+		for (const scope of scopes) scope.starting = false;
 		if (timer !== undefined) cancel(timer);
 	}
 }
