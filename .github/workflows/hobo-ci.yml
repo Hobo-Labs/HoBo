@@ -114,6 +114,7 @@ jobs:
             .github/workflows/hobo-ci.yml
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -136,6 +137,7 @@ jobs:
             scripts/ci/route-runner.mts
             packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
@@ -196,7 +198,6 @@ jobs:
     # once so Main full gate does not wait for a no-op. Missing file lists and forced pushes build.
     if: >-
       !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
-      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.event_name != 'merge_group' && (
       github.event_name != 'push' ||
       github.event.commits[0] == null ||
@@ -486,7 +487,7 @@ jobs:
     # validation and every shard.
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
@@ -1083,7 +1084,7 @@ jobs:
   scripts-tests:
     name: Scripts tests
     needs: [route, ci-runner-image]
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     # Each test file is assigned to exactly one shard. Splitting the lane keeps
     # its watchdog useful even on a busy, smaller self-hosted runner.
     strategy:
@@ -1562,7 +1563,7 @@ jobs:
     needs: [route, ci-runner-image]
     if: >-
       !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
-      !cancelled() && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (
+      !cancelled() && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
@@ -1768,7 +1769,6 @@ jobs:
     needs: [route, ci-runner-image, agent-plugin-provenance]
     if: >-
       !cancelled() && needs.agent-plugin-provenance.result == 'success' &&
-      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.ref == 'refs/heads/main' &&
       needs.route.outputs.merge-queue-green != 'true' && (
       github.event_name == 'push' || github.event_name == 'schedule' ||
@@ -1945,6 +1945,25 @@ jobs:
             echo "scope=${scope}"
             echo "tests=${tests}"
           } >> "$GITHUB_OUTPUT"
+      - name: Provide the GitHub CLI for attestation verification
+        env:
+          GH_VERSION: "2.106.0"
+          GH_LINUX_AMD64_SHA256: a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
+        run: |
+          set -euo pipefail
+          if command -v gh >/dev/null 2>&1; then exit 0; fi
+          if [ "$(uname -m)" != "x86_64" ]; then
+            echo "gh is missing and no pinned build exists for $(uname -m)" >&2
+            exit 1
+          fi
+          dir="${RUNNER_TEMP}/gh-cli"
+          mkdir -p "$dir"
+          archive="${dir}/gh.tar.gz"
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 3 --retry-all-errors \
+            --output "$archive" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz"
+          echo "${GH_LINUX_AMD64_SHA256}  ${archive}" | sha256sum --check --status
+          tar -xzf "$archive" -C "$dir" --strip-components=1
+          echo "${dir}/bin" >> "$GITHUB_PATH"
       - name: Verify agent plugin attestation
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -2485,7 +2504,6 @@ jobs:
     needs: route
     if: >-
       !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
-      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
