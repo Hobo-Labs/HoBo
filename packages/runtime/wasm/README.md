@@ -30,8 +30,11 @@ application fetch handler runs.
 partial binary). `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
 Tests share one warm cache: `test/wasmtime-global-setup.ts`
 (vitest `globalSetup` in the root `vitest.config.ts`) pre-installs wasmtime once
-into the default HOBO_HOME and exports `HOBO_WASMTIME_BIN`, so tests using
-throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps.
+into the gitignored `.cache/hobo-test-tools` at the repository root (or the directory
+`HOBO_TEST_TOOLS_HOME` names) and exports `HOBO_WASMTIME_BIN`, so tests using
+throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps. A global
+setup runs in vitest's main process, before any per-file home is set, so it never
+installs into the default HoBo home.
 
 ## Architecture rules
 

@@ -16,6 +16,7 @@ node_modules
 *.log
 .tmp/
 .cache/browser-wit-componentize/
+.cache/hobo-test-tools/
 .DS_Store
 
 # NOTE: committed on purpose so clones get the tooling wired up —
