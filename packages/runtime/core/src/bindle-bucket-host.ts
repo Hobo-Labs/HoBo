@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
 import { createHash } from "node:crypto";
 import { types } from "node:util";
+import type * as Wit from "@hobo/runtime-wit/blobstore";
 import {
 	type BindleBucketGrant,
 	type BindleBucketOperation,
@@ -44,6 +45,7 @@ export interface AsyncBucketPort {
 	readonly write: (object: BindleBucketObject) => Promise<KvOutcome<undefined>>;
 	readonly delete: (name: string) => Promise<KvOutcome<undefined>>;
 }
+export type AsyncBucketWitHost = Pick<typeof Wit, "read" | "write" | "delete">;
 const apply = Reflect.apply;
 const getDescriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
@@ -132,6 +134,7 @@ export function createBindleBucketScope(
 ): {
 	readonly grant: BindleBucketGrant;
 	readonly store: AsyncBucketPort;
+	readonly wit: AsyncBucketWitHost;
 	readonly revoke: () => void;
 } {
 	const grants = compileBindleBucketGrants(graph);
@@ -222,7 +225,9 @@ export function createBindleBucketScope(
 		},
 	});
 	const store: AsyncBucketPort = Object.freeze({
-		async read(name: string): Promise<KvOutcome<BindleBucketObject | undefined>> {
+		async read(
+			name: string,
+		): Promise<KvOutcome<BindleBucketObject | undefined>> {
 			if (!nameOk(name)) return denied("invalid-argument");
 			const result = await scoped.store.get(key(name));
 			if (result.status !== "ok") return result;
@@ -274,6 +279,60 @@ export function createBindleBucketScope(
 			return scoped.store.delete(key(name));
 		},
 	});
-	return Object.freeze({ grant: capturedGrant, store, revoke: scoped.revoke });
+	const mutation = (result: KvOutcome<undefined>): Wit.MutationOutcome => {
+		if (result.status === "ok") return { tag: "ok" };
+		if (result.status === "denied") return { tag: "denied", val: result.code };
+		return { tag: "unknown", val: result.operation };
+	};
+	const wit: AsyncBucketWitHost = Object.freeze({
+		async read(name: string): Promise<Wit.ReadOutcome> {
+			const result = await store.read(name);
+			if (result.status !== "ok")
+				return {
+					tag: "denied",
+					val: result.status === "denied" ? result.code : "unavailable",
+				};
+			if (!result.value) return { tag: "ok", val: undefined };
+			return {
+				tag: "ok",
+				val: { ...result.value, size: BigInt(result.value.size) },
+			};
+		},
+		async write(value: Wit.Object): Promise<Wit.MutationOutcome> {
+			const size = field(value, "size");
+			const name = field(value, "name");
+			const contentType = field(value, "contentType");
+			const digest = field(value, "digest");
+			const body = copy(field(value, "body"));
+			if (
+				typeof size !== "bigint" ||
+				size < 0n ||
+				size > BigInt(BINDLE_BUCKET_LIMITS.bodyBytes) ||
+				typeof name !== "string" ||
+				typeof contentType !== "string" ||
+				typeof digest !== "string" ||
+				!body
+			)
+				return { tag: "denied", val: "invalid-argument" };
+			return mutation(
+				await store.write({
+					name,
+					contentType,
+					digest,
+					size: Number(size),
+					body,
+				}),
+			);
+		},
+		async delete(name: string): Promise<Wit.MutationOutcome> {
+			return mutation(await store.delete(name));
+		},
+	});
+	return Object.freeze({
+		grant: capturedGrant,
+		store,
+		wit,
+		revoke: scoped.revoke,
+	});
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
