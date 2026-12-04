@@ -138,8 +138,16 @@ layer. Each operation sends S3's expected-owner condition. It
 supports objects up to 1 MiB, 1,024-byte keys, at most 1,024 body chunks and
 SHA-256 content-digest metadata. Failed writes and deletes have unknown
 outcomes; the host must fence ownership changes and reconcile them. The HTTP
-binding is described below. WASI guests, blob events, version management and
+binding is described below. An AWS HTTP application can obtain a scoped
+`hobo:blobstore/store@0.1.0` async host using
+`awsHttpBindings(context).bucketWit("assets")`. The component runtime must
+verify the component and imports and provide asynchronous suspension. The
+synchronous WASI blobstore, blob events, presigned URLs, version management and
 digest authentication against a separate authority are not implemented.
+The bounded `AwsS3WitOutcome` model checks that a denied mutation was not
+dispatched and that a lost response can represent a committed mutation. It
+assumes the AWS runtime reports its pre-dispatch and uncertain errors correctly;
+it does not prove the implementation or S3 behavior.
 The runtime reports a successful write only after transport completion, even if
 application code replaces `Promise.race`.
 The bounded `AwsS3Objects` model uses one key and a collision-free abstract
