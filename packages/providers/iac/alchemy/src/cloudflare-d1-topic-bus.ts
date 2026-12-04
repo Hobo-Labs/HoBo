@@ -1,13 +1,14 @@
-import { types } from "node:util";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { ATOMIC_TOPIC_JOURNAL_MAX_BYTES } from "@hobo/runtime-core/atomic-topic-journal";
 import * as Effect from "effect/Effect";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
-import { compareCodeUnits } from "./code-unit-order.js";
 import { AlchemyIacError } from "./plan.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
-import { captureTopicBusNames } from "./topic-bus-names.js";
+import {
+	captureTopicBusGroups,
+	captureTopicBusNames,
+} from "./topic-bus-names.js";
 
 function cloudflareD1TopicBus(names: readonly string[]) {
 	return Object.freeze({
@@ -19,47 +20,6 @@ function cloudflareD1TopicBus(names: readonly string[]) {
 			topics: names,
 		}),
 	});
-}
-
-function captureTopicBuses(input: readonly (readonly string[])[]) {
-	if (
-		types.isProxy(input) ||
-		!Array.isArray(input) ||
-		input.length < 1 ||
-		input.length > 128 ||
-		Reflect.ownKeys(input).length !== input.length + 1
-	)
-		throw new AlchemyIacError(
-			"BINDLE_GRAPH_UNSUPPORTED",
-			"Topic buses must be a bounded, nonempty list",
-		);
-	const groups: (readonly string[])[] = [];
-	const all = new Set<string>();
-	for (let index = 0; index < input.length; index++) {
-		const field = Object.getOwnPropertyDescriptor(input, String(index));
-		if (!field || !Object.hasOwn(field, "value") || !field.enumerable)
-			throw new AlchemyIacError(
-				"BINDLE_GRAPH_UNSUPPORTED",
-				"Topic bus entries must be own data",
-			);
-		const group = captureTopicBusNames(field.value);
-		for (const name of group) {
-			if (all.has(name))
-				throw new AlchemyIacError(
-					"BINDLE_GRAPH_UNSUPPORTED",
-					"Topic buses must not overlap",
-				);
-			all.add(name);
-			if (all.size > 256)
-				throw new AlchemyIacError(
-					"BINDLE_GRAPH_UNSUPPORTED",
-					"Topic buses exceed the resource limit",
-				);
-		}
-		groups.push(group);
-	}
-	groups.sort((a, b) => compareCodeUnits(a[0] ?? "", b[0] ?? ""));
-	return Object.freeze(groups);
 }
 
 export function withCloudflareD1TopicBus<Entrypoint, Requirements>(
@@ -83,7 +43,7 @@ export function withCloudflareD1TopicBuses<Entrypoint, Requirements>(
 	resourceGroups: readonly (readonly string[])[],
 ): BindleForAlchemy<Entrypoint, Requirements> {
 	let selected = bindle;
-	for (const names of captureTopicBuses(resourceGroups))
+	for (const names of captureTopicBusGroups(resourceGroups))
 		selected = withCloudflareD1TopicBus(selected, names);
 	return selected;
 }
@@ -97,7 +57,7 @@ export function cloudflareD1TopicBusMapper<Entrypoint, Requirements>(
 export function cloudflareD1TopicBusesMapper<Entrypoint, Requirements>(
 	resourceGroups: readonly (readonly string[])[],
 ): AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> {
-	const groups = captureTopicBuses(resourceGroups);
+	const groups = captureTopicBusGroups(resourceGroups);
 	const allNames = groups.flat().sort();
 	const groupFor = (name: string) =>
 		groups.find((group) => group.includes(name));
