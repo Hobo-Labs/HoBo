@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bindle } from "../../../core/bindles/src/bindle.js";
 import type { AtomicTopicStore } from "../src/atomic-topic-journal.js";
 import {
+	createAtomicTopicBusPort,
 	createAtomicTopicPort,
 	inspectAtomicTopicPort,
 } from "../src/atomic-topic-port.js";
@@ -64,6 +65,75 @@ const op = (n: string) =>
 	durableMessagingOperation(10_000, n.padStart(16, "0"));
 
 describe("atomic topic port", () => {
+	it("routes declared topics through one journal and rejects an undeclared topic", async () => {
+		const { store } = fixture();
+		const bus = createAtomicTopicBusPort({
+			store,
+			scope: { tenant: "tenant", instance: "app" },
+			semanticDigest: `sha256:${"a".repeat(64)}`,
+			topic: "orders",
+			additionalTopics: ["dead"],
+			now: () => 1_000,
+			authorize: () => true,
+		});
+		expect(
+			(await bus.publish({ operation: op("1"), topic: "orders", message }))
+				.status,
+		).toBe("committed");
+		expect(
+			(await bus.publish({ operation: op("2"), topic: "dead", message }))
+				.status,
+		).toBe("committed");
+		expect(
+			await bus.ensureSubscription({
+				operation: op("5"),
+				subscription: {
+					topic: "dead",
+					consumerGroup: "review",
+					deadLetterTopic: "orders",
+					maxDeliveryAttempts: 1,
+					startAt: "earliest",
+				},
+			}),
+		).toMatchObject({ status: "committed" });
+		const delivery = await bus.consume({
+			operation: op("6"),
+			topic: "dead",
+			consumerGroup: "review",
+			maxMessages: 1,
+			visibilityTimeoutMs: 100,
+		});
+		expect(delivery.status).toBe("committed");
+		if (delivery.status !== "committed" || !delivery.value[0])
+			throw new Error("delivery missing");
+		expect(
+			await bus.ack({
+				operation: op("7"),
+				topic: "dead",
+				consumerGroup: "review",
+				messageId: message.id,
+				sequence: delivery.value[0].sequence,
+				leaseId: delivery.value[0].leaseId,
+			}),
+		).toMatchObject({ status: "committed" });
+		expect(
+			await bus.publish({ operation: op("3"), topic: "other", message }),
+		).toEqual({ status: "unknown", operation: op("3") });
+		let getterCalls = 0;
+		const invalid = {
+			operation: op("4"),
+			get topic() {
+				getterCalls++;
+				return "dead";
+			},
+			message,
+		};
+		expect(await bus.publish(invalid)).toEqual({
+			status: "unknown",
+			operation: op("4"),
+		});
+		expect(getterCalls).toBe(0);
+	});
 	it("persists and replays a publish after its response is lost", async () => {
 		const f = fixture();
 		expect(inspectAtomicTopicPort(f.port)?.store).toBe(f.store);
