@@ -630,6 +630,48 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					key: secondKey,
 				}),
 			).toEqual(secondRecord);
+			const httpDefinition = bindle("shop", (b) => {
+				const records = b.data().allow("read", "write");
+				return {
+					records,
+					web: b
+						.web((context) => async () => {
+							const port = awsHttpBindings(context).data("records");
+							await port.write({
+								dataset,
+								mutations: [upsertMutation("tenant-a", firstKey, firstRecord)],
+							});
+							const record = await port.read({
+								dataset,
+								tenant: "tenant-a",
+								key: firstKey,
+							});
+							await expect(
+								port.read({ dataset, tenant: "tenant-b", key: firstKey }),
+							).rejects.toThrow("document record access denied");
+							return Response.json(record);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(records),
+				};
+			});
+			const selectedHttp = withAwsDynamoDocumentTable(httpDefinition, {
+				records: true,
+			});
+			const source = defineAwsHttpSource({
+				bindle: selectedHttp,
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: first.tableArn },
+				resolveStores: () => ({ records: engine }),
+				verifyBinding: (claim) =>
+					claim.kind !== "data" ||
+					!claim.request ||
+					(claim.request.dataset === dataset &&
+						claim.request.keys.every((key) => key.tenant === "tenant-a")),
+			});
+			const response = await source.fetch(new Request("https://app.test/"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(firstRecord);
 		},
 		30_000,
 	);
