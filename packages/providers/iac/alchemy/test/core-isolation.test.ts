@@ -20,6 +20,7 @@ const shared = [
 	"core/control-plane",
 	"core/policy",
 	"economics/pricing",
+	"economics/broker",
 	"manifest/provider",
 	"runtime/core",
 	"runtime/wit",
