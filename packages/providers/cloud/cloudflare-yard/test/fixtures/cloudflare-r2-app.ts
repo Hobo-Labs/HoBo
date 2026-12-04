@@ -12,15 +12,22 @@ export const grant = {
 	bucketEpoch: `sha256:${"2".repeat(64)}`,
 };
 export const entrypoint = (context?: BindleRuntimeContext) => async () => {
-	const value = await cloudflareBindings(context)
-		.bucketWit("assets")
-		.read("hello");
-	if (value.tag !== "ok") return new Response(value.val, { status: 503 });
-	return new Response(
-		value.val === undefined
-			? "missing"
-			: new TextDecoder().decode(value.val.body),
-	);
+	const scope = cloudflareBindings(context).bucketComponentScope("assets", {
+		maxInFlight: 2,
+		timeoutMs: 10_000,
+		verify: () => true,
+	});
+	try {
+		const value = await scope.wit.read("hello");
+		if (value.tag !== "ok") return new Response(value.val, { status: 503 });
+		return new Response(
+			value.val === undefined
+				? "missing"
+				: new TextDecoder().decode(value.val.body),
+		);
+	} finally {
+		scope.revoke();
+	}
 };
 export const neutralApplication = bindle(
 	"r2-app",
