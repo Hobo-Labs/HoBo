@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import {
+	BINDLE_KV_WIT_INTERFACE,
+	instantiateBindleKvAsync,
+} from "@hobo/runtime-core/bindle-kv-host";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -190,6 +194,42 @@ describe("AWS HTTP source", () => {
 		if (!held) throw new Error("missing WIT host");
 		expect(await held.get("key")).toEqual({ tag: "denied", val: "forbidden" });
 		expect(f.calls()).toBe(1);
+	});
+	it("starts verified components with the request-scoped KV host and revokes it", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			let held:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["kvWit"]>
+				| undefined;
+			const component = {
+				digest: `sha256:${"a".repeat(64)}`,
+				imports: [BINDLE_KV_WIT_INTERFACE],
+				instantiate: () => "ready",
+			};
+			const f = fixture((context) => async () => {
+				const resources = awsHttpBindings(context);
+				held = resources.kvWit("sessions");
+				expect(resources.kvWit("sessions")).toBe(held);
+				const result = await instantiateBindleKvAsync(held, {
+					component,
+					verify: () => true,
+				});
+				return Response.json(result);
+			});
+			const response = await f.app.fetch(new Request("https://app.test/"));
+			expect(await response.json()).toEqual({
+				status: "started",
+				value: "ready",
+			});
+			if (!held) throw new Error("missing WIT host");
+			expect(
+				await instantiateBindleKvAsync(held, { component, verify: () => true }),
+			).toEqual({
+				status: "unknown",
+			});
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 	it("exposes the async bucket host with request-scoped grants", async () => {
 		let held:
