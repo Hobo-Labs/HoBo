@@ -1,4 +1,5 @@
 import { Table } from "@alchemy.run/aws/DynamoDB";
+import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
@@ -25,6 +26,22 @@ const stack = {
 };
 
 describe("AWS shared topic bus mapping", () => {
+	it("shares the owner table within an Alchemy namespace", async () => {
+		const app = bindle("shop", (b) => ({ orders: b.topic(), dead: b.topic() }));
+		const selected = withAwsDynamoDurableTopicBus(app, ["orders", "dead"]);
+		const program = mapBindleToAlchemy(
+			selected,
+			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
+			requirements,
+		);
+		const result = await Effect.runPromise(
+			Namespace.push("prod", program).pipe(
+				Effect.provideService(StackContext, stack),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		expect(result.primary.orders).toBe(result.primary.dead);
+		expect(result.primary.dead?.FQN).toBe("prod/dead");
+	});
 	it("maps all declared topics to one Alchemy table and counts it once", async () => {
 		const definition = bindle("shop", (b) => ({
 			orders: b.topic().allow("publish"),
