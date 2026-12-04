@@ -82,7 +82,6 @@ import { createIdentityCommand } from "./identity-command.js";
 import { createImportCommand } from "./import-command.js";
 import { createIncidentCommand } from "./incident-command.js";
 import { createInspectCommand } from "./inspect-command.js";
-import { isJsonString } from "./json.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
 import { createBrokerAwareLoginCommand } from "./login-command.js";
@@ -488,14 +487,10 @@ export function createComposedHoboCli(
 					: {
 							resolveRuntime: resolveProjectDevRuntime,
 							serveProject: async ({ projectDir, port, emitProgress }) => {
-								const hoboHome = process.env.HOBO_HOME;
 								const hostEnv = process.env.HOBO_YARD_HOST;
 								const serve = await serveProjectOnLocalYard({
 									projectDir,
 									...(port !== undefined ? { port } : undefined),
-									...(isJsonString(hoboHome) && hoboHome.length > 0
-										? { hoboHome }
-										: undefined),
 									...(hostEnv === "local" ||
 									hostEnv === "wasm" ||
 									hostEnv === "oci" ||

@@ -35,7 +35,9 @@ use the temporary default. Every command names the HoBo home by one rule,
 `HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
 `.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
 as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. `hobo yard` probes for
-wasmtime under that home's `tools/`, where `hobo yard ensure` installs it. The `hobo`
+wasmtime under that home's `tools/`, where `hobo yard ensure` installs it. `hobo dev`
+serves from the same resolved home; no CLI source reads `HOBO_HOME` itself
+(`test/hobo-home-one-rule.test.ts` holds that). The `hobo`
 binary prepares that home before a verb that composes the local Yard runs (the relay
 verbs of `hobo ci` and `hobo fleet` compose none, and create what they store
 themselves): it creates it, and a directory `--home`
