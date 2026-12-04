@@ -79,14 +79,23 @@ it("scopes a native object host for verified component startup", async () => {
 		}),
 		delete: vi.fn(async () => ({ tag: "ok" as const })),
 	};
+	const claims: {
+		layout: string;
+		namespace: string;
+		storageKey: string;
+		phase: string;
+	}[] = [];
 	const scope = createBindleBucketScopeFromWit(graph, "images", host, {
 		...options,
-		verify: (claim) =>
-			claim.port === host &&
-			Object.isFrozen(claim) &&
-			claim.layout === "native-object-v1" &&
-			claim.namespace === "" &&
-			claim.storageKey === "photo",
+		verify: (claim) => {
+			claims.push({
+				layout: claim.layout,
+				namespace: claim.namespace,
+				storageKey: claim.storageKey,
+				phase: claim.phase,
+			});
+			return claim.port === host && Object.isFrozen(claim);
+		},
 	});
 	expect(await scope.wit.write({ ...value, size: BigInt(value.size) })).toEqual(
 		{ tag: "ok" },
@@ -101,8 +110,36 @@ it("scopes a native object host for verified component startup", async () => {
 	});
 	expect(host.delete).not.toHaveBeenCalled();
 	expect(host.read).toHaveBeenCalledWith("photo");
-	const expectedNativeObject = { ...value, size: BigInt(value.size) };
-	expect(host.write).toHaveBeenCalledWith(expectedNativeObject);
+	expect(host.write).toHaveBeenCalledWith({
+		...value,
+		size: BigInt(value.size),
+	});
+	expect(claims).toEqual([
+		{
+			layout: "native-object-v1",
+			namespace: "",
+			storageKey: "photo",
+			phase: "dispatch",
+		},
+		{
+			layout: "native-object-v1",
+			namespace: "",
+			storageKey: "photo",
+			phase: "disclose",
+		},
+		{
+			layout: "native-object-v1",
+			namespace: "",
+			storageKey: "photo",
+			phase: "dispatch",
+		},
+		{
+			layout: "native-object-v1",
+			namespace: "",
+			storageKey: "photo",
+			phase: "disclose",
+		},
+	]);
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 	try {
 		const component = {
