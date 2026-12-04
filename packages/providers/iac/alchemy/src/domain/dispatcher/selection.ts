@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { compareCodeUnits } from "../order.js";
+import { compareCodeUnits } from "../../code-unit-order.js";
 import {
 	DispatchCategory,
 	decodeNonNegativeMicros,
