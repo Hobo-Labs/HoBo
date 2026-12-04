@@ -66,7 +66,7 @@ const requiredSurfaces = [
 			"mappings",
 			"providers",
 			"Alchemy Layer",
-			"@hobo/stations/yard",
+			"@hobo/iac-alchemy/yard",
 		],
 	},
 	{
@@ -154,7 +154,7 @@ const importOwners = new Map<string, string | readonly string[]>([
 	["saga", "@hobo/data-events"],
 	["subscribe", "@hobo/data-events"],
 	["camp", "@hobo/camps"],
-	["configureYard", ["@hobo/stations/yard", "@hobo-labs/stations/yard"]],
+	["configureYard", ["@hobo/iac-alchemy/yard", "@hobo-labs/iac-alchemy/yard"]],
 	["defineStation", ["@hobo/stations/yard", "@hobo-labs/stations/yard"]],
 	["yard", "@hobo/yards/catalog"],
 	["defineYard", "@hobo/yards/catalog"],
@@ -214,12 +214,12 @@ function validateContractDoc() {
 	}
 
 	const contract = read(contractPath);
-	for (const signature of [
-		"configureYard(options)",
-		"defineStation(name, options)",
+	for (const [signature, owner] of [
+		["configureYard(options)", "@hobo/iac-alchemy/yard"],
+		["defineStation(name, options)", "@hobo/stations/yard"],
 	]) {
-		if (!contract.includes(`| \`${signature}\` | \`@hobo/stations/yard\` |`)) {
-			fail(`sdk-contracts.md must list ${signature} under @hobo/stations/yard`);
+		if (!contract.includes(`| \`${signature}\` | \`${owner}\` |`)) {
+			fail(`sdk-contracts.md must list ${signature} under ${owner}`);
 		}
 	}
 
@@ -308,6 +308,7 @@ function validatePackageNamespaceDoc() {
 		"@hobo/data-cqrs",
 		"@hobo/data-events",
 		"@hobo/camps",
+		"@hobo/iac-alchemy/yard",
 		"@hobo/stations/yard",
 		"@hobo/yards/catalog",
 		"@hobo/junctions",

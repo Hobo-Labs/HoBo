@@ -3,14 +3,16 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { buildSync } from "esbuild";
 
-type Manifest = { dependencies?: Record<string, string> };
+type Manifest = { name: string; dependencies?: Record<string, string> };
 
-export function prepareStationYardSdkManifest<T extends Manifest>(
+export function prepareYardContractSdkManifest<T extends Manifest>(
 	manifest: T,
 ): T {
 	const dependencies = { ...manifest.dependencies };
 	if (dependencies["@hobo/yards"] !== "workspace:*")
-		throw new Error("Station authoring requires the Yard contract");
+		throw new Error(`${manifest.name} requires the Yard contract`);
+	if (manifest.name === "@hobo/iac-alchemy")
+		dependencies["@hobo/stations"] = dependencies["@hobo/yards"];
 	delete dependencies["@hobo/yards"];
 	return { ...manifest, dependencies };
 }
@@ -28,7 +30,7 @@ export function bundleStationYardSdk(staged: string, workspace: string): void {
 		treeShaking: true,
 		sourcemap: true,
 		sourcesContent: false,
-		external: ["@hobo/core", "@hobo/bindles", "effect", "alchemy"],
+		external: ["@hobo/core", "@hobo/bindles", "effect"],
 	});
 	const require = createRequire(import.meta.url);
 	const generator = require.resolve(
@@ -49,7 +51,6 @@ export function bundleStationYardSdk(staged: string, workspace: string): void {
 			"@hobo/core",
 			"@hobo/bindles",
 			"effect",
-			"alchemy",
 			"--external-inlines",
 			"@hobo/yards",
 			"@hobo/camps",

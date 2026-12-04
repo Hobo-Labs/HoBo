@@ -95,10 +95,13 @@ export function prepareSdkPackageManifest(
 				),
 			),
 		);
-	} else if (manifest.name === "@hobo/stations") {
-		const { prepareStationYardSdkManifest } =
+	} else if (
+		manifest.name === "@hobo/stations" ||
+		manifest.name === "@hobo/iac-alchemy"
+	) {
+		const { prepareYardContractSdkManifest } =
 			require("./bundle-station-yard-sdk.mts") as typeof import("./bundle-station-yard-sdk.mts");
-		prepared = prepareStationYardSdkManifest(manifest);
+		prepared = prepareYardContractSdkManifest(manifest);
 	} else if (manifest.name === "@hobo/fleet-connectivity") {
 		const { prepareConnectivitySdkManifest } =
 			require("./bundle-connectivity-sdk.mts") as typeof import("./bundle-connectivity-sdk.mts");

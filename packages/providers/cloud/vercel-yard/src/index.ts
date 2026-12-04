@@ -1,4 +1,12 @@
 import {
+	type VercelYardSpecOptions,
+	vercelAdoptionVerdict,
+	vercelGitDeploymentRecords,
+	vercelGitDeploymentStatus,
+	vercelYardSpec,
+} from "@hobo/cloud-vercel";
+import { createVercelClient } from "@hobo/cloud-vercel/deployment-client";
+import {
 	VercelAlias,
 	type VercelAliasProps,
 	type VercelCloudProviderOptions,
@@ -8,7 +16,8 @@ import {
 	VercelServiceDeployment,
 	type VercelServiceDeploymentProps,
 } from "@hobo/iac-alchemy/vercel";
-import { configureYard, isProviderYard, type ProviderYard } from "@hobo/stations/yard";
+import { configureYard } from "@hobo/iac-alchemy/yard";
+import { isProviderYard, type ProviderYard } from "@hobo/stations/yard";
 import {
 	type ComposedYardOptions,
 	composeYard,
@@ -19,13 +28,6 @@ import type { ResourceLike } from "alchemy/Resource";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { type VercelYardSpecOptions, vercelYardSpec } from "@hobo/cloud-vercel";
-import { createVercelClient } from "@hobo/cloud-vercel/deployment-client";
-import {
-	vercelAdoptionVerdict,
-	vercelGitDeploymentRecords,
-	vercelGitDeploymentStatus,
-} from "@hobo/cloud-vercel";
 
 export {
 	blob,

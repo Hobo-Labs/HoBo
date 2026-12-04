@@ -1,10 +1,10 @@
 # @hobo/yards
 
-A Station registers the provider libraries that can deploy its Bindles. Each Yard supplies a factory for an Alchemy provider Layer and executable mappings from supported Bindle primitives to Alchemy resources.
+A Station registers the provider libraries that can deploy its Bindles. A Yard carries its executable primitive mappings and provider Layer. The Alchemy adapter checks that the Layer implements the services its resources require.
 
 ## Register deployment targets
 
-In this workspace the public authoring entry point is `@hobo/stations/yard`. In a published SDK installation, import the same functions from `@hobo-labs/stations/yard`.
+Import `defineStation` from `@hobo/stations/yard` in this workspace or `@hobo-labs/stations/yard` in a published SDK installation.
 
 Import configured Yard objects and pass them to the Station in the order you want it to consider equally priced offers. The Station retains those objects, including each provider’s resource mappings. Its `yardRefs` field contains sorted names for serialized topology.
 
@@ -19,7 +19,7 @@ The fluent API accepts the same configured objects with `buildStation("checkout"
 
 ## Supply a custom Yard
 
-Use `configureYard({ name, properties, mappings, providers })` inside your provider module. Each mapping’s `build` returns an Effect that declares the primary Alchemy resource, the resources it owns and the dependencies it binds. The `providers` factory supplies the Alchemy Layer that implements those resources. TypeScript checks that the Layer includes each provider service required by the mapping Effects. The returned Yard keeps the concrete types of both.
+In your provider module, import `configureYard` from `@hobo-labs/iac-alchemy/yard` (`@hobo/iac-alchemy/yard` in the workspace). Call it with `{ name, properties, mappings, providers }`. Each mapping’s `build` returns an Effect that declares the primary Alchemy resource, the resources it owns and the dependencies it binds. The `providers` factory supplies the Alchemy Layer that implements those resources. TypeScript checks that the Layer includes each provider service required by the mapping Effects. The returned Yard keeps the concrete types of both.
 
 The team-provider example implements an SDK Resource with `Provider.succeed`, maps the Bindle’s API primitive to that Resource and exports a configured Yard. [Team provider implementation](../../../examples/try-site/test/fixtures/team-yard.ts)
 

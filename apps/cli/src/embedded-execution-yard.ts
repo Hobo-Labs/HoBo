@@ -1,7 +1,8 @@
 import { resolve } from "node:path";
 import { LOCAL_HOST_PROVIDER_ID } from "@hobo/economics-broker";
 import type { AlchemyPrimitiveGraph } from "@hobo/iac-alchemy";
-import { configureYard, type ProviderYard } from "@hobo/yards";
+import { configureYard } from "@hobo/iac-alchemy/yard";
+import type { ProviderYard } from "@hobo/yards";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";

@@ -26,6 +26,6 @@ The gateway evaluates endpoint health, credits and monthly cost. With the same r
 
 ## Bring your own provider
 
-Implement the primitives your host supports and supply their Alchemy provider layer with `configureYard` from `@hobo/stations/yard`. Your module exports the configured object for Stations to import. The example team provider implements a web resource, serves the checkout Bindle and releases its listener when the resource is deleted. [Team provider source](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
+Implement the primitives your host supports and supply their Alchemy provider layer with `configureYard` from `@hobo/iac-alchemy/yard`. Your module exports the configured object for Stations to import. The example team provider implements a web resource, serves the checkout Bindle and releases its listener when the resource is deleted. [Team provider source](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
 A provider can host several [Camps](/HoBo/primitives/camps/) that share settings such as regions and identity. A [Junction](/HoBo/primitives/junctions/) federates Yards that need shared policy or connectivity.

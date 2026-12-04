@@ -47,10 +47,10 @@
  * `test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle.
  */
 import { camp } from "@hobo/camps";
-import { project, Yard as VercelYard } from "@hobo/yard-vercel";
 import { capability } from "@hobo/core";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { junction } from "@hobo/junctions";
-import { configureYard } from "@hobo/yards";
+import { project, Yard as VercelYard } from "@hobo/yard-vercel";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { configService, hostedCache, privateCache } from "./connections.js";
 

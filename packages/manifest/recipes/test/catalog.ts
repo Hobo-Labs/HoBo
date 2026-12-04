@@ -1,5 +1,5 @@
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
-import { configureYard } from "@hobo/yards";
+import { registerProviderYard } from "@hobo/yards";
 import { composeYard } from "@hobo/yards/catalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,7 +21,10 @@ export function fixtureYard(
 			},
 		]),
 	);
-	return configureYard(catalog, { mappings, providers: () => Layer.empty });
+	return registerProviderYard(catalog, {
+		mappings,
+		providers: () => Layer.empty,
+	});
 }
 function fixtureRecipe(terms: RecipeTermsInput) {
 	const yards = terms.yards.map((term) => ({

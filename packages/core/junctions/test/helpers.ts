@@ -1,12 +1,8 @@
 import { camp } from "@hobo/camps";
-import { configureYard, type Yard } from "@hobo/yards";
+import { registerProviderYard, type Yard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
-
-type Link = Resource<"Junction.Link", { region: string }, { region: string }>;
-const Link = Resource<Link>("Junction.Link");
+import * as Layer from "effect/Layer";
 
 export function makeYard(name: string, providerId: string): Yard {
 	const dev = camp("dev", {
@@ -14,23 +10,19 @@ export function makeYard(name: string, providerId: string): Yard {
 		require: ["managed-http-runtime"],
 		runtimeRequirements: ["local"],
 	});
-	return configureYard(
+	return registerProviderYard(
 		yard(name, {
 			provider: providerId,
 			regions: ["local"],
 			camps: [dev],
 		}),
 		{
-			providers: () =>
-				Provider.succeed(Link, {
-					reconcile: ({ news }) => Effect.succeed(news),
-					delete: () => Effect.void,
-				}),
+			providers: () => Layer.empty,
 			mappings: {
 				link: {
 					build: (region: string) =>
-						Effect.gen(function* () {
-							const link = yield* Link("link", { region });
+						Effect.sync(() => {
+							const link = { region };
 							return {
 								primary: link,
 								resources: [link],

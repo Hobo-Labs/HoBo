@@ -1,12 +1,9 @@
 import { fileURLToPath } from "node:url";
 
 import { camp } from "@hobo/camps";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { Yard as VercelYard } from "@hobo/yard-vercel";
-import {
-	configureYard,
-	type YardBindingInput,
-	YardBoundaryError,
-} from "@hobo/yards";
+import { type YardBindingInput, YardBoundaryError } from "@hobo/yards";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
 import { configService as relayConfigImplementation } from "../../../packages/providers/ci/vercel/deploy/connections.js";

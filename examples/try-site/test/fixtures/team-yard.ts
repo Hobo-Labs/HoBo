@@ -5,7 +5,7 @@ import type {
 	AlchemyPrimitiveMapper,
 	BindleForAlchemy,
 } from "@hobo/iac-alchemy";
-import { configureYard } from "@hobo/stations/yard";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";

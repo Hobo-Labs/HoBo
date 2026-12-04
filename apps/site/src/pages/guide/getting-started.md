@@ -142,7 +142,7 @@ Skip this on day one. Come back when you pin a provider or go multi-cloud.
 
 A provider package supplies its SDK Layer and maps Bindle primitives to resources. The checkout application configures its AWS HTTP function and Cloudflare Worker in separate modules. Its Station can consider either when routing.
 
-Team providers can declare their own Alchemy resources, implement their lifecycle and export a configured Yard with `configureYard({name, mappings, providers})`. [Custom provider example](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
+Team providers can declare their own Alchemy resources, implement their lifecycle and export a configured Yard with `configureYard({ name, mappings, providers })` from `@hobo/iac-alchemy/yard`. [Custom provider example](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
 ### Junction: many yards, many clouds
 

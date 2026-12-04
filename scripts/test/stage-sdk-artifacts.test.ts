@@ -91,6 +91,16 @@ describe("stage-sdk-artifacts", () => {
 		);
 		expect(station.dependencies).not.toHaveProperty("@hobo/yards");
 		expect(station.dependencies).not.toHaveProperty("@hobo/camps");
+		expect(station.peerDependencies ?? {}).not.toHaveProperty("alchemy");
+		const adapter = stage("@hobo/iac-alchemy");
+		expect(adapter).toHaveProperty(["exports", "./yard"], {
+			types: "./dist/yard.d.ts",
+			default: "./dist/yard.js",
+		});
+		expect(adapter.dependencies).toHaveProperty(
+			["@hobo-labs/stations"],
+			"1.0.0",
+		);
 		const connectivity = stage("@hobo/fleet-connectivity");
 		for (const provider of [
 			"aws",
@@ -181,8 +191,12 @@ describe("stage-sdk-artifacts", () => {
 			expect(staged.name).toBe(published);
 			for (const dependency of Object.keys(manifest.dependencies ?? {}))
 				if (dependency.startsWith("@hobo/")) {
-					expect(map.packages[dependency]).toBeDefined();
-					expect(staged.dependencies?.[map.packages[dependency] ?? ""]).toBe(
+					const owner =
+						name === "@hobo/iac-alchemy" && dependency === "@hobo/yards"
+							? "@hobo/stations"
+							: dependency;
+					expect(map.packages[owner]).toBeDefined();
+					expect(staged.dependencies?.[map.packages[owner] ?? ""]).toBe(
 						"1.0.0",
 					);
 					expect(staged.dependencies?.[dependency]).toBeUndefined();

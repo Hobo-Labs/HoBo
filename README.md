@@ -61,7 +61,7 @@ GET /checkout -> 200 Hello from Cloudflare Workers!
 
 Remove the Cloudflare Yard and rerun. AWS still serves the first request. After its credits expire, the $5 cap now returns 503.
 
-To add your own Yard, export its primitive mappings and provider layer, then import the resulting object into the Station. The [team Yard example](examples/try-site/test/fixtures/team-yard.ts) does this with a custom Alchemy resource. Its [routing test](examples/try-site/test/budget-route.test.ts) reads the URL from the applied Stack, verifies the service’s greeting, and checks that an over-budget request returns 503 without forwarding.
+To add your own Yard, use `configureYard` from `@hobo/iac-alchemy/yard` in your provider module. Export the configured object and import it into the Station. The [team Yard example](examples/try-site/test/fixtures/team-yard.ts) does this with a custom Alchemy resource. Its [routing test](examples/try-site/test/budget-route.test.ts) reads the URL from the applied Stack, verifies the service’s greeting, and checks that an over-budget request returns 503 without forwarding.
 
 [Budget selector](packages/economics/backend-routing/src/budget-target.ts) · [Gateway source](examples/try-site/budget-route.ts) · [Deployment instructions](examples/try-site/README.md#route-checkout-by-budget)
 

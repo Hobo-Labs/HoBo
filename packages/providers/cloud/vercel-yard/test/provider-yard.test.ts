@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import type { VercelCloudProviderOptions } from "@hobo/iac-alchemy/vercel";
-import { configureYard } from "@hobo/stations/yard";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

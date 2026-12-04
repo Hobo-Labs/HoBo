@@ -1,26 +1,18 @@
-import { configureYard } from "@hobo/yards";
-import { Resource } from "alchemy";
-import * as Provider from "alchemy/Provider";
+import { registerProviderYard } from "@hobo/yards";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
-type Service = Resource<"Harness.Service", { name: string }, { name: string }>;
-const Service = Resource<Service>("Harness.Service");
-
-export const testYard = configureYard({
+export const testYard = registerProviderYard({
 	name: "test-yard",
 	mappings: {
 		service: {
 			build(name: string) {
-				return Effect.gen(function* () {
-					const primary = yield* Service(name, { name });
+				return Effect.sync(() => {
+					const primary = { name };
 					return { primary, resources: [primary], boundDependencies: [] };
 				});
 			},
 		},
 	},
-	providers: () =>
-		Provider.succeed(Service, {
-			reconcile: ({ news }) => Effect.succeed({ name: news.name }),
-			delete: () => Effect.void,
-		}),
+	providers: () => Layer.empty,
 });

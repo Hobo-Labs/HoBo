@@ -4,12 +4,12 @@ export {
 	type StationManifest,
 } from "./define.js";
 export {
-	configureYard,
 	isProviderYard,
 	type MappedPrimitive,
 	type PrimitiveImplementation,
 	type ProviderYard,
+	registerProviderYard,
 	type YardPrimitiveMappings,
 	type YardProviderLayer,
 } from "./provider-yard.js";
-export { yardToContract } from "./yard.js";
+export { type Yard as YardCatalog, yardToContract } from "./yard.js";

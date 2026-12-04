@@ -33,8 +33,9 @@ its implementation moved into the provider tree. The `hobo` command is the
 `bin` of `@hobo/cli`.
 
 In a project installed from npm, use the published `@hobo-labs` name. For
-example, import `configureYard` and `defineStation` from
-`@hobo-labs/stations/yard` to supply an implementation from your own package.
+example, provider packages import `configureYard` from
+`@hobo-labs/iac-alchemy/yard` to implement primitives. Station authors import
+`defineStation` from `@hobo-labs/stations/yard` and register the resulting Yard objects.
 The connectivity bundle keeps the name `@hobo-labs/fleet-connectivity`.
 The release allowlist specifies which packages ship and the scope map records
 their published names. [SDK release packages](../../scripts/release/sdk-package-list.mts) · [Public package names](../../deploy/release/npm-scope-map.json)
@@ -82,7 +83,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
   handler, actor, hook, training, and runtime error primitives.
 - `@hobo/data-cqrs` owns CQRS read/write model helpers. `@hobo/data-events` owns messaging
   and choreography helpers.
-- `@hobo/camps` declares Camps. `@hobo/stations/yard` configures provider Yards and registers them in Stations. `@hobo/junctions` federates configured Yards. `@hobo/yards/catalog` reads inventory.
+- `@hobo/camps` declares Camps. `@hobo/iac-alchemy/yard` configures provider Yards and `@hobo/stations/yard` registers them in Stations. `@hobo/junctions` federates configured Yards. `@hobo/yards/catalog` reads inventory.
   They stay separate from `@hobo/bindles` so topology placement is visible in
   imports.
 - `@hobo/sdk` is the operator and self-host SDK. It owns provider/resource
@@ -108,7 +109,8 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `emit`, `subscribe` | `@hobo/core` | app authors | Appending to and subscribing over the core `EventStore` port is part of the event-log kernel. |
 | `saga` | `@hobo/data-events` | app authors | Choreography stays in the events namespace. |
 | `camp` | `@hobo/camps` | platform authors and app/platform topology docs | Camp placement is topology, not an app resource catalog primitive. |
-| `configureYard`, `defineStation` | `@hobo/stations/yard` | provider and platform authors | Implement primitives with an SDK Layer and register the imported Yard objects in a Station. |
+| `configureYard` | `@hobo/iac-alchemy/yard` | provider authors | Implement primitives with Alchemy resources and supply their provider Layer. |
+| `defineStation` | `@hobo/stations/yard` | platform authors | Register the imported Yards eligible to serve the application. |
 | `junction` | `@hobo/junctions` | platform authors | Junction routing stays explicit at topology edges. |
 | Session Replay (tracker, privacy, dual fixtures, player, retention) | `@hobo/observability-replay` | app authors + platform + agents | Privacy-first session reconstruction on every **App Kit** by default; composed over Stations/Junctions/Trails/Harness; not control-plane event-log replay. |
 | App Kit taxonomy (`APP_KIT_KINDS`, `isAppKitKind`, …) | `@hobo/bindles` | app authors + platform | Bindle-declared application surfaces (api/web/service/ui/websocket/job/wasm-component). Prefer **Kit** over "membrane type" at authoring; WIT membrane stays `@hobo/runtime-wit` / ADR-0069. |

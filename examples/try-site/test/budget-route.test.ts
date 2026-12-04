@@ -1,7 +1,8 @@
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configureYard, defineStation } from "@hobo/stations/yard";
+import { configureYard } from "@hobo/iac-alchemy/yard";
+import { defineStation } from "@hobo/stations/yard";
 import { AlchemyContext } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

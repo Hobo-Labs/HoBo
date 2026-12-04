@@ -45,7 +45,6 @@
 		"@hobo/stations": "workspace:*"
 	},
 	"devDependencies": {
-		"alchemy": "2.0.0-beta.87",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",

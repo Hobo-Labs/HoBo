@@ -6,7 +6,7 @@ import {
 	NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID,
 	NETLIFY_PROVIDER_ID,
 } from "@hobo/cloud-netlify";
-import { configureYard } from "@hobo/yards";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { composeYard } from "@hobo/yards/catalog";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";

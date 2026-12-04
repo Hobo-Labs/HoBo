@@ -1,8 +1,8 @@
 import type { OpenedSecretStore } from "@hobo/ci";
-import { Yard as VercelYard } from "@hobo/yard-vercel";
 import type { TrustedVault } from "@hobo/core";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { type JunctionDefinition, junction } from "@hobo/junctions";
-import { configureYard } from "@hobo/yards";
+import { Yard as VercelYard } from "@hobo/yard-vercel";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { cdConfigYard } from "./placement.js";
 import { readVercelConnection, type StoredVercelConnection } from "./vercel.js";

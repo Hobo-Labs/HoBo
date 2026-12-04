@@ -35,7 +35,7 @@ Naming: `hobo:sdk` is the WIT contract/package for app primitives and capability
 | `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `ConnectorConnection.token()` | `@hobo/bindles`, backed by identity broker | XAA wire contract + connection-scoped manifest scope | HOBO-235 | HOBO-54 / ID-JAG token-exchange vectors |
 | `camp(name, options)` | `@hobo/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
-| `configureYard(options)` | `@hobo/stations/yard` | provider implementation for Bindle primitives | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `configureYard(options)` | `@hobo/iac-alchemy/yard` | provider implementation for Bindle primitives | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `defineStation(name, options)` | `@hobo/stations/yard` | registration of imported Yard objects | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `junction(name, options)` | `@hobo/junctions` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | protocol connectors (`a2a`, `acp`) | `@hobo/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/testing-conformance/sdk` |
@@ -173,7 +173,7 @@ camp(name: string, config?: CampConfig): Camp;
 
 ### `configureYard(options)`
 
-**Signature.** `configureYard({ name, mappings, providers, properties? })` returns a `ProviderYard`. Import it from `@hobo/stations/yard` in the workspace or `@hobo-labs/stations/yard` in a published SDK installation.
+**Signature.** `configureYard({ name, mappings, providers, properties? })` returns a `ProviderYard`. Import it from `@hobo/iac-alchemy/yard` in the workspace or `@hobo-labs/iac-alchemy/yard` in a published SDK installation.
 
 **Semantics.** A provider package implements Bindle primitives with Alchemy resources. Each mapping’s `build` returns an Effect declaring the primary resource, the resources it owns and the dependencies it binds. The `providers` factory returns the Alchemy Layer that supplies those resources’ provider services. A team can export its own Yard without registering a provider ID. [Team provider implementation](../../examples/try-site/test/fixtures/team-yard.ts)
 
@@ -181,7 +181,7 @@ camp(name: string, config?: CampConfig): Camp;
 
 **Implementation issue.** HOBO-62 tracks topology authoring.
 
-**Conformance issue.** HOBO-32 tracks SDK conformance. The public contract tests verify that the Station receives the same mapping object. [Public authoring test](../../packages/core/stations/test/provider-yard.test.ts)
+**Conformance issue.** HOBO-32 tracks SDK conformance. The adapter checks that the Layer supplies the services required by the mapping. The Station retains the imported object through registration. [Adapter contract test](../../packages/providers/iac/alchemy/test/provider-yard.test.ts) · [Station contract test](../../packages/core/stations/test/provider-yard.test.ts)
 
 ### `defineStation(name, options)`
 

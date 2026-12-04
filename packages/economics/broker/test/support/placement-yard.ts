@@ -1,7 +1,7 @@
-import { configureYard } from "@hobo/stations/yard";
+import { registerProviderYard } from "@hobo/stations/yard";
 import { yard } from "@hobo/yards/catalog";
-import { Exec, providers } from "alchemy/Command";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { LOCAL_HOST_PROVIDER_ID } from "../../src/local-host.js";
 
 export function placementYard(
@@ -12,16 +12,14 @@ export function placementYard(
 		? ["local", "oci", "wasm"]
 		: [],
 ) {
-	return configureYard(
+	return registerProviderYard(
 		yard(id.replace(/^yard:/u, ""), { provider, componentHosts }),
 		{
 			mappings: {
 				command: {
 					build: () =>
-						Effect.gen(function* () {
-							const runtime = yield* Exec("NodeVersion", {
-								command: "node --version",
-							});
+						Effect.sync(() => {
+							const runtime = { version: process.version };
 							return {
 								primary: runtime,
 								resources: [runtime],
@@ -30,7 +28,7 @@ export function placementYard(
 						}),
 				},
 			},
-			providers,
+			providers: () => Layer.empty,
 		},
 	);
 }

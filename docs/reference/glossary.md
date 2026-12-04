@@ -184,7 +184,8 @@ This is the canonical glossary for HoBo terms.
 | `@hobo/camps` | Topology idiom package for declaring Camps. |
 | `@hobo/junctions` | Topology idiom package for declaring Junctions. |
 | `@hobo/sdk` | Operator SDK used to configure and self-host a HoBo cloud; distinct from the `hobo:sdk` WIT contract/package. |
-| `@hobo/stations/yard` | Public workspace entry point for `configureYard` and `defineStation`. Published as `@hobo-labs/stations/yard`. |
+| `@hobo/stations/yard` | Registers configured Yards with `defineStation`. Published as `@hobo-labs/stations/yard`. |
+| `@hobo/iac-alchemy/yard` | Configures provider resource mappings and their Layer with `configureYard`. Published as `@hobo-labs/iac-alchemy/yard`. |
 | `@hobo/yards/catalog` | Workspace helpers for parsing Yard inventory, including regions, Camps and capability binding rows. |
 | `.allow(...)` | Capability permission surface that narrows or asserts usage-inferred grants, capped by policy deny ceilings. |
 | `hobo:sdk` | WIT contract/package for app primitives and capability/data interfaces; distinct from the `@hobo/sdk` operator SDK. |

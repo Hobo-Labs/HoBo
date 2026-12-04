@@ -63,9 +63,8 @@ What it does **not** do:
   built-in implementations. Custom factories execute caller-supplied code.
 
 **The `ephemeral-camp` lane checks the deployment target and credential.**
-Import the configured Yard that supplies your application’s primitive mappings
-and Alchemy provider layer. For example, the harness’s [test Yard](test/test-yard.ts)
-exports an executable service mapping.
+Pass the imported Yard to the harness. The example fixture maps a service to an
+in-memory object with an Effect and supplies an empty Layer. [Test Yard](test/test-yard.ts)
 
 ```ts
 import { createTestHarness } from "@hobo/testing-core";

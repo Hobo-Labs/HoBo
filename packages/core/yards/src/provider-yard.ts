@@ -1,5 +1,3 @@
-import type { ResourceLike } from "alchemy/Resource";
-import type { ProviderServices } from "alchemy/Stack";
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
@@ -13,20 +11,20 @@ const providerYardBrand: unique symbol = Symbol.for("hobo.provider-yard/v1");
 
 export type YardProviderLayer = Layer.Layer<never, unknown, unknown>;
 
-export interface MappedPrimitive {
-	readonly primary: ResourceLike;
-	readonly resources: readonly ResourceLike[];
+export interface MappedPrimitive<Resource extends object = object> {
+	readonly primary: Resource;
+	readonly resources: readonly Resource[];
 	readonly boundDependencies: readonly string[];
 }
 
-export interface PrimitiveImplementation {
+export interface PrimitiveImplementation<Resource extends object = object> {
 	readonly build: (
 		...input: never[]
-	) => Effect.Effect<MappedPrimitive, never, unknown>;
+	) => Effect.Effect<MappedPrimitive<Resource>, never, unknown>;
 }
 
-export type YardPrimitiveMappings = Readonly<
-	Record<string, PrimitiveImplementation | undefined>
+export type YardPrimitiveMappings<Resource extends object = object> = Readonly<
+	Record<string, PrimitiveImplementation<Resource> | undefined>
 >;
 
 interface YardImplementation<
@@ -37,23 +35,10 @@ interface YardImplementation<
 	readonly providers: () => L;
 }
 
-type MappedServices<M extends YardPrimitiveMappings> = Extract<
-	Effect.Services<ReturnType<NonNullable<M[keyof M]>["build"]>>,
-	ProviderServices
->;
-
-interface ConfiguredImplementation<
-	M extends YardPrimitiveMappings,
-	L extends YardProviderLayer,
-> extends YardImplementation<M, L> {
-	readonly providers: () => L &
-		Layer.Layer<MappedServices<NoInfer<M>>, unknown, unknown>;
-}
-
 interface CustomYardOptions<
 	M extends YardPrimitiveMappings,
 	L extends YardProviderLayer,
-> extends ConfiguredImplementation<M, L> {
+> extends YardImplementation<M, L> {
 	readonly name: string;
 	readonly properties?: YardConfig["properties"];
 }
@@ -66,18 +51,18 @@ export interface ProviderYard<
 	readonly [providerYardBrand]: true;
 }
 
-export function configureYard<
+export function registerProviderYard<
 	const M extends YardPrimitiveMappings,
 	L extends YardProviderLayer,
 >(options: CustomYardOptions<M, L>): ProviderYard<M, L>;
-export function configureYard<
+export function registerProviderYard<
 	const M extends YardPrimitiveMappings,
 	L extends YardProviderLayer,
 >(
 	catalog: YardCatalog,
-	implementation: ConfiguredImplementation<M, L>,
+	implementation: YardImplementation<M, L>,
 ): ProviderYard<M, L>;
-export function configureYard<
+export function registerProviderYard<
 	const M extends YardPrimitiveMappings,
 	L extends YardProviderLayer,
 >(
@@ -92,7 +77,9 @@ export function configureYard<
 				});
 	const { mappings, providers } = args.length === 2 ? args[1] : args[0];
 	if (!isYardCatalog(catalog))
-		throw new TypeError("configureYard requires a parsed provider catalog.");
+		throw new TypeError(
+			"registerProviderYard requires a parsed provider catalog.",
+		);
 	if (!(providers instanceof Function))
 		throw new TypeError("A Yard needs its provider layer factory.");
 	const operations = mappings && Object.values(mappings);

@@ -1,4 +1,4 @@
-import { configureYard } from "@hobo/yards";
+import { registerProviderYard } from "@hobo/yards";
 import { yard as catalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
 import {
@@ -273,7 +273,7 @@ describe("buildDeploymentRequestFromParts", () => {
 
 	it("projects the imported Yard's regional, residency and network requirements", () => {
 		const implementation = placementYard();
-		const yard = configureYard(
+		const yard = registerProviderYard(
 			catalog("branch-office", {
 				provider: "cooperative",
 				regions: ["home"],

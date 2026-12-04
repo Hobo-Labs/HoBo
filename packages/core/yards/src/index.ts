@@ -53,13 +53,13 @@ export {
 export const HOBO_YARDS_PACKAGE = "@hobo/yards";
 
 export {
-	configureYard,
 	isProviderYard,
 	isProviderYard as isYard,
 	type MappedPrimitive,
 	type PrimitiveImplementation,
 	type ProviderYard,
 	type ProviderYard as Yard,
+	registerProviderYard,
 	type YardPrimitiveMappings,
 	type YardProviderLayer,
 } from "./provider-yard.js";
