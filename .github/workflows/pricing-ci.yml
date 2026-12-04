@@ -124,7 +124,7 @@ jobs:
     name: "@hobo/economics-pricing affected gate"
     needs: route
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -156,6 +156,8 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
       - name: Build and test pricing integration cone
+        env:
+          HOBO_TEST_TIMEOUT: "120000"
         run: |
           set -euo pipefail
           pnpm exec turbo run build test \
@@ -273,10 +275,13 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts

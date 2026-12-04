@@ -267,6 +267,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   its six-minute default and the freight realization suite retains its two-minute default; smaller
   or invalid values cannot reduce those limits. For example, `HOBO_TEST_TIMEOUT=900000` allows
   either check up to fifteen minutes without changing its assertions.
+- **Pricing gate on fleet hosts.** `@hobo/pricing affected gate` sets `HOBO_TEST_TIMEOUT=120000`
+  and allows 40 minutes, because routed Agent37 workers ran the broker and dispatcher property tests
+  8–14× slower than GitHub-hosted runners and timed them out at the 10 s default on 2026-12-03.
+  The dispatcher route-model trace keeps its 30 s limit as a floor.
+  `scripts/test/workflow-job-timeouts.test.ts` lists the job as a documented long job.
+- **Cold dev loop on fleet hosts.** `hobo dev cold loop` probes `sudo -n true`, not `command -v sudo`,
+  before it chooses an isolation path. Agent37 workers have sudo but require a password, so on
+  2026-12-04 the gate skipped the image build and failed at `sudo unshare --net`. Those workers
+  now build the worker image and run the gate in a `--network=none` container.
 - **Type-check tests.** A test that spawns `tsc --noEmit` declares `{ timeout: 60_000 }`.
   The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
   10 s default, which failed a merge-queue run on 2026-12-01.

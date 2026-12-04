@@ -1165,6 +1165,48 @@ mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
 
+### AWS durable topic journals
+
+Select a topic explicitly to map its journal to an Alchemy DynamoDB table:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsDynamoDurableTopicMappers, withAwsDynamoDurableTopic } from "@hobo/iac-alchemy/aws/topic-mapper";
+
+const app = bindle("orders", (b) => ({ events: b.topic() }));
+const selected = withAwsDynamoDurableTopic(app, { events: true });
+const mappers = awsDynamoDurableTopicMappers();
+```
+
+The mapping provides a strongly consistent journal with a 256 KiB snapshot
+bound. The host must fence and authorize the table and reconcile uncertain
+results. An AWS HTTP application may bind a publisher via
+`awsHttpBindings(context).topic("events").publish(...)`. Its host must verify the
+exact table and topic identity in the binding claim. A retained binding returns
+`unknown` after the request ends or authorization is withdrawn. Subscription
+bindings require shared bus membership and are unsupported by this dedicated
+mapping. To bind subscribers and dead-letter destinations, select the complete
+shared bus explicitly:
+
+```ts
+import { awsDynamoDurableTopicBusMappers, withAwsDynamoDurableTopicBus } from "@hobo/iac-alchemy/aws/topic-bus-mapper";
+
+const bus = bindle("orders", (b) => ({
+  events: b.topic().allow("publish", "subscribe"),
+  dead: b.topic().allow("subscribe"),
+}));
+const selectedBus = withAwsDynamoDurableTopicBus(bus, ["events", "dead"]);
+const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
+```
+
+The application must declare both topics and its permitted operations. The host
+verifies each subscription request, including its consumer group and dead-letter
+destination. All bus members use one table; pricing covers that table once.
+The bounded subscription model assumes the host's verification faithfully
+represents its policy; it does not prove provider or application code. A complete supplied
+pricing model must cover each mapped table. Otherwise, only explicitly
+authorized unpriced routing may proceed, with unbounded exposure recorded.
+
 ### AWS Fargate containers
 
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,

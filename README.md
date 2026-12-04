@@ -1,16 +1,21 @@
 # HoBo
 
-**Describe an application once; run it locally and work toward deploying it across clouds.** HoBo is a pre-release platform for developers and platform teams exploring portable applications, infrastructure, and operations.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/worlds/photoplay2.webp">
+    <img src="apps/site/public/worlds/scrapbook.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
+  </picture>
+</p>
 
-The repository contains a TypeScript implementation, runnable examples, and operational documentation. Start with the local example below; provider integrations and production readiness vary by capability.
+**Bo carries his home in a bindle. Your app can travel the same way.** HoBo is a pre-release meta-cloud for developers and coding agents. Describe your app once. When prices change or a region no longer meets your policy, HoBo can plan a move using the same app definition.
 
-[Quickstart](#quickstart) · [How it works](#how-it-works) · [Examples](examples/README.md) · [Documentation](docs/index.md) · [Contributing](CONTRIBUTING.md)
-
-> **Current scope:** This quickstart uses a source checkout; `npx hobo` refers to a different package. The default deployment lane uses an **in-memory** infrastructure stand-in and does not create cloud resources. Live provider paths require their own credentials and setup. See the [provider matrix](docs/reference/live-provider-matrix.md) for provider-specific status.
+- **[HoBo](#quickstart)** places an application on infrastructure that meets your cost, region, and reliability rules.
+- **[HoBo CI](#hobo-ci)** finds a runner for a build. Use your machines, a runner provider, or GitHub-hosted capacity.
+- **[HoBo CD](#hobo-cd)** promotes a release. Each environment pulls the same artifact and reports what actually arrived.
 
 ## Quickstart
 
-Run the example's public web service and private API on your machine. You need Git, Node.js **22.6 or newer**, and pnpm **10.33.4** available on your PATH. The [mise setup guide](docs/development/mise.md) explains how to install the pinned tools. Installation configures Git hooks, merge drivers, and local Git defaults unless `HOBO_SKIP_HOOKS=1` is set.
+Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. First use builds the CLI. [Toolchain setup](docs/development/mise.md)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
@@ -19,79 +24,71 @@ pnpm install --frozen-lockfile
 pnpm hobo dev --cwd examples/hello-bindle --serve
 ```
 
-The first run builds the CLI and its dependencies if needed. Once the terminal says it is listening, open **http://127.0.0.1:4000/?name=HoBo**. The page shows `howdy` and `howdy, HoBo`: the web service got its greeting from the private API. Leave the terminal running; press **Ctrl-C** to stop the server. The default port is 4000; use the URL printed by HoBo if it differs.
+Open `http://127.0.0.1:4000/?name=HoBo` (use the printed port if it differs). The web service asks the private API for its greeting and returns **`howdy, HoBo`**. Try your name, then press **Ctrl-C** to stop.
 
-![Condensed terminal replay: start hello-bindle, then request its greeting from another terminal.](docs/assets/hello-bindle.gif)
+<details>
+<summary>Watch the local run</summary>
 
-The animation is a condensed replay of the local workflow. A [static image](docs/assets/hello-bindle.png) and the text commands above provide the same information. To check the response from another terminal:
+![Condensed terminal replay of starting hello-bindle and fetching its greeting](docs/assets/hello-bindle.gif)
 
-```sh
-curl -fsS 'http://127.0.0.1:4000/?name=HoBo' | grep greeting
-```
+[View the still frame](docs/assets/hello-bindle.png) · [Open the example](examples/hello-bindle/README.md)
 
-The output contains `<p data-testid="greeting">howdy, HoBo</p>`. See the [example README](examples/hello-bindle/README.md) for its source and tests.
+</details>
 
 ## Why HoBo exists
 
-Application teams want a convenient deployment experience without giving up control over where and how their software runs. HoBo's goal is to express application intent separately from provider choices, while keeping provider-specific capabilities available when needed. Its local lane makes that model inspectable without cloud credentials; the broader portability story is still being built and verified.
+A **Bindle** keeps application code independent of its destination. The web service declares its dependency on the API with `.dependsOn(a)`. HoBo supplies its address at runtime. A **Camp** is the deployment target. Its **Yard** supplies the infrastructure, whether that’s your machine or a cloud provider. WebAssembly Interface Types (WIT) describe the capabilities each component needs. Provider adapters expose cloud-specific options. [Read the Bindle](examples/hello-bindle/src/bindle.ts)
 
-## How it works
+This example serves real HTTP locally. The default infrastructure path uses an in-memory Pulumi stand-in. Live provisioning needs credentials and varies by adapter. [Check live provider support](docs/reference/live-provider-matrix.md)
 
-A **Bindle** describes an application and its resources. A **Camp** hosts it; a **Yard** supplies the provider-specific control scope. HoBo connects application code to runtime and provider adapters through portable interfaces. The hello example defines one Bindle with two Hono services: the web service calls the private API through injected service discovery.
+## HoBo CI
 
-```text
-hello-bindle → local Yard → Camp → public web → private API
+HoBo CI runs portable pipelines and connects existing GitHub Actions workflows to your fleet. Its scheduler accounts for runner capacity and reserves budget before assigning work. See runner selection in this repo’s [CI Fabric workflow](.github/workflows/hobo-ci.yml).
+
+Preview the default runner order offline.
+
+```sh
+pnpm hobo ci route --machine self-hosted --github ubuntu-24.04
 ```
 
-This is the local example's shape, not a claim that all providers behave identically. For terminology and interfaces, see the [glossary](docs/reference/glossary.md) and [SDK contracts](docs/reference/sdk-contracts.md).
+With no fleet or machine capacity supplied, the preview prints `Routed to ubuntu-24.04 (github).` It also explains why it passed over each earlier choice. To route live jobs, connect the repo through HoBo’s GitHub App and configure its runners. [Connect a repository](docs/ci/setup-guide.md) · [CI commands](apps/cli/CI.md) · [Scheduler and budgets](packages/ci/core/README.md)
 
-## What to explore
+## HoBo CD
 
-- **Applications:** the [examples](examples/README.md) include local applications, a multi-cloud design, and test-driven demonstrations. Each example describes its own runnable scope.
-- **Continuous integration:** [HoBo.CI](packages/ci/core/README.md) explores routing jobs across runner providers and budgets.
-- **Continuous delivery:** [HoBo.CD](packages/cd/core/README.md) models promotion and reconciliation of immutable artifacts; its [operator guide](apps/cli/CD.md) describes the command surface.
-- **Reference:** the [documentation hub](docs/index.md) links to CLI verbs, provider status, SDK contracts, and operator guides.
+HoBo CD records a build artifact’s digest and provenance as **Freight**, then promotes it through a pipeline of Camps. A promotion can require approval, a change window, and a successful health check. Rollback asks the Camp to converge on its previous version. Freight can come from HoBo CI, another CI system, or a registry.
 
-## Troubleshooting
+Inspect the pipeline HoBo uses for its own container images. In the default local Station, `apply` records definitions in SQLite. Image publication requires a promotion.
 
-- **Missing `external/ts-autocode`:** from an existing clone, run `pnpm run pins:fetch ts-autocode`, then `pnpm install --frozen-lockfile`. A source archive without the submodule is incomplete. `pnpm run pins:status` checks the pin, and `pnpm run pins:bump ts-autocode <ref>` moves it.
-- **Port already in use:** stop the process using port 4000 and retry; use the URL reported by the CLI.
-- **The command exits after a probe:** pass `--serve` as shown above to keep the server running in a non-interactive terminal.
-- **Setup or dependencies fail:** run `pnpm run doctor` for local diagnostics, and see [CONTRIBUTING.md](CONTRIBUTING.md) for the full development setup. The first install needs network access.
+```sh
+pnpm hobo deploy pipeline apply --file deploy/release/train.delivery.ts
+pnpm hobo deploy pipeline graph hobo-release-oci
+```
+
+`stable` lists `candidate` under `fromNodes`. Candidate publishes by digest. Stable verifies that same digest at the registry. [Read the release declaration](deploy/release/train.delivery.ts) · [CD commands](apps/cli/CD.md) · [Operator runbooks](docs/runbooks/cd/index.md)
 
 ## Repository map
 
-| Path | Purpose |
-| --- | --- |
-| [packages/](packages/) | HoBo libraries, CLI, runtimes, and provider adapters. |
-| [examples/](examples/README.md) | Example applications and their run instructions. |
-| [docs/](docs/index.md) | Reference material, operations, and documentation guidance. |
-| [apps/](apps/) | The composed HoBo CLI and applications. |
-| [apps/site/](apps/site/README.md) | Website and developer documentation source. |
-| [scripts/](scripts/) | Development, validation, and release tooling. |
+[Applications and CLI](apps/) · [SDKs and providers](packages/) · [Runnable examples](examples/README.md) · [Documentation](docs/index.md)
 
-## How to work in this repo
+<details>
+<summary>Contributing to HoBo</summary>
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, required checks, and pull request expectations. For this quickstart's example, run:
+### How to work in this repo
 
-```sh
-pnpm --filter @hobo/example-hello-bindle test
-```
+Check the submodule with `pnpm pins:status`, restore it with `pnpm pins:fetch ts-autocode`, or update its pin with `pnpm pins:bump ts-autocode <ref>`. [Contributor guide](CONTRIBUTING.md)
 
-Use [AGENTS.md](AGENTS.md) for repository-specific engineering rules, and the [documentation hub](docs/index.md) to find the source of truth for a topic.
+### CI and gates
 
-## Documentation maintenance policy
+Run `pnpm run agent:check -- --staged` before opening a PR. CI Fabric verifies the merge group. [Runner operations](docs/ci/performance.md)
 
-Update the closest documentation when behavior, commands, or configuration change. Keep the README focused on a verified first success and link to detailed owners. The [documentation checklist and writing principles](docs/index.md#writing-and-maintaining-docs) cover examples, links, visuals, and freshness.
+### AI agent workflow
 
-## CI and gates
+Use the CLI or MCP tools to inspect the same event-sourced control plane. [Agent briefing](apps/site/public/llms.txt) · [Repo instructions](AGENTS.md) · [Agent tools](docs/development/agent-tooling.md)
 
-[HoBo CI Fabric](.github/workflows/hobo-ci.yml) defines push, pull-request, merge-queue, scheduled, and manual checks with runner routing. Workflow definitions describe intended checks; their presence alone does not prove that a particular run passed. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [CI operations](docs/ci/performance.md) for runner details.
+### Documentation maintenance policy
 
-## AI agent workflow
+When a command changes, rerun its example and update its result. [Writing guidelines](docs/index.md#writing-and-maintaining-docs)
 
-Agents and contributors use the same source and documentation. Start with [AGENTS.md](AGENTS.md) for repository rules and [agent tooling](docs/development/agent-tooling.md) for setup and trust boundaries.
+</details>
 
-## Help and license
-
-For questions and support, see [SUPPORT.md](SUPPORT.md). Report security vulnerabilities through [SECURITY.md](SECURITY.md); community expectations are in the [code of conduct](CODE_OF_CONDUCT.md). HoBo is distributed under the [MIT license](LICENSE).
+[Get help](SUPPORT.md) · [Report a vulnerability](SECURITY.md) · [MIT license](LICENSE)
