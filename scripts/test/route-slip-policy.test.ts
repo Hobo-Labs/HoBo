@@ -355,7 +355,7 @@ describe("the workflow routing entry point", () => {
 		});
 		assert.equal(decision.tier, "fleet");
 		assert.equal(decision.runner, "hobo");
-		assert.equal(decision.slip.kind, "used");
+		assert.equal(decision.slip?.kind, "used");
 	});
 	it("refuses to dispatch directly when a configured fleet label is also the paid label", async () => {
 		const record = JSON.parse(OPEN_SLIP);
@@ -406,7 +406,7 @@ describe("the workflow routing entry point", () => {
 				fetch: slipApi(undefined, fetchers),
 			});
 			assert.equal(decision.runner, label);
-			assert.equal(decision.slip.kind, "unasked");
+			assert.equal(decision.slip?.kind, "unasked");
 			assert.deepEqual(fetchers, []);
 		}
 		const configured = await main([], env, {
@@ -481,11 +481,10 @@ describe("the routing step without a decision", () => {
 	})();
 	/** Run the action's shell with a real route entry point and an isolated checkout policy. */
 	const runAction = (chosen: { route?: string; config?: string }) => {
-		const expressions = script.replace(
-			/^route='\$\{\{.*\}\}'$/m,
-			`route='${chosen.route ?? "auto"}'`,
-		).replace(/^include_own_run='\$\{\{.*\}\}'$/m, "include_own_run='false'")
-		 .replace(/^attested='\$\{\{.*\}\}'$/m, "attested='false'");
+		const expressions = script
+			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
+			.replace(/^include_own_run='\$\{\{.*\}\}'$/m, "include_own_run='false'")
+			.replace(/^attested='\$\{\{.*\}\}'$/m, "attested='false'");
 		assert.doesNotMatch(expressions, /\$\{\{/);
 		const dir = mkdtempSync(join(tmpdir(), "hobo-route-fallback-"));
 		try {
@@ -600,7 +599,9 @@ describe("the workflows that route", () => {
 	};
 	const routed = readdirSync(join(root, ".github/workflows"))
 		.map((name) => `.github/workflows/${name}`)
-		.filter((path) => /uses: [^\n]*\.github\/actions\/route-runner/u.test(read(path)));
+		.filter((path) =>
+			/uses: [^\n]*\.github\/actions\/route-runner/u.test(read(path)),
+		);
 
 	// A file the script loads and a workflow does not check out stops the
 	// script before it can authorize a runner.

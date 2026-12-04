@@ -239,7 +239,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("boat", 2),
 		];
 		const downBoat = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 1 },
@@ -262,7 +262,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(downBoat?.reason ?? "", /capacity chose hobo-trunk/u);
 
 		const noRecord = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage({ label: "hobo-trunk", idle: 3 }), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -278,7 +278,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(noRecord?.reason ?? "", /3 idle runner/u);
 
 		const noRunners = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage(), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -296,7 +296,7 @@ describe("equal-capacity self-hosted selection", () => {
 		const healthy = timelyJobs(["hobo-trunk"]);
 		const jobs = [...healthy.jobs, ...failedAtStart("boat", 2)];
 		const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -325,7 +325,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("hobo-agent37", 2, 94, 80),
 		];
 		const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -360,7 +360,7 @@ describe("equal-capacity self-hosted selection", () => {
 			const seen = new Set<string>();
 			for (let index = 0; index < 80; index += 1) {
 				const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+					authorizePrepaid: async () => true,
 					read: readQueue(page, jobs),
 					repository: "o/r",
 					ownRunId: 99,
@@ -390,7 +390,7 @@ describe("equal-capacity self-hosted selection", () => {
 			{ label: "boat", idle: 2 },
 		);
 		const first = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(page, jobs),
 			repository: "o/r",
 			ownRunId: 99,
@@ -403,7 +403,7 @@ describe("equal-capacity self-hosted selection", () => {
 			admitOnDemand: true,
 		});
 		const second = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "boat", idle: 2 },
@@ -559,7 +559,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		const decide = (runs: readonly JsonValue[]) =>
 			quietly(() =>
 				selfHostedLadder({
-				authorizePrepaid: async () => true,
+					authorizePrepaid: async () => true,
 					read: read(runs),
 					repository: "o/r",
 					ownRunId: 99,

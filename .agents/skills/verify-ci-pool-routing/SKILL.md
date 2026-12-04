@@ -11,7 +11,7 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 
 For a merge-group batch with an idle GitHub-hosted alternative, the adapter first subtracts claims from available slots and excludes pools that cannot absorb the batch within four waves. The engine's free-slot property applies to the remaining observations; this adapter rule is tested, not model-checked.
 
-**Review baseline:** `2387ac028`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
+**Review baseline:** `15cb5c52b`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
 
 ## Covered code
 

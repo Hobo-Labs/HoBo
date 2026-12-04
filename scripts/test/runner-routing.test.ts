@@ -7,7 +7,6 @@ import {
 	LOCAL_HOST_RUNNER_LABEL,
 } from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import {
-	DEFAULT_CAPACITY_VOLATILITY_MB,
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
@@ -25,9 +24,7 @@ import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/providers/ci/gh-action
 import { parseRunnerRouting as parseWithZod } from "../../packages/providers/ci/gh-actions/src/runner-routing.ts";
 import { readBoxRoutingPolicy } from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
-import {
-	mainWorkspaceParallelCap,
-} from "../ci/plan-main-workspace-shards.mts";
+import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";
 import {
 	judgeRoutingSlip,
@@ -36,7 +33,6 @@ import {
 	readRunnerRouting,
 	routingLabels,
 } from "../ci/runner-routing.mts";
-
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -134,16 +130,26 @@ describe("the dependency-free routing reader", () => {
 	});
 
 	it("requires complete routing policies in both parsers", () => {
-		for (const sample of [{}, { mergeGroup: {} }, { box: { slots: 1 } }, { queue: { maxQueued: 64 } }]) {
+		for (const sample of [
+			{},
+			{ mergeGroup: {} },
+			{ box: { slots: 1 } },
+			{ queue: { maxQueued: 64 } },
+		]) {
 			assert.equal(parseRunnerRouting(sample), undefined);
 			assert.equal(parseWithZod(sample), undefined);
 		}
 		const fixturePolicy = JSON.parse(fixture("valid", "runner-routing.json"));
 		const { mergeGroup: _omitted, ...absent } = fixturePolicy;
 		assert.equal(parseRunnerRouting(absent), undefined);
-		assert.deepEqual(parseRunnerRouting({ ...fixturePolicy, mergeGroup: { reusePrFabric: false } })?.mergeGroup, { reusePrFabric: false });
+		assert.deepEqual(
+			parseRunnerRouting({
+				...fixturePolicy,
+				mergeGroup: { reusePrFabric: false },
+			})?.mergeGroup,
+			{ reusePrFabric: false },
+		);
 	});
-
 });
 
 describe("the routing slip, read without dependencies (M4)", () => {

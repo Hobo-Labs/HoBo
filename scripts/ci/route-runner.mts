@@ -80,12 +80,7 @@ export function agent37Capacity(
 }
 
 /** `auto` falls back; the others pin one tier, `fleet` being the behaviour before routing. */
-export const ROUTE_MODES = [
-	"auto",
-	"fleet",
-	"local",
-	"github",
-] as const;
+export const ROUTE_MODES = ["auto", "fleet", "local", "github"] as const;
 export type RouteMode = (typeof ROUTE_MODES)[number];
 
 /**
@@ -1196,11 +1191,22 @@ export function externalPoolProvider(
 	);
 	const kinds = new Set<"arc" | "agent37">();
 	for (const environment of Object.values(environments ?? {})) {
-		for (const entry of asList(asObject(asObject(environment)?.policy)?.providers)) {
+		for (const entry of asList(
+			asObject(asObject(environment)?.policy)?.providers,
+		)) {
 			const provider = asObject(entry);
-			if (!provider || provider.enabled === false || asText(provider.runsOn) !== pool.labels[0]) continue;
+			if (
+				!provider ||
+				provider.enabled === false ||
+				asText(provider.runsOn) !== pool.labels[0]
+			)
+				continue;
 			if (provider.kind === "agent37") kinds.add("agent37");
-			if (provider.kind === "kubernetes" && asObject(provider.scaleSet) !== undefined) kinds.add("arc");
+			if (
+				provider.kind === "kubernetes" &&
+				asObject(provider.scaleSet) !== undefined
+			)
+				kinds.add("arc");
 		}
 	}
 	return kinds.size === 1 ? [...kinds][0] : undefined;
@@ -1237,12 +1243,9 @@ export function externalCandidates(
 			pool.maxRunners >= 1 &&
 			pool.labels[0]
 		)
-			add(
-				`external-pool:${index}`,
-				provider,
-				pool.labels[0],
-				{ concurrency: pool.maxRunners },
-			);
+			add(`external-pool:${index}`, provider, pool.labels[0], {
+				concurrency: pool.maxRunners,
+			});
 	}
 	const integrations = asList(asObject(parseJson(config ?? ""))?.integrations);
 	for (const entry of integrations) {
@@ -1578,12 +1581,14 @@ export type SelfHostedPoolsInput = Readonly<{
 	batch?: BatchDemand | undefined;
 }>;
 
-
 export async function selfHostedLadder(
 	input: SelfHostedPoolsInput,
 ): Promise<RouteDecision | undefined> {
 	return decideAmongPools(
-		await authorizeObservedPools(await observeSelfHostedPools(input), input.authorizePrepaid),
+		await authorizeObservedPools(
+			await observeSelfHostedPools(input),
+			input.authorizePrepaid,
+		),
 		input.runId ?? String(input.ownRunId),
 	);
 }
@@ -2185,8 +2190,13 @@ export type RouteSettings = Readonly<{
 	trunkLend: boolean;
 }>;
 
-export function routeSettings(policy: RunnerRouting | undefined): RouteSettings {
-	if (!policy) throw new Error(`a valid runnerRouting policy is required in ${RUNNER_ROUTING_PATH}`);
+export function routeSettings(
+	policy: RunnerRouting | undefined,
+): RouteSettings {
+	if (!policy)
+		throw new Error(
+			`a valid runnerRouting policy is required in ${RUNNER_ROUTING_PATH}`,
+		);
 	return {
 		pin: policy.pin,
 		limits: policy.queue,
@@ -2386,7 +2396,8 @@ export function slipDecision(
 	routeClassName: RoutingSlipClassName,
 ): RouteDecision {
 	const route = slip.classes[routeClassName];
-	if (route.tier === "refused") throw new Error(`routing slip refused: ${route.reason}`);
+	if (route.tier === "refused")
+		throw new Error(`routing slip refused: ${route.reason}`);
 	const from = `${slip.relay.nodeId}@${slip.relay.commit}`;
 	return {
 		tier: route.tier,
@@ -2477,7 +2488,10 @@ function readCheckoutFile(
 /** Read policy beside the trusted routing script, not from a candidate checkout. */
 function readRoutingPolicy(): string | undefined {
 	try {
-		return readFileSync(join(import.meta.dirname, "../..", RUNNER_ROUTING_PATH), "utf8");
+		return readFileSync(
+			join(import.meta.dirname, "../..", RUNNER_ROUTING_PATH),
+			"utf8",
+		);
 	} catch {
 		return undefined;
 	}
@@ -2621,17 +2635,24 @@ export async function main(
 		throw new Error(
 			"merge-group fork or unknown pull-request provenance cannot use trusted routing",
 		);
-	const eventPayload = "eventPayload" in io ? io.eventPayload : readEventPayload(env);
+	const eventPayload =
+		"eventPayload" in io ? io.eventPayload : readEventPayload(env);
 	if (mode === "local" && routeClass(event, eventPayload) === "fork")
 		throw new Error("a local runner pin cannot admit a fork pull request");
 	const publish = (decision: RouteDecision, environment: NodeJS.ProcessEnv) =>
 		report(decision, environment, mergeBatch ? "" : settings.boxRunner);
 	const localEnrolled = settings.localRunner;
 	const now = io.now ?? Date.now;
-	const authorizePrepaid = (runner: string) => hasVerifiedBatchCapacity(
-		env, runner, settings.boxRunner, limits.maxWaitSeconds,
-		now, workflowFile(env), io.verifyPrBatchCapacity,
-	);
+	const authorizePrepaid = (runner: string) =>
+		hasVerifiedBatchCapacity(
+			env,
+			runner,
+			settings.boxRunner,
+			limits.maxWaitSeconds,
+			now,
+			workflowFile(env),
+			io.verifyPrBatchCapacity,
+		);
 	if (mergeBatch && args.includeOwnRun) {
 		if (
 			labels.github !== "ubuntu-24.04" ||
@@ -2758,7 +2779,10 @@ export async function main(
 				reason: "independently verified capacity and Broker claim",
 			});
 		}
-		const agent37Choice = choosePool(fundedAgent37, drawFor(env.GITHUB_RUN_ID ?? ""));
+		const agent37Choice = choosePool(
+			fundedAgent37,
+			drawFor(env.GITHUB_RUN_ID ?? ""),
+		);
 		if (agent37Choice.kind === "pool") {
 			const selected = agent37Choice.pool;
 			return publish(
@@ -3120,8 +3144,12 @@ export async function main(
 		why: slip.why,
 		refusedBy: "slip",
 	};
-	console.log(`::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`);
-	throw new Error(`automatic dispatch requires a valid routing slip (${slip.why})`);
+	console.log(
+		`::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`,
+	);
+	throw new Error(
+		`automatic dispatch requires a valid routing slip (${slip.why})`,
+	);
 }
 
 /** Why no slip was read. */

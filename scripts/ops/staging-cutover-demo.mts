@@ -21,7 +21,7 @@
  *   node --import tsx scripts/staging-cutover-demo.mts --provider=simple
  *   node --import tsx scripts/staging-cutover-demo.mts --provider=vercel
  */
-import { foldBudgetSignals } from "../packages/broker/src/budget-signals.js";
+import { foldBudgetSignals } from "../../packages/economics/broker/src/budget-signals.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

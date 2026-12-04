@@ -291,13 +291,16 @@ describe("routing regressions, one property per fixed bug", () => {
 						}),
 					);
 					const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+						authorizePrepaid: async () => true,
 						read: readQueue(runnerPage({ label: "boat", idle }), failed),
 						repository: "o/r",
 						ownRunId: 99,
 						now: () => NOW,
 						fleetLabel: undefined,
-						candidates: [external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"), external("boat", "boat")],
+						candidates: [
+							external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"),
+							external("boat", "boat"),
+						],
 						limits: LIMITS,
 						publicRepository: true,
 						runId,
@@ -362,7 +365,7 @@ describe("routing regressions, one property per fixed bug", () => {
 						...labels.map((label, i) => ({ label, idle: idle[i] ?? 0 })),
 					);
 					const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+						authorizePrepaid: async () => true,
 						read: readQueue(page, timelyJobs(healthy)),
 						repository: "o/r",
 						ownRunId: 99,
@@ -505,7 +508,7 @@ describe("routing regressions, one property per fixed bug", () => {
 					const runs = 400;
 					for (let index = 0; index < runs; index += 1) {
 						const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+							authorizePrepaid: async () => true,
 							read,
 							repository: "o/r",
 							ownRunId: 99,
@@ -533,7 +536,7 @@ describe("routing regressions, one property per fixed bug", () => {
 
 	const coldFleet = (runId: string, idle: Readonly<Record<string, number>>) =>
 		selfHostedLadder({
-				authorizePrepaid: async () => true,
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					...Object.entries(idle).map(([label, count]) => ({
@@ -552,7 +555,10 @@ describe("routing regressions, one property per fixed bug", () => {
 				{ label: "hobo", tier: "fleet" },
 				{ label: "hobo-agent37", tier: "agent37" },
 			],
-			candidates: [external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"), external("boat", "boat")],
+			candidates: [
+				external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"),
+				external("boat", "boat"),
+			],
 			limits: LIMITS,
 			publicRepository: true,
 			runId,
@@ -643,7 +649,7 @@ describe("routing regressions, one property per fixed bug", () => {
 			const seen = new Map<string, number>();
 			for (let index = 0; index < 240; index += 1) {
 				const decision = await divertSaturatedPrBatch({
-				authorizePrepaid: async () => true,
+					authorizePrepaid: async () => true,
 					read,
 					repository: "o/r",
 					ownRunId: 99,
@@ -654,7 +660,10 @@ describe("routing regressions, one property per fixed bug", () => {
 					limits: LIMITS,
 					now: () => NOW,
 					sleep: async () => {},
-					candidates: [external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"), external("boat", "boat")],
+					candidates: [
+						external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"),
+						external("boat", "boat"),
+					],
 					publicRepository: true,
 					runId: `batch-${index}`,
 				});
@@ -696,11 +705,24 @@ describe("routing regressions, one property per fixed bug", () => {
 	it("R29 #3492: an undeclared paid pool never enters the batch decision", async () => {
 		const decision = await divertSaturatedPrBatch({
 			read: readQueue(runnerPage({ label: "hobo-agent37", idle: 1 }), []),
-			repository: "o/r", ownRunId: 99,
-			labels: { fleet: "hobo", trunk: LABEL, local: "hobo-local-host", github: "ubuntu-24.04", box: "hobo-box" },
-			fleetLabel: "hobo", localEnrolled: false, trunkLend: false,
-			limits: LIMITS, now: () => NOW, sleep: async () => {},
-			candidates: [], authorizePrepaid: async () => true, publicRepository: true,
+			repository: "o/r",
+			ownRunId: 99,
+			labels: {
+				fleet: "hobo",
+				trunk: LABEL,
+				local: "hobo-local-host",
+				github: "ubuntu-24.04",
+				box: "hobo-box",
+			},
+			fleetLabel: "hobo",
+			localEnrolled: false,
+			trunkLend: false,
+			limits: LIMITS,
+			now: () => NOW,
+			sleep: async () => {},
+			candidates: [],
+			authorizePrepaid: async () => true,
+			publicRepository: true,
 		});
 		assert.equal(decision, undefined);
 	});
@@ -714,7 +736,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		await fc.assert(
 			fc.asyncProperty(fc.string(), async (runId) => {
 				const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+					authorizePrepaid: async () => true,
 					read: unauthorized,
 					repository: "o/r",
 					ownRunId: 99,
@@ -847,7 +869,7 @@ describe("routing regressions, one property per fixed bug", () => {
 				fc.string(),
 				async (minutesRemaining, age, runId) => {
 					const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+						authorizePrepaid: async () => true,
 						read: readQueue(runnerPage(), []),
 						repository: "o/r",
 						ownRunId: 99,
@@ -1056,7 +1078,7 @@ describe("routing regressions, one property per fixed bug", () => {
 				fc.integer({ min: 1, max: 8 }),
 				async (slots, excess) => {
 					const decision = await selfHostedLadder({
-				authorizePrepaid: async () => true,
+						authorizePrepaid: async () => true,
 						read: readQueue(
 							runnerPage({ label: LABEL, idle: slots }),
 							timelyJobs([LABEL]),
@@ -1080,14 +1102,30 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 	});
 	it("R28 paid pools need a claim bound to the selected runner", async () => {
-		const pool = { id: "agent", label: "agent", tier: "agent37", priceClass: "prepaid" as const, health: "healthy" as const, freeSlots: 2, reason: "available" };
-		for (const claim of [undefined, async () => false, async () => { throw new Error("unavailable"); }]) {
+		const pool = {
+			id: "agent",
+			label: "agent",
+			tier: "agent37",
+			priceClass: "prepaid" as const,
+			health: "healthy" as const,
+			freeSlots: 2,
+			reason: "available",
+		};
+		for (const claim of [
+			undefined,
+			async () => false,
+			async () => {
+				throw new Error("unavailable");
+			},
+		]) {
 			const [result] = await authorizeObservedPools([pool], claim);
 			assert.equal(result?.freeSlots, 0);
 			assert.equal(result?.health, "down");
 		}
-		const [funded] = await authorizeObservedPools([pool], async (label) => label === "agent");
+		const [funded] = await authorizeObservedPools(
+			[pool],
+			async (label) => label === "agent",
+		);
 		assert.equal(funded?.freeSlots, 2);
 	});
-
 });

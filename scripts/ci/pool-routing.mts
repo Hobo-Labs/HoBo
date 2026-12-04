@@ -87,7 +87,6 @@ export function poolStanding(
 		: "excluded";
 }
 
-
 export function usableSlots(freeSlots: number): number {
 	return Number.isSafeInteger(freeSlots) && freeSlots > 0 ? freeSlots : 0;
 }

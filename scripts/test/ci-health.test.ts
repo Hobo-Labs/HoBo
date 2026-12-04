@@ -25,7 +25,6 @@ import {
 	readJsonFromZip,
 	renderReport,
 	routeEvidence,
-	type StatusReading,
 	STALL_EXCLUDED_JOBS,
 	signalH6,
 	signalH11,
@@ -186,10 +185,7 @@ describe("ci-health signals from recorded pages", () => {
 			renderReport(breachReport),
 			/Routing slip refusals: 8 \(.*no routing slip 1.*\)\./,
 		);
-		assert.match(
-			renderReport(clearReport),
-			/Routing slip refusals: none\./,
-		);
+		assert.match(renderReport(clearReport), /Routing slip refusals: none\./);
 	});
 
 	it("H6 is clear when fleet jobs waited under the limit, and the main gate's concurrency wait does not count", () => {
@@ -262,6 +258,8 @@ describe("ci-health signals from recorded pages", () => {
 			"hobo-trunk picks a job up",
 			"hobo-arc picks a job up",
 			"hobo-agent37 picks a job up",
+			"blacksmith-2vcpu-ubuntu-2404 picks a job up",
+			"depot-ubuntu-24.04 picks a job up",
 			"hobo-local-host picks a job up",
 		]);
 		for (const name of selfHosted)
@@ -399,7 +397,10 @@ describe("ci-health readers", () => {
 		assert.equal(
 			parseRelayOrigin(
 				readFileSync(join(import.meta.dirname, "../../.hobo/ci.json"), "utf8"),
-				readFileSync(join(import.meta.dirname, "../../.hobo/hobo.json"), "utf8"),
+				readFileSync(
+					join(import.meta.dirname, "../../.hobo/hobo.json"),
+					"utf8",
+				),
 			),
 			"https://hobo-ci.vercel.app",
 		);

@@ -1,3 +1,8 @@
+import {
+	ensureIsolatedWasmToolchain,
+	PINNED_WASMTIME_VERSION,
+	resolvePrivateWasmGuest,
+} from "@hobo/runtime-wasm";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,13 +12,10 @@ import { first, must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
-	ensureIsolatedWasmToolchain,
 	HOBO_ENV_HEADER_PREFIX,
 	INTERNAL_ROUTER_HOST,
 	initBareMetalYard,
-	PINNED_WASMTIME_VERSION,
 	probeWasmHostInstall,
-	resolvePrivateWasmGuest,
 	serveBindleOnLocalYard,
 	serveProjectOnHost,
 } from "../src/index.js";

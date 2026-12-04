@@ -23,7 +23,7 @@ import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import type { VercelCliRunner } from "../src/ci-relay-provision.js";
-import { RELAY_VERIFY_REFUSAL, recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
+import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
 import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
@@ -682,7 +682,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 			[
 				...RELAY,
 				"--target",
-				"production",
+				"preview",
 				"--set",
 				"INFISICAL_PROJECT_ID=private-canary",
 				"--dry-run",

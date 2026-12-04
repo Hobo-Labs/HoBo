@@ -35,6 +35,8 @@ const RUNNER_PROBE_JOBS: ReadonlySet<string> = new Set([
 	"hobo-trunk picks a job up",
 	"hobo-arc picks a job up",
 	"hobo-agent37 picks a job up",
+	"blacksmith-2vcpu-ubuntu-2404 picks a job up",
+	"depot-ubuntu-24.04 picks a job up",
 	"hobo-local-host picks a job up",
 ]);
 export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
@@ -379,16 +381,27 @@ export function signalH2(evidence: readonly RouteEvidence[]): SignalResult {
 	};
 }
 
-export function countSlipRefusals(evidence: readonly RouteEvidence[]): SlipRefusals {
+export function countSlipRefusals(
+	evidence: readonly RouteEvidence[],
+): SlipRefusals {
 	const counts = new Map<string, number>();
-	for (const entry of evidence) for (const notice of entry.notices)
-		if (notice.refusedBy === "slip") counts.set(notice.why, (counts.get(notice.why) ?? 0) + 1);
-	const sorted = [...counts].sort(([a, left], [b, right]) => right - left || a.localeCompare(b));
-	return { total: sorted.reduce((sum, [, count]) => sum + count, 0), byReason: Object.fromEntries(sorted) };
+	for (const entry of evidence)
+		for (const notice of entry.notices)
+			if (notice.refusedBy === "slip")
+				counts.set(notice.why, (counts.get(notice.why) ?? 0) + 1);
+	const sorted = [...counts].sort(
+		([a, left], [b, right]) => right - left || a.localeCompare(b),
+	);
+	return {
+		total: sorted.reduce((sum, [, count]) => sum + count, 0),
+		byReason: Object.fromEntries(sorted),
+	};
 }
 
 function describeRefusals(refusals: SlipRefusals): string {
-	return Object.entries(refusals.byReason).map(([why, count]) => `${why} ${count}`).join(", ");
+	return Object.entries(refusals.byReason)
+		.map(([why, count]) => `${why} ${count}`)
+		.join(", ");
 }
 
 /** Automatic routes refused because the relay has no current slip: none written, or expired. */

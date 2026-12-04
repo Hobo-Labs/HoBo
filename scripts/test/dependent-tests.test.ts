@@ -11,6 +11,7 @@ import {
 	planCommands,
 	planDependentTests,
 	planHasWorkspaceWork,
+	planShardCount,
 	planShardCountBalanced,
 	type Repo,
 	readRepo,

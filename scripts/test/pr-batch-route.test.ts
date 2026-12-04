@@ -260,6 +260,7 @@ describe("PR batch routing", () => {
 			},
 			{
 				routingConfig: routing("auto"),
+				verifyPrBatchCapacity: async () => true,
 				eventPayload: {},
 				fetch: fleetRunnerQueueFetch(
 					{
@@ -426,6 +427,7 @@ describe("PR batch routing", () => {
 	it("diverts a saturated same-repository PR batch to Hostinger ARC while Agent37 refuses jobs", async () => {
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
+			verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-arc",
 			eventPayload: sameRepositoryPayload,
 			fetch: hostedQueueFetch([
 				...saturatedHostedJobs,
@@ -515,6 +517,7 @@ describe("PR batch routing", () => {
 				{ ...env, GITHUB_RUN_ID: String(1000 + run) },
 				{
 					routingConfig: routing("auto"),
+					verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-arc",
 					eventPayload: sameRepositoryPayload,
 					fetch: hostedQueueFetch([
 						...saturatedHostedJobs,
@@ -735,6 +738,7 @@ describe("PR batch routing", () => {
 		const asked: string[] = [];
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
+			verifyPrBatchCapacity: async (scope) => scope.runner === "boat",
 			eventPayload: sameRepositoryPayload,
 			fetch: fleetRunnerQueueFetch(page, [
 				...saturatedHostedJobs,
@@ -756,6 +760,7 @@ describe("PR batch routing", () => {
 		assert.match(decision.reason, /120 prepaid minute\(s\) remain at boat/u);
 		const wallet = await main([], env, {
 			routingConfig: routing("auto"),
+			verifyPrBatchCapacity: async (scope) => scope.runner === "boat",
 			eventPayload: sameRepositoryPayload,
 			fetch: fleetRunnerQueueFetch(page, [
 				...saturatedHostedJobs,
@@ -826,6 +831,7 @@ describe("PR batch routing", () => {
 		const { value: decision, lines } = await quietly(() =>
 			main([], env, {
 				routingConfig: routing("auto"),
+				verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-agent37",
 				eventPayload: sameRepositoryPayload,
 				fetch: routeTokenFetch([
 					...issue2943HostedJobs,
@@ -905,6 +911,7 @@ describe("PR batch routing", () => {
 	it("counts jobs already waiting for the on-demand pool against its free slots", async () => {
 		const decision = await main([], env, {
 			routingConfig: routing("auto"),
+			verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-agent37",
 			eventPayload: sameRepositoryPayload,
 			fetch: routeTokenFetch([
 				...issue2943HostedJobs,
@@ -1113,7 +1120,7 @@ describe("PR batch routing", () => {
 		);
 		await assert.rejects(
 			main([], env, { routingConfig: "{}", fetch: readPublic }),
-			/valid committed policy/u,
+			/valid runnerRouting policy/u,
 		);
 	});
 
@@ -1121,6 +1128,7 @@ describe("PR batch routing", () => {
 		for (const pin of ["fleet", "github", "local"]) {
 			const decision = await main([], env, {
 				routingConfig: routing(pin),
+				eventPayload: sameRepositoryPayload,
 				fetch: async () => {
 					throw new Error("unexpected read");
 				},
@@ -1171,7 +1179,7 @@ describe("PR batch routing", () => {
 					});
 					assert.notEqual(result.status, 0);
 					assert.doesNotMatch(readFileSync(output, "utf8"), /runner=/u);
-					assert.match(result.stdout, /no batch was queued/u);
+					assert.match(result.stdout, /refusing dispatch/u);
 				}
 		} finally {
 			rmSync(dir, { recursive: true, force: true });

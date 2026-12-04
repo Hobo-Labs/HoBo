@@ -316,7 +316,6 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 		);
 	});
 
-
 	it("never counts a malformed slot count", () => {
 		fc.assert(
 			fc.property(

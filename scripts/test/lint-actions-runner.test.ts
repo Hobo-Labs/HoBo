@@ -35,7 +35,8 @@ const trunk =
 
 const routed = "${{ needs.route.outputs.runner }}";
 const depsRunner = routed;
-const mergeShardRunner = "${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
+const mergeShardRunner =
+	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 
 function lintJobs(jobs: string): number | null {
 	const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
@@ -530,7 +531,12 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		const mergeGroupScripts = routed;
-		assert.notEqual(hoboCi(`${routeJob}  scripts-tests:\n    needs: [route]\n    runs-on: \${{ needs.route.outputs.runner || 'ubuntu-24.04' }}\n    steps:\n      - run: echo ok\n`), 0);
+		assert.notEqual(
+			hoboCi(
+				`${routeJob}  scripts-tests:\n    needs: [route]\n    runs-on: \${{ needs.route.outputs.runner || 'ubuntu-24.04' }}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
 		const scriptsJob = (id: string, needs: string) =>
 			`  ${id}:\n${needs}    runs-on: ${mergeGroupScripts}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n`;
 		assert.equal(

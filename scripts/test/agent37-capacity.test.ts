@@ -461,11 +461,44 @@ describe("the PR batch spill to agent37", () => {
 		};
 		let observed = 0;
 		try {
-			await assert.rejects(main(
-				[],
+			await assert.rejects(
+				main(
+					[],
+					{
+						...env,
+						GITHUB_EVENT_NAME: "push",
+						GITHUB_API_URL: "http://127.0.0.1:9",
+					},
+					{
+						routingConfig: committedText,
+						eventPayload: sameRepositoryPullRequest,
+						fetch: async () => new Response(null, { status: 404 }),
+						observeAgent37Pool: async () => {
+							observed += 1;
+							return idle;
+						},
+					},
+				),
+				/automatic dispatch requires a valid routing slip/u,
+			);
+			assert.equal(
+				fleetLabelFor("push", committedRouting!.labels),
+				"hobo-trunk",
+			);
+		} finally {
+			console.log = log;
+		}
+		assert.equal(observed, 0);
+		assert.ok(lines.some((line) => line.includes("hobo-ci-route")));
+	});
+
+	it("does not re-ask the batch path when the run asks again with its own jobs", async () => {
+		let observed = 0;
+		await assert.rejects(
+			main(
+				["--include-own-run", "true"],
 				{
 					...env,
-					GITHUB_EVENT_NAME: "push",
 					GITHUB_API_URL: "http://127.0.0.1:9",
 				},
 				{
@@ -477,33 +510,9 @@ describe("the PR batch spill to agent37", () => {
 						return idle;
 					},
 				},
-			), /automatic dispatch requires a valid routing slip/u);
-			assert.equal(fleetLabelFor("push", committedRouting!.labels), "hobo-trunk");
-		} finally {
-			console.log = log;
-		}
-		assert.equal(observed, 0);
-		assert.ok(lines.some((line) => line.includes("hobo-ci-route")));
-	});
-
-	it("does not re-ask the batch path when the run asks again with its own jobs", async () => {
-		let observed = 0;
-		await assert.rejects(main(
-			["--include-own-run", "true"],
-			{
-				...env,
-				GITHUB_API_URL: "http://127.0.0.1:9",
-			},
-			{
-				routingConfig: committedText,
-				eventPayload: sameRepositoryPullRequest,
-				fetch: async () => new Response(null, { status: 404 }),
-				observeAgent37Pool: async () => {
-					observed += 1;
-					return idle;
-				},
-			},
-		), /automatic dispatch requires a valid routing slip/u);
+			),
+			/automatic dispatch requires a valid routing slip/u,
+		);
 		assert.equal(observed, 0);
 	});
 
@@ -525,7 +534,9 @@ describe("the PR batch spill to agent37", () => {
 	it("chooses an available committed pool with a matching claim", async () => {
 		const project = JSON.parse(committedText);
 		project.environments.ci.policy.providers.push({
-			kind: "agent37", runsOn: "hobo-agent37-fast", enabled: true,
+			kind: "agent37",
+			runsOn: "hobo-agent37-fast",
+			enabled: true,
 		});
 		project.runnerRouting.externalPools = [
 			{
@@ -543,7 +554,8 @@ describe("the PR batch spill to agent37", () => {
 			routingConfig: JSON.stringify(project),
 			eventPayload: sameRepositoryPullRequest,
 			fetch: refusesEverything,
-			verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-agent37-fast",
+			verifyPrBatchCapacity: async (scope) =>
+				scope.runner === "hobo-agent37-fast",
 			observeAgent37Pool: observerOf({ activeRunners: 1 }),
 		});
 		assert.deepEqual(
@@ -556,19 +568,23 @@ describe("the PR batch spill to agent37", () => {
 	it("chooses between funded pools independently of configuration order", async () => {
 		const project = JSON.parse(committedText);
 		project.environments.ci.policy.providers.push({
-			kind: "agent37", runsOn: "hobo-agent37-fast", enabled: true,
+			kind: "agent37",
+			runsOn: "hobo-agent37-fast",
+			enabled: true,
 		});
 		project.runnerRouting.externalPools = [
 			{ labels: ["hobo-agent37"], runnerNamePrefix: "a-", maxRunners: 8 },
 			{ labels: ["hobo-agent37-fast"], runnerNamePrefix: "b-", maxRunners: 4 },
 		];
-		const pick = () => main([], env, {
-			routingConfig: JSON.stringify(project),
-			eventPayload: sameRepositoryPullRequest,
-			fetch: refusesEverything,
-			verifyPrBatchCapacity: async (scope) => scope.runner.startsWith("hobo-agent37"),
-			observeAgent37Pool: observerOf(idle),
-		});
+		const pick = () =>
+			main([], env, {
+				routingConfig: JSON.stringify(project),
+				eventPayload: sameRepositoryPullRequest,
+				fetch: refusesEverything,
+				verifyPrBatchCapacity: async (scope) =>
+					scope.runner.startsWith("hobo-agent37"),
+				observeAgent37Pool: observerOf(idle),
+			});
 		const first = await pick();
 		project.runnerRouting.externalPools.reverse();
 		const second = await pick();
@@ -587,7 +603,10 @@ describe("the PR batch spill to agent37", () => {
 			eventPayload: sameRepositoryPullRequest,
 			fetch: readPublic,
 			verifyPrBatchCapacity: async (scope) => scope.runner === "unlisted",
-			observeAgent37Pool: async () => { observed = true; return idle; },
+			observeAgent37Pool: async () => {
+				observed = true;
+				return idle;
+			},
 		});
 		assert.equal(decision.tier, "github");
 		assert.equal(observed, false);

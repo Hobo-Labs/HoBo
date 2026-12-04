@@ -68,6 +68,8 @@ const PROBE_RUNS_ON = new Set([
 	"hobo-trunk",
 	"hobo-arc",
 	"hobo-agent37",
+	"blacksmith-2vcpu-ubuntu-2404",
+	"depot-ubuntu-24.04",
 	"hobo-local-host",
 ]);
 /**
@@ -1332,9 +1334,7 @@ function lintWorkflowYaml(
 			);
 		}
 		if (
-			(runsOn === ROUTED_RUNS_ON ||
-				runsOn === SHARD_RUNS_ON ||
-				depsRoute) &&
+			(runsOn === ROUTED_RUNS_ON || runsOn === SHARD_RUNS_ON || depsRoute) &&
 			!needsRoute(block)
 		) {
 			errors.push(

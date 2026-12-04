@@ -378,7 +378,13 @@ describe("the routing decision", () => {
 	});
 });
 
-const TEST_LABELS = { fleet: "hobo", trunk: "hobo-trunk", local: "hobo-local-host", github: "ubuntu-24.04", box: "hobo-box" };
+const TEST_LABELS = {
+	fleet: "hobo",
+	trunk: "hobo-trunk",
+	local: "hobo-local-host",
+	github: "ubuntu-24.04",
+	box: "hobo-box",
+};
 
 describe("the fleet label a run asks for", () => {
 	it("is the committed trunk label for trunk events, the fleet label otherwise", () => {
@@ -451,7 +457,10 @@ describe("what this run chose, as arguments", () => {
 			]),
 			{ route: "github", includeOwnRun: true, attested: true },
 		);
-		assert.throws(() => parseRouteArgs(["--route", "hosted"]), /unknown runner route/u);
+		assert.throws(
+			() => parseRouteArgs(["--route", "hosted"]),
+			/unknown runner route/u,
+		);
 		assert.equal(parseRouteArgs(["--attested", "yes"]).attested, false);
 	});
 	it("refuses anything else, so the action's fallback says the script did not run", () => {
@@ -477,7 +486,7 @@ const slipFixture = (name: string): JsonValue =>
 /** A minute after the fixtures' slips were issued: they are current. */
 const SLIP_NOW = Date.parse("2026-11-13T16:01:00.000Z");
 const OPEN_SLIP = JSON.stringify(slipFixture("routing-slip.json"));
-const REFUSED_SLIP = JSON.stringify(slipFixture("routing-slip-refused.json"));
+const _REFUSED_SLIP = JSON.stringify(slipFixture("routing-slip-refused.json"));
 const SLIP_SHA = "5".repeat(40);
 /**
  * GitHub's Git API with the slip's commit behind `refs/hobo/routing-slip`, or
@@ -1432,7 +1441,7 @@ const withGithub = async <T>(
 };
 
 /** No routing slip: the relay has written none. */
-const NO_SLIP = { routingConfig: COMMITTED, fetch: slipApi(undefined) };
+const _NO_SLIP = { routingConfig: COMMITTED, fetch: slipApi(undefined) };
 /** A slip must not be read here: a pinned run decides without it. */
 const NO_SLIP_CALL = {
 	routingConfig: COMMITTED,
@@ -1508,7 +1517,7 @@ describe("the committed routing policy the route job reads", () => {
 	});
 });
 
-const boatCapacityFetch: typeof fetch = async (url) => {
+const _boatCapacityFetch: typeof fetch = async (url) => {
 	const path = String(url);
 	if (path.includes("/git/"))
 		return Response.json({ message: "Not Found" }, { status: 404 });
@@ -1552,7 +1561,6 @@ const boatCapacityFetch: typeof fetch = async (url) => {
 };
 
 describe("the script as a whole", () => {
-
 	it("does not read the slip or the queue for a tier pinned by argument", async () => {
 		const pinned = await main(
 			["--route", "fleet"],
@@ -1686,7 +1694,7 @@ describe("the script as a whole", () => {
 
 describe("the script reading the slip", () => {
 	/** GitHub's queue with a runner that took the probe's `hobo` job a minute ago. */
-	const fleetUpPages = (path: string): JsonValue => {
+	const _fleetUpPages = (path: string): JsonValue => {
 		const ago = (seconds: number) =>
 			new Date(SLIP_NOW - seconds * 1000).toISOString();
 		if (path.includes("/actions/runners"))
@@ -3051,7 +3059,6 @@ describe("the script reading the slip", () => {
 			),
 			unasked("pinned"),
 		);
-
 	});
 });
 
@@ -3193,7 +3200,7 @@ describe("hobo pool saturation overflow", () => {
 		assert.match(empty.summary, /0 online runners on a readable page/u);
 	});
 
-	const poolPages = (
+	const _poolPages = (
 		runnersPage: JsonValue,
 		variableValue: string | undefined,
 	): ((path: string) => JsonValue) => {
@@ -3295,7 +3302,7 @@ describe("hobo pool saturation overflow", () => {
 			labels: [label],
 			created_at: new Date(SLIP_NOW - 200_000).toISOString(),
 		}));
-	const overflowRoute = (
+	const _overflowRoute = (
 		answer: (path: string) => JsonValue,
 		env: Record<string, string> = {},
 		eventPayload: JsonValue | undefined = SAME_REPOSITORY_PULL,
@@ -3572,9 +3579,9 @@ describe("the route notice", () => {
  */
 describe("replaying the recorded production cases with no slip (M5)", () => {
 	const at = (time: string) => `2026-11-13T${time}Z`;
-	const NOW_149 = Date.parse(at("02:48:19"));
+	const _NOW_149 = Date.parse(at("02:48:19"));
 	const RUN = 43354645076;
-	const pages = (path: string): JsonValue => {
+	const _pages = (path: string): JsonValue => {
 		if (!path.includes("/jobs"))
 			return {
 				workflow_runs: [
@@ -3805,7 +3812,7 @@ describe("the routing step without a decision", () => {
 	 * Runs the step where the routing script was not checked out (finding 146),
 	 * with the action's expressions already replaced as GitHub replaces them.
 	 */
-	const fallBack = (chosen: {
+	const _fallBack = (chosen: {
 		route?: string;
 		includeOwnRun?: string;
 		attested?: string;
@@ -3844,7 +3851,7 @@ describe("the routing step without a decision", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	};
-	const WARNING =
+	const _WARNING =
 		/^::warning title=hobo-ci-route-fallback::runner routing did not run \(the routing script failed\)/m;
 
 	it("passes what the run chose to the script as arguments, never as environment", () => {
@@ -3983,7 +3990,10 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 		}
 	});
 
-	for (const [state, why] of [["NO_MEMBER", "no-node"], ["NO_CAPACITY", "no-capacity"]] as const)
+	for (const [state, why] of [
+		["NO_MEMBER", "no-node"],
+		["NO_CAPACITY", "no-capacity"],
+	] as const)
 		it(`refuses the fleet at once on ${state}, without reading the queue`, async () => {
 			await assert.rejects(route(slipFrom(state)), new RegExp(why));
 		});
@@ -4098,7 +4108,6 @@ describe("the workflows that route", () => {
 		}
 	});
 
-
 	it("check out the committed routing policy", () => {
 		for (const path of routed)
 			assert.ok(
@@ -4145,10 +4154,7 @@ describe("prepaid-only external capacity", () => {
 		"utf8",
 	);
 	const candidate = (provider: string, label: string): ExternalCandidate => {
-		const found = externalCandidates(
-			config,
-			[],
-		)
+		const found = externalCandidates(config, [])
 			.concat(
 				externalCandidates(
 					config,
