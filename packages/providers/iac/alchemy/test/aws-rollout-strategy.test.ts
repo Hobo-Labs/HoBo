@@ -123,6 +123,52 @@ describe("AWS AppConfig rollout strategy mapping", () => {
 			}),
 		).not.toThrow();
 	});
+	it("requires explicit selection and refuses unbound dependencies", () => {
+		const plain = bindle("shop", (b) => ({ release: b.rollout() }));
+		expect(() =>
+			mapBindleToAlchemy(
+				plain,
+				awsRolloutStrategyMappers(options),
+				requirements,
+			),
+		).toThrow();
+		const linked = bindle("shop", (b) => {
+			const queue = b.queue();
+			return { queue, release: b.rollout().dependsOn(queue) };
+		});
+		expect(() =>
+			mapBindleToAlchemy(
+				withAwsRolloutStrategies(linked, { release: true }),
+				awsRolloutStrategyMappers(options),
+				requirements,
+			),
+		).toThrow();
+		expect(() => withAwsRolloutStrategies(linked, { queue: true })).toThrow();
+	});
+	it("captures strategy settings without invoking accessors", async () => {
+		let reads = 0;
+		const getter = Object.defineProperty({ ...options }, "growthPercent", {
+			get() {
+				reads++;
+				return 25;
+			},
+			enumerable: true,
+		});
+		expect(() => awsRolloutStrategyMappers(getter)).toThrow();
+		expect(reads).toBe(0);
+		const settings = { ...options };
+		const mappers = awsRolloutStrategyMappers(settings);
+		settings.growthPercent = 100;
+		const app = bindle("shop", (b) => ({ release: b.rollout() }));
+		const mapped = await run(
+			mapBindleToAlchemy(
+				withAwsRolloutStrategies(app, { release: true }),
+				mappers,
+				requirements,
+			) as Effect.Effect<AlchemyBindleMapping, never, never>,
+		);
+		expect(mapped.primary.release?.Props).toMatchObject({ growthFactor: 25 });
+	});
 	it("rejects hidden or proxied selection configuration", () => {
 		const app = bindle("shop", (b) => ({ release: b.rollout() }));
 		const selected = withAwsRolloutStrategies(app, { release: true });
