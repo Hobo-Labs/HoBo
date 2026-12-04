@@ -11,7 +11,6 @@
 // fan-out's placement decision against the Rail `max_fanout_camps` and the
 // Station entitlement, and the summed cost quotes against the Station budget.
 import { create } from "@bufbuild/protobuf";
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
 import {
 	type BoundaryContract,
 	type CostQuotaInput,
@@ -22,12 +21,13 @@ import {
 	type PolicyPack,
 	type ResidencyGateVerdict,
 } from "@hobo/contracts";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import { evaluateResidency, type JurisdictionId } from "@hobo/core";
 import {
 	evaluateTrustBundle,
 	type TrustEvidence,
 	type TrustRequirement,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 import {
 	type DeltaRecord,
 	type FreightRecord,

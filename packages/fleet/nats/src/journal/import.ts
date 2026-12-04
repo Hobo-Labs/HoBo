@@ -3,7 +3,7 @@ import {
 	type EventPosition,
 	parseEventEnvelope,
 } from "@hobo/core";
-import type { Outcome } from "@hobo/fleet";
+import type { Outcome } from "@hobo/fleet-core";
 import {
 	decodeBatch,
 	encodeBatch,

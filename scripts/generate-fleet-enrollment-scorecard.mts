@@ -64,7 +64,7 @@ const sections = {
 	"11": ["Dagger strict actor integration path"],
 	"12": ["Security model controls"],
 	"13": ["Recovery/restore/quarantine flows"],
-	"14.1": ["@hobo/ci strict v2 implementation"],
+	"14.1": ["@hobo/ci-core strict v2 implementation"],
 	"14.2": ["@hobo/ci-gh-actions GitHub path"],
 	"14.3": ["Worker enrollment shared protocol"],
 	"14.4": ["Kubernetes adapter"],

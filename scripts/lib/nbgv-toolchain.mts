@@ -7,8 +7,8 @@ const defaultLog: NbgvToolchainLog = (line) => {
 	process.stderr.write(`${line}\n`);
 };
 
-export const NBGV_MISE_TOML = "release/mise.toml";
-export const NBGV_MISE_DIR = "release";
+export const NBGV_MISE_TOML = "deploy/release/mise.toml";
+export const NBGV_MISE_DIR = "deploy/release";
 
 export function nbgvMiseConfigPath(repoRoot: string): string {
 	return join(repoRoot, NBGV_MISE_TOML);

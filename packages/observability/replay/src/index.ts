@@ -166,4 +166,4 @@ export {
 } from "./types.js";
 
 // public-contract: package id consumers assert against.
-export const HOBO_REPLAY_PACKAGE = "@hobo/replay";
+export const HOBO_REPLAY_PACKAGE = "@hobo/observability-replay";

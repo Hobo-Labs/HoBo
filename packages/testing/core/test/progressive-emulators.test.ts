@@ -2,7 +2,7 @@ import {
 	createHarness,
 	type FeatureFlagPort,
 	FeatureFlagStore,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	createDeliveryEmulator,

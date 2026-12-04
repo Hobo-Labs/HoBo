@@ -146,7 +146,7 @@ function runDeliveryFlowConformance(
 	});
 }
 
-describe("@hobo/cd/domain Kargo-parity and pull-based CD release model", () => {
+describe("@hobo/cd-core/domain Kargo-parity and pull-based CD release model", () => {
 	it("passes Domain.verify static model verification with Freight, Stage, and DeliveryRun", () => {
 		expect(Domain.verify(CdRelease)).toEqual([]);
 	});

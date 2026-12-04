@@ -7,7 +7,7 @@ import {
 	SetOrigin,
 	type SetRecord,
 	SetRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type {
 	HttpTransport,
 	JsonValue,

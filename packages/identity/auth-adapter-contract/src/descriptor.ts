@@ -88,6 +88,6 @@ export function assertBetterAuthRuntimeAvailable(options?: {
 	if (options?.runtimePresent === true) return;
 	throw new BetterAuthRuntimeUnavailableError(
 		`the ${BETTER_AUTH_RUNTIME_MODULE} runtime is not present, so this bundle cannot serve auth routes`,
-		`install ${BETTER_AUTH_RUNTIME_MODULE} in the deployed bundle and re-run; @hobo/adapter-better-auth ships the descriptor, config parse, and claims mapping only, and refuses rather than falling back to the built-in passkey/magic-link issuer`,
+		`install ${BETTER_AUTH_RUNTIME_MODULE} in the deployed bundle and re-run; @hobo/identity-better-auth ships the descriptor, config parse, and claims mapping only, and refuses rather than falling back to the built-in passkey/magic-link issuer`,
 	);
 }

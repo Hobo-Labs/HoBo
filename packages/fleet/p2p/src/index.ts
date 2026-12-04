@@ -1,4 +1,4 @@
-import type { FleetTransport } from "@hobo/fleet";
+import type { FleetTransport } from "@hobo/fleet-core";
 import { parseRelayUrls } from "./config.js";
 import { createIrohBinding, loadIroh } from "./iroh.js";
 import { createEndpointTransport } from "./transport.js";

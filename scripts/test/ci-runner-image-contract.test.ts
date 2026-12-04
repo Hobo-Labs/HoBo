@@ -496,7 +496,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 		const fallback = readFileSync(
 			join(
 				root,
-				"packages/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
 			),
 			"utf8",
 		);

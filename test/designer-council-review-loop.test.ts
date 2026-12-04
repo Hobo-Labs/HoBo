@@ -606,14 +606,14 @@ describe("OptimizeXP review-loop designer council integration", () => {
 		git(root, "commit", "-m", "base");
 		const baseSha = git(root, "rev-parse", "HEAD");
 		git(root, "update-ref", "refs/remotes/origin/main", baseSha);
-		mkdirSync(path.join(root, "packages/surfaces/cli/src"), {
+		mkdirSync(path.join(root, "packages/core/commands/src"), {
 			recursive: true,
 		});
 		writeFileSync(
-			path.join(root, "packages/surfaces/cli/src/help.ts"),
+			path.join(root, "packages/core/commands/src/help.ts"),
 			"export const help = 'help';\n",
 		);
-		git(root, "add", "packages/surfaces/cli/src/help.ts");
+		git(root, "add", "packages/core/commands/src/help.ts");
 		git(root, "commit", "-m", "feature");
 		const headSha = git(root, "rev-parse", "HEAD");
 		initRun(root);

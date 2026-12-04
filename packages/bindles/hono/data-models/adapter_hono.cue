@@ -1,7 +1,0 @@
-package adapter_hono
-
-HonoAdapterBoundary: {
-	package_name:     "@hobo/adapter-hono"
-	framework:        "hono"
-	entrypoint_shape: "() => (Request) => Response | Promise<Response>"
-}

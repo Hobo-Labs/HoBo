@@ -49,7 +49,7 @@ This is the local example's shape, not a claim that all providers behave identic
 
 - **Applications:** the [examples](examples/README.md) include local applications, a multi-cloud design, and test-driven demonstrations. Each example describes its own runnable scope.
 - **Continuous integration:** [HoBo.CI](packages/ci/core/README.md) explores routing jobs across runner providers and budgets.
-- **Continuous delivery:** [HoBo.CD](packages/cd/core/README.md) models promotion and reconciliation of immutable artifacts; its [operator guide](apps/hobo/CD.md) describes the command surface.
+- **Continuous delivery:** [HoBo.CD](packages/cd/core/README.md) models promotion and reconciliation of immutable artifacts; its [operator guide](apps/cli/CD.md) describes the command surface.
 - **Reference:** the [documentation hub](docs/index.md) links to CLI verbs, provider status, SDK contracts, and operator guides.
 
 ## Troubleshooting
@@ -67,7 +67,7 @@ This is the local example's shape, not a claim that all providers behave identic
 | [examples/](examples/README.md) | Example applications and their run instructions. |
 | [docs/](docs/index.md) | Reference material, operations, and documentation guidance. |
 | [apps/](apps/) | The composed HoBo CLI and applications. |
-| [site/](site/README.md) | Website and developer documentation source. |
+| [apps/site/](apps/site/README.md) | Website and developer documentation source. |
 | [scripts/](scripts/) | Development, validation, and release tooling. |
 
 ## How to work in this repo

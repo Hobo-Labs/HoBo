@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { importerClosure, parseLockfile } from "../lib/pnpm-lockfile.mts";
 
-export const RELAY_PACKAGE_DIR = "packages/ci/vercel";
+export const RELAY_PACKAGE_DIR = "packages/providers/ci/vercel";
 
 export function relayInputDirs(lockfileText: string): readonly string[] {
 	return [...importerClosure(parseLockfile(lockfileText), [RELAY_PACKAGE_DIR])]

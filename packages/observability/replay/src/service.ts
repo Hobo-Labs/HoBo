@@ -170,7 +170,7 @@ export function createReplayService(input: {
 		},
 		doctor() {
 			return Object.freeze({
-				package: "@hobo/replay",
+				package: "@hobo/observability-replay",
 				stationId,
 				defaultLocalOn: true,
 				killEnv: "HOBO_REPLAY=0",

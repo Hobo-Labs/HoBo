@@ -63,7 +63,15 @@ export function npmWorkflowCredentials(
 				);
 			const adapter = await import(
 				pathToFileURL(
-					join(root, "packages", "secrets", "infisical", "dist", "auth.js"),
+					join(
+						root,
+						"packages",
+						"providers",
+						"secrets",
+						"infisical",
+						"dist",
+						"auth.js",
+					),
 				).href
 			);
 			const restrictedFetch: typeof fetch = async (input, init) => {
@@ -113,7 +121,7 @@ export async function sigstoreNpmProvenance(
 ): Promise<SignNpmProvenance> {
 	if (!existsSync(CD_PROVENANCE_DIST))
 		throw new Error(
-			`npm provenance needs the built @hobo/cd (${CD_PROVENANCE_DIST}); run pnpm exec turbo run build --filter=@hobo/hobo...`,
+			`npm provenance needs the built @hobo/cd-core (${CD_PROVENANCE_DIST}); run pnpm exec turbo run build --filter=@hobo/cli...`,
 		);
 	const provenance = await import(pathToFileURL(CD_PROVENANCE_DIST).href);
 	const build = provenance.githubActionsBuild(env);

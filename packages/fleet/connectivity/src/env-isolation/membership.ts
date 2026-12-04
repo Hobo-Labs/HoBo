@@ -1,4 +1,8 @@
-import { type MemberId, MemberState, type RegistryView } from "@hobo/fleet";
+import {
+	type MemberId,
+	MemberState,
+	type RegistryView,
+} from "@hobo/fleet-core";
 import {
 	ACCESS_EVENTS,
 	type AccessEvent,
