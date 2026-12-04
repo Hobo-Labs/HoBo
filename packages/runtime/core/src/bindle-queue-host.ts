@@ -12,7 +12,12 @@ export interface BindleQueueGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleQueueOperation[];
 }
-export interface BindleQueueGraph {
+export type BindleKvOperation = "get" | "set" | "delete";
+export interface BindleKvGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleKvOperation[];
+}
+export interface BindleResourceGraph {
 	readonly bindleName: string;
 	readonly applicationName: string;
 	readonly resources: Readonly<
@@ -28,6 +33,7 @@ export interface BindleQueueGraph {
 	>;
 	readonly edges: readonly { readonly from: string; readonly to: string }[];
 }
+export type BindleQueueGraph = BindleResourceGraph;
 export interface BindleQueueBinding {
 	readonly resourceName: string;
 	readonly port: DurableQueue;
@@ -137,6 +143,37 @@ function names(value: unknown): readonly string[] {
 export function compileBindleQueueGrants(
 	graph: BindleQueueGraph,
 ): readonly BindleQueueGrant[] {
+	return compileBindleResourceGrants(
+		graph,
+		"queue",
+		(operation): operation is BindleQueueOperation =>
+			operation === "enqueue" || operation === "dequeue",
+	);
+}
+
+export function compileBindleKvGrants(
+	graph: BindleResourceGraph,
+): readonly BindleKvGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"kv",
+			(operation): operation is BindleKvOperation =>
+				operation === "get" || operation === "set" || operation === "delete",
+		);
+	} catch {
+		throw new TypeError("bindle_kv.invalid_binding");
+	}
+}
+
+function compileBindleResourceGrants<Operation extends string>(
+	graph: BindleResourceGraph,
+	kind: string,
+	isOperation: (operation: string) => operation is Operation,
+): readonly {
+	readonly resourceName: string;
+	readonly allow: readonly Operation[];
+}[] {
 	const root = record(graph);
 	name(field(root, "bindleName"));
 	const applicationName = name(field(root, "applicationName"));
@@ -168,7 +205,7 @@ export function compileBindleQueueGrants(
 		return undefined;
 	};
 	const application = get(applicationName);
-	if (!application || application.kind === "queue") return invalid();
+	if (!application || application.kind === kind) return invalid();
 	const selected: string[] = [];
 	const edges = list(field(root, "edges"), 1024);
 	for (let i = 0; i < edges.length; i++) {
@@ -179,17 +216,17 @@ export function compileBindleQueueGrants(
 		const target = get(to);
 		if (!target && apply(startsWith, to, ["connector:"])) continue;
 		if (!target) return invalid();
-		if (target.kind === "queue") {
+		if (target.kind === kind) {
 			if (contains(selected, to)) return invalid();
 			append(selected, to);
 		}
 	}
-	let declaredQueues = 0;
+	let declaredResources = 0;
 	for (let i = 0; i < application.dependsOn.length; i++)
-		if (application.dependsOn[i] === "queue") declaredQueues++;
-	if (declaredQueues !== selected.length) return invalid();
+		if (application.dependsOn[i] === kind) declaredResources++;
+	if (declaredResources !== selected.length) return invalid();
 	apply(sort, selected, []);
-	const grants: BindleQueueGrant[] = [];
+	const grants: { resourceName: string; allow: readonly Operation[] }[] = [];
 	for (let i = 0; i < selected.length; i++) {
 		const resourceName = selected[i];
 		if (resourceName === undefined) return invalid();
@@ -197,10 +234,10 @@ export function compileBindleQueueGrants(
 		if (!resource) return invalid();
 		if (resource.dependsOn.length !== 0 || resource.allow.length === 0)
 			return invalid();
-		const allow: BindleQueueOperation[] = [];
+		const allow: Operation[] = [];
 		for (let j = 0; j < resource.allow.length; j++) {
 			const op = resource.allow[j];
-			if (op !== "enqueue" && op !== "dequeue") return invalid();
+			if (op === undefined || !isOperation(op)) return invalid();
 			append(allow, op);
 		}
 		append(grants, freeze({ resourceName, allow: freeze(allow) }));
