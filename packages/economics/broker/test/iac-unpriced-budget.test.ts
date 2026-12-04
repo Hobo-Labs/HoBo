@@ -489,8 +489,10 @@ describe("durable unbounded liability admission", () => {
 		const { options, unpriced, quote } = fixture();
 		quote.totalMicros = liabilityMicros;
 		quote.liabilityBoundMicros = liabilityMicros;
-		quote.components[0].costMicros = liabilityMicros;
-		quote.providerAccounts[0].liabilityMicros = liabilityMicros;
+		for (const component of quote.components)
+			component.costMicros = liabilityMicros;
+		for (const account of quote.providerAccounts)
+			account.liabilityMicros = liabilityMicros;
 		const ledger = createSqliteBudgetAdmissionAuthority(options);
 		ledger.reserve({
 			reservationId: "priced",
@@ -511,6 +513,10 @@ describe("durable unbounded liability admission", () => {
 			status: "held",
 			unboundedExposure: false,
 		});
+		ledger.release("priced", true, "verified-unused");
+		expect(
+			ledger.reserveUnbounded({ ...unpriced, expectedSeq: 2 }),
+		).toMatchObject({ status: "held", unboundedExposure: true });
 		ledger.close();
 	});
 
