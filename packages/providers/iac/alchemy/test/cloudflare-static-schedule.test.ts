@@ -255,6 +255,24 @@ it("rejects unverified targets and unsupported cadence or dependencies", async (
 		),
 	).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
 	expect(Object.hasOwn(globalThis, "__hoboScheduleLoaded")).toBe(false);
+	const throwing = {
+		...denied,
+		schedule: cloudflareStaticScheduleMapper({
+			workerModules: { tick: sideEffectMain },
+			sourceFence: fence,
+			verifyTarget: () => {
+				throw new Error("verification failed");
+			},
+		}),
+	};
+	await expect(
+		Effect.runPromise(
+			mapBindleToAlchemy(application, throwing, requirements).pipe(
+				Effect.provideService(StackContext, stack()),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		),
+	).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
+	expect(Object.hasOwn(globalThis, "__hoboScheduleLoaded")).toBe(false);
 	const asynchronous = {
 		...denied,
 		schedule: cloudflareStaticScheduleMapper({
