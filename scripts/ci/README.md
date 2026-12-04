@@ -254,6 +254,8 @@ still names its exact candidate source before promotion. A superseded or
 unverifiable source fails the job so it cannot report a stale promotion as passed.
 If dependency-layer materialization times out without a complete decision, the
 recovery action checks the pnpm store again and installs only when it is warm.
+A GHCR blob transfer that receives no bytes for 45 seconds (`BLOB_STALL_MS`) is aborted and retried, up to three attempts (`BLOB_ATTEMPTS`) inside the seven-minute budget, so one stalled redirect no longer spends the whole budget (Fabric 47142010641 timed out after 421 s at `registry-blob`).
+
 The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shell
 `timeout` derived from `HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS` plus 90s headroom
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
