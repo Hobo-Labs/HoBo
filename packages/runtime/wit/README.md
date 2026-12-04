@@ -1,5 +1,11 @@
 # @hobo/runtime-wit
 
+`hobo:keyvalue/store@0.1.0` defines asynchronous get, set and delete operations.
+Reads distinguish a missing value from denial. Mutations distinguish success,
+denial and an unknown outcome, which may include a provider reconciliation
+identity. An unknown mutation must be reconciled before retrying; the interface
+does not imply idempotency, compare-and-set, listing or a price model.
+
 Production WIT toolchain package for HoBo. Vendors and pins reused `wasi:*` interfaces, publishes first-party `hobo:runtime` primitives plus capability ports (`hobo:queue`, `hobo:durable-messaging`, `hobo:scheduler`, `hobo:blob-events`), and ships the import-only `hobo:sdk@0.1.0` aggregate world with deterministic jco bindings.
 
 `hobo:durable-messaging/messaging@0.1.0` declares asynchronous operations with
