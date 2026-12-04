@@ -46,6 +46,14 @@
 			"types": "./dist/cloudflare-d1-queue.d.ts",
 			"default": "./dist/cloudflare-d1-queue.js"
 		},
+		"./cloudflare/d1-document": {
+			"types": "./dist/cloudflare-d1-document.d.ts",
+			"default": "./dist/cloudflare-d1-document.js"
+		},
+		"./cloudflare/d1-document-mapper": {
+			"types": "./dist/cloudflare-d1-document-mapper.d.ts",
+			"default": "./dist/cloudflare-d1-document-mapper.js"
+		},
 		"./cloudflare/d1-queue-mapper": {
 			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
 			"default": "./dist/cloudflare-d1-queue-mapper.js"
@@ -303,6 +311,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"peerDependencies": {

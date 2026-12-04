@@ -357,6 +357,28 @@ primary reads are replaced, and a reachable unknown response after a commit.
 It does not prove Cloudflare's consistency or model journal compaction and
 other queue operations. The workerd tests exercise the actual D1 emulator.
 
+For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
+from `@hobo/iac-alchemy/cloudflare/d1-document-mapper` explicitly select a
+HoBo `data` resource and map it to an Alchemy D1 database with read replicas
+disabled. `createCloudflareD1DocumentExecutor` from
+`@hobo/iac-alchemy/cloudflare/d1-document` supplies the atomic document
+executor. Call its `initialize()` method with host authorization before use;
+operations fail with `INITIALIZATION_REQUIRED` until it succeeds, and reads do
+not create tables. Initialization has one in-flight request per executor;
+additional attempts fail with `INITIALIZATION_PENDING`. A timeout or lost
+authorization after dispatch has an unknown outcome. Verify the physical
+database, operation, keys and both authorization
+phases in the callback. The host must bind applications and reconcile unknown
+writes. Query and administration are unsupported. Include D1 storage and
+requests in supplied pricing; individual calls do not perform budget admission.
+
+Workerd tests run the canonical document conformance suite and exercise D1
+batch rollback, lost responses and initialization authorization. The bounded
+`CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
+reply. `CloudflareD1DocumentInit` checks initialization, authorization,
+timeout and a late commit. These models assume D1 batch atomicity and do not
+prove Cloudflare's service.
+
 For a shared durable topic bus, `withCloudflareD1TopicBus` and
 `cloudflareD1TopicBusMapper` from `@hobo/iac-alchemy/cloudflare/d1-topic-bus`
 select two or more declared topics and map them to one Alchemy D1 database.
