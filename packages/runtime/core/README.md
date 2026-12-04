@@ -793,7 +793,10 @@ is preserved when supplied; a host timeout may have no identity. The scope
 does not interrupt synchronous callbacks or implement a WASI component host.
 The finite `BindleKvScope` model checks one call with all three operations,
 revocation, timeout and late settlement. It does not prove the implementation,
-provider, callback authority or storage isolation.
+provider, callback authority or storage isolation. The scope also exposes a
+`wit` host for `hobo:keyvalue/store@0.1.0`; its async operations preserve denied
+outcomes and explicit unknown mutation outcomes. A component runtime must use
+an async-capable host to connect this interface.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
