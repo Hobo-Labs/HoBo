@@ -722,6 +722,9 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.10
         version: 0.9.10(prettier@3.9.6)(typescript@6.0.3)
+      '@hobo/example-try-site':
+        specifier: workspace:*
+        version: link:../../examples/try-site
       rehype-autolink-headings:
         specifier: ^7.1.0
         version: 7.1.0
