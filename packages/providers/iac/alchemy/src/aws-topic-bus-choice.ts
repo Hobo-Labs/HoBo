@@ -1,7 +1,10 @@
 import { awsDynamoDurableTopic } from "./aws-topic-mapper.js";
 import type { BindleForAlchemy } from "./bindle.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
-import { captureTopicBusNames } from "./topic-bus-names.js";
+import {
+	captureTopicBusGroups,
+	captureTopicBusNames,
+} from "./topic-bus-names.js";
 
 export function awsDynamoDurableTopicBus(resourceNames: readonly string[]) {
 	const names = captureTopicBusNames(resourceNames);
@@ -25,4 +28,14 @@ export function withAwsDynamoDurableTopicBus<Entrypoint, Requirements>(
 		"Topic bus",
 		awsDynamoDurableTopicBus(names),
 	);
+}
+
+export function withAwsDynamoDurableTopicBuses<Entrypoint, Requirements>(
+	bindle: BindleForAlchemy<Entrypoint, Requirements>,
+	resourceGroups: readonly (readonly string[])[],
+): BindleForAlchemy<Entrypoint, Requirements> {
+	let selected = bindle;
+	for (const names of captureTopicBusGroups(resourceGroups))
+		selected = withAwsDynamoDurableTopicBus(selected, names);
+	return selected;
 }
