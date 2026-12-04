@@ -109,6 +109,8 @@ it("requires both exact imports and verifies both registered scopes", async () =
 			[BINDLE_KV_WIT_INTERFACE],
 			[BINDLE_BUCKET_WIT_INTERFACE],
 			[...component.imports, "hobo:blobstore/store@0.2.0"],
+			[...component.imports, DURABLE_QUEUE_WIT_INTERFACE],
+			[...component.imports, DURABLE_MESSAGING_WIT_INTERFACE],
 		]) {
 			await expect(
 				instantiateBindleStorageAsync(kv.wit, bucket.wit, {
@@ -238,7 +240,7 @@ it("starts every nonempty selection of async interfaces and rejects unbound impo
 		};
 		await expect(
 			instantiateBindleAsync({}, { component: candidate, verify: () => true }),
-		).rejects.toThrow("bindle_async.async_interface_unverified");
+		).rejects.toThrow("bindle_async.invalid_component");
 		await expect(
 			instantiateBindleAsync(
 				{ kv: kv.wit, extra: queue },
