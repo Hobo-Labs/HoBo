@@ -367,6 +367,7 @@ export function githubReader(input: {
 				failure = error instanceof Error ? error.message : String(error);
 			}
 			if (response) {
+				await response.body?.cancel().catch(() => undefined);
 				failure = `GitHub answered ${response.status}`;
 				if (!retryable(response.status, response.headers))
 					throw new Error(failure);
