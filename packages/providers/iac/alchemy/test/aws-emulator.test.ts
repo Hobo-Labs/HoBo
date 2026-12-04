@@ -258,6 +258,7 @@ async function mappedCrypto() {
 function environment(
 	endpoint: string,
 	kind: "bucket" | "queue" | "topic" | "kv" | "secret" = "bucket",
+	instanceId = "12345678901234567890123456789012",
 ) {
 	return Layer.mergeAll(
 		Endpoint.of(endpoint),
@@ -303,7 +304,7 @@ function environment(
 							: kind === "secret"
 								? "credentials"
 								: "sessions",
-			instanceId: "12345678901234567890123456789012",
+			instanceId,
 			type:
 				kind === "bucket"
 					? Bucket.Type
@@ -1170,7 +1171,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			if (!caPath) throw new Error("AWS Emulator CA is required");
 			const ca = await readFile(caPath);
 			const layer = Layer.mergeAll(
-				environment(endpoint.origin, "kv"),
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
 				NodeHttpClient.layerUndiciOptions({
 					connect: { ca, servername: "localhost" },
 				}),
@@ -1265,7 +1266,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 			if (!caPath) throw new Error("AWS Emulator CA is required");
 			const layer = Layer.mergeAll(
-				environment(endpoint.origin, "kv"),
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
 				NodeHttpClient.layerUndiciOptions({
 					connect: { ca: await readFile(caPath), servername: "localhost" },
 				}),
