@@ -11,4 +11,4 @@ export type {
 	TokenHandle as WitTokenHandle,
 	TokenRequest as WitTokenRequest,
 	ToolCall as WitToolCall,
-} from "@hobo/wit/runtime-primitives";
+} from "@hobo/runtime-wit/runtime-primitives";

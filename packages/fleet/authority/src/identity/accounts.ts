@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { PrincipalRef, TenantId } from "@hobo/core";
-import type { AccountCredentialVerifier } from "@hobo/fleet";
+import type { AccountCredentialVerifier } from "@hobo/fleet-core";
 
 // domain-view: one configured account with its credential already read from the secret store.
 export type Account = Readonly<{

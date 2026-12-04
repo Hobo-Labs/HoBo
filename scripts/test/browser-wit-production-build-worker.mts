@@ -9,7 +9,7 @@ async function runProductionBuild(): Promise<number> {
 	process.env.HOBO_BROWSER_WIT_FORCE_COMPONENTIZE = "1";
 	const outputRoot = await mkdtemp(path.join(tmpdir(), "browser-wit-out-"));
 	const { buildBrowserWitRuntime } = await import(
-		"../../site/scripts/build-browser-wit-runtime.mts"
+		"../../apps/site/scripts/build-browser-wit-runtime.mts"
 	);
 	const result = await buildBrowserWitRuntime(outputRoot);
 	if (result.componentDigest.length === 0) {

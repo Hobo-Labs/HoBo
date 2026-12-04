@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, open, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import type { Outcome } from "@hobo/fleet";
+import type { Outcome } from "@hobo/fleet-core";
 import {
 	LAUNCHD_LABEL,
 	renderLaunchdPlist,

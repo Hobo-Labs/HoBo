@@ -87,7 +87,7 @@ export function parseServiceImageId(value: string): ServiceImageId {
 }
 
 export function serviceImageDockerfile(id: ServiceImageId): string {
-	return `deploy/release-images/${id}/Dockerfile`;
+	return `deploy/release/images/${id}/Dockerfile`;
 }
 
 export function serviceImageCandidateTag(id: ServiceImageId): string {

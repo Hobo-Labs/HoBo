@@ -4,7 +4,7 @@ import {
 } from "./hello-bindle-fixture.mts";
 
 const build = await buildHelloBindleComponent();
-const { runWasmtimeSmoke } = await import("@hobo/componentize");
+const { runWasmtimeSmoke } = await import("@hobo/runtime-componentize");
 
 const smoke = await runWasmtimeSmoke(build.component, { exportName: "health" });
 const expected = "hello-bindle:ok\n";

@@ -12,7 +12,7 @@ import {
 	parseRoutingProvider,
 	parseTrafficRoutingOfferingId,
 } from "@hobo/core";
-import type { DispatchFact } from "@hobo/dispatcher";
+import type { DispatchFact } from "@hobo/economics-dispatcher";
 import {
 	type CutoverHealthGate,
 	type CutoverPrecondition,

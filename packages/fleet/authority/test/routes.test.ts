@@ -10,12 +10,12 @@ import {
 	OidcTrustRuleSchema,
 	RepositoryRuleSchema,
 	Role,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createMemoryCredentialIssuer,
 	generateDpopKey,
 	jwkThumbprint,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type CallerKind, ROUTES, type Route } from "../src/service/routes.js";
 import {

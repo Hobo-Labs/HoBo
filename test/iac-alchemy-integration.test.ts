@@ -13,7 +13,7 @@ import {
 	destroyResource,
 	iacProgramFor,
 	reconcileResource,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { inMemoryState, Resource, Stack } from "alchemy";
 import { layer } from "alchemy/Alchemist";
 import { map } from "alchemy/Output";
@@ -25,8 +25,8 @@ import {
 import { gen, isEffect, sync } from "effect/Effect";
 import { effect, provide } from "effect/Layer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../packages/bindles/core/dist/index.js";
-import { CATALOG_ROWS } from "../packages/bindles/core/dist/types.js";
+import { bindle } from "../packages/core/bindles/dist/index.js";
+import { CATALOG_ROWS } from "../packages/core/bindles/dist/types.js";
 import { createInMemoryActorHost } from "../packages/data/cqrs/src/actor-host.js";
 import type { IacUnpricedAuthorizer } from "../packages/economics/broker/src/iac-unpriced.js";
 import {
@@ -69,8 +69,8 @@ import {
 	type IacRouteContext,
 	type IacRouteResolver,
 	mapBindleToAlchemy,
-} from "../packages/iac/alchemy/src/index.js";
-import type { FinancialDecision } from "../packages/iac/alchemy/src/port.js";
+} from "../packages/providers/iac/alchemy/src/index.js";
+import type { FinancialDecision } from "../packages/providers/iac/alchemy/src/port.js";
 import { createRuntimeLocalEventStore } from "../packages/runtime/local/src/eventstore/eventstore.js";
 import {
 	makeScenario,
@@ -761,14 +761,20 @@ describe("Alchemy IaC provider against the real library", () => {
 
 	it("uses the RivetKit major required by the external Rivet provider", () => {
 		const require = createRequire(
-			new URL("../packages/iac/alchemy/package.json", import.meta.url),
+			new URL(
+				"../packages/providers/iac/alchemy/package.json",
+				import.meta.url,
+			),
 		);
 		const rivet = JSON.parse(
 			readFileSync(require.resolve("@alchemy.run/rivet/package.json"), "utf8"),
 		);
 		const runtime = JSON.parse(
 			readFileSync(
-				new URL("../packages/runtime/rivet/package.json", import.meta.url),
+				new URL(
+					"../packages/providers/runtime/rivet/package.json",
+					import.meta.url,
+				),
 				"utf8",
 			),
 		);

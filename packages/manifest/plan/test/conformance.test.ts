@@ -28,7 +28,7 @@ interface PlanFixture {
 const node = (over: PlanFixture = {}): PlanFixture => ({
 	name: "sessions",
 	port: "kv",
-	provider: "@hobo/provider-cloudflare",
+	provider: "@hobo/cloud-cloudflare",
 	deps: [],
 	...over,
 });

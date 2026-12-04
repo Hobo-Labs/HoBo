@@ -13,7 +13,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "^2.12.1",
-		"@hobo/cd": "workspace:*",
-		"@hobo/conformance": "workspace:*"
+		"@hobo/cd-core": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*"
 	}
 }

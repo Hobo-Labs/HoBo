@@ -1,6 +1,6 @@
 # CD testing doubles
 
-`@hobo/cd/testing` provides small, in-process implementations of CD boundary
+`@hobo/cd-core/testing` provides small, in-process implementations of CD boundary
 ports. `createRecordingCdEventSink` implements the same `CdEventSink` used by
 the real CDEvents webhook boundary, so a test can exercise the real CD
 notification port or relay without sending a network request.

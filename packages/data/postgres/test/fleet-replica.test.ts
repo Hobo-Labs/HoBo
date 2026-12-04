@@ -1,6 +1,13 @@
-import { type AssignmentEntry, Health, parseMemberName } from "@hobo/fleet";
-import { assignmentKey, readAssignmentReplies } from "@hobo/fleet/assignment";
-import { runReplicaConformance } from "@hobo/fleet/testing";
+import {
+	type AssignmentEntry,
+	Health,
+	parseMemberName,
+} from "@hobo/fleet-core";
+import {
+	assignmentKey,
+	readAssignmentReplies,
+} from "@hobo/fleet-core/assignment";
+import { runReplicaConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import {
 	classifyFleetFailure,

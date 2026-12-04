@@ -1,4 +1,4 @@
-import { KeyPurpose } from "@hobo/fleet";
+import { KeyPurpose } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import { type Reached, rotate } from "../../src/ops/rotation.js";
 import { readSecret, readSlot, slotName } from "../../src/ops/slots.js";

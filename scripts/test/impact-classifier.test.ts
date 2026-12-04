@@ -26,7 +26,7 @@ function classify(files: Versions, withTokenizer = true) {
 
 const code = (base: string, head: string) =>
 	({
-		"packages/foundation/core/src/a.ts": { base, head },
+		"packages/core/kernel/src/a.ts": { base, head },
 	}) satisfies Versions;
 
 describe("impact-classifier inert rules", () => {
@@ -39,9 +39,7 @@ describe("impact-classifier inert rules", () => {
 			code("export const a = 1;\n", "// c\nexport const a = 1;\n"),
 			false,
 		);
-		assert.deepEqual(result.meaningfulPaths, [
-			"packages/foundation/core/src/a.ts",
-		]);
+		assert.deepEqual(result.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 		assert.equal(result.tokenizer, false);
 	});
 
@@ -67,7 +65,7 @@ describe("impact-classifier inert rules", () => {
 			const result = classify(code(base, head));
 			assert.deepEqual(
 				result.meaningfulPaths,
-				["packages/foundation/core/src/a.ts"],
+				["packages/core/kernel/src/a.ts"],
 				head,
 			);
 		}
@@ -84,7 +82,7 @@ describe("impact-classifier inert rules", () => {
 			const result = classify(code("export const a = 1;\n", head));
 			assert.deepEqual(
 				result.meaningfulPaths,
-				["packages/foundation/core/src/a.ts"],
+				["packages/core/kernel/src/a.ts"],
 				head,
 			);
 		}
@@ -97,9 +95,7 @@ describe("impact-classifier inert rules", () => {
 				"export function f() {\n return 1;\n}\n",
 			),
 		);
-		assert.deepEqual(result.meaningfulPaths, [
-			"packages/foundation/core/src/a.ts",
-		]);
+		assert.deepEqual(result.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 	});
 
 	it("keeps renames, quote-style changes and unparsable heads meaningful", () => {
@@ -114,7 +110,7 @@ describe("impact-classifier inert rules", () => {
 			const result = classify(code(base, head));
 			assert.deepEqual(
 				result.meaningfulPaths,
-				["packages/foundation/core/src/a.ts"],
+				["packages/core/kernel/src/a.ts"],
 				head,
 			);
 		}
@@ -122,7 +118,7 @@ describe("impact-classifier inert rules", () => {
 
 	it("treats format-only JSON as inert; key reorder stays meaningful", () => {
 		const inert = classify({
-			"packages/foundation/core/package.json": {
+			"packages/core/kernel/package.json": {
 				base: '{"name":"x","scripts":{"a":"1"}}',
 				head: '{\n  "name": "x",\n  "scripts": { "a": "1" }\n}',
 			},
@@ -130,31 +126,31 @@ describe("impact-classifier inert rules", () => {
 		assert.deepEqual(inert.meaningfulPaths, []);
 		assert.equal(inert.inert[0]?.rule, "json-canonical");
 		const reordered = classify({
-			"packages/foundation/core/package.json": {
+			"packages/core/kernel/package.json": {
 				base: '{"name":"x","scripts":{"a":"1"}}',
 				head: '{"scripts":{"a":"1"},"name":"x"}',
 			},
 		});
 		assert.deepEqual(reordered.meaningfulPaths, [
-			"packages/foundation/core/package.json",
+			"packages/core/kernel/package.json",
 		]);
 		const changed = classify({
-			"packages/foundation/core/package.json": {
+			"packages/core/kernel/package.json": {
 				base: '{"name":"x"}',
 				head: '{"name":"y"}',
 			},
 		});
 		assert.deepEqual(changed.meaningfulPaths, [
-			"packages/foundation/core/package.json",
+			"packages/core/kernel/package.json",
 		]);
 		const broken = classify({
-			"packages/foundation/core/package.json": {
+			"packages/core/kernel/package.json": {
 				base: '{"name":"x"}',
 				head: "{",
 			},
 		});
 		assert.deepEqual(broken.meaningfulPaths, [
-			"packages/foundation/core/package.json",
+			"packages/core/kernel/package.json",
 		]);
 	});
 
@@ -171,14 +167,14 @@ describe("impact-classifier inert rules", () => {
 
 	it("keeps added, deleted and other-extension files meaningful", () => {
 		const result = classify({
-			"packages/foundation/core/src/new.ts": { head: "export {};\n" },
-			"packages/foundation/core/src/gone.ts": { base: "export {};\n" },
-			"packages/foundation/core/data.txt": { base: "a", head: " b " },
+			"packages/core/kernel/src/new.ts": { head: "export {};\n" },
+			"packages/core/kernel/src/gone.ts": { base: "export {};\n" },
+			"packages/core/kernel/data.txt": { base: "a", head: " b " },
 		});
 		assert.deepEqual([...result.meaningfulPaths].sort(), [
-			"packages/foundation/core/data.txt",
-			"packages/foundation/core/src/gone.ts",
-			"packages/foundation/core/src/new.ts",
+			"packages/core/kernel/data.txt",
+			"packages/core/kernel/src/gone.ts",
+			"packages/core/kernel/src/new.ts",
 		]);
 	});
 
@@ -195,7 +191,7 @@ describe("impact-classifier inert rules", () => {
 				base: "export const a = 1;\n",
 				head: "// harmless-looking\nexport const a = 1;\n",
 			},
-			"packages/foundation/core/src/a.ts": {
+			"packages/core/kernel/src/a.ts": {
 				base: "export const a = 1;\n",
 				head: "// c\nexport const a = 1;\n",
 			},
@@ -232,18 +228,18 @@ describe("impact-classifier shadow comparison", () => {
 
 	it("keeps the real package when an inert sibling drops", () => {
 		const files = {
-			"packages/foundation/core/src/a.ts": {
+			"packages/core/kernel/src/a.ts": {
 				base: "export const a = 1;\n",
 				head: "// c\nexport const a = 1;\n",
 			},
-			"packages/surfaces/cli/src/b.ts": {
+			"packages/core/commands/src/b.ts": {
 				base: "export const b = 1;\n",
 				head: "export const b = 2;\n",
 			},
 		} satisfies Versions;
 		const classification = classify(files);
 		assert.deepEqual(classification.meaningfulPaths, [
-			"packages/surfaces/cli/src/b.ts",
+			"packages/core/commands/src/b.ts",
 		]);
 		const shadow = shadowLanes(Object.keys(files), classification);
 		assert.deepEqual(shadow.unexplained, []);
@@ -265,13 +261,11 @@ describe("impact-classifier shadow comparison", () => {
 			],
 			{
 				encoding: "utf8",
-				input: "packages/foundation/core/src/a.ts\n",
+				input: "packages/core/kernel/src/a.ts\n",
 				stdio: ["pipe", "pipe", "ignore"],
 			},
 		);
 		const parsed = JSON.parse(out) as { meaningfulPaths: string[] };
-		assert.deepEqual(parsed.meaningfulPaths, [
-			"packages/foundation/core/src/a.ts",
-		]);
+		assert.deepEqual(parsed.meaningfulPaths, ["packages/core/kernel/src/a.ts"]);
 	});
 });

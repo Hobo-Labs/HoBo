@@ -47,7 +47,7 @@ export function defineStageGateS0(): StageGateDefinition {
 		{
 			checkId: "conformance-self-test",
 			kind: "conformance",
-			command: ["pnpm", "--filter", "@hobo/conformance", "test"],
+			command: ["pnpm", "--filter", "@hobo/testing-conformance", "test"],
 		},
 		{
 			checkId: "hello-bindle-determinism",

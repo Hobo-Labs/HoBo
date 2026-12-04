@@ -9,7 +9,7 @@ const srcRoot = join(packageRoot, "src");
 const EXCLUDED = ["_generated", "adapters", join("verification", "sources")];
 
 const FORBIDDEN_IMPORT =
-	/^@hobo\/(?:provider-(?!redaction(?:\/|$))[\w-]+|iac(?:-[\w-]+)?|runtime-[\w-]+|ci(?:-[\w-]+)?|broker|cli|hobo|resolver-components)(?:\/.*)?$/u;
+	/^@hobo\/(?:cloud-(?!defaults(?:\/|$))[\w-]+|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)|iac(?:-[\w-]+)?|runtime-(?!(?:core|wit|componentize)(?:\/|$))[\w-]+|ci(?:-[\w-]+)?|economics-broker|cli|commands|cd-resolver-components)(?:\/.*)?$/u;
 
 const VENDOR_WORDS = [
 	"kube",
@@ -132,7 +132,7 @@ describe("I11 neutral core scan", () => {
 		expect(files.some((f) => f.includes(`${sep}_generated${sep}`))).toBe(false);
 	});
 
-	it("@hobo/cd imports no provider, iac, runtime, ci, broker, cli, hobo or resolver-components module", () => {
+	it("@hobo/cd-core imports no provider, iac, runtime, ci, broker, cli, hobo or resolver-components module", () => {
 		const offenders = files.flatMap((file) =>
 			importSpecifiers(readFileSync(file, "utf8"))
 				.filter((spec) => FORBIDDEN_IMPORT.test(spec))
@@ -161,28 +161,30 @@ describe("I11 neutral core scan", () => {
 	});
 
 	it("the scanner itself catches what it must and ignores what it must", () => {
-		expect(importSpecifiers('import { x } from "@hobo/provider-aws";')).toEqual(
-			["@hobo/provider-aws"],
-		);
+		expect(importSpecifiers('import { x } from "@hobo/cloud-aws";')).toEqual([
+			"@hobo/cloud-aws",
+		]);
 		for (const spec of [
-			"@hobo/provider-aws",
-			"@hobo/ci",
+			"@hobo/cloud-aws",
+			"@hobo/ci-core",
 			"@hobo/ci-gh-actions",
-			"@hobo/broker",
-			"@hobo/hobo",
+			"@hobo/economics-broker",
+			"@hobo/cli",
 			"@hobo/iac-pulumi",
 			"@hobo/runtime-wasm",
-			"@hobo/resolver-components",
-			"@hobo/cli",
+			"@hobo/cd-resolver-components",
+			"@hobo/commands",
 		]) {
 			expect(FORBIDDEN_IMPORT.test(spec)).toBe(true);
 		}
 		for (const spec of [
-			"@hobo/cloud",
+			"@hobo/control-plane",
 			"@hobo/core",
 			"@hobo/contracts",
 			"@hobo/cd-gitops",
-			"@hobo/identity",
+			"@hobo/identity-core",
+			"@hobo/runtime-core",
+			"@hobo/cloud-defaults",
 		]) {
 			expect(FORBIDDEN_IMPORT.test(spec)).toBe(false);
 		}

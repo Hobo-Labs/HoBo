@@ -8,7 +8,7 @@ import {
 	type Subscription,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 type Listener<T> = {
 	handler: (value: T) => Promise<void>;
