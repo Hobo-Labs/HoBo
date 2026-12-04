@@ -42,6 +42,14 @@
 			"types": "./dist/cloudflare-runtime.d.ts",
 			"default": "./dist/cloudflare-runtime.js"
 		},
+		"./cloudflare/d1-queue": {
+			"types": "./dist/cloudflare-d1-queue.d.ts",
+			"default": "./dist/cloudflare-d1-queue.js"
+		},
+		"./cloudflare/d1-queue-mapper": {
+			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
+			"default": "./dist/cloudflare-d1-queue-mapper.js"
+		},
 		"./rivet": {
 			"types": "./dist/rivet.d.ts",
 			"default": "./dist/rivet.js"

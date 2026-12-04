@@ -313,6 +313,36 @@ synchronous WASI blobstore or blob-events interfaces.
 `cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
 it rejects their HoBo runtime operations until blob metadata and events, WASI KV
 semantics, and queue deduplication and leases are implemented.
+For a bounded durable queue, select the separate D1-backed mapper explicitly:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/iac-alchemy/cloudflare";
+import {
+  cloudflareD1DurableQueueMapper,
+  withCloudflareD1DurableQueue,
+} from "@hobo/iac-alchemy/cloudflare/d1-queue-mapper";
+
+const app = bindle("shop", (b) => ({
+  jobs: b.queue().allow("enqueue", "dequeue"),
+}));
+const targetApp = withCloudflareD1DurableQueue(app, { jobs: true });
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: {} }),
+  queue: cloudflareD1DurableQueueMapper(),
+};
+```
+
+The mapper provisions a dedicated Alchemy D1 database with read replication
+disabled. `createCloudflareD1QueueStore` from
+`@hobo/iac-alchemy/cloudflare/d1-queue` supplies the atomic store for the
+provider-neutral durable queue and its asynchronous WIT host. The host must
+bind and authorize that database for the application, fence its physical
+identity, reconcile unknown results and compact the bounded journal. This does
+not provision a Cloudflare Queues queue or automatically bind the application.
+Include D1 storage and requests in supplied pricing; individual queue calls do
+not perform budget admission. Workerd tests cover competing writes, a lost
+response, queue replay and delivery.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
