@@ -37,7 +37,7 @@
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-wit#build"
 			],
-			"why": "scans the shared core, bindles, cloud, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references, and dispatcher sources for the narrow @alchemy.run/domain allowance"
+			"why": "scans shared core, bindles, broker, backend routing, dispatcher, policy, pricing, provider-manifest, runtime and WIT package sources for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
