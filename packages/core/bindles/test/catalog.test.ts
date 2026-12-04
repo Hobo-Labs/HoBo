@@ -50,7 +50,7 @@ const expectedCatalog = [
 	},
 	{
 		factory: "bucket",
-		portRef: ["wasi:blobstore", "hobo:blob-events"],
+		portRef: ["hobo:blobstore", "hobo:blob-events"],
 		verbs: ["read", "write", "delete"],
 	},
 	{ factory: "queue", portRef: ["hobo:queue"], verbs: ["enqueue", "dequeue"] },

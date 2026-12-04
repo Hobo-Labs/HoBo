@@ -1,5 +1,12 @@
 # @hobo/runtime-wit
 
+`hobo:blobstore/store@0.1.0` defines asynchronous object reads, writes and
+deletes with metadata and bytes. Reads distinguish missing objects from denial;
+mutations report success, denial or an unknown outcome with an optional
+reconciliation identity. Hosts must publish their own size limits and reconcile
+unknown mutations before retrying. This interface does not imply streaming,
+blob events, presigned URLs, or the synchronous WASI blobstore interface.
+
 `hobo:keyvalue/store@0.1.0` defines asynchronous get, set and delete operations.
 Reads distinguish a missing value from denial. Mutations distinguish success,
 denial and an unknown outcome, which may include a provider reconciliation
