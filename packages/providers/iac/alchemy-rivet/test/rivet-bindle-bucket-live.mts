@@ -501,26 +501,46 @@ try {
 	)
 		throw new Error("host journal did not retain the operation correlation");
 	/* oxlint-enable anti-slop/no-runtime-typeof */
-	process.stdout.write(
-		"rivet-bindle-bucket-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
-	);
 } catch (error) {
 	process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
 	throw error;
 } finally {
-	for (const callback of callbacks)
-		await shutdownWithin("test context", async () => {
-			await callback(fixtureContext);
-		});
-	if (fixedClient) await shutdownWithin("client", () => fixedClient.dispose());
-	if (combinedRegistry)
-		await shutdownWithin("combined registry", () =>
-			combinedRegistry.shutdown(),
-		);
-	await shutdownWithin("registry", () => registry.shutdown());
-	if (engine.exitCode === null && engine.signalCode === null)
-		engine.kill("SIGTERM");
-	const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-	await engineDone;
-	clearTimeout(timer);
+	try {
+		try {
+			for (const callback of callbacks)
+				await shutdownWithin("test context", async () => {
+					await callback(fixtureContext);
+				});
+		} finally {
+			try {
+				if (fixedClient)
+					await shutdownWithin("client", () => fixedClient.dispose());
+			} finally {
+				try {
+					if (combinedRegistry)
+						await shutdownWithin("combined registry", () =>
+							combinedRegistry.shutdown(),
+						);
+				} finally {
+					await shutdownWithin("registry", () => registry.shutdown());
+				}
+			}
+		}
+	} finally {
+		if (engine.exitCode === null && engine.signalCode === null)
+			engine.kill("SIGTERM");
+		const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
+		try {
+			await engineDone;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
 }
+await new Promise<void>((resolve, reject) =>
+	process.stdout.write(
+		"rivet-bindle-bucket-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
+		(error) => (error ? reject(error) : resolve()),
+	),
+);
+process.exit(0);
