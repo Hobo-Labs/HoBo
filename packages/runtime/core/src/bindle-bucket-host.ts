@@ -68,9 +68,10 @@ const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const byteLength = getDescriptor(typedArray, "byteLength")?.get;
 const buffer = getDescriptor(typedArray, "buffer")?.get;
 const setBytes = typedArray.set;
-const promiseThen = Promise.prototype.then;
-const promisePrototype = Promise.prototype;
-const promiseSpecies = getDescriptor(Promise, Symbol.species)?.get;
+const NativePromise = Promise;
+const promiseThen = NativePromise.prototype.then;
+const promisePrototype = NativePromise.prototype;
+const promiseSpecies = getDescriptor(NativePromise, Symbol.species)?.get;
 const denied = (
 	code: "invalid-argument" | "unavailable",
 ): KvOutcome<never> => ({ status: "denied", code });
@@ -143,7 +144,7 @@ function capture(value: unknown): BindleBucketObject | undefined {
 
 function observe<T>(pending: unknown, map: (value: unknown) => T): Promise<T> {
 	const constructor = getDescriptor(promisePrototype, "constructor");
-	const species = getDescriptor(Promise, Symbol.species);
+	const species = getDescriptor(NativePromise, Symbol.species);
 	if (
 		!types.isPromise(pending) ||
 		types.isProxy(pending) ||
@@ -151,7 +152,7 @@ function observe<T>(pending: unknown, map: (value: unknown) => T): Promise<T> {
 		getDescriptor(pending, "constructor") !== undefined ||
 		constructor === undefined ||
 		!hasOwn(constructor, "value") ||
-		constructor.value !== Promise ||
+		constructor.value !== NativePromise ||
 		species === undefined ||
 		!hasOwn(species, "get") ||
 		promiseSpecies === undefined ||
