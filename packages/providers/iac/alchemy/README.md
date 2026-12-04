@@ -443,7 +443,7 @@ storage compare-and-swap assumption shared by the queue and topic journals;
 neither model proves the production D1 service's behavior. A separate bounded
 model checks routing for two declared topics and one undeclared topic; it
 abstracts authorization, persistence and the details of messaging operations.
-`CloudflareD1TopicBuses` separately checks a four-topic, two-bus partition,
+`TopicBusPartitions` separately checks a four-topic, two-bus partition,
 owner-first provisioning and isolation. Its mutations demonstrate that merging
 the two groups or binding a non-owner first violates those invariants. It
 abstracts actual D1 behavior; the multi-database Workerd test exercises routing.
@@ -1381,6 +1381,24 @@ bounded shared bus binding model checks that a publisher binds only when its
 table, semantics, grant epochs, bus members and topic set all match. A complete supplied
 pricing model must cover each mapped table. Otherwise, only explicitly
 authorized unpriced routing may proceed, with unbounded exposure recorded.
+
+For independent buses, select every topic in exactly one disjoint group:
+
+```ts
+import { awsDynamoDurableTopicBusesMappers, withAwsDynamoDurableTopicBuses } from "@hobo/iac-alchemy/aws/topic-bus-mapper";
+
+const app = bindle("shop", (b) => ({
+  events: b.topic(), dead: b.topic(), alerts: b.topic(), discard: b.topic(),
+}));
+const groups = [["events", "dead"], ["alerts", "discard"]] as const;
+const selectedBuses = withAwsDynamoDurableTopicBuses(app, groups);
+const busMappers = awsDynamoDurableTopicBusesMappers(groups);
+```
+
+The bindle must declare all four topics. Each group maps to its own table;
+dead-letter destinations must belong to the same group. The host authorizes
+each table and its members. A supplied pricing model must cover both tables
+for budget routing. That admission does not enforce a budget on each publish.
 
 ### AWS document tables
 
