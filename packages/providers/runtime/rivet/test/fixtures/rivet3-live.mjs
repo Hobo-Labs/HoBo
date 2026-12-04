@@ -6,6 +6,13 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import {
+	createAtomicDocumentEngine,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
+	upsertMutation,
+} from "@hobo/data-core";
 import { actor, setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import { createRemoteDurableQueueWitHost } from "../../../../../runtime/core/src/remote-durable-queue-host.ts";
@@ -21,6 +28,8 @@ import {
 	initialDistributedJournal,
 	transitionDistributedJournal,
 } from "../../src/distributed-journal.ts";
+import { createRivetDocumentActor } from "../../src/document-actor.ts";
+import { createRivetDocumentClient } from "../../src/document-client.ts";
 import { createRivetDurableQueueActor } from "../../src/durable-queue-actor.ts";
 
 const require = createRequire(import.meta.url);
@@ -128,6 +137,15 @@ const durableQueue = createRivetDurableQueueActor({
 	authorize: ({ actorKey }) =>
 		actorKey[0] === "tenant" && actorKey[1] === "queue",
 }).actor;
+const documentBinding = createRivetDocumentActor({
+	actorName: "documents",
+	semanticDigest: `sha256:${"b".repeat(64)}`,
+	maxInFlight: 2,
+	timeoutMs: 5000,
+	authorize: ({ actorKey }) =>
+		actorKey[0] === "tenant" && actorKey[1] === "documents",
+});
+const documents = documentBinding.actor;
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const verifier = createRivetCapabilityVerifier({
 	issuer: "station",
@@ -187,7 +205,7 @@ const journalUnderTest = actor({
 	},
 });
 const registry = setup({
-	use: { counter, hoboJournal: journalUnderTest, durableQueue },
+	use: { counter, hoboJournal: journalUnderTest, durableQueue, documents },
 	noWelcome: true,
 	endpoint: publicUrl,
 	token,
@@ -205,6 +223,70 @@ try {
 		},
 		registry,
 	);
+	const document = client.documents.getOrCreate(["tenant", "documents"]);
+	if (!(await document.insert("schema", "version-1")))
+		throw new Error("document insert failed");
+	if (await document.insert("schema", "different"))
+		throw new Error("document insert was not conditional");
+	await document.transact([
+		{ kind: "set", key: "record", value: "payload" },
+		{ kind: "delete", key: "schema" },
+	]);
+	const stored = await document.get("record");
+	if (!stored.found || stored.value !== "payload")
+		throw new Error("document transaction failed");
+	const removed = await document.get("schema");
+	if (removed.found) throw new Error("document delete failed");
+	const transport = {
+		get: (key) => document.get(key),
+		insert: (key, value) => document.insert(key, value),
+		transact: (changes) => document.transact(changes),
+	};
+	const executor = createRivetDocumentClient({
+		actorName: "documents",
+		actorId: "local-document",
+		actorKey: ["tenant", "documents"],
+		semanticDigest: documentBinding.semanticDigest,
+		transport,
+		maxInFlight: 2,
+		timeoutMs: 5000,
+		verify: (claim) =>
+			claim.transport === transport &&
+			claim.actorKey.join("/") === "tenant/documents",
+	});
+	const data = createAtomicDocumentEngine(executor);
+	const schema = parseDatasetSchema({
+		name: "orders",
+		version: 1,
+		fields: [
+			{ name: "id", type: "string", nullable: false },
+			{ name: "qty", type: "int64", nullable: false },
+		],
+		keyFields: ["id"],
+		open: false,
+	});
+	await data.datasets.ensureDataset(schema);
+	const record = parseCanonicalRecord(schema, { id: "one", qty: "3" });
+	const recordKey = encodeRecordKey(schema, record);
+	await data.records.write({
+		dataset: "orders",
+		mutations: [upsertMutation("tenant-a", recordKey, record)],
+	});
+	const roundTrip = await data.records.read({
+		dataset: "orders",
+		tenant: "tenant-a",
+		key: recordKey,
+	});
+	if (roundTrip?.qty !== "3")
+		throw new Error("document engine round trip failed");
+	if (
+		(await data.records.read({
+			dataset: "orders",
+			tenant: "tenant-b",
+			key: recordKey,
+		})) !== undefined
+	)
+		throw new Error("document tenant isolation failed");
 	const handle = client.counter.getOrCreate(["test"]);
 	if ((await handle.increment()) !== 1 || (await handle.increment()) !== 2)
 		throw new Error("Rivet actor state did not advance");

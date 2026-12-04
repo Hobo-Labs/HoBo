@@ -313,3 +313,14 @@ slot. The host must provide trusted ingress, exclusive actor ownership and epoch
 persistent storage and storage quotas. It must keep the queue key and queue
 semantics stable for existing state. This actor alone does not establish those
 guarantees or create an Alchemy resource.
+
+`createRivetDocumentActor` exposes the optional SQLite document executor through
+an actor with bounded request capacity. `createRivetDocumentClient` adapts a
+host-verified actor transport to the provider-neutral atomic document engine.
+The host authenticates the actor, key, storage incarnation and transport, owns
+schema initialization and quotas, and supplies synchronous operation authority.
+An uncertain mutation must be reconciled before retrying; a timeout retains
+capacity while the underlying operation or authority callback remains pending.
+The client and actor recheck authority before disclosing a result. The actor
+migration initializes its private SQLite schema; the host must fence previous
+incarnations before replacing the actor or its storage.
