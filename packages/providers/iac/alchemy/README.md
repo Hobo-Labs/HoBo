@@ -373,6 +373,10 @@ database, operation, keys and both authorization
 phases in the callback. The host must bind applications and reconcile unknown
 writes. Query and administration are unsupported. Include D1 storage and
 requests in supplied pricing; individual calls do not perform budget admission.
+`createCloudflareD1DocumentScope` compiles an application's Bindle grants,
+verifies each scoped record request against the physical database and provides
+revocation. The host keeps the returned dataset administration port and gives
+the application only the scoped `records` port.
 
 Workerd tests run the canonical document conformance suite and exercise D1
 batch rollback, lost responses and initialization authorization. The bounded
