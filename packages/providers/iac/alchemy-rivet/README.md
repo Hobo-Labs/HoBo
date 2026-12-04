@@ -46,7 +46,12 @@ separately. The supplied transport must address the attested queue actor.
 The bounded `BindleMessagingMapping` model covers one application, one topic,
 one queue, grant matching, registry and graph checks, and single-resource
 accounting. It assumes that the host's attestations are truthful; it does not
-prove the mapper implementation or the provider's behavior.
+prove the mapper implementation or the provider's behavior. The bounded
+`RivetMessagingBudget` model checks that this single physical resource is
+accounted for before admission, a bounded budget requires a complete supplied
+model, and unpriced admission requires an absent model and explicit policy. It
+abstracts the mapper, financial authority and host attestations; it does not
+prove their implementations.
 The local Rivet engine integration test previews the Alchemy-selected pool,
 starts the selected application source, and exercises topic publication and
 queue enqueue from both web and UI handlers. It checks repeated calls and rejects
