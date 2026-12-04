@@ -1,0 +1,215 @@
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import {
+	AtomicDocumentOutcomeUnknown,
+	createAtomicDocumentEngine,
+} from "@hobo/data-core";
+import { runEngineConformance } from "@hobo/data-core";
+import {
+	createSqliteDocumentExecutor,
+	initializeSqliteDocumentDatabase,
+	type SqliteDocumentDatabase,
+	SqliteDocumentExecutorError,
+} from "../src/atomic-document.js";
+
+function databaseFixture() {
+	const database = new DatabaseSync(":memory:");
+	let failAt: string | undefined;
+	let loseReply = false;
+	const driver: SqliteDocumentDatabase = {
+		async execute(query, ...parameters) {
+			if (failAt && query.startsWith(failAt))
+				throw new Error("injected statement failure");
+			return database.prepare(query).all(...parameters);
+		},
+		async transaction(operation) {
+			database.exec("BEGIN IMMEDIATE");
+			try {
+				const value = await operation(this);
+				database.exec("COMMIT");
+				if (loseReply) throw new Error("response lost after commit");
+				return value;
+			} catch (error) {
+				if (database.isTransaction) database.exec("ROLLBACK");
+				throw error;
+			}
+		},
+	};
+	return {
+		database,
+		driver,
+		failAt: (value: string | undefined) => {
+			failAt = value;
+		},
+		loseReply: (value: boolean) => {
+			loseReply = value;
+		},
+	};
+}
+
+describe("SQLite atomic document executor", () => {
+	it("passes the canonical data-engine conformance suite", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 2,
+				timeoutMs: 1000,
+				authorize: () => true,
+			});
+			const report = await runEngineConformance({
+				engine: { create: () => createAtomicDocumentEngine(executor) },
+				now: "2026-12-02T00:00:00.000Z",
+			});
+			expect(report.outcome).toBe("pass");
+		} finally {
+			fixture.database.close();
+		}
+	});
+	it("atomically rolls back a failed batch and exposes a committed lost reply as unknown", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 2,
+				timeoutMs: 1000,
+				authorize: () => true,
+			});
+			expect(await executor.insertIfAbsent("old", "before")).toBe(true);
+			expect(await executor.insertIfAbsent("old", "other")).toBe(false);
+			fixture.failAt("DELETE");
+			await expect(
+				executor.transact([
+					{ key: "new", value: "written" },
+					{ key: "old", value: undefined },
+				]),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+			fixture.failAt(undefined);
+			expect(await executor.get("new")).toBeUndefined();
+			expect(await executor.get("old")).toBe("before");
+			fixture.loseReply(true);
+			await expect(
+				executor.transact([
+					{ key: "new", value: "written" },
+					{ key: "old", value: undefined },
+				]),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+			fixture.loseReply(false);
+			expect(await executor.get("new")).toBe("written");
+			expect(await executor.get("old")).toBeUndefined();
+		} finally {
+			fixture.database.close();
+		}
+	});
+	it("checks authorization before dispatch and before disclosing results", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		let allowed = true;
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: ({ phase }) => allowed && phase !== "disclose",
+			});
+			await expect(
+				executor.insertIfAbsent("record", "value"),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+			const visible = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: () => true,
+			});
+			expect(await visible.get("record")).toBe("value");
+			await expect(executor.get("record")).rejects.toMatchObject({
+				code: "denied",
+			});
+			allowed = false;
+			await expect(
+				executor.insertIfAbsent("other", "value"),
+			).rejects.toMatchObject({ code: "denied" });
+			expect(await visible.get("other")).toBeUndefined();
+		} finally {
+			fixture.database.close();
+		}
+	});
+	it("denies and observes an asynchronous authorization result", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		try {
+			const decision = Object.create(null);
+			decision.value = Promise.reject(new Error("failed authorization"));
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: () => decision.value,
+			});
+			await expect(executor.get("record")).rejects.toMatchObject({
+				code: "denied",
+			});
+		} finally {
+			fixture.database.close();
+		}
+	});
+	it("retains its capacity slot while a timed-out mutation is still running", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		let release: (() => void) | undefined;
+		const barrier = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let started: (() => void) | undefined;
+		const running = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const delayed: SqliteDocumentDatabase = {
+			execute: fixture.driver.execute.bind(fixture.driver),
+			async transaction(operation) {
+				started?.();
+				await barrier;
+				return fixture.driver.transaction(operation);
+			},
+		};
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: delayed,
+				maxInFlight: 1,
+				timeoutMs: 20,
+				authorize: () => true,
+			});
+			const pending = executor.transact([{ key: "late", value: "committed" }]);
+			await running;
+			await expect(pending).rejects.toBeInstanceOf(
+				AtomicDocumentOutcomeUnknown,
+			);
+			await expect(executor.get("late")).rejects.toBeInstanceOf(
+				SqliteDocumentExecutorError,
+			);
+			release?.();
+			await viWait(() => executor.get("late"));
+		} finally {
+			release?.();
+			fixture.database.close();
+		}
+	});
+});
+
+async function viWait(read: () => Promise<string | undefined>) {
+	for (let attempt = 0; attempt < 50; attempt++) {
+		try {
+			if ((await read()) === "committed") return;
+		} catch (error) {
+			if (
+				!(error instanceof SqliteDocumentExecutorError) ||
+				error.code !== "capacity"
+			)
+				throw error;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	throw new Error("late transaction did not settle");
+}
