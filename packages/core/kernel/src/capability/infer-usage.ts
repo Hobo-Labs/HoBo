@@ -6,7 +6,7 @@ import type {
 } from "./types.js";
 
 const RESOURCE_FACTORIES = new Map<string, string>([
-	["kv", "wasi:keyvalue"],
+	["kv", "hobo:keyvalue"],
 	["database", "wasi:sql"],
 	["data", "hobo:projection"],
 	["bucket", "wasi:blobstore"],
