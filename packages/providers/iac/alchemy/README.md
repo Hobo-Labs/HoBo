@@ -1536,6 +1536,38 @@ test invokes the source with the simulator’s returned environment; these tests
 do not establish that a real container starts or that IAM and network
 configuration are correct.
 
+### AWS AppConfig rollout strategies
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/iac-alchemy/aws/rollout-strategy` map selected rollout declarations to
+Alchemy `AWS.AppConfig.DeploymentStrategy` resources:
+
+```ts
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { awsRolloutStrategyMappers, withAwsRolloutStrategies } from "@hobo/iac-alchemy/aws/rollout-strategy";
+
+const selected = withAwsRolloutStrategies(app, { release: true });
+const mappers = awsRolloutStrategyMappers({
+  durationMinutes: 20,
+  growthPercent: 25,
+  bakeMinutes: 5,
+});
+const plan = mapBindleToAlchemy(selected, mappers, host.requirements);
+```
+
+This maps a linear strategy only. The host owns the AppConfig application,
+configuration, environment, alarms and deployment. The strategy does not encode
+arbitrary HoBo rollout stages, and start, step, promote and rollback remain
+unsupported; declarations that grant those operations are rejected. The
+capability report marks the mapping partial. Include the strategy and any
+host-managed resources in the supplied pricing model; an absent model requires
+an explicit unpriced policy. The official AWS Emulator test reconciles and
+reads back the Alchemy strategy; it does not prove real AWS deployment or IAM
+behavior. The bounded `AwsRolloutStrategy` model checks representative boundary
+values, explicit selection, absent operation grants and dependencies, and
+single-resource accounting. It abstracts the mapper and AWS provider and does
+not prove their implementations.
+
 ### AWS Fargate containers
 
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,

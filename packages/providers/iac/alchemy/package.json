@@ -214,6 +214,10 @@
 			"types": "./dist/aws-batch-job-mapper.d.ts",
 			"default": "./dist/aws-batch-job-mapper.js"
 		},
+		"./aws/rollout-strategy": {
+			"types": "./dist/aws-rollout-strategy.d.ts",
+			"default": "./dist/aws-rollout-strategy.js"
+		},
 		"./aws/document-mapper": {
 			"types": "./dist/aws-document-mapper.d.ts",
 			"default": "./dist/aws-document-mapper.js"
