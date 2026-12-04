@@ -270,6 +270,67 @@ try {
 		if (result.status !== 0) throw new Error(`${name} model checking failed`);
 	}
 	const budgetDirectory = join(root, "packages/economics/broker/model");
+	const zeroSource = readFileSync(
+		join(budgetDirectory, "IacZeroLiability.tla"),
+		"utf8",
+	);
+	const zeroConfig = readFileSync(
+		join(budgetDirectory, "IacZeroLiability.cfg"),
+		"utf8",
+	);
+	const zeroResult = check(
+		"IacZeroLiability",
+		budgetDirectory,
+		join(scratch, "IacZeroLiability"),
+	);
+	process.stdout.write(zeroResult.stdout);
+	process.stderr.write(zeroResult.stderr);
+	if (zeroResult.status !== 0)
+		throw new Error("IacZeroLiability model checking failed");
+	const zeroGuard = '/\\ status[o] = "idle" /\\ Bounded = {}';
+	if (zeroSource.split(zeroGuard).length !== 2)
+		throw new Error("IacZeroLiability guard changed");
+	for (const [label, source, config, invariant] of [
+		[
+			"zero-hold-witness",
+			zeroSource,
+			`${zeroConfig}\nINVARIANT NoZeroHold\n`,
+			"NoZeroHold",
+		],
+		[
+			"multiple-unbounded-witness",
+			zeroSource,
+			`${zeroConfig}\nINVARIANT NoTwoUnbounded\n`,
+			"NoTwoUnbounded",
+		],
+		[
+			"zero-hold-mutation",
+			zeroSource.replace(
+				zeroGuard,
+				'/\\ status[o] = "idle" /\\ HeldLiability = 0',
+			),
+			zeroConfig,
+			"ExclusiveExposure",
+		],
+	] as const) {
+		const isolated = join(scratch, label);
+		mkdirSync(isolated);
+		writeFileSync(join(isolated, "IacZeroLiability.tla"), source);
+		writeFileSync(join(isolated, "IacZeroLiability.cfg"), config);
+		const result = check(
+			"IacZeroLiability",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`IacZeroLiability ${label} did not violate ${invariant}`);
+		process.stdout.write(
+			`IacZeroLiability ${label}: ${invariant} counterexample found\n`,
+		);
+	}
 	const budgetSource = readFileSync(
 		join(budgetDirectory, "IacBudget.tla"),
 		"utf8",
@@ -384,6 +445,11 @@ try {
 		"two-concurrent-priced-holds",
 		budgetSource,
 		"AtMostOnePricedHold",
+	);
+	expectBudgetViolation(
+		"two-concurrent-unpriced-holds",
+		budgetSource,
+		"AtMostOneUnpricedHold",
 	);
 	expectBudgetViolation(
 		"actual-cost-overrun",
