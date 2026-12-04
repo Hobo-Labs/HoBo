@@ -513,6 +513,10 @@ describe("durable unbounded liability admission", () => {
 			status: "held",
 			unboundedExposure: false,
 		});
+		ledger.release("priced", true, "verified-unused");
+		expect(
+			ledger.reserveUnbounded({ ...unpriced, expectedSeq: 2 }),
+		).toMatchObject({ status: "held", unboundedExposure: true });
 		ledger.close();
 	});
 
