@@ -211,6 +211,30 @@
 				"@hobo/example-try-site#build"
 			],
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live bindle messaging fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the queue runtime through computed paths in the live Rivet fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-queue-alchemy-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads queue host and actor runtimes through computed paths in the live application fixture"
 		}
 	]
 }
