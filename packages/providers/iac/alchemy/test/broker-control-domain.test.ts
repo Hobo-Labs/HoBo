@@ -42,13 +42,13 @@ import {
 	SettlementExceedsHold,
 	UncertainBudgetHoldNotSettleable,
 	UnknownBudgetHold,
-} from "../src/domain/index.js";
+} from "../src/domain/broker/index.js";
 
 const story = Story.make(BrokerControl, {
 	layer: BrokerControlHandlers,
 });
 
-describe("@hobo/economics-broker/domain BrokerControl Alchemy Domain model", () => {
+describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", () => {
 	it("passes Domain.verify static verification", () => {
 		expect(Domain.verify(BrokerControl)).toEqual([]);
 	});

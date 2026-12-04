@@ -154,6 +154,10 @@
 			"types": "./dist/aws-topic-atomic-store.d.ts",
 			"default": "./dist/aws-topic-atomic-store.js"
 		},
+		"./domain/broker": {
+			"types": "./dist/domain/broker/index.d.ts",
+			"default": "./dist/domain/broker/index.js"
+		},
 		"./aws/batch-job-source": {
 			"types": "./dist/aws-batch-job-source.d.ts",
 			"default": "./dist/aws-batch-job-source.js"
@@ -242,6 +246,7 @@
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"peerDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/boat": "2.0.0-beta.87",
@@ -268,6 +273,7 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/domain": { "optional": true },
 		"@alchemy.run/aws": {
 			"optional": true
 		},
@@ -330,6 +336,7 @@
 		}
 	},
 	"devDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
 		"@alchemy.run/aws": "2.0.0-beta.87",
