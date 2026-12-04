@@ -784,6 +784,19 @@ dependencies and their read, write and delete grants. It does not itself provide
 object storage, blob events, presigned URLs, or an application binding. The
 `BindleKvGrants` model has the same three-operation capture structure; it does
 not prove bucket storage behavior.
+`createBindleBucketScope` in `@hobo/runtime-core/bindle-bucket-host` builds an
+asynchronous object store on a host-supplied byte store. It scopes named read,
+write and delete operations, checks content digests and metadata, and preserves
+unknown mutation outcomes. Bodies are limited to 20,480 bytes, names to 512
+UTF-8 bytes, and content types to 512 ASCII bytes. Object keys include the
+bindle and bucket identity. The host must attest that this byte-store namespace
+is isolated from raw key-value clients and other tenants; prefixes alone do not
+provide authority or tenant isolation. The underlying store must atomically
+replace a single value and support at least 32,768 bytes per value. Blob events,
+presigned URLs, streaming and the synchronous WASI blobstore interface are not
+implemented. The bounded `BindleBucketObjects` model checks abstract two-bucket
+key separation; it does not prove the hash, byte encoding, implementation or
+provider behavior.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
