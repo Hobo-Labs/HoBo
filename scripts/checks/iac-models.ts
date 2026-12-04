@@ -134,6 +134,51 @@ try {
 			"IacRouting mutation did not produce an invariant counterexample",
 		);
 	process.stdout.write("IacRouting mutation: counterexample found\n");
+	const zeroPriceGuard = "IF candidate \\in PricedTargets";
+	if (routeSource.split(zeroPriceGuard).length !== 2)
+		throw new Error("IacRouting zero-price mutation target changed");
+	const zeroPriceMutation = join(scratch, "zero-price-mutation");
+	mkdirSync(zeroPriceMutation);
+	writeFileSync(
+		join(zeroPriceMutation, "IacRouting.tla"),
+		routeSource.replace(zeroPriceGuard, 'IF candidate = "priced"'),
+	);
+	writeFileSync(join(zeroPriceMutation, "IacRouting.cfg"), routeConfig);
+	const zeroPriceResult = check(
+		"IacRouting",
+		zeroPriceMutation,
+		join(zeroPriceMutation, "states"),
+	);
+	if (
+		zeroPriceResult.status === 0 ||
+		!/Invariant ZeroPriceUsesBudget is violated/u.test(zeroPriceResult.stdout)
+	)
+		throw new Error(
+			"IacRouting zero-price mutation did not violate budget routing",
+		);
+	process.stdout.write(
+		"IacRouting zero-price mutation: counterexample found\n",
+	);
+	const zeroPriceWitness = join(scratch, "zero-price-witness");
+	mkdirSync(zeroPriceWitness);
+	writeFileSync(join(zeroPriceWitness, "IacRouting.tla"), routeSource);
+	writeFileSync(
+		join(zeroPriceWitness, "IacRouting.cfg"),
+		`${routeConfig}\nINVARIANT ZeroPriceReservationNotReached\n`,
+	);
+	const zeroPriceWitnessResult = check(
+		"IacRouting",
+		zeroPriceWitness,
+		join(zeroPriceWitness, "states"),
+	);
+	if (
+		zeroPriceWitnessResult.status === 0 ||
+		!/Invariant ZeroPriceReservationNotReached is violated/u.test(
+			zeroPriceWitnessResult.stdout,
+		)
+	)
+		throw new Error("IacRouting zero-price reservation was not reached");
+	process.stdout.write("IacRouting zero-price witness: reservation reached\n");
 	for (const name of [
 		"IacAgreementStatus",
 		"IacSharedFixedQuantity",
