@@ -484,3 +484,41 @@ object or a promise, the decision is denied and that authority slot is
 quarantined for the lifetime of the application; repeated invalid decisions
 cannot create unbounded in-flight authority work. Recreate the application
 with a corrected callback to restore the quarantined capacity.
+
+`createRivetDocumentRecordBinding` also composes with
+`createRivetBindleMessagingApplication`. Supply the same Bindle graph and the
+host-verified document transport, then pass the binding in `documents`. The
+application receives named, grant-scoped topic, queue and document ports:
+
+```ts
+import { createRivetDocumentRecordBinding } from "@hobo/iac-alchemy-rivet";
+import { createRivetBindleMessagingApplication } from "@hobo/iac-alchemy-rivet/bindle-messaging";
+
+const documentBinding = createRivetDocumentRecordBinding({
+  actorName: "web",
+  document: orders,
+  graph: host.bindleDocumentGraph("shop", "web"),
+  client: host.documentClientOptions(orders),
+  verifyScope: (claim) => host.verifyDocumentTransport(claim),
+  authorizeRecord: (claim) => host.authorizeDocumentRecords(claim),
+});
+const composition = createRivetBindleMessagingApplication({
+  ...host.topicAndQueueOptions,
+  documents: [documentBinding],
+  application: (topics, queues, documents) => async () => {
+    const record = await documents.document("orders").read({
+      dataset: "orders", tenant: "tenant-a", key: host.encodedOrderKey("order-1"),
+    });
+    return Response.json({ record });
+  },
+});
+```
+
+The shared mapper validates each captured grant and the exact registry, then
+emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
+`documentBindings`, so the host can attest each document actor and its semantic
+digest as well as the topic bus. The source fence must cover the entire
+executable closure, and the pricing model must cover the shared pool and all of
+its storage and requests. The bounded `BindleComposedMapping` model checks
+one-resource accounting and agreement of grants, registry, graph and bindings;
+it is an abstract model of those decisions, not a proof of the Rivet runtime.
