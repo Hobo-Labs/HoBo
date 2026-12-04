@@ -8,11 +8,21 @@ import {
 } from "../../src/cloudflare-runtime.js";
 
 export const entrypoint = (context?: BindleRuntimeContext) => async () => {
-	const result = await cloudflareBindings(context)
-		.kvWit("cache")
-		.set("greeting", new TextEncoder().encode("written"));
-	if (result.tag !== "ok") return new Response(result.tag, { status: 503 });
-	return new Response("ok");
+	const scope = cloudflareBindings(context).kvComponentScope("cache", {
+		maxInFlight: 2,
+		timeoutMs: 10_000,
+		verify: () => true,
+	});
+	try {
+		const result = await scope.wit.set(
+			"greeting",
+			new TextEncoder().encode("written"),
+		);
+		if (result.tag !== "ok") return new Response(result.tag, { status: 503 });
+		return new Response("ok");
+	} finally {
+		scope.revoke();
+	}
 };
 
 const neutral = bindle(
