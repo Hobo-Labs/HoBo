@@ -68,6 +68,7 @@ const program: IacProgram = {
 it.each([
 	"priced",
 	"zero",
+	"zero-liability",
 	"unpriced",
 	"missing",
 	"incomplete",
@@ -188,7 +189,11 @@ it.each([
 		);
 		const scenario = makeScenario({
 			charges: [
-				perUnitCharge("runtime", "minute", mode === "zero" ? "0" : "0.25"),
+				perUnitCharge(
+					"runtime",
+					"minute",
+					mode === "zero" || mode === "zero-liability" ? "0" : "0.25",
+				),
 			],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
@@ -240,11 +245,14 @@ it.each([
 					inventoryHash: priced.inventoryHash,
 					modelHash: priced.modelHash,
 					quoteHash: priced.quote.quoteHash,
-					maximumMicrosExact: 1_500_000n,
+					maximumMicrosExact: mode === "zero-liability" ? 0n : 1_500_000n,
 					observedAt: "2026-01-01T00:00:00Z",
 					validUntil: END,
 					providerAccounts: [
-						{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
+						{
+							providerAccountId: "account-a",
+							liabilityMicros: mode === "zero-liability" ? 0 : 1_500_000,
+						},
 					],
 				}),
 			authorize: ({ requestDigest, quote, identity }) => ({
@@ -261,9 +269,19 @@ it.each([
 				}),
 			}),
 		};
-		if (mode === "unpriced" || mode === "incomplete" || mode === "zero")
+		if (
+			mode === "unpriced" ||
+			mode === "incomplete" ||
+			mode === "zero" ||
+			mode === "zero-liability"
+		)
 			options.unpriced = { authorize: authorizeUnpriced };
-		if (mode === "priced" || mode === "incomplete" || mode === "zero")
+		if (
+			mode === "priced" ||
+			mode === "incomplete" ||
+			mode === "zero" ||
+			mode === "zero-liability"
+		)
 			options.pricing = {
 				modelId: "terms",
 				revision: "1",
@@ -348,7 +366,7 @@ it.each([
 				},
 			],
 		});
-		if (mode === "priced" || mode === "zero") {
+		if (mode === "priced" || mode === "zero" || mode === "zero-liability") {
 			expect(ranking).toMatchObject({
 				coverage: "complete",
 				ranking: [{ targetId: "yard-a" }],
@@ -356,7 +374,8 @@ it.each([
 			});
 			const selected = ranking.ranking[0];
 			if (!selected) throw new Error("ranking missing");
-			if (mode === "zero") expect(selected.incrementalBilled.decimal).toBe("0");
+			if (mode === "zero" || mode === "zero-liability")
+				expect(selected.incrementalBilled.decimal).toBe("0");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const result = await provider.applyWithAdmission(program, "request-1", {
 				targetId,
@@ -370,7 +389,7 @@ it.each([
 			});
 			// A zero forecast still reserves the host-attested maximum liability.
 			expect(exposureAtEffect).toEqual({
-				reservedMicros: 1_500_000,
+				reservedMicros: mode === "zero-liability" ? 0 : 1_500_000,
 				unbounded: 0,
 			});
 			expect(effects).toBe(1);
