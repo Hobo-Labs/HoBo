@@ -478,3 +478,9 @@ commit, revocation and disclosure transitions. Its mutation checks demonstrate
 that removing the mapping, dispatch or disclosure guard breaks the corresponding
 invariant. The model assumes the host's attestations and does not verify Rivet's
 implementation or production behavior.
+
+Scope and record authority callbacks are synchronous. If either returns an
+object or a promise, the decision is denied and that authority slot is
+quarantined for the lifetime of the application; repeated invalid decisions
+cannot create unbounded in-flight authority work. Recreate the application
+with a corrected callback to restore the quarantined capacity.
