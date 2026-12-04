@@ -107,8 +107,9 @@ export async function run() {
 				WebAssembly.compile(await readFile(join(directory, name))),
 			imports,
 		);
+	const expectedDigest = `sha256:${createHash("sha256").update(built.component).digest("hex")}`;
 	const component = {
-		digest: `sha256:${createHash("sha256").update(built.component).digest("hex")}`,
+		digest: expectedDigest,
 		imports: [BINDLE_KV_WIT_INTERFACE],
 		instantiate: factory,
 	};
@@ -120,7 +121,9 @@ export async function run() {
 				const started = await instantiateBindleKvAsync(host, {
 					component,
 					verify: (candidate, selected) =>
-						candidate.instantiate === factory && selected === host,
+						candidate.digest === expectedDigest &&
+						candidate.instantiate === factory &&
+						selected === host,
 				});
 				if (started.status !== "started")
 					throw new Error(`component startup: ${started.status}`);
