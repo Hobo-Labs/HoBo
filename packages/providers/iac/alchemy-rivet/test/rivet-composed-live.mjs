@@ -50,6 +50,8 @@ const {
 	document,
 	kvActor,
 	kvBinding,
+	bucketActor,
+	bucketBinding,
 	schema,
 	deployed,
 	registry,
@@ -210,6 +212,9 @@ try {
 		"../../../runtime/rivet/dist/document-client.js",
 		"../src/rivet-http-document.ts",
 		"../src/rivet-kv-record.ts",
+		"../src/rivet-bucket-record.ts",
+		"../../../../runtime/core/dist/bindle-bucket-grants.js",
+		"../../../../runtime/core/dist/bindle-bucket-host.js",
 		"../../../../runtime/core/dist/bindle-kv-grants.js",
 		"../../../../runtime/core/dist/bindle-kv-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
@@ -287,20 +292,25 @@ try {
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost,
-		verifyPool: ({ documentBindings, kvBindings }) =>
+		verifyPool: ({ documentBindings, kvBindings, bucketBindings }) =>
 			documentBindings.length ===
 				(process.env.HOBO_TEST_DATA === "no" ? 0 : 1) &&
 			(process.env.HOBO_TEST_DATA === "no" ||
 				documentBindings[0]?.document === document) &&
 			kvBindings.length === (kvBinding ? 1 : 0) &&
 			(!kvBinding ||
-				(kvBindings[0] === kvBinding && kvBinding.storage === kvActor)),
+				(kvBindings[0] === kvBinding && kvBinding.storage === kvActor)) &&
+			bucketBindings.length === (bucketBinding ? 1 : 0) &&
+			(!bucketBinding ||
+				(bucketBindings[0] === bucketBinding &&
+					bucketBinding.storage === bucketActor)),
 	});
 	if (
 		(mappers.topic !== undefined) !== (process.env.HOBO_TEST_TOPIC === "yes") ||
 		(mappers.queue !== undefined) !== (process.env.HOBO_TEST_QUEUE === "yes") ||
 		(mappers.data !== undefined) !== (process.env.HOBO_TEST_DATA !== "no") ||
-		(mappers.kv !== undefined) !== (process.env.HOBO_TEST_KV === "yes")
+		(mappers.kv !== undefined) !== (process.env.HOBO_TEST_KV === "yes") ||
+		(mappers.bucket !== undefined) !== (process.env.HOBO_TEST_BUCKET === "yes")
 	)
 		throw new Error("reported mappers do not match the captured dependencies");
 	const providers = Layer.effect(
@@ -425,6 +435,7 @@ try {
 		HOBO_TEST_QUEUE: process.env.HOBO_TEST_QUEUE,
 		HOBO_TEST_TOPIC: process.env.HOBO_TEST_TOPIC,
 		HOBO_TEST_KV: process.env.HOBO_TEST_KV,
+		HOBO_TEST_BUCKET: process.env.HOBO_TEST_BUCKET,
 		HOBO_TEST_DATA: process.env.HOBO_TEST_DATA,
 	};
 	await bundle(poolMain, "node.mjs");
@@ -508,6 +519,8 @@ try {
 			(process.env.HOBO_TEST_DATA === "no" ? "not-configured" : "order-1") ||
 		first.kvValue !==
 			(process.env.HOBO_TEST_KV === "yes" ? "hello" : "not-configured") ||
+		first.bucketValue !==
+			(process.env.HOBO_TEST_BUCKET === "yes" ? "picture" : "not-configured") ||
 		first.messageId !==
 			(process.env.HOBO_TEST_TOPIC === "yes" ? "order-1" : null) ||
 		JSON.stringify(second) !== JSON.stringify(first)
