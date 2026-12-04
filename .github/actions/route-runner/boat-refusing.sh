@@ -19,7 +19,7 @@ for run in $runs; do
       const started = Date.parse(job.started_at);
       const completed = job.completed_at ? Date.parse(job.completed_at) : 0;
       if (!Number.isFinite(started) || !Number.isFinite(completed)) continue;
-      process.stdout.write(`${Math.floor(started / 1000)}\t${Math.floor(completed / 1000)}\t${job.conclusion ?? ""}\n`);
+      process.stdout.write(Math.floor(started / 1000) + "\t" + Math.floor(completed / 1000) + "\t" + (job.conclusion ?? "") + "\n");
     }
   ' "$label" 2>/dev/null)"$'\n'
 done
