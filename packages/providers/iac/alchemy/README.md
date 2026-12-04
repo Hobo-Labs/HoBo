@@ -353,6 +353,9 @@ queue's in-flight capacity until underlying work settles, including after a
 request times out. A Worker host accepts at most 256 logical queues. For manual
 integration, an application with multiple queues can instead create one
 independently revocable scope per selected queue from the same Bindle graph.
+Queue, topic and document bindings recheck their native database around each
+operation. A change after dispatch can leave an operation committed with an
+unknown outcome; the host must fence in-flight effects when changing ownership.
 The host must also reconcile unknown results and compact the bounded journal.
 This does not provision a Cloudflare Queues queue.
 Include D1 storage and requests in supplied pricing; individual queue calls do
@@ -369,7 +372,7 @@ primary reads are replaced, and a reachable unknown response after a commit.
 It does not prove Cloudflare's consistency or model journal compaction and
 other queue operations. The workerd tests exercise the actual D1 emulator.
 The `CloudflareMessagingRequests` bounded model checks two requests sharing one
-capacity slot and models retirement, timeout and delayed completion. It applies
+capacity slot and models retirement, binding changes, timeout and delayed completion. It applies
 to the queue and topic host lifecycles and assumes those hosts and their
 verifiers enforce the modeled transitions; it does not prove workerd or the
 host implementation.
