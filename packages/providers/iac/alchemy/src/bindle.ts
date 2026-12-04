@@ -76,6 +76,9 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 	readonly build: (
 		input: AlchemyPrimitiveInput<Entrypoint, Requirements> & {
 			readonly dependencies: Readonly<Record<string, ResourceLike>>;
+			readonly dependencyResources?: Readonly<
+				Record<string, readonly ResourceLike[]>
+			>;
 			readonly priorPrimitives?: Readonly<Record<string, ResourceLike>>;
 		},
 	) => Effect.Effect<AlchemyMappedPrimitive<Entrypoint>, never, Services>;
@@ -936,6 +939,7 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 			actions: guardRegistry(stack.actions, ownedActions, "action"),
 		};
 		const primary: Record<string, ResourceLike> = Object.create(null);
+		const groups: Record<string, readonly ResourceLike[]> = Object.create(null);
 		const resources: ResourceLike[] = [];
 		const fqns = new Set<string>();
 		const stillRegistered = (resource: ResourceLike) => {
@@ -974,15 +978,22 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 			const dependencies: Record<string, ResourceLike> = Object.create(null);
 			const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
+			const dependencyResources: Record<string, readonly ResourceLike[]> =
+				Object.create(null);
 			for (const name of row.dependencies) {
 				const resource = primary[name];
 				const dependency = rows.get(name);
-				if (resource === undefined || dependency === undefined)
+				if (
+					resource === undefined ||
+					dependency === undefined ||
+					groups[name] === undefined
+				)
 					throw new AlchemyIacError(
 						"BINDLE_GRAPH_UNSUPPORTED",
 						"dependency has no Alchemy resource",
 					);
 				dependencies[name] = resource;
+				dependencyResources[name] = groups[name];
 				dependencyDeclarations[name] = dependency.declaration;
 			}
 			const mapped = yield* row.mapper
@@ -992,6 +1003,7 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 					requirements,
 					entrypoint: row.entrypoint,
 					dependencies: Object.freeze(dependencies),
+					dependencyResources: Object.freeze(dependencyResources),
 					priorPrimitives: Object.freeze(
 						Object.assign(Object.create(null), primary),
 					),
@@ -1033,6 +1045,7 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 					"MAPPING_INCOMPLETE",
 					`mapping for ${row.declaration.name} did not bind its full declaration`,
 				);
+			const group: ResourceLike[] = [];
 			for (const resource of mapped.resources) {
 				if (
 					!isResource(resource) ||
@@ -1048,6 +1061,7 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 					);
 				fqns.add(resource.FQN);
 				resources.push(resource);
+				group.push(resource);
 			}
 			if (
 				[...ownedResources].some(
@@ -1061,6 +1075,9 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 					`mapping for ${row.declaration.name} registered an unreported Alchemy resource`,
 				);
 			primary[row.declaration.name] = mapped.primary;
+			groups[row.declaration.name] = Object.freeze(
+				shared === undefined ? group : [mapped.primary],
+			);
 		}
 		return { primary, resources };
 	});
