@@ -717,7 +717,7 @@ export function selectRelevantChecks(
 			file.startsWith("apps/cli/src/") ||
 			file === "apps/cli/test/agent-plugin-bundle.test.ts" ||
 			file.startsWith("tools/agent-plugins/schemas/") ||
-			file === "docs/agent-tooling.md" ||
+			file === "docs/development/agent-tooling.md" ||
 			file === "version.json" ||
 			file.startsWith(".agents/skills/hobo-setup/") ||
 			file.startsWith(".agents/skills/hobo-deploy/"),

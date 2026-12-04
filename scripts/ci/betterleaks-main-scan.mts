@@ -26,7 +26,7 @@ export const FULL_SCAN_TIMEOUT_SECONDS = 600;
 export const RANGE_WAIT_SECONDS = 105;
 export const FULL_WAIT_SECONDS = 720;
 export const PULL_REQUEST_SCAN_TIMEOUT_SECONDS = 300;
-export const BETTERLEAKS_BASELINE_REL = "docs/ci/betterleaks-main-baseline.sha";
+export const BETTERLEAKS_BASELINE_REL = ".github/betterleaks-main-baseline.sha";
 
 export type BetterleaksScanPlan =
 	| {

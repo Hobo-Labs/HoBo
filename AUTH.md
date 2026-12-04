@@ -11,7 +11,7 @@ backends, zero-key setup). That residual content does **not** redefine the WorkO
 Product agent auth for HoBo as a runtime is the `hobo:auth` port; when public origins ship agent
 registration, they should publish auth.md per the WorkOS format.
 
-Full tooling narrative: [`docs/agent-tooling.md`](docs/agent-tooling.md). Agents never store
+Full tooling narrative: [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md). Agents never store
 secrets: no `.env` files, no secret environment variables, no Actions secrets or variables
 (the rule at the start of [`AGENTS.md`](AGENTS.md)). Credentials HoBo needs come from the
 owner's store session (`choose_secret_store`, `owner://<NAME>`).
@@ -73,5 +73,5 @@ gbrain MCP is launched via [`scripts/agent-mcp-gbrain.sh`](scripts/agent-mcp-gbr
 ## Related
 
 - WorkOS auth.md protocol: https://workos.com/auth-md · https://github.com/workos/auth.md
-- [`docs/agent-tooling.md`](docs/agent-tooling.md) § Keys & risks
+- [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md) § Keys & risks
 - OptimizeXP AX auth reference: `.agents/skills/optimizexp/references/ax/auth.md`

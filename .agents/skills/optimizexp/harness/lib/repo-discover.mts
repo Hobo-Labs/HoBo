@@ -284,7 +284,7 @@ export function discoverProduct(
 			interfaces: ["mcp", "config", "docs", "cli"],
 			priority: 12,
 			seed: `Operator configuring coding agents for ${productName}: MCP servers, skills, hooks, plugins, and secretless-first keys. Accountable for egress and setup friction.`,
-			source: ["AGENTS.md", "docs/agent-tooling.md", ".mcp.json"].filter((p) =>
+			source: ["AGENTS.md", "docs/development/agent-tooling.md", ".mcp.json"].filter((p) =>
 				existsSync(path.join(root, p)),
 			),
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
@@ -447,9 +447,9 @@ export function discoverProduct(
 			surfaces: [
 				existsSync(path.join(root, "scripts/setup-agent-tools.sh"))
 					? "bash scripts/setup-agent-tools.sh --help"
-					: "file:docs/agent-tooling.md",
+					: "file:docs/development/agent-tooling.md",
 			],
-			source: ["docs/agent-tooling.md", "AGENTS.md", ".mcp.json"],
+			source: ["docs/development/agent-tooling.md", "AGENTS.md", ".mcp.json"],
 			personaExperiences: ["ax"],
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
 		});
