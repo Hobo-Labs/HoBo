@@ -798,8 +798,17 @@ The finite `BindleKvScope` model checks one call with all three operations,
 revocation, timeout, late settlement and quarantined capacity. It does not prove the implementation,
 provider, callback authority or storage isolation. The scope also exposes a
 `wit` host for `hobo:keyvalue/store@0.1.0`; its async operations preserve denied
-outcomes and explicit unknown mutation outcomes. A component runtime must use
-an async-capable host to connect this interface.
+outcomes and explicit unknown mutation outcomes. `instantiateBindleKvAsync`
+connects this host to a factory after the caller independently verifies the
+captured component digest, import list and factory. It requires JavaScript
+Promise Integration, serializes startup with the scope's outstanding calls, and
+returns `unknown` and revokes the scope if startup times out, fails, or returns
+with operations still outstanding. The host must reconcile uncertain mutations
+and create a new scope before retrying. A caller must not use the scope from
+another component during startup. The bounded `BindleKvStartup` model describes
+startup fencing, not component identity, provider behavior or a proof of the
+implementation. This helper connects one key-value interface; applications
+with additional imports must provide their own verified composition.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
