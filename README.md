@@ -10,7 +10,7 @@ The repository contains a TypeScript implementation, runnable examples, and oper
 
 ## Quickstart
 
-Run the example's public web service and private API on your machine. You need Git, Node.js **22.6 or newer**, and pnpm **10.33.4** available on your PATH. The [mise setup guide](docs/dev-env/mise.md) explains how to install the pinned tools. Installation configures Git hooks, merge drivers, and local Git defaults unless `HOBO_SKIP_HOOKS=1` is set.
+Run the example's public web service and private API on your machine. You need Git, Node.js **22.6 or newer**, and pnpm **10.33.4** available on your PATH. The [mise setup guide](docs/development/mise.md) explains how to install the pinned tools. Installation configures Git hooks, merge drivers, and local Git defaults unless `HOBO_SKIP_HOOKS=1` is set.
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
@@ -86,11 +86,11 @@ Update the closest documentation when behavior, commands, or configuration chang
 
 ## CI and gates
 
-[HoBo CI Fabric](.github/workflows/hobo-ci.yml) defines push, pull-request, merge-queue, scheduled, and manual checks with runner routing. Workflow definitions describe intended checks; their presence alone does not prove that a particular run passed. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [CI operations](docs/maintenance/ci-performance.md) for runner details.
+[HoBo CI Fabric](.github/workflows/hobo-ci.yml) defines push, pull-request, merge-queue, scheduled, and manual checks with runner routing. Workflow definitions describe intended checks; their presence alone does not prove that a particular run passed. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [CI operations](docs/ci/performance.md) for runner details.
 
 ## AI agent workflow
 
-Agents and contributors use the same source and documentation. Start with [AGENTS.md](AGENTS.md) for repository rules and [agent tooling](docs/agent-tooling.md) for setup and trust boundaries.
+Agents and contributors use the same source and documentation. Start with [AGENTS.md](AGENTS.md) for repository rules and [agent tooling](docs/development/agent-tooling.md) for setup and trust boundaries.
 
 ## Help and license
 
