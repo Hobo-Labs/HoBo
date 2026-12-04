@@ -20,7 +20,10 @@ import {
 } from "../src/cloudflare.js";
 import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import { alchemySourceFor } from "../src/source-fence.js";
-import { application } from "./fixtures/cloudflare-scheduled-app.js";
+import {
+	application,
+	multipleApplication,
+} from "./fixtures/cloudflare-scheduled-app.js";
 
 const webMain = fileURLToPath(
 	new URL("./fixtures/cloudflare-scheduled-app.ts", import.meta.url),
@@ -84,6 +87,46 @@ it("rejects hidden module declarations rather than silently ignoring them", () =
 			verifyTarget: () => true,
 		}),
 	).toThrow("PRIMITIVE_UNSUPPORTED");
+	const extra = {
+		...mappers(),
+		schedule: cloudflareStaticScheduleMapper({
+			workerModules: { tick: scheduleMain, unknown: scheduleMain },
+			sourceFence: fence,
+			verifyTarget: () => true,
+		}),
+	};
+	expect(() => mapBindleToAlchemy(application, extra, requirements)).toThrow(
+		"PRIMITIVE_UNSUPPORTED",
+	);
+});
+
+it("creates separate cron Workers for schedules sharing a target", async () => {
+	const mapperSet = {
+		...cloudflareBindleMappers({
+			workerModules: { web: webMain },
+			sourceFence: fence,
+		}),
+		schedule: cloudflareStaticScheduleMapper({
+			workerModules: { tick: scheduleMain, daily: scheduleMain },
+			sourceFence: fence,
+			verifyTarget: () => true,
+		}),
+	};
+	const mapped = await Effect.runPromise(
+		mapBindleToAlchemy(multipleApplication, mapperSet, requirements).pipe(
+			Effect.provideService(StackContext, stack()),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	expect(mapped.resources).toHaveLength(3);
+	expect(mapped.primary.tick?.Props).toMatchObject({
+		crons: ["*/15 * * * *"],
+		env: { HOBO_SCHEDULE_TARGET: mapped.primary.web },
+	});
+	expect(mapped.primary.daily?.Props).toMatchObject({
+		crons: ["0 0 * * *"],
+		env: { HOBO_SCHEDULE_TARGET: mapped.primary.web },
+	});
+	expect(mapped.primary.tick?.FQN).not.toBe(mapped.primary.daily?.FQN);
 });
 
 it("maps a static schedule to a Worker cron and invokes its declared Worker in workerd", async () => {
