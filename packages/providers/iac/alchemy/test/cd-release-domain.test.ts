@@ -49,7 +49,7 @@ import {
 	RollbackRequiresRealization,
 	StartCdFanout,
 	UniqueCampWave,
-} from "../src/domain/index.js";
+} from "../src/domain/cd/index.js";
 
 const story = Story.make(CdRelease, {
 	layer: CdReleaseHandlers,
@@ -119,7 +119,7 @@ function runVerificationGateConformance(
 	});
 }
 
-describe("@hobo/cd-core/domain CdRelease Alchemy Domain model", () => {
+describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(CdRelease)).toEqual([]);
 	});

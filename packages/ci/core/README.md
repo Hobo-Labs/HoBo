@@ -20,8 +20,8 @@ from changing that metadata.
 `@hobo/ci-core/app` exports the provider-neutral SDK Bindles for the CI relay and its
 cache, configuration and runner peers. GitHub App and GitHub Actions runner
 declarations (`ciGithubAppBindle`, Actions relay routing, and `runs-on` parsing)
-live in `@hobo/ci-gh-actions`; `@hobo/ci-core/domain`, `@hobo/ci-core/cluster`,
-`@hobo/ci-core/host`, `@hobo/ci-core/app`, and non-GitHub CI adapters (`@hobo/ci-ado`,
+live in `@hobo/ci-gh-actions`; `@hobo/iac-alchemy/domain/ci`, `@hobo/ci-core/cluster`,
+`@hobo/iac-alchemy/host/ci`, `@hobo/ci-core/app`, and non-GitHub CI adapters (`@hobo/ci-ado`,
 `@hobo/ci-cf`, `@hobo/ci-dagger`) remain provider-neutral (`RunnerLabel` and
 `"hosted"` tier) and are verified by `test/github-boundary.test.ts`. The relay
 declares a project, an object-store member, its API, queues and repair schedule
@@ -1073,18 +1073,18 @@ yet, and no relay writes the provider-health file today. The wiring, in
 - build `LedgerSpendReader` from the ledger's settled leases and the same
   finished job facts.
 
-## Alchemy Domain: `CiFleet` (`@hobo/ci-core/domain`)
+## Alchemy Domain: `CiFleet` (`@hobo/iac-alchemy/domain/ci`)
 
-`@hobo/ci-core/domain` models multi-tier CI runner balancing as an `@alchemy.run/domain` bounded context with branded Effect schemas (`StationId`, `RunnerPoolId`, `JobDispatchId`, `SlotId`, `NonNegativeMicros`, `PositiveConcurrency`, `PositiveMinutes`, `PositiveSeconds`, `PositiveAttempts`) and discriminated tagged-union states:
+`@hobo/iac-alchemy/domain/ci` models multi-tier CI runner balancing as an `@alchemy.run/domain` bounded context with branded Effect schemas (`StationId`, `RunnerPoolId`, `JobDispatchId`, `SlotId`, `NonNegativeMicros`, `PositiveConcurrency`, `PositiveMinutes`, `PositiveSeconds`, `PositiveAttempts`) and discriminated tagged-union states:
 
 - **Aggregates**: `StationFleet` balances traffic across `local`, `hostinger`, `agent37`, `boat`, and `github` runner tiers by role, lowest utilization ratio, lowest cost per minute, and deterministic tier priority while enforcing station and payer budget ceilings (`BudgetCeilingExceeded`, `BudgetCeilingBelowExposure`); `JobDispatch` enforces immutable start-binding (`StartBindingConflict`) and queue expiry through typed command/event transitions.
 - **Saga & External System**: `DispatchJob` executes multi-tier failover across tiers through the `RunnerBackend` `Domain.ExternalSystem` with compensation-safe slot release (`ReleaseBalancedSlot`) on provisioning or bind failures.
 - **Views & API**: `StationCapacityView`, discriminated `RoutingAuditView` (`Unobserved | Queued | Bound | Completed | Failed | Expired`), and `CiFleetApi` expose materialized views and projections, snapshots, and read store queries alongside in-process and HTTP command dispatch.
 - **Superseded persistence removed**: `PostgresStrictFleetStore` and its Testcontainers harness were removed from `fleet` in favor of the `CiFleet` domain model.
 
-## Portable & Rivet Hosting (`@hobo/ci-core/host`)
+## Portable & Rivet Hosting (`@hobo/iac-alchemy/host/ci`)
 
-`@hobo/ci-core/host` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
+`@hobo/iac-alchemy/host/ci` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
 
 - **Rivet Durable Objects**: `createCiFleetRivetLayer` hosts every `CiFleet` aggregate, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
 - **RivetKit Lease Actor**: `createCiStationLeaseRegistry` defines the `stationLease` RivetKit actor backed by embedded SQLite, live `leaseUpdated` event broadcasts, and scheduled lease expiry verified via `rivetkit/test` (`setupTest`).
