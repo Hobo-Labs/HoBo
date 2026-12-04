@@ -158,7 +158,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const lane = step(scripts, LANE);
 		assert.equal(
 			lane.run.trim(),
-			'env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+			'if command -v mise >/dev/null 2>&1; then\n  python_bin="$(mise which python3)"\n  test -x "$python_bin"\n  export PATH="$(dirname "$python_bin"):$PATH"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
 		);
 		assert.equal(lane.if, "steps.scope.outputs.run == 'true'");
 		// The pinned toolchain (Node 24 from mise.toml) is in place first:
@@ -169,6 +169,52 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(scripts.steps[preflight]?.with.tools, "python");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
+	});
+
+	it("adds the selected Python binary to the scripts test PATH", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-python-"));
+		const tools = join(dir, "tools");
+		const pythonDir = join(dir, "python");
+		try {
+			mkdirSync(tools);
+			mkdirSync(pythonDir);
+			writeFileSync(join(pythonDir, "python3"), "#!/bin/sh\nexit 0\n", {
+				mode: 0o755,
+			});
+			writeFileSync(
+				join(tools, "mise"),
+				'#!/bin/sh\nprintf "%s\\n" "$TEST_PYTHON"\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(join(tools, "pnpm"), "#!/bin/sh\ncommand -v python3\n", {
+				mode: 0o755,
+			});
+			const result = spawnSync("bash", ["-e", "-c", step(scripts, LANE).run], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${tools}:${process.env.PATH}`,
+					TEST_PYTHON: join(pythonDir, "python3"),
+					SHARD: "0",
+					SHARD_TOTAL: "4",
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(result.stdout.trim(), join(pythonDir, "python3"));
+			const missing = spawnSync("bash", ["-e", "-c", step(scripts, LANE).run], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${tools}:${process.env.PATH}`,
+					TEST_PYTHON: join(pythonDir, "missing"),
+					SHARD: "0",
+					SHARD_TOTAL: "4",
+				},
+			});
+			assert.notEqual(missing.status, 0);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("runs the queue lanes on a focused Boat dispatch", () => {
