@@ -388,6 +388,18 @@ it("keeps multiple Bindle document databases and revocations independent", async
 			});
 		const orders = scope("orders", first);
 		const audit = scope("audit", second);
+		const wrongDatabase = createCloudflareD1DocumentScope({
+			graph,
+			resourceName: "orders",
+			database: second,
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verifyStorage: (claim) => claim.database === first,
+			verifyRecords: () => true,
+		});
+		await expect(wrongDatabase.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_DENIED",
+		});
 		await Promise.all([orders.initialize(), audit.initialize()]);
 		const schema = parseDatasetSchema({
 			name: "events",
