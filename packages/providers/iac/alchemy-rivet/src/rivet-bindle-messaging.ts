@@ -2,6 +2,7 @@
 import { types } from "node:util";
 import { compileBindleDocumentGrants } from "@hobo/data-core";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { compileBindleBucketGrants } from "@hobo/runtime-core/bindle-bucket-grants";
 import { compileBindleKvGrants } from "@hobo/runtime-core/bindle-kv-grants";
 import {
 	type BindleRemoteQueueClaim,
@@ -23,6 +24,10 @@ import {
 	mapBounded,
 	someBounded,
 } from "./rivet-bounded-array.js";
+import {
+	isRivetBucketRecordBinding,
+	type RivetBucketRecordBinding,
+} from "./rivet-bucket-record.js";
 import {
 	isRivetDocumentRecordBinding,
 	type RivetDocumentRecordBinding,
@@ -50,6 +55,7 @@ export interface RivetBindleMessagingOptions
 	readonly queues: readonly RivetBindleQueueTransport[];
 	readonly documents?: readonly RivetDocumentRecordBinding[];
 	readonly kv?: readonly RivetKvRecordBinding[];
+	readonly buckets?: readonly RivetBucketRecordBinding[];
 	readonly now: () => number;
 	readonly verifyQueue: (
 		claim: BindleRemoteQueueClaim & {
@@ -61,6 +67,7 @@ export interface RivetBindleMessagingOptions
 		queues: ReturnType<typeof createBindleRemoteQueueWitHost>,
 		documents: RivetBindleDocumentHost,
 		kv: RivetBindleKvHost,
+		buckets: RivetBindleBucketHost,
 	) => (request: Request) => Response | Promise<Response>;
 }
 
@@ -73,11 +80,15 @@ export interface RivetBindleKvHost {
 	readonly store: (resourceName: string) => RivetKvRecordBinding["store"];
 	readonly wit: (resourceName: string) => RivetKvRecordBinding["wit"];
 }
+export interface RivetBindleBucketHost {
+	readonly bucket: (resourceName: string) => RivetBucketRecordBinding["store"];
+}
 export interface RivetBindleMessagingApplication {
 	readonly application: RivetHttpTopicBusApplication;
 	readonly queues: ReturnType<typeof createBindleRemoteQueueWitHost>;
 	readonly documents: RivetBindleDocumentHost;
 	readonly kv: RivetBindleKvHost;
+	readonly buckets: RivetBindleBucketHost;
 }
 export interface RivetBindleMessagingCapture {
 	readonly bindleName: string;
@@ -85,6 +96,7 @@ export interface RivetBindleMessagingCapture {
 	readonly topics: ReturnType<typeof compileBindleTopicGrants>;
 	readonly documents: readonly RivetDocumentRecordBinding[];
 	readonly kv: readonly RivetKvRecordBinding[];
+	readonly buckets: readonly RivetBucketRecordBinding[];
 	readonly queues: readonly {
 		readonly resourceName: string;
 		readonly queue: RivetDurableQueueBinding;
@@ -104,6 +116,7 @@ export function inspectRivetBindleMessagingApplication(
 			!isRivetHttpTopicBusApplication(input.application) ||
 			!everyBounded(captured.documents, isRivetDocumentRecordBinding) ||
 			!everyBounded(captured.kv, isRivetKvRecordBinding) ||
+			!everyBounded(captured.buckets, isRivetBucketRecordBinding) ||
 			!everyBounded(captured.queues, (entry) =>
 				isRivetDurableQueueBinding(entry.queue),
 			)
@@ -175,7 +188,7 @@ export function createRivetBindleMessagingApplication(
 			"now",
 			"verifyQueue",
 		],
-		["authorizationTimeoutMs", "documents", "kv"],
+		["authorizationTimeoutMs", "documents", "kv", "buckets"],
 	);
 	if (
 		!Array.isArray(options.queues) ||
@@ -204,6 +217,7 @@ export function createRivetBindleMessagingApplication(
 		queues,
 		documents = [],
 		kv = [],
+		buckets = [],
 		now,
 		verifyQueue,
 		application,
@@ -235,6 +249,19 @@ export function createRivetBindleMessagingApplication(
 		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
 			return invalid();
 	}
+	if (
+		!Array.isArray(buckets) ||
+		types.isProxy(buckets) ||
+		Object.getPrototypeOf(buckets) !== Array.prototype ||
+		buckets.length > 256 ||
+		Reflect.ownKeys(buckets).length !== buckets.length + 1
+	)
+		return invalid();
+	for (let i = 0; i < buckets.length; i++) {
+		const field = Object.getOwnPropertyDescriptor(buckets, String(i));
+		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
+			return invalid();
+	}
 	if (!isRivetDurableTopicBusBinding(topicOptions.bus)) return invalid();
 	if (
 		typeof topicOptions.bindle !== "object" ||
@@ -261,6 +288,8 @@ export function createRivetBindleMessagingApplication(
 	if (documentGrants.length !== documents.length) return invalid();
 	const kvGrants = compileBindleKvGrants(topicOptions.bindle);
 	if (kvGrants.length !== kv.length) return invalid();
+	const bucketGrants = compileBindleBucketGrants(topicOptions.bindle);
+	if (bucketGrants.length !== buckets.length) return invalid();
 
 	const actors = [topicOptions.actorName, topicOptions.bus.actorName];
 	const captured = mapBounded(queues, (item) => {
@@ -349,6 +378,32 @@ export function createRivetBindleMessagingApplication(
 		appendBounded(actors, binding.storage.actorName);
 		return binding;
 	});
+	const bucketNames: string[] = [];
+	const capturedBuckets = mapBounded(buckets, (binding) => {
+		if (
+			!isRivetBucketRecordBinding(binding) ||
+			binding.actorName !== topicOptions.actorName ||
+			binding.bindleName !== topicOptions.bindle.bindleName ||
+			includesBounded(actors, binding.storage.actorName)
+		)
+			return invalid();
+		const grant = findBounded(
+			bucketGrants,
+			(item) => item.resourceName === binding.grant.resourceName,
+		);
+		if (
+			!grant ||
+			includesBounded(bucketNames, binding.grant.resourceName) ||
+			grant.allow.length !== binding.grant.allow.length ||
+			!everyBounded(grant.allow, (verb) =>
+				includesBounded(binding.grant.allow, verb),
+			)
+		)
+			return invalid();
+		appendBounded(bucketNames, binding.grant.resourceName);
+		appendBounded(actors, binding.storage.actorName);
+		return binding;
+	});
 	const documentHost: RivetBindleDocumentHost = Object.freeze({
 		document(resourceName: string) {
 			const binding = findBounded(
@@ -377,6 +432,16 @@ export function createRivetBindleMessagingApplication(
 			return binding.wit;
 		},
 	});
+	const bucketHost: RivetBindleBucketHost = Object.freeze({
+		bucket(resourceName: string) {
+			const binding = findBounded(
+				capturedBuckets,
+				(item) => item.grant.resourceName === resourceName,
+			);
+			if (!binding || !isRivetBucketRecordBinding(binding)) return invalid();
+			return binding.store;
+		},
+	});
 	const host = createBindleRemoteQueueWitHost(topicOptions.bindle, captured, {
 		now,
 		async verify(claim) {
@@ -403,13 +468,15 @@ export function createRivetBindleMessagingApplication(
 	});
 	const bound = createRivetBindleTopicBusApplication({
 		...topicOptions,
-		application: (topics) => application(topics, host, documentHost, kvHost),
+		application: (topics) =>
+			application(topics, host, documentHost, kvHost, bucketHost),
 	});
 	const result = Object.freeze({
 		application: bound,
 		queues: host,
 		documents: documentHost,
 		kv: kvHost,
+		buckets: bucketHost,
 	});
 	applications.set(
 		result,
@@ -419,6 +486,7 @@ export function createRivetBindleMessagingApplication(
 			topics: topicGrants,
 			documents: Object.freeze(capturedDocuments),
 			kv: Object.freeze(capturedKv),
+			buckets: Object.freeze(capturedBuckets),
 			queues: Object.freeze(
 				mapBounded(captured, ({ resourceName, queue }) =>
 					Object.freeze({ resourceName, queue }),
