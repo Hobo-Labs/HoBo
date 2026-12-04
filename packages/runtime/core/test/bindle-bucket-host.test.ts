@@ -163,6 +163,48 @@ it("preserves unknown native object mutations and quarantines unobservable calls
 	).toEqual({ tag: "denied", val: "capacity-exhausted" });
 	expect(write).toHaveBeenCalledTimes(1);
 });
+
+it("preserves object denials and rejects malformed native outcomes", async () => {
+	const value = object("photo");
+	const denied = createBindleBucketScopeFromWit(
+		graph,
+		"images",
+		{
+			read: async () => ({ tag: "denied", val: "forbidden" }),
+			write: async () => ({ tag: "denied", val: "invalid-argument" }),
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	expect(await denied.wit.read(value.name)).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+	expect(
+		await denied.wit.write({ ...value, size: BigInt(value.size) }),
+	).toEqual({ tag: "denied", val: "invalid-argument" });
+	const getter = vi.fn(() => "ok");
+	const malformed = Object.create(null);
+	Object.defineProperty(malformed, "tag", { enumerable: true, get: getter });
+	const invalid = createBindleBucketScopeFromWit(
+		graph,
+		"images",
+		{
+			read: async () => malformed,
+			write: async () => malformed,
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	expect(await invalid.wit.read(value.name)).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(
+		await invalid.wit.write({ ...value, size: BigInt(value.size) }),
+	).toEqual({ tag: "unknown", val: undefined });
+	expect(getter).not.toHaveBeenCalled();
+});
 describe("scoped bucket objects backed by an asynchronous byte store", () => {
 	it("verifies component identity and exact async blobstore import before starting", async () => {
 		const scope = createBindleBucketScope(
