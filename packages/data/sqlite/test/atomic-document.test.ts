@@ -1,10 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
 import {
 	AtomicDocumentOutcomeUnknown,
 	createAtomicDocumentEngine,
+	runEngineConformance,
 } from "@hobo/data-core";
-import { runEngineConformance } from "@hobo/data-core";
+import { describe, expect, it } from "vitest";
 import {
 	createSqliteDocumentExecutor,
 	initializeSqliteDocumentDatabase,
@@ -151,6 +151,71 @@ describe("SQLite atomic document executor", () => {
 			await expect(executor.get("record")).rejects.toMatchObject({
 				code: "denied",
 			});
+		} finally {
+			fixture.database.close();
+		}
+	});
+	it("retains capacity for an unresolved asynchronous authority at dispatch and disclosure", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		let settle: () => void = () => {};
+		const decision = Object.create(null);
+		decision.value = new Promise<boolean>((resolve) => {
+			settle = () => resolve(true);
+		});
+		let asyncPhase: "dispatch" | "disclose" = "dispatch";
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: ({ phase }) =>
+					phase === asyncPhase ? decision.value : true,
+			});
+			await expect(executor.get("record")).rejects.toMatchObject({
+				code: "denied",
+			});
+			await expect(executor.get("record")).rejects.toMatchObject({
+				code: "capacity",
+			});
+			settle();
+			await Promise.resolve();
+			asyncPhase = "disclose";
+			decision.value = new Promise<boolean>((resolve) => {
+				settle = () => resolve(true);
+			});
+			await expect(
+				executor.insertIfAbsent("record", "value"),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+			await expect(executor.get("record")).rejects.toMatchObject({
+				code: "capacity",
+			});
+			settle();
+			await Promise.resolve();
+			decision.value = true;
+			expect(await executor.get("record")).toBe("value");
+		} finally {
+			settle();
+			fixture.database.close();
+		}
+	});
+	it("reserves capacity before invoking a reentrant authority", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		let nested: Promise<string | undefined> | undefined;
+		let executor: ReturnType<typeof createSqliteDocumentExecutor>;
+		try {
+			executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: ({ phase }) => {
+					if (phase === "dispatch") nested = executor.get("nested");
+					return true;
+				},
+			});
+			expect(await executor.get("outer")).toBeUndefined();
+			await expect(nested).rejects.toMatchObject({ code: "capacity" });
 		} finally {
 			fixture.database.close();
 		}
