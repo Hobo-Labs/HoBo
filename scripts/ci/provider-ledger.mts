@@ -30,6 +30,9 @@ export const SCAN_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_RUNS_PER_WINDOW = 1000;
 export const WORKFLOWS_DIR = ".github/workflows";
 export const ROUTE_MARKER = "route-runner";
+export const RATE_RESERVE = 300;
+
+export class RateReserveReached extends Error {}
 
 export type LedgerState = Readonly<{
 	month: string;
@@ -44,6 +47,7 @@ export type LedgerScan = Readonly<{
 	state: LedgerState;
 	complete: boolean;
 	interrupted?: string;
+	paused?: string;
 	minutes: Readonly<Record<string, number>>;
 }>;
 
@@ -240,11 +244,13 @@ export async function scanProviderLedger(input: {
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
 	let cursorRunId = start.cursorRunId;
 	let interrupted: string | undefined;
+	let paused: string | undefined;
 	const attempt = async <T,>(step: () => Promise<T>) => {
 		try {
 			return { ok: true as const, value: await step() };
 		} catch (error) {
-			interrupted = error instanceof Error ? error.message : String(error);
+			if (error instanceof RateReserveReached) paused = error.message;
+			else interrupted = error instanceof Error ? error.message : String(error);
 			complete = false;
 			return { ok: false as const };
 		}
@@ -348,7 +354,8 @@ export async function scanProviderLedger(input: {
 		complete,
 		minutes,
 	} satisfies LedgerScan;
-	return interrupted === undefined ? scan : { ...scan, interrupted };
+	const stopped = paused === undefined ? scan : { ...scan, paused };
+	return interrupted === undefined ? stopped : { ...stopped, interrupted };
 }
 
 const retryable = (status: number, headers: Headers) =>
@@ -383,13 +390,20 @@ export function githubReader(input: {
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
 	attempts?: number;
+	reserve?: number;
 }): QueueReader {
+	const reserve = input.reserve ?? RATE_RESERVE;
+	let remaining: number | undefined;
 	const sleep =
 		input.sleep ??
 		((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 	const now = input.now ?? Date.now;
 	const attempts = input.attempts ?? READ_ATTEMPTS;
 	return async (path) => {
+		if (remaining !== undefined && remaining < reserve)
+			throw new RateReserveReached(
+				`${remaining} GitHub API requests are left this hour, under the reserve of ${reserve} kept for routing`,
+			);
 		for (let attempt = 1; ; attempt++) {
 			let response: Response | undefined;
 			let failure = "GitHub did not answer";
@@ -398,6 +412,14 @@ export function githubReader(input: {
 					headers: input.headers,
 					signal: AbortSignal.timeout(20_000),
 				});
+				const left = Number(
+					response.headers.get("x-ratelimit-remaining") ?? "",
+				);
+				if (
+					response.headers.has("x-ratelimit-remaining") &&
+					Number.isFinite(left)
+				)
+					remaining = left;
 				if (response.ok) {
 					const text = await response.text();
 					return parseJson(text) ?? null;
@@ -522,6 +544,10 @@ async function main(): Promise<void> {
 		log: (line) => console.log(line),
 	});
 	if (!saved.ok) process.exitCode = 1;
+	if (scan.paused)
+		console.log(
+			`::notice title=Provider ledger::Scan paused and will resume next run: ${escapeWorkflowCommand(scan.paused)}`,
+		);
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,

@@ -9,6 +9,8 @@ import {
 	ledgerMessage,
 	ledgerState,
 	probeLabels,
+	RATE_RESERVE,
+	RateReserveReached,
 	READ_MAX_DELAY_MS,
 	retryDelayMs,
 	saveLedger,
@@ -656,6 +658,34 @@ describe("GitHub reads for the provider ledger", () => {
 		});
 		return { read, waits, asked };
 	};
+
+	it("stops before a read once fewer requests are left than the reserve kept for routing", async () => {
+		const { read, asked } = reader([
+			answer(200, '{"n":1}', { "x-ratelimit-remaining": "301" }),
+			answer(200, '{"n":2}', { "x-ratelimit-remaining": "299" }),
+			answer(200, '{"n":3}'),
+		]);
+		assert.deepEqual(await read("/a"), { n: 1 });
+		assert.deepEqual(await read("/b"), { n: 2 });
+		await assert.rejects(read("/c"), RateReserveReached);
+		assert.equal(asked.length, 2);
+		assert.equal(RATE_RESERVE, 300);
+	});
+
+	it("pauses the scan without failing it when the reserve is reached", async () => {
+		const scan = await scanProviderLedger({
+			read: async () => {
+				throw new RateReserveReached("299 left");
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, undefined);
+		assert.equal(scan.paused, "299 left");
+	});
 
 	it("retries 5xx, 429 and network failures with backoff, then answers", async () => {
 		const { read, waits, asked } = reader([
