@@ -16,6 +16,7 @@ import { expect, it } from "vitest";
 const repository = fileURLToPath(new URL("../../../../../", import.meta.url));
 const shared = [
 	"core/kernel",
+	"core/stations",
 	"core/bindles",
 	"core/control-plane",
 	"core/policy",
