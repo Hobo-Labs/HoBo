@@ -64,6 +64,14 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			code: "forbidden",
 		});
 		expect(f.port.delete).not.toHaveBeenCalled();
+		expect(await scope.wit.get("one")).toEqual({
+			tag: "ok",
+			val: new Uint8Array([1, 2]),
+		});
+		expect(await scope.wit.delete("one")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
 	});
 	it("keeps capacity occupied after a timed-out dispatch until it settles", async () => {
 		const f = fixture();
@@ -80,6 +88,10 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		});
 		expect(await scope.store.set("one", new Uint8Array([1]))).toEqual({
 			status: "unknown",
+		});
+		expect(await scope.wit.set("one", new Uint8Array([1]))).toEqual({
+			tag: "denied",
+			val: "capacity-exhausted",
 		});
 		expect(await scope.store.get("one")).toEqual({
 			status: "denied",
@@ -141,6 +153,10 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		expect(await scope.store.set("one", new Uint8Array([1]))).toEqual({
 			status: "unknown",
 			operation: { requestId: "request-1", fingerprint: "digest-1" },
+		});
+		expect(await scope.wit.set("one", new Uint8Array([1]))).toEqual({
+			tag: "unknown",
+			val: { requestId: "request-1", fingerprint: "digest-1" },
 		});
 	});
 	it("quarantines capacity when a provider throws after it is called", async () => {
