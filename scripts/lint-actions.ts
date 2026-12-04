@@ -4,9 +4,16 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { COVERED_JOBS } from "./ci/attestation.mts";
+import {
+	asList,
+	asObject,
+	asText,
+	COVERED_JOBS,
+	type JsonValue,
+} from "./ci/attestation.mts";
 import { evaluateExpression } from "./ci/attested-jobs.mts";
 import { verifyPinnedActionSha } from "./lib/verify-action-pins.mts";
+import { workflowDocument } from "./lib/workflow-job-steps.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -602,15 +609,18 @@ function lintAttestedSkips(
 					.slice(ifAt)
 					.filter((entry, index) => index === 0 || entry.startsWith("      "))
 					.join(" ");
+	const subject = jobId.startsWith("relay-")
+		? jobId.slice("relay-".length)
+		: jobId;
 	if (condition.includes("attested")) {
 		// SAFETY: widening the covered ids to plain strings to look one up.
-		const covered = (COVERED_JOBS as readonly string[]).includes(jobId);
+		const covered = (COVERED_JOBS as readonly string[]).includes(subject);
 		if (!covered)
 			errors.push(
 				`${file}:${line}: ${jobId} is not a job a signed local run covers (scripts/ci/attestation.mts), so it must not be skipped for one`,
 			);
 		else {
-			const skipPattern = attestationSkipPattern(jobId, file);
+			const skipPattern = attestationSkipPattern(subject, file);
 			const fold = (value: string) => value.replaceAll(/\s+/g, " ").trim();
 			if (
 				!fold(condition).includes(fold(skipPattern)) ||
@@ -972,7 +982,10 @@ export function draftGateEntryJobs(
 		ALLOWLISTED_ENTRY_JOB_DRAFT_IF.has(`${file}:${id}`),
 	);
 	if (jobIds.includes("route")) return ["route", ...aggregateJobs];
-	if (file === "actions-lock.yml") return ["actions-lock"];
+	if (file === "actions-lock.yml")
+		return jobIds.includes("relay-actions-lock")
+			? ["relay-actions-lock"]
+			: ["actions-lock"];
 	if (file === "release-hobo-pr.yml")
 		return ["release-integration", ...aggregateJobs];
 	if (
@@ -1179,6 +1192,66 @@ function lintLocalActionsNeedCheckoutFirst(
 	}
 }
 
+const RELAY_USES =
+	/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/;
+
+function relayRunsOn(relay: string): string {
+	return `\${{ needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`;
+}
+
+function relayIf(relay: string): string {
+	return `\${{ !cancelled() && needs.${relay}.result != 'skipped' }}`;
+}
+
+function needsList(value: JsonValue | undefined): readonly string[] {
+	const single = asText(value);
+	if (single !== undefined) return [single];
+	return (asList(value) ?? []).map((entry) => asText(entry) ?? "");
+}
+
+function lintRelayRoutes(errors: string[], file: string, text: string): void {
+	const jobs = asObject(workflowDocument(text).jobs);
+	if (jobs === undefined) return;
+	for (const [id, entry] of Object.entries(jobs)) {
+		const job = asObject(entry) ?? {};
+		const runsOn = asText(job["runs-on"]) ?? "";
+		if (id.startsWith("relay-")) {
+			const target = asObject(jobs[id.slice("relay-".length)]);
+			const permissions = asObject(job.permissions);
+			if (
+				target === undefined ||
+				!RELAY_USES.test(asText(job.uses) ?? "") ||
+				permissions === undefined ||
+				Object.keys(permissions).length > 0 ||
+				asText(asObject(job.with)?.github) !== "ubuntu-24.04" ||
+				needsList(job.needs).join(",") !==
+					needsList(target.needs)
+						.filter((need) => need !== id)
+						.join(",") ||
+				asText(target["runs-on"]) !== relayRunsOn(id) ||
+				asText(target.if) !== relayIf(id)
+			) {
+				errors.push(
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {} and github: ubuntu-24.04, for job ${id.slice("relay-".length)} with the same needs, which runs on ${relayRunsOn(id)} if ${relayIf(id)}`,
+				);
+			}
+			continue;
+		}
+		if (
+			runsOn.includes("needs.relay-") &&
+			runsOn !== relayRunsOn(`relay-${id}`)
+		) {
+			errors.push(`${file}: ${id} must run on ${relayRunsOn(`relay-${id}`)}`);
+		}
+		if (
+			runsOn === relayRunsOn(`relay-${id}`) &&
+			jobs[`relay-${id}`] === undefined
+		) {
+			errors.push(`${file}: ${id} runs on relay-${id}, which is not a job`);
+		}
+	}
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1186,6 +1259,7 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
 	lintRouting(errors, file, text);
 	if (file === probeFile && !requireDisabledJobs) {
@@ -1246,6 +1320,8 @@ function lintWorkflowYaml(
 			file === "release-hobo.yml" &&
 			jobLine === "  release-pages-browser-wit-smoke:" &&
 			runsOn === MERGE_GROUP_PAGES_RUNS_ON;
+		const relayRoute =
+			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
@@ -1260,6 +1336,7 @@ function lintWorkflowYaml(
 			!mergeGroupPages &&
 			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
+			!relayRoute &&
 			!depsRoute &&
 			!npmOidcHosted &&
 			!releaseIntegrationHosted &&
