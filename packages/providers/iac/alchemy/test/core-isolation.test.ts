@@ -137,7 +137,7 @@ it("discovers new core packages and checks their WIT and source files", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-provider-isolation-core-"));
 	try {
 		const first = join(root, "packages/core/new-service");
-		const second = join(root, "packages/fleet/core");
+		const second = join(root, "packages/example/core");
 		mkdirSync(join(first, "wit"), { recursive: true });
 		mkdirSync(join(first, "patterns"), { recursive: true });
 		mkdirSync(join(second, "src"), { recursive: true });
@@ -149,7 +149,7 @@ it("discovers new core packages and checks their WIT and source files", () => {
 		expect(references(root, sharedPackages(root))).toEqual([
 			"packages/core/new-service/patterns/template.ts",
 			"packages/core/new-service/wit/provider.wit",
-			"packages/fleet/core/src/provider.ts",
+			"packages/example/core/src/provider.ts",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
