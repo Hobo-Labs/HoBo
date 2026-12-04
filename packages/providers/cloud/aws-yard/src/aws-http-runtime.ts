@@ -25,6 +25,7 @@ import {
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime-core/atomic-durable-queue";
 import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
+import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
 import {
 	type AwsBatchJobGrant,
 	inspectAwsBatchJobSubmitter,
@@ -55,6 +56,7 @@ import {
 	type AwsS3Store,
 	inspectAwsS3Store,
 } from "./aws-s3.js";
+import { createAwsS3WitHost } from "./aws-s3-wit.js";
 import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
 import { scopeAwsJob } from "./aws-scoped-job.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
@@ -171,6 +173,7 @@ export interface AwsHttpBindings {
 	job(name: string): JobPort;
 	kv(name: string): AwsKvStore;
 	bucket(name: string): AwsS3Store;
+	bucketWit(name: string): AsyncBucketWitHost;
 	secret(name: string): AwsSecretStore;
 	queue(name: string): DurableQueue;
 	topic(name: string): AwsTopicBinding;
@@ -1034,6 +1037,9 @@ export function createAwsBindleApplication<Requirements>(
 						throw new Error("bucket binding is unavailable");
 					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as AwsS3Store;
+				},
+				bucketWit(name: string) {
+					return createAwsS3WitHost(resources.bucket(name));
 				},
 				queue(name: string) {
 					const item:
