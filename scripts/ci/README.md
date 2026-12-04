@@ -114,8 +114,8 @@ per pull request. Its reads of the Actions API retry up to four attempts, waitin
 4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
 any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
-external candidate) for ten minutes while no job on that label started in the
-last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+external candidate) for five minutes while no job on that label started in the
+last five minutes, or for ten minutes on any swept label. The sweep cancels
 it, waits for the cancel to settle, and re-runs the whole run, so its route job
 chooses again with the abandoned jobs on record, which takes that pool's
 traffic share to 0 until a runner there picks a job up on time. Merge-group
@@ -171,7 +171,7 @@ fails there:
 | External-pool batches sent to a dead pool | 9 of 9 | 8 of 9 (7 of 9 agree with production) | 3 of 9, all `hobo-agent37`, which had no probe; 0 of 9 with its probe modelled |
 | Batches sent to `hobo-arc` after its probe stuck | 3 | 1 | 0 |
 | Stranded runs the sweep detects (44 recorded triggers, longest gap 37 minutes) | none detected | n/a | 6 of 8 (the other 2 ended first), at most 17.6 minutes after queueing |
-| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 106 with the sweep |
+| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 102 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
 
 ## Merge queue reaper

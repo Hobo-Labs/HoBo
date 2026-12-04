@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+	githubReader,
+	JOB_PAGE_SIZE,
 	jobMinutes,
 	ledgerLabels,
 	ledgerMessage,
 	ledgerState,
 	probeLabels,
+	READ_MAX_DELAY_MS,
+	retryDelayMs,
 	scanProviderLedger,
 } from "../ci/provider-ledger.mts";
 import {
@@ -624,5 +628,266 @@ describe("on-demand provider capacity", () => {
 			undefined,
 		);
 		assert.equal(await ladder(undefined), undefined);
+	});
+});
+
+describe("GitHub reads for the provider ledger", () => {
+	const answer = (status: number, body = "{}", headers = {}) =>
+		new Response(status === 204 ? null : body, { status, headers });
+	const reader = (answers: (Response | Error)[]) => {
+		const waits: number[] = [];
+		const asked: string[] = [];
+		const read = githubReader({
+			apiUrl: "https://api.test",
+			headers: {},
+			fetch: (async (url: string) => {
+				asked.push(url);
+				const next = answers.shift();
+				if (next instanceof Error) throw next;
+				return next ?? answer(500);
+			}) as typeof fetch,
+			sleep: async (ms) => {
+				waits.push(ms);
+			},
+			now: () => NOW,
+		});
+		return { read, waits, asked };
+	};
+
+	it("retries 5xx, 429 and network failures with backoff, then answers", async () => {
+		const { read, waits, asked } = reader([
+			answer(502),
+			new TypeError("fetch failed"),
+			answer(429, "{}", { "retry-after": "7" }),
+			answer(503),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 5);
+		assert.deepEqual(waits, [1000, 2000, 7000, 8000]);
+	});
+
+	it("releases the body of a refused response before retrying", async () => {
+		let cancelled = false;
+		const refused = new Response(
+			new ReadableStream({
+				cancel() {
+					cancelled = true;
+				},
+			}),
+			{ status: 502 },
+		);
+		const { read } = reader([refused, answer(200, '{"ok":true}')]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(cancelled, true);
+	});
+
+	it("retries a 200 response whose body stream errors", async () => {
+		const { read, waits, asked } = reader([
+			new Response(
+				new ReadableStream({
+					start(c) {
+						c.error(new TypeError("body failed"));
+					},
+				}),
+				{ status: 200 },
+			),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 2);
+		assert.deepEqual(waits, [1000]);
+	});
+
+	it("fails once the attempts run out, naming the last failure", async () => {
+		const { read, waits } = reader([]);
+		await assert.rejects(
+			read("/x"),
+			/GitHub answered 500 after 5 attempts on \/x/u,
+		);
+		assert.equal(waits.length, 4);
+	});
+
+	it("does not retry a client error", async () => {
+		const { read, asked } = reader([answer(404)]);
+		await assert.rejects(read("/x"), /^Error: GitHub answered 404$/u);
+		assert.equal(asked.length, 1);
+		const forbidden = reader([answer(403)]);
+		await assert.rejects(forbidden.read("/x"), /^Error: GitHub answered 403$/u);
+		assert.equal(forbidden.asked.length, 1);
+	});
+
+	it("retries a 403 that carries Retry-After", async () => {
+		const { read, waits } = reader([
+			answer(403, "{}", { "retry-after": "2" }),
+			answer(200, "[]"),
+		]);
+		assert.deepEqual(await read("/x"), []);
+		assert.deepEqual(waits, [2000]);
+	});
+
+	it("keeps the runs it settled when a later read fails", async () => {
+		const listed = [5, 6].map((id) => ({
+			id,
+			status: "completed",
+			created_at: `2026-12-15T11:0${id}:00Z`,
+		}));
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("/runs/6/jobs"))
+					throw new Error("GitHub answered 403");
+				if (path.includes("/jobs"))
+					return {
+						jobs: [job(DEPOT, "2026-12-15T11:05:00Z", "2026-12-15T11:08:00Z")],
+					};
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? { total_count: 2, workflow_runs: listed }
+						: { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 403");
+		assert.equal(scan.state.cursorRunId, 5);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 3 });
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("keeps unreconciled open runs when reading one of them keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [7, 8],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.endsWith("/runs/7")) throw new Error("GitHub answered 502");
+				return { total_count: 0, workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [7, 8]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("keeps a newly discovered open run when settling it keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("status=in_progress"))
+					return {
+						workflow_runs: [
+							{
+								id: 12,
+								status: "in_progress",
+								created_at: "2026-12-15T08:00:00Z",
+							},
+						],
+					};
+				if (path.includes("/runs/12/jobs"))
+					throw new Error("GitHub answered 502");
+				if (path.includes("created="))
+					return { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [12]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("honors Retry-After within the delay cap", () => {
+		assert.equal(retryDelayMs(1, "3", NOW), 3000);
+		assert.equal(retryDelayMs(3, "1", NOW), 4000);
+		assert.equal(retryDelayMs(1, "600", NOW), READ_MAX_DELAY_MS);
+		assert.equal(
+			retryDelayMs(1, new Date(NOW + 5000).toUTCString(), NOW),
+			5000,
+		);
+		assert.equal(retryDelayMs(1, "soon", NOW), 1000);
+		assert.equal(retryDelayMs(9, undefined, NOW), READ_MAX_DELAY_MS);
+	});
+
+	it("pages a run's jobs in smaller pages", async () => {
+		const asked: string[] = [];
+		const full = Array.from({ length: JOB_PAGE_SIZE }, () =>
+			job(DEPOT, "2026-12-15T11:00:00Z", "2026-12-15T11:01:00Z"),
+		);
+		await scanProviderLedger({
+			read: async (path) => {
+				asked.push(path);
+				if (path.includes("/jobs"))
+					return { jobs: path.endsWith("page=1") ? full : [] };
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? {
+								total_count: 1,
+								workflow_runs: [
+									{
+										id: 5,
+										status: "completed",
+										created_at: "2026-12-15T11:00:00Z",
+									},
+								],
+							}
+						: { total_count: 1, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		const jobPages = asked.filter((path) => path.includes("/jobs"));
+		assert.deepEqual(
+			jobPages.map((path) => /per_page=(\d+)&page=(\d+)/u.exec(path)?.slice(1)),
+			[
+				[String(JOB_PAGE_SIZE), "1"],
+				[String(JOB_PAGE_SIZE), "2"],
+			],
+		);
 	});
 });

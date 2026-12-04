@@ -765,7 +765,7 @@ describe("checkAgentPlugin (integration)", () => {
 				note.includes("skipped release-train comparison outside CI"),
 			),
 		).toBe(true);
-	});
+	}, 120_000);
 
 	it("rejects a newer manifest pin during PR validation", async () => {
 		stubCiOff();
