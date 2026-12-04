@@ -3849,6 +3849,12 @@ importers:
 
   packages/providers/runtime/rivet:
     dependencies:
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/sqlite
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
