@@ -758,6 +758,27 @@ by the deadline. The bounded queue model describes a single-dispatch abstraction
 it does not prove this host or the provider's replay and durability assumptions.
 The host does not itself implement or map a cloud queue.
 
+`createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
+named queues used by one application in a captured Bindle graph. Each queue
+requires a distinct supplied port, limits and a bounded host configuration. The
+host enforces that queue's declared enqueue and dequeue grants; lease settlement
+requires dequeue. Other resource kinds can coexist in the graph. Its verifier
+receives the Bindle, application, grant, actual port and operation at dispatch
+and disclosure. The caller must attest that each named port really addresses the
+intended queue; different wrappers may still alias the same backend. Revocation
+denies later dispatch and disclosure, but cannot undo a dispatched operation.
+An unknown outcome must be reconciled using its original operation ID.
+Queue grant capture and lookup use bounded indexed traversal and captured
+intrinsics, so changes to array helpers cannot broaden a declared grant.
+`createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
+local queue ports. It checks the remote limits and verifies the actual transport
+as well as the named grant before dispatch, and validates remote responses.
+
+The finite `BindleQueueHost` model checks two queues and all queue operations,
+assuming correct port attestation. It checks dispatch grants and binding
+identity, and uses counterexamples to test the strength of its invariants. It
+does not prove the TypeScript implementation or the port attestation.
+
 The atomic queue transition function records bounded operation receipts, message
 idempotency, lease generations, and explicit capacity, identifier exhaustion and
 delivery exhaustion outcomes. Exhausted messages remain retained until a trusted
