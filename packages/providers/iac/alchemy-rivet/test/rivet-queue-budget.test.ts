@@ -67,6 +67,7 @@ const program: IacProgram = {
 
 it.each([
 	"priced",
+	"zero",
 	"unpriced",
 	"missing",
 	"incomplete",
@@ -186,7 +187,9 @@ it.each([
 			).pipe(Effect.map(() => ({}))),
 		);
 		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			charges: [
+				perUnitCharge("runtime", "minute", mode === "zero" ? "0" : "0.25"),
+			],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
 		const product = scenario.catalog?.products[0];
@@ -258,15 +261,17 @@ it.each([
 				}),
 			}),
 		};
-		if (mode === "unpriced" || mode === "incomplete")
+		if (mode === "unpriced" || mode === "incomplete" || mode === "zero")
 			options.unpriced = { authorize: authorizeUnpriced };
-		if (mode === "priced" || mode === "incomplete")
+		if (mode === "priced" || mode === "incomplete" || mode === "zero")
 			options.pricing = {
 				modelId: "terms",
 				revision: "1",
 				scenario,
 				bindings:
-					mode === "priced" ? [{ resourceId: "jobs", candidateIndex: 0 }] : [],
+					mode === "incomplete"
+						? []
+						: [{ resourceId: "jobs", candidateIndex: 0 }],
 			};
 		const financial = createIacFinancialServices(options);
 		const route = createDirectRoutePort({
@@ -343,7 +348,7 @@ it.each([
 				},
 			],
 		});
-		if (mode === "priced") {
+		if (mode === "priced" || mode === "zero") {
 			expect(ranking).toMatchObject({
 				coverage: "complete",
 				ranking: [{ targetId: "yard-a" }],
@@ -351,6 +356,7 @@ it.each([
 			});
 			const selected = ranking.ranking[0];
 			if (!selected) throw new Error("ranking missing");
+			if (mode === "zero") expect(selected.incrementalBilled.decimal).toBe("0");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const result = await provider.applyWithAdmission(program, "request-1", {
 				targetId,
@@ -362,6 +368,7 @@ it.each([
 				status: "admitted",
 				budget: { evaluation: "allowed", reservation: "held" },
 			});
+			// A zero forecast still reserves the host-attested maximum liability.
 			expect(exposureAtEffect).toEqual({
 				reservedMicros: 1_500_000,
 				unbounded: 0,
