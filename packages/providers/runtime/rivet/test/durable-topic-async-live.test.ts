@@ -47,7 +47,7 @@ const settle = (delivery) => ({ topic: delivery.topic, consumerGroup: delivery.c
 let stale;
 export async function run() {
   const invalid = await ensureTopic({ operation:{id:'',expiresAtMs:2000000000000n}, topic:'orders' });
-  if (invalid.tag !== 'rejected' || invalid.val !== 'invalid-argument') throw new Error('invalid operation accepted');
+  if (invalid.tag !== 'invalid-request') throw new Error('invalid operation accepted');
   const bound = await limits();
   if (bound.tag !== 'available' || bound.val.nameBytes !== 128) throw new Error('unexpected messaging limits');
   const denied = await ensureTopic({ operation: op(1), topic: 'forbidden' });
