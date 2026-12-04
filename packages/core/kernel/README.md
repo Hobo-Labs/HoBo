@@ -211,7 +211,9 @@ It is a Node-only subpath and touches no file.
 
 `ensureHoboHome(home)` is the one way a HoBo home is created: owner-only (mode
 0700) when it is missing, left as it is when it exists, and
-`HoboHomeUnavailable` naming the path when it cannot be made.
+`HoboHomeUnavailable` naming the path when it cannot be made. Only the home
+itself is owner-only: a missing parent (`/srv/hobo` for `/srv/hobo/alice`) is
+created with the default mode, so a shared parent stays usable by others.
 `prepareHoboHome(env)` resolves and creates it; an entry point calls it before
 its first write.
 

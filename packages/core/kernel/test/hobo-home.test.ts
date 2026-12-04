@@ -150,6 +150,31 @@ describe("creating the home", () => {
 		},
 	);
 
+	it.skipIf(process.platform === "win32")(
+		"gives only the home itself mode 0700; missing parents get the default mode",
+		() => {
+			const shared = join(scratch, "srv", "hobo");
+			const home = join(shared, "alice");
+			ensureHoboHome(home);
+			const ordinary = join(scratch, "ordinary");
+			mkdirSync(ordinary);
+			expect(statSync(home).mode & 0o777).toBe(0o700);
+			for (const parent of [join(scratch, "srv"), shared])
+				expect(statSync(parent).mode & 0o777).toBe(
+					statSync(ordinary).mode & 0o777,
+				);
+		},
+	);
+
+	it("accepts a home that is already there, and refuses a file in its place", () => {
+		const home = join(scratch, "twice");
+		ensureHoboHome(home);
+		expect(ensureHoboHome(home)).toBe(home);
+		const file = join(scratch, "a-file");
+		writeFileSync(file, "");
+		expect(() => ensureHoboHome(file)).toThrow(HoboHomeUnavailable);
+	});
+
 	it("prepareHoboHome resolves the environment's home and creates it", () => {
 		const user = join(scratch, "user");
 		const home = prepareHoboHome({ HOME: user, USERPROFILE: user });

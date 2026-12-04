@@ -1,6 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 
 export const HOBO_HOME_DIRNAME = ".hobo";
 
@@ -84,9 +84,20 @@ function absoluteUserHome(
 	);
 }
 
+function createOwnerOnly(home: string): void {
+	try {
+		mkdirSync(home, { mode: 0o700 });
+	} catch (error) {
+		const exists =
+			error instanceof Error && "code" in error && error.code === "EEXIST";
+		if (!exists || !statSync(home).isDirectory()) throw error;
+	}
+}
+
 export function ensureHoboHome(home: string): string {
 	try {
-		mkdirSync(home, { recursive: true, mode: 0o700 });
+		mkdirSync(dirname(home), { recursive: true });
+		createOwnerOnly(home);
 	} catch (error) {
 		const code =
 			error instanceof Error && "code" in error ? String(error.code) : "";
