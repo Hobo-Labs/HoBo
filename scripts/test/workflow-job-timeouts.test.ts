@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"hobo-ci.yml:scripts-tests",
+		{
+			minutes: 40,
+			why: "Cold merge-group script shards exhausted the 15-minute package build window while still making progress; the 25-minute build and 40-minute job allow setup, tests and cleanup while remaining under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"pricing-ci.yml:pricing-gate",
 		{
 			minutes: 40,
