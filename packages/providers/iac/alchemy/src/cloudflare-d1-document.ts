@@ -1,6 +1,12 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type */
 import { types } from "node:util";
-import { AtomicDocumentOutcomeUnknown } from "@hobo/data-core";
+import {
+	AtomicDocumentOutcomeUnknown,
+	type BindleDocumentClaim,
+	type BindleDocumentGraph,
+	createAtomicDocumentEngine,
+	createBindleDocumentRecordScope,
+} from "@hobo/data-core";
 import {
 	createSqliteDocumentExecutor,
 	type SqliteDocumentDatabase,
@@ -46,6 +52,10 @@ export class CloudflareD1DocumentError extends Error {
 		super(`cloudflare_d1_document.${code.toLowerCase()}`);
 		this.name = "CloudflareD1DocumentError";
 	}
+}
+
+export interface CloudflareD1DocumentBindingClaim extends BindleDocumentClaim {
+	readonly database: CloudflareD1DocumentDatabase;
 }
 
 export function createCloudflareD1DocumentExecutor(options: {
@@ -166,5 +176,51 @@ export function createCloudflareD1DocumentExecutor(options: {
 				if (timer !== undefined) clearTimeout(timer);
 			}
 		},
+	});
+}
+
+export function createCloudflareD1DocumentScope(options: {
+	readonly graph: BindleDocumentGraph;
+	readonly resourceName: string;
+	readonly database: CloudflareD1DocumentDatabase;
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+	readonly verifyStorage: (claim: CloudflareD1DocumentClaim) => boolean;
+	readonly verifyRecords: (claim: CloudflareD1DocumentBindingClaim) => boolean;
+}) {
+	const {
+		graph,
+		resourceName,
+		database,
+		maxInFlight,
+		timeoutMs,
+		verifyStorage,
+		verifyRecords,
+	} = options;
+	/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+	if (typeof verifyRecords !== "function" || types.isProxy(verifyRecords))
+		throw new TypeError("cloudflare_d1_document.invalid_verifier");
+	const executor = createCloudflareD1DocumentExecutor({
+		database,
+		maxInFlight,
+		timeoutMs,
+		verify: verifyStorage,
+	});
+	const engine = createAtomicDocumentEngine(executor);
+	const scope = createBindleDocumentRecordScope(
+		graph,
+		resourceName,
+		engine.records,
+		(claim) =>
+			acceptSynchronousTrue(
+				verifyRecords(Object.freeze({ ...claim, database })),
+			),
+	);
+	return Object.freeze({
+		initialize: executor.initialize,
+		datasets: engine.datasets,
+		records: scope.records,
+		grant: scope.grant,
+		revoke: scope.revoke,
 	});
 }
