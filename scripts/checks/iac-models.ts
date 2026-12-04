@@ -183,6 +183,31 @@ try {
 		'target = "unpriced" /\\ routeKind = "explicit" /\\ allowUnpriced';
 	if (routeSource.split(unpricedSelection).length !== 2)
 		throw new Error("IacRouting incomplete-model mutation target changed");
+	const policyMutation = join(scratch, "unpriced-policy-mutation");
+	mkdirSync(policyMutation);
+	writeFileSync(
+		join(policyMutation, "IacRouting.tla"),
+		routeSource.replace(
+			unpricedSelection,
+			'target = "unpriced" /\\ routeKind = "explicit"',
+		),
+	);
+	writeFileSync(join(policyMutation, "IacRouting.cfg"), routeConfig);
+	const policyResult = check(
+		"IacRouting",
+		policyMutation,
+		join(policyMutation, "states"),
+	);
+	if (
+		policyResult.status === 0 ||
+		!/Invariant UnpricedRequiresPolicy is violated/u.test(policyResult.stdout)
+	)
+		throw new Error(
+			"IacRouting unpriced-policy mutation did not violate selection",
+		);
+	process.stdout.write(
+		"IacRouting unpriced-policy mutation: counterexample found\n",
+	);
 	const incompleteMutation = join(scratch, "incomplete-model-mutation");
 	mkdirSync(incompleteMutation);
 	writeFileSync(
