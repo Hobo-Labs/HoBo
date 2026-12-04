@@ -13,6 +13,7 @@
 		"test/rivet-bindle-messaging-live.test.ts",
 		"test/rivet-bindle-topic-live.test.ts",
 		"test/rivet-queue-alchemy.test.ts",
+		"test/rivet-queue-budget.test.ts",
 		"test/rivet-queue-live.test.ts",
 		"test/rivet-http-wit-queue.test.ts",
 		"test/rivet-http-wit-queue-live.test.ts",
