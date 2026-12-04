@@ -1,9 +1,9 @@
 import { types } from "node:util";
 import { DURABLE_TOPIC_REDUCER_LIMITS } from "@hobo/runtime-core/durable-topic-reducer";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import { awsDynamoDurableTopic } from "./aws-topic-mapper.js";
 import type { BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 /* oxlint-disable anti-slop/no-runtime-typeof */
 export function captureAwsTopicBusNames(
@@ -63,7 +63,7 @@ export function withAwsDynamoDurableTopicBus<Entrypoint, Requirements>(
 	const names = captureAwsTopicBusNames(resourceNames);
 	const choices: Record<string, true> = Object.create(null);
 	for (const name of names) choices[name] = true;
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		Object.freeze(choices),
 		"topic",

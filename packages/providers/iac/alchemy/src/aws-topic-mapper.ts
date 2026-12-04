@@ -3,9 +3,9 @@ import { Table } from "@alchemy.run/aws/DynamoDB";
 import { ATOMIC_TOPIC_JOURNAL_MAX_BYTES } from "@hobo/runtime-core/atomic-topic-journal";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 export function awsDynamoDurableTopic() {
 	return Object.freeze({
@@ -22,7 +22,7 @@ export function withAwsDynamoDurableTopic<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		choices,
 		"topic",

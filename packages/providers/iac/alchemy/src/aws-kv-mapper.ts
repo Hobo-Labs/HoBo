@@ -1,8 +1,8 @@
 import type { Providers } from "@alchemy.run/aws";
 import { awsBindleMappers } from "./aws.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 export function awsDynamoKv() {
 	return Object.freeze({
@@ -20,7 +20,7 @@ export function withAwsDynamoKv<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(bindle, choices, "kv", "KV", awsDynamoKv());
+	return withAlchemyTargetSelection(bindle, choices, "kv", "KV", awsDynamoKv());
 }
 
 export function awsDynamoKvBindleMappers<Entrypoint, Requirements>() {
