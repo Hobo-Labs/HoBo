@@ -22,6 +22,12 @@ import { createServer } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createAtomicDurableTopicJournalStore } from "@hobo/runtime-core/atomic-topic-journal";
+import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
+import {
+	createBindleTopicWitHost,
+	createDurableMessagingLifecycle,
+	createDurableMessagingLimitsGrant,
+} from "@hobo/runtime-core/durable-messaging-host";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
 import * as Provider from "alchemy/Provider";
@@ -1240,6 +1246,112 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(
 				await apply("2", "publish", { ...message, topic: "other" }),
 			).toEqual({ status: "rejected", code: "operation-conflict" });
+		},
+	);
+
+	official(
+		"routes an asynchronous application topic through the mapped DynamoDB journal",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table } = await mappedDurableTopic();
+			const target = await reconcileTable(table, layer);
+			const atomic = createAwsTopicAtomicStore({
+				grant: {
+					tableName: target.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set"],
+				},
+				verify: () => true,
+				layer,
+			});
+			let loseReply = false;
+			const topic = `orders-${randomUUID()}`;
+			const port = createAtomicTopicPort({
+				store: {
+					load: atomic.load,
+					async compareAndSwap(revision, bytes) {
+						const result = await atomic.compareAndSwap(revision, bytes);
+						if (loseReply && result.status === "committed") {
+							loseReply = false;
+							return { status: "unknown" };
+						}
+						return result;
+					},
+				},
+				scope: { tenant: "tenant", instance: "app" },
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				topic,
+				now: () => 1_000,
+				authorize: () => true,
+			});
+			const fresh = () =>
+				durableMessagingOperation(10_000, randomUUID().replaceAll("-", ""));
+			expect(
+				await port.ensureTopic({ operation: fresh(), topic }),
+			).toMatchObject({ status: "committed" });
+			const definition = bindle("topic-app", (b) => {
+				const events = b.topic().allow("publish");
+				return {
+					events,
+					web: b.web(() => () => new Response("ok")).dependsOn(events),
+				};
+			});
+			const host = createBindleTopicWitHost(
+				port,
+				{
+					bindleName: definition.name,
+					applicationName: "web",
+					resources: definition.resources,
+					edges: definition.edges,
+					bindings: [{ resourceName: "events", topic, subscriptions: [] }],
+				},
+				{
+					lifecycle: createDurableMessagingLifecycle(),
+					limitsGrant: createDurableMessagingLimitsGrant(),
+					verify: (claim) => claim.port === port,
+				},
+			);
+			const operation = fresh();
+			const message = {
+				id: `m-${randomUUID()}`,
+				subject: "created",
+				payload: new Uint8Array([0, 255]),
+				attributes: [],
+			};
+			const input = {
+				operation: { id: operation.id, expiresAtMs: 10_000n },
+				message,
+			};
+			loseReply = true;
+			expect(await host.topic("events").publish(input)).toMatchObject({
+				tag: "unknown",
+			});
+			expect(await host.topic("events").publish(input)).toMatchObject({
+				tag: "committed",
+				val: { messageId: message.id, sequence: 1n },
+			});
+			expect(
+				await host
+					.topic("events")
+					.publish({ ...input, message: { ...message, subject: "changed" } }),
+			).toEqual({ tag: "rejected", val: "operation-conflict" });
 		},
 	);
 
