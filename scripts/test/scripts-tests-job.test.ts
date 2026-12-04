@@ -166,6 +166,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const names = scripts.steps.map((entry) => entry.uses || entry.name);
 		const preflight = names.indexOf("$/.github/actions/ci-runner-preflight");
 		assert.ok(preflight >= 0, "the job runs ci-runner-preflight");
+		assert.equal(scripts.steps[preflight]?.with.tools, "python");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
 	});

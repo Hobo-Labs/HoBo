@@ -1113,6 +1113,8 @@ jobs:
         with:
           node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
+        with:
+          tools: python
       - name: Decide whether the change reaches scripts, tests or workflows
         id: scope
         env:
