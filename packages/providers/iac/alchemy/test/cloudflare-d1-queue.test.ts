@@ -151,6 +151,9 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 		expect(
 			await (await simulator.dispatchFetch("http://test/denied")).json(),
 		).toEqual({ tag: "unknown" });
+		expect(
+			await (await simulator.dispatchFetch("http://test/revoked")).json(),
+		).toEqual({ tag: "unknown" });
 		const database = await simulator.getD1Database("DB");
 		expect(
 			await createCloudflareD1QueueStore({ database, queueKey: "jobs" }).load(),
@@ -158,6 +161,11 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 		expect(
 			await (await simulator.dispatchFetch("http://test/enqueue")).json(),
 		).toEqual({ tag: "committed" });
+		expect(
+			await (
+				await simulator.dispatchFetch("http://test/forbidden-dequeue")
+			).json(),
+		).toEqual({ tag: "unknown", body: [] });
 		expect(
 			await (await simulator.dispatchFetch("http://test/enqueue")).json(),
 		).toEqual({ tag: "committed" });
