@@ -8,7 +8,7 @@ import {
 	type HostingTransitionProvider,
 	type HostingTransitionState,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { DurableEventStore } from "@hobo/core";
 import {
 	type ReasonRecord,

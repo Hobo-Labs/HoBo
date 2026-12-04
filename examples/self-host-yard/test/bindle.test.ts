@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { collectBindleManifest, parseManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
+import { targetFromBindleDefinition } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 
 import { parseIncidentReport, statusApi } from "../src/api.js";

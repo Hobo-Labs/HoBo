@@ -1,4 +1,4 @@
-import type { SignInProvider } from "@hobo/fleet";
+import type { SignInProvider } from "@hobo/fleet-core";
 import { failed, isRecord, isText, requestJson } from "./http.js";
 
 export type GithubProviderOptions = Readonly<{

@@ -13,8 +13,12 @@ import {
 	type MemberId,
 	PublicKeyRefSchema,
 	Role,
-} from "@hobo/fleet";
-import { memberIdFromJwk, mintDpopProof, signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import {
+	memberIdFromJwk,
+	mintDpopProof,
+	signEnvelope,
+} from "@hobo/fleet-core/keys";
 import { agentKeyFromJwk } from "./fleet-port.js";
 
 export type ReconcilerKeys = Readonly<{

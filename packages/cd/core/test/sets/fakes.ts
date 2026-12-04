@@ -4,7 +4,7 @@ import {
 	createResolvedDeploymentSet,
 	type DeploymentPlan,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	type AppendOptions,
 	type AppendResult,

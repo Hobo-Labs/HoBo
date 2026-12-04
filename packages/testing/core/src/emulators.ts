@@ -24,16 +24,17 @@ import {
 	OpenDeliveryEngine,
 	OpenExperimentEngine,
 	type SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	createLocalScheduler,
 	createRuntimeLocalQueueClock,
 } from "@hobo/runtime-local";
-import type { Object as BlobMetadata } from "@hobo/wit/wasi-blobstore";
+import type { Object as BlobMetadata } from "@hobo/runtime-wit/wasi-blobstore";
 
 /** Ports generated from HoBo's pinned WASI subsets. */
-export type KeyValuePort = typeof import("@hobo/wit/wasi-keyvalue-store");
-export type BlobStorePort = typeof import("@hobo/wit/wasi-blobstore");
+export type KeyValuePort =
+	typeof import("@hobo/runtime-wit/wasi-keyvalue-store");
+export type BlobStorePort = typeof import("@hobo/runtime-wit/wasi-blobstore");
 
 /** A factory owns an isolated resource and may release it when the graph closes. */
 export interface ServiceEmulator<T> {

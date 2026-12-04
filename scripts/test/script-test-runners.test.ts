@@ -18,7 +18,7 @@ import {
 	isNodeTestFile,
 	isNodeTestSource,
 } from "../lib/unit-test-selection.ts";
-import { selectRelevantChecks } from "../relevant-check-policy.ts";
+import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();
@@ -86,7 +86,7 @@ describe("script test runners", () => {
 					[
 						"--import",
 						"tsx",
-						join(root, "scripts/run-tests.ts"),
+						join(root, "scripts/dev/run-tests.ts"),
 						"--category=scripts",
 						"--shard=0/1",
 						"--final",
@@ -158,7 +158,10 @@ test("fixture ${index}", async () => {
 			}
 			assert.equal(active.size, 0);
 			assert.deepEqual([...completed].sort(), [0, 1, 2, 3, 4, 5]);
-			const runner = readFileSync(join(root, "scripts/run-tests.ts"), "utf8");
+			const runner = readFileSync(
+				join(root, "scripts/dev/run-tests.ts"),
+				"utf8",
+			);
 			assert.match(
 				runner,
 				/nodeTestArguments\(shardedRootNodeTestFiles, maxWorkers\)/u,
@@ -183,9 +186,9 @@ test("fixture ${index}", async () => {
 		);
 		assert.equal(
 			scripts.scripts["test:scripts"],
-			"node --import tsx scripts/run-tests.ts --category=scripts",
+			"node --import tsx scripts/dev/run-tests.ts --category=scripts",
 		);
-		const runner = readFileSync(join(root, "scripts/run-tests.ts"), "utf8");
+		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
 		assert.match(runner, /scripts: \["scripts\/test\/\*\.test\.ts"\]/u);
 		assert.match(runner, /file\.startsWith\("scripts\/test\/"\)/u);
 	});
@@ -228,7 +231,7 @@ test("fixture ${index}", async () => {
 
 	it("selects agent-plugin:check when the portable plugin surface changes", () => {
 		const { checks } = selectRelevantChecks({
-			files: ["plugins/hobo/skills/hobo-deploy/SKILL.md"],
+			files: ["apps/agent-plugin/skills/hobo-deploy/SKILL.md"],
 			base: "origin/main",
 		});
 		assert.ok(
@@ -241,7 +244,7 @@ test("fixture ${index}", async () => {
 
 	it("rebuilds the agent-plugin bundle before checking it", () => {
 		const { checks } = selectRelevantChecks({
-			files: ["apps/hobo/src/bin/hobo-mcp.ts"],
+			files: ["apps/cli/src/bin/hobo-mcp.ts"],
 			base: "origin/main",
 		});
 		const bundleTest = checks.findIndex((check) =>
@@ -259,7 +262,7 @@ test("fixture ${index}", async () => {
 
 	it("runs each scripts test the relevant-check policy selects under that runner too", () => {
 		const policy = readFileSync(
-			join(root, "scripts/relevant-check-policy.ts"),
+			join(root, "scripts/dev/relevant-check-policy.ts"),
 			"utf8",
 		);
 		const named = [
@@ -295,8 +298,8 @@ test("fixture ${index}", async () => {
 	it("runs a staged release-integration test under the config that includes it", () => {
 		const { checks } = selectRelevantChecks({
 			files: [
-				"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
-				"apps/hobo/test/json.test.ts",
+				"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+				"apps/cli/test/json.test.ts",
 			],
 			base: "origin/main",
 			staged: true,
@@ -309,8 +312,8 @@ test("fixture ${index}", async () => {
 			.filter((check) => check.args.includes("vitest"))
 			.map((check) => check.args.join(" "));
 		assert.deepEqual(direct, [
-			"--filter @hobo/hobo exec vitest run test/json.test.ts",
-			"--filter @hobo/hobo exec vitest run --config vitest.release-integration.config.ts test/evals/ceremony-explorer.eval.test.ts",
+			"--filter @hobo/cli exec vitest run test/json.test.ts",
+			"--filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts test/evals/ceremony-explorer.eval.test.ts",
 		]);
 	});
 });

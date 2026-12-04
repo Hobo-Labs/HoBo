@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
 import {
+	canonicalBudgetPolicyJson,
+	parseBudgetPolicy,
+	parseBudgetPolicyJson,
+} from "@hobo/core";
+import {
 	type AsyncBudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetLedgerSnapshot,
@@ -13,12 +18,7 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 	type HostingQuote,
 	HostingQuoteSchema,
-} from "@hobo/broker";
-import {
-	canonicalBudgetPolicyJson,
-	parseBudgetPolicy,
-	parseBudgetPolicyJson,
-} from "@hobo/core";
+} from "@hobo/economics-broker";
 import fc from "fast-check";
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";

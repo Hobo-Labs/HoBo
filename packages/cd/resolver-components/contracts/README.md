@@ -1,6 +1,6 @@
-# `@hobo/resolver-components` contracts
+# `@hobo/cd-resolver-components` contracts
 
-- `resolver-component-host.pact.json` — consumer `@hobo/cd/reconcile`,
+- `resolver-component-host.pact.json` — consumer `@hobo/cd-core/reconcile`,
   provider `ResolverComponentHost`: reconcile converges then noops, a
   non-allowlisted egress is a typed `RESOLVER_PROVIDER_REJECTED` /
   `component.egress-denied`, and observe reports retained fields never as

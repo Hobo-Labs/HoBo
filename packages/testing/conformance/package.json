@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/conformance",
+	"name": "@hobo/testing-conformance",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -40,15 +40,15 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/runtime": "workspace:*",
-		"@hobo/trust": "workspace:*"
+		"@hobo/runtime-core": "workspace:*",
+		"@hobo/manifest-trust": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/provider-kafka": "workspace:*",
+		"@hobo/cloud-kafka": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",
 		"@types/node": "^22.15.3",
@@ -58,7 +58,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"build-corpus": "node --import tsx src/corpus/record.ts",
 		"conformance:live": "node --import tsx src/live/cli.ts",
 		"test": "vitest run",

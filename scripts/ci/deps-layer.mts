@@ -201,14 +201,21 @@ async function matches(expected: string): Promise<Match> {
 	if (!store.value) return miss("virtual-store");
 	const workspaceDirs = packageDirsByName(root);
 	const actionsDir = workspaceDirs.get("@hobo/ci-gh-actions");
-	const ciDir = workspaceDirs.get("@hobo/ci");
+	const ciDir = workspaceDirs.get("@hobo/ci-core");
 	if (actionsDir === undefined || ciDir === undefined)
 		return miss("workspace-link");
 	const workspaceLink = await step(
 		"workspace-link",
 		async () =>
 			(await realpath(
-				join(root, actionsDir, "node_modules", "@hobo", "ci", "package.json"),
+				join(
+					root,
+					actionsDir,
+					"node_modules",
+					"@hobo",
+					"ci-core",
+					"package.json",
+				),
 			)) === join(root, ciDir, "package.json"),
 	);
 	if (!workspaceLink.ok) return miss(workspaceLink.reason);

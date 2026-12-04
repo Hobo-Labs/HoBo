@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/fleet": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
 		"@number0/iroh": "1.2.0"
 	},
 	"devDependencies": {
@@ -31,7 +31,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/ --exclude '**/*.integration.test.ts' --passWithNoTests",
 		"test:unit": "vitest run test/ --exclude '**/*.integration.test.ts' --passWithNoTests",
 		"test:integration": "vitest run test/p2p.integration.test.ts"

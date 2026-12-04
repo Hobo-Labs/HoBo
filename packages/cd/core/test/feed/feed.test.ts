@@ -5,7 +5,7 @@
 // resolved sets; fenced leases, reports and checkpoints; enrollment gating.
 
 import { create, toJson } from "@bufbuild/protobuf";
-import { CredentialRequestSchema, parseMemberId } from "@hobo/fleet";
+import { CredentialRequestSchema, parseMemberId } from "@hobo/fleet-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	CampManagement,

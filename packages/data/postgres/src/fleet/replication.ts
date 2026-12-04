@@ -20,8 +20,8 @@
  * first), so it refuses to be overwritten no matter how stale the caller is.
  */
 
-import type { AssignmentEntry } from "@hobo/fleet";
-import { assignmentKey } from "@hobo/fleet/assignment";
+import type { AssignmentEntry } from "@hobo/fleet-core";
+import { assignmentKey } from "@hobo/fleet-core/assignment";
 import { PostgresDataError } from "../errors.js";
 import { readAssignmentRows } from "./assignment.js";
 import {

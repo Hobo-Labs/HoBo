@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type JsonObject, type JsonValue, toJson } from "@bufbuild/protobuf";
-import { PricingCatalogSchema } from "@hobo/pricing";
+import { PricingCatalogSchema } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
 	parseProviderManifestJson,

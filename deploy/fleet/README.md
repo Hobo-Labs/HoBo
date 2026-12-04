@@ -24,12 +24,12 @@ record it signed. No service needs a container or sandbox runtime on the host:
 fleet agents provision their own.
 
 The release images are defined beside the others:
-`deploy/release-images/hobo-fleet-authority`, `hobo-fleet-witness` and
+`deploy/release/images/hobo-fleet-authority`, `hobo-fleet-witness` and
 `hobo-fleet-relay`.
 
-Operating a deployment: [the fleet runbooks](../../docs/maintenance/fleet/index.md),
-in particular [install and upgrade](../../docs/maintenance/fleet/install-and-upgrade.md)
-and [release the service images](../../docs/maintenance/fleet/release-service-images.md).
+Operating a deployment: [the fleet runbooks](../../docs/runbooks/fleet/index.md),
+in particular [install and upgrade](../../docs/runbooks/fleet/install-and-upgrade.md)
+and [release the service images](../../docs/runbooks/fleet/release-service-images.md).
 
 ## Hardening every file keeps
 

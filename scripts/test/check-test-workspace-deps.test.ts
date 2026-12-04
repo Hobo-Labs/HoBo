@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import {
 	checkTestWorkspaceDeps,
 	scanTestWorkspaceDeps,
-} from "../check-test-workspace-deps.mts";
+} from "../checks/test-workspace-deps.mts";
 import { importSpecifiersOf } from "../lib/test-import-specifiers.mts";
 import { catalogValues } from "../lib/turbo-task-graph.mts";
 
@@ -100,7 +100,7 @@ function cli(dir: string, args: readonly string[], ci?: string) {
 		[
 			"--import",
 			"tsx",
-			join(root, "scripts/check-test-workspace-deps.mts"),
+			join(root, "scripts/checks/test-workspace-deps.mts"),
 			"--root",
 			dir,
 			...args,
@@ -109,7 +109,7 @@ function cli(dir: string, args: readonly string[], ci?: string) {
 	);
 }
 
-const REGISTRY = "scripts/test-deps-runtime-reaches.json";
+const REGISTRY = "scripts/checks/test-deps-runtime-reaches.json";
 
 const found = (dir: string) =>
 	checkTestWorkspaceDeps(dir).map(
@@ -1877,7 +1877,7 @@ describe("checkTestWorkspaceDeps", () => {
 						[
 							"--import",
 							"tsx",
-							join(root, "scripts/check-test-workspace-deps.mts"),
+							join(root, "scripts/checks/test-workspace-deps.mts"),
 							"--root",
 							dir,
 							...args,

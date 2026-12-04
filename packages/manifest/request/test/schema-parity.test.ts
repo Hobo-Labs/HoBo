@@ -79,7 +79,7 @@ describe("the shape is declared once, here, and re-exported there", () => {
 			sliceBlock(OWN_SOURCE, "export type SelectionCandidate = {"),
 		);
 		expect(declaredFields.length).toBeGreaterThan(10);
-		expect([...Object.keys(PARSED_BASE)].sort()).toStrictEqual(
+		expect(Object.keys(PARSED_BASE).sort()).toStrictEqual(
 			[...declaredFields].sort(),
 		);
 	});
@@ -90,12 +90,12 @@ describe("the shape is declared once, here, and re-exported there", () => {
 		);
 		const claim = PARSED_BASE.implementsProfiles[0];
 		expect(claim).toBeDefined();
-		expect([...Object.keys(claim ?? {})].sort()).toStrictEqual(
+		expect(Object.keys(claim ?? {}).sort()).toStrictEqual(
 			[...claimFields].sort(),
 		);
 	});
 
-	it("@hobo/capability-profiles declares none of the moved names", () => {
+	it("@hobo/manifest-profiles declares none of the moved names", () => {
 		// `export type X =` / `export interface X` / `export class X`, not a bare
 		// mention: `selection.ts` still *imports* every one of these to type its
 		// gates, and a substring search would go green on the import.
@@ -146,7 +146,7 @@ describe("the shape is declared once, here, and re-exported there", () => {
 				"const BASE: SelectionCandidate = {",
 			),
 		);
-		expect([...Object.keys(BASE_CANDIDATE)].sort()).toStrictEqual(
+		expect(Object.keys(BASE_CANDIDATE).sort()).toStrictEqual(
 			[...harnessKeys].sort(),
 		);
 	});
@@ -221,7 +221,7 @@ describe("the .proto and .cue describe the record this package emits", () => {
 describe("the candidate the fixtures describe is the candidate we parse", () => {
 	it("accepts the transcribed base candidate unchanged", () => {
 		const record = toSelectionCandidateRecord(
-			BASE_CANDIDATE as unknown as SelectionCandidate,
+			BASE_CANDIDATE as SelectionCandidate,
 		);
 		expect(record.definition_id).toBe("test.definition/v1");
 		expect(record.evidence_expires_at_ms).toBe(

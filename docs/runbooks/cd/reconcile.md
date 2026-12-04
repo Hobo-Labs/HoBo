@@ -25,4 +25,4 @@ symptom index is [index.md](./index.md).
 | Many `attribute-truncated` / `attribute-dropped` | as named | The bound posture packs request too much; narrow `observe_fields`. |
 | `departure-keep-violated` | `departure-keep-violated` | A realizer deleted a kept resource. Restore it from backup and fix the realizer to honour `keep`. |
 | Camp shows `OBSERVED`, never converges | `observe-only` | The Camp is `OBSERVE_ONLY`. Promote it with `camp.manage` when adoption is complete. |
-| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/storage-sqlite` / `@hobo/storage-postgres`. |
+| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/data-eventstore-sqlite` / `@hobo/data-eventstore-postgres`. |

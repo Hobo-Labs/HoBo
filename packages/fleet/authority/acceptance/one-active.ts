@@ -13,14 +13,14 @@ import {
 	type OneActiveTick,
 	parseFleetId,
 	parseMemberName,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createOneActiveFleet,
 	ephemeralAssignmentRegister,
 	ephemeralAssignmentReplica,
 	readCurrentAssignment,
-} from "@hobo/fleet/assignment";
-import { createLocalFleet } from "@hobo/fleet/membership";
+} from "@hobo/fleet-core/assignment";
+import { createLocalFleet } from "@hobo/fleet-core/membership";
 import { createMemoryEphemeralState } from "./ephemeral-state.js";
 
 const SEAL_WAIT_MS = 150_000;

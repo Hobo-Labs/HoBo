@@ -86,15 +86,15 @@ describe("job memory environment", () => {
 		}
 		expect(pinned).toEqual(
 			expect.arrayContaining([
-				"packages/secrets/opensesame/vitest.real.config.ts",
-				"packages/surfaces/cli/vitest.config.ts",
-				"apps/hobo/vitest.ci-e2e.config.ts",
+				"packages/providers/secrets/opensesame/vitest.real.config.ts",
+				"packages/core/commands/vitest.config.ts",
+				"apps/cli/vitest.ci-e2e.config.ts",
 			]),
 		);
 		for (const path of [
 			...globSync(".github/workflows/*.yml", { cwd: root }),
 			"scripts/ci/memory-env.mts",
-			"scripts/run-tests.ts",
+			"scripts/dev/run-tests.ts",
 		])
 			expect(readFileSync(join(root, path), "utf8"), path).not.toMatch(
 				/VITEST_MAX_WORKERS\s*[:=]/u,

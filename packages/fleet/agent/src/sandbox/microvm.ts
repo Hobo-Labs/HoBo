@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import type { FleetLog, SandboxDriver } from "@hobo/fleet";
-import { SandboxTier } from "@hobo/fleet";
+import type { FleetLog, SandboxDriver } from "@hobo/fleet-core";
+import { SandboxTier } from "@hobo/fleet-core";
 
 export type MicroVmRuntime = Readonly<{
 	binary: string;

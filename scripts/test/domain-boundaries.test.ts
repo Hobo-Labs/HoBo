@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import {
 	checkDomainBoundaries,
 	isDomainPureImport,
-} from "../check-domain-boundaries.mts";
+} from "../checks/domain-boundaries.mts";
 
 const repoRoot = join(import.meta.dirname, "../..");
 
@@ -39,7 +39,7 @@ describe("checkDomainBoundaries", () => {
 		assert.ok(report.checkedModels.includes("packages/ci/core"));
 		assert.ok(report.checkedModels.includes("packages/cd/core"));
 		assert.ok(report.checkedModels.includes("packages/economics/broker"));
-		assert.ok(report.checkedModels.includes("packages/cloud/stations"));
+		assert.ok(report.checkedModels.includes("packages/core/stations"));
 	});
 
 	it("fails closed when a domain module imports raw I/O packages", () => {

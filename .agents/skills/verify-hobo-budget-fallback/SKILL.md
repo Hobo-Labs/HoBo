@@ -11,14 +11,14 @@ description: Verify that a required hosting budget cannot be waived by HoBo's lo
 
 ## Covered code
 
-- `apps/hobo/src/broker-up-command.ts` reads the initial manifest and runtime/flag requirements, dispatches to the Yard, refuses a budgeted fallback after a stub, and rechecks live runtime and flag requirements while preparing local placement and before the start or preview result. The startup path also reloads the manifest from the verified execution copy before placement.
-- `apps/hobo/test/local-budget-fallback.test.ts` uses a Bindle whose collection fails but whose definition still loads. It checks refusal, a control that an unbudgeted fallback can reach startup, 32 generated combinations of runtime-required, default-budget, explicit budget and preview inputs (seed 614532), and changes during placement or preview loading. `local-work-binding.test.ts` checks that a budget manifest appearing before the approved copy cannot reach startup. `hosting-remote-admission.test.ts` checks the separate early remote refusal.
-- `packages/surfaces/cli/src/commands/up.ts` and `plan.ts` supply the stub when manifest collection returns no result. The model trusts a non-stub Yard result; it does not prove the Yard's admission.
+- `apps/cli/src/broker-up-command.ts` reads the initial manifest and runtime/flag requirements, dispatches to the Yard, refuses a budgeted fallback after a stub, and rechecks live runtime and flag requirements while preparing local placement and before the start or preview result. The startup path also reloads the manifest from the verified execution copy before placement.
+- `apps/cli/test/local-budget-fallback.test.ts` uses a Bindle whose collection fails but whose definition still loads. It checks refusal, a control that an unbudgeted fallback can reach startup, 32 generated combinations of runtime-required, default-budget, explicit budget and preview inputs (seed 614532), and changes during placement or preview loading. `local-work-binding.test.ts` checks that a budget manifest appearing before the approved copy cannot reach startup. `hosting-remote-admission.test.ts` checks the separate early remote refusal.
+- `packages/core/commands/src/commands/up.ts` and `plan.ts` supply the stub when manifest collection returns no result. The model trusts a non-stub Yard result; it does not prove the Yard's admission.
 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-hobo-budget-fallback
+bash scripts/checks/state-machine.sh .agents/skills/verify-hobo-budget-fallback
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or let the runner obtain them. Java 11+, Python, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on the model and view to inspect transitions and counterexamples.
@@ -31,7 +31,7 @@ Four optional real-code mutants can be replayed with `python3 .agents/skills/ver
 
 The model treats budget requirements as monotonic while the modeled operation runs. The implementation preserves the initial observation, rechecks live runtime and flag values, and checks the manifest in the content-addressed execution copy, but cannot detect a requirement that appears and disappears between observations. The Boolean model treats creation and verification of that copy as trusted; `verify-hobo-local-work-binding` checks it separately. A non-stub Yard, the remote path after its initial check, trusted financial authority, provider behavior and actual costs remain outside this skill. Budget holds and Yard admission are covered separately by the broker budget skills.
 
-For a full broken-code check, copy `apps/hobo` to a scratch package with linked `node_modules`, set `HOBO_BUDGET_FALLBACK_VERIFY_PACKAGE_ROOT`, and remove the fallback guard family. Confirm a real assertion failure in `test/local-budget-fallback.test.ts`; restore the source and rerun the unmodified skill.
+For a full broken-code check, copy `apps/cli` to a scratch package with linked `node_modules`, set `HOBO_BUDGET_FALLBACK_VERIFY_PACKAGE_ROOT`, and remove the fallback guard family. Confirm a real assertion failure in `test/local-budget-fallback.test.ts`; restore the source and rerun the unmodified skill.
 
 ## Keep in sync
 

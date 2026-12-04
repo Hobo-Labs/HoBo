@@ -1,7 +1,7 @@
-# `@hobo/fleet/assignment`
+# `@hobo/fleet-core/assignment`
 
 The one-active assignment register (one-active fleets), moved from
-`@hobo/backend-routing` (`assignment.ts`, `ephemeral-replica.ts`, `backend.ts`)
+`@hobo/economics-backend-routing` (`assignment.ts`, `ephemeral-replica.ts`, `backend.ts`)
 with the names of [the ports](../ports.ts): `AssignmentEntry`, `AssignmentValue`, `MemberName`,
 `Health`, `FailureClassifier`. The algorithm is unchanged: every member keeps
 an append-only log, an epoch is decided by a majority of its deciding set, and
@@ -28,5 +28,5 @@ entry `e` (`decidingSet`), never from configuration.
 the fleet must run one configuration.
 
 **Eligibility.** `createOneActiveFleet` computes member eligibility with
-`eligibleForActive` from `@hobo/fleet/observation` (L03), so its reasons read
+`eligibleForActive` from `@hobo/fleet-core/observation` (L03), so its reasons read
 as today's `decideFleet` does (`lag 21m exceeds rpo 20m`).

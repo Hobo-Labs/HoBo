@@ -5,7 +5,7 @@ import {
 	Role,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { credsAuthenticator } from "@nats-io/transport-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { open } from "../src/bus/connection.js";

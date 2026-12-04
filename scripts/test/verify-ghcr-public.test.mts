@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
-import { verifyPublicGhcrImage } from "../ci/verify-ghcr-public.mts";
+import { verifyPublicGhcrImage } from "../release/verify-ghcr-public.mts";
 
 test("starts directly with Node without a TypeScript resolver", () => {
 	const script = fileURLToPath(
-		new URL("../ci/verify-ghcr-public.mts", import.meta.url),
+		new URL("../release/verify-ghcr-public.mts", import.meta.url),
 	);
 	const result = spawnSync(process.execPath, ["--no-warnings", script], {
 		encoding: "utf8",

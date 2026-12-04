@@ -17,10 +17,10 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
+			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 			{
-				dir: "packages/surfaces/cli",
-				name: "@hobo/cli",
+				dir: "packages/core/commands",
+				name: "@hobo/commands",
 				dependencies: ["@hobo/core", "zod"],
 			},
 			{ dir: "packages/other", name: "@hobo/other", dependencies: [] },
@@ -41,17 +41,17 @@ function memoryTree(files: Record<string, string>): Tree {
 const tree = memoryTree({
 	"scripts/ci/entry.mts": [
 		'import { a } from "./helper.ts";',
-		'import { run } from "../../packages/surfaces/cli/src/run.js";',
+		'import { run } from "../../packages/core/commands/src/run.js";',
 		'export * from "@hobo/p/sub";',
 		'const lazy = await import("node:fs");',
 	].join("\n"),
 	"scripts/ci/helper.ts":
 		'export type { X } from "./types.js";\nexport const a = 1;',
 	"scripts/ci/types.ts": "export type X = string;",
-	"packages/surfaces/cli/package.json": "{}",
-	"packages/surfaces/cli/src/run.ts":
+	"packages/core/commands/package.json": "{}",
+	"packages/core/commands/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
-	"packages/foundation/core/package.json": "{}",
+	"packages/core/kernel/package.json": "{}",
 	"packages/other/package.json": "{}",
 	"tools/p/package.json": "{}",
 });
@@ -67,8 +67,8 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/foundation/core",
-			"packages/surfaces/cli",
+			"packages/core/commands",
+			"packages/core/kernel",
 			"tools/p",
 		]);
 	});
@@ -77,8 +77,8 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
-			"packages/surfaces/cli/README.md",
-			"packages/foundation/core/src/index.ts",
+			"packages/core/commands/README.md",
+			"packages/core/kernel/src/index.ts",
 			"tools/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
@@ -90,7 +90,7 @@ describe("job-scope", () => {
 				"docs/a.md",
 				"packages/other/src/x.ts",
 				"packages/providers/provider-x/src/x.ts",
-				"scripts/run-tests.ts",
+				"scripts/dev/run-tests.ts",
 			],
 			entry,
 			tree,
@@ -112,8 +112,8 @@ describe("job-scope", () => {
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
-			"packages/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
-			"scripts/ci-runner-preflight.mts",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
+			"scripts/ci/runner-preflight.mts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 		assert.equal(jobScope([], entry, tree).run, true, "empty diff");
@@ -182,7 +182,7 @@ describe("job-scope", () => {
 			],
 			[
 				"scripts/ci/data-live-servers.mts",
-				"scripts/ensure-built.mts",
+				"scripts/dev/ensure-built.mts",
 				"vitest.config.ts",
 				"packages/data/core/test/conformance.test.ts",
 				"packages/data/sqlite/test/conformance.test.ts",
@@ -193,7 +193,7 @@ describe("job-scope", () => {
 				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
 				"packages/data/mongodb/test/live.test.ts",
 				"packages/data/mongodb/test/cross-engine-live.test.ts",
-				"packages/data/trails/test/data-patterns-e2e.test.ts",
+				"packages/core/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [
