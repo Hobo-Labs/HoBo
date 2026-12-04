@@ -40,10 +40,11 @@ export async function run() {
   const request = { operation: { id: 'v1.2000000000000.abcdefghijklmnop', expiresAtMs: 2000000000000n }, topic: 'orders' };
   const invalid = await ensureTopic({ ...request, operation: { ...request.operation, id: '' } });
   const lost = await ensureTopic(request);
+  const invalidRetry = await ensureTopic({ ...request, topic: '' });
   const replay = await ensureTopic(request);
   const published = await publish({ operation: { id: 'v1.2000000000000.publishnonce1234', expiresAtMs: 2000000000000n }, topic: 'orders', message: { id: 'msg', subject: 'created', payload: new Uint8Array([4, 5]), attributes: [] } });
   const received = await consume({ operation: { id: 'v1.2000000000000.consumenonce1234', expiresAtMs: 2000000000000n }, topic: 'orders', consumerGroup: 'workers', maxMessages: 1, visibilityTimeoutMs: 10n });
-  return invalid.tag + ':' + invalid.val + ':' + lost.tag + ':' + replay.tag + ':' + replay.val.topic + ':' + published.val.sequence + ':' + received.val[0].message.payload[0];
+  return invalid.tag + ':' + lost.tag + ':' + invalidRetry.tag + ':' + replay.tag + ':' + replay.val.topic + ':' + published.val.sequence + ':' + received.val[0].message.payload[0];
 }
 export async function limitProbe() { return (await limits()).tag; }
 export async function runScoped() {
@@ -113,7 +114,7 @@ const host = createDurableMessagingWitHost(port, { authorize: () => true, limits
 const started = await instantiateDurableMessagingAsync(host, { component, verify: (candidate) => candidate.digest === component.digest && candidate.instantiate === factory && candidate.imports.length === 1 && candidate.imports[0] === DURABLE_MESSAGING_WIT_INTERFACE });
 if (started.status !== 'started') throw new Error('component start unresolved');
 const result = await started.value.run();
-if (result !== 'rejected:invalid-argument:unknown:committed:orders:7:9' || attempts !== 2 || !durable) throw new Error('unexpected component response: ' + result);
+if (result !== 'invalid-request:unknown:invalid-request:committed:orders:7:9' || attempts !== 2 || !durable) throw new Error('unexpected component response: ' + result);
 limitsGrant.revoke();
 if (await started.value.limitProbe() !== 'unavailable') throw new Error('revoked limits were exposed');
 const scoped = createBindleTopicWitHost(port, {
