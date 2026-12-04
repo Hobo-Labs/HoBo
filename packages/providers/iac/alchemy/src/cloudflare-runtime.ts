@@ -1,5 +1,13 @@
-import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
-import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
+import {
+	type AsyncBucketWitHost,
+	type BindleBucketClaim,
+	createBindleBucketScopeFromWit,
+} from "@hobo/runtime-core/bindle-bucket-host";
+import {
+	type AsyncKvWitHost,
+	type BindleKvClaim,
+	createBindleKvScopeFromWit,
+} from "@hobo/runtime-core/bindle-kv-host";
 import { createBoundaryDeferred, observeBoundary } from "./async-boundary.js";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
 import {
@@ -156,9 +164,25 @@ export interface CloudflareResources {
 
 	kv(name: string): CloudflareKvStore;
 	kvWit(name: string): AsyncKvWitHost;
+	kvComponentScope(
+		name: string,
+		options: {
+			readonly maxInFlight: number;
+			readonly timeoutMs: number;
+			readonly verify: (claim: BindleKvClaim) => boolean;
+		},
+	): ReturnType<typeof createBindleKvScopeFromWit>;
 
 	bucket(name: string): CloudflareR2Store;
 	bucketWit(name: string): AsyncBucketWitHost;
+	bucketComponentScope(
+		name: string,
+		options: {
+			readonly maxInFlight: number;
+			readonly timeoutMs: number;
+			readonly verify: (claim: BindleBucketClaim) => boolean;
+		},
+	): ReturnType<typeof createBindleBucketScopeFromWit>;
 }
 
 export interface CloudflareKvStore {
@@ -361,6 +385,8 @@ function invoke(
 function resources(
 	bindings: readonly CloudflareBindingDescriptor[],
 	environment: CloudflareEnvironment,
+	bindleName: string,
+	applicationName: string,
 ): CloudflareResources {
 	const find = (name: string, kind: CloudflareBindingDescriptor["kind"]) => {
 		for (let index = 0; index < bindings.length; index++) {
@@ -378,6 +404,33 @@ function resources(
 		kvWit(name) {
 			return createCloudflareKvWitHost(result.kv(name));
 		},
+		kvComponentScope(name, options) {
+			const binding = find(name, "kv");
+			return createBindleKvScopeFromWit(
+				{
+					bindleName,
+					applicationName,
+					resources: {
+						[applicationName]: {
+							name: applicationName,
+							kind: "application",
+							declaredAllow: [],
+							dependsOn: ["kv"],
+						},
+						[name]: {
+							name,
+							kind: "kv",
+							declaredAllow: binding.allow,
+							dependsOn: [],
+						},
+					},
+					edges: [{ from: applicationName, to: name }],
+				},
+				name,
+				result.kvWit(name),
+				options,
+			);
+		},
 		bucket(name) {
 			const binding = find(name, "r2");
 			return createCloudflareR2Store(environment[binding.env], binding.allow);
@@ -386,6 +439,33 @@ function resources(
 			const binding = find(name, "r2");
 			return createCloudflareR2WitHost(
 				createCloudflareR2Store(environment[binding.env], binding.allow),
+			);
+		},
+		bucketComponentScope(name, options) {
+			const binding = find(name, "r2");
+			return createBindleBucketScopeFromWit(
+				{
+					bindleName,
+					applicationName,
+					resources: {
+						[applicationName]: {
+							name: applicationName,
+							kind: "application",
+							declaredAllow: [],
+							dependsOn: ["bucket"],
+						},
+						[name]: {
+							name,
+							kind: "bucket",
+							declaredAllow: binding.allow,
+							dependsOn: [],
+						},
+					},
+					edges: [{ from: applicationName, to: name }],
+				},
+				name,
+				result.bucketWit(name),
+				options,
 			);
 		},
 		service(name) {
@@ -833,7 +913,12 @@ export function bindleCloudflareWorker<Requirements>(
 			});
 			applyNative(setWeakMap, contexts, [
 				context,
-				resources(bindings, environment),
+				resources(
+					bindings,
+					environment,
+					description.bindleName,
+					description.resourceName,
+				),
 			]);
 			const result = entrypoint(context);
 			let output: unknown;
