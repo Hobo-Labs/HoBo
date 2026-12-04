@@ -369,6 +369,8 @@ reconcile unknown outcomes and bind the application host. Include the shared
 D1 database and its requests once in the supplied pricing model. Workerd tests
 exercise publishing, a lost write response and replay, scoped application
 publishing, revocation, subscription and dead-letter delivery.
+A compiled asynchronous topic component is also tested in workerd against the
+mapped database, including an allowed publish and a denied topic.
 The existing bounded durable-topic model checks subscription, lease and
 dead-letter transitions. The D1 conditional-write model above covers the
 storage compare-and-swap assumption shared by the queue and topic journals;
