@@ -1628,9 +1628,6 @@ importers:
 
   packages/core/stations:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1643,9 +1640,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
