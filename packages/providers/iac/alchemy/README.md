@@ -311,6 +311,58 @@ synchronous WASI blobstore or blob-events interfaces.
 `cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
 it rejects their HoBo runtime operations until blob metadata and events, WASI KV
 semantics, and queue deduplication and leases are implemented.
+
+For a static schedule, add `cloudflareStaticScheduleMapper` from
+`@hobo/iac-alchemy/cloudflare/schedule` to the selected mappers. A schedule
+declares a `cadence(...)` and depends on exactly one HTTP Worker. Supply its
+module path in `workerModules`, a source fence, and a synchronous `verifyTarget`
+callback. Alchemy creates a separate Worker with that cron and binds the target
+as `HOBO_SCHEDULE_TARGET`:
+
+```ts
+import { bindle, cadence, sessionReplay } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/iac-alchemy/cloudflare";
+import { cloudflareStaticScheduleMapper } from "@hobo/iac-alchemy/cloudflare/schedule";
+
+const app = bindle("shop", (b) => {
+  const web = b.web(entrypoint).with(sessionReplay({ enabled: false }));
+  return { web, tick: b.schedule().dependsOn(web).with(cadence("*/15 * * * *")) };
+});
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: { web: webModule }, sourceFence }),
+  schedule: cloudflareStaticScheduleMapper({
+    workerModules: { tick: scheduleModule }, sourceFence,
+    verifyTarget: (claim) => host.verifyScheduleBinding(claim),
+  }),
+};
+```
+
+The scheduled module can invoke the target:
+
+```ts
+export default {
+  async scheduled(_event, env) {
+    const response = await env.HOBO_SCHEDULE_TARGET.fetch("https://app.invalid/", {
+      method: "POST",
+    });
+    if (!response.ok) throw new Error("scheduled request failed");
+  },
+};
+```
+
+The host must attest the exact module, target and request semantics, and fence
+their source, dependencies and binding through deployment. Only UTC minute,
+hour and month fields with wildcard day and weekday are supported; dynamic
+registration and the scheduler runtime port are not. The host owns delivery
+reconciliation, idempotency and the effects of repeated or missed events.
+The supplied pricing model must cover both Workers, scheduled invocations and
+their downstream effects. Deployment admission does not reserve a budget for
+each future invocation. The bounded `CloudflareScheduleBinding` model checks
+attestation and binding observations around verification; it assumes the host
+enforces the fence and does not prove Cloudflare delivery or timing. The workerd
+test injects a scheduled event and checks its actual target; it does not advance
+a production cron clock.
+
 For a bounded durable queue, select the separate D1-backed mapper explicitly:
 
 ```ts
