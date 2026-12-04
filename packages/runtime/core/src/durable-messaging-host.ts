@@ -232,7 +232,12 @@ async function mutation<T>(
 	run: (op: DurableMessagingOperation) => Promise<WitOutcome<T>>,
 	metadataCurrent: () => boolean,
 ): Promise<WitOutcome<T>> {
-	const op = requestOperation(value);
+	let op: DurableMessagingOperation;
+	try {
+		op = requestOperation(value);
+	} catch {
+		return { tag: "rejected", val: "invalid-argument" };
+	}
 	try {
 		const result = await run(op);
 		if (!metadataCurrent()) return invalid();
@@ -1376,18 +1381,32 @@ export function createDurableMessagingWitHost(
 			}),
 	};
 	const host: DurableMessagingWitHost = Object.freeze({
-		limits: () => {
-			if (lifecycle.unresolved)
-				return Promise.reject(new Error("durable_messaging.unauthorized"));
-			return bounded(async (alive) => {
-				if (!grant.active || !metadataCurrent() || !alive())
+		limits: async (): Promise<Wit.LimitsOutcome> => {
+			try {
+				if (lifecycle.unresolved)
 					throw new Error("durable_messaging.unauthorized");
-				return {
-					...bounds,
-					leaseMs: BigInt(bounds.leaseMs),
-					operationWindowMs: BigInt(bounds.operationWindowMs),
-				};
-			});
+				const value = await bounded(async (alive) => {
+					if (!grant.active || !metadataCurrent() || !alive())
+						throw new Error("durable_messaging.unauthorized");
+					return {
+						...bounds,
+						leaseMs: BigInt(bounds.leaseMs),
+						operationWindowMs: BigInt(bounds.operationWindowMs),
+					};
+				});
+				if (
+					!grant.active ||
+					!metadataCurrent() ||
+					!grant.active ||
+					lifecycle.unresolved ||
+					(lifecycle.startPending &&
+						performance.now() >= lifecycle.startDeadline)
+				)
+					return { tag: "unavailable" };
+				return { tag: "available", val: value };
+			} catch {
+				return { tag: "unavailable" };
+			}
 		},
 		ensureTopic: (input) =>
 			guardedMutation(input, async (op) => {
@@ -2030,9 +2049,11 @@ async function provisionCompiledBindleTopics(
 		port,
 		hostConfig as DurableMessagingWitHostOptions,
 	);
-	let bounds: Awaited<ReturnType<DurableMessagingWitHost["limits"]>>;
+	let bounds: Wit.MessagingLimits;
 	try {
-		bounds = await host.limits();
+		const result = await host.limits();
+		if (result.tag !== "available") throw new Error("limits unavailable");
+		bounds = result.val;
 	} catch {
 		return Object.freeze({
 			status: "limits-unavailable",
