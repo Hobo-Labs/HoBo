@@ -2,9 +2,9 @@ import type { Providers } from "@alchemy.run/aws";
 import { Table } from "@alchemy.run/aws/DynamoDB";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 const keys = Object.keys;
 const descriptors = Object.getOwnPropertyDescriptors;
@@ -26,7 +26,7 @@ export function withAwsDynamoDurableQueue<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		choices,
 		"queue",
