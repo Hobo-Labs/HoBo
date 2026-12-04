@@ -355,6 +355,11 @@ their source, dependencies and binding through deployment. Only UTC minute,
 hour and month fields with wildcard day and weekday are supported; dynamic
 registration and the scheduler runtime port are not. The host owns delivery
 reconciliation, idempotency and the effects of repeated or missed events.
+Verification runs synchronously during planning and revalidation. If the initial
+verification returns false, throws or returns a promise, mapping fails before
+the scheduled module loads. A later failure rejects mapping or revalidation.
+A verifier that never returns can stall planning, so the host must bound its
+own verification work.
 The supplied pricing model must cover both Workers, scheduled invocations and
 their downstream effects. Deployment admission does not reserve a budget for
 each future invocation. The bounded `CloudflareScheduleBinding` model checks one
