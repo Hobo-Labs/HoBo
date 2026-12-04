@@ -877,3 +877,14 @@ effect. It explores at most three attempts for one operation and assumes atomic
 transactions and truthful host authorization. Its start step abstracts an
 authorized operation after the transaction clock check; it does not prove the
 code or provider behavior.
+
+`@hobo/runtime-core/atomic-topic-journal` adapts a host-provided atomic store to
+the durable topic journal. Each update reads a revision and conditionally swaps
+the complete journal snapshot, including operation receipts. The snapshot is
+bounded to 256 KiB. A concurrent revision change or an uncertain store response
+is reported as an unknown journal outcome; retry the same operation identity
+and reconcile before its expiry. The host must provide a linearizable
+compare-and-swap store, enforce exclusive ownership and account for storage.
+The bounded `AtomicTopicJournal` model explores two competing writers and lost
+acknowledgements under those store assumptions; it does not prove the store or
+runtime implementation.
