@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
 	BINDLE_KV_WIT_INTERFACE,
+	type BindleKvAsyncImports,
 	createBindleKvScope,
 	instantiateBindleKvAsync,
+	type KvOutcome,
 } from "../src/bindle-kv-host.js";
 
 const graph = {
@@ -53,7 +55,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			fixture().port,
 			options,
 		);
-		const factory = vi.fn(() => "ready");
+		const factory = vi.fn((_imports: BindleKvAsyncImports) => "ready");
 		const component = {
 			digest: `sha256:${"a".repeat(64)}`,
 			imports: [BINDLE_KV_WIT_INTERFACE],
@@ -125,7 +127,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		const port = fixture().port;
 		port.set = vi.fn(
 			() =>
-				new Promise((resolve) => {
+				new Promise<KvOutcome<undefined>>((resolve) => {
 					settle = resolve;
 				}),
 		);
@@ -180,7 +182,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		const port = fixture().port;
 		port.set = vi.fn(
 			() =>
-				new Promise((resolve) => {
+				new Promise<KvOutcome<undefined>>((resolve) => {
 					settle = resolve;
 				}),
 		);
