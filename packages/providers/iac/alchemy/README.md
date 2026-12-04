@@ -356,6 +356,23 @@ model checker also demonstrates counterexamples when conditional writes or
 primary reads are replaced, and a reachable unknown response after a commit.
 It does not prove Cloudflare's consistency or model journal compaction and
 other queue operations. The workerd tests exercise the actual D1 emulator.
+
+For a shared durable topic bus, `withCloudflareD1TopicBus` and
+`cloudflareD1TopicBusMapper` from `@hobo/iac-alchemy/cloudflare/d1-topic-bus`
+select two or more declared topics and map them to one Alchemy D1 database.
+`createCloudflareD1TopicBusPort` from
+`@hobo/iac-alchemy/cloudflare/d1-topic-bus/runtime` supplies the asynchronous
+durable messaging port. Supply the complete topic set and a stable bus key;
+the host must authenticate the physical database, bus key, topic membership,
+application grants and operation authority. It must provision the journals,
+reconcile unknown outcomes and bind the application host. Include the shared
+D1 database and its requests once in the supplied pricing model. Workerd tests
+exercise publishing, a lost write response and replay, scoped application
+publishing, revocation, subscription and dead-letter delivery.
+The existing bounded durable-topic model checks subscription, lease and
+dead-letter transitions. The D1 conditional-write model above covers the
+storage compare-and-swap assumption shared by the queue and topic journals;
+neither model proves the production D1 service's behavior.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
