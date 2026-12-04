@@ -5,6 +5,7 @@ import type { RawAccess } from "rivetkit/db";
 import { expect, test } from "vitest";
 import {
 	createRivetDurableQueueActor,
+	isRivetDurableQueueBinding,
 	type RivetDurableQueueContext,
 } from "../src/durable-queue-actor.js";
 
@@ -25,6 +26,8 @@ const input = (nonce: string) => ({
 });
 const options = () => ({
 	actorName: "queue",
+	semanticDigest: `sha256:${"a".repeat(64)}`,
+	allow: ["enqueue", "dequeue"] as const,
 	queueKey: "jobs",
 	limits,
 	now: () => 1000,
@@ -46,6 +49,14 @@ const actions = (binding: ReturnType<typeof createRivetDurableQueueActor>) =>
 		enqueue(
 			context: RivetDurableQueueContext,
 			input: Parameters<DurableQueueWitHost["enqueue"]>[0],
+		): Promise<{ tag: string }>;
+		dequeue(
+			context: RivetDurableQueueContext,
+			input: Parameters<DurableQueueWitHost["dequeue"]>[0],
+		): Promise<{ tag: string }>;
+		complete(
+			context: RivetDurableQueueContext,
+			input: Parameters<DurableQueueWitHost["complete"]>[0],
 		): Promise<{ tag: string }>;
 	};
 
@@ -223,5 +234,70 @@ test("an unobservable authority result quarantines its capacity", async () => {
 	expect((await run.enqueue(context, input("abcdefghijklmn02"))).tag).toBe(
 		"unknown",
 	);
+	database.sqlite.close();
+});
+
+test("binding identity covers the queue configuration and cannot be forged", () => {
+	const first = createRivetDurableQueueActor(options());
+	const second = createRivetDurableQueueActor({
+		...options(),
+		queueKey: "other",
+	});
+	expect(isRivetDurableQueueBinding(first)).toBe(true);
+	expect(isRivetDurableQueueBinding({ ...first })).toBe(false);
+	expect(first.semanticDigest).not.toBe(second.semanticDigest);
+	const restricted = createRivetDurableQueueActor({
+		...options(),
+		allow: ["enqueue"],
+	});
+	const reordered = createRivetDurableQueueActor({
+		...options(),
+		allow: ["dequeue", "enqueue"],
+	});
+	expect(first.semanticDigest).not.toBe(restricted.semanticDigest);
+	expect(first.semanticDigest).toBe(reordered.semanticDigest);
+	expect(() =>
+		createRivetDurableQueueActor({
+			...options(),
+			allow: ["enqueue", "enqueue"],
+		}),
+	).toThrow("rivet_queue.invalid_allow");
+	expect(Object.isFrozen(first.actor.config.actions)).toBe(true);
+});
+
+test("enqueue-only actors do not dispatch dequeue or settlement", async () => {
+	const database = makeDb();
+	let statements = 0;
+	const db = {
+		async execute(query: string, ...args: unknown[]) {
+			statements++;
+			return database.execute(query, ...args);
+		},
+	};
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		allow: ["enqueue"],
+	});
+	const run = actions(binding);
+	const context = { name: "queue", key: ["one"], db: db as RawAccess };
+	expect((await run.enqueue(context, input("abcdefghijklmn01"))).tag).toBe(
+		"committed",
+	);
+	const afterEnqueue = statements;
+	const operation = { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10_000n };
+	expect(
+		(
+			await run.dequeue(context, {
+				operation,
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			})
+		).tag,
+	).toBe("unknown");
+	expect(
+		(await run.complete(context, { operation, messageId: "m1", leaseId: "l1" }))
+			.tag,
+	).toBe("unknown");
+	expect(statements).toBe(afterEnqueue);
 	database.sqlite.close();
 });
