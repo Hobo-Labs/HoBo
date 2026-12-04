@@ -11,6 +11,8 @@ EXTENDS Naturals, FiniteSets
 \* arithmetic are checked by separate pricing and budget models.
 \* "unpriced" means no model was supplied; "incomplete" means one was supplied
 \* but does not cover the target and must not use the unpriced policy.
+\* allowUnpriced represents a successful explicit policy decision; this model
+\* does not prove the policy or its supporting scope evidence is authentic.
 PricedTargets == {"priced", "zero-priced"}
 Targets == PricedTargets \cup {"unpriced", "incomplete"}
 None == "none"
