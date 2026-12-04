@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
-import { performance } from "node:perf_hooks";
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import type * as Wit from "@hobo/runtime-wit/keyvalue";
 import {
