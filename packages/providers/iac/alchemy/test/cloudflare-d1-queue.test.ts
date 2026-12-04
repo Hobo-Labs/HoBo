@@ -3,6 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import {
+	createAtomicDocumentEngine,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
+	upsertMutation,
+} from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -27,7 +34,11 @@ import {
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { createCloudflareD1DocumentExecutor } from "../src/cloudflare-d1-document.js";
+import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
+import { application as composedApplication } from "./fixtures/cloudflare-d1-worker-composition.js";
 
 function queueApp() {
 	return bindle("shop", (b) => ({
@@ -493,6 +504,131 @@ it("routes each queue to its mapped D1 database and rejects a swapped binding", 
 		swapped.revoke();
 	} finally {
 		await simulator.dispose();
+	}
+}, 120_000);
+
+it("routes one Worker across its mapped queue, topic bus and document databases", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-composed-worker-"));
+	let simulator: Miniflare | undefined;
+	try {
+		const main = fileURLToPath(
+			new URL(
+				"./fixtures/cloudflare-d1-worker-composition.ts",
+				import.meta.url,
+			),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				composedApplication,
+				{
+					...cloudflareBindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "test:worker-composition",
+							verify: () => true,
+						},
+					}),
+					queue: cloudflareD1DurableQueueMapper(),
+					topic: cloudflareD1TopicBusMapper(["dead", "orders"]),
+					data: cloudflareD1DocumentMapper(),
+				},
+				{ assessRequirements: () => ({ status: "supported" as const }) },
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		const topic = mapped.primary.dead,
+			queue = mapped.primary.jobs,
+			document = mapped.primary.records;
+		expect(mapped.primary.orders).toBe(topic);
+		expect(mapped.resources).toHaveLength(4);
+		if (!topic?.FQN || !queue?.FQN || !document?.FQN)
+			throw new Error("mapped databases missing");
+		expect(new Set([topic.FQN, queue.FQN, document.FQN]).size).toBe(3);
+		expect(mapped.primary.web).toMatchObject({
+			Props: {
+				env: {
+					HOBO_RESOURCE_0: topic,
+					HOBO_RESOURCE_1: queue,
+					HOBO_RESOURCE_3: document,
+				},
+			},
+		});
+		await Effect.runPromise(
+			Bundle.build(
+				{
+					input: main,
+					platform: "node",
+					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+					plugins: [],
+				},
+				{
+					dir: directory,
+					format: "esm",
+					entryFileNames: "main.js",
+					codeSplitting: false,
+				},
+			),
+		);
+		simulator = new Miniflare({
+			compatibilityDate: "2026-01-01",
+			compatibilityFlags: ["nodejs_compat"],
+			modules: true,
+			script: await readFile(join(directory, "main.js"), "utf8"),
+			d1Databases: {
+				HOBO_RESOURCE_0: topic.FQN,
+				HOBO_RESOURCE_1: queue.FQN,
+				HOBO_RESOURCE_3: document.FQN,
+			},
+		});
+		const documentDb = await simulator.getD1Database("HOBO_RESOURCE_3");
+		const executor = createCloudflareD1DocumentExecutor({
+			database: documentDb,
+			maxInFlight: 2,
+			timeoutMs: 5000,
+			verify: () => true,
+		});
+		await executor.initialize();
+		const engine = createAtomicDocumentEngine(executor);
+		const schema = parseDatasetSchema({
+			name: "orders",
+			version: 1,
+			fields: [{ name: "id", type: "string", nullable: false }],
+			keyFields: ["id"],
+			open: false,
+		});
+		const record = parseCanonicalRecord(schema, { id: "one" });
+		await engine.datasets.ensureDataset(schema);
+		await engine.records.write({
+			dataset: "orders",
+			mutations: [
+				upsertMutation("tenant-a", encodeRecordKey(schema, record), record),
+			],
+		});
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual({ record, queued: "committed", published: "committed" });
+		for (const [binding, expected] of [
+			["HOBO_RESOURCE_0", "topics"],
+			["HOBO_RESOURCE_1", "jobs"],
+		] as const) {
+			const db = await simulator.getD1Database(binding);
+			const rows = await db
+				.prepare("SELECT queue_key FROM hobo_atomic_queue_state")
+				.all();
+			expect(rows.results).toEqual([{ queue_key: expected }]);
+		}
+	} finally {
+		await simulator?.dispose();
+		await rm(directory, { recursive: true, force: true });
 	}
 }, 120_000);
 
