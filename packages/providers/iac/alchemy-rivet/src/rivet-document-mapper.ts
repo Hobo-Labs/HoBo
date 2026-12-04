@@ -52,6 +52,15 @@ export function createRivetDocumentMapper<Entrypoint, Requirements>(
 			value.bindleName !== source.bindleName ||
 			value.declaration.kind !== "data" ||
 			value.declaration.name !== source.resourceName ||
+			value.declaration.stableId !== `data:${source.resourceName}` ||
+			value.entrypoint !== undefined ||
+			value.declaration.declaredAllow.length > 2 ||
+			value.declaration.declaredAllow.some(
+				(operation) => operation !== "read" && operation !== "write",
+			) ||
+			(value.declaration.declaredAllow.length === 2 &&
+				value.declaration.declaredAllow[0] ===
+					value.declaration.declaredAllow[1]) ||
 			value.declaration.dependsOn.length !== 0 ||
 			value.declaration.annotations.length !== 0 ||
 			Object.keys(value.dependencyDeclarations).length !== 0
