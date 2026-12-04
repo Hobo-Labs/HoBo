@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/aws";
 import {

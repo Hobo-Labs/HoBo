@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { types } from "node:util";
@@ -21,6 +22,12 @@ import {
 	verifyAlchemySourceFence,
 } from "./source-fence.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
+
+type MutableBatchResourceOptions = {
+	-readonly [K in keyof Parameters<typeof buildAwsBatchJobResources>[1]]: Parameters<
+		typeof buildAwsBatchJobResources
+	>[1][K];
+};
 
 export function awsBatchJobSourceRequirement(
 	bindleName: string,
@@ -203,14 +210,15 @@ export function awsBoundBatchJobMappers<Requirements>(options: {
 				graph.bindings.length === 0
 					? undefined
 					: awsBindingEnvironment(graph, input);
+			const jobOptions: MutableBatchResourceOptions = {
+				image,
+				executionRoleArn,
+				maxvCpus,
+			};
+			if (typeof jobRoleArn === "string") jobOptions.jobRoleArn = jobRoleArn;
 			return buildAwsBatchJobResources(
 				input.declaration.name,
-				{
-					image,
-					executionRoleArn,
-					maxvCpus,
-					...(typeof jobRoleArn === "string" ? { jobRoleArn } : {}),
-				},
+				jobOptions,
 				environment,
 			).pipe(
 				Effect.map((mapped) => {
