@@ -25,6 +25,7 @@ import {
 	type RivetDurableTopicBusBinding,
 } from "@hobo/runtime-rivet";
 import * as Effect from "effect/Effect";
+import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
 
 export type {
 	RivetDurableQueueBinding,
@@ -154,13 +155,9 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 			value.declaration.name !== source.resourceName ||
 			value.declaration.dependsOn.length !== 0 ||
 			value.declaration.annotations.length !== 0 ||
-			value.declaration.declaredAllow.length !== source.binding.allow.length ||
-			value.declaration.declaredAllow.some(
-				(operation) =>
-					!source.binding.allow.some((allowed) => allowed === operation),
-			) ||
-			source.binding.allow.some(
-				(allowed) => !value.declaration.declaredAllow.includes(allowed),
+			!matchesQueueAllow(
+				value.declaration.declaredAllow,
+				source.binding.allow,
 			) ||
 			Object.keys(value.dependencyDeclarations).length !== 0
 		)
@@ -198,6 +195,36 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 		},
 	};
 	return Object.freeze(mapper);
+}
+
+function matchesQueueAllow(
+	declared: readonly string[],
+	allowed: readonly string[],
+): boolean {
+	if (
+		!Array.isArray(declared) ||
+		types.isProxy(declared) ||
+		Object.getPrototypeOf(declared) !== Array.prototype ||
+		declared.length !== allowed.length ||
+		declared.length > 2 ||
+		Reflect.ownKeys(declared).length !== declared.length + 1
+	)
+		return false;
+	for (let index = 0; index < declared.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(declared, String(index));
+		if (
+			field?.enumerable !== true ||
+			!Object.hasOwn(field, "value") ||
+			!includesBounded(allowed, field.value)
+		)
+			return false;
+	}
+	return (
+		everyBounded(declared, (operation) =>
+			includesBounded(allowed, operation),
+		) &&
+		everyBounded(allowed, (operation) => includesBounded(declared, operation))
+	);
 }
 
 export {
@@ -264,3 +291,5 @@ export {
 	type RivetKvRecordBinding,
 	type RivetKvRecordOptions,
 } from "./rivet-kv-record.js";
+
+import { types } from "node:util";
