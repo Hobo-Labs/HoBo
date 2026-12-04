@@ -171,3 +171,113 @@ it("rejects a queue and a key-value dependency that share one physical table", (
 		}),
 	).toThrow("identities must be unique");
 });
+
+it("binds a document engine only to its selected table and request-scoped grants", async () => {
+	const { createAtomicDocumentEngine } = await import("@hobo/data-core");
+	const { createAwsDynamoDocumentExecutor } = await import(
+		"../src/aws-document-executor.js"
+	);
+	const { withAwsDynamoDocumentTable } = await import(
+		"../src/aws-document-mapper.js"
+	);
+	const { awsHttpBindings } = await import("../src/aws-http-runtime.js");
+	let escaped:
+		| ReturnType<typeof createAtomicDocumentEngine>["records"]
+		| undefined;
+	const seen: string[] = [];
+	const definition = bindle("document-app", (b) => {
+		const records = b.data().allow("read");
+		return {
+			records,
+			web: b
+				.web((context) => async () => {
+					escaped = awsHttpBindings(context).data("records");
+					await expect(
+						escaped.read({ dataset: "orders", tenant: "tenant-b", key: "one" }),
+					).rejects.toThrow("document record access denied");
+					return new Response("ok");
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(records),
+		};
+	});
+	const selected = withAwsDynamoDocumentTable(definition, { records: true });
+	const layer = Layer.mergeAll(
+		Endpoint.of("http://localhost:4566"),
+		Credentials.fromCredentials(
+			{
+				accessKeyId: Redacted.make("local"),
+				secretAccessKey: Redacted.make("local"),
+			},
+			"us-east-1",
+		),
+		FetchHttpClient.layer,
+	);
+	const engine = createAtomicDocumentEngine(
+		createAwsDynamoDocumentExecutor({
+			grant: {
+				tableName: "records",
+				accountId: "000000000000",
+				partition: "aws",
+				region: "us-east-1",
+				resourceEpoch: `sha256:${"a".repeat(64)}`,
+				grantEpoch: `sha256:${"b".repeat(64)}`,
+				allow: ["get"],
+			},
+			verify: () => true,
+			layer,
+		}),
+	);
+	const arn = "arn:aws:dynamodb:us-east-1:000000000000:table/records";
+	const make = (physicalName: string, value: typeof engine) =>
+		defineAwsHttpSource({
+			bindle: selected,
+			applicationName: "web",
+			environment: { HOBO_RESOURCE_0: physicalName },
+			resolveStores: () => ({ records: value }),
+			verifyBinding: (claim) => {
+				if (claim.kind === "data" && claim.request) {
+					seen.push(claim.request.keys[0]?.tenant ?? "missing");
+					return claim.request.keys.every((key) => key.tenant === "tenant-a");
+				}
+				return true;
+			},
+		});
+	const request = () => new Request("https://app.test");
+	expect((await make(arn, engine).fetch(request())).status).toBe(200);
+	expect(seen).toEqual(["tenant-b"]);
+	if (!escaped) throw new Error("missing request scope");
+	await expect(
+		escaped.read({ dataset: "orders", tenant: "tenant-a", key: "one" }),
+	).rejects.toThrow("document record access denied");
+	expect(
+		(
+			await make(
+				"arn:aws:dynamodb:us-east-1:000000000000:table/other",
+				engine,
+			).fetch(request())
+		).status,
+	).toBe(503);
+	expect((await make(arn, { ...engine }).fetch(request())).status).toBe(503);
+	const writeDefinition = bindle("write-app", (b) => {
+		const records = b.data().allow("write");
+		return {
+			records,
+			web: b
+				.web(() => () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(records),
+		};
+	});
+	const writeSelected = withAwsDynamoDocumentTable(writeDefinition, {
+		records: true,
+	});
+	expect(() =>
+		createAwsBindleApplication({
+			bindle: writeSelected,
+			applicationName: "web",
+			stores: { records: engine },
+			verifyBinding: () => true,
+		}),
+	).toThrow("does not match its declared dependency");
+});

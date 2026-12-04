@@ -1,4 +1,5 @@
-/* oxlint-disable anti-slop/no-runtime-typeof */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
+import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import {
@@ -24,6 +25,8 @@ export interface RivetDurableQueueContext {
 export interface RivetDurableQueueOptions {
 	readonly actorName: string;
 	readonly queueKey: string;
+	readonly allow: readonly ("enqueue" | "dequeue")[];
+	readonly semanticDigest: string;
 	readonly limits: DurableQueueLimits;
 	readonly now: () => number;
 	readonly maxInFlight: number;
@@ -41,18 +44,57 @@ export interface RivetDurableQueueOptions {
 export interface RivetDurableQueueBinding {
 	readonly actor: ReturnType<typeof defineQueueActor>;
 	readonly actorName: string;
+	readonly semanticDigest: string;
+	readonly allow: readonly ("enqueue" | "dequeue")[];
 	readonly limits: DurableQueueLimits;
+}
+
+const queueBindings = new WeakMap<
+	RivetDurableQueueBinding,
+	{
+		readonly database: object;
+		readonly definition: ReturnType<typeof defineQueueActor>;
+	}
+>();
+
+export function isRivetDurableQueueBinding(
+	value: unknown,
+): value is RivetDurableQueueBinding {
+	try {
+		if (typeof value !== "object" || value === null || types.isProxy(value))
+			return false;
+		const binding = value as RivetDurableQueueBinding;
+		const identity = queueBindings.get(binding);
+		return (
+			identity !== undefined &&
+			binding.actor === identity.definition &&
+			Object.getOwnPropertyDescriptor(binding.actor.config, "db")?.value ===
+				identity.database
+		);
+	} catch {
+		return false;
+	}
 }
 
 export function createRivetDurableQueueActor(
 	options: RivetDurableQueueOptions,
 ): RivetDurableQueueBinding {
 	const limits = parseDurableQueueLimits(options.limits);
-	const { actorName, queueKey, now, maxInFlight, timeoutMs, authorize } =
-		options;
+	const {
+		actorName,
+		queueKey,
+		semanticDigest: sourceDigest,
+		allow: sourceAllow,
+		now,
+		maxInFlight,
+		timeoutMs,
+		authorize,
+	} = options;
 	if (
 		typeof actorName !== "string" ||
 		!/^[A-Za-z0-9._:-]{1,128}$/u.test(actorName) ||
+		typeof sourceDigest !== "string" ||
+		!/^sha256:[0-9a-f]{64}$/u.test(sourceDigest) ||
 		typeof queueKey !== "string" ||
 		!/^[A-Za-z0-9._:-]{1,128}$/u.test(queueKey) ||
 		!Number.isSafeInteger(maxInFlight) ||
@@ -65,6 +107,41 @@ export function createRivetDurableQueueActor(
 		typeof authorize !== "function"
 	)
 		throw new TypeError("rivet_queue.invalid_options");
+	if (
+		types.isProxy(sourceAllow) ||
+		!Array.isArray(sourceAllow) ||
+		sourceAllow.length > 2 ||
+		Reflect.ownKeys(sourceAllow).length !== sourceAllow.length + 1
+	)
+		throw new TypeError("rivet_queue.invalid_allow");
+	const allow: ("enqueue" | "dequeue")[] = [];
+	for (let index = 0; index < sourceAllow.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(sourceAllow, String(index));
+		if (
+			field?.enumerable !== true ||
+			!Object.hasOwn(field, "value") ||
+			(field.value !== "enqueue" && field.value !== "dequeue") ||
+			allow.includes(field.value)
+		)
+			throw new TypeError("rivet_queue.invalid_allow");
+		allow.push(field.value);
+	}
+	allow.sort();
+	Object.freeze(allow);
+	const semanticDigest = `sha256:${createHash("sha256")
+		.update(
+			JSON.stringify([
+				"hobo.rivet.durable-queue/v1",
+				sourceDigest,
+				actorName,
+				queueKey,
+				limits,
+				allow,
+				maxInFlight,
+				timeoutMs,
+			]),
+		)
+		.digest("hex")}`;
 	let active = 0;
 	function host(context: RivetDurableQueueContext) {
 		const deadline = performance.now() + timeoutMs;
@@ -92,7 +169,9 @@ export function createRivetDurableQueueActor(
 					key.length === 0 ||
 					key.length > 16 ||
 					!key.every((part) => /^[A-Za-z0-9._:-]{1,128}$/u.test(part)) ||
-					claim === undefined
+					claim === undefined ||
+					(claim.method !== "limits" &&
+						!allow.includes(claim.method === "enqueue" ? "enqueue" : "dequeue"))
 				)
 					return false;
 				const result: unknown = authorize(Object.freeze({ ...claim, phase }));
@@ -177,7 +256,24 @@ export function createRivetDurableQueueActor(
 		}
 	}
 	const definition = defineQueueActor(invoke);
-	return Object.freeze({ actor: definition, actorName, limits });
+	const database: object = Object.getOwnPropertyDescriptor(
+		definition.config,
+		"db",
+	)?.value;
+	Object.freeze(database);
+	Object.freeze(definition.config.actions);
+	Object.freeze(definition.config.options);
+	Object.freeze(definition.config);
+	Object.freeze(definition);
+	const binding = Object.freeze({
+		actor: definition,
+		actorName,
+		semanticDigest,
+		allow,
+		limits,
+	});
+	queueBindings.set(binding, { database, definition });
+	return binding;
 }
 
 function defineQueueActor(
