@@ -47,7 +47,8 @@ export class CloudflareD1DocumentError extends Error {
 		readonly code:
 			| "INITIALIZATION_REQUIRED"
 			| "INITIALIZATION_PENDING"
-			| "INITIALIZATION_DENIED",
+			| "INITIALIZATION_DENIED"
+			| "INITIALIZATION_UNAVAILABLE",
 	) {
 		super(`cloudflare_d1_document.${code.toLowerCase()}`);
 		this.name = "CloudflareD1DocumentError";
@@ -109,14 +110,16 @@ export function createCloudflareD1DocumentExecutor(options: {
 	});
 	let initializing = false;
 	let initialized = false;
+	let initializationQuarantined = false;
 	const keys: readonly string[] = Object.freeze([]);
 	const permitsInitialization = (phase: "dispatch" | "disclose") => {
 		try {
-			return acceptSynchronousTrue(
-				verify(
-					Object.freeze({ database, operation: "initialize", phase, keys }),
-				),
+			const decision = verify(
+				Object.freeze({ database, operation: "initialize", phase, keys }),
 			);
+			/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+			if (typeof decision !== "boolean") initializationQuarantined = true;
+			return acceptSynchronousTrue(decision);
 		} catch {
 			return false;
 		}
@@ -138,6 +141,8 @@ export function createCloudflareD1DocumentExecutor(options: {
 			return executor.transact(changes);
 		},
 		async initialize() {
+			if (initializationQuarantined)
+				throw new CloudflareD1DocumentError("INITIALIZATION_UNAVAILABLE");
 			if (initializing)
 				throw new CloudflareD1DocumentError("INITIALIZATION_PENDING");
 			if (!permitsInitialization("dispatch"))
@@ -207,14 +212,18 @@ export function createCloudflareD1DocumentScope(options: {
 		verify: verifyStorage,
 	});
 	const engine = createAtomicDocumentEngine(executor);
+	let recordsQuarantined = false;
 	const scope = createBindleDocumentRecordScope(
 		graph,
 		resourceName,
 		engine.records,
-		(claim) =>
-			acceptSynchronousTrue(
-				verifyRecords(Object.freeze({ ...claim, database })),
-			),
+		(claim) => {
+			if (recordsQuarantined) return false;
+			const decision = verifyRecords(Object.freeze({ ...claim, database }));
+			/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+			if (typeof decision !== "boolean") recordsQuarantined = true;
+			return acceptSynchronousTrue(decision);
+		},
 	);
 	return Object.freeze({
 		initialize: executor.initialize,
