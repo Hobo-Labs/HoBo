@@ -107,8 +107,10 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopicBusesMappers,
 	awsDynamoDurableTopicBusMappers,
 	withAwsDynamoDurableTopicBus,
+	withAwsDynamoDurableTopicBuses,
 } from "../src/aws-topic-bus-mapper.js";
 import {
 	awsDynamoDurableTopicMappers,
@@ -660,6 +662,231 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"routes disjoint mapped topic buses through the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const app = bindle("shop", (b) => ({
+				orders: b.topic(),
+				dead: b.topic(),
+				alerts: b.topic(),
+				discard: b.topic(),
+			}));
+			const groups = [
+				["orders", "dead"],
+				["alerts", "discard"],
+			] as const;
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopicBuses(app, groups),
+					awsDynamoDurableTopicBusesMappers(groups),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const first = mapped.primary.orders;
+			const second = mapped.primary.alerts;
+			if (
+				!first ||
+				!second ||
+				first.Type !== Table.Type ||
+				second.Type !== Table.Type
+			)
+				throw new Error("mapped topic tables missing");
+			expect(mapped.primary.dead).toBe(first);
+			expect(mapped.primary.discard).toBe(second);
+			expect(mapped.resources).toHaveLength(2);
+			const firstTarget = await reconcileTable(first as Table, layer);
+			const secondTarget = await reconcileTable(second as Table, layer);
+			expect(firstTarget.tableName).not.toBe(secondTarget.tableName);
+			const store = (tableName: string) =>
+				createAwsTopicAtomicStore({
+					grant: {
+						tableName,
+						accountId: "000000000000",
+						partition: "aws",
+						region: "us-east-1",
+						resourceEpoch: `sha256:${"a".repeat(64)}`,
+						grantEpoch: `sha256:${"b".repeat(64)}`,
+						allow: ["get", "set"],
+					},
+					verify: () => true,
+					layer,
+				});
+			const firstStore = store(firstTarget.tableName);
+			const secondStore = store(secondTarget.tableName);
+			const base = {
+				scope: { tenant: "tenant", instance: "shop" },
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1000,
+				authorize: () => true,
+			};
+			const orders = createAtomicTopicPort({
+				...base,
+				store: firstStore,
+				topic: "orders",
+				additionalTopics: ["dead"],
+			});
+			const alerts = createAtomicTopicPort({
+				...base,
+				store: secondStore,
+				topic: "alerts",
+				additionalTopics: ["discard"],
+			});
+			const operation = () =>
+				durableMessagingOperation(10_000, randomUUID().replaceAll("-", ""));
+			expect(
+				await orders.publish({
+					operation: operation(),
+					topic: "orders",
+					message: {
+						id: "one",
+						subject: "created",
+						payload: new Uint8Array([7]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			expect(await secondStore.load()).toMatchObject({ status: "missing" });
+			const before = await firstStore.load();
+			expect(
+				await orders.ensureSubscription({
+					operation: operation(),
+					subscription: {
+						topic: "orders",
+						consumerGroup: "workers",
+						deadLetterTopic: "discard",
+						maxDeliveryAttempts: 1,
+						startAt: "earliest",
+					},
+				}),
+			).toMatchObject({ status: "unknown" });
+			expect(await firstStore.load()).toEqual(before);
+			expect(
+				await alerts.publish({
+					operation: operation(),
+					topic: "alerts",
+					message: {
+						id: "two",
+						subject: "notice",
+						payload: new Uint8Array([8]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			expect(await firstStore.load()).toEqual(before);
+			const dead = createAtomicTopicPort({
+				...base,
+				store: firstStore,
+				topic: "dead",
+				additionalTopics: ["orders"],
+			});
+			const discard = createAtomicTopicPort({
+				...base,
+				store: secondStore,
+				topic: "discard",
+				additionalTopics: ["alerts"],
+			});
+			const application = bindle("shop", (b) => {
+				const ordersResource = b.topic().allow("publish");
+				const deadResource = b.topic().allow("publish");
+				const alertsResource = b.topic().allow("publish");
+				const discardResource = b.topic().allow("publish");
+				return {
+					orders: ordersResource,
+					dead: deadResource,
+					alerts: alertsResource,
+					discard: discardResource,
+					web: b
+						.web((context) => async () => {
+							const bindings = awsHttpBindings(context);
+							const message = {
+								subject: "created",
+								payload: new Uint8Array([9]),
+								attributes: [],
+							};
+							return Response.json({
+								orders: await bindings
+									.topic("orders")
+									.publish({
+										operation: operation(),
+										message: { ...message, id: "app-orders" },
+									}),
+								alerts: await bindings
+									.topic("alerts")
+									.publish({
+										operation: operation(),
+										message: { ...message, id: "app-alerts" },
+									}),
+							});
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(
+							ordersResource,
+							deadResource,
+							alertsResource,
+							discardResource,
+						),
+				};
+			});
+			const resourceEnvironment = {
+				HOBO_RESOURCE_0: String(secondTarget.tableArn),
+				HOBO_RESOURCE_1: String(firstTarget.tableArn),
+				HOBO_RESOURCE_2: String(secondTarget.tableArn),
+				HOBO_RESOURCE_3: String(firstTarget.tableArn),
+			};
+			const defineSource = (resources: typeof resourceEnvironment) =>
+				defineAwsHttpSource({
+					bindle: withAwsDynamoDurableTopicBuses(application, groups),
+					applicationName: "web",
+					environment: resources,
+					resolveStores: () => ({ orders, dead, alerts, discard }),
+					verifyBinding: (claim) =>
+						claim.kind === "topic" &&
+						claim.grant.tableName ===
+							(["orders", "dead"].includes(claim.topic)
+								? firstTarget.tableName
+								: secondTarget.tableName),
+				});
+			const response = await defineSource(resourceEnvironment).fetch(
+				new Request("https://app.test"),
+			);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				orders: { status: "committed", value: { sequence: 2 } },
+				alerts: { status: "committed", value: { sequence: 2 } },
+			});
+			expect(
+				(
+					await defineSource({
+						...resourceEnvironment,
+						HOBO_RESOURCE_0: String(firstTarget.tableArn),
+					}).fetch(new Request("https://app.test"))
+				).status,
+			).toBe(503);
+		},
+		120_000,
+	);
 	official(
 		"reconciles an explicitly mapped document table in the official AWS Emulator",
 		async () => {
