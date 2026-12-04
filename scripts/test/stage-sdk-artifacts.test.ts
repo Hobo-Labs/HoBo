@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadNpmScopeMap } from "../ci/npm-publish-scope.mts";
+import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	findPackageDir,
 	orderedSdkTarballPaths,
@@ -23,7 +23,7 @@ import {
 	sdkPackageWorkerLimit,
 	stageSdkArtifactsDir,
 	verifyStagedSdkArtifacts,
-} from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-sdk-artifacts.mts";
 
 describe("stage-sdk-artifacts", () => {
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
@@ -79,8 +79,8 @@ describe("stage-sdk-artifacts", () => {
 			"packages/fleet/core",
 			"packages/economics/backend-routing",
 			"packages/data/core",
-			"packages/governance/cedar",
-			"packages/governance/opa",
+			"packages/providers/policy/cedar",
+			"packages/providers/policy/opa",
 			"packages/economics/broker",
 			"packages/economics/dispatcher",
 		]) {
@@ -113,14 +113,18 @@ describe("stage-sdk-artifacts", () => {
 		for (const [name, directory, published] of [
 			[
 				"@hobo/runtime-rivet",
-				"packages/runtime/rivet",
+				"packages/providers/runtime/rivet",
 				"@hobo-labs/runtime-rivet",
 			],
-			["@hobo/iac-alchemy", "packages/iac/alchemy", "@hobo-labs/iac-alchemy"],
 			[
-				"@hobo/alchemy-rivet",
-				"packages/iac/alchemy-rivet",
-				"@hobo-labs/alchemy-rivet",
+				"@hobo/iac-alchemy",
+				"packages/providers/iac/alchemy",
+				"@hobo-labs/iac-alchemy",
+			],
+			[
+				"@hobo/iac-alchemy-rivet",
+				"packages/providers/iac/alchemy-rivet",
+				"@hobo-labs/iac-alchemy-rivet",
 			],
 		] as const) {
 			const manifest = JSON.parse(
@@ -177,7 +181,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),
@@ -268,7 +272,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),
@@ -315,7 +319,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),
@@ -421,7 +425,10 @@ describe("stage-sdk-artifacts", () => {
 			readFileSync(join("packages/runtime/core/package.json"), "utf8"),
 		);
 		const sqlite = JSON.parse(
-			readFileSync(join("packages/storage/sqlite/package.json"), "utf8"),
+			readFileSync(
+				join("packages/data/eventstore-sqlite/package.json"),
+				"utf8",
+			),
 		);
 		const stagedRuntime = prepareSdkPackageManifest(
 			runtime,
@@ -438,19 +445,19 @@ describe("stage-sdk-artifacts", () => {
 		).toBeUndefined();
 		expect(stagedRuntime.dependencies?.typescript).toBe("^5.9.3");
 		expect(
-			stagedSqlite.dependencies?.["@hobo/backend-routing"],
+			stagedSqlite.dependencies?.["@hobo/economics-backend-routing"],
 		).toBeUndefined();
 		expect(stagedSqlite.dependencies?.["@hobo-labs/core"]).toBe(
 			"0.0.0-proof.1",
 		);
 		expect(stagedSqlite.dependencies?.["@hobo/core"]).toBeUndefined();
 		const cli = JSON.parse(
-			readFileSync(join("packages/surfaces/cli/package.json"), "utf8"),
+			readFileSync(join("packages/core/commands/package.json"), "utf8"),
 		);
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo/core"]).toBeUndefined();
-		expect(stagedCli.dependencies?.["@hobo/cd"]).toBeUndefined();
+		expect(stagedCli.dependencies?.["@hobo/cd-core"]).toBeUndefined();
 		expect(() =>
 			prepareSdkPackageManifest(
 				{

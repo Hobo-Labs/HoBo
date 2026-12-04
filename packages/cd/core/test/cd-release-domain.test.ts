@@ -119,7 +119,7 @@ function runVerificationGateConformance(
 	});
 }
 
-describe("@hobo/cd/domain CdRelease Alchemy Domain model", () => {
+describe("@hobo/cd-core/domain CdRelease Alchemy Domain model", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(CdRelease)).toEqual([]);
 	});

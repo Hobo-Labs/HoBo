@@ -1,5 +1,5 @@
-import { DEFAULT_FLEET_POLICY } from "@hobo/backend-routing";
-import { Health } from "@hobo/fleet";
+import { DEFAULT_FLEET_POLICY } from "@hobo/economics-backend-routing";
+import { Health } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	type PostgresFleetEvent as FleetEvent,

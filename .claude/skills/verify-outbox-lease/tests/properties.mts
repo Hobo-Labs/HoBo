@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = process.env.STORAGE_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/storage/sqlite');
+const root = process.env.STORAGE_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/data/eventstore-sqlite');
 const config = fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
 const result = spawnSync(process.execPath,[vitest,'run','test/lease-fencing.property.test.ts','--root',root,'--config',config,'--maxWorkers=1','--no-file-parallelism'],{stdio:'inherit'});

@@ -12,7 +12,7 @@ description: Verify hosting quote, budget and entitlement freshness and observat
 ## Covered code
 
 - `packages/economics/broker/src/financial-time.ts` validates calendar components and explicit `Z` or numeric offsets, compares whole UTC seconds and arbitrary fractional seconds, adds integer milliseconds, and rounds elapsed intervals to whole minutes.
-- `packages/economics/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `apps/hobo/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
+- `packages/economics/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `apps/cli/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
 - `packages/economics/broker/test/hosting-evidence-time.test.ts` reproduces future observations, normalized impossible dates, equivalent timestamp spellings and earlier or genuinely newer observations within one millisecond. It checks 500 generated freshness pairs (seed 614506) and 1,000 generated offset and fractional comparisons (seed 614507), 500 generated timestamp additions (seed 614511), and 500 generated elapsed-minute intervals (seed 614514). Existing history and generated authority tests exercise surrounding transitions. The HoBo bridge tests cover future sub-millisecond entitlements, future snapshots and invalid authority timestamps; the broker suite passed 608 tests with 13 skipped.
 
 ## Run
@@ -20,7 +20,7 @@ description: Verify hosting quote, budget and entitlement freshness and observat
 From the repository root after installing workspace dependencies and initializing the pinned submodules:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-hosting-evidence-time
+bash scripts/checks/state-machine.sh .agents/skills/verify-hosting-evidence-time
 ```
 
 The bridge check builds HoBo workspace dependencies before its integration test. The runner uses checksum-pinned TLC 1.7.4; set `TLA2TOOLS` to that jar or let it download the jar. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read each model and its view.

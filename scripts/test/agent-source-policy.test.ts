@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import * as z from "zod";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const hook = join(root, "scripts/agent-source-policy.mts");
+const hook = join(root, "scripts/agent/source-policy.mts");
 const scratch: string[] = [];
 const env = {
 	...process.env,
@@ -109,7 +109,7 @@ describe("agent source policy hook", () => {
 			);
 			assert.match(
 				JSON.stringify(config.hooks[event]),
-				/scripts\/agent-source-policy\.mts/u,
+				/scripts\/agent\/source-policy\.mts/u,
 			);
 		}
 		const gemini = schema.parse(
@@ -137,13 +137,13 @@ describe("agent source policy hook", () => {
 				group.hooks.map((hook) => ({ matcher: group.matcher, hook })),
 			)
 			.find((entry) =>
-				entry.hook.command.includes("scripts/agent-source-policy.mts"),
+				entry.hook.command.includes("scripts/agent/source-policy.mts"),
 			);
 		assert.ok(sourceHook, "Gemini AfterTool must run the source policy");
 		assert.equal(sourceHook.matcher, "write_file|replace");
 		assert.equal(
 			sourceHook.hook.command,
-			`node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent-source-policy.mts" >/dev/null && printf '{}'`,
+			`node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts" >/dev/null && printf '{}'`,
 		);
 		assert.equal(sourceHook.hook.timeout, 60_000);
 	});

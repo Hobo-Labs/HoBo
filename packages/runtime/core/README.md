@@ -1,4 +1,4 @@
-# @hobo/runtime
+# @hobo/runtime-core
 
 The **SDK runtime-primitives package**: app-facing authoring surfaces and the
 deterministic-replay library that backs them.
@@ -22,9 +22,9 @@ deterministic-replay library that backs them.
 
 These are different concerns that share a word:
 
-- **`packages/runtime/core` (`@hobo/runtime`, this package)** — the *SDK
+- **`packages/runtime/core` (`@hobo/runtime-core`, this package)** — the *SDK
   primitives* layer app code imports (`import { training } from
-  "@hobo/runtime"`); no I/O, no substrate.
+  "@hobo/runtime-core"`); no I/O, no substrate.
 - **The other `packages/runtime/*` members (e.g. `@hobo/runtime-local`)** — concrete *runtime
   backends* implementing the durable runtime ports (EventStore, Queue,
   Clock, component host) for a substrate. `runtime-local/src/replay.ts` is
@@ -38,7 +38,7 @@ manufacturing placeholder values.
 
 ## Durable messaging component hosts
 
-`@hobo/runtime/durable-messaging-host` adapts one host-authorized
+`@hobo/runtime-core/durable-messaging-host` adapts one host-authorized
 `DurableMessaging` port to the generated `hobo:durable-messaging` JavaScript
 interface. The caller binds the port to the authenticated tenant and durable
 instance; names and operation IDs supplied by a guest are not authorization.
@@ -95,7 +95,7 @@ import {
   compileBindleTopicGrants,
   createDurableMessagingWitImports,
   createDurableTopicPolicy,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 const shop = bindle("shop", (b) => {
   const orders = b.topic().allow("publish", "subscribe");
@@ -134,7 +134,7 @@ The returned immutable `bindings` identify the runtime topic for each declared
 resource, so a host can supply the mapping to the authenticated application.
 
 ```ts
-import { createBindleTopicWitHost } from "@hobo/runtime/durable-messaging-host";
+import { createBindleTopicWitHost } from "@hobo/runtime-core/durable-messaging-host";
 
 const topicHost = createBindleTopicWitHost(authorizedMessagingPort, {
   bindleName: shop.name,
@@ -180,7 +180,7 @@ import {
   createDurableMessagingLifecycle,
   createDurableMessagingLimitsGrant,
   createDurableMessagingWitImports,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 // Create these only after the host authenticates and authorizes the instance.
 const lifecycle = createDurableMessagingLifecycle({ maxInFlight: 128 });
@@ -258,7 +258,7 @@ verification capability:
 import {
   createDurableMessagingWitHost,
   instantiateDurableMessagingAsync,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 // Reuse the instance lifecycle and limits grant from the authorized binding.
 const messaging = createDurableMessagingWitHost(authorizedMessagingPort, {
@@ -741,7 +741,7 @@ The durable messaging boundary captures its array mapping intrinsic before
 processing Bindle graphs and provider results. Later changes to
 `Array.prototype.map` cannot change the grants or mapped message data.
 
-`createDurableQueueWitHost` in `@hobo/runtime/durable-queue-host` exposes the
+`createDurableQueueWitHost` in `@hobo/runtime-core/durable-queue-host` exposes the
 asynchronous queue component interface around a `DurableQueue` provider. It
 checks and copies component requests and provider responses, authorizes dispatch
 and disclosure, and reports an uncertain outcome when a call times out, access
@@ -764,7 +764,7 @@ delivery exhaustion outcomes. Exhausted messages remain retained until a trusted
 owner redrives them. There is no dead-letter operation, so a finite queue can
 require operator reconciliation.
 
-`createAtomicDurableQueue` from `@hobo/runtime/atomic-durable-queue` connects the
+`createAtomicDurableQueue` from `@hobo/runtime-core/atomic-durable-queue` connects the
 transition function to an injected atomic store. The store must provide durable,
 linearizable reads and compare-and-swap over one exclusively owned, epoch-fenced
 record. The provider reconstructs state from a versioned log, checks its revision
@@ -775,7 +775,7 @@ must use the same monotonic clock. The log allows at most 512 state-changing ope
 between checkpoints and 256 KiB for the entire record, including its checkpoint.
 New operations return unknown when either bound is reached.
 
-`createSqliteAtomicQueueStore` from `@hobo/runtime/sqlite-atomic-queue-store`
+`createSqliteAtomicQueueStore` from `@hobo/runtime-core/sqlite-atomic-queue-store`
 implements that record using SQLite statements and a host-supplied asynchronous
 SQL executor. Queue keys are limited to 128 ASCII letters, digits, dots, colons,
 underscores and hyphens; state is limited to 256 KiB. Each store admits at most
@@ -853,12 +853,12 @@ first; if the queue changed, inspect again and reconcile the sink before issuing
 a new operation. Completed-message reclamation is separate and waits for live
 receipts to expire.
 
-`@hobo/runtime/durable-topic-reducer` exposes the bounded topic state
+`@hobo/runtime-core/durable-topic-reducer` exposes the bounded topic state
 transitions independently of a hosting provider. It does not persist state,
 serialize concurrent transitions, issue operation receipts, authenticate a
 caller or provide a messaging transport; a host must supply those guarantees.
 
-`@hobo/runtime/durable-topic-journal` provides a SQLite receipt journal for
+`@hobo/runtime-core/durable-topic-journal` provides a SQLite receipt journal for
 the reducer. The supplied database must serialize isolated transactions and
 atomically commit state and receipts, and the host must enforce ownership,
 authorization, clock and semantic identity. An unknown outcome requires
@@ -866,6 +866,27 @@ reconciliation using the same operation identity before its original expiry.
 An `expired` result does not establish whether an earlier attempt committed.
 If authorization is revoked after commit, the journal withholds the receipt;
 an authorized owner can reconcile it before the original expiry.
+
+`@hobo/runtime-core/atomic-topic-port` provides an asynchronous durable messaging
+port over an atomic compare-and-swap store. Set `topic` and `additionalTopics`
+to the complete shared bus, including dead-letter destinations. Each port is
+scoped to its primary topic; ports can share a store when their complete topic
+set, scope and semantic digest match. The port initializes the declared topics
+together and pins that set into the journal semantics. It supports publishing,
+subscriptions, consumption, acknowledgements, negative acknowledgements and
+compaction. Event reads require an `authorizeEvents` callback for the complete
+bus because an audit page can include every declared topic. A revoked grant or
+uncertain read returns `unavailable`; without the callback, event reads are
+unsupported.
+
+The atomic journal stores state and operation receipts together in one 256-KiB
+snapshot. An oversized snapshot, conflicting write, revoked grant or uncertain
+storage response yields `unknown`; retry the same operation and request before
+expiry to recover a committed receipt. The host must provide a strongly
+consistent store, fence other writers, authorize each operation and maintain a
+truthful clock. The bounded atomic-journal model checks two concurrent writers
+and treats compare-and-swap as atomic; it does not prove a storage provider or
+the implementation.
 
 The bounded topic and declared-topic models live alongside the provider-neutral
 runtime. They assume transactional persistence, a truthful clock, ownership and
@@ -878,6 +899,27 @@ transactions and truthful host authorization. Its start step abstracts an
 authorized operation after the transaction clock check; it does not prove the
 code or provider behavior.
 
+`@hobo/runtime-core/atomic-topic-journal` adapts a host-provided atomic store to
+the durable topic journal. Each update reads a revision and conditionally swaps
+the complete journal snapshot, including operation receipts. The snapshot is
+bounded to 256 KiB. A concurrent revision change or an uncertain store response
+is reported as an unknown journal outcome; retry the same operation identity
+and reconcile before its expiry. The host must provide a linearizable
+compare-and-swap store, enforce exclusive ownership and account for storage.
+The bounded `AtomicTopicJournal` model explores two competing writers and lost
+acknowledgements under those store assumptions; it does not prove the store or
+runtime implementation.
+
 The bounded queue actor capacity model checks concurrent admissions, timed-out
 calls with SQL still pending, and prevention of new SQL after return. It models
 three calls with two slots; runtime tests check the adapter against that behavior.
+
+`createRemoteDurableQueueWitHost` wraps an asynchronous WIT queue transport with
+the same bounded host interface. Before dispatch it checks that the remote limits
+exactly match the configured limits; unavailable or mismatched limits make the
+operation unknown. It validates remote receipts, copies message data, and holds
+capacity for timed-out work until the transport settles. The host authorization
+callback must verify the intended remote endpoint and caller scope.
+The bounded queue grant model also checks that declared verbs are unique and
+match the actor's permissions, and that lease settlement requires dequeue
+permission. It covers both permission subsets and all supported queue actions.

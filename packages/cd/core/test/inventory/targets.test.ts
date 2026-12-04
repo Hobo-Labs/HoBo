@@ -11,8 +11,8 @@ import {
 	MembershipSchema,
 	parseFleetId,
 	parseMemberName,
-} from "@hobo/fleet";
-import { sponsoredMemberId } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { sponsoredMemberId } from "@hobo/fleet-core/keys";
 import { describe, expect, it } from "vitest";
 import {
 	createCampTargetDeclarer,

@@ -2,7 +2,7 @@ import {
 	billingPeriod,
 	FLEET_USAGE_UNITS,
 	type FleetUsageUnit,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { PostgresDataError } from "../errors.js";
 import type { FleetLayout } from "./layout.js";
 import { column, type PostgresBackend, parseCount } from "./sql.js";
@@ -12,7 +12,7 @@ export {
 	billingPeriod,
 	FLEET_USAGE_UNITS,
 	type FleetUsageUnit,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 
 // parallel-type-allowed: the parsed in-process measurement read back through readUsage; the proto PostgresFleetUsage is its wire projection.
 export type PostgresFleetUsage = {

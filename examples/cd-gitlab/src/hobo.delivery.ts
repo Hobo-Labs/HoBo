@@ -21,7 +21,7 @@ import {
 	TrustedPublisherRecordSchema,
 	VerificationSpecRecordSchema,
 	WindowKind,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 export const BINDLE = "platform/billing";
 export const GITLAB_ISSUER = "https://gitlab.com";

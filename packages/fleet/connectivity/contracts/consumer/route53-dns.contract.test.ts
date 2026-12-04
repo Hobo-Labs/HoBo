@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadPactDirectory } from "@hobo/contract-harness";
 import { parseTenantId } from "@hobo/core";
+import { loadPactDirectory } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 import { createRoute53DnsProvider } from "../../src/dns/route53-provider.js";

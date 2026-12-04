@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from "@hobo/core";
-import type { FleetFailure, Outcome } from "@hobo/fleet";
+import type { FleetFailure, Outcome } from "@hobo/fleet-core";
 
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 256 * 1024;

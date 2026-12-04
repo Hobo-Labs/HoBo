@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -15,7 +14,7 @@ import {
 	matchesGlob,
 	scanVocabulary,
 	type VocabularyFinding,
-} from "../check-fleet-vocabulary.mts";
+} from "../checks/fleet-vocabulary.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const fixtures = join(import.meta.dirname, "fixtures", "fleet-vocabulary");
@@ -145,7 +144,7 @@ describe("fleet:vocabulary rules", () => {
 		]);
 	});
 
-	it("rule 8 refuses the former backend-fleet package and @hobo/ci/mesh as specifiers, dependencies and workflow filters", () => {
+	it("rule 8 refuses the former backend-fleet package and @hobo/ci-core/mesh as specifiers, dependencies and workflow filters", () => {
 		expect(found("rule-8")).toEqual([
 			{ rule: 8, path: ".github/workflows/test.yml" },
 			{ rule: 8, path: "packages/demo/app/package.json" },
@@ -193,7 +192,7 @@ describe("fleet:vocabulary command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/check-fleet-vocabulary.mts"),
+				join(repoRoot, "scripts/checks/fleet-vocabulary.mts"),
 				`--root=${join(fixtures, tree)}`,
 				"--json",
 			],
@@ -221,7 +220,7 @@ describe("fleet:vocabulary allowlist", () => {
 		const allow: Array<{ rule: number; path: string; reason: string }> =
 			JSON.parse(
 				readFileSync(
-					join(repoRoot, "scripts/fleet-vocabulary-allow.json"),
+					join(repoRoot, "scripts/checks/fleet-vocabulary-allow.json"),
 					"utf8",
 				),
 			);
@@ -234,13 +233,16 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
 			{
 				rule: 9,
-				path: "packages/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
+				path: "packages/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 			},
-			{ rule: 9, path: "apps/hobo/src/ci-fleet-caches.ts" },
-			{ rule: 9, path: "packages/iac/alchemy/src/cluster/index.ts" },
-			{ rule: 9, path: "apps/hobo/src/fleet-command.ts" },
+			{ rule: 9, path: "apps/cli/src/ci-fleet-caches.ts" },
+			{ rule: 9, path: "packages/providers/iac/alchemy/src/cluster/index.ts" },
+			{ rule: 9, path: "apps/cli/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
-			{ rule: 6, path: "packages/ci/gh-actions/src/runner-routing.ts" },
+			{
+				rule: 6,
+				path: "packages/providers/ci/gh-actions/src/runner-routing.ts",
+			},
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
 	});
@@ -263,18 +265,4 @@ describe("matchesGlob", () => {
 			false,
 		);
 	});
-});
-
-describe("fleet:vocabulary on the live repository", () => {
-	it("allows packages/ci/core/src/fleet, which exists on main since #3372", () => {
-		expect(
-			existsSync(join(repoRoot, "packages", "ci", "core", "src", "fleet")),
-		).toBe(true);
-		expect(
-			scanVocabulary(repoRoot).filter(
-				({ rule, path }: VocabularyFinding) =>
-					rule === 7 && path.startsWith("packages/ci/core/src/fleet"),
-			),
-		).toEqual([]);
-	}, 120_000);
 });

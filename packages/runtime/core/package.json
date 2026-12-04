@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/runtime",
+	"name": "@hobo/runtime-core",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -24,6 +24,14 @@
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"
 		},
+		"./atomic-topic-port": {
+			"types": "./dist/atomic-topic-port.d.ts",
+			"default": "./dist/atomic-topic-port.js"
+		},
+		"./atomic-topic-journal": {
+			"types": "./dist/atomic-topic-journal.d.ts",
+			"default": "./dist/atomic-topic-journal.js"
+		},
 		"./durable-topic-reducer": {
 			"types": "./dist/durable-topic-reducer.d.ts",
 			"default": "./dist/durable-topic-reducer.js"
@@ -31,6 +39,10 @@
 		"./durable-queue-host": {
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
+		},
+		"./remote-durable-queue-host": {
+			"types": "./dist/remote-durable-queue-host.d.ts",
+			"default": "./dist/remote-durable-queue-host.js"
 		},
 		"./atomic-durable-queue": {
 			"types": "./dist/atomic-durable-queue.d.ts",
@@ -48,7 +60,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
-		"@hobo/wit": "workspace:*"
+		"@hobo/runtime-wit": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.3",
@@ -59,7 +71,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

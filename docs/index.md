@@ -6,28 +6,39 @@ This directory is the OKF bundle root for HoBo documentation. It holds user and 
 
 This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files provide directory listings, concept documents carry YAML frontmatter with a non-empty `type`, and repo knowledge lives under this `docs/` tree. Run `npm run docs:okf` to validate those structural rules.
 
-## Canonical docs
+## Layout
 
-| Area | Start here | Purpose |
+| Folder | Holds | Start here |
 |---|---|---|
-| Reference | [`reference/glossary.md`](./reference/glossary.md) | Glossary, [SDK contracts](./reference/sdk-contracts.md), [package namespaces](./reference/package-namespaces.md), [live provider matrix](./reference/live-provider-matrix.md), and [resolver-component authoring](./reference/resolver-component-authoring.md). |
-| CLI verbs | [`cli-verbs.md`](./cli-verbs.md) | The canonical `hobo` command verbs. |
-| State machines | [`state-machines.md`](./state-machines.md) | Reviewed state-machine slices, executable checks, and bounded models. |
-| Agent tooling | [`agent-tooling.md`](./agent-tooling.md) | Local agent-tooling setup, trust boundaries, data-egress notes, and maintenance expectations. |
-| Dev environment | [`dev-env/mise.md`](./dev-env/mise.md) | Pinned toolchain provisioning with mise. |
-| HoBo CI | [`ci/setup-guide.md`](./ci/setup-guide.md) | Connecting a repository, runner order, health monitoring, enrollment and errors. |
-| Root test shards | [`ci/unit-test-shards.md`](./ci/unit-test-shards.md) | Maintaining Turbo inputs for root unit test shards. |
-| Release | [`release/pipelines.md`](./release/pipelines.md) | Release pipelines and their pricing. |
+| [`reference/`](./reference/glossary.md) | Glossary, [SDK contracts](./reference/sdk-contracts.md), [package namespaces](./reference/package-namespaces.md), [live provider matrix](./reference/live-provider-matrix.md), [resolver-component authoring](./reference/resolver-component-authoring.md), [CLI verbs](./reference/cli-verbs.md), [state machines](./reference/state-machines.md) and the [provider pricing scorecard](./reference/provider-pricing-scorecard.md). | [`reference/glossary.md`](./reference/glossary.md) |
+| [`development/`](./development/agent-tooling.md) | Contributor setup: [agent tooling](./development/agent-tooling.md) with its trust boundaries and data-egress notes, and the [mise toolchain](./development/mise.md). | [`development/agent-tooling.md`](./development/agent-tooling.md) |
+| [`ci/`](./ci/setup-guide.md) | HoBo CI: connecting a repository, runner order, health monitoring, enrollment, errors, [root test shards](./ci/unit-test-shards.md) and [CI performance](./ci/performance.md). | [`ci/setup-guide.md`](./ci/setup-guide.md) |
+| [`release/`](./release/pipelines.md) | Release pipelines, including the [`@hobo/economics-pricing` pipeline](./release/pipelines-pricing.md). | [`release/pipelines.md`](./release/pipelines.md) |
+| [`runbooks/`](./runbooks/cd/index.md) | Operator runbooks: [HoBo.CD](./runbooks/cd/index.md), assembled from each `@hobo/cd-core` module's Runbook section, and [Fleet](./runbooks/fleet/index.md) procedures and outages. | [`runbooks/cd/index.md`](./runbooks/cd/index.md) |
 
-## Operator directories
+## Writing and maintaining docs
 
-| Directory | Purpose |
-|---|---|
-| [`runbooks/cd/`](./runbooks/cd/index.md) | HoBo.CD operator runbooks, assembled from each `@hobo/cd` module's Runbook section. |
-| [`maintenance/fleet/`](./maintenance/fleet/index.md) | Fleet operator procedures and outage runbooks. |
-| [`maintenance/ci-performance.md`](./maintenance/ci-performance.md) | Operating the self-hosted CI box. |
+The README is the front door for a new reader. Lead with what HoBo does, who it
+helps, its current maturity, and a path to one observable result. State
+prerequisites and side effects before commands; test copyable examples against
+the implementation and show what success looks like. Separate local, simulated,
+credential-gated, and production behavior. Avoid volatile counts or promises
+that will drift; link to the owning reference, limitation, or package document.
 
-## Maintenance checklist
+Use short sections and task-oriented links so readers can find setup, examples,
+troubleshooting, contribution, support, security, and license information.
+Focused documents own details; update the closest owner when behavior changes.
+Give images useful alt text and provide commands and results as text. A demo or
+animation should show an actual workflow, be labeled if condensed, and have a
+static or text equivalent; regenerate it when the workflow changes. Do not rely
+on an image alone to convey instructions.
+
+These practices draw on [GitHub's README guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes),
+[GitHub's accessibility and image guidance](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#images),
+and patterns in the [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter),
+[Superpowers](https://github.com/obra/superpowers), and
+[CLI-Anything](https://github.com/HKUDS/CLI-Anything) project READMEs. These are
+examples, not a requirement to imitate every layout or add motion.
 
 When docs change, verify:
 

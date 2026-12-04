@@ -1,4 +1,9 @@
-import type { Clock, FleetLog, RegistryView, ReplayStore } from "@hobo/fleet";
+import type {
+	Clock,
+	FleetLog,
+	RegistryView,
+	ReplayStore,
+} from "@hobo/fleet-core";
 import type { KeyPair } from "@nats-io/jwt";
 import { checkConnect } from "./callout-checks.js";
 import {

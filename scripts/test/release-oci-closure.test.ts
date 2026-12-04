@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { releaseOciTurboBuildArgs } from "../ci/stage-release-oci-app.mts";
+import { releaseOciTurboBuildArgs } from "../release/stage-release-oci-app.mts";
 
 test("a deeply shallow release checkout never fetches or broadens the deployable build", () => {
 	const temp = mkdtempSync(join(tmpdir(), "hobo-release-closure-"));
@@ -63,20 +63,20 @@ test("a deeply shallow release checkout never fetches or broadens the deployable
 		});
 		process.env.PATH = `${shim}:${oldPath}`;
 		process.env.HOBO_RELEASE_TURBO_BASE = "v0.0.0-alpha.2";
-		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/hobo..."], {}), [
+		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/cli..."], {}), [
 			"exec",
 			"turbo",
 			"run",
 			"build",
-			"--filter=@hobo/hobo...",
+			"--filter=@hobo/cli...",
 		]);
 		process.env.HOBO_RELEASE_TURBO_BASE = `invalid; touch ${join(temp, "injected")}`;
-		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/hobo..."], {}), [
+		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/cli..."], {}), [
 			"exec",
 			"turbo",
 			"run",
 			"build",
-			"--filter=@hobo/hobo...",
+			"--filter=@hobo/cli...",
 		]);
 		assert.equal(existsSync(log), false);
 		assert.equal(existsSync(join(temp, "injected")), false);

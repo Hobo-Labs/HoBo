@@ -23,7 +23,7 @@ description: Check cd release fan-out state transitions when changing the listed
 From the repository root:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-cd-fanout
+bash scripts/checks/state-machine.sh .agents/skills/verify-cd-fanout
 ```
 
 The command runs the real-code examples, fast-check properties, a Z3 4.15.4 induction proof, and TLC 1.7.4 with the pinned checksum. It uses `TLA2TOOLS` if set; otherwise it downloads the jar into a temporary directory. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the check install it temporarily. Java 11+, Python with pip, Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum` are required. A nonzero exit is a failure, including a currently recorded finding. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
@@ -50,7 +50,7 @@ The Z3 induction proves a count-based abstraction for any number of mandatory Ca
 
 Mutation evidence: The executable mutation harness checks five isolated implementation mutations: removing the halt guard, allowing starts after mandatory failure during catch-up, removing the normal mandatory-group scope, bypassing the catch-up mandatory gate, and ignoring missing slots during completion. Each generated property produces a counterexample, and the restored implementation passes. Five corresponding TLA+ mutations violate their independent invariants. Four weakened Z3 guards, including mandatory-failure fencing, produce counterexamples.
 
-A TLC pass checks this model, not the entire implementation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. See `docs/state-machines.md` for the inventory and user-facing charts.
+A TLC pass checks this model, not the entire implementation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. See `docs/reference/state-machines.md` for the inventory and user-facing charts.
 
 ## Keep in sync
 

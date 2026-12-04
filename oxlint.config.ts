@@ -52,10 +52,12 @@ export default defineConfig({
 			files: [
 				"packages/*/*/src/domain/**/*.ts",
 				"packages/*/*/src/host/**/*.ts",
+				"packages/providers/*/*/src/domain/**/*.ts",
+				"packages/providers/*/*/src/host/**/*.ts",
 				"apps/*/src/domain/**/*.ts",
 				"apps/*/src/host/**/*.ts",
 				"packages/ci/core/src/cluster/**/*.ts",
-				"packages/iac/alchemy/src/**/*.ts",
+				"packages/providers/iac/alchemy/src/**/*.ts",
 			],
 			jsPlugins: [
 				{

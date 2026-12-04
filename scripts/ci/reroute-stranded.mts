@@ -19,8 +19,8 @@ import {
 	readRunnerRouting,
 } from "./runner-routing.mts";
 
-export const STRANDED_AFTER_SECONDS = 10 * 60;
-export const BACKLOG_STRANDED_AFTER_SECONDS = 30 * 60;
+export const STRANDED_AFTER_SECONDS = 5 * 60;
+export const BACKLOG_STRANDED_AFTER_SECONDS = 10 * 60;
 export const MAX_REROUTES_PER_SWEEP = 10;
 export const MAX_REROUTE_ATTEMPT = 3;
 export const CANCEL_SETTLE_SECONDS = 120;
@@ -198,6 +198,12 @@ export type RerouteIo = Readonly<{
 	config: string | undefined;
 }>;
 
+const isTransient = (message: string) =>
+	/ answered (429|5\d\d)$/u.test(message);
+
+export const READ_ATTEMPTS = 4;
+export const READ_BACKOFF_SECONDS = 1;
+
 const escapeCommand = (message: string) =>
 	message.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
 
@@ -234,11 +240,22 @@ export async function main(
 		"x-github-api-version": "2022-11-28",
 	};
 	const get = async (path: string): Promise<JsonValue> => {
-		const response = await io.fetch(`${api}/repos/${repository}${path}`, {
-			headers,
-		});
-		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-		return parseJson(await response.text()) ?? null;
+		for (let attempt = 1; ; attempt += 1) {
+			let failure: Error | undefined;
+			try {
+				const response = await io.fetch(`${api}/repos/${repository}${path}`, {
+					headers,
+				});
+				if (response.ok) return parseJson(await response.text()) ?? null;
+				failure = new Error(`${path} answered ${response.status}`);
+				if (response.status < 500 && response.status !== 429) throw failure;
+			} catch (error) {
+				if (failure !== undefined && !isTransient(failure.message)) throw error;
+				failure = error instanceof Error ? error : new Error(String(error));
+			}
+			if (attempt >= READ_ATTEMPTS) throw failure;
+			await io.sleep(READ_BACKOFF_SECONDS * 2 ** (attempt - 1));
+		}
 	};
 	const post = (path: string, body?: Readonly<Record<string, string>>) => {
 		const init: RequestInit = { method: "POST", headers };

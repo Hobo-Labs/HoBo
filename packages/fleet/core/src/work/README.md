@@ -1,6 +1,6 @@
 # Many-active work
 
-`@hobo/fleet/work` carries a unit of upstream work from a dispatcher to one executor (many-active fleets, sandbox tiers, policy, tenancy and residency). The package does not know what a job is: a *work kind* supplies a `WorkSource` (the dispatcher half) and a `WorkRunner` (the executor half). This directory ships the `oci-command` kind; `github-actions-job` lives in `@hobo/ci-gh-actions`.
+`@hobo/fleet-core/work` carries a unit of upstream work from a dispatcher to one executor (many-active fleets, sandbox tiers, policy, tenancy and residency). The package does not know what a job is: a *work kind* supplies a `WorkSource` (the dispatcher half) and a `WorkRunner` (the executor half). This directory ships the `oci-command` kind; `github-actions-job` lives in `@hobo/ci-gh-actions`.
 
 ## Entry points
 
@@ -32,7 +32,7 @@
 
 ## Ranking
 
-Candidates are the fleet's executors with an accepted, unexpired observation of themselves (`acceptObservation` from `@hobo/fleet/observation`; an envelope already accepted is reused, expired ones are dropped first), at or above `min_agent_version`, inside the residency rules, and offering a tier at least what sandbox tiers requires for the class each would derive. Weights are `fitWork` copies times the reliability in the authority's fleet view (1 without a fresh view); the order is `rankMembers` from `@hobo/fleet/observation`. Dispatchers rank among themselves the same way with weight 1, so one offers each unit and the next takes over one 20-second step later.
+Candidates are the fleet's executors with an accepted, unexpired observation of themselves (`acceptObservation` from `@hobo/fleet-core/observation`; an envelope already accepted is reused, expired ones are dropped first), at or above `min_agent_version`, inside the residency rules, and offering a tier at least what sandbox tiers requires for the class each would derive. Weights are `fitWork` copies times the reliability in the authority's fleet view (1 without a fresh view); the order is `rankMembers` from `@hobo/fleet-core/observation`. Dispatchers rank among themselves the same way with weight 1, so one offers each unit and the next takes over one 20-second step later.
 
 ## The executor
 

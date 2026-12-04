@@ -1,4 +1,4 @@
-# `@hobo/cd/sources` — Freight sources and pull discovery (WP2)
+# `@hobo/cd-core/sources` — Freight sources and pull discovery (WP2)
 
 Freight enters HoBo CD by **pull**. A *Freight source* (Kargo's "Warehouse"
 semantics, none of its API) is a named set of subscriptions for one Bindle.

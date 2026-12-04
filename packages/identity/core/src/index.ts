@@ -396,4 +396,4 @@ export {
 } from "./token-broker.js";
 
 // public-contract: the package id consumers assert against.
-export const HOBO_IDENTITY_PACKAGE = "@hobo/identity";
+export const HOBO_IDENTITY_PACKAGE = "@hobo/identity-core";

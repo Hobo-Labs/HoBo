@@ -1,4 +1,4 @@
-import type { CdChaosFault, CdChaosHarness, ChaosObservation, ChaosWorld, FanoutLoadHarness, FanoutLoadWorld } from "@hobo/conformance";
+import type { CdChaosFault, CdChaosHarness, ChaosObservation, ChaosWorld, FanoutLoadHarness, FanoutLoadWorld } from "@hobo/testing-conformance";
 
 export type ChaosMutant =
 	| "reapplies-after-crash"

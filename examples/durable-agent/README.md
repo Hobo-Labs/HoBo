@@ -1,7 +1,7 @@
 # durable-agent
 
 A HoBo example of a **durable, tool-invoking agent** authored on
-`@hobo/runtime`'s real authoring surface (`agent()` + `createWorkflowEngine()`).
+`@hobo/runtime-core`'s real authoring surface (`agent()` + `createWorkflowEngine()`).
 
 ## The pieces
 
@@ -36,7 +36,7 @@ Everything the tests assert runs on production packages, offline:
   the same store resumes the run and completed steps are read back from the
   journal, never re-run. The host supplies the run ID at start and retains it
   so it can identify the journal after a crash.
-- **Replay == live** — the journal replays through `@hobo/runtime/replay`'s
+- **Replay == live** — the journal replays through `@hobo/runtime-core/replay`'s
   `replayRun` and reproduces the live result exactly.
 - **Deny-by-default capabilities** — an agent that never declared
   `token:acme-cloud` is refused with a typed `CapabilityDeniedError`; declared

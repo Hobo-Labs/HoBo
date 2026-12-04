@@ -2,7 +2,7 @@
 // resource becomes a `KubeObject` here (or a typed refusal), and the hub
 // renderers only ever see parsed objects. One plan resource is one object.
 import { createHash } from "node:crypto";
-import type { RealizeInput } from "@hobo/cd";
+import type { RealizeInput } from "@hobo/cd-core";
 import { type JsonObject, type JsonValue, stableDigest } from "@hobo/core";
 import { DNS1123_LABEL, DNS1123_SUBDOMAIN } from "../config.js";
 import { KubeFleetError } from "../errors.js";

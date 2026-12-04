@@ -15,15 +15,15 @@ description: Check transactional CI fleet start-binding, GitHub assignment evide
 
 - `packages/ci/core/src/fleet/{sqlite,postgres}-strict-store.ts`, `parse.ts`, and `state-machine.ts`.
 - `packages/ci/core/test/fleet-store-conformance.test.ts`.
-- `packages/ci/gh-actions/templates/fleet-pre-job-hook.sh` and `packages/ci/gh-actions/test/fleet-start-hook-receipt.test.ts`: context and receipt validation at the hook boundary.
-- `packages/ci/gh-actions/src/fleet/github-assignment.ts`, `src/github.ts`, `src/fleet/start-fence.ts`, and `test/strict-github-assignment.test.ts`: scoped assignment evidence and its comparison with a hook claim.
-- `packages/ci/gh-actions/src/fleet/start-handler.ts`, `src/http-handler.ts`, `src/service.ts`, and their handler, integration, route, and readiness tests.
+- `packages/providers/ci/gh-actions/templates/fleet-pre-job-hook.sh` and `packages/providers/ci/gh-actions/test/fleet-start-hook-receipt.test.ts`: context and receipt validation at the hook boundary.
+- `packages/providers/ci/gh-actions/src/fleet/github-assignment.ts`, `src/github.ts`, `src/fleet/start-fence.ts`, and `test/strict-github-assignment.test.ts`: scoped assignment evidence and its comparison with a hook claim.
+- `packages/providers/ci/gh-actions/src/fleet/start-handler.ts`, `src/http-handler.ts`, `src/service.ts`, and their handler, integration, route, and readiness tests.
 - The lookup, handler, and hook are not wired into the production controller. Live GitHub behavior and end-to-end production execution are not proved here.
 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-ci-start-binding
+bash scripts/checks/state-machine.sh .agents/skills/verify-ci-start-binding
 ```
 
 The command runs the shared conformance suite on SQLite, the hook tests against a local HTTP server, mocked GitHub lookup and handler tests, bounded TLC 1.7.4 models, expected race counterexamples, and an abstract unbounded uniqueness induction with Z3 4.15.4. It checks PostgreSQL too when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the test's pinned PostgreSQL image. Java 11+, Python, Node, Bash, curl, Vitest, fast-check, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned installations for an offline run. Use `/statechart` with the `models/*view.mts` projections to regenerate the charts.

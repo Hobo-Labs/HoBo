@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
-import { checkDocLinks, runDocLinkCheck } from "../scripts/check-doc-links.js";
+import { checkDocLinks, runDocLinkCheck } from "../scripts/checks/doc-links.js";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

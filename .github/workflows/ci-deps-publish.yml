@@ -45,7 +45,7 @@ jobs:
       - name: Publish missing deps tag with a bounded wall clock
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash packages/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh
+        run: bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh
 
   runner-image:
     name: Publish worker image if GHCR lacks it (non-blocking)

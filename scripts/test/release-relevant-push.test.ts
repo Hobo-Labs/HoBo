@@ -13,11 +13,11 @@ import {
 	lastReleaseTag,
 	releaseScopeBetween,
 	releaseScopeSinceLastRelease,
-} from "../ci/check-release-relevant-push.mts";
+} from "../release/check-release-relevant-push.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
 	parseReleaseHoboPullRequestPathFilters,
-} from "../lib/release-hobo-path-filters.mts";
+} from "../lib/release-path-filters.mts";
 
 const repos: string[] = [];
 afterEach(() => {
@@ -69,7 +69,7 @@ describe("main train release scope", () => {
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, `${index}\n`);
 		}
-		const head = commit("site/index.html");
+		const head = commit("apps/site/index.html");
 		const listed = spawnSync(
 			"git",
 			["diff", "--name-only", "-z", "v0.0.0-alpha.5", head],
@@ -86,7 +86,7 @@ describe("main train release scope", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
 		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
-		commit("site/index.html");
+		commit("apps/site/index.html");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
 		expect(releaseScopeBetween(dir, `${head}^`, head).run).toBe(false);
 		const scope = releaseScopeSinceLastRelease(dir, head);
@@ -96,7 +96,7 @@ describe("main train release scope", () => {
 
 	it("skips when nothing on a release path changed since the last release", () => {
 		const { dir, git, commit } = repo();
-		commit("site/index.html");
+		commit("apps/site/index.html");
 		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
 		expect(releaseScopeSinceLastRelease(dir, head)).toMatchObject({
@@ -107,16 +107,16 @@ describe("main train release scope", () => {
 
 	it("skips a commit that is itself already released", () => {
 		const { dir, git, commit } = repo();
-		const head = commit("site/index.html");
+		const head = commit("apps/site/index.html");
 		git("tag", "v0.0.0-alpha.6");
 		expect(releaseScopeSinceLastRelease(dir, head).run).toBe(false);
 	});
 
 	it("measures from the newest release tag, and ignores sdk-v and cli-v tags", () => {
 		const { dir, git, commit } = repo();
-		commit("site/a.html");
+		commit("apps/site/a.html");
 		git("tag", "v0.0.0-alpha.5");
-		commit("site/b.html");
+		commit("apps/site/b.html");
 		git("tag", "v0.0.0-alpha.6");
 		commit("scripts/ci/push-release-thing.mts");
 		git("tag", "sdk-v1.0.0");
@@ -132,7 +132,7 @@ describe("main train release scope", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
 		git("checkout", "-q", "--orphan", "old");
-		commit("site/old.html");
+		commit("apps/site/old.html");
 		git("tag", "v0.0.0-alpha.2");
 		git("checkout", "-q", "main");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
@@ -159,7 +159,7 @@ describe("main train release scope", () => {
 
 	it("refuses a shallow checkout, whose missing history would hide the tags", () => {
 		const { dir, git, commit } = repo();
-		commit("site/a.html");
+		commit("apps/site/a.html");
 		git("tag", "v0.0.0-alpha.5");
 		commit("docs/b.md");
 		const shallow = mkdtempSync(join(tmpdir(), "hobo-release-shallow-"));
@@ -201,21 +201,21 @@ describe("as the release workflow runs it", () => {
 	it("includes SDK bundle sources and tests in the release scope", () => {
 		const filters = parseReleaseHoboPullRequestPathFilters(workflow);
 		for (const path of [
-			"scripts/ci/sdk-package-list.mts",
-			"scripts/ci/sdk-artifact-manifest.mts",
+			"scripts/release/sdk-package-list.mts",
+			"scripts/release/sdk-artifact-manifest.mts",
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
 			"scripts/lib/release-oci-disk-guard.mts",
 			"scripts/test/build-release-oci-image-disk-guard.test.ts",
 			"scripts/lib/runner-job-disk-prune.mts",
 			"scripts/ci/runner-job-disk-prune.mts",
-			"scripts/ci/verify-cli-sdk-artifacts.mts",
-			"scripts/ci/cli-sdk-acceptance-child.mts",
-			"scripts/ci/financial-sdk-acceptance-child.mts",
-			"scripts/ci/fixtures/financial-sdk-scenario.json",
-			"scripts/ci/bundle-cli-sdk.mts",
-			"scripts/ci/bundle-cli-declarations.mts",
-			"scripts/ci/run-cli-sdk-bundle.mts",
-			"scripts/ci/bundle-sqlite-sdk.mts",
+			"scripts/release/verify-cli-sdk-artifacts.mts",
+			"scripts/release/cli-sdk-acceptance-child.mts",
+			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/fixtures/financial-sdk-scenario.json",
+			"scripts/release/bundle-cli-sdk.mts",
+			"scripts/release/bundle-cli-declarations.mts",
+			"scripts/release/run-cli-sdk-bundle.mts",
+			"scripts/release/bundle-sqlite-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/test/bundle-cli-sdk.test.ts",
 			"scripts/test/verify-cli-sdk-artifacts.test.ts",
@@ -371,7 +371,7 @@ describe("as the release workflow runs it", () => {
 			process.execPath,
 			[
 				"--no-warnings",
-				"scripts/ci/check-release-relevant-push.mts",
+				"scripts/release/check-release-relevant-push.mts",
 				"--from",
 				"HEAD",
 				"--to",

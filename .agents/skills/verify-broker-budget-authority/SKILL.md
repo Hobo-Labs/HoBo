@@ -18,7 +18,7 @@ description: Verify quote authorization, hosting budget admission, execution cla
 - `packages/economics/broker/test/budget-authority.property.test.ts`: generated actual-code cases.
 - `packages/economics/broker/test/budget-admission-denial.test.ts`: definitive denial and uncertain commit classification.
 - `packages/economics/broker/src/budget-fence-settlement.ts` and `packages/economics/broker/test/fenced-budget-settlement.test.ts`: receiver- and finance-signed settlement verification, with generated adversarial histories.
-- `apps/hobo/src/hosting-budget-authority.ts` and `apps/hobo/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
+- `apps/cli/src/hosting-budget-authority.ts` and `apps/cli/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
 - `packages/economics/broker/src/budget-sqlite.ts` and `budget-postgres.ts` implement external persistence but are not themselves proven by these checks.
 - `packages/economics/broker/src/yard-placement/deploy.ts` consumes this authority; its whole execution and provider effects are not proven here.
 
@@ -27,7 +27,7 @@ description: Verify quote authorization, hosting budget admission, execution cla
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-broker-budget-authority
+bash scripts/checks/state-machine.sh .agents/skills/verify-broker-budget-authority
 ```
 
 This runs quote and budget fast-check cases, signed-settlement cases, a cached HoBo workspace build before the hosting bridge integration tests, deliberately broken models and implementations, TLC 1.7.4, and Z3 4.15.4 induction proofs. Set `TLA2TOOLS` to the checksum-pinned jar or let the shared runner download it. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the test install that hash-pinned wheel into a temporary directory. Every pre-provisioned, ambient, and installed import is version-checked; a mismatch is replaced from pinned hashes, while an unsupported platform or failed verification fails closed. `tests/z3-version.mts` proves the guard replaces a wrong ambient import and still fails closed when the replacement is wrong. Java 11+, Python with pip, Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies for the composition tests are required. Use `/statechart` to read the TLA+ result and its view.

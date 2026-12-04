@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/dispatcher",
+	"name": "@hobo/economics-dispatcher",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -34,10 +34,13 @@
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
-		"@hobo/pricing": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"effect": "4.1.4"
 	},
 	"devDependencies": {
+		"@hobo/fleet-connectivity": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"vitest": "^4.1.9"
@@ -46,7 +49,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.domain.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && tsc --noEmit -p tsconfig.iac-tests.json && tsc --noEmit -p tsconfig.iac-recovery-tests.json",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.iac-tests.json && tsc --noEmit -p tsconfig.iac-recovery-tests.json",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

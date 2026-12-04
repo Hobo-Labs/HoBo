@@ -16,7 +16,7 @@ import {
 	MANIFEST_SCHEMA,
 	stableDigest,
 } from "@hobo/core";
-import { formatDecimal, parseDecimal } from "@hobo/pricing";
+import { formatDecimal, parseDecimal } from "@hobo/economics-pricing";
 import type {
 	BillingSection,
 	CapabilityMapping,

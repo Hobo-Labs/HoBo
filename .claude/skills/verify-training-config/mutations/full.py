@@ -33,7 +33,7 @@ def check(case):
         target.write_text(original.replace(before, after, 1))
         env = {**os.environ, 'TRAINING_CONFIG_VERIFY_PACKAGE_ROOT': str(scratch),
                'TRAINING_CONFIG_VERIFY_CUE_PATH': str(scratch / 'data-models/training_optimizer.cue')}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         expected = ('FAIL  test/optimizer-config-bounds.test.ts >' in output and 'AssertionError' in output) if kind == 'code' else f'expected CUE rejection for {kind}=4294967296' in output
         if (result.returncode == 0 or not expected or 'Failed Suites' in output
@@ -45,7 +45,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('TRAINING_CONFIG_MUTATION
     for _ in pool.map(check, cases):
         pass
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

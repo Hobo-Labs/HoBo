@@ -1,4 +1,4 @@
-# `@hobo/backend-routing`
+# `@hobo/economics-backend-routing`
 
 Cost-based choosing for a one-active fleet: whether to keep the active member,
 hold, switch to another or fail over, and which eligible member to prefer, by
@@ -6,11 +6,11 @@ what each member costs. Nothing here knows an engine.
 
 Which member *is* active is not decided here. The assignment register (the
 majority-decided log of who is active), the cache-key replica, member health
-and the one-active loop moved to `@hobo/fleet`
-: `@hobo/fleet/assignment` holds
+and the one-active loop moved to `@hobo/fleet-core`
+: `@hobo/fleet-core/assignment` holds
 the register under the names it always had (`proposeAssignment`,
 `readCurrentAssignment`, `ephemeralAssignmentReplica`, …, with
-`AssignmentEntry` for `FleetAssignment`), and `@hobo/fleet/observation` holds
+`AssignmentEntry` for `FleetAssignment`), and `@hobo/fleet-core/observation` holds
 `eligibleForActive`, the one place a member's health is judged. A host runs
 `createOneActiveFleet` and passes `decideFleet` or `routeFleetByBudget` as its
 `chooseAction`; `@hobo/data-postgres` does the first, the hosted CI relay's
@@ -28,7 +28,7 @@ cache fleet the second.
 | The operating plan and budget check for a declared continuity policy | `continuityFleetPlan`, `continuityBudgetCheck`, `continuityShortfalls` |
 
 Both functions take the fleet's observations as `NamedObservation`s
-(`{ name, observation }`, `@hobo/fleet`) and the current `AssignmentEntry`;
+(`{ name, observation }`, `@hobo/fleet-core`) and the current `AssignmentEntry`;
 their names, outputs and ranking are what they were before the move. Each asks
 `eligibleForActive` whether a member is healthy enough (mode `failover` when
 the active member is failing, `switch` otherwise) and keeps the reasons it
@@ -42,12 +42,12 @@ thresholds stay here.
 ## Journals
 
 The immutable journal is a command log whose entries are assignment-register
-entries (`@hobo/fleet/assignment`): each epoch's reason links the digest of the
+entries (`@hobo/fleet-core/assignment`): each epoch's reason links the digest of the
 previous entry, so a majority of voters chooses one history. Its voters are
 `AssignmentReplica`s that can also seal: the Postgres voter
 (`@hobo/data-postgres`), the fenced Cloudflare D1 voter
-(`@hobo/provider-cloudflare`), the Upstash Blob voter built on
-`createAtomicObjectJournalReplica` (`@hobo/provider-upstash`), and the in-memory
+(`@hobo/cloud-cloudflare`), the Upstash Blob voter built on
+`createAtomicObjectJournalReplica` (`@hobo/data-upstash`), and the in-memory
 voters of the tests. The journal asks the register for an early answer
 (`earlyCurrent`, once a holder's history proves the current entry) and stops
 offering an entry once a majority holds it (`stopAfterMajority`); both are
@@ -75,7 +75,7 @@ one that is not.
 
 ## Gates
 
-- **TypeScript:** `pnpm --filter @hobo/backend-routing run build`.
+- **TypeScript:** `pnpm --filter @hobo/economics-backend-routing run build`.
 - **Protobuf + CUE:** `data-models/backend_routing.proto` (package
   `hobo.backend_routing`: usage, financial models, offers, marks, decisions
   and routes) with `backend_routing.cue` constraining every message;
@@ -94,7 +94,7 @@ one that is not.
 
 ## Architecture placement
 
-A policy library paired with a pure `@alchemy.run/domain` specification (`@hobo/backend-routing/domain`):
+A policy library paired with a pure `@alchemy.run/domain` specification (`@hobo/economics-backend-routing/domain`):
 
 - **Command/event & materialized view/projection:** `BackendRouting` models
   one-active fleet routing transitions through `FleetAssignment` commands and
@@ -108,5 +108,5 @@ A policy library paired with a pure `@alchemy.run/domain` specification (`@hobo/
 - **Actor, event store, snapshot, and read store:** The package keeps no
   embedded actor, event store, snapshot, or read store of its own; hosts either
   call `decideFleet` / `routeFleetByBudget` synchronously with the assignment
-  register in `@hobo/fleet` or host `BackendRouting` on a `Domain.Platform`
-  Layer (`Domain.InMemory`, `@hobo/storage-sqlite`, or distributed cluster).
+  register in `@hobo/fleet-core` or host `BackendRouting` on a `Domain.Platform`
+  Layer (`Domain.InMemory`, `@hobo/data-eventstore-sqlite`, or distributed cluster).

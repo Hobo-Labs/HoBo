@@ -34,6 +34,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            .github/workflows/
             .hobo/ci.json
             scripts/ci/provider-ledger.mts
             scripts/ci/route-runner.mts

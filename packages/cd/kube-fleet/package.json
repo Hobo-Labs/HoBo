@@ -26,8 +26,8 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/cd": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	}
 }

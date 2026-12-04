@@ -1,5 +1,5 @@
 {
-  "name": "@hobo/cd",
+  "name": "@hobo/cd-core",
   "version": "0.0.1",
   "description": "HoBo CD: Freight discovery and ingestion from any toolset, pipeline graphs with lineage, fenced pull reconcilers, deterministic verification, capability-lowered progressive rollout, fleet placement and fan-out, governed failover, and policy delivery with posture for every platform",
   "license": "MIT",
@@ -48,19 +48,19 @@
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/cloud": "workspace:*",
+    "@hobo/control-plane": "workspace:*",
     "@hobo/contracts": "workspace:*",
     "@hobo/core": "workspace:*",
-    "@hobo/dispatcher": "workspace:*",
-    "@hobo/events": "workspace:*",
-    "@hobo/fleet": "workspace:*",
-    "@hobo/identity": "workspace:*",
+    "@hobo/economics-dispatcher": "workspace:*",
+    "@hobo/data-events": "workspace:*",
+    "@hobo/fleet-core": "workspace:*",
+    "@hobo/identity-core": "workspace:*",
     "@hobo/policy": "workspace:*",
-    "@hobo/provider-redaction": "workspace:*",
+    "@hobo/redaction": "workspace:*",
     "@hobo/registry": "workspace:*",
     "@hobo/stations": "workspace:*",
-    "@hobo/storage-sqlite": "workspace:*",
-    "@hobo/trust": "workspace:*",
+    "@hobo/data-eventstore-sqlite": "workspace:*",
+    "@hobo/manifest-trust": "workspace:*",
     "effect": "4.1.4",
     "sigstore": "5.0.1"
   },
@@ -79,7 +79,7 @@
   "devDependencies": {
     "@alchemy.run/rivet": "2.0.0-beta.87",
     "@effect/platform-node": "4.1.4",
-    "@hobo/conformance": "workspace:*",
+    "@hobo/testing-conformance": "workspace:*",
     "@hobo/runtime-local": "workspace:*",
     "fast-check": "^4.3.0",
     "rivetkit": "3.0.0"
