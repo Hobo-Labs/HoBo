@@ -41,6 +41,18 @@ it("stages the verified emulator for a Docker daemon without the runner's filesy
 		expect(args).toContain("/tmp:rw,noexec,nosuid,size=128m");
 		expect(args).toContain("127.0.0.1::9297");
 		expect(args).toContain("hobo-aws-test-fixture");
+		const shared = awsEmulatorRunArgs("fixture", {
+			executable,
+			image: "base@sha256:abc",
+		});
+		expect(shared).toContain("--mount");
+		expect(shared).toContain(
+			`type=bind,source=${executable},target=/usr/local/bin/aws-emulator,readonly`,
+		);
+		expect(shared).toContain("base@sha256:abc");
+		expect(() =>
+			awsEmulatorRunArgs("fixture", { executable: "/tmp/a,b", image: "base" }),
+		).toThrow("cannot contain a comma");
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
