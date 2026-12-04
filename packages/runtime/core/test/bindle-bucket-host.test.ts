@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createBindleBucketScope } from "../src/bindle-bucket-host.js";
+import {
+	BINDLE_BUCKET_WIT_INTERFACE,
+	createBindleBucketScope,
+	instantiateBindleBucketAsync,
+} from "../src/bindle-bucket-host.js";
 import type { AsyncKvPort } from "../src/bindle-kv-host.js";
 
 const graph = {
@@ -55,6 +59,109 @@ const object = (name: string, body = new Uint8Array([1, 2, 3])) => ({
 });
 const options = { maxInFlight: 2, timeoutMs: 100, verify: () => true };
 describe("scoped bucket objects backed by an asynchronous byte store", () => {
+	it("verifies component identity and exact async blobstore import before starting", async () => {
+		const scope = createBindleBucketScope(
+			graph,
+			"images",
+			fixture().port,
+			options,
+		);
+		const factory = vi.fn(() => "ready");
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_BUCKET_WIT_INTERFACE],
+			instantiate: factory,
+		};
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			await expect(
+				instantiateBindleBucketAsync(scope.wit, {
+					component: { ...component, imports: ["hobo:blobstore/store@0.2.0"] },
+					verify: () => true,
+				}),
+			).rejects.toThrow("bindle_bucket.async_interface_unverified");
+			await expect(
+				instantiateBindleBucketAsync(scope.wit, {
+					component,
+					verify: () => false,
+				}),
+			).rejects.toThrow("bindle_bucket.async_component_unverified");
+			await expect(
+				instantiateBindleBucketAsync(
+					{ ...scope.wit },
+					{ component, verify: () => true },
+				),
+			).rejects.toThrow("bindle_bucket.invalid_component");
+			expect(factory).not.toHaveBeenCalled();
+			expect(
+				await instantiateBindleBucketAsync(scope.wit, {
+					component,
+					verify: (candidate, host) =>
+						candidate.instantiate === factory && host === scope.wit,
+				}),
+			).toEqual({ status: "started", value: "ready" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+	it("fences late bucket writes after an unresolved component start", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		let settle: (value: { status: "ok"; value: undefined }) => void = () => {};
+		const port: AsyncKvPort = {
+			...fixture().port,
+			set: vi.fn(
+				() =>
+					new Promise((resolve) => {
+						settle = resolve;
+					}),
+			),
+		};
+		const scope = createBindleBucketScope(graph, "images", port, {
+			...options,
+			timeoutMs: 1_000,
+		});
+		let dispatched: Promise<unknown> | undefined;
+		const value = object("logo");
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_BUCKET_WIT_INTERFACE],
+			instantiate: async () => {
+				dispatched = scope.wit.write({ ...value, size: BigInt(value.size) });
+				await new Promise(() => {});
+				return "ready";
+			},
+		};
+		try {
+			const pending = instantiateBindleBucketAsync(scope.wit, {
+				component,
+				verify: () => true,
+				timeoutMs: 20,
+			});
+			await new Promise((resolve) => setTimeout(resolve, 1));
+			expect(
+				await instantiateBindleBucketAsync(scope.wit, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "busy" });
+			expect(await pending).toEqual({ status: "unknown" });
+			settle({ status: "ok", value: undefined });
+			expect(await dispatched).toEqual({ tag: "unknown", val: undefined });
+			expect(await scope.wit.read("logo")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+			expect(
+				await instantiateBindleBucketAsync(scope.wit, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "unknown" });
+			expect(port.set).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 	it("isolates named buckets and validates content and metadata", async () => {
 		const f = fixture();
 		const images = createBindleBucketScope(graph, "images", f.port, options);
