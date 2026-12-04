@@ -539,6 +539,14 @@ export {
 	TRANSPORT_METHODS,
 	TransportGuardError,
 } from "./ports/http-transport.js";
+export {
+	JOB_MAX_PAYLOAD_BYTES,
+	JOB_SUBMISSION_CONTRACT,
+	type JobPort,
+	type JobSubmitOutcome,
+	type JobSubmitRequest,
+	parseJobSubmitRequest,
+} from "./ports/job.js";
 export type {
 	DataClassification,
 	JurisdictionId,
