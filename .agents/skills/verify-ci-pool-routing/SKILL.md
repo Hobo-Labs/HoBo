@@ -9,7 +9,9 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 
 **Why:** Routing decides where every merge group runs. Past bugs sent runs to fleets that never picked jobs up, to Boat `ref-*` runners that failed at setup, to GitHub-hosted while self-hosted capacity sat idle, and (4b6fabb07) sent every merge group to `ubuntu-24.04` because a quiet fleet counted as unproven and took no share.
 
-**Review baseline:** `648d686e7` plus this skill's commit and the routing fix of #3466. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below.
+For a merge-group batch with an idle GitHub-hosted alternative, the adapter first subtracts claims from available slots and excludes pools that cannot absorb the batch within four waves. The engine's free-slot property applies to the remaining observations; this adapter rule is tested, not model-checked.
+
+**Review baseline:** `2387ac028`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
 
 ## Covered code
 
@@ -100,6 +102,7 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
 | R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
+| R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
 
 ## Work conservation and the job matcher
 
@@ -159,7 +162,7 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
-- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked.
+- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit and waiting-job claim rules are tested (R27 and `equal-capacity-routing.test.ts`), not modeled.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
 - Completion estimates have no production data source yet (see above).
 - TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.
