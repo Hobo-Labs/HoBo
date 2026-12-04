@@ -153,7 +153,9 @@ aws-emulator:
 - `actions:lint` checks every relay and its job: the pinned `uses`, the
   empty permissions, the fallback, the copied `needs` and `if`, and the
   exact `runs-on`. The local-signoff rule reads `relay-<job>` as `<job>`, so
-  a relay carries only its own job's attestation skip.
+  a relay carries only its own job's attestation skip. The relay workflow's
+  pin is listed in `scripts/action-pin-allowlist.json`, like every other
+  third-party action pinned by SHA.
 
 Left on their labels: both **Route runners** jobs, whose outputs every other
 job trusts; jobs whose steps depend on the tier the route job chose or that
