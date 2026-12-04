@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { captureAwsHttpGraph } from "../src/aws-http-graph.js";
+import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 
 describe("AWS topic application graph", () => {
@@ -45,5 +46,32 @@ describe("AWS topic application graph", () => {
 		expect(() => captureAwsHttpGraph(selected, "web")).toThrow(
 			"operation is unsupported",
 		);
+	});
+
+	it("captures the complete sorted membership of a declared shared bus", () => {
+		const definition = bindle("shop", (b) => {
+			const orders = b.topic().allow("publish");
+			const dead = b.topic().allow("publish");
+			return {
+				orders,
+				dead,
+				web: b
+					.web(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(orders, dead),
+			};
+		});
+		const selected = withAwsDynamoDurableTopicBus(definition, [
+			"orders",
+			"dead",
+		]);
+		expect(
+			captureAwsHttpGraph(selected, "web").bindings.map(
+				(entry) => entry.busTopics,
+			),
+		).toEqual([
+			["dead", "orders"],
+			["dead", "orders"],
+		]);
 	});
 });

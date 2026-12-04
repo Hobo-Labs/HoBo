@@ -1203,7 +1203,9 @@ The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
 destination. All bus members use one table; pricing covers that table once.
 The bounded subscription model assumes the host's verification faithfully
-represents its policy; it does not prove provider or application code. A complete supplied
+represents its policy; it does not prove provider or application code. The
+bounded shared bus binding model checks that a publisher binds only when its
+table, semantics, grant epochs, bus members and topic set all match. A complete supplied
 pricing model must cover each mapped table. Otherwise, only explicitly
 authorized unpriced routing may proceed, with unbounded exposure recorded.
 
