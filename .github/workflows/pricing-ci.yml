@@ -301,6 +301,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
