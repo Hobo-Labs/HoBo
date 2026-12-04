@@ -154,6 +154,14 @@
 			"types": "./dist/aws-topic-atomic-store.d.ts",
 			"default": "./dist/aws-topic-atomic-store.js"
 		},
+		"./aws/document-mapper": {
+			"types": "./dist/aws-document-mapper.d.ts",
+			"default": "./dist/aws-document-mapper.js"
+		},
+		"./aws/document-executor": {
+			"types": "./dist/aws-document-executor.d.ts",
+			"default": "./dist/aws-document-executor.js"
+		},
 		"./aws/topic-bus-mapper": {
 			"types": "./dist/aws-topic-bus-mapper.d.ts",
 			"default": "./dist/aws-topic-bus-mapper.js"
@@ -214,6 +222,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
+		"@hobo/data-core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"peerDependencies": {

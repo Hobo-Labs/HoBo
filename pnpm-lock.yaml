@@ -3551,6 +3551,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../../runtime/core
