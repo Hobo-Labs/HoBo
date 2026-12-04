@@ -372,15 +372,14 @@ export function captureAwsHttpGraph<Requirements>(
 			operation++
 		)
 			apply(arrayPush, allow, [dependency.declaredAllow[operation]]);
-		apply(arrayPush, bindings, [
-			freeze({
-				name: resourceName,
-				kind,
-				environment: `HOBO_RESOURCE_${index}`,
-				...(busTopics === undefined ? {} : { busTopics }),
-				allow: freeze(allow),
-			}),
-		]);
+		const binding: AwsHttpDependency & { busTopics?: readonly string[] } = {
+			name: resourceName,
+			kind,
+			environment: `HOBO_RESOURCE_${index}`,
+			allow: freeze(allow),
+		};
+		if (busTopics !== undefined) binding.busTopics = busTopics;
+		apply(arrayPush, bindings, [freeze(binding)]);
 		apply(arrayPush, kinds, [kind]);
 	}
 	if (!isArray(declaration.dependsOn) || declaration.dependsOn.length > 256)

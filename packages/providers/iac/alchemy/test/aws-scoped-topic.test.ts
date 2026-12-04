@@ -218,7 +218,7 @@ describe("AWS scoped topic subscriptions", () => {
 		const original = Object.freeze;
 		let pending: ReturnType<typeof scoped.ensureSubscription>;
 		try {
-			// oxlint-disable-next-line anti-slop/no-unknown-parameters -- This test replaces a generic JavaScript intrinsic.
+			// oxlint-disable-next-line anti-slop/no-unknown-parameters
 			Object.freeze = ((value: unknown) => value) as typeof Object.freeze;
 			pending = scoped.ensureSubscription(subscription());
 		} finally {
