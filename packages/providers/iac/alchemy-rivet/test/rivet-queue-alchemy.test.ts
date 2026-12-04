@@ -25,6 +25,7 @@ import {
 import {
 	makeScenario,
 	perUnitCharge,
+	rehashScenario,
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
@@ -241,9 +242,9 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 					{
 						resourceId: "jobs",
 						resourceType: "Rivet.DurableObject",
-						providerId: "sandbox",
+						providerId: "rivet",
 						providerAccountRef: "account-a",
-						productId: "sandbox",
+						productId: "actor",
 					},
 				],
 			}),
@@ -308,6 +309,16 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 			charges: [perUnitCharge("runtime", "minute", "0.25")],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
+		const product = scenario.catalog?.products[0];
+		const agreement = scenario.state?.agreements[0];
+		const candidate = scenario.candidate[0];
+		if (!product || !agreement || !candidate)
+			throw new Error("pricing fixture incomplete");
+		product.id = "actor";
+		product.providerId = "rivet";
+		agreement.productId = "actor";
+		candidate.productRef = "actor";
+		rehashScenario(scenario);
 		const pricing = { modelId: "terms", revision: "1", scenario };
 		expect(
 			createIacFinancialServices({
