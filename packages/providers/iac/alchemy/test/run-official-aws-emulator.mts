@@ -208,6 +208,8 @@ try {
 						"test/aws-batch-job-source-mapper.test.ts",
 						"test/aws-batch-job-plan.test.ts",
 						"test/aws-batch-job-mapper.test.ts",
+						"test/aws-rollout-strategy.test.ts",
+						"test/aws-rollout-strategy-plan.test.ts",
 						"test/aws-batch-job.test.ts",
 						"test/aws-scoped-job.test.ts",
 						"test/aws-batch-job-binding.test.ts",
