@@ -25,22 +25,17 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
-		"@hobo/data-events": "workspace:*",
-		"@hobo/identity-core": "workspace:*",
 		"@hobo/manifest-declaration": "workspace:*",
 		"@hobo/manifest-plan": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
-		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/runtime-local": "workspace:*"
+		"@hobo/testing-contract-harness": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
-		"test:contract:consumer": "vitest run contracts/consumer"
+		"test": "vitest run"
 	}
 }

@@ -1401,12 +1401,6 @@ importers:
       '@hobo/data-cqrs':
         specifier: workspace:*
         version: link:../../data/cqrs
-      '@hobo/data-events':
-        specifier: workspace:*
-        version: link:../../data/events
-      '@hobo/identity-core':
-        specifier: workspace:*
-        version: link:../../identity/core
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../manifest/bindings
@@ -1420,12 +1414,6 @@ importers:
         specifier: workspace:*
         version: link:../../manifest/profiles
     devDependencies:
-      '@hobo/cloud-cloudflare':
-        specifier: workspace:*
-        version: link:../../providers/cloud/cloudflare
-      '@hobo/runtime-local':
-        specifier: workspace:*
-        version: link:../../runtime/local
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness

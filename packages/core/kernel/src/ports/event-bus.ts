@@ -1,11 +1,11 @@
+import type { EventEnvelope } from "../envelope.js";
 import type {
 	AppendOptions,
-	EventEnvelope,
 	EventInput,
 	EventStore,
 	StreamFilter,
 	Subscription,
-} from "@hobo/core";
+} from "./eventstore.js";
 
 export interface EmitResult {
 	streamId: string;
