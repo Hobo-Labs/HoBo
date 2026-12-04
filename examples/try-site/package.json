@@ -8,7 +8,8 @@
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check --no-errors-on-unmatched ."
+		"lint": "biome check --no-errors-on-unmatched .",
+		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/iac-alchemy --output-logs=errors-only && node --import tsx budget-route.ts"
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
@@ -19,7 +20,8 @@
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@hobo/bindles-wasp": "workspace:*"
+		"@hobo/bindles-wasp": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2"

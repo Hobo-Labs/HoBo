@@ -18,27 +18,27 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 
 ## Writing and maintaining docs
 
-The README is the front door for a new reader. Lead with what HoBo does, who it
-helps, its current maturity, and a path to one observable result. State
-prerequisites and side effects before commands; test copyable examples against
-the implementation and show what success looks like. Separate local, simulated,
-credential-gated, and production behavior. Avoid volatile counts or promises
-that will drift; link to the owning reference, limitation, or package document.
+Open the README with the infrastructure decision HoBo helps a reader make. Give
+HoBo, HoBo CI, and HoBo CD distinct entry points. For each, pair a decision with
+something a reader can inspect or run. For placement, show the Station’s Yards,
+the budget policy, and the request destination when an input changes. Name
+fixture prices, local effects, and the credentials required for live operation.
 
-Use short sections and task-oriented links so readers can find setup, examples,
-troubleshooting, contribution, support, security, and license information.
-Focused documents own details; update the closest owner when behavior changes.
-Give images useful alt text and provide commands and results as text. A demo or
-animation should show an actual workflow, be labeled if condensed, and have a
-static or text equivalent; regenerate it when the workflow changes. Do not rely
-on an image alone to convey instructions.
+Use the site’s existing identity assets at their owning paths. A usage GIF
+should record the shipped interface or executable example. Keep the inputs,
+outcome, and reproduction command available as text, and let the reader choose
+whether to play motion. Rerun the example when its behavior changes. State
+prerequisites and side effects before copyable commands. Link to the owning
+reference for current limitations. [GitHub’s README guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes) · [Accessible images](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#images)
 
-These practices draw on [GitHub's README guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes),
-[GitHub's accessibility and image guidance](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#images),
-and patterns in the [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter),
-[Superpowers](https://github.com/obra/superpowers), and
-[CLI-Anything](https://github.com/HKUDS/CLI-Anything) project READMEs. These are
-examples, not a requirement to imitate every layout or add motion.
+Keep setup, support and contribution links close to the task they serve. For
+examples of this structure, see how Skills names its audience, formal-math links
+each project to a result, and Pulumi puts working code beside its first claim.
+[Ponytail’s before/after](https://github.com/DietrichGebert/ponytail#before--after) ·
+[Skills setup](https://github.com/mattpocock/skills) ·
+[formal-math project index](https://github.com/anthropics/formal-math) ·
+[Pulumi’s infrastructure example](https://github.com/pulumi/pulumi) ·
+[Dagger’s local workflow](https://github.com/dagger/dagger)
 
 When docs change, verify:
 

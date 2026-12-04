@@ -6,5 +6,5 @@
 		"resolveJsonModule": true,
 		"types": ["node"]
 	},
-	"include": ["apps", "test"]
+	"include": ["apps", "test", "budget-route.ts"]
 }

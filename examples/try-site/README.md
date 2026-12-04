@@ -31,6 +31,16 @@ Local helpers:
 
 Canonical sample: `station.deploy.ts`.
 
+## Route checkout by budget
+
+With dependencies installed from the repository root, run
+`pnpm --filter @hobo/example-try-site routing:demo`. The [Station declaration](checkout.station.ts)
+lists two eligible provider Yards. The [example gateway](budget-route.ts)
+starts both checkout endpoints on loopback, passes their illustrative monthly
+offers to HoBo’s dual-cloud resolver, and forwards the same request to the
+chosen endpoint. The final request shows the gateway’s response when no
+healthy offer fits the cap. All servers close when the command exits.
+
 ## Temporary / agent stamps (no permanent tokens)
 
 | Yard | Package | Examples path |

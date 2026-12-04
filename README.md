@@ -1,45 +1,55 @@
-# HoBo
+# HoBo <img src="apps/site/public/favicon.svg" width="44" alt="">
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/worlds/photoplay2.webp">
-    <img src="apps/site/public/worlds/scrapbook.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
-  </picture>
-</p>
+HoBo helps you choose where to run an app within your hosting budget. Describe the app once and name the providers it can use. When credits run out at one provider, the same app can move to another. Developers and coding agents can inspect the placement decision. HoBo is pre-release.
 
-**Bo carries his home in a bindle. Your app can travel the same way.** HoBo is a pre-release meta-cloud for developers and coding agents. Describe your app once. When prices change or a region no longer meets your policy, HoBo can plan a move using the same app definition.
+- **[HoBo](#quickstart)** resolves a deployment against your hosting budget.
+- **[HoBo CI](#hobo-ci)** runs builds on your own fleet and explains when a job needs a hosted runner.
+- **[HoBo CD](#hobo-cd)** promotes the same release artifact from candidate to stable and verifies its digest.
 
-- **[HoBo](#quickstart)** places an application on infrastructure that meets your cost, region, and reliability rules.
-- **[HoBo CI](#hobo-ci)** finds a runner for a build. Use your machines, a runner provider, or GitHub-hosted capacity.
-- **[HoBo CD](#hobo-cd)** promotes a release. Each environment pulls the same artifact and reports what actually arrived.
+## Why HoBo exists
+
+Suppose checkout can run on Vercel or Cloudflare. Its application definition (a **Bindle**) can stay the same when you move it. Each **Yard** supplies infrastructure from one provider. In the Examples workspace, list the eligible Yards in an **Environment Station**. [Station helper](examples/try-site/station.ts)
+
+```ts
+import { station } from "./station.js";
+
+export default station({
+  yards: [
+    { providerId: "vercel" },
+    { providerId: "cloudflare" },
+  ],
+});
+```
+
+The example runs checkout in both Yards and sends `GET /checkout` to one gateway. Its monthly estimates are **$8 for Vercel** and **$3 for Cloudflare**. The resolver discards unhealthy offers, subtracts credits, and selects a Yard whose net estimate fits the cap. When credits run out, the app and request URL stay the same.
+
+<details>
+<summary>Watch the Station resolve all three requests</summary>
+
+![Terminal recording of a two-Yard Station routing checkout to Vercel, then Cloudflare, then refusing both under a lower cap](docs/assets/budget-routing.gif)
+
+</details>
+
+| Monthly cap | Vercel credits | Resolver decision | HTTP response |
+| --- | --- | --- | --- |
+| $5 | $8 | Vercel costs $0 net (`credits-preferred`) | `200 vercel` |
+| $5 | $0 | Cloudflare costs $3 (`lowest-cost-within-budget`) | `200 cloudflare` |
+| $2 | $0 | Both offers exceed the cap | `503 budget-exhausted` |
+
+The recording adds reading pauses. The prices and credits are fixtures. HoBo’s `selectDualCloudBudgetTarget` makes the decision. The example gateway forwards the request on localhost and returns 503 if the resolver refuses both offers. Live provisioning depends on the adapter and its credentials. [Budget resolver](packages/providers/iac/alchemy/src/vercel/dual-cloud.ts) · [Gateway source](examples/try-site/budget-route.ts) · [Full-size recording](docs/assets/budget-routing.gif) · [Live provider support](docs/reference/live-provider-matrix.md)
 
 ## Quickstart
 
-Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. First use builds the CLI. [Toolchain setup](docs/development/mise.md)
+Run the budget-routing example with Git, Node.js 24 and pnpm 10.33.4. Installation sets up repository Git hooks. The first run builds the workspace packages used by the resolver. [Toolchain setup](docs/development/mise.md)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
 cd HoBo
 pnpm install --frozen-lockfile
-pnpm hobo dev --cwd examples/hello-bindle --serve
+pnpm --filter @hobo/example-try-site routing:demo
 ```
 
-Open `http://127.0.0.1:4000/?name=HoBo` (use the printed port if it differs). The web service asks the private API for its greeting and returns **`howdy, HoBo`**. Try your name, then press **Ctrl-C** to stop.
-
-<details>
-<summary>Watch the local run</summary>
-
-![Condensed terminal replay of starting hello-bindle and fetching its greeting](docs/assets/hello-bindle.gif)
-
-[View the still frame](docs/assets/hello-bindle.png) · [Open the example](examples/hello-bindle/README.md)
-
-</details>
-
-## Why HoBo exists
-
-A **Bindle** keeps application code independent of its destination. The web service declares its dependency on the API with `.dependsOn(a)`. HoBo supplies its address at runtime. A **Camp** is the deployment target. Its **Yard** supplies the infrastructure, whether that’s your machine or a cloud provider. WebAssembly Interface Types (WIT) describe the capabilities each component needs. Provider adapters expose cloud-specific options. [Read the Bindle](examples/hello-bindle/src/bindle.ts)
-
-This example serves real HTTP locally. The default infrastructure path uses an in-memory Pulumi stand-in. Live provisioning needs credentials and varies by adapter. [Check live provider support](docs/reference/live-provider-matrix.md)
+To try a different policy, remove the Cloudflare entry from `checkout.station.ts` and run the last command again. With one permitted Yard, the first request still reaches Vercel. Once its credits run out, the $5 cap leaves checkout without an eligible host. [Edit the Station declaration](examples/try-site/checkout.station.ts)
 
 ## HoBo CI
 
