@@ -171,6 +171,19 @@ it("scopes each declared queue independently in a multi-queue Bindle", async () 
 					claim.queueKey === resourceName &&
 					claim.grant.resourceName === resourceName,
 			});
+		expect(() =>
+			createCloudflareD1QueueScope({
+				graph,
+				resourceName: "orders",
+				database,
+				queueKey: "orders",
+				limits: DURABLE_QUEUE_MAX_LIMITS,
+				maxInFlight: 2,
+				timeoutMs: 5000,
+				now: () => 1000,
+				verify: new Proxy(() => true, {}),
+			}),
+		).toThrow("invalid_verifier");
 		const orders = make("orders");
 		const emails = make("emails");
 		expect((await orders.queue.limits()).tag).toBe("available");
