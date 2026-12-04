@@ -81,18 +81,18 @@ const shop = bindle("shop", (b) => {
 	const jobs = b.queue().allow("enqueue");
 	const orders = b.topic().allow("publish");
 	const documents = b.data().allow("read", "write");
-	return {
-		...(includeTopic ? { orders } : {}),
-		...(includeQueue ? { jobs } : {}),
-		documents,
-		web: b[applicationKind]()
-			.with(sessionReplay({ enabled: false }))
-			.dependsOn(
-				...(includeTopic ? [orders] : []),
-				...(includeQueue ? [jobs] : []),
-				documents,
-			),
-	};
+	const resources = {};
+	if (includeTopic) resources.orders = orders;
+	if (includeQueue) resources.jobs = jobs;
+	resources.documents = documents;
+	resources.web = b[applicationKind]()
+		.with(sessionReplay({ enabled: false }))
+		.dependsOn(
+			...(includeTopic ? [orders] : []),
+			...(includeQueue ? [jobs] : []),
+			documents,
+		);
+	return resources;
 });
 const binding = {
 	actorName: "events",
@@ -282,13 +282,11 @@ export const composition = createRivetBindleMessagingApplication({
 });
 export const application = composition.application;
 export const deployed = bindRivetBindleTopicEntrypoint(shop, application);
+const actors = { web: application.http.actor, events: bus.actor };
+if (includeQueue) actors.jobs = queue.actor;
+actors.documents = document.actor;
 export const registry = setup({
-	use: {
-		web: application.http.actor,
-		events: bus.actor,
-		...(includeQueue ? { jobs: queue.actor } : {}),
-		documents: document.actor,
-	},
+	use: actors,
 	noWelcome: true,
 	startEngine: false,
 	token: testRivetToken,
