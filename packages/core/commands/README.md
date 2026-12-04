@@ -126,19 +126,11 @@ explicitly selected live provider paths; see [`apps/cli/README.md`](../../../app
 
 A verb finds its project by walking up from `--cwd` to the first directory that holds
 a project marker (`hobo.bindle.json`, `bindle.ts`, `app.ts`, a `.hobo` directory, and
-the others the context factory lists). Three rules bound that walk:
+the others the context factory lists). Two rules bound that walk:
 
 - The user's own HoBo home is not a project. `.hobo` under the user's home, and the
   directory `HOBO_HOME` names, are skipped, so a directory under `$HOME` does not
   resolve to `$HOME`. Any other marker in `$HOME` still counts.
-- A marker is taken only when it is the user's own: owned by the user, not a symlink,
-  not world-writable, and group-writable only when the group is the user's private
-  group (its id equals the user's). Every directory from the one being examined down
-  to the marker must be owned by the user or root and not be world-writable. A marker
-  that fails is skipped with one `hobo: ignoring <path> as a project marker: <reason>`
-  line on the progress sink, and the walk continues upward. This check is skipped
-  where the platform reports no user id (Windows). Running as root over a checkout
-  another user owns therefore finds no project; run as the owner.
 - `HOBO_CEILING_DIRECTORIES` lists directories (separated by the platform's path
   delimiter) the walk does not move up into, as `GIT_CEILING_DIRECTORIES` does for
   Git. Relative and empty entries are ignored, and the start directory is always

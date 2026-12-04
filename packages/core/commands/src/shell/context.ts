@@ -9,7 +9,6 @@ import {
 
 import type { CliContext } from "../types/envelope.js";
 import { NoBindleError } from "./errors.js";
-import { type MarkerOwner, untrustedMarker } from "./marker-trust.js";
 import type { CliFlags } from "./parse.js";
 
 const markers = [
@@ -39,22 +38,13 @@ export interface ContextFactoryRequest {
 	readonly verb: string;
 	readonly args: readonly string[];
 	readonly requiresProject: boolean;
-	readonly owner?: MarkerOwner;
-	readonly warn?: (message: string) => void;
 	readonly accountHome?: AccountHome;
 }
 
 interface DiscoveryOptions {
 	readonly env: NodeJS.ProcessEnv;
 	readonly typescriptAuthoring: boolean;
-	readonly owner: MarkerOwner | undefined;
-	readonly warn: (message: string) => void;
 	readonly accountHome: AccountHome;
-}
-
-function processOwner(): MarkerOwner | undefined {
-	const uid = process.getuid?.();
-	return uid === undefined ? undefined : { uid, gid: process.getgid?.() };
 }
 
 export type ContextFactory = (
@@ -67,10 +57,6 @@ export async function defaultContextFactory(
 	const projectDir = await findProjectDir(request.cwd, {
 		env: request.env,
 		typescriptAuthoring: ["codegen", "stub", "build"].includes(request.verb),
-		owner: request.owner ?? processOwner(),
-		warn:
-			request.warn ??
-			((message: string) => process.stderr.write(`${message}\n`)),
 		accountHome: request.accountHome ?? homedir,
 	});
 	if (request.requiresProject && !projectDir) {
@@ -103,15 +89,7 @@ async function findProjectDir(
 			if (!(await exists(candidate))) continue;
 			if (marker === ".hobo" && userHomes.has(await canonical(candidate)))
 				continue;
-			const untrusted = await untrustedMarker(
-				current,
-				candidate,
-				options.owner,
-			);
-			if (untrusted === null) return current;
-			options.warn(
-				`hobo: ignoring ${candidate} as a project marker: ${untrusted}`,
-			);
+			return current;
 		}
 		if (
 			options.typescriptAuthoring &&

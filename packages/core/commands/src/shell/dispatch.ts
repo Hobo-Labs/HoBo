@@ -173,7 +173,6 @@ export function createHoboCli(options: CreateHoboCliOptions = {}): HoboCli {
 				const context = await contextFactory({
 					cwd: request.cwd,
 					env: runOptions.env ?? process.env,
-					warn: runOptions.onProgress ?? defaultProgressSink,
 					flags: request.flags,
 					verb: request.verb,
 					args: request.args,
