@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Providers } from "@alchemy.run/aws/Providers";
 import { Cluster, Service, TaskDefinition } from "@alchemy.run/aws/ECS";
+import { Providers } from "@alchemy.run/aws/Providers";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
