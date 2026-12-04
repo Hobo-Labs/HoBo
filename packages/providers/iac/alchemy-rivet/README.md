@@ -147,6 +147,10 @@ supplied pricing model. Unknown writes and deletes require reconciliation.
 The mapper reports that blob events, presigned URLs, streaming and synchronous
 WASI blobstore access are unsupported. The live test uses a local Rivet engine;
 its source, pool and transport attestations are test stubs.
+`createRivetBucketRecordBinding` captures the same grant, actor and transport
+for a host that composes multiple application dependencies. Its scope and
+object authorities are rechecked during use; an unverified or revoked binding
+cannot be used as a verified record.
 
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
