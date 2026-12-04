@@ -57,6 +57,69 @@ starts the selected application source, and exercises topic publication and
 queue enqueue from both web and UI handlers. It checks repeated calls and rejects
 another tenant; the Alchemy provider itself is simulated in that test.
 
+## HTTP application with key-value storage
+
+One application can bind one named asynchronous key-value dependency to a
+Rivet actor in the same Alchemy `Rivet.DurableObject` pool:
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
+import { bindRivetBindleKvEntrypoint, createRivetBindleKvApplication } from "@hobo/iac-alchemy-rivet/bindle-kv";
+import { createRivetBindleKvMappers } from "@hobo/iac-alchemy-rivet/bindle-kv-mapper";
+import { setup } from "rivetkit";
+
+const shop = bindle("shop", (b) => {
+  const settings = b.kv().allow("get", "set");
+  return { settings, web: b.web().with(sessionReplay({ enabled: false })).dependsOn(settings) };
+});
+const storage = createRivetAsyncKvActor(host.kvActorOptions);
+const app = createRivetBindleKvApplication({
+  actorName: "web",
+  storage,
+  transport: host.kvTransport,
+  verifyScope: (claim) => host.verifyKvScope(claim),
+  authorize: (claim) => host.authorizeHttp(claim),
+  graph: { bindleName: shop.name, applicationName: "web", resources: shop.resources, edges: shop.edges },
+  resourceName: "settings",
+  maxInFlight: 8,
+  timeoutMs: 5000,
+  verifyKv: (claim) => host.authorizeKv(claim),
+  application: (kv) => async () => {
+    const result = await kv.get("greeting");
+    return result.status === "ok"
+      ? Response.json({ greeting: result.value && new TextDecoder().decode(result.value) })
+      : Response.json(result, { status: 503 });
+  },
+});
+const registry = setup({ use: { web: app.application.http.actor, [storage.actorName]: storage.actor } });
+const mappers = createRivetBindleKvMappers({
+  application: app,
+  source: { ...host.httpSource, registry, binding: app.application.http },
+  poolDigest: host.poolDigest,
+  isolationDigest: host.isolationDigest,
+  poolHost: host.poolHost,
+  verifyPool: (claim) => host.verifyExclusivePool(claim),
+});
+const program = mapBindleToAlchemy(bindRivetBindleKvEntrypoint(shop, app), mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
+```
+
+The supplied `host` owns source, transport, storage, pool and authorization
+attestations. The scoped store enforces the declared operations and reports
+unknown mutations; reconcile those before retrying. The host must bound actor
+instances and total storage. This mapping exposes the asynchronous JavaScript
+store and does not implement the synchronous WASI key-value interface. The
+capability report marks this limitation and any undeclared operations. The
+single physical pool still needs a complete supplied price model for bounded
+budget routing, or an explicit unpriced policy. The live test uses a real
+local Rivet engine; its source and pool attestations are test stubs.
+The finite `RivetKvBinding` model checks one pool, grant, operation and
+revocation under host-attestation assumptions; it does not prove the code,
+Rivet, or the supplied authorities.
+
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
 
