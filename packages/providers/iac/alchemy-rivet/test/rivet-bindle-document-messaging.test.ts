@@ -691,6 +691,25 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			rmSync(directory, { recursive: true, force: true });
 		}
 
+		const unsupportedQuery = bindle("shop", (b) => {
+			const events = b.topic().allow("publish");
+			const jobs = b.queue().allow("enqueue");
+			const documents = b.data().allow("read", "write", "query");
+			return {
+				events,
+				jobs,
+				documents,
+				web: b
+					.web(app.application.http.entrypoint)
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(events, jobs, documents),
+			};
+		});
+		expect(() =>
+			mapBindleToAlchemy(unsupportedQuery, mappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}),
+		).toThrow("PRIMITIVE_UNSUPPORTED");
 		const wrongGrant = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue", "dequeue");
