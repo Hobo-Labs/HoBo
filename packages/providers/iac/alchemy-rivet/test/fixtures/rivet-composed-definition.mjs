@@ -14,7 +14,7 @@ import {
 	createDurableMessagingLimitsGrant,
 	createDurableMessagingPortMetadataGrant,
 } from "@hobo/runtime-core/durable-messaging-host";
-import { instantiateBindleStorageAsync } from "@hobo/runtime-core/bindle-storage-component";
+import { instantiateBindleMessagingStorageAsync } from "@hobo/runtime-core/bindle-storage-component";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -373,8 +373,8 @@ export const composition = createRivetBindleMessagingApplication({
 		let bucketValue = "not-configured";
 		let componentValue = "not-configured";
 		if (process.env.HOBO_TEST_COMPONENT_DIR) {
-			if (!includeKv || !includeBucket)
-				throw new Error("component storage bindings missing");
+			if (!includeKv || !includeBucket || !includeQueue || !includeTopic)
+				throw new Error("component bindings missing");
 			const directory = process.env.HOBO_TEST_COMPONENT_DIR;
 			const componentBytes = await readFile(join(directory, "component.wasm"));
 			const digest = `sha256:${createHash("sha256").update(componentBytes).digest("hex")}`;
@@ -385,6 +385,8 @@ export const composition = createRivetBindleMessagingApplication({
 			);
 			const kvHost = kv.wit("settings");
 			const bucketHost = buckets.wit("assets");
+			const queueHost = queues.queue("jobs");
+			const topicHost = topics.host;
 			const factory = (imports) =>
 				instantiate(
 					async (name) =>
@@ -393,17 +395,30 @@ export const composition = createRivetBindleMessagingApplication({
 				);
 			const component = {
 				digest,
-				imports: ["hobo:keyvalue/store@0.1.0", "hobo:blobstore/store@0.1.0"],
+				imports: [
+					"hobo:keyvalue/store@0.1.0",
+					"hobo:blobstore/store@0.1.0",
+					"hobo:queue/queue@0.1.0",
+					"hobo:durable-messaging/messaging@0.1.0",
+				],
 				instantiate: factory,
 			};
-			const started = await instantiateBindleStorageAsync(kvHost, bucketHost, {
-				component,
-				verify: (candidate, hosts) =>
-					candidate.digest === digest &&
-					candidate.instantiate === factory &&
-					hosts.kv === kvHost &&
-					hosts.bucket === bucketHost,
-			});
+			const started = await instantiateBindleMessagingStorageAsync(
+				kvHost,
+				bucketHost,
+				queueHost,
+				topicHost,
+				{
+					component,
+					verify: (candidate, hosts) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						hosts.kv === kvHost &&
+						hosts.bucket === bucketHost &&
+						hosts.queue === queueHost &&
+						hosts.topics === topicHost,
+				},
+			);
 			if (started.status !== "started")
 				throw new Error(`component startup: ${started.status}`);
 			componentValue = await started.value.run();

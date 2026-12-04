@@ -219,6 +219,7 @@ try {
 		"../../../../runtime/core/dist/bindle-kv-grants.js",
 		"../../../../runtime/core/dist/bindle-kv-host.js",
 		"../../../../runtime/core/dist/bindle-storage-component.js",
+		"../../../../runtime/core/dist/durable-messaging-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
 		"../../alchemy/dist/rivet-kv.js",
 		"../../alchemy/dist/rivet-kv-runtime.js",
@@ -546,7 +547,9 @@ try {
 		first.bucketValue !==
 			(process.env.HOBO_TEST_BUCKET === "yes" ? "picture" : "not-configured") ||
 		first.componentValue !==
-			(process.env.HOBO_TEST_COMPONENT_DIR ? "ok:ok:7:4" : "not-configured") ||
+			(process.env.HOBO_TEST_COMPONENT_DIR
+				? "ok:ok:7:4:available:available:committed:committed"
+				: "not-configured") ||
 		first.messageId !==
 			(process.env.HOBO_TEST_TOPIC === "yes" ? "order-1" : null) ||
 		JSON.stringify(second) !== JSON.stringify(first)
