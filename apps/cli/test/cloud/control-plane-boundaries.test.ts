@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	collectStream,
 	createInProcessCredentialBroker,
@@ -27,7 +28,6 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

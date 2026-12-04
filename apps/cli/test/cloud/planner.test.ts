@@ -2,16 +2,16 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import {
+	createCloudflareProvider,
+	realizeResourcePlans,
+} from "@hobo/cloud-cloudflare";
+import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
 	type DeploymentPlan,
 	hashDeploymentPlan,
 	plan,
 } from "@hobo/control-plane";
-import {
-	createCloudflareProvider,
-	realizeResourcePlans,
-} from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 import { type JsonValue, parseJsonValue } from "../../src/json.js";
 

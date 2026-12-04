@@ -10,12 +10,7 @@
  * omitting the authority leaves the legacy path byte-for-byte unchanged.
  */
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
-import {
-	createCapabilityProfileRegistry,
-	parseCapabilityRequirement,
-	STANDARD_CAPABILITY_PROFILES,
-	type TrustPolicy,
-} from "@hobo/manifest-profiles";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
@@ -27,7 +22,12 @@ import {
 	type ResourceDefinitionVNext,
 	type YardBindingContext,
 } from "@hobo/control-plane";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
+import {
+	createCapabilityProfileRegistry,
+	parseCapabilityRequirement,
+	STANDARD_CAPABILITY_PROFILES,
+	type TrustPolicy,
+} from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 import type { JsonObject } from "../../src/json.js";
 

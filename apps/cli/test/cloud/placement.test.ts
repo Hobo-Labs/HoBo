@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createRegistryFromProviders,
 	matchResource,
@@ -11,7 +12,6 @@ import {
 	type ResourceDefinition,
 	type ResourceIntent,
 } from "@hobo/control-plane";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 import { type JsonValue, parseJsonValue } from "../../src/json.js";
 

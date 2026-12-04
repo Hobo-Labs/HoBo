@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	approveProviderFact,
 	createEventBackedRegistry,
@@ -12,7 +13,6 @@ import {
 	registerProviderFact,
 	registryCatalogProjection,
 } from "@hobo/control-plane";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
