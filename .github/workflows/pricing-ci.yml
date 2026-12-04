@@ -302,7 +302,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
-          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-topic-buses.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
