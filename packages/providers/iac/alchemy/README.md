@@ -7,8 +7,8 @@ corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
-`IacProvider` preview, apply, destroy and refresh port; no core package imports
-this adapter or the Alchemy library.
+`IacProvider` preview, apply, destroy and refresh port. Financial policy uses
+injected ports; this adapter owns the Alchemy stack integration.
 Each configured stack supplies its own provider layers; `runtimeLayer` supplies
 the Alchemist services. A conditional choice between stacks with different
 provider requirements can use a union of those requirement types.
@@ -44,7 +44,9 @@ require a matching attested source, exclusive pool, disabled replay and no
 resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
-standalone JSON queue does not satisfy the byte-and-attribute queue port.
+standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
+verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
+mapper set to the report to see its operations and limitations.
 
 ```ts
 import { CATALOG } from "@hobo/bindles";
