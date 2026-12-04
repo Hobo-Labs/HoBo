@@ -54,7 +54,7 @@ fc.assert(fc.property(fc.boolean(), fc.boolean(), fc.boolean(), fc.boolean(), (o
     };
     if (override) env.MISE_INSTALL_PATH = target;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const result = spawnSync('bash', ['scripts/bootstrap-dev.sh', '--project-only'], { cwd: root, env, encoding: 'utf8' });
+      const result = spawnSync('bash', ['scripts/dev/bootstrap.sh', '--project-only'], { cwd: root, env, encoding: 'utf8' });
       if (result.error) throw result.error;
       assert.equal(result.status, 0, `${JSON.stringify({ override, existing, system, custom })}: ${result.stderr}`);
     }

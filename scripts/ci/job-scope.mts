@@ -31,7 +31,7 @@ export const CI_INPUTS: readonly RegExp[] = [
 	/^scripts\/test\/release-integration-job\.test\.ts$/,
 	/^scripts\/lib\/read-stdin\.mts$/,
 	/^packages\/providers\/ci\/gh-actions\/deploy\/ci-runner\//,
-	/^scripts\/(lib\/ci-runner-contract|ci-runner-preflight)\.mts$/,
+	/^scripts\/(lib\/ci-runner-contract|ci\/runner-preflight)\.mts$/,
 ];
 export const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const STATIC_IMPORT =

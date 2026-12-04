@@ -2,12 +2,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseImageCandidateRef } from "../ci/build-release-oci-image.mts";
+import { releaseImageCandidateRef } from "../release/build-release-oci-image.mts";
 import {
 	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
 	mapPackageName,
-} from "../ci/npm-publish-scope.mts";
+} from "../release/npm-publish-scope.mts";
 import {
 	type DockerInspectConfig,
 	evaluateImageConfig,

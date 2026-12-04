@@ -220,7 +220,7 @@ external CORS relay URL, no permanent tokens.
 Temporary Accounts CORS relay from:
 
 ```bash
-pnpm exec tsx scripts/bootstrap-cf-cors-relay.mts
+pnpm exec tsx scripts/ops/bootstrap-cf-cors-relay.mts
 # → relayUrl + claimUrl  (open claimUrl to keep past ~60m)
 ```
 
@@ -449,7 +449,7 @@ DELETE and independently reads the script settings; authentication failures are
 not absence. The generic resolver was separately exercised through its actual
 registry: the Worker returned HTTP 200 and independent native GET confirmed 404
 after deletion at **2026-10-30T01:04:30Z**. The repeatable manual lane is
-[`hosting-anonymous-acceptance.mts`](../../../../scripts/manual/hosting-anonymous-acceptance.mts),
+[`hosting-anonymous-acceptance.mts`](../../../../scripts/ops/hosting-anonymous-acceptance.mts),
 which persists no-replay intent and private account custody before Worker
 creation. The temporary account's eventual cleanup and final billing remain
 unconfirmed; a local TTL does not prove either.

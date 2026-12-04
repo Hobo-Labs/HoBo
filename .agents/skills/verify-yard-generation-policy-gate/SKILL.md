@@ -18,7 +18,7 @@ description: Verify that unsupported generation effects, unavailable evidence an
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-generation-policy-gate
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-generation-policy-gate
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Java 11+, Python, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` with the model and adjacent view to inspect transitions and counterexamples.

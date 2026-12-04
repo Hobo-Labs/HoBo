@@ -141,7 +141,7 @@ describe("Main full gate S0 sparse checkout", () => {
 
 	it("would have failed job 127191339479 without the pin cone + pins:fetch", () => {
 		const linker = readFileSync(
-			join(root, "scripts/ensure-ts-autocode-links.mts"),
+			join(root, "scripts/dev/ensure-ts-autocode-links.mts"),
 			"utf8",
 		);
 		expect(linker).toContain("ts-autocode sibling packages are not linked");

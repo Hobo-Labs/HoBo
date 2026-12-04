@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
 	externalCandidates,
@@ -21,9 +21,18 @@ import {
 } from "./runner-routing.mts";
 
 export const MAX_RUNS_PER_SCAN = 400;
-export const MAX_JOB_PAGES_PER_RUN = 5;
+export const JOB_PAGE_SIZE = 50;
+export const MAX_JOB_PAGES_PER_RUN = 10;
+export const READ_ATTEMPTS = 5;
+export const READ_BASE_DELAY_MS = 1000;
+export const READ_MAX_DELAY_MS = 30_000;
 export const SCAN_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_RUNS_PER_WINDOW = 1000;
+export const WORKFLOWS_DIR = ".github/workflows";
+export const ROUTE_MARKER = "route-runner";
+export const RATE_RESERVE = 300;
+
+export class RateReserveReached extends Error {}
 
 export type LedgerState = Readonly<{
 	month: string;
@@ -37,6 +46,8 @@ export type LedgerState = Readonly<{
 export type LedgerScan = Readonly<{
 	state: LedgerState;
 	complete: boolean;
+	interrupted?: string;
+	paused?: string;
 	minutes: Readonly<Record<string, number>>;
 }>;
 
@@ -44,7 +55,25 @@ type ListedRun = Readonly<{
 	id: number;
 	createdAtMs: number;
 	completed: boolean;
+	path: string | undefined;
 }>;
+
+export type WorkflowFile = Readonly<{ path: string; text: string }>;
+
+export function unroutedWorkflows(
+	workflows: readonly WorkflowFile[],
+	labels: readonly string[],
+): ReadonlySet<string> {
+	return new Set(
+		workflows
+			.filter(
+				({ text }) =>
+					!text.includes(ROUTE_MARKER) &&
+					!labels.some((label) => text.includes(label)),
+			)
+			.map(({ path }) => path),
+	);
+}
 
 const list = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
@@ -110,7 +139,10 @@ export function jobMinutes(
 	return Math.max(1, Math.ceil(Math.max(0, endMs - startedAtMs) / 60_000));
 }
 
-const after = (run: ListedRun, state: LedgerState) =>
+const after = (
+	run: Pick<ListedRun, "id" | "createdAtMs">,
+	state: LedgerState,
+) =>
 	run.createdAtMs > state.cursorCreatedAtMs ||
 	(run.createdAtMs === state.cursorCreatedAtMs && run.id > state.cursorRunId);
 
@@ -133,9 +165,17 @@ async function runsInWindow(
 			const run = asObject(entry);
 			const id = whole(run?.id);
 			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+			const path = asText(run?.path);
 			return id === undefined || Number.isNaN(createdAtMs)
 				? []
-				: [{ id, createdAtMs, completed: asText(run?.status) === "completed" }];
+				: [
+						{
+							id,
+							createdAtMs,
+							completed: asText(run?.status) === "completed",
+							path,
+						},
+					];
 		});
 		runs.push(...entries);
 		if (entries.length < 100) break;
@@ -150,7 +190,10 @@ export async function scanProviderLedger(input: {
 	previous: string | undefined;
 	nowMs: number;
 	maxRuns?: number;
+	unrouted?: ReadonlySet<string>;
 }): Promise<LedgerScan> {
+	const counted = (path: string | undefined) =>
+		path === undefined || !input.unrouted?.has(path);
 	const start = ledgerState(input.previous, input.nowMs);
 	const settled = { ...start.settled };
 	const lastPickupAtMs = { ...start.lastPickupAtMs };
@@ -162,7 +205,7 @@ export async function scanProviderLedger(input: {
 			const jobs = list(
 				asObject(
 					await input.read(
-						`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=all&per_page=100&page=${page}`,
+						`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=all&per_page=${JOB_PAGE_SIZE}&page=${page}`,
 					),
 				)?.jobs,
 			);
@@ -176,7 +219,7 @@ export async function scanProviderLedger(input: {
 						Date.parse(asText(asObject(job)?.started_at) ?? ""),
 					);
 				}
-			if (jobs.length < 100) break;
+			if (jobs.length < JOB_PAGE_SIZE) break;
 		}
 		return perRun;
 	};
@@ -198,49 +241,78 @@ export async function scanProviderLedger(input: {
 	};
 	let reads = 0;
 	let complete = true;
-	for (const id of start.openRunIds) {
-		const run = asObject(
-			await input.read(`/repos/${input.repository}/actions/runs/${id}`),
-		);
-		await settle({ id, completed: asText(run?.status) === "completed" });
-		reads += 1;
-	}
-	const reopened = new Set(start.openRunIds);
-	for (const status of ["queued", "in_progress"])
-		for (const entry of list(
-			asObject(
-				await input.read(
-					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
-				),
-			)?.workflow_runs,
-		)) {
-			const run = asObject(entry);
-			const id = whole(run?.id);
-			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
-			if (
-				id === undefined ||
-				Number.isNaN(createdAtMs) ||
-				reopened.has(id) ||
-				after({ id, createdAtMs, completed: false }, start)
-			)
-				continue;
-			reopened.add(id);
-			await settle({ id, completed: false });
-			reads += 1;
-		}
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
 	let cursorRunId = start.cursorRunId;
+	let interrupted: string | undefined;
+	let paused: string | undefined;
+	const attempt = async <T,>(step: () => Promise<T>) => {
+		try {
+			return { ok: true as const, value: await step() };
+		} catch (error) {
+			if (error instanceof RateReserveReached) paused = error.message;
+			else interrupted = error instanceof Error ? error.message : String(error);
+			complete = false;
+			return { ok: false as const };
+		}
+	};
+	const reopened = new Set(start.openRunIds);
+	reconcile: {
+		for (const [index, id] of start.openRunIds.entries()) {
+			const done = await attempt(async () => {
+				const run = asObject(
+					await input.read(`/repos/${input.repository}/actions/runs/${id}`),
+				);
+				await settle({ id, completed: asText(run?.status) === "completed" });
+			});
+			if (!done.ok) {
+				for (const rest of start.openRunIds.slice(index)) openRunIds.push(rest);
+				break reconcile;
+			}
+			reads += 1;
+		}
+		for (const status of ["queued", "in_progress"]) {
+			const listed = await attempt(() =>
+				input.read(
+					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
+				),
+			);
+			if (!listed.ok) break reconcile;
+			for (const entry of list(asObject(listed.value)?.workflow_runs)) {
+				const run = asObject(entry);
+				const id = whole(run?.id);
+				const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+				if (
+					id === undefined ||
+					Number.isNaN(createdAtMs) ||
+					!counted(asText(run?.path)) ||
+					reopened.has(id) ||
+					after({ id, createdAtMs }, start)
+				)
+					continue;
+				reopened.add(id);
+				if (!(await attempt(() => settle({ id, completed: false }))).ok) {
+					openRunIds.push(id);
+					break reconcile;
+				}
+				reads += 1;
+			}
+		}
+	}
 	scan: for (
 		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
-		fromMs <= input.nowMs;
+		fromMs <= input.nowMs && complete;
 		fromMs += SCAN_WINDOW_MS
 	) {
-		const window = await runsInWindow(
-			input.read,
-			input.repository,
-			fromMs,
-			fromMs + SCAN_WINDOW_MS,
+		const listed = await attempt(() =>
+			runsInWindow(
+				input.read,
+				input.repository,
+				fromMs,
+				fromMs + SCAN_WINDOW_MS,
+			),
 		);
+		if (!listed.ok) break;
+		const window = listed.value;
 		if (window === undefined) {
 			complete = false;
 			break;
@@ -252,11 +324,16 @@ export async function scanProviderLedger(input: {
 					left.createdAtMs - right.createdAtMs || left.id - right.id,
 			);
 		for (const run of fresh) {
+			if (!counted(run.path)) {
+				cursorCreatedAtMs = run.createdAtMs;
+				cursorRunId = run.id;
+				continue;
+			}
 			if (reads >= budget) {
 				complete = false;
 				break scan;
 			}
-			await settle(run);
+			if (!(await attempt(() => settle(run))).ok) break scan;
 			reads += 1;
 			cursorCreatedAtMs = run.createdAtMs;
 			cursorRunId = run.id;
@@ -265,7 +342,7 @@ export async function scanProviderLedger(input: {
 	const minutes: Record<string, number> = {};
 	for (const label of input.labels)
 		minutes[label] = (settled[label] ?? 0) + (pending[label] ?? 0);
-	return {
+	const scan = {
 		state: {
 			month: start.month,
 			cursorCreatedAtMs,
@@ -276,6 +353,93 @@ export async function scanProviderLedger(input: {
 		},
 		complete,
 		minutes,
+	} satisfies LedgerScan;
+	const stopped = paused === undefined ? scan : { ...scan, paused };
+	return interrupted === undefined ? stopped : { ...stopped, interrupted };
+}
+
+const retryable = (status: number, headers: Headers) =>
+	status === 429 ||
+	status >= 500 ||
+	(status === 403 && headers.has("retry-after"));
+
+export function retryDelayMs(
+	attempt: number,
+	retryAfter: string | null | undefined,
+	nowMs: number,
+): number {
+	const backoff = Math.min(
+		READ_MAX_DELAY_MS,
+		READ_BASE_DELAY_MS * 2 ** (attempt - 1),
+	);
+	const text = retryAfter?.trim() ?? "";
+	if (!text) return backoff;
+	const seconds = Number(text);
+	const askedMs = Number.isFinite(seconds)
+		? seconds * 1000
+		: Date.parse(text) - nowMs;
+	return Number.isNaN(askedMs)
+		? backoff
+		: Math.min(READ_MAX_DELAY_MS, Math.max(backoff, askedMs));
+}
+
+export function githubReader(input: {
+	apiUrl: string;
+	headers: Readonly<Record<string, string>>;
+	fetch: typeof fetch;
+	sleep?: (ms: number) => Promise<void>;
+	now?: () => number;
+	attempts?: number;
+	reserve?: number;
+}): QueueReader {
+	const reserve = input.reserve ?? RATE_RESERVE;
+	let remaining: number | undefined;
+	const sleep =
+		input.sleep ??
+		((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+	const now = input.now ?? Date.now;
+	const attempts = input.attempts ?? READ_ATTEMPTS;
+	return async (path) => {
+		if (remaining !== undefined && remaining < reserve)
+			throw new RateReserveReached(
+				`${remaining} GitHub API requests are left this hour, under the reserve of ${reserve} kept for routing`,
+			);
+		for (let attempt = 1; ; attempt++) {
+			let response: Response | undefined;
+			let failure = "GitHub did not answer";
+			try {
+				response = await input.fetch(`${input.apiUrl}${path}`, {
+					headers: input.headers,
+					signal: AbortSignal.timeout(20_000),
+				});
+				const left = Number(
+					response.headers.get("x-ratelimit-remaining") ?? "",
+				);
+				if (
+					response.headers.has("x-ratelimit-remaining") &&
+					Number.isFinite(left)
+				)
+					remaining = left;
+				if (response.ok) {
+					const text = await response.text();
+					return parseJson(text) ?? null;
+				}
+			} catch (error) {
+				response = undefined;
+				failure = error instanceof Error ? error.message : String(error);
+			}
+			if (response) {
+				await response.body?.cancel().catch(() => undefined);
+				failure = `GitHub answered ${response.status}`;
+				if (!retryable(response.status, response.headers))
+					throw new Error(failure);
+			}
+			if (attempt >= attempts)
+				throw new Error(`${failure} after ${attempt} attempts on ${path}`);
+			await sleep(
+				retryDelayMs(attempt, response?.headers.get("retry-after"), now()),
+			);
+		}
 	};
 }
 
@@ -341,14 +505,7 @@ async function main(): Promise<void> {
 		authorization: `Bearer ${token}`,
 		"x-github-api-version": "2022-11-28",
 	};
-	const read: QueueReader = async (path) => {
-		const response = await fetch(`${apiUrl}${path}`, {
-			headers,
-			signal: AbortSignal.timeout(20_000),
-		});
-		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-		return parseJson(await response.text()) ?? null;
-	};
+	const read = githubReader({ apiUrl, headers, fetch });
 	const previous = await readRoutingSlip({
 		apiUrl,
 		repository,
@@ -356,29 +513,77 @@ async function main(): Promise<void> {
 		ref: PROVIDER_LEDGER_REF,
 	});
 	const nowMs = Date.now();
+	const workflows = readdirSync(WORKFLOWS_DIR)
+		.filter((name) => /\.ya?ml$/u.test(name))
+		.map((name) => {
+			const path = `${WORKFLOWS_DIR}/${name}`;
+			return { path, text: readFileSync(path, "utf8") };
+		});
 	const scan = await scanProviderLedger({
 		read,
 		repository,
 		labels,
 		previous: previous.kind === "found" ? previous.text : undefined,
 		nowMs,
+		unrouted: unroutedWorkflows(workflows, labels),
 	});
 	const message = ledgerMessage(scan, nowMs);
-	await writeRoutingSlip({
-		apiUrl,
-		repository,
-		token,
-		fetch,
-		ref: PROVIDER_LEDGER_REF,
+	const saved = await saveLedger({
+		interrupted: scan.interrupted,
 		message,
+		write: async (text) => {
+			await writeRoutingSlip({
+				apiUrl,
+				repository,
+				token,
+				fetch,
+				ref: PROVIDER_LEDGER_REF,
+				message: text,
+			});
+		},
+		log: (line) => console.log(line),
 	});
-	console.log(message);
+	if (!saved.ok) process.exitCode = 1;
+	if (scan.paused)
+		console.log(
+			`::notice title=Provider ledger::Scan paused and will resume next run: ${escapeWorkflowCommand(scan.paused)}`,
+		);
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`labels=${JSON.stringify(probeLabels(config, message, nowMs))}\n`,
+			`labels=${JSON.stringify(saved.written ? probeLabels(config, message, nowMs) : [])}\n`,
 		);
 }
+
+export async function saveLedger(input: {
+	interrupted: string | undefined;
+	message: string;
+	write: (message: string) => Promise<void>;
+	log: (line: string) => void;
+}): Promise<{ ok: boolean; written: boolean }> {
+	try {
+		await input.write(input.message);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		const stopped =
+			input.interrupted === undefined
+				? ""
+				: `; the scan had also stopped early: ${input.interrupted}`;
+		input.log(
+			`::warning title=Provider ledger::Progress was not saved: ${escapeWorkflowCommand(`${reason}${stopped}`)}`,
+		);
+		return { ok: false, written: false };
+	}
+	input.log(input.message);
+	if (input.interrupted === undefined) return { ok: true, written: true };
+	input.log(
+		`::warning title=Provider ledger::Scan stopped early and kept its progress: ${escapeWorkflowCommand(input.interrupted)}`,
+	);
+	return { ok: false, written: true };
+}
+
+const escapeWorkflowCommand = (text: string) =>
+	text.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {

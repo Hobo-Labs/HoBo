@@ -220,7 +220,7 @@ export function awsHttpBindleMappers<Requirements>(
 						"HTTP serving only; HoBo UI render and drive operations are not implemented.",
 					]
 				: []),
-			"Node.js HTTP with selected bounded DynamoDB, S3, Secrets Manager, queue, SNS notification and KMS cryptography bindings; the host authenticates source, stores, IAM and pricing.",
+			"Node.js HTTP with selected bounded DynamoDB, S3, Secrets Manager, queue, topic, SNS notification and KMS cryptography bindings; the host authenticates source, stores, IAM and pricing.",
 		],
 		validate,
 		build: (input) =>
@@ -243,7 +243,9 @@ export function awsHttpBindleMappers<Requirements>(
 					const dependency: ResourceLike | undefined =
 						input.dependencies[binding.name];
 					const expected =
-						binding.kind === "kv" || binding.kind === "queue"
+						binding.kind === "kv" ||
+						binding.kind === "queue" ||
+						binding.kind === "topic"
 							? "AWS.DynamoDB.Table"
 							: binding.kind === "bucket"
 								? "AWS.S3.Bucket"
@@ -254,7 +256,10 @@ export function awsHttpBindleMappers<Requirements>(
 										: "AWS.SecretsManager.Secret";
 					if (
 						!dependency ||
-						dependency.FQN !== binding.name ||
+						dependency.FQN !==
+							(binding.kind === "topic" && binding.busTopics !== undefined
+								? binding.busTopics[0]
+								: binding.name) ||
 						dependency.Type !== expected
 					)
 						throw new AlchemyIacError(
@@ -262,7 +267,9 @@ export function awsHttpBindleMappers<Requirements>(
 							"AWS dependency type or identity does not match",
 						);
 					env[binding.environment] =
-						binding.kind === "kv" || binding.kind === "queue"
+						binding.kind === "kv" ||
+						binding.kind === "queue" ||
+						binding.kind === "topic"
 							? (dependency as Table).tableArn
 							: binding.kind === "bucket"
 								? (dependency as Bucket).bucketName

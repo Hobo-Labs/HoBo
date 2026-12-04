@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const runner = join(root, "scripts/run-relevant-checks.ts");
+const runner = join(root, "scripts/dev/run-relevant-checks.ts");
 const tsx = import.meta.resolve("tsx");
 
 const scratch: string[] = [];
@@ -121,10 +121,10 @@ describe("agent:check when a check cannot start", () => {
 		assert.match(explained.stdout, /^- pnpm exec turbo run test/mu);
 		const scripts = Object.fromEntries(names.map((name) => [name, "true"]));
 		write(repo, "package.json", JSON.stringify({ scripts }));
-		mkdirSync(join(repo, "scripts"));
+		mkdirSync(join(repo, "scripts", "dev"), { recursive: true });
 		copyFileSync(
-			join(root, "scripts/run-script.mts"),
-			join(repo, "scripts/run-script.mts"),
+			join(root, "scripts/dev/run-script.mts"),
+			join(repo, "scripts/dev/run-script.mts"),
 		);
 		const result = runChecks(repo);
 		assert.equal(result.status, 1, result.stdout + result.stderr);

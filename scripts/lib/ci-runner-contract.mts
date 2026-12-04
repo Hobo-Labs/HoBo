@@ -97,7 +97,7 @@ const HEADLESS_SHELL_PROBE = "hobo-headless-shell-ok";
 
 export const CI_RUNNER_PREFLIGHT_NODE_ARGS = [
 	"--no-warnings",
-	"scripts/ci-runner-preflight.mts",
+	"scripts/ci/runner-preflight.mts",
 ] as const;
 
 /** Version tag derived from toolchain lock + base manifest (reproducible rebuild key). */

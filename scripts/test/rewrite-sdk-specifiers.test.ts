@@ -11,17 +11,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import { describe, expect, it } from "vitest";
-import { loadNpmScopeMap } from "../ci/npm-publish-scope.mts";
+import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	rewriteSdkSourceMap,
 	rewriteSdkSpecifiers,
 	rewriteStagedSdkDirectory,
-} from "../ci/rewrite-sdk-specifiers.mts";
-import { prepareSdkPackageManifest } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/rewrite-sdk-specifiers.mts";
+import { prepareSdkPackageManifest } from "../release/stage-sdk-artifacts.mts";
 import {
 	loadReleaseHoboPullRequestPathFilters,
 	pathMatchesReleaseHoboFilter,
-} from "../lib/release-hobo-path-filters.mts";
+} from "../lib/release-path-filters.mts";
 
 describe("stage-sdk-artifacts", () => {
 	it("shares one public dependency identity across rewritten packages", () => {
@@ -69,7 +69,7 @@ describe("stage-sdk-artifacts", () => {
 		expect(
 			filters.some((filter) =>
 				pathMatchesReleaseHoboFilter(
-					"scripts/ci/rewrite-sdk-specifiers.mts",
+					"scripts/release/rewrite-sdk-specifiers.mts",
 					filter,
 				),
 			),
@@ -79,7 +79,7 @@ describe("stage-sdk-artifacts", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sdk-bootstrap-"));
 		try {
 			const root = join(import.meta.dirname, "..", "..");
-			for (const name of ["scripts/ci", "scripts/lib"]) {
+			for (const name of ["scripts/ci", "scripts/lib", "scripts/release"]) {
 				cpSync(join(root, name), join(dir, name), {
 					recursive: true,
 					filter: (path) => !path.split(/[\\/]/u).includes("node_modules"),

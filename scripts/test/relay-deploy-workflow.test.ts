@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { verifyEnvironmentProtection } from "../ci/relay-deploy-environment.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
-import { lintActionsRepository } from "../lint-actions.ts";
+import { lintActionsRepository } from "../checks/lint-actions.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflowPath = join(root, ".github", "workflows", "relay-deploy.yml");

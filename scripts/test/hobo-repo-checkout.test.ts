@@ -49,7 +49,7 @@ describe("hobo-repo-checkout wiring", () => {
 			pricingWorkflow.indexOf("\n  pricing-models:"),
 		);
 		expect(block).toContain("uses: $/.github/actions/hobo-repo-checkout");
-		expect(block).toContain("scripts/ci-runner-preflight.mts");
+		expect(block).toContain("scripts/ci/runner-preflight.mts");
 		const miseLock = readFileSync(join(root, "mise.lock"), "utf8");
 		const sidecar = miseLock.match(/aube = \{ path = "([^"]+)"/)?.[1];
 		expect(sidecar).toBeTruthy();

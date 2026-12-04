@@ -55,13 +55,25 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/TopicJournal.tla",
 			"packages/runtime/core/model/TopicJournal.cfg",
 			"packages/runtime/core/model/check-topic-journal.mts",
+			"packages/runtime/core/model/AtomicTopicJournal.tla",
+			"packages/runtime/core/model/AtomicTopicJournal.cfg",
+			"packages/runtime/core/model/check-atomic-topic-journal.mts",
+			"packages/runtime/core/model/AtomicTopicDeadLetter.tla",
+			"packages/runtime/core/model/AtomicTopicDeadLetter.cfg",
+			"packages/runtime/core/model/check-atomic-topic-dead-letter.mts",
 			"packages/runtime/core/model/BindleTopicClient.tla",
 			"packages/runtime/core/model/BindleTopicClient.cfg",
 			"packages/runtime/core/model/check-topic-policy.mts",
-			"scripts/check-durable-topic-model.ts",
+			"scripts/checks/durable-topic-model.ts",
 			"packages/testing/conformance/src/durable-messaging-conformance.ts",
 			"packages/testing/conformance/test/durable-messaging-conformance.test.ts",
 			"packages/runtime/wit/wit/deps/hobo-durable-messaging/hobo-durable-messaging.wit",
+			"packages/providers/iac/alchemy/model/AwsTopicSubscriptionBinding.tla",
+			"packages/providers/iac/alchemy/model/AwsTopicSubscriptionBinding.cfg",
+			"packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts",
+			"packages/providers/iac/alchemy/model/AwsHttpTopicBinding.tla",
+			"packages/providers/iac/alchemy/model/AwsHttpTopicBinding.cfg",
+			"packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.tla",
 			"packages/providers/iac/alchemy/test/run-official-aws-emulator.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.cfg",
@@ -134,7 +146,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/dispatcher/model/IacRouting.tla",
 			"packages/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/manifest/provider/src/billing.ts",
-			"scripts/check-iac-models.ts",
+			"scripts/checks/iac-models.ts",
 			"scripts/lib/bounded-tlc.ts",
 			"scripts/test/bounded-tlc.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
@@ -203,10 +215,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"Alchemy integration prerequisites must build before the test",
 	);
 	const simulatorJob = asObject(jobs?.["aws-emulator"]);
-	assert.equal(asText(simulatorJob?.needs), "route");
+	assert.deepEqual(asList(simulatorJob?.needs), [
+		"relay-aws-emulator",
+		"route",
+	]);
+	assert.equal(asText(asObject(jobs?.["relay-aws-emulator"])?.needs), "route");
 	assert.equal(
 		asText(simulatorJob?.["runs-on"]),
-		asText(asObject(jobs?.["pricing-gate"])?.["runs-on"]),
+		"${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
 	);
 	const simulatorSteps = asList(simulatorJob?.steps);
 	const checkout = simulatorSteps?.find((step) =>
@@ -239,10 +255,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
-		"scripts/check-iac-models.ts",
-		"scripts/check-durable-topic-model.ts",
+		"scripts/checks/iac-models.ts",
+		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-topic-journal.mts",
+		"packages/runtime/core/model/check-atomic-topic-journal.mts",
+		"packages/runtime/core/model/check-atomic-topic-dead-letter.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts",
 		"packages/core/kernel/model/check-messaging-settlement.mts",
 		"packages/core/kernel/model/check-notification-submission.mts",
@@ -250,6 +268,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/core/kernel/model/check-atomic-queue-cas.mts",
 		"packages/core/kernel/model/check-queue-compaction.mts",
 		"packages/core/kernel/model/check-messaging-exhaustion.mts",
+		"packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts",
+		"packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",

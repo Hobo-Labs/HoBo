@@ -10,10 +10,10 @@ import {
 	type HookEvent,
 	respond,
 	secretPolicyRefusal,
-} from "../agent-secret-policy.mts";
+} from "../agent/secret-policy.mts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const hook = join(root, "scripts/agent-secret-policy.mts");
+const hook = join(root, "scripts/agent/secret-policy.mts");
 const words = (...parts: string[]) => parts.join(" ");
 
 function run(format: string, event: HookEvent) {
@@ -189,7 +189,7 @@ describe("agent secret policy hook", () => {
 			for (const event of events)
 				assert.match(
 					JSON.stringify(config.hooks[event]),
-					/scripts\/agent-secret-policy\.mts/u,
+					/scripts\/agent\/secret-policy\.mts/u,
 					`${file} ${event}`,
 				);
 		}
@@ -220,7 +220,7 @@ describe("agent secret policy hook", () => {
 		assert.equal(beforeTool[0]?.matcher, "*");
 		assert.equal(
 			beforeTool[0]?.hooks[0]?.command,
-			'node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent-secret-policy.mts" --format=gemini',
+			'node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent/secret-policy.mts" --format=gemini',
 		);
 	});
 });

@@ -15,10 +15,10 @@ import {
 	commentsIn,
 	commentViolations,
 	documentViolation,
-} from "../check-source-policy.mts";
-import { lexComments } from "../source-comment-lexer.mts";
+} from "../checks/source-policy.mts";
+import { lexComments } from "../lib/source-comment-lexer.mts";
 
-const script = resolve("scripts/check-source-policy.mts");
+const script = resolve("scripts/checks/source-policy.mts");
 const scratch: string[] = [];
 const env: NodeJS.ProcessEnv = { ...process.env };
 for (const name of Object.keys(env))
@@ -1231,7 +1231,7 @@ f: /* TODO: remove block */`;
 			process.execPath,
 			[
 				"--experimental-strip-types",
-				resolve("scripts/check-no-committed-plans.mts"),
+				resolve("scripts/checks/no-committed-plans.mts"),
 			],
 			{ cwd: repo, env, encoding: "utf8" },
 		);

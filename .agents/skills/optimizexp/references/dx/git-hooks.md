@@ -22,7 +22,7 @@ timestamp: 2026-07-30T00:00:00Z
 
 - `.githooks/pre-commit` → `check:relevant:staged` / `agent:check -- --staged`
 - `pnpm run prepare-hooks`
-- `scripts/no-hand-edited-generated-files.mts`
+- `scripts/checks/generated-files.mts`
 - Skills: `git-guardrails-claude-code`, `repo` git-pr reference
 
 ## Friction smells

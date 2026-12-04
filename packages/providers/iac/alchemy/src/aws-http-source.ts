@@ -1,11 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
 import { types } from "node:util";
+import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { NotificationPort } from "@hobo/core/notification";
 import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime-core/atomic-durable-queue";
+import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
 import { type AwsHttpGraph, captureAwsHttpGraph } from "./aws-http-graph.js";
 import {
@@ -16,7 +18,10 @@ import {
 } from "./aws-http-runtime.js";
 import { type AwsKvStore, inspectAwsDynamoKvStore } from "./aws-kv.js";
 import { inspectAwsNotificationPublisher } from "./aws-notification.js";
-import { inspectAwsQueueAtomicStore } from "./aws-queue-atomic-store.js";
+import {
+	inspectAwsQueueAtomicStore,
+	inspectAwsTopicAtomicStore,
+} from "./aws-queue-atomic-store.js";
 import { type AwsS3Store, inspectAwsS3Store } from "./aws-s3.js";
 import { type AwsSecretStore, inspectAwsSecretStore } from "./aws-secret.js";
 import type { BindleForAlchemy } from "./bindle.js";
@@ -27,7 +32,14 @@ import {
 
 export interface AwsHttpResolvedDependency {
 	readonly name: string;
-	readonly kind: "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto";
+	readonly kind:
+		| "kv"
+		| "bucket"
+		| "secret"
+		| "queue"
+		| "topic"
+		| "notify"
+		| "crypto";
 	readonly physicalName: string;
 	readonly allow: readonly string[];
 }
@@ -78,6 +90,7 @@ export function defineAwsHttpSource<Requirements>(options: {
 			| AwsS3Store
 			| AwsSecretStore
 			| DurableQueue
+			| DurableMessaging
 			| NotificationPort
 			| CryptographyPort
 		>
@@ -185,23 +198,33 @@ export function defineAwsHttpSource<Requirements>(options: {
 							binding.kind === "queue"
 								? inspectAtomicDurableQueue(field.value)
 								: undefined;
+						const topic =
+							binding.kind === "topic"
+								? inspectAtomicTopicPort(field.value)
+								: undefined;
 						const grant =
 							binding.kind === "queue"
 								? queue
 									? inspectAwsQueueAtomicStore(queue.store)
 									: undefined
-								: binding.kind === "kv"
-									? inspectAwsDynamoKvStore(field.value)
-									: binding.kind === "bucket"
-										? inspectAwsS3Store(field.value)
-										: binding.kind === "notify"
-											? inspectAwsNotificationPublisher(field.value)
-											: binding.kind === "crypto"
-												? inspectAwsKmsCryptography(field.value)
-												: inspectAwsSecretStore(field.value);
+								: binding.kind === "topic"
+									? topic
+										? inspectAwsTopicAtomicStore(topic.store)
+										: undefined
+									: binding.kind === "kv"
+										? inspectAwsDynamoKvStore(field.value)
+										: binding.kind === "bucket"
+											? inspectAwsS3Store(field.value)
+											: binding.kind === "notify"
+												? inspectAwsNotificationPublisher(field.value)
+												: binding.kind === "crypto"
+													? inspectAwsKmsCryptography(field.value)
+													: inspectAwsSecretStore(field.value);
 						if (
 							!grant ||
-							(binding.kind === "kv" || binding.kind === "queue"
+							(binding.kind === "kv" ||
+							binding.kind === "queue" ||
+							binding.kind === "topic"
 								? !("tableName" in grant) ||
 									`arn:${grant.partition}:dynamodb:${grant.region}:${grant.accountId}:table/${grant.tableName}` !==
 										binding.physicalName

@@ -22,7 +22,7 @@ type BoundaryRun = {
 function run(): BoundaryRun {
 	const result = spawnSync(
 		process.execPath,
-		["--import", "tsx", join(root, "scripts/check-package-boundaries.mts")],
+		["--import", "tsx", join(root, "scripts/checks/package-boundaries.mts")],
 		{ cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
 	);
 	const line = result.stdout

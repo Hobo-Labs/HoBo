@@ -74,7 +74,7 @@ const DEFINITION = new Map([
 ]);
 
 describe.skipIf(cue === undefined)(
-	"rollout.cue agrees with the rollout boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"rollout.cue agrees with the rollout boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every ledger body a live promoted and a rolled-back rollout write", async () => {
 			const checked: string[] = [];

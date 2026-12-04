@@ -8,7 +8,7 @@ describe("release browser-wit runner smoke", () => {
 			join(
 				import.meta.dirname,
 				"..",
-				"ci/build-release-browser-wit-on-runner.mts",
+				"release/build-release-browser-wit-on-runner.mts",
 			),
 			"utf8",
 		);
