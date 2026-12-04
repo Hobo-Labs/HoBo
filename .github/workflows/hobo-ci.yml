@@ -58,7 +58,7 @@ jobs:
   route:
     name: Route runners
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: read
@@ -78,13 +78,8 @@ jobs:
       # workspace shards are skipped. `false` for every other event, when
       # committed runnerRouting.mainGate.reuseMergeQueue is `false`, and whenever it cannot be shown.
       merge-queue-green: ${{ steps.route.outputs.merge-queue-green }}
-      # `true` on a merge group whose tree a green same-repo pull_request run of
-      # this workflow already tested at the queue entry's base tip
-      # (scripts/ci/pr-fabric-reuse.mts, run from the trusted base checkout):
-      # the three merge-group gate jobs are skipped. `false` for every other
-      # event, when committed runnerRouting.mergeGroup.reusePrFabric is `false`,
-      # and whenever it cannot be shown.
       pr-fabric-green: ${{ steps.route.outputs.pr-fabric-green }}
+      merge-group-smoke: ${{ steps.route.outputs.merge-group-smoke }}
       proven-base: ${{ steps.route.outputs.proven-base }}
       proven-tree: ${{ steps.route.outputs.proven-tree }}
       proven-run: ${{ steps.route.outputs.proven-run }}
@@ -146,6 +141,11 @@ jobs:
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
+            scripts/ci/merge-group-classifier.mts
+            scripts/ci/affected-lanes.mts
+            scripts/lib/workspace-packages.mts
+            pnpm-workspace.yaml
+            **/package.json
       - id: route
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
@@ -175,7 +175,7 @@ jobs:
           retention-days: 30
           overwrite: true
       - name: Leave a full worktree for the next job on this runner
-        if: always() && github.event_name == 'merge_group'
+        if: always() && github.event_name == 'merge_group' && runner.environment == 'self-hosted'
         continue-on-error: true
         shell: bash
         run: |
@@ -488,7 +488,7 @@ jobs:
     # validation and every shard.
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
@@ -1288,9 +1288,9 @@ jobs:
     # failed, or cancelled, and accepts only the event's complete validation:
     # each job succeeded, or the route job succeeded, reported a verified signed
     # local run covering that job, and the job was skipped for it.
-    needs: [route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification]
+    needs: [route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification, merge-group-smoke]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1309,6 +1309,8 @@ jobs:
           ATTESTED: ${{ needs.route.outputs.attested }}
           ATTESTED_JOBS: ${{ needs.route.outputs.attested-jobs }}
           PR_FABRIC: ${{ needs.route.outputs.pr-fabric-green }}
+          SMOKE_RESULT: ${{ needs.merge-group-smoke.result }}
+          SMOKE_PLANNED: ${{ needs.route.outputs.merge-group-smoke }}
         run: |
           set -euo pipefail
           # A skipped job counts only when the route job itself succeeded and
@@ -1326,7 +1328,7 @@ jobs:
             [ "${ROUTE_RESULT:-}" = "success" ] || return 1
             [ "${PR_FABRIC:-}" = "true" ] || return 1
             case "$1" in
-              pr_gate_validation|workspace_tests|scripts-tests|state-machine-verification) return 0 ;;
+              pr_gate_plan|pr_gate_validation|workspace_tests|scripts-tests|state-machine-verification) return 0 ;;
             esac
             return 1
           }
@@ -1375,6 +1377,98 @@ jobs:
               ;;
             *) echo "State-machine verification did not succeed: ${FORMAL_RESULT:-}" >&2; exit 1 ;;
           esac
+          smoke_owed() {
+            [ "${EVENT_NAME:-}" = "merge_group" ] || return 1
+            [ "${ROUTE_RESULT:-}" = "success" ] || return 1
+            [ "${PR_FABRIC:-}" = "true" ] || return 1
+            [ "${SMOKE_PLANNED:-}" != "false" ]
+          }
+          case "${SMOKE_RESULT:-}" in
+            success) ;;
+            skipped)
+              if smoke_owed; then
+                echo "Merge group smoke was skipped for a merge group the classifier reused" >&2
+                exit 1
+              fi
+              ;;
+            *) echo "Merge group smoke did not succeed: ${SMOKE_RESULT:-}" >&2; exit 1 ;;
+          esac
+
+  merge-group-smoke:
+    name: Merge group smoke
+    needs: [route]
+    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'merge_group' && needs.route.outputs.pr-fabric-green == 'true' && needs.route.outputs.merge-group-smoke != 'false' }}
+    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve repo-local actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+          filter: blob:none
+          fetch-tags: false
+          clean: false
+      - uses: $/.github/actions/hobo-repo-checkout
+        with:
+          fetch-depth: 2
+          submodules: recursive
+          marker: scripts/ci/affected-lanes.mts
+          bootstrap-composite-actions: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Turbo cache
+        uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          turbo-token: ""
+          remote-mode: remote:ro
+          preferred-job: pr_gate_validation
+          shared-run: "false"
+      - name: Check the sibling pins (gitlink against checkout, offline)
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts link
+      - name: Check deps layer match
+        id: deps-layer
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts check
+      - name: Verify deps layer sibling links
+        if: steps.deps-layer.outputs.match == 'true'
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+      - name: Install dependencies
+        if: steps.deps-layer.outputs.match != 'true'
+        run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build and typecheck the packages this group changes
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          parent="$(git rev-parse HEAD^1)"
+          if [ "$parent" != "$MERGE_GROUP_BASE" ]; then
+            echo "The merge group head's first parent $parent is not its base $MERGE_GROUP_BASE" >&2
+            exit 1
+          fi
+          git diff --name-only --no-renames "$MERGE_GROUP_BASE" HEAD \
+            | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base="$MERGE_GROUP_BASE" \
+              > "$RUNNER_TEMP/hobo-merge-group-lanes"
+          mapfile -t FILTERS < "$RUNNER_TEMP/hobo-merge-group-lanes"
+          if [ "${#FILTERS[@]}" -eq 0 ]; then
+            echo "Only inert paths changed; nothing to build"
+            exit 0
+          fi
+          if printf '%s\n' "${FILTERS[@]}" | grep -qxF -- '--filter=*'; then
+            echo "The group widens to every package, which the classifier should have sent to the full run" >&2
+            exit 1
+          fi
+          pnpm exec turbo run build typecheck \
+            "${FILTERS[@]}" \
+            --continue=never --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
+      - name: CI trace
+        if: always()
+        uses: $/.github/actions/ci-trace
 
   pr-offpath:
     # Off the critical path: these used to run inside the PR impact gate.
@@ -2520,6 +2614,8 @@ jobs:
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
         run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
+      - name: Lint workflows (actionlint)
+        run: node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts
 
   relay-secret-scan:
     needs: route

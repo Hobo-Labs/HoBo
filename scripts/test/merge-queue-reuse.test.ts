@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+	confirmFullMergeGroupRun,
 	DEFAULT_REUSE_MERGE_QUEUE,
 	decideMergeQueueReuse,
+	type FetchRuns,
 	fetchMergeGroupRuns,
+	fetchRunJobs,
 	MERGE_GROUP_RUN_LOOKUPS,
+	MERGE_GROUP_SMOKE_JOB,
 	type MergeGroupRun,
 	type ReuseInput,
 	reuseMergeQueueSetting,
@@ -213,6 +217,105 @@ describe("merge-queue run lookup", () => {
 				token: "",
 				fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
 			}),
+			undefined,
+		);
+	});
+});
+
+describe("main's full gate after a classifier fast path", () => {
+	const reused = {
+		reuse: true,
+		reason: "the merge queue passed this commit",
+		runId: 7,
+	};
+
+	it("keeps reuse for a full or exact-tree merge-group run", () => {
+		assert.deepEqual(
+			confirmFullMergeGroupRun(reused, [
+				{ name: "Route runners", conclusion: "success" },
+				{ name: MERGE_GROUP_SMOKE_JOB, conclusion: "skipped" },
+				{ name: "PR impact gate", conclusion: "success" },
+			]),
+			reused,
+		);
+		assert.deepEqual(confirmFullMergeGroupRun(reused, []), reused);
+	});
+
+	it("refuses reuse when the merge group passed through the smoke", () => {
+		const decision = confirmFullMergeGroupRun(reused, [
+			{ name: MERGE_GROUP_SMOKE_JOB, conclusion: "success" },
+		]);
+		assert.equal(decision.reuse, false);
+		assert.match(decision.reason, /merge-group classifier/u);
+	});
+
+	it("refuses reuse when the run's jobs cannot be read, and leaves a refusal alone", () => {
+		assert.equal(confirmFullMergeGroupRun(reused, undefined).reuse, false);
+		const refused = { reuse: false, reason: "not a push to main" };
+		assert.equal(confirmFullMergeGroupRun(refused, undefined), refused);
+	});
+
+	const page = (jobs: readonly object[], total: number) => ({
+		ok: true,
+		status: 200,
+		json: async () => ({ total_count: total, jobs }),
+	});
+
+	it("reads every page of the run's latest jobs", async () => {
+		const seen: string[] = [];
+		const first = Array.from({ length: 100 }, (_, index) => ({
+			name: `job ${index}`,
+			conclusion: "skipped",
+		}));
+		const fetchJobs: FetchRuns = async (url) => {
+			seen.push(url);
+			return url.endsWith("page=1")
+				? page(first, 101)
+				: page([{ name: MERGE_GROUP_SMOKE_JOB, conclusion: "success" }], 101);
+		};
+		const jobs = await fetchRunJobs({
+			repository: "Hobo-Labs/HoBo",
+			token: "t",
+			runId: 7,
+			fetch: fetchJobs,
+		});
+		assert.equal(jobs?.length, 101);
+		assert.deepEqual(jobs?.at(-1), {
+			name: MERGE_GROUP_SMOKE_JOB,
+			conclusion: "success",
+		});
+		assert.deepEqual(seen, [
+			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/7/jobs?filter=latest&per_page=100&page=1",
+			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/7/jobs?filter=latest&per_page=100&page=2",
+		]);
+	});
+
+	it("answers undefined for a refused, malformed, short or unusable read", async () => {
+		const base = { repository: "Hobo-Labs/HoBo", token: "t", runId: 7 };
+		for (const fetchJobs of [
+			async () => ({ ok: false, status: 403, json: async () => ({}) }),
+			async () => page([{ conclusion: "success" }], 1),
+			async () => page([], 3),
+			async () => ({ ok: true, status: 200, json: async () => ({ jobs: [] }) }),
+			async () => {
+				throw new Error("network");
+			},
+		] satisfies FetchRuns[])
+			assert.equal(
+				await fetchRunJobs({ ...base, fetch: fetchJobs }),
+				undefined,
+			);
+		const never: FetchRuns = async () => assert.fail("no read");
+		assert.equal(
+			await fetchRunJobs({ ...base, token: "", fetch: never }),
+			undefined,
+		);
+		assert.equal(
+			await fetchRunJobs({ ...base, runId: undefined, fetch: never }),
+			undefined,
+		);
+		assert.equal(
+			await fetchRunJobs({ ...base, runId: 0, fetch: never }),
 			undefined,
 		);
 	});

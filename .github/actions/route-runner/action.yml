@@ -91,10 +91,20 @@ outputs:
   pr-fabric-green:
     description: >-
       `true` on a merge group whose tree a green same-repo pull_request run of
-      this workflow already tested at the queue entry's base tip
+      this workflow already tested at the queue entry's base tip, or whose
+      pull request a green run tested on a base that main has since moved
+      past only in ways the merge-group classifier
+      (merge-group-classifier.mts) shows cannot reach what the group changes
       (pr-fabric-reuse.mts, run from the trusted base checkout), else `false`.
       Committed runnerRouting.mergeGroup.reusePrFabric `false` turns reuse off.
     value: ${{ steps.pr-fabric.outputs.reuse || 'false' }}
+  merge-group-smoke:
+    description: >-
+      `true` when pr-fabric-green came from the classifier rather than an
+      exact tree match, so the merge group still installs and builds and
+      typechecks the packages it changes before the gate passes; `false` for
+      an exact tree match or when nothing is reused.
+    value: ${{ steps.pr-fabric.outputs.smoke || 'true' }}
   proven-base:
     description: >-
       On a merge group, the GitHub PR merge commit a green same-repo
@@ -160,11 +170,6 @@ runs:
           || [ "$(wc -c < "$GITHUB_OUTPUT")" = "${outputs_before}" ]; then
           not_attested "the verification script failed"
         fi
-    # Never fails and never blocks: anything short of a verified green
-    # pull-request Fabric run of this tree at this base is reuse=false, and the
-    # merge group runs its gate jobs as before. The script and the policy it
-    # reads come from the trusted base checkout beside this action, never from
-    # the candidate's own tree.
     - id: pr-fabric
       # A second ask later in a run only re-reads the fleet; the reuse answer is the first one.
       if: inputs.include-own-run != 'true'
@@ -177,7 +182,7 @@ runs:
         set -uo pipefail
         no_reuse() {
           echo "pr-fabric reuse: no: $1"
-          echo "reuse=false" >> "$GITHUB_OUTPUT"
+          { echo "reuse=false"; echo "smoke=false"; } >> "$GITHUB_OUTPUT"
         }
         if [ "${GITHUB_EVENT_NAME}" != "merge_group" ]; then
           no_reuse "not a merge group"

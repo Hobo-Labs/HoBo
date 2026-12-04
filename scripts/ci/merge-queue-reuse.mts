@@ -20,7 +20,14 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { RUNNER_ROUTING_PATH, readRunnerRouting } from "./runner-routing.mts";
+import {
+	asNumber,
+	asObject,
+	asText,
+	parseJson,
+	RUNNER_ROUTING_PATH,
+	readRunnerRouting,
+} from "./runner-routing.mts";
 
 /** The committed setting that turns reuse off (`false`). */
 // public-contract: set to `false` in .hobo/ci.json to make main re-run its full gate.
@@ -169,6 +176,89 @@ export async function fetchMergeGroupRuns(options: {
 	}
 }
 
+export const MERGE_GROUP_SMOKE_JOB = "Merge group smoke";
+export const RUN_JOB_PAGES = 5;
+
+export type RunJobConclusion = Readonly<{
+	name: string;
+	conclusion: string | undefined;
+}>;
+
+export function confirmFullMergeGroupRun(
+	decision: ReuseDecision,
+	jobs: readonly RunJobConclusion[] | undefined,
+): ReuseDecision {
+	if (!decision.reuse) return decision;
+	if (jobs === undefined)
+		return {
+			reuse: false,
+			reason: "the merge-queue run's jobs could not be read",
+		};
+	return jobs.some(
+		(job) => job.name === MERGE_GROUP_SMOKE_JOB && job.conclusion === "success",
+	)
+		? {
+				reuse: false,
+				reason:
+					"the merge queue reused an older pull-request run through the merge-group classifier, so main runs its full gate",
+			}
+		: decision;
+}
+
+export async function fetchRunJobs(options: {
+	repository: string;
+	token: string;
+	runId: number | undefined;
+	fetch: FetchRuns;
+}): Promise<readonly RunJobConclusion[] | undefined> {
+	const [owner, repo] = options.repository.split("/");
+	const runId = options.runId;
+	if (
+		!owner ||
+		!repo ||
+		!options.token ||
+		runId === undefined ||
+		!Number.isSafeInteger(runId) ||
+		runId <= 0
+	)
+		return undefined;
+	const jobs: RunJobConclusion[] = [];
+	try {
+		for (let page = 1; page <= RUN_JOB_PAGES; page += 1) {
+			const response = await options.fetch(
+				`https://api.github.com/repos/${owner}/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`,
+				{
+					signal: AbortSignal.timeout(15_000),
+					headers: {
+						Accept: "application/vnd.github+json",
+						Authorization: `Bearer ${options.token}`,
+						"X-GitHub-Api-Version": "2022-11-28",
+					},
+				},
+			);
+			if (!response.ok) return undefined;
+			const encoded = JSON.stringify(await response.json());
+			const body = asObject(
+				encoded === undefined ? undefined : parseJson(encoded),
+			);
+			const total = asNumber(body?.total_count);
+			const rows = body?.jobs;
+			if (total === undefined || !Array.isArray(rows)) return undefined;
+			for (const row of rows) {
+				const job = asObject(row);
+				const name = asText(job?.name);
+				if (name === undefined) return undefined;
+				jobs.push({ name, conclusion: asText(job?.conclusion) });
+			}
+			if (jobs.length >= total) return jobs;
+			if (rows.length === 0) return undefined;
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
 /** `.hobo/ci.json` from the checkout, or nothing when it is not there. */
 function readCommittedConfig(): string | undefined {
 	try {
@@ -206,6 +296,16 @@ async function main(): Promise<void> {
 			runs === undefined
 				? { reuse: false, reason: "merge-queue runs could not be read" }
 				: decideMergeQueueReuse({ ...base, runs });
+		if (decision.reuse)
+			decision = confirmFullMergeGroupRun(
+				decision,
+				await fetchRunJobs({
+					repository,
+					token: process.env.GITHUB_TOKEN?.trim() ?? "",
+					runId: decision.runId,
+					fetch: globalThis.fetch,
+				}),
+			);
 	}
 	const run = decision.runId === undefined ? "" : ` (run ${decision.runId})`;
 	console.log(

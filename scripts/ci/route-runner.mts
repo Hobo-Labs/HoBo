@@ -65,6 +65,7 @@ export {
 	HEALTHY_POOL_PICKUP_RATIO,
 	UNPROVEN_POOL_TRAFFIC_SHARE,
 };
+
 import {
 	judgeRoutingSlip,
 	type ParsedRoutingSlip,
@@ -1597,6 +1598,60 @@ function idleRunnerCount(runners: FleetPoolRunners | undefined): number {
 }
 
 export const UNREADABLE_RUNNER_PAGE_SLOTS = 1;
+export const BATCH_WAVE_LIMIT = 4;
+export const BATCH_DEMAND_RUNS = 5;
+export const ROUTE_JOB_NAME = "Route runners";
+
+export type BatchDemand = Readonly<{
+	jobs: number;
+	idleAlternative: boolean;
+}>;
+
+export function batchJobCount(jobsPage: JsonValue): number {
+	return asList(asObject(jobsPage)?.jobs).filter((entry) => {
+		const job = asObject(entry);
+		return (
+			job !== undefined &&
+			asText(job.name) !== ROUTE_JOB_NAME &&
+			asList(job.labels).length > 0 &&
+			asText(job.conclusion) !== "skipped"
+		);
+	}).length;
+}
+
+export async function readBatchDemand(input: {
+	read: QueueReader;
+	repository: string;
+	workflow: string;
+	event: string;
+	ownRunId: number;
+}): Promise<number | undefined> {
+	const page = await input.read(
+		`/repos/${input.repository}/actions/workflows/${input.workflow}/runs?event=${input.event}&per_page=${BATCH_DEMAND_RUNS + 1}`,
+	);
+	const runIds = asList(asObject(page)?.workflow_runs)
+		.flatMap((entry) => {
+			const run = asObject(entry);
+			const id = asNumber(run?.id);
+			return id !== undefined &&
+				id !== input.ownRunId &&
+				asText(run?.event) === input.event
+				? [id]
+				: [];
+		})
+		.slice(0, BATCH_DEMAND_RUNS);
+	let most = 0;
+	for (const runId of runIds)
+		most = Math.max(
+			most,
+			batchJobCount(
+				await input.read(
+					`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
+				),
+			),
+		);
+	return most > 0 ? most : undefined;
+}
 
 function registeredIdleSlots(
 	runnersPage: JsonValue,
@@ -1622,6 +1677,7 @@ export type SelfHostedPoolsInput = Readonly<{
 	observePrepaid?: PrepaidObserver | undefined;
 	runId?: string | undefined;
 	admitOnDemand?: boolean | undefined;
+	batch?: BatchDemand | undefined;
 }>;
 
 export async function selfHostedLadder(
@@ -1662,9 +1718,9 @@ export async function observeSelfHostedPools(
 		...(input.peerPools ?? []).map((pool) => pool.label),
 		...input.candidates.map((candidate) => candidate.label),
 	];
-	const jobs =
+	const view =
 		labels.length === 0
-			? []
+			? { jobs: [], undecidedAhead: 0 }
 			: await observeQueue({
 					read: input.read,
 					repository: input.repository,
@@ -1674,9 +1730,13 @@ export async function observeSelfHostedPools(
 					nowMs: nowMs,
 					exhaustLookups: true,
 					slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
-				})
-					.then((view): readonly SeenJob[] | undefined => view.jobs)
-					.catch(() => undefined);
+				}).catch(() => undefined);
+	const jobs: readonly SeenJob[] | undefined = view?.jobs;
+	const batchesDeciding = 1 + (view?.undecidedAhead ?? 0);
+	const batchJobs =
+		input.batch?.idleAlternative === true
+			? input.batch.jobs * batchesDeciding
+			: undefined;
 	const takingLabel = (label: string) =>
 		takingJobs(
 			labelLoad(jobs ?? [], label, nowMs, RECENT_PICKUP_SECONDS),
@@ -1732,13 +1792,30 @@ export async function observeSelfHostedPools(
 		freeSlots: number,
 		reason: string,
 		standing: ReturnType<typeof observed>,
+		claimsCounted = false,
 	) => {
+		let available = freeSlots;
+		let explanation = reason;
+		if (batchJobs !== undefined && freeSlots > 0) {
+			const claimed = claimsCounted
+				? 0
+				: labelLoad(jobs ?? [], label, nowMs).queued;
+			available = Math.max(0, freeSlots - claimed);
+			if (available * BATCH_WAVE_LIMIT < batchJobs) {
+				console.log(
+					`${label} cannot absorb the batch while an idle alternative exists: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
+				);
+				available = 0;
+			} else {
+				explanation = `${reason}, ${claimed} claimed by waiting jobs`;
+			}
+		}
 		observations.push({
 			id,
 			label,
 			tier,
-			freeSlots,
-			reason,
+			freeSlots: available,
+			reason: explanation,
 			...standing,
 			priceClass: tier === "fleet" || tier === "local" ? "free" : "prepaid",
 		});
@@ -1954,6 +2031,7 @@ export async function observeSelfHostedPools(
 			idleRunners,
 			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
 			standing,
+			candidate.concurrency !== undefined,
 		);
 	}
 	return observations;
@@ -3059,6 +3137,15 @@ export async function main(
 			);
 			hostedProbe = { ...hostedProbe, summary: probeError };
 		}
+		const demand = hostedIdle
+			? await readBatchDemand({
+					read: requireRead(),
+					repository,
+					workflow: workflowFile(env),
+					event: "merge_group",
+					ownRunId,
+				}).catch(() => undefined)
+			: undefined;
 		let ladder: RouteDecision | undefined;
 		try {
 			ladder = await selfHostedLadder({
@@ -3078,6 +3165,10 @@ export async function main(
 				observePrepaid: io.observePrepaid,
 				runId: env.GITHUB_RUN_ID,
 				admitOnDemand: !hostedIdle,
+				batch:
+					demand === undefined
+						? undefined
+						: { jobs: demand, idleAlternative: true },
 			});
 		} catch {
 			ladder = undefined;
@@ -3098,6 +3189,18 @@ export async function main(
 		)
 			throw new Error(
 				"merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable",
+			);
+		if (demand !== undefined)
+			return report(
+				{
+					tier: "github",
+					runner: githubLabel,
+					reason: `merge-group Fabric: GitHub-hosted is idle and no fleet pool has free slots for a ${demand}-job batch; public standard-runner compute was verified`,
+					refusedBy: "none",
+					mergeGroupHostedProbe: hostedProbe,
+					slip: { kind: "unasked", why: "merge-group" },
+				},
+				env,
 			);
 		console.log(
 			`::warning title=hobo-ci-route-fallback::${escapeCommand(`merge-group Fabric found no healthy fleet capacity; falling back to ${githubLabel}`)}`,

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	BATCH_WAVE_LIMIT,
+	batchJobCount,
 	type EqualCapacityPool,
 	type ExternalCandidate,
 	type JsonValue,
 	pickEqualCapacityPool,
+	readBatchDemand,
 	selfHostedLadder,
 	trafficSample,
 } from "../ci/route-runner.mts";
@@ -413,3 +416,243 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.equal(first?.runner, second?.runner);
 	});
 });
+
+describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", () => {
+	const UNREADABLE = { message: "Resource not accessible by integration" };
+	const FABRIC_BATCH_JOBS = 31;
+	const mergeGroupLadder = (
+		page: JsonValue,
+		jobs: readonly JsonValue[],
+		runId: string,
+		batch?: { jobs: number; idleAlternative: boolean },
+	) =>
+		quietly(() =>
+			selfHostedLadder({
+				read: uniqueRuns(readQueue(page, jobs)),
+				repository: "o/r",
+				ownRunId: 99,
+				now: () => NOW,
+				fleetLabel: "hobo-trunk",
+				peerPools: [{ label: "hobo", tier: "fleet" }],
+				candidates: [],
+				limits: LIMITS,
+				publicRepository: true,
+				runId,
+				admitOnDemand: false,
+				batch,
+			}),
+		);
+	const uniqueRuns =
+		(read: (path: string) => Promise<JsonValue>) =>
+		async (path: string): Promise<JsonValue> => {
+			const answer = await read(path);
+			const runs = (answer as { workflow_runs?: { id: number }[] })
+				.workflow_runs;
+			return runs === undefined
+				? answer
+				: {
+						workflow_runs: runs.filter(
+							(run, index) =>
+								runs.findIndex((other) => other.id === run.id) === index,
+						),
+					};
+		};
+	const waitingOn = (label: string, count: number): JsonValue[] =>
+		Array.from({ length: count }, (_, index) => ({
+			id: 500 + index,
+			run_id: 21,
+			labels: [label],
+			runner_name: null,
+			created_at: new Date(NOW - 20_000).toISOString(),
+			status: "queued",
+		}));
+	const concurrentRuns = ["47347634697", "47347636907", "47347640401"];
+
+	it("reproduces the incident: one assumed slot on an unreadable runner page wins every concurrent batch without the fit", async () => {
+		const jobs = timelyJobs(["hobo-trunk", "hobo"]).jobs;
+		for (const runId of concurrentRuns) {
+			const { value } = await mergeGroupLadder(UNREADABLE, jobs, runId);
+			assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+			assert.match(value?.reason ?? "", /has 1 idle runner/u);
+		}
+	});
+
+	it("sends no concurrent batch to a pool whose only slot is assumed when GitHub-hosted is idle", async () => {
+		const jobs = timelyJobs(["hobo-trunk", "hobo"]).jobs;
+		for (const runId of concurrentRuns) {
+			const { value, lines } = await mergeGroupLadder(UNREADABLE, jobs, runId, {
+				jobs: FABRIC_BATCH_JOBS,
+				idleAlternative: true,
+			});
+			assert.equal(value, undefined);
+			assert.equal(
+				lines.filter((line) => /cannot absorb the batch/u.test(line)).length,
+				2,
+			);
+		}
+	});
+
+	it("admits a pool whose verified idle runners absorb the batch within the wave limit", async () => {
+		const slots = Math.ceil(FABRIC_BATCH_JOBS / BATCH_WAVE_LIMIT);
+		const { value } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: slots }),
+			timelyJobs(["hobo"]).jobs,
+			"roomy",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: true },
+		);
+		assert.equal(value?.runner, "hobo");
+		assert.match(value?.reason ?? "", /0 claimed by waiting jobs/u);
+	});
+
+	it("counts jobs already waiting on a label as claimed slots", async () => {
+		const slots = Math.ceil(FABRIC_BATCH_JOBS / BATCH_WAVE_LIMIT);
+		const { value, lines } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: slots }),
+			[...timelyJobs(["hobo"]).jobs, ...waitingOn("hobo", 2)],
+			"claimed",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: true },
+		);
+		assert.equal(value, undefined);
+		assert.match(
+			lines.join("\n"),
+			/hobo cannot absorb the batch.*2 already claimed/u,
+		);
+	});
+
+	it("counts batches deciding alongside this one against the same slots", async () => {
+		const page = runnerPage({ label: "hobo", idle: 4 });
+		const timely = timelyJobs(["hobo"]);
+		const own = {
+			id: 99,
+			path: ".github/workflows/hobo-ci.yml",
+			head_sha: "own",
+			status: "in_progress",
+			created_at: new Date(NOW - 5_000).toISOString(),
+			updated_at: new Date(NOW - 5_000).toISOString(),
+		};
+		const ahead = [97, 98].map((id) => ({
+			...own,
+			id,
+			head_sha: `ahead-${id}`,
+			created_at: new Date(NOW - 10_000).toISOString(),
+		}));
+		const read = (runs: readonly JsonValue[]) => async (path: string) => {
+			if (path.includes("/runners")) return page;
+			const jobMatch = path.match(/\/runs\/(\d+)\/jobs/u);
+			if (jobMatch)
+				return {
+					jobs: timely.jobs.filter(
+						(job) => (job as { run_id: number }).run_id === Number(jobMatch[1]),
+					),
+				};
+			return { workflow_runs: [...timely.runs, ...runs] };
+		};
+		const decide = (runs: readonly JsonValue[]) =>
+			quietly(() =>
+				selfHostedLadder({
+					read: read(runs),
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: "hobo",
+					candidates: [],
+					limits: LIMITS,
+					publicRepository: true,
+					runId: "burst",
+					admitOnDemand: false,
+					batch: { jobs: 12, idleAlternative: true },
+				}),
+			);
+		assert.equal((await decide([own])).value?.runner, "hobo");
+		const burst = await decide([own, ...ahead]);
+		assert.equal(burst.value, undefined);
+		assert.match(burst.lines.join("\n"), /36 job\(s\) from 3 batch\(es\)/u);
+	});
+
+	it("keeps the assumed slot when no idle alternative exists, so a saturated GitHub-hosted queue still overflows to the fleet", async () => {
+		const { value } = await mergeGroupLadder(
+			UNREADABLE,
+			timelyJobs(["hobo-trunk", "hobo"]).jobs,
+			"saturated",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: false },
+		);
+		assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+	});
+
+	it("reads batch demand as the most jobs a recent batch of the workflow ran, the route job and skipped jobs left out", async () => {
+		const job = (name: string, labels: string[], conclusion: string) => ({
+			name,
+			labels,
+			conclusion,
+		});
+		const fabric = [
+			job("Route runners", ["ubuntu-24.04"], "success"),
+			...Array.from({ length: 25 }, (_, index) =>
+				job(`shard ${index}`, ["hobo"], "success"),
+			),
+			...Array.from({ length: 6 }, (_, index) =>
+				job(`hosted ${index}`, ["ubuntu-24.04"], "success"),
+			),
+			job("relay", [], "skipped"),
+			job("skipped lane", ["hobo"], "skipped"),
+		];
+		assert.equal(batchJobCount({ jobs: fabric }), 31);
+		const jobsOf = new Map([
+			[30, fabric.slice(0, 4)],
+			[31, fabric],
+			[99, [...fabric, ...fabric]],
+		]);
+		const asked: string[] = [];
+		const read = async (path: string): Promise<JsonValue> => {
+			asked.push(path);
+			if (path.includes("/workflows/hobo-ci.yml/runs"))
+				return {
+					workflow_runs: [
+						{ id: 99, event: "merge_group" },
+						{ id: 31, event: "merge_group" },
+						{ id: 30, event: "merge_group" },
+						{ id: 29, event: "push" },
+					],
+				};
+			const runId = Number(path.match(/\/runs\/(\d+)\/jobs/u)?.[1]);
+			return { jobs: jobsOf.get(runId) ?? [] };
+		};
+		assert.equal(
+			await readBatchDemand({
+				read,
+				repository: "o/r",
+				workflow: "hobo-ci.yml",
+				event: "merge_group",
+				ownRunId: 99,
+			}),
+			31,
+		);
+		assert.match(asked[0] ?? "", /event=merge_group/u);
+		assert.ok(!asked.some((path) => path.includes("/runs/29/")));
+		assert.equal(
+			await readBatchDemand({
+				read: async () => ({ workflow_runs: [] }),
+				repository: "o/r",
+				workflow: "hobo-ci.yml",
+				event: "merge_group",
+				ownRunId: 99,
+			}),
+			undefined,
+		);
+	});
+});
+
+async function quietly<T>(
+	work: () => Promise<T>,
+): Promise<{ value: T; lines: string[] }> {
+	const lines: string[] = [];
+	const log = console.log;
+	console.log = (...parts: unknown[]) => {
+		lines.push(parts.map(String).join(" "));
+	};
+	try {
+		return { value: await work(), lines };
+	} finally {
+		console.log = log;
+	}
+}

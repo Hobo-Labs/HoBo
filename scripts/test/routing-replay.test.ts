@@ -242,6 +242,64 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 	});
 });
 
+describe("replaying the 2026-12-04 merge-queue batches sent to one assumed fleet slot", () => {
+	const fixture = join(
+		import.meta.dirname,
+		"fixtures/routing-replay/2026-12-04-merge-group-hobo.json.gz",
+	);
+	const recording = readRecording(fixture);
+	const measured = () => replay(recording, { candidate: selfHostedLadder });
+
+	it("records every merge-group batch on a fleet label while GitHub-hosted was idle, and the Fabric batches stranded there", async () => {
+		const { mergeGroup } = await measured();
+		assert.equal(mergeGroup.decisions, 6);
+		assert.equal(mergeGroup.recordedToFleet, 6);
+		assert.ok(mergeGroup.replays.every((entry) => entry.hostedIdle));
+		const fabric = mergeGroup.replays.filter(
+			(entry) => entry.workflow === "hobo-ci.yml",
+		);
+		assert.deepEqual(fabric.map((entry) => entry.recorded).sort(), [
+			"hobo",
+			"hobo",
+			"hobo-trunk",
+		]);
+		assert.ok(
+			fabric.every(
+				(entry) =>
+					entry.recordedJobsPastLimit >= 14 && entry.recordedWaitMinutes >= 140,
+			),
+		);
+		assert.equal(mergeGroup.recordedJobsPastLimit, 45);
+	});
+
+	it("sends every one of those batches to the idle GitHub-hosted runners instead", async () => {
+		const { mergeGroup } = await measured();
+		assert.equal(mergeGroup.candidateToFleet, 0);
+		assert.equal(mergeGroup.candidateToHosted, 6);
+		assert.ok(
+			mergeGroup.replays.every(
+				(entry) => entry.batchJobs !== undefined && entry.batchJobs > 0,
+			),
+		);
+	});
+
+	it("shows GitHub-hosted picking up its jobs on time in the same window", async () => {
+		const { mergeGroup } = await measured();
+		const hosted = mergeGroup.hostedTruth;
+		assert.ok(hosted.pickedUp > 0);
+		assert.ok(hosted.timelyPickups / hosted.pickedUp >= 0.85);
+	});
+
+	it("measures the same numbers on every replay", async () => {
+		assert.deepEqual(await measured(), await measured());
+	});
+
+	it("is a committed recording, not a live read", () => {
+		assert.ok(existsSync(fixture));
+		assert.equal(recording.configCommit, "8915053aa");
+	});
+});
+
 describe("pool health evidence", () => {
 	it("gives every external runner pool a fleet-probe job, so a dead pool leaves a stuck job route jobs can see", () => {
 		const probe = readFileSync(
