@@ -421,7 +421,7 @@ describe("durable messaging WIT host boundary", () => {
 		} finally {
 			Reflect.deleteProperty(bufferGetter, "call");
 		}
-		expect(await blocked).toEqual({ tag: "unknown", val: operation });
+		expect(await blocked).toEqual({ tag: "invalid-request" });
 		expect(vi.mocked(port.publish)).not.toHaveBeenCalled();
 		Object.defineProperty(Uint8Array.prototype.set, "call", {
 			configurable: true,
@@ -966,23 +966,19 @@ describe("durable messaging WIT host boundary", () => {
 				},
 			},
 		);
-		expect(await host.ensureTopic(getter)).toEqual({
-			tag: "unknown",
-			val: operation,
-		});
+		expect(await host.ensureTopic(getter)).toEqual({ tag: "invalid-request" });
 		await expect(host.ensureTopic(proxy)).resolves.toEqual({
-			tag: "rejected",
-			val: "invalid-argument",
+			tag: "invalid-request",
 		});
 		await expect(
 			host.ensureTopic({
 				operation: { ...operation, expiresAtMs: 9_007_199_254_740_992n },
 				topic: "orders",
 			}),
-		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		).resolves.toEqual({ tag: "invalid-request" });
 		await expect(
 			host.ensureTopic({ operation, topic: "bad\ud800" }),
-		).resolves.toEqual({ tag: "unknown", val: operation });
+		).resolves.toEqual({ tag: "invalid-request" });
 		const sparse: { key: string; value: string }[] = [];
 		sparse.length = 1;
 		await expect(
@@ -991,7 +987,7 @@ describe("durable messaging WIT host boundary", () => {
 				topic: "orders",
 				message: { ...message, attributes: sparse },
 			}),
-		).resolves.toEqual({ tag: "unknown", val: operation });
+		).resolves.toEqual({ tag: "invalid-request" });
 		expect(traps).toBe(0);
 		expect(port.ensureTopic).not.toHaveBeenCalled();
 		expect(port.publish).not.toHaveBeenCalled();
@@ -1100,8 +1096,7 @@ describe("durable messaging WIT host boundary", () => {
 			messageId: message.id,
 		});
 		expect(await host.publish({ ...request, topic: "bad\ud800" })).toEqual({
-			tag: "unknown",
-			val: operation,
+			tag: "invalid-request",
 		});
 		expect(attempts).toBe(1);
 		expect(await host.publish(request)).toEqual({
@@ -1147,6 +1142,8 @@ describe("durable messaging WIT host boundary", () => {
 					message,
 				});
 				expect(response).toEqual({ tag: "unknown", val: operation });
+				if (response.tag !== "unknown")
+					throw new Error("expected unknown outcome");
 				expect(Object.keys(response.val)).toEqual(["id", "expiresAtMs"]);
 			}
 		}
@@ -1470,7 +1467,7 @@ describe("durable messaging WIT host boundary", () => {
 					topic: "orders",
 					message: { ...message, payload },
 				}),
-			).resolves.toEqual({ tag: "unknown", val: operation });
+			).resolves.toEqual({ tag: "invalid-request" });
 		}
 		expect(getters).toBe(0);
 		expect(port.publish).not.toHaveBeenCalled();
@@ -1679,8 +1676,7 @@ describe("durable messaging WIT host boundary", () => {
 			"é".repeat(DURABLE_MESSAGING_LIMITS.reasonBytes),
 		]) {
 			expect(await host.nack({ ...request, reason: malformed })).toEqual({
-				tag: "unknown",
-				val: operation,
+				tag: "invalid-request",
 			});
 			returnedReason = malformed;
 			expect(await host.consume(read)).toEqual({
