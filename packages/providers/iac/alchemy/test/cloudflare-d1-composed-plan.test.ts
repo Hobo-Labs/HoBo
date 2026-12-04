@@ -12,17 +12,6 @@ import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
@@ -37,6 +26,7 @@ import {
 	type FinancialPlan,
 } from "../src/index.js";
 import { application } from "./fixtures/cloudflare-d1-worker-composition.js";
+import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
@@ -185,78 +175,7 @@ it("requires pricing for every physical resource in a composed Worker", async ()
 		expect(
 			plan.resources.map((resource) => resource.resourceId).sort(),
 		).toEqual(["dead", "jobs", "records", "web"]);
-		const base = {
-			authority: {} as IacFinancialServicesOptions["authority"],
-			now: () => "2026-01-02T00:00:00Z",
-			verifyLiability: () => false,
-			authorize: () => {
-				throw Error("unexpected authorization");
-			},
-			issueLiability: () => {
-				throw Error("unexpected liability");
-			},
-		};
-		expect(createIacFinancialServices(base).assess(plan)).toMatchObject({
-			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
-			budget: { evaluation: "not-evaluated" },
-		});
-		const unpriced = {
-			authorize: () => {
-				throw Error("unexpected authorization");
-			},
-		};
-		expect(
-			createIacFinancialServices({ ...base, unpriced }).assess(plan),
-		).toMatchObject({
-			admissionPath: {
-				kind: "unpriced-policy",
-				budget: "bypassed-if-authorized",
-			},
-			budget: { evaluation: "not-evaluated", reservation: "not-created" },
-		});
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "0.25")],
-			candidate: Array.from({ length: 4 }, () =>
-				workload("agreement-a", [usage("minute", "4", "minute")]),
-			),
-		});
-		const product = scenario.catalog?.products[0],
-			agreement = scenario.state?.agreements[0];
-		if (!product || !agreement) throw Error("pricing fixture missing");
-		product.id = "synthetic";
-		product.providerId = "cloudflare";
-		agreement.productId = "synthetic";
-		for (const candidate of scenario.candidate)
-			candidate.productRef = "synthetic";
-		rehashScenario(scenario);
-		const bindings = ["dead", "jobs", "records", "web"].map(
-			(resourceId, candidateIndex) => ({ resourceId, candidateIndex }),
-		);
-		const pricing = { modelId: "terms", revision: "1", scenario, bindings };
-		for (let missing = 0; missing < bindings.length; missing++) {
-			const partial = createIacFinancialServices({
-				...base,
-				unpriced,
-				pricing: {
-					...pricing,
-					bindings: bindings.filter((_, index) => index !== missing),
-				},
-			}).assess(plan);
-			expect(partial).toMatchObject({
-				quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
-				admissionPath: {
-					kind: "unavailable",
-					code: "TARGET_PRICING_INCOMPLETE",
-				},
-			});
-		}
-		expect(
-			createIacFinancialServices({ ...base, pricing }).assess(plan),
-		).toMatchObject({
-			quote: { ok: true },
-			admissionPath: { kind: "bounded-budget", budget: "evaluation-required" },
-			budget: { evaluation: "not-evaluated" },
-		});
+		expectCompleteCloudflarePricing(plan, ["dead", "jobs", "records", "web"]);
 	} finally {
 		if (prior === undefined) delete process.env.ALCHEMY_HOME;
 		else process.env.ALCHEMY_HOME = prior;
