@@ -68,6 +68,10 @@
 			"types": "./dist/bindle-bucket-grants.d.ts",
 			"default": "./dist/bindle-bucket-grants.js"
 		},
+		"./bindle-storage-component": {
+			"types": "./dist/bindle-storage-component.d.ts",
+			"default": "./dist/bindle-storage-component.js"
+		},
 		"./bindle-bucket-host": {
 			"types": "./dist/bindle-bucket-host.d.ts",
 			"default": "./dist/bindle-bucket-host.js"
