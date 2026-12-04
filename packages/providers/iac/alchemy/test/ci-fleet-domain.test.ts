@@ -51,7 +51,7 @@ import {
 	StationCapacityView,
 	StationFleet,
 	StationId,
-} from "../src/domain/index.js";
+} from "../src/domain/ci/index.js";
 
 const story = Story.make(CiFleet, {
 	layer: CiFleetHandlers,

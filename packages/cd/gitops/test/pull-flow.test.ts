@@ -1,5 +1,12 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
+import type {
+	HttpTransport,
+	JsonObject,
+	JsonValue,
+	TransportRequest,
+	TransportResponse,
+} from "@hobo/core";
 import {
 	CampTargetId,
 	CdCampRealizer,
@@ -18,18 +25,11 @@ import {
 	StageId,
 	UniqueStageList,
 	WarehouseId,
-} from "@hobo/cd-core/domain";
+} from "@hobo/iac-alchemy/domain/cd";
 import {
 	createCdDeliveryFlowRouterLayer,
 	createCdReleaseInMemoryLayer,
-} from "@hobo/cd-core/host";
-import type {
-	HttpTransport,
-	JsonObject,
-	JsonValue,
-	TransportRequest,
-	TransportResponse,
-} from "@hobo/core";
+} from "@hobo/iac-alchemy/host/cd";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { describe, expect, it } from "vitest";

@@ -5,10 +5,10 @@ import {
 	buildCiNeutralImportAllowlist,
 	hostLayerEscapeSpecifier,
 	neutralCiCrossPackageImportViolation,
-} from "../../../../scripts/lib/ci-neutral-import-boundary.mts";
-import { importSpecifiersOf } from "../../../../scripts/lib/test-import-specifiers.mts";
+} from "../../../../../scripts/lib/ci-neutral-import-boundary.mts";
+import { importSpecifiersOf } from "../../../../../scripts/lib/test-import-specifiers.mts";
 
-const PACKAGES_DIR = resolve(import.meta.dirname, "../../..");
+const PACKAGES_DIR = resolve(import.meta.dirname, "../../../..");
 const REPO_ROOT = resolve(PACKAGES_DIR, "..");
 
 function collectTypeScriptFiles(dir: string): string[] {
@@ -86,15 +86,19 @@ const FORBIDDEN_IN_UNRELATED_CI_PACKAGES = [
 ] as const;
 
 describe("GitHub isolation boundary for non-GitHub CI packages", () => {
-	it("keeps @hobo/ci-core domain, cluster, host, and app.ts completely free of GitHub Actions specifics", () => {
+	it("keeps neutral CI and its Alchemy model and host free of GitHub Actions specifics", () => {
 		const neutralCore = [
 			join(PACKAGES_DIR, "ci/core/src/app.ts"),
-			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/domain")),
 			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/cluster")),
 		];
 		const files = [
 			...neutralCore,
-			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/host")),
+			...collectTypeScriptFiles(
+				join(PACKAGES_DIR, "providers/iac/alchemy/src/domain/ci"),
+			),
+			...collectTypeScriptFiles(
+				join(PACKAGES_DIR, "providers/iac/alchemy/src/host/ci"),
+			),
 		];
 		expect(files.length).toBeGreaterThan(0);
 
@@ -152,7 +156,6 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 
 		const neutralCore = [
 			join(PACKAGES_DIR, "ci/core/src/app.ts"),
-			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/domain")),
 			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/cluster")),
 		];
 		const violations: string[] = [];

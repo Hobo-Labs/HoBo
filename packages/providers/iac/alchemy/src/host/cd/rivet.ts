@@ -20,7 +20,7 @@ import {
 	type FreightDigest as FreightDigestType,
 	type NonEmptyReason,
 	UnsupportedDeliveryFlow,
-} from "../domain/index.js";
+} from "../../domain/cd/index.js";
 
 export type CdCampRealizerService = Layer.Success<
 	ReturnType<typeof CdCampRealizer.toLayer>

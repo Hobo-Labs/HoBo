@@ -4,7 +4,6 @@ import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import { NodeHttpServer } from "@effect/platform-node";
-import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
@@ -24,15 +23,16 @@ import {
 	RunnerPoolId,
 	SlotId,
 	StationId,
-} from "../src/domain/index.js";
+} from "../src/domain/ci/index.js";
 import {
 	type CiStationLeaseEvent,
 	createCiFleetInMemoryLayer,
 	createCiFleetRivetLayer,
 	createCiFleetSqliteLayer,
 	createCiStationLeaseRegistry,
-} from "../src/host/index.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+} from "../src/host/ci/index.js";
+import { startLocalRivetTestEngine } from "./support/ci-rivet-test-engine.js";
+import { createNodeSqliteDriver } from "./support/node-sqlite-driver.js";
 
 const tempDirs: string[] = [];
 
@@ -66,7 +66,7 @@ const RunnerBackendStub = RunnerBackend.toLayer(
 	}),
 );
 
-describe("@hobo/ci-core/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("serves CiFleetApi in-process and over real HTTP transport via NodeHttpServer.layerTest + Domain.protocolHttp", async () => {
 		const stationId = StationId.make("station-http-1");
 		const jobId = JobDispatchId.make("job-http-1");
