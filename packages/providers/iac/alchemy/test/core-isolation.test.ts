@@ -17,6 +17,10 @@ const repository = fileURLToPath(new URL("../../../../../", import.meta.url));
 const shared = [
 	"core/kernel",
 	"core/stations",
+	"identity/core",
+	"ci/core",
+	"cd/core",
+	"data/eventstore-sqlite",
 	"core/bindles",
 	"core/control-plane",
 	"core/policy",

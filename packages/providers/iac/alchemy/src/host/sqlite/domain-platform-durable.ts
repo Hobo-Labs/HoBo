@@ -166,7 +166,7 @@ export interface DomainOutbox {
 	count(modelName: string): number;
 }
 
-export function makeDomainOutbox(driver: SqliteDriver): DomainOutbox {
+export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const insertStmt = driver.prepare(
 		"INSERT INTO domain_outbox (model_name, delivery_json) VALUES (?, ?)",
 	);
@@ -286,7 +286,7 @@ export interface DomainScheduleStore {
 	}>;
 }
 
-export function makeDomainScheduleStore(
+export function createDomainScheduleStore(
 	driver: SqliteDriver,
 ): DomainScheduleStore {
 	const upsertStmt = driver.prepare(
@@ -443,7 +443,7 @@ export interface SqliteWorkflowHost {
 }
 /* oxlint-enable anti-slop/no-unknown-parameters */
 
-export function makeSqliteBackedWorkflowEngine(
+export function createSqliteBackedWorkflowEngine(
 	modelName: string,
 	driver: SqliteDriver,
 	host: SqliteWorkflowHost,

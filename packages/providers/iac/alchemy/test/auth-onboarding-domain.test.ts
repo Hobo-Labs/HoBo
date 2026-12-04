@@ -59,7 +59,7 @@ import {
 	WorkspaceAuthId,
 	type WorkspaceOnboardingState,
 	WorkspaceOnboardingView,
-} from "../src/domain/index.js";
+} from "../src/domain/identity/index.js";
 
 const story = Story.make(AuthOnboarding, {
 	layer: AuthOnboardingHandlers,
@@ -170,7 +170,7 @@ function runBetterAuthIssuerPortConformance(
 	});
 }
 
-describe("@hobo/identity-core/domain AuthOnboarding Alchemy Domain model", () => {
+describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(AuthOnboarding)).toEqual([]);
 	});

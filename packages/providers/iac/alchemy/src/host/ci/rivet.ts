@@ -17,7 +17,7 @@ import {
 	type RunnerTier,
 	SlotId,
 	type SlotId as SlotIdType,
-} from "../domain/index.js";
+} from "../../domain/ci/index.js";
 
 export type RunnerBackendService = Layer.Success<
 	ReturnType<typeof RunnerBackend.toLayer>

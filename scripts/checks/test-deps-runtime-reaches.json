@@ -36,9 +36,13 @@
 				"@hobo/manifest-provider#build",
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-wit#build",
-				"@hobo/stations#build"
+				"@hobo/stations#build",
+				"@hobo/identity-core#build",
+				"@hobo/ci-core#build",
+				"@hobo/cd-core#build",
+				"@hobo/data-eventstore-sqlite#build"
 			],
-			"why": "scans shared core, bindles, broker, backend routing, dispatcher, policy, pricing, provider-manifest, runtime, stations and WIT package sources for Alchemy references"
+			"why": "scans shared core, financial routing, identity, CI, CD, SQLite storage, runtime and WIT package sources for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
