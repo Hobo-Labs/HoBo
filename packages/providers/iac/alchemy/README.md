@@ -420,6 +420,10 @@ storage compare-and-swap assumption shared by the queue and topic journals;
 neither model proves the production D1 service's behavior. A separate bounded
 model checks routing for two declared topics and one undeclared topic; it
 abstracts authorization, persistence and the details of messaging operations.
+`CloudflareD1TopicBuses` separately checks a four-topic, two-bus partition,
+owner-first provisioning and isolation. Its mutations demonstrate that merging
+the two groups or binding a non-owner first violates those invariants. It
+abstracts actual D1 behavior; the multi-database Workerd test exercises routing.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
