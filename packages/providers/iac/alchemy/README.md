@@ -366,10 +366,11 @@ model checker also demonstrates counterexamples when conditional writes or
 primary reads are replaced, and a reachable unknown response after a commit.
 It does not prove Cloudflare's consistency or model journal compaction and
 other queue operations. The workerd tests exercise the actual D1 emulator.
-The `CloudflareQueueRequests` bounded model checks two requests sharing one
-capacity slot and models retirement, timeout and delayed completion. It assumes
-the queue host and verifier enforce the modeled transitions; it does not prove
-workerd or the host implementation.
+The `CloudflareMessagingRequests` bounded model checks two requests sharing one
+capacity slot and models retirement, timeout and delayed completion. It applies
+to the queue and topic host lifecycles and assumes those hosts and their
+verifiers enforce the modeled transitions; it does not prove workerd or the
+host implementation.
 
 For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
 from `@hobo/iac-alchemy/cloudflare/d1-document-mapper` explicitly select a
@@ -442,8 +443,14 @@ topics to an application graph and includes the physical database and bus key
 in each authorization claim; revoke the scope when its grant ends. Supply the
 complete topic set and a stable bus key. The host must authenticate the
 physical database, bus key, topic membership, application grants and operation
-authority. It must provision the journals,
-reconcile unknown outcomes and bind the application host. Include each bus's
+authority. To bind a JavaScript Worker, declare every member of each bus as a
+dependency and pass `createCloudflareD1TopicWorkerHost(...)` from the runtime
+module to `bindleCloudflareWorker`. The host supplies its bus identity,
+subscription grants, shared messaging lifecycle, limits grant and verifier.
+The Worker maps one native D1 binding per bus, rejects a changed database or
+bus key, and revokes the request's topic access when the handler settles.
+The shared lifecycle retains capacity while timed-out work remains unresolved.
+The host must provision the journals and reconcile unknown outcomes. Include each bus's
 D1 database and its requests once in the supplied pricing model. Workerd tests
 exercise publishing, a lost write response and replay, scoped application
 publishing, revocation, subscription and dead-letter delivery.
