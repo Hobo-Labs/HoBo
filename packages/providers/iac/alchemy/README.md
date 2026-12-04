@@ -394,6 +394,10 @@ D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral
 For a shared durable topic bus, `withCloudflareD1TopicBus` and
 `cloudflareD1TopicBusMapper` from `@hobo/iac-alchemy/cloudflare/d1-topic-bus`
 select two or more declared topics and map them to one Alchemy D1 database.
+For independent buses in the same Bindle, pass disjoint topic groups to
+`withCloudflareD1TopicBuses` and `cloudflareD1TopicBusesMapper`. Each group
+maps to a separate database; every declared topic must belong to exactly one
+group, and a subscription's dead-letter topic must be in its own group.
 `createCloudflareD1TopicBusPort` from
 `@hobo/iac-alchemy/cloudflare/d1-topic-bus/runtime` supplies the asynchronous
 durable messaging port. `createCloudflareD1TopicBusScope` binds the declared
@@ -402,7 +406,7 @@ in each authorization claim; revoke the scope when its grant ends. Supply the
 complete topic set and a stable bus key. The host must authenticate the
 physical database, bus key, topic membership, application grants and operation
 authority. It must provision the journals,
-reconcile unknown outcomes and bind the application host. Include the shared
+reconcile unknown outcomes and bind the application host. Include each bus's
 D1 database and its requests once in the supplied pricing model. Workerd tests
 exercise publishing, a lost write response and replay, scoped application
 publishing, revocation, subscription and dead-letter delivery.
