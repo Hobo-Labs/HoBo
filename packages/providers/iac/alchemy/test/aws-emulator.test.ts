@@ -596,6 +596,26 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		const first = await precreateQueue(queue, layer);
 		const second = await precreateQueue(queue, layer);
 		expect(second.queueUrl).toBe(first.queueUrl);
+		const other = await precreateQueue(
+			(await mappedResources(false, false, false, false, "other")).queue,
+			layer,
+		);
+		await Effect.runPromise(
+			SQS.sendMessage({
+				QueueUrl: first.queueUrl,
+				MessageBody: "jobs-only",
+			}).pipe(Effect.provide(layer)) as Effect.Effect<unknown, unknown, never>,
+		);
+		const receive = (queueUrl: string) =>
+			Effect.runPromise(
+				SQS.receiveMessage({ QueueUrl: queueUrl }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<{ Messages?: { Body?: string }[] }, unknown, never>,
+			);
+		expect((await receive(other.queueUrl)).Messages ?? []).toEqual([]);
+		expect((await receive(first.queueUrl)).Messages).toMatchObject([
+			{ Body: "jobs-only" },
+		]);
 		const call = (operation: string, body: VercelSqsTagRequest) =>
 			fetch(
 				new Request("http://localhost:4566/sqs/", {
