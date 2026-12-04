@@ -419,3 +419,56 @@ budget-routed. Construct `createRivetDocumentClient` around the verified actor
 transport, then use `createAtomicDocumentEngine` and
 `createBindleDocumentRecordScope` to hand applications only their record grants.
 The standalone mapper does not attach that scope to an application automatically.
+
+To bind the document actor directly to an HTTP application, use the shared-pool
+composition. The host provides the exact Bindle graph, verified actor transport,
+source fence, and record authorization. Dataset administration remains with the
+host; the application receives only its declared read and write port.
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+  createRivetHttpDocumentApplication,
+  createRivetHttpDocumentMappers,
+} from "@hobo/iac-alchemy-rivet";
+import { setup } from "rivetkit";
+
+const application = createRivetHttpDocumentApplication({
+  actorName: "web",
+  document: orders,
+  graph: host.bindleDocumentGraph("shop", "web"),
+  client: host.documentClientOptions(orders),
+  verifyScope: (claim) => host.verifyDocumentTransport(claim),
+  authorizeRecord: (claim) => host.authorizeDocumentRecords(claim),
+  authorizeHttp: (claim) => host.authorizeRequest(claim),
+  application: (records) => async () => Response.json(
+    await records.read({ dataset: "orders", tenant: "tenant-a", key: host.encodedOrderKey("order-1") }),
+  ),
+});
+const definition = bindle("shop", (b) => {
+  const ordersResource = b.data().allow("read", "write");
+  return {
+    orders: ordersResource,
+    web: b.web(application.http.entrypoint)
+      .with(sessionReplay({ enabled: false }))
+      .dependsOn(ordersResource),
+  };
+});
+const registry = setup({ use: { orders: orders.actor, web: application.http.actor } });
+const mappers = createRivetHttpDocumentMappers({
+  bindleName: "shop",
+  application,
+  ...host.applicationPoolSource({ application, registry }),
+  verifyPool: (claim) => host.verifyPool(claim),
+});
+const deployment = mapBindleToAlchemy(definition, mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
+```
+
+The mapper checks the application, graph, grants, source and registry together,
+then inventories the shared pool once. The host must provision the dataset and
+ensure its pricing model covers the shared pool and its durable storage. The
+local Rivet engine test exercises the mapped entrypoint; it does not establish
+production availability or billing behavior.
