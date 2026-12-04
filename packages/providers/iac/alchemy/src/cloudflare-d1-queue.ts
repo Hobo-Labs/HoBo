@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
 import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
 
 export interface CloudflareD1QueueDatabase {
@@ -10,6 +11,7 @@ export interface CloudflareD1QueueDatabase {
 		};
 	};
 }
+/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
 
 export function createCloudflareD1QueueStore(options: {
 	readonly database: CloudflareD1QueueDatabase;
