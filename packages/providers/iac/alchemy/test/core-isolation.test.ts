@@ -22,6 +22,7 @@ const shared = [
 	"economics/pricing",
 	"economics/broker",
 	"economics/backend-routing",
+	"economics/dispatcher",
 	"manifest/provider",
 	"runtime/core",
 	"runtime/wit",
