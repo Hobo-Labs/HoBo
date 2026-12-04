@@ -66,6 +66,10 @@
 		"./kv-record": {
 			"types": "./dist/rivet-kv-record.d.ts",
 			"default": "./dist/rivet-kv-record.js"
+		},
+		"./bucket-record": {
+			"types": "./dist/rivet-bucket-record.d.ts",
+			"default": "./dist/rivet-bucket-record.js"
 		}
 	},
 	"dependencies": {
