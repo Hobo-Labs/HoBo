@@ -304,11 +304,15 @@ export function createDurableQueueWitHost(
 			return operationResult("unknown", op);
 		}
 	}
-	const fromInput = <T>(start: () => Promise<T>): Promise<T> => {
+	const fromInput = <T>(
+		start: () => Promise<T>,
+	): Promise<T | { tag: "rejected"; val: "invalid-argument" }> => {
 		try {
 			return start();
-		} catch (error) {
-			return new NativePromise((_resolve, reject) => reject(error));
+		} catch {
+			return new NativePromise((resolve) =>
+				resolve(variant("rejected", "invalid-argument")),
+			);
 		}
 	};
 	const host: DurableQueueWitHost = {
