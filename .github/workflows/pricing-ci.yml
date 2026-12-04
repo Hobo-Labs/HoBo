@@ -287,6 +287,7 @@ jobs:
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-dependency-groups.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-document-retry.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
