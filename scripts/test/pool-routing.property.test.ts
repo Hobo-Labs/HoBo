@@ -39,9 +39,14 @@ type ModelState = {
 const specStanding = (obs: Obs) =>
 	obs === "healthy" || obs === "unproven-idle"
 		? "proven"
-		: obs === "degraded-in" || obs === "unproven-in"
+		: obs === "degraded-in"
 			? "probational"
 			: "excluded";
+
+const priceOf = (label: string): "free" | "prepaid" =>
+	label === "agent37" || label === "boat" || label.charCodeAt(0) % 2 === 1
+		? "prepaid"
+		: "free";
 
 function observation(
 	label: string,
@@ -54,6 +59,7 @@ function observation(
 		tier: "fleet",
 		freeSlots,
 		reason: label,
+		priceClass: priceOf(label),
 	};
 	const health = {
 		healthy: "healthy",
@@ -80,11 +86,22 @@ function observation(
 	};
 }
 
+const cheapestClass = (state: ModelState, order: readonly string[]) =>
+	order.some(
+		(p) =>
+			priceOf(p) === "free" &&
+			specStanding(state.obs[p] ?? "down") !== "excluded" &&
+			(state.free[p] ?? 0) > 0,
+	)
+		? "free"
+		: "prepaid";
+
 const slotsIn = (state: ModelState, order: readonly string[], tier: string) =>
 	order.reduce(
 		(sum, p) =>
 			sum +
-			(specStanding(state.obs[p] ?? "down") === tier
+			(specStanding(state.obs[p] ?? "down") === tier &&
+			priceOf(p) === cheapestClass(state, order)
 				? (state.free[p] ?? 0)
 				: 0),
 		0,
@@ -95,6 +112,7 @@ const specTier = (state: ModelState, order: readonly string[]) =>
 
 const weight = (state: ModelState, order: readonly string[], pool: string) =>
 	specStanding(state.obs[pool] ?? "down") === specTier(state, order) &&
+	priceOf(pool) === cheapestClass(state, order) &&
 	(state.free[pool] ?? 0) > 0
 		? (state.free[pool] ?? 0)
 		: 0;
@@ -167,6 +185,7 @@ function assertModelInvariants(state: ModelState, order: readonly string[]) {
 		assert.ok(capacity, "SelfHostedWhenCapacity");
 		const standing = specStanding(state.obs[out] ?? "down");
 		assert.notEqual(standing, "excluded", "NeverExcluded");
+		assert.equal(priceOf(out), cheapestClass(state, order), "PriceClassKept");
 		if (provenCapacity) assert.equal(standing, "proven", "ProvenFirst");
 		assert.ok((state.free[out] ?? 0) > 0, "PickedFreeSlot");
 		counts.set(out, (counts.get(out) ?? 0) + 1);
@@ -459,6 +478,7 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 					tier: "fleet" as const,
 					freeSlots: state.free[label] ?? 0,
 					reason: label,
+					priceClass: priceOf(label),
 				}));
 				const picked = pickEqualCapacityPool(healthyPools, runId);
 				const provenOnly: ModelState = {
@@ -484,13 +504,13 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 	it("spreads real run ids across pools close to their free-slot shares (statistical, not proven)", () => {
 		const state: ModelState = {
 			obs: {
-				agent37: "healthy",
-				boat: "healthy",
+				hobo: "healthy",
+				"hobo-local-host": "healthy",
 				box: "unproven-idle",
 				"hobo-trunk": "healthy",
 			},
-			free: { agent37: 1, boat: 2, box: 3, "hobo-trunk": 4 },
-			running: { agent37: 0, boat: 0, box: 0, "hobo-trunk": 0 },
+			free: { hobo: 1, "hobo-local-host": 2, box: 3, "hobo-trunk": 4 },
+			running: { hobo: 0, "hobo-local-host": 0, box: 0, "hobo-trunk": 0 },
 		};
 		const runs = 20_000;
 		const counts = new Map<string, number>();
@@ -499,8 +519,8 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 			counts.set(out, (counts.get(out) ?? 0) + 1);
 		}
 		for (const [pool, share] of [
-			["agent37", 0.1],
-			["boat", 0.2],
+			["hobo", 0.1],
+			["hobo-local-host", 0.2],
 			["box", 0.3],
 			["hobo-trunk", 0.4],
 		] as const) {
@@ -513,7 +533,7 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 		assert.equal(counts.get("hosted"), undefined);
 	});
 
-	it("proves a quiet pool by an idle registered runner, and never admits a down pool", () => {
+	it("proves a quiet pool by an idle registered runner, never admits a down pool or a quiet pool with no runner listed", () => {
 		fc.assert(
 			fc.property(
 				fc.constantFrom<PoolHealthState>(
@@ -538,6 +558,7 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 						(health === "unproven" && idleOnPage > 0)
 					)
 						assert.equal(standing, "proven");
+					else if (health === "unproven") assert.equal(standing, "excluded");
 					else
 						assert.equal(
 							standing,

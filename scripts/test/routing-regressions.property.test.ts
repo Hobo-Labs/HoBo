@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	choosePool,
+	classifyPoolHealth,
+	estimateCompletion,
+	type HealthEvidence,
 	JOB_MATCHERS,
+	type PoolObservation,
 	normalizeRouteRequest,
 	type PoolHealthState,
 	pickJob,
@@ -487,13 +491,13 @@ describe("routing regressions, one property per fixed bug", () => {
 			fc.asyncProperty(
 				fc.integer({ min: 1, max: 4 }),
 				fc.integer({ min: 1, max: 4 }),
-				async (agent, trunk) => {
+				async (hobo, trunk) => {
 					const page = runnerPage(
-						{ label: "hobo-agent37", idle: agent },
+						{ label: "hobo", idle: hobo },
 						{ label: LABEL, idle: trunk },
 					);
-					const read = readQueue(page, timelyJobs(["hobo-agent37", LABEL]));
-					let agentPicks = 0;
+					const read = readQueue(page, timelyJobs(["hobo", LABEL]));
+					let hoboPicks = 0;
 					const runs = 400;
 					for (let index = 0; index < runs; index += 1) {
 						const decision = await selfHostedLadder({
@@ -502,8 +506,8 @@ describe("routing regressions, one property per fixed bug", () => {
 							ownRunId: 99,
 							now: () => NOW,
 							fleetLabel: LABEL,
-							peerPools: [{ label: "hobo-agent37", tier: "agent37" }],
-							candidates: [external("hobo-agent37", "agent37")],
+							peerPools: [{ label: "hobo", tier: "fleet" }],
+							candidates: [external("hobo", "fleet")],
 							limits: LIMITS,
 							publicRepository: true,
 							runId: `share-${index}`,
@@ -511,13 +515,11 @@ describe("routing regressions, one property per fixed bug", () => {
 						});
 						assert.match(
 							decision?.reason ?? "",
-							new RegExp(`of ${agent + trunk} free slot`, "u"),
+							new RegExp(`of ${hobo + trunk} free slot`, "u"),
 						);
-						if (decision?.runner === "hobo-agent37") agentPicks += 1;
+						if (decision?.runner === "hobo") hoboPicks += 1;
 					}
-					assert.ok(
-						Math.abs(agentPicks / runs - agent / (agent + trunk)) < 0.12,
-					);
+					assert.ok(Math.abs(hoboPicks / runs - hobo / (hobo + trunk)) < 0.12);
 				},
 			),
 			{ seed: SEED + 13, numRuns: 8 },
@@ -615,7 +617,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 	});
 
-	it("R17 HOB-23: a saturated PR batch's diversion has no priority order; every idle pool gets a share", async () => {
+	it("R17 HOB-23: a saturated PR batch's diversion has no priority order within a price class; free pools first, then every idle prepaid pool gets a share", async () => {
 		const labels = {
 			fleet: "hobo",
 			trunk: LABEL,
@@ -623,61 +625,64 @@ describe("routing regressions, one property per fixed bug", () => {
 			github: "ubuntu-24.04",
 			box: "hobo-box",
 		};
+		const divert = async (hobo: number, overflow: number, boat: number) => {
+			const read = readQueue(
+				runnerPage(
+					{ label: "hobo", idle: hobo },
+					{ label: AGENT37_OVERFLOW_RUNNER_LABEL, idle: overflow },
+					{ label: "boat", idle: boat },
+				),
+				[],
+			);
+			const seen = new Map<string, number>();
+			for (let index = 0; index < 240; index += 1) {
+				const decision = await divertSaturatedPrBatch({
+					read,
+					repository: "o/r",
+					ownRunId: 99,
+					labels,
+					fleetLabel: "hobo",
+					localEnrolled: false,
+					trunkLend: false,
+					limits: LIMITS,
+					now: () => NOW,
+					sleep: async () => {},
+					candidates: [external("boat", "boat")],
+					publicRepository: true,
+					runId: `batch-${index}`,
+				});
+				const runner = decision?.runner ?? "hosted";
+				seen.set(runner, (seen.get(runner) ?? 0) + 1);
+			}
+			return seen;
+		};
 		await fc.assert(
 			fc.asyncProperty(
 				fc.integer({ min: 1, max: 3 }),
 				fc.integer({ min: 1, max: 3 }),
 				fc.integer({ min: 1, max: 3 }),
 				async (hobo, overflow, boat) => {
-					const read = readQueue(
-						runnerPage(
-							{ label: "hobo", idle: hobo },
-							{ label: AGENT37_OVERFLOW_RUNNER_LABEL, idle: overflow },
-							{ label: "boat", idle: boat },
-						),
-						[],
-					);
-					const seen = new Map<string, number>();
-					const runs = 240;
-					for (let index = 0; index < runs; index += 1) {
-						const decision = await divertSaturatedPrBatch({
-							read,
-							repository: "o/r",
-							ownRunId: 99,
-							labels,
-							fleetLabel: "hobo",
-							localEnrolled: false,
-							trunkLend: false,
-							limits: LIMITS,
-							now: () => NOW,
-							sleep: async () => {},
-							candidates: [external("boat", "boat")],
-							publicRepository: true,
-							runId: `batch-${index}`,
-						});
-						const runner = decision?.runner ?? "hosted";
-						seen.set(runner, (seen.get(runner) ?? 0) + 1);
-					}
-					const total = hobo + overflow + boat;
+					const free = await divert(hobo, overflow, boat);
+					assert.deepEqual([...free], [["hobo", 240]]);
+					const seen = await divert(0, overflow, boat);
 					for (const [label, slots] of [
-						["hobo", hobo],
 						[AGENT37_OVERFLOW_RUNNER_LABEL, overflow],
 						["boat", boat],
 					] as const) {
-						const share = (seen.get(label) ?? 0) / runs;
+						const share = (seen.get(label) ?? 0) / 240;
 						assert.ok(
 							share > 0,
 							`${label} got no share: ${JSON.stringify([...seen])}`,
 						);
 						assert.ok(
-							Math.abs(share - slots / total) < 0.15,
-							`${label}: ${share} vs ${slots / total}`,
+							Math.abs(share - slots / (overflow + boat)) < 0.15,
+							`${label}: ${share} vs ${slots / (overflow + boat)}`,
 						);
 					}
 					assert.equal(seen.get("hosted"), undefined);
 				},
 			),
-			{ seed: SEED + 16, numRuns: 8 },
+			{ seed: SEED + 16, numRuns: 6 },
 		);
 	});
 
@@ -802,5 +807,224 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 		assert.equal(cli.status, 3);
 		assert.match(cli.stderr, /STARVED_WITH_CAPACITY/u);
+	});
+	const BLACKSMITH: ExternalCandidate = {
+		id: "integration:blacksmith",
+		provider: "blacksmith",
+		label: "blacksmith-2vcpu-ubuntu-2404",
+		tier: "external",
+		basis: "metered",
+		publicRepositories: true,
+		concurrency: 4,
+		includedMinutesPerMonth: 3000,
+	};
+
+	it("R21 HOB-23: a metered pool (Blacksmith, Depot) never takes a job once the ledger shows no included minutes", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 0, max: 5 }),
+				fc.integer({ min: 0, max: 2 * PREPAID_EVIDENCE_MAX_AGE_MS }),
+				fc.string(),
+				async (minutesRemaining, age, runId) => {
+					const decision = await selfHostedLadder({
+						read: readQueue(runnerPage(), []),
+						repository: "o/r",
+						ownRunId: 99,
+						now: () => NOW,
+						fleetLabel: undefined,
+						candidates: [BLACKSMITH],
+						limits: LIMITS,
+						publicRepository: true,
+						observePrepaid: async () => ({
+							minutesRemaining,
+							observedAtMs: NOW - age,
+							lastPickupAtMs: NOW - 3_600_000,
+						}),
+						runId,
+						admitOnDemand: true,
+					});
+					const within =
+						minutesRemaining >= 1 && age <= PREPAID_EVIDENCE_MAX_AGE_MS;
+					assert.equal(
+						decision?.runner,
+						within ? BLACKSMITH.label : undefined,
+						`${minutesRemaining} minute(s), ledger ${age} ms old`,
+					);
+				},
+			),
+			{ seed: SEED + 21, numRuns: RUNS },
+		);
+	});
+
+	const evidenceArb: fc.Arbitrary<HealthEvidence> = fc.record({
+		timelyPickups: fc.integer({ min: 0, max: 6 }),
+		slowPickups: fc.integer({ min: 0, max: 6 }),
+		abandoned: fc.integer({ min: 0, max: 3 }),
+		abandonedSinceLastPickup: fc.boolean(),
+		stuckWaiting: fc.integer({ min: 0, max: 3 }),
+		refusedSinceLastSustained: fc.integer({ min: 0, max: 3 }),
+		queueReadable: fc.boolean(),
+		ledger: fc.constantFrom("minutes", "empty", "stale", undefined),
+	});
+
+	it("R22 HOB-23: a pool whose start cap is exhausted (a job stuck past the limit, as Boat refused new runners) gets no traffic however many idle runners it lists", () => {
+		fc.assert(
+			fc.property(
+				evidenceArb,
+				fc.integer({ min: 1, max: 6 }),
+				fc.double({ min: 0, max: 1, noNaN: true, maxExcluded: true }),
+				(evidence, listed, draw) => {
+					const verdict = classifyPoolHealth({
+						...evidence,
+						stuckWaiting: Math.max(1, evidence.stuckWaiting),
+					});
+					assert.equal(verdict.state, "down");
+					const choice = choosePool(
+						[
+							{
+								id: "boat",
+								label: "boat",
+								tier: "boat",
+								health: verdict.state,
+								freeSlots: listed,
+								idleOnPage: listed,
+								trafficShare: verdict.trafficShare,
+								reason: "boat",
+							},
+						],
+						draw,
+					);
+					assert.equal(choice.kind, "hosted");
+				},
+			),
+			{ seed: SEED + 22, numRuns: RUNS },
+		);
+	});
+
+	it("R23 HOB-23: a job that failed at runner setup is not a pickup, so Boat ref-* setup failures never make a pool healthy", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 4 }),
+				fc.integer({ min: 5, max: 100 }),
+				(failures, waited) => {
+					const jobs: SeenJob[] = Array.from(
+						{ length: failures },
+						(_, index) => {
+							const startedAtMs = NOW - (index + 1) * 60_000;
+							return {
+								runId: index + 1,
+								labels: ["boat"],
+								createdAtMs: startedAtMs - waited * 1000,
+								startedAtMs,
+								finished: true,
+								failedAtStartMs: startedAtMs,
+							};
+						},
+					);
+					const health = poolHealth(jobs, "boat", NOW, 120);
+					assert.equal(health.timelyPickups, 0);
+					assert.notEqual(health.state, "healthy");
+				},
+			),
+			{ seed: SEED + 23, numRuns: RUNS },
+		);
+	});
+
+	it("R24 HOB-23: an unreadable job queue or a stale ledger is down, never assignable", () => {
+		fc.assert(
+			fc.property(evidenceArb, (evidence) => {
+				assert.equal(
+					classifyPoolHealth({ ...evidence, queueReadable: false }).state,
+					"down",
+				);
+				assert.equal(
+					classifyPoolHealth({ ...evidence, ledger: "stale" }).state,
+					"down",
+				);
+			}),
+			{ seed: SEED + 24, numRuns: RUNS },
+		);
+	});
+
+	const pool = (
+		label: string,
+		seconds: number,
+		freeSlots: number,
+		priceClass: "free" | "prepaid" = "free",
+	): PoolObservation<string> => ({
+		id: label,
+		label,
+		tier: "fleet",
+		health: "healthy",
+		freeSlots,
+		reason: label,
+		priceClass,
+		completion: { seconds, fresh: true },
+	});
+
+	it("R25 HOB-23: completion counts run time as well as start wait (A: 10 min start + 30 s run beats B: 30 s start + 60 min run)", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 4 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.double({ min: 0, max: 1, noNaN: true, maxExcluded: true }),
+				(slotsA, slotsB, draw) => {
+					const estimate = (start: number, run: number, slots: number) =>
+						estimateCompletion(
+							{
+								queueDepth: 0,
+								freeSlots: slots,
+								idleRunners: slots,
+								pickupLatencySeconds: start,
+								coldStartSeconds: 0,
+								runSeconds: run,
+								observedAtMs: NOW,
+							},
+							NOW,
+						)?.seconds ?? Number.NaN;
+					const a = estimate(600, 30, slotsA);
+					const b = estimate(30, 3600, slotsB);
+					assert.equal(a, 630);
+					assert.equal(b, 3630);
+					const choice = choosePool(
+						[pool("A", a, slotsA), pool("B", b, slotsB)],
+						draw,
+					);
+					assert.equal(choice.kind === "pool" ? choice.pool.label : "", "A");
+				},
+			),
+			{ seed: SEED + 25, numRuns: RUNS },
+		);
+	});
+
+	it("R26 HOB-23: never a dearer price class to save time; a free pool with a slot wins over a faster prepaid one", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 7200 }),
+				fc.integer({ min: 0, max: 7200 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.double({ min: 0, max: 1, noNaN: true, maxExcluded: true }),
+				(slow, fast, freeSlots, prepaidSlots, draw) => {
+					const choice = choosePool(
+						[
+							pool(
+								"blacksmith-2vcpu-ubuntu-2404",
+								Math.min(fast, slow - 1),
+								prepaidSlots,
+								"prepaid",
+							),
+							pool("hobo-trunk", slow, freeSlots),
+						],
+						draw,
+					);
+					assert.equal(
+						choice.kind === "pool" ? choice.pool.label : "",
+						"hobo-trunk",
+					);
+				},
+			),
+			{ seed: SEED + 26, numRuns: RUNS },
+		);
 	});
 });

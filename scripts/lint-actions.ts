@@ -61,6 +61,8 @@ const PROBE_RUNS_ON = new Set([
 	"hobo-trunk",
 	"hobo-arc",
 	"hobo-agent37",
+	"blacksmith-2vcpu-ubuntu-2404",
+	"depot-ubuntu-24.04",
 	"hobo-local-host",
 ]);
 /**

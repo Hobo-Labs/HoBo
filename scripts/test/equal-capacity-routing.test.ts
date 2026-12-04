@@ -339,40 +339,39 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.equal(decision, undefined);
 	});
 
-	it("scores the local box, Agent37, hobo-trunk and Boat as equals by free slots", async () => {
+	it("scores the free pools as equals by free slots, and the prepaid pools (Agent37, Boat) as equals only when no free pool has a slot", async () => {
 		const labels = ["hobo-trunk", "hobo-local-host", "hobo-agent37", "boat"];
 		const { jobs } = timelyJobs(labels);
-		const page = runnerPage(
-			{ label: "hobo-trunk", idle: 1 },
-			{ label: "hobo-local-host", idle: 1 },
-			{ label: "hobo-agent37", idle: 1 },
-			{ label: "boat", idle: 1 },
-		);
-		const seen = new Set<string>();
-		for (let index = 0; index < 80; index += 1) {
-			const decision = await selfHostedLadder({
-				read: readQueue(page, jobs),
-				repository: "o/r",
-				ownRunId: 99,
-				now: () => NOW,
-				fleetLabel: "hobo-trunk",
-				localLabel: "hobo-local-host",
-				candidates: [boat, agent37],
-				limits: LIMITS,
-				publicRepository: true,
-				runId: `equal-${index}`,
-				admitOnDemand: true,
-			});
-			assert.ok(decision, `equal-${index} chose nothing`);
-			seen.add(decision.runner);
-			assert.match(decision.reason, /capacity chose /u);
-		}
-		assert.deepEqual([...seen].sort(), [
-			"boat",
-			"hobo-agent37",
-			"hobo-local-host",
-			"hobo-trunk",
-		]);
+		const sweep = async (freeIdle: number) => {
+			const page = runnerPage(
+				{ label: "hobo-trunk", idle: freeIdle },
+				{ label: "hobo-local-host", idle: freeIdle },
+				{ label: "hobo-agent37", idle: 1 },
+				{ label: "boat", idle: 1 },
+			);
+			const seen = new Set<string>();
+			for (let index = 0; index < 80; index += 1) {
+				const decision = await selfHostedLadder({
+					read: readQueue(page, jobs),
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: "hobo-trunk",
+					localLabel: "hobo-local-host",
+					candidates: [boat, agent37],
+					limits: LIMITS,
+					publicRepository: true,
+					runId: `equal-${index}`,
+					admitOnDemand: true,
+				});
+				assert.ok(decision, `equal-${index} chose nothing`);
+				seen.add(decision.runner);
+				assert.match(decision.reason, /capacity chose /u);
+			}
+			return [...seen].sort();
+		};
+		assert.deepEqual(await sweep(1), ["hobo-local-host", "hobo-trunk"]);
+		assert.deepEqual(await sweep(0), ["boat", "hobo-agent37"]);
 	});
 
 	it("does not let input order prefer Boat when another healthy pool has the same slots", async () => {

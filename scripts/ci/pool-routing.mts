@@ -10,7 +10,21 @@ export type PoolObservation<Tier extends string = string> = Readonly<{
 	idleOnPage?: number | undefined;
 	trafficShare?: number | undefined;
 	sample?: number | undefined;
+	priceClass?: PriceClass | undefined;
+	completion?: CompletionEstimate | undefined;
 }>;
+
+export type PriceClass = "free" | "prepaid";
+
+export type CompletionEstimate = Readonly<{
+	seconds: number;
+	fresh: boolean;
+}>;
+
+const PRICE_RANK = { free: 0, prepaid: 1 } as const satisfies Record<
+	PriceClass,
+	number
+>;
 
 export type PoolStanding = "proven" | "probational" | "excluded";
 
@@ -21,6 +35,8 @@ export type EligiblePool<Tier extends string = string> = Readonly<{
 	freeSlots: number;
 	reason: string;
 	standing: Exclude<PoolStanding, "excluded">;
+	priceClass: PriceClass;
+	completion?: CompletionEstimate | undefined;
 }>;
 
 export const HOSTED_FALLBACK_RUNNER = "ubuntu-24.04";
@@ -59,6 +75,7 @@ export function poolStanding(
 		usableSlots(observation.idleOnPage ?? 0) > 0
 	)
 		return "proven";
+	if (observation.health === "unproven") return "excluded";
 	const share = observation.trafficShare ?? 0;
 	const sample = observation.sample ?? 1;
 	return Number.isFinite(share) &&
@@ -94,21 +111,49 @@ const byLabelThenId = (
 					? 1
 					: 0;
 
+type MergedPool<Tier extends string> = {
+	first: PoolObservation<Tier>;
+	standing: PoolStanding;
+	slots: number;
+	priceClass: PriceClass;
+	completion: CompletionEstimate | undefined;
+};
+
+function usableCompletion(
+	completion: CompletionEstimate | undefined,
+): CompletionEstimate | undefined {
+	return completion !== undefined &&
+		Number.isFinite(completion.seconds) &&
+		completion.seconds >= 0
+		? completion
+		: undefined;
+}
+
+function mergeCompletion(
+	left: CompletionEstimate | undefined,
+	right: CompletionEstimate | undefined,
+): CompletionEstimate | undefined {
+	if (left === undefined || right === undefined) return undefined;
+	return {
+		seconds: Math.max(left.seconds, right.seconds),
+		fresh: left.fresh && right.fresh,
+	};
+}
+
 export function eligiblePools<Tier extends string>(
 	observations: readonly PoolObservation<Tier>[],
 ): EligiblePool<Tier>[] {
-	const merged = new Map<
-		string,
-		{ first: PoolObservation<Tier>; standing: PoolStanding; slots: number }
-	>();
+	const merged = new Map<string, MergedPool<Tier>>();
 	for (const observation of [...observations].sort(byLabelThenId)) {
 		const standing = poolStanding(observation);
 		const slots = usableSlots(observation.freeSlots);
+		const priceClass = observation.priceClass ?? "free";
+		const completion = usableCompletion(observation.completion);
 		const seen = merged.get(observation.label);
 		merged.set(
 			observation.label,
 			seen === undefined
-				? { first: observation, standing, slots }
+				? { first: observation, standing, slots, priceClass, completion }
 				: {
 						first: seen.first,
 						standing:
@@ -116,25 +161,57 @@ export function eligiblePools<Tier extends string>(
 								? standing
 								: seen.standing,
 						slots: Math.min(seen.slots, slots),
+						priceClass:
+							PRICE_RANK[priceClass] > PRICE_RANK[seen.priceClass]
+								? priceClass
+								: seen.priceClass,
+						completion: mergeCompletion(seen.completion, completion),
 					},
 		);
 	}
-	const tiered = (standing: Exclude<PoolStanding, "excluded">) => {
-		const pools: EligiblePool<Tier>[] = [];
-		for (const pool of merged.values())
-			if (pool.standing === standing && pool.slots > 0)
-				pools.push({
-					id: pool.first.id,
-					label: pool.first.label,
-					tier: pool.first.tier,
-					freeSlots: pool.slots,
-					reason: pool.first.reason,
-					standing,
-				});
-		return pools.sort(byLabelThenId);
-	};
-	const proven = tiered("proven");
-	return proven.length > 0 ? proven : tiered("probational");
+	const usable = [...merged.values()].filter(
+		(pool) => pool.standing !== "excluded" && pool.slots > 0,
+	);
+	if (usable.length === 0) return [];
+	const cheapest = Math.min(
+		...usable.map((pool) => PRICE_RANK[pool.priceClass]),
+	);
+	const inClass = usable.filter(
+		(pool) => PRICE_RANK[pool.priceClass] === cheapest,
+	);
+	const proven = inClass.filter((pool) => pool.standing === "proven");
+	const tier = proven.length > 0 ? proven : inClass;
+	const fresh = tier.filter((pool) => pool.completion?.fresh === true);
+	const fastest =
+		fresh.length === 0
+			? tier
+			: fresh.filter(
+					(pool) =>
+						(pool.completion?.seconds ?? Number.POSITIVE_INFINITY) <=
+						Math.min(
+							...fresh.map(
+								(other) =>
+									other.completion?.seconds ?? Number.POSITIVE_INFINITY,
+							),
+						),
+				);
+	return fastest
+		.map((pool): EligiblePool<Tier> => {
+			const standing = pool.standing === "proven" ? "proven" : "probational";
+			const base = {
+				id: pool.first.id,
+				label: pool.first.label,
+				tier: pool.first.tier,
+				freeSlots: pool.slots,
+				reason: pool.first.reason,
+				standing,
+				priceClass: pool.priceClass,
+			} as const;
+			return pool.completion === undefined
+				? base
+				: { ...base, completion: pool.completion };
+		})
+		.sort(byLabelThenId);
 }
 
 export function ticketFor(draw: number, total: number): number {
@@ -299,4 +376,101 @@ export function starvedWithCapacity(input: {
 		input.eligibleJobs > 0 &&
 		input.ticksWithoutLaunch >= STARVE_TICKS
 	);
+}
+
+export const FAILED_AT_START_LIMIT = 2;
+export const UNPROVEN_POOL_TRAFFIC_SHARE = 0.25;
+export const HEALTHY_POOL_PICKUP_RATIO = 0.9;
+
+export type LedgerState = "minutes" | "empty" | "stale";
+
+export type HealthEvidence = Readonly<{
+	timelyPickups: number;
+	slowPickups: number;
+	abandoned: number;
+	abandonedSinceLastPickup: boolean;
+	stuckWaiting: number;
+	refusedSinceLastSustained: number;
+	queueReadable: boolean;
+	ledger?: LedgerState | undefined;
+}>;
+
+export type HealthVerdict = Readonly<{
+	state: PoolHealthState;
+	trafficShare: number;
+}>;
+
+export function classifyPoolHealth(evidence: HealthEvidence): HealthVerdict {
+	const down = { state: "down", trafficShare: 0 } as const;
+	if (!evidence.queueReadable) return down;
+	if (evidence.ledger === "stale") return down;
+	const {
+		timelyPickups,
+		slowPickups,
+		abandoned,
+		abandonedSinceLastPickup,
+		stuckWaiting,
+		refusedSinceLastSustained,
+	} = evidence;
+	if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT) return down;
+	if (stuckWaiting > 0 || abandonedSinceLastPickup) return down;
+	const outcomes = timelyPickups + slowPickups + abandoned;
+	if (outcomes === 0)
+		return { state: "unproven", trafficShare: UNPROVEN_POOL_TRAFFIC_SHARE };
+	const ratio = timelyPickups / outcomes;
+	if (ratio >= HEALTHY_POOL_PICKUP_RATIO)
+		return { state: "healthy", trafficShare: 1 };
+	if (ratio === 0) return down;
+	return { state: "degraded", trafficShare: ratio };
+}
+
+export function meteredSlots(input: {
+	ledger: LedgerState;
+	maxConcurrency: number;
+	running: number;
+}): number {
+	return input.ledger === "minutes"
+		? usableSlots(input.maxConcurrency - Math.max(0, input.running))
+		: 0;
+}
+
+export const ESTIMATE_MAX_AGE_MS = 60 * 60 * 1000;
+
+export type CompletionInputs = Readonly<{
+	queueDepth: number;
+	freeSlots: number;
+	idleRunners: number;
+	pickupLatencySeconds: number;
+	coldStartSeconds: number;
+	runSeconds: number | undefined;
+	machineFactor?: number | undefined;
+	observedAtMs: number;
+}>;
+
+export function estimateCompletion(
+	input: CompletionInputs,
+	nowMs: number,
+): CompletionEstimate | undefined {
+	const factor = input.machineFactor ?? 1;
+	const numbers = [
+		input.queueDepth,
+		input.pickupLatencySeconds,
+		input.coldStartSeconds,
+		input.runSeconds ?? Number.NaN,
+		factor,
+	];
+	if (numbers.some((value) => !Number.isFinite(value) || value < 0))
+		return undefined;
+	const run = (input.runSeconds ?? 0) * factor;
+	const rounds = Math.floor(input.queueDepth / Math.max(1, input.freeSlots));
+	const start =
+		input.pickupLatencySeconds +
+		(input.idleRunners > 0 ? 0 : input.coldStartSeconds) +
+		rounds * run;
+	return {
+		seconds: start + run,
+		fresh:
+			input.observedAtMs <= nowMs &&
+			nowMs - input.observedAtMs <= ESTIMATE_MAX_AGE_MS,
+	};
 }

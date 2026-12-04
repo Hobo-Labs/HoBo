@@ -250,7 +250,7 @@ describe("routing capacity properties (observable behavior of selfHostedLadder)"
 		);
 	});
 
-	it("still routes a cold fleet when the route token cannot read the runner list, as in production", async () => {
+	it("routes a fleet with pickup evidence when the route token cannot read the runner list, and never a fleet with no evidence at all", async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				fc.constantFrom<PoolState>("unproven", "healthy"),
@@ -262,7 +262,10 @@ describe("routing capacity properties (observable behavior of selfHostedLadder)"
 						runId,
 						false,
 					);
-					assert.equal(decision?.runner, TRUNK);
+					assert.equal(
+						decision?.runner,
+						state === "healthy" ? TRUNK : undefined,
+					);
 				},
 			),
 			config,

@@ -24,8 +24,9 @@ const MUTATIONS: Record<string, readonly string[]> = {
   'no-decrement': ['WithinCapacity'],
   'batch-ladder': ['BatchIsAuto'],
   'matcher-always-empty': ['WorkConservation'],
+  'cross-class': ['PriceClassKept', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
 };
-const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
+const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto', 'PriceClassKept', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
 
 type State = { obs: Record<string, string>; free: Record<string, number>; running: Record<string, number>; qd: number; idle: Record<string, number> };
 
@@ -49,26 +50,30 @@ function lastState(log: string): State {
   return { obs: field('obs'), free: num(field('free')), running: num(field('running')), qd, idle: num(field('idle')) };
 }
 
-const specStanding = (obs: string) => obs === 'healthy' || obs === 'unproven-idle' ? 'proven' : obs === 'degraded-in' || obs === 'unproven-in' ? 'probational' : 'excluded';
+const specStanding = (obs: string) => obs === 'healthy' || obs === 'unproven-idle' ? 'proven' : obs === 'degraded-in' ? 'probational' : 'excluded';
+const priceClass = (label: string) => label === 'agent37' || label === 'boat' ? 'prepaid' : 'free';
 function observation(label: string, obs: string, freeSlots: number) {
   const health = obs === 'healthy' ? 'healthy' : obs === 'down' ? 'down' : obs.startsWith('degraded') ? 'degraded' : 'unproven';
-  return { id: label, label, tier: 'fleet', health, freeSlots, reason: label,
+  return { id: label, label, tier: 'fleet', health, freeSlots, reason: label, priceClass: priceClass(label),
     idleOnPage: obs === 'unproven-idle' ? Math.max(1, freeSlots) : 0,
     trafficShare: obs.startsWith('degraded') ? 0.5 : obs.startsWith('unproven') ? 0.25 : obs === 'healthy' ? 1 : 0,
     sample: obs.endsWith('-out') ? 0.9 : 0.1 };
 }
 
 function engineStates(state: State): State[] {
-  const as = (kind: string): State => ({ ...state, obs: Object.fromEntries(Object.entries(state.obs).map(([p, o]) => [p, o.startsWith('sampled-') ? `${kind}-${o.slice('sampled-'.length)}` : o])) });
-  return Object.values(state.obs).some((o) => o.startsWith('sampled-')) ? [as('degraded'), as('unproven')] : [state];
+  const degraded = { ...state, obs: Object.fromEntries(Object.entries(state.obs).map(([p, o]) => [p, o.startsWith('sampled-') ? `degraded-${o.slice('sampled-'.length)}` : o])) };
+  const quiet = { ...state, obs: Object.fromEntries(Object.entries(state.obs).map(([p, o]) => [p, o === 'sampled-out' ? 'unproven-out' : o.startsWith('sampled-') ? `degraded-${o.slice('sampled-'.length)}` : o])) };
+  return Object.values(state.obs).includes('sampled-out') ? [degraded, quiet] : Object.values(state.obs).some((o) => o.startsWith('sampled-')) ? [degraded] : [state];
 }
 
 function engineViolations(state: State): string[] {
   const order = Object.keys(state.obs).sort();
   const observations = order.map((label) => observation(label, state.obs[label], state.free[label]));
-  const slots = (tier: string) => order.reduce((sum, p) => sum + (specStanding(state.obs[p]) === tier ? state.free[p] : 0), 0);
+  const usableFree = order.some((p) => specStanding(state.obs[p]) !== 'excluded' && state.free[p] > 0 && priceClass(p) === 'free');
+  const cheapest = usableFree ? 'free' : 'prepaid';
+  const slots = (tier: string) => order.reduce((sum, p) => sum + (specStanding(state.obs[p]) === tier && priceClass(p) === cheapest ? state.free[p] : 0), 0);
   const tier = slots('proven') > 0 ? 'proven' : 'probational';
-  const weight = (p: string) => specStanding(state.obs[p]) === tier && state.free[p] > 0 ? state.free[p] : 0;
+  const weight = (p: string) => specStanding(state.obs[p]) === tier && priceClass(p) === cheapest && state.free[p] > 0 ? state.free[p] : 0;
   const total = order.reduce((sum, p) => sum + weight(p), 0);
   const capacity = slots('proven') + slots('probational') > 0;
   const bad = new Set<string>();
@@ -84,6 +89,7 @@ function engineViolations(state: State): string[] {
       if (out === 'hosted' ? capacity : !capacity) bad.add(out === 'hosted' ? 'HostedOnlyWhenNoCapacity' : 'SelfHostedWhenCapacity');
       if (out !== 'hosted') {
         if (specStanding(state.obs[out]) === 'excluded') bad.add('NeverExcluded');
+        if (priceClass(out) !== cheapest) bad.add('PriceClassKept');
         if (slots('proven') > 0 && specStanding(state.obs[out]) !== 'proven') bad.add('ProvenFirst');
         if (!(state.free[out] > 0)) bad.add('PickedFreeSlot');
         if (mode === 'auto') counts.set(out, (counts.get(out) ?? 0) + 1);

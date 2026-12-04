@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-pool-routing-z3-'));
 const env={...process.env};
-const MUTATIONS=['admit-down','unproven-zero','probational-equal','off-by-one','no-decrement','merge-best'];
+const MUTATIONS=['admit-down','unproven-zero','probational-equal','off-by-one','no-decrement','merge-best','no-evidence-admitted','cross-class','stale-as-fresh','timeout-ignored','ignore-ledger','ignore-run'];
 try {
   if (env.BUDGET_Z3_PYTHONPATH) env.PYTHONPATH=env.BUDGET_Z3_PYTHONPATH;
   const probe=spawnSync('python3',['-c','import z3; assert z3.get_version_string() == "4.15.4"'],{env,stdio:'ignore'});

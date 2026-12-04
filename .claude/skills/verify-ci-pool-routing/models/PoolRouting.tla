@@ -5,16 +5,17 @@
 (* Each pool's observation is one of:                                      *)
 (*   healthy        timely pickups on record                               *)
 (*   unproven-idle  no pickup on record, an idle registered runner listed  *)
-(*   sampled-in     degraded (slow pickups), or no record and no runner   *)
-(*                  listed, and its traffic sample admitted it             *)
-(*   sampled-out    the same, not admitted by the sample                   *)
-(*   down           stuck, abandoned, or refused at start                  *)
-(* Degraded and quiet-without-a-runner pools are indistinguishable once    *)
-(* sampled, so the model keeps one value for each sample outcome; the Z3   *)
-(* proof and the generated tests cover how the engine maps health to       *)
-(* standing. healthy and unproven-idle pools are proven; sampled-in pools  *)
-(* are probational, used only when no proven pool has a free slot; the     *)
-(* rest are excluded. Within the tier in use every pool is an equal: a pick     *)
+(*   sampled-in     degraded (slow pickups), its traffic sample admitted it*)
+(*   sampled-out    degraded and not admitted, or no record and no runner  *)
+(*                  listed (no evidence at all)                            *)
+(*   down           stuck, abandoned, refused at start, or unreadable      *)
+(* healthy and unproven-idle pools are proven; sampled-in pools are        *)
+(* probational, used only when no proven pool has a free slot; the rest    *)
+(* are excluded. Before standing, pools are restricted to the cheapest     *)
+(* price class with an admitted free slot: the box and hobo-trunk are free *)
+(* self-hosted, Agent37 and Boat prepaid; a job never goes to a dearer     *)
+(* class while a cheaper one has room. Within the class and the standing   *)
+(* in use every pool is an equal: a pick                                   *)
 (* draws a ticket out of the tier's free slots, every ticket being a       *)
 (* possible draw. With no admissible free slot the job goes to             *)
 (* GitHub-hosted. A dispatch or pin of `boat` routes exactly as `auto`.    *)
@@ -40,7 +41,8 @@ Observations == {"healthy", "unproven-idle", "sampled-in", "sampled-out", "down"
 Modes == {"auto", "boat", "batch"}
 Mutations == {"none", "admit-down", "admit-sampled-out", "unproven-zero",
               "probational-equal", "priority", "boat-pin", "double-count",
-              "off-by-one", "drop-box", "no-decrement", "batch-ladder", "matcher-always-empty"}
+              "off-by-one", "drop-box", "no-decrement", "batch-ladder", "matcher-always-empty",
+              "cross-class"}
 
 ASSUME Size \in {3, 4} /\ Cardinality(Pools) = Size /\ Cap \in Nat \ {0} /\ Mutation \in Mutations
 
@@ -66,19 +68,28 @@ Standing(p) ==
       [] Mutation = "drop-box" /\ p = Box -> "excluded"
       [] OTHER -> SpecStanding(p)
 
+\* Price class: 0 for free self-hosted pools, 1 for prepaid ones.
+Class(p) == IF p \in {Box, Trunk} THEN 0 ELSE 1
+
+Usable(standingOf(_), p) == standingOf(p) # "excluded" /\ free[p] > 0
+CheapestOf(standingOf(_)) ==
+    IF \E p \in Pools : Usable(standingOf, p) /\ Class(p) = 0 THEN 0 ELSE 1
+
 RECURSIVE SumOver(_, _)
 SumOver(W, k) == IF k = 0 THEN 0 ELSE SumOver(W, k - 1) + W[Order[k]]
 
-SlotsIn(standingOf(_), tier) ==
-    SumOver([p \in Pools |-> IF standingOf(p) = tier THEN free[p] ELSE 0], Len(Order))
+InClass(p) == Mutation = "cross-class" \/ Class(p) = CheapestOf(Standing)
 
-Tier == IF SlotsIn(Standing, "proven") > 0 THEN "proven" ELSE "probational"
+SlotsIn(standingOf(_), inClass(_), tier) ==
+    SumOver([p \in Pools |-> IF standingOf(p) = tier /\ inClass(p) THEN free[p] ELSE 0], Len(Order))
+
+Tier == IF SlotsIn(Standing, InClass, "proven") > 0 THEN "proven" ELSE "probational"
 
 \* Tickets a pool holds. "double-count" is Boat observed twice under one label.
 Weight ==
     LET tier == Tier IN
     [p \in Pools |->
-        IF Standing(p) # tier \/ free[p] <= 0 THEN 0
+        IF Standing(p) # tier \/ ~InClass(p) \/ free[p] <= 0 THEN 0
         ELSE IF Mutation = "double-count" /\ p = Boat THEN 2 * free[p]
         ELSE free[p]]
 
@@ -116,7 +127,9 @@ ChoicesFor(m) == LET w == Weight
                      pre == PrefixOf(w)
                  IN [t \in TicketsIn(pre) |-> ChooseIn(w, pre, m, t)]
 
-SpecSlots(tier) == SlotsIn(SpecStanding, tier)
+SpecClass == CheapestOf(SpecStanding)
+SpecInClass(p) == Class(p) = SpecClass
+SpecSlots(tier) == SlotsIn(SpecStanding, SpecInClass, tier)
 SpecTier == IF SpecSlots("proven") > 0 THEN "proven" ELSE "probational"
 SpecCapacity == SpecSlots("proven") + SpecSlots("probational") > 0
 
@@ -214,13 +227,14 @@ WithinCapacity == \A p \in Pools : free[p] >= 0 /\ free[p] + running[p] <= Cap
 HostedOnlyWhenNoCapacity == "hosted" \in Choices => ~SpecCapacity
 SelfHostedWhenCapacity == SpecCapacity => Choices \subseteq Pools
 BoatIsAuto == ChoicesFor("boat") = ChoicesFor("auto")
+PriceClassKept == LET c == Choices IN \A out \in c \cap Pools : Class(out) = SpecClass
 BatchIsAuto == ChoicesFor("batch") = ChoicesFor("auto")
 
 (* #3466: a quiet pool listing an idle registered runner takes work, and a *)
 (* down pool takes none, however many idle runners it lists.               *)
 IdleRegisteredEligible ==
     LET auto == ChoicesFor("auto") IN
-    \A p \in Pools : (obs[p] = "unproven-idle" /\ free[p] > 0) =>
+    \A p \in Pools : (obs[p] = "unproven-idle" /\ free[p] > 0 /\ SpecInClass(p)) =>
         \E t \in DOMAIN auto : auto[t] = p
 DownGetsNothing == LET c == Choices IN \A p \in Pools : obs[p] = "down" => p \notin c
 
@@ -232,10 +246,10 @@ ProportionalShare ==
         LET auto == ChoicesFor("auto") IN
         \A p \in Pools :
             Cardinality({t \in DOMAIN auto : auto[t] = p})
-                = IF SpecStanding(p) = SpecTier THEN free[p] ELSE 0
+                = IF SpecStanding(p) = SpecTier /\ SpecInClass(p) THEN free[p] ELSE 0
 NonzeroChance ==
     LET auto == ChoicesFor("auto") IN
-    \A p \in Pools : (SpecStanding(p) = SpecTier /\ free[p] > 0) =>
+    \A p \in Pools : (SpecStanding(p) = SpecTier /\ SpecInClass(p) /\ free[p] > 0) =>
         \E t \in DOMAIN auto : auto[t] = p
 
 (* Work conservation: a healthy pool with a free slot never sits idle for *)

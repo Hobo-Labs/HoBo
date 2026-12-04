@@ -134,40 +134,9 @@
 				"hobo-trunk": "degraded-in"
 			},
 			"free": {
-				"agent37": 1,
-				"boat": 0,
-				"box": 0,
-				"hobo-trunk": 1
-			},
-			"running": {
 				"agent37": 0,
 				"boat": 0,
-				"box": 0,
-				"hobo-trunk": 0
-			},
-			"qd": 0,
-			"idle": {
-				"agent37": 0,
-				"boat": 0,
-				"box": 0,
-				"hobo-trunk": 0
-			}
-		}
-	},
-	{
-		"mutation": "probational-equal",
-		"violated": "ProvenFirst",
-		"state": {
-			"obs": {
-				"agent37": "healthy",
-				"boat": "healthy",
-				"box": "healthy",
-				"hobo-trunk": "unproven-in"
-			},
-			"free": {
-				"agent37": 1,
-				"boat": 0,
-				"box": 0,
+				"box": 1,
 				"hobo-trunk": 1
 			},
 			"running": {
@@ -427,6 +396,37 @@
 			"qd": 1,
 			"idle": {
 				"agent37": 3,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			}
+		}
+	},
+	{
+		"mutation": "cross-class",
+		"violated": "PriceClassKept",
+		"state": {
+			"obs": {
+				"agent37": "healthy",
+				"boat": "healthy",
+				"box": "healthy",
+				"hobo-trunk": "healthy"
+			},
+			"free": {
+				"agent37": 1,
+				"boat": 0,
+				"box": 1,
+				"hobo-trunk": 0
+			},
+			"running": {
+				"agent37": 0,
+				"boat": 0,
+				"box": 0,
+				"hobo-trunk": 0
+			},
+			"qd": 0,
+			"idle": {
+				"agent37": 0,
 				"boat": 0,
 				"box": 0,
 				"hobo-trunk": 0

@@ -50,11 +50,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
 	choosePool,
+	classifyPoolHealth,
 	drawFor,
+	FAILED_AT_START_LIMIT,
+	HEALTHY_POOL_PICKUP_RATIO,
 	normalizeRouteRequest,
 	type PoolObservation,
 	poolStanding,
+	UNPROVEN_POOL_TRAFFIC_SHARE,
 } from "./pool-routing.mts";
+
+export {
+	FAILED_AT_START_LIMIT,
+	HEALTHY_POOL_PICKUP_RATIO,
+	UNPROVEN_POOL_TRAFFIC_SHARE,
+};
 import {
 	judgeRoutingSlip,
 	type ParsedRoutingSlip,
@@ -183,7 +193,6 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
  */
 export const MAX_FINISHED_LOOKUPS = 3;
 export const FAILED_AT_START_SECONDS = 60;
-export const FAILED_AT_START_LIMIT = 2;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
 export type SeenJob = Readonly<{
@@ -312,15 +321,13 @@ export type PoolHealth = Readonly<{
 	failedAtStart: number;
 }>;
 
-export const UNPROVEN_POOL_TRAFFIC_SHARE = 0.25;
-export const HEALTHY_POOL_PICKUP_RATIO = 0.9;
-
 export function poolHealth(
 	jobs: readonly SeenJob[],
 	label: string,
 	nowMs: number,
 	maxWaitSeconds: number,
 	windowSeconds = SLOW_PICKUP_MEMORY_SECONDS,
+	queueReadable = true,
 ): PoolHealth {
 	const asking = jobs.filter(
 		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
@@ -333,6 +340,7 @@ export function poolHealth(
 	}).length;
 	const pickupWaits = asking.flatMap((job) =>
 		job.startedAtMs !== undefined &&
+		job.failedAtStartMs === undefined &&
 		seconds(job.startedAtMs, nowMs) <= windowSeconds
 			? [seconds(job.createdAtMs, job.startedAtMs)]
 			: [],
@@ -351,6 +359,7 @@ export function poolHealth(
 	const lastTimelyPickupAtMs = asking.reduce(
 		(latest, job) =>
 			job.startedAtMs !== undefined &&
+			job.failedAtStartMs === undefined &&
 			seconds(job.createdAtMs, job.startedAtMs) < maxWaitSeconds
 				? Math.max(latest, job.startedAtMs)
 				: latest,
@@ -382,25 +391,21 @@ export function poolHealth(
 	const refusedSinceLastSustained = failedAtStartAt.filter(
 		(at) => at > lastSustainedAtMs,
 	).length;
-	if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT)
-		return { state: "down", trafficShare: 0, ...counts };
 	const abandonedSinceLastPickup = abandonedAt.some(
 		(at) => at > lastTimelyPickupAtMs,
 	);
-	if (stuckWaiting > 0 || abandonedSinceLastPickup)
-		return { state: "down", trafficShare: 0, ...counts };
-	const outcomes = timelyPickups + slowPickups + abandonedAt.length;
-	if (outcomes === 0)
-		return {
-			state: "unproven",
-			trafficShare: UNPROVEN_POOL_TRAFFIC_SHARE,
-			...counts,
-		};
-	const ratio = timelyPickups / outcomes;
-	if (ratio >= HEALTHY_POOL_PICKUP_RATIO)
-		return { state: "healthy", trafficShare: 1, ...counts };
-	if (ratio === 0) return { state: "down", trafficShare: 0, ...counts };
-	return { state: "degraded", trafficShare: ratio, ...counts };
+	return {
+		...classifyPoolHealth({
+			timelyPickups,
+			slowPickups,
+			abandoned: abandonedAt.length,
+			abandonedSinceLastPickup,
+			stuckWaiting,
+			refusedSinceLastSustained,
+			queueReadable,
+		}),
+		...counts,
+	};
 }
 
 export function trafficSample(runId: string, label: string): number {
@@ -1711,9 +1716,12 @@ export async function observeSelfHostedPools(
 	};
 	const runKey = input.runId ?? String(input.ownRunId);
 	const observations: PoolObservation<RouteTier>[] = [];
-	const observed = (label: string, health: PoolHealth, idleOnPage: number) => ({
+	const pageReadable = Array.isArray(asObject(runnersPage)?.runners);
+	const observed = (label: string, health: PoolHealth) => ({
 		health: health.state,
-		idleOnPage,
+		idleOnPage: pageReadable
+			? idleRunnerCount(fleetPoolRunners(runnersPage, label))
+			: 0,
 		trafficShare: health.trafficShare,
 		sample: trafficSample(runKey, label),
 	});
@@ -1725,7 +1733,15 @@ export async function observeSelfHostedPools(
 		reason: string,
 		standing: ReturnType<typeof observed>,
 	) => {
-		observations.push({ id, label, tier, freeSlots, reason, ...standing });
+		observations.push({
+			id,
+			label,
+			tier,
+			freeSlots,
+			reason,
+			...standing,
+			priceClass: tier === "fleet" || tier === "local" ? "free" : "prepaid",
+		});
 	};
 	if (input.fleetLabel) {
 		const fleet = input.fleetLabel;
@@ -1744,6 +1760,8 @@ export async function observeSelfHostedPools(
 			fleet,
 			nowMs,
 			input.limits.maxWaitSeconds,
+			SLOW_PICKUP_MEMORY_SECONDS,
+			jobs !== undefined,
 		);
 		const fleetIdle = registeredIdleSlots(
 			runnersPage,
@@ -1757,7 +1775,7 @@ export async function observeSelfHostedPools(
 			"fleet",
 			free,
 			`${fleet} has ${free} idle runner(s)`,
-			observed(fleet, health, fleetIdle),
+			observed(fleet, health),
 		);
 	}
 	if (input.localLabel) {
@@ -1767,6 +1785,8 @@ export async function observeSelfHostedPools(
 			local,
 			nowMs,
 			input.limits.maxWaitSeconds,
+			SLOW_PICKUP_MEMORY_SECONDS,
+			jobs !== undefined,
 		);
 		const free = Array.isArray(asObject(runnersPage)?.runners)
 			? idleRunnerCount(fleetPoolRunners(runnersPage, local))
@@ -1779,7 +1799,7 @@ export async function observeSelfHostedPools(
 			"local",
 			free,
 			`${local} has ${free} idle runner(s)`,
-			observed(local, health, free),
+			observed(local, health),
 		);
 	}
 	for (const peer of input.peerPools ?? []) {
@@ -1790,6 +1810,8 @@ export async function observeSelfHostedPools(
 			peer.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
+			SLOW_PICKUP_MEMORY_SECONDS,
+			jobs !== undefined,
 		);
 		const poolRunners = fleetPoolRunners(runnersPage, peer.label);
 		const cpuPercent =
@@ -1817,7 +1839,7 @@ export async function observeSelfHostedPools(
 			peer.tier,
 			free,
 			`${peer.label} has ${free} idle runner(s)`,
-			observed(peer.label, health, peerIdle),
+			observed(peer.label, health),
 		);
 	}
 	const refuse = (candidate: ExternalCandidate, why: string) =>
@@ -1848,8 +1870,28 @@ export async function observeSelfHostedPools(
 			candidate.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
+			SLOW_PICKUP_MEMORY_SECONDS,
+			jobs !== undefined,
 		);
-		const standing = observed(candidate.label, health, onPage);
+		const prepaidInput = {
+			observe: input.observePrepaid,
+			now: input.now,
+			publicRepository: input.publicRepository,
+		};
+		const early =
+			onDemand && idleRunners > 0 && health.state === "unproven"
+				? await prepaidVerdict(candidate, prepaidInput)
+				: undefined;
+		const ledgerVouches =
+			early !== undefined &&
+			early.eligible &&
+			early.lastPickupAtMs !== undefined &&
+			early.lastPickupAtMs <= nowMs &&
+			nowMs - early.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS;
+		const standing = observed(
+			candidate.label,
+			ledgerVouches ? { ...health, state: "healthy", trafficShare: 1 } : health,
+		);
 		const admitted = poolStanding(standing) !== "excluded";
 		if (health.state !== "healthy") {
 			console.log(
@@ -1883,11 +1925,7 @@ export async function observeSelfHostedPools(
 			continue;
 		}
 		if (idleRunners === 0) continue;
-		const verdict = await prepaidVerdict(candidate, {
-			observe: input.observePrepaid,
-			now: input.now,
-			publicRepository: input.publicRepository,
-		});
+		const verdict = early ?? (await prepaidVerdict(candidate, prepaidInput));
 		if (!verdict.eligible) {
 			refuse(candidate, verdict.why);
 			continue;
@@ -1997,6 +2035,7 @@ export async function divertSaturatedPrBatch(input: {
 				id: `fleet:${trunk}`,
 				label: trunk,
 				tier: "fleet",
+				priceClass: "free",
 				health: "healthy",
 				freeSlots: Math.max(1, idle),
 				reason: confirmed.reason,
@@ -2022,6 +2061,7 @@ export async function divertSaturatedPrBatch(input: {
 				id: `fleet:${fleet}`,
 				label: fleet,
 				tier: "fleet",
+				priceClass: "free",
 				health: "unproven",
 				idleOnPage: fleetIdle,
 				freeSlots: fleetFree,
@@ -2039,6 +2079,7 @@ export async function divertSaturatedPrBatch(input: {
 					id: `fleet:${AGENT37_OVERFLOW_RUNNER_LABEL}`,
 					label: AGENT37_OVERFLOW_RUNNER_LABEL,
 					tier: "fleet",
+					priceClass: "prepaid",
 					health: "unproven",
 					idleOnPage: overflowIdle,
 					freeSlots: overflowIdle,

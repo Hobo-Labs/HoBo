@@ -57,7 +57,7 @@ Spec ==
     /\ \A p \in Pools : WF_vars(R!Finish(p) /\ UNCHANGED pending)
     /\ \A p \in Pools : SF_vars(PlaceOn(p))
 
-Eligible(p) == R!SpecStanding(p) = R!SpecTier /\ free[p] > 0
+Eligible(p) == R!SpecStanding(p) = R!SpecTier /\ R!SpecInClass(p) /\ free[p] > 0
 
 Placed == pending ~> ~pending
 EligibleServed ==
