@@ -23,16 +23,16 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
+import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 import {
+	type CloudflareD1DocumentDatabase,
 	createCloudflareD1DocumentExecutor,
 	createCloudflareD1DocumentScope,
-	type CloudflareD1DocumentDatabase,
 } from "../src/cloudflare-d1-document.js";
 import {
 	cloudflareD1DocumentMapper,
 	withCloudflareD1Document,
 } from "../src/cloudflare-d1-document-mapper.js";
-import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -472,6 +472,23 @@ it("quarantines unexpected asynchronous verifiers after one invocation", async (
 			code: "INITIALIZATION_UNAVAILABLE",
 		});
 		expect(initializationCalls).toBe(1);
+		let disclosureCalls = 0;
+		const disclosureOptions = { ...executorOptions };
+		Object.defineProperty(disclosureOptions, "verify", {
+			value: () => {
+				disclosureCalls++;
+				return disclosureCalls === 1 ? true : Promise.resolve(true);
+			},
+		});
+		const disclosure = createCloudflareD1DocumentExecutor(disclosureOptions);
+		await expect(disclosure.initialize()).rejects.toMatchObject({
+			name: "AtomicDocumentOutcomeUnknown",
+			cause: { code: "INITIALIZATION_UNAVAILABLE" },
+		});
+		await expect(disclosure.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_UNAVAILABLE",
+		});
+		expect(disclosureCalls).toBe(2);
 
 		let recordCalls = 0;
 		const scopeOptions = {
