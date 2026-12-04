@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply -- SAFETY: host values and application handlers cross a checked runtime boundary. */
 import { types } from "node:util";
+import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { NotificationPort } from "@hobo/core/notification";
 import {
@@ -7,6 +8,7 @@ import {
 	type DurableQueueLimits,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime-core/atomic-durable-queue";
+import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
 import {
 	type BoundaryPending,
 	createBoundaryDeferred,
@@ -28,7 +30,10 @@ import {
 	type AwsNotificationGrant,
 	inspectAwsNotificationPublisher,
 } from "./aws-notification.js";
-import { inspectAwsQueueAtomicStore } from "./aws-queue-atomic-store.js";
+import {
+	inspectAwsQueueAtomicStore,
+	inspectAwsTopicAtomicStore,
+} from "./aws-queue-atomic-store.js";
 import {
 	AwsS3Error,
 	type AwsS3Grant,
@@ -38,6 +43,7 @@ import {
 import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
 import { scopeAwsQueue } from "./aws-scoped-queue.js";
+import { type AwsTopicBinding, scopeAwsTopic } from "./aws-scoped-topic.js";
 import {
 	AwsSecretError,
 	type AwsSecretGrant,
@@ -150,6 +156,7 @@ export interface AwsHttpBindings {
 	bucket(name: string): AwsS3Store;
 	secret(name: string): AwsSecretStore;
 	queue(name: string): DurableQueue;
+	topic(name: string): AwsTopicBinding;
 	notify(name: string): NotificationPort;
 	crypto(name: string): CryptographyPort;
 }
@@ -159,6 +166,12 @@ export type AwsHttpEntrypoint = (
 export type AwsHttpBindingClaim = Readonly<
 	{ bindleName: string; applicationName: string; resourceName: string } & (
 		| { kind: "kv"; grant: AwsKvGrant }
+		| {
+				kind: "topic";
+				grant: AwsKvGrant;
+				topic: string;
+				semanticDigest: string;
+		  }
 		| { kind: "bucket"; grant: AwsS3Grant }
 		| { kind: "secret"; grant: AwsSecretGrant }
 		| { kind: "notify"; grant: AwsNotificationGrant }
@@ -416,6 +429,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| AwsS3Store
 			| AwsSecretStore
 			| DurableQueue
+			| DurableMessaging
 			| NotificationPort
 			| CryptographyPort
 		>
@@ -463,6 +477,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| AwsS3Store
 			| AwsSecretStore
 			| DurableQueue
+			| DurableMessaging
 			| NotificationPort
 			| CryptographyPort;
 	}[] = [];
@@ -481,74 +496,94 @@ export function createAwsBindleApplication<Requirements>(options: {
 		const queue = inspectAtomicDurableQueue(field.value);
 		const queueGrant =
 			queue === undefined ? undefined : inspectAwsQueueAtomicStore(queue.store);
+		const topic = inspectAtomicTopicPort(field.value);
+		const topicGrant =
+			topic === undefined ? undefined : inspectAwsTopicAtomicStore(topic.store);
 		const claim =
-			kv && binding.kind === "kv" && samePermissions(binding.allow, kv.allow)
+			topic &&
+			topicGrant &&
+			binding.kind === "topic" &&
+			samePermissions(binding.allow, ["publish"]) &&
+			apply(arrayIncludes, topicGrant.allow, ["get"]) &&
+			apply(arrayIncludes, topicGrant.allow, ["set"])
 				? Object.freeze({
 						bindleName: graph.bindleName,
 						applicationName,
 						resourceName: name,
-						kind: "kv" as const,
-						grant: kv,
+						kind: "topic" as const,
+						grant: topicGrant,
+						topic: topic.topic,
+						semanticDigest: topic.semanticDigest,
 					})
-				: bucket &&
-						binding.kind === "bucket" &&
-						samePermissions(binding.allow, bucket.allow)
+				: kv &&
+						binding.kind === "kv" &&
+						samePermissions(binding.allow, kv.allow)
 					? Object.freeze({
 							bindleName: graph.bindleName,
 							applicationName,
 							resourceName: name,
-							kind: "bucket" as const,
-							grant: bucket,
+							kind: "kv" as const,
+							grant: kv,
 						})
-					: secret &&
-							binding.kind === "secret" &&
-							samePermissions(binding.allow, secret.allow)
+					: bucket &&
+							binding.kind === "bucket" &&
+							samePermissions(binding.allow, bucket.allow)
 						? Object.freeze({
 								bindleName: graph.bindleName,
 								applicationName,
 								resourceName: name,
-								kind: "secret" as const,
-								grant: secret,
+								kind: "bucket" as const,
+								grant: bucket,
 							})
-						: queue &&
-								queueGrant &&
-								binding.kind === "queue" &&
-								apply(arrayIncludes, queueGrant.allow, ["get"]) &&
-								apply(arrayIncludes, queueGrant.allow, ["set"])
+						: secret &&
+								binding.kind === "secret" &&
+								samePermissions(binding.allow, secret.allow)
 							? Object.freeze({
 									bindleName: graph.bindleName,
 									applicationName,
 									resourceName: name,
-									kind: "queue" as const,
-									grant: queueGrant,
-									limits: queue.limits,
-									allow: binding.allow,
+									kind: "secret" as const,
+									grant: secret,
 								})
-							: notification &&
-									binding.kind === "notify" &&
-									samePermissions(binding.allow, ["send"])
+							: queue &&
+									queueGrant &&
+									binding.kind === "queue" &&
+									apply(arrayIncludes, queueGrant.allow, ["get"]) &&
+									apply(arrayIncludes, queueGrant.allow, ["set"])
 								? Object.freeze({
 										bindleName: graph.bindleName,
 										applicationName,
 										resourceName: name,
-										kind: "notify" as const,
-										grant: notification,
+										kind: "queue" as const,
+										grant: queueGrant,
+										limits: queue.limits,
+										allow: binding.allow,
 									})
-								: cryptography &&
-										binding.kind === "crypto" &&
-										samePermissions(binding.allow, cryptography.allow)
+								: notification &&
+										binding.kind === "notify" &&
+										samePermissions(binding.allow, ["send"])
 									? Object.freeze({
 											bindleName: graph.bindleName,
 											applicationName,
 											resourceName: name,
-											kind: "crypto" as const,
-											grant: cryptography,
+											kind: "notify" as const,
+											grant: notification,
 										})
-									: undefined;
+									: cryptography &&
+											binding.kind === "crypto" &&
+											samePermissions(binding.allow, cryptography.allow)
+										? Object.freeze({
+												bindleName: graph.bindleName,
+												applicationName,
+												resourceName: name,
+												kind: "crypto" as const,
+												grant: cryptography,
+											})
+										: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
-			claim.kind === "kv" || claim.kind === "queue"
+			claim.kind === "kv" || claim.kind === "queue" || claim.kind === "topic"
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
 				: claim.kind === "bucket"
 					? `bucket|${claim.grant.bucketName}`
@@ -593,12 +628,20 @@ export function createAwsBindleApplication<Requirements>(options: {
 			const scoped = new Map<
 				string,
 				{
-					kind: "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto";
+					kind:
+						| "kv"
+						| "bucket"
+						| "secret"
+						| "queue"
+						| "topic"
+						| "notify"
+						| "crypto";
 					store:
 						| AwsKvStore
 						| AwsS3Store
 						| AwsSecretStore
 						| DurableQueue
+						| DurableMessaging
 						| NotificationPort
 						| CryptographyPort;
 				}
@@ -614,6 +657,17 @@ export function createAwsBindleApplication<Requirements>(options: {
 						{
 							kind: "queue",
 							store: scopeAwsQueue(store, claim.limits, claim.allow, () =>
+								live(claim),
+							),
+						},
+					]);
+				} else if (claim.kind === "topic") {
+					const store = entry.store as DurableMessaging;
+					apply(mapSet, scoped, [
+						entry.name,
+						{
+							kind: "topic",
+							store: scopeAwsTopic(store, claim.topic, ["publish"], () =>
 								live(claim),
 							),
 						},
@@ -803,6 +857,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }
@@ -828,6 +883,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }
@@ -852,6 +908,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }
@@ -859,6 +916,14 @@ export function createAwsBindleApplication<Requirements>(options: {
 					if (!active || item?.kind !== "queue")
 						throw new Error("queue binding is unavailable");
 					return item.store as DurableQueue;
+				},
+				topic(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: AwsTopicBinding }
+						| undefined;
+					if (!active || item?.kind !== "topic")
+						throw new Error("topic binding is unavailable");
+					return item.store;
 				},
 				notify(name: string) {
 					const item:
@@ -875,6 +940,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }
@@ -898,6 +964,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }
@@ -921,6 +988,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 									| AwsS3Store
 									| AwsSecretStore
 									| DurableQueue
+									| DurableMessaging
 									| NotificationPort
 									| CryptographyPort;
 						  }

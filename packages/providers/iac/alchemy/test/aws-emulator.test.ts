@@ -1352,6 +1352,61 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					.topic("events")
 					.publish({ ...input, message: { ...message, subject: "changed" } }),
 			).toEqual({ tag: "rejected", val: "operation-conflict" });
+			const applicationPort = createAtomicTopicPort({
+				store: atomic,
+				scope: { tenant: "tenant", instance: "app" },
+				topic,
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1_000,
+				authorize: () => true,
+			});
+			let retained:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["topic"]>
+				| undefined;
+			let authorized = true;
+			const app = bindle("topic-app", (b) => {
+				const events = b.topic().allow("publish");
+				return {
+					events,
+					web: b
+						.web((context) => async () => {
+							retained = awsHttpBindings(context).topic("events");
+							return Response.json(
+								await retained.publish({
+									operation: fresh(),
+									message: { ...message, id: `app-${randomUUID()}` },
+								}),
+							);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(events),
+				};
+			});
+			const source = defineAwsHttpSource({
+				bindle: withAwsDynamoDurableTopic(app, { events: true }),
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: String(target.tableArn) },
+				resolveStores: () => ({ events: applicationPort }),
+				verifyBinding: (claim) =>
+					authorized &&
+					claim.kind === "topic" &&
+					claim.grant.tableName === target.tableName &&
+					claim.topic === topic,
+			});
+			const response = await source.fetch(new Request("https://app.test"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				status: "committed",
+				value: { sequence: 2 },
+			});
+			expect(retained).toBeDefined();
+			expect(
+				await retained?.publish({ operation: fresh(), message }),
+			).toMatchObject({ status: "unknown" });
+			authorized = false;
+			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
+				503,
+			);
 		},
 	);
 

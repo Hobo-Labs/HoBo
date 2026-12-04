@@ -9,7 +9,14 @@ import {
 
 export interface AwsHttpDependency {
 	readonly name: string;
-	readonly kind: "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto";
+	readonly kind:
+		| "kv"
+		| "bucket"
+		| "secret"
+		| "queue"
+		| "topic"
+		| "notify"
+		| "crypto";
 	readonly environment: string;
 	readonly allow: readonly string[];
 }
@@ -48,7 +55,7 @@ function name(value: unknown): value is string {
 }
 function marker(
 	declaration: PrimitiveDeclaration,
-): "kv" | "bucket" | "secret" | "queue" | "notify" | "crypto" {
+): "kv" | "bucket" | "secret" | "queue" | "topic" | "notify" | "crypto" {
 	if (declaration.annotations.length !== 1)
 		throw new Error(
 			"AWS application dependency requires an explicit runtime choice",
@@ -96,6 +103,16 @@ function marker(
 		fields.versionIdentity?.value === "persisted-uuid"
 	)
 		return "secret";
+	if (
+		keys(fields).length === 3 &&
+		declaration.kind === "topic" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-durable-topic" &&
+		fields.runtime?.value === "node-js" &&
+		fields.consistency?.value === "strong" &&
+		fields.maxSnapshotBytes?.value === 262_144
+	)
+		return "topic";
 	if (
 		keys(fields).length === 4 &&
 		declaration.kind === "queue" &&
@@ -287,11 +304,13 @@ export function captureAwsHttpGraph<Requirements>(
 					? ["read", "write", "delete"]
 					: kind === "queue"
 						? ["enqueue", "dequeue"]
-						: kind === "notify"
-							? ["send"]
-							: kind === "crypto"
-								? ["encrypt", "decrypt"]
-								: ["put", "access"];
+						: kind === "topic"
+							? ["publish"]
+							: kind === "notify"
+								? ["send"]
+								: kind === "crypto"
+									? ["encrypt", "decrypt"]
+									: ["put", "access"];
 		if (
 			apply(arraySome, dependency.declaredAllow, [
 				(operation: string) => !apply(arrayIncludes, allowed, [operation]),

@@ -35,6 +35,10 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopicMappers,
+	withAwsDynamoDurableTopic,
+} from "../src/aws-topic-mapper.js";
+import {
 	type AlchemyBindleMapping,
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
@@ -278,6 +282,70 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		expect(
 			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
 		).toEqual(["jobs"]);
+	});
+	it("connects a mapped topic table to its consuming WebFunction", async () => {
+		const definition = bindle("topic-app", (b) => {
+			const events = b.topic().allow("publish");
+			return {
+				events,
+				web: b
+					.web(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(events),
+			};
+		});
+		const selected = withAwsDynamoDurableTopic(definition, { events: true });
+		const source = defineAwsHttpSource({
+			bindle: selected,
+			applicationName: "web",
+			environment: {},
+			resolveStores: () => ({}),
+			verifyBinding: () => true,
+		});
+		const main = fileURLToPath(import.meta.url);
+		const mappers = awsHttpBindleMappers(
+			{
+				source,
+				main,
+				authType: "IamAuth",
+				maxEnvironments: 2,
+				rateLimit: 100,
+				sourceFence: {
+					sourceDigest: `sha256:${"a".repeat(64)}`,
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					proofRef: "host:test",
+					verify: () => true,
+				},
+				verifySource: () => true,
+			},
+			awsDynamoDurableTopicMappers(),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, {
+				assessRequirements: () => ({ status: "supported" as const }),
+			}).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provideService(Stage, "test"),
+				Effect.provideService(AlchemyContext, {
+					dotAlchemy: "/tmp",
+					dev: false,
+					adopt: false,
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.events?.Type).toBe("AWS.DynamoDB.Table");
+		const web = mapped.primary.web;
+		if (!web) throw Error("missing web function");
+		expect(web.Type).toBe("AWS.Lambda.WebFunction");
+		expect(
+			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
+		).toEqual(["events"]);
 	});
 	it("connects a mapped cryptography key to its consuming WebFunction", async () => {
 		const definition = bindle("crypto-app", (b) => {

@@ -141,6 +141,8 @@ try {
 			"test/aws-container-emulator.test.ts",
 			"test/aws-topic-plan.test.ts",
 			"test/aws-scoped-topic.test.ts",
+			"test/aws-topic-graph.test.ts",
+			"test/aws-topic-binding.test.ts",
 			"test/aws-topic-mapper.test.ts",
 			"test/aws-mapping.test.ts",
 			"test/aws-queue-plan.test.ts",
