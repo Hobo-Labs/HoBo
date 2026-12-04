@@ -16,13 +16,13 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { workloadOidcOf } from "../packages/ci/project/src/prepare.ts";
+import { workloadOidcOf } from "../apps/ci/src/prepare.ts";
 import { agentPluginCiActive } from "./check-agent-plugin.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const pluginRoot = path.join(repoRoot, "plugins", "hobo");
-const entry = path.join(repoRoot, "apps/hobo/src/bin/hobo-mcp.ts");
-const fixturesSource = path.join(repoRoot, "apps/hobo/fixtures/deploy");
+const pluginRoot = path.join(repoRoot, "apps", "agent-plugin");
+const entry = path.join(repoRoot, "apps/cli/src/bin/hobo-mcp.ts");
+const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
 const buildLockPath = path.join(pluginRoot, ".agent-plugin-build.lock");
 const nonPublishingMarker = ".agent-plugin-nonpublishing.json";
 
@@ -87,7 +87,7 @@ type EsbuildModule = {
 };
 
 const requireFromHoboPackage = createRequire(
-	path.join(repoRoot, "apps/hobo/package.json"),
+	path.join(repoRoot, "apps/cli/package.json"),
 );
 const esbuild: EsbuildModule = requireFromHoboPackage("esbuild");
 
@@ -267,7 +267,7 @@ export async function buildAgentPlugin(
 		alias: {
 			"@bitwarden/sdk-napi": path.join(
 				repoRoot,
-				"plugins/hobo/src/bitwarden-sdk-napi.mts",
+				"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
 			),
 		},
 		external: ["typescript", "@effect/platform-bun/*", "react-devtools-core"],

@@ -71,4 +71,4 @@ export {
 	migrationCorpusBaseline,
 } from "./upcaster-corpus.js";
 
-export const HOBO_EVENTS_PACKAGE = "@hobo/events";
+export const HOBO_EVENTS_PACKAGE = "@hobo/data-events";

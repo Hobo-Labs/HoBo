@@ -65,7 +65,7 @@ by the default; fix the block or remove it to get the default order
 
 ## Commands arriving with the relay build
 
-These names are frozen (`RELAY_CI_COMMANDS` in `@hobo/ci`); each lands with
+These names are frozen (`RELAY_CI_COMMANDS` in `@hobo/ci-core`); each lands with
 the part of the relay it reads.
 
 | Command | What it will do | Until it lands |

@@ -38,13 +38,13 @@ export function stagePricingManifest(
 	const explicitlyPublic =
 		source.private === undefined && source.publishConfig?.access === "public";
 	if (
-		source.name !== "@hobo/pricing" ||
+		source.name !== "@hobo/economics-pricing" ||
 		(source.private !== true && !explicitlyPublic)
 	)
 		throw new Error("Unexpected Pricing source package");
 	const version = pricingVersion(ref, source.version);
 	const staged = applyScopeToManifest(source, undefined, { version });
-	if (staged.name !== "@hobo-labs/pricing")
+	if (staged.name !== "@hobo-labs/economics-pricing")
 		throw new Error("Unexpected public Pricing package mapping");
 	return Object.assign(staged, { version, private: undefined });
 }
@@ -57,7 +57,7 @@ export function verifyPricingManifest(
 		throw new Error("Pricing publication requires a Pricing tag");
 	const version = pricingVersion(ref);
 	if (
-		manifest.name !== "@hobo-labs/pricing" ||
+		manifest.name !== "@hobo-labs/economics-pricing" ||
 		manifest.version !== version ||
 		manifest.private !== undefined
 	) {

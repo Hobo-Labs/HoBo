@@ -33,14 +33,16 @@ describe("checkDomainBoundaries", () => {
 		assert.deepEqual(report.violations, []);
 		assert.ok(
 			report.checkedFiles.some((file) =>
-				file.startsWith("packages/iac/alchemy/src/host/ci/"),
+				file.startsWith("packages/providers/iac/alchemy/src/host/ci/"),
 			),
 		);
-		assert.ok(report.checkedModels.includes("packages/iac/alchemy"));
+		assert.ok(report.checkedModels.includes("packages/providers/iac/alchemy"));
 		for (const model of ["ci", "cd", "broker", "stations"]) {
 			assert.ok(
 				report.checkedFiles.some((file) =>
-					file.startsWith(`packages/iac/alchemy/src/domain/${model}/`),
+					file.startsWith(
+						`packages/providers/iac/alchemy/src/domain/${model}/`,
+					),
 				),
 			);
 		}

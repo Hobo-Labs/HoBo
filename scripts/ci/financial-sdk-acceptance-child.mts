@@ -9,8 +9,8 @@ import {
 	HostingPolicyProofSchema,
 	hostingQuoteDigest,
 	IacTargetLiabilityEvidenceSchema,
-} from "@hobo-labs/broker";
-import { QuoteScenarioSchema } from "@hobo-labs/pricing";
+} from "@hobo-labs/economics-broker";
+import { QuoteScenarioSchema } from "@hobo-labs/economics-pricing";
 
 const now = "2026-01-02T00:00:00Z";
 const end = "2026-01-31T23:59:59Z";

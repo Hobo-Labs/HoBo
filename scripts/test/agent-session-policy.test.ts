@@ -80,7 +80,7 @@ describe("refusing to stop the process that holds an owner submission", () => {
 		for (const command of [
 			"pkill -f hobo-mcp",
 			"pkill -f 'hobo mcp'",
-			"pkill -9 -f apps/hobo/src/bin/hobo-mcp.ts",
+			"pkill -9 -f apps/cli/src/bin/hobo-mcp.ts",
 			"killall node",
 			"pkill node",
 			"sudo pkill -f tsx",
@@ -103,7 +103,7 @@ describe("refusing to stop the process that holds an owner submission", () => {
 		for (const command of [
 			"pgrep -fl hobo-mcp",
 			"ps aux | grep hobo-mcp",
-			"rg pkill apps/hobo/src/bin/hobo-mcp.ts",
+			"rg pkill apps/cli/src/bin/hobo-mcp.ts",
 			"cat hobo-mcp.log; kill 4242",
 			"pkill -f vitest",
 			"kill %1",
@@ -311,7 +311,7 @@ describe("refusing broad full-repo test sweeps by default", () => {
 
 	it("allows impacted, package-scoped, file-scoped, and explicitly opted-in test commands", () => {
 		for (const command of [
-			"pnpm --filter @hobo/ci test",
+			"pnpm --filter @hobo/ci-core test",
 			"pnpm --filter @hobo/iac-alchemy exec vitest run test/ci-fleet-domain.test.ts",
 			"pnpm --prefix packages/ci/core test",
 			"pnpm -C packages/ci/core test",
@@ -319,7 +319,7 @@ describe("refusing broad full-repo test sweeps by default", () => {
 			"pnpm exec turbo run test --affected",
 			"pnpm run test:changed",
 			"pnpm run test:affected",
-			"pnpm run test:file packages/iac/alchemy/test/ci-fleet-domain.test.ts",
+			"pnpm run test:file packages/providers/iac/alchemy/test/ci-fleet-domain.test.ts",
 			"pnpm run test:name 'fleet'",
 			"pnpm run agent:check -- --staged",
 			"pnpm exec vitest run test/relevant-check-policy.test.ts",

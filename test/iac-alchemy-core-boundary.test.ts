@@ -20,10 +20,17 @@ function files(directory: string): string[] {
 }
 
 function neutralDirectories(): string[] {
-	const core = readdirSync(packages, { withFileTypes: true })
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => join(packages, entry.name, "core"))
-		.filter((directory) => existsSync(join(directory, "package.json")));
+	const workspaces = (directory: string, name?: string) =>
+		readdirSync(directory, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) =>
+				name ? join(directory, entry.name, name) : join(directory, entry.name),
+			)
+			.filter((path) => existsSync(join(path, "package.json")));
+	const core = [
+		...workspaces(packages, "core"),
+		...workspaces(join(packages, "core")),
+	];
 	const neutral = [
 		...core,
 		join(packages, "economics", "broker"),
@@ -35,7 +42,8 @@ function neutralDirectories(): string[] {
 
 it("keeps Alchemy references and dependencies outside core and financial policy packages", () => {
 	const neutral = neutralDirectories();
-	assert.ok(neutral.includes(join(packages, "foundation", "core")));
+	assert.ok(neutral.includes(join(packages, "core", "kernel")));
+	assert.ok(neutral.includes(join(packages, "core", "stations")));
 	assert.ok(neutral.includes(join(packages, "runtime", "core")));
 	assert.ok(neutral.includes(join(packages, "data", "core")));
 	const references = neutral.flatMap((directory) => {

@@ -466,8 +466,8 @@ two cannot drift apart unnoticed.
   positions, counts, and digests — never a record, never a credential, and
   never a thrown message: a failure is the error's class name, plus its code
   when the error is this package's own. The bodies are pinned in
-  `@hobo/events` (`MIGRATION_EVENT_CONTRACTS`); `MIGRATION_FACT_VERSIONS` is
-  the version each is journaled at, and a test in `@hobo/events` runs every
+  `@hobo/data-events` (`MIGRATION_EVENT_CONTRACTS`); `MIGRATION_FACT_VERSIONS` is
+  the version each is journaled at, and a test in `@hobo/data-events` runs every
   executor and holds each emitted fact to its contract. A journal outlives
   the code that wrote it, so every run lifts what it loads before it folds
   (`liftMigrationFact`): a plan that named no pattern and planned expand,

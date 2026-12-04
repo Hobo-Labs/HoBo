@@ -4,7 +4,7 @@ import {
 	asText,
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 
 export function createRecoveryActorFixture(now: string) {
 	const driver = createMemoryNodeSqliteDriver();

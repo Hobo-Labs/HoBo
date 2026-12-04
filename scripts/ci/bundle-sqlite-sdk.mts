@@ -14,10 +14,10 @@ type PackageManifest = {
 	exports?: Record<string, { types?: string; default?: string }>;
 };
 
-const bundled = ["backend-routing", "fleet"] as const;
+const bundled = ["economics-backend-routing", "fleet-core"] as const;
 export const SQLITE_SDK_BUNDLED_DIRS = {
-	"backend-routing": "packages/economics/backend-routing",
-	fleet: "packages/fleet/core",
+	"economics-backend-routing": "packages/economics/backend-routing",
+	"fleet-core": "packages/fleet/core",
 } as const satisfies Readonly<Record<(typeof bundled)[number], string>>;
 const forbiddenProviderDependencies = [
 	"@alchemy.run/domain",
@@ -25,7 +25,7 @@ const forbiddenProviderDependencies = [
 ] as const;
 const allowedDependencies = new Set([
 	"@hobo/core",
-	"@hobo/fleet",
+	"@hobo/fleet-core",
 	"@bufbuild/protobuf",
 ]);
 
@@ -33,7 +33,7 @@ export function prepareSqliteSdkManifest(
 	manifest: PackageManifest,
 	root: string,
 ): PackageManifest {
-	if (manifest.name !== "@hobo/storage-sqlite") return manifest;
+	if (manifest.name !== "@hobo/data-eventstore-sqlite") return manifest;
 	const entry = manifest.exports?.["."];
 	const subpaths = Object.keys(manifest.exports ?? {}).filter(
 		(key) => key !== ".",
@@ -49,7 +49,7 @@ export function prepareSqliteSdkManifest(
 	}
 	const dependencies = { ...manifest.dependencies };
 	for (const name of Object.keys(dependencies)) {
-		if (name !== "@hobo/core" && name !== "@hobo/backend-routing") {
+		if (name !== "@hobo/core" && name !== "@hobo/economics-backend-routing") {
 			throw new Error(
 				`SQLite SDK bundle has unsupported direct dependency ${name}`,
 			);
@@ -58,12 +58,12 @@ export function prepareSqliteSdkManifest(
 	if (dependencies["@hobo/core"] !== "workspace:*") {
 		throw new Error("SQLite SDK bundle requires its expected core dependency");
 	}
-	if (dependencies["@hobo/backend-routing"] !== "workspace:*") {
+	if (dependencies["@hobo/economics-backend-routing"] !== "workspace:*") {
 		throw new Error(
 			"SQLite SDK bundle requires its expected backend-routing dependency",
 		);
 	}
-	delete dependencies["@hobo/backend-routing"];
+	delete dependencies["@hobo/economics-backend-routing"];
 	let protobuf: string | undefined;
 	for (const name of bundled) {
 		const pkg: PackageManifest = JSON.parse(

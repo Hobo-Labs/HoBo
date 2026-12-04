@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/runtime",
+	"name": "@hobo/runtime-core",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -56,7 +56,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
-		"@hobo/wit": "workspace:*"
+		"@hobo/runtime-wit": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.3",

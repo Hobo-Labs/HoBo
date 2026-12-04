@@ -317,7 +317,7 @@ describe("retention and erase", () => {
 describe("doctor", () => {
 	it("reports the package, Station and kill switch", () => {
 		const report = service().doctor();
-		expect(report.package).toBe("@hobo/replay");
+		expect(report.package).toBe("@hobo/observability-replay");
 		expect(report.stationId).toBe(STATION);
 		expect(report.defaultLocalOn).toBe(true);
 		// The kill switch is printed so an operator reading a doctor report knows

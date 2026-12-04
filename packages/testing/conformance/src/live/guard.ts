@@ -15,7 +15,7 @@ import {
 	parseSecretRef,
 	redactSecretRef,
 	type SecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 export const LIVE_ENV_KEYS = {
 	enable: "HOBO_CONFORMANCE_LIVE",

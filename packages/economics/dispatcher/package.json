@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/dispatcher",
+	"name": "@hobo/economics-dispatcher",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -29,9 +29,12 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/pricing": "workspace:*"
+		"@hobo/economics-pricing": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/fleet-connectivity": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"vitest": "^4.1.9"

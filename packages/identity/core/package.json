@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/identity",
+	"name": "@hobo/identity-core",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -18,7 +18,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
 		"fast-check": "^4.3.0"

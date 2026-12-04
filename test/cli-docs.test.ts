@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
-import { CANONICAL_VERBS } from "../packages/surfaces/cli/src/shell/verbs.js";
+import { CANONICAL_VERBS } from "../packages/core/commands/src/shell/verbs.js";
 
 import {
 	checkCliDocs,
@@ -70,7 +70,7 @@ test("cli package summaries reject retired and unknown pipe-delimited verbs", as
 	const spec = await loadCliSpec(root);
 	const problems = lintMarkdownContent(
 		"packages.md",
-		"  cli/ @hobo/cli hobo dev|plan|inspect|login|registry|yard|forge\n",
+		"  cli/ @hobo/commands hobo dev|plan|inspect|login|registry|yard|forge\n",
 		spec,
 	);
 

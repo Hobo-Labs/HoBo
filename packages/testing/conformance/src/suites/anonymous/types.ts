@@ -1,4 +1,4 @@
-import type { EvidenceCheckOutcome } from "@hobo/trust";
+import type { EvidenceCheckOutcome } from "@hobo/manifest-trust";
 import type { JsonValue } from "../../json.js";
 
 import type { ConformanceSuiteDescriptor } from "../../types.js";

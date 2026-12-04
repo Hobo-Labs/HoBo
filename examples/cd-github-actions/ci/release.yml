@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the HoBo CLI
-        run: npm install --global @hobo/cli
+        run: npm install --global @hobo/commands
       - name: Write the Freight manifest (hobo.freight-manifest/v1)
         env:
           DIGEST: ${{ needs.build.outputs.digest }}

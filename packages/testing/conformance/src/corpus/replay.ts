@@ -6,7 +6,7 @@ import {
 	type ReplayReport,
 	stableStringify,
 	type UpcastFn,
-} from "@hobo/runtime/replay";
+} from "@hobo/runtime-core/replay";
 import {
 	cloneAsJson,
 	isJsonObject,

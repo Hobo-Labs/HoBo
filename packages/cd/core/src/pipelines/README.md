@@ -1,4 +1,4 @@
-# `@hobo/cd/pipelines`: pipeline graph with lineage
+# `@hobo/cd-core/pipelines`: pipeline graph with lineage
 
 A pipeline is a DAG of nodes for one Bindle (or one Rail). Each node targets
 a Camp list or a fleet Placement. Freight reaches a node only through

@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
-import { compareDecimal, type Decimal, parseDecimal } from "@hobo/pricing";
+import {
+	compareDecimal,
+	type Decimal,
+	parseDecimal,
+} from "@hobo/economics-pricing";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,

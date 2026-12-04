@@ -28,7 +28,7 @@ const args = [
 	"--maxWorkers=1",
 	"--no-file-parallelism",
 ];
-const modelResult = spawnSync(process.execPath, [vitest, "run", "test/dispatch-routing-domain.test.ts", "--root", path.resolve("packages/iac/alchemy"), "--config", config, "--maxWorkers=1", "--no-file-parallelism"], { stdio: "inherit" });
+const modelResult = spawnSync(process.execPath, [vitest, "run", "test/dispatch-routing-domain.test.ts", "--root", path.resolve("packages/providers/iac/alchemy"), "--config", config, "--maxWorkers=1", "--no-file-parallelism"], { stdio: "inherit" });
 if (modelResult.error) throw modelResult.error;
 if (modelResult.status !== 0) process.exit(modelResult.status ?? 1);
 const result = spawnSync(process.execPath, args, { stdio: "inherit" });

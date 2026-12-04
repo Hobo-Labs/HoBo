@@ -469,7 +469,7 @@ describe("createCdTelemetry collect/export/health", () => {
 });
 
 describe("alert rules and SLOs", () => {
-	it("reference only metrics @hobo/cd emits, with unique names and runbooks", () => {
+	it("reference only metrics @hobo/cd-core emits, with unique names and runbooks", () => {
 		const emitted = new Set<string>([
 			...Object.values(CD_METRICS),
 			"cicd.pipeline.run.errors",

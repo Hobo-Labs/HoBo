@@ -14,9 +14,9 @@ import {
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
 	type Subscription,
-} from "@hobo/fleet";
-import { sessionKeys } from "@hobo/fleet/keys";
-import { frameStream } from "@hobo/fleet/transport";
+} from "@hobo/fleet-core";
+import { sessionKeys } from "@hobo/fleet-core/keys";
+import { frameStream } from "@hobo/fleet-core/transport";
 import {
 	type Channel,
 	createChannel,

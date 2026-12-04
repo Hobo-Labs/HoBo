@@ -16,12 +16,12 @@ import {
 	parseKeyId,
 	type SealedBox,
 	type Signer,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	memberIdFromJwk,
 	openSealedWith,
 	parsePublicJwk,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import { isJsonObject, isJsonString, parseJsonText } from "./json.js";
 
 export type OperationalKeys = Readonly<{ sign: KeyObject; seal: KeyObject }>;
