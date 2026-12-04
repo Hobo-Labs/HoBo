@@ -26,6 +26,7 @@
 			"from": "packages/providers/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
 				"@hobo/bindles#build",
+				"@hobo/economics-broker#build",
 				"@hobo/control-plane#build",
 				"@hobo/core#build",
 				"@hobo/economics-dispatcher#build",
