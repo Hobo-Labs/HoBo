@@ -222,6 +222,16 @@ export {
 export type { RivetHttpDocumentMapperOptions } from "./rivet-http-document-mapper.js";
 export { createRivetHttpDocumentMappers } from "./rivet-http-document-mapper.js";
 export {
+	bindRivetBindleKvEntrypoint,
+	createRivetBindleKvApplication,
+	type RivetBindleKvApplication,
+	type RivetBindleKvApplicationOptions,
+} from "./rivet-bindle-kv.js";
+export {
+	createRivetBindleKvMappers,
+	type RivetBindleKvMapperOptions,
+} from "./rivet-bindle-kv-mapper.js";
+export {
 	createRivetHttpWitQueueApplication,
 	isRivetHttpWitQueueApplication,
 	type RivetHttpWitQueueApplication,
