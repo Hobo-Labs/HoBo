@@ -47,6 +47,10 @@ import {
 } from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
 
+type MutableFinancialOptions = {
+	-readonly [K in keyof IacFinancialServicesOptions]: IacFinancialServicesOptions[K];
+};
+
 const NOW = "2026-01-02T00:00:00Z";
 const END = "2026-01-31T23:59:59Z";
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -220,7 +224,7 @@ it.each([
 				signature: "scope-signature",
 			}),
 		});
-		const options: IacFinancialServicesOptions = {
+		const options: MutableFinancialOptions = {
 			authority,
 			now: () => NOW,
 			verifyLiability: () => true,
@@ -253,23 +257,17 @@ it.each([
 					obligationsSatisfied: true,
 				}),
 			}),
-			...(mode === "unpriced" || mode === "incomplete"
-				? { unpriced: { authorize: authorizeUnpriced } }
-				: {}),
-			...(mode === "priced" || mode === "incomplete"
-				? {
-						pricing: {
-							modelId: "terms",
-							revision: "1",
-							scenario,
-							bindings:
-								mode === "priced"
-									? [{ resourceId: "jobs", candidateIndex: 0 }]
-									: [],
-						},
-					}
-				: {}),
 		};
+		if (mode === "unpriced" || mode === "incomplete")
+			options.unpriced = { authorize: authorizeUnpriced };
+		if (mode === "priced" || mode === "incomplete")
+			options.pricing = {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings:
+					mode === "priced" ? [{ resourceId: "jobs", candidateIndex: 0 }] : [],
+			};
 		const financial = createIacFinancialServices(options);
 		const route = createDirectRoutePort({
 			authority: routeAuthority,
