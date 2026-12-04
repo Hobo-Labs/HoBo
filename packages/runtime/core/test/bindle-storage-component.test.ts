@@ -19,6 +19,7 @@ import {
 } from "../src/bindle-kv-host.js";
 import {
 	type BindleStorageAsyncImports,
+	instantiateBindleAsync,
 	instantiateBindleMessagingStorageAsync,
 	instantiateBindleStorageAsync,
 	instantiateBindleStorageQueueAsync,
@@ -127,6 +128,151 @@ it("requires both exact imports and verifies both registered scopes", async () =
 			[BINDLE_KV_WIT_INTERFACE]: kv.wit,
 			[BINDLE_BUCKET_WIT_INTERFACE]: bucket.wit,
 		});
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("starts every nonempty selection of async interfaces and rejects unbound imports", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const { kv, bucket } = fixture();
+		const unused = async () => {
+			throw new Error("unused");
+		};
+		const queue = createDurableQueueWitHost(
+			{
+				limits: unused,
+				enqueue: unused,
+				dequeue: unused,
+				complete: unused,
+				release: unused,
+				extendLease: unused,
+			},
+			{
+				limits: DURABLE_QUEUE_MAX_LIMITS,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				now: () => 1000,
+				authorize: () => true,
+			},
+		);
+		const topics = createDurableMessagingWitHost(
+			{
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: unused,
+				ensureSubscription: unused,
+				publish: unused,
+				consume: unused,
+				ack: unused,
+				nack: unused,
+				compact: unused,
+				events: unused,
+			},
+			{
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				lifecycle: createDurableMessagingLifecycle(),
+				authorize: () => true,
+			},
+		);
+		const entries = [
+			["kv", BINDLE_KV_WIT_INTERFACE, kv.wit],
+			["bucket", BINDLE_BUCKET_WIT_INTERFACE, bucket.wit],
+			["queue", DURABLE_QUEUE_WIT_INTERFACE, queue],
+			["topics", DURABLE_MESSAGING_WIT_INTERFACE, topics],
+		] as const;
+		for (let mask = 1; mask < 16; mask++) {
+			const chosen = entries.filter(
+				(_entry, index) => (mask & (1 << index)) !== 0,
+			);
+			const hosts = Object.fromEntries(
+				chosen.map(([key, _name, host]) => [key, host]),
+			);
+			const imports = chosen.map(([_key, name]) => name);
+			const candidate = {
+				digest: `sha256:${"d".repeat(64)}`,
+				imports,
+				instantiate: () => "ready",
+			};
+			expect(
+				await instantiateBindleAsync(hosts, {
+					component: candidate,
+					verify: (_component, captured) =>
+						chosen.every(
+							([key, _name, host]) =>
+								Object.getOwnPropertyDescriptor(captured, key)?.value === host,
+						),
+				}),
+			).toEqual({ status: "started", value: "ready" });
+			const missing = entries.find(
+				(_entry, index) => (mask & (1 << index)) === 0,
+			);
+			if (missing)
+				await expect(
+					instantiateBindleAsync(hosts, {
+						component: { ...candidate, imports: [...imports, missing[1]] },
+						verify: () => true,
+					}),
+				).rejects.toThrow("bindle_async.async_interface_unverified");
+		}
+		const candidate = {
+			digest: `sha256:${"d".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate: () => "ready",
+		};
+		await expect(
+			instantiateBindleAsync({}, { component: candidate, verify: () => true }),
+		).rejects.toThrow("bindle_async.async_interface_unverified");
+		await expect(
+			instantiateBindleAsync(
+				{ kv: kv.wit, extra: queue },
+				{ component: candidate, verify: () => true },
+			),
+		).rejects.toThrow("bindle_async.invalid_component");
+		let getterCalled = false;
+		const accessor = Object.defineProperty({}, "kv", {
+			enumerable: true,
+			get() {
+				getterCalled = true;
+				return kv.wit;
+			},
+		});
+		await expect(
+			instantiateBindleAsync(accessor, {
+				component: candidate,
+				verify: () => true,
+			}),
+		).rejects.toThrow("bindle_async.invalid_component");
+		expect(getterCalled).toBe(false);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("fences only the selected scopes when a subset start times out", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const { kv, bucket } = fixture();
+		const pending = instantiateBindleAsync(
+			{ kv: kv.wit },
+			{
+				component: {
+					digest: `sha256:${"e".repeat(64)}`,
+					imports: [BINDLE_KV_WIT_INTERFACE],
+					instantiate: async () => {
+						await new Promise(() => {});
+					},
+				},
+				verify: () => true,
+				timeoutMs: 20,
+			},
+		);
+		expect(await pending).toEqual({ status: "unknown" });
+		expect(await kv.wit.get("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(await bucket.wit.read("key")).toEqual({ tag: "ok", val: undefined });
 	} finally {
 		vi.unstubAllGlobals();
 	}
