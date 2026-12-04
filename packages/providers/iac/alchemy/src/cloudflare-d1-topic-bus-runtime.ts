@@ -62,11 +62,16 @@ export function createCloudflareD1TopicBusScope(options: {
 		...host,
 		verify: (claim) => verify(Object.freeze({ ...claim, database, busKey })),
 	});
-	if (
-		scope.bindings.some((grant) => !identity.topics.includes(grant.grant.topic))
-	) {
-		scope.revoke();
-		throw new TypeError("cloudflare_d1_topic.scope_topic_mismatch");
+	for (let index = 0; index < scope.bindings.length; index++) {
+		const binding = scope.bindings[index];
+		let declared = false;
+		for (let position = 0; position < identity.topics.length; position++) {
+			if (identity.topics[position] === binding?.grant.topic) declared = true;
+		}
+		if (!declared) {
+			scope.revoke();
+			throw new TypeError("cloudflare_d1_topic.scope_topic_mismatch");
+		}
 	}
 	return scope;
 }
