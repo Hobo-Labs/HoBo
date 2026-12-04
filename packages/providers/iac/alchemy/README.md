@@ -1165,6 +1165,44 @@ mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
 
+### AWS Fargate containers
+
+The opt-in container mapper creates an Alchemy ECS cluster, task definition,
+and service for a digest-pinned container with one internal TCP endpoint. It
+uses an existing VPC, subnet, security group, and execution role supplied by
+the host. The service has one Fargate task and no public IP.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsFargateContainerMappers } from "@hobo/iac-alchemy/aws/container";
+
+const app = bindle("worker", (b) => ({
+	worker: b.container({
+		image: `public.ecr.aws/example/worker@sha256:${"a".repeat(64)}`,
+		endpoints: { metrics: { port: 8080 } },
+		env: { MODE: "worker" },
+	}),
+}));
+const mappers = awsFargateContainerMappers({
+	executionRoleArn: "arn:aws:iam::123456789012:role/container-execution",
+	vpcId: "vpc-0123456789abcdef0",
+	subnets: ["subnet-0123456789abcdef0"],
+	securityGroups: ["sg-0123456789abcdef0"],
+});
+```
+
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
+ports, service discovery, and application bindings are rejected or unsupported;
+the port declaration does not create a reachable endpoint. The host must
+provide network access for image pulls and authenticate the existing network
+resources and role. A supplied pricing model must cover all three mapped
+resources and external Fargate, networking, and image retrieval charges.
+Without complete pricing, normal budget routing refuses the deployment;
+explicitly authorized unpriced routing records unbounded exposure.
+The official AWS emulator scenario checks the ECS configuration and confirms
+that an image that does not start does not produce a successful service
+reconciliation. It does not demonstrate a running container or network route.
+
 ### AWS static queue schedules
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`

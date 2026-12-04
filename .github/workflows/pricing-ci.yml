@@ -190,10 +190,19 @@ jobs:
         with:
           mode: save
 
+  relay-aws-emulator:
+    needs: route
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
-    needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    needs: [relay-aws-emulator, route]
+    if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
+    runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -218,10 +227,19 @@ jobs:
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/iac-alchemy run test:aws-emulator
 
+  relay-pricing-models:
+    needs: route
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
-    needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    needs: [relay-pricing-models, route]
+    if: ${{ !cancelled() && needs.relay-pricing-models.result != 'skipped' }}
+    runs-on: ${{ needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
