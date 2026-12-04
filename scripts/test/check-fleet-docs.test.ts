@@ -27,7 +27,7 @@ function complete(): Tree {
 		}),
 	);
 	for (const runbook of RUNBOOK_FILES)
-		tree.set(`docs/maintenance/fleet/${runbook}`, "# Runbook\n");
+		tree.set(`docs/runbooks/fleet/${runbook}`, "# Runbook\n");
 	return tree;
 }
 
@@ -71,12 +71,12 @@ describe("checkFleetDocs", () => {
 	it("refuses a missing runbook", () => {
 		const tree = complete();
 		const [first] = RUNBOOK_FILES;
-		tree.delete(`docs/maintenance/fleet/${first}`);
+		tree.delete(`docs/runbooks/fleet/${first}`);
 		expect(checkFleetDocs(write(tree))).toEqual([
 			{
 				kind: "runbook",
-				subject: `docs/maintenance/fleet/${first}`,
-				detail: `runbook docs/maintenance/fleet/${first} does not exist`,
+				subject: `docs/runbooks/fleet/${first}`,
+				detail: `runbook docs/runbooks/fleet/${first} does not exist`,
 			},
 		]);
 	});
@@ -113,9 +113,9 @@ describe("fleet:docs command", () => {
 	it("exits 0 on a complete tree and 1 with each gap on stderr otherwise", () => {
 		expect(cli(write(complete())).status).toBe(0);
 		const tree = complete();
-		tree.delete("docs/maintenance/fleet/clone-alarm.md");
+		tree.delete("docs/runbooks/fleet/clone-alarm.md");
 		const result = cli(write(tree));
 		expect(result.status).toBe(1);
-		expect(result.stderr).toContain("docs/maintenance/fleet/clone-alarm.md");
+		expect(result.stderr).toContain("docs/runbooks/fleet/clone-alarm.md");
 	});
 });

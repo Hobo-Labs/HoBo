@@ -1,6 +1,6 @@
 ### hobo — HoBo's own MCP server (this repo)
 
-Source: extracted from the HoBo repository's `docs/agent-tooling.md`, section "hobo — HoBo's own MCP server (this repo)"; re-extract when that section changes. Commands marked **repo-only** need the HoBo repository checkout.
+Source: extracted from the HoBo repository's `docs/development/agent-tooling.md`, section "hobo — HoBo's own MCP server (this repo)"; re-extract when that section changes. Commands marked **repo-only** need the HoBo repository checkout.
 
 After the canonical text below changes, re-extract
 `hobo-setup/references/agent-tooling.md` in the repo skill mirrors and portable

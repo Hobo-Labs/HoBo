@@ -11,7 +11,7 @@ export interface DocsGap {
 
 const EVENTS_FILE = "packages/fleet/core/src/events.ts";
 const FLEET_README = "packages/fleet/core/README.md";
-const RUNBOOK_DIR = "docs/maintenance/fleet";
+const RUNBOOK_DIR = "docs/runbooks/fleet";
 
 export const RUNBOOK_FILES = [
 	"install-and-upgrade.md",

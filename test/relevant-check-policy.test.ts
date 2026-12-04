@@ -220,7 +220,9 @@ test("Open SaaS vitest lane tracks implementation inputs only", () => {
 });
 
 test("--build still selects all-package Turbo", () => {
-	const { checks } = plan(["docs/agent-tooling.md"], { includeBuild: true });
+	const { checks } = plan(["docs/development/agent-tooling.md"], {
+		includeBuild: true,
+	});
 
 	assert.equal(checks.some(isAllPackageTurbo), true);
 });
@@ -303,7 +305,7 @@ test("automation changes select the Biome formatting lane", () => {
 });
 
 test("docs-only changes do not select the Biome formatting lane", () => {
-	const { checks } = plan(["docs/agent-tooling.md"]);
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
 
 	assert.equal(checks.some(lintCodeCheck), false);
 });
@@ -347,7 +349,7 @@ test("staged source changes pass --staged to the anti-slop changed-file lane", (
 });
 
 test("docs-only changes do not select the anti-slop changed-file lane", () => {
-	const { checks } = plan(["docs/agent-tooling.md"]);
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
 
 	assert.equal(checks.some(slopLintCheck), false);
 });
@@ -365,7 +367,7 @@ test("konsistent.json changes select the konsistent structural lane", () => {
 });
 
 test("docs-only changes do not select the konsistent structural lane", () => {
-	const { checks } = plan(["docs/agent-tooling.md"]);
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
 
 	assert.equal(checks.some(konsistentCheck), false);
 });
@@ -850,7 +852,7 @@ test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
 		"apps/ci/src/hand-off-audit.ts",
 		"apps/cli/src/bin/hobo-mcp.ts",
 		"tools/agent-plugins/schemas/1.0.0/mcp.schema.json",
-		"docs/agent-tooling.md",
+		"docs/development/agent-tooling.md",
 		"version.json",
 		".agents/skills/hobo-setup/SKILL.md",
 		".agents/skills/hobo-setup/references/agent-tooling.md",

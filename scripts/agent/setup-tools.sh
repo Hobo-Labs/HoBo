@@ -21,7 +21,7 @@ Examples:
   bash scripts/agent/setup-tools.sh --agent codex --no-gbrain
 
 Keys / egress: AUTH.md
-Narrative:     docs/agent-tooling.md
+Narrative:     docs/development/agent-tooling.md
 At-a-glance:   AGENTS.md
 MCP launchers (fail-closed): scripts/agent-mcp-{serena,headroom,gbrain}.sh
 Verify:        pnpm run doctor  (includes agent-tooling checks)
@@ -225,7 +225,7 @@ if [ "$COMMON_ONLY" = "1" ]; then
   echo "  Next: rerun with --agent claude-code|cursor|codex|copilot when you know which client to configure."
   say "Done"
   echo "Ensure these are on PATH: $HOME/.local/bin (rtk/headroom/uv/serena/skillopt), $HOME/.bun/bin (gbrain)."
-  echo "Keys / egress: AUTH.md  |  narrative: docs/agent-tooling.md  |  table: AGENTS.md"
+  echo "Keys / egress: AUTH.md  |  narrative: docs/development/agent-tooling.md  |  table: AGENTS.md"
   exit 0
 fi
 
@@ -291,5 +291,5 @@ echo "  NOTE: superpowers skills load at SESSION START — open a fresh session 
 
 say "Done"
 echo "Ensure these are on PATH: $HOME/.local/bin (rtk/headroom/uv/serena/skillopt), $HOME/.bun/bin (gbrain)."
-echo "Keys / egress: AUTH.md  |  narrative: docs/agent-tooling.md  |  table: AGENTS.md"
+echo "Keys / egress: AUTH.md  |  narrative: docs/development/agent-tooling.md  |  table: AGENTS.md"
 echo "Optional gbrain MCP uses scripts/agent/mcp-gbrain.sh (fails closed with remediation when binary/key missing)."

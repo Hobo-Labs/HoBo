@@ -15,7 +15,7 @@ rejects a version outside that train. The exact height is compared only when
 the checked change touches the plugin's version inputs: `apps/agent-plugin/**`, the
 synced `.agents/skills/hobo-setup/**` and `.agents/skills/hobo-deploy/**`
 sources, the `### hobo — HoBo's own MCP server (this repo)` section of
-`docs/agent-tooling.md`, `version.json`, `scripts/agent/build-plugin.mts`,
+`docs/development/agent-tooling.md`, `version.json`, `scripts/agent/build-plugin.mts`,
 `scripts/agent/check-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
 A change that leaves those inputs alone inherits the pin that was gated when
 it last changed; the gate reports a note instead of failing on it, so
@@ -167,7 +167,7 @@ checkout. The hand-off eval calls `auditHandOff` with
 defaults; no CLI flags that could spoof those options).
 
 `skills/hobo-setup/references/agent-tooling.md` is an extract of the `hobo`
-MCP-server section in `docs/agent-tooling.md`. The same gate fails when that
+MCP-server section in `docs/development/agent-tooling.md`. The same gate fails when that
 section changes without re-extracting the reference: docs links into
 `.agents/skills/hobo-setup/` must be rewritten plugin-relative (for example
 `../SKILL.md`), and the intentional **repo-only** markers plus the leading

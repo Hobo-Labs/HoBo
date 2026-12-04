@@ -8,7 +8,7 @@ headroom MCP: binary not on PATH.
 Install the common zero-key layer:
   bash scripts/agent/setup-tools.sh --common-only --no-gbrain
 
-Ensure $HOME/.local/bin is on PATH. No API keys. Narrative: docs/agent-tooling.md
+Ensure $HOME/.local/bin is on PATH. No API keys. Narrative: docs/development/agent-tooling.md
 EOF
   exit 1
 fi

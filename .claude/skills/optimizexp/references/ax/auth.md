@@ -75,7 +75,7 @@ not a redefinition of the WorkOS protocol.
 |---|---|
 | WorkOS auth.md protocol (product agents ↔ apps) | This section (primary) |
 | Local MCP/tool keys for humans hacking on HoBo | Root `AUTH.md` residual tables (agents store no keys) |
-| Full tooling narrative | `docs/agent-tooling.md` |
+| Full tooling narrative | `docs/development/agent-tooling.md` |
 
 ### Local residual goals
 

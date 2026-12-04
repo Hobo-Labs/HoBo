@@ -52,7 +52,10 @@ describe("check-effect-tsgo target selection", () => {
 			workspaceDirForPath("packages/providers/cloud/github/src/index.ts"),
 			"packages/providers/cloud/github",
 		);
-		assert.equal(workspaceDirForPath("docs/agent-tooling.md"), undefined);
+		assert.equal(
+			workspaceDirForPath("docs/development/agent-tooling.md"),
+			undefined,
+		);
 	});
 
 	it("selects only touched packages that declare Effect or Alchemy dependencies", () => {

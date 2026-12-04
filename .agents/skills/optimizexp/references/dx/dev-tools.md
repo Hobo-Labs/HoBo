@@ -22,7 +22,7 @@ timestamp: 2026-07-30T00:00:00Z
 
 - `scripts/agent/setup-tools.sh` progressive layers
 - `pnpm run search`, `pnpm run search:structure`
-- `docs/agent-tooling.md` risk table
+- `docs/development/agent-tooling.md` risk table
 - Devcontainer common layer without key prompts
 
 ## Friction smells
