@@ -40,7 +40,7 @@ import {
 	type TrafficRouteState,
 	TrafficRoutingBackend,
 	TrafficRoutingView,
-} from "../src/domain/index.js";
+} from "../src/domain/stations/index.js";
 
 const story = Story.make(StationRouting, {
 	layer: StationRoutingHandlers,
@@ -63,7 +63,7 @@ const WEIGHT_10 = decodeRampWeightPercent(10);
 const WEIGHT_50 = decodeRampWeightPercent(50);
 const WEIGHT_100 = decodeRampWeightPercent(100);
 
-describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () => {
+describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + BDD)", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(StationRouting)).toEqual([]);
 	});

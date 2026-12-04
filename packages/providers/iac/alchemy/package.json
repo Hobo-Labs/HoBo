@@ -162,6 +162,10 @@
 			"types": "./dist/domain/dispatcher/index.d.ts",
 			"default": "./dist/domain/dispatcher/index.js"
 		},
+		"./domain/stations": {
+			"types": "./dist/domain/stations/index.d.ts",
+			"default": "./dist/domain/stations/index.js"
+		},
 		"./domain/broker": {
 			"types": "./dist/domain/broker/index.d.ts",
 			"default": "./dist/domain/broker/index.js"
