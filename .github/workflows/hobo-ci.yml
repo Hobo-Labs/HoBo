@@ -1090,7 +1090,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3]
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     env:
@@ -1112,6 +1112,8 @@ jobs:
         with:
           node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
+        with:
+          tools: python
       - name: Decide whether the change reaches scripts, tests or workflows
         id: scope
         env:
@@ -1170,7 +1172,10 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: Build the packages the scripts tests import
         if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 15
+        timeout-minutes: 25
+        env:
+          SHARD: ${{ strategy.job-index }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
         run: |
           set -euo pipefail
           BASE="$(git rev-parse --verify HEAD^1 2>/dev/null || true)"
@@ -1178,13 +1183,17 @@ jobs:
             echo "Scripts-test build base is empty" >&2
             exit 1
           fi
-          node --import tsx scripts/ci/scripts-test-imports.mts \
+          node --import tsx scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" \
             > "$RUNNER_TEMP/scripts-tests-import-filters"
           mapfile -t IMPORTED < "$RUNNER_TEMP/scripts-tests-import-filters"
           git diff --name-only "$BASE" HEAD \
             | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base="$BASE" \
               > "$RUNNER_TEMP/scripts-tests-affected-lanes"
           mapfile -t AFFECTED < "$RUNNER_TEMP/scripts-tests-affected-lanes"
+          if (( ${#IMPORTED[@]} == 0 && ${#AFFECTED[@]} == 0 )); then
+            echo "No workspace packages are required for this scripts shard"
+            exit 0
+          fi
           pnpm exec turbo run build \
             "${IMPORTED[@]}" \
             "${AFFECTED[@]}" \
@@ -1197,7 +1206,13 @@ jobs:
         env:
           SHARD: ${{ strategy.job-index }}
           SHARD_TOTAL: ${{ strategy.job-total }}
-        run: env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"
+        run: |
+          if command -v mise >/dev/null 2>&1; then
+            python_bin="$(mise which python3)"
+            test -x "$python_bin"
+            export PATH="$(dirname "$python_bin"):$PATH"
+          fi
+          env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"
       - name: Prune Turbo cache
         id: turbo-prune
         if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''

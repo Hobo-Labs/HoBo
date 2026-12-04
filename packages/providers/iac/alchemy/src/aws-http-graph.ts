@@ -17,7 +17,8 @@ export interface AwsHttpDependency {
 		| "queue"
 		| "topic"
 		| "notify"
-		| "crypto";
+		| "crypto"
+		| "data";
 	readonly environment: string;
 	readonly busTopics?: readonly string[];
 	readonly allow: readonly string[];
@@ -57,7 +58,15 @@ function name(value: unknown): value is string {
 }
 function marker(
 	declaration: PrimitiveDeclaration,
-): "kv" | "bucket" | "secret" | "queue" | "topic" | "notify" | "crypto" {
+):
+	| "kv"
+	| "bucket"
+	| "secret"
+	| "queue"
+	| "topic"
+	| "notify"
+	| "crypto"
+	| "data" {
 	if (declaration.annotations.length !== 1)
 		throw new Error(
 			"AWS application dependency requires an explicit runtime choice",
@@ -73,6 +82,14 @@ function marker(
 	const fields = descriptors(annotation.config);
 	if (symbols(annotation.config).length !== 0)
 		throw new Error("AWS application dependency is invalid");
+	if (
+		keys(fields).length === 1 &&
+		declaration.kind === "data" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-document-table" &&
+		fields.profile?.value === "data.document/v1"
+	)
+		return "data";
 	if (
 		keys(fields).length === 3 &&
 		declaration.kind === "kv" &&
@@ -344,21 +361,23 @@ export function captureAwsHttpGraph<Requirements>(
 			}
 		}
 		const allowed =
-			kind === "kv"
-				? ["get", "set", "delete"]
-				: kind === "bucket"
-					? ["read", "write", "delete"]
-					: kind === "queue"
-						? ["enqueue", "dequeue"]
-						: kind === "topic"
-							? busTopics === undefined
-								? ["publish"]
-								: ["publish", "subscribe"]
-							: kind === "notify"
-								? ["send"]
-								: kind === "crypto"
-									? ["encrypt", "decrypt"]
-									: ["put", "access"];
+			kind === "data"
+				? ["read", "write"]
+				: kind === "kv"
+					? ["get", "set", "delete"]
+					: kind === "bucket"
+						? ["read", "write", "delete"]
+						: kind === "queue"
+							? ["enqueue", "dequeue"]
+							: kind === "topic"
+								? busTopics === undefined
+									? ["publish"]
+									: ["publish", "subscribe"]
+								: kind === "notify"
+									? ["send"]
+									: kind === "crypto"
+										? ["encrypt", "decrypt"]
+										: ["put", "access"];
 		if (
 			apply(arraySome, dependency.declaredAllow, [
 				(operation: string) => !apply(arrayIncludes, allowed, [operation]),

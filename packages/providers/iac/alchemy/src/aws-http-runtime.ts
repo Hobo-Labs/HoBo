@@ -4,6 +4,12 @@ import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import type { NotificationPort } from "@hobo/core/notification";
 import {
+	type DocumentRecordClaim,
+	type EngineBinding,
+	inspectAtomicDocumentEngine,
+	scopeAtomicDocumentRecords,
+} from "@hobo/data-core";
+import {
 	type DurableQueue,
 	type DurableQueueLimits,
 	inspectAtomicDurableQueue,
@@ -19,6 +25,7 @@ import {
 	type AwsKmsGrant,
 	inspectAwsKmsCryptography,
 } from "./aws-cryptography.js";
+import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
 import { captureAwsHttpGraph } from "./aws-http-graph.js";
 import {
 	AwsKvError,
@@ -153,6 +160,7 @@ export interface AwsBindleContext extends AwsContextRef {
 	connector(binding: AwsConnectorBinding): never;
 }
 export interface AwsHttpBindings {
+	data(name: string): EngineBinding["records"];
 	kv(name: string): AwsKvStore;
 	bucket(name: string): AwsS3Store;
 	secret(name: string): AwsSecretStore;
@@ -167,6 +175,12 @@ export type AwsHttpEntrypoint = (
 export type AwsHttpBindingClaim = Readonly<
 	{ bindleName: string; applicationName: string; resourceName: string } & (
 		| { kind: "kv"; grant: AwsKvGrant }
+		| {
+				kind: "data";
+				grant: AwsKvGrant;
+				allow: readonly ("read" | "write")[];
+				request?: DocumentRecordClaim;
+		  }
 		| {
 				kind: "topic";
 				grant: AwsKvGrant;
@@ -438,6 +452,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| DurableMessaging
 			| NotificationPort
 			| CryptographyPort
+			| EngineBinding
 		>
 	>;
 	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
@@ -485,7 +500,8 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| DurableQueue
 			| DurableMessaging
 			| NotificationPort
-			| CryptographyPort;
+			| CryptographyPort
+			| EngineBinding;
 	}[] = [];
 	for (let index = 0; index < graph.bindings.length; index++) {
 		const binding = graph.bindings[index];
@@ -505,98 +521,120 @@ export function createAwsBindleApplication<Requirements>(options: {
 		const topic = inspectAtomicTopicPort(field.value);
 		const topicGrant =
 			topic === undefined ? undefined : inspectAwsTopicAtomicStore(topic.store);
+		const document = inspectAtomicDocumentEngine(field.value);
+		const documentGrant = document
+			? inspectAwsDynamoDocumentExecutor(document.executor)
+			: undefined;
 		const claim =
-			topic &&
-			topicGrant &&
-			binding.kind === "topic" &&
-			(binding.busTopics === undefined ||
-				(topic.topic === name &&
-					samePermissions(binding.busTopics, topic.topics))) &&
-			binding.allow.length > 0 &&
-			apply(arrayIncludes, topicGrant.allow, ["get"]) &&
-			apply(arrayIncludes, topicGrant.allow, ["set"])
+			document &&
+			documentGrant &&
+			binding.kind === "data" &&
+			apply(arrayIncludes, documentGrant.allow, ["get"]) &&
+			(!apply(arrayIncludes, binding.allow, ["write"]) ||
+				(apply(arrayIncludes, documentGrant.allow, ["set"]) &&
+					apply(arrayIncludes, documentGrant.allow, ["delete"])))
 				? Object.freeze({
 						bindleName: graph.bindleName,
 						applicationName,
 						resourceName: name,
-						kind: "topic" as const,
-						grant: topicGrant,
-						topic: topic.topic,
-						semanticDigest: topic.semanticDigest,
-						tenant: topic.tenant,
-						instance: topic.instance,
-						busTopics: binding.busTopics ?? freeze([]),
-						allow: binding.allow,
+						kind: "data" as const,
+						grant: documentGrant,
+						allow: binding.allow as readonly ("read" | "write")[],
 					})
-				: kv &&
-						binding.kind === "kv" &&
-						samePermissions(binding.allow, kv.allow)
+				: topic &&
+						topicGrant &&
+						binding.kind === "topic" &&
+						(binding.busTopics === undefined ||
+							(topic.topic === name &&
+								samePermissions(binding.busTopics, topic.topics))) &&
+						binding.allow.length > 0 &&
+						apply(arrayIncludes, topicGrant.allow, ["get"]) &&
+						apply(arrayIncludes, topicGrant.allow, ["set"])
 					? Object.freeze({
 							bindleName: graph.bindleName,
 							applicationName,
 							resourceName: name,
-							kind: "kv" as const,
-							grant: kv,
+							kind: "topic" as const,
+							grant: topicGrant,
+							topic: topic.topic,
+							semanticDigest: topic.semanticDigest,
+							tenant: topic.tenant,
+							instance: topic.instance,
+							busTopics: binding.busTopics ?? freeze([]),
+							allow: binding.allow,
 						})
-					: bucket &&
-							binding.kind === "bucket" &&
-							samePermissions(binding.allow, bucket.allow)
+					: kv &&
+							binding.kind === "kv" &&
+							samePermissions(binding.allow, kv.allow)
 						? Object.freeze({
 								bindleName: graph.bindleName,
 								applicationName,
 								resourceName: name,
-								kind: "bucket" as const,
-								grant: bucket,
+								kind: "kv" as const,
+								grant: kv,
 							})
-						: secret &&
-								binding.kind === "secret" &&
-								samePermissions(binding.allow, secret.allow)
+						: bucket &&
+								binding.kind === "bucket" &&
+								samePermissions(binding.allow, bucket.allow)
 							? Object.freeze({
 									bindleName: graph.bindleName,
 									applicationName,
 									resourceName: name,
-									kind: "secret" as const,
-									grant: secret,
+									kind: "bucket" as const,
+									grant: bucket,
 								})
-							: queue &&
-									queueGrant &&
-									binding.kind === "queue" &&
-									apply(arrayIncludes, queueGrant.allow, ["get"]) &&
-									apply(arrayIncludes, queueGrant.allow, ["set"])
+							: secret &&
+									binding.kind === "secret" &&
+									samePermissions(binding.allow, secret.allow)
 								? Object.freeze({
 										bindleName: graph.bindleName,
 										applicationName,
 										resourceName: name,
-										kind: "queue" as const,
-										grant: queueGrant,
-										limits: queue.limits,
-										allow: binding.allow,
+										kind: "secret" as const,
+										grant: secret,
 									})
-								: notification &&
-										binding.kind === "notify" &&
-										samePermissions(binding.allow, ["send"])
+								: queue &&
+										queueGrant &&
+										binding.kind === "queue" &&
+										apply(arrayIncludes, queueGrant.allow, ["get"]) &&
+										apply(arrayIncludes, queueGrant.allow, ["set"])
 									? Object.freeze({
 											bindleName: graph.bindleName,
 											applicationName,
 											resourceName: name,
-											kind: "notify" as const,
-											grant: notification,
+											kind: "queue" as const,
+											grant: queueGrant,
+											limits: queue.limits,
+											allow: binding.allow,
 										})
-									: cryptography &&
-											binding.kind === "crypto" &&
-											samePermissions(binding.allow, cryptography.allow)
+									: notification &&
+											binding.kind === "notify" &&
+											samePermissions(binding.allow, ["send"])
 										? Object.freeze({
 												bindleName: graph.bindleName,
 												applicationName,
 												resourceName: name,
-												kind: "crypto" as const,
-												grant: cryptography,
+												kind: "notify" as const,
+												grant: notification,
 											})
-										: undefined;
+										: cryptography &&
+												binding.kind === "crypto" &&
+												samePermissions(binding.allow, cryptography.allow)
+											? Object.freeze({
+													bindleName: graph.bindleName,
+													applicationName,
+													resourceName: name,
+													kind: "crypto" as const,
+													grant: cryptography,
+												})
+											: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
-			claim.kind === "kv" || claim.kind === "queue" || claim.kind === "topic"
+			claim.kind === "kv" ||
+			claim.kind === "queue" ||
+			claim.kind === "topic" ||
+			claim.kind === "data"
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
 				: claim.kind === "bucket"
 					? `bucket|${claim.grant.bucketName}`
@@ -666,7 +704,8 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| "queue"
 						| "topic"
 						| "notify"
-						| "crypto";
+						| "crypto"
+						| "data";
 					store:
 						| AwsKvStore
 						| AwsS3Store
@@ -674,14 +713,27 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| DurableQueue
 						| DurableMessaging
 						| NotificationPort
-						| CryptographyPort;
+						| CryptographyPort
+						| EngineBinding["records"];
 				}
 			>();
 			for (let index = 0; index < entries.length; index++) {
 				const entry = entries[index];
 				if (!entry) return unavailable();
 				const claim = entry.claim;
-				if (claim.kind === "queue") {
+				if (claim.kind === "data") {
+					const document = inspectAtomicDocumentEngine(entry.store);
+					if (!document) return unavailable();
+					const scope = scopeAtomicDocumentRecords(document.records, {
+						allow: claim.allow,
+						verify: (request) =>
+							active && verified(freeze({ ...claim, request })) && active,
+					});
+					apply(mapSet, scoped, [
+						entry.name,
+						{ kind: "data", store: scope.records },
+					]);
+				} else if (claim.kind === "queue") {
 					const store = entry.store as DurableQueue;
 					apply(mapSet, scoped, [
 						entry.name,
@@ -880,6 +932,14 @@ export function createAwsBindleApplication<Requirements>(options: {
 				},
 			});
 			const resources: AwsHttpBindings = Object.freeze({
+				data(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: EngineBinding["records"] }
+						| undefined;
+					if (!active || item?.kind !== "data")
+						throw new Error("document binding is unavailable");
+					return item.store;
+				},
 				kv(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
