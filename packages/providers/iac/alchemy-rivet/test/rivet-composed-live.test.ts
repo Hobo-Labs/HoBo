@@ -7,20 +7,32 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it.each([
-	["web", "yes", "yes"],
-	["web", "no", "yes"],
-	["web", "yes", "no"],
-	["web", "no", "no"],
-	["ui", "yes", "yes"],
-	["ui", "no", "yes"],
-	["ui", "yes", "no"],
-	["ui", "no", "no"],
+	["web", "yes", "yes", "yes", "yes"],
+	["web", "no", "yes", "yes", "yes"],
+	["web", "yes", "no", "yes", "yes"],
+	["web", "no", "no", "yes", "yes"],
+	["ui", "yes", "yes", "yes", "yes"],
+	["ui", "no", "yes", "yes", "yes"],
+	["ui", "yes", "no", "yes", "yes"],
+	["ui", "no", "no", "yes", "yes"],
+	["web", "yes", "yes", "no", "yes"],
+	["web", "no", "yes", "no", "yes"],
+	["web", "yes", "no", "no", "yes"],
+	["web", "no", "no", "no", "yes"],
+	["ui", "yes", "yes", "no", "yes"],
+	["ui", "no", "yes", "no", "yes"],
+	["ui", "yes", "no", "no", "yes"],
+	["ui", "no", "no", "no", "yes"],
+	["web", "yes", "yes", "yes", "no"],
+	["ui", "no", "no", "yes", "no"],
+	["web", "no", "yes", "no", "no"],
+	["ui", "yes", "no", "no", "no"],
 ] as const)(
-	"runs the Alchemy-selected Rivet %s app with queue=%s and topic=%s",
+	"runs the Alchemy-selected Rivet %s app with queue=%s, topic=%s, kv=%s and data=%s",
 	{
 		timeout: 100_000,
 	},
-	async (kind, queue, topic) => {
+	async (kind, queue, topic, kv, data) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 		const loader = createRequire(import.meta.url).resolve("tsx");
 		const fixture = fileURLToPath(
@@ -41,6 +53,8 @@ it.each([
 						HOBO_TEST_APP_KIND: kind,
 						HOBO_TEST_QUEUE: queue,
 						HOBO_TEST_TOPIC: topic,
+						HOBO_TEST_KV: kv,
+						HOBO_TEST_DATA: data,
 					},
 					detached: process.platform !== "win32",
 				});
