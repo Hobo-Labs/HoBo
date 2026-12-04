@@ -7,6 +7,10 @@ import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
+import {
+	type BindleBucketAsyncImports,
+	instantiateBindleBucketAsync,
+} from "@hobo/runtime-core/bindle-bucket-host";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
@@ -319,12 +323,30 @@ try {
 				const { instantiate } = await import(
 					pathToFileURL(join(directory, "probe.js")).href
 				);
-				const component = await instantiate(
-					async (name: string) =>
-						WebAssembly.compile(await readFile(join(directory, name))),
-					{ "hobo:blobstore/store@0.1.0": wit, "hobo:blobstore/store": wit },
-				);
-				return Response.json({ component: await component.run() });
+				const factory = (imports: BindleBucketAsyncImports) =>
+					instantiate(
+						async (name: string) =>
+							WebAssembly.compile(await readFile(join(directory, name))),
+						imports,
+					);
+				const digest = `sha256:${createHash("sha256")
+					.update(await readFile(join(directory, "..", "probe.wasm")))
+					.digest("hex")}`;
+				const component = {
+					digest,
+					imports: ["hobo:blobstore/store@0.1.0"],
+					instantiate: factory,
+				};
+				const started = await instantiateBindleBucketAsync(wit, {
+					component,
+					verify: (candidate, host) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						host === wit,
+				});
+				if (started.status !== "started")
+					throw new Error(`component startup ${started.status}`);
+				return Response.json({ component: await started.value.run() });
 			}
 			if (path === "/write") {
 				const body = new TextEncoder().encode("hello");

@@ -3,6 +3,10 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type * as Wit from "@hobo/runtime-wit/blobstore";
 import {
+	aliasAsyncComponentHost,
+	startAsyncComponent,
+} from "./bindle-async-component.js";
+import {
 	type BindleBucketGrant,
 	type BindleBucketOperation,
 	type BindleResourceGraph,
@@ -46,6 +50,17 @@ export interface AsyncBucketPort {
 	readonly delete: (name: string) => Promise<KvOutcome<undefined>>;
 }
 export type AsyncBucketWitHost = Pick<typeof Wit, "read" | "write" | "delete">;
+export const BINDLE_BUCKET_WIT_INTERFACE = "hobo:blobstore/store@0.1.0";
+const bucketAlias = "hobo:blobstore/store";
+export type BindleBucketAsyncImports = Readonly<{
+	readonly [BINDLE_BUCKET_WIT_INTERFACE]: AsyncBucketWitHost;
+	readonly [bucketAlias]: AsyncBucketWitHost;
+}>;
+export interface BindleBucketAsyncComponent<T> {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (imports: BindleBucketAsyncImports) => T | Promise<T>;
+}
 const apply = Reflect.apply;
 const getDescriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
@@ -328,11 +343,33 @@ export function createBindleBucketScope(
 			return mutation(await store.delete(name));
 		},
 	});
+	aliasAsyncComponentHost(scoped.wit, wit);
 	return Object.freeze({
 		grant: capturedGrant,
 		store,
 		wit,
 		revoke: scoped.revoke,
+	});
+}
+
+export async function instantiateBindleBucketAsync<T>(
+	host: AsyncBucketWitHost,
+	options: {
+		readonly component: BindleBucketAsyncComponent<T>;
+		readonly verify: (
+			component: BindleBucketAsyncComponent<T>,
+			host: AsyncBucketWitHost,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<
+	| { readonly status: "started"; readonly value: T }
+	| { readonly status: "busy" | "unknown" }
+> {
+	return startAsyncComponent(host, options, {
+		interfaceName: BINDLE_BUCKET_WIT_INTERFACE,
+		alias: bucketAlias,
+		errorPrefix: "bindle_bucket",
 	});
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
