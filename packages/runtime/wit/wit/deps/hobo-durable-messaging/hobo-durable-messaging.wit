@@ -19,6 +19,11 @@ interface messaging {
     event-page-size: u32,
   }
 
+  variant limits-outcome {
+    available(messaging-limits),
+    unavailable,
+  }
+
   record operation {
     id: string,
     expires-at-ms: u64,
@@ -266,7 +271,7 @@ interface messaging {
     rejected(rejection-code),
   }
 
-  limits: async func() -> messaging-limits;
+  limits: async func() -> limits-outcome;
   ensure-topic: async func(input: topic-request) -> topic-outcome;
   ensure-subscription: async func(input: subscription-request) -> subscription-outcome;
   publish: async func(input: publish-request) -> publish-outcome;
