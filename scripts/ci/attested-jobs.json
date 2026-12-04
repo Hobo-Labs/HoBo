@@ -122,7 +122,7 @@
 					"reason": "exports CI timing spans; it checks nothing"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) }}"
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}"
 		},
 		{
 			"id": "pr_gate_validation",
@@ -713,13 +713,17 @@
 				{
 					"name": "Build the packages the scripts tests import",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "set -euo pipefail\nBASE=\"$(git rev-parse --verify HEAD^1 2>/dev/null || true)\"\nif [ -z \"$BASE\" ]; then\n  echo \"Scripts-test build base is empty\" >&2\n  exit 1\nfi\nnode --import tsx scripts/ci/scripts-test-imports.mts \\\n  > \"$RUNNER_TEMP/scripts-tests-import-filters\"\nmapfile -t IMPORTED < \"$RUNNER_TEMP/scripts-tests-import-filters\"\ngit diff --name-only \"$BASE\" HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=\"$BASE\" \\\n    > \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nmapfile -t AFFECTED < \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\npnpm exec turbo run build \\\n  \"${IMPORTED[@]}\" \\\n  \"${AFFECTED[@]}\" \\\n  --output-logs=new-only --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}\n",
+					"run": "set -euo pipefail\nBASE=\"$(git rev-parse --verify HEAD^1 2>/dev/null || true)\"\nif [ -z \"$BASE\" ]; then\n  echo \"Scripts-test build base is empty\" >&2\n  exit 1\nfi\nnode --import tsx scripts/ci/scripts-test-imports.mts --shard=\"$SHARD/$SHARD_TOTAL\" \\\n  > \"$RUNNER_TEMP/scripts-tests-import-filters\"\nmapfile -t IMPORTED < \"$RUNNER_TEMP/scripts-tests-import-filters\"\ngit diff --name-only \"$BASE\" HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=\"$BASE\" \\\n    > \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nmapfile -t AFFECTED < \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nif (( ${#IMPORTED[@]} == 0 && ${#AFFECTED[@]} == 0 )); then\n  echo \"No workspace packages are required for this scripts shard\"\n  exit 0\nfi\npnpm exec turbo run build \\\n  \"${IMPORTED[@]}\" \\\n  \"${AFFECTED[@]}\" \\\n  --output-logs=new-only --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}\n",
+					"env": {
+						"SHARD": "${{ strategy.job-index }}",
+						"SHARD_TOTAL": "${{ strategy.job-total }}"
+					},
 					"local": "run"
 				},
 				{
 					"name": "Scripts tests",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard=\"$SHARD/$SHARD_TOTAL\"",
+					"run": "if command -v mise >/dev/null 2>&1; then\n  python_bin=\"$(mise which python3)\"\n  test -x \"$python_bin\"\n  export PATH=\"$(dirname \"$python_bin\"):$PATH\"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard=\"$SHARD/$SHARD_TOTAL\"\n",
 					"env": {
 						"SHARD": "${{ strategy.job-index }}",
 						"SHARD_TOTAL": "${{ strategy.job-total }}"
@@ -917,6 +921,11 @@
 				{
 					"name": "Assert CI fabric contract",
 					"run": "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts",
+					"local": "run"
+				},
+				{
+					"name": "Lint workflows (actionlint)",
+					"run": "node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts",
 					"local": "run"
 				}
 			]

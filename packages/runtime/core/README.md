@@ -909,3 +909,17 @@ compare-and-swap store, enforce exclusive ownership and account for storage.
 The bounded `AtomicTopicJournal` model explores two competing writers and lost
 acknowledgements under those store assumptions; it does not prove the store or
 runtime implementation.
+
+The bounded queue actor capacity model checks concurrent admissions, timed-out
+calls with SQL still pending, and prevention of new SQL after return. It models
+three calls with two slots; runtime tests check the adapter against that behavior.
+
+`createRemoteDurableQueueWitHost` wraps an asynchronous WIT queue transport with
+the same bounded host interface. Before dispatch it checks that the remote limits
+exactly match the configured limits; unavailable or mismatched limits make the
+operation unknown. It validates remote receipts, copies message data, and holds
+capacity for timed-out work until the transport settles. The host authorization
+callback must verify the intended remote endpoint and caller scope.
+The bounded queue grant model also checks that declared verbs are unique and
+match the actor's permissions, and that lease settlement requires dequeue
+permission. It covers both permission subsets and all supported queue actions.

@@ -20,7 +20,9 @@ import {
 	readRoutingSlip,
 } from "./runner-routing.mts";
 
-export const MAX_RUNS_PER_SCAN = 400;
+export const MAX_RUNS_PER_SCAN = 3000;
+export const READ_PARALLELISM = 8;
+export const SCAN_TIME_BUDGET_MS = 6 * 60 * 1000;
 export const JOB_PAGE_SIZE = 50;
 export const MAX_JOB_PAGES_PER_RUN = 10;
 export const READ_ATTEMPTS = 5;
@@ -46,6 +48,7 @@ export type LedgerState = Readonly<{
 export type LedgerScan = Readonly<{
 	state: LedgerState;
 	complete: boolean;
+	coveredThroughMs: number;
 	interrupted?: string;
 	paused?: string;
 	minutes: Readonly<Record<string, number>>;
@@ -190,6 +193,9 @@ export async function scanProviderLedger(input: {
 	previous: string | undefined;
 	nowMs: number;
 	maxRuns?: number;
+	parallelism?: number;
+	clock?: () => number;
+	stopAtMs?: number;
 	unrouted?: ReadonlySet<string>;
 }): Promise<LedgerScan> {
 	const counted = (path: string | undefined) =>
@@ -199,8 +205,17 @@ export async function scanProviderLedger(input: {
 	const lastPickupAtMs = { ...start.lastPickupAtMs };
 	const pending: Record<string, number> = {};
 	const budget = input.maxRuns ?? MAX_RUNS_PER_SCAN;
-	const readJobs = async (runId: number) => {
+	const parallelism = Math.max(1, input.parallelism ?? READ_PARALLELISM);
+	const clock = input.clock ?? Date.now;
+	const outOfTime = () =>
+		input.stopAtMs !== undefined && clock() >= input.stopAtMs;
+	type RunJobs = Readonly<{
+		perRun: Record<string, number>;
+		pickups: Record<string, number>;
+	}>;
+	const readJobs = async (runId: number): Promise<RunJobs> => {
 		const perRun: Record<string, number> = {};
+		const pickups: Record<string, number> = {};
 		for (let page = 1; page <= MAX_JOB_PAGES_PER_RUN; page++) {
 			const jobs = list(
 				asObject(
@@ -214,14 +229,14 @@ export async function scanProviderLedger(input: {
 					const minutes = jobMinutes(job, label, input.nowMs);
 					if (minutes === undefined) continue;
 					perRun[label] = (perRun[label] ?? 0) + minutes;
-					lastPickupAtMs[label] = Math.max(
-						lastPickupAtMs[label] ?? 0,
+					pickups[label] = Math.max(
+						pickups[label] ?? 0,
 						Date.parse(asText(asObject(job)?.started_at) ?? ""),
 					);
 				}
 			if (jobs.length < JOB_PAGE_SIZE) break;
 		}
-		return perRun;
+		return { perRun, pickups };
 	};
 	const add = (
 		into: Record<string, number>,
@@ -231,14 +246,20 @@ export async function scanProviderLedger(input: {
 			into[label] = (into[label] ?? 0) + minutes;
 	};
 	const openRunIds: number[] = [];
-	const settle = async (run: Readonly<{ id: number; completed: boolean }>) => {
-		const perRun = await readJobs(run.id);
+	const apply = (
+		run: Readonly<{ id: number; completed: boolean }>,
+		{ perRun, pickups }: RunJobs,
+	) => {
+		for (const [label, at] of Object.entries(pickups))
+			lastPickupAtMs[label] = Math.max(lastPickupAtMs[label] ?? 0, at);
 		if (run.completed) add(settled, perRun);
 		else {
 			add(pending, perRun);
 			openRunIds.push(run.id);
 		}
 	};
+	const settle = async (run: Readonly<{ id: number; completed: boolean }>) =>
+		apply(run, await readJobs(run.id));
 	let reads = 0;
 	let complete = true;
 	let cursorCreatedAtMs = start.cursorCreatedAtMs;
@@ -256,6 +277,7 @@ export async function scanProviderLedger(input: {
 		}
 	};
 	const reopened = new Set(start.openRunIds);
+	let reconciled = false;
 	reconcile: {
 		for (const [index, id] of start.openRunIds.entries()) {
 			const done = await attempt(async () => {
@@ -297,6 +319,7 @@ export async function scanProviderLedger(input: {
 				reads += 1;
 			}
 		}
+		reconciled = true;
 	}
 	scan: for (
 		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
@@ -323,20 +346,44 @@ export async function scanProviderLedger(input: {
 				(left, right) =>
 					left.createdAtMs - right.createdAtMs || left.id - right.id,
 			);
-		for (const run of fresh) {
-			if (!counted(run.path)) {
+		for (let next = 0; next < fresh.length; ) {
+			while (next < fresh.length && !counted(fresh[next]?.path)) {
+				const run = fresh[next++] as ListedRun;
 				cursorCreatedAtMs = run.createdAtMs;
 				cursorRunId = run.id;
-				continue;
 			}
-			if (reads >= budget) {
+			if (next >= fresh.length) break;
+			if (reads >= budget || outOfTime()) {
 				complete = false;
 				break scan;
 			}
-			if (!(await attempt(() => settle(run))).ok) break scan;
-			reads += 1;
-			cursorCreatedAtMs = run.createdAtMs;
-			cursorRunId = run.id;
+			const batch: ListedRun[] = [];
+			let toRead = 0;
+			while (
+				next < fresh.length &&
+				toRead < Math.min(parallelism, budget - reads)
+			) {
+				const run = fresh[next++] as ListedRun;
+				batch.push(run);
+				if (counted(run.path)) toRead += 1;
+			}
+			const results = await Promise.all(
+				batch.map((run) =>
+					counted(run.path)
+						? attempt(() => readJobs(run.id))
+						: Promise.resolve(undefined),
+				),
+			);
+			for (const [index, run] of batch.entries()) {
+				const result = results[index];
+				if (result !== undefined) {
+					if (!result.ok) break scan;
+					apply(run, result.value);
+					reads += 1;
+				}
+				cursorCreatedAtMs = run.createdAtMs;
+				cursorRunId = run.id;
+			}
 		}
 	}
 	const minutes: Record<string, number> = {};
@@ -352,6 +399,11 @@ export async function scanProviderLedger(input: {
 			lastPickupAtMs,
 		},
 		complete,
+		coveredThroughMs: complete
+			? input.nowMs
+			: reconciled
+				? Math.min(cursorCreatedAtMs, input.nowMs)
+				: 0,
 		minutes,
 	} satisfies LedgerScan;
 	const stopped = paused === undefined ? scan : { ...scan, paused };
@@ -455,7 +507,7 @@ export function ledgerMessage(scan: LedgerScan, nowMs: number): string {
 		v: 1,
 		kind: PROVIDER_LEDGER_KIND,
 		month: scan.state.month,
-		observedAtMs: scan.complete ? nowMs : 0,
+		observedAtMs: scan.complete ? nowMs : scan.coveredThroughMs,
 		labels,
 		cursor: {
 			createdAtMs: scan.state.cursorCreatedAtMs,
@@ -513,6 +565,7 @@ async function main(): Promise<void> {
 		ref: PROVIDER_LEDGER_REF,
 	});
 	const nowMs = Date.now();
+	const stopAtMs = nowMs + SCAN_TIME_BUDGET_MS;
 	const workflows = readdirSync(WORKFLOWS_DIR)
 		.filter((name) => /\.ya?ml$/u.test(name))
 		.map((name) => {
@@ -525,6 +578,7 @@ async function main(): Promise<void> {
 		labels,
 		previous: previous.kind === "found" ? previous.text : undefined,
 		nowMs,
+		stopAtMs,
 		unrouted: unroutedWorkflows(workflows, labels),
 	});
 	const message = ledgerMessage(scan, nowMs);

@@ -22,6 +22,14 @@ import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
+import {
+	createAtomicDocumentEngine,
+	deleteMutation,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
+	upsertMutation,
+} from "@hobo/data-core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createAtomicDurableTopicJournalStore } from "@hobo/runtime-core/atomic-topic-journal";
 import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
@@ -54,6 +62,11 @@ import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
+import { createAwsDynamoDocumentExecutor } from "../src/aws-document-executor.js";
+import {
+	awsDynamoDocumentTableMappers,
+	withAwsDynamoDocumentTable,
+} from "../src/aws-document-mapper.js";
 import { awsHttpBindleMappers } from "../src/aws-http-mapper.js";
 import {
 	awsHttpBindings,
@@ -637,6 +650,176 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"reconciles an explicitly mapped document table in the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({ records: b.data() }));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDocumentTable(definition, { records: true }),
+					awsDynamoDocumentTableMappers(),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			const table = mapped.primary.records;
+			if (!table || table.Type !== Table.Type)
+				throw new Error("document table mapping missing");
+			const first = await reconcileTable(table, layer);
+			const second = await reconcileTable(table, layer);
+			expect(first.tableArn).toBe(
+				`arn:aws:dynamodb:us-east-1:000000000000:table/${first.tableName}`,
+			);
+			expect(second.tableArn).toBe(first.tableArn);
+			expect(first.partitionKey).toBe("pk");
+			expect(first.billingMode).toBe("PAY_PER_REQUEST");
+			const executor = createAwsDynamoDocumentExecutor({
+				grant: {
+					tableName: first.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set", "delete"],
+				},
+				verify: () => true,
+				layer,
+			});
+			const engine = createAtomicDocumentEngine(executor);
+			const dataset = `orders_${randomUUID().replaceAll("-", "")}`;
+			const schema = parseDatasetSchema({
+				name: dataset,
+				version: 1,
+				fields: [
+					{ name: "id", type: "string", nullable: false },
+					{ name: "qty", type: "int64", nullable: false },
+				],
+				keyFields: ["id"],
+				open: false,
+			});
+			expect(await engine.datasets.ensureDataset(schema)).toEqual({
+				dataset,
+				created: true,
+			});
+			expect(await engine.datasets.ensureDataset(schema)).toEqual({
+				dataset,
+				created: false,
+			});
+			const firstRecord = parseCanonicalRecord(schema, { id: "one", qty: "1" });
+			const secondRecord = parseCanonicalRecord(schema, {
+				id: "two",
+				qty: "2",
+			});
+			const firstKey = encodeRecordKey(schema, firstRecord);
+			const secondKey = encodeRecordKey(schema, secondRecord);
+			expect(
+				await engine.records.write({
+					dataset,
+					mutations: [
+						upsertMutation("tenant-a", firstKey, firstRecord),
+						upsertMutation("tenant-a", secondKey, secondRecord),
+					],
+				}),
+			).toEqual({ applied: 2 });
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: firstKey,
+				}),
+			).toEqual(firstRecord);
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-b",
+					key: firstKey,
+				}),
+			).toBeUndefined();
+			await engine.records.write({
+				dataset,
+				mutations: [deleteMutation("tenant-a", firstKey)],
+			});
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: firstKey,
+				}),
+			).toBeUndefined();
+			expect(
+				await engine.records.read({
+					dataset,
+					tenant: "tenant-a",
+					key: secondKey,
+				}),
+			).toEqual(secondRecord);
+			const httpDefinition = bindle("shop", (b) => {
+				const records = b.data().allow("read", "write");
+				return {
+					records,
+					web: b
+						.web((context) => async () => {
+							const port = awsHttpBindings(context).data("records");
+							await port.write({
+								dataset,
+								mutations: [upsertMutation("tenant-a", firstKey, firstRecord)],
+							});
+							const record = await port.read({
+								dataset,
+								tenant: "tenant-a",
+								key: firstKey,
+							});
+							await expect(
+								port.read({ dataset, tenant: "tenant-b", key: firstKey }),
+							).rejects.toThrow("document record access denied");
+							return Response.json(record);
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(records),
+				};
+			});
+			const selectedHttp = withAwsDynamoDocumentTable(httpDefinition, {
+				records: true,
+			});
+			const source = defineAwsHttpSource({
+				bindle: selectedHttp,
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: first.tableArn },
+				resolveStores: () => ({ records: engine }),
+				verifyBinding: (claim) =>
+					claim.kind !== "data" ||
+					!claim.request ||
+					(claim.request.dataset === dataset &&
+						claim.request.keys.every((key) => key.tenant === "tenant-a")),
+			});
+			const response = await source.fetch(new Request("https://app.test/"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(firstRecord);
+		},
+		30_000,
+	);
 	official(
 		"provisions the mapped WebSocket API in the official AWS Emulator",
 		async () => {
