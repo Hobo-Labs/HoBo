@@ -718,31 +718,37 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const strategy = mapped.primary.release;
 			if (!strategy || strategy.Type !== DeploymentStrategy.Type)
 				throw new Error("rollout strategy mapping missing");
-			const first = await Effect.runPromise(
-				Effect.gen(function* () {
-					const provider = yield* Provider.Provider<DeploymentStrategy>(
-						DeploymentStrategy.Type,
-					);
-					return yield* provider.reconcile({
-						id: strategy.LogicalId,
-						fqn: strategy.FQN,
-						instanceId: "12345678901234567890123456789012",
-						session: noopSession,
-						bindings: [],
-						news: strategy.Props,
-						olds: undefined,
-						output: undefined,
-					});
-				}).pipe(
-					Effect.provide(DeploymentStrategyProvider()),
-					AwsRetry.none,
-					Effect.provide(layer),
-				) as Effect.Effect<
-					DeploymentStrategy["Attributes"],
-					Provider.ProviderError,
-					never
-				>,
-			);
+			const reconcile = (
+				output: DeploymentStrategy["Attributes"] | undefined,
+			) =>
+				Effect.runPromise(
+					Effect.gen(function* () {
+						const provider = yield* Provider.Provider<DeploymentStrategy>(
+							DeploymentStrategy.Type,
+						);
+						return yield* provider.reconcile({
+							id: strategy.LogicalId,
+							fqn: strategy.FQN,
+							instanceId: "12345678901234567890123456789012",
+							session: noopSession,
+							bindings: [],
+							news: strategy.Props,
+							olds: output === undefined ? undefined : strategy.Props,
+							output,
+						});
+					}).pipe(
+						Effect.provide(DeploymentStrategyProvider()),
+						AwsRetry.none,
+						Effect.provide(layer),
+					) as Effect.Effect<
+						DeploymentStrategy["Attributes"],
+						Provider.ProviderError,
+						never
+					>,
+				);
+			const first = await reconcile(undefined);
+			const second = await reconcile(first);
+			expect(second.deploymentStrategyId).toBe(first.deploymentStrategyId);
 			const observed = await Effect.runPromise(
 				AppConfig.getDeploymentStrategy({
 					DeploymentStrategyId: first.deploymentStrategyId,
