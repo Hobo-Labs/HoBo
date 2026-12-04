@@ -1,0 +1,193 @@
+import { realpathSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { types } from "node:util";
+import * as Effect from "effect/Effect";
+import { awsBatchJobMappers } from "./aws-batch-job-mapper.js";
+import {
+	type AwsBatchJobSource,
+	inspectAwsBatchJobSource,
+} from "./aws-batch-job-source.js";
+import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
+import { AlchemyIacError } from "./plan.js";
+import {
+	type AlchemySourceClaim,
+	type AlchemySourceFence,
+	type AlchemySourceRequirement,
+	captureAlchemySourceFence,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
+} from "./source-fence.js";
+import { acceptSynchronousTrue } from "./synchronous-result.js";
+
+export function awsBatchJobSourceRequirement(
+	bindleName: string,
+	jobName: string,
+	sourcePath: string,
+): AlchemySourceRequirement {
+	return Object.freeze({
+		resourceId: `${jobName}-definition`,
+		resourceType: "AWS.Batch.JobDefinition",
+		bindleName,
+		applicationName: jobName,
+		sourceKind: "aws-batch-job",
+		sourcePath,
+	});
+}
+
+export function awsBoundBatchJobMappers<Requirements>(options: {
+	readonly image: string;
+	readonly executionRoleArn: string;
+	readonly maxvCpus: number;
+	readonly source: AwsBatchJobSource;
+	readonly sourcePath: string;
+	readonly sourceFence: AlchemySourceFence;
+	readonly verifyImage: (
+		input: Readonly<{
+			image: string;
+			source: AwsBatchJobSource;
+			sourcePath: string;
+		}>,
+	) => boolean;
+}) {
+	if (
+		!options ||
+		typeof options !== "object" ||
+		types.isProxy(options) ||
+		Reflect.ownKeys(options).length !== 7
+	)
+		throw new AlchemyIacError(
+			"ENTRYPOINT_UNSUPPORTED",
+			"Batch job source options must be own data",
+		);
+	for (const key of [
+		"image",
+		"executionRoleArn",
+		"maxvCpus",
+		"source",
+		"sourcePath",
+		"sourceFence",
+		"verifyImage",
+	]) {
+		const field = Object.getOwnPropertyDescriptor(options, key);
+		if (!field?.enumerable || !Object.hasOwn(field, "value"))
+			throw new AlchemyIacError(
+				"ENTRYPOINT_UNSUPPORTED",
+				"Batch job source options must be own data",
+			);
+	}
+	const { image, executionRoleArn, maxvCpus, source, sourcePath, verifyImage } =
+		options;
+	const graph = inspectAwsBatchJobSource(source);
+	const fence = captureAlchemySourceFence(options.sourceFence);
+	if (
+		!graph ||
+		!fence ||
+		typeof image !== "string" ||
+		!/^[^\s@]{1,900}@sha256:[a-f0-9]{64}(?![\s\S])/u.test(image) ||
+		/[\p{Cc}]/u.test(image) ||
+		typeof sourcePath !== "string" ||
+		!isAbsolute(sourcePath) ||
+		sourcePath.length > 4096 ||
+		/[\p{Cc}]/u.test(sourcePath) ||
+		typeof verifyImage !== "function" ||
+		types.isProxy(verifyImage)
+	)
+		throw new AlchemyIacError(
+			"ENTRYPOINT_UNSUPPORTED",
+			"Batch job requires an attested immutable image and source",
+		);
+	const requirement = awsBatchJobSourceRequirement(
+		graph.bindleName,
+		graph.applicationName,
+		sourcePath,
+	);
+	const claim: AlchemySourceClaim = Object.freeze({
+		...requirement,
+		sourceDigest: fence.sourceDigest,
+		environmentDigest: fence.environmentDigest,
+		proofRef: fence.proofRef,
+	});
+	const imageClaim = Object.freeze({ image, source, sourcePath });
+	const checkSource = () => {
+		try {
+			return (
+				realpathSync(sourcePath) === sourcePath &&
+				statSync(sourcePath).isFile() &&
+				verifyAlchemySourceFence(fence, claim) &&
+				acceptSynchronousTrue(verifyImage(imageClaim)) &&
+				verifyAlchemySourceFence(fence, claim) &&
+				realpathSync(sourcePath) === sourcePath &&
+				statSync(sourcePath).isFile()
+			);
+		} catch {
+			return false;
+		}
+	};
+	if (!checkSource())
+		throw new AlchemyIacError(
+			"SOURCE_FENCE_UNVERIFIED",
+			"Batch job image and source are not verified",
+		);
+	const base = awsBatchJobMappers<AwsHttpEntrypoint, Requirements>({
+		image,
+		executionRoleArn,
+		maxvCpus,
+	});
+	const job = {
+		...base.job,
+		bindsEntrypoint: true,
+		limitations: [
+			"One attested job source and immutable host-built image; job dependencies are not bound. The host verifies image contents, networking, permissions and pricing.",
+			"Unknown submissions require reconciliation; individual submissions do not perform budget admission.",
+		],
+		validate(input: Parameters<NonNullable<typeof base.job.validate>>[0]) {
+			base.job.validate?.(input);
+			const declared = graph.bindle.resources[graph.applicationName];
+			if (
+				!declared ||
+				input.bindleName !== graph.bindleName ||
+				input.declaration.name !== graph.applicationName ||
+				input.entrypoint !== graph.entrypoint ||
+				JSON.stringify(input.declaration) !== JSON.stringify(declared) ||
+				!checkSource()
+			)
+				throw new AlchemyIacError(
+					"SOURCE_FENCE_UNVERIFIED",
+					"Batch job source does not match the declared entrypoint",
+				);
+		},
+		build(input: Parameters<typeof base.job.build>[0]) {
+			if (!checkSource())
+				throw new AlchemyIacError(
+					"SOURCE_FENCE_UNVERIFIED",
+					"Batch job image and source are not verified",
+				);
+			return base.job.build(input).pipe(
+				Effect.map((mapped) => {
+					const definitions = mapped.resources.filter(
+						(resource) =>
+							resource.FQN === claim.resourceId &&
+							resource.Type === claim.resourceType,
+					);
+					if (definitions.length !== 1 || !definitions[0])
+						throw new AlchemyIacError(
+							"ENTRYPOINT_UNSUPPORTED",
+							"Batch job definition does not match the source claim",
+						);
+					registerAlchemySource(definitions[0], {
+						claim,
+						verify: (value) =>
+							checkSource() && verifyAlchemySourceFence(fence, value),
+					});
+					if (!checkSource())
+						throw new AlchemyIacError(
+							"SOURCE_FENCE_UNVERIFIED",
+							"Batch job image and source are not verified",
+						);
+					return { ...mapped, boundEntrypoint: graph.entrypoint };
+				}),
+			);
+		},
+	};
+	return Object.freeze({ ...base, job: Object.freeze(job) });
+}
