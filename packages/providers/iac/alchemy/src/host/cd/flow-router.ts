@@ -4,7 +4,7 @@ import {
 	CdDeliveryFlow,
 	type DeliveryFlowTarget,
 	UnsupportedDeliveryFlow,
-} from "../domain/index.js";
+} from "../../domain/cd/index.js";
 import type { CdDeliveryFlowService } from "./rivet.js";
 
 export type CdDeliveryFlowAdapter =

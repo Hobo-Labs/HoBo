@@ -20,7 +20,7 @@ import {
 	SessionHandleDigest,
 	SigningKeyFingerprint,
 	WorkspaceAuthId,
-} from "../domain/index.js";
+} from "../../domain/identity/index.js";
 
 export type OwnerVaultPortService = Layer.Success<
 	ReturnType<typeof OwnerVaultPort.toLayer>

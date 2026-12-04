@@ -249,6 +249,38 @@
 		"./better-auth": {
 			"types": "./dist/better-auth/index.d.ts",
 			"default": "./dist/better-auth/index.js"
+		},
+		"./host/sqlite": {
+			"types": "./dist/host/sqlite/domain-platform.d.ts",
+			"default": "./dist/host/sqlite/domain-platform.js"
+		},
+		"./domain/cd": {
+			"types": "./dist/domain/cd/index.d.ts",
+			"default": "./dist/domain/cd/index.js"
+		},
+		"./host/cd": {
+			"types": "./dist/host/cd/index.d.ts",
+			"default": "./dist/host/cd/index.js"
+		},
+		"./domain/ci": {
+			"types": "./dist/domain/ci/index.d.ts",
+			"default": "./dist/domain/ci/index.js"
+		},
+		"./host/ci": {
+			"types": "./dist/host/ci/index.d.ts",
+			"default": "./dist/host/ci/index.js"
+		},
+		"./domain/identity": {
+			"types": "./dist/domain/identity/index.d.ts",
+			"default": "./dist/domain/identity/index.js"
+		},
+		"./host/identity": {
+			"types": "./dist/host/identity/index.d.ts",
+			"default": "./dist/host/identity/index.js"
+		},
+		"./host/identity/sqlite": {
+			"types": "./dist/host/identity/sqlite.d.ts",
+			"default": "./dist/host/identity/sqlite.js"
 		}
 	},
 	"dependencies": {
@@ -285,7 +317,9 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"peerDependenciesMeta": {
-		"@alchemy.run/domain": { "optional": true },
+		"@alchemy.run/domain": {
+			"optional": true
+		},
 		"@alchemy.run/aws": {
 			"optional": true
 		},

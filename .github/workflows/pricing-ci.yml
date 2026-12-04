@@ -7,6 +7,15 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/core/control-plane/**"
+      - "packages/*/core/**"
+      - "packages/core/**"
+      - "packages/**/package.json"
+      - "apps/*/package.json"
+      - "tools/*/package.json"
+      - "examples/*/package.json"
+      - "media/package.json"
+      - "external/ts-autocode"
+      - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
       - "packages/runtime/core/**"
@@ -14,6 +23,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/providers/iac/alchemy-rivet/**"
@@ -36,6 +46,15 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/core/control-plane/**"
+      - "packages/*/core/**"
+      - "packages/core/**"
+      - "packages/**/package.json"
+      - "apps/*/package.json"
+      - "tools/*/package.json"
+      - "examples/*/package.json"
+      - "media/package.json"
+      - "external/ts-autocode"
+      - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
       - "packages/runtime/core/**"
@@ -43,6 +62,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/providers/iac/alchemy-rivet/**"
@@ -149,6 +169,8 @@ jobs:
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Check core provider boundary
+        run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
       - name: Check pricing workflow coverage
         run: node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts
       - name: Turbo cache
