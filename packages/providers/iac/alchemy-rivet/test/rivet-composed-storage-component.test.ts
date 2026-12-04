@@ -50,7 +50,7 @@ it("runs a composed messaging and storage component through Alchemy-selected Riv
 		const digest = `sha256:${createHash("sha256")
 			.update(new Uint8Array([4, 5]))
 			.digest("hex")}`;
-		const expiry = Date.now() + 110_000;
+		const expiry = Date.now() + 240_000;
 		const guest = `import { get, set } from '${kv}';
 import { read, write } from '${bucket}';
 import { limits, enqueue } from '${queue}';
