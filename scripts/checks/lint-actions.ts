@@ -313,9 +313,6 @@ const TRUNK_RUNS_ON =
 const MERGE_GROUP_SCRIPTS_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
 
-const MERGE_GROUP_PAGES_RUNS_ON =
-	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
-
 const ROUTED_RUNS_ON =
 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
 
@@ -419,8 +416,8 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 	}
 }
 
-/** The one GitHub-hosted machine type; never `ubuntu-latest`. */
 const HOSTED_RUNS_ON = "ubuntu-24.04";
+const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
 /**
  * For the PR-only job that validates a deps image without promoting it. Use
@@ -468,7 +465,8 @@ function isAlwaysHostedJob(
 	block: readonly string[],
 	runsOn: string | undefined,
 ): boolean {
-	const gateRunsOn = runsOn === HOSTED_RUNS_ON;
+	const gateRunsOn =
+		runsOn === HOSTED_RUNS_ON || runsOn === LIGHT_HOSTED_RUNS_ON;
 	if (/^ {2}route:$/.test(jobLine)) {
 		return (
 			gateRunsOn &&
@@ -1324,10 +1322,6 @@ function lintWorkflowYaml(
 			file === "hobo-ci.yml" &&
 			(jobLine === "  scripts-tests:" || jobLine === "  pr_gate_plan:") &&
 			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
-		const mergeGroupPages =
-			file === "release-hobo.yml" &&
-			jobLine === "  release-pages-browser-wit-smoke:" &&
-			runsOn === MERGE_GROUP_PAGES_RUNS_ON;
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const depsImageBuild = buildsDepsImage(block);
@@ -1341,7 +1335,6 @@ function lintWorkflowYaml(
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
 			!mergeGroupScripts &&
-			!mergeGroupPages &&
 			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!relayRoute &&

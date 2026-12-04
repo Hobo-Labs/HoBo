@@ -10,13 +10,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const PROVEN_NONE =
-	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\n";
+	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
 
 describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
@@ -98,13 +98,35 @@ describe("base-controlled attestation verification", () => {
 			(step) => asObject(step?.with)?.path === ".ci-trusted",
 		);
 		const sparse = asText(asObject(checkout?.with)?.["sparse-checkout"]) ?? "";
-		assert.ok(
-			sparse.split(/\s+/u).includes("scripts/ci/pr-fabric-reuse.mts"),
-			"the trusted base checkout must hold the pr-fabric reuse script",
-		);
+		const listed = sparse.split(/\s+/u);
+		const pending = ["scripts/ci/pr-fabric-reuse.mts"];
+		const seen = new Set<string>();
+		for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+			if (seen.has(path)) continue;
+			seen.add(path);
+			for (const match of readFileSync(path, "utf8").matchAll(
+				/from "(\.\.?\/[^"]+)"/gu,
+			))
+				pending.push(join(dirname(path), match[1] ?? ""));
+		}
+		assert.ok(seen.size > 3);
+		for (const path of [
+			...seen,
+			"pnpm-workspace.yaml",
+			"**/package.json",
+			".hobo/ci.json",
+		])
+			assert.ok(
+				listed.includes(path),
+				`the trusted base checkout must hold ${path}`,
+			);
 		assert.equal(
 			asObject(route?.outputs)?.["pr-fabric-green"],
 			"${{ steps.route.outputs.pr-fabric-green }}",
+		);
+		assert.equal(
+			asObject(route?.outputs)?.["merge-group-smoke"],
+			"${{ steps.route.outputs.merge-group-smoke }}",
 		);
 	});
 
@@ -338,7 +360,10 @@ describe("base-controlled attestation verification", () => {
 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
 			);
 			const route = asObject(asObject(doc.jobs)?.route);
-			assert.equal(route?.["runs-on"], "ubuntu-24.04");
+			assert.equal(
+				route?.["runs-on"],
+				workflow === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+			);
 			assert.equal(asObject(doc.jobs)?.["mq-route-surface"], undefined);
 			const steps = asList(route?.steps)?.map(asObject) ?? [];
 			const routeStep = steps.find((step) => step?.id === "route");
@@ -367,7 +392,7 @@ describe("base-controlled attestation verification", () => {
 		);
 		assert.equal(
 			asText(cleanup?.if),
-			"always() && github.event_name == 'merge_group'",
+			"always() && github.event_name == 'merge_group' && runner.environment == 'self-hosted'",
 		);
 		const script = asText(cleanup?.run);
 		assert.ok(script);
@@ -434,9 +459,22 @@ describe("base-controlled attestation verification", () => {
 				"scripts/ci/pr-fabric-reuse.mts",
 				join(trustedCi, "pr-fabric-reuse.mts"),
 			);
+			for (const name of [
+				"runner-routing.mts",
+				"merge-group-classifier.mts",
+				"affected-lanes.mts",
+			])
+				copyFileSync(`scripts/ci/${name}`, join(trustedCi, name));
+			mkdirSync(join(workspace, ".ci-trusted", "scripts", "lib"));
 			copyFileSync(
-				"scripts/ci/runner-routing.mts",
-				join(trustedCi, "runner-routing.mts"),
+				"scripts/lib/workspace-packages.mts",
+				join(
+					workspace,
+					".ci-trusted",
+					"scripts",
+					"lib",
+					"workspace-packages.mts",
+				),
 			);
 			const marker = join(workspace, "candidate-ran");
 			writeFileSync(

@@ -16,9 +16,14 @@ import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
 	type ExternalCandidate,
 	externalCandidates,
+	labelLoad,
+	MERGE_GROUP_HOSTED_LIMITS,
+	mergeGroupHostedHasIdleCapacity,
+	observeQueue,
 	PROBE_WORKFLOW_PATH,
 	poolHealth,
 	ROUTED_WORKFLOW_PATHS,
+	readBatchDemand,
 	type SeenJob,
 	seenJobs,
 	type selfHostedLadder,
@@ -220,8 +225,10 @@ export function projectedReader(
 		if (probeRuns) {
 			const query = new URLSearchParams(local.split("?")[1]);
 			const status = query.get("status");
+			const event = query.get("event");
 			const runs = visible
 				.filter((run) => run.path.endsWith(`/${probeRuns[1]}`))
+				.filter((run) => event === null || run.event === event)
 				.map((run) => projectRun(run, atMs))
 				.filter(
 					(run) => status === null || asText(asObject(run)?.status) === status,
@@ -291,6 +298,7 @@ export function labelTruth(
 				(job) =>
 					job.labels.length === 1 &&
 					job.labels[0]?.toLowerCase() === label &&
+					job.conclusion !== "skipped" &&
 					ms(job.createdAt) >= ms(recording.from),
 			),
 		),
@@ -419,6 +427,142 @@ export async function replayDecisions(
 			healthNotices: candidate.lines.filter((line) =>
 				line.startsWith("::notice title=hobo-ci-pool-health::"),
 			),
+		});
+	}
+	return replays;
+}
+
+export type MergeGroupReplay = Readonly<{
+	runId: number;
+	workflow: string;
+	decidedAt: string;
+	hostedIdle: boolean;
+	batchJobs: number | undefined;
+	recorded: string;
+	recordedJobs: number;
+	recordedJobsPastLimit: number;
+	recordedWaitMinutes: number;
+	baseline: string | undefined;
+	candidate: string;
+}>;
+
+export function mergeGroupDecisions(recording: Recording): RecordedDecision[] {
+	return recording.decisions.filter(
+		(decision) => decision.notice.why === "merge-group",
+	);
+}
+
+function routedJobsOf(
+	recording: Recording,
+	decision: RecordedDecision,
+): readonly RecordedJob[] {
+	const run = recording.runs.find((entry) => entry.id === decision.runId);
+	const attempt = run?.attempts.find(
+		(entry) => entry.attempt === decision.attempt,
+	);
+	const label = decision.notice.runner.toLowerCase();
+	return (attempt?.jobs ?? []).filter(
+		(job) =>
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label &&
+			job.conclusion !== "skipped" &&
+			ms(job.createdAt) >= ms(decision.decidedAt),
+	);
+}
+
+export async function replayMergeGroupDecisions(
+	recording: Recording,
+	engines: Readonly<{ candidate: Ladder; baseline?: Ladder | undefined }>,
+): Promise<MergeGroupReplay[]> {
+	const candidates = externalCandidatesOf(recording);
+	const limits = limitsOf(recording);
+	const labels = readRunnerRouting(recording.config)?.labels;
+	const github = labels?.github ?? "ubuntu-24.04";
+	const trunk = labels?.trunk ?? "hobo-trunk";
+	const fleet = labels?.fleet ?? "hobo";
+	const toMs = ms(recording.to);
+	const replays: MergeGroupReplay[] = [];
+	for (const decision of mergeGroupDecisions(recording)) {
+		const atMs = ms(decision.decidedAt);
+		const read = projectedReader(recording, atMs);
+		const hostedView = await observeQueue({
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			labels: [github],
+			limits: MERGE_GROUP_HOSTED_LIMITS,
+			exhaustLookups: true,
+			nowMs: atMs,
+		});
+		const hostedIdle = mergeGroupHostedHasIdleCapacity(
+			labelLoad(hostedView.jobs, github, atMs),
+		);
+		const batchJobs = hostedIdle
+			? await readBatchDemand({
+					read,
+					repository: recording.repository,
+					workflow: decision.workflow,
+					event: "merge_group",
+					ownRunId: decision.runId,
+				})
+			: undefined;
+		const input = {
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			now: () => atMs,
+			fleetLabel: trunk,
+			peerPools:
+				fleet === trunk ? [] : [{ label: fleet, tier: "fleet" as const }],
+			candidates,
+			limits,
+			publicRepository: true,
+			observePrepaid: PRODUCTION_PREPAID,
+			runId: String(decision.runId),
+			admitOnDemand: !hostedIdle,
+			batch:
+				batchJobs === undefined
+					? undefined
+					: { jobs: batchJobs, idleAlternative: true },
+		};
+		const candidate = await quietly(() => engines.candidate(input));
+		const baseline = engines.baseline
+			? (
+					await quietly(
+						() => engines.baseline?.(input) ?? Promise.resolve(undefined),
+					)
+				).value
+			: undefined;
+		const routed = routedJobsOf(recording, decision);
+		const waitedSeconds = routed.map(
+			(job) =>
+				(Math.min(
+					job.startedAt !== null && job.runnerName !== null
+						? ms(job.startedAt)
+						: job.completedAt === null
+							? toMs
+							: ms(job.completedAt),
+					toMs,
+				) -
+					ms(job.createdAt)) /
+				1000,
+		);
+		replays.push({
+			runId: decision.runId,
+			workflow: decision.workflow,
+			decidedAt: decision.decidedAt,
+			hostedIdle,
+			batchJobs,
+			recorded: decision.notice.runner,
+			recordedJobs: routed.length,
+			recordedJobsPastLimit: waitedSeconds.filter(
+				(wait) => wait >= limits.maxWaitSeconds,
+			).length,
+			recordedWaitMinutes: Math.round(
+				waitedSeconds.reduce((sum, wait) => sum + Math.max(0, wait), 0) / 60,
+			),
+			baseline: engines.baseline ? (baseline?.runner ?? github) : undefined,
+			candidate: candidate.value?.runner ?? github,
 		});
 	}
 	return replays;
@@ -639,6 +783,17 @@ export type ReplayReport = Readonly<{
 		candidateToDeadPool: number | undefined;
 		replays: readonly DecisionReplay[];
 	}>;
+	mergeGroup: Readonly<{
+		decisions: number;
+		recordedToFleet: number;
+		recordedJobsPastLimit: number;
+		recordedWaitMinutes: number;
+		baselineAgreement: number | undefined;
+		candidateToFleet: number;
+		candidateToHosted: number;
+		hostedTruth: LabelTruth;
+		replays: readonly MergeGroupReplay[];
+	}>;
 	sweep: Readonly<{
 		triggers: number;
 		longestTriggerGapMinutes: number;
@@ -695,6 +850,9 @@ export async function replay(
 					),
 					{ candidate: engines.candidate },
 				);
+	const mergeGroup = await replayMergeGroupDecisions(recording, engines);
+	const github =
+		readRunnerRouting(recording.config)?.labels.github ?? "ubuntu-24.04";
 	const detections = replaySweep(recording);
 	const stranded = detections.filter((entry) => dead.has(entry.label));
 	const livePoolFlags = detections.filter(
@@ -733,6 +891,29 @@ export async function replay(
 					: modeled.filter((entry) => dead.has(entry.candidate.toLowerCase()))
 							.length,
 			replays: modeled,
+		},
+		mergeGroup: {
+			decisions: mergeGroup.length,
+			recordedToFleet: mergeGroup.filter((entry) => entry.recorded !== github)
+				.length,
+			recordedJobsPastLimit: mergeGroup.reduce(
+				(sum, entry) => sum + entry.recordedJobsPastLimit,
+				0,
+			),
+			recordedWaitMinutes: mergeGroup.reduce(
+				(sum, entry) => sum + entry.recordedWaitMinutes,
+				0,
+			),
+			baselineAgreement: engines.baseline
+				? mergeGroup.filter((entry) => entry.baseline === entry.recorded).length
+				: undefined,
+			candidateToFleet: mergeGroup.filter((entry) => entry.candidate !== github)
+				.length,
+			candidateToHosted: mergeGroup.filter(
+				(entry) => entry.candidate === github,
+			).length,
+			hostedTruth: labelTruth(recording, github, limits.maxWaitSeconds),
+			replays: mergeGroup,
 		},
 		sweep: {
 			triggers: sweepTicks(recording).length,
@@ -1137,6 +1318,7 @@ export async function main(
 					...report,
 					decisions: { ...report.decisions, replays: undefined },
 					modeledProbes: { ...report.modeledProbes, replays: undefined },
+					mergeGroup: { ...report.mergeGroup, replays: undefined },
 					sweep: { ...report.sweep, detections: undefined },
 				},
 				null,

@@ -2910,6 +2910,46 @@ describe("the script reading the slip", () => {
 		);
 	});
 
+	it("sends a merge-group batch to idle GitHub-hosted when the fleet's only slot is assumed from an unreadable runner page", async () => {
+		const priorBatch = Array.from({ length: 31 }, (_, index) => ({
+			run_id: 30,
+			name: `lane ${index}`,
+			status: "completed",
+			conclusion: "success",
+			labels: ["hobo"],
+			runner_name: "hobo-1",
+			created_at: new Date(SLIP_NOW - 3_600_000).toISOString(),
+			started_at: new Date(SLIP_NOW - 3_590_000).toISOString(),
+			completed_at: new Date(SLIP_NOW - 3_000_000).toISOString(),
+		}));
+		const answer =
+			(history: boolean) =>
+			(path: string): JsonValue => {
+				if (path.includes("/actions/runners"))
+					return { message: "Resource not accessible by integration" };
+				if (path.includes("/workflows/hobo-ci.yml/runs"))
+					return {
+						workflow_runs: history ? [{ id: 30, event: "merge_group" }] : [],
+					};
+				if (path.includes("/runs/30/jobs")) return { jobs: priorBatch };
+				return observed([pickup("hobo-trunk"), pickup("hobo")])(path);
+			};
+		const fit = await mergeGroupRoute(answer(true));
+		assert.deepEqual(
+			[fit.decision.tier, fit.decision.runner, fit.decision.refusedBy],
+			["github", "ubuntu-24.04", "none"],
+		);
+		assert.match(
+			fit.decision.reason,
+			/GitHub-hosted is idle and no fleet pool has free slots for a 31-job batch/u,
+		);
+		assert.equal(fit.decision.mergeGroupHostedProbe?.idle, true);
+		assert.deepEqual(warningsIn(fit.lines), []);
+		assert.match(fit.lines.join("\n"), /hobo-trunk cannot absorb the batch/u);
+		const unknownDemand = await mergeGroupRoute(answer(false));
+		assert.equal(unknownDemand.decision.tier, "fleet");
+	});
+
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
 			if (path.includes("/actions/runners"))
