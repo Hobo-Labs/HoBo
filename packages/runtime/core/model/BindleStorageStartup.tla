@@ -1,6 +1,6 @@
 -------------------------- MODULE BindleStorageStartup --------------------------
 EXTENDS Naturals, FiniteSets
-Scopes == {"kv", "bucket"}
+Scopes == {"kv", "bucket", "queue"}
 VARIABLES start, active, occupied, published, lateDispatch, lateDisclosure
 vars == <<start, active, occupied, published, lateDispatch, lateDisclosure>>
 Init == /\ start = "idle" /\ active = Scopes /\ occupied = {}
@@ -26,7 +26,7 @@ Spec == Init /\ [][Next]_vars
 TypeOK == /\ start \in {"idle", "pending", "started", "unknown"}
           /\ active \subseteq Scopes /\ occupied \subseteq Scopes
           /\ published \in BOOLEAN /\ lateDispatch \in BOOLEAN /\ lateDisclosure \in BOOLEAN
-FailureFencesBoth == start = "unknown" => active = {}
+FailureFencesAll == start = "unknown" => active = {}
 NoLateDispatch == ~lateDispatch
 NoLateDisclosure == ~lateDisclosure
 PublishedOnlyCompleted == published => start = "started"

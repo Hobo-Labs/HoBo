@@ -1,3 +1,8 @@
+import {
+	DURABLE_QUEUE_MAX_LIMITS,
+	DURABLE_QUEUE_WIT_INTERFACE,
+	type DurableQueue,
+} from "@hobo/core";
 import { expect, it, vi } from "vitest";
 import {
 	BINDLE_BUCKET_WIT_INTERFACE,
@@ -12,7 +17,9 @@ import {
 import {
 	type BindleStorageAsyncImports,
 	instantiateBindleStorageAsync,
+	instantiateBindleStorageQueueAsync,
 } from "../src/bindle-storage-component.js";
+import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
 
 const graph = {
 	bindleName: "shop",
@@ -185,6 +192,83 @@ it("keeps a late mutation unknown when either startup scope is unresolved", asyn
 			tag: "denied",
 			val: "forbidden",
 		});
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("starts three verified scopes together and fences every scope on timeout", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const { kv, bucket } = fixture();
+		const unavailable = async () => {
+			throw new Error("unused");
+		};
+		const port: DurableQueue = {
+			limits: unavailable,
+			enqueue: unavailable,
+			dequeue: unavailable,
+			complete: unavailable,
+			release: unavailable,
+			extendLease: unavailable,
+		};
+		const queue = createDurableQueueWitHost(port, {
+			limits: DURABLE_QUEUE_MAX_LIMITS,
+			maxInFlight: 1,
+			timeoutMs: 1000,
+			now: () => 1000,
+			authorize: () => true,
+		});
+		const all = {
+			digest: `sha256:${"b".repeat(64)}`,
+			imports: [
+				BINDLE_KV_WIT_INTERFACE,
+				BINDLE_BUCKET_WIT_INTERFACE,
+				DURABLE_QUEUE_WIT_INTERFACE,
+			],
+			instantiate: () => "ready",
+		};
+		await expect(
+			instantiateBindleStorageQueueAsync(kv.wit, bucket.wit, queue, {
+				component: { ...all, imports: all.imports.slice(0, 2) },
+				verify: () => true,
+			}),
+		).rejects.toThrow("bindle_storage_queue.async_interface_unverified");
+		expect(
+			await instantiateBindleStorageQueueAsync(kv.wit, bucket.wit, queue, {
+				component: all,
+				verify: (_candidate, hosts) =>
+					hosts.kv === kv.wit &&
+					hosts.bucket === bucket.wit &&
+					hosts.queue === queue,
+			}),
+		).toEqual({ status: "started", value: "ready" });
+		const pending = instantiateBindleStorageQueueAsync(
+			kv.wit,
+			bucket.wit,
+			queue,
+			{
+				component: {
+					...all,
+					instantiate: async () => {
+						await new Promise(() => {});
+						return "ready";
+					},
+				},
+				verify: () => true,
+				timeoutMs: 20,
+			},
+		);
+		expect(await pending).toEqual({ status: "unknown" });
+		expect(await kv.wit.get("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(await bucket.wit.read("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(await queue.limits()).toEqual({ tag: "unavailable" });
 	} finally {
 		vi.unstubAllGlobals();
 	}
