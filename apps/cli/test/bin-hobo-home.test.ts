@@ -70,6 +70,24 @@ describe.skipIf(process.platform === "win32")(
 		);
 
 		it(
+			"is not written by a verb hobo does not have",
+			() => {
+				const at = layout();
+				const named = join(at.root, "named");
+				const result = hobo(["bogus"], at);
+				expect(result.status).not.toBe(0);
+				expect(result.stderr).toContain('Unknown verb "bogus"');
+				expect(readdirSync(at.home)).toEqual([]);
+				const withHome = hobo(["bogus", "--home", named], at);
+				expect(withHome.status).not.toBe(0);
+				expect(readdirSync(at.home)).toEqual([]);
+				expect(existsSync(named)).toBe(false);
+				expect(readdirSync(at.work)).toEqual([]);
+			},
+			RUN_TIMEOUT_MS,
+		);
+
+		it(
 			"is created owner-only before a verb writes to it, and so is the one --home names",
 			() => {
 				const at = layout();

@@ -43,8 +43,9 @@ verbs of `hobo ci` and `hobo fleet` compose none, and create what they store
 themselves): it creates it, and a directory `--home`
 names, readable by their owner only (`0700`); a directory that already exists keeps
 the mode it has. A home it cannot use ends the run with `hobo: cannot use a HoBo home:`,
-the reason, and what to set. `hobo --help` and a usage error run no verb and write
-nothing to the home; their runtime uses the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+the reason, and what to set. `hobo --help`, a usage error and a verb `hobo` does not have
+(`hobo bogus`) run no verb and write nothing to the home, nor to a directory `--home`
+names; their runtime uses the temporary default. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that

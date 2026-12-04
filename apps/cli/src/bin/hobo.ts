@@ -152,7 +152,7 @@ async function runComposed(
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
 	applyEgressToProcess(process.env);
-	const home = help || verb === null ? undefined : prepareHoboHome(process.env);
+	const home = runsAVerb(args) ? prepareHoboHome(process.env) : undefined;
 	if (home !== undefined && namedHome !== null && namedHome.length > 0)
 		ensureHoboHome(resolve(namedHome));
 	const stored: DefaultYardRuntimeOptions =
