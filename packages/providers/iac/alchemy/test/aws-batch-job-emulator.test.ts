@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import type {
 	ComputeEnvironment,
 	JobDefinition,
@@ -21,10 +23,9 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
-import {
-	awsBatchJobMappers,
-	withAwsBatchJobs,
-} from "../src/aws-batch-job-mapper.js";
+import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
+import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
+import { awsBoundBatchJobMappers } from "../src/aws-batch-job-source-mapper.js";
 import { awsHttpBindings } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import {
@@ -60,17 +61,38 @@ emulator(
 		);
 		const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 		const roleName = `hobo-batch-${suffix}`;
+		let executedBytes: number[] = [];
+		let executedAttempt = "";
 		const definition = bindle("shop", (b) => ({
 			worker: b
-				.job()
+				.job(() => async (request: Request) => {
+					executedBytes = [...new Uint8Array(await request.arrayBuffer())];
+					executedAttempt = request.headers.get("hobo-job-attempt") ?? "";
+					return new Response(null, { status: 204 });
+				})
 				.with(sessionReplay({ enabled: false }))
 				.allow("submit"),
 		}));
+		const selectedJob = withAwsBatchJobs(definition, { worker: true });
+		const jobSource = defineAwsBatchJobSource({
+			bindle: selectedJob,
+			jobName: "worker",
+		});
+		const sourcePath = realpathSync(fileURLToPath(import.meta.url));
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(
-				withAwsBatchJobs(definition, { worker: true }),
-				awsBatchJobMappers({
-					image: "public.ecr.aws/example/worker:1",
+				selectedJob,
+				awsBoundBatchJobMappers({
+					image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+					source: jobSource,
+					sourcePath,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifyImage: () => true,
 					executionRoleArn: `arn:aws:iam::000000000000:role/${roleName}`,
 					maxvCpus: 4,
 				}),
@@ -212,6 +234,15 @@ emulator(
 			name: "HOBO_JOB_PAYLOAD_BASE64",
 			value: "AH//",
 		});
+		const jobEnvironment = Object.fromEntries(
+			(described.jobs?.[0]?.container?.environment ?? []).map(
+				({ name, value }) => [name, value],
+			),
+		);
+		await jobSource.run(jobEnvironment);
+		expect(executedBytes).toEqual([0, 127, 255]);
+		expect(executedAttempt).toBe("job_attempt_123456");
+
 		const application = bindle("shop", (b) => {
 			const worker = b
 				.job()

@@ -67,7 +67,10 @@ describe("AWS Batch job submissions", () => {
 			jobDefinition:
 				"arn:aws:batch:us-east-1:000000000000:job-definition/worker:3",
 			containerOverrides: {
-				environment: [{ name: "HOBO_JOB_PAYLOAD_BASE64", value: "AH//" }],
+				environment: [
+					{ name: "HOBO_JOB_PAYLOAD_BASE64", value: "AH//" },
+					{ name: "HOBO_JOB_ATTEMPT_ID", value: request.attemptId },
+				],
 			},
 		});
 	});
