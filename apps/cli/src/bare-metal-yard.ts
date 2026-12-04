@@ -4,6 +4,7 @@ import type { BindleDefinition } from "@hobo/bindles";
 import { bindleScope, descriptorFromHandle } from "@hobo/bindles/topology";
 import { camp } from "@hobo/camps";
 import type { YardRuntime } from "@hobo/commands";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 import { type Yard, yard } from "@hobo/yards";
 import { createDefaultYardRuntime } from "./compose.js";
 import { defaultHoboHome } from "./hobo-home.js";
@@ -173,7 +174,7 @@ export function initBareMetalYard(
 			? { componentHost: options.componentHost }
 			: undefined),
 	});
-	mkdirSync(hoboHome, { recursive: true });
+	ensureHoboHome(hoboHome);
 	mkdirSync(config.dataDir, { recursive: true });
 	writeFileSync(configPath, `${JSON.stringify(config, null, "\t")}\n`, "utf8");
 	return { config, configPath };

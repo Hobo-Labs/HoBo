@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 
 import {
 	createStationClient,
@@ -53,7 +54,7 @@ export function stationInit(
 				: {}),
 			updatedAt: new Date().toISOString(),
 		};
-		mkdirSync(ctx.hoboHome, { recursive: true });
+		ensureHoboHome(ctx.hoboHome);
 		writeFileSync(profilePath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
 	} catch {}
 	ctx.setOccupyMode(result.stationId, "idle");

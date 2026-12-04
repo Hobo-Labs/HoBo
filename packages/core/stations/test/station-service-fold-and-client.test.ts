@@ -8,7 +8,13 @@
  * the assertions below are written against the failure each one prevents
  * rather than against the shape the code happens to produce today.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -775,6 +781,15 @@ describe("station-client paths and persistence", () => {
 		persistStationEvents(home, "station:new", [created(1)]);
 		expect(listStationIds(home)).toEqual(["station:new"]);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"creates a missing HoBo home for its owner only on first persist",
+		() => {
+			const home = join(newHome(), "fresh");
+			persistStationEvents(home, "station:new", [created(1)]);
+			expect(statSync(home).mode & 0o777).toBe(0o700);
+		},
+	);
 });
 
 describe("createStationClient", () => {

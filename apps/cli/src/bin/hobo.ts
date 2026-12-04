@@ -1,10 +1,14 @@
 #!/usr/bin/env node
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { applyEgressToProcess } from "@hobo/ci";
+import {
+	ensureHoboHome,
+	HoboHomeUnavailable,
+	prepareHoboHome,
+} from "@hobo/core/hobo-home";
 // Register TypeScript bindle sources before composing the CLI so `hobo dev`
 // runs the flagship src/bindle.ts authoring path without a separate build.
 import { register } from "tsx/esm/api";
-import { defaultHoboHome } from "../bare-metal-yard.js";
 
 register();
 
@@ -101,14 +105,20 @@ async function runComposed(
 	let verb: string | null;
 	let subcommand: string;
 	let help: boolean;
+	let namedHome: string | null;
 	try {
 		const parsed = parseArgv(args);
 		verb = parsed.verb;
 		subcommand = parsed.args[0] ?? "";
 		help = parsed.help;
+		namedHome = parsed.flags.home;
 	} catch {
 		return writeResult(await createHoboCli().run(args));
 	}
+	const home =
+		help || verb === null ? undefined : prepareHoboHome(process.env);
+	if (home !== undefined && namedHome !== null && namedHome.length > 0)
+		ensureHoboHome(resolve(namedHome));
 	// Keys the owner keeps across runs (the retained Pulumi workspace's, the
 	// claim actions'), read from their secret store into this process's vault.
 	const keys = await loadOwnerKeys({
@@ -146,9 +156,12 @@ async function runComposed(
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
 	applyEgressToProcess(process.env);
+	const stored: DefaultYardRuntimeOptions =
+		home === undefined
+			? options
+			: { dataDir: join(home, "runtime"), ...options };
 	const runtime = createDefaultYardRuntime({
-		dataDir: join(defaultHoboHome(), "runtime"),
-		...options,
+		...stored,
 		projectDir: workingDirOf(args, process.cwd()),
 	});
 	await bootstrapDefaultProviders(runtime, [
@@ -174,6 +187,18 @@ async function runComposed(
 	return result.exitCode;
 }
 
+async function runNamingHome(
+	options: DefaultYardRuntimeOptions = {},
+): Promise<number> {
+	try {
+		return await runComposed(options);
+	} catch (error) {
+		if (!(error instanceof HoboHomeUnavailable)) throw error;
+		process.stderr.write(`hobo: ${error.message}\n`);
+		return 1;
+	}
+}
+
 // HOBO_CREDENTIALS=opensesame (ADR-0170): before composing anything, run this
 // same invocation once more under `opensesame dev --agent run`, and exit as it
 // did. The relaunched child carries HOBO_OPENSESAME_CHILD=1 and composes. It
@@ -182,11 +207,11 @@ async function runComposed(
 // Help and usage errors run no verb: they are answered here, composed with no
 // credential and an IaC lane that refuses, without starting OpenSesame.
 process.exitCode = !wantsOpenSesameRelaunch(process.env)
-	? await reportingCredentialRefusals(() => runComposed())
+	? await reportingCredentialRefusals(() => runNamingHome())
 	: runsAVerb(args)
 		? await relaunchUnderOpenSesame(
 				relaunchInputFor(process, workingDirOf(args, process.cwd())),
 			)
 		: await reportingCredentialRefusals(() =>
-				runComposed(withoutCredentials()),
+				runNamingHome(withoutCredentials()),
 			);

@@ -24,6 +24,9 @@ const init = stationInit(ctx, { name: "local", tenant: "local" });
 const snap = projectYardSnapshot(ctx, { stationId: init.data!.stationId });
 ```
 
+Saving the default Station to the profile creates a missing `hoboHome` through
+`ensureHoboHome` (`@hobo/core/hobo-home`), readable by its owner only (`0700`).
+
 ## Gates
 
 - `pnpm --filter @hobo/management test`

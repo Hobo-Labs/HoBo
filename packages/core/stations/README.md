@@ -5,6 +5,8 @@ stays **Bindle ⊂ Camp ⊂ Yard ⊂ Junction** — Station does **not** contain
 
 This package owns Station aggregates, Rails (content-addressed profiles), local
 Station client under `HOBO_HOME/stations/`, and StationService fold/events.
+Writing a Station's events or capabilities creates a missing HoBo home through
+`ensureHoboHome` (`@hobo/core/hobo-home`), readable by its owner only (`0700`).
 
 ## Install / consume
 
