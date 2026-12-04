@@ -54,7 +54,7 @@ This is the local example's shape, not a claim that all providers behave identic
 
 ## Troubleshooting
 
-- **Missing `external/ts-autocode`:** from an existing clone, run `pnpm run pins:fetch ts-autocode`, then `pnpm install --frozen-lockfile`. A source archive without the submodule is incomplete. `pnpm run pins:status` checks the pin.
+- **Missing `external/ts-autocode`:** from an existing clone, run `pnpm run pins:fetch ts-autocode`, then `pnpm install --frozen-lockfile`. A source archive without the submodule is incomplete. `pnpm run pins:status` checks the pin, and `pnpm run pins:bump ts-autocode <ref>` moves it ([`tools/pins/siblings.json`](./tools/pins/siblings.json), ADR-0169).
 - **Port already in use:** stop the process using port 4000 and retry; use the URL reported by the CLI.
 - **The command exits after a probe:** pass `--serve` as shown above to keep the server running in a non-interactive terminal.
 - **Setup or dependencies fail:** run `pnpm run doctor` for local diagnostics, and see [CONTRIBUTING.md](CONTRIBUTING.md) for the full development setup. The first install needs network access.
