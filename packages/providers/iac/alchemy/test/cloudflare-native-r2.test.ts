@@ -731,8 +731,17 @@ describe("Cloudflare R2 Bindle mapping", () => {
 				workers: [
 					{
 						name: app.fqn,
-						modules: true,
-						script: readFileSync(join(bundleDirectory, "main.js"), "utf8"),
+						compatibilityFlags: ["nodejs_compat"],
+						modules: [
+							{
+								type: "ESModule",
+								path: "application.js",
+								contents: readFileSync(
+									join(bundleDirectory, "main.js"),
+									"utf8",
+								),
+							},
+						],
 						serviceBindings: { HOBO_RESOURCE_0: proxy.fqn },
 					},
 					{
