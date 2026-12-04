@@ -16,8 +16,18 @@ export function prepareAwsEmulatorImage(
 	return context;
 }
 
-export function awsEmulatorRunArgs(name: string): string[] {
-	return [
+export function awsEmulatorRunArgs(
+	name: string,
+	shared?: { readonly executable: string; readonly image: string },
+): string[] {
+	if (
+		shared &&
+		(!shared.executable.startsWith("/") || shared.executable.includes(","))
+	)
+		throw new Error(
+			"Shared emulator path must be absolute and cannot contain a comma",
+		);
+	const args = [
 		"run",
 		"-d",
 		"--rm",
@@ -34,7 +44,14 @@ export function awsEmulatorRunArgs(name: string): string[] {
 		"/tmp:rw,noexec,nosuid,size=128m",
 		"--publish",
 		"127.0.0.1::9297",
-		name,
+	];
+	if (shared)
+		args.push(
+			"--mount",
+			`type=bind,source=${shared.executable},target=/usr/local/bin/aws-emulator,readonly`,
+		);
+	args.push(
+		shared?.image ?? name,
 		"/usr/local/bin/aws-emulator",
 		"--bind",
 		"0.0.0.0",
@@ -46,5 +63,6 @@ export function awsEmulatorRunArgs(name: string): string[] {
 		"off",
 		"--idle-timeout",
 		"900",
-	];
+	);
+	return args;
 }
