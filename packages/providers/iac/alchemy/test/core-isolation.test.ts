@@ -1,4 +1,5 @@
 import {
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -14,22 +15,26 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const repository = fileURLToPath(new URL("../../../../../", import.meta.url));
+function sharedPackages(root: string): string[] {
+	const packages = join(root, "packages");
+	const nested = readdirSync(join(packages, "core"), { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+		.map((entry) => `core/${entry.name}`);
+	const namedCore = readdirSync(packages, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.filter((entry) => existsSync(join(packages, entry.name, "core")))
+		.map((entry) => `${entry.name}/core`);
+	return [...nested, ...namedCore];
+}
+
 const shared = [
-	"core/kernel",
-	"core/stations",
-	"identity/core",
-	"ci/core",
-	"cd/core",
+	...sharedPackages(repository),
 	"data/eventstore-sqlite",
-	"core/bindles",
-	"core/control-plane",
-	"core/policy",
 	"economics/pricing",
 	"economics/broker",
 	"economics/backend-routing",
 	"economics/dispatcher",
 	"manifest/provider",
-	"runtime/core",
 	"runtime/wit",
 ] as const;
 const extensions = new Set([
@@ -119,6 +124,26 @@ function references(root: string, packages: readonly string[]): string[] {
 
 it("keeps shared runtime, pricing and policy packages independent of Alchemy", () => {
 	expect(references(repository, shared)).toEqual([]);
+});
+
+it("discovers new core packages and checks their WIT and source files", () => {
+	const root = mkdtempSync(join(tmpdir(), "hobo-provider-isolation-core-"));
+	try {
+		const first = join(root, "packages/core/new-service");
+		const second = join(root, "packages/fleet/core");
+		mkdirSync(join(first, "wit"), { recursive: true });
+		mkdirSync(join(second, "src"), { recursive: true });
+		writeFileSync(join(first, "package.json"), "{}");
+		writeFileSync(join(second, "package.json"), "{}");
+		writeFileSync(join(first, "wit/provider.wit"), "package alchemy:api;");
+		writeFileSync(join(second, "src/provider.ts"), 'import "alchemy";');
+		expect(references(root, sharedPackages(root))).toEqual([
+			"packages/core/new-service/wit/provider.wit",
+			"packages/fleet/core/src/provider.ts",
+		]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 it("detects references in package metadata and nested source files", () => {
