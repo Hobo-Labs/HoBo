@@ -32,6 +32,7 @@ import {
 } from "../../../../economics/broker/src/index.ts";
 import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.ts";
 import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
+import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
 import {
 	makeScenario,
 	perUnitCharge,
@@ -474,7 +475,42 @@ try {
 		throw new Error("Alchemy selected the wrong pool main");
 	if (reconciliations !== 0)
 		throw new Error("preview reconciled the Rivet resource");
-	const outcome = await provider.applyWithAdmission(program, "request-1");
+	const assessment = await provider.assessPricing(program);
+	const ranking = rankIacTargets({
+		tenantId: "tenant-a",
+		workloadRef: "workload:1",
+		action: scenario.action,
+		at: scenario.at,
+		horizon: scenario.horizon,
+		candidates: [
+			{
+				workloadRef: "workload:1",
+				inventory: assessment.inventory,
+				pricing: assessment.pricing,
+			},
+		],
+	});
+	const selected = ranking.ranking[0];
+	if (
+		ranking.coverage !== "complete" ||
+		ranking.ranking.length !== 1 ||
+		selected?.targetId !== "yard" ||
+		selected.source !== "developer-supplied" ||
+		selected.incrementalBilled.decimal !== "1" ||
+		ranking.budget.evaluation !== "not-evaluated" ||
+		ranking.budget.reservation !== "not-created" ||
+		reconciliations !== 0
+	)
+		throw new Error(
+			"priced routing did not select the Rivet target before admission",
+		);
+	const { targetId, inventoryHash, modelHash, quoteHash } = selected;
+	const outcome = await provider.applyWithAdmission(program, "request-1", {
+		targetId,
+		inventoryHash,
+		modelHash,
+		quoteHash,
+	});
 	if (
 		outcome.admission.status !== "admitted" ||
 		outcome.admission.budget.evaluation !== "allowed" ||
