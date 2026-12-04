@@ -7,8 +7,8 @@ import {
 	MemberKind,
 	parseFleetId,
 	parseMemberName,
-} from "@hobo/fleet";
-import { sponsoredMemberId } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { sponsoredMemberId } from "@hobo/fleet-core/keys";
 import type { CampId, CampMembers, Outcome, TopologyReader } from "../ports.js";
 import { campMemberName } from "./inventory.js";
 import { reason, refuse } from "./support.js";

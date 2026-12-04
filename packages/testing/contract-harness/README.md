@@ -1,4 +1,4 @@
-# @hobo/contract-harness
+# @hobo/testing-contract-harness
 
 Production PACT consumer/provider harness for HoBo service boundaries (`HOBO-582` / S0-05).
 
@@ -33,7 +33,7 @@ The effect-aware isolation/mocks/fault-injection helpers (ADR-0136:
 `createEffectIsolation`, `mocksForEffects`, `filterPureContracts`,
 `dualFixturesForEffects`, `runResilienceFaultInjection`, `captureContractEffects`)
 live in `@hobo/contracts` so this package stays dependency-free (a
-`@hobo/contract-harness → @hobo/contracts → @hobo/core` chain would close a
+`@hobo/testing-contract-harness → @hobo/contracts → @hobo/core` chain would close a
 package-graph cycle with `@hobo/core`'s dev-time PACT usage of this harness).
 
 ## Commands

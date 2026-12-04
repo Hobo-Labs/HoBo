@@ -41,7 +41,7 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { camps } from "../../release/hobo-release.delivery.ts";
+import { camps } from "../../deploy/release/train.delivery.ts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
@@ -61,7 +61,7 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const CORE_DIST = join(repoRoot, "packages/foundation/core/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{
@@ -99,11 +99,11 @@ function withLatin1MarkerWhenPresent(
 }
 
 /** The built `hobo` package whose `hobo deploy` composition records and promotes. */
-export const HOBO_CLI_DIST = join(repoRoot, "apps", "hobo", "dist", "index.js");
+export const HOBO_CLI_DIST = join(repoRoot, "apps", "cli", "dist", "index.js");
 const HOBO_CD_RUNTIME_DIST = join(
 	repoRoot,
 	"apps",
-	"hobo",
+	"cli",
 	"dist",
 	"cd-runtime.js",
 );
@@ -111,8 +111,8 @@ const CD_DIST = join(repoRoot, "packages", "cd", "core", "dist", "index.js");
 const BINDLES_DIST = join(
 	repoRoot,
 	"packages",
-	"bindles",
 	"core",
+	"bindles",
 	"dist",
 	"index.js",
 );
@@ -120,8 +120,9 @@ const BINDLES_DIST = join(
 /** The release topology (`--yard`): the hobo-release Yard and its pipelines. */
 export const RELEASE_DELIVERY_MODULE = join(
 	repoRoot,
+	"deploy",
 	"release",
-	"hobo-release.delivery.ts",
+	"train.delivery.ts",
 );
 
 export type ReleaseFamily = "npm" | "oci" | "pages";
@@ -583,7 +584,7 @@ export async function openReleaseCd(options: {
 	])
 		if (!existsSync(dist))
 			throw new Error(
-				`release Freight needs the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/hobo...`,
+				`release Freight needs the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/cli...`,
 			);
 	const hobo = await import(pathToFileURL(HOBO_CLI_DIST).href);
 	const runtimeModule = await import(pathToFileURL(HOBO_CD_RUNTIME_DIST).href);

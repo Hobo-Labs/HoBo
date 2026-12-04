@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
-import { stableHash } from "@hobo/dispatcher";
+import { stableHash } from "@hobo/economics-dispatcher";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type Account,

@@ -1,6 +1,6 @@
 import { setImmediate as yieldToTimers } from "node:timers/promises";
-import { createMemoryEventStore } from "@hobo/fleet/testing";
-import type { SecretsPort } from "@hobo/identity";
+import { createMemoryEventStore } from "@hobo/fleet-core/testing";
+import type { SecretsPort } from "@hobo/identity-core";
 import { type RotatableKey, runCeremony } from "../../src/ops/index.js";
 import type { Reached, RotationDeps } from "../../src/ops/rotation.js";
 import { changeTrust, nextTrustRecord } from "../../src/ops/trust.js";

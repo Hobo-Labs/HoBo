@@ -24,7 +24,7 @@
   },
   "frames": [],
   "repro": {
-    "command": "bash -lc 'test -f site/package.json && head -30 site/package.json'",
+    "command": "bash -lc 'test -f apps/site/package.json && head -30 apps/site/package.json'",
     "cwd": ".",
     "via": "capture-evidence"
   },

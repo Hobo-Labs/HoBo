@@ -17,7 +17,7 @@ import {
 	runTrafficShifterConformance,
 	SUBSCRIPTION_DRIVER_ASSERTIONS,
 	TRAFFIC_SHIFTER_ASSERTIONS,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
 	type ArtifactVerifierMutant,

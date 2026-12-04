@@ -255,7 +255,7 @@ event-sourced design:
   writer **actor** — is the only thing that raises its fence or retires it.
 - **Event store.** Migration facts are appended to the durable **event
   store**, never to this database. SQLite as the default event store is
-  `@hobo/storage-sqlite`, a different package with a different job.
+  `@hobo/data-eventstore-sqlite`, a different package with a different job.
 - **Projections / materialized views.** As a `rebuild-and-swap` target, a
   SQLite dataset is a **materialized view**: a **projection** of the log,
   rebuilt by replay.

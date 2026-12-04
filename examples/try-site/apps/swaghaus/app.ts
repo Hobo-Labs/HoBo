@@ -1,5 +1,5 @@
 import { bindle } from "@hobo/bindles";
-import { convexApp } from "@hobo/convex";
+import { convexApp } from "@hobo/bindles-convex";
 
 /**
  * Real JamesCowling/swaghaus Bindle.

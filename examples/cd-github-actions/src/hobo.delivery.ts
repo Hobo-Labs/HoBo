@@ -33,7 +33,7 @@ import {
 	TrustedPublisherRecordSchema,
 	VerificationSpecRecordSchema,
 	WindowKind,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 export const BINDLE = "acme/shop";
 export const REPOSITORY = "acme/shop";

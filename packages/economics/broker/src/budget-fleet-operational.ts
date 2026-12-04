@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { AsyncActorLeaseHost } from "@hobo/core";
 import {
 	type ImmutableJournal,
 	ImmutableJournalError,
-} from "@hobo/backend-routing";
-import type { AsyncActorLeaseHost } from "@hobo/core";
+} from "@hobo/economics-backend-routing";
 import type {
 	BudgetIdentity,
 	BudgetLedgerSnapshot,

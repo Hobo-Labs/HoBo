@@ -14,8 +14,8 @@
 		"@bufbuild/protobuf": "^2.12.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
+		"@hobo/commands": "workspace:*",
 		"@hobo/cli": "workspace:*",
-		"@hobo/hobo": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},

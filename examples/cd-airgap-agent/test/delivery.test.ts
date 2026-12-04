@@ -1,6 +1,6 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { FreightSourceRecordSchema, PipelineRecordSchema, RailDeliveryRecordSchema } from "@hobo/cd";
-import { createEgressGuard, runDeliveryRecordsConformance } from "@hobo/conformance";
+import { FreightSourceRecordSchema, PipelineRecordSchema, RailDeliveryRecordSchema } from "@hobo/cd-core";
+import { createEgressGuard, runDeliveryRecordsConformance } from "@hobo/testing-conformance";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { delivery, pipeline, railDelivery, source, STATION_FEED, YARD_HOSTS } from "../src/hobo.delivery.js";

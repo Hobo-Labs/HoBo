@@ -20,7 +20,7 @@ import {
 	type ReconcilerTransportHarness,
 	type SubscriptionDriverHarness,
 	type TrafficShifterHarness,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import {
 	type ApplyResult,
 	type EventPosition,
@@ -394,7 +394,7 @@ function parseBundle(bytes: Uint8Array): Readonly<{ signer: string; signature: s
 	}
 }
 
-export function refProvenanceHarness(mutant?: ProvenanceMutant): import("@hobo/conformance").ProvenanceVerifierHarness<RefCtx> {
+export function refProvenanceHarness(mutant?: ProvenanceMutant): import("@hobo/testing-conformance").ProvenanceVerifierHarness<RefCtx> {
 	const digest = sha256("app.wasm bytes");
 	const builder = "https://ci.example.test/builders/trusted@v1";
 	const signer = "https://ci.example.test/shop/.ci/release.yml@refs/heads/main";

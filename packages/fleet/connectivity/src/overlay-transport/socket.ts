@@ -1,5 +1,5 @@
 import type { Socket } from "node:net";
-import type { FleetStream } from "@hobo/fleet";
+import type { FleetStream } from "@hobo/fleet-core";
 
 export type SocketReader = Readonly<{
 	exact(count: number): Promise<Uint8Array | undefined>;
