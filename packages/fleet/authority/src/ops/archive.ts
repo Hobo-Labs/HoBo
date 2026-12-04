@@ -14,9 +14,9 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createAuditChain } from "@hobo/fleet/audit";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import { createAuditChain } from "@hobo/fleet-core/audit";
+import type { SecretsPort } from "@hobo/identity-core";
 import type { Profile } from "./config.js";
 import {
 	isJsonArray,

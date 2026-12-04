@@ -4,7 +4,7 @@
   "crossesServiceBoundary": true,
   "consumedBy": [
     {
-      "pact": "packages/capability/profiles/contracts/pacts/catalog-selection.pact.json",
+      "pact": "packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json",
       "consumer": "hobo-planner",
       "provider": "hobo-capability-catalog",
       "path": "POST /capabilities/select",

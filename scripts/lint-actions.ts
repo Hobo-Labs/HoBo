@@ -11,7 +11,7 @@ import { verifyPinnedActionSha } from "./lib/verify-action-pins.mts";
 const lintActionsRepoRoot = join(import.meta.dirname, "..");
 const requireFromRepo = createRequire(import.meta.url);
 const yamlModulePath = requireFromRepo.resolve("yaml", {
-	paths: [join(lintActionsRepoRoot, "packages/ci/gh-actions")],
+	paths: [join(lintActionsRepoRoot, "packages/providers/ci/gh-actions")],
 });
 const yamlMod = await import(yamlModulePath);
 const { parseDocument, isScalar, isMap, isSeq, isPair, isNode } = yamlMod;
@@ -392,7 +392,10 @@ function lintRouting(
 
 /** The installable templates: no routing variable, as in the workflows. */
 function lintTemplates(errors: string[], repoRoot: string): void {
-	const templates = join(repoRoot, "packages/ci/gh-actions/templates");
+	const templates = join(
+		repoRoot,
+		"packages/providers/ci/gh-actions/templates",
+	);
 	if (!existsSync(templates)) return;
 	for (const name of readdirSync(templates).sort()) {
 		if (!/\.ya?ml$/.test(name)) continue;
@@ -400,7 +403,12 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 			"\r\n",
 			"\n",
 		);
-		lintRouting(errors, `packages/ci/gh-actions/templates/${name}`, text, true);
+		lintRouting(
+			errors,
+			`packages/providers/ci/gh-actions/templates/${name}`,
+			text,
+			true,
+		);
 	}
 }
 
@@ -417,7 +425,7 @@ const DEPS_IMAGE_RUNS_ON =
 	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
 
 const DEPS_IMAGE_BUILD_SCRIPT =
-	"packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
+	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
 
 /** Whether a job's steps (comments aside) run the deps image build. */
 function buildsDepsImage(block: readonly string[]): boolean {
@@ -715,9 +723,9 @@ function isHostedReleaseIntegrationJob(
 const acceptanceDigest =
 	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
 const hostingEvidenceDigest =
-	"2f1da81a27494c207180d16754b41b869ce2615b5cdfd7ed20d4a559be152de7";
+	"3abab2453b37c60d449dadebe239f932381c7cfd1048f9e1554e0ee371e450e4";
 const vercelEvidenceDigest =
-	"c1b554ca60b0d0c1002bac7801a1dbb3b78b9fb1a25192bf9f8193b610f5d324";
+	"a5e58d96842e7eb80de1d5a9ca674e39cec37eff67f5953f4819e45f21de384a";
 
 const TRUNK_EVENTS = new Set([
 	"push",

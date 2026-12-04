@@ -50,8 +50,8 @@ export {
 	WorkOfferSchema,
 	WorkOrigin,
 	type WorkReceipt,
-} from "@hobo/fleet";
-export { verifyAuditChain } from "@hobo/fleet/audit";
+} from "@hobo/fleet-core";
+export { verifyAuditChain } from "@hobo/fleet-core/audit";
 export {
 	createMemoryKeyStore,
 	fingerprintWords,
@@ -61,14 +61,14 @@ export {
 	sessionKeys,
 	signEnvelope,
 	sponsoredMemberId,
-} from "@hobo/fleet/keys";
-export { authoriseSession, frameStream } from "@hobo/fleet/transport";
+} from "@hobo/fleet-core/keys";
+export { authoriseSession, frameStream } from "@hobo/fleet-core/transport";
 export {
 	checkClaim,
 	deriveTrustClass,
 	requiredSandbox,
 	workDigest,
-} from "@hobo/fleet/work";
+} from "@hobo/fleet-core/work";
 export { createFakeSandboxDriver } from "../../core/src/testing/plumbing/index.js";
 export * from "./claims.js";
 export * from "./flows.js";

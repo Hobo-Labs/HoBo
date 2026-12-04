@@ -31,7 +31,7 @@ type Interaction = {
 };
 
 const PACT_URL = new URL(
-	"../../../../surfaces/control-api/contracts/pacts/control-api-cd.pact.json",
+	"../../../../ui/control-api/contracts/pacts/control-api-cd.pact.json",
 	import.meta.url,
 );
 const pact: {
@@ -154,10 +154,10 @@ async function providerFor(state: string) {
 	return env;
 }
 
-describe("PACT @hobo/hobo → @hobo/control-api (/v1/cd read API)", () => {
+describe("PACT @hobo/cli → @hobo/ui-control-api (/v1/cd read API)", () => {
 	it("names its parties and covers every OpenAPI read route", () => {
-		expect(pact.provider.name).toBe("@hobo/control-api");
-		expect(pact.consumer.name).toBe("@hobo/hobo");
+		expect(pact.provider.name).toBe("@hobo/ui-control-api");
+		expect(pact.consumer.name).toBe("@hobo/cli");
 		const covered = new Set(
 			pact.interactions.map((i) => templateFor(i.request.path)),
 		);

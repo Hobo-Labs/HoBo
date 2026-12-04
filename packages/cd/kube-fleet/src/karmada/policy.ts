@@ -2,7 +2,7 @@
 // PropagationPolicy that pins a Camp's templates to exactly one member, and
 // the ResourceBinding status HoBo observes. No OverridePolicy, no spread
 // constraints, no failover: Karmada transports, HoBo decides (D26).
-import { DepartureAction } from "@hobo/cd";
+import { DepartureAction } from "@hobo/cd-core";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import {
 	arrayAt,

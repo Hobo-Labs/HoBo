@@ -7,7 +7,7 @@ import {
 	type PactDocument,
 	type PactRequest,
 	type ProviderStub,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { isJsonString, type JsonValue } from "../../src/json.js";
 
 export function createPactFetch(pact: PactDocument): typeof fetch {

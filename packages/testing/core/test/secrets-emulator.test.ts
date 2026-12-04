@@ -1,4 +1,4 @@
-import { resolveConfigEntry } from "@hobo/identity";
+import { resolveConfigEntry } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { createSecretEmulator, createTestHarness } from "../src/index.js";
 import { fakeBindle } from "./fixtures.js";

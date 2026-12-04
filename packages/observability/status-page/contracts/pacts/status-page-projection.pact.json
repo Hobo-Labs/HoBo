@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/status-page"
+		"name": "@hobo/observability-status-page"
 	},
 	"provider": {
 		"name": "status-page-projection"

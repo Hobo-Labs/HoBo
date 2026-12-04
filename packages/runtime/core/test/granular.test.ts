@@ -286,11 +286,14 @@ test("generateDeclaredRegistrations emits a grounded, runnable defineGrounding",
 
 	const runtime = await import("../src/index.js");
 	const imported = generated.match(
-		/^import \{ ([^}]+) \} from "@hobo\/runtime";$/mu,
+		/^import \{ ([^}]+) \} from "@hobo\/runtime-core";$/mu,
 	);
-	assert.ok(imported, "the stub imports from @hobo/runtime");
+	assert.ok(imported, "the stub imports from @hobo/runtime-core");
 	for (const name of (imported[1] ?? "").split(",").map((n) => n.trim())) {
-		assert.ok(Object.hasOwn(runtime, name), `@hobo/runtime exports ${name}`);
+		assert.ok(
+			Object.hasOwn(runtime, name),
+			`@hobo/runtime-core exports ${name}`,
+		);
 	}
 
 	const optionsJson = generated.slice(

@@ -27,7 +27,7 @@ node_modules
 .turbo/
 
 # Host-staged release OCI build contexts
-deploy/release-images/.staging/
+deploy/release/images/.staging/
 
 # Local hello-bindle deployment test state
 examples/hello-bindle/.hobo/local-deployment-events/
@@ -44,10 +44,10 @@ sandboxes/
 
 # Pinned toolchain binaries downloaded on demand (e.g. CUE v0.14.0)
 .tools/
-# Local `mise oci build` output (see packages/ci/gh-actions/deploy/ci-runner/build.sh)
-packages/ci/gh-actions/deploy/ci-runner/oci-layout/
-packages/ci/gh-actions/deploy/ci-runner/base/playwright-cache/*
-!packages/ci/gh-actions/deploy/ci-runner/base/playwright-cache/.gitkeep
+# Local `mise oci build` output (see packages/providers/ci/gh-actions/deploy/ci-runner/build.sh)
+packages/providers/ci/gh-actions/deploy/ci-runner/oci-layout/
+packages/providers/ci/gh-actions/deploy/ci-runner/base/playwright-cache/*
+!packages/providers/ci/gh-actions/deploy/ci-runner/base/playwright-cache/.gitkeep
 # Local mise install cache (commit turbo lock sidecars under .mise/locks/)
 .mise/*
 !.mise/locks/
@@ -102,7 +102,7 @@ examples/wasp-opensaas/e2e-tests/
 
 # Python bytecode (media/scripts, spriterrific runs)
 __pycache__/
-packages/foundation/core/.stryker-tmp/
+packages/core/kernel/.stryker-tmp/
 # Stryker's JSON/HTML report output (written when --reporters includes json).
 reports/mutation/
 # Root mutation lane (stryker.scripts.conf.json) sandboxes here.
@@ -136,11 +136,11 @@ reports/mutation/
 # An interrupted Control Yard capture must remain invalid until it is rerun.
 
 # Agent Plugins build outputs (pnpm run agent-plugin:build): the bundled MCP
-# server is tens of megabytes and regenerated from apps/hobo sources.
-plugins/hobo/bin/
-plugins/hobo/fixtures/
-plugins/hobo/.agent-plugin-build.lock
-plugins/hobo/.agent-plugin-nonpublishing.json
+# server is tens of megabytes and regenerated from apps/cli sources.
+apps/agent-plugin/bin/
+apps/agent-plugin/fixtures/
+apps/agent-plugin/.agent-plugin-build.lock
+apps/agent-plugin/.agent-plugin-nonpublishing.json
 # fleet:verify run report (CI uploads it as an artifact)
 /fleet-verification.json
 **/deploy/secret-store.binding.json

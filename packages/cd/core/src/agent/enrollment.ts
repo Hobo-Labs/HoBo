@@ -26,12 +26,12 @@ import {
 	parseMemberId,
 	Role,
 	TokenCreateRequestSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	type JwtSvidClaims,
 	type JwtSvidIssuer,
 	verifyJwtWithJwks,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	CampConditionRecordSchema,
 	CampConditionType,

@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 
 import { camp } from "@hobo/camps";
-import type { HoboCli, YardRuntime } from "@hobo/cli";
-import { createComposedHoboCli, createDefaultYardRuntime } from "@hobo/hobo";
+import type { HoboCli, YardRuntime } from "@hobo/commands";
+import { createComposedHoboCli, createDefaultYardRuntime } from "@hobo/cli";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { type Yard, yard } from "@hobo/yards";
 

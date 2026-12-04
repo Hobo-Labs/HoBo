@@ -1,5 +1,5 @@
 import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
-import { runTransportConformance } from "@hobo/fleet/testing";
+import { runTransportConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createIrohBinding, irohRelayMode, loadIroh } from "../src/iroh.js";
 import { createEndpointTransport, P2P_ALPN } from "../src/transport.js";

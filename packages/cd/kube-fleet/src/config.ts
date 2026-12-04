@@ -3,7 +3,7 @@
 // Every factory takes a parsed config, so no downstream code re-checks a URL,
 // a cluster name or a DepartureAction.
 import { fromJson, isMessage } from "@bufbuild/protobuf";
-import { DepartureAction } from "@hobo/cd";
+import { DepartureAction } from "@hobo/cd-core";
 import type { JsonValue } from "@hobo/core";
 import {
 	type ClusterProfileImportRecord,

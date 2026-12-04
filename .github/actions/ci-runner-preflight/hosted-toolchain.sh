@@ -16,7 +16,7 @@ node_runs_typescript() {
 	"$1" -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)'
 }
 
-mise_version_file=packages/ci/gh-actions/deploy/ci-runner/mise-version.txt
+mise_version_file=packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt
 if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_file}" ]; then
 	export MISE_EXPERIMENTAL=1
 	export PATH="${HOME}/.local/bin:${PATH}"

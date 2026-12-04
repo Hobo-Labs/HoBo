@@ -7,7 +7,7 @@
 	},
 	"interactions": [
 		{
-			"description": "the committed golden plan re-hashes to the digest @hobo/cloud pins",
+			"description": "the committed golden plan re-hashes to the digest @hobo/control-plane pins",
 			"request": {
 				"type": "message",
 				"body": {
@@ -23,7 +23,7 @@
 							{
 								"name": "assets",
 								"port": "objectStore",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -31,7 +31,7 @@
 							{
 								"name": "service",
 								"port": "compute",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [
 									"assets",
 									"sessions"
@@ -42,7 +42,7 @@
 							{
 								"name": "sessions",
 								"port": "kv",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -53,7 +53,7 @@
 			},
 			"response": {
 				"body": {
-					"planHash": "sha256:30eb585558f0614fac037fa5ada935eaad03e86f35c39110af21b2c58bdaf5b6"
+					"planHash": "sha256:887ab0e8950f671e94d3b1fd6f2caaef1f1976199e4e6904b7528538388f5780"
 				}
 			}
 		},
@@ -74,7 +74,7 @@
 							{
 								"name": "assets",
 								"port": "objectStore",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -82,7 +82,7 @@
 							{
 								"name": "service",
 								"port": "compute",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [
 									"assets",
 									"sessions"
@@ -94,7 +94,7 @@
 							{
 								"name": "sessions",
 								"port": "kv",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -105,7 +105,7 @@
 			},
 			"response": {
 				"body": {
-					"planHash": "sha256:0e1bbf78ae6b765d8a4cd5cb41c5b9c5eadc43e32ea4fedec97cf87a7deef915"
+					"planHash": "sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557"
 				}
 			}
 		},
@@ -128,13 +128,13 @@
 							{
 								"name": "network",
 								"port": "network",
-								"provider": "@hobo/provider-local",
+								"provider": "@hobo/cloud-local",
 								"deps": []
 							},
 							{
 								"name": "database",
 								"port": "database",
-								"provider": "@hobo/provider-local",
+								"provider": "@hobo/cloud-local",
 								"deps": [
 									"network"
 								]
@@ -142,7 +142,7 @@
 							{
 								"name": "cache",
 								"port": "cache",
-								"provider": "@hobo/provider-local",
+								"provider": "@hobo/cloud-local",
 								"deps": [
 									"network"
 								]
@@ -150,7 +150,7 @@
 							{
 								"name": "api",
 								"port": "compute",
-								"provider": "@hobo/provider-local",
+								"provider": "@hobo/cloud-local",
 								"deps": [
 									"database",
 									"cache"
@@ -159,7 +159,7 @@
 							{
 								"name": "web",
 								"port": "compute",
-								"provider": "@hobo/provider-local",
+								"provider": "@hobo/cloud-local",
 								"deps": [
 									"api"
 								]
@@ -170,7 +170,7 @@
 			},
 			"response": {
 				"body": {
-					"planHash": "sha256:6012432813829d6ffc013426b9792365f85ad2260c14c3f22276625a597f3421"
+					"planHash": "sha256:9d4f1e62b4c3820b75fbcc506e36aa6c0c88b1f4036cd1848bcb85edf7eabf54"
 				}
 			}
 		},
@@ -191,7 +191,7 @@
 							{
 								"name": "assets",
 								"port": "objectStore",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -199,7 +199,7 @@
 							{
 								"name": "service",
 								"port": "compute",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [
 									"assets",
 									"sessions"
@@ -210,7 +210,7 @@
 							{
 								"name": "sessions",
 								"port": "kv",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM",
@@ -230,7 +230,7 @@
 			},
 			"response": {
 				"body": {
-					"planHash": "sha256:a8f5ba15285d9a9da0d11c9d7d0aa9e9e9701cc6e697f5e3f2242e68c872ee1e"
+					"planHash": "sha256:bb480de84f0b160c8c8bd2f0ff166b724aea03937b61b40148654091d17c994e"
 				}
 			}
 		},
@@ -251,7 +251,7 @@
 							{
 								"name": "assets",
 								"port": "objectStore",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM"
@@ -259,7 +259,7 @@
 							{
 								"name": "service",
 								"port": "compute",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [
 									"assets",
 									"sessions"
@@ -270,7 +270,7 @@
 							{
 								"name": "sessions",
 								"port": "kv",
-								"provider": "@hobo/provider-cloudflare",
+								"provider": "@hobo/cloud-cloudflare",
 								"deps": [],
 								"strategy": "rolling-update",
 								"region": "ENAM",

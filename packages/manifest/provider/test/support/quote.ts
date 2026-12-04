@@ -6,7 +6,7 @@ import {
 	parseQuoteScenario,
 	quoteScenario,
 	stateHashOf,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import type { BillingLowering } from "../../src/index.js";
 
 const AT = "2026-11-15T00:00:00Z";

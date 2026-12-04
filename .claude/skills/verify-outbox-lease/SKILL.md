@@ -13,9 +13,9 @@ description: Verify SQLite queue and outbox delivery attempts and stale-receipt 
 
 ## Covered code
 
-- `packages/storage/sqlite/src/journal.ts`: `leaseMessages`, `completeMessage`, `claimOutbox`, `ackOutbox`, and persistent delivery counters.
-- `packages/storage/sqlite/src/schema.ts`: existing queue and outbox attempt columns.
-- `packages/storage/sqlite/test/lease-fencing.property.test.ts`: generated multi-attempt histories, SQLite reopen, missing attempts, expiry, and counter exhaustion.
+- `packages/data/eventstore-sqlite/src/journal.ts`: `leaseMessages`, `completeMessage`, `claimOutbox`, `ackOutbox`, and persistent delivery counters.
+- `packages/data/eventstore-sqlite/src/schema.ts`: existing queue and outbox attempt columns.
+- `packages/data/eventstore-sqlite/test/lease-fencing.property.test.ts`: generated multi-attempt histories, SQLite reopen, missing attempts, expiry, and counter exhaustion.
 
 ## Run
 
@@ -29,7 +29,7 @@ The command runs focused real-code checks, fast-check generated histories, TLC 1
 
 ## Scope and evidence
 
-TLC explores one message, two caller IDs, two caller fences, and up to three delivery attempts. A tracked receipt can come from any of those attempts; IDs and fences may repeat, but the stored attempt strictly increases. Expiry permits reclaim and does not itself invalidate the current receipt. The model explores 289 distinct states. Read every TLC result with `/statechart`; the maintained view merges lease identities and hides 264 same-label steps. The [delivery chart](../../../packages/storage/sqlite/README.md#queue-and-outbox-delivery-fencing) shows the checked flow. Removing the attempt-equality guard in a scratch model violates `NoStaleAcknowledgment`. Separate scratch source mutations removing the queue or outbox generation predicate fail the real-code checks; the restored skill then passes:
+TLC explores one message, two caller IDs, two caller fences, and up to three delivery attempts. A tracked receipt can come from any of those attempts; IDs and fences may repeat, but the stored attempt strictly increases. Expiry permits reclaim and does not itself invalidate the current receipt. The model explores 289 distinct states. Read every TLC result with `/statechart`; the maintained view merges lease identities and hides 264 same-label steps. The [delivery chart](../../../packages/data/eventstore-sqlite/README.md#queue-and-outbox-delivery-fencing) shows the checked flow. Removing the attempt-equality guard in a scratch model violates `NoStaleAcknowledgment`. Separate scratch source mutations removing the queue or outbox generation predicate fail the real-code checks; the restored skill then passes:
 
 ```sh
 python3 .agents/skills/verify-outbox-lease/mutations/full.py

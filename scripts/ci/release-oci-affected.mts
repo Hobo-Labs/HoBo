@@ -38,14 +38,14 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci/gh-actions/deploy/ci-runner/",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/",
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([
 	[
 		"hobo-sdk",
 		[
-			"release/npm-scope-map.json",
+			"deploy/release/npm-scope-map.json",
 			"scripts/ci/npm-publish-scope.mts",
 			"scripts/ci/rewrite-sdk-specifiers.mts",
 			"scripts/ci/sdk-package-list.mts",
@@ -261,7 +261,7 @@ function imagePackages(id: string): readonly string[] {
 		case "sdk":
 			return SDK_PACKAGES;
 		case "site":
-			return ["hobo-site"];
+			return ["@hobo/site"];
 		case "mcp":
 			return [];
 	}
@@ -477,11 +477,9 @@ const RELEASE_INPUT_PATHSPECS = [
 	"packages/",
 	"apps/",
 	"tools/",
-	"site/",
 	"media/",
 	"examples/",
 	"external/",
-	"release/",
 	"deploy/",
 	"scripts/",
 	"mise.toml",

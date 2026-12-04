@@ -7,7 +7,7 @@ import {
 	runFanoutControllerConformance,
 	runPlacementEngineConformance,
 	runPostureEvaluatorConformance,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
 	type FanoutMutant,

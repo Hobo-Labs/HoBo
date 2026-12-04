@@ -1,5 +1,5 @@
 {
-  "name": "@hobo/resolver-components",
+  "name": "@hobo/cd-resolver-components",
   "version": "0.0.1",
   "description": "Out-of-tree hobo:resolver WASM components behind the existing ResourceResolver seam: signed bundles verified through @hobo/registry, host-mediated wasi:http egress under a declared allowlist and SSRF rules, host-side credential injection with a secret scanner, deterministic fuel/memory/time limits, a conformance kit and two reference components",
   "license": "MIT",
@@ -25,13 +25,13 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/cd": "workspace:*",
-    "@hobo/componentize": "workspace:*",
+    "@hobo/cd-core": "workspace:*",
+    "@hobo/runtime-componentize": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/registry": "workspace:*"
   },
   "devDependencies": {
-    "@hobo/identity": "workspace:*",
+    "@hobo/identity-core": "workspace:*",
     "@hobo/runtime-local": "workspace:*",
     "@types/node": ">=24.0.0"
   }

@@ -17,7 +17,7 @@ import { z } from "zod";
 
 const root = join(import.meta.dirname, "..", "..");
 const MANIFEST = "hobo-release-cli.json";
-const TOP_PACKAGE = "@hobo/hobo";
+const TOP_PACKAGE = "@hobo/cli";
 
 const directorySchema = z
 	.string()

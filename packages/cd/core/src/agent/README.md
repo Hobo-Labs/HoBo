@@ -1,4 +1,4 @@
-# `@hobo/cd/agent` — reconciler enrollment over the fleet and the agent HTTP transport (WP11, L19: C10, D5, D19, I3, I24)
+# `@hobo/cd-core/agent` — reconciler enrollment over the fleet and the agent HTTP transport (WP11, L19: C10, D5, D19, I3, I24)
 
 `createAgentEnrollment` implements the `AgentEnrollment` port and
 `createHttpTransport` the `ReconcilerTransport` for `agent` mode
@@ -8,12 +8,12 @@ and keeps target credentials local. Nothing listens on the agent and the
 Station never connects to it.
 
 Since L19 a reconciler is a **fleet `DEVICE` with role
-`RECONCILER`** in the fleet named after its Yard. `@hobo/fleet` holds its
+`RECONCILER`** in the fleet named after its Yard. `@hobo/fleet-core` holds its
 identity: the single-use `hft_` bootstrap token, the identity and SIGN keys,
 the key bundle, the member SVID, DPoP proofs and their replay store, and
 revocation. This module keeps what is delivery policy: the Camp-set scope of a
 token, the two grants with Rail rules, governance through the delivery
-authorizer, and the accepted Camps. Proofs are minted with `@hobo/fleet/keys`
+authorizer, and the accepted Camps. Proofs are minted with `@hobo/fleet-core/keys`
 `mintDpopProof`. When `agentIssuer` is set, refreshed member SVIDs are signed
 by that issuer and `verify` checks them with its JWKS before the fleet proof
 and the enrollment record; otherwise the fleet's `authenticate` verifies the
@@ -53,7 +53,7 @@ revoke as the Station's principal), `forward(dpopProof)` (enroll and
 credentials with the agent's own proof, never re-signed; the proof's `htu` is
 the authority URL at `origin`), `authenticate`, and `assertMemberActive` (issuer
 SVID verify checks fleet membership state after DPoP proof-only auth). `remoteDeliveryFleet` builds
-it over `@hobo/fleet/client` `createFleetClient`; `inProcessDeliveryFleet` over
+it over `@hobo/fleet-core/client` `createFleetClient`; `inProcessDeliveryFleet` over
 an authority composed in the same process (tests use `createTestAuthority`).
 Without a fleet every identity step refuses with `fleet-unavailable`.
 
