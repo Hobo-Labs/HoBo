@@ -235,6 +235,20 @@ describe("GitHub Actions job timeouts", () => {
 		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
 	});
 
+	it("runs the fleet scorecard without installing the workspace", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
+		assert.ok(job);
+		assert.doesNotMatch(job.block, /pnpm install/u);
+		assert.match(
+			job.block,
+			/node --experimental-strip-types --test test\/fleet-enrollment-scorecard\.eval\.test\.ts/u,
+		);
+	});
+
 	it("leaves bounded headroom for cold release image verification", () => {
 		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
 		const jobs = jobBlocks(release);
