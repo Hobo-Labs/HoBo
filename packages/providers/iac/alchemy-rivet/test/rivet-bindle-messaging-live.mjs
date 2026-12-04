@@ -7,7 +7,11 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import {
+	DurableObjectProvider,
+	DurableObjectResource,
+	Providers,
+} from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
 import {
 	alchemyTarget,
@@ -286,30 +290,33 @@ try {
 	});
 	let exposureAtReconcile;
 	let reconciliations = 0;
+	let reconciledResource;
+	// Observe Alchemy's real resource provider; the local pool is started below.
 	const providers = Layer.effect(
 		Providers,
 		Provider.collection([DurableObjectResource]),
 	).pipe(
 		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.sync(() => {
-						reconciliations++;
-						const snapshot = budgetAuthority.read("2026-01-02T00:00:00Z");
-						exposureAtReconcile = {
-							reservedMicros: snapshot.reservedMicros,
-							unbounded: snapshot.unboundedExposureCount,
-						};
-						return {
-							name: "web",
-							pool: "pool",
-							endpoint: publicUrl,
-							namespace: "test",
-							token: undefined,
-						};
-					}),
-				delete: () => Effect.void,
-			}),
+			Provider.effect(
+				DurableObjectResource,
+				Effect.gen(function* () {
+					const actual = yield* Provider.Provider(DurableObjectResource.Type);
+					return {
+						...actual,
+						reconcile: (input) =>
+							Effect.gen(function* () {
+								reconciliations++;
+								const snapshot = budgetAuthority.read("2026-01-02T00:00:00Z");
+								exposureAtReconcile = {
+									reservedMicros: snapshot.reservedMicros,
+									unbounded: snapshot.unboundedExposureCount,
+								};
+								reconciledResource = yield* actual.reconcile(input);
+								return reconciledResource;
+							}),
+					};
+				}),
+			).pipe(Layer.provide(DurableObjectProvider())),
 		),
 	);
 	const stack = Stack(
@@ -516,6 +523,7 @@ try {
 		outcome.admission.budget.evaluation !== "allowed" ||
 		outcome.admission.budget.reservation !== "held" ||
 		reconciliations !== 1 ||
+		reconciledResource?.name !== "web" ||
 		exposureAtReconcile?.reservedMicros !== 1_500_000 ||
 		exposureAtReconcile?.unbounded !== 0
 	)
