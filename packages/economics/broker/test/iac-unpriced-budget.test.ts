@@ -483,8 +483,14 @@ describe("durable unbounded liability admission", () => {
 		reopened.close();
 	});
 
-	it("does not allow unbounded exposure to invalidate existing bounded holds", () => {
+	it.each([
+		0, 1_000_000,
+	])("does not allow unbounded exposure to invalidate a bounded hold of %i micros", (liabilityMicros) => {
 		const { options, unpriced, quote } = fixture();
+		quote.totalMicros = liabilityMicros;
+		quote.liabilityBoundMicros = liabilityMicros;
+		quote.components[0].costMicros = liabilityMicros;
+		quote.providerAccounts[0].liabilityMicros = liabilityMicros;
 		const ledger = createSqliteBudgetAdmissionAuthority(options);
 		ledger.reserve({
 			reservationId: "priced",
@@ -498,8 +504,12 @@ describe("durable unbounded liability admission", () => {
 			ledger.reserveUnbounded({ ...unpriced, expectedSeq: 1 }),
 		).toThrow("bounded");
 		expect(ledger.read(now)).toMatchObject({
-			reservedMicros: 1_000_000,
+			reservedMicros: liabilityMicros,
 			unboundedExposureCount: 0,
+		});
+		expect(ledger.lookup("priced")).toMatchObject({
+			status: "held",
+			unboundedExposure: false,
 		});
 		ledger.close();
 	});
