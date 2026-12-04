@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import {
+	gitLsFiles,
+	readShard,
+	selectShard,
+	type TestShard,
+} from "../lib/unit-test-selection.ts";
 import { asObject, asText, type JsonValue } from "./attestation.mts";
 
 const RELATIVE_IMPORT =
 	/(?:\bfrom|\bimport\s*\(?)\s*["'](\.{1,2}\/[^"']+)["']/gu;
 
-export function packagesScriptsTestsImport(): readonly string[] {
-	const queue = readdirSync("scripts/test")
-		.filter((name) => name.endsWith(".test.ts"))
-		.map((name) => join("scripts/test", name));
+export function packagesScriptsTestsImport(
+	shard?: TestShard,
+): readonly string[] {
+	const files = gitLsFiles(["scripts/test/*.test.ts"]);
+	const queue = shard === undefined ? files : selectShard(files, shard);
 	const seen = new Set<string>();
 	const directories = new Set<string>();
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
@@ -44,8 +51,8 @@ export function packagesScriptsTestsImport(): readonly string[] {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const filters = packagesScriptsTestsImport().map(
-		(name) => `--filter=${name}...`,
-	);
-	process.stdout.write(`${filters.join("\n")}\n`);
+	const filters = packagesScriptsTestsImport(
+		readShard(process.argv.slice(2)),
+	).map((name) => `--filter=${name}...`);
+	if (filters.length > 0) process.stdout.write(`${filters.join("\n")}\n`);
 }
