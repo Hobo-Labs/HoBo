@@ -338,11 +338,21 @@ provider-neutral durable queue. `createCloudflareD1QueueScope` binds that
 queue to a Bindle graph and exposes a grant-scoped asynchronous WIT host. Its
 verification callback receives the actual database and queue key; the host
 must authenticate those identities and revoke the scope when the request ends.
-An application with multiple queues creates one independently revocable scope
-per selected queue from the same Bindle graph.
+For a JavaScript Worker, pass `createCloudflareD1QueueWorkerHost(...)` from the
+same module as the third argument to `bindleCloudflareWorker`. Its options
+include `queueKey`, `limits`, `maxInFlight`, `timeoutMs`, `now`, and a `verify`
+callback. The application declares each queue as a dependency and calls
+`cloudflareBindings(context).queue("jobs")` for its asynchronous operations.
+Alchemy binds each selected D1 database to the Worker and enables Node.js
+compatibility. The host must authenticate the physical database and queue key
+independently in `verify`; a binding changed after first use is rejected. Each
+request's access is revoked when the handler settles. A shared host retains a
+queue's in-flight capacity until underlying work settles, including after a
+request times out. A Worker host accepts at most 256 logical queues. For manual
+integration, an application with multiple queues can instead create one
+independently revocable scope per selected queue from the same Bindle graph.
 The host must also reconcile unknown results and compact the bounded journal.
-This does not provision a Cloudflare Queues queue or automatically bind the
-application.
+This does not provision a Cloudflare Queues queue.
 Include D1 storage and requests in supplied pricing; individual queue calls do
 not perform budget admission. Workerd tests cover competing writes, a lost
 response, queue replay and delivery. A compiled asynchronous component also
@@ -356,6 +366,10 @@ model checker also demonstrates counterexamples when conditional writes or
 primary reads are replaced, and a reachable unknown response after a commit.
 It does not prove Cloudflare's consistency or model journal compaction and
 other queue operations. The workerd tests exercise the actual D1 emulator.
+The `CloudflareQueueRequests` bounded model checks two requests sharing one
+capacity slot and models retirement, timeout and delayed completion. It assumes
+the queue host and verifier enforce the modeled transitions; it does not prove
+workerd or the host implementation.
 
 For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
 from `@hobo/iac-alchemy/cloudflare/d1-document-mapper` explicitly select a
