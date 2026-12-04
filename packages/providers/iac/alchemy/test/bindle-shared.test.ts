@@ -116,6 +116,75 @@ const shared: Mapper["build"] = (input) =>
 	});
 
 describe("Alchemy resources shared by declared dependencies", () => {
+	it("does not expose another primitive's companion through a shared alias", async () => {
+		const source = {
+			...declaration,
+			resources: {
+				...declaration.resources,
+				service: {
+					kind: "service",
+					name: "service",
+					stableId: "service:service",
+					declaredAllow: [],
+					dependsOn: ["web"],
+					annotations: [],
+				},
+			},
+			edges: [...declaration.edges, { from: "service", to: "web" }],
+		};
+		const selected = mappers(shared);
+		let seen = false;
+		const mapping = {
+			...selected,
+			topic: {
+				...selected.topic,
+				build: () =>
+					Effect.gen(function* () {
+						const primary = yield* SharedResource("physical", {});
+						const companion = yield* SharedResource("companion", {});
+						return {
+							primary,
+							resources: [primary, companion],
+							boundDependencies: [],
+						};
+					}),
+			},
+			service: {
+				...metadata,
+				build: (input: BuildInput) =>
+					Effect.gen(function* () {
+						expect(
+							input.dependencyResources?.web?.map((item) => item.FQN),
+						).toEqual(["physical"]);
+						seen = true;
+						const primary = yield* SharedResource("service", {});
+						return {
+							primary,
+							resources: [primary],
+							boundDependencies: ["web"],
+						};
+					}),
+			},
+		};
+		await Effect.runPromise(
+			mapBindleToAlchemy(source, mapping, requirements).pipe(
+				Effect.provideService(StackContext, {
+					name: "App",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provide(
+					Provider.succeed(SharedResource, {
+						reconcile: () => Effect.succeed({ id: "physical" }),
+						delete: () => Effect.void,
+					}),
+				),
+			),
+		);
+		expect(seen).toBe(true);
+	});
 	it("accounts once for the exact resource and binds the entrypoint", async () => {
 		const result = await execute(shared);
 		expect(result.resources).toHaveLength(1);
