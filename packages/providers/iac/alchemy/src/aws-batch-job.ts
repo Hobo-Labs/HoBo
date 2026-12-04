@@ -169,6 +169,7 @@ export function createAwsBatchJobSubmitter(options: {
 								name: "HOBO_JOB_PAYLOAD_BASE64",
 								value: Buffer.from(request.payload).toString("base64"),
 							},
+							{ name: "HOBO_JOB_ATTEMPT_ID", value: request.attemptId },
 						],
 					},
 				};
