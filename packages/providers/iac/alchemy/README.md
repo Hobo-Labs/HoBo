@@ -346,8 +346,9 @@ include `queueKey`, `limits`, `maxInFlight`, `timeoutMs`, `now`, and a `verify`
 callback. The application declares each queue as a dependency and calls
 `cloudflareBindings(context).queue("jobs")` for its asynchronous operations.
 Alchemy binds each selected D1 database to the Worker and enables Node.js
-compatibility. The host must authenticate the physical database and queue key
-independently in `verify`; a binding changed after first use is rejected. Each
+compatibility with a pinned `2026-01-01` compatibility date. The host must
+authenticate the physical database and queue key independently in `verify`; a
+binding changed after first use is rejected. Each
 request's access is revoked when the handler settles. A shared host retains a
 queue's in-flight capacity until underlying work settles, including after a
 request times out. A Worker host accepts at most 256 logical queues. For manual
