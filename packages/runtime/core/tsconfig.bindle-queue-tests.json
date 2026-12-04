@@ -14,6 +14,7 @@
 		"test/bindle-storage-component.test.ts",
 		"test/bindle-storage-async-component.test.ts",
 		"test/bindle-storage-queue-async-component.test.ts",
+		"test/bindle-messaging-storage-async-component.test.ts",
 		"test/durable-queue-host.test.ts",
 		"test/durable-queue-async-component.test.ts"
 	]
