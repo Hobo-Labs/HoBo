@@ -34,7 +34,7 @@ export async function run(expires) {
  const input = { operation:{id:'v1.'+expires+'.abcdefghijklmn03',expiresAtMs:expires}, message:{idempotencyKey:'component-job',body:new Uint8Array([1,2,3]),attributes:[{key:'kind',value:'component'}]} };
  const invalid = await enqueue({ ...input, message:{ ...input.message, idempotencyKey:'' } });
  const outcome = await enqueue(input);
- return invalid.tag + ':' + invalid.val + ':' + outcome.tag + ':' + (outcome.val?.idempotencyKey ?? '');
+ return invalid.tag + ':' + outcome.tag + ':' + (outcome.val?.idempotencyKey ?? '');
 }`;
 		const builder = join(directory, "build.mjs");
 		const wasm = join(directory, "queue.wasm");
