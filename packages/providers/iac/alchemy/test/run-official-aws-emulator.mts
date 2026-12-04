@@ -136,6 +136,9 @@ try {
 		[
 			vitest,
 			"run",
+			"test/aws-container-mapper.test.ts",
+			"test/aws-container-plan.test.ts",
+			"test/aws-container-emulator.test.ts",
 			"test/aws-mapping.test.ts",
 			"test/aws-queue-plan.test.ts",
 			"test/aws-queue-binding.test.ts",
