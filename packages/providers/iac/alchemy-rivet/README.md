@@ -32,6 +32,26 @@ acknowledgements and dead letters are unsupported. This partial asynchronous
 profile does not implement the full HoBo Bindle topic or message bus contract;
 their capability reporting remains unsupported for the retained-log actor.
 
+`createRivetBindleMessagingApplication` in `@hobo/iac-alchemy-rivet/bindle-messaging`
+composes the topic host with named remote queue transports for one HTTP handler.
+The caller supplies and verifies each queue actor and transport, including limits;
+queue operations remain subject to their declared grants. Revocation prevents
+future queue operations, and an unknown result must be reconciled by operation ID.
+`createRivetBindleMessagingMappers` from `@hobo/iac-alchemy-rivet/bindle-messaging-mapper`
+maps the application and its captured topic and queue dependencies to one
+Alchemy `Rivet.DurableObject` pool. It checks the complete graph, actor registry
+and host-verified source and pool; the reporting lists the union of operations
+available across the captured resources, with each resource's grants enforced
+separately. The supplied transport must address the attested queue actor.
+The bounded `BindleMessagingMapping` model covers one application, one topic,
+one queue, grant matching, registry and graph checks, and single-resource
+accounting. It assumes that the host's attestations are truthful; it does not
+prove the mapper implementation or the provider's behavior.
+The local Rivet engine integration test previews the Alchemy-selected pool,
+starts the selected application source, and exercises topic publication and
+queue enqueue from both web and UI handlers. It checks repeated calls and rejects
+another tenant; the Alchemy provider itself is simulated in that test.
+
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
 
@@ -236,3 +256,123 @@ user credentials.
 
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
+
+## Asynchronous WIT queue resource
+
+`rivetDurableQueueResource` maps a branded `createRivetDurableQueueActor`
+binding to an Alchemy `Rivet.DurableObject`. The standalone registry must
+contain exactly the named queue actor. The source fence's environment digest
+must equal the binding's derived `semanticDigest`, which covers the supplied
+implementation digest, queue key, allowed operations, limits and actor capacity
+settings. Its allowed operations must match the Bindle queue declaration.
+
+```ts
+import { setup } from "rivetkit";
+import {
+  createRivetDurableQueueActor,
+  rivetDurableQueueResource,
+} from "@hobo/iac-alchemy-rivet";
+import { host } from "./host.js";
+
+const jobs = createRivetDurableQueueActor({
+  actorName: "jobs",
+  queueKey: "jobs",
+  allow: ["enqueue", "dequeue"],
+  semanticDigest: host.queueImplementationDigest,
+  limits: host.queueLimits,
+  now: () => host.clock.nowMs(),
+  maxInFlight: 32,
+  timeoutMs: 10_000,
+  authorize: (claim) => host.authorizeQueueActor(claim),
+});
+const registry = setup({ use: { jobs: jobs.actor } });
+const resource = rivetDurableQueueResource({
+  ...host.queueSource({ registry, binding: jobs }),
+  binding: jobs,
+  registry,
+});
+```
+
+The host supplies the immutable source fence, exclusive pool, trusted ingress,
+physical ownership and epoch fencing, persistent storage, and storage quotas.
+The fence's `environmentDigest` must be `jobs.semanticDigest`. To map a Bindle
+queue declaration, pass `createRivetDurableQueueMapper(source)` as the `queue`
+mapper to `mapBindleToAlchemy`. The mapper provisions the standalone queue; a
+consuming application still needs a compatible dependency binding. The resource
+does not attach a financial model. Supply one through the Alchemy target's
+financial configuration when budget-aware routing is required.
+
+`createRivetHttpWitQueueApplication` binds a Rivet HTTP actor's handler to a
+scoped asynchronous queue host. The transport verifier must attest the exact
+queue actor and tenant scope. The queue host checks the actor's permissions,
+remote limits, and host authorization before dispatch and disclosure.
+
+```ts
+import { createRivetHttpWitQueueApplication } from "@hobo/iac-alchemy-rivet";
+
+const application = createRivetHttpWitQueueApplication({
+  actorName: "web",
+  queue: jobs,
+  transport: client.jobs.getOrCreate(["tenant-a", "jobs"]),
+  verifyScope: (claim) => host.verifyQueueTransport(claim),
+  authorizeHttp: (claim) => host.authorizeHttp(claim),
+  authorizeQueue: (claim) => host.authorizeQueueCall(claim),
+  now: Date.now,
+  maxInFlight: 32,
+  timeoutMs: 10_000,
+  application: (queue) => async (request) => {
+    const operation = host.queueOperationFromRequest(request);
+    const outcome = await queue.enqueue({
+      operation,
+      message: { idempotencyKey: "job-1", body: new Uint8Array([1]), attributes: [] },
+    });
+    if (outcome.tag === "unknown" || outcome.tag === "expired") {
+      return Response.json({
+        tag: outcome.tag,
+        operation: { id: outcome.val.id, expiresAtMs: outcome.val.expiresAtMs.toString() },
+      }, { status: outcome.tag === "unknown" ? 503 : 409 });
+    }
+    return Response.json(outcome);
+  },
+});
+```
+
+The request operation must be stable across retries. Retry an `unknown` outcome
+with the same operation; an `expired` operation requires reconciliation.
+
+Map the application and its queue together with
+`createRivetHttpWitQueueMappers`. Both declarations share the one verified
+Rivet pool and the queue's declared permissions must match the actor binding:
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { createRivetHttpWitQueueMappers } from "@hobo/iac-alchemy-rivet";
+
+const definition = bindle("queue-app", (b) => {
+  const jobsResource = b.queue().allow("enqueue", "dequeue");
+  return {
+    jobs: jobsResource,
+    web: b.web(application.http.entrypoint)
+      .with(sessionReplay({ enabled: false }))
+      .dependsOn(jobsResource),
+  };
+});
+const applicationRegistry = setup({
+  use: { jobs: jobs.actor, web: application.http.actor },
+});
+const mappers = createRivetHttpWitQueueMappers({
+  bindleName: "queue-app",
+  application,
+  ...host.applicationPoolSource({ application, registry: applicationRegistry }),
+  verifyPool: (claim) => host.verifyPool(claim),
+});
+const deployment = mapBindleToAlchemy(definition, mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
+```
+
+This composition maps one queue and one HTTP application to a shared
+`Rivet.DurableObject`. The target's supplied pricing model must cover that
+resource's storage and requests for budget-aware deployment routing. Individual
+queue calls do not perform budget admission.
