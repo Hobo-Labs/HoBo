@@ -4,15 +4,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
-import type { EventEnvelope } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-	type RuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
 	collectStream,
 	createInProcessCredentialBroker,
@@ -34,7 +25,15 @@ import {
 	plan,
 	type ResourceIntent,
 	runOrchestrator,
-} from "../../src/index.js";
+} from "@hobo/control-plane";
+import type { EventEnvelope } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 
 // Consumer contracts (control-plane.md service boundaries): the Yard kernel is
 // the ControlPlaneReferenceApp consumer of the lifted epic pacts. Each test
@@ -42,10 +41,22 @@ import {
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 function loadPact(name: string) {
-	return JSON.parse(readFileSync(join(packageRoot, "../pacts/", name), "utf8"));
+	return JSON.parse(
+		readFileSync(
+			join(
+				packageRoot,
+				"../../../../packages/core/control-plane/contracts/pacts/",
+				name,
+			),
+			"utf8",
+		),
+	);
 }
 
-const fixturesDir = join(packageRoot, "../../test/fixtures");
+const fixturesDir = join(
+	packageRoot,
+	"../../../../packages/core/control-plane/test/fixtures",
+);
 function helloBindle(): HoboManifest {
 	return parseManifest(
 		JSON.parse(

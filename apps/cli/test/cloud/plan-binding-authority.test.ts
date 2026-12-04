@@ -12,14 +12,6 @@
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
-	createCapabilityProfileRegistry,
-	parseCapabilityRequirement,
-	STANDARD_CAPABILITY_PROFILES,
-	type TrustPolicy,
-} from "@hobo/manifest-profiles";
-import { describe, expect, it } from "vitest";
-
-import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
 	type PlanBindingAuthority,
@@ -29,8 +21,15 @@ import {
 	type ResourceDefinitionSemantics,
 	type ResourceDefinitionVNext,
 	type YardBindingContext,
-} from "../src/index.js";
-import type { JsonObject } from "../src/json.js";
+} from "@hobo/control-plane";
+import {
+	createCapabilityProfileRegistry,
+	parseCapabilityRequirement,
+	STANDARD_CAPABILITY_PROFILES,
+	type TrustPolicy,
+} from "@hobo/manifest-profiles";
+import { describe, expect, it } from "vitest";
+import type { JsonObject } from "../../src/json.js";
 
 const NOW = Date.UTC(2026, 7, 8);
 

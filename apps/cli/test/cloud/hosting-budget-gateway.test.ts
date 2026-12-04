@@ -2,15 +2,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseManifest } from "@hobo/bindles";
+import type {
+	HostingPlanningInput,
+	SharedHostingBudgetAuthority,
+} from "@hobo/control-plane";
+import { deploy, type GatewayDeps } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { deploy, type GatewayDeps } from "../src/gateway/gateway.js";
-import type { SharedHostingBudgetAuthority } from "../src/hosting-transition/budget-authority.js";
-import type { HostingPlanningInput } from "../src/planner/hosting-budget.js";
 
 const close: (() => void)[] = [];
 afterEach(() => {

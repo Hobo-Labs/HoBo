@@ -3,13 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-	type RuntimeLocalEventStore,
-} from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
-
-import {
 	approveProviderFact,
 	createEventBackedRegistry,
 	createRegistryFromProviders,
@@ -19,7 +12,13 @@ import {
 	type ResourceIntent,
 	registerProviderFact,
 	registryCatalogProjection,
-} from "../src/index.js";
+} from "@hobo/control-plane";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 
 let stores: RuntimeLocalEventStore[] = [];
 function freshStore(): RuntimeLocalEventStore {
