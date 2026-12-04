@@ -17,8 +17,14 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "CloudflareMessagingRequests.tla"), "utf8");
-const config = readFileSync(join(root, "CloudflareMessagingRequests.cfg"), "utf8");
+const model = readFileSync(
+	join(root, "CloudflareMessagingRequests.tla"),
+	"utf8",
+);
+const config = readFileSync(
+	join(root, "CloudflareMessagingRequests.cfg"),
+	"utf8",
+);
 const scratch = mkdtempSync(
 	join(tmpdir(), "hobo-cloudflare-messaging-requests-model-"),
 );
@@ -78,8 +84,8 @@ try {
 	check(
 		"CloudflareMessagingRequestsTimeoutMutation",
 		mutate(
-			String.raw`/\ UNCHANGED <<alive, occupied, leaked>>`,
-			String.raw`/\ occupied' = occupied \ {r} /\ UNCHANGED <<alive, leaked>>`,
+			String.raw`/\ UNCHANGED <<alive, occupied, leaked, bindingCurrent, stale, staleDispatch>>`,
+			String.raw`/\ occupied' = occupied \ {r} /\ UNCHANGED <<alive, leaked, bindingCurrent, stale, staleDispatch>>`,
 		),
 		config,
 		"InFlightReserved",
@@ -87,11 +93,29 @@ try {
 	check(
 		"CloudflareMessagingRequestsDisclosureMutation",
 		mutate(
-			String.raw`/\ phase[r] = "complete" /\ r \in alive`,
-			String.raw`/\ phase[r] = "complete"`,
+			String.raw`/\ phase[r] = "complete" /\ r \in alive /\ bindingCurrent`,
+			String.raw`/\ phase[r] = "complete" /\ bindingCurrent`,
 		),
 		config,
 		"NoRetiredDisclosure",
+	);
+	check(
+		"CloudflareMessagingRequestsBindingMutation",
+		mutate(
+			String.raw`/\ phase[r] = "complete" /\ r \in alive /\ bindingCurrent`,
+			String.raw`/\ phase[r] = "complete" /\ r \in alive`,
+		),
+		config,
+		"NoStaleDisclosure",
+	);
+	check(
+		"CloudflareMessagingRequestsDispatchMutation",
+		mutate(
+			String.raw`/\ r \in alive /\ phase[r] = "idle" /\ bindingCurrent`,
+			String.raw`/\ r \in alive /\ phase[r] = "idle"`,
+		),
+		config,
+		"NoStaleDispatch",
 	);
 	check(
 		"CloudflareMessagingRequestsWitness",
