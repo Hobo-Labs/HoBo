@@ -73,6 +73,8 @@ it.each([
 	"missing",
 	"incomplete",
 ] as const)("routes a Rivet queue with %s pricing", async (mode) => {
+	const zeroQuote = mode === "zero" || mode === "zero-liability";
+	const completeModel = mode === "priced" || zeroQuote;
 	const directory = mkdtempSync(join(tmpdir(), "hobo-rivet-queue-budget-"));
 	const previousHome = process.env.ALCHEMY_HOME;
 	const previousTelemetry = process.env.ALCHEMY_TELEMETRY_DISABLED;
@@ -188,13 +190,7 @@ it.each([
 			).pipe(Effect.map(() => ({}))),
 		);
 		const scenario = makeScenario({
-			charges: [
-				perUnitCharge(
-					"runtime",
-					"minute",
-					mode === "zero" || mode === "zero-liability" ? "0" : "0.25",
-				),
-			],
+			charges: [perUnitCharge("runtime", "minute", zeroQuote ? "0" : "0.25")],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
 		const product = scenario.catalog?.products[0];
@@ -269,19 +265,9 @@ it.each([
 				}),
 			}),
 		};
-		if (
-			mode === "unpriced" ||
-			mode === "incomplete" ||
-			mode === "zero" ||
-			mode === "zero-liability"
-		)
+		if (mode === "unpriced" || mode === "incomplete" || zeroQuote)
 			options.unpriced = { authorize: authorizeUnpriced };
-		if (
-			mode === "priced" ||
-			mode === "incomplete" ||
-			mode === "zero" ||
-			mode === "zero-liability"
-		)
+		if (completeModel || mode === "incomplete")
 			options.pricing = {
 				modelId: "terms",
 				revision: "1",
@@ -363,7 +349,7 @@ it.each([
 							: "quoted",
 			},
 		]);
-		if (mode === "priced" || mode === "zero" || mode === "zero-liability")
+		if (completeModel)
 			expect(assessment.providerCoverage.providers[0]).toMatchObject({
 				model: {
 					source: "developer-supplied",
@@ -385,7 +371,7 @@ it.each([
 				},
 			],
 		});
-		if (mode === "priced" || mode === "zero" || mode === "zero-liability") {
+		if (completeModel) {
 			expect(ranking).toMatchObject({
 				coverage: "complete",
 				ranking: [{ targetId: "yard-a" }],
@@ -393,8 +379,7 @@ it.each([
 			});
 			const selected = ranking.ranking[0];
 			if (!selected) throw new Error("ranking missing");
-			if (mode === "zero" || mode === "zero-liability")
-				expect(selected.incrementalBilled.decimal).toBe("0");
+			if (zeroQuote) expect(selected.incrementalBilled.decimal).toBe("0");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const result = await provider.applyWithAdmission(program, "request-1", {
 				targetId,
