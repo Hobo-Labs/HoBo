@@ -1,0 +1,296 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Database } from "@alchemy.run/cloudflare/D1/Database";
+import {
+	AtomicDocumentOutcomeUnknown,
+	createAtomicDocumentEngine,
+	runEngineConformance,
+} from "@hobo/data-core";
+import * as Bundle from "alchemy/Bundle/Bundle";
+import { StackContext } from "alchemy/StackContext";
+import * as Effect from "effect/Effect";
+import { Miniflare } from "miniflare";
+import { expect, it } from "vitest";
+import { bindle } from "../../../../core/bindles/src/bindle.js";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "../src/bindle.js";
+import {
+	createCloudflareD1DocumentExecutor,
+	type CloudflareD1DocumentDatabase,
+} from "../src/cloudflare-d1-document.js";
+import {
+	cloudflareD1DocumentMapper,
+	withCloudflareD1Document,
+} from "../src/cloudflare-d1-document-mapper.js";
+
+async function mappedDocument() {
+	const app = bindle("shop", (b) => ({
+		records: b.data().allow("read", "write"),
+	}));
+	const program = mapBindleToAlchemy(
+		withCloudflareD1Document(app, { records: true }),
+		{ data: cloudflareD1DocumentMapper() },
+		{ assessRequirements: () => ({ status: "supported" }) },
+	);
+	return Effect.runPromise(
+		Effect.provideService(program, StackContext, {
+			name: "shop",
+			stage: "test",
+			resources: {},
+			bindings: {},
+			actions: {},
+		}) as Effect.Effect<AlchemyBindleMapping>,
+	);
+}
+
+it("maps an explicitly selected document resource to one primary-read Alchemy D1 database", async () => {
+	const result = await mappedDocument();
+	expect(result.resources).toHaveLength(1);
+	expect(result.primary.records).toMatchObject({
+		Type: Database.Type,
+		Props: { readReplication: { mode: "disabled" } },
+	});
+});
+
+it("runs the mapped document executor inside a D1-backed Worker", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-document-worker-"));
+	let simulator: Miniflare | undefined;
+	try {
+		const mapped = await mappedDocument();
+		const databaseId = mapped.primary.records?.FQN;
+		if (!databaseId) throw new Error("mapped D1 database missing");
+		await Effect.runPromise(
+			Bundle.build(
+				{
+					input: fileURLToPath(
+						new URL(
+							"./fixtures/cloudflare-d1-document-app.ts",
+							import.meta.url,
+						),
+					),
+					platform: "node",
+					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+					plugins: [],
+				},
+				{
+					dir: directory,
+					format: "esm",
+					entryFileNames: "main.js",
+					codeSplitting: false,
+				},
+			),
+		);
+		simulator = new Miniflare({
+			compatibilityDate: "2026-01-01",
+			compatibilityFlags: ["nodejs_compat"],
+			modules: true,
+			script: await readFile(join(directory, "main.js"), "utf8"),
+			d1Databases: { DB: databaseId },
+		});
+		const response = await simulator.dispatchFetch("http://test/");
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			first: "one",
+			second: "two",
+			denied: true,
+		});
+	} finally {
+		await simulator?.dispose();
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
+
+it("runs the canonical document conformance suite against workerd D1", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verify: (claim) => claim.database === database,
+		});
+		await expect(executor.get("missing")).rejects.toMatchObject({
+			code: "INITIALIZATION_REQUIRED",
+		});
+		await executor.initialize();
+		const report = await runEngineConformance({
+			engine: { create: () => createAtomicDocumentEngine(executor) },
+			now: "2026-12-02T00:00:00.000Z",
+		});
+		expect(report.outcome).toBe("pass");
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("rolls back a failed D1 batch and reports a lost committed reply as unknown", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const actual: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		let fail = false;
+		let lose = false;
+		const database: CloudflareD1DocumentDatabase = {
+			prepare: (query) => actual.prepare(query),
+			async batch(statements) {
+				if (fail)
+					statements[statements.length - 1] = actual.prepare(
+						"INSERT INTO missing_table VALUES (1)",
+					);
+				const result = await actual.batch(statements);
+				if (lose) throw new Error("reply lost after commit");
+				return result;
+			},
+		};
+		let allowed = true;
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verify: (claim) => allowed && claim.database === database,
+		});
+		await executor.initialize();
+		expect(await executor.insertIfAbsent("old", "before")).toBe(true);
+		expect(await executor.insertIfAbsent("old", "other")).toBe(false);
+		const changes = [
+			{ key: "new", value: "written" },
+			{ key: "old", value: undefined },
+		];
+		fail = true;
+		await expect(executor.transact(changes)).rejects.toBeInstanceOf(
+			AtomicDocumentOutcomeUnknown,
+		);
+		fail = false;
+		expect(await executor.get("new")).toBeUndefined();
+		expect(await executor.get("old")).toBe("before");
+		lose = true;
+		await expect(executor.transact(changes)).rejects.toBeInstanceOf(
+			AtomicDocumentOutcomeUnknown,
+		);
+		lose = false;
+		expect(await executor.get("new")).toBe("written");
+		expect(await executor.get("old")).toBeUndefined();
+		allowed = false;
+		await expect(executor.get("new")).rejects.toMatchObject({ code: "denied" });
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("keeps initialization explicit, authorized, bounded and unknown after lost disclosure", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		let phase: "deny" | "revoke" | "allow" = "deny";
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 2,
+			timeoutMs: 1000,
+			verify: (claim) =>
+				phase === "allow" || (phase === "revoke" && claim.phase === "dispatch"),
+		});
+		await expect(executor.initialize()).rejects.toThrow(
+			"initialization_denied",
+		);
+		expect(
+			(
+				await database
+					.prepare(
+						"SELECT name FROM sqlite_master WHERE name = 'hobo_documents'",
+					)
+					.all()
+			).results,
+		).toEqual([]);
+		phase = "revoke";
+		await expect(executor.initialize()).rejects.toBeInstanceOf(
+			AtomicDocumentOutcomeUnknown,
+		);
+		await expect(executor.get("key")).rejects.toMatchObject({
+			code: "INITIALIZATION_REQUIRED",
+		});
+		phase = "allow";
+		await executor.initialize();
+		expect(await executor.insertIfAbsent("key", "value")).toBe(true);
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("keeps a timed-out initialization occupied until the underlying request settles", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const actual: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		let release: (() => void) | undefined;
+		let hold = true;
+		let settled: (() => void) | undefined;
+		const completed = new Promise<void>((resolve) => {
+			settled = resolve;
+		});
+		const database: CloudflareD1DocumentDatabase = {
+			prepare(query) {
+				const statement = actual.prepare(query);
+				return {
+					bind: (...values) => statement.bind(...values),
+					async all() {
+						if (hold)
+							await new Promise<void>((resolve) => {
+								release = resolve;
+							});
+						const result = await statement.all();
+						settled?.();
+						return result;
+					},
+				};
+			},
+			batch: (statements) => actual.batch(statements),
+		};
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 2,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		await expect(executor.initialize()).rejects.toBeInstanceOf(
+			AtomicDocumentOutcomeUnknown,
+		);
+		await expect(executor.initialize()).rejects.toThrow(
+			"initialization_pending",
+		);
+		hold = false;
+		if (!release) throw new Error("initialization did not start");
+		release();
+		await completed;
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		await executor.initialize();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);

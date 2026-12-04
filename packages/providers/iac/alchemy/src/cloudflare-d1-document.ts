@@ -1,0 +1,170 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
+import { types } from "node:util";
+import { AtomicDocumentOutcomeUnknown } from "@hobo/data-core";
+import {
+	createSqliteDocumentExecutor,
+	type SqliteDocumentDatabase,
+} from "@hobo/data-sqlite/atomic-document";
+import { acceptSynchronousTrue } from "./synchronous-result.js";
+
+export interface CloudflareD1DocumentStatement {
+	bind(...parameters: string[]): CloudflareD1DocumentStatement;
+	all(): Promise<{
+		readonly success: boolean;
+		readonly results: readonly Record<string, unknown>[];
+	}>;
+}
+
+export interface CloudflareD1DocumentDatabase {
+	prepare(query: string): CloudflareD1DocumentStatement;
+	batch(
+		statements: CloudflareD1DocumentStatement[],
+	): Promise<readonly { readonly success: boolean }[]>;
+}
+/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
+
+const schema =
+	"CREATE TABLE IF NOT EXISTS hobo_documents (document_key TEXT PRIMARY KEY, document_value TEXT NOT NULL)";
+const insert =
+	"INSERT INTO hobo_documents (document_key, document_value) VALUES (?, ?) ON CONFLICT(document_key) DO UPDATE SET document_value = excluded.document_value";
+const remove = "DELETE FROM hobo_documents WHERE document_key = ?";
+
+export type CloudflareD1DocumentClaim = Readonly<{
+	readonly database: CloudflareD1DocumentDatabase;
+	readonly operation: "initialize" | "get" | "insert" | "transact";
+	readonly phase: "dispatch" | "disclose";
+	readonly keys: readonly string[];
+}>;
+
+export class CloudflareD1DocumentError extends Error {
+	constructor(
+		readonly code:
+			| "INITIALIZATION_REQUIRED"
+			| "INITIALIZATION_PENDING"
+			| "INITIALIZATION_DENIED",
+	) {
+		super(`cloudflare_d1_document.${code.toLowerCase()}`);
+		this.name = "CloudflareD1DocumentError";
+	}
+}
+
+export function createCloudflareD1DocumentExecutor(options: {
+	readonly database: CloudflareD1DocumentDatabase;
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+	readonly verify: (claim: CloudflareD1DocumentClaim) => boolean;
+}) {
+	const { database, maxInFlight, timeoutMs, verify } = options;
+	/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+	if (typeof verify !== "function" || types.isProxy(verify))
+		throw new TypeError("cloudflare_d1_document.invalid_verifier");
+	const execute: SqliteDocumentDatabase["execute"] = async (
+		query,
+		...parameters
+	) => {
+		const result = await database
+			.prepare(query)
+			.bind(...parameters)
+			.all();
+		if (!result.success || !Array.isArray(result.results))
+			throw new Error("cloudflare_d1_document.unavailable");
+		return result.results;
+	};
+	const adapter: SqliteDocumentDatabase = {
+		execute,
+		async transaction(operation) {
+			const statements: CloudflareD1DocumentStatement[] = [];
+			const value = await operation({
+				async execute(query, ...parameters) {
+					if (query !== insert && query !== remove)
+						throw new TypeError("cloudflare_d1_document.invalid_transaction");
+					statements.push(database.prepare(query).bind(...parameters));
+					return [];
+				},
+			});
+			const result = await database.batch(statements);
+			if (
+				result.length !== statements.length ||
+				result.some((item) => !item.success)
+			)
+				throw new Error("cloudflare_d1_document.unavailable");
+			return value;
+		},
+	};
+	const executor = createSqliteDocumentExecutor({
+		database: adapter,
+		maxInFlight,
+		timeoutMs,
+		authorize: (claim) => verify(Object.freeze({ ...claim, database })),
+	});
+	let initializing = false;
+	let initialized = false;
+	const keys: readonly string[] = Object.freeze([]);
+	const permitsInitialization = (phase: "dispatch" | "disclose") => {
+		try {
+			return acceptSynchronousTrue(
+				verify(
+					Object.freeze({ database, operation: "initialize", phase, keys }),
+				),
+			);
+		} catch {
+			return false;
+		}
+	};
+	return Object.freeze({
+		async get(key: string) {
+			if (!initialized)
+				throw new CloudflareD1DocumentError("INITIALIZATION_REQUIRED");
+			return executor.get(key);
+		},
+		async insertIfAbsent(key: string, value: string) {
+			if (!initialized)
+				throw new CloudflareD1DocumentError("INITIALIZATION_REQUIRED");
+			return executor.insertIfAbsent(key, value);
+		},
+		async transact(changes: Parameters<typeof executor.transact>[0]) {
+			if (!initialized)
+				throw new CloudflareD1DocumentError("INITIALIZATION_REQUIRED");
+			return executor.transact(changes);
+		},
+		async initialize() {
+			if (initializing)
+				throw new CloudflareD1DocumentError("INITIALIZATION_PENDING");
+			if (!permitsInitialization("dispatch"))
+				throw new CloudflareD1DocumentError("INITIALIZATION_DENIED");
+			initializing = true;
+			const pending = Promise.resolve().then(async () => {
+				const result = await database.prepare(schema).all();
+				if (!result.success)
+					throw new Error("cloudflare_d1_document.unavailable");
+			});
+			void pending.then(
+				() => {
+					initializing = false;
+				},
+				() => {
+					initializing = false;
+				},
+			);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				await Promise.race([
+					pending,
+					new Promise<never>((_, reject) => {
+						timer = setTimeout(
+							() => reject(new Error("cloudflare_d1_document.timeout")),
+							timeoutMs,
+						);
+					}),
+				]);
+				if (!permitsInitialization("disclose"))
+					throw new CloudflareD1DocumentError("INITIALIZATION_DENIED");
+				initialized = true;
+			} catch (cause) {
+				throw new AtomicDocumentOutcomeUnknown(cause);
+			} finally {
+				if (timer !== undefined) clearTimeout(timer);
+			}
+		},
+	});
+}
