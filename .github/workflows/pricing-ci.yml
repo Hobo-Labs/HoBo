@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -45,6 +46,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
