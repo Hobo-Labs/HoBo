@@ -40,7 +40,7 @@ export interface BindleBucketClaim {
 	readonly name: string;
 	readonly namespace: string;
 	readonly storageKey: string;
-	readonly layout: "hobo-bucket-v1";
+	readonly layout: "hobo-bucket-v1" | "native-object-v1";
 	readonly phase: "dispatch" | "disclose";
 }
 export interface AsyncBucketPort {
@@ -311,7 +311,16 @@ export function createBindleBucketScopeFromWit(
 	return createBindleBucketScope(graph, resourceName, port, {
 		maxInFlight,
 		timeoutMs,
-		verify: (claim) => apply(verify, undefined, [{ ...claim, port: host }]),
+		verify: (claim) =>
+			apply(verify, undefined, [
+				Object.freeze({
+					...claim,
+					port: host,
+					namespace: "",
+					storageKey: claim.name,
+					layout: "native-object-v1",
+				}),
+			]),
 	});
 }
 export function createBindleBucketScope(
