@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
+	BINDLE_KV_WIT_INTERFACE,
 	createBindleKvScope,
+	instantiateBindleKvAsync,
 } from "../src/bindle-kv-host.js";
 
 const graph = {
@@ -44,6 +46,172 @@ function fixture() {
 const options = { maxInFlight: 1, timeoutMs: 50, verify: () => true };
 
 describe("provider-neutral asynchronous Bindle key-value scope", () => {
+	it("verifies exact async imports and component identity before startup", async () => {
+		const scope = createBindleKvScope(
+			graph,
+			"sessions",
+			fixture().port,
+			options,
+		);
+		const factory = vi.fn(() => "ready");
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate: factory,
+		};
+		vi.stubGlobal("WebAssembly", {});
+		try {
+			await expect(
+				instantiateBindleKvAsync(scope.wit, { component, verify: () => true }),
+			).rejects.toThrow("bindle_kv.async_unavailable");
+			vi.stubGlobal("WebAssembly", {
+				Suspending: () => {},
+				promising: () => {},
+			});
+			for (const imports of [
+				[],
+				["hobo:keyvalue/store"],
+				["hobo:keyvalue/store@0.2.0"],
+				[BINDLE_KV_WIT_INTERFACE, "hobo:keyvalue/store@0.2.0"],
+			]) {
+				await expect(
+					instantiateBindleKvAsync(scope.wit, {
+						component: { ...component, imports },
+						verify: () => true,
+					}),
+				).rejects.toThrow("bindle_kv.async_interface_unverified");
+			}
+			await expect(
+				instantiateBindleKvAsync(scope.wit, { component, verify: () => false }),
+			).rejects.toThrow("bindle_kv.async_component_unverified");
+			await expect(
+				instantiateBindleKvAsync(
+					{ ...scope.wit },
+					{ component, verify: () => true },
+				),
+			).rejects.toThrow("bindle_kv.invalid_component");
+			const hostileImports = [BINDLE_KV_WIT_INTERFACE];
+			Object.defineProperty(hostileImports, "0", {
+				enumerable: true,
+				get() {
+					throw new Error("getter invoked");
+				},
+			});
+			await expect(
+				instantiateBindleKvAsync(scope.wit, {
+					component: { ...component, imports: hostileImports },
+					verify: () => true,
+				}),
+			).rejects.toThrow("bindle_kv.invalid_component");
+			expect(factory).not.toHaveBeenCalled();
+			expect(
+				await instantiateBindleKvAsync(scope.wit, {
+					component,
+					verify: (candidate, host) =>
+						candidate.instantiate === factory && host === scope.wit,
+				}),
+			).toEqual({ status: "started", value: "ready" });
+			expect(factory.mock.calls[0]?.[0]).toEqual({
+				[BINDLE_KV_WIT_INTERFACE]: scope.wit,
+				"hobo:keyvalue/store": scope.wit,
+			});
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+	it("fences a timed-out startup and in-flight mutations without retrying", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		let settle: (value: { status: "ok"; value: undefined }) => void = () => {};
+		const port = fixture().port;
+		port.set = vi.fn(
+			() =>
+				new Promise((resolve) => {
+					settle = resolve;
+				}),
+		);
+		const scope = createBindleKvScope(graph, "sessions", port, {
+			...options,
+			timeoutMs: 1_000,
+		});
+		let dispatched: Promise<unknown> | undefined;
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate: async () => {
+				dispatched = scope.wit.set("key", new Uint8Array([1]));
+				await new Promise(() => {});
+				return "ready";
+			},
+		};
+		try {
+			const pending = instantiateBindleKvAsync(scope.wit, {
+				component,
+				verify: () => true,
+				timeoutMs: 20,
+			});
+			await new Promise((resolve) => setTimeout(resolve, 1));
+			expect(
+				await instantiateBindleKvAsync(scope.wit, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "busy" });
+			expect(await pending).toEqual({ status: "unknown" });
+			settle({ status: "ok", value: undefined });
+			expect(await dispatched).toEqual({ tag: "unknown", val: undefined });
+			expect(await scope.wit.get("key")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+			expect(
+				await instantiateBindleKvAsync(scope.wit, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "unknown" });
+			expect(port.set).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+	it("does not publish a started instance while a startup operation remains in flight", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		let settle: (value: { status: "ok"; value: undefined }) => void = () => {};
+		const port = fixture().port;
+		port.set = vi.fn(
+			() =>
+				new Promise((resolve) => {
+					settle = resolve;
+				}),
+		);
+		const scope = createBindleKvScope(graph, "sessions", port, {
+			...options,
+			timeoutMs: 1_000,
+		});
+		let dispatched: Promise<unknown> | undefined;
+		try {
+			const result = await instantiateBindleKvAsync(scope.wit, {
+				component: {
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [BINDLE_KV_WIT_INTERFACE],
+					instantiate: () => {
+						dispatched = scope.wit.set("key", new Uint8Array([1]));
+						return "ready";
+					},
+				},
+				verify: () => true,
+			});
+			expect(result).toEqual({ status: "unknown" });
+			settle({ status: "ok", value: undefined });
+			expect(await dispatched).toEqual({ tag: "unknown", val: undefined });
+			expect(await scope.wit.get("key")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 	it("enforces the named grant and isolates supplied and returned bytes", async () => {
 		const f = fixture();
 		const scope = createBindleKvScope(graph, "sessions", f.port, options);
