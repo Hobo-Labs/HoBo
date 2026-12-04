@@ -551,10 +551,10 @@ with a corrected callback to restore the quarantined capacity.
 `createRivetDocumentRecordBinding` also composes with
 `createRivetBindleMessagingApplication`. Supply the same Bindle graph and the
 host-verified document transport, then pass the binding in `documents`. The
-application receives named, grant-scoped topic, queue and document ports:
+application receives named, grant-scoped topic, queue, document and key-value ports:
 
 ```ts
-import { createRivetDocumentRecordBinding } from "@hobo/iac-alchemy-rivet";
+import { createRivetDocumentRecordBinding, createRivetKvRecordBinding } from "@hobo/iac-alchemy-rivet";
 import { createRivetBindleMessagingApplication } from "@hobo/iac-alchemy-rivet/bindle-messaging";
 
 const documentBinding = createRivetDocumentRecordBinding({
@@ -565,22 +565,35 @@ const documentBinding = createRivetDocumentRecordBinding({
   verifyScope: (claim) => host.verifyDocumentTransport(claim),
   authorizeRecord: (claim) => host.authorizeDocumentRecords(claim),
 });
+const kvBinding = createRivetKvRecordBinding({
+  actorName: "web",
+  resourceName: "settings",
+  graph: host.bindleDocumentGraph("shop", "web"),
+  storage: host.settingsActor,
+  transport: host.settingsTransport,
+  maxInFlight: 8,
+  timeoutMs: 5000,
+  verifyScope: (claim) => host.verifyKvScope(claim),
+  verifyKv: (claim) => host.authorizeKv(claim),
+});
 const composition = createRivetBindleMessagingApplication({
   ...host.topicAndQueueOptions,
   documents: [documentBinding],
-  application: (topics, queues, documents) => async () => {
+  kv: [kvBinding],
+  application: (topics, queues, documents, kv) => async () => {
     const record = await documents.document("orders").read({
       dataset: "orders", tenant: "tenant-a", key: host.encodedOrderKey("order-1"),
     });
-    return Response.json({ record });
+    const settings = await kv.store("settings").get("greeting");
+    return Response.json({ record, settings });
   },
 });
 ```
 
 The shared mapper validates each captured grant and the exact registry, then
 emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
-`documentBindings`, so the host can attest each document actor and its semantic
-digest as well as the topic bus. The source fence must cover the entire
+`documentBindings` and `kvBindings`, so the host can attest each actor and its
+semantic digest as well as the topic bus. The source fence must cover the entire
 executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
 one-resource accounting and agreement of grants, registry, graph and bindings;
@@ -588,7 +601,10 @@ it is an abstract model of those decisions, not a proof of the Rivet runtime.
 
 The `queues` list may be empty when the Bindle has no queue dependency. The
 mapper only exposes a queue mapper when a queue is captured, and only exposes a
-data mapper when a document binding is captured. Topics are optional as well;
+data mapper when a document binding is captured. Key-value bindings are optional,
+and their mapper reports the synchronous WASI
+limitation. The captured actor and transport must address the same isolated store.
+Topics are optional as well;
 the topic bus actor is still part of this composition and must be included in
 host attestation and pricing even when no topic is declared. Its scope and
 metadata authorities must remain valid for application startup.
