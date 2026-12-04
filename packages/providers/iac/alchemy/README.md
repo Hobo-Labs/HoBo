@@ -1563,8 +1563,10 @@ capability report marks the mapping partial. Include the strategy and any
 host-managed resources in the supplied pricing model; an absent model requires
 an explicit unpriced policy. The official AWS Emulator test reconciles and
 reads back the Alchemy strategy; it does not prove real AWS deployment or IAM
-behavior. The bounded `AwsRolloutStrategy` model checks representative boundary
-values, explicit selection, absent operation grants and dependencies, and
+behavior. It also exercises priced, denied-unpriced, incomplete and authorized
+unpriced admission before the strategy is created. The bounded
+`AwsRolloutStrategy` model checks representative boundary values, explicit
+selection, absent operation grants and dependencies, and
 single-resource accounting. It abstracts the mapper and AWS provider and does
 not prove their implementations.
 
