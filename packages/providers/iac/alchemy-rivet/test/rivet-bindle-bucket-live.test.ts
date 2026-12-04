@@ -24,6 +24,7 @@ it("runs a scoped bucket application against a real Rivet registry", {
 				cwd: directory,
 				env: {
 					PATH: process.env.PATH,
+					TMPDIR: process.env.TMPDIR,
 					NODE_ENV: "test",
 					TOKIO_WORKER_THREADS: "2",
 					NODE_OPTIONS: "--v8-pool-size=1",
