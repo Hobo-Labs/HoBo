@@ -70,7 +70,7 @@ try {
 		"BindleStorageStartupFenceMutation",
 		mutate(
 			String.raw`start' = "unknown" /\ active' = {}`,
-			String.raw`start' = "unknown" /\ active' = {"bucket"}`,
+			String.raw`start' = "unknown" /\ active' = selected`,
 		),
 		config,
 		"FailureFencesAll",

@@ -83,7 +83,7 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });`,
 import { createHash } from 'node:crypto';
 import { createBindleKvScope } from ${JSON.stringify(pathToFileURL(join(root, "src/bindle-kv-host.ts")).href)};
 import { createBindleBucketScope } from ${JSON.stringify(pathToFileURL(join(root, "src/bindle-bucket-host.ts")).href)};
-import { instantiateBindleMessagingStorageAsync } from ${JSON.stringify(pathToFileURL(join(root, "src/bindle-storage-component.ts")).href)};
+import { instantiateBindleAsync, instantiateBindleMessagingStorageAsync } from ${JSON.stringify(pathToFileURL(join(root, "src/bindle-storage-component.ts")).href)};
 import { DURABLE_MESSAGING_LIMITS } from ${JSON.stringify(pathToFileURL(join(root, "../../core/kernel/dist/index.js")).href)};
 import { createDurableMessagingWitHost, createDurableMessagingLimitsGrant, createDurableMessagingLifecycle } from ${JSON.stringify(pathToFileURL(join(root, "src/durable-messaging-host.ts")).href)};
 import { createDurableQueueWitHost } from ${JSON.stringify(pathToFileURL(join(root, "src/durable-queue-host.ts")).href)};
@@ -105,6 +105,10 @@ const started = await instantiateBindleMessagingStorageAsync(kv.wit,bucket.wit,q
 if(started.status!=='started') throw new Error('startup '+started.status);
 const result=await started.value.run();
 if(result!=='ok:ok:7:4:available:available') throw new Error('unexpected '+result);
+const selected = await instantiateBindleAsync({kv:kv.wit,bucket:bucket.wit,queue:queueHost,topics:topicHost},{component,verify:(candidate,hosts)=>candidate.instantiate===factory && candidate.digest===digest && hosts.kv===kv.wit && hosts.bucket===bucket.wit && hosts.queue===queueHost && hosts.topics===topicHost});
+if(selected.status!=='started') throw new Error('selected startup '+selected.status);
+const selectedResult=await selected.value.run();
+if(selectedResult!=='ok:ok:7:4:available:available') throw new Error('unexpected selected '+selectedResult);
 console.log('messaging-storage-component-ok');`,
 		);
 		const { stdout } = await execute(
