@@ -15,7 +15,10 @@ export const entrypoint = (context?: BindleRuntimeContext) => async () => {
 	const scope = cloudflareBindings(context).bucketComponentScope("assets", {
 		maxInFlight: 2,
 		timeoutMs: 10_000,
-		verify: () => true,
+		verify: (claim) =>
+			claim.layout === "native-object-v1" &&
+			claim.namespace === "" &&
+			claim.storageKey === "hello",
 	});
 	try {
 		const value = await scope.wit.read("hello");
