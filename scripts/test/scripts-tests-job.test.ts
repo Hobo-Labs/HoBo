@@ -294,6 +294,14 @@ describe("the scripts lane is a pull-request gate", () => {
 		}).findIndex(Boolean);
 		assert.notEqual(owner, -1);
 		assert.ok(shards[owner]?.includes("@hobo/runtime-core"));
+		const pluginTest = "scripts/test/check-agent-plugin.test.ts";
+		const pluginOwner = Array.from({ length: 4 }, (_, index) => {
+			const shard = readShard([`--shard=${index}/4`]);
+			assert.ok(shard);
+			return selectShard([pluginTest], shard).length > 0;
+		}).findIndex(Boolean);
+		assert.notEqual(pluginOwner, -1);
+		assert.ok(shards[pluginOwner]?.includes("@hobo/cli"));
 		for (let index = 0; index < 4; index++) {
 			const result = spawnSync(
 				"node",
