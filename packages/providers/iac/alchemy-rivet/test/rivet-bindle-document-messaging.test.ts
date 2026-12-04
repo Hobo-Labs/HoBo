@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
@@ -11,7 +14,12 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inspectRivetRegistry } from "@hobo/iac-alchemy/rivet/composition";
 import {
 	createDurableMessagingLifecycle,
@@ -26,6 +34,8 @@ import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
 } from "@hobo/runtime-rivet";
+import { inMemoryState, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -34,6 +44,18 @@ import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "../../../../economics/broker/src/iac-financial-services.js";
+import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "../../../../economics/pricing/test/fixtures.js";
 import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import {
 	createRivetBindleMessagingApplication,
@@ -45,6 +67,7 @@ import {
 	isRivetDocumentRecordBinding,
 } from "../src/rivet-http-document.js";
 import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
+import { testStateOwnership } from "./route-fixture.js";
 
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {
 	const fixture = await createSqliteBusConformanceHost();
@@ -492,6 +515,182 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 		expect(mapped.primary.events).toBe(mapped.primary.jobs);
 		expect(mapped.primary.web).toBe(mapped.primary.jobs);
 		expect(mapped.primary.documents).toBe(mapped.primary.jobs);
+		const directory = mkdtempSync(
+			join(tmpdir(), "hobo-rivet-composed-pricing-"),
+		);
+		const previous = process.env.ALCHEMY_HOME;
+		process.env.ALCHEMY_HOME = join(directory, "auth");
+		try {
+			const plans: FinancialPlan[] = [];
+			const stack = Stack(
+				"Shop",
+				{ providers, state: inMemoryState() },
+				mapBindleToAlchemy(deployed, mappers, {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(Effect.map(() => ({}))),
+			);
+			const provider = createAlchemyIacProvider({
+				stack,
+				stateOwnership: testStateOwnership,
+				runtimeLayer: Alchemist.layer(),
+				runtimeDirectory: directory,
+				composite: {
+					proofRef: "host:source",
+					environmentDigest: bus.semanticDigest,
+					sourceRequirements: [
+						{
+							resourceId: "web",
+							resourceType: "Rivet.DurableObject",
+							bindleName: "shop",
+							applicationName: "web",
+							sourceKind: "rivet-http",
+							sourcePath: mapperOptions.source.main,
+						},
+					],
+					verifyEnvironment: () => true,
+					verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
+				},
+				target: alchemyTarget({
+					targetId: "yard",
+					tenantId: "tenant-a",
+					stackName: "Shop",
+					stage: "test",
+					programResourceId: "app",
+					sourceDigest: digest("a"),
+					inventoryEvidenceRef: "inventory:1",
+					resources: [
+						{
+							resourceId: "web",
+							resourceType: "Rivet.DurableObject",
+							providerId: "rivet",
+							providerAccountRef: "account-a",
+							productId: "actor",
+						},
+					],
+				}),
+				financial: {
+					assess: (plan) => {
+						plans.push(plan);
+						return { inventory: plan };
+					},
+					admit: async () => {
+						throw new Error("unexpected admission");
+					},
+					revalidate: () => true,
+					uncertain: () => {},
+				},
+			});
+			expect(
+				(
+					await provider.preview({
+						programId: "app",
+						deploymentId: "d",
+						resourceId: "app",
+						provider: "rivet",
+						driver: "external",
+						action: "apply",
+						stackName: "Shop",
+					})
+				).changes,
+			).toBe(1);
+			const plan = plans[0];
+			if (!plan) throw new Error("missing financial plan");
+			expect(plan.resources.map((resource) => resource.resourceId)).toEqual([
+				"web",
+			]);
+			const base = {
+				authority: {} as IacFinancialServicesOptions["authority"],
+				now: () => "2026-01-02T00:00:00Z",
+				verifyLiability: () => false,
+				authorize: () => {
+					throw new Error("unexpected authorization");
+				},
+				issueLiability: () => {
+					throw new Error("unexpected liability");
+				},
+			};
+			expect(createIacFinancialServices(base).assess(plan)).toMatchObject({
+				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+				budget: { evaluation: "not-evaluated" },
+			});
+			const unpriced = {
+				authorize: () => {
+					throw new Error("unexpected authorization");
+				},
+			};
+			expect(
+				createIacFinancialServices({ ...base, unpriced }).assess(plan),
+			).toMatchObject({
+				admissionPath: {
+					kind: "unpriced-policy",
+					budget: "bypassed-if-authorized",
+				},
+			});
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "0.25")],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const product = scenario.catalog?.products[0];
+			const agreement = scenario.state?.agreements[0];
+			const candidate = scenario.candidate[0];
+			if (!product || !agreement || !candidate)
+				throw new Error("invalid pricing fixture");
+			product.id = "actor";
+			product.providerId = "rivet";
+			agreement.productId = "actor";
+			candidate.productRef = "actor";
+			rehashScenario(scenario);
+			const pricing = { modelId: "terms", revision: "1", scenario };
+			expect(
+				createIacFinancialServices({
+					...base,
+					unpriced,
+					pricing: { ...pricing, bindings: [] },
+				}).assess(plan),
+			).toMatchObject({
+				quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+				admissionPath: { kind: "unavailable" },
+			});
+			const assessment = createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [{ resourceId: "web", candidateIndex: 0 }],
+				},
+			}).assess(plan);
+			expect(assessment).toMatchObject({
+				quote: { ok: true },
+				admissionPath: { kind: "bounded-budget" },
+			});
+			if (
+				assessment.pricing.state.case !== "model" ||
+				!assessment.pricing.state.value.scenario
+			)
+				throw new Error("pricing model missing");
+			const { action, at, horizon } = assessment.pricing.state.value.scenario;
+			const ranking = rankIacTargets({
+				tenantId: "tenant-a",
+				workloadRef: "workload:1",
+				action,
+				at,
+				horizon,
+				candidates: [
+					{
+						workloadRef: "workload:1",
+						inventory: assessment.inventory,
+						pricing: assessment.pricing,
+					},
+				],
+			});
+			expect(ranking.ranking.map((candidate) => candidate.targetId)).toEqual([
+				"yard",
+			]);
+		} finally {
+			if (previous === undefined) delete process.env.ALCHEMY_HOME;
+			else process.env.ALCHEMY_HOME = previous;
+			rmSync(directory, { recursive: true, force: true });
+		}
+
 		const wrongGrant = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue", "dequeue");
