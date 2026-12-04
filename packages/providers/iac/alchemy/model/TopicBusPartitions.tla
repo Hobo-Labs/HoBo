@@ -1,4 +1,4 @@
-------------------------- MODULE CloudflareD1TopicBuses -------------------------
+------------------------- MODULE TopicBusPartitions -------------------------
 EXTENDS Naturals
 
 Topics == {"a", "b", "c", "d"}
