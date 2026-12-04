@@ -14,6 +14,7 @@ import {
 } from "@hobo/runtime-core/bindle-bucket-host";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
@@ -26,8 +27,14 @@ import { withAwsS3 } from "../src/aws-s3-mapper.js";
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 const bucketName = process.argv[2];
-if (!endpoint || !caPath || !bucketName)
-	throw new Error("emulator settings missing");
+if (!endpoint || !bucketName) throw new Error("emulator settings missing");
+const emulator = new URL(endpoint);
+if (
+	!["localhost", "127.0.0.1", "[::1]"].includes(emulator.hostname) ||
+	(emulator.protocol !== "http:" && emulator.protocol !== "https:") ||
+	(emulator.protocol === "https:" && !caPath)
+)
+	throw new Error("emulator must be loopback HTTP or HTTPS with a CA");
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = resolve(packageRoot, "../../../runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
@@ -90,9 +97,11 @@ export async function run() {
 			},
 			"us-east-1",
 		),
-		NodeHttpClient.layerUndiciOptions({
-			connect: { ca: await readFile(caPath), servername: "localhost" },
-		}),
+		caPath && emulator.protocol === "https:"
+			? NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				})
+			: FetchHttpClient.layer,
 	);
 	const grant = {
 		bucketName,
