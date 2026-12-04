@@ -340,6 +340,8 @@ provider-neutral durable queue. `createCloudflareD1QueueScope` binds that
 queue to a Bindle graph and exposes a grant-scoped asynchronous WIT host. Its
 verification callback receives the actual database and queue key; the host
 must authenticate those identities and revoke the scope when the request ends.
+An application with multiple queues creates one independently revocable scope
+per selected queue from the same Bindle graph.
 The host must also reconcile unknown results and compact the bounded journal.
 This does not provision a Cloudflare Queues queue or automatically bind the
 application.
