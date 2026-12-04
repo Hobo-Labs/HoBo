@@ -235,6 +235,7 @@
 			"needs": [
 				"@hobo/data-core#build",
 				"@hobo/data-sqlite#build",
+				"@hobo/iac-alchemy#build",
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
