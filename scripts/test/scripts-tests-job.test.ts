@@ -158,7 +158,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const lane = step(scripts, LANE);
 		assert.equal(
 			lane.run.trim(),
-			'env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+			'if command -v mise >/dev/null 2>&1; then\n  python_bin="$(mise which python3)"\n  test -x "$python_bin"\n  export PATH="$(dirname "$python_bin"):$PATH"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
 		);
 		assert.equal(lane.if, "steps.scope.outputs.run == 'true'");
 		// The pinned toolchain (Node 24 from mise.toml) is in place first:
@@ -166,8 +166,55 @@ describe("the scripts lane is a pull-request gate", () => {
 		const names = scripts.steps.map((entry) => entry.uses || entry.name);
 		const preflight = names.indexOf("$/.github/actions/ci-runner-preflight");
 		assert.ok(preflight >= 0, "the job runs ci-runner-preflight");
+		assert.equal(scripts.steps[preflight]?.with.tools, "python");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
+	});
+
+	it("adds the selected Python binary to the scripts test PATH", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-python-"));
+		const tools = join(dir, "tools");
+		const pythonDir = join(dir, "python");
+		try {
+			mkdirSync(tools);
+			mkdirSync(pythonDir);
+			writeFileSync(join(pythonDir, "python3"), "#!/bin/sh\nexit 0\n", {
+				mode: 0o755,
+			});
+			writeFileSync(
+				join(tools, "mise"),
+				'#!/bin/sh\nprintf "%s\\n" "$TEST_PYTHON"\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(join(tools, "pnpm"), "#!/bin/sh\ncommand -v python3\n", {
+				mode: 0o755,
+			});
+			const result = spawnSync("bash", ["-e", "-c", step(scripts, LANE).run], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${tools}:${process.env.PATH}`,
+					TEST_PYTHON: join(pythonDir, "python3"),
+					SHARD: "0",
+					SHARD_TOTAL: "4",
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(result.stdout.trim(), join(pythonDir, "python3"));
+			const missing = spawnSync("bash", ["-e", "-c", step(scripts, LANE).run], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${tools}:${process.env.PATH}`,
+					TEST_PYTHON: join(pythonDir, "missing"),
+					SHARD: "0",
+					SHARD_TOTAL: "4",
+				},
+			});
+			assert.notEqual(missing.status, 0);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("runs the queue lanes on a focused Boat dispatch", () => {
@@ -224,11 +271,19 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 	});
 
-	it("builds every scripts-test import root and the affected-lanes union in each shard", () => {
+	it("builds each scripts-test shard's import roots and the affected-lanes union", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		const build = step(scripts, BUILD);
 		assert.equal(build.if, "steps.scope.outputs.run == 'true'");
-		assert.equal(build.timeout, 15);
+		assert.equal(build.timeout, 25);
+		assert.equal(asObject(jobs?.["scripts-tests"])?.["timeout-minutes"], 40);
+		const rawSteps = asList(asObject(jobs?.["scripts-tests"])?.steps) ?? [];
+		const rawBuild = rawSteps
+			.map(asObject)
+			.find((item) => item?.name === BUILD);
+		const buildEnv = asObject(rawBuild?.env);
+		assert.equal(buildEnv?.SHARD, "${{ strategy.job-index }}");
+		assert.equal(buildEnv?.SHARD_TOTAL, "${{ strategy.job-total }}");
 		assert.match(build.run, /turbo run build\b/u);
 		assert.ok(
 			build.run.includes("--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"),
@@ -242,8 +297,13 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(build.run.includes('"${AFFECTED[@]}"'));
 		assert.match(
 			build.run,
+			/\$\{#IMPORTED\[@\]\} == 0 && \$\{#AFFECTED\[@\]\} == 0/u,
+		);
+		assert.match(
+			build.run,
 			/node --import tsx scripts\/ci\/scripts-test-imports\.mts/u,
 		);
+		assert.ok(build.run.includes('--shard="$SHARD/$SHARD_TOTAL"'));
 		assert.ok(build.run.includes('"${IMPORTED[@]}"'));
 		const imported = packagesScriptsTestsImport();
 		for (const name of [
@@ -266,6 +326,67 @@ describe("the scripts lane is a pull-request gate", () => {
 				filters.includes(`--filter=${name}...`),
 				`the derived build filters miss --filter=${name}...`,
 			);
+		const shards = Array.from({ length: 4 }, (_, index) => {
+			const shard = readShard([`--shard=${index}/4`]);
+			assert.ok(shard);
+			return packagesScriptsTestsImport(shard);
+		});
+		assert.deepEqual([...new Set(shards.flat())].sort(), [...imported].sort());
+		assert.ok(shards.every((shard) => shard.length < imported.length));
+		const knownFile = "scripts/test/bundle-sqlite-sdk.test.ts";
+		const owner = Array.from({ length: 4 }, (_, index) => {
+			const shard = readShard([`--shard=${index}/4`]);
+			assert.ok(shard);
+			return selectShard([knownFile], shard).length > 0;
+		}).findIndex(Boolean);
+		assert.notEqual(owner, -1);
+		assert.ok(shards[owner]?.includes("@hobo/runtime-core"));
+		const pluginTest = "scripts/test/check-agent-plugin.test.ts";
+		const pluginOwner = Array.from({ length: 4 }, (_, index) => {
+			const shard = readShard([`--shard=${index}/4`]);
+			assert.ok(shard);
+			return selectShard([pluginTest], shard).length > 0;
+		}).findIndex(Boolean);
+		assert.notEqual(pluginOwner, -1);
+		assert.ok(shards[pluginOwner]?.includes("@hobo/cli"));
+		for (let index = 0; index < 4; index++) {
+			const result = spawnSync(
+				"node",
+				[
+					"--import",
+					"tsx",
+					"scripts/ci/scripts-test-imports.mts",
+					`--shard=${index}/4`,
+				],
+				{ encoding: "utf8" },
+			);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(
+				result.stdout.trim().split("\n"),
+				shards[index]?.map((name) => `--filter=${name}...`),
+			);
+		}
+		const files = gitLsFiles(["scripts/test/*.test.ts"]);
+		const emptyIndex = Array.from(
+			{ length: files.length + 1 },
+			(_, index) => index,
+		).find((index) => {
+			const shard = readShard([`--shard=${index}/${files.length + 1}`]);
+			return shard !== undefined && selectShard(files, shard).length === 0;
+		});
+		assert.notEqual(emptyIndex, undefined);
+		const empty = spawnSync(
+			"node",
+			[
+				"--import",
+				"tsx",
+				"scripts/ci/scripts-test-imports.mts",
+				`--shard=${emptyIndex}/${files.length + 1}`,
+			],
+			{ encoding: "utf8" },
+		);
+		assert.equal(empty.status, 0, empty.stderr);
+		assert.equal(empty.stdout, "");
 		const names = scripts.steps.map((entry) => entry.uses || entry.name);
 		assert.ok(names.indexOf("Install dependencies") < names.indexOf(BUILD));
 		assert.ok(
