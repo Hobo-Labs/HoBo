@@ -381,17 +381,26 @@ disabled. `createCloudflareD1DocumentExecutor` from
 `@hobo/iac-alchemy/cloudflare/d1-document` supplies the atomic document
 executor. Call its `initialize()` method with host authorization before use;
 operations fail with `INITIALIZATION_REQUIRED` until it succeeds, and reads do
-not create tables. Initialization has one in-flight request per executor;
+not create tables. A JavaScript Worker can declare the data dependency and use
+`cloudflareBindings(context).data(name)` after passing
+`createCloudflareD1DocumentWorkerHost(...)` to `bindleCloudflareWorker`. Call
+the binding's `initialize()` explicitly, then use `records.read` and
+`records.write`; provision dataset schemas separately under host authority.
+The Worker binds the selected Alchemy D1 database, revokes each request's
+record access on completion, and shares executor capacity across requests.
+It rejects a database or grant changed after first use. The host must verify
+the actual database, storage operations, and each record's tenant and dataset.
+Initialization has one in-flight request per executor;
 additional attempts fail with `INITIALIZATION_PENDING`. A timeout or lost
 authorization after dispatch has an unknown outcome. Verify the physical
 database, operation, keys and both authorization
-phases in the callback. The host must bind applications and reconcile unknown
-writes. Query and administration are unsupported. Include D1 storage and
+phases in the callback. The host must reconcile unknown writes. Query and
+administration are unsupported. Include D1 storage and
 requests in supplied pricing; individual calls do not perform budget admission.
 Verifiers must return synchronous booleans. An unexpected asynchronous result
-quarantines initialization or the affected record scope, reported as
+quarantines initialization or the affected record host, reported as
 `INITIALIZATION_UNAVAILABLE` or `RECORD_AUTHORIZER_UNAVAILABLE`; create a new
-executor or scope after resolving the verifier. A write whose disclosure fails
+executor or host after resolving the verifier. A write whose disclosure fails
 after dispatch still reports an unknown outcome.
 `createCloudflareD1DocumentScope` compiles an application's Bindle grants,
 verifies each scoped record request against the physical database and provides

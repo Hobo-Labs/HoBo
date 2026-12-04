@@ -15,6 +15,10 @@ import type {
 	createCloudflareD1QueueScope,
 } from "./cloudflare-d1-queue.js";
 import type { createCloudflareD1TopicBusScope } from "./cloudflare-d1-topic-bus-runtime.js";
+import type {
+	CloudflareD1DocumentDatabase,
+	createCloudflareD1DocumentScope,
+} from "./cloudflare-d1-document.js";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
@@ -135,6 +139,7 @@ export type CloudflareBindingDescriptor = {
 	| { readonly kind: "service" }
 	| { readonly kind: "d1-queue" }
 	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
+	| { readonly kind: "d1-document" }
 	| {
 			readonly kind: "kv";
 			readonly mode: CloudflareKvMode;
@@ -168,6 +173,12 @@ export interface CloudflareService {
 
 export interface CloudflareResources {
 	service(name: string): CloudflareService;
+	data(
+		name: string,
+	): Omit<
+		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>,
+		"revoke"
+	>;
 	queue(name: string): ReturnType<typeof createCloudflareD1QueueScope>["queue"];
 	topic(
 		name: string,
@@ -231,8 +242,23 @@ export interface CloudflareWorkerTopicHost {
 	}) => ReturnType<typeof createCloudflareD1TopicBusScope>;
 }
 
+export interface CloudflareWorkerDocumentHost {
+	readonly createDocumentScope: (input: {
+		readonly database: CloudflareD1DocumentDatabase;
+		readonly resourceName: string;
+		readonly bindleName: string;
+		readonly applicationName: string;
+		readonly allow: readonly string[];
+	}) => Pick<
+		ReturnType<typeof createCloudflareD1DocumentScope>,
+		"records" | "initialize" | "revoke"
+	>;
+}
+
 export type CloudflareWorkerHost = Partial<
-	CloudflareWorkerQueueHost & CloudflareWorkerTopicHost
+	CloudflareWorkerQueueHost &
+		CloudflareWorkerTopicHost &
+		CloudflareWorkerDocumentHost
 >;
 
 function revokeQueueRequest(scope: {
@@ -466,7 +492,31 @@ function resources(
 		string,
 		ReturnType<typeof createCloudflareD1TopicBusScope>
 	>();
+	const dataCache = new Map<
+		string,
+		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>
+	>();
 	const result: CloudflareResources = {
+		data(name) {
+			if (!request.active || queueHost?.createDocumentScope === undefined)
+				throw new Error("document request scope is unavailable");
+			const binding = find(name, "d1-document");
+			const database = environment[binding.env];
+			if (typeof database !== "object" || database === null)
+				throw new Error("document database is unavailable");
+			const existing = dataCache.get(name);
+			if (existing !== undefined) return existing;
+			const scope = queueHost.createDocumentScope({
+				database: database as CloudflareD1DocumentDatabase,
+				resourceName: name,
+				bindleName,
+				applicationName,
+				allow: binding.allow,
+			});
+			request.scopes.push(scope);
+			dataCache.set(name, scope);
+			return scope;
+		},
 		topic(name) {
 			if (!request.active || queueHost?.createTopicScope === undefined)
 				throw new Error("topic request scope is unavailable");
@@ -890,6 +940,23 @@ function allowFor(declaration: PrimitiveDeclaration) {
 				);
 			return { kind: "d1-queue", verbs: ["enqueue", "dequeue"] } as const;
 		}
+		case "data": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "d1-document" ||
+				!fields ||
+				Object.keys(fields).length !== 1 ||
+				fields.profile?.value !== "data.document/v1"
+			)
+				throw new Error(
+					"data operation requires an explicit D1 document target",
+				);
+			return { kind: "d1-document", verbs: ["read", "write"] } as const;
+		}
 		case "topic": {
 			const annotation = declaration.annotations[0];
 			const fields =
@@ -973,42 +1040,48 @@ export function cloudflareDependencyBindings(
 			)
 				throw new Error(`${dependency.kind} operation is unsupported`);
 			const base = { name: resourceName, env: `HOBO_RESOURCE_${index}` };
-			return support.kind === "d1-topic"
+			return support.kind === "d1-document"
 				? Object.freeze({
 						...base,
-						env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
-						kind: "d1-topic",
-						topics: support.topics,
+						kind: "d1-document",
 						allow: Object.freeze([...dependency.declaredAllow]),
 					})
-				: support.kind === "d1-queue"
+				: support.kind === "d1-topic"
 					? Object.freeze({
 							...base,
-							kind: "d1-queue",
+							env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+							kind: "d1-topic",
+							topics: support.topics,
 							allow: Object.freeze([...dependency.declaredAllow]),
 						})
-					: support.kind === "r2"
+					: support.kind === "d1-queue"
 						? Object.freeze({
 								...base,
-								kind: "r2",
-								allow: support.verbs,
-								grantEpoch: support.grantEpoch,
-								bucketEpoch: support.bucketEpoch,
+								kind: "d1-queue",
+								allow: Object.freeze([...dependency.declaredAllow]),
 							})
-						: support.kind === "kv"
+						: support.kind === "r2"
 							? Object.freeze({
 									...base,
-									kind: "kv",
+									kind: "r2",
 									allow: support.verbs,
-									mode: support.mode,
 									grantEpoch: support.grantEpoch,
-									namespaceEpoch: support.namespaceEpoch,
+									bucketEpoch: support.bucketEpoch,
 								})
-							: Object.freeze({
-									...base,
-									kind: "service",
-									allow: Object.freeze(["fetch"]),
-								});
+							: support.kind === "kv"
+								? Object.freeze({
+										...base,
+										kind: "kv",
+										allow: support.verbs,
+										mode: support.mode,
+										grantEpoch: support.grantEpoch,
+										namespaceEpoch: support.namespaceEpoch,
+									})
+								: Object.freeze({
+										...base,
+										kind: "service",
+										allow: Object.freeze(["fetch"]),
+									});
 		},
 	);
 	for (const binding of bindings) {
@@ -1103,6 +1176,14 @@ export function bindleCloudflareWorker<Requirements>(
 			typeof queueHost.createTopicScope !== "function")
 	)
 		throw new Error("D1 topic dependencies require an explicit topic host");
+	if (
+		bindings.some((binding) => binding.kind === "d1-document") &&
+		(queueHost === undefined ||
+			typeof queueHost.createDocumentScope !== "function")
+	)
+		throw new Error(
+			"D1 document dependencies require an explicit document host",
+		);
 	const kinds = edges.map((edge) => bindle.resources[edge.to]?.kind).sort();
 	const declared = [...declaration.dependsOn].sort();
 	if (
