@@ -37,4 +37,3 @@ export function scopedBudgetSignalUpdate(signal: unknown, identity: BudgetScopeI
 		throw new Error("budget signal state disagrees with threshold");
 	return { key: `broker:v2:${budgetScopeIdentityKey(identity)}:${data.thresholdFraction}`, watermark: data.cycle + 1, crossed };
 }
-

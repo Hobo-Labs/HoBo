@@ -894,7 +894,7 @@ table is in [`@hobo/ci-gh-actions`](../gh-actions/README.md#keys-values-and-ttls
   503.
 - **No fleet verdicts.** The relay keeps no verdict, reporter state or
   allowance: a runner's health is its own `Observation` as a member of fleet
-  `hobo`, read through `@hobo/fleet-core/client`. 
+  `hobo`, read through `@hobo/fleet-core/client`.
 - **Sessions, OAuth `state`, App installation**: `createStatelessAppOnboarding`
   from `@hobo/ci-gh-actions`. Records are named by an HMAC under a key derived
   from `HOBO_CI_SESSION_KEY` and, where they hold a credential, sealed with
@@ -1327,4 +1327,3 @@ transport). Routing reads each runner's own `Observation` as a member of fleet `
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../../../docs/runbooks/fleet/index.md).
-
