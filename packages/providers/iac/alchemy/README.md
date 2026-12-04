@@ -400,6 +400,29 @@ For independent buses in the same Bindle, pass disjoint topic groups to
 `withCloudflareD1TopicBuses` and `cloudflareD1TopicBusesMapper`. Each group
 maps to a separate database; every declared topic must belong to exactly one
 group, and a subscription's dead-letter topic must be in its own group.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/iac-alchemy/cloudflare";
+import {
+  cloudflareD1TopicBusesMapper,
+  withCloudflareD1TopicBuses,
+} from "@hobo/iac-alchemy/cloudflare/d1-topic-bus";
+
+const app = bindle("shop", (b) => ({
+  orders: b.topic().allow("publish", "subscribe"),
+  dead: b.topic().allow("publish", "subscribe"),
+  alerts: b.topic().allow("publish", "subscribe"),
+  discard: b.topic().allow("publish", "subscribe"),
+}));
+const groups = [["orders", "dead"], ["alerts", "discard"]] as const;
+const targetApp = withCloudflareD1TopicBuses(app, groups);
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: {} }),
+  topic: cloudflareD1TopicBusesMapper(groups),
+};
+```
+
 `createCloudflareD1TopicBusPort` from
 `@hobo/iac-alchemy/cloudflare/d1-topic-bus/runtime` supplies the asynchronous
 durable messaging port. `createCloudflareD1TopicBusScope` binds the declared
