@@ -381,7 +381,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			1,
 		);
 		const mappers = createRivetBindleMessagingMappers(mapperOptions);
-		expect(mappers.queue.operations).toEqual(["enqueue"]);
+		expect(mappers.queue?.operations).toEqual(["enqueue"]);
 		expect(mappers.topic.operations).toEqual(["publish"]);
 		expect(mappers.data?.operations).toEqual(["read", "write"]);
 		const validateGraph = mappers.web.validateGraph;

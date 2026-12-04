@@ -230,7 +230,7 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			verifyPool: () => true,
 		};
 		const mappers = createRivetBindleMessagingMappers(mapperOptions);
-		expect(mappers.queue.operations).toEqual(["enqueue"]);
+		expect(mappers.queue?.operations).toEqual(["enqueue"]);
 		expect(mappers.topic.operations).toEqual(["publish"]);
 		const validateGraph = mappers.web.validateGraph;
 		if (
