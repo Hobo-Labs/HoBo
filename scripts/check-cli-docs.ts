@@ -84,7 +84,7 @@ export function lintMarkdownContent(
 			...lintCommandsInLine(file, index + 1, line, allowed, retired),
 		);
 
-		if (line.includes("@hobo/cli") && line.includes("hobo ")) {
+		if (line.includes("@hobo/commands") && line.includes("hobo ")) {
 			const [, summary] = line.match(/\bhobo\s+([^`\r\n]+)/) ?? [];
 			if (summary) {
 				const commands = summary

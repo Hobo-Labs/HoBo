@@ -1564,7 +1564,7 @@ function readPluginManifestForCheck(
 		return undefined;
 	}
 	if (!staged.staged) return readPluginFile(pluginRoot, "plugin.json", issues);
-	const result = spawnSync("git", ["show", ":plugins/hobo/plugin.json"], {
+	const result = spawnSync("git", ["show", ":apps/agent-plugin/plugin.json"], {
 		cwd: repoRoot,
 		encoding: "utf8",
 	});
@@ -1590,7 +1590,7 @@ function stagedPluginManifestGitResult(repoRoot: string):
 	  } {
 	const result = spawnSync(
 		"git",
-		["diff", "--cached", "--name-only", "--", "plugins/hobo/plugin.json"],
+		["diff", "--cached", "--name-only", "--", "apps/agent-plugin/plugin.json"],
 		{ cwd: repoRoot, encoding: "utf8" },
 	);
 	if (result.error !== undefined) {
@@ -1808,7 +1808,7 @@ export const PLUGIN_VERSION_INPUT_FILES: readonly string[] = [
 
 export function pluginVersionInputPrefixes(): readonly string[] {
 	return [
-		"plugins/hobo/",
+		"apps/agent-plugin/",
 		...SYNCED_SKILLS.map((skill) => `.agents/skills/${skill}/`),
 	];
 }
@@ -1986,7 +1986,7 @@ function pluginManifestVersionAt(
 	repoRoot: string,
 	revision: string,
 ): string | undefined {
-	const manifest = fileAt(repoRoot, revision, "plugins/hobo/plugin.json");
+	const manifest = fileAt(repoRoot, revision, "apps/agent-plugin/plugin.json");
 	if (manifest === undefined) return undefined;
 	return parsePluginManifest(manifest).value?.version;
 }
@@ -2027,7 +2027,7 @@ export function pluginVersionScope(repoRoot: string): PluginVersionScope {
 	const parentManifest = fileAt(
 		repoRoot,
 		comparison.base,
-		"plugins/hobo/plugin.json",
+		"apps/agent-plugin/plugin.json",
 	);
 	const baseVersion =
 		parentManifest === undefined
@@ -2165,7 +2165,7 @@ async function main(): Promise<void> {
 		);
 	}
 	const baseReport = await checkAgentPlugin({
-		pluginRoot: path.join(repoRoot, "plugins/hobo"),
+		pluginRoot: path.join(repoRoot, "apps/agent-plugin"),
 		repoRoot,
 		versionFromReleaseTrain,
 		verifyAttestation: verifyAgentPluginAttestation,
@@ -2188,7 +2188,7 @@ async function main(): Promise<void> {
 		process.exit(1);
 	}
 	console.log(
-		`agent plugin OK: plugins/hobo validated against Agent Plugins 1.0.0 (${SYNCED_SKILLS.length} synced skills).`,
+		`agent plugin OK: apps/agent-plugin validated against Agent Plugins 1.0.0 (${SYNCED_SKILLS.length} synced skills).`,
 	);
 }
 

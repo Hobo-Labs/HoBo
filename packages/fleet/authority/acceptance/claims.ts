@@ -19,9 +19,9 @@ import {
 	type WorkOffer,
 	WorkOfferSchema,
 	WorkOrigin,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
-import { workDigest } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
+import { workDigest } from "@hobo/fleet-core/work";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 

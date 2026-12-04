@@ -45,12 +45,12 @@ Each part has its own README next to its code.
 - **TypeScript:** `pnpm --filter @hobo/fleet-nats run build`.
 - **Protobuf + CUE:** `data-models/fleet_nats.proto` holds this package's local
   connection settings and `fleet_nats.cue` constrains them; the fleet's
-  records are `@hobo/fleet`'s. Parse, don't validate: settings and every record
-  read from the bus are parsed derived types (`@hobo/fleet` ids and verified
+  records are `@hobo/fleet-core`'s. Parse, don't validate: settings and every record
+  read from the bus are parsed derived types (`@hobo/fleet-core` ids and verified
   envelopes); nothing unparsed leaves an adapter.
 - **PACT:** `contracts/` (a placeholder until the callout and bus pacts land).
 - **Conformance:** the bus passes `runBusConformance` and the journal store
-  `runJournalConformance` from `@hobo/fleet/testing`.
+  `runJournalConformance` from `@hobo/fleet-core/testing`.
 - **Integration:** `*.integration.test.ts` run against `nats-server` 2.15.3
   (`HOBO_FLEET_NATS_SERVER_BIN`, or `nats-server` on `PATH`).
 

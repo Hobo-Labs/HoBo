@@ -147,7 +147,7 @@ describe("release sparse cone requirements", () => {
 	it("hobo release contract cone covers OCI input pathspec directories", () => {
 		const required = releaseOciInputSparseCones();
 		expect(required).toEqual(
-			expect.arrayContaining(["examples", "media", "site"]),
+			expect.arrayContaining(["apps", "examples", "media"]),
 		);
 		expect(required).not.toContain("package.json");
 		assertConeCoversPaths(
@@ -160,7 +160,7 @@ describe("release sparse cone requirements", () => {
 	it("hobo release contract cone covers OCI manifest dockerfiles", () => {
 		const required = filePathsRequiredByReleaseOciContractTests(root);
 		const dockerfiles = required.filter((p) =>
-			p.startsWith("deploy/release-images/"),
+			p.startsWith("deploy/release/images/"),
 		);
 		expect(dockerfiles.length).toBeGreaterThan(1);
 		const cones = hoboReleaseSparseCones(root);
@@ -225,10 +225,10 @@ describe("release-hobo publish jobs install order", () => {
 			"scripts/lib/ci-runner-contract.mts",
 			"mise.toml",
 			"mise.lock",
-			"packages/ci/gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
-			"packages/ci/gh-actions/deploy/ci-runner/build.sh",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
 		}

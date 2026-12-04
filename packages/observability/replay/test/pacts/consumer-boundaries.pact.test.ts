@@ -240,7 +240,7 @@ describe("consumer boundaries (real APIs ↔ HTTP surface)", () => {
 		await tracker.flush();
 		await tracker.stop();
 		expect(await service.summarize("sess-svc-1")).toContain("sess-svc-1");
-		expect(service.doctor().package).toBe("@hobo/replay");
+		expect(service.doctor().package).toBe("@hobo/observability-replay");
 	});
 
 	it("end-to-end tracker consumer through dual fixtures", async () => {

@@ -3,7 +3,7 @@ import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
 	type ImmutableJournal,
 	ImmutableJournalError,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import {
 	type BudgetAuthorityEvent,
 	BudgetAuthorityEventSchema,

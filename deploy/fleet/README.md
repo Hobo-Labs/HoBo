@@ -24,7 +24,7 @@ record it signed. No service needs a container or sandbox runtime on the host:
 fleet agents provision their own.
 
 The release images are defined beside the others:
-`deploy/release-images/hobo-fleet-authority`, `hobo-fleet-witness` and
+`deploy/release/images/hobo-fleet-authority`, `hobo-fleet-witness` and
 `hobo-fleet-relay`.
 
 Operating a deployment: [the fleet runbooks](../../docs/runbooks/fleet/index.md),

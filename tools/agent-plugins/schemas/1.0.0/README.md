@@ -1,14 +1,14 @@
 # Vendored Agent Plugins 1.0.0 schemas
 
 Verbatim copies of the Agent Plugins 1.0.0 JSON Schemas that gate
-`plugins/hobo` (`pnpm run agent-plugin:check`):
+`apps/agent-plugin` (`pnpm run agent-plugin:check`):
 
 - `plugin.schema.json` — <https://agent-plugins.org/schemas/1.0.0/plugin.schema.json>
 - `mcp.schema.json` — <https://agent-plugins.org/schemas/1.0.0/mcp.schema.json>
 
 `plugin.json` `version` must stay on the fixed alpha train derived from
 `version.json` (`versionHeightOffset` included) and nbgv. When the checked
-change touches the plugin's version inputs (`plugins/hobo/**`, the synced
+change touches the plugin's version inputs (`apps/agent-plugin/**`, the synced
 `hobo-setup` and `hobo-deploy` skill sources, the synced
 `docs/development/agent-tooling.md` section, `version.json`, and the plugin build, check,
 and nbgv scripts), the version must exactly equal the train value at the

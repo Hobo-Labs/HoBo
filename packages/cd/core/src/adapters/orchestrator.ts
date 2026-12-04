@@ -22,13 +22,13 @@ import {
 	type ResolvedDeploymentSet,
 	type ResourcePlan,
 	runOrchestrator,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventStore, JsonObject, PrincipalRef } from "@hobo/core";
 import {
 	type AttestationDocument,
 	type LaunchMeasurement,
 	verifyWorkloadAttestation,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	type ReasonRecord,
 	type ReconcileObservationRecord,

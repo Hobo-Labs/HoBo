@@ -18,7 +18,7 @@
 import type {
 	CreatorAuthorityAfterClaim,
 	ProviderClass,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	computeEvidenceDigest,
 	DIGEST_PATTERN,
@@ -30,7 +30,7 @@ import {
 	sha256Of,
 	TRUST_EVIDENCE_SCHEMA_VERSION,
 	type TrustEvidence,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 
 import { BINDING_CHECKS } from "../suites/anonymous/binding.js";
 import { BOOTSTRAP_CHECKS } from "../suites/anonymous/bootstrap.js";

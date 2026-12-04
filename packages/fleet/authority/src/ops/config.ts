@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseTenantId, type TenantId } from "@hobo/core";
-import type { Outcome } from "@hobo/fleet";
+import type { Outcome } from "@hobo/fleet-core";
 import {
 	isJsonArray,
 	isJsonObject,

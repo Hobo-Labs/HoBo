@@ -3,7 +3,7 @@
 > **Naming:** the `packages/runtime/*` members other than `core` are concrete
 > **runtime backends** (this package: the local/sqlite substrate).
 > `packages/runtime/core`
-> (`@hobo/runtime`) is the app-facing **SDK primitives** package — a
+> (`@hobo/runtime-core`) is the app-facing **SDK primitives** package — a
 > different concern; see its README for the full disambiguation.
 
 Wasmtime-based runtime-local **component host** for HoBo S1. Loads descriptor-defined
@@ -117,7 +117,7 @@ resolver adapter added in S1-15 (HOBO-605).
 ## Durable EventStore reopen coverage
 
 `createRuntimeLocalEventStore` delegates ID allocation to the shared
-`@hobo/storage-sqlite` journal. Reopening with its default manual clock preserves
+`@hobo/data-eventstore-sqlite` journal. Reopening with its default manual clock preserves
 old IDs and permits new appends; IDs are never restarted from an empty-database
 assumption. `test/eventstore-reopen-ids.test.ts` exercises this against real
 SQLite. The generated API integration test also closes and reopens the default

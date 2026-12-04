@@ -1,4 +1,4 @@
-import type { FleetEventStore, Outcome } from "@hobo/fleet";
+import type { FleetEventStore, Outcome } from "@hobo/fleet-core";
 import {
 	importJournal,
 	type JournalImportItem,

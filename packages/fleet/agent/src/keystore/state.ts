@@ -5,7 +5,7 @@ import {
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { isJsonNumber, isJsonObject, isJsonString } from "./json.js";
 
 const VERSION = 1;

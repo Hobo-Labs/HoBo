@@ -7,7 +7,7 @@ The example exposes an inline `GET /research?q=...` handler. It declares Firecra
 ## The separation
 
 ```text
-@hobo/connector-firecrawl       firecrawl
+@hobo/agents-firecrawl       firecrawl
         │                          │
         │ connector symbol         │ official vendor SDK
         ▼                          ▼
@@ -22,7 +22,7 @@ The connector package is metadata, not a client wrapper. It contains Firecrawl's
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { firecrawl as firecrawlConnector } from "@hobo/connector-firecrawl";
+import { firecrawl as firecrawlConnector } from "@hobo/agents-firecrawl";
 import { Firecrawl } from "firecrawl";
 
 export default bindle("firecrawl-research", (b) => {
@@ -65,7 +65,7 @@ Firecrawl's current official Node SDK is the `firecrawl` npm package and documen
 ## Run tests
 
 ```bash
-pnpm --filter @hobo/connector-firecrawl test
+pnpm --filter @hobo/agents-firecrawl test
 pnpm --filter @hobo/example-firecrawl-research test
 pnpm --filter @hobo/example-firecrawl-research typecheck
 ```

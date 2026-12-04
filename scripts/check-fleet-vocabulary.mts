@@ -34,7 +34,7 @@ const NEVER_SCANNED = [
 	"scripts/test/check-fleet-vocabulary.test.ts",
 	"scripts/test/fixtures/fleet-vocabulary/**",
 	"docs/**",
-	"site/**",
+	"apps/site/**",
 ] as const;
 
 const SKIPPED_DIRECTORIES = new Set([
@@ -85,8 +85,8 @@ const RULE_7_DELETES = [
 	"packages/ci/core/src/mesh/**",
 	"packages/ci/core/src/fleet-overflow.ts",
 	"packages/ci/core/scripts/fleet-docs.ts",
-	"apps/hobo/src/ci-mesh-status.ts",
-	"apps/hobo/test/bare-metal-mesh.test.ts",
+	"apps/cli/src/ci-mesh-status.ts",
+	"apps/cli/test/bare-metal-mesh.test.ts",
 	"packages/economics/backend-routing/src/assignment.ts",
 	"packages/economics/backend-routing/src/ephemeral-replica.ts",
 	"packages/economics/backend-routing/src/backend.ts",
@@ -98,22 +98,22 @@ const RULE_7_DELETES = [
 	"packages/data/postgres/src/fleet/policy.ts",
 	"packages/data/postgres/test/fleet-assignment.test.ts",
 	"scripts/ci/load-fleet-capacity.mts",
-	"packages/ci/gh-actions/src/mesh-nats.ts",
-	"packages/ci/gh-actions/src/mesh-records.ts",
-	"packages/ci/gh-actions/src/mesh-nodes-reader.ts",
-	"packages/ci/gh-actions/src/mesh-node.ts",
-	"packages/ci/gh-actions/src/mesh-join.ts",
-	"packages/ci/gh-actions/src/mesh-worker.ts",
-	"packages/ci/gh-actions/src/fleet-state.ts",
-	"packages/ci/gh-actions/src/fleet-capacity.ts",
-	"packages/ci/gh-actions/src/fleet-routes.ts",
-	"packages/ci/gh-actions/src/fleet-absorb.ts",
-	"packages/ci/gh-actions/src/local-runner.ts",
-	"packages/ci/gh-actions/scripts/local-runner.ts",
-	"packages/ci/gh-actions/scripts/mesh-trust.mts",
-	"packages/ci/gh-actions/scripts/mesh-demo.mts",
-	"packages/ci/gh-actions/data-models/mesh.proto",
-	"packages/ci/gh-actions/src/_generated/mesh_pb.ts",
+	"packages/providers/ci/gh-actions/src/mesh-nats.ts",
+	"packages/providers/ci/gh-actions/src/mesh-records.ts",
+	"packages/providers/ci/gh-actions/src/mesh-nodes-reader.ts",
+	"packages/providers/ci/gh-actions/src/mesh-node.ts",
+	"packages/providers/ci/gh-actions/src/mesh-join.ts",
+	"packages/providers/ci/gh-actions/src/mesh-worker.ts",
+	"packages/providers/ci/gh-actions/src/fleet-state.ts",
+	"packages/providers/ci/gh-actions/src/fleet-capacity.ts",
+	"packages/providers/ci/gh-actions/src/fleet-routes.ts",
+	"packages/providers/ci/gh-actions/src/fleet-absorb.ts",
+	"packages/providers/ci/gh-actions/src/local-runner.ts",
+	"packages/providers/ci/gh-actions/scripts/local-runner.ts",
+	"packages/providers/ci/gh-actions/scripts/mesh-trust.mts",
+	"packages/providers/ci/gh-actions/scripts/mesh-demo.mts",
+	"packages/providers/ci/gh-actions/data-models/mesh.proto",
+	"packages/providers/ci/gh-actions/src/_generated/mesh_pb.ts",
 ] as const;
 
 const RULE_9 = /^(?:Fleet|fleet|FLEET_)/u;
@@ -251,12 +251,12 @@ function isIrohSpecifier(specifier: string): boolean {
 function isRetiredSpecifier(specifier: string): boolean {
 	return [
 		/^@hobo\/backend-fleet(?:\/.*)?$/u,
-		/^@hobo\/ci\/mesh(?:\/.*)?$/u,
+		/^@hobo\/ci-core\/mesh(?:\/.*)?$/u,
 	].some((pattern) => pattern.test(specifier));
 }
 
 const RETIRED_TEXT =
-	/(?<![\w@/.-])@hobo\/(?:backend-fleet|ci\/mesh)(?![\w-])/gu;
+	/(?<![\w@/.-])@hobo\/(?:backend-fleet|ci-core\/mesh)(?![\w-])/gu;
 
 type DependencyMap = Readonly<Record<string, string>>;
 
@@ -467,7 +467,7 @@ export function scanVocabulary(
 						3,
 						node,
 						name,
-						`declares ${name}, which only @hobo/fleet may implement`,
+						`declares ${name}, which only @hobo/fleet-core may implement`,
 					);
 
 		if (scopes.has(4) && path.endsWith(".proto")) {

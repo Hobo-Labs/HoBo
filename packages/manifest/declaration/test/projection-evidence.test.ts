@@ -12,9 +12,9 @@ function read(relativePath: string): string {
 
 const REQUIREMENT = read("packages/manifest/capability/src/requirement.ts");
 const CANDIDATE = read("packages/manifest/request/src/candidate.ts");
-const SELECTION = read("packages/capability/profiles/src/selection.ts");
+const SELECTION = read("packages/manifest/profiles/src/selection.ts");
 const PLAN_TYPES = read("packages/manifest/plan/src/index.ts");
-const PLACEMENT = read("packages/cloud/core/src/planner/placement.ts");
+const PLACEMENT = read("packages/core/control-plane/src/planner/placement.ts");
 const OWN_SOURCE = read("packages/manifest/declaration/src/index.ts");
 
 describe("ResourceIntent against the capability requirement", () => {
@@ -98,7 +98,9 @@ describe("what a projection would still have to carry", () => {
 	it("is confirmed by the only intents in the repository with real edges", () => {
 		// SAFETY: this is the repository-owned hello-bindle manifest fixture.
 		const manifest = JSON.parse(
-			read("packages/cloud/core/test/fixtures/hello-bindle.manifest.json"),
+			read(
+				"packages/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+			),
 			// SAFETY: this fixture is the repository-owned manifest shape under test.
 		) as { resources: Record<string, { bind?: string[] }> };
 		expect(manifest.resources.service?.bind).toEqual(["sessions", "assets"]);

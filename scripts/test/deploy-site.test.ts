@@ -35,20 +35,22 @@ describe("deploy-site release Freight", () => {
 
 	it("parses candidate-only and stable-only without dropping the both-promotions default", () => {
 		expect(parseDeploySiteArgs([])).toEqual({ mode: "build" });
-		expect(parseDeploySiteArgs(["--release-freight", "site/dist"])).toEqual({
+		expect(
+			parseDeploySiteArgs(["--release-freight", "apps/site/dist"]),
+		).toEqual({
 			mode: "freight",
-			dist: "site/dist",
+			dist: "apps/site/dist",
 			candidateOnly: false,
 		});
 		expect(
 			parseDeploySiteArgs([
 				"--candidate-only",
 				"--release-freight",
-				"site/dist",
+				"apps/site/dist",
 			]),
 		).toEqual({
 			mode: "freight",
-			dist: "site/dist",
+			dist: "apps/site/dist",
 			candidateOnly: true,
 		});
 		expect(parseDeploySiteArgs(["--stable-only"])).toEqual({ mode: "stable" });
@@ -62,7 +64,11 @@ describe("deploy-site release Freight", () => {
 			/requires --release-freight/u,
 		);
 		expect(() =>
-			parseDeploySiteArgs(["--stable-only", "--release-freight", "site/dist"]),
+			parseDeploySiteArgs([
+				"--stable-only",
+				"--release-freight",
+				"apps/site/dist",
+			]),
 		).toThrow(/does not take --release-freight/u);
 		expect(() => parseDeploySiteArgs(["--release-freight"])).toThrow(
 			/needs the built site directory/u,

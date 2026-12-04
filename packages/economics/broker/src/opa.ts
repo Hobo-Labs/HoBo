@@ -4,4 +4,4 @@ export {
 	OPA_DECISION_PATH,
 	OPA_ENGINE_ID,
 	type OpaGatePlaneOptions,
-} from "@hobo/provider-opa";
+} from "@hobo/policy-opa";

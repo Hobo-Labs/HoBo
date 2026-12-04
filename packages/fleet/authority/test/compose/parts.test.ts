@@ -14,8 +14,8 @@ import {
 	SignedEnvelopeSchema,
 	TrustRecordSchema,
 	WorkOfferSchema,
-} from "@hobo/fleet";
-import { workDigest } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { workDigest } from "@hobo/fleet-core/work";
 import { describe, expect, it } from "vitest";
 import {
 	rankedFromView,

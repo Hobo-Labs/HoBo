@@ -8,5 +8,5 @@
     "types": ["node"]
   },
   "include": ["scripts/**/*", "test/**/*"],
-	"exclude": ["scripts/ci/**", "test/output/**"]
+	"exclude": ["scripts/ci/**", "test/output/**", "test/features/**"]
 }

@@ -14,7 +14,7 @@ exactly one property of the port so you can watch the suite catch it.
 | `common.ts` | Clock, context, typed refusals, sha256 |
 
 The references model each port at its boundary and nothing more. They are
-not `@hobo/cd`. The composed system (`composeContinuousDelivery`) binds the
+not `@hobo/cd-core`. The composed system (`composeContinuousDelivery`) binds the
 same harness interfaces.
 
 ## Runbook

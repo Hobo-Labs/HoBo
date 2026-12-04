@@ -13,8 +13,8 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 | [`reference/`](./reference/glossary.md) | Glossary, [SDK contracts](./reference/sdk-contracts.md), [package namespaces](./reference/package-namespaces.md), [live provider matrix](./reference/live-provider-matrix.md), [resolver-component authoring](./reference/resolver-component-authoring.md), [CLI verbs](./reference/cli-verbs.md), [state machines](./reference/state-machines.md) and the [provider pricing scorecard](./reference/provider-pricing-scorecard.md). | [`reference/glossary.md`](./reference/glossary.md) |
 | [`development/`](./development/agent-tooling.md) | Contributor setup: [agent tooling](./development/agent-tooling.md) with its trust boundaries and data-egress notes, and the [mise toolchain](./development/mise.md). | [`development/agent-tooling.md`](./development/agent-tooling.md) |
 | [`ci/`](./ci/setup-guide.md) | HoBo CI: connecting a repository, runner order, health monitoring, enrollment, errors, [root test shards](./ci/unit-test-shards.md) and [CI performance](./ci/performance.md). | [`ci/setup-guide.md`](./ci/setup-guide.md) |
-| [`release/`](./release/pipelines.md) | Release pipelines, including the [`@hobo/pricing` pipeline](./release/pipelines-pricing.md). | [`release/pipelines.md`](./release/pipelines.md) |
-| [`runbooks/`](./runbooks/cd/index.md) | Operator runbooks: [HoBo.CD](./runbooks/cd/index.md), assembled from each `@hobo/cd` module's Runbook section, and [Fleet](./runbooks/fleet/index.md) procedures and outages. | [`runbooks/cd/index.md`](./runbooks/cd/index.md) |
+| [`release/`](./release/pipelines.md) | Release pipelines, including the [`@hobo/economics-pricing` pipeline](./release/pipelines-pricing.md). | [`release/pipelines.md`](./release/pipelines.md) |
+| [`runbooks/`](./runbooks/cd/index.md) | Operator runbooks: [HoBo.CD](./runbooks/cd/index.md), assembled from each `@hobo/cd-core` module's Runbook section, and [Fleet](./runbooks/fleet/index.md) procedures and outages. | [`runbooks/cd/index.md`](./runbooks/cd/index.md) |
 
 ## Maintenance checklist
 

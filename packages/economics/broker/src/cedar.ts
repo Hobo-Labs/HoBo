@@ -3,4 +3,4 @@ export {
 	CEDAR_ENGINE_ID,
 	type CedarGatePlaneOptions,
 	createCedarGatePlane,
-} from "@hobo/provider-cedar";
+} from "@hobo/policy-cedar";
