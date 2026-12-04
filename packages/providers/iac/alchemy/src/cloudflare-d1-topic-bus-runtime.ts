@@ -182,6 +182,17 @@ export function createCloudflareD1TopicBusScope(options: {
 			scope.revoke();
 			throw new TypeError("cloudflare_d1_topic.scope_topic_mismatch");
 		}
+		for (const subscription of binding?.grant.subscriptions ?? []) {
+			let destinationDeclared = false;
+			for (let position = 0; position < identity.topics.length; position++) {
+				if (identity.topics[position] === subscription.deadLetterTopic)
+					destinationDeclared = true;
+			}
+			if (!destinationDeclared) {
+				scope.revoke();
+				throw new TypeError("cloudflare_d1_topic.scope_topic_mismatch");
+			}
+		}
 	}
 	return scope;
 }

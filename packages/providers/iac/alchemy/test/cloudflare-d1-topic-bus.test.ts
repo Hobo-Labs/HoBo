@@ -29,6 +29,7 @@ import {
 	createCloudflareD1TopicBusPort,
 	createCloudflareD1TopicWorkerHost,
 } from "../src/cloudflare-d1-topic-bus-runtime.js";
+import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
@@ -194,6 +195,42 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 				},
 			},
 		});
+		const otherBus = createCloudflareD1TopicWorkerHost({
+			bus: {
+				scope: { tenant: "tenant", instance: "shop" },
+				semanticDigest: `sha256:${"a".repeat(64)}`,
+				now: () => 1000,
+				authorize: () => true,
+			},
+			busKey: () => "topics",
+			subscriptions: (name) =>
+				name === "orders"
+					? [{ consumerGroup: "workers", deadLetterTopic: "outside" }]
+					: [],
+			host: {
+				lifecycle: createDurableMessagingLifecycle(),
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				verify: () => true,
+			},
+		});
+		expect(() =>
+			otherBus.createTopicScope({
+				database,
+				bindleName: "shop",
+				applicationName: "web",
+				current: () => true,
+				bindings: [
+					{ name: "dead", allow: ["publish"] },
+					{ name: "orders", allow: ["publish", "subscribe"] },
+				],
+			}),
+		).toThrow("scope_topic_mismatch");
+		expect(
+			await createCloudflareD1QueueStore({
+				database,
+				queueKey: "topics",
+			}).load(),
+		).toMatchObject({ status: "missing" });
 		const worker = bindleCloudflareWorker(selected, "web", host);
 		const response = await worker.fetch(
 			new Request("https://app.test"),
