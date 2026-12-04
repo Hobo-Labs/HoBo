@@ -833,7 +833,7 @@ export function bodyAfterFrontmatter(markdown: string): string {
 
 export const AGENT_TOOLING_HEADING =
 	"### hobo — HoBo's own MCP server (this repo)";
-export const AGENT_TOOLING_DOCS_FILE = "docs/agent-tooling.md";
+export const AGENT_TOOLING_DOCS_FILE = "docs/development/agent-tooling.md";
 export const AGENT_TOOLING_REFERENCE_FILE = path.join(
 	"skills",
 	"hobo-setup",
@@ -864,7 +864,9 @@ function docsLinkTargetToPluginRelative(target: string): string {
 	const [pathPart, ...anchorParts] = target.split("#");
 	if (pathPart === undefined || pathPart === "") return target;
 	if (/^[a-z][a-z0-9+.-]*:/iu.test(pathPart)) return target;
-	const resolved = path.posix.normalize(path.posix.join("docs", pathPart));
+	const resolved = path.posix.normalize(
+		path.posix.join(path.posix.dirname(AGENT_TOOLING_DOCS_FILE), pathPart),
+	);
 	if (
 		resolved !== HOBO_SETUP_REPO_DIR &&
 		!resolved.startsWith(`${HOBO_SETUP_REPO_DIR}/`)

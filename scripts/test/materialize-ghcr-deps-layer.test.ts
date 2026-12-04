@@ -2053,14 +2053,7 @@ describe("materialize CLI and main build cache job", () => {
 		}
 		assert.equal(job.split("pnpm-store").length, 2);
 		const docs = readFileSync(
-			join(
-				import.meta.dirname,
-				"..",
-				"..",
-				"docs",
-				"maintenance",
-				"ci-performance.md",
-			),
+			join(import.meta.dirname, "..", "..", "docs", "ci", "performance.md"),
 			"utf8",
 		);
 		assert.match(docs, /hobo-ci-deps-layer-unavailable/);

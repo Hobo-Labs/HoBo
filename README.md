@@ -15,7 +15,7 @@
 
 ## Quickstart
 
-Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. The first run builds the CLI. [Toolchain setup](docs/dev-env/mise.md)
+Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. The first run builds the CLI. [Toolchain setup](docs/development/mise.md)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
@@ -75,15 +75,15 @@ pnpm hobo deploy pipeline graph hobo-release-oci
 
 ### How to work in this repo
 
-Run checks for the packages you change. [Contributor guide](CONTRIBUTING.md)
+Run checks for the packages you change. The contributor guide also covers fetching, checking, and updating the pinned submodule. [Contributor guide](CONTRIBUTING.md)
 
 ### CI and gates
 
-Run `pnpm run agent:check -- --staged` before opening a PR. CI Fabric verifies the merge group.
+Run `pnpm run agent:check -- --staged` before opening a PR. CI Fabric verifies the merge group. [Runner operations](docs/ci/performance.md)
 
 ### AI agent workflow
 
-Use the CLI or MCP tools to inspect the same event-sourced control plane. [Agent briefing](apps/site/public/llms.txt) · [Repo instructions](AGENTS.md)
+Use the CLI or MCP tools to inspect the same event-sourced control plane. [Agent briefing](apps/site/public/llms.txt) · [Repo instructions](AGENTS.md) · [Agent tools](docs/development/agent-tooling.md)
 
 ### Documentation maintenance policy
 
