@@ -779,6 +779,11 @@ implement the synchronous WASI key-value store.
 The bounded `BindleKvGrants` model checks two stores and all combinations of
 the three operations, with counterexamples for missing, broadened and extra
 grants. It models graph capture and does not prove the TypeScript implementation.
+`compileBindleBucketGrants` uses the same bounded graph capture for named bucket
+dependencies and their read, write and delete grants. It does not itself provide
+object storage, blob events, presigned URLs, or an application binding. The
+`BindleKvGrants` model has the same three-operation capture structure; it does
+not prove bucket storage behavior.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
