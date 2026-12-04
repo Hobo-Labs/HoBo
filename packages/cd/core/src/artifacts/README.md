@@ -1,4 +1,4 @@
-# `@hobo/cd/artifacts`: artifact store and registry-digest verifier
+# `@hobo/cd-core/artifacts`: artifact store and registry-digest verifier
 
 The content-addressed artifact store (C14) and the verifier the Freight ledger
 calls before it records a manifest (D3). This folder is work package WP3; the

@@ -548,10 +548,10 @@ describe("the proof that the live lanes ran", () => {
 			liveRunVerdict(missing, LIVE_PACKAGES).problems.join("\n"),
 			/@hobo\/data-core: expected one test summary, found 0/u,
 		);
-		const extra = `${green}\n${packageRun("@hobo/pricing", "9 passed (9)")}`;
+		const extra = `${green}\n${packageRun("@hobo/economics-pricing", "9 passed (9)")}`;
 		assert.match(
 			liveRunVerdict(extra, LIVE_PACKAGES).problems.join("\n"),
-			/@hobo\/pricing: a summary from an unexpected package/u,
+			/@hobo\/economics-pricing: a summary from an unexpected package/u,
 		);
 		assert.equal(
 			liveRunVerdict("", LIVE_PACKAGES).problems.length,
@@ -561,18 +561,18 @@ describe("the proof that the live lanes ran", () => {
 
 	it("requires the PostgreSQL Broker recovery test to run", () => {
 		const withoutBroker = LIVE_PACKAGES.filter(
-			(name) => name !== "@hobo/broker",
+			(name) => name !== "@hobo/economics-broker",
 		)
 			.map((name) => packageRun(name, "1 passed (1)"))
 			.join("\n");
-		const skipped = `${withoutBroker}\n${packageRun("@hobo/broker", "1 skipped (1)")}`;
+		const skipped = `${withoutBroker}\n${packageRun("@hobo/economics-broker", "1 skipped (1)")}`;
 		assert.match(
 			liveRunVerdict(skipped, LIVE_PACKAGES).problems.join("\n"),
-			/@hobo\/broker: not every test ran and passed \(1 skipped\)/u,
+			/@hobo\/economics-broker: not every test ran and passed \(1 skipped\)/u,
 		);
 		assert.match(
 			liveRunVerdict(withoutBroker, LIVE_PACKAGES).problems.join("\n"),
-			/@hobo\/broker: expected one test summary, found 0/u,
+			/@hobo\/economics-broker: expected one test summary, found 0/u,
 		);
 	});
 });
@@ -637,13 +637,13 @@ describe("the workflow job and the script agree", () => {
 		assert.match(script, /--workspace-concurrency=1/u);
 		assert.match(
 			script,
-			/--filter @hobo\/broker test test\/budget-fleet-postgres\.test\.ts/u,
+			/--filter @hobo\/economics-broker test test\/budget-fleet-postgres\.test\.ts/u,
 		);
 		assert.match(
 			job,
 			/packages\/economics\/broker\/test\/budget-fleet-postgres\.test\.ts/u,
 		);
-		assert.match(job, /--filter=@hobo\/broker\.\.\./u);
+		assert.match(job, /--filter=@hobo\/economics-broker\.\.\./u);
 	});
 });
 

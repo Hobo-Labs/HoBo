@@ -2,7 +2,7 @@
 	"name": "@hobo/manifest-plan",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "Plan manifest: the resource plan a declaration lowers to, decomposed out of @hobo/cloud.",
+	"description": "Plan manifest: the resource plan a declaration lowers to, decomposed out of @hobo/control-plane.",
 	"type": "module",
 	"files": [
 		"LICENSE",

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/data",
+	"name": "@hobo/data-cqrs",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -18,7 +18,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/storage-sqlite": "workspace:*"
+		"@hobo/data-eventstore-sqlite": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/runtime-local": "workspace:*"

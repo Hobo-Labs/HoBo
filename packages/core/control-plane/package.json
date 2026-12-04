@@ -1,0 +1,46 @@
+{
+	"name": "@hobo/control-plane",
+	"version": "0.0.1",
+	"license": "MIT",
+	"type": "module",
+	"files": [
+		"LICENSE",
+		"dist"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/claims": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/contracts": "workspace:*",
+		"@hobo/data-cqrs": "workspace:*",
+		"@hobo/data-events": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
+		"@hobo/manifest-declaration": "workspace:*",
+		"@hobo/manifest-plan": "workspace:*"
+	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/runtime-local": "workspace:*"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "biome check .",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run",
+		"test:contract:consumer": "vitest run contracts/consumer"
+	}
+}

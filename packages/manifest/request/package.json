@@ -2,7 +2,7 @@
 	"name": "@hobo/manifest-request",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "Request manifest: the shape a selection candidate takes when a capability requirement is matched against an offer, decomposed out of @hobo/capability-profiles.",
+	"description": "Request manifest: the shape a selection candidate takes when a capability requirement is matched against an offer, decomposed out of @hobo/manifest-profiles.",
 	"type": "module",
 	"files": [
 		"LICENSE",

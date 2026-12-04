@@ -7,6 +7,12 @@ export {
 	memoryAdmitHeadroom,
 	memoryAdmitParallelCount,
 } from "./admission/memory.js";
+export {
+	type CiBudgetRoutingBridge,
+	type CiBudgetRoutingClient,
+	type CiBudgetRoutingOutcome,
+	createCiBudgetRoutingBridge,
+} from "./ci-routing.js";
 export { parseConfiguration, positiveId } from "./config.js";
 export { allocationQuote } from "./decimal-allocation.js";
 export {
@@ -70,6 +76,10 @@ export {
 	SLSA_PROVENANCE_PREDICATE,
 	writeCiFreightManifest,
 } from "./freight.js";
+export {
+	createHostedCiBudgetRoutingBridge,
+	type HostedCiBudgetRoutingClient,
+} from "./hosted-ci-routing.js";
 export { isIsolatedRetirementTransition } from "./isolated-retirement.js";
 export type { CiObserver, QuarantinedWebhook } from "./observer.js";
 export {

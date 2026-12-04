@@ -9,7 +9,7 @@ const REPO_ROOT = path.resolve(
 	"..",
 	"..",
 );
-const HOBO_BIN = path.join(REPO_ROOT, "apps/hobo/dist/bin/hobo.js");
+const HOBO_BIN = path.join(REPO_ROOT, "apps/cli/dist/bin/hobo.js");
 const SUBMODULE_MARKER = path.join(
 	REPO_ROOT,
 	"external/ts-autocode/package.json",
@@ -24,7 +24,7 @@ if (!existsSync(SUBMODULE_MARKER)) {
 }
 
 if (!existsSync(HOBO_BIN)) {
-	console.error("hobo CLI not built yet — building @hobo/hobo (one-time)…");
+	console.error("hobo CLI not built yet — building @hobo/cli (one-time)…");
 	const turboBin = path.join(
 		REPO_ROOT,
 		"node_modules",
@@ -35,9 +35,9 @@ if (!existsSync(HOBO_BIN)) {
 		"run",
 		"build",
 		"--filter",
-		"@hobo/hobo",
+		"@hobo/cli",
 		"--filter",
-		"@hobo/adapter-hono",
+		"@hobo/bindles-hono",
 		"--concurrency=100%",
 	];
 	if (existsSync(turboBin)) {

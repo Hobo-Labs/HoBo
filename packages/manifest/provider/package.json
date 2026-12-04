@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-manifest",
+	"name": "@hobo/manifest-provider",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -30,10 +30,10 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/auth-md": "workspace:*",
+		"@hobo/identity-auth-md": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/manifest-capability": "workspace:*",
-		"@hobo/pricing": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"yaml": "2.9.0"
 	},
 	"devDependencies": {

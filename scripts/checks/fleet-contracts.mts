@@ -45,13 +45,13 @@ function run(
 }
 
 const CONTRACT_PACKAGES = [
-	"@hobo/fleet",
+	"@hobo/fleet-core",
 	"@hobo/fleet-nats",
 	"@hobo/fleet-p2p",
 	"@hobo/fleet-agent",
 	"@hobo/fleet-authority",
-	"@hobo/identity",
-	"@hobo/connectivity",
+	"@hobo/identity-core",
+	"@hobo/fleet-connectivity",
 	"@hobo/ci-gh-actions",
 ] as const;
 

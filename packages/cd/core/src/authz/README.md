@@ -1,6 +1,6 @@
-# `@hobo/cd/authz` — delivery authorization
+# `@hobo/cd-core/authz` — delivery authorization
 
-Owner: WP19 (ADR-0182: D15, I10). Export: `@hobo/cd/authz`.
+Owner: WP19 (ADR-0182: D15, I10). Export: `@hobo/cd-core/authz`.
 
 Every mutating `CdAction` is authorized before it changes anything. The
 authorizer composes two packs through `@hobo/contracts`' `evaluatePolicyPack`

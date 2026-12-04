@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { checkVisualTokens } from "../../../../scripts/checks/visual-tokens.mts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const sitePath = "site/src/styles/global.css";
-const connectPath = "packages/surfaces/connect-ui/src/client/styles.css";
+const sitePath = "apps/site/src/styles/global.css";
+const connectPath = "packages/ui/connect/src/client/styles.css";
 
 export function inspectPalette(unreadable: boolean): string[] {
   const site = readFileSync(path.join(repoRoot, sitePath), "utf8");

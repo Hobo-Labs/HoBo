@@ -9,18 +9,21 @@ import {
 } from "../release/npm-publish-scope.mts";
 
 describe("npm-publish-scope", () => {
-	it("maps @hobo/pricing to @hobo-labs/pricing for publish staging", () => {
+	it("maps @hobo/economics-pricing to @hobo-labs/economics-pricing for publish staging", () => {
 		const map = loadNpmScopeMap();
 		assert.equal(map.publicScope, "@hobo-labs");
-		assert.equal(mapPackageName("@hobo/pricing", map), "@hobo-labs/pricing");
+		assert.equal(
+			mapPackageName("@hobo/economics-pricing", map),
+			"@hobo-labs/economics-pricing",
+		);
 		const staged = applyScopeToManifest(
 			{
-				name: "@hobo/pricing",
+				name: "@hobo/economics-pricing",
 				dependencies: {},
 			},
 			map,
 		);
-		assert.equal(staged.name, "@hobo-labs/pricing");
+		assert.equal(staged.name, "@hobo-labs/economics-pricing");
 	});
 
 	it("names the source repository npm checks a provenance bundle against", () => {
@@ -44,7 +47,7 @@ describe("npm-publish-scope", () => {
 		const map = loadNpmScopeMap();
 		const staged = applyScopeToManifest(
 			{
-				name: "@hobo/cli",
+				name: "@hobo/commands",
 				dependencies: { "@hobo/core": "workspace:*", lodash: "^4.0.0" },
 				peerDependencies: { "@hobo/policy": "workspace:*" },
 			},
@@ -72,7 +75,10 @@ describe("npm-publish-scope", () => {
 			assert.throws(
 				() =>
 					applyScopeToManifest(
-						{ name: "@hobo/cli", [section]: { "@hobo/camps": "workspace:*" } },
+						{
+							name: "@hobo/commands",
+							[section]: { "@hobo/camps": "workspace:*" },
+						},
 						map,
 						{ version: "0.0.0-alpha.1" },
 					),

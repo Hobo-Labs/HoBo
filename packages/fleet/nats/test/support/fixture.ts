@@ -26,8 +26,8 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet-core/keys";
 import { authorityBusOverWire } from "../../src/bus/fleet-bus.js";
 import {
 	authorityPin,

@@ -83,7 +83,7 @@ export function prepareSdkPackageManifest(
 	version: string,
 ) {
 	let prepared: Omit<WorkspaceManifest, "name"> & { name?: string } = manifest;
-	if (manifest.name === "@hobo/runtime") {
+	if (manifest.name === "@hobo/runtime-core") {
 		const { prepareRuntimeGroundingManifest } =
 			require("../ci/vendor-runtime-grounding.mts") as typeof import("../ci/vendor-runtime-grounding.mts");
 		prepared = prepareRuntimeGroundingManifest(
@@ -95,7 +95,7 @@ export function prepareSdkPackageManifest(
 				),
 			),
 		);
-	} else if (manifest.name === "@hobo/cli") {
+	} else if (manifest.name === "@hobo/commands") {
 		const { prepareCliSdkManifest } =
 			require("./bundle-cli-sdk.mts") as typeof import("./bundle-cli-sdk.mts");
 		prepared = prepareCliSdkManifest(manifest, root);
@@ -184,13 +184,13 @@ function stageOnePackage(
 	const pkgStaging = join(staging, workspaceName.replace("/", "_"));
 	rmSync(pkgStaging, { recursive: true, force: true });
 	cpSync(pkgDir, pkgStaging, { recursive: true });
-	if (workspaceName === "@hobo/cli") {
+	if (workspaceName === "@hobo/commands") {
 		runCliSdkBundleSync(root, pkgStaging);
 	}
-	if (workspaceName === "@hobo/storage-sqlite") {
+	if (workspaceName === "@hobo/data-eventstore-sqlite") {
 		bundleSqliteSdk(pkgStaging, pkgDir, root);
 	}
-	if (workspaceName === "@hobo/runtime") {
+	if (workspaceName === "@hobo/runtime-core") {
 		const { vendorRuntimeGrounding } =
 			require("../ci/vendor-runtime-grounding.mts") as typeof import("../ci/vendor-runtime-grounding.mts");
 		vendorRuntimeGrounding({

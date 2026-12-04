@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { EvidenceSourceRef } from "@hobo/trust";
+import type { EvidenceSourceRef } from "@hobo/manifest-trust";
 import type { JsonValue } from "../json.js";
 
 import { LIVE_ENV_KEYS, LiveRunRefusedError } from "./guard.js";

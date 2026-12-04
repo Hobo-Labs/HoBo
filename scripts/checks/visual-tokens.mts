@@ -22,7 +22,7 @@ const repositoryRoot = join(
 	"..",
 	"..",
 );
-export const WEB_UI_ROOTS = ["site"] as const;
+export const WEB_UI_ROOTS = ["apps/site"] as const;
 export const WEB_FRAMEWORK_DEPS = new Set([
 	"astro",
 	"next",
@@ -102,7 +102,7 @@ export function discoverPackageDirs(repoRoot = repositoryRoot): string[] {
 			walk(child, depth + 1);
 		}
 	};
-	consider(join(repoRoot, "site"));
+	consider(join(repoRoot, "apps", "site"));
 	for (const seed of ["packages", "examples", "apps"])
 		walk(join(repoRoot, seed), 0);
 	return [...new Set(projects)];

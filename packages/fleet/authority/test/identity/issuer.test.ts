@@ -1,13 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { parseTenantId } from "@hobo/core";
-import { MemberRecordSchema, MembershipSchema } from "@hobo/fleet";
-import { createMemoryCredentialIssuer } from "@hobo/fleet/keys";
+import { MemberRecordSchema, MembershipSchema } from "@hobo/fleet-core";
+import { createMemoryCredentialIssuer } from "@hobo/fleet-core/keys";
 import {
 	createInMemoryKms,
 	createMemorySecretsPort,
 	type KmsLike,
 	loadSecretStoreKms,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	activeKeyId,

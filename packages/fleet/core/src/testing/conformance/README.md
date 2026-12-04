@@ -1,18 +1,18 @@
 # Conformance suites
 
 The seven suites every adapter of a fleet port runs against itself, exported
-from `@hobo/fleet/testing` ([the ports](../../ports.ts)). Each `run*` function registers one
+from `@hobo/fleet-core/testing` ([the ports](../../ports.ts)). Each `run*` function registers one
 vitest `describe` with one `it` per named assertion; call it at the top level
 of the adapter's test file.
 
 | Suite | Port | Run by |
 |---|---|---|
 | `runBusConformance(make)` | `AuthorityBus` | `@hobo/fleet-nats` (O3–O5) |
-| `runTransportConformance(make)` | `FleetTransport` pair | `@hobo/fleet-p2p`, `@hobo/connectivity`, `@hobo/fleet-nats` relay (O12) |
+| `runTransportConformance(make)` | `FleetTransport` pair | `@hobo/fleet-p2p`, `@hobo/fleet-connectivity`, `@hobo/fleet-nats` relay (O12) |
 | `runSandboxConformance(make)` | `SandboxDriver`, logic only | `@hobo/fleet-agent` |
 | `runSandboxIsolationProbe(make, options)` | `SandboxDriver`, real sandboxes | `@hobo/fleet-agent` isolation test (O10) |
-| `runKeyStoreConformance(make)` | `KeyStore` | `@hobo/fleet` keys, `@hobo/fleet-agent` (O36) |
-| `runReplicaConformance(make)` | `AssignmentReplica` | `@hobo/fleet` assignment, `@hobo/data-postgres` (O15) |
+| `runKeyStoreConformance(make)` | `KeyStore` | `@hobo/fleet-core` keys, `@hobo/fleet-agent` (O36) |
+| `runReplicaConformance(make)` | `AssignmentReplica` | `@hobo/fleet-core` assignment, `@hobo/data-postgres` (O15) |
 | `runJournalConformance(make)` | `FleetEventStore` | `@hobo/fleet-nats` journal (O11) |
 
 ## What `make` must answer

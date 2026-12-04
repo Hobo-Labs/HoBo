@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
 import * as originalRuntime from "../../packages/runtime/core/src/index.js";
-import * as originalSqlite from "../../packages/storage/sqlite/src/index.js";
+import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
@@ -40,11 +40,11 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 	const version = "0.0.0-proof.1";
 	const packages = [
 		"core",
-		"fleet",
-		"backend-routing",
-		"storage-sqlite",
-		"runtime",
-		"wit",
+		"fleet-core",
+		"economics-backend-routing",
+		"data-eventstore-sqlite",
+		"runtime-core",
+		"runtime-wit",
 	];
 	const dirs = Object.fromEntries(
 		packages.map((name) => [name, join(temp, name)]),
@@ -57,7 +57,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			await mkdir(target);
 			await cp(join(source, "dist"), join(target, "dist"), { recursive: true });
 			await cp(join(source, "LICENSE"), join(target, "LICENSE"));
-			if (name === "wit") {
+			if (name === "runtime-wit") {
 				await cp(join(source, "src/generated"), join(target, "src/generated"), {
 					recursive: true,
 				});
@@ -68,13 +68,13 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 				await readFile(join(source, "package.json"), "utf8"),
 			);
 			const manifest =
-				name === "storage-sqlite"
+				name === "data-eventstore-sqlite"
 					? applyScopeToManifest(
 							prepareSqliteSdkManifest(raw, root),
 							loadNpmScopeMap(),
 							{ version },
 						)
-					: name === "runtime"
+					: name === "runtime-core"
 						? applyScopeToManifest(
 								{
 									...prepareRuntimeGroundingManifest(
@@ -89,7 +89,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 											),
 										),
 									),
-									name: "@hobo/runtime",
+									name: "@hobo/runtime-core",
 								},
 								loadNpmScopeMap(),
 								{ version },
@@ -97,19 +97,21 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 						: {
 								...raw,
 								name:
-									name === "core" || name === "fleet" || name === "wit"
+									name === "core" ||
+									name === "fleet-core" ||
+									name === "runtime-wit"
 										? `@hobo-labs/${name}`
 										: raw.name,
 								version,
 							};
 			delete manifest.scripts;
 			delete manifest.devDependencies;
-			if (name === "fleet" || name === "backend-routing") {
+			if (name === "fleet-core" || name === "economics-backend-routing") {
 				manifest.dependencies["@hobo/core"] = `npm:@hobo-labs/core@${version}`;
 			}
-			if (name === "backend-routing") {
-				manifest.dependencies["@hobo/fleet"] =
-					`npm:@hobo-labs/fleet@${version}`;
+			if (name === "economics-backend-routing") {
+				manifest.dependencies["@hobo/fleet-core"] =
+					`npm:@hobo-labs/fleet-core@${version}`;
 				delete manifest.dependencies["@alchemy.run/domain"];
 				delete manifest.dependencies.effect;
 				manifest.exports = { ".": manifest.exports["."] };
@@ -118,12 +120,15 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		}
 		const originalManifest = JSON.parse(
 			await readFile(
-				join(root, "packages/storage/sqlite/package.json"),
+				join(root, "packages/data/eventstore-sqlite/package.json"),
 				"utf8",
 			),
 		);
 		const stagedManifest = JSON.parse(
-			await readFile(join(dirs["storage-sqlite"]!, "package.json"), "utf8"),
+			await readFile(
+				join(dirs["data-eventstore-sqlite"]!, "package.json"),
+				"utf8",
+			),
 		);
 		assert.deepEqual(stagedManifest.exports, originalManifest.exports);
 		assert.deepEqual(stagedManifest.peerDependencies, {
@@ -138,12 +143,12 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		assert.equal(stagedManifest.dependencies["@alchemy.run/domain"], undefined);
 		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(
-			dirs["storage-sqlite"]!,
-			join(root, "packages/storage/sqlite"),
+			dirs["data-eventstore-sqlite"]!,
+			join(root, "packages/data/eventstore-sqlite"),
 			root,
 		);
 		vendorRuntimeGrounding({
-			runtimeDir: dirs.runtime!,
+			runtimeDir: dirs["runtime-core"]!,
 			groundingDir: join(root, "external/ts-autocode/packages/grounding"),
 			licenseFile: join(root, "external/ts-autocode/LICENSE"),
 		});
@@ -245,9 +250,9 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					"--no-fund",
 					"--registry",
 					`http://127.0.0.1:${address.port}`,
-					archive.get("@hobo-labs/storage-sqlite")!,
-					archive.get("@hobo/backend-routing")!,
-					archive.get("@hobo-labs/runtime")!,
+					archive.get("@hobo-labs/data-eventstore-sqlite")!,
+					archive.get("@hobo/economics-backend-routing")!,
+					archive.get("@hobo-labs/runtime-core")!,
 					archive.get("@types/node")!,
 				],
 				{ cwd: consumer, timeout: 30_000 },
@@ -259,12 +264,12 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					"-e",
 					`
 				import assert from "node:assert/strict";
-				import * as sqlite from "@hobo-labs/storage-sqlite";
-				import * as runtime from "@hobo-labs/runtime";
+				import * as sqlite from "@hobo-labs/data-eventstore-sqlite";
+				import * as runtime from "@hobo-labs/runtime-core";
 				assert(Array.isArray(runtime.listTrainables()));
 				assert.equal(runtime.TRAINABLE, Symbol.for("hobo.trainable"));
 				import { ImmutableJournalError as CoreError, EventStoreError } from "@hobo/core";
-				import { ImmutableJournalError as RoutingError } from "@hobo/backend-routing";
+				import { ImmutableJournalError as RoutingError } from "@hobo/economics-backend-routing";
 				assert.equal(CoreError, RoutingError);
 				assert(new sqlite.MigrationFailureError("proof") instanceof EventStoreError);
 				const db = sqlite.createMemoryNodeSqliteDriver();
@@ -302,7 +307,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			await writeFile(
 				join(consumer, "check.ts"),
-				'import { createMemoryNodeSqliteDriver, createQuorumEventStore } from "@hobo-labs/storage-sqlite"; import type { WitActorKey } from "@hobo-labs/runtime"; let key: WitActorKey; void key!; void createMemoryNodeSqliteDriver; void createQuorumEventStore;',
+				'import { createMemoryNodeSqliteDriver, createQuorumEventStore } from "@hobo-labs/data-eventstore-sqlite"; import type { WitActorKey } from "@hobo-labs/runtime-core"; let key: WitActorKey; void key!; void createMemoryNodeSqliteDriver; void createQuorumEventStore;',
 			);
 			await run(
 				join(root, "node_modules/.bin/tsc"),
@@ -323,7 +328,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const runtimeLicense = await run("tar", [
 				"-xOzf",
-				archive.get("@hobo-labs/runtime")!,
+				archive.get("@hobo-labs/runtime-core")!,
 				"package/dist/_vendor/ts-autocode-grounding/LICENSE",
 			]);
 			assert.equal(
@@ -332,18 +337,18 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const contents = await run("tar", [
 				"-tzf",
-				archive.get("@hobo-labs/storage-sqlite")!,
+				archive.get("@hobo-labs/data-eventstore-sqlite")!,
 			]);
 			for (const file of [
 				"package/LICENSE",
-				"package/LICENSE.backend-routing",
-				"package/LICENSE.fleet",
+				"package/LICENSE.economics-backend-routing",
+				"package/LICENSE.fleet-core",
 			])
 				assert(contents.stdout.split("\n").includes(file));
-			for (const name of ["backend-routing", "fleet"] as const) {
+			for (const name of ["economics-backend-routing", "fleet-core"] as const) {
 				const embedded = await run("tar", [
 					"-xOzf",
-					archive.get("@hobo-labs/storage-sqlite")!,
+					archive.get("@hobo-labs/data-eventstore-sqlite")!,
 					"package/LICENSE." + name,
 				]);
 				assert.equal(
@@ -367,7 +372,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 it("rejects SQLite bundle dependency drift", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-sqlite-guard-"));
 	try {
-		for (const name of ["backend-routing", "fleet"] as const) {
+		for (const name of ["economics-backend-routing", "fleet-core"] as const) {
 			const dir = join(temp, SQLITE_SDK_BUNDLED_DIRS[name]);
 			await mkdir(dir, { recursive: true });
 			await writeFile(
@@ -385,13 +390,13 @@ it("rejects SQLite bundle dependency drift", async () => {
 			() =>
 				prepareSqliteSdkManifest(
 					{
-						name: "@hobo/storage-sqlite",
+						name: "@hobo/data-eventstore-sqlite",
 						exports: {
 							".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
 						},
 						dependencies: {
 							"@hobo/core": "workspace:*",
-							"@hobo/backend-routing": "workspace:*",
+							"@hobo/economics-backend-routing": "workspace:*",
 						},
 					},
 					temp,

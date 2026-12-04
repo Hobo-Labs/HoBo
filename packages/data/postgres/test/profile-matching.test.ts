@@ -14,8 +14,8 @@ import {
 	type StructuredCapabilityValue,
 	selectCapabilityImplementation,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
-import { describeConcern } from "@hobo/contract-harness";
+} from "@hobo/manifest-profiles";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import {
 	POSTGRES_REQUIRED_GUARANTEE_KEYS,
 	postgres,

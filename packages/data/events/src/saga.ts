@@ -4,7 +4,7 @@ import type {
 	AggregateDeps,
 	CommandContext,
 	CommandResult,
-} from "@hobo/data";
+} from "@hobo/data-cqrs";
 
 import { SagaCompensationError } from "./errors.js";
 import {

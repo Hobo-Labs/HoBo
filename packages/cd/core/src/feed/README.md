@@ -1,4 +1,4 @@
-# `@hobo/cd/feed` — the delivery feed (WP11: C10, D5, I3, I4, I24)
+# `@hobo/cd-core/feed` — the delivery feed (WP11: C10, D5, I3, I4, I24)
 
 `createDeliveryFeedHandler` implements the frozen `DeliveryFeedHandler`
 (`pathPrefix: "/v1/cd/"`). It is the Station side of agent-mode pull

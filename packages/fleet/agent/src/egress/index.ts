@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { connect } from "node:net";
-import type { EgressProxyFactory, FleetLog } from "@hobo/fleet";
+import type { EgressProxyFactory, FleetLog } from "@hobo/fleet-core";
 import { createEgressProxyFactoryWith } from "./proxy.js";
 
 export function createEgressProxyFactory(

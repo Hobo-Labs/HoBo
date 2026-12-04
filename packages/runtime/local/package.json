@@ -18,10 +18,10 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/storage-sqlite": "workspace:*"
+		"@hobo/data-eventstore-sqlite": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/conformance": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {

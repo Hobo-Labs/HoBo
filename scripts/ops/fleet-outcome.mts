@@ -113,7 +113,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O2",
 		outcome: "A developer enrolls and runs their own job",
 		checks: [
-			"pnpm run test:behavior -- features/fleet/enroll-and-run.feature",
+			"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",
 			vitest(
 				"packages/fleet/authority/acceptance/enroll-and-run.integration.test.ts",
 			),
@@ -369,12 +369,12 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O23",
 		outcome: "Delivery agents and Camp lifecycle come from the fleet package",
 		checks: [
-			"pnpm exec turbo run test --filter @hobo/cd --filter @hobo/cd-kube-fleet --filter @hobo/yard-world",
+			"pnpm exec turbo run test --filter @hobo/cd-core --filter @hobo/cd-kube-fleet --filter @hobo/ui-yard-world",
 			"! git grep -nE 'function (mintDpopProof|verifyDpopProof|jwkThumbprint|importJwk)' -- packages/cd/core packages/cd/kube-fleet",
-			"node --import tsx scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/observability/yard-world/ --under=packages/ci/gh-actions/src/runner-",
+			"node --import tsx scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/ui/yard-world/ --under=packages/providers/ci/gh-actions/src/runner-",
 		],
 		threshold:
-			"The existing agent and inventory tests pass on the adapter and mapper; neither package defines its own DPoP or JWK functions; fleet:vocabulary has no finding under packages/cd/core*, packages/observability/yard-world or the runner-host files",
+			"The existing agent and inventory tests pass on the adapter and mapper; neither package defines its own DPoP or JWK functions; fleet:vocabulary has no finding under packages/cd/core*, packages/ui/yard-world or the runner-host files",
 		assumptions: [],
 		owner: "L19",
 	},
@@ -383,8 +383,8 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "A GitHub job runs through the fleet end to end",
 		checks: [
 			vitest(
-				"packages/ci/gh-actions/test/fleet-job.integration.test.ts",
-				"packages/ci/gh-actions/test/fleet-fence.integration.test.ts",
+				"packages/providers/ci/gh-actions/test/fleet-job.integration.test.ts",
+				"packages/providers/ci/gh-actions/test/fleet-fence.integration.test.ts",
 			),
 		],
 		threshold:
@@ -396,7 +396,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O25",
 		outcome: "The command line is complete",
-		checks: [vitest("apps/hobo/test/fleet-command.contract.test.ts")],
+		checks: [vitest("apps/cli/test/fleet-command.contract.test.ts")],
 		threshold:
 			"Every command parses, calls exactly the client methods and local functions its Calls cell names, and has help text; a token on the command line is refused",
 		assumptions: [],
@@ -552,11 +552,11 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	},
 	{
 		id: "O38",
-		outcome: "Runner routing replaces the old fleet code in @hobo/ci",
+		outcome: "Runner routing replaces the old fleet code in @hobo/ci-core",
 		checks: [
-			"pnpm exec turbo run test --filter @hobo/ci",
+			"pnpm exec turbo run test --filter @hobo/ci-core",
 			"test ! -d packages/ci/core/src/mesh",
-			"node --import tsx packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- site/src/pages/ci",
+			"node --import tsx packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
 		],
 		threshold: "All pass; regenerating the two site pages leaves no diff",
 		assumptions: [],
@@ -594,8 +594,8 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "The box worker runs as a fleet member with hardened containers",
 		checks: [
 			vitest(
-				"packages/ci/gh-actions/test/fleet-daemon.test.ts",
-				"packages/ci/gh-actions/test/container-flags.test.ts",
+				"packages/providers/ci/gh-actions/test/fleet-daemon.test.ts",
+				"packages/providers/ci/gh-actions/test/container-flags.test.ts",
 			),
 			"pnpm exec turbo run test --filter @hobo/ci-gh-actions",
 		],
@@ -610,10 +610,10 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 			"The relay's fleet surfaces are read-only calls through the client",
 		checks: [
 			vitest(
-				"packages/ci/gh-actions/test/hosted-control.test.ts",
-				"packages/ci/gh-actions/test/relay-mcp.test.ts",
-				"packages/ci/gh-actions/test/cloud-events.test.ts",
-				"packages/ci/gh-actions/test/mesh-nodes-surfaces.test.ts",
+				"packages/providers/ci/gh-actions/test/hosted-control.test.ts",
+				"packages/providers/ci/gh-actions/test/relay-mcp.test.ts",
+				"packages/providers/ci/gh-actions/test/cloud-events.test.ts",
+				"packages/providers/ci/gh-actions/test/mesh-nodes-surfaces.test.ts",
 			),
 		],
 		threshold:

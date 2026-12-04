@@ -63,20 +63,20 @@ test("a deeply shallow release checkout never fetches or broadens the deployable
 		});
 		process.env.PATH = `${shim}:${oldPath}`;
 		process.env.HOBO_RELEASE_TURBO_BASE = "v0.0.0-alpha.2";
-		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/hobo..."], {}), [
+		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/cli..."], {}), [
 			"exec",
 			"turbo",
 			"run",
 			"build",
-			"--filter=@hobo/hobo...",
+			"--filter=@hobo/cli...",
 		]);
 		process.env.HOBO_RELEASE_TURBO_BASE = `invalid; touch ${join(temp, "injected")}`;
-		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/hobo..."], {}), [
+		assert.deepEqual(releaseOciTurboBuildArgs(work, ["@hobo/cli..."], {}), [
 			"exec",
 			"turbo",
 			"run",
 			"build",
-			"--filter=@hobo/hobo...",
+			"--filter=@hobo/cli...",
 		]);
 		assert.equal(existsSync(log), false);
 		assert.equal(existsSync(join(temp, "injected")), false);

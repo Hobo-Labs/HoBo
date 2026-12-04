@@ -12,14 +12,14 @@
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
-		"@hobo/convex": "workspace:*",
-		"@hobo/provider-browser-wasm": "workspace:*",
-		"@hobo/provider-cloudflare": "workspace:*",
-		"@hobo/provider-lakebed": "workspace:*",
-		"@hobo/provider-netlify": "workspace:*",
-		"@hobo/provider-webernetes": "workspace:*",
-		"@hobo/runtime": "workspace:*",
-		"@hobo/wasp": "workspace:*"
+		"@hobo/bindles-convex": "workspace:*",
+		"@hobo/cloud-browser-wasm": "workspace:*",
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/cloud-lakebed": "workspace:*",
+		"@hobo/cloud-netlify": "workspace:*",
+		"@hobo/cloud-webernetes": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
+		"@hobo/bindles-wasp": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2"

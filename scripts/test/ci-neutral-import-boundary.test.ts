@@ -12,11 +12,11 @@ const repoRoot = join(import.meta.dirname, "../..");
 const ciCore = join(repoRoot, "packages/ci/core");
 
 describe("ci-neutral-import-boundary", () => {
-	it("builds a transitive workspace closure for @hobo/ci without ci-gh-actions", () => {
+	it("builds a transitive workspace closure for @hobo/ci-core without ci-gh-actions", () => {
 		const allow = buildCiNeutralImportAllowlist(repoRoot);
-		assert.ok(allow.has("@hobo/ci"));
+		assert.ok(allow.has("@hobo/ci-core"));
 		assert.ok(allow.has("@hobo/core"));
-		assert.ok(allow.has("@hobo/storage-sqlite"));
+		assert.ok(allow.has("@hobo/data-eventstore-sqlite"));
 		assert.equal(allow.has("@hobo/ci-gh-actions"), false);
 	});
 
@@ -51,16 +51,16 @@ describe("ci-neutral-import-boundary", () => {
 		assert.match(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../../../../apps/hobo/src/index.js",
+				"../../../../../apps/cli/src/index.js",
 				repoRoot,
 				allow,
 			) ?? "",
-			/outside the @hobo\/ci dependency closure/u,
+			/outside the @hobo\/ci-core dependency closure/u,
 		);
 		assert.match(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../../gh-actions/src/index.js",
+				"../../../../providers/ci/gh-actions/src/index.js",
 				repoRoot,
 				allow,
 			) ?? "",

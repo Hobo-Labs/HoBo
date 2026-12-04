@@ -87,6 +87,7 @@ const DATA_MODEL_DECLARATION =
 const LITERAL_PLACEHOLDER = '""';
 
 const PRODUCTION_PACKAGE_PARENTS = new Set(["packages", "apps", "tools"]);
+const PROVIDERS_FAMILY = "providers";
 const PRODUCTION_PACKAGE_DEPTH = new Map([
 	["packages", 3],
 	["apps", 2],
@@ -800,7 +801,10 @@ function git(args) {
 
 function implementationPackageRoot(file) {
 	const parts = normalizePath(file).split("/");
-	const depth = PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
+	const depth =
+		parts[0] === "packages" && parts[1] === PROVIDERS_FAMILY
+			? PRODUCTION_PACKAGE_DEPTH.get(parts[0]) + 1
+			: PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
 	if (depth === undefined) return undefined;
 	return parts.length > depth ? parts.slice(0, depth).join("/") : undefined;
 }

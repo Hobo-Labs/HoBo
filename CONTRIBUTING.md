@@ -30,7 +30,7 @@ Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-
 ```sh
 bash scripts/dev/bootstrap.sh --project-only
 pnpm install
-pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo
+pnpm exec turbo run build --filter @hobo/bindles-hono --filter @hobo/cli
 pnpm test
 pnpm run standards:check
 pnpm run docs:cli-lint

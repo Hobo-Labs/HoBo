@@ -23,14 +23,11 @@ import contract from "../scripts/checks/visual-token-contract.json" with {
 
 const site = {
 	path: "site.css",
-	css: readFileSync("site/src/styles/global.css", "utf8"),
+	css: readFileSync("apps/site/src/styles/global.css", "utf8"),
 };
 const connect = {
 	path: "connect.css",
-	css: readFileSync(
-		"packages/surfaces/connect-ui/src/client/styles.css",
-		"utf8",
-	),
+	css: readFileSync("packages/ui/connect/src/client/styles.css", "utf8"),
 };
 
 function fixtureRoot(): string {
@@ -48,11 +45,11 @@ test("repository discovery checks the real site and every registered UI palette"
 	assert.deepEqual(
 		listWebUiProjects().map((project) => project.rel),
 		[
-			"packages/ci/dashboard",
+			"apps/ci-dashboard",
+			"apps/site",
+			"packages/core/mcp",
 			"packages/observability/status-page",
-			"packages/surfaces/connect-ui",
-			"packages/surfaces/mcp",
-			"site",
+			"packages/ui/connect",
 		],
 	);
 	assert.deepEqual(checkRepositoryVisualTokens(), []);
@@ -232,10 +229,10 @@ test("an unreadable palette fails closed", () => {
 test("an empty palette fails closed", () => {
 	const root = fixtureRoot();
 	try {
-		mkdirSync(join(root, "site/src/styles"), { recursive: true });
-		writeFileSync(join(root, "site/src/styles/global.css"), "");
+		mkdirSync(join(root, "apps/site/src/styles"), { recursive: true });
+		writeFileSync(join(root, "apps/site/src/styles/global.css"), "");
 		assert.deepEqual(checkRepositoryVisualTokens(root), [
-			"site/src/styles/global.css: palette is empty",
+			"apps/site/src/styles/global.css: palette is empty",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -274,19 +271,19 @@ test("the relevant check selects source-based visual validation for UI changes",
 	const checksFor = (file: string) =>
 		selectRelevantChecks({ files: [file], base: "origin/main" }).checks;
 	const visualFiles = [
-		"site/src/styles/global.css",
-		"site/DESIGN.md",
+		"apps/site/src/styles/global.css",
+		"apps/site/DESIGN.md",
 		"scripts/checks/visual-tokens.mts",
 		"scripts/checks/visual-token-contract.json",
 		"test/visual-tokens.test.ts",
-		"packages/surfaces/connect-ui/src/client/styles.css",
-		"packages/surfaces/connect-ui/test/connect-ui-design-lint.test.ts",
-		"packages/surfaces/mcp/src/secret-capture/html.ts",
-		"packages/surfaces/mcp/test/secret-capture-design-lint.test.ts",
+		"packages/ui/connect/src/client/styles.css",
+		"packages/ui/connect/test/connect-ui-design-lint.test.ts",
+		"packages/core/mcp/src/secret-capture/html.ts",
+		"packages/core/mcp/test/secret-capture-design-lint.test.ts",
 		"packages/observability/status-page/src/tokens.ts",
 		"packages/observability/status-page/test/status-page-design-lint.test.ts",
-		"packages/surfaces/connect-ui/package.json",
-		"packages/surfaces/mcp/package.json",
+		"packages/ui/connect/package.json",
+		"packages/core/mcp/package.json",
 		"packages/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
@@ -300,7 +297,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 			file,
 		);
 	assert.ok(
-		!checksFor("packages/foundation/core/src/index.ts").some(
+		!checksFor("packages/core/kernel/src/index.ts").some(
 			(check) => check.args.join(" ") === "run design:lint",
 		),
 	);

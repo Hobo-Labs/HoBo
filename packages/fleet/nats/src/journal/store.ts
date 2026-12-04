@@ -16,7 +16,7 @@ import {
 	type StreamHead,
 	type Subscription,
 } from "@hobo/core";
-import type { FleetEventStore } from "@hobo/fleet";
+import type { FleetEventStore } from "@hobo/fleet-core";
 import {
 	decodeBatch,
 	encodeBatch,

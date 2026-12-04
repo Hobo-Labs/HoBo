@@ -69,7 +69,7 @@ describe("main train release scope", () => {
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, `${index}\n`);
 		}
-		const head = commit("site/index.html");
+		const head = commit("apps/site/index.html");
 		const listed = spawnSync(
 			"git",
 			["diff", "--name-only", "-z", "v0.0.0-alpha.5", head],
@@ -86,7 +86,7 @@ describe("main train release scope", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
 		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
-		commit("site/index.html");
+		commit("apps/site/index.html");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
 		expect(releaseScopeBetween(dir, `${head}^`, head).run).toBe(false);
 		const scope = releaseScopeSinceLastRelease(dir, head);
@@ -96,7 +96,7 @@ describe("main train release scope", () => {
 
 	it("skips when nothing on a release path changed since the last release", () => {
 		const { dir, git, commit } = repo();
-		commit("site/index.html");
+		commit("apps/site/index.html");
 		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
 		expect(releaseScopeSinceLastRelease(dir, head)).toMatchObject({
@@ -107,16 +107,16 @@ describe("main train release scope", () => {
 
 	it("skips a commit that is itself already released", () => {
 		const { dir, git, commit } = repo();
-		const head = commit("site/index.html");
+		const head = commit("apps/site/index.html");
 		git("tag", "v0.0.0-alpha.6");
 		expect(releaseScopeSinceLastRelease(dir, head).run).toBe(false);
 	});
 
 	it("measures from the newest release tag, and ignores sdk-v and cli-v tags", () => {
 		const { dir, git, commit } = repo();
-		commit("site/a.html");
+		commit("apps/site/a.html");
 		git("tag", "v0.0.0-alpha.5");
-		commit("site/b.html");
+		commit("apps/site/b.html");
 		git("tag", "v0.0.0-alpha.6");
 		commit("scripts/ci/push-release-thing.mts");
 		git("tag", "sdk-v1.0.0");
@@ -132,7 +132,7 @@ describe("main train release scope", () => {
 		const { dir, git, commit } = repo();
 		commit("README.md");
 		git("checkout", "-q", "--orphan", "old");
-		commit("site/old.html");
+		commit("apps/site/old.html");
 		git("tag", "v0.0.0-alpha.2");
 		git("checkout", "-q", "main");
 		const head = commit(".github/ISSUE_TEMPLATE/notes.md");
@@ -159,7 +159,7 @@ describe("main train release scope", () => {
 
 	it("refuses a shallow checkout, whose missing history would hide the tags", () => {
 		const { dir, git, commit } = repo();
-		commit("site/a.html");
+		commit("apps/site/a.html");
 		git("tag", "v0.0.0-alpha.5");
 		commit("docs/b.md");
 		const shallow = mkdtempSync(join(tmpdir(), "hobo-release-shallow-"));

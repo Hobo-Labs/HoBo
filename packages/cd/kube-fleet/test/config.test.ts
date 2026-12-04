@@ -1,6 +1,6 @@
 // Parse boundary (src/config.ts) and data-models/kube_fleet.cue agree: a
 // record the parser accepts vets clean, and one it refuses, CUE refuses.
-import { DepartureAction } from "@hobo/cd";
+import { DepartureAction } from "@hobo/cd-core";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {

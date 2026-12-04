@@ -144,7 +144,7 @@ describe("fleet:vocabulary rules", () => {
 		]);
 	});
 
-	it("rule 8 refuses the former backend-fleet package and @hobo/ci/mesh as specifiers, dependencies and workflow filters", () => {
+	it("rule 8 refuses the former backend-fleet package and @hobo/ci-core/mesh as specifiers, dependencies and workflow filters", () => {
 		expect(found("rule-8")).toEqual([
 			{ rule: 8, path: ".github/workflows/test.yml" },
 			{ rule: 8, path: "packages/demo/app/package.json" },
@@ -233,13 +233,16 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
 			{
 				rule: 9,
-				path: "packages/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
+				path: "packages/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 			},
-			{ rule: 9, path: "apps/hobo/src/ci-fleet-caches.ts" },
-			{ rule: 9, path: "packages/iac/alchemy/src/cluster/index.ts" },
-			{ rule: 9, path: "apps/hobo/src/fleet-command.ts" },
+			{ rule: 9, path: "apps/cli/src/ci-fleet-caches.ts" },
+			{ rule: 9, path: "packages/providers/iac/alchemy/src/cluster/index.ts" },
+			{ rule: 9, path: "apps/cli/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
-			{ rule: 6, path: "packages/ci/gh-actions/src/runner-routing.ts" },
+			{
+				rule: 6,
+				path: "packages/providers/ci/gh-actions/src/runner-routing.ts",
+			},
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
 	});

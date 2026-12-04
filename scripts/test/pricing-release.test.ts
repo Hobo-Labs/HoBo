@@ -9,7 +9,7 @@ import {
 } from "../release/pricing-release.mts";
 
 const source = {
-	name: "@hobo/pricing",
+	name: "@hobo/economics-pricing",
 	version: "0.0.1",
 	private: true,
 	dependencies: { "@bufbuild/protobuf": "2.12.1" },
@@ -29,7 +29,7 @@ test("stage the repository Pricing manifest for PR and tag releases", () => {
 		repositorySource,
 		"refs/pull/42/merge",
 	);
-	assert.equal(prPackage.name, "@hobo-labs/pricing");
+	assert.equal(prPackage.name, "@hobo-labs/economics-pricing");
 	assert.equal(prPackage.version, repositorySource.version);
 	assert.equal(prPackage.private, undefined);
 
@@ -53,7 +53,7 @@ test("require an explicitly private or public Pricing source package", () => {
 
 test("stage only the mapped Pricing package at the exact tag version", () => {
 	const staged = stagePricingManifest(source, "refs/tags/pricing-v1.2.3-rc.1");
-	assert.equal(staged.name, "@hobo-labs/pricing");
+	assert.equal(staged.name, "@hobo-labs/economics-pricing");
 	assert.equal(staged.version, "1.2.3-rc.1");
 	assert.equal(staged.private, undefined);
 	assert.equal(source.private, true);

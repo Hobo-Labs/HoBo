@@ -15,7 +15,7 @@ description: Verify the general broker's quote-backed admission, current evidenc
 - `packages/economics/broker/src/pricing-authorization.ts` checks exact quote liability and policy bounds. `packages/economics/broker/src/metering.ts` supplies the default in-memory hold.
 - `packages/economics/broker/src/http.ts`, `types.ts`, and `data-models/broker.{proto,cue}` preserve pricing evidence and placements in the receipt. `packages/economics/broker/src/local-host.ts` attests the built-in local provider's zero service fee only.
 - `packages/economics/broker/test/quote-admission.test.ts` runs 350 generated admissions (seed 614516), signed receipt and tamper checks, zero-value protobuf and HTTP round trips, and adversarial callback, environment, catalog, quote freshness and hold cases. `local-host.test.ts` checks the local quote and an external-provider refusal.
-- `apps/hobo/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
+- `apps/cli/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
 
 ## Run
 

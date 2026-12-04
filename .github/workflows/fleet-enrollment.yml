@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/ci/core/**"
-      - "packages/ci/gh-actions/**"
+      - "packages/providers/ci/gh-actions/**"
       - "docs/ci/fleet-enrollment*"
       - "test/fleet-enrollment-scorecard.eval.test.ts"
       - "scripts/ci/fleet-enrollment-scorecard.mts"
@@ -67,7 +67,7 @@ jobs:
           docker info >/dev/null
       - name: Postgres store conformance (8 cases, Testcontainers)
         run: |
-          mise exec -- pnpm exec turbo run test --filter=@hobo/ci --continue --output-logs=new-only --concurrency=100% -- \
+          mise exec -- pnpm exec turbo run test --filter=@hobo/ci-core --continue --output-logs=new-only --concurrency=100% -- \
             test/fleet-store-conformance.test.ts --testTimeout=240000
       - name: Start fence + other fleet tests
         run: |

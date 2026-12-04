@@ -98,8 +98,6 @@ function workspaceManifests(): string[] {
 			}
 		}
 	}
-	if (existsSync(join("site", "package.json")))
-		found.push(join("site", "package.json"));
 	return found.sort();
 }
 

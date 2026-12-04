@@ -37,7 +37,7 @@ describe("assignment register", () => {
 `;
 
 const MOVED = BASE.replaceAll("parseFleetAssignment", "parseAssignmentEntry")
-	.replaceAll(OLD_PACKAGE, "@hobo/backend-routing")
+	.replaceAll(OLD_PACKAGE, "@hobo/economics-backend-routing")
 	.replaceAll("FleetAssignment", "AssignmentEntry")
 	.replace('failure: "reachable"', "failure: Health.REACHABLE");
 
@@ -62,7 +62,7 @@ describe("exact mode", () => {
 	it("accepts an import edit", () => {
 		const next = BASE.replace(
 			`import { model } from "./fleet-model.js";`,
-			`import { model } from "../assignment/fleet-model.js";\nimport { other } from "@hobo/fleet";`,
+			`import { model } from "../assignment/fleet-model.js";\nimport { other } from "@hobo/fleet-core";`,
 		)
 			.replaceAll("parseFleetAssignment", "parseAssignmentEntry")
 			.replaceAll("FleetAssignment", "AssignmentEntry")
@@ -220,7 +220,7 @@ describe("decideFleet", () => {
 
 const ROUTING_MOVED = ROUTING_BASE.replaceAll(
 	OLD_PACKAGE,
-	"@hobo/backend-routing",
+	"@hobo/economics-backend-routing",
 )
 	.replaceAll("FleetRoutingObservation", "NamedObservation")
 	.replace(
@@ -322,8 +322,8 @@ describe("the moved-test table", () => {
 			"O15 L05 exact packages/economics/backend-routing/test/fixtures.ts -> packages/fleet/core/test/assignment/fixtures.ts []",
 			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.test.ts -> packages/fleet/core/test/assignment/replica-pact.test.ts []",
 			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.ts -> packages/fleet/core/test/assignment/replica-pact.ts []",
-			"O16 L17 exact packages/ci/vercel/test/cache-fleet.test.ts -> packages/ci/vercel/test/cache-fleet.test.ts [member,world]",
-			"O16 L17 exact packages/ci/vercel/test/cache-backend.test.ts -> packages/ci/vercel/test/cache-backend.test.ts []",
+			"O16 L17 exact packages/providers/ci/vercel/test/cache-fleet.test.ts -> packages/providers/ci/vercel/test/cache-fleet.test.ts [member,world]",
+			"O16 L17 exact packages/providers/ci/vercel/test/cache-backend.test.ts -> packages/providers/ci/vercel/test/cache-backend.test.ts []",
 			"O17 L21 assertions packages/data/postgres/test/fleet-policy.test.ts -> packages/data/postgres/test/fleet-policy.test.ts [any]",
 			"O17 L21 assertions packages/economics/backend-routing/test/routing.test.ts -> packages/economics/backend-routing/test/routing.test.ts [any]",
 		]);

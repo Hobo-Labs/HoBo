@@ -15,34 +15,38 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/hobo", "apps/hobo"],
-	["@hobo/dispatcher", "packages/economics/dispatcher"],
-	["@hobo/ci", "packages/ci/core"],
-	["@hobo/cd", "packages/cd/core"],
-	["@hobo/identity", "packages/identity/core"],
-	["@hobo/storage-sqlite", "packages/storage/sqlite"],
-	["@hobo/runtime", "packages/runtime/core"],
+	["@hobo/cli", "apps/cli"],
+	["@hobo/economics-dispatcher", "packages/economics/dispatcher"],
+	["@hobo/ci-core", "packages/ci/core"],
+	["@hobo/cd-core", "packages/cd/core"],
+	["@hobo/identity-core", "packages/identity/core"],
+	["@hobo/data-eventstore-sqlite", "packages/data/eventstore-sqlite"],
+	["@hobo/runtime-core", "packages/runtime/core"],
 ]);
 
 const baseWorkspaces: readonly Workspace[] = [
 	...BUILT_PACKAGES.map((name) => ({
 		dir: builtDirs.get(name) ?? name,
 		name,
-		dependencies: name === "@hobo/cd" ? ["@hobo/events", "zod"] : [],
+		dependencies: name === "@hobo/cd-core" ? ["@hobo/data-events", "zod"] : [],
 	})),
 	{
 		dir: "packages/data/events",
-		name: "@hobo/events",
+		name: "@hobo/data-events",
 		dependencies: ["@hobo/wire"],
 	},
 	{ dir: "packages/wire", name: "@hobo/wire", dependencies: [] },
 	{
 		dir: "packages/economics/pricing",
-		name: "@hobo/pricing",
+		name: "@hobo/economics-pricing",
 		dependencies: [],
 	},
-	{ dir: "packages/economics/broker", name: "@hobo/broker", dependencies: [] },
-	{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
+	{
+		dir: "packages/economics/broker",
+		name: "@hobo/economics-broker",
+		dependencies: [],
+	},
+	{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
 		dir: "packages/providers/provider-x",
@@ -119,17 +123,17 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(memoryTree());
 		assert.ok(!("unscoped" in reached), JSON.stringify(reached));
 		assert.deepEqual([...reached.packages].sort(), [
-			"apps/hobo",
+			"apps/cli",
 			"packages/cd/core",
 			"packages/ci/core",
+			"packages/core/kernel",
 			"packages/data/events",
+			"packages/data/eventstore-sqlite",
 			"packages/economics/broker",
 			"packages/economics/dispatcher",
 			"packages/economics/pricing",
-			"packages/foundation/core",
 			"packages/identity/core",
 			"packages/runtime/core",
-			"packages/storage/sqlite",
 			"packages/wire",
 		]);
 		for (const file of [
@@ -173,7 +177,7 @@ describe("state-machine-scope", () => {
 			"packages/cd/core/src/fanout/schedule.ts",
 			"packages/wire/src/index.ts",
 			"packages/economics/pricing/README.md",
-			"packages/foundation/core/src/index.ts",
+			"packages/core/kernel/src/index.ts",
 			"AGENTS.md",
 		])
 			assert.equal(stateMachineScope([path], memoryTree()).needed, true, path);
@@ -234,7 +238,7 @@ describe("state-machine-scope", () => {
 				["docs/a.md"],
 				memoryTree(
 					{},
-					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime"),
+					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime-core"),
 				),
 			).needed,
 			true,

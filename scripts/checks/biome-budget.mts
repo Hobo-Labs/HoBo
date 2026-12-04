@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const BUDGET_PATH = resolve(process.cwd(), "scripts/checks/biome-budget.json");
-const SCAN_ROOTS = ["packages/", "src/", "scripts/", "site/", "test/"];
+const SCAN_ROOTS = ["packages/", "src/", "scripts/", "apps/site/", "test/"];
 
 interface Budget {
 	readonly errors: number;

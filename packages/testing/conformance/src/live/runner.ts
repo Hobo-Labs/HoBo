@@ -1,8 +1,8 @@
 import type {
 	CreatorAuthorityAfterClaim,
 	ProviderClass,
-} from "@hobo/capability-profiles";
-import type { EvidenceSourceRef } from "@hobo/trust";
+} from "@hobo/manifest-profiles";
+import type { EvidenceSourceRef } from "@hobo/manifest-trust";
 
 import {
 	type AnonymousExecutorPorts,

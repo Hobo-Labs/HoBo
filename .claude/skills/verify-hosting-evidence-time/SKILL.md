@@ -12,7 +12,7 @@ description: Verify hosting quote, budget and entitlement freshness and observat
 ## Covered code
 
 - `packages/economics/broker/src/financial-time.ts` validates calendar components and explicit `Z` or numeric offsets, compares whole UTC seconds and arbitrary fractional seconds, adds integer milliseconds, and rounds elapsed intervals to whole minutes.
-- `packages/economics/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `apps/hobo/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
+- `packages/economics/broker/src/budget-authority.ts` applies that comparison to quote and snapshot freshness, entitlement admission, retained observation history and policy reconfiguration. `apps/cli/src/hosting-budget-authority.ts` uses the same comparison at the integer-millisecond trusted-clock boundary.
 - `packages/economics/broker/test/hosting-evidence-time.test.ts` reproduces future observations, normalized impossible dates, equivalent timestamp spellings and earlier or genuinely newer observations within one millisecond. It checks 500 generated freshness pairs (seed 614506) and 1,000 generated offset and fractional comparisons (seed 614507), 500 generated timestamp additions (seed 614511), and 500 generated elapsed-minute intervals (seed 614514). Existing history and generated authority tests exercise surrounding transitions. The HoBo bridge tests cover future sub-millisecond entitlements, future snapshots and invalid authority timestamps; the broker suite passed 608 tests with 13 skipped.
 
 ## Run

@@ -30,8 +30,8 @@ test("rejects missing CLI and unsafe artifact names before installation", async 
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: "../bad.tgz",
 					},
 				],
@@ -50,7 +50,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));
 	try {
 		const workspace = join(root, "workspace");
-		const source = join(workspace, "packages/bindles/patterns");
+		const source = join(workspace, "packages/core/patterns");
 		const packageDir = join(root, "candidate");
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
@@ -62,7 +62,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/cli",
+				name: "@hobo-labs/commands",
 				version: "1.0.0",
 				files: ["patterns", "BUNDLE-PROVENANCE.json"],
 			}),
@@ -97,8 +97,8 @@ test("rejects archive asset bytes that differ from the source", async () => {
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: packed[0].filename,
 					},
 				],
@@ -185,7 +185,7 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/cli",
+				name: "@hobo-labs/commands",
 				version: "1.0.0",
 				dependencies: { rogue: "https://bad.test/a.tgz" },
 			}),
@@ -210,8 +210,8 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/cli",
-						public: "@hobo-labs/cli",
+						workspace: "@hobo/commands",
+						public: "@hobo-labs/commands",
 						file: packed[0].filename,
 					},
 				],
@@ -278,7 +278,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-provenance-"));
 	const workspace = join(root, "workspace");
 	const sibling = join(workspace, "external/ts-autocode");
-	const packageRoot = join(workspace, "packages/surfaces/cli");
+	const packageRoot = join(workspace, "packages/core/commands");
 	const staged = join(root, "staged");
 	const git = (cwd: string, args: string[]) =>
 		execFileSync("git", ["-C", cwd, ...args], {
@@ -294,7 +294,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 		await writeFile(join(workspace, "LICENSE"), "license");
 		await writeFile(
 			join(packageRoot, "package.json"),
-			JSON.stringify({ name: "@hobo/cli", license: "MIT" }),
+			JSON.stringify({ name: "@hobo/commands", license: "MIT" }),
 		);
 		await writeFile(join(packageRoot, "input.ts"), "input");
 		await writeFile(
@@ -332,20 +332,20 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 				tsAutocode: git(sibling, ["rev-parse", "HEAD"]),
 			},
 			packages: {
-				"@hobo/cli": {
-					path: "packages/surfaces/cli",
+				"@hobo/commands": {
+					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
-			sourceHashes: { "packages/surfaces/cli/input.ts": hash("input") },
+			sourceHashes: { "packages/core/commands/input.ts": hash("input") },
 			declarationPackages: {
-				"@hobo/cli": {
-					path: "packages/surfaces/cli",
+				"@hobo/commands": {
+					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
 			declarationSources: {
-				"packages/surfaces/cli/dist/input.d.ts": hash(
+				"packages/core/commands/dist/input.d.ts": hash(
 					"declare const item: string;",
 				),
 			},
@@ -396,7 +396,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			verifyCliProvenance(workspace, staged, {
 				...provenance,
 				sourceHashes: {
-					"packages/surfaces/cli/../../LICENSE": hash("license"),
+					"packages/core/commands/../../LICENSE": hash("license"),
 				},
 			}),
 			/Unsafe CLI provenance path/,

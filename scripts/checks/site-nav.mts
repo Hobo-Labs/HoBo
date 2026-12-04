@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const navPath = join(root, "site/src/nav.ts");
-const pagesRoot = join(root, "site/src/pages");
+const navPath = join(root, "apps/site/src/nav.ts");
+const pagesRoot = join(root, "apps/site/src/pages");
 const nav = readFileSync(navPath, "utf8");
 const slugs = [...nav.matchAll(/slug:\s*"(\/[^"]+\/)"/g)].map((m) => m[1]!);
 

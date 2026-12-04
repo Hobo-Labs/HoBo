@@ -42,7 +42,7 @@ timestamp: 2026-07-30T00:00:00Z
 
 ```bash
 pnpm run design:lint
-pnpm --filter @hobo/status-page test -- test/status-page-design-lint.test.ts
+pnpm --filter @hobo/observability-status-page test -- test/status-page-design-lint.test.ts
 pnpm --filter @hobo/mcp test -- test/secret-capture-design-lint.test.ts
 ```
 

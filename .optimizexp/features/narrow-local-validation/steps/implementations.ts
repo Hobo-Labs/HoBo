@@ -27,11 +27,11 @@ export function inspectStagedChecks(change: StagedChange, base?: string): CheckR
     };
     git("init", "--quiet");
     if (change !== "empty") {
-      const file = change === "skill" ? ".agents/skills/example/SKILL.md" : "packages/surfaces/cli/src/example.ts";
+      const file = change === "skill" ? ".agents/skills/example/SKILL.md" : "packages/core/commands/src/example.ts";
       const target = path.join(directory, file);
       mkdirSync(path.dirname(target), { recursive: true });
       writeFileSync(target, change === "skill" ? "# Example skill\n" : "export const value = 1;\n");
-      if (change === "package") writeFileSync(path.join(directory, "packages/surfaces/cli/package.json"), '{"name":"@hobo/cli"}\n');
+      if (change === "package") writeFileSync(path.join(directory, "packages/core/commands/package.json"), '{"name":"@hobo/commands"}\n');
       git("add", file);
     }
     const args = ["--import", tsx, runner, "--staged", "--explain"];

@@ -23,7 +23,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

@@ -104,14 +104,16 @@ describe("stage-sdk-artifacts", () => {
 	it("rewrites staged runtime and type imports without rewriting unrelated strings", () => {
 		const map = loadNpmScopeMap();
 		const source =
-			'import { value } from "@hobo/core";\nexport { value } from "@hobo/core/total-access";\nconst text = "@hobo/core";\nconst lazy = import("@hobo/core");\nconst resolved = import.meta.resolve("@hobo/core");\nconst config = { runtimeModule: "@hobo/runtime" };\n';
+			'import { value } from "@hobo/core";\nexport { value } from "@hobo/core/total-access";\nconst text = "@hobo/core";\nconst lazy = import("@hobo/core");\nconst resolved = import.meta.resolve("@hobo/core");\nconst config = { runtimeModule: "@hobo/runtime-core" };\n';
 		const rewritten = rewriteSdkSpecifiers("entry.js", source, map.packages);
 		expect(rewritten.text).toContain('from "@hobo-labs/core"');
 		expect(rewritten.text).toContain('from "@hobo-labs/core/total-access"');
 		expect(rewritten.text).toContain('import("@hobo-labs/core")');
 		expect(rewritten.text).toContain('import.meta.resolve("@hobo-labs/core")');
 		expect(rewritten.text).toContain('const text = "@hobo/core"');
-		expect(rewritten.text).toContain('runtimeModule: "@hobo-labs/runtime"');
+		expect(rewritten.text).toContain(
+			'runtimeModule: "@hobo-labs/runtime-core"',
+		);
 		expect(
 			rewriteSdkSpecifiers(
 				"entry.js",
@@ -142,7 +144,8 @@ describe("stage-sdk-artifacts", () => {
 		).toThrow("ambiguous SDK require binding");
 	});
 	it("keeps source-map columns aligned after a package name changes", () => {
-		const source = 'import "@hobo/core"; import "@hobo/wit"; const next = 1;';
+		const source =
+			'import "@hobo/core"; import "@hobo/runtime-wit"; const next = 1;';
 		const rewritten = rewriteSdkSpecifiers(
 			"entry.js",
 			source,

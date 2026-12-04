@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import {
+	type BudgetPolicyEvaluationContext,
+	canonicalBudgetPolicyJson,
+	evaluateBudgetPolicy,
+	parseBudgetPolicyJson,
+} from "@hobo/core";
+import {
 	type AsyncBudgetAdmissionAuthority,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
@@ -12,13 +18,7 @@ import {
 	type HostingQuote,
 	HostingQuoteSchema,
 	validateHostingQuote,
-} from "@hobo/broker";
-import {
-	type BudgetPolicyEvaluationContext,
-	canonicalBudgetPolicyJson,
-	evaluateBudgetPolicy,
-	parseBudgetPolicyJson,
-} from "@hobo/core";
+} from "@hobo/economics-broker";
 import {
 	type Lease,
 	SandboxAllowanceSchema,
@@ -39,7 +39,7 @@ export type CiAsyncSharedBudgetHooks = {
 		...args: Parameters<CiSharedBudgetHooks[K]>
 	) => Promise<ReturnType<CiSharedBudgetHooks[K]>>;
 };
-export type { AsyncBudgetAdmissionAuthority } from "@hobo/broker";
+export type { AsyncBudgetAdmissionAuthority } from "@hobo/economics-broker";
 
 export interface CiSharedBudgetOptions {
 	quoteLease(lease: Lease): HostingQuote;

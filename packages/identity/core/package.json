@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/identity",
+	"name": "@hobo/identity-core",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -31,8 +31,8 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
-		"@hobo/storage-sqlite": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
+		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"effect": "4.1.4"
 	},
 	"peerDependencies": {

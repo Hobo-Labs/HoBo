@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/fleet": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
 		"@number0/iroh": "1.2.0"
 	},
 	"devDependencies": {

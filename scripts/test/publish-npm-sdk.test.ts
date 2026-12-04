@@ -108,7 +108,7 @@ describe("npm publishes only through release Freight and hobo deploy", () => {
 		expect(signed).toEqual([]);
 	});
 
-	it("fails when @hobo/cd blocks the candidate Freight (nothing else publishes)", async () => {
+	it("fails when @hobo/cd-core blocks the candidate Freight (nothing else publishes)", async () => {
 		await expect(
 			publishNpmSdkArtifacts(base, {
 				stage: () => staged,

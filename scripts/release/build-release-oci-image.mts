@@ -51,11 +51,11 @@ import {
 const root = join(import.meta.dirname, "..", "..");
 
 function inRepoStagingDir(imageId: string): string {
-	return join(root, "deploy/release-images/.staging", imageId);
+	return join(root, "deploy/release/images/.staging", imageId);
 }
 
 function storeStagingRecordPath(imageId: string): string {
-	return join(root, "deploy/release-images/.staging", `${imageId}.store-path`);
+	return join(root, "deploy/release/images/.staging", `${imageId}.store-path`);
 }
 
 function recordStoreStaging(

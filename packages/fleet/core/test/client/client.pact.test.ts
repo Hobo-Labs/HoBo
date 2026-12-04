@@ -246,7 +246,7 @@ const lifecycleBody = json(
 describe("createFleetClient against the authority's HTTP API (PACT consumer)", () => {
 	afterAll(() => {
 		const pact = {
-			consumer: { name: "@hobo/fleet/client" },
+			consumer: { name: "@hobo/fleet-core/client" },
 			provider: { name: "@hobo/fleet-authority HTTP API" },
 			metadata: {
 				pactSpecification: { version: "3.0.0" },
