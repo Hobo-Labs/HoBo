@@ -122,7 +122,7 @@
 					"reason": "exports CI timing spans; it checks nothing"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) }}"
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe)) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"pr_gate_plan\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}"
 		},
 		{
 			"id": "pr_gate_validation",
@@ -917,6 +917,11 @@
 				{
 					"name": "Assert CI fabric contract",
 					"run": "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts",
+					"local": "run"
+				},
+				{
+					"name": "Lint workflows (actionlint)",
+					"run": "node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts",
 					"local": "run"
 				}
 			]

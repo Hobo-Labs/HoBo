@@ -7,10 +7,10 @@ import { describe, it } from "node:test";
 import {
 	decideProvenTreeDelta,
 	type FetchJson,
-	main as prFabricMain,
 	PR_FABRIC_REUSE_SETTING,
 	type ProvenTreeReads,
 	type PullRequestRun,
+	main as prFabricMain,
 	prFabricTestedArtifactName,
 	provenTreeReads,
 	UNREAD_RUNS_REASON,
@@ -97,6 +97,7 @@ describe("the proven-tree delta decision", () => {
 			reason: `proven-tree delta from ${proven} (pr 12, run 55)`,
 			base: proven,
 			tree,
+			testedBase: tested,
 			runId: 55,
 			pr: 12,
 		});
@@ -350,7 +351,7 @@ describe("the route job outputs", () => {
 			});
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\n",
+				"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n",
 			);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });

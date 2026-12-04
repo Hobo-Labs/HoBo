@@ -57,6 +57,38 @@ executed route job or `pr-fabric-tested` artifact as non-reuseable evidence.
 Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 `scripts/test/pr-fabric-reuse.test.ts`, `scripts/test/merge-group-gate.test.ts`.
 
+## Merge-group fast path (Dec 2026)
+
+`merge-group-classifier.mts` decides, with no network and no clock, whether a
+merge group whose tree differs from the tree its pull request run proved needs
+the full fabric or only the **Merge group smoke** job (`turbo run build
+typecheck` over the packages `affected-lanes.mts` selects from the group diff).
+`pr-fabric-reuse.mts` (`decideMergeGroupPath`) feeds it the compare-API diffs
+for `base...head` and `tested...base`, the root config files at both commits,
+and the workspace dependency graph from the trusted checkout; it logs one
+`hobo-merge-group-path` notice per merge group and writes the route action's
+`merge-group-smoke` output. `merge-queue-reuse.mts` refuses to reuse a
+merge-group run whose smoke job succeeded, so the push to `main` runs the full
+gate. The rules are listed in
+[CI performance](../../docs/ci/performance.md). Tests:
+`scripts/test/merge-group-classifier.test.ts` (fixture diffs over a fixture
+workspace), `scripts/test/pr-fabric-reuse.test.ts`,
+`scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
+
+## Workflow lint (actionlint)
+
+`actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
+the archive against the SHA-256 pinned per platform, caches the binary under
+`${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
+`-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
+**CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
+declares the fleet's self-hosted labels and ignores two findings: the
+repository's `$/.github/actions/...` local-action syntax, which actionlint does
+not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
+trigger, which GitHub ignores for that event. Run it locally with
+`node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
+Tests: `scripts/test/actionlint.test.ts`.
+
 ## Routing
 
 `route-runner.mts` is the route job of the six routed workflows. It runs on a
@@ -174,6 +206,32 @@ fails there:
 | Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 102 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
 
+`replay` also replays every merge-group decision with the merge-group inputs
+production used: `hobo-trunk` with `hobo` as a peer, GitHub-hosted idle
+measured from the projected queue, and the batch demand read from the
+projected workflow history. For each one it reports where production sent the
+batch, how many of its jobs waited past `maxWaitSeconds` there and for how
+long, and where the working tree would send it, next to what GitHub-hosted did
+in the same window (`mergeGroup`).
+
+The 2026-12-04 recording (`2026-12-04-merge-group-hobo.json.gz`, config at
+`8915053aa`) is the merge queue in which three `HoBo CI Fabric` batches and
+three release batches were sent to `hobo` and `hobo-trunk` on one assumed slot
+each while GitHub-hosted was idle:
+
+```sh
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-04-merge-group-hobo.json.gz \
+  --baseline-ref 8915053aa
+```
+
+| Measure | Production | Baseline replay (`8915053aa`) | This engine |
+| --- | --- | --- | --- |
+| Merge-group batches sent to a fleet label while GitHub-hosted was idle | 6 of 6 | 6 of 6 (5 of 6 agree with production) | 0 of 6 |
+| Their jobs that waited past 120 s for a runner | 45 | n/a | 0 on the fleet |
+| Job-minutes those batches waited | 680 | n/a | n/a |
+| GitHub-hosted pickups within 120 s in the window | 83 of 93 | n/a | n/a |
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
@@ -254,6 +312,8 @@ still names its exact candidate source before promotion. A superseded or
 unverifiable source fails the job so it cannot report a stale promotion as passed.
 If dependency-layer materialization times out without a complete decision, the
 recovery action checks the pnpm store again and installs only when it is warm.
+A GHCR blob transfer that receives no bytes for 45 seconds (`BLOB_STALL_MS`) is aborted and retried, up to three attempts (`BLOB_ATTEMPTS`) inside the seven-minute budget, so one stalled redirect no longer spends the whole budget (Fabric 47142010641 timed out after 421 s at `registry-blob`).
+
 The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shell
 `timeout` derived from `HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS` plus 90s headroom
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions

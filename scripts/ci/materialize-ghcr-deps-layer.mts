@@ -40,6 +40,8 @@ const DEPS_KEY = /^v[0-9a-f]{12}-[0-9a-f]{16}$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const DEFAULT_PAYLOAD = "/opt/hobo-deps";
 const DEFAULT_BUDGET_MS = 7 * 60 * 1000;
+export const BLOB_STALL_MS = 45_000;
+export const BLOB_ATTEMPTS = 3;
 const MATERIALIZE_SHELL_HEADROOM_MS = 90_000;
 const MATERIALIZE_SHELL_MAX_SEC = 1_140;
 
@@ -298,6 +300,7 @@ type PublishedDepsLayerRequest = {
 	fetchImpl?: typeof fetch;
 	docker?: DepsDocker;
 	deadline?: number;
+	blobStallMs?: number;
 	maxLayerBytes?: number;
 	progress?: MaterializeProgress | undefined;
 };
@@ -1005,6 +1008,13 @@ async function registryDocument(input: {
 	};
 }
 
+class BlobStall extends Error {
+	constructor(ms: number) {
+		super(`registry blob transfer stalled: no bytes for ${ms} ms`);
+		this.name = "BlobStall";
+	}
+}
+
 async function downloadBlob(input: {
 	url: string;
 	bearer: string;
@@ -1013,11 +1023,78 @@ async function downloadBlob(input: {
 	maxBytes: number;
 	fetchImpl: typeof fetch;
 	signal: AbortSignal;
+	stallMs?: number | undefined;
 }): Promise<void> {
+	const stallMs = input.stallMs ?? BLOB_STALL_MS;
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			await downloadBlobOnce({ ...input, stallMs });
+			return;
+		} catch (error) {
+			rmSync(input.file, { force: true });
+			if (
+				!(error instanceof BlobStall) ||
+				attempt >= BLOB_ATTEMPTS ||
+				input.signal.aborted
+			)
+				throw error;
+		}
+	}
+}
+
+async function downloadBlobOnce(input: {
+	url: string;
+	bearer: string;
+	file: string;
+	digest: string;
+	maxBytes: number;
+	fetchImpl: typeof fetch;
+	signal: AbortSignal;
+	stallMs: number;
+}): Promise<void> {
+	const idle = new AbortController();
+	let timer = setTimeout(
+		() => idle.abort(new BlobStall(input.stallMs)),
+		input.stallMs,
+	);
+	const touch = () => {
+		clearTimeout(timer);
+		timer = setTimeout(
+			() => idle.abort(new BlobStall(input.stallMs)),
+			input.stallMs,
+		);
+	};
+	try {
+		await downloadBlobBody(
+			{ ...input, signal: AbortSignal.any([input.signal, idle.signal]) },
+			touch,
+		);
+	} catch (error) {
+		if (idle.signal.aborted && idle.signal.reason instanceof BlobStall)
+			throw idle.signal.reason;
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function downloadBlobBody(
+	input: {
+		url: string;
+		bearer: string;
+		file: string;
+		digest: string;
+		maxBytes: number;
+		fetchImpl: typeof fetch;
+		signal: AbortSignal;
+	},
+	touch: () => void,
+): Promise<void> {
 	const response = await input.fetchImpl(input.url, {
 		headers: { Authorization: `Bearer ${input.bearer}` },
 		signal: input.signal,
 	});
+	touch();
 	if (response.status === 404)
 		throw new Error(`registry blob missing ${input.digest}`);
 	if (!response.ok) {
@@ -1034,6 +1111,7 @@ async function downloadBlob(input: {
 	try {
 		for (;;) {
 			const next = await reader.read();
+			touch();
 			if (next.done) break;
 			const bytes = next.value;
 			total += bytes.length;
@@ -1073,6 +1151,7 @@ async function materializeFromRegistry(input: {
 	registryBase: string;
 	fetchImpl: typeof fetch;
 	deadline: number;
+	blobStallMs?: number | undefined;
 	maxBytes: number;
 	onPayloadReset: () => void;
 	progress?: MaterializeProgress | undefined;
@@ -1161,6 +1240,7 @@ async function materializeFromRegistry(input: {
 				maxBytes: input.maxBytes,
 				fetchImpl,
 				signal,
+				stallMs: input.blobStallMs,
 			});
 			input.progress?.setStage("extract-layer");
 			await extractLayerFile(file, layer.mediaType, input.payloadDir);
@@ -1253,6 +1333,7 @@ export async function materializePublishedDepsLayer(
 			registryBase: input.registryBase ?? "https://ghcr.io",
 			fetchImpl: input.fetchImpl ?? fetch,
 			deadline,
+			blobStallMs: input.blobStallMs,
 			maxBytes,
 			onPayloadReset: () => {
 				payloadReset = true;
