@@ -1473,6 +1473,61 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 			retiredAndDrained = true;
 			await nextProvider.preview(updatedProgram);
 			await nextProvider.applyWithAdmission(updatedProgram, "update");
+			const writerProxy = created.find(
+				(entry) =>
+					"env" in entry.news &&
+					(entry.news.env as { HOBO_KV_MODE?: string }).HOBO_KV_MODE ===
+						"write-only",
+			);
+			if (writerProxy === undefined)
+				throw new Error("mapped writer proxy missing");
+			const writerBundle = join(directory, "writer-bundle");
+			await Effect.runPromise(
+				Bundle.build(
+					{
+						input: writerMain,
+						platform: "node",
+						resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+						plugins: [],
+					},
+					{
+						dir: writerBundle,
+						format: "esm",
+						entryFileNames: "main.js",
+						codeSplitting: false,
+					},
+				),
+			);
+			const writerWorkerd = new Miniflare({
+				compatibilityDate: "2026-01-01",
+				compatibilityFlags: ["nodejs_compat"],
+				workers: [
+					{
+						name: appWorker.fqn,
+						modules: true,
+						script: readFileSync(join(writerBundle, "main.js"), "utf8"),
+						serviceBindings: { HOBO_RESOURCE_0: writerProxy.fqn },
+					},
+					{
+						name: writerProxy.fqn,
+						modules,
+						kvNamespaces: { HOBO_KV_NAMESPACE: physicalNamespace.fqn },
+						bindings: { HOBO_KV_MODE: "write-only", HOBO_KV_ALLOW: "set" },
+					},
+				],
+			});
+			try {
+				const writerWorker = await writerWorkerd.getWorker(appWorker.fqn);
+				const response = await writerWorker.fetch("https://app.test/");
+				expect(response.status, await response.clone().text()).toBe(200);
+				const namespace = await writerWorkerd.getKVNamespace(
+					"HOBO_KV_NAMESPACE",
+					writerProxy.fqn,
+				);
+				expect(await namespace.get("greeting")).toBe("written");
+			} finally {
+				await writerWorkerd.dispose();
+			}
 			const staleWrite = new Request("https://hobo-kv.internal/set", {
 				method: "POST",
 				headers: { "x-hobo-kv-key": "greeting" },
