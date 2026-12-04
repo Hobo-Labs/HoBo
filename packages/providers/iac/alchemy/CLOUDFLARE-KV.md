@@ -160,6 +160,15 @@ storage costs; otherwise the normal unknown-pricing policy applies. The host
 is responsible for enforcing any usage bounds assumed by a quote. This adapter
 view does not change the application's normal routing or budget policy.
 
+The Worker can obtain the asynchronous HoBo key-value host with
+`cloudflareBindings(context).kvWit("cache")`. Its `get`, `set`, and `delete`
+operations preserve the selected read-only or write-only grant. Invalid input
+and forbidden operations are denied before dispatch; a failed read is
+unavailable and a mutation with an uncertain provider outcome is `unknown`.
+This host is an interface for a separately supplied component runtime; it does
+not run components itself or provide synchronous WASI key-value. Workers KV
+remains eventually consistent, including after a successful write.
+
 The workerd integration test runs the Alchemy-bundled application with its
 mapped service binding and grant, reading an emulated KV namespace through the
 real proxy. It pins the simulator to Alchemy's Node compatibility defaults. The
