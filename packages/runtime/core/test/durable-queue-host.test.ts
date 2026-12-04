@@ -94,7 +94,24 @@ describe("durable queue async component host", () => {
 				...request(),
 				message: { ...request().message, body: new Uint8Array(17) },
 			}),
-		).rejects.toThrow();
+		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		await expect(
+			host.dequeue({ operation, maxMessages: 0, visibilityTimeoutMs: 1n }),
+		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		await expect(
+			host.complete({ operation, messageId: "", leaseId: "lease" }),
+		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		await expect(
+			host.release({ operation, messageId: "message", leaseId: "" }),
+		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
+		await expect(
+			host.extendLease({
+				operation,
+				messageId: "message",
+				leaseId: "lease",
+				visibilityTimeoutMs: 0n,
+			}),
+		).resolves.toEqual({ tag: "rejected", val: "invalid-argument" });
 		expect(calls).toBe(0);
 	});
 	it("returns unknown for failed disclosure or a contradictory provider receipt", async () => {
