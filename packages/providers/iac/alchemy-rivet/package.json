@@ -46,6 +46,14 @@
 		"./bindle-messaging-mapper": {
 			"types": "./dist/rivet-bindle-messaging-mapper.d.ts",
 			"default": "./dist/rivet-bindle-messaging-mapper.js"
+		},
+		"./bindle-kv": {
+			"types": "./dist/rivet-bindle-kv.d.ts",
+			"default": "./dist/rivet-bindle-kv.js"
+		},
+		"./bindle-kv-mapper": {
+			"types": "./dist/rivet-bindle-kv-mapper.d.ts",
+			"default": "./dist/rivet-bindle-kv-mapper.js"
 		}
 	},
 	"dependencies": {

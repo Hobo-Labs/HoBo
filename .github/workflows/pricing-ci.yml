@@ -318,6 +318,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-composed-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-document-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-kv-binding.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
