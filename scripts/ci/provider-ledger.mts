@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
 	externalCandidates,
@@ -28,6 +28,8 @@ export const READ_BASE_DELAY_MS = 1000;
 export const READ_MAX_DELAY_MS = 30_000;
 export const SCAN_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_RUNS_PER_WINDOW = 1000;
+export const WORKFLOWS_DIR = ".github/workflows";
+export const ROUTE_MARKER = "route-runner";
 
 export type LedgerState = Readonly<{
 	month: string;
@@ -49,7 +51,25 @@ type ListedRun = Readonly<{
 	id: number;
 	createdAtMs: number;
 	completed: boolean;
+	path: string | undefined;
 }>;
+
+export type WorkflowFile = Readonly<{ path: string; text: string }>;
+
+export function unroutedWorkflows(
+	workflows: readonly WorkflowFile[],
+	labels: readonly string[],
+): ReadonlySet<string> {
+	return new Set(
+		workflows
+			.filter(
+				({ text }) =>
+					!text.includes(ROUTE_MARKER) &&
+					!labels.some((label) => text.includes(label)),
+			)
+			.map(({ path }) => path),
+	);
+}
 
 const list = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
@@ -115,7 +135,10 @@ export function jobMinutes(
 	return Math.max(1, Math.ceil(Math.max(0, endMs - startedAtMs) / 60_000));
 }
 
-const after = (run: ListedRun, state: LedgerState) =>
+const after = (
+	run: Pick<ListedRun, "id" | "createdAtMs">,
+	state: LedgerState,
+) =>
 	run.createdAtMs > state.cursorCreatedAtMs ||
 	(run.createdAtMs === state.cursorCreatedAtMs && run.id > state.cursorRunId);
 
@@ -138,9 +161,17 @@ async function runsInWindow(
 			const run = asObject(entry);
 			const id = whole(run?.id);
 			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+			const path = asText(run?.path);
 			return id === undefined || Number.isNaN(createdAtMs)
 				? []
-				: [{ id, createdAtMs, completed: asText(run?.status) === "completed" }];
+				: [
+						{
+							id,
+							createdAtMs,
+							completed: asText(run?.status) === "completed",
+							path,
+						},
+					];
 		});
 		runs.push(...entries);
 		if (entries.length < 100) break;
@@ -155,7 +186,10 @@ export async function scanProviderLedger(input: {
 	previous: string | undefined;
 	nowMs: number;
 	maxRuns?: number;
+	unrouted?: ReadonlySet<string>;
 }): Promise<LedgerScan> {
+	const counted = (path: string | undefined) =>
+		path === undefined || !input.unrouted?.has(path);
 	const start = ledgerState(input.previous, input.nowMs);
 	const settled = { ...start.settled };
 	const lastPickupAtMs = { ...start.lastPickupAtMs };
@@ -244,8 +278,9 @@ export async function scanProviderLedger(input: {
 				if (
 					id === undefined ||
 					Number.isNaN(createdAtMs) ||
+					!counted(asText(run?.path)) ||
 					reopened.has(id) ||
-					after({ id, createdAtMs, completed: false }, start)
+					after({ id, createdAtMs }, start)
 				)
 					continue;
 				reopened.add(id);
@@ -283,6 +318,11 @@ export async function scanProviderLedger(input: {
 					left.createdAtMs - right.createdAtMs || left.id - right.id,
 			);
 		for (const run of fresh) {
+			if (!counted(run.path)) {
+				cursorCreatedAtMs = run.createdAtMs;
+				cursorRunId = run.id;
+				continue;
+			}
 			if (reads >= budget) {
 				complete = false;
 				break scan;
@@ -451,33 +491,69 @@ async function main(): Promise<void> {
 		ref: PROVIDER_LEDGER_REF,
 	});
 	const nowMs = Date.now();
+	const workflows = readdirSync(WORKFLOWS_DIR)
+		.filter((name) => /\.ya?ml$/u.test(name))
+		.map((name) => {
+			const path = `${WORKFLOWS_DIR}/${name}`;
+			return { path, text: readFileSync(path, "utf8") };
+		});
 	const scan = await scanProviderLedger({
 		read,
 		repository,
 		labels,
 		previous: previous.kind === "found" ? previous.text : undefined,
 		nowMs,
+		unrouted: unroutedWorkflows(workflows, labels),
 	});
 	const message = ledgerMessage(scan, nowMs);
-	if (scan.interrupted)
-		console.log(
-			`::warning title=Provider ledger::Scan stopped early and kept its progress: ${escapeWorkflowCommand(scan.interrupted)}`,
-		);
-	await writeRoutingSlip({
-		apiUrl,
-		repository,
-		token,
-		fetch,
-		ref: PROVIDER_LEDGER_REF,
+	const saved = await saveLedger({
+		interrupted: scan.interrupted,
 		message,
+		write: async (text) => {
+			await writeRoutingSlip({
+				apiUrl,
+				repository,
+				token,
+				fetch,
+				ref: PROVIDER_LEDGER_REF,
+				message: text,
+			});
+		},
+		log: (line) => console.log(line),
 	});
-	console.log(message);
-	if (scan.interrupted) process.exitCode = 1;
+	if (!saved.ok) process.exitCode = 1;
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`labels=${JSON.stringify(probeLabels(config, message, nowMs))}\n`,
+			`labels=${JSON.stringify(saved.written ? probeLabels(config, message, nowMs) : [])}\n`,
 		);
+}
+
+export async function saveLedger(input: {
+	interrupted: string | undefined;
+	message: string;
+	write: (message: string) => Promise<void>;
+	log: (line: string) => void;
+}): Promise<{ ok: boolean; written: boolean }> {
+	try {
+		await input.write(input.message);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		const stopped =
+			input.interrupted === undefined
+				? ""
+				: `; the scan had also stopped early: ${input.interrupted}`;
+		input.log(
+			`::warning title=Provider ledger::Progress was not saved: ${escapeWorkflowCommand(`${reason}${stopped}`)}`,
+		);
+		return { ok: false, written: false };
+	}
+	input.log(input.message);
+	if (input.interrupted === undefined) return { ok: true, written: true };
+	input.log(
+		`::warning title=Provider ledger::Scan stopped early and kept its progress: ${escapeWorkflowCommand(input.interrupted)}`,
+	);
+	return { ok: false, written: true };
 }
 
 const escapeWorkflowCommand = (text: string) =>

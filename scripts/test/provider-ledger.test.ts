@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
 	githubReader,
@@ -11,7 +11,10 @@ import {
 	probeLabels,
 	READ_MAX_DELAY_MS,
 	retryDelayMs,
+	saveLedger,
 	scanProviderLedger,
+	unroutedWorkflows,
+	WORKFLOWS_DIR,
 } from "../ci/provider-ledger.mts";
 import {
 	type ExternalCandidate,
@@ -889,5 +892,138 @@ describe("GitHub reads for the provider ledger", () => {
 				[String(JOB_PAGE_SIZE), "2"],
 			],
 		);
+	});
+});
+
+describe("which runs the provider ledger reads", () => {
+	const root = new URL("../../", import.meta.url);
+	const workflows = readdirSync(new URL(WORKFLOWS_DIR, root))
+		.filter((name) => /\.ya?ml$/u.test(name))
+		.map((name) => {
+			const path = `${WORKFLOWS_DIR}/${name}`;
+			return { path, text: readFileSync(new URL(path, root), "utf8") };
+		});
+	const unrouted = unroutedWorkflows(workflows, ledgerLabels(config));
+
+	it("reads every workflow that routes runners or names a metered label, and skips the rest", () => {
+		for (const path of [
+			".github/workflows/hobo-ci.yml",
+			".github/workflows/pricing-ci.yml",
+			".github/workflows/provider-ledger.yml",
+		])
+			assert.equal(unrouted.has(path), false, path);
+		assert.equal(unrouted.has(".github/workflows/actions-lock.yml"), true);
+		assert.ok(unrouted.size > 0);
+	});
+
+	it("checks the workflow files out for the scan", () => {
+		const workflow = readFileSync(
+			new URL(".github/workflows/provider-ledger.yml", root),
+			"utf8",
+		);
+		assert.match(workflow, /^\s+\.github\/workflows\/$/mu);
+	});
+
+	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {
+		const listed = [
+			{ id: 5, path: ".github/workflows/lock.yml", minute: "01" },
+			{ id: 6, path: ".github/workflows/ci.yml", minute: "02" },
+			{ id: 7, path: ".github/workflows/lock.yml", minute: "03" },
+			{ id: 8, path: undefined, minute: "04" },
+			{ id: 9, path: ".github/workflows/lock.yml", minute: "05" },
+		].map(({ id, path, minute }) => ({
+			id,
+			status: "completed",
+			created_at: `2026-12-15T11:${minute}:00Z`,
+			path: path ?? null,
+		}));
+		const asked: string[] = [];
+		const read = async (path: string): Promise<JsonValue> => {
+			asked.push(path);
+			if (path.includes("/jobs"))
+				return {
+					jobs: [job(DEPOT, "2026-12-15T11:05:00Z", "2026-12-15T11:08:00Z")],
+				};
+			if (path.includes("created="))
+				return path.includes(encodeURIComponent("2026-12-15T11:00:00.000Z.."))
+					? { total_count: listed.length, workflow_runs: listed }
+					: { total_count: 0, workflow_runs: [] };
+			return {
+				workflow_runs: [
+					{
+						id: 4,
+						status: "in_progress",
+						created_at: "2026-12-15T10:00:00Z",
+						path: ".github/workflows/lock.yml",
+					},
+				],
+			};
+		};
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+			maxRuns: 2,
+			unrouted: new Set([".github/workflows/lock.yml"]),
+		});
+		assert.deepEqual(
+			asked
+				.filter((path) => path.includes("/jobs"))
+				.map((path) => /runs\/(\d+)\/jobs/u.exec(path)?.[1]),
+			["6", "8"],
+		);
+		assert.equal(scan.complete, true);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.deepEqual(scan.state.openRunIds, []);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 6 });
+	});
+});
+
+describe("saving the provider ledger", () => {
+	const save = async (
+		interrupted: string | undefined,
+		write: (message: string) => Promise<void>,
+	) => {
+		const lines: string[] = [];
+		const result = await saveLedger({
+			interrupted,
+			message: "ledger",
+			write,
+			log: (line) => lines.push(line),
+		});
+		return { ...result, lines };
+	};
+
+	it("says progress was not saved, and fails, when the write is refused", async () => {
+		const saved = await save("GitHub answered 403", async () => {
+			throw new Error("POST /git/trees answered 403");
+		});
+		assert.equal(saved.ok, false);
+		assert.equal(saved.written, false);
+		assert.deepEqual(saved.lines, [
+			"::warning title=Provider ledger::Progress was not saved: POST /git/trees answered 403; the scan had also stopped early: GitHub answered 403",
+		]);
+		assert.ok(saved.lines.every((line) => !line.includes("kept its progress")));
+	});
+
+	it("says it kept its progress, and fails, only after an interrupted scan was written", async () => {
+		const written: string[] = [];
+		const saved = await save("GitHub answered 502", async (message) => {
+			written.push(message);
+		});
+		assert.deepEqual(written, ["ledger"]);
+		assert.equal(saved.ok, false);
+		assert.equal(saved.written, true);
+		assert.deepEqual(saved.lines, [
+			"ledger",
+			"::warning title=Provider ledger::Scan stopped early and kept its progress: GitHub answered 502",
+		]);
+	});
+
+	it("succeeds quietly when a complete scan is written", async () => {
+		const saved = await save(undefined, async () => {});
+		assert.deepEqual(saved, { ok: true, written: true, lines: ["ledger"] });
 	});
 });
