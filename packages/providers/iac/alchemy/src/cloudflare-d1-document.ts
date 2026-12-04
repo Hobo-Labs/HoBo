@@ -366,11 +366,15 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 				database,
 				engine: current.engine,
 				verifyRecords: (claim) => {
+					if (!input.current()) return false;
 					if (current.recordsQuarantined) return false;
 					const decision = verifyRecords(claim);
 					/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
-					if (typeof decision !== "boolean") current.recordsQuarantined = true;
-					return decision;
+					if (typeof decision !== "boolean") {
+						current.recordsQuarantined = true;
+						return decision;
+					}
+					return decision && input.current();
 				},
 			});
 			const records = Object.freeze({
@@ -393,9 +397,10 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 			return Object.freeze({
 				records,
 				async initialize() {
-					if (!active) throw new DocumentRecordAccessDenied();
+					if (!active || !input.current())
+						throw new DocumentRecordAccessDenied();
 					await current.executor.initialize();
-					if (!active)
+					if (!active || !input.current())
 						throw new AtomicDocumentOutcomeUnknown(
 							new DocumentRecordAccessDenied(),
 						);

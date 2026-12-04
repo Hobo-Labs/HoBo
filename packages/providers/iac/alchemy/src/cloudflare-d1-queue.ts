@@ -134,7 +134,7 @@ export function createCloudflareD1QueueWorkerHost(options: {
 						timeoutMs: options.timeoutMs,
 					},
 				],
-				{ now: options.now, verify: () => true },
+				{ now: options.now, verify: () => input.current() },
 			);
 			return Object.freeze({
 				queue: request.queue(resourceName),

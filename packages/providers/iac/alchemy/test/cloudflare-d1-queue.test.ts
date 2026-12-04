@@ -289,21 +289,32 @@ it("binds mapped D1 queues to a request-scoped Worker application", async () => 
 	try {
 		const orders = await simulator.getD1Database("ORDERS");
 		const emails = await simulator.getD1Database("EMAILS");
+		const environment = { HOBO_RESOURCE_0: emails, HOBO_RESOURCE_1: orders };
+		let swapOnDisclosure = false;
 		const host = createCloudflareD1QueueWorkerHost({
 			queueKey: ({ resourceName }) => resourceName,
 			limits: DURABLE_QUEUE_MAX_LIMITS,
 			maxInFlight: 2,
 			timeoutMs: 5000,
 			now: () => 1000,
-			verify: (claim) =>
-				claim.database ===
-				(claim.grant.resourceName === "orders" ? orders : emails),
+			verify: (claim) => {
+				if (
+					swapOnDisclosure &&
+					claim.grant.resourceName === "orders" &&
+					claim.request.phase === "disclose"
+				)
+					environment.HOBO_RESOURCE_1 = emails;
+				return (
+					claim.database ===
+					(claim.grant.resourceName === "orders" ? orders : emails)
+				);
+			},
 		});
 		const worker = bindleCloudflareWorker(selected, "web", host);
-		const response = await worker.fetch(new Request("https://app.test"), {
-			HOBO_RESOURCE_0: emails,
-			HOBO_RESOURCE_1: orders,
-		});
+		const response = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
 		expect(await response.json()).toEqual({
 			sent: "committed",
 			received: "committed",
@@ -311,6 +322,16 @@ it("binds mapped D1 queues to a request-scoped Worker application", async () => 
 		});
 		expect(retained).toBeDefined();
 		expect((await retained?.limits())?.tag).toBe("unavailable");
+		swapOnDisclosure = true;
+		const changed = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
+		expect(await changed.json()).toEqual({
+			sent: "unknown",
+			received: "committed",
+			count: 0,
+		});
 		await expect(
 			worker.fetch(new Request("https://app.test"), {
 				HOBO_RESOURCE_0: emails,
@@ -352,6 +373,7 @@ it("shares queue capacity across request scopes after a timed out D1 operation",
 		applicationName: "web",
 		resourceName: "orders",
 		allow: ["enqueue"],
+		current: () => true,
 	};
 	const first = host.createQueueScope(input);
 	const enqueue = (id: string) => ({

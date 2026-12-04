@@ -133,18 +133,27 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 		await executor.initialize();
 		await createAtomicDocumentEngine(executor).datasets.ensureDataset(schema);
 		let storageAllowed = true;
+		let swapOnDisclosure = false;
+		let recordChecks = 0;
+		const environment = { HOBO_RESOURCE_0: database };
 		const host = createCloudflareD1DocumentWorkerHost({
 			maxInFlight: 2,
 			timeoutMs: 5000,
 			verifyStorage: (claim) => storageAllowed && claim.database === database,
-			verifyRecords: (claim) =>
-				claim.database === database &&
-				claim.request.keys.every((item) => item.tenant === "tenant-a"),
+			verifyRecords: (claim) => {
+				if (swapOnDisclosure && ++recordChecks === 2)
+					environment.HOBO_RESOURCE_0 = other;
+				return (
+					claim.database === database &&
+					claim.request.keys.every((item) => item.tenant === "tenant-a")
+				);
+			},
 		});
 		const worker = bindleCloudflareWorker(selected, "web", host);
-		const response = await worker.fetch(new Request("https://app.test"), {
-			HOBO_RESOURCE_0: database,
-		});
+		const response = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
 		expect(await response.json()).toEqual(record);
 		await expect(
 			retained?.records.read({ dataset: "orders", tenant: "tenant-a", key }),
@@ -152,6 +161,12 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 		await expect(retained?.initialize()).rejects.toBeInstanceOf(
 			DocumentRecordAccessDenied,
 		);
+		swapOnDisclosure = true;
+		await expect(
+			worker.fetch(new Request("https://app.test"), environment),
+		).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+		swapOnDisclosure = false;
+		environment.HOBO_RESOURCE_0 = database;
 		storageAllowed = false;
 		await expect(
 			worker.fetch(new Request("https://app.test"), {
@@ -196,6 +211,7 @@ it("quarantines an asynchronous document authorizer across Worker requests", asy
 			applicationName: "web",
 			resourceName: "records",
 			allow: ["read"],
+			current: () => true,
 		};
 		const first = host.createDocumentScope(input);
 		await first.initialize();

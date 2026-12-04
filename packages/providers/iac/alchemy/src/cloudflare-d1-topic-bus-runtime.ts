@@ -128,7 +128,13 @@ export function createCloudflareD1TopicWorkerHost(options: {
 						subscriptions: subscriptions(name),
 					})),
 				},
-				host,
+				host: {
+					...host,
+					verify: async (claim) => {
+						if (!input.current()) return false;
+						return (await host.verify(claim)) === true && input.current();
+					},
+				},
 			});
 			if (!previous) groups.set(key, { database, allow, busKey });
 			return scope;
