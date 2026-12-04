@@ -12,6 +12,8 @@
 		"test/durable-topic-reducer-model.test.ts",
 		"test/durable-topic-journal.test.ts",
 		"test/atomic-topic-journal.test.ts",
+		"test/atomic-topic-port.test.ts",
+		"test/atomic-topic-snapshots.test.ts",
 		"test/durable-topic-portable.test.ts",
 		"test/durable-topic-journal-model.test.ts",
 		"test/durable-messaging-async-component.test.ts",

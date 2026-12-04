@@ -867,6 +867,27 @@ An `expired` result does not establish whether an earlier attempt committed.
 If authorization is revoked after commit, the journal withholds the receipt;
 an authorized owner can reconcile it before the original expiry.
 
+`@hobo/runtime-core/atomic-topic-port` provides an asynchronous durable messaging
+port over an atomic compare-and-swap store. Set `topic` and `additionalTopics`
+to the complete shared bus, including dead-letter destinations. Each port is
+scoped to its primary topic; ports can share a store when their complete topic
+set, scope and semantic digest match. The port initializes the declared topics
+together and pins that set into the journal semantics. It supports publishing,
+subscriptions, consumption, acknowledgements, negative acknowledgements and
+compaction. Event reads require an `authorizeEvents` callback for the complete
+bus because an audit page can include every declared topic. A revoked grant or
+uncertain read returns `unavailable`; without the callback, event reads are
+unsupported.
+
+The atomic journal stores state and operation receipts together in one 256-KiB
+snapshot. An oversized snapshot, conflicting write, revoked grant or uncertain
+storage response yields `unknown`; retry the same operation and request before
+expiry to recover a committed receipt. The host must provide a strongly
+consistent store, fence other writers, authorize each operation and maintain a
+truthful clock. The bounded atomic-journal model checks two concurrent writers
+and treats compare-and-swap as atomic; it does not prove a storage provider or
+the implementation.
+
 The bounded topic and declared-topic models live alongside the provider-neutral
 runtime. They assume transactional persistence, a truthful clock, ownership and
 authorization; they do not prove the implementation or those host guarantees.
