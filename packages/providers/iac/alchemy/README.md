@@ -144,7 +144,7 @@ binding is described below. An AWS HTTP application can obtain a scoped
 verify the component and imports and provide asynchronous suspension. The
 synchronous WASI blobstore, blob events, presigned URLs, version management and
 digest authentication against a separate authority are not implemented.
-The bounded `AwsS3WitOutcome` model checks that a denied mutation was not
+The bounded `ObjectWitOutcome` model checks that a denied mutation was not
 dispatched and that a lost response can represent a committed mutation. It
 assumes the AWS runtime reports its pre-dispatch and uncertain errors correctly;
 it does not prove the implementation or S3 behavior.
@@ -288,15 +288,16 @@ node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
 The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
-declared Worker service dependencies. HoBo bucket, WASI KV and queue runtime
+declared Worker service dependencies. Without an explicit opt-in, HoBo bucket, WASI KV and queue runtime
 contracts, topics, and enabled session replay are not yet supported; the adapter
 refuses those uses. An explicitly opted-in [eventual JavaScript KV subset](CLOUDFLARE-KV.md)
 uses a private, permission-enforcing Worker and is not full KV profile support.
 The optional KV guide describes host grant and namespace fencing requirements;
 the Worker module and the mapped Bindle must use matching binding epochs.
 The opt-in [bounded R2 object subset](CLOUDFLARE-R2.md) similarly binds
-JavaScript Worker applications through a private proxy. It does not claim the
-complete HoBo blobstore or blob-events interfaces.
+JavaScript Worker applications through a private proxy and exposes the async
+HoBo blobstore host. It does not implement a component execution runtime, the
+synchronous WASI blobstore or blob-events interfaces.
 `cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
 it rejects their HoBo runtime operations until blob metadata and events, WASI KV
 semantics, and queue deduplication and leases are implemented.
@@ -935,7 +936,8 @@ the implementation or Cloudflare's behavior.
 The opt-in `@hobo/iac-alchemy/cloudflare/kv` and `cloudflare/r2` mappers bind
 Worker JavaScript to separately authorized KV and R2 proxy resources. KV grants
 are read-only or write-only and have eventual visibility; read-your-writes and
-WASI guests are unsupported. R2 supports bounded object reads, writes and deletes;
+WASI guests are unsupported. R2 supports bounded object reads, writes and deletes
+and an async HoBo blobstore host for a separately supplied component runtime;
 blob events, presigned URLs, ranges and multipart uploads remain unsupported.
 Source, resource and grant authorities must be synchronous and host-attested.
 The finite `model/CloudflareGrant.tla` checks the abstract mapping decision under
