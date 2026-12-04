@@ -6,6 +6,7 @@ import {
 	type BindleDocumentGraph,
 	createAtomicDocumentEngine,
 	createBindleDocumentRecordScope,
+	DocumentRecordAccessDenied,
 } from "@hobo/data-core";
 import {
 	createSqliteDocumentExecutor,
@@ -48,7 +49,8 @@ export class CloudflareD1DocumentError extends Error {
 			| "INITIALIZATION_REQUIRED"
 			| "INITIALIZATION_PENDING"
 			| "INITIALIZATION_DENIED"
-			| "INITIALIZATION_UNAVAILABLE",
+			| "INITIALIZATION_UNAVAILABLE"
+			| "RECORD_AUTHORIZER_UNAVAILABLE",
 	) {
 		super(`cloudflare_d1_document.${code.toLowerCase()}`);
 		this.name = "CloudflareD1DocumentError";
@@ -146,7 +148,11 @@ export function createCloudflareD1DocumentExecutor(options: {
 			if (initializing)
 				throw new CloudflareD1DocumentError("INITIALIZATION_PENDING");
 			if (!permitsInitialization("dispatch"))
-				throw new CloudflareD1DocumentError("INITIALIZATION_DENIED");
+				throw new CloudflareD1DocumentError(
+					initializationQuarantined
+						? "INITIALIZATION_UNAVAILABLE"
+						: "INITIALIZATION_DENIED",
+				);
 			initializing = true;
 			const pending = Promise.resolve().then(async () => {
 				const result = await database.prepare(schema).all();
@@ -225,10 +231,34 @@ export function createCloudflareD1DocumentScope(options: {
 			return acceptSynchronousTrue(decision);
 		},
 	);
+	const records = Object.freeze({
+		async read(request: Parameters<typeof scope.records.read>[0]) {
+			if (recordsQuarantined)
+				throw new CloudflareD1DocumentError("RECORD_AUTHORIZER_UNAVAILABLE");
+			try {
+				return await scope.records.read(request);
+			} catch (error) {
+				if (recordsQuarantined && error instanceof DocumentRecordAccessDenied)
+					throw new CloudflareD1DocumentError("RECORD_AUTHORIZER_UNAVAILABLE");
+				throw error;
+			}
+		},
+		async write(request: Parameters<typeof scope.records.write>[0]) {
+			if (recordsQuarantined)
+				throw new CloudflareD1DocumentError("RECORD_AUTHORIZER_UNAVAILABLE");
+			try {
+				return await scope.records.write(request);
+			} catch (error) {
+				if (recordsQuarantined && error instanceof DocumentRecordAccessDenied)
+					throw new CloudflareD1DocumentError("RECORD_AUTHORIZER_UNAVAILABLE");
+				throw error;
+			}
+		},
+	});
 	return Object.freeze({
 		initialize: executor.initialize,
 		datasets: engine.datasets,
-		records: scope.records,
+		records,
 		grant: scope.grant,
 		revoke: scope.revoke,
 	});
