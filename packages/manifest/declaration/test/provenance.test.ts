@@ -24,10 +24,10 @@ describe("fixture provenance", () => {
 	it("cites at least one intent from each of the four upstream sources", () => {
 		expect(new Set(EXISTING_INTENTS.map((entry) => entry.source))).toEqual(
 			new Set([
-				"packages/cloud/core/test/placement.test.ts",
-				"packages/cloud/core/test/registry.test.ts",
-				"packages/cloud/core/contracts/consumer/control-plane-boundaries.test.ts",
-				"packages/cloud/core/src/intent.ts",
+				"packages/core/control-plane/test/placement.test.ts",
+				"packages/core/control-plane/test/registry.test.ts",
+				"packages/core/control-plane/contracts/consumer/control-plane-boundaries.test.ts",
+				"packages/core/control-plane/src/intent.ts",
 			]),
 		);
 	});
@@ -46,7 +46,7 @@ describe("fixture provenance", () => {
 	it("the hello-bindle intents match the manifest fixture they are lowered from", () => {
 		const manifest = JSON.parse(
 			readFileSync(
-				`${REPO_ROOT}packages/cloud/core/test/fixtures/hello-bindle.manifest.json`,
+				`${REPO_ROOT}packages/core/control-plane/test/fixtures/hello-bindle.manifest.json`,
 				"utf8",
 			),
 		) as { resources: Record<string, { bind?: string[] }> };

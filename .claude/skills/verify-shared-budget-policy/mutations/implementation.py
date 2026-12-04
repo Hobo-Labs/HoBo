@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[4]
-source = repo / 'packages/foundation/core'
+source = repo / 'packages/core/kernel'
 config = repo / '.agents/skills/verify-shared-budget-policy/models/vitest.config.mts'
 test = 'test/budget-policy.property.test.ts'
 cases = [

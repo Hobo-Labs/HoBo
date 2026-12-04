@@ -247,11 +247,11 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(build.run.includes('"${IMPORTED[@]}"'));
 		const imported = packagesScriptsTestsImport();
 		for (const name of [
-			"@hobo/hobo",
-			"@hobo/bindings",
-			"@hobo/provider-vercel",
-			"@hobo/adapter-infisical",
-			"@hobo/secret-store-claim",
+			"@hobo/cli",
+			"@hobo/manifest-bindings",
+			"@hobo/cloud-vercel",
+			"@hobo/secrets-infisical",
+			"@hobo/identity-secret-store-claim",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
 		const derived = spawnSync(

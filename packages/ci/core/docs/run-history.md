@@ -40,14 +40,14 @@ delivered. One relay partition owns the store.
 
 ## Where it is kept
 
-`SqliteInsightStore` (`@hobo/ci/insights/history-sqlite`) keeps one `RunFact`
+`SqliteInsightStore` (`@hobo/ci-core/insights/history-sqlite`) keeps one `RunFact`
 per repository, run id and attempt in `node:sqlite`. Storing an attempt again
 replaces it. Reads come back newest first, bounded by a start time and a limit.
 Repository names match without regard to case.
 
 ## Usage
 
-`usageReport(runs, options)` (`@hobo/ci/insights/usage`) reports, overall, per
+`usageReport(runs, options)` (`@hobo/ci-core/insights/usage`) reports, overall, per
 runner type and per UTC day:
 
 - billed minutes, rounded the way GitHub bills a job: up to a whole minute,
@@ -78,7 +78,7 @@ caller cannot overstate the savings by leaving it out.
 
 ## Signal breakdown
 
-`signalBreakdown(runs)` (`@hobo/ci/insights/breakdown`) splits the nine CI
+`signalBreakdown(runs)` (`@hobo/ci-core/insights/breakdown`) splits the nine CI
 signals by person, repository, workflow, branch and event, and trends them per
 UTC day. Its totals are exactly what `ciSignals` returns for the same runs, and
 the slices of each signal add up to that total.

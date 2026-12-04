@@ -12,7 +12,7 @@
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
-		"@hobo/connector-firecrawl": "workspace:*",
+		"@hobo/agents-firecrawl": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"firecrawl": "^4.31.0"
 	}

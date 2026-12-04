@@ -1,4 +1,4 @@
-import { runRuntimePortDurabilitySuite } from "@hobo/conformance/runtime-port";
+import { runRuntimePortDurabilitySuite } from "@hobo/testing-conformance/runtime-port";
 import { describe, expect, it } from "vitest";
 import {
 	createBrokenFenceRuntimeBackend,

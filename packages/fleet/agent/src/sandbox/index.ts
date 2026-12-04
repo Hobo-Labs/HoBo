@@ -1,7 +1,11 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FleetLog, type SandboxDriver, SandboxTier } from "@hobo/fleet";
+import {
+	type FleetLog,
+	type SandboxDriver,
+	SandboxTier,
+} from "@hobo/fleet-core";
 import { createRegistryImageStore, type ImageStore } from "./image.js";
 import {
 	APPLE_CONTAINER_RUNTIME,

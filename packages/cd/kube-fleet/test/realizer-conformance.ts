@@ -4,7 +4,7 @@
 // owns the shared conformance suite in @hobo/conformance; this kit holds the
 // same properties locally so the package is green in isolation, and the
 // realizers are added to WP20's suite at merge.
-import { type Realizer, ReconcileStatus } from "@hobo/cd";
+import { type Realizer, ReconcileStatus } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import { isJsonBigInt } from "../src/json.js";
 import type { FakeHub } from "./fake-hub.js";

@@ -13,7 +13,7 @@
 | [`cluster-profile/`](cluster-profile/README.md) | `clusterProfileInventory`: ClusterProfiles as OBSERVE_ONLY Camps. |
 | `_generated/` | `kube_fleet_pb.ts`, generated from `data-models/kube_fleet.proto` by `pnpm run codegen`. Never hand-edited. |
 
-Both realizers implement the frozen `Realizer` port from `@hobo/cd`: they are
+Both realizers implement the frozen `Realizer` port from `@hobo/cd-core`: they are
 idempotent, never report `CONVERGED` without observing the hub, refuse a
 stale fence, and turn every target-side failure into a typed reason on a
 `BLOCKED`/`CONVERGING` observation. Only an aborted signal rejects.

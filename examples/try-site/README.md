@@ -14,8 +14,8 @@ them. Capabilities / resource-class matching stay inside provider packages
 
 ```ts
 import { station } from "@hobo/stations";
-import { cloudflare } from "@hobo/provider-cloudflare";
-import { lakebed } from "@hobo/provider-lakebed";
+import { cloudflare } from "@hobo/cloud-cloudflare";
+import { lakebed } from "@hobo/cloud-lakebed";
 
 export default station({
   yards: [lakebed, cloudflare],
@@ -27,7 +27,7 @@ Local helpers:
 - `environment-station.ts` / `station.ts` — Examples alias so samples can write
   `station({ yards })` without changing ADR-0131 `@hobo/stations` Bindles.
 - `yards/<target>.deploy.ts` — one-line default re-exports from real
-  `@hobo/provider-*` packages (no thin tokens).
+  `@hobo/cloud-*` packages (no thin tokens).
 
 Canonical sample: `station.deploy.ts`.
 
@@ -35,9 +35,9 @@ Canonical sample: `station.deploy.ts`.
 
 | Yard | Package | Examples path |
 |---|---|---|
-| cloudflare | `@hobo/provider-cloudflare` | `/api/cf-temp` Temporary Accounts |
-| lakebed | `@hobo/provider-lakebed` | `/api/lakebed-temp` anonymous deploy |
-| browser-wasm / webernetes / netlify | matching `@hobo/provider-*` | `/api/provider-temp/:id` |
+| cloudflare | `@hobo/cloud-cloudflare` | `/api/cf-temp` Temporary Accounts |
+| lakebed | `@hobo/cloud-lakebed` | `/api/lakebed-temp` anonymous deploy |
+| browser-wasm / webernetes / netlify | matching `@hobo/cloud-*` | `/api/provider-temp/:id` |
 
 Railway is **not** an Examples OOB yard (no anon/temp deploy API).
 Vercel is **not** an Examples yard (no anonymous deploy API; Vercel deploys

@@ -18,12 +18,12 @@ import {
 	type RegistryView,
 	type ReplayStore,
 	type VerifiedToken,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	jwkThumbprint,
 	parsePublicJwk,
 	verifyDpopProof,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import type { AuthorityRuntime } from "../compose/assemble.js";
 import { signedInByDeviceFlow } from "./device-flow.js";
 import { approvalPage, donePage, errorPage } from "./page.js";

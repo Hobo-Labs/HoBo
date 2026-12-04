@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
-	checkPactInventory,
-	parsePactDocument,
-	verifyPact,
-} from "@hobo/contract-harness";
-import {
 	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 } from "@hobo/data-core";
+import {
+	checkPactInventory,
+	parsePactDocument,
+	verifyPact,
+} from "@hobo/testing-contract-harness";
 import { expect, it } from "vitest";
 import {
 	createTestHarness,

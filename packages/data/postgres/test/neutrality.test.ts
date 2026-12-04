@@ -78,7 +78,9 @@ describe("provider neutrality", () => {
 			for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) {
 				const specifier = match[1] ?? "";
 				if (
-					specifier.startsWith("@hobo/provider-") ||
+					/^@hobo\/(?:cloud-|data-(?:convex|drizzle|neon|prisma-postgres|turso|upstash|vercel-blob)(?:\/|$))/u.test(
+						specifier,
+					) ||
 					specifier.includes("providers/")
 				) {
 					offences.push(`${file} imports ${specifier}`);
@@ -112,10 +114,10 @@ describe("provider neutrality", () => {
 		) as PackageManifest;
 		const names = Object.keys(manifest.dependencies ?? {});
 		expect(names).toEqual([
-			"@hobo/backend-routing",
-			"@hobo/capability-profiles",
+			"@hobo/economics-backend-routing",
+			"@hobo/manifest-profiles",
 			"@hobo/data-core",
-			"@hobo/fleet",
+			"@hobo/fleet-core",
 		]);
 	});
 

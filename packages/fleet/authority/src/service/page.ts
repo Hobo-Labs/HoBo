@@ -1,4 +1,4 @@
-import type { ApprovalView, FleetFailure } from "@hobo/fleet";
+import type { ApprovalView, FleetFailure } from "@hobo/fleet-core";
 
 const ESCAPES = {
 	"&": "&amp;",

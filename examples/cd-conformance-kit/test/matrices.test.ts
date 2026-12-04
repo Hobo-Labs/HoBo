@@ -12,7 +12,7 @@ import {
 	runJournalReplayConformance,
 	runPlatformMatrix,
 	runToolsetMatrix,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
 	type AirgapMutant,

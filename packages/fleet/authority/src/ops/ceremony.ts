@@ -1,6 +1,6 @@
-import type { Clock, FleetLog, Outcome } from "@hobo/fleet";
-import type { SecretsPort } from "@hobo/identity";
-import { loadSecretStoreKms } from "@hobo/identity";
+import type { Clock, FleetLog, Outcome } from "@hobo/fleet-core";
+import type { SecretsPort } from "@hobo/identity-core";
+import { loadSecretStoreKms } from "@hobo/identity-core";
 import type { RotatableKey } from "./index.js";
 import { freshSeed, operatorJwt } from "./nkeys.js";
 import { splitOperatorSeed } from "./shares.js";

@@ -1,5 +1,5 @@
 import { type PrincipalRef, parseTenantId, type TenantId } from "@hobo/core";
-import type { PrincipalDirectory } from "@hobo/fleet";
+import type { PrincipalDirectory } from "@hobo/fleet-core";
 
 // domain-view: one configured directory entry, before the tenant id is parsed.
 export type DirectoryEntry = Readonly<{

@@ -127,7 +127,7 @@ describe("try-site app definitions", () => {
 			discoverWaspEnv,
 			isWaspWebAppAnnotation,
 			waspRootFromAnnotations,
-		} = await import("@hobo/wasp");
+		} = await import("@hobo/bindles-wasp");
 		expect(opensaasMeta.deployKind).toBe("local-bridge");
 		expect(opensaas.requirements.require).toEqual(["container", "http"]);
 		expect(opensaas.requirements.runtimes).toEqual(["oci"]);
@@ -162,7 +162,7 @@ describe("try-site app definitions", () => {
 			convexRootFromAnnotations,
 			discoverConvexEnv,
 			isConvexWebAppAnnotation,
-		} = await import("@hobo/convex");
+		} = await import("@hobo/bindles-convex");
 		expect(swaghausMeta.deployKind).toBe("local-bridge");
 		expect(swaghausMeta.ui).toBe("saas");
 		const swaghausWeb = swaghaus.resources.web;

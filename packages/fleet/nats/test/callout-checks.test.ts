@@ -5,8 +5,8 @@ import {
 	MemberState,
 	NATS_CONNECT_CONTEXT,
 	Role,
-} from "@hobo/fleet";
-import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet-core/keys";
 import { describe, expect, it } from "vitest";
 import {
 	type CalloutInput,

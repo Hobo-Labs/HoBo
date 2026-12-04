@@ -68,7 +68,7 @@ test("defineGrounding returns a callable that carries its methodRef", () => {
 	assert.equal(getTrainable(callable)?.fact.methodRef, methodRef);
 });
 
-test("ts-autocode-grounding's own defineGrounding registers nothing, so @hobo/runtime does not re-export it", () => {
+test("ts-autocode-grounding's own defineGrounding registers nothing, so @hobo/runtime-core does not re-export it", () => {
 	const { methodRef, options } = emittedOptions();
 	const checked = upstreamDefineGrounding(options);
 

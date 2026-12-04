@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import { NodeHttpServer } from "@effect/platform-node";
-import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
+import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpServer from "effect/http/HttpServer";
@@ -74,7 +74,7 @@ const PassingGateStub = CdVerificationGate.toLayer(
 	}),
 );
 
-describe("@hobo/cd/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
+describe("@hobo/cd-core/host portable hosting (InMemory, HTTP, SQLite, Rivet)", () => {
 	it("serves CdReleaseApi in-process and over real HTTP transport via NodeHttpServer.layerTest + Domain.protocolHttp", async () => {
 		const promoId = CdPromotionId.make("promo-http-1");
 		const fanoutId = CdFanoutId.make("fanout-http-1");

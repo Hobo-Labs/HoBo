@@ -11,7 +11,7 @@ and the `hobo-stage-gate` CLI emits an append-only `StageGateRecord` JSON file.
 Implemented: the check runner (spawning repo `pnpm` scripts, capturing exit codes
 and failure output tails), the S0 gate definition, record parse/serialize, and
 the fixture scripts under `scripts/` (sign/verify, determinism, health,
-tamper-refuse against `@hobo/componentize` output). Not here: no durable event
+tamper-refuse against `@hobo/runtime-componentize` output). Not here: no durable event
 engine — records are files/CI artifacts, not appends to a running event store —
 and the gate does not decide promotion; it only produces the evidence record
 other surfaces consume.

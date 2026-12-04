@@ -9,8 +9,8 @@ import {
 	PlacementRecordSchema,
 	PurgeMode,
 	RailDeliveryRecordSchema,
-} from "@hobo/cd";
-import { runDeliveryRecordsConformance } from "@hobo/conformance";
+} from "@hobo/cd-core";
+import { runDeliveryRecordsConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import { delivery, fanout, pipeline, placement, railDelivery, stores } from "../src/hobo.delivery.js";
 

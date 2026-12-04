@@ -474,18 +474,18 @@ test("architecture guard ignores docs-only package edits", async () => {
 test("implementationPackageRoots maps production package paths", () => {
 	assert.deepEqual(
 		implementationPackageRoots([
-			"packages/foundation/core/src/index.ts",
+			"packages/core/kernel/src/index.ts",
 			"packages/runtime/local/src/index.ts",
 			"packages/packs/README.md",
-			"apps/hobo/src/index.ts",
+			"apps/cli/src/index.ts",
 			"tools/fuzz/src/index.ts",
 			"examples/hello-bindle/src/main.ts",
 			"docs/design/index.md",
 		]),
 		[
-			"packages/foundation/core",
+			"packages/core/kernel",
 			"packages/runtime/local",
-			"apps/hobo",
+			"apps/cli",
 			"tools/fuzz",
 		],
 	);
@@ -583,7 +583,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 			root,
 			files: [
 				"packages/family/demo-contract/package-lock.json",
-				"packages/foundation/core/yarn.lock",
+				"packages/core/kernel/yarn.lock",
 				"packages/family/demo-contract/pnpm-lock.yaml",
 				"pnpm-lock.yaml",
 			],
@@ -595,7 +595,7 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 				.map((problem) => problem.packageRoot),
 			[
 				"packages/family/demo-contract/package-lock.json",
-				"packages/foundation/core/yarn.lock",
+				"packages/core/kernel/yarn.lock",
 				"packages/family/demo-contract/pnpm-lock.yaml",
 			],
 		);

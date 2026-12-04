@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/fleet/assignment ephemeral assignment replica"
+		"name": "@hobo/fleet-core/assignment ephemeral assignment replica"
 	},
 	"provider": {
 		"name": "EphemeralStatePort binding (hobo.core.ephemeral-state/v1): in-memory, Valkey/Redis over RESP, Upstash REST, libSQL, Vercel Blob"

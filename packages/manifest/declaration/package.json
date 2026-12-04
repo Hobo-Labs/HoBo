@@ -2,7 +2,7 @@
 	"name": "@hobo/manifest-declaration",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "Declaration manifest: the resource intent a Bindle declares before planning, decomposed out of @hobo/cloud.",
+	"description": "Declaration manifest: the resource intent a Bindle declares before planning, decomposed out of @hobo/control-plane.",
 	"type": "module",
 	"files": [
 		"LICENSE",
