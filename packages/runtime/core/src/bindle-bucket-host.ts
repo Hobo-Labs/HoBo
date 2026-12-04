@@ -34,7 +34,7 @@ export interface BindleBucketClaim {
 	readonly bindleName: string;
 	readonly applicationName: string;
 	readonly grant: BindleBucketGrant;
-	readonly port: AsyncKvPort;
+	readonly port: AsyncKvPort | AsyncBucketWitHost;
 	readonly operation: BindleBucketOperation;
 	readonly name: string;
 	readonly namespace: string;
@@ -68,6 +68,9 @@ const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const byteLength = getDescriptor(typedArray, "byteLength")?.get;
 const buffer = getDescriptor(typedArray, "buffer")?.get;
 const setBytes = typedArray.set;
+const promiseThen = Promise.prototype.then;
+const promisePrototype = Promise.prototype;
+const promiseSpecies = getDescriptor(Promise, Symbol.species)?.get;
 const denied = (
 	code: "invalid-argument" | "unavailable",
 ): KvOutcome<never> => ({ status: "denied", code });
@@ -136,6 +139,178 @@ function capture(value: unknown): BindleBucketObject | undefined {
 	)
 		return undefined;
 	return { name, contentType, digest, size: body.byteLength, body };
+}
+
+function observe<T>(pending: unknown, map: (value: unknown) => T): Promise<T> {
+	const constructor = getDescriptor(promisePrototype, "constructor");
+	const species = getDescriptor(Promise, Symbol.species);
+	if (
+		!types.isPromise(pending) ||
+		types.isProxy(pending) ||
+		Object.getPrototypeOf(pending) !== promisePrototype ||
+		getDescriptor(pending, "constructor") !== undefined ||
+		constructor === undefined ||
+		!hasOwn(constructor, "value") ||
+		constructor.value !== Promise ||
+		species === undefined ||
+		!hasOwn(species, "get") ||
+		promiseSpecies === undefined ||
+		species.get !== promiseSpecies
+	)
+		throw new TypeError("bindle_bucket.unobservable_host");
+	return apply(promiseThen, pending, [map]);
+}
+
+export function createBindleBucketScopeFromWit(
+	graph: BindleResourceGraph,
+	resourceName: string,
+	host: AsyncBucketWitHost,
+	options: {
+		readonly maxInFlight: number;
+		readonly timeoutMs: number;
+		readonly verify: (claim: BindleBucketClaim) => boolean;
+	},
+): ReturnType<typeof createBindleBucketScope> {
+	const read = field(host, "read");
+	const write = field(host, "write");
+	const remove = field(host, "delete");
+	const verify = field(options, "verify");
+	const maxInFlight = field(options, "maxInFlight");
+	const timeoutMs = field(options, "timeoutMs");
+	if (
+		typeof read !== "function" ||
+		types.isProxy(read) ||
+		typeof write !== "function" ||
+		types.isProxy(write) ||
+		typeof remove !== "function" ||
+		types.isProxy(remove) ||
+		typeof verify !== "function" ||
+		types.isProxy(verify) ||
+		typeof maxInFlight !== "number" ||
+		typeof timeoutMs !== "number"
+	)
+		throw new TypeError("bindle_bucket.invalid_binding");
+	compileBindleBucketGrants(graph);
+	const prefix = `bucket:${createHash("sha256")
+		.update(JSON.stringify([graph.bindleName, resourceName]))
+		.digest("hex")}:`;
+	const nameFromKey = (key: string) => {
+		if (!key.startsWith(prefix))
+			throw new TypeError("bindle_bucket.invalid_key");
+		const name = Buffer.from(key.slice(prefix.length), "base64url").toString(
+			"utf8",
+		);
+		if (
+			!nameOk(name) ||
+			`${prefix}${Buffer.from(name, "utf8").toString("base64url")}` !== key
+		)
+			throw new TypeError("bindle_bucket.invalid_key");
+		return name;
+	};
+	const denial = (
+		result: unknown,
+	): Extract<KvOutcome<never>, { status: "denied" }> | undefined => {
+		const code = field(result, "val");
+		return code === "invalid-argument" ||
+			code === "forbidden" ||
+			code === "capacity-exhausted" ||
+			code === "unavailable"
+			? { status: "denied" as const, code }
+			: undefined;
+	};
+	const mutation = (result: unknown): KvOutcome<undefined> => {
+		const tag = field(result, "tag");
+		if (tag === "ok") return { status: "ok", value: undefined };
+		if (tag === "denied") return denial(result) ?? { status: "unknown" };
+		if (tag === "unknown") {
+			const identity = field(result, "val");
+			const requestId = field(identity, "requestId");
+			const fingerprint = field(identity, "fingerprint");
+			if (typeof requestId === "string" && typeof fingerprint === "string")
+				return { status: "unknown", operation: { requestId, fingerprint } };
+		}
+		return { status: "unknown" };
+	};
+	const port: AsyncKvPort = {
+		get(key) {
+			const name = nameFromKey(key);
+			return observe(
+				apply(read, host, [name]),
+				(result): KvOutcome<Uint8Array | undefined> => {
+					const tag = field(result, "tag");
+					if (tag === "denied") return denial(result) ?? denied("unavailable");
+					const valueField =
+						typeof result === "object" &&
+						result !== null &&
+						!types.isProxy(result)
+							? getDescriptor(result, "val")
+							: undefined;
+					if (
+						tag !== "ok" ||
+						!valueField ||
+						!hasOwn(valueField, "value") ||
+						!valueField.enumerable
+					)
+						return denied("unavailable");
+					const value = valueField.value;
+					if (value === undefined) return { status: "ok", value: undefined };
+					const size = field(value, "size");
+					if (
+						typeof size !== "bigint" ||
+						size < 0n ||
+						size > BigInt(BINDLE_BUCKET_LIMITS.bodyBytes)
+					)
+						return denied("unavailable");
+					const object = capture({
+						name: field(value, "name"),
+						contentType: field(value, "contentType"),
+						digest: field(value, "digest"),
+						size: Number(size),
+						body: field(value, "body"),
+					});
+					if (!object || object.name !== name) return denied("unavailable");
+					return {
+						status: "ok",
+						value: Buffer.from(
+							JSON.stringify({
+								...object,
+								body: Buffer.from(object.body).toString("base64"),
+							}),
+							"utf8",
+						),
+					};
+				},
+			);
+		},
+		set(key, bytes) {
+			const name = nameFromKey(key);
+			const raw: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
+			const body = field(raw, "body");
+			if (typeof body !== "string")
+				throw new TypeError("bindle_bucket.invalid_object");
+			const object = capture({
+				name: field(raw, "name"),
+				contentType: field(raw, "contentType"),
+				digest: field(raw, "digest"),
+				size: field(raw, "size"),
+				body: new Uint8Array(Buffer.from(body, "base64")),
+			});
+			if (!object || object.name !== name)
+				throw new TypeError("bindle_bucket.invalid_object");
+			return observe(
+				apply(write, host, [{ ...object, size: BigInt(object.size) }]),
+				mutation,
+			);
+		},
+		delete(key) {
+			return observe(apply(remove, host, [nameFromKey(key)]), mutation);
+		},
+	};
+	return createBindleBucketScope(graph, resourceName, port, {
+		maxInFlight,
+		timeoutMs,
+		verify: (claim) => apply(verify, undefined, [{ ...claim, port: host }]),
+	});
 }
 export function createBindleBucketScope(
 	graph: BindleResourceGraph,
