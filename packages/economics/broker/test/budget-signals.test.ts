@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 import { test } from "vitest";
 
 import {

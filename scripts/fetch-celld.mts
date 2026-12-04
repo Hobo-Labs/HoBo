@@ -31,7 +31,7 @@ import {
 import { dirname } from "node:path";
 import { gunzipSync } from "node:zlib";
 
-import { CELLD_PIN } from "../packages/runtime/celld/src/upstream-pin.ts";
+import { CELLD_PIN } from "../packages/providers/runtime/celld/src/upstream-pin.ts";
 
 export const DEFAULT_CELLD_BIN = "/tmp/hobo-live/bin/celld";
 

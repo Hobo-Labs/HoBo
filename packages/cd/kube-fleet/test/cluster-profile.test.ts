@@ -10,7 +10,7 @@ import {
 	ConditionStatus,
 	ReconcileStatus,
 	SignalSource,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	type JsonObject,
 	parseTenantId,
@@ -21,7 +21,7 @@ import {
 	DeclareRequestSchema,
 	EnrollmentResponseSchema,
 	MemberKind,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	clusterProfileInventory,

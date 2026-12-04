@@ -1,8 +1,8 @@
-# `@hobo/auth-adapter-contract`
+# `@hobo/identity-auth-adapter-contract`
 
 Better Auth **adapter planning contract**: versioned ids, locator-only config
 parse, required ports descriptor, and the runtime gate vocabulary shared by
-`@hobo/adapter-better-auth` and `@hobo/pack-better-auth`.
+`@hobo/identity-better-auth` and `@hobo/packs-better-auth`.
 
 Parse, don't validate: `BetterAuthConfig`, `BetterAuthSecretRef`, and
 `AuthAdapterDescriptor` are **parsed derived types** minted only at the config
@@ -21,9 +21,9 @@ only. It has no lifecycle.
   events are emitted by the pack **actor** in follow-up PRs once materialization
   exists.
 - **Actor and event store.** No actor and no **event store** writer in this
-  package. Host apps use `@hobo/storage-sqlite` when execution lands.
+  package. Host apps use `@hobo/data-eventstore-sqlite` when execution lands.
 - **Projection, snapshot, read store.** No **materialized view**, **projection**,
-  **snapshot**, or **read store** maintenance here. `@hobo/pack-better-auth`
+  **snapshot**, or **read store** maintenance here. `@hobo/packs-better-auth`
   `toBetterAuthBundlePlanRecord` is the durable **projection** helper consumed
   by the host's read store.
 

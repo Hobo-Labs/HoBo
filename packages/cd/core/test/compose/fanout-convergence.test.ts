@@ -14,13 +14,13 @@ import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../storage/sqlite/src/index.js";
+} from "../../../../data/eventstore-sqlite/src/index.js";
 import {
 	CampSetRecordSchema,
 	DeltaRecordSchema,

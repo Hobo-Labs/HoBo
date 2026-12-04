@@ -13,8 +13,8 @@ import {
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
-import type { EvidenceVerifier } from "@hobo/trust";
+} from "@hobo/manifest-profiles";
+import type { EvidenceVerifier } from "@hobo/manifest-trust";
 import { describe, expect, it } from "vitest";
 
 import {

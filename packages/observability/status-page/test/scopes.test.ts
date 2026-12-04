@@ -1,5 +1,5 @@
 import { bindle, statusPage } from "@hobo/bindles";
-import { BINDLE_PRIMITIVES } from "@hobo/capability-profiles";
+import { BINDLE_PRIMITIVES } from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {

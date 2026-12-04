@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { clone, create, toJson, toJsonString } from "@bufbuild/protobuf";
 import { budgetScopeIdentityKey } from "@hobo/core";
-import { stableHash } from "@hobo/pricing";
+import { stableHash } from "@hobo/economics-pricing";
 import {
 	type BudgetAuthorityEvent,
 	BudgetAuthorityEventSchema,

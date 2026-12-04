@@ -73,16 +73,16 @@ export const MOVED_TESTS: readonly MovedTestRow[] = [
 	},
 	{
 		outcome: "O16",
-		base: "packages/ci/vercel/test/cache-fleet.test.ts",
-		next: "packages/ci/vercel/test/cache-fleet.test.ts",
+		base: "packages/providers/ci/vercel/test/cache-fleet.test.ts",
+		next: "packages/providers/ci/vercel/test/cache-fleet.test.ts",
 		mode: "exact",
 		helpers: ["member", "world"],
 		lane: "L17",
 	},
 	{
 		outcome: "O16",
-		base: "packages/ci/vercel/test/cache-backend.test.ts",
-		next: "packages/ci/vercel/test/cache-backend.test.ts",
+		base: "packages/providers/ci/vercel/test/cache-backend.test.ts",
+		next: "packages/providers/ci/vercel/test/cache-backend.test.ts",
 		mode: "exact",
 		helpers: [],
 		lane: "L17",
@@ -118,7 +118,7 @@ export const RENAME_MAP = {
 	FleetBackendHealth: "Health",
 	FleetFailureClassifier: "FailureClassifier",
 	CacheFleetTick: "OneActiveTick",
-	[`@hobo/backend-${"fleet"}`]: "@hobo/backend-routing",
+	[`@hobo/backend-${"fleet"}`]: "@hobo/economics-backend-routing",
 } as const satisfies Readonly<Record<string, string>>;
 
 const renames = new Map<string, string>(Object.entries(RENAME_MAP));

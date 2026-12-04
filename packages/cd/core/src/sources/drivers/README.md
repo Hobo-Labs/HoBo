@@ -14,7 +14,7 @@ CLI, no host API.
 | `GIT_REPOSITORY` | `git.ts`, `git-pack.ts` | Smart HTTP protocol v2: capability advert, `ls-refs` (branch or `refs/tags/`, peeled), `fetch` with `deepen 1` and `filter tree:0` / `blob:none`; packfile parsed here (OFS/REF deltas, sha1/sha256) | `hobo.cd.git-tree/v1` (root tree) or `hobo.cd.git-paths/v1` (files kept by include/exclude paths) |
 | `PACKAGE_REGISTRY` | `packages.ts` | npm packument, PyPI JSON, Maven `maven-metadata.xml`, NuGet flat container, crates.io sparse index, RubyGems versions | Registry sha256 where published, else sha256 of the package bytes (npm after its sha512 integrity) |
 | `HTTP_INDEX` | `http-index.ts` | JSON list or `{items}` of `{version, url, digest}` | The entry's sha256 digest (https URLs without credentials only) |
-| `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci` import) | sha256 of the output read back through `CiArtifactReader`, which must equal the CI's recorded sha256 |
+| `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output read back through `CiArtifactReader`, which must equal the CI's recorded sha256 |
 | `HOBO_RAIL` | `hobo-rail.ts` | `RailEventReader` approvals | The Rail digest (D24) |
 
 The OCI driver also implements `attestations` (`AttestingDriver` in

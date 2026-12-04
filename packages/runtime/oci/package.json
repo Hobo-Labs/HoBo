@@ -21,7 +21,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {

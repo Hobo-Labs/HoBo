@@ -21,7 +21,7 @@ import {
 
 // public-contract: stable exported contract literal
 export const COMPONENT_HOST_CONFORMANCE_SCHEMA =
-	"@hobo/conformance/component-host/v1";
+	"@hobo/testing-conformance/component-host/v1";
 
 const NON_COVERED_DIVERGENCES = Object.freeze([
 	"wall-clock scheduling jitter",
@@ -92,7 +92,7 @@ export function createReferenceComponentHostManifest() {
 	return deepFreeze({
 		schema: "hobo.manifest/v1",
 		componentHost: {
-			suite: "@hobo/conformance/component-host",
+			suite: "@hobo/testing-conformance/component-host",
 			suiteVersion: "0.1.0",
 			certifiedHosts: [
 				{ kind: "runtime-local", version: "wasmtime/46.0.1" },

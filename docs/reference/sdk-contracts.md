@@ -11,7 +11,7 @@ This is the canonical public-contract record for the SDK surfaces hardened by HO
 
 Run `node scripts/validate-sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
 
-[`packages/bindles/core/README.md`](../../packages/bindles/core/README.md) documents explicit Bindle authoring in `@hobo/bindles`.
+[`packages/core/bindles/README.md`](../../packages/core/bindles/README.md) documents explicit Bindle authoring in `@hobo/bindles`.
 
 ## Canonical Decision
 
@@ -29,15 +29,15 @@ Naming: `hobo:sdk` is the WIT contract/package for app primitives and capability
 
 | Surface | Package boundary | Contract tier | Implementation issue | Conformance issue / suite |
 |---|---|---|---|---|
-| `bindle(name, builderFn)` closure builder | `@hobo/bindles` | app manifest assembly vocabulary + manifest IR boundary | HOBO-531 / HOBO-532 / HOBO-533 / HOBO-534 / HOBO-535 / HOBO-536 / HOBO-537 / HOBO-538 | HOBO-32 / `@hobo/conformance/sdk` |
-| `.allow(...verbs)` | app idiom layer: `@hobo/bindles`; WIT-owned verb set in `hobo:sdk` | language idiom lowering + manifest IR | HOBO-70 | HOBO-32 / `@hobo/conformance/sdk` |
-| `connector(name)` | `@hobo/bindles` | language idiom lowering + manifest IR | HOBO-43 | HOBO-32 / `@hobo/conformance/sdk` |
-| `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/conformance/sdk` |
+| `bindle(name, builderFn)` closure builder | `@hobo/bindles` | app manifest assembly vocabulary + manifest IR boundary | HOBO-531 / HOBO-532 / HOBO-533 / HOBO-534 / HOBO-535 / HOBO-536 / HOBO-537 / HOBO-538 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `.allow(...verbs)` | app idiom layer: `@hobo/bindles`; WIT-owned verb set in `hobo:sdk` | language idiom lowering + manifest IR | HOBO-70 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `connector(name)` | `@hobo/bindles` | language idiom lowering + manifest IR | HOBO-43 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `ConnectorConnection.token()` | `@hobo/bindles`, backed by identity broker | XAA wire contract + connection-scoped manifest scope | HOBO-235 | HOBO-54 / ID-JAG token-exchange vectors |
-| `camp(name, options)` | `@hobo/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
-| `yard(name, options)` | `@hobo/yards` | topology idiom lowering + policy attachment | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
-| `junction(name, options)` | `@hobo/junctions` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/conformance/sdk` |
-| protocol connectors (`a2a`, `acp`) | `@hobo/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/conformance/sdk` |
+| `camp(name, options)` | `@hobo/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `yard(name, options)` | `@hobo/yards` | topology idiom lowering + policy attachment | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `junction(name, options)` | `@hobo/junctions` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| protocol connectors (`a2a`, `acp`) | `@hobo/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | DX SDK resilience semantics | `hobo:sdk` idiom layers plus local diagnostics | semantics-annex extension matrix | HOBO-515 | HOBO-516 / HOBO-517 resilience vectors |
 
 ## Contracts
@@ -107,7 +107,7 @@ allow<const V extends readonly ResourceVerb[]>(
 
 **Implementation issue.** HOBO-70 implements usage-inferred permissions plus `.allow()` narrowing.
 
-**Conformance issue.** HOBO-32 covers the `@hobo/conformance/sdk` golden-IR and negative vectors: inferred grant, narrowed grant, dynamic grant, and reject-on-usage-exceeds-allow.
+**Conformance issue.** HOBO-32 covers the `@hobo/testing-conformance/sdk` golden-IR and negative vectors: inferred grant, narrowed grant, dynamic grant, and reject-on-usage-exceeds-allow.
 
 ### `connector(name)`
 

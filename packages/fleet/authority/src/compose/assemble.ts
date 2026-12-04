@@ -2,16 +2,16 @@ import type {
 	AuthorityDeps,
 	EnrollmentAuthority,
 	FleetEventStore,
-} from "@hobo/fleet";
-import { createAuditChain } from "@hobo/fleet/audit";
+} from "@hobo/fleet-core";
+import { createAuditChain } from "@hobo/fleet-core/audit";
 import {
 	createEnrollmentAuthority,
 	createFleetCommands,
 	createRecorder,
 	createRegistryProjection,
 	createSignIn,
-} from "@hobo/fleet/membership";
-import { checkClaim } from "@hobo/fleet/work";
+} from "@hobo/fleet-core/membership";
+import { checkClaim } from "@hobo/fleet-core/work";
 import { createStatusFeed } from "../status/index.js";
 import { withProjectionRanking } from "./ranking.js";
 

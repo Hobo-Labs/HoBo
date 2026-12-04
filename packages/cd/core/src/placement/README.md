@@ -1,4 +1,4 @@
-# `@hobo/cd/placement` — Placement (WP22: D20, I18, I19)
+# `@hobo/cd-core/placement` — Placement (WP22: D20, I18, I19)
 
 `createPlacementEngine` implements the frozen `PlacementEngine` port. A
 `PlacementRecord` selects Camps from Rail-bound Camp sets; `decide` produces a
