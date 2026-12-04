@@ -27,6 +27,7 @@
 			"needs": [
 				"@hobo/bindles#build",
 				"@hobo/economics-broker#build",
+				"@hobo/economics-backend-routing#build",
 				"@hobo/control-plane#build",
 				"@hobo/core#build",
 				"@hobo/economics-dispatcher#build",

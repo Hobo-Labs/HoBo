@@ -1507,6 +1507,7 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
-The optional `@hobo/iac-alchemy/domain/broker` export contains the Alchemy
-Domain broker model. The core broker uses its own financial ports and does not
+The optional `@hobo/iac-alchemy/domain/broker` and
+`@hobo/iac-alchemy/domain/backend-routing` exports contain the corresponding
+Alchemy Domain models. The core broker uses its own financial ports and does not
 import this adapter.
