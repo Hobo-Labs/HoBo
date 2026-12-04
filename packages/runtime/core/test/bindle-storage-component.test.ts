@@ -1,6 +1,9 @@
 import {
+	DURABLE_MESSAGING_LIMITS,
+	DURABLE_MESSAGING_WIT_INTERFACE,
 	DURABLE_QUEUE_MAX_LIMITS,
 	DURABLE_QUEUE_WIT_INTERFACE,
+	type DurableMessaging,
 	type DurableQueue,
 } from "@hobo/core";
 import { expect, it, vi } from "vitest";
@@ -16,9 +19,16 @@ import {
 } from "../src/bindle-kv-host.js";
 import {
 	type BindleStorageAsyncImports,
+	instantiateBindleMessagingStorageAsync,
 	instantiateBindleStorageAsync,
 	instantiateBindleStorageQueueAsync,
 } from "../src/bindle-storage-component.js";
+import {
+	createDurableMessagingLifecycle,
+	createDurableMessagingLimitsGrant,
+	createDurableMessagingWitHost,
+	instantiateDurableMessagingAsync,
+} from "../src/durable-messaging-host.js";
 import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
 
 const graph = {
@@ -269,6 +279,121 @@ it("starts three verified scopes together and fences every scope on timeout", as
 			val: "forbidden",
 		});
 		expect(await queue.limits()).toEqual({ tag: "unavailable" });
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("shares startup and fencing across topic, queue and both storage scopes", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const { kv, bucket } = fixture();
+		const unused = async () => {
+			throw new Error("unused");
+		};
+		const queuePort: DurableQueue = {
+			limits: unused,
+			enqueue: unused,
+			dequeue: unused,
+			complete: unused,
+			release: unused,
+			extendLease: unused,
+		};
+		const queue = createDurableQueueWitHost(queuePort, {
+			limits: DURABLE_QUEUE_MAX_LIMITS,
+			maxInFlight: 1,
+			timeoutMs: 1000,
+			now: () => 1000,
+			authorize: () => true,
+		});
+		const topicPort: DurableMessaging = {
+			limits: DURABLE_MESSAGING_LIMITS,
+			ensureTopic: unused,
+			ensureSubscription: unused,
+			publish: unused,
+			consume: unused,
+			ack: unused,
+			nack: unused,
+			compact: unused,
+			events: unused,
+		};
+		const topics = createDurableMessagingWitHost(topicPort, {
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			lifecycle: createDurableMessagingLifecycle(),
+			authorize: () => true,
+		});
+		const all = {
+			digest: `sha256:${"c".repeat(64)}`,
+			imports: [
+				BINDLE_KV_WIT_INTERFACE,
+				BINDLE_BUCKET_WIT_INTERFACE,
+				DURABLE_QUEUE_WIT_INTERFACE,
+				DURABLE_MESSAGING_WIT_INTERFACE,
+			],
+			instantiate: () => "ready",
+		};
+		await expect(
+			instantiateBindleMessagingStorageAsync(
+				kv.wit,
+				bucket.wit,
+				queue,
+				topics,
+				{
+					component: { ...all, imports: all.imports.slice(0, 3) },
+					verify: () => true,
+				},
+			),
+		).rejects.toThrow("bindle_messaging_storage.async_interface_unverified");
+		expect(
+			await instantiateBindleMessagingStorageAsync(
+				kv.wit,
+				bucket.wit,
+				queue,
+				topics,
+				{
+					component: all,
+					verify: (_candidate, hosts) =>
+						hosts.kv === kv.wit &&
+						hosts.bucket === bucket.wit &&
+						hosts.queue === queue &&
+						hosts.topics === topics,
+				},
+			),
+		).toEqual({ status: "started", value: "ready" });
+		const pending = instantiateBindleMessagingStorageAsync(
+			kv.wit,
+			bucket.wit,
+			queue,
+			topics,
+			{
+				component: {
+					...all,
+					instantiate: async () => {
+						await new Promise(() => {});
+						return "ready";
+					},
+				},
+				verify: () => true,
+				timeoutMs: 20,
+			},
+		);
+		expect(
+			await instantiateDurableMessagingAsync(topics, {
+				component: { ...all, imports: [DURABLE_MESSAGING_WIT_INTERFACE] },
+				verify: () => true,
+			}),
+		).toEqual({ status: "busy" });
+		expect(await pending).toEqual({ status: "unknown" });
+		expect(await kv.wit.get("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(await bucket.wit.read("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(await queue.limits()).toEqual({ tag: "unavailable" });
+		expect(await topics.limits()).toEqual({ tag: "unavailable" });
 	} finally {
 		vi.unstubAllGlobals();
 	}
