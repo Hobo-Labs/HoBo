@@ -754,8 +754,15 @@ explicit unpriced policy and exposure authority. Admission otherwise refuses
 the operation. An authorized unpriced admission bypasses budget evaluation and
 holds unbounded exposure: on that ledger, bounded admissions are refused until
 the exposure is reconciled, and unpriced admission is refused while a bounded
-reservation is active. A quoted assessment reports budget as not evaluated;
+reservation is active. Multiple authorized unpriced operations may hold
+exposure concurrently, subject to authority limits; bounded admission remains
+closed until every active unpriced exposure on the ledger is reconciled. A
+quoted assessment reports budget as not evaluated;
 financial admission checks the budget and creates the appropriate hold.
+An explicit zero quote remains priced: routing can rank it, and admission still
+evaluates the budget and holds the host-attested maximum liability. That hold
+may be zero when the verified maximum is zero; it is not unbounded exposure.
+A zero estimate alone does not establish a zero maximum liability.
 
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.

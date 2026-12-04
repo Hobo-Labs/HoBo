@@ -22,8 +22,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"pricing-ci.yml:pricing-gate",
 		{
-			minutes: 40,
-			why: "Routed Agent37 workers ran the broker and dispatcher property tests 8 to 14 times slower than GitHub-hosted runners and timed out twice at 20 minutes on 2026-12-03; the job sets HOBO_TEST_TIMEOUT=120000 and 40 minutes stays under the merge queue's 45-minute check timeout",
+			minutes: 60,
+			why: "A cold self-hosted runner spent sixteen minutes installing and exhausted forty minutes while building the pricing integration cone on 2026-12-04; the gate restores the pnpm store cache and does not run on merge groups, so sixty minutes covers cold setup and the bounded tests",
 		},
 	],
 	[
@@ -120,8 +120,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"fleet-enrollment.yml:strict-store",
 		{
-			minutes: 40,
-			why: "HoBo Fleet: Postgres store conformance via Testcontainers and the start-fence suite share one job; the 40-minute limit leaves time for those database tests after a slow dependency install",
+			minutes: 60,
+			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; fleet enrollment does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
 	[
@@ -222,6 +222,33 @@ describe("GitHub Actions job timeouts", () => {
 	);
 	assert.ok(files.length > 0, "expected workflow files");
 
+	it("gives cold fleet conformance builds time without extending the merge queue", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
+		assert.ok(job);
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
+		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
+	});
+
+	it("runs the fleet scorecard without installing the workspace", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
+		assert.ok(job);
+		assert.doesNotMatch(job.block, /pnpm install/u);
+		assert.match(
+			job.block,
+			/node --experimental-strip-types --test test\/fleet-enrollment-scorecard\.eval\.test\.ts/u,
+		);
+	});
+
 	it("leaves bounded headroom for cold release image verification", () => {
 		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
 		const jobs = jobBlocks(release);
@@ -299,6 +326,18 @@ describe("GitHub Actions job timeouts", () => {
 		assert.doesNotThrow(() => assertJobTimeout("pricing-ci.yml", job.id, "60"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", job.id, "61"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
+	});
+
+	it("gives the pricing integration gate a cold store cache and bounded setup time", () => {
+		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-gate");
+		assert.ok(job);
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.match(
+			job.block,
+			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
+		);
+		assert.doesNotMatch(workflow, /^  merge_group:/mu);
 	});
 
 	for (const file of files) {
