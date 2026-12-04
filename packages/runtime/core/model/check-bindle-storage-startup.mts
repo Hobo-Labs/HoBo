@@ -73,7 +73,7 @@ try {
 			String.raw`start' = "unknown" /\ active' = {"bucket"}`,
 		),
 		config,
-		"FailureFencesBoth",
+		"FailureFencesAll",
 	);
 	check(
 		"BindleStorageStartupWitnessStarted",
