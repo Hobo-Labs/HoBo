@@ -37,7 +37,7 @@ import {
 	SwitchTargetMatchesActive,
 	SwitchUtilizationThresholdNotReached,
 	type TypedFleetAllowance,
-} from "../src/domain/index.js";
+} from "../src/domain/backend-routing/index.js";
 
 const story = Story.make(BackendRouting);
 
@@ -55,7 +55,7 @@ const DEFAULT_MARKS = decodeRoutingHysteresisMarks({
 	failoverAfterMs: MS(60_000),
 });
 
-describe("@hobo/economics-backend-routing/domain BackendRouting (static invariants + BDD)", () => {
+describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invariants + BDD)", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(BackendRouting)).toEqual([]);
 	});
