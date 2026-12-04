@@ -215,6 +215,7 @@ try {
 		"../src/rivet-bucket-record.ts",
 		"../../../../runtime/core/dist/bindle-bucket-grants.js",
 		"../../../../runtime/core/dist/bindle-bucket-host.js",
+		"../../../../runtime/core/dist/bindle-async-component.js",
 		"../../../../runtime/core/dist/bindle-kv-grants.js",
 		"../../../../runtime/core/dist/bindle-kv-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
