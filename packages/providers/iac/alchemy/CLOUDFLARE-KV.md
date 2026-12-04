@@ -169,6 +169,13 @@ This host is an interface for a separately supplied component runtime; it does
 not run components itself or provide synchronous WASI key-value. Workers KV
 remains eventually consistent, including after a successful write.
 
+To start a verified asynchronous component, request
+`cloudflareBindings(context).kvComponentScope("cache", options)` and pass its
+`wit` host to `instantiateBindleKvAsync`. Set `maxInFlight`, `timeoutMs`, and
+an operation-claim `verify` callback in `options`; verify the component and
+its imports separately at startup. The caller owns the scope and must call
+`scope.revoke()` when component access ends, including on errors.
+
 The workerd integration test runs the Alchemy-bundled application with its
 mapped service binding and grant, reading an emulated KV namespace through the
 real proxy. It pins the simulator to Alchemy's Node compatibility defaults. The

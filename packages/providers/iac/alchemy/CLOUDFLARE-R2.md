@@ -75,6 +75,12 @@ verbs. A Worker uses `bucket(name).read(name)`, `.write(object)`, and
 The caller must verify the component and its imports and provide an execution
 runtime that supports async suspension; workerd support for this host alone
 does not establish that a component runtime is available.
+For verified component startup, use
+`cloudflareBindings(context).bucketComponentScope(name, options)` and pass the
+scope's `wit` host to `instantiateBindleBucketAsync`. Supply bounded
+`maxInFlight`, `timeoutMs`, and an operation-claim `verify` callback; the
+caller must revoke the scope when access ends. This component scope limits
+object bodies to 20 KiB, in addition to the R2 limits below.
 `read` returns `undefined` for a verified missing object or returns `{ name,
 contentType, digest, size, body }`. `body` is bytes, `size` is the byte length,
 and `digest` is the SHA-256 of the complete returned body, prefixed `sha256:`.
