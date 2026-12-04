@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -6,6 +7,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { instantiateBindleQueueAsync } from "@hobo/runtime-core/bindle-queue-component";
 import { createRivetDurableQueueActor } from "@hobo/runtime-rivet";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
@@ -160,11 +162,30 @@ const app = createRivetHttpWitQueueApplication({
 		const { instantiate } = await import(
 			pathToFileURL(join(directory, "probe.js")).href
 		);
-		const instance = await instantiate(
-			async (name) =>
-				WebAssembly.compile(await readFile(join(directory, name))),
-			{ "hobo:queue/queue@0.1.0": host, "hobo:queue/queue": host },
-		);
+		const factory = (imports) =>
+			instantiate(
+				async (name) =>
+					WebAssembly.compile(await readFile(join(directory, name))),
+				imports,
+			);
+		const digest = `sha256:${createHash("sha256")
+			.update(await readFile(join(directory, "..", "queue.wasm")))
+			.digest("hex")}`;
+		const component = {
+			digest,
+			imports: ["hobo:queue/queue@0.1.0"],
+			instantiate: factory,
+		};
+		const started = await instantiateBindleQueueAsync(host, {
+			component,
+			verify: (candidate, actual) =>
+				candidate.digest === digest &&
+				candidate.instantiate === factory &&
+				actual === host,
+		});
+		if (started.status !== "started")
+			throw new Error(`queue component startup ${started.status}`);
+		const instance = started.value;
 		return Response.json({
 			...result,
 			component: await instance.run(BigInt(expiresAtMs)),
