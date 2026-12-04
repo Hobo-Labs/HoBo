@@ -318,15 +318,15 @@ export const composition = createRivetBindleMessagingApplication({
 		let queueTag = "not-configured";
 		let kvValue = "not-configured";
 		if (includeKv) {
-			const store = kv.store("settings");
+			const store = kv.wit("settings");
 			const written = await store.set(
 				"greeting",
 				new TextEncoder().encode("hello"),
 			);
 			const read = await store.get("greeting");
-			if (written.status !== "ok" || read.status !== "ok" || !read.value)
+			if (written.tag !== "ok" || read.tag !== "ok" || !read.val)
 				throw new Error("KV operation failed");
-			kvValue = new TextDecoder().decode(read.value);
+			kvValue = new TextDecoder().decode(read.val);
 		}
 		if (includeQueue) {
 			const enqueued = await queues.queue("jobs").enqueue({
