@@ -28,7 +28,10 @@ export function createProbe(
 					{
 						maxInFlight: 2,
 						timeoutMs: 10_000,
-						verify: () => true,
+						verify: (claim) =>
+							claim.layout === "native-object-v1" &&
+							claim.namespace === "" &&
+							claim.storageKey === "component-object",
 					},
 				);
 				try {
