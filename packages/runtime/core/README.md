@@ -60,10 +60,10 @@ message subjects, bodies or attributes and cannot enforce content-level policy.
 The adapter bounds and
 detaches each request and response, converts WIT `u64`
 values only when they fit a JavaScript safe integer, and checks receipt and
-lease scope. An invalid operation envelope traps before dispatch. Once a valid
-envelope is captured, malformed mutation data returns `unknown` for that exact
-operation because an earlier attempt may have committed. Invalid audit reads
-return `invalid-argument`. A lost reply, timeout, thrown provider call or
+lease scope. An invalid operation envelope or malformed mutation input returns
+`invalid-request` before dispatch for the current attempt. That result does not
+resolve an earlier uncertain attempt using the same operation identity. Invalid
+audit reads return `invalid-argument`. A lost reply, timeout, thrown provider call or
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
@@ -742,16 +742,17 @@ processing Bindle graphs and provider results. Later changes to
 `Array.prototype.map` cannot change the grants or mapped message data.
 
 The async topic WIT interface returns `available` or `unavailable` for limits.
-Malformed operation identities return `rejected(invalid-argument)` before
-provider dispatch; an uncertain dispatched mutation retains its operation
-identity. The finite `TopicInterfaceOutcome` model checks those distinctions
+Malformed requests return `invalid-request` before provider dispatch. This
+outcome describes the current attempt only; it does not settle an earlier
+uncertain attempt with the same operation identity. An uncertain dispatched
+mutation retains its operation identity. The finite `TopicInterfaceOutcome` model checks those distinctions
 under abstract validation, authorization and provider assumptions; it does not
 prove the implementation or provider.
 
 `createDurableQueueWitHost` in `@hobo/runtime-core/durable-queue-host` exposes the
 asynchronous queue component interface around a `DurableQueue` provider. It
 checks and copies component requests and provider responses, returns an explicit
-`rejected(invalid-argument)` for invalid input before dispatch, authorizes dispatch
+`invalid-request` for invalid input before dispatch, authorizes dispatch
 and disclosure, and reports an uncertain outcome when a call times out, access
 is denied, or a response cannot be trusted. Work that outlives a timeout keeps
 its per-host capacity slot until it settles; a repeated in-flight operation is
@@ -764,8 +765,10 @@ the limits, supply a trusted clock and authorization callback, and bound the
 number of host instances. A synchronous blocked callback cannot be interrupted
 by the deadline. The bounded queue model describes a single-dispatch abstraction;
 it does not prove this host or the provider's replay and durability assumptions.
-The finite `QueueInputOutcome` model checks input rejection before dispatch and
-unknown outcomes after an uncertain dispatch; it abstracts validation and provider
+An `invalid-request` outcome describes only the current attempt and cannot
+settle an earlier uncertain attempt with the same operation identity. The finite
+`QueueInputOutcome` model checks that distinction and unknown outcomes after an
+uncertain dispatch; it abstracts validation and provider
 behavior. The host does not itself implement or map a cloud queue.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
