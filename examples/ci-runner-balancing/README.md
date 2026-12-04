@@ -110,6 +110,7 @@ Operator levers (all optional):
 | `HOBO_RB_GH_SPEND_USD` / `HOBO_RB_GH_MINUTES` | Override GitHub usage when the billing API is unreachable. |
 | `HOBO_RB_USAGE_<PROVIDER>_USD` / `_UNITS` / `_URL` | Declared usage for third-party providers without public APIs. |
 | `HOBO_RB_STATE_DIR` | Append events (JSONL) + plan snapshot to this directory. |
+| `HOBO_RB_RUNNER_DIR` / `--dir` | Where `host-runner` installs the runner. Default: `last-resort-runner/` in the HoBo home (`HOBO_HOME`, else `~/.hobo`, by `resolveHoboHome` from `@hobo/core/hobo-home`), which is created for its owner only (`0700`) when missing. |
 | `HOBO_RB_ALLOW_PUBLIC` / `--allow-public` | Permit `host-runner` to register against a **public** repository (refused by default). |
 | `HOBO_RB_ENABLE_<PROVIDER>` (repo variable) | Capability guard: makes that provider's rung eligible. |
 

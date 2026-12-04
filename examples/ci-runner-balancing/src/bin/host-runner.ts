@@ -19,9 +19,10 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { hostname, homedir } from "node:os";
+import { hostname } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { prepareHoboHome } from "@hobo/core/hobo-home";
 
 import {
 	evaluateRegistrationGuard,
@@ -61,9 +62,7 @@ function parseArgs(argv: readonly string[]): CliArgs {
 		repo: env.HOBO_RB_REPO ?? env.GITHUB_REPOSITORY ?? "",
 		once: false,
 		maxIterations: 10,
-		dir:
-			env.HOBO_RB_RUNNER_DIR ??
-			path.join(homedir(), ".hobo", "last-resort-runner"),
+		dir: env.HOBO_RB_RUNNER_DIR ?? "",
 		labels: ["hobo-last-resort"],
 		allowPublic: env.HOBO_RB_ALLOW_PUBLIC === "1",
 	};
@@ -89,6 +88,8 @@ function parseArgs(argv: readonly string[]): CliArgs {
 			index += 1;
 		}
 	}
+	if (args.dir === "")
+		args.dir = path.join(prepareHoboHome(env), "last-resort-runner");
 	return args;
 }
 
