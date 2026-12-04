@@ -120,12 +120,16 @@ revoked epoch, fence outstanding requests during ownership changes, and enforce
 matching IAM permissions. Requests use the full table ARN. Reads are strongly consistent; keys are limited to 2,048 UTF-8
 bytes and values to 256 KiB. A failed or timed-out write or delete has an
 unknown outcome and requires reconciliation. Each store retains capacity for a
-timed-out request until the transport settles. The HTTP binding is described
-below. WASI guests, transactions and prevention of out-of-band AWS access are
-not implemented. The bounded `AwsKvRuntime` model assumes the host's
+timed-out request until the transport settles. An AWS HTTP application can use
+`awsHttpBindings(context).kvWit("cache")` to obtain the scoped asynchronous
+HoBo key-value host. The component runtime must verify the component and its
+imports and provide async suspension. Synchronous WASI KV, transactions and
+prevention of out-of-band AWS access are not implemented. The bounded `AwsKvRuntime` model assumes the host's
 verifier and transport behave as specified; it does not prove those components.
 It models one bounded store and permits transport to remain in flight after a
-caller times out.
+caller times out. The provider-neutral `ObjectWitOutcome` model also captures
+the distinction between pre-dispatch denial and a lost mutation response; it
+assumes the AWS runtime reports those errors correctly.
 
 For bounded Node.js S3 objects, use `withAwsS3(bindle, { assets: true })` and
 `awsS3BindleMappers()` from `@hobo/iac-alchemy/aws/s3-mapper`. To combine S3
