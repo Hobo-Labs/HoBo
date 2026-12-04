@@ -59,7 +59,7 @@ export function providerIdOf(provider: ProviderRef): string {
 	throw new BuilderError(
 		"PROVIDER_REF_UNRESOLVED",
 		`cannot resolve a provider id from ${JSON.stringify(provider)} — a provider is stated, never inferred`,
-		'Pass the provider as the first argument to yard(): yard(provider, "prod-eu", …). A namespace object is preferred; a provider id string or { id } is accepted for providers with no namespace package.',
+		"Supply the provider identity for this inventory record. To register a deployment target, import a configured Yard and pass it to the Station.",
 	);
 }
 

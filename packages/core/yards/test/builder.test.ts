@@ -82,7 +82,9 @@ describe("provider references", () => {
 			expect.unreachable("expected a refusal");
 		} catch (error) {
 			expect((error as BuilderError).code).toBe("PROVIDER_REF_UNRESOLVED");
-			expect((error as BuilderError).remediation).toContain("yard(provider");
+			expect((error as BuilderError).remediation).toContain(
+				"import a configured Yard",
+			);
 		}
 	});
 });

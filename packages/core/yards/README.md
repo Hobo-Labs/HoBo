@@ -15,7 +15,7 @@ import { primary, overflow } from "./deployment-targets.js";
 export default defineStation("checkout", { yards: [primary, overflow] });
 ```
 
-The runnable checkout Station imports two Yards, deploys the same Bindle to both and routes requests under a monthly budget. [Checkout Station](../../../examples/try-site/checkout.station.ts)
+The fluent API accepts the same configured objects with `buildStation("checkout", station => station.yard(primary).yard(overflow))`. The runnable checkout Station imports two Yards, deploys the same Bindle to both and routes requests under a monthly budget. [Checkout Station](../../../examples/try-site/checkout.station.ts)
 
 ## Supply a custom Yard
 
