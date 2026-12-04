@@ -20,10 +20,10 @@ import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createAtomicDurableTopicJournalStore } from "@hobo/runtime-core/atomic-topic-journal";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
-import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
 import { ResourceContext } from "alchemy/ResourceContext";
@@ -84,6 +84,7 @@ import {
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
+
 interface TopicJournalRequest {
 	readonly operation: Readonly<Record<string, never>>;
 	readonly topic: string;
