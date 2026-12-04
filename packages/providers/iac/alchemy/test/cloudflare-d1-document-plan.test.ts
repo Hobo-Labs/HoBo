@@ -140,6 +140,16 @@ it("requires explicit pricing coverage for the mapped D1 document store", async 
 		expect(createIacFinancialServices(base).assess(plan)).toMatchObject({
 			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
 			budget: { evaluation: "not-evaluated" },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [
+					{
+						providerId: "cloudflare",
+						status: "unavailable",
+						resources: [{ resourceId: "records", binding: "unavailable" }],
+					},
+				],
+			},
 		});
 		expect(
 			createIacFinancialServices({
@@ -196,6 +206,16 @@ it("requires explicit pricing coverage for the mapped D1 document store", async 
 		expect(priced.quote).toMatchObject({ ok: true });
 		expect(priced).toMatchObject({
 			quote: { ok: true },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [
+					{
+						providerId: "cloudflare",
+						status: "quoted",
+						resources: [{ resourceId: "records", binding: "declared" }],
+					},
+				],
+			},
 			admissionPath: { kind: "bounded-budget", budget: "evaluation-required" },
 			budget: { evaluation: "not-evaluated" },
 		});

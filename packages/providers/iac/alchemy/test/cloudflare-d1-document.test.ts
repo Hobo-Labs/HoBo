@@ -26,6 +26,7 @@ import {
 	cloudflareD1DocumentMapper,
 	withCloudflareD1Document,
 } from "../src/cloudflare-d1-document-mapper.js";
+import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -54,6 +55,23 @@ it("maps an explicitly selected document resource to one primary-read Alchemy D1
 		Type: Database.Type,
 		Props: { readReplication: { mode: "disabled" } },
 	});
+});
+
+it("reports document operations and host binding limitations to the SDK", () => {
+	const [support] = describeCloudflarePrimitiveSupport(
+		[{ factory: "data", allowVerbs: ["read", "write", "query", "admin"] }],
+		{ data: cloudflareD1DocumentMapper() },
+	);
+	expect(support).toMatchObject({
+		kind: "data",
+		status: "partial",
+		resourceTypes: ["Cloudflare.D1Database"],
+		supportedOperations: ["read", "write"],
+		unsupportedOperations: ["query", "admin"],
+		bindsEntrypoint: false,
+	});
+	expect(support?.reason).toContain("application host");
+	expect(support?.reason).toContain("budget admission");
 });
 
 it("runs the mapped document executor inside a D1-backed Worker", async () => {
