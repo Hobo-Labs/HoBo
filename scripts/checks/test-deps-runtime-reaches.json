@@ -35,9 +35,10 @@
 				"@hobo/economics-pricing#build",
 				"@hobo/manifest-provider#build",
 				"@hobo/runtime-core#build",
-				"@hobo/runtime-wit#build"
+				"@hobo/runtime-wit#build",
+				"@hobo/stations#build"
 			],
-			"why": "scans shared core, bindles, broker, backend routing, dispatcher, policy, pricing, provider-manifest, runtime and WIT package sources for Alchemy references"
+			"why": "scans shared core, bindles, broker, backend routing, dispatcher, policy, pricing, provider-manifest, runtime, stations and WIT package sources for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",

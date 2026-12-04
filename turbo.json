@@ -96,7 +96,7 @@
     "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/bindles#build",
 				"@hobo/economics-broker#build",
 				"@hobo/control-plane#build", "@hobo/economics-dispatcher#build", "@hobo/economics-pricing#build",
-				"@hobo/manifest-provider#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+				"@hobo/manifest-provider#build", "@hobo/stations#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/testing-conformance#test": { "dependsOn": ["build", "@hobo/data-eventstore-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/cli#test": { "dependsOn": ["build", "@hobo/bindles-hono#build", "@hobo/training-agentv#build", "@hobo/training-ax#build", "@hobo/cloud-browser-wasm#build", "@hobo/cloud-config#build", "@hobo/data-convex#build", "@hobo/cloud-flux#build", "@hobo/data-turso#build", "@hobo/data-vercel-blob#build", "@hobo/cloud-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
