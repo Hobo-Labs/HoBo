@@ -1,6 +1,6 @@
 ------------------------- MODULE BindleComposedMapping -------------------------
 EXTENDS Naturals, FiniteSets
-Resources == {"topic", "queue", "data", "kv"}
+Resources == {"topic", "queue", "data", "kv", "bucket"}
 VARIABLES declared, captured, registryMatches, graphMatches, mapped, physical, bound
 vars == <<declared, captured, registryMatches, graphMatches, mapped, physical, bound>>
 Init == /\ declared \in SUBSET Resources /\ declared # {}
@@ -25,4 +25,6 @@ WitnessWithoutQueue == ~(mapped /\ "queue" \notin bound)
 WitnessWithoutData == ~(mapped /\ "data" \notin bound)
 WitnessKv == ~(mapped /\ "kv" \in bound)
 WitnessWithoutKv == ~(mapped /\ "kv" \notin bound)
+WitnessBucket == ~(mapped /\ "bucket" \in bound)
+WitnessWithoutBucket == ~(mapped /\ "bucket" \notin bound)
 =============================================================================

@@ -7,32 +7,34 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it.each([
-	["web", "yes", "yes", "yes", "yes"],
-	["web", "no", "yes", "yes", "yes"],
-	["web", "yes", "no", "yes", "yes"],
-	["web", "no", "no", "yes", "yes"],
-	["ui", "yes", "yes", "yes", "yes"],
-	["ui", "no", "yes", "yes", "yes"],
-	["ui", "yes", "no", "yes", "yes"],
-	["ui", "no", "no", "yes", "yes"],
-	["web", "yes", "yes", "no", "yes"],
-	["web", "no", "yes", "no", "yes"],
-	["web", "yes", "no", "no", "yes"],
-	["web", "no", "no", "no", "yes"],
-	["ui", "yes", "yes", "no", "yes"],
-	["ui", "no", "yes", "no", "yes"],
-	["ui", "yes", "no", "no", "yes"],
-	["ui", "no", "no", "no", "yes"],
-	["web", "yes", "yes", "yes", "no"],
-	["ui", "no", "no", "yes", "no"],
-	["web", "no", "yes", "no", "no"],
-	["ui", "yes", "no", "no", "no"],
+	["web", "yes", "yes", "yes", "yes", "no"],
+	["web", "no", "yes", "yes", "yes", "no"],
+	["web", "yes", "no", "yes", "yes", "no"],
+	["web", "no", "no", "yes", "yes", "no"],
+	["ui", "yes", "yes", "yes", "yes", "no"],
+	["ui", "no", "yes", "yes", "yes", "no"],
+	["ui", "yes", "no", "yes", "yes", "no"],
+	["ui", "no", "no", "yes", "yes", "no"],
+	["web", "yes", "yes", "no", "yes", "no"],
+	["web", "no", "yes", "no", "yes", "no"],
+	["web", "yes", "no", "no", "yes", "no"],
+	["web", "no", "no", "no", "yes", "no"],
+	["ui", "yes", "yes", "no", "yes", "no"],
+	["ui", "no", "yes", "no", "yes", "no"],
+	["ui", "yes", "no", "no", "yes", "no"],
+	["ui", "no", "no", "no", "yes", "no"],
+	["web", "yes", "yes", "yes", "no", "no"],
+	["ui", "no", "no", "yes", "no", "no"],
+	["web", "no", "yes", "no", "no", "no"],
+	["ui", "yes", "no", "no", "no", "no"],
+	["web", "yes", "yes", "yes", "yes", "yes"],
+	["ui", "no", "no", "no", "no", "yes"],
 ] as const)(
-	"runs the Alchemy-selected Rivet %s app with queue=%s, topic=%s, kv=%s and data=%s",
+	"runs the Alchemy-selected Rivet %s app with queue=%s, topic=%s, kv=%s, data=%s and bucket=%s",
 	{
 		timeout: 100_000,
 	},
-	async (kind, queue, topic, kv, data) => {
+	async (kind, queue, topic, kv, data, bucket) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 		const loader = createRequire(import.meta.url).resolve("tsx");
 		const fixture = fileURLToPath(
@@ -55,6 +57,7 @@ it.each([
 						HOBO_TEST_TOPIC: topic,
 						HOBO_TEST_KV: kv,
 						HOBO_TEST_DATA: data,
+						HOBO_TEST_BUCKET: bucket,
 					},
 					detached: process.platform !== "win32",
 				});
