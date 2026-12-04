@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import {
 	DURABLE_QUEUE_WIT_INTERFACE,
 	type DurableQueue,
