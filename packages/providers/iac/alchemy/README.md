@@ -122,8 +122,11 @@ bytes and values to 256 KiB. A failed or timed-out write or delete has an
 unknown outcome and requires reconciliation. Each store retains capacity for a
 timed-out request until the transport settles. An AWS HTTP application can use
 `awsHttpBindings(context).kvWit("cache")` to obtain the scoped asynchronous
-HoBo key-value host. The component runtime must verify the component and its
-imports and provide async suspension. Synchronous WASI KV, transactions and
+HoBo key-value host. Pass that host to `instantiateBindleKvAsync` from
+`@hobo/runtime-core/bindle-kv-host`; the verifier must authenticate the
+component and its imports. The host is valid for the current request and is
+revoked when the request completes. The runtime must provide async suspension.
+Synchronous WASI KV, transactions and
 prevention of out-of-band AWS access are not implemented. The bounded `AwsKvRuntime` model assumes the host's
 verifier and transport behave as specified; it does not prove those components.
 It models one bounded store and permits transport to remain in flight after a
