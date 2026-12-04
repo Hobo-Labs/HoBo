@@ -66,7 +66,8 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });`,
 		await writeFile(
 			driver,
 			`import { readFile } from 'node:fs/promises';
-import { createBindleBucketScope } from ${JSON.stringify(host)};
+import { createHash } from 'node:crypto';
+import { createBindleBucketScope, instantiateBindleBucketAsync } from ${JSON.stringify(host)};
 import { instantiate } from ${JSON.stringify(module)};
 const values = new Map(); let deletes = 0;
 const port = {
@@ -76,8 +77,12 @@ const port = {
 };
 const graph = { bindleName: 'shop', applicationName: 'web', resources: { web: { name: 'web', kind: 'web', declaredAllow: [], dependsOn: ['bucket'] }, assets: { name: 'assets', kind: 'bucket', declaredAllow: ['read','write'], dependsOn: [] } }, edges: [{ from: 'web', to: 'assets' }] };
 const scoped = createBindleBucketScope(graph, 'assets', port, { maxInFlight: 2, timeoutMs: 1000, verify: () => true });
-const imports = { ${JSON.stringify(interfaceName)}: scoped.wit, 'hobo:blobstore/store': scoped.wit };
-const instance = await instantiate(async (name) => WebAssembly.compile(await readFile(new URL('./compiled/' + name, import.meta.url))), imports);
+const factory = (imports) => instantiate(async (name) => WebAssembly.compile(await readFile(new URL('./compiled/' + name, import.meta.url))), imports);
+const digest = 'sha256:' + createHash('sha256').update(await readFile(new URL('./probe.wasm', import.meta.url))).digest('hex');
+const component = { digest, imports: [${JSON.stringify(interfaceName)}], instantiate: factory };
+const started = await instantiateBindleBucketAsync(scoped.wit, { component, verify: (candidate, host) => candidate.instantiate === factory && candidate.digest === component.digest && host === scoped.wit });
+if (started.status !== 'started') throw new Error('component did not start: ' + started.status);
+const instance = started.value;
 const result = await instance.run();
 if (result !== 'ok:ok:4:denied:forbidden:unknown:request-1' || deletes !== 0 || values.size !== 2) throw new Error('unexpected component result: ' + result);
 console.log('async-bucket-component-ok');`,
