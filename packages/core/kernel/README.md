@@ -272,3 +272,10 @@ to account for a provider operation that may have occurred. A provider may
 impose smaller input bounds and must disclose them. Signing and verification are
 separate operations and are not implied by this port. An attempt ID is for
 correlation; it does not deduplicate calls or guarantee that a retry is free.
+
+The `@hobo/core/job` port defines a bounded asynchronous submission request.
+A rejection means the request was not submitted; an unknown outcome may have
+been accepted and must be reconciled before retry. Attempt identifiers correlate
+requests but do not promise deduplication or completion. The bounded
+`JobSubmission` model checks dispatch and disclosure under its stated transport
+and authorization assumptions; it does not prove an implementation.
