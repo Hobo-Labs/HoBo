@@ -6,7 +6,13 @@ import {
 	type AwsHttpEntrypoint,
 	createAwsBindleApplication,
 } from "./aws-http-runtime.js";
+import {
+	type AwsHttpSourceOptions,
+	defineAwsJobRuntimeSource,
+} from "./aws-http-source.js";
 import type { BindleForAlchemy } from "./bindle.js";
+
+export { awsHttpBindings as awsJobBindings } from "./aws-http-runtime.js";
 
 export interface AwsBatchJobSource {
 	run(environment: Readonly<Record<string, string | undefined>>): Promise<void>;
@@ -32,12 +38,14 @@ export function inspectAwsBatchJobSource(
 export function defineAwsBatchJobSource<Requirements>(options: {
 	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
 	readonly jobName: string;
+	readonly resolveStores?: AwsHttpSourceOptions<Requirements>["resolveStores"];
+	readonly verifyBinding?: AwsHttpSourceOptions<Requirements>["verifyBinding"];
 }): AwsBatchJobSource {
 	if (
 		!options ||
 		typeof options !== "object" ||
 		types.isProxy(options) ||
-		Reflect.ownKeys(options).length !== 2
+		![2, 4].includes(Reflect.ownKeys(options).length)
 	)
 		throw new TypeError("aws_batch_source.invalid_options");
 	for (const key of ["bindle", "jobName"]) {
@@ -45,18 +53,46 @@ export function defineAwsBatchJobSource<Requirements>(options: {
 		if (!field?.enumerable || !own(field, "value"))
 			throw new TypeError("aws_batch_source.invalid_options");
 	}
+	const resolver = descriptor(options, "resolveStores");
+	const verifier = descriptor(options, "verifyBinding");
+	const hasResolver =
+		!!resolver &&
+		own(resolver, "value") &&
+		resolver.enumerable &&
+		typeof resolver.value === "function" &&
+		!types.isProxy(resolver.value);
+	const hasVerifier =
+		!!verifier &&
+		own(verifier, "value") &&
+		verifier.enumerable &&
+		typeof verifier.value === "function" &&
+		!types.isProxy(verifier.value);
+	if (
+		(Reflect.ownKeys(options).length === 4 && (!hasResolver || !hasVerifier)) ||
+		(Reflect.ownKeys(options).length === 2 && (resolver || verifier))
+	)
+		throw new TypeError("aws_batch_source.invalid_options");
 	const graph = captureAwsHttpGraph(options.bindle, options.jobName, "job");
-	if (graph.bindings.length !== 0)
+	if (graph.bindings.length !== 0 && (!hasResolver || !hasVerifier))
 		throw new Error("aws_batch_source.dependencies_unsupported");
-	const application = createAwsBindleApplication(
-		{
-			bindle: graph.bindle,
-			applicationName: graph.applicationName,
-			stores: {},
-			verifyBinding: () => false,
-		},
-		"job",
-	);
+	const application =
+		graph.bindings.length === 0
+			? createAwsBindleApplication(
+					{
+						bindle: graph.bindle,
+						applicationName: graph.applicationName,
+						stores: {},
+						verifyBinding: () => false,
+					},
+					"job",
+				)
+			: undefined;
+	const resolveStores = hasResolver
+		? (resolver.value as AwsHttpSourceOptions<Requirements>["resolveStores"])
+		: undefined;
+	const verifyBinding = hasVerifier
+		? (verifier.value as AwsHttpSourceOptions<Requirements>["verifyBinding"])
+		: undefined;
 	let started = false;
 	const source: AwsBatchJobSource = freeze({
 		async run(environment: Readonly<Record<string, string | undefined>>) {
@@ -88,7 +124,20 @@ export function defineAwsBatchJobSource<Requirements>(options: {
 			});
 			if (started) throw new Error("aws_batch_source.already_started");
 			started = true;
-			const response = await application.fetch(
+			const runtime =
+				application ??
+				(resolveStores && verifyBinding
+					? defineAwsJobRuntimeSource({
+							bindle: graph.bindle,
+							applicationName: graph.applicationName,
+							environment,
+							resolveStores,
+							verifyBinding,
+						})
+					: undefined);
+			if (!runtime)
+				throw new Error("aws_batch_source.dependencies_unsupported");
+			const response = await runtime.fetch(
 				new Request("https://hobo.invalid/job", {
 					method: "POST",
 					headers: {
