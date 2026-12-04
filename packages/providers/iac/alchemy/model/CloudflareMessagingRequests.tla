@@ -1,4 +1,4 @@
-------------------------- MODULE CloudflareQueueRequests -------------------------
+------------------------- MODULE CloudflareMessagingRequests -------------------------
 EXTENDS Naturals, FiniteSets
 Requests == {1, 2}
 VARIABLES phase, alive, occupied, leaked
