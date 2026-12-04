@@ -5,6 +5,7 @@ import {
 	type BindleKvAsyncImports,
 	createBindleKvScope,
 	instantiateBindleKvAsync,
+	type KvOutcome,
 } from "../src/bindle-kv-host.js";
 
 const graph = {
@@ -126,7 +127,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		const port = fixture().port;
 		port.set = vi.fn<AsyncKvPort["set"]>(
 			() =>
-				new Promise((resolve) => {
+				new Promise<KvOutcome<undefined>>((resolve) => {
 					settle = resolve;
 				}),
 		);
@@ -181,7 +182,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		const port = fixture().port;
 		port.set = vi.fn<AsyncKvPort["set"]>(
 			() =>
-				new Promise((resolve) => {
+				new Promise<KvOutcome<undefined>>((resolve) => {
 					settle = resolve;
 				}),
 		);
