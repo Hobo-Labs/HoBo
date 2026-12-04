@@ -881,6 +881,9 @@ source, transport, pool and isolation domain. HTTP authorization, storage
 authorization and response disclosure remain distinct decisions, and an
 uncertain write must be reconciled before retrying. This binding does not
 implement the synchronous HoBo WASI store or Bindle storage dependencies.
+The separate `@hobo/iac-alchemy-rivet/bindle-kv` composition binds one declared
+asynchronous Bindle key-value dependency to this actor and reports the WASI
+limitation explicitly.
 The bounded `model/RivetHttpKv.tla` checks one HTTP request and one write under
 the host authority, fencing and draining assumptions described in the model;
 it does not prove those assumptions or the implementation.
